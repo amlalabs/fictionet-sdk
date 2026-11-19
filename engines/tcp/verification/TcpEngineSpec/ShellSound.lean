@@ -188,7 +188,7 @@ theorem TakeBelow.sound {src : IssSource} {P : SocketPair} {L : UInt64} {c : Cho
     (h : Mid P L c a) (room : a.Free engineReserve.ip engineReserve.user) :
     ∃ iss, Reaches src c a a' [x.event iss] := by
   have fits := takeBelow_fits src c a a' x h.clear off room take
-  obtain ⟨iss, fresh, rfl⟩ := take
+  obtain ⟨iss, fresh, -, rfl⟩ := take
   refine ⟨iss, ?_⟩
   split
   · rename_i first
@@ -226,7 +226,7 @@ theorem TakeAbove.sound {src : IssSource} {P : SocketPair} {L : UInt64} {c : Cho
     {a a' : Engine} {x : Command} (take : TakeAbove src c a x a') (h : Mid P L c a)
     (clear : a.tcb.Clear) (room : a.Free engineReserve.ip engineReserve.user) :
     ∃ iss, Reaches src c a a' [x.event iss] := by
-  obtain ⟨iss, fresh, rfl⟩ := take
+  obtain ⟨iss, fresh, -, rfl⟩ := take
   exact ⟨iss, Reaches.input (h.event (x.event iss) fresh (Or.inl (Or.inl clear.1))
     (room_fits a c _ h.clear room)) (x.event_notOwn iss)⟩
 
@@ -242,7 +242,8 @@ theorem Takes.soundBelow {src : IssSource} {P : SocketPair} {L : UInt64} {c : Ch
   | nil => exact ⟨[], Reaches.refl src c _, .nil⟩
   | cons room take _ ih =>
     obtain ⟨iss, r⟩ := take.sound off h room.2.free
-    obtain ⟨taken, r', drawn⟩ := ih (take.mid off h room.2.free)
+    obtain ⟨taken, r', drawn⟩ := ih
+      (take.mid off h ((Engine.within_of_live room.1).mono (by norm_num)) room.2.free)
     exact ⟨_ :: taken, r.trans r', .cons ⟨iss, rfl⟩ drawn⟩
 
 theorem Takes.soundAbove {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice}
@@ -253,7 +254,8 @@ theorem Takes.soundAbove {src : IssSource} {P : SocketPair} {L : UInt64} {c : Ch
   | nil => exact ⟨[], Reaches.refl src c _, .nil⟩
   | cons room take _ ih =>
     obtain ⟨iss, r⟩ := take.sound h clear room.2.free
-    obtain ⟨m, c'⟩ := take.mid off h clear room.2.free
+    obtain ⟨m, c'⟩ := take.mid off h clear
+      ((Engine.within_of_live room.1).mono (by norm_num)) room.2.free
     obtain ⟨taken, r', drawn⟩ := ih m c'
     exact ⟨_ :: taken, r.trans r', .cons ⟨iss, rfl⟩ drawn⟩
 
@@ -318,9 +320,9 @@ theorem StepWith.sound {X : Type} {src : IssSource} {room : Shell → Prop}
     (h : StepWith engineReserve room T s now xs did s₁)
     (off : s.choice.reopenTimeWait = false) (mid : Mid P L s.choice s.engine)
     (clear : s.engine.tcb.Clear) (inside : s.engine.tcb.now < horizon)
-    (roomOf : room s → s.engine.Room engineReserve)
+    (roomOf : room s → ¬ s.engine.Spent ∧ s.engine.Room engineReserve)
     (takes : ∀ {e₁ e₂ : Engine} {x : X} {rest : List X}, Mid P L s.choice e₁ → e₁.tcb.Clear →
-      e₁.Free engineReserve.ip engineReserve.user →
+      e₁.tcb.Within 2 → e₁.Free engineReserve.ip engineReserve.user →
       (∃ m, T e₁ x m ∧ Takes engineReserve T m rest e₂) →
       (∃ taken, Reaches src s.choice e₁ e₂ taken ∧ Drawn ev (x :: rest) taken) ∧
         Mid P L s.choice e₂) :
@@ -338,7 +340,9 @@ theorem StepWith.sound {X : Type} {src : IssSource} {room : Shell → Prop}
     | cons x rest =>
       obtain ⟨r, more⟩ := taken
       obtain ⟨⟨t, r', drawn⟩, m'⟩ :=
-        takes m₁ c₁ (clock_keeps_room mid.clear off (roomOf r) clock) more
+        takes m₁ c₁ ((clock.within off mid clear
+          ((Engine.within_of_live (roomOf r).1).mono (by norm_num))).mono (by norm_num))
+          (clock_keeps_room mid.clear off (roomOf r).2 clock) more
       exact ⟨⟨t, r₁.trans r', drawn⟩, m'⟩
   obtain ⟨⟨t, r, drawn⟩, m₂⟩ := r₂
   by_cases ran : ticked = true ∨ xs ≠ [] ∨ (s.owed = true ∧ e₂.WorkRoom engineReserve)
@@ -361,13 +365,13 @@ theorem shell_sound {src : IssSource} {start s s' : Shell} {now : U64} {xs : Lis
   obtain ⟨s₁, step, rfl⟩ := h
   obtain ⟨mid, clear, off⟩ := inv_mid inv
   obtain ⟨_, ⟨inputs, run, rfl⟩, drawn⟩ :=
-    step.sound (ev := fun x iss => x.event iss) off mid clear inv.2.2.2.2.2.2.2.2.1 (fun r => r.2)
-      (fun m₁ _ free ⟨_, take, more⟩ =>
+    step.sound (ev := fun x iss => x.event iss) off mid clear inv.2.2.2.2.2.2.2.2.1 (fun r => r)
+      (fun m₁ _ near free ⟨_, take, more⟩ =>
         ⟨by
           obtain ⟨iss, r⟩ := take.sound off m₁ free
-          obtain ⟨t, r', d⟩ := more.soundBelow off (take.mid off m₁ free)
+          obtain ⟨t, r', d⟩ := more.soundBelow off (take.mid off m₁ near free)
           exact ⟨_ :: t, r.trans r', .cons ⟨iss, rfl⟩ d⟩,
-        more.midBelow off (take.mid off m₁ free)⟩)
+        more.midBelow off (take.mid off m₁ near free)⟩)
   exact ⟨inputs, run, drawn⟩
 
 /-- The same for commands. -/
@@ -380,14 +384,14 @@ theorem shell_sound_above {src : IssSource} {start s s' : Shell} {now : U64} {ws
   obtain ⟨mid, clear, off⟩ := inv_mid inv
   obtain ⟨_, ⟨inputs, run, rfl⟩, drawn⟩ :=
     step.sound (ev := fun x iss => x.event iss) off mid clear inv.2.2.2.2.2.2.2.2.1
-      (fun r => r.2.2)
-      (fun m₁ c₁ free ⟨_, take, more⟩ =>
+      (fun r => ⟨r.1, r.2.2⟩)
+      (fun m₁ c₁ near free ⟨_, take, more⟩ =>
         ⟨by
           obtain ⟨iss, r⟩ := take.sound m₁ c₁ free
-          obtain ⟨m, c'⟩ := take.mid off m₁ c₁ free
+          obtain ⟨m, c'⟩ := take.mid off m₁ c₁ near free
           obtain ⟨t, r', d⟩ := more.soundAbove off m c'
           exact ⟨_ :: t, r.trans r', .cons ⟨iss, rfl⟩ d⟩,
-        (more.midAbove off (take.mid off m₁ c₁ free).1 (take.mid off m₁ c₁ free).2).1⟩)
+        (more.midAbove off (take.mid off m₁ c₁ near free).1 (take.mid off m₁ c₁ near free).2).1⟩)
   exact ⟨inputs, run, drawn⟩
 
 /-- The plan's form of `shell_sound`: a run of the public relation. -/

@@ -133,8 +133,8 @@ theorem below_loop_spec (W : World B S)
     | some x =>
       have fr := free rfl
       obtain ⟨s1, e1, hs1, take, rel1⟩ := ev.below s a x P L rel (near rfl) mid st off fr
-      have mid1 := take.mid off mid fr
-      have st1 := take.stamp off mid fr st
+      have mid1 := take.mid off mid ((near rfl).mono (by norm_num)) fr
+      have st1 := take.stamp off mid ((near rfl).mono (by norm_num)) fr st
       obtain ⟨g, hg, hgiff⟩ := room_below_read W s1 { a with engine := e1 } rel1
       obtain ⟨s', i', did', xs, b', e', hl, gives, rs', rel', hdid, hgo, taken, -⟩ :=
         ih b1 (O.some_lt give) i1 s1 { a with engine := e1 } g true rfl rel1 mid1 st1
@@ -199,9 +199,9 @@ theorem above_loop_spec (W : World B S)
       simp
     | some x =>
       have fr := free rfl
-      obtain ⟨s1, e1, hs1, take, rel1⟩ := ev.command s a x P L rel (near rfl) mid clear st off fr
-      obtain ⟨mid1, clear1⟩ := take.mid off mid clear fr
-      have st1 := take.stamp off mid clear fr st
+      obtain ⟨s1, e1, hs1, take, rel1⟩ := ev.command x s a P L rel (near rfl) mid clear st off fr
+      obtain ⟨mid1, clear1⟩ := take.mid off mid clear ((near rfl).mono (by norm_num)) fr
+      have st1 := take.stamp off mid clear ((near rfl).mono (by norm_num)) fr st
       obtain ⟨g, hg, hgiff⟩ := room_above_read W s1 { a with engine := e1 } rel1
       obtain ⟨s', i', did', xs, b', e', hl, gives, rs', rel', hdid, hgo, taken, -⟩ :=
         ih b1 (O.some_lt give) i1 s1 { a with engine := e1 } g true rfl rel1 mid1 clear1 st1
@@ -304,8 +304,9 @@ theorem below_spec (W : World B S)
     | cons x rest =>
       obtain ⟨m, take, more⟩ := taken
       have fr := free1 (going (by simp))
-      exact ⟨more.midBelow off (take.mid off mid1 fr),
-        more.stampBelow off (take.mid off mid1 fr) (take.stamp off mid1 fr st1)⟩
+      have nr := (near1 (going (by simp))).mono (show 1 ≤ 2 by norm_num)
+      exact ⟨more.midBelow off (take.mid off mid1 nr fr),
+        more.stampBelow off (take.mid off mid1 nr fr) (take.stamp off mid1 nr fr st1)⟩
   obtain ⟨r, s3, a3, hfin, rel3, yes, no⟩ :=
     finish_step_spec W ev _ _ s2 { a.1 with engine := e₂ } rel2 inv2.1 inv2.2 off did1
   have ranIff : (did1 = true ∨ (a.1.owed = true ∧ e₂.WorkRoom TcpSpec.engineReserve)) ↔
@@ -388,9 +389,10 @@ theorem above_spec (W : World B S)
     | cons x rest =>
       obtain ⟨m, take, more⟩ := taken
       have fr := free1 (going (by simp))
-      obtain ⟨mm, mc⟩ := take.mid off mid1 clear1 fr
+      have nr := (near1 (going (by simp))).mono (show 1 ≤ 2 by norm_num)
+      obtain ⟨mm, mc⟩ := take.mid off mid1 clear1 nr fr
       exact ⟨(more.midAbove off mm mc).1,
-        more.stampAbove off mm mc (take.stamp off mid1 clear1 fr st1)⟩
+        more.stampAbove off mm mc (take.stamp off mid1 clear1 nr fr st1)⟩
   obtain ⟨r, s3, a3, hfin, rel3, yes, no⟩ :=
     finish_step_spec W ev _ _ s2 { a.1 with engine := e₂ } rel2 inv2.1 inv2.2 off did1
   have ranIff : (did1 = true ∨ (a.1.owed = true ∧ e₂.WorkRoom TcpSpec.engineReserve)) ↔
