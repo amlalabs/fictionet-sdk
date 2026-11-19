@@ -2,7 +2,7 @@
 
 Branch `rebuild/engine-http2`, worktree
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2`. Main
-`64c137f81d` is merged (main has not moved since; checked in round 11). Cargo target dir:
+`64c137f81d` is merged (main has not moved since; checked in round 12). Cargo target dir:
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2-target`.
 
 The brief is `crm/ideas/lane-briefs-fable-20261118/http2.md` (Fable,
@@ -150,6 +150,53 @@ Classical.choice, Quot.sound). The classify law, bottom up:
   (`run0`, `run_refused`, `run_room` with `pingClosed`), `Unique`
   (`Represents.unique`, `view`, `view_eq`), `Steps`/`Drains`/`Fail`/
   `Fits`/`Find`/`Sweep`/`Table`/`Arena`/`Starts`/`Codec`.
+
+## Round 12
+
+Fable check of round 11: no findings. Astra: `rebuild-engine-http2.md` was
+last written 14:56, before round 11's commits; its newest section (hourly
+1441) has verdicts below (HTTP2-H1 open, HTTP2-H2 fixed). Its cross-engine
+hint CROSS-H1 (1441) is about HTTP/3 and MPTCP queue room, not this lane.
+No Rust changed this round.
+
+Step 3.1, `origin_key` against the spec's `originKey`, in two halves.
+
+Spec half, done (`Http2EngineSplit.lean`, `Http2EngineOriginSpec.lean`, no
+translation imported):
+- `splitOn_eq`: Lean's legacy `String.splitOn` (`splitOnAux` on UTF-8 byte
+  positions) is `splitL sep.toList s.toList`, the leftmost non-overlapping
+  split, for every nonempty separator (invariant `splitOnAux_eq`).
+- `originKey_eq`: `originKey scheme a = (lower scheme, keyB scheme a)`,
+  where `keyB` is `originKey` on octet lists with no strings: `splitL`,
+  `decimal` for `portNumber`, `hexB`, `ipv4B`, `ipv6SideB`, `ipv6B`,
+  `hostB` (`ascii (canonicalHost ...)`), and `latin1` for the UTF-8 of an
+  octet's character. Parts: `splitOn_uriString`, `startsWith_uriString`,
+  `endsWith_uriString`, `portNumber_eq` (via `toNat?_digits`, `isNat_loop`),
+  `hexWord_eq`, `ipv4Words_eq`, `ipv6Side_eq`, `ipv6Words_eq`,
+  `canonicalHost_eq`, `ascii_uriString`, `byteArray_toList`.
+
+Rust half, in progress (`Http2EngineOrigin.lean`): `Wrote s s' a w` (scratch
+`s'` is `s` with `w` written from `a`, nothing else changed), `Puts r s a w`
+(the step returns `a + |w|` and such a scratch), `wrote_trans`/`wrote_cons`.
+Proved: `put_spec`; `normalize_loop_spec` (writes `normOf` = `lower
+(percentNormalize ...)`, originKey's `normalized`); `put_copy_spec`;
+`put_char_spec`, `put_chars_loop_spec` (`latin1` per octet);
+`separator_at_spec`, `split_at_spec` (`SplitIs`: one part, two parts with
+both, or more, against `splitL (sepOf bracket)`, invariant `ScanIs`); octet
+bridges `lowerByte_octet`, `hexdig_octet`, `unreserved_octet`,
+`hex_value_spec`. Hypotheses so far: scratch room for what is written, and
+`e + 2 ≤ Usize.max` in `split_at` (scratch indices are far below it).
+
+Techniques:
+- Octet facts: `u8_all` then `decide +kernel` (fast). Plain `decide` hits the
+  recursion limit.
+- A translated `let (a, b) ← f ...` after `rw [hf]` (with `hf : f ... = ok
+  (n, s)`) is reduced by full `simp` (not `simp only`, not `dsimp`); `simp
+  [hf]` does not always rewrite `f ...` under the bind, so `rw [hf]; simp`.
+- After a full `simp`, conditions appear as `3 ≤ ↑i` and `x = 37#u8 → ...`:
+  give simp the facts in that form (`h3i : 3 ≤ i.val`), split on equalities
+  first, and `rw [h37] at hp1` when simp substitutes a value.
+- `to` is a keyword (`put_copy`'s argument is `t` in the lemmas).
 
 ## Round 11
 
@@ -388,15 +435,35 @@ Step 3 (`sendHeaders`, client side first), in this order:
 1. The classify law. Done: the response and trailers sites
    (`classify_response_spec`, `classify_trailers_spec`) and, round 11,
    the request site's section test (`section_valid_request_spec`, the
-   whole RFC 3986 grammar, `Http2EngineUri`). What is left:
-   - `origin_key` against the spec's `originKey` (the hard part:
-     `uriString`/`String.splitOn "]:"`/`"::"`/`":"`/`"."` on Latin-1
-     strings, `toNat?`, `toString`; prove `String.splitOn` on such strings
-     equals a byte-list split first), `authority_differs`, then the
-     request arm (`request`, with `one` for `:method`/`:scheme`, `is` for
-     CONNECT and HEAD) and `classify_request_spec` in
-     `Http2EngineClassifySpec`. Its scratch hypothesis: at least `3 *
-     octets + 128` (the bound `fields.rs` documents).
+   whole RFC 3986 grammar, `Http2EngineUri`). Round 12: `originKey` on
+   octets (`originKey_eq`, all string work done) and, on the Rust side,
+   `normalize`, `put_copy`, `put_chars`, `split_at` (see "Round 12"). What
+   is left, in `Http2EngineOrigin.lean`:
+   - `port_kind` against `keyB`'s `defaultPort` and `decimal p`: empty port,
+     non-digits (`Port::Other`, the key is the normalized authority),
+     `significant` plus the three-digit value test against 80/443, and the
+     key's port octets: `ascii (toString k)` is the significant digits, or
+     "0" when all are zero (lemma on `Nat.toDigits 10`);
+   - `put_decimal` (both loops) writes `ascii (toString v)`;
+   - the IPv6 chain against `ipv6B`: `double_colon` against `splitL [58,
+     58]` (first occurrence and "no second one from `at + 2`"),
+     `ipv6_side` (`last_group`, `hex_groups`, `push_word`, `hex_word` =
+     `hexB`, `ipv4_words` = `ipv4B`) against `ipv6SideB` (`splitL [58]`,
+     `zipIdx`, `contains 46`), and `ipv6_words`' fill of the missing words;
+   - `put_host` against `hostB` (`bracket` adds the "]": `(h ++ [93])`;
+     `latin1 93 = [93]`), with `put_decimal` and ":" between the words;
+   - `origin_key`: `normalize`, `bracket` (`n.head? == some 91`),
+     `split_at`, then the three `Port` arms, against `keyB`; the scheme
+     flags: `same o scheme Http` is `lower scheme == ascii "http"`
+     (`same_spec` gives `sameName`);
+   - `same_key` (octet equality of the two keys), `authority_differs`
+     (its loop over Host fields; the first key stays put while each Host key
+     is written after it, so `Wrote`'s frame keeps it), the request arm
+     (`request`, with `one` for `:method`/`:scheme`, `is` for CONNECT and
+     HEAD), and `classify_request_spec` in `Http2EngineClassifySpec`. Its
+     scratch hypothesis: at least `3 * octets + 128` (the bound `fields.rs`
+     documents; each key is at most the normalized value plus 2 octets per
+     input octet plus 50).
 2. Rust `Input::SendHeaders { stream, end_stream, octets, lengths }`
    (shared slices; `Input` gains a lifetime), the wire's field storage
    (a `Notices`-like pair of rings, octets and lengths, for
@@ -435,9 +502,10 @@ decoded fields with the same `fields::classify`, so
 responses and trailers), local sends, controls, reader/writer/HPACK
 (decoder law, HTTP2-D1/D3), the top theorem.
 
-Coverage now (spec input constructors; unchanged in rounds 10 and 11, which
+Coverage now (spec input constructors; unchanged in rounds 10 to 12, which
 spent the rounds on the classify law that `sendHeaders` and every HEADERS
-receive need first; round 11 finished its section test on requests):
+receive need first; round 11 finished its section test on requests, round
+12 the spec half of `originKey` and four of its Rust steps):
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.
