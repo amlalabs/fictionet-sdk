@@ -445,6 +445,22 @@ def Resource.step (p : Profile) (api : Interface f) (r : Resource f p) (s : Stam
   | .ok reply => reply
   | .error error => (live, .failed error)
 
+/-- The PS signs a bodyless GET for the reference on the configured resource. -/
+def documentFetchRequest (p : Profile) (now : Time)
+    (sign : Time → Request f → Option (SignatureInput f)) (reference : R3Ref) : Request f :=
+  let request : Request f :=
+    ⟨.get, ⟨p.resource, reference.uri⟩, none, none, none, .fetch reference.uri⟩
+  { request with signature := sign now request }
+
+/-- A synchronous, typed document transport. The PS supplies a signer and the
+    document reaches it only through the checked resource fetch endpoint. -/
+def Interface.withResourceFetch (api : Interface f) (p : Profile) (r : Resource f p)
+    (now : Time) (sign : Time → Request f → Option (SignatureInput f)) : Interface f :=
+  { api with loadDocument := fun reference =>
+      match (r.step p api ⟨now, 0, 0, 0⟩ (documentFetchRequest p now sign reference)).2 with
+      | .document document => some document
+      | _ => none }
+
 def checkAgentCredential (p : Profile) (api : Interface f) (now : Time)
     (req : Request f) (bodyCoverage : BodyCoverage) : Except Error AgentClaims := do
   let token ← jwtKey req
@@ -567,13 +583,13 @@ def pollApprovalScanning [Monad m] [MonadExceptOf Error m] [Scan m]
   Scan.visits fun _ => ps.revoked.rows.length
   if isRevoked ps.revoked s.now approval.challenge.common.ref then
     return (remaining, .failed .revokedResourceToken)
+  if !isLive s.now approval.presentedExpiry then
+    return (remaining, .failed .expiredPresentedToken)
   let some decision := approval.status |
     return (ps, .pending ⟨p.personServer, pending, p.limits.retryAfter⟩)
   match decision with
   | .deny => return (remaining, .failed .denied)
   | .approve =>
-    if !isLive s.now approval.presentedExpiry then
-      return (remaining, .failed .expiredPresentedToken)
     let challenge := approval.challenge
     if !isLive s.now challenge.common.exp then
       return (remaining, .failed .expiredResourceToken)
