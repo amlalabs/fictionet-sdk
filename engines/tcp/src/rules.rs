@@ -2783,48 +2783,49 @@ impl<
             (self.tcb.timestamps_active, self.tcb.ts_recent)
         };
         self.decorate(before, stamps, recent, p);
+        self.record_segment(p);
+    }
+
+    /// The second half of one `finishEffects` step: what the decorated
+    /// segment `p` announces is recorded (RFC 7323 sections 2.4, 4.3 and
+    /// 5.4, RFC 2018 section 4, RFC 3168 section 6.1.2). Each part reads
+    /// only fields no earlier part writes, as `TcpSpec.recordSegment` reads
+    /// the TCB before the segment.
+    fn record_segment(&mut self, p: &Segment<B>) {
+        let rst = has(p.flags, flags::RST);
         let syn = has(p.flags, flags::SYN);
         let ack = has(p.flags, flags::ACK);
-        let length = segment_length(p);
-        let stamp = self.tcb.timestamp();
-        let t = &mut self.tcb;
         if !rst & ack {
-            let at = lift_seq(t.rcv_next, p.ack);
-            t.last_ack_sent = at;
-            let shift = if syn { 0 } else { t.receive_scale };
-            let right = at + ((p.window as u64) << shift);
-            t.max_rcv_right = max64(t.max_rcv_right, right);
+            record_ack(&mut self.tcb, p.ack, p.window, syn);
         }
-        if !rst & (length > 0) {
-            let end = lift_seq(t.snd_next, p.seq) + length;
-            if t.snd_una < end {
+        if !rst {
+            self.stamp_entry(p);
+        }
+        record_clock(&mut self.tcb, p.seq, p.options.timestamps.is_some());
+        if !rst & !syn & ack {
+            record_sacks(&mut self.tcb, &p.options);
+        }
+        self.tcb.cwr_pending &= !has(p.flags, flags::CWR);
+    }
+
+    /// RFC 7323 section 4: a segment with sequence space stamps the queue
+    /// entry holding its end with its timestamp, or clears the entry's
+    /// stamp when it carried none (`TcpSpec.entryEnd`).
+    fn stamp_entry(&mut self, p: &Segment<B>) {
+        let length = segment_length(p);
+        if length > 0 {
+            let end = lift_seq(self.tcb.snd_next, p.seq) + length;
+            if self.tcb.snd_una < end {
                 if let Some(j) = self.sent.find_holding(end) {
                     let mut entry = self.sent.get(j);
                     entry.ts = match p.options.timestamps {
-                        Some(ts) => Some((ts.value, t.now)),
+                        Some(ts) => Some((ts.value, self.tcb.now)),
                         None => None,
                     };
                     self.sent.set(j, entry);
                 }
             }
         }
-        if p.options.timestamps.is_some() {
-            if stamp != t.ts_last_sent {
-                t.ts_clock_start = lift_signed(t.snd_next, p.seq);
-            }
-            t.ts_last_sent = stamp;
-        }
-        if !rst & !syn & ack {
-            let mut i = 0usize;
-            let count = p.options.sack_len as usize;
-            while (i < count) & (i < 4) {
-                let b = p.options.sack[i];
-                t.sack_history[i] = (lift_seq(t.rcv_next, b.left), lift_seq(t.rcv_next, b.right));
-                i += 1;
-            }
-            t.sack_history_len = if count < 4 { count } else { 4 };
-        }
-        t.cwr_pending &= !has(p.flags, flags::CWR);
     }
 
     /// `TcpSpec.enqueue` for one segment, with the settings now in force.
@@ -3284,6 +3285,40 @@ fn syn_state(t: &mut Tcb, passive: bool) {
     t.sack_peer &= passive;
     t.sack_history_len = 0;
     t.sack_trigger = None;
+}
+
+/// RFC 7323 sections 2.4 and 4.3: an ACK sent sets Last.ACK.sent and
+/// raises the largest right edge announced.
+fn record_ack(t: &mut Tcb, ack: u32, window: u16, syn: bool) {
+    let at = lift_seq(t.rcv_next, ack);
+    t.last_ack_sent = at;
+    let shift = if syn { 0 } else { t.receive_scale };
+    let right = at + ((window as u64) << shift);
+    t.max_rcv_right = max64(t.max_rcv_right, right);
+}
+
+/// RFC 7323 section 5.4: a timestamp sent on a new clock tick restarts the
+/// clock's sequence coordinate at the segment's sequence number.
+fn record_clock(t: &mut Tcb, seq: u32, stamped: bool) {
+    if stamped {
+        let stamp = t.timestamp();
+        if stamp != t.ts_last_sent {
+            t.ts_clock_start = lift_signed(t.snd_next, seq);
+        }
+        t.ts_last_sent = stamp;
+    }
+}
+
+/// RFC 2018 section 4: the SACK blocks of an ACK sent, kept for repetition.
+fn record_sacks(t: &mut Tcb, o: &Options) {
+    let mut i = 0usize;
+    let count = o.sack_len as usize;
+    while (i < count) & (i < 4) {
+        let b = o.sack[i];
+        t.sack_history[i] = (lift_seq(t.rcv_next, b.left), lift_seq(t.rcv_next, b.right));
+        i += 1;
+    }
+    t.sack_history_len = if count < 4 { count } else { 4 };
 }
 
 /// The second half of `start_syn`: the send sequence from `iss`, the SYN's
