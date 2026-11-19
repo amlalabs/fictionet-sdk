@@ -283,25 +283,70 @@ theorem bind_listeners_ok (h : HostView) (rel : ListenRel s h)
   intro listeners bindings
   exact listeners_ok_of_rows _ after listeners bindings
 
-/-- Unbind removes the exact listener row and detaches its connection origins. -/
-theorem unbind_spec (binding : endpoints.Binding) :
-    ∃ (found : Option Usize) (listeners : endpoints.Endpoints host.Listener N),
-      host.TcpHost.unbind ip asRef asMut clone world s binding =
-      (match found with
-      | none => ok s
-      | some _ => host.TcpHost.detach ip asRef asMut clone world { s with listeners } binding) ∧
+/-- A row is a listener's embryonic child exactly when the listener on `b`
+made it and it is still in SYN-RECEIVED. -/
+theorem embryonic_spec (r : Usize) (b : endpoints.Binding) :
+    host.TcpHost.embryonic ip asRef asMut clone world s r b =
+      ok (match rowAt s r with
+        | none => false
+        | some row => decide (row.origin = some b) &&
+            (row.engine.tcb.state matches .SynReceived)) := by
+  unfold host.TcpHost.embryonic rowAt
+  rw [TableProofs.get_spec, bind_ok]
+  cases (s.connections.rows.val[r.val]?).bind TableProofs.valueOf with
+  | none => rfl
+  | some row =>
+    cases o : row.origin with
+    | none =>
+      simp only [o, bind_ok, reduceCtorEq, decide_false, Bool.false_and, Tcp.state]
+      cases row.engine.tcb.state <;> simp
+    | some origin =>
+      simp only [o, EndpointsProofs.binding_same_spec, bind_ok, Option.some.injEq, Tcp.state]
+      cases row.engine.tcb.state <;> simp
+
+/-- Unbind (RFC 9293 section 3.10.4, CLOSE in LISTEN, as ruled for the
+host): the exact listener row is found; each of its children still in
+SYN-RECEIVED is aborted (`unbind_loop`, `embryonic_spec`); the listener row
+is removed exactly when every abort was taken, and otherwise stays. -/
+theorem unbind_spec (now : Time) (binding : endpoints.Binding) :
+    ∃ found : Option Usize,
       found.map (·.val) = s.listeners.table.rows.val.findIdx?
         (TableProofs.hit (fun k => decide (k = binding))) ∧
-      listeners.table.rows.val = match found with
-        | none => s.listeners.table.rows.val
-        | some r => s.listeners.table.rows.val.set r.val none := by
+      match found with
+      | none => host.TcpHost.unbind ip asRef asMut clone world s now binding = ok (true, s)
+      | some r =>
+          host.TcpHost.unbind ip asRef asMut clone world s now binding =
+            (host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize >>=
+              fun p => if p.2 then
+                endpoints.Endpoints.remove p.1.listeners r >>=
+                  fun q => ok (p.2, { p.1 with listeners := q.2 })
+              else ok (p.2, p.1)) ∧
+          ∀ s₁ done,
+            host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize =
+              ok (s₁, done) →
+            ∃ listeners : endpoints.Endpoints host.Listener N,
+              listeners.table.rows.val = s₁.listeners.table.rows.val.set r.val none ∧
+              host.TcpHost.unbind ip asRef asMut clone world s now binding =
+                ok (done, if done then { s₁ with listeners } else s₁) := by
   obtain ⟨found, call, rows⟩ := EndpointsProofs.find_spec s.listeners binding
+  refine ⟨found, rows, ?_⟩
   cases found with
-  | none => exact ⟨none, s.listeners, by simp [host.TcpHost.unbind, call], rows, rfl⟩
+  | none => simp [host.TcpHost.unbind, call]
   | some r =>
-    obtain ⟨listeners, remove, after⟩ := EndpointsProofs.remove_spec s.listeners r
-    refine ⟨some r, listeners, ?_, rows, after⟩
-    simp only [host.TcpHost.unbind, call, remove, bind_ok, Aeneas.Std.uncurry]
+    refine ⟨?_, ?_⟩
+    · simp only [host.TcpHost.unbind, call, bind_ok]
+      apply congrArg
+      funext p
+      obtain ⟨s₁, done⟩ := p
+      cases done <;> simp
+      apply congrArg
+      funext q
+      obtain ⟨_, e⟩ := q
+      rfl
+    intro s₁ done loop
+    obtain ⟨listeners, remove, after⟩ := EndpointsProofs.remove_spec s₁.listeners r
+    refine ⟨listeners, after, ?_⟩
+    cases done <;> simp [host.TcpHost.unbind, call, loop, remove]
 
 /-- Source selection is IP's answer, with the requested destination and TOS. -/
 theorem source_address_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
@@ -399,6 +444,7 @@ theorem iss_hash_spec (pair : host.SocketPair) (value : W) (now : U64) :
 #print axioms listeners_ok_of_rows
 #print axioms fill_listener_nonoverlap
 #print axioms bind_listeners_ok
+#print axioms embryonic_spec
 #print axioms unbind_spec
 #print axioms suitable_spec
 #print axioms connect_port_spec

@@ -242,46 +242,93 @@ theorem service_quiet (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WO
       simp [host.due, quiet]
   simp only [host.TcpHost.service, due, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
-/-- With no call held, `retry` does nothing. -/
-theorem retry_none (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (now : Time) (idle : s.held = none) :
+/-- The host's clock after a step at `now`: it moves forward, never back. -/
+def later (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (now : Time) : Time :=
+  if s.now < now then now else s.now
+
+/-- The host after its clock moved to `later s now`. -/
+def advanced (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (now : Time) : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  if s.now < now then { s with now } else s
+
+/-- Each step first moves the host's clock to the larger of its own and the
+caller's time, changing nothing else. -/
+theorem advance_spec (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (now : Time) :
+    host.TcpHost.advance ip asRef asMut clone world s now = ok (later s now, advanced s now) ∧
+      advanced s now = { s with now := later s now } := by
+  unfold host.TcpHost.advance later advanced
+  by_cases lt : s.now < now
+  · simp [lt]
+  · simp [lt]
+
+/-- With no call held and no unbind waiting, `retry` does nothing. -/
+theorem retry_idle (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (now : Time) (held : s.held = none) (unbinding : s.unbinding = none) :
     host.TcpHost.retry ip asRef asMut clone world s now = ok (false, s) := by
   cases s; simp_all [host.TcpHost.retry, core.option.Option.take]
 
-/-- A command step while an answer or advice waits, with no call held and
-before the earliest wake: the step returns at once, does not ask its
-source, and changes nothing (UDP's `user_step_busy`). -/
+/-- A command step while an answer or advice waits, with no call held, no
+unbind waiting and before the earliest wake: the step moves the host's clock
+and does nothing else; it does not ask its source (UDP's
+`user_step_busy`). -/
 theorem command_step_busy {I : Type} (src : Source I (host.Command B))
     (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (now : Time) (i : I) (quiet : ¬ Machines.Due s.earliest now) (held : s.held = none)
+    (now : Time) (i : I) (quiet : ¬ Machines.Due s.earliest (later s now))
+    (held : s.held = none) (unbinding : s.unbinding = none)
     (busy : s.answer ≠ none ∨ s.pending ≠ none) :
     host.TcpHost.Insts.Fictionet_coreSMCommand.step ip asRef asMut clone world src s now i =
-      ok (s.earliest, s, i) := by
-  have keep : ({ s with held := none } : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
-      IPQ USERQ DEFER) = s := by cases s; simp_all
-  simp [host.TcpHost.Insts.Fictionet_coreSMCommand.step,
-    service_quiet ip asRef asMut clone world s now quiet, host.TcpHost.retry, held,
-    core.option.Option.take, keep, core.option.Option.is_some]
-  intro ha hp
-  rcases busy with h | h <;> contradiction
+      ok (s.earliest, advanced s now, i) := by
+  obtain ⟨adv, same⟩ := advance_spec ip asRef asMut clone world s now
+  rw [same] at adv ⊢
+  have earliest : s.earliest = ({ s with now := later s now } :
+      State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER).earliest := rfl
+  rw [earliest]
+  generalize ht : ({ s with now := later s now } :
+    State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) = t at adv ⊢
+  have fields : t.answer = s.answer ∧ t.pending = s.pending ∧ t.held = s.held ∧
+      t.unbinding = s.unbinding ∧ t.earliest = s.earliest := by
+    subst ht; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨fa, fp, fh, fu, fe⟩ := fields
+  have sq := service_quiet ip asRef asMut clone world t (later s now) (by rw [fe]; exact quiet)
+  have rt := retry_idle ip asRef asMut clone world t (later s now) (by rw [fh]; exact held)
+    (by rw [fu]; exact unbinding)
+  simp [host.TcpHost.Insts.Fictionet_coreSMCommand.step, adv, sq, rt]
+  intro ha hp _ _
+  rw [fa] at ha
+  rw [fp] at hp
+  rcases busy with b | b <;> contradiction
 
-/-- A command step with room, no call held and before the earliest wake:
-the step takes the source's next command, if any, and carries it out. -/
+/-- A command step with room, no call held, no unbind waiting and before
+the earliest wake: the step moves the host's clock, takes the source's next
+command, if any, and carries it out at that clock. -/
 theorem command_step_take {I : Type} (src : Source I (host.Command B))
     (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (now : Time) (i i' : I) (o : Option (host.Command B)) (pulled : src.next i = ok (o, i'))
-    (quiet : ¬ Machines.Due s.earliest now) (held : s.held = none)
-    (answer : s.answer = none) (pending : s.pending = none) :
+    (quiet : ¬ Machines.Due s.earliest (later s now)) (held : s.held = none)
+    (unbinding : s.unbinding = none) (answer : s.answer = none) (pending : s.pending = none) :
     host.TcpHost.Insts.Fictionet_coreSMCommand.step ip asRef asMut clone world src s now i =
       match o with
-      | none => ok (s.earliest, s, i')
-      | some c => host.TcpHost.command ip asRef asMut clone world s now c >>=
-          fun s' => ok (some now, s', i') := by
-  cases o <;> simp [host.TcpHost.Insts.Fictionet_coreSMCommand.step,
-    service_quiet ip asRef asMut clone world s now quiet, host.TcpHost.retry, held,
-    core.option.Option.take, core.option.Option.is_some, answer, pending, pulled]
-  all_goals cases s
-  all_goals simp_all
+      | none => ok (s.earliest, advanced s now, i')
+      | some c => host.TcpHost.command ip asRef asMut clone world (advanced s now) (later s now) c
+          >>= fun s' => ok (some (later s now), s', i') := by
+  obtain ⟨adv, same⟩ := advance_spec ip asRef asMut clone world s now
+  rw [same] at adv ⊢
+  have earliest : s.earliest = ({ s with now := later s now } :
+      State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER).earliest := rfl
+  rw [earliest]
+  generalize ht : ({ s with now := later s now } :
+    State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) = t at adv ⊢
+  have fields : t.answer = s.answer ∧ t.pending = s.pending ∧ t.held = s.held ∧
+      t.unbinding = s.unbinding ∧ t.earliest = s.earliest := by
+    subst ht; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨fa, fp, fh, fu, fe⟩ := fields
+  have sq := service_quiet ip asRef asMut clone world t (later s now) (by rw [fe]; exact quiet)
+  have rt := retry_idle ip asRef asMut clone world t (later s now) (by rw [fh]; exact held)
+    (by rw [fu]; exact unbinding)
+  cases o <;> simp [host.TcpHost.Insts.Fictionet_coreSMCommand.step, adv, sq, rt, pulled, fa, fp,
+    fh, fu, answer, pending, held, unbinding]
   rfl
 
 end Slots
@@ -290,8 +337,8 @@ end Slots
 
 `collect` empties the row's table slot and removes its pair from the index.
 The index, the key agreement and the distinct keys of `ConnRel` hold after
-it for the map without the pair; the backlog release that follows is kept
-as the call it is (TR's host window changes it, T0 03:41 (A)). -/
+it for the map without the pair. A row that still holds its listener's backlog
+slot (`counted`) gives it back through `release` (T0 03:41 (A)). -/
 
 section Collect
 
@@ -316,8 +363,9 @@ theorem collect_index (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WO
       host.TcpHost.collect ip asRef asMut clone world s slot =
         (match row.origin with
           | none => ok { s with connections := t, index := idx }
-          | some b => host.TcpHost.release ip asRef asMut clone world
-              { s with connections := t, index := idx } b) ∧
+          | some b => if row.counted then host.TcpHost.release ip asRef asMut clone world
+              { s with connections := t, index := idx } b
+            else ok { s with connections := t, index := idx }) ∧
       t.rows.val = s.connections.rows.val.set slot.val none ∧
       HashedRel H idx m' ∧
       (∀ q, m'.row q = if q = p then none else m.row q) ∧
@@ -328,7 +376,8 @@ theorem collect_index (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WO
   obtain ⟨idx, m', call, hrel, _, mrow, _⟩ := hashed_remove conn.shape s.index m conn.index p
   have key : keyAt s slot = some p := by simp [keyAt, held, TableProofs.keyOf]
   refine ⟨t, idx, m', ?_, rows, hrel, mrow, ?_, ?_⟩
-  · cases origin : row.origin <;> simp [host.TcpHost.collect, removed, call, origin]
+  · cases origin : row.origin <;> cases counted : row.counted <;>
+      simp [host.TcpHost.collect, removed, call, origin, counted]
   · intro q r
     rw [mrow]
     have newKey : keyAt { s with connections := t, index := idx } r =
@@ -464,7 +513,8 @@ end Statements
 #print axioms advise_next_spec
 #print axioms wake_spec
 #print axioms service_quiet
-#print axioms retry_none
+#print axioms advance_spec
+#print axioms retry_idle
 #print axioms command_step_busy
 #print axioms command_step_take
 #print axioms key_row_unique
