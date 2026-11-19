@@ -703,6 +703,26 @@ fn closed_engine_resets_a_syn() {
     assert!(a.told(|n| matches!(n, Notice::Error(Error::Reset))));
 }
 
+/// RFC 9293 sections 3.10.7.1 and 3.4.3: releasing a held window opens it,
+/// but a CLOSED engine sends no window update, before and after recovery.
+#[test]
+fn releasing_the_window_when_closed_sends_nothing() {
+    let held = Config {
+        hold_window: true,
+        ..plain()
+    };
+    let mut a = Side::<160>::new(engine(held, 5));
+    a.command(0, Command::HoldWindow(false));
+    assert!(a.told(|n| matches!(n, Notice::Ok)));
+    assert!(a.outputs().is_empty());
+    let mut b = Side::<160>::new(engine(held, 5));
+    b.command(0, Command::Recover);
+    b.outputs();
+    b.command(1, Command::HoldWindow(false));
+    assert!(b.outputs().is_empty());
+    assert_eq!(b.tcp.state(), State::Closed);
+}
+
 /// An unanswered SYN is retransmitted with backoff and the attempt ends
 /// once the SYN R2 has passed.
 #[test]
@@ -1189,26 +1209,6 @@ fn urgent_field_counts_from_a_start_below_zero() {
     assert_eq!(e.tcb.urgent_at(HALF as u32), Some(65535), "start -2^31");
     e.tcb.snd_up = None;
     assert_eq!(e.tcb.urgent_at(u32::MAX), None);
-}
-
-/// Astra 19:07 must-fix 2: reopening the receive window in CLOSED, before
-/// any SYN, stages a plain ACK at SND.NXT 0. It carries neither CWR nor URG.
-#[test]
-fn an_ack_before_the_first_syn_has_no_cwr_or_urgent() {
-    let mut a = Side::<160>::new(engine(
-        Config {
-            hold_window: true,
-            ..Config::default()
-        },
-        5,
-    ));
-    a.command(0, Command::HoldWindow(false));
-    let out = a.outputs();
-    assert!(!out.is_empty(), "the reopened window is announced");
-    for p in &out {
-        assert_eq!(p.flags & (flags::CWR | flags::URG), 0);
-        assert_eq!(p.urgent, 0);
-    }
 }
 
 // ---- The machine shell against core's laws (`Machines.Spec.Progress` and

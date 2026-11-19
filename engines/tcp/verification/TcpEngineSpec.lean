@@ -2280,7 +2280,11 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     let u := { t with holdWindow := on }
     let window := receiveWindow u
     let u := { u with rcvWindow := window }
-    (u, [.ok] ++ if t.rcvWindow < window then [acknowledgment u] else [], false)
+    -- RFC 9293 sections 3.10.7.1 and 3.4.3: the window update is an ACK, so
+    -- it goes out only on a synchronized connection (CLOSED sends only
+    -- resets, and a recovered connection is CLOSED until it opens again).
+    (u, [.ok] ++ if synchronized t.state && decide (t.rcvWindow < window) then
+      [acknowledgment u] else [], false)
   | .setKeepAlive on idle interval limit =>
     if 0 < idle ∧ 0 < interval ∧ 2 ≤ limit then
       ({ t with
