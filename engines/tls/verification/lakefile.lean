@@ -329,3 +329,6 @@ package tlsSpec where
 
 -- The frames of earlyRun: its four received records, in order.
 @[default_target] lean_lib TlsReceiveFramesExample
+
+-- Decision 14: every installed secret is one hash long; the exporter secret.
+@[default_target] lean_lib TlsSecretsHeld
