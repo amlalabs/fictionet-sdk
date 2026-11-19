@@ -101,9 +101,17 @@ set_option maxHeartbeats 1000000 in
 the failed number. -/
 theorem closeSend : Step f1 (.send .initial 1 1200 (hdr 1) internalClose)
     (sendOut f1 .initial 1 1200 (hdr 1) internalClose) f2 := by
-  apply Step.send (after := 2) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> fsimp))
-    (reserve := .next (by fsimp) (by decide) (fun h => by fsimp at h))
-    (room := fun live _ => absurd live (by fsimp)) (paced := fun live _ _ => absurd live (by fsimp))
+  refine Step.send (after := 2)
+    { sending := ?_, keys := ?_, reserve := .next (by fsimp) (by decide) (fun h => by fsimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun live _ => absurd live (by fsimp), responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := fun live _ _ => absurd live (by fsimp) }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> fsimp))
   all_goals first | (fsimp; done) | (fsimp; intro higher; cases higher <;> simp) |
     (fsimp; exact ⟨"", by simp⟩) | (fsimp; exact ⟨"", by decide⟩)
 

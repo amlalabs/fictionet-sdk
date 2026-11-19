@@ -52,7 +52,10 @@ theorem initial_send_acks {s t : Machine} {number x bytes d : Nat} {header : Hea
     (top : ∀ j, Processed s .initial j → j ≤ number) :
     Meets s (.ack .initial number) (.send .initial x bytes header frames) out ∨ ¬ Live t.phase := by
   match h with
-  | .send (framesValid := framesValid) (ackOnly := ackOnly) (ackPiggyback := ackPiggyback) .. =>
+  | .send ok _ =>
+      have framesValid := ok.framesValid
+      have ackOnly := ok.ackOnly
+      have ackPiggyback := ok.ackPiggyback
       left
       have frame : ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames := by
         by_cases el : frames.any Eliciting = true
@@ -90,7 +93,8 @@ theorem application_send_closes {s t : Machine} {x bytes : Nat} {header : Header
     (handshaking : s.phase = .handshaking)
     (h : Step s (.send .application x bytes header frames) out t) : ¬ Live t.phase := by
   match h with
-  | .send (applicationReady := ready) .. =>
+  | .send ok _ =>
+      have ready := ok.applicationReady
       rcases ready rfl with ne | server
       · exact absurd handshaking ne
       · rw [client] at server; cases server

@@ -317,12 +317,8 @@ theorem send_step {s t : Machine} {space : Space} {number bytes : Nat} {header :
         frame ∈ frames ∧ frame.ackCovers owed = true) := by
   have liveS : Live s.phase := Classical.byContradiction fun d => step_not_live h d live
   cases h with
-  | send =>
-      refine ⟨rfl, liveS, (reserve_strict ‹Reserve _ _ _›).2.1,
-        (show number ≤ s.next space + 1 by assumption), ?_⟩
-      exact (show Live s.phase → frames.any Eliciting = false → ∃ owed deadline frame,
-        s.ackOwed space owed = some deadline ∧ frame ∈ frames ∧ frame.ackCovers owed = true
-        by assumption) liveS
+  | send ok _ =>
+      exact ⟨rfl, liveS, (reserve_strict ok.reserve).2.1, ok.skip, ok.noAckLoop liveS⟩
   | exhaust => exact absurd live (by simp [silence, Live])
   | keysExhausted => exact absurd live (by simp [silence, Live])
 
@@ -625,9 +621,9 @@ theorem step_next {s t : Machine} {ev : Event} {out : List Effect} (h : Step s e
   cases ev with
   | send space number bytes header frames =>
       cases h with
-      | send =>
+      | send ok _ =>
           rw [record_send_next]
-          have skip : number ≤ s.next space + 1 := by assumption
+          have skip := ok.skip
           by_cases same : sp = space
           · subst same; simp [SendIn]; omega
           · simp [setAt_other _ _ _ _ same]
