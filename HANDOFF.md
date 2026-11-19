@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 23): 13 with Rust and a
+Input count against the spec's 15 (end of round 24): 13 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
 `entropy`, `drain`, `tick`, `reduceUdp`, `malformed`, `answer`). Missing
@@ -28,8 +28,10 @@ two-sided step theorem (`lookup`, `partialRead`, `established`,
 (`rust_start`, `rust_refines`) cover exactly the 13, named by `Covered`:
 the query-sending side, malformed messages (FORMERR run from `Dns.new`
 since round 20) and the application's answer (stale-answer run through
-the closing engine since round 23; no run yet holds a question, because
-only `Input::Message` writes one), no run with a reply to a query.
+the closing engine since round 23; since round 24 `HeldRun.lean` holds a
+question from `Dns.new` through `serve_query` and runs `Answer`, the
+expiry and the tick's `AnswerAll` on it through `step_refines`), no run
+with a reply to a query.
 Since round 15 every lookup name is in the closing domain (`normName`,
 Astra DNS-H1).
 
@@ -53,6 +55,51 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 24 (main had not moved, `64c137f81d`; Fable round-23 check: two
+findings, both fixed first, verdicts below; Astra file unchanged since
+round 23, no finding without a verdict):
+
+- `82fc03e221`, Fable finding 2: `Serve.serve_query_refused`. On a
+  related state with `next_handle = u64::MAX` and a query the spec holds
+  (`specAct … (decide (maxPending ≤ asked.length)) = .keep`),
+  `serve_query` returns the state unchanged, and the spec's
+  `Receive.question` applies on the reply route (`ServerRoute`). It goes
+  through `serve_query`'s own decision and `reply_route`, at the level
+  `message_step` uses.
+- `59201da920`, Fable finding 1: `DnsEngineRust/HeldRun.lean`. From
+  `Dns.new` with `Witness.config` (one listener, `held_max` 1), the query
+  `wwwQueryBytes` (`www.ex` A IN, QR clear) on the listener's UDP route
+  as a `message::RECORDS` message (`messageFits_of_below_records`).
+  `keep_inv`: the spec's one `Receive` there is `question`;
+  `held_reach`: the spec reaches `heldState` (handle 0, deadline 5000)
+  by `receive`; `held_start`: `serve_query` gives `Rel creditConfig st1
+  heldState`. Through `step_refines` from `st1`: `held_answer_run`
+  (`Answer 0` is the spec's `answer`, `answer_inv` rules out
+  `staleAnswer`; the drain returns `Output::Respond` on the listener's
+  route with `Origin::Query` of the query's octets, RCODE field 5, view
+  `serverOutput … ⟨false, 5, [], []⟩ []`; `Rel` to `{ nextHandle := 1 }`
+  after), `held_expire_run` (`Tick 5000`: `expireAsked`, RCODE 2,
+  `expire_inv`), `held_tick_run` (`Tick 0`: `AnswerAll.answer`, RCODE 5,
+  `tick_answer_inv`). Each run states `Dns.new`, `MessageFits` and the
+  `serve_query` equation.
+- `73a921d3a7`, open item 4 (the `remoteFor` server membership):
+  `DnsEngineRust/ServedRemotes.lean`, spec only. `Served`: every UDP
+  transmission is addressed to one of its lookup's servers, every TCP one
+  is on a key whose connection's remote is one (`ConnServes`, `RowsFrom`,
+  `ConnsKept`; `loseConnection` drops both together). `reachable_served`
+  over every transition; `reachable_remoteServed`: for `ReplyMatches s
+  route m p size` and `remoteFor s route = some e`, `e ∈
+  p.request.servers` (TCP through `reachable_keysNodup`, `key_unique`).
+  With `Remove.server_index` this gives the server index `retry_tcp` and
+  `remove_server` take.
+- `36cfa7e8dc`, step 4, `classify`'s `referral`: Rust
+  `Message::authority_has(kind)` (scan of the authority rows) and
+  `Message::referral` (NS, no SOA, AA clear); `Referral.lean`:
+  `authority_has_loop_spec`, `authority_has_spec`, `referral_spec`
+  (`= DnsEngine.referral dm` on any `MessageFits` message). Rust test
+  `a_referral_is_ns_in_authority_without_soa_or_aa`. The translation
+  moved `has_opt` into its own group file (no change to its definition).
 
 Round 23 (main had not moved, `64c137f81d`; no Fable finding; Astra 17:09
 DNS-H1, DNS-H2 and CROSS-H1 had no verdict, recorded below), correction 6
@@ -475,6 +522,36 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Fable round-23 check (`f402578421..647a6b14e8`), both fixed in round 24:
+1. No run or state with a held question exercised `answer_step`'s
+   `answer` branch, the tick's `AnswerAll.answer` or the SERVFAIL expiry:
+   confirmed (`serve_query` has no caller from `Dns.step`, so every state
+   the engine reaches from `Dns::new` holds no question;
+   `engine_stale_answer_run` changes nothing). Fixed in `59201da920` as
+   proposed, at the `Rel` level: `held_start` (from `Dns.new` through
+   `serve_query_spec`, `Rel creditConfig st1 heldState`, `heldState`
+   reachable by `receive`), then `held_answer_run` (a),
+   `held_expire_run` (b), `held_tick_run` (c), each through
+   `step_refines` and a drain whose output is `Output::Respond` on the
+   listener's route with the RCODE the finding names. Open, with
+   `Input::Message` (open item 5): replace `held_start`'s direct
+   `serve_query` call by `Input::Message` through `rustEngine` from
+   `E.start`.
+2. The handle-limit refusal was stated only below `serve_query`
+   (`keep_question_refused`): confirmed (at `next_handle = u64::MAX` the
+   spec's `Receive.question` is still enabled, so the engine's drop is a
+   machine limit on the run, owner decision 1). Fixed in `82fc03e221`:
+   `serve_query_refused` through `serve_query`, `server_action` and
+   `reply_route`, also concluding the spec's `question` step there. Open,
+   with `message_step`: `s.nextHandle + 1 < 2^64` in `InputFits` for
+   `message`, and `message_refused` at `Dns.step` level in the shape of
+   `tick_refused` (no output, state unchanged).
+
+Astra (`reviews-62b/findings/rebuild-engine-dns.md`): rechecked in round
+24, unchanged since round 23 (last section the 17:09 hourly review, its
+verdicts below); no finding without a verdict. `rebuild/lints` is still
+not in main.
+
 Astra hourly review 20261118-1709 (`reviews-62b/findings/rebuild-engine-dns.md`,
 added after round 22; rechecked against the code and spec in round 23):
 - DNS-H1 (held-question storage): confirmed. Every held question is
@@ -892,13 +969,23 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    With `classify_header_spec` and `reply_lookup_spec` the done mutators
    give the `qr = true` constructors other than `finish` with data,
    `canonical` (both need `chase` and the alias area, design commit) and
-   `serverFault` (the point above). `message_step` also owes, for
-   `retryTcp` and `removeServer`, that `remoteFor s route` is a server of
-   the lookup (see round 21 under Done).
+   `serverFault` (the point above). The server index `retryTcp` and
+   `removeServer` need is done since round 24:
+   `reachable_remoteServed` (`ServedRemotes.lean`) puts `remoteFor s
+   route` among `p.request.servers`, and `Remove.server_index` turns that
+   into an index below `serverCount p`. Since round 24 `referral` is done
+   both sides too (`referral_spec`), so what is left of `classify`'s
+   `Answer` branch is `normalize`, `ageRecords` and `chase` over the alias
+   area (design commit), and the final NXDOMAIN/NODATA/canonical choice,
+   which reads only RCODE (`full_rcode_spec`), `referral` and `sameName`.
 5. Witness runs that need `Input::Message` (brief Checks 3): Fable
-   round-13 finding 2 (replace the hand-built `witness`) and Astra 14:41
+   round-13 finding 2 (replace the hand-built `witness`), Astra 14:41
    DNS-H1's two runs (two sends on one route give no RTT sample; two
-   lookups on different local ports with one key give the mean).
+   lookups on different local ports with one key give the mean), and
+   Fable round-23 finding 1: `HeldRun.held_start` calls `serve_query`
+   directly; replace it by `Input::Message` through `rustEngine` from
+   `E.start`, then the three held-question runs from there. Also with
+   `message_step`: `message_refused` (Fable round-23 finding 2).
 
 ## Step 4 design (round 13), with its translation spike
 
@@ -984,6 +1071,27 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 24
+
+cargo test (43 pass), clippy `-D warnings` (`--no-deps`, all targets),
+fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
+`^axiom` in the translation, full `lake build --wfail` of the package
+(4928 jobs, no `sorryAx`), `#print axioms` on `serve_query_refused`,
+`keep_inv`, `held_reach`, `held_start`, `held_answer_run`,
+`held_expire_run`, `held_tick_run`, `reachable_served`,
+`reachable_remoteServed`, `authority_has_loop_spec`,
+`authority_has_spec`, `referral_spec`: `propext`, `Classical.choice`,
+`Quot.sound` only. Gate (`gate.sh`, once, record
+`verify-runs/1795057082492837816.json`, path of this worktree, commit
+`36cfa7e8dc`, translations unchanged): the same pin-check refusal as
+rounds 12 to 23 (`expected the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure.
+
+Process note: one command this round ran a bare `cat > /dev/null` by
+mistake (it read an empty stdin and wrote nothing). Nothing in the
+repository was affected.
 
 ## Checks at the end of round 23
 
