@@ -272,9 +272,11 @@ structure Received4 (cfg : Config) (c : Control) (d : Ipv4Datagram) (specific : 
   dst : d.header.dst = addr4 c.destination
 
 /-- RFC 1122 3.2.2.2: the new gateway is "on the same connected (sub-) net
-through which the Redirect arrived". -/
-def onArrivalNetwork4 (cfg : Config) (gateway : BitVec 32) : Prop :=
-  ∃ a, cfg.local4 a = true ∧ sameNet4 cfg a (natBytes 4 gateway.toNat) = true
+through which the Redirect arrived", the network of its sender `source`: one
+of the host's networks holds both. -/
+def onArrivalNetwork4 (cfg : Config) (source : List UInt8) (gateway : BitVec 32) : Prop :=
+  ∃ a, cfg.local4 a = true ∧ sameNet4 cfg a source = true ∧
+    sameNet4 cfg a (natBytes 4 gateway.toNat) = true
 
 /-- RFC 1122 3.2.2.2: "the current first-hop gateway for the specified
 destination", as far as a Redirect in `c` is concerned: its sender, when the
@@ -422,7 +424,7 @@ theorem error4_allowed {cfg : Config} {s : Machine} {c : Control} {d : Ipv4Datag
     (rule : match quotedProtocol (errorQuote c) with
       | some p => act = .toTransport p (icmp4Message c.bytes)
       | none => act = .discard) :
-    Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg) (currentGateway4 s c)
+    Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg c.source) (currentGateway4 s c)
       (addr4 specific) emtuS receivedAt transmittedAt receivedClock transmittedClock false
       echoes d (icmp4Message c.bytes) act := by
   obtain ⟨own, same, meaning, _⟩ := received4_prefix r
@@ -460,7 +462,7 @@ theorem icmp4_action_allowed {cfg : Config} {s : Machine} {c : Control} {d : Ipv
       singleHost4 cfg c.source = true ∧
       effect = { outgoing := [echoReply4 cfg s c specific id sq data] }) ∨
     ∃ act, Shows4 s c effect act ∧
-      (Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg) (currentGateway4 s c)
+      (Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg c.source) (currentGateway4 s c)
         (addr4 specific) emtuS receivedAt transmittedAt receivedClock transmittedClock false
         echoes d (icmp4Message c.bytes) act ∨
        (act = .discard ∧ Icmp4HasError c.bytes .shortQuote)) := by

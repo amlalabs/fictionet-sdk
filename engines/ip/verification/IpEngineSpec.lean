@@ -2420,13 +2420,17 @@ for the specified ICMP Destination Address"; the on-link rule for the IPv6
 target is checked by the link service. Sending to a remote destination always
 builds a route cache entry (`NextHop.default`), so the current first-hop
 gateway of a destination is the gateway of its entry, and a destination with no
-entry has none. The new gateway is an address of the destination's family: the
+entry has none. The engine has one interface, possibly with several IPv4
+networks; the network a Redirect arrived through is its sender's, so the new
+gateway must share a network of one of the host's addresses with the sender
+(that address's mask). The new gateway is an address of the destination's family: the
 IPv4 Redirect's Gateway Internet Address is a 32-bit internet address (RFC 792),
 the IPv6 Redirect's Target Address a 128-bit IPv6 address (RFC 4861 4.5, 8.1). -/
 def RedirectValid (cfg : Config) (s : Machine) (ipv6 : Bool) (sender destination : List UInt8)
     (tos : Option Nat) (gateway : List UInt8) : Prop :=
   s.routes.any (·.redirected ipv6 sender destination tos) = true ∧
-  (ipv6 = false → ∃ a, cfg.local4 a = true ∧ sameNet4 cfg a gateway = true) ∧
+  (ipv6 = false → ∃ a, cfg.local4 a = true ∧ sameNet4 cfg a sender = true ∧
+    sameNet4 cfg a gateway = true) ∧
   gateway.length = (if ipv6 then 16 else 4)
 
 /-- A probe sent through an old gateway cannot confirm an increase for the

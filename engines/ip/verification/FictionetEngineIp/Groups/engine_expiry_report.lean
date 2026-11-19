@@ -77,14 +77,14 @@ def engine.Ip.expire_slot
   (short : Bool) :
   Result (engine.Ip B Q S F H)
   := do
-  let report ← engine.Ip.slot_report bufferBufferInst self row
-  let self1 ← reassembly.Ip.free_slot bufferBufferInst self row
   if reports
   then
+    let report ← engine.Ip.slot_report bufferBufferInst self row
+    let self1 ← reassembly.Ip.free_slot bufferBufferInst self row
     match report with
     | none => ok self1
     | some report1 =>
       engine.Ip.error_action bufferBufferInst self1 report1 short
-  else ok self1
+  else reassembly.Ip.free_slot bufferBufferInst self row
 
 end fictionet_engine_ip

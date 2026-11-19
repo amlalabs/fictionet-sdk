@@ -42,7 +42,8 @@ default gateway. -/
 theorem sent0_routes : sent0.routes = [⟨false, dst, 0, gateway⟩] := rfl
 
 theorem sent0_valid : RedirectValid config sent0 false gateway dst none gateway2 :=
-  ⟨by decide +kernel, fun _ => ⟨[198, 51, 100, 2], by decide, by decide +kernel⟩, rfl⟩
+  ⟨by decide +kernel, fun _ => ⟨[198, 51, 100, 2], by decide, by decide +kernel, by decide +kernel⟩,
+    rfl⟩
 
 /-! ## Taken -/
 
@@ -95,7 +96,8 @@ theorem full_run : Admission.Steps (Admitted config1) start full :=
 theorem full_received : full.received.length = config1.receivedRows := rfl
 
 theorem full_valid : RedirectValid config1 full false gateway dst none gateway2 :=
-  ⟨by decide +kernel, fun _ => ⟨[198, 51, 100, 2], by decide, by decide +kernel⟩, rfl⟩
+  ⟨by decide +kernel, fun _ => ⟨[198, 51, 100, 2], by decide, by decide +kernel, by decide +kernel⟩,
+    rfl⟩
 
 /-- The Redirect is valid but its notice does not fit: the spec admits no
 step, so the engine must refuse it and stay as it was. -/

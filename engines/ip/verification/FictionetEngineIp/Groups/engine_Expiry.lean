@@ -53,23 +53,26 @@ def engine.Ip.expiry
   Result engine.Expiry
   := do
   let due ← engine.Ip.slot_due bufferBufferInst self r now
-  let size ←
-    engine.slot_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
-  let (k, ipv6) ←
-    match r.key with
-    | engine.Key.V4 _ _ _ _ => ok (r.key, false)
-    | engine.Key.V6 _ _ _ => ok (r.key, true)
-  let o ←
-    engine.expiry_report bufferBufferInst.corecloneCloneInst
-      { r with key := k }
-  let octets ←
-    match o with
-    | none => ok none
-    | some report =>
-      engine.Ip.error_goes bufferBufferInst self report credit short
-  match octets with
-  | none => ok { due, size, goes := false, octets := 0#u64, ipv6 }
-  | some octets1 => ok { due, size, goes := true, octets := octets1, ipv6 }
+  if due
+  then
+    let size ←
+      engine.slot_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
+    let (k, ipv6) ←
+      match r.key with
+      | engine.Key.V4 _ _ _ _ => ok (r.key, false)
+      | engine.Key.V6 _ _ _ => ok (r.key, true)
+    let o ←
+      engine.expiry_report bufferBufferInst.corecloneCloneInst
+        { r with key := k }
+    let octets ←
+      match o with
+      | none => ok none
+      | some report =>
+        engine.Ip.error_goes bufferBufferInst self report credit short
+    match octets with
+    | none => ok { due, size, goes := false, octets := 0#u64, ipv6 }
+    | some octets1 => ok { due, size, goes := true, octets := octets1, ipv6 }
+  else ok engine.NO_EXPIRY
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::expiry_at]:
     Source: 'engines/ip/src/engine.rs' -/

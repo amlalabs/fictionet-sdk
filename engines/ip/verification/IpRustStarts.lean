@@ -328,7 +328,11 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       pathTimes := by simp [IpSpec.Interface.start]
       routeFamily := by simp [IpSpec.Interface.start]
       oneFailed := by simp [IpSpec.Interface.start]
-      clock := by simpa [IpSpec.Interface.start] using early, valid := valid
+      clock := by simpa [IpSpec.Interface.start] using early
+      recentDeadline := by simp [IpSpec.Interface.start]
+      sentDeadline := by simp [IpSpec.Interface.start]
+      freshSlots := by simp [IpSpec.Fresh, IpSpec.Interface.start]
+      valid := valid
       ids := ⟨sinv, by rw [sview]; rfl⟩
       issued := fun row mem => by
         have e := lh.length
