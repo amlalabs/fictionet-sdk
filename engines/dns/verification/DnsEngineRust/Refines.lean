@@ -309,7 +309,8 @@ sends, the spec's ranges for the retry timers and limit, a TCP wait below
 the clock limit, the counts within their tables, the slot numbers and the
 excluded ports below 64512, the source ports of `max_lookups *
 work_limit` in-flight transmissions with the excluded ports fitting the
-ports from 1024 up, and the tables meeting `Config.Valid` and
+ports from 1024 up, a positive hold time below the clock limit and a
+positive held-question count, and the tables meeting `Config.Valid` and
 `ReplySources` (`TablesValid`). -/
 def Accepts (L S A C Q : Usize) {P X : Usize} (c : Config P X) : Prop :=
   0 < c.work_limit.val ∧ 0 < c.max_retained.val ∧ 512 ≤ c.udp_receive.val ∧
@@ -322,7 +323,9 @@ def Accepts (L S A C Q : Usize) {P X : Usize} (c : Config P X) : Prop :=
     c.source_count.val ≤ P.val ∧ c.excluded_count.val ≤ X.val ∧
     L.val < 64512 ∧ c.excluded_count.val < 64512 ∧
     c.max_lookups.val * c.work_limit.val + c.excluded_count.val < 64512 ∧
-    c.listener_count.val ≤ P.val ∧ c.unicast_count.val ≤ P.val ∧ TablesValid c
+    c.listener_count.val ≤ P.val ∧ c.unicast_count.val ≤ P.val ∧
+    0 < c.server_hold_ms.val ∧ c.server_hold_ms.val < clockLimit ∧ 0 < c.held_max.val ∧
+    TablesValid c
 
 theorem empty_row (S A : Usize) : ∃ p, lookup.empty S A = ok p := ⟨_, rfl⟩
 
@@ -369,7 +372,7 @@ theorem new_starts (c : Config P X) :
     obtain ⟨qa, hqa, hqah⟩ := QueueProofs.new_spec (Asked B) Q
     have hacc' := hacc
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
-      h19, h20, h21, h23, h24, htab⟩ := hacc'
+      h19, h20, h21, h23, h24, h26, h27, h28, htab⟩ := hacc'
     have h25 : 0 < c.unicast_count.val ∨ c.listener_count.val = 0 := by
       by_cases hz : c.listener_count.val = 0
       · exact Or.inr hz
@@ -405,17 +408,20 @@ theorem new_starts (c : Config P X) :
     have e21 : ¬ 64512 ≤ t.val := by omega
     have e23 : ¬ P.val < c.listener_count.val := by omega
     have e24 : ¬ P.val < c.unicast_count.val := by omega
+    have e26 : ¬ c.server_hold_ms.val = 0 := by omega
+    have e27 : ¬ clockLimit ≤ c.server_hold_ms.val := by omega
+    have e28 : ¬ c.held_max.val = 0 := by omega
     refine ⟨some ⟨0#u64, 0#usize, 0#usize, 0#u64, none, none, q, qa, 0#u64, c, sl, rt,
       Array.repeat C Connection.ZERO, Array.repeat C Open.ZERO⟩, ?_, hacc, ?_⟩
     · simp [Dns.new, lift, hC, hQ, hL, hA, hE, hW, hM, hP, hK, hk, ht, hq, hqa, hp, hsl, hrt,
         e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17, e18, e19,
-        e20, e21, e23, e24, e25]
+        e20, e21, e23, e24, e25, e26, e27, e28]
     · intro cfg hag
       have hex : cfg.excludedPorts.length = c.excluded_count.val := by
         rw [hag.excluded, List.length_map, List.length_take, array_length]; omega
       exact ⟨hag, (by rw [← hag.lookups]; exact h5), (by rw [← hag.retained]; exact h6),
         (by rw [← hag.retained]; exact h7), (by rw [← hag.work]; exact h9), h8,
-        (by rw [hex, ← hag.lookups, ← hag.work]; exact h21), (by simp), h16, h25, rfl, rfl,
+        (by rw [hex, ← hag.lookups, ← hag.work]; exact h21), (by simp), h16, h27, h25, rfl, rfl,
         ⟨[], hqah, rfl⟩, (by simp), (by simp), (by simp), rfl,
         hrtok, (by simp [hrtl]), (by simp [hrtl]), rfl, rfl,
         hslok, (by simp [hsll]), (by simp), (by intro p hp; simp [hsll] at hp), (by simp),
@@ -454,6 +460,8 @@ theorem new_starts (c : Config P X) :
           let t ← k + UScalar.cast .U64 c.excluded_count
           if t >= HIGH_PORTS then ok none else do
             if (c.listener_count > P) || (c.unicast_count > P) then ok none else do
+            if ((c.server_hold_ms = 0#u64) || (c.server_hold_ms >= CLOCK_LIMIT)) ||
+              (c.held_max = 0#u32) then ok none else do
             let b ← Config.tables_valid c
             if b then do
             let q ← fictionet_core.queue.Queue.new (Queued B) Q
@@ -524,11 +532,28 @@ theorem new_starts (c : Config P X) :
     simp only [show ((c.listener_count > P) || (c.unicast_count > P)) = false by
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac,
       Bool.false_eq_true, ↓reduceIte]
+    by_cases e26 : c.server_hold_ms.val = 0 ∨ clockLimit ≤ c.server_hold_ms.val ∨
+        c.held_max.val = 0
+    · simp only [show (((c.server_hold_ms = 0#u64) || (c.server_hold_ms >= CLOCK_LIMIT)) ||
+          (c.held_max = 0#u32)) = true by
+        rcases e26 with e | e | e
+        · have : c.server_hold_ms = 0#u64 := by scalar_tac
+          simp [this]
+        · have : c.server_hold_ms >= CLOCK_LIMIT := by scalar_tac
+          simp [this]
+        · have : c.held_max = 0#u32 := by scalar_tac
+          simp [this], ↓reduceIte]
+    simp only [show (((c.server_hold_ms = 0#u64) || (c.server_hold_ms >= CLOCK_LIMIT)) ||
+        (c.held_max = 0#u32)) = false by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
+      refine ⟨⟨?_, ?_⟩, ?_⟩ <;> scalar_tac,
+      Bool.false_eq_true, ↓reduceIte]
     have e20 : ¬ TablesValid c := by
       intro hv
       exact hacc ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega,
         by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega,
-        by omega, by omega, by omega, by omega, by omega, by omega, hv⟩
+        by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega,
+        hv⟩
     simp [tables_valid_spec c hsc (by omega) (by omega), e20]
 
 /-- Under an admitted spec configuration, the state `Dns::new` starts in
@@ -546,7 +571,7 @@ configuration agrees with: `Dns::new` checks that the host has a unicast
 address when anything listens. -/
 theorem accepts_replySources (c : Config P X) (hacc : Accepts L S A C Q c) (cfg : DnsEngine.Config)
     (hag : Agrees c cfg) : DnsEngine.Interface.ReplySources cfg := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, htab⟩ := hacc
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, htab⟩ := hacc
   intro l hl
   have hpos : 0 < c.listener_count.val := by
     apply Nat.pos_of_ne_zero
@@ -568,7 +593,8 @@ is admitted: `Dns::new` checks every part of `Config.Valid` and
 theorem accepts_admitted (c : Config P X) (hacc : Accepts L S A C Q c) (cfg : DnsEngine.Config)
     (hag : Agrees c cfg) : DnsEngine.Interface.Admitted cfg := by
   have hrep := accepts_replySources c hacc cfg hag
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hport, hsrc, hlv,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hport,
+    hsrc, hlv,
     h53⟩ := hacc
   refine ⟨⟨?_, ?_, ?_⟩, hrep⟩
   · intro hne
@@ -605,7 +631,7 @@ theorem accepts_admitted_exists (c : Config P X) (hacc : Accepts L S A C Q c) :
     ∃ cfg, Agrees c cfg ∧ DnsEngine.Interface.Admitted cfg := by
   have hacc' := hacc
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
-    h19, h20, h21, h23, h24, -⟩ := hacc'
+    h19, h20, h21, h23, h24, h26, -, h28, -⟩ := hacc'
   let cfg : DnsEngine.Config :=
     { udpMinimum := c.udp_minimum.val
       udpMinimumRange := ⟨h10, h11⟩
@@ -627,9 +653,13 @@ theorem accepts_admitted_exists (c : Config P X) (hacc : Accepts L S A C Q c) :
       listeners := (c.listeners.val.take c.listener_count.val).map epView
       sources := (c.sources.val.take c.source_count.val).map epView
       unicastAddresses := (c.unicast.val.take c.unicast_count.val).map addressView
-      excludedPorts := (c.excluded.val.take c.excluded_count.val).map fin16 }
+      excludedPorts := (c.excluded.val.take c.excluded_count.val).map fin16
+      serverHold := c.server_hold_ms.val
+      serverHoldPositive := h26
+      maxPending := c.held_max.val
+      maxPendingPositive := h28 }
   have hag : Agrees c cfg :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h17, rfl, h18, rfl, h23, rfl, h24, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h17, rfl, h18, rfl, h23, rfl, h24, rfl, rfl, rfl⟩
   exact ⟨cfg, hag, accepts_admitted c hacc cfg hag⟩
 
 end DnsEngineRust

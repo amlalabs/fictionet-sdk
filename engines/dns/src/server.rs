@@ -11,7 +11,6 @@ use crate::table::{self, Test};
 use crate::{Asked, Connection, Dns, Endpoint, Origin, Queued, REFUSED, Route, SERVFAIL};
 
 /// What a server does with a decoded query (`Dns::server_action`).
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ServerAction {
     /// Nothing: not for a listener, too large, or dropped when full.
@@ -110,9 +109,6 @@ impl<
     /// server takes. TCP frames up to 65,535 octets (RFC 7766 section 8);
     /// a UDP query fits 512 octets (RFC 1035 section 4.2.1), or this
     /// host's receive size when it carries OPT (RFC 6891 section 6.2.4).
-    // The query step (`Input::Message`, brief step 4) is its caller; until
-    // it lands only the tests call it.
-    #[allow(dead_code)]
     pub(crate) fn server_size_ok<const R: usize>(
         &self,
         route: &Route,
@@ -143,9 +139,6 @@ impl<
     /// are full, dropped over UDP (`busyUdpDrop`) and refused with
     /// SERVFAIL over TCP (`busy`), which may not silently omit a pipelined
     /// query (RFC 7766 section 6.2.1.1).
-    // The query step (`Input::Message`, brief step 4) is its caller; until
-    // it lands only the tests call it.
-    #[allow(dead_code)]
     pub(crate) fn server_action<const R: usize>(
         &self,
         route: &Route,
@@ -174,6 +167,67 @@ impl<
                 }
             }
         }
+    }
+
+    /// The `qr = false` side of `Receive` for a decoded query on a
+    /// connected route the step has touched: the decision
+    /// (`server_action`, with the held questions full at `held_max`), then
+    /// its write. `Respond` queues the reply with that RCODE and no data on
+    /// the reply route (`error`, `busy`); `Keep` holds the question
+    /// (`question`). A listening route always has a reply route (`Dns::new`
+    /// requires a unicast address when anything listens).
+    // The query step (`Input::Message`, brief step 4) is its caller; until
+    // it lands only the tests call it.
+    #[allow(dead_code)]
+    pub(crate) fn serve_query<const R: usize>(
+        &mut self,
+        route: Route,
+        msg: Message<B, R>,
+        size: usize,
+    ) where
+        B: Octets,
+    {
+        let full = self.asked.len() as u64 >= self.config.held_max as u64;
+        let action = self.server_action(&route, &msg, size, full);
+        self.write_action(&route, action, msg.octets);
+    }
+
+    /// The write for a decision: a reply or a held question on the reply
+    /// route (`ServerRoute`).
+    fn write_action(&mut self, route: &Route, action: ServerAction, octets: B) {
+        match action {
+            ServerAction::Drop => {}
+            ServerAction::Respond { rcode } => match self.reply_route(route) {
+                None => {}
+                Some(reply) => self.enqueue(Queued::Respond {
+                    route: reply,
+                    origin: Origin::Query { octets, rcode },
+                }),
+            },
+            ServerAction::Keep => match self.reply_route(route) {
+                None => {}
+                Some(reply) => self.keep_question(reply, octets),
+            },
+        }
+    }
+
+    /// `keepQuestion`: hold the query under the next handle until
+    /// `server_hold_ms` from now. A handle counter at `u64::MAX` is the
+    /// machine limit (owner decision 1): past it the question is not kept
+    /// and nothing changes.
+    fn keep_question(&mut self, reply: Route, query: B) {
+        let handle = self.next_handle;
+        if handle == u64::MAX {
+            return;
+        }
+        let row = Asked {
+            handle,
+            route: reply,
+            query,
+            deadline: self.now + self.config.server_hold_ms,
+        };
+        let _ = self.asked.push(row);
+        self.next_handle = handle + 1;
     }
 
     /// `answerQuestion` then `touch`: the reply to a held question goes

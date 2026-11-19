@@ -43,7 +43,7 @@ abbrev PReach := DnsEngine.Interface.Reachable portConfig
 theorem port_agrees : Agrees portEngineConfig portConfig := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [portEngineConfig, config], ?_,
     by simp [portEngineConfig, config], ?_, by simp [portEngineConfig, config], ?_,
-    by simp [portEngineConfig, config], ?_⟩
+    by simp [portEngineConfig, config], ?_, rfl, rfl⟩
   · simp [portEngineConfig, config, Array.repeat_val, clientEp_view]; rfl
   · simp [portEngineConfig, config, Array.repeat_val]; rfl
   · simp [portEngineConfig, config, Array.repeat_val, serverEp_view]; rfl

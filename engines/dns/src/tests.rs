@@ -24,6 +24,8 @@ fn config() -> Config<2, 2> {
         listener_count: 0,
         unicast: [address(1), address(2)],
         unicast_count: 2,
+        server_hold_ms: 5000,
+        held_max: 1024,
     }
 }
 
@@ -1796,4 +1798,73 @@ fn a_tick_expires_or_answers_every_held_question() {
     assert_eq!(replies[2].2, REFUSED);
     // The answer was a complete message on connection 1: it is activity.
     assert_eq!(engine.connections[0].activity, 20);
+}
+
+/// `Receive` with QR clear (RFC 1035 section 4.2, RFC 7766 section
+/// 6.2.1.1): a query to a listener is held under the next handle until
+/// `server_hold_ms` from now, and the application's answer goes back on
+/// the route it came by; an immediate error is answered at once; with
+/// `held_max` questions held, a UDP query is dropped and a TCP one gets
+/// SERVFAIL.
+#[test]
+fn a_query_to_a_listener_is_held_answered_at_once_or_refused_when_full() {
+    let mut engine = Engine::new(Config {
+        listeners: [endpoint(1, 53), Endpoint::ZERO],
+        listener_count: 1,
+        held_max: 1,
+        ..config()
+    })
+    .expect("valid config");
+    let udp = Route::Udp {
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+    };
+    let none = [message::Record::ZERO; 2];
+    let mut plain = query(0, 1, 1, none, 0, 40);
+    plain.octets.0[0] = 0xc1;
+    engine.serve_query(udp, plain, 40);
+    assert_eq!(
+        (engine.held(), engine.queued(), engine.next_handle),
+        (1, 0, 1)
+    );
+    assert_eq!(engine.asked.pop().map(|row| row.deadline), Some(5000));
+    hold(&mut engine, 0, udp, 5000, 0xc1);
+    // An AXFR query is answered at once with REFUSED (5, `immediateError`).
+    engine.serve_query(udp, query(0, 1, 252, none, 0, 40), 40);
+    assert_eq!(engine.queued(), 1);
+    match drain(&mut engine).remove(0) {
+        Output::Respond {
+            route,
+            origin: Origin::Query { rcode, .. },
+        } => assert!(route.same(&udp) & (rcode == 5)),
+        _ => panic!("an immediate error"),
+    }
+    // Full (one held of one): a UDP query is dropped.
+    engine.serve_query(udp, query(0, 1, 1, none, 0, 40), 40);
+    assert_eq!(
+        (engine.held(), engine.queued(), engine.next_handle),
+        (1, 0, 1)
+    );
+    // The held question is answered on its route.
+    engine.step(Input::Answer { handle: 0 });
+    let replies = held_replies(&mut engine);
+    assert!(matches!(replies.as_slice(), [(r, 0xc1, REFUSED)] if r.same(&udp)));
+    // A TCP query on a connection to the listener, while full, gets SERVFAIL.
+    hold(&mut engine, 1, udp, 5000, 0xc2);
+    engine.step(Input::Established(Connection {
+        key: 3,
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40001),
+        client: false,
+        activity: 0,
+    }));
+    let tcp = Route::Tcp { key: 3 };
+    engine.serve_query(tcp, query(0, 1, 1, none, 0, 40), 40);
+    match drain(&mut engine).remove(0) {
+        Output::Respond {
+            route,
+            origin: Origin::Query { rcode, .. },
+        } => assert!(route.same(&tcp) & (rcode == SERVFAIL)),
+        _ => panic!("SERVFAIL"),
+    }
 }

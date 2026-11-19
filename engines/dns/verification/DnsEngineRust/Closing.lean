@@ -651,7 +651,8 @@ def defaultRust : Config 1#usize 1#usize :=
     sources := Array.repeat 1#usize Endpoint.ZERO, source_count := 0#usize,
     excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize,
     listeners := Array.repeat 1#usize Endpoint.ZERO, listener_count := 0#usize,
-    unicast := Array.repeat 1#usize Address.ZERO, unicast_count := 0#usize }
+    unicast := Array.repeat 1#usize Address.ZERO, unicast_count := 0#usize,
+    server_hold_ms := 5000#u64, held_max := 1024#u32 }
 
 theorem defaultConfig_admitted : DnsEngine.Interface.Admitted defaultConfig := by
   unfold DnsEngine.Interface.Admitted DnsEngine.Config.Valid DnsEngine.Interface.ReplySources
@@ -664,7 +665,7 @@ theorem default_fits :
     Fits 256#usize 1#usize 128#usize 65536#usize 65536#usize (fun _ => defaultRust) defaultConfig := by
   refine ⟨?_, ?_⟩
   · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [defaultRust], ?_,
-      by simp [defaultRust], ?_, by simp [defaultRust], ?_, by simp [defaultRust], ?_⟩
+      by simp [defaultRust], ?_, by simp [defaultRust], ?_, by simp [defaultRust], ?_, rfl, rfl⟩
     · simp [defaultRust, defaultConfig]
     · simp [defaultRust, defaultConfig]
     · simp [defaultRust, defaultConfig]

@@ -216,6 +216,8 @@ structure Agrees (c : Config P X) (cfg : DnsEngine.Config) : Prop where
   listeners : cfg.listeners = (c.listeners.val.take c.listener_count.val).map epView
   unicastCount : c.unicast_count.val ≤ P.val
   unicast : cfg.unicastAddresses = (c.unicast.val.take c.unicast_count.val).map addressView
+  serverHold : c.server_hold_ms.val = cfg.serverHold
+  maxPending : c.held_max.val = cfg.maxPending
 
 /-- The sends to server `i` over TCP (`tcp`) or UDP in a send log. -/
 def sendsTo (log : List Sent) (i : Nat) (tcp : Bool) : Nat :=
@@ -257,6 +259,9 @@ structure Rel (cfg : DnsEngine.Config) (st : Dns B L S A C Q P X) (s : DnsEngine
   /-- The TCP wait is below the clock limit (`Dns::new` refuses a longer
   one), so an open's deadline and a TCP send's retry time fit a `u64`. -/
   tcpWait : st.config.tcp_wait.val < clockLimit
+  /-- The hold time is below the clock limit (`Dns::new` refuses a longer
+  one), so a held question's deadline fits a `u64`. -/
+  hold : st.config.server_hold_ms.val < clockLimit
   /-- Every listener has a unicast reply address (`ReplySources`; `Dns::new`
   checks it): the host has one, or nothing listens. -/
   replies : 0 < st.config.unicast_count.val ∨ st.config.listener_count.val = 0

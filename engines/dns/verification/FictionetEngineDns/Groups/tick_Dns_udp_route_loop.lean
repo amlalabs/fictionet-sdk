@@ -49,8 +49,9 @@ def tick.Dns.udp_route_loop
   (retry : Std.U32) (i11 : Std.U64) (i12 : Std.U64) (a : Array Endpoint P)
   (i13 : Std.Usize) (a1 : Array Std.U16 X) (i14 : Std.Usize)
   (a2 : Array Endpoint P) (i15 : Std.Usize) (a3 : Array Address P)
-  (i16 : Std.Usize) (a4 : Array (Pending S A) L) (a5 : Array Std.U16 L)
-  (i17 : Std.Usize) (s : slots.Slots Rtt 1024#usize) (a6 : Array Connection C)
+  (i16 : Std.Usize) (i17 : Std.U64) (i18 : Std.U32)
+  (a4 : Array (Pending S A) L) (a5 : Array Std.U16 L) (i19 : Std.Usize)
+  (s : slots.Slots Rtt 1024#usize) (a6 : Array Connection C)
   (a7 : Array Open C) (slot : Std.Usize) (all_in : Bool) (id : Std.U16)
   (port : Std.U16) (retry1 : Std.U32) (count : Std.Usize) (server : Std.Usize)
   :
@@ -92,9 +93,11 @@ def tick.Dns.udp_route_loop
                 listeners := a2,
                 listener_count := i15,
                 unicast := a3,
-                unicast_count := i16
+                unicast_count := i16,
+                server_hold_ms := i17,
+                held_max := i18
               },
-            lookups := { rows := a4, order := a5, count := i17 },
+            lookups := { rows := a4, order := a5, count := i19 },
             rtts := s,
             connections := a6,
             opening := a7
@@ -103,14 +106,14 @@ def tick.Dns.udp_route_loop
       | none =>
         let server1 ← server + 1#usize
         tick.Dns.udp_route_loop i i1 i2 i3 o o1 q q1 i4 i5 i6 i7 i8 i9 i10
-          retry i11 i12 a i13 a1 i14 a2 i15 a3 i16 a4 a5 i17 s a6 a7 slot
-          all_in id port retry1 count server1
+          retry i11 i12 a i13 a1 i14 a2 i15 a3 i16 i17 i18 a4 a5 i19 s a6 a7
+          slot all_in id port retry1 count server1
       | some route => ok (some (server, route))
     else
       let server1 ← server + 1#usize
       tick.Dns.udp_route_loop i i1 i2 i3 o o1 q q1 i4 i5 i6 i7 i8 i9 i10 retry
-        i11 i12 a i13 a1 i14 a2 i15 a3 i16 a4 a5 i17 s a6 a7 slot all_in id
-        port retry1 count server1
+        i11 i12 a i13 a1 i14 a2 i15 a3 i16 i17 i18 a4 a5 i19 s a6 a7 slot
+        all_in id port retry1 count server1
   else ok none
 partial_fixpoint
 
@@ -142,7 +145,8 @@ def tick.Dns.udp_route
         self.config.server_idle self.config.sources self.config.source_count
         self.config.excluded self.config.excluded_count self.config.listeners
         self.config.listener_count self.config.unicast
-        self.config.unicast_count self.lookups.rows self.lookups.order
+        self.config.unicast_count self.config.server_hold_ms
+        self.config.held_max self.lookups.rows self.lookups.order
         self.lookups.count self.rtts self.connections self.opening slot all_in
         id port self.config.retry_limit count 0#usize
   else ok none

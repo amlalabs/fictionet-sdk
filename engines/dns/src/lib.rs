@@ -291,6 +291,11 @@ pub struct Config<const P: usize, const X: usize> {
     /// 2181 section 4.1): the first `unicast_count`.
     pub unicast: [Address; P],
     pub unicast_count: usize,
+    /// How long the server holds a question for the application, in
+    /// milliseconds (`serverHold`, positive, below `CLOCK_LIMIT`).
+    pub server_hold_ms: u64,
+    /// The questions the server holds at once (`maxPending`, positive).
+    pub held_max: u32,
 }
 
 impl<const P: usize, const X: usize> Config<P, X> {
@@ -663,9 +668,6 @@ pub struct Dns<
     /// `retainedCredits`, so they fit the `Q` rows the output queue has.
     asked: Queue<Asked<B>, Q>,
     /// The handle the next held question gets (`nextHandle`).
-    // Its writer is `keepQuestion`, the query step's `question` branch
-    // (`Input::Message`, brief step 4); until that lands it stays 0.
-    #[allow(dead_code)]
     next_handle: u64,
     config: Config<P, X>,
     /// The outstanding lookups (`lookups`), in stable slots.
@@ -703,7 +705,9 @@ impl<
     /// the source ports of `max_lookups * work_limit` in-flight
     /// transmissions fit the ports from 1024 up, so a usable port is always
     /// free for a UDP send. The listener and unicast tables hold their
-    /// counts, and the tables meet `Config.Valid` and `ReplySources`
+    /// counts, a question is held for a positive time below the clock
+    /// limit and at least one can be held, and the tables meet
+    /// `Config.Valid` and `ReplySources`
     /// (`tables_valid`).
     pub fn new(config: Config<P, X>) -> Option<Self> {
         if (config.work_limit == 0) | (config.max_retained == 0) | (config.udp_receive < 512) {
@@ -738,6 +742,12 @@ impl<
             return None;
         }
         if (config.listener_count > P) | (config.unicast_count > P) {
+            return None;
+        }
+        if (config.server_hold_ms == 0)
+            | (config.server_hold_ms >= CLOCK_LIMIT)
+            | (config.held_max == 0)
+        {
             return None;
         }
         if !config.tables_valid() {

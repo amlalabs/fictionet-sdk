@@ -215,7 +215,8 @@ theorem tcp_route_loop_spec (st : Dns B L S A C Q P X) (id : U16) (fr : Route â†
           st.config.udp_minimum st.config.no_history st.config.retry_limit st.config.tcp_wait
           st.config.server_idle st.config.sources st.config.source_count st.config.excluded
           st.config.excluded_count st.config.listeners st.config.listener_count st.config.unicast
-          st.config.unicast_count st.lookups.rows st.lookups.order st.lookups.count st.rtts
+          st.config.unicast_count st.config.server_hold_ms st.config.held_max
+          st.lookups.rows st.lookups.order st.lookups.count st.rtts
           st.connections st.opening slot allIn id st.config.retry_limit count k = ok o âˆ§
         o.map (fun x => (x.1.val, x.2)) =
           ((List.range count.val).drop k.val).findSome?

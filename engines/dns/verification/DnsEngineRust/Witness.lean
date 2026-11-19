@@ -82,7 +82,8 @@ def config : Config 2#usize 1#usize :=
     server_idle := 5000#u64, sources := Array.repeat 2#usize (clientEp 40000#u16),
     source_count := 1#usize, excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize,
     listeners := Array.repeat 2#usize serverEp, listener_count := 1#usize,
-    unicast := Array.from [serverA, clientA] (by rfl), unicast_count := 2#usize }
+    unicast := Array.from [serverA, clientA] (by rfl), unicast_count := 2#usize,
+    server_hold_ms := 5000#u64, held_max := 1#u32 }
 
 abbrev WEngine := Dns (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize 2#usize 1#usize
 
@@ -127,7 +128,7 @@ theorem serverConn_view : connView serverConn = serverConnView := by
 
 theorem config_agrees : Agrees config creditConfig := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [config], ?_, by simp [config], ?_,
-    by simp [config], ?_, by simp [config], ?_⟩
+    by simp [config], ?_, by simp [config], ?_, rfl, rfl⟩
   · simp [config, Array.repeat_val, clientEp_view]; rfl
   · simp [config, Array.repeat_val]; rfl
   · simp [config, Array.repeat_val, serverEp_view]; rfl
@@ -491,6 +492,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st again ∧ Reach again �
       ports := by simp [hcfg]
       clock := by simp [clockLimit]
       tcpWait := by simp [clockLimit, config]
+      hold := by simp [clockLimit, config]
       replies := Or.inl (by simp [config])
       now := rfl
       zones := rfl
