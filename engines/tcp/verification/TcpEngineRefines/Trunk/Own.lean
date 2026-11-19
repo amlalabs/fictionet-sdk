@@ -55,12 +55,26 @@ theorem idle_restart_capped (C : TcpSpec.Congestion) (ch : TcpSpec.Choice) (idle
     have h2 : ¬ idle > rto := by omega
     simp only [h1, h2, ↓reduceIte]
 
-/-- `Inside` reads nothing of the congestion state, so the idle restart
-keeps it. -/
+/-- The idle restart changes only cwnd, so it keeps `Tcb.Carried`: of the
+congestion state, `Tcb.Carried` reads the MSS, the limited-transmit
+allowance and the duplicate count, which the restart keeps. -/
+theorem restarted_carried {t : TcpSpec.Tcb} (ch : TcpSpec.Choice) (h : t.Carried) :
+    (TcpSpec.restarted t ch).Carried := by
+  have e := TcpSpec.idleRestart_allowanceWord t.congestion ch (t.now - t.lastSentAt) t.rtt.rto
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12,
+    ⟨⟨mss, peer⟩, text, high⟩, sep, allowance, amss, apeer⟩ := h
+  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12,
+    ⟨⟨?_, peer⟩, text, high⟩, sep, ?_, ?_, apeer⟩
+  · simp only [TcpSpec.restarted, e.2.2]; exact mss
+  · simp only [TcpSpec.restarted, e.1, e.2.1]; exact allowance
+  · simp only [TcpSpec.restarted, e.2.2]; exact amss
+
+/-- `Inside` reads of the congestion state only what the idle restart
+keeps. -/
 theorem Inside.restarted {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
     (ch : TcpSpec.Choice) : Inside c n (TcpSpec.restarted t ch) := by
   obtain ⟨i, S, Y, D, side⟩ := h
-  exact ⟨{ i with }, S, Y, D, side.of_view rfl⟩
+  exact ⟨{ i with carried := restarted_carried ch i.carried }, S, Y, D, side.of_view rfl⟩
 
 /-- An own event's spec core releases nothing and stages at most 14
 effects, so its effects fit the 24 staged places. -/

@@ -14,12 +14,12 @@ event's public step theorem, over the finalizer's contract
 
 - `command_event_of_core`: `CommandEventAt` for a command whose core meets
   `CommandCore`.
-- `finish_batch_event`: `FinishBatchEvent`, the end of a reception batch:
-  `hold_acks(false)` is the spec's `holdAcks false`, over the machine's
-  margin `MidMargin` until `TcpSpec.Mid` carries it
-  (`finish_batch_within` is the same from any margin inside the slack).
+- `finish_batch_of`: `FinishBatchEvent`, the end of a reception batch:
+  `hold_acks(false)` is the spec's `holdAcks false`, from the margin
+  `TcpSpec.Mid` carries (`finish_batch_within` is the same from any margin
+  inside the slack).
 - `below_event_of_core`: `BelowEventAt`, an input from IP. Anything but a
-  segment first ends a pending batch (`finish_batch_event`), then the
+  segment first ends a pending batch (`finish_batch_within`), then the
   input's core runs, as `TcpSpec.TakeBelow` says.
 
 `Settled` of the core's TCB, which the finalizer's contract reads, comes
@@ -212,15 +212,6 @@ theorem command_event_of_core (W : World B S) (x : types.Command B)
   simp only [hb, bind_ok, hcore, uncurry]
   exact hfin
 
-
-/-- The machine's margin between events (T0 03:40 (b), the spec service's
-item): every engine `Mid` holds is at most three sequence cycles past
-`Spent`'s margin. `finish_batch_event` takes it as a premise until
-`TcpSpec.Mid` carries it; it is then `fun _ _ _ _ h => h.within`. -/
-def MidMargin : Prop :=
-  ∀ (P : TcpSpec.SocketPair) (L : UInt64) (c : TcpSpec.Choice) (e : TcpSpec.Engine),
-    TcpSpec.Mid P L c e → e.tcb.Within 3
-
 /-- The end of a reception batch from an engine whose positions lie
 within `n` cycles of the margin, `n` inside the slack: the translated
 `finish_batch_event` is the machine's step, over the finalizer's contract.
@@ -286,14 +277,13 @@ theorem finish_batch_within (W : World B S)
 
 /-- RFC 9293 section 3.10.7.4 and RFC 1122 section 4.2.3.2: the translated
 end of a reception batch is the machine's step for it, over the
-finalizer's contract and the machine's margin. -/
-theorem finish_batch_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (margin : MidMargin) :
+finalizer's contract. `TcpSpec.Mid` holds the engine within three cycles
+of the margin (`Mid.within`). -/
+theorem finish_batch_of (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     FinishBatchEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
-  fun _ a P L rel inv stamp off _ =>
-    finish_batch_within W fin rel inv stamp off (margin P L a.choice a.engine inv)
-      (by simp [TcpSpec.innerSlack])
+  fun _ _ _ _ rel inv stamp off _ =>
+    finish_batch_within W fin rel inv stamp off inv.within (by simp [TcpSpec.innerSlack])
 
 /-- The input's own part of `below_event` (`before`, `below_core`,
 `finalize`), from an engine with no batch to end first. -/
@@ -395,7 +385,7 @@ theorem below_event_of_core (W : World B S) (x : types.Below B)
 #print axioms finalize_core
 #print axioms command_event_of_core
 #print axioms finish_batch_within
-#print axioms finish_batch_event
+#print axioms finish_batch_of
 #print axioms below_rest
 #print axioms below_event_of_core
 #print axioms finishBatch_core
