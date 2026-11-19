@@ -1,5 +1,6 @@
 import FictionetEngineTls
 import TlsEngineSpec
+import TlsRustRecord
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_tls.record
@@ -17,7 +18,7 @@ def limit : UsageLimit → Nat
 
 def permits {A : Type} (traffic : Traffic A) (kind : U8) : Prop :=
   count traffic < limit traffic.write_limit ∧
-    (kind = 23#u8 → count traffic + 1 < limit traffic.write_limit)
+    count traffic + TlsEngine.recordReserve (byte kind) < limit traffic.write_limit
 
 /-- The installed expansion comes from the keyed cipher. Installation
 rejects a width beyond the TLSCiphertext overhead limit. -/
@@ -31,14 +32,25 @@ theorem new_expansion {A : Type} (inst : Aead A) (cipher : A) (iv : Array U8 12#
   · have large : 255 < width.val := by omega
     simp [Traffic.new, service, EXPANSION_LIMIT, UScalar.lt_equiv, fits, large]
 
-/-- The Rust write-budget check implements the two quantitative premises of
-`TlsEngine.SendRecord.encrypted`, including reserving a control record. -/
+/-- The Rust write-budget check reserves a handshake and alert after
+application data, and an alert after a handshake record. -/
 theorem write_available_agrees {A : Type} (inst : Aead A) (traffic : Traffic A) (kind : U8) :
     Traffic.write_available inst traffic kind ⦃ allowed => allowed = true ↔ permits traffic kind ⦄ := by
+  have reserve : TlsEngine.recordReserve (byte kind) =
+      if kind = 21#u8 then 0 else if kind = 22#u8 then 1 else 2 := by
+    simp [TlsEngine.recordReserve, ← UInt8.toNat_inj, byte_toNat, UScalar.eq_equiv]
+  have selected : write_reserve kind =
+      ok (if kind = 21#u8 then 0#u64 else if kind = 22#u8 then 1#u64 else 2#u64) := by
+    unfold write_reserve
+    split <;> simp_all [UScalar.eq_equiv_bv_eq]
   unfold Traffic.write_available
-  cases exhausted : traffic.exhausted <;> cases hlim : traffic.write_limit
+  by_cases alert : kind = 21#u8 <;> by_cases handshake : kind = 22#u8
+  all_goals simp only [selected, alert, handshake, ite_false, bind_ok]
+  all_goals cases exhausted : traffic.exhausted <;> cases hlim : traffic.write_limit
   all_goals simp only [exhausted, hlim, Bool.false_eq_true, ite_false, ite_true,
-    permits, limit, count]
+    permits, limit, count, reserve, alert, handshake]
+  all_goals step*
+  all_goals simp_all [U64.rMax]
   all_goals step*
   all_goals simp_all [U64.rMax]
   all_goals scalar_tac
@@ -101,13 +113,24 @@ private def sequenceFixture : Aead Unit where
   «open» _ _ wire _ := ok (false, wire)
 
 /-- At the final nonce the translated gate refuses application data and
-still allows a control record. Advancing consumes the last nonce exactly. -/
+still allows an alert. Advancing consumes the last nonce exactly. -/
 theorem last_nonce_witness (iv : Array U8 12#usize) :
     let traffic : Traffic Unit := ⟨(), iv, core.num.U64.MAX, .SequenceSpace, 16#usize, false⟩
     Traffic.write_available sequenceFixture traffic 23#u8 = ok false ∧
     Traffic.write_available sequenceFixture traffic 21#u8 = ok true ∧
     Traffic.advance sequenceFixture traffic = ok { traffic with exhausted := true } ∧
     Traffic.next_sequence sequenceFixture { traffic with exhausted := true } = ok none := by
-  simp [Traffic.write_available, Traffic.advance, Traffic.next_sequence]
+  have application : write_reserve 23#u8 = ok 2#u64 := by rfl
+  have alert : write_reserve 21#u8 = ok 0#u64 := by rfl
+  have reserveTwo : core.num.U64.MAX - 2#u64 = ok (U64.rMax - 2)#u64 := by rfl
+  have reserveZero : core.num.U64.MAX - 0#u64 = ok core.num.U64.MAX := by rfl
+  simp [Traffic.write_available, application, alert, reserveTwo, reserveZero, Traffic.advance, Traffic.next_sequence,
+    U64.rMax]
+
+#print axioms write_available_agrees
+#print axioms advance_agrees
+#print axioms seal_limit_refuses
+#print axioms protect_alert_limit_refuses
+#print axioms last_nonce_witness
 
 end TlsRust.Sequence

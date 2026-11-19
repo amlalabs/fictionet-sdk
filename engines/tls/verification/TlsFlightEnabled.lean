@@ -122,7 +122,8 @@ theorem SendRecord.handshake_room {w : Codec} {k : Crypto} {cfg : Config} {c d :
   rw [← recordTraffic_handshake]
   cases send with
   | plain => exact Or.inl (by assumption)
-  | encrypted => exact Or.inr ⟨by assumption, by assumption, by assumption⟩
+  | encrypted _ info _ suite _ _ _ room =>
+    exact Or.inr ⟨info, suite, by rw [recordReserve_handshake] at room; omega⟩
 
 theorem SendChunks.handshake_room {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {bytes : Bytes} {effects : List Effect} (chunks : SendChunks w k cfg c bytes d effects)

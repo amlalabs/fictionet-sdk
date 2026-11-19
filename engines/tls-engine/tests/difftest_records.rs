@@ -1,3 +1,5 @@
+//! Differential checks of TLS records against rustls and the tlsfuzzer scenarios.
+
 use fictionet_core::{Piece, Source, Time, byte_stream::octets::Octets};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};

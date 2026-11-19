@@ -32,13 +32,14 @@ noncomputable section
 
 /-- Fable's `ClientRecordsInv`, the counters: while the write side is open,
 the handshake key leaves 1025 records for each message still owed, out of
-`3 * 1025`, and an early write key is below its suite's record limit
+`3 * 1025`, and an early write key leaves a record for EndOfEarlyData and
+one for an alert below its suite's record limit (`recordReserve 22`)
 (RFC 8446 section 5.5). -/
 def RecordsBudget (k : Crypto) (cfg : Config) (c : State) : Prop :=
   cfg.side = .client → c.writeClosed = false → c.writeCanceled = false →
     (HsPhase c.phase → c.write.sequence + 1025 * clientOwed c.phase ≤ 3 * 1025) ∧
     (∀ t, c.earlyWrite = some t → ∀ info, k.suite c.earlySuite = some info →
-      t.sequence < info.recordLimit)
+      t.sequence + 1 < info.recordLimit)
 
 theorem clientOwed_le (p : Phase) : clientOwed p ≤ 3 := by
   cases p <;> simp [clientOwed]
@@ -124,7 +125,7 @@ theorem own_early_eoed (shape : RecordsShape cfg c) (client : cfg.side = .client
     · rfl
     · exact absurd (Or.inr (Or.inr (by simp [LaterPhase, s2 hf]))) notLate
   cases m <;> cases hph : c.phase <;> simp [nextPhase, hph] at order <;>
-    simp_all [LaterPhase, AfterEE]
+    simp_all [LaterPhase, AfterEE, EarlyWindow]
 
 end Owed
 
@@ -273,7 +274,7 @@ early data) is below any configured suite's limit. -/
 theorem fresh_below {w : Codec} {k : Crypto} {cfg : Config} (supported : Supported w k cfg)
     {d : State} (shape : RecordsShape cfg d) (client : cfg.side = .client) {t : Traffic}
     (ht : d.earlyWrite = some t) (zero : t.sequence = 0) {info : SuiteInfo}
-    (hinfo : k.suite d.earlySuite = some info) : t.sequence < info.recordLimit := by
+    (hinfo : k.suite d.earlySuite = some info) : t.sequence + 1 < info.recordLimit := by
   have member := ((shape client).2.2.2.1 t ht).2
   have := (supported.limits member hinfo).1
   unfold handshakeRecords at this
@@ -486,7 +487,7 @@ theorem RecordsBudget.flight {w : Codec} {k : Crypto} {cfg : Config} {c planned 
 /-! ## Records outside handshake sends -/
 
 /-- RFC 8446 section 4.2.10: an early application record keeps one record of
-the early key in reserve (`SendRecord.encrypted`) and leaves the handshake
+the early key in reserve beyond EndOfEarlyData (`recordReserve 23`) and leaves the handshake
 key alone. -/
 theorem RecordsBudget.earlyApplication {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {bytes wire : Bytes} (h : RecordsBudget k cfg c) (shape : RecordsShape cfg c)
@@ -503,7 +504,7 @@ theorem RecordsBudget.earlyApplication {w : Codec} {k : Crypto} {cfg : Config} {
     simp [recordTraffic, writeTraffic, client, offered, retry, ended, hu]
   cases sent with
   | plain _ _ notApp => exact absurd rfl notApp
-  | encrypted _ info _ known _ _ _ _ reserve =>
+  | encrypted _ info _ known _ _ _ reserve =>
     have bumped : bumpWrite cfg c 23 = { c with earlyWrite := some (bump u) } := by
       simp [bumpWrite, client, offered, retry, ended, hu]
     rw [bumped]
@@ -515,7 +516,7 @@ theorem RecordsBudget.earlyApplication {w : Codec} {k : Crypto} {cfg : Config} {
     have suite : trafficSuite c u = c.earlySuite := by simp [trafficSuite, uEarly]
     rw [suite, hinfo'] at known
     cases known
-    have := reserve rfl
+    rw [recordReserve_application] at reserve
     have bumped : (bump u).sequence = u.sequence + 1 := by unfold bump; simp [uEarly]
     rw [bumped]
     omega
@@ -626,6 +627,9 @@ theorem RecordsBudget.step {w : Codec} {k : Crypto} {cfg : Config}
   case close =>
     intro _ closed
     cases closed
+  case cancelClose =>
+    intro _ closed
+    cases closed
   case cancel =>
     intro _ _ canceled
     cases canceled
@@ -657,7 +661,7 @@ def ClientRecordsInv (k : Crypto) (cfg : Config) (c : State) : Prop :=
   c.write.epoch = .handshake ∧ c.suite ∈ cfg.suites ∧
   c.write.sequence + 1025 * clientOwed c.phase ≤ 3 * 1025 ∧
   ∀ t, c.earlyWrite = some t → t.epoch = .early ∧ c.earlySuite ∈ cfg.suites ∧
-    ∀ info, k.suite c.earlySuite = some info → t.sequence < info.recordLimit
+    ∀ info, k.suite c.earlySuite = some info → t.sequence + 1 < info.recordLimit
 
 theorem reachable_clientRecordsInv {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoint}
     (supported : Supported w k cfg) (reach : Reachable w k cfg e) (owes : ClientOwes cfg e.connection) :

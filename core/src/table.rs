@@ -2,16 +2,19 @@
 
 /// A test on keys, for `Table::find`.
 pub trait Matches<K> {
+    /// Whether `key` passes the test.
     fn matches(&self, key: &K) -> bool;
 }
 
 /// One step of `Table::fold`: what `acc` becomes after a row holding `key`
 /// and `value`.
-pub(crate) trait Fold<K, V, A> {
+pub trait Fold<K, V, A> {
     fn row(&self, acc: A, key: &K, value: &V) -> A;
 }
 
-/// `N` rows, each vacant or holding a key and its value. Nothing grows: an
+/// `N` rows, each vacant or holding a key and its value.
+///
+/// Nothing grows: an
 /// insert into a full table is refused and hands the entry back. Rows are
 /// named by their position, which stays the same until the row is removed.
 /// The table does not look at keys on insert, so two rows can hold the same
@@ -28,11 +31,12 @@ impl<K, V, const N: usize> Default for Table<K, V, N> {
 
 impl<K, V, const N: usize> Table<K, V, N> {
     /// Take fixed rows as they are, without searching for vacant rows.
-    pub fn from_rows(rows: [Option<(K, V)>; N]) -> Self {
+    pub const fn from_rows(rows: [Option<(K, V)>; N]) -> Self {
         Self { rows }
     }
 
     /// A table with every row vacant.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             rows: core::array::from_fn(|_| None),
@@ -71,7 +75,7 @@ impl<K, V, const N: usize> Table<K, V, N> {
     }
 
     /// The first vacant row.
-    pub fn vacant(&self) -> Option<usize> {
+    pub const fn vacant(&self) -> Option<usize> {
         let mut at = 0;
         while at < N {
             if self.rows[at].is_none() {
@@ -83,7 +87,7 @@ impl<K, V, const N: usize> Table<K, V, N> {
     }
 
     /// The key in row `at`.
-    pub fn key(&self, at: usize) -> Option<&K> {
+    pub const fn key(&self, at: usize) -> Option<&K> {
         if at >= N {
             return None;
         }
@@ -94,7 +98,7 @@ impl<K, V, const N: usize> Table<K, V, N> {
     }
 
     /// The value in row `at`.
-    pub fn get(&self, at: usize) -> Option<&V> {
+    pub const fn get(&self, at: usize) -> Option<&V> {
         if at >= N {
             return None;
         }
@@ -105,7 +109,7 @@ impl<K, V, const N: usize> Table<K, V, N> {
     }
 
     /// The value in row `at`, to change in place. The key stays.
-    pub fn get_mut(&mut self, at: usize) -> Option<&mut V> {
+    pub const fn get_mut(&mut self, at: usize) -> Option<&mut V> {
         if at >= N {
             return None;
         }
@@ -117,6 +121,10 @@ impl<K, V, const N: usize> Table<K, V, N> {
 
     /// Puts the entry in the first vacant row and returns that row, or hands
     /// the entry back when no row is vacant.
+    ///
+    /// # Errors
+    ///
+    /// Returns `(key, value)` when every row holds an entry.
     pub fn insert(&mut self, key: K, value: V) -> Result<usize, (K, V)> {
         match self.vacant() {
             Some(at) => {
@@ -128,7 +136,7 @@ impl<K, V, const N: usize> Table<K, V, N> {
     }
 
     /// Makes row `at` vacant and returns what it held.
-    pub fn remove(&mut self, at: usize) -> Option<(K, V)> {
+    pub const fn remove(&mut self, at: usize) -> Option<(K, V)> {
         if at >= N {
             return None;
         }

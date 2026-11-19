@@ -59,15 +59,15 @@ def byte_stream.pipe.Pipe.new
         backing
     match o with
     | none => ok none
-    | some way =>
+    | some first =>
       match o with
       | none => ok none
-      | some way1 =>
+      | some second =>
         let a := Array.repeat 2#usize false
         let a1 := Array.repeat 2#usize false
         ok (some
           {
-            ways := (Array.make 2#usize [ way, way1 ]),
+            ways := (Array.make 2#usize [ first, second ]),
             failed := false,
             failures := (Array.make 2#usize [ none, none ]),
             closing := a,
@@ -84,7 +84,7 @@ def byte_stream.pipe.Pipe.charged
   («end» : Bool) :
   Result Std.Usize
   := do
-  let i ← lift (UScalar.cast_fromBool .Usize «end»)
+  let i ← lift (core.convert.num.FromUsizeBool.from «end»)
   let w ← Array.index_usize self.ways i
   byte_stream.buffers.Buffers.impl.charged coreconvertAsRefBSliceU8Inst
     w.writes
@@ -98,7 +98,7 @@ def byte_stream.pipe.Pipe.room
   («end» : Bool) :
   Result Bool
   := do
-  let i ← lift (UScalar.cast_fromBool .Usize «end»)
+  let i ← lift (core.convert.num.FromUsizeBool.from «end»)
   let w ← Array.index_usize self.ways i
   let b ←
     byte_stream.buffers.Buffers.room coreconvertAsRefBSliceU8Inst w.writes
@@ -113,7 +113,7 @@ def byte_stream.pipe.Pipe.command_room
   («end» : Bool) :
   Result Bool
   := do
-  let i ← lift (UScalar.cast_fromBool .Usize «end»)
+  let i ← lift (core.convert.num.FromUsizeBool.from «end»)
   let w ← Array.index_usize self.ways i
   let b ←
     byte_stream.pipe.Pipe.room coreconvertAsRefBSliceU8Inst self «end»

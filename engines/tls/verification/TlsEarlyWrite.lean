@@ -363,6 +363,9 @@ theorem EarlyWriteKept.step {w : Codec} {k : Crypto} {cfg : Config}
   case close =>
     have after := kept.record ‹SendRecord _ _ _ _ _ _ _ _›
     exact after
+  case cancelClose =>
+    have after := kept.record ‹SendRecord _ _ _ _ _ _ _ _›
+    exact after
   case cancel =>
     have after := kept.record ‹SendRecord _ _ _ _ _ _ _ _›
     exact after

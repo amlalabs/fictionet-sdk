@@ -34,7 +34,7 @@ def x509.PemBlocks.prefix_byte
     let s ← lift (Array.to_slice x509.PEM_END)
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.prefix
+        self.boundary.prefix
     let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
     let s1 ← lift (Array.to_slice x509.PEM_END)
     let i := Slice.len s1
@@ -43,7 +43,7 @@ def x509.PemBlocks.prefix_byte
     let s ← lift (Array.to_slice x509.PEM_BEGIN)
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        self.prefix
+        self.boundary.prefix
     let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
     let s1 ← lift (Array.to_slice x509.PEM_BEGIN)
     let i := Slice.len s1

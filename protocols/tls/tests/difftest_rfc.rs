@@ -1,3 +1,5 @@
+//! Differential checks of the TLS 1.3 codecs against RFC 8446 and rustls.
+
 use fictionet_codec::{Fed, layout::Layout};
 use fictionet_proto_tls::body::{self, Body, ErrorKind};
 use fictionet_proto_tls::tls::*;
@@ -162,7 +164,6 @@ fn key_update_empty_early_end_and_ticket_bounds_follow_the_wire_grammar() {
 }
 
 #[test]
-#[ignore = "Rust is wrong: TLS thirteen ServerHello codec accepts fewer than six extension octets, contrary to RFC 8446 section 4.1.3"]
 fn server_hello_requires_at_least_six_extension_octets() {
     // RFC 8446 section 4.1.3 gives extensions the range six through 65535.
     let mut body = vec![3, 3];
@@ -172,7 +173,6 @@ fn server_hello_requires_at_least_six_extension_octets() {
 }
 
 #[test]
-#[ignore = "Rust is wrong: plaintext receive codecs reject legacy record versions that RFC 8446 section 5.1 requires ignoring"]
 fn plaintext_record_receivers_ignore_the_legacy_record_version() {
     // RFC 8446 section 5.1 and Appendix D require ignoring this received field.
     let wire = [22, 0x7f, 0xff, 0, 1, 1];

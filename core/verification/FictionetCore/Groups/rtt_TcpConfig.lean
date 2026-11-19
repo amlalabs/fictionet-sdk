@@ -95,14 +95,14 @@ def rtt.TcpConfig.Insts.CoreDefaultDefault : core.default.Default rtt.TcpConfig
     Source: 'core/src/rtt.rs' -/
 def rtt.limit_duration
   (cfg : rtt.TcpConfig) (duration : Std.U128) : Result Std.U128 := do
-  let i ← lift (UScalar.cast .U128 cfg.minimum)
+  let i ← lift (core.convert.num.FromU128U64.from cfg.minimum)
   let floor ← rtt.maximum i duration
   let bounded ←
     match cfg.maximum with
     | none => ok floor
     | some cap =>
       do
-      let i1 ← lift (UScalar.cast .U128 cap)
+      let i1 ← lift (core.convert.num.FromU128U64.from cap)
       rtt.minimum i1 floor
   rtt.minimum rtt.HORIZON bounded
 
@@ -110,14 +110,12 @@ def rtt.limit_duration
     Source: 'core/src/rtt.rs' -/
 def rtt.timeout
   (cfg : rtt.TcpConfig) (estimate : rtt.Estimate) : Result Std.U128 := do
-  let i ← lift (UScalar.cast .U128 cfg.granularity)
+  let i ← lift (core.convert.num.FromU128U64.from cfg.granularity)
   let i1 ← i * rtt.SCALE
   let i2 ← 4#u128 * estimate.variation.upper
   let variation ← rtt.maximum i1 i2
   let i3 ← estimate.smoothed.upper + variation
-  let i4 ← i3 + rtt.SCALE
-  let i5 ← i4 - 1#u128
-  let duration ← i5 / rtt.SCALE
+  let duration ← core.num.U128.div_ceil i3 rtt.SCALE
   rtt.limit_duration cfg duration
 
 end fictionet_core

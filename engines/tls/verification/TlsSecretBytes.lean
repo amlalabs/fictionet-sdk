@@ -219,6 +219,9 @@ theorem SecretsFit.step (services : RecordServicesOk w k) {c d : State} {input :
   case close =>
     have after := h.sendRecord ‹SendRecord _ _ _ _ _ _ _ _›
     exact after
+  case cancelClose =>
+    have after := h.sendRecord ‹SendRecord _ _ _ _ _ _ _ _›
+    exact after
   case cancel =>
     have after := h.sendRecord ‹SendRecord _ _ _ _ _ _ _ _›
     exact after

@@ -1,3 +1,5 @@
+//! RFC 8448 vectors for the key schedule, Finished and application records.
+
 use fictionet_crypto::{Hash, KeyExchange, Random, Sha256, X25519, tls13};
 use fictionet_engine_tls::record::{Aead, HEADER, Traffic, UsageLimit};
 

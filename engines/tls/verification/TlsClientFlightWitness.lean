@@ -87,9 +87,10 @@ theorem mFinished_flight_enabled :
   client_flight_enabled postSupported mFinished_reachable mFinished_owes
 
 /-- Witness 3: `client_flight_enabled_with` at `mainAuthRun.states 8`, for
-the run's own Certificate (the empty one: the client has no certificate the
-request fits, section 4.4.2). Its four premises are the ones `heldStep`
-discharges for the same send. -/
+the empty Certificate this run chooses (section 4.4.2 lets a client answer
+with an empty list). Its four premises are the ones `heldStep` discharges
+for the same send. The nonempty choice at this state is witnessed by
+`mFinished_flight_enabled_cert` below. -/
 theorem mFinished_flight_enabled_with :
     ∃ actions observations e' rest,
       Path postCodec crypto postConfig ⟨mFinished, []⟩ actions observations e' ∧

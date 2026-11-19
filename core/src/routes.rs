@@ -19,7 +19,9 @@ use crate::table::Matches;
 /// (RFC 791 3.1, RFC 4291 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Address {
+    /// An IPv4 address.
     V4(u32),
+    /// An IPv6 address.
     V6(u128),
 }
 
@@ -33,7 +35,7 @@ pub struct Prefix {
 }
 
 /// The number of bits of an address of this family.
-fn width(address: Address) -> u8 {
+const fn width(address: Address) -> u8 {
     match address {
         Address::V4(_) => 32,
         Address::V6(_) => 128,
@@ -42,26 +44,29 @@ fn width(address: Address) -> u8 {
 
 impl Prefix {
     /// The prefix, or `None` when `length` is longer than the address.
-    pub fn new(address: Address, length: u8) -> Option<Prefix> {
+    #[must_use]
+    pub const fn new(address: Address, length: u8) -> Option<Self> {
         if length > width(address) {
             return None;
         }
-        Some(Prefix { address, length })
+        Some(Self { address, length })
     }
 
     /// The address the prefix was made from.
-    pub fn address(&self) -> Address {
+    #[must_use]
+    pub const fn address(&self) -> Address {
         self.address
     }
 
     /// The number of leading bits that count.
-    pub fn length(&self) -> u8 {
+    #[must_use]
+    pub const fn length(&self) -> u8 {
         self.length
     }
 }
 
 /// Whether the first `length` bits of two IPv4 addresses agree.
-fn same_lead4(a: u32, b: u32, length: u8) -> bool {
+const fn same_lead4(a: u32, b: u32, length: u8) -> bool {
     if length == 0 {
         return true;
     }
@@ -73,7 +78,7 @@ fn same_lead4(a: u32, b: u32, length: u8) -> bool {
 }
 
 /// Whether the first `length` bits of two IPv6 addresses agree.
-fn same_lead6(a: u128, b: u128, length: u8) -> bool {
+const fn same_lead6(a: u128, b: u128, length: u8) -> bool {
     if length == 0 {
         return true;
     }
@@ -86,7 +91,8 @@ fn same_lead6(a: u128, b: u128, length: u8) -> bool {
 
 /// Whether `address` is in `prefix`. Never across families, so no IPv4
 /// address is in an IPv6 prefix, mapped or not (RFC 4632 3.1, RFC 4291 2.3).
-pub fn contains(prefix: Prefix, address: Address) -> bool {
+#[must_use]
+pub const fn contains(prefix: Prefix, address: Address) -> bool {
     match prefix.address {
         Address::V4(network) => match address {
             Address::V4(value) => same_lead4(network, value, prefix.length),
@@ -100,7 +106,8 @@ pub fn contains(prefix: Prefix, address: Address) -> bool {
 }
 
 /// The prefix's address with every bit after the prefix cleared.
-pub fn network(prefix: Prefix) -> Address {
+#[must_use]
+pub const fn network(prefix: Prefix) -> Address {
     match prefix.address {
         Address::V4(value) => {
             if prefix.length == 0 {
@@ -139,7 +146,7 @@ pub fn decode<S: Source<u8>>(ipv6: bool, bytes: &mut S) -> Option<Address> {
                 if count == wanted {
                     return None;
                 }
-                value = value * 256 + byte as u128;
+                value = value * 256 + u128::from(byte);
                 count += 1;
             }
         }
@@ -157,15 +164,21 @@ pub fn decode<S: Source<u8>>(ipv6: bool, bytes: &mut S) -> Option<Address> {
 /// RFC 4291 2.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Class {
+    /// 0.0.0.0 or `::`.
     Unspecified,
+    /// 127.0.0.0/8 or `::1`.
     Loopback,
+    /// 224.0.0.0/4 or `FF00::/8`.
     Multicast,
+    /// 169.254.0.0/16 or `FE80::/10`.
     LinkLocal,
+    /// 255.255.255.255; IPv6 has none.
     LimitedBroadcast,
+    /// Any other address.
     Ordinary,
 }
 
-fn classify4(n: u32) -> Class {
+const fn classify4(n: u32) -> Class {
     if n == 0 {
         return Class::Unspecified;
     }
@@ -184,7 +197,7 @@ fn classify4(n: u32) -> Class {
     Class::Ordinary
 }
 
-fn classify6(n: u128) -> Class {
+const fn classify6(n: u128) -> Class {
     if n == 0 {
         return Class::Unspecified;
     }
@@ -200,28 +213,29 @@ fn classify6(n: u128) -> Class {
     Class::Ordinary
 }
 
-/// The special range `address` is in, `Ordinary` when none. FE80::/10 is
-/// link-local here; site-local FEC0::/10 is ordinary (RFC 4291 2.5.7).
-pub fn classify(address: Address) -> Class {
+/// The special range `address` is in, `Ordinary` when none. `FE80::/10` is
+/// link-local here; site-local `FEC0::/10` is ordinary (RFC 4291 2.5.7).
+#[must_use]
+pub const fn classify(address: Address) -> Class {
     match address {
         Address::V4(n) => classify4(n),
         Address::V6(n) => classify6(n),
     }
 }
 
-fn is_multicast(class: Class) -> bool {
+const fn is_multicast(class: Class) -> bool {
     matches!(class, Class::Multicast)
 }
 
-fn is_loopback(class: Class) -> bool {
+const fn is_loopback(class: Class) -> bool {
     matches!(class, Class::Loopback)
 }
 
-fn is_link_local(class: Class) -> bool {
+const fn is_link_local(class: Class) -> bool {
     matches!(class, Class::LinkLocal)
 }
 
-fn is_limited_broadcast(class: Class) -> bool {
+const fn is_limited_broadcast(class: Class) -> bool {
     matches!(class, Class::LimitedBroadcast)
 }
 
@@ -255,22 +269,27 @@ fn holds6<L: Source<u128> + Copy>(list: L, wanted: u128) -> bool {
     }
 }
 
-/// An IPv4 host's addresses, the broadcast addresses it recognizes on
-/// receive (which may include the 0 forms, 0.0.0.0 among them), the groups
-/// it has joined, and its send form for the limited broadcast: `true` when
-/// the interface was set to send the 0 form, 0.0.0.0, instead of the
-/// standard 255.255.255.255 (RFC 1122 3.2.1.3, 3.3.6). The send form is a
+/// An IPv4 host's address configuration (RFC 1122 3.2.1.3, 3.3.6).
+///
+/// Its addresses, the broadcast addresses it recognizes on receive (which
+/// may include the 0 forms, 0.0.0.0 among them), the groups it has joined,
+/// and its send form for the limited broadcast. The send form is a
 /// separate setting from what is recognized on receive.
 #[derive(Clone, Copy)]
 pub struct Host4<L> {
+    /// The host's own addresses.
     pub own: L,
+    /// The broadcast addresses it recognizes on receive.
     pub broadcast: L,
+    /// The multicast groups it has joined.
     pub groups: L,
+    /// `true` when the interface was set to send the limited broadcast in
+    /// the 0 form, 0.0.0.0, instead of the standard 255.255.255.255.
     pub zero_form_send: bool,
 }
 
 /// 0.0.0.0/8: "this host on this network" (RFC 1122 3.2.1.3 (a), (b)).
-fn this_network4(a: u32) -> bool {
+const fn this_network4(a: u32) -> bool {
     a >> 24 == 0
 }
 
@@ -305,7 +324,7 @@ pub fn may_send4<L: Source<u32> + Copy>(
     if !source_ok4(host, initializing, source) {
         return false;
     }
-    if !destination_ok4(host, destination) {
+    if !destination_ok4(&host, destination) {
         return false;
     }
     if !stays_ok4(outside, source, destination) {
@@ -334,7 +353,7 @@ fn source_ok4<L: Source<u32> + Copy>(host: Host4<L>, initializing: bool, source:
 
 /// 0.0.0.0 on an interface set to send the 0 form of the limited
 /// broadcast (RFC 1122 3.3.6).
-fn zero_send4<L>(host: Host4<L>, a: u32) -> bool {
+const fn zero_send4<L>(host: &Host4<L>, a: u32) -> bool {
     if a != 0 {
         return false;
     }
@@ -343,7 +362,7 @@ fn zero_send4<L>(host: Host4<L>, a: u32) -> bool {
 
 /// The destination rule: nothing in 0.0.0.0/8 except the 0 form of the
 /// limited broadcast where it was chosen (RFC 1122 3.2.1.3 (a), 3.3.6).
-fn destination_ok4<L>(host: Host4<L>, destination: u32) -> bool {
+const fn destination_ok4<L>(host: &Host4<L>, destination: u32) -> bool {
     if !this_network4(destination) {
         return true;
     }
@@ -351,7 +370,7 @@ fn destination_ok4<L>(host: Host4<L>, destination: u32) -> bool {
 }
 
 /// A packet that leaves the host has no loopback end (RFC 1122 3.2.1.3 (g)).
-fn stays_ok4(outside: bool, source: u32, destination: u32) -> bool {
+const fn stays_ok4(outside: bool, source: u32, destination: u32) -> bool {
     if !outside {
         return true;
     }
@@ -370,7 +389,7 @@ fn link_ok4<L: Source<u32> + Copy>(host: Host4<L>, link_broadcast: bool, destina
     if broadcast4(host, destination) {
         return true;
     }
-    if zero_send4(host, destination) {
+    if zero_send4(&host, destination) {
         return true;
     }
     is_multicast(classify4(destination))
@@ -423,7 +442,8 @@ pub fn receive4<L: Source<u32> + Copy>(
 
 /// Whether the packet must go straight to the destination on the link,
 /// through no router: either end is link-local (RFC 3927 2.6.2).
-pub fn must_send_direct4(source: u32, destination: u32) -> bool {
+#[must_use]
+pub const fn must_send_direct4(source: u32, destination: u32) -> bool {
     if is_link_local(classify4(source)) {
         return true;
     }
@@ -432,7 +452,8 @@ pub fn must_send_direct4(source: u32, destination: u32) -> bool {
 
 /// Whether a router may forward the packet: no link-local, loopback or
 /// limited broadcast end (RFC 3927 2.7, RFC 1122 3.2.1.3).
-pub fn may_forward4(source: u32, destination: u32) -> bool {
+#[must_use]
+pub const fn may_forward4(source: u32, destination: u32) -> bool {
     if must_send_direct4(source, destination) {
         return false;
     }
@@ -451,12 +472,12 @@ pub fn may_forward4(source: u32, destination: u32) -> bool {
 }
 
 /// The 4-bit multicast scope (RFC 4291 2.7).
-fn scope6(a: u128) -> u8 {
+const fn scope6(a: u128) -> u8 {
     ((a >> 112) & 15) as u8
 }
 
 /// The scope, with reserved scope 15 as global (14).
-fn effective_scope6(a: u128) -> u8 {
+const fn effective_scope6(a: u128) -> u8 {
     let scope = scope6(a);
     if scope == 15 {
         return 14;
@@ -464,16 +485,16 @@ fn effective_scope6(a: u128) -> u8 {
     scope
 }
 
-/// FF01::1 and FF02::1 (RFC 4291 2.7.1).
-fn all_nodes6(a: u128) -> bool {
+/// `FF01::1` and `FF02::1` (RFC 4291 2.7.1).
+const fn all_nodes6(a: u128) -> bool {
     if a == 0xff01_0000_0000_0000_0000_0000_0000_0001 {
         return true;
     }
     a == 0xff02_0000_0000_0000_0000_0000_0000_0001
 }
 
-/// FF01::2, FF02::2 and FF05::2 (RFC 4291 2.7.1).
-fn all_routers6(a: u128) -> bool {
+/// `FF01::2`, `FF02::2` and `FF05::2` (RFC 4291 2.7.1).
+const fn all_routers6(a: u128) -> bool {
     if a == 0xff01_0000_0000_0000_0000_0000_0000_0002 {
         return true;
     }
@@ -483,15 +504,17 @@ fn all_routers6(a: u128) -> bool {
     a == 0xff05_0000_0000_0000_0000_0000_0000_0002
 }
 
-/// The solicited-node group of `a`: FF02::1:FF00:0/104 and the last 24
+/// The solicited-node group of `a`: `FF02::1:FF00:0/104` and the last 24
 /// bits of `a` (RFC 4291 2.7.1).
-pub fn solicited_node6(a: u128) -> u128 {
+#[must_use]
+pub const fn solicited_node6(a: u128) -> u128 {
     0xff02_0000_0000_0000_0000_0001_ff00_0000 + (a & 0xff_ffff)
 }
 
 /// Whether `a` may be assigned to an interface as unicast or anycast
 /// (RFC 4291 2.5.2, 2.5.3, 2.5.6). `physical`: not a loopback interface.
-pub fn assignable6(physical: bool, a: u128) -> bool {
+#[must_use]
+pub const fn assignable6(physical: bool, a: u128) -> bool {
     if a == 0 {
         return false;
     }
@@ -510,7 +533,8 @@ pub fn assignable6(physical: bool, a: u128) -> bool {
 }
 
 /// Whether `a` may be used in a routing header (RFC 4291 2.5.2, 2.7).
-pub fn routing_address6(a: u128) -> bool {
+#[must_use]
+pub const fn routing_address6(a: u128) -> bool {
     if a == 0 {
         return false;
     }
@@ -520,7 +544,8 @@ pub fn routing_address6(a: u128) -> bool {
 /// Whether the multicast address `a` may be a group: the reserved flag is
 /// zero, and a permanent group id is neither reserved nor a predefined id
 /// at the wrong scope (RFC 4291 2.7, 2.7.1).
-pub fn multicast_assignment6(a: u128) -> bool {
+#[must_use]
+pub const fn multicast_assignment6(a: u128) -> bool {
     if !is_multicast(classify6(a)) {
         return false;
     }
@@ -546,25 +571,35 @@ pub fn multicast_assignment6(a: u128) -> bool {
     true
 }
 
-/// One interface of an IPv6 node: whether it is physical or loopback, the
-/// label of its link (interfaces on one link share it, RFC 4007 5), its
-/// unicast and anycast addresses, its groups, and the subnets it routes for
-/// (RFC 4291 2.6, 2.8).
+/// One interface of an IPv6 node (RFC 4291 2.6, 2.8).
+///
+/// Whether it is physical or loopback, the label of its link (interfaces
+/// on one link share it, RFC 4007 5), its unicast and anycast addresses,
+/// its groups, and the subnets it routes for.
 #[derive(Clone, Copy)]
 pub struct Interface6<A, P, K> {
+    /// Whether it is a physical interface, not a loopback one.
     pub physical: bool,
+    /// Whether it is the loopback interface.
     pub loopback: bool,
+    /// The label of its link; interfaces on one link share it.
     pub link: K,
+    /// Its unicast addresses.
     pub unicast: A,
+    /// Its anycast addresses.
     pub anycast: A,
+    /// The multicast groups it has joined.
     pub groups: A,
+    /// The subnets it routes for; `node_valid6` allows them only on a router.
     pub router_subnets: P,
 }
 
 /// An IPv6 node: whether it is a router, and its interfaces.
 #[derive(Clone, Copy)]
 pub struct Node6<I> {
+    /// Whether the node is a router.
     pub router: bool,
+    /// Its interfaces.
     pub interfaces: I,
 }
 
@@ -602,7 +637,7 @@ fn subnet_router6<P: Source<Prefix> + Copy>(subnets: P, a: u128) -> bool {
 }
 
 /// Whether `a` is a unicast or anycast address of the interface.
-fn has6<A: Source<u128> + Copy, P, K>(owned: Interface6<A, P, K>, a: u128) -> bool {
+fn has6<A: Source<u128> + Copy, P, K>(owned: &Interface6<A, P, K>, a: u128) -> bool {
     if holds6(owned.unicast, a) {
         return true;
     }
@@ -624,7 +659,7 @@ where
         match rest.next() {
             None => return false,
             Some(owned) => {
-                if has6(owned, a) {
+                if has6(&owned, a) {
                     if !local {
                         return true;
                     }
@@ -744,7 +779,7 @@ where
         match rest.next() {
             None => return false,
             Some(owned) => {
-                if has6(owned, a) {
+                if has6(&owned, a) {
                     return true;
                 }
             }
@@ -794,7 +829,7 @@ where
 /// node, and a multicast destination has a nonzero scope, a zero reserved
 /// flag, and interface-local scope only inside the node (RFC 4291 2.5.2,
 /// 2.5.3, 2.7).
-fn destination_ok6(outside: bool, destination: u128) -> bool {
+const fn destination_ok6(outside: bool, destination: u128) -> bool {
     if destination == 0 {
         return false;
     }
@@ -892,7 +927,7 @@ fn empty<T, P: Source<T> + Copy>(list: P) -> bool {
 }
 
 /// Whether one interface is configured as RFC 4291 2.5-2.8 requires.
-fn interface_valid6<A, P, K>(router: bool, iface: Interface6<A, P, K>) -> bool
+fn interface_valid6<A, P, K>(router: bool, iface: &Interface6<A, P, K>) -> bool
 where
     A: Source<u128> + Copy,
     P: Source<Prefix> + Copy,
@@ -937,7 +972,7 @@ where
         match rest.next() {
             None => return true,
             Some(iface) => {
-                if !interface_valid6(node.router, iface) {
+                if !interface_valid6(node.router, &iface) {
                     return false;
                 }
             }
@@ -949,7 +984,10 @@ where
 /// boundaries: whether it leaves on the link it came from, and whether it
 /// stays in the region of a scope it came from (RFC 4007 5).
 pub trait Zones {
+    /// Whether the packet leaves on the link it came from.
     fn same_link(&self) -> bool;
+    /// Whether the packet stays in the region of multicast scope `scope`
+    /// (RFC 4291 2.7) it came from.
     fn same_region(&self, scope: u8) -> bool;
 }
 
@@ -1019,18 +1057,24 @@ fn multicast_forward6<Z: Zones>(zones: &Z, destination: u128) -> bool {
 /// purpose (RFC 4632 5.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action<T> {
+    /// Send the packet to this next hop.
     Forward(T),
+    /// Drop the packet.
     Discard,
 }
 
 /// A prefix and what to do with packets it covers (RFC 4632 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Route<T> {
+    /// The destinations the route covers.
     pub prefix: Prefix,
+    /// What to do with a packet for one of them.
     pub action: Action<T>,
 }
 
-/// At most `N` routes, in the order they were added. A lookup reads each
+/// At most `N` routes, in the order they were added.
+///
+/// A lookup reads each
 /// route once and picks the longest prefix that covers the address, the
 /// first added among equals (RFC 4632 5.1). An insert into a full table is
 /// refused and changes nothing.
@@ -1041,25 +1085,26 @@ pub struct RouteTable<T, const N: usize> {
 
 impl<T: Copy, const N: usize> RouteTable<T, N> {
     /// A table with no routes.
+    #[must_use]
     pub fn new() -> Self {
-        RouteTable {
+        Self {
             rows: core::array::from_fn(|_| None),
             count: 0,
         }
     }
 
     /// The number of routes.
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.count
     }
 
     /// Whether there are no routes.
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.count == 0
     }
 
     /// The route at `at`, in the order added.
-    pub fn get(&self, at: usize) -> Option<Route<T>> {
+    pub const fn get(&self, at: usize) -> Option<Route<T>> {
         if at >= self.count {
             return None;
         }
@@ -1068,7 +1113,7 @@ impl<T: Copy, const N: usize> RouteTable<T, N> {
 
     /// Adds `route` after the others, or returns `false` when the table is
     /// full.
-    pub fn insert(&mut self, route: Route<T>) -> bool {
+    pub const fn insert(&mut self, route: Route<T>) -> bool {
         if self.count >= N {
             return false;
         }
@@ -1079,7 +1124,7 @@ impl<T: Copy, const N: usize> RouteTable<T, N> {
 
     /// Removes the route at `at`, keeping the others in order. Nothing
     /// changes when there is no route there.
-    pub fn erase(&mut self, at: usize) {
+    pub const fn erase(&mut self, at: usize) {
         if at >= self.count {
             return;
         }
@@ -1094,7 +1139,7 @@ impl<T: Copy, const N: usize> RouteTable<T, N> {
 
     /// The longest route covering `wanted`, the first added among equals;
     /// `None` when no route covers it.
-    pub fn lookup(&self, wanted: Address) -> Option<Route<T>> {
+    pub const fn lookup(&self, wanted: Address) -> Option<Route<T>> {
         let mut best: Option<Route<T>> = None;
         let mut at = 0;
         while at < self.count {
@@ -1113,7 +1158,7 @@ impl<T: Copy, const N: usize> Default for RouteTable<T, N> {
 
 /// The route to keep after looking at `row`: `row` when it covers `wanted`
 /// with a longer prefix than `best`, else `best`.
-fn longer<T: Copy>(
+const fn longer<T: Copy>(
     best: Option<Route<T>>,
     row: Option<Route<T>>,
     wanted: Address,
@@ -1140,7 +1185,11 @@ fn longer<T: Copy>(
 /// Whether forwarding by `selected` keeps a router's duty for the
 /// aggregate it generates: a destination inside the aggregate is forwarded
 /// only by a longer prefix, else dropped (RFC 4632 5.1 rule 2).
-fn aggregate_safe<T: Copy>(aggregate: Prefix, wanted: Address, selected: Option<Route<T>>) -> bool {
+const fn aggregate_safe<T: Copy>(
+    aggregate: Prefix,
+    wanted: Address,
+    selected: Option<Route<T>>,
+) -> bool {
     if !contains(aggregate, wanted) {
         return true;
     }
@@ -1189,6 +1238,7 @@ fn fill<T: Copy, R: Source<Route<T>>, const N: usize>(rows: &mut R) -> Option<Ro
 }
 
 /// A router's routes and the aggregates it generates (RFC 4632 5.1, 5.2).
+///
 /// Its lookup takes the table's longest match and drops a packet inside a
 /// generated aggregate unless a longer prefix forwards it, whatever rows
 /// the table holds; no discard row is needed. The aggregates change only
@@ -1202,10 +1252,7 @@ impl<T: Copy, G: Source<Prefix> + Copy, const N: usize> Router<T, G, N> {
     /// A router generating `generated` with the routes pulled from `rows`,
     /// or `None` when they do not fit in `N`.
     pub fn configure<R: Source<Route<T>>>(generated: G, rows: &mut R) -> Option<Self> {
-        match fill(rows) {
-            None => None,
-            Some(table) => Some(Router { table, generated }),
-        }
+        fill(rows).map(|table| Self { table, generated })
     }
 
     /// Replaces the routes with those pulled from `rows`, keeping the
@@ -1250,8 +1297,8 @@ mod tests {
     #[derive(Clone, Copy)]
     struct Label(u32);
 
-    impl Matches<Label> for Label {
-        fn matches(&self, key: &Label) -> bool {
+    impl Matches<Self> for Label {
+        fn matches(&self, key: &Self) -> bool {
             self.0 == key.0
         }
     }
@@ -1296,7 +1343,7 @@ mod tests {
     fn an_aggregate_drops_what_no_longer_route_forwards() {
         let rows = [route(v4(0xc0a8_0000, 16), 1), route(v4(0xc0a8_4100, 24), 2)];
         let generated = [v4(0xc0a8_4000, 19)];
-        let mut router: Router<u32, List<Prefix>, 2> =
+        let mut router: Router<u32, List<'_, Prefix>, 2> =
             Router::configure(List(&generated), &mut List(&rows)).unwrap();
         assert_eq!(router.lookup(Address::V4(0xc0a8_4101)), Some(rows[1]));
         assert_eq!(router.lookup(Address::V4(0xc0a8_4201)), None);

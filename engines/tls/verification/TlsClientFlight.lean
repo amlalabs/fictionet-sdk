@@ -249,7 +249,7 @@ theorem window_writeTraffic {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoin
   · rename_i h
     obtain ⟨_, _, _, ended, some_⟩ := h
     rcases phase with start | verify | fin
-    · exact absurd ⟨s6 (by simp [AfterEE, start]) some_, ended⟩ done
+    · exact absurd ⟨s6 (by simp [AfterEE, EarlyWindow, start]) some_, ended⟩ done
     · rw [s5 (Or.inr (Or.inr (by simp [LaterPhase, verify])))] at some_; cases some_
     · rw [s5 (Or.inr (Or.inr (by simp [LaterPhase, fin])))] at some_; cases some_
   · rfl
@@ -376,7 +376,7 @@ theorem eoed_from_quiet {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     rw [traffic']; simp [trafficSuite, tEarly, known]
   have fits_epoch : (writeTraffic cfg c).epoch ≠ .plaintext := by
     rw [traffic', tEarly]; simp
-  have fits_room : (writeTraffic cfg c).sequence + 1 ≤ info.recordLimit := by
+  have fits_room : (writeTraffic cfg c).sequence + 1 < info.recordLimit := by
     rw [traffic']
     have := below info known
     omega

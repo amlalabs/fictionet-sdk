@@ -1,8 +1,10 @@
+//! Resumption ticket retention and clock deadlines.
+
 use fictionet_core::{Time, Wake};
 use fictionet_engine_tls::tickets::{Lifetime, Tickets};
 use fictionet_engine_tls::transport::{ReadState, Session, Transport};
 
-fn lifetime(issued: u64, validity: u32, authenticated: u64, material: u64) -> Lifetime {
+const fn lifetime(issued: u64, validity: u32, authenticated: u64, material: u64) -> Lifetime {
     Lifetime {
         issued_at_ms: issued,
         ticket_lifetime_s: validity,

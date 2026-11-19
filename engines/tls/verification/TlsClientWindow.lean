@@ -148,6 +148,7 @@ theorem FlagsHold.step {w : Codec} {k : Crypto} {cfg : Config}
   case close =>
     have after := h.same (‹SendRecord _ _ _ _ _ _ _ _›).same
     exact ⟨fun _ => rfl, after.2⟩
+  case cancelClose => exact ⟨fun _ => rfl, fun _ => Or.inl rfl⟩
   case cancel =>
     have after := h.same (‹SendRecord _ _ _ _ _ _ _ _›).same
     exact ⟨after.1, fun _ => Or.inl rfl⟩

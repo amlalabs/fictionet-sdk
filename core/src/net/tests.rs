@@ -59,7 +59,7 @@ fn send(net: &mut Small, now: u64, port: usize, packets: Vec<Vec<u8>>) -> Steppe
     let (accepted, wake) = net
         .at(port)
         .step(Time(now), &mut inputs, &mut |note: Dropped<Vec<u8>>| {
-            notes.push((note.packet, note.reason))
+            notes.push((note.packet, note.reason));
         });
     Stepped {
         accepted,
@@ -192,7 +192,7 @@ fn a_configuration_of_any_size_makes_a_network() {
     }
     let mut net = network(config);
     let stepped = send(&mut net, 0, 299, vec![sample(), sample(), to(77)]);
-    assert!(stepped.notes.is_empty());
+    assert_eq!(stepped.notes, [] as [(Vec<u8>, Reason); 0]);
     assert_eq!(net.held(), 3);
     assert_eq!(pull(&mut net, 2), Some(sample()));
     assert_eq!(pull(&mut net, 2), Some(sample()));
@@ -206,7 +206,7 @@ fn a_full_count_refuses_what_it_cannot_take() {
     net.taken = u64::MAX - 1;
     let stepped = send(&mut net, 0, 0, vec![sample(), to(9), to(8)]);
     assert!(stepped.accepted);
-    assert!(stepped.notes.is_empty());
+    assert_eq!(stepped.notes, [] as [(Vec<u8>, Reason); 0]);
     assert_eq!(stepped.left, 2);
     assert_eq!(net.taken(), u64::MAX);
     assert_eq!(net.held(), 1);
@@ -242,7 +242,10 @@ fn a_full_link_drops_and_a_pull_frees_its_place() {
     assert_eq!(net.held(), 1);
     send(&mut net, 12, 0, vec![]);
     assert_eq!(pull(&mut net, 1), Some(sample()));
-    assert!(send(&mut net, 12, 0, vec![sample()]).notes.is_empty());
+    assert_eq!(
+        send(&mut net, 12, 0, vec![sample()]).notes,
+        [] as [(Vec<u8>, Reason); 0]
+    );
     assert_eq!(net.held(), 1);
     assert_eq!(net.drops().full, 1);
     assert!(accounted(&net));
@@ -369,8 +372,14 @@ fn a_window_that_drops_held_packets_notes_them_in_the_order_taken() {
         }));
     }
     let mut net = network(config);
-    assert!(send(&mut net, 0, 0, vec![to(3), to(2)]).notes.is_empty());
-    assert!(send(&mut net, 5, 0, vec![to(2)]).notes.is_empty());
+    assert_eq!(
+        send(&mut net, 0, 0, vec![to(3), to(2)]).notes,
+        [] as [(Vec<u8>, Reason); 0]
+    );
+    assert_eq!(
+        send(&mut net, 5, 0, vec![to(2)]).notes,
+        [] as [(Vec<u8>, Reason); 0]
+    );
     assert_eq!(net.held(), 3);
     let stepped = send(&mut net, 10, 0, vec![to(3)]);
     assert_eq!(
@@ -422,7 +431,7 @@ fn a_due_time_past_the_clock_is_still_the_wake() {
     assert_eq!(config.attach(slow), 1);
     assert!(config.route(prefix(v4(10, 0, 0, 2), 32), 1));
     let mut net = network(config);
-    let due = 2 * u64::MAX as u128;
+    let due = 2 * u128::from(u64::MAX);
     assert_eq!(send(&mut net, 0, 0, vec![sample()]).wake, Some(due));
     assert_eq!(wake(&mut net, u64::MAX), Some(due));
     assert_eq!(pull(&mut net, 1), None);
@@ -475,13 +484,13 @@ fn pulls_follow_due_time_then_order_taken_across_many_packets() {
             net.at(0).next(),
             Some(Delivery {
                 source,
-                ordinal: ordinal as u64,
+                ordinal,
                 packet
             })
         );
     }
     assert_eq!(net.at(0).next(), None);
-    assert!(net.held() == 0);
+    assert_eq!(net.held(), 0);
 }
 
 #[test]

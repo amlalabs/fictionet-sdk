@@ -8,14 +8,14 @@ use crate::read::{
     EarlyReception, OpenedWith, PreviewResult, Read, ReadKey, RecordPreview, RecordScratch,
 };
 use crate::record::Aead;
-use crate::transport::{Effect, ReadState, SendCursor, Session, Transport};
+use crate::transport::{Effect, ReadState, SendCursor, Session, Transport, push_terminal};
 use crate::write::Write;
 
 /// The inbound TLS state shared by application, alert and handshake delivery.
 pub struct Receive<S> {
     /// Fragmented handshake bytes and the epoch in which they arrived.
     pub receiver: Receiver,
-    /// The peer sent user_canceled. Continue to process alerts.
+    /// The peer sent `user_canceled`. Continue to process alerts.
     pub read_canceled: bool,
     /// The server is awaiting a response to post-handshake authentication.
     pub auth_response_pending: bool,
@@ -63,7 +63,7 @@ enum Delivery {
 }
 
 impl Delivery {
-    fn slots(&self) -> usize {
+    const fn slots(&self) -> usize {
         match self {
             Self::Application | Self::EarlyApplication { .. } | Self::Cancel => 1,
             Self::Close => 2,
@@ -99,7 +99,7 @@ impl<S> Receive<S> {
         }
     }
 
-    fn classify_application<B>(
+    const fn classify_application<B>(
         &self,
         progress: &Progress<B>,
         opened_with: &OpenedWith,
@@ -122,7 +122,7 @@ impl<S> Receive<S> {
         }
     }
 
-    fn application_allowed<B>(&self, progress: &Progress<B>) -> bool {
+    const fn application_allowed<B>(&self, progress: &Progress<B>) -> bool {
         match progress.side {
             Side::Client => progress.server_finished,
             Side::Server => {
@@ -135,7 +135,7 @@ impl<S> Receive<S> {
     }
 }
 
-fn classify_alert(payload: &[u8]) -> Delivery {
+const fn classify_alert(payload: &[u8]) -> Delivery {
     if payload.is_empty() {
         return Delivery::Reject(10);
     }
@@ -174,7 +174,7 @@ impl<A: Aead, S> Read<A, Receive<S>> {
         }
     }
 
-    fn end_skip(&mut self) {
+    const fn end_skip(&mut self) {
         self.state.early_skip_ended = true;
         let reception = self.early;
         if matches!(
@@ -275,7 +275,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
                 reuse
             }
             Delivery::Handshake => unreachable!("handshake delivery commits its own effects"),
-            other => self.commit_alert_or_discard(ready, other),
+            other => self.commit_alert_or_discard(ready, &other),
         };
         ContentStep::Taken(reuse)
     }
@@ -283,7 +283,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
     fn commit_alert_or_discard(
         &mut self,
         ready: RecordPreview<B>,
-        plan: Delivery,
+        plan: &Delivery,
     ) -> RecordScratch {
         match plan {
             Delivery::Discard => (),
@@ -300,7 +300,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
                 session.state.state.state.state.read_canceled = true;
                 self.push_received(Received::PeerAlert(90));
             }
-            Delivery::PeerFatal(description) => self.peer_failure(description),
+            Delivery::PeerFatal(description) => self.peer_failure(*description),
             _ => unreachable!("this delivery commits only alerts and discarded data"),
         }
         ready.defer().1
@@ -316,10 +316,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
     fn peer_failure(&mut self, description: u8) {
         let mut queue = Queue::new();
         let alert = Output::Protocol(Received::PeerAlert(description));
-        self.push_terminal(&mut queue, Effect::Protocol(alert));
-        self.push_terminal(&mut queue, Effect::Protocol(Output::Log(description)));
-        self.push_terminal(&mut queue, Effect::Failed(description));
-        self.push_terminal(&mut queue, Effect::CloseWrite);
+        push_terminal(&mut queue, Effect::Protocol(alert));
+        push_terminal(&mut queue, Effect::Protocol(Output::Log(description)));
+        push_terminal(&mut queue, Effect::Failed(description));
+        push_terminal(&mut queue, Effect::CloseWrite);
         self.output = queue;
         self.outgoing = SendCursor::new();
         self.read = ReadState::Failed;

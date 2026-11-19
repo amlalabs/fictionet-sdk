@@ -37,7 +37,7 @@ def finishedEnvironment : Tls.HandshakeEnvironment :=
 theorem finishedEnvironment_agrees :
     EngineEnvironment ticketCodec crypto pskConfig finishedEnvironment :=
   ⟨rfl, rfl, rfl, rfl, engineEnvironment_clientPskHash (w := ticketCodec) (k := crypto)
-    (services := ticketSupported.records) (base := exampleBase)⟩
+    (services := ticketSupported.records) (base := exampleBase), rfl⟩
 
 /-- The hypotheses of `LabeledRun.finishedEventOk` are met, and its
 conclusion holds in `finishedEnvironment`: in a labeling of `ticketRun`, the

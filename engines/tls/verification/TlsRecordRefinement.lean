@@ -69,7 +69,7 @@ theorem SendRecord.refines {w : Codec} {k : Crypto} {cfg : Config}
       · intro ccs
         change kind = 20 at ccs
         rcases types with h | h | h <;> simp_all
-  | encrypted padding info ciphertext suite epoch noCcs seq usage reserve
+  | encrypted padding info ciphertext suite epoch noCcs seq usage
       innerLimit nonempty sealed wireLimit content =>
     refine Or.inr ⟨info, padding, ⟨23, 0x0303, ciphertext⟩, suite, ?_, ?_⟩
     · constructor

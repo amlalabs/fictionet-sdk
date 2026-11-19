@@ -54,4 +54,5 @@ impl fmt::Display for Error {
     }
 }
 
+/// The result of parsing a packet, which fails with [`Error`].
 pub type Result<T> = core::result::Result<T, Error>;

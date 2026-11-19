@@ -146,6 +146,10 @@ theorem Generated.step {w : Codec} {k : Crypto} {cfg : Config}
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := g.same record.same
     exact after
+  case cancelClose =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    have after := g.same record.same
+    exact after
   case cancel =>
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := g.same record.same

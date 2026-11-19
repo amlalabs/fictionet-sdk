@@ -1,0 +1,22 @@
+[package]
+name = "fictionet-engine-http3"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The HTTP/3 connection engine for Fictionet: one endpoint over a QUIC stream provider, with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+
+[[bench]]
+name = "engine"
+harness = false

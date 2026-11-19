@@ -22,6 +22,7 @@ private theorem peer_window {p : Progress B} {state : TlsEngine.State}
   cases h : p.side <;> simp only [h, Control.Side.spec] at side <;>
     simp [Progress.peer_ccs_window, TlsEngine.ccsWindow, TlsEngine.peerFinished, h,
       ← side, first, client, server]
+  all_goals cases state.firstHello.isSome <;> simp
 
 private theorem byte_eq_one (value : U8) : byte value = 1 ↔ value = 1#u8 := by
   constructor

@@ -1,8 +1,11 @@
+//! Transport termination, record admission and content delivery.
+
 use fictionet_core::{Holds, Piece, Source, byte_stream::octets::Octets};
 use fictionet_engine_tls::control::{
     Connection, FramedRecord, Output, Progress, RecordAdmission, Side,
 };
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
+use fictionet_engine_tls::exporter::Exporters;
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Receiver};
 use fictionet_engine_tls::read::{
     EarlyReception, OpenedWith, PreviewResult, Read, ReadKey, RecordDelivery, RecordScratch,
@@ -57,7 +60,7 @@ fn compatibility_ccs_waits_for_queue_room_and_the_local_handshake_window() {
         Session {
             state: Connection {
                 progress: Progress::<&[u8]>::new(Side::Server),
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: (),
             },
             tickets: Tickets::<(), 4>::new(),
@@ -73,7 +76,7 @@ fn compatibility_ccs_waits_for_queue_room_and_the_local_handshake_window() {
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: (),
             },
             tickets: Tickets::<(), 4>::new(),
@@ -111,7 +114,7 @@ fn records_wait_for_client_finished_without_losing_the_owner() {
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: (),
             },
             tickets: Tickets::<(), 4>::new(),
@@ -121,9 +124,8 @@ fn records_wait_for_client_finished_without_losing_the_owner() {
     .unwrap();
     let bytes = vec![23, 3, 3, 0, 1, 7];
     let backing = bytes.as_ptr();
-    let wire = match t.admit_record(Piece::new(bytes)) {
-        RecordAdmission::Blocked(wire) => wire,
-        _ => panic!("client has yet to send Finished"),
+    let RecordAdmission::Blocked(wire) = t.admit_record(Piece::new(bytes)) else {
+        panic!("client has yet to send Finished");
     };
     assert_eq!(wire.as_ref().as_ptr(), backing);
     t.close_read();
@@ -136,7 +138,7 @@ fn admitted_records_keep_the_raw_type_and_return_the_decode_alert() {
         Session {
             state: Connection {
                 progress: Progress::<Vec<u8>>::new(Side::Server),
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: (),
             },
             tickets: Tickets::<(), 0>::new(),
@@ -179,12 +181,22 @@ fn endpoint(key: WriteKey<NoCipher>) -> Endpoint {
     endpoint_with_progress(key, Progress::new(Side::Server))
 }
 
+fn open_alert<A: Aead, E>(
+    peer: &mut Traffic<A>,
+    effect: Option<Effect<Output<E>>>,
+) -> (u8, Piece<Vec<u8>>) {
+    let Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire)))) = effect else {
+        panic!("the next effect is a protected alert");
+    };
+    peer.open_owned(Piece::new(wire)).unwrap()
+}
+
 fn endpoint_with_progress(key: WriteKey<NoCipher>, progress: Progress<&'static [u8]>) -> Endpoint {
     Transport::new(
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     early: EarlyWrite::Unavailable,
                     key,
@@ -210,7 +222,7 @@ fn header_endpoint(key: ReadKey<NoCipher>, early: EarlyReception) -> HeaderEndpo
         Session {
             state: Connection {
                 progress: Progress::new(Side::Server),
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
@@ -280,7 +292,7 @@ fn protected_endpoint(early: EarlyReception, early_key: Option<u8>) -> Protected
         Session {
             state: Connection {
                 progress: Progress::new(Side::Server),
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
@@ -331,7 +343,7 @@ fn content_endpoint_with_receiver(
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
@@ -917,6 +929,7 @@ fn cancel_and_close_preserve_fifo_and_close_only_the_write_half() {
     }
     assert!(!t.close());
     assert!(t.cancel());
+    assert!(!t.cancel());
     assert!(!t.close());
     for n in 0..5 {
         assert!(matches!(t.next(), Some(Effect::Protocol(Output::Protocol(i))) if i == n));
@@ -946,6 +959,63 @@ fn cancel_and_close_preserve_fifo_and_close_only_the_write_half() {
 }
 
 #[test]
+fn cancellation_preserves_close_room_and_refuses_without_mutation() {
+    for records in [0, 1, 2] {
+        let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(records)).unwrap();
+        let mut tls = endpoint(WriteKey::Protected(key));
+        for value in 0..6 {
+            assert!(tls.emit(Output::Protocol(value)).is_ok());
+        }
+        assert!(!tls.cancel());
+        assert!(matches!(tls.read_state(), ReadState::Open(session)
+            if !session.state.progress.write_closed && !session.state.state.canceled
+            && matches!(&session.state.state.key, WriteKey::Protected(key) if key.next_sequence() == Some(0))));
+        assert!(matches!(
+            tls.next(),
+            Some(Effect::Protocol(Output::Protocol(0)))
+        ));
+        assert_eq!(tls.cancel(), records == 2);
+        if records < 2 {
+            assert!(matches!(tls.read_state(), ReadState::Open(session)
+                if !session.state.progress.write_closed && !session.state.state.canceled
+                && matches!(&session.state.state.key, WriteKey::Protected(key) if key.next_sequence() == Some(0))));
+        }
+        for expected in 1..6 {
+            assert!(
+                matches!(tls.next(), Some(Effect::Protocol(Output::Protocol(value))) if value == expected)
+            );
+        }
+        if records == 0 {
+            assert!(!tls.cancel());
+            assert!(tls.next().is_none());
+            continue;
+        }
+        if records == 1 {
+            assert!(tls.cancel());
+        }
+        assert!(!tls.cancel());
+        assert!(matches!(tls.read_state(), ReadState::Open(session)
+            if session.state.progress.write_closed == (records == 1) && session.state.state.canceled
+            && matches!(&session.state.state.key, WriteKey::Protected(key) if key.next_sequence() == Some(1))));
+        let mut peer = Traffic::new(NoCipher, [0; NONCE], UsageLimit::SequenceSpace).unwrap();
+        let description = if records == 1 { 0 } else { 90 };
+        let (kind, content) = open_alert(&mut peer, tls.next());
+        assert_eq!(kind, 21);
+        assert_eq!(content.as_ref(), [1, description]);
+        if records == 2 {
+            assert!(tls.close());
+            let (kind, content) = open_alert(&mut peer, tls.next());
+            assert_eq!(kind, 21);
+            assert_eq!(content.as_ref(), [1, 0]);
+        }
+        assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
+        assert!(!tls.cancel());
+        assert!(!tls.close());
+        assert!(tls.next().is_none());
+    }
+}
+
+#[test]
 fn client_alerts_switch_to_the_accepted_early_write_key() {
     for accepted in [false, true] {
         let regular = Traffic::new(KeyTag(81), [0; NONCE], UsageLimit::Records(2)).unwrap();
@@ -959,7 +1029,7 @@ fn client_alerts_switch_to_the_accepted_early_write_key() {
             Session {
                 state: Connection {
                     progress: Progress::<Vec<u8>>::new(Side::Client),
-                    exporters: Default::default(),
+                    exporters: Exporters::default(),
                     state: Write {
                         key: WriteKey::Protected(regular),
                         canceled: false,
@@ -973,38 +1043,41 @@ fn client_alerts_switch_to_the_accepted_early_write_key() {
         )
         .unwrap();
         let selected = if accepted { KeyTag(42) } else { KeyTag(81) };
+        let mut peer = Traffic::new(selected, [0; NONCE], UsageLimit::SequenceSpace).unwrap();
         assert!(tls.cancel());
-        assert!(
-            matches!(tls.next(), Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire))))
-            if wire == selected.record(&[1, 90], 21, 0))
-        );
+        let (kind, content) = open_alert(&mut peer, tls.next());
+        assert_eq!(kind, 21);
+        assert_eq!(content.as_ref(), [1, if accepted { 0 } else { 90 }]);
         let ReadState::Open(session) = tls.read_state() else {
-            panic!("user_canceled leaves the read half open");
+            panic!("the warning leaves the read half open");
         };
         let WriteKey::Protected(regular) = &session.state.state.key else {
             panic!("the regular key is retained");
         };
         assert_eq!(regular.next_sequence(), Some(u64::from(!accepted)));
+        assert_eq!(session.state.progress.write_closed, accepted);
+        assert!(session.state.state.canceled);
         match &session.state.state.early {
             EarlyWrite::Accepted(key) | EarlyWrite::Offered(key) => {
                 assert_eq!(key.next_sequence(), Some(u64::from(accepted)));
             }
             EarlyWrite::Unavailable => panic!("the early key is retained"),
         }
+        assert!(!tls.cancel());
         assert_eq!(tls.close(), !accepted);
         if accepted {
+            assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
             assert!(tls.internal_failure());
             assert!(matches!(
                 tls.next(),
                 Some(Effect::Protocol(Output::Log(80)))
             ));
             assert!(matches!(tls.next(), Some(Effect::Failed(80))));
-            assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
+            assert!(tls.next().is_none());
         } else {
-            assert!(
-                matches!(tls.next(), Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire))))
-                if wire == selected.record(&[1, 0], 21, 0))
-            );
+            let (kind, content) = open_alert(&mut peer, tls.next());
+            assert_eq!(kind, 21);
+            assert_eq!(content.as_ref(), [1, 0]);
             assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
         }
         assert!(tls.next().is_none());
@@ -1027,14 +1100,26 @@ fn internal_failure_replaces_a_full_queue_and_uses_the_regular_key() {
     assert!(matches!(t.next(), Some(Effect::CloseWrite)));
     assert!(t.next().is_none());
 
-    let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(1)).unwrap();
+    let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(0)).unwrap();
     let mut t = endpoint(WriteKey::Protected(key));
-    assert!(t.cancel());
-    assert!(!t.close());
     assert!(t.internal_failure());
     assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));
     assert!(matches!(t.next(), Some(Effect::Failed(80))));
     assert!(matches!(t.next(), Some(Effect::CloseWrite)));
+    assert!(t.next().is_none());
+
+    let key = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(1)).unwrap();
+    let mut t = endpoint(WriteKey::Protected(key));
+    assert!(t.cancel());
+    assert!(!t.close());
+    let mut peer = Traffic::new(NoCipher, [0; NONCE], UsageLimit::SequenceSpace).unwrap();
+    let (kind, content) = open_alert(&mut peer, t.next());
+    assert_eq!(kind, 21);
+    assert_eq!(content.as_ref(), [1, 0]);
+    assert!(matches!(t.next(), Some(Effect::CloseWrite)));
+    assert!(t.internal_failure());
+    assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));
+    assert!(matches!(t.next(), Some(Effect::Failed(80))));
     assert!(t.next().is_none());
 }
 

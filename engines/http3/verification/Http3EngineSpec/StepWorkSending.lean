@@ -23,7 +23,9 @@ The unit model is the one of `StepWork`. In addition:
   (`EncodesFields`, `afterSendSection`) is mirrored: one line resolution per
   representation (`decodeSectionW_value`).
 * The encoder's blocked-stream limit is decided by one pass over the
-  outstanding sections with a seen set (`encoding_blocked_decides`).
+  outstanding sections with a seen list (`encoding_blocked_decides`), which
+  costs every comparison it makes: quadratic in the outstanding sections
+  (`encodingBlockedW_work`, `distinctW_exact`, `distinctComparisons_le`).
 * `EncodesFields` as a whole is decided by `encodesFieldsW`
   (`encodesFieldsW_decides`). Its `SectionFits` conjunct, the existence of an
   encoding of the section whose length is a variable-length integer, is
@@ -153,24 +155,134 @@ theorem afterSendSectionW_work (c : Config) (s : Connection) (id : Nat) (sec : S
 
 /-! ## The encoder's blocked-stream limit -/
 
+/-- The distinct entries of a list, collected with a seen list: each entry
+is looked up (`memW`, one comparison per element visited) in the distinct
+entries kept so far, and kept if new. On distinct entries the `k`-th lookup
+walks `k` elements, so the pass is quadratic (`distinctW_exact`). -/
+def distinctW : List Nat → List Nat → List Nat × Nat
+  | [], seen => (seen, 1)
+  | x :: xs, seen =>
+    let m := memW x seen
+    let rest := distinctW xs (if m.1 then seen else x :: seen)
+    (rest.1, m.2 + rest.2 + 1)
+
+theorem distinctW_mem (xs seen : List Nat) (y : Nat) :
+    y ∈ (distinctW xs seen).1 ↔ y ∈ xs ∨ y ∈ seen := by
+  induction xs generalizing seen with
+  | nil => simp [distinctW]
+  | cons x xs ih =>
+    simp only [distinctW, memW_value, decide_eq_true_eq]
+    split_ifs with hit
+    · rw [ih]
+      simp only [List.mem_cons]
+      constructor
+      · rintro (h | h)
+        · exact Or.inl (Or.inr h)
+        · exact Or.inr h
+      · rintro ((rfl | h) | h)
+        · exact Or.inr hit
+        · exact Or.inl h
+        · exact Or.inr h
+    · rw [ih]
+      simp only [List.mem_cons]
+      constructor
+      · rintro (h | rfl | h)
+        · exact Or.inl (Or.inr h)
+        · exact Or.inl (Or.inl rfl)
+        · exact Or.inr h
+      · rintro ((rfl | h) | h)
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inl h
+        · exact Or.inr (Or.inr h)
+
+theorem distinctW_nodup (xs seen : List Nat) (distinct : seen.Nodup) : (distinctW xs seen).1.Nodup := by
+  induction xs generalizing seen with
+  | nil => simpa [distinctW] using distinct
+  | cons x xs ih =>
+    simp only [distinctW, memW_value, decide_eq_true_eq]
+    split_ifs with hit
+    · exact ih seen distinct
+    · exact ih (x :: seen) (List.nodup_cons.mpr ⟨hit, distinct⟩)
+
+theorem distinctW_work (xs seen : List Nat) :
+    (distinctW xs seen).2 ≤ xs.length * (xs.length + seen.length + 1) + 1 := by
+  induction xs generalizing seen with
+  | nil => simp [distinctW]
+  | cons x xs ih =>
+    have lookup := memW_work x seen
+    simp only [distinctW, List.length_cons]
+    have kept : (if (memW x seen).1 = true then seen else x :: seen).length ≤ seen.length + 1 := by
+      split <;> simp
+    have tail := ih (if (memW x seen).1 = true then seen else x :: seen)
+    have mono : xs.length * (xs.length + (if (memW x seen).1 = true then seen else x :: seen).length + 1) ≤
+        xs.length * (xs.length + (seen.length + 1) + 1) :=
+      Nat.mul_le_mul_left _ (by omega)
+    have grow : (xs.length + 1) * (xs.length + 1 + seen.length + 1) + 1 =
+        xs.length * (xs.length + (seen.length + 1) + 1) + xs.length + seen.length + 3 := by
+      ring
+    omega
+
+/-- The cost of the pass on distinct entries none of which is already
+seen, exactly: twice the cost is `n * (n + 2 * seen.length + 3) + 2`. -/
+theorem distinctW_exact (xs seen : List Nat) (distinct : xs.Nodup) (unseen : ∀ x ∈ xs, x ∉ seen) :
+    2 * (distinctW xs seen).2 = xs.length * (xs.length + 2 * seen.length + 3) + 2 := by
+  induction xs generalizing seen with
+  | nil => simp [distinctW]
+  | cons x xs ih =>
+    rw [List.nodup_cons] at distinct
+    have absent : x ∉ seen := unseen x (by simp)
+    have tail := ih (x :: seen) distinct.2 (by
+      intro y member same
+      simp only [List.mem_cons] at same
+      rcases same with rfl | old
+      · exact distinct.1 member
+      · exact unseen y (by simp [member]) old)
+    simp only [List.length_cons] at tail
+    simp only [distinctW, memW_value, decide_eq_true_eq, absent, ↓reduceIte, memW_absent x seen absent,
+      List.length_cons]
+    have expand : (xs.length + 1) * (xs.length + 1 + 2 * seen.length + 3) =
+        xs.length * (xs.length + 2 * (seen.length + 1) + 3) + 2 * seen.length + 4 := by
+      ring
+    omega
+
+/-- The comparisons the same pass performs with `List.elem`: the counted
+pass charges every one of them. -/
+def distinctComparisons : List Nat → List Nat → Nat
+  | [], _ => 0
+  | x :: xs, seen => elemComparisons x seen + distinctComparisons xs (if x ∈ seen then seen else x :: seen)
+
+theorem distinctComparisons_le (xs seen : List Nat) : distinctComparisons xs seen ≤ (distinctW xs seen).2 := by
+  induction xs generalizing seen with
+  | nil => simp [distinctComparisons]
+  | cons x xs ih =>
+    have lookup := elemComparisons_le_memW x seen
+    simp only [distinctComparisons, distinctW, memW_value, decide_eq_true_eq]
+    have tail := ih (if x ∈ seen then seen else x :: seen)
+    omega
+
+/-- The streams with an uncancelled outstanding section that the peer has
+not acknowledged, in order, and the counted pass that keeps them distinct. -/
+def encodingBlockedW (q : QpackState) : List Nat × Nat :=
+  distinctW ((q.outstanding.filter fun o => !o.cancelled && decide (q.knownReceived < o.required)).map
+    Outstanding.stream) []
+
 /-- The distinct streams with an uncancelled outstanding section that the
 peer has not acknowledged (RFC 9204 section 2.1.2). -/
-def encodingBlockedIds (q : QpackState) : List Nat :=
-  ((q.outstanding.filter fun o => !o.cancelled && decide (q.knownReceived < o.required)).map
-    Outstanding.stream).dedup
+def encodingBlockedIds (q : QpackState) : List Nat := (encodingBlockedW q).1
 
 theorem encodingBlocked_mem (q : QpackState) (id : Nat) :
     id ∈ encodingBlockedIds q ↔ EncodingBlocked q id := by
-  unfold encodingBlockedIds EncodingBlocked
-  simp only [List.mem_dedup, List.mem_map, List.mem_filter, Bool.and_eq_true, Bool.not_eq_true',
-    decide_eq_true_eq]
+  unfold encodingBlockedIds encodingBlockedW EncodingBlocked
+  rw [distinctW_mem]
+  simp only [List.mem_map, List.mem_filter, Bool.and_eq_true, Bool.not_eq_true',
+    decide_eq_true_eq, List.not_mem_nil, or_false]
   constructor
   · rintro ⟨o, ⟨member, cancelled, below⟩, rfl⟩
     exact ⟨o, member, rfl, cancelled, below⟩
   · rintro ⟨o, member, rfl, cancelled, below⟩
     exact ⟨o, ⟨member, cancelled, below⟩, rfl⟩
 
-/-- One pass over the outstanding sections with a seen set decides the
+/-- One pass over the outstanding sections with a seen list decides the
 blocked-stream limit. -/
 theorem encoding_blocked_decides (maximum : Nat) (q : QpackState) :
     BlockedLimitExceeded maximum (EncodingBlocked q) ↔ maximum < (encodingBlockedIds q).length := by
@@ -181,8 +293,22 @@ theorem encoding_blocked_decides (maximum : Nat) (q : QpackState) :
     have := distinct.length_le_of_subset subset
     omega
   · intro large
-    exact ⟨encodingBlockedIds q, List.nodup_dedup _, large,
+    exact ⟨encodingBlockedIds q, distinctW_nodup _ _ List.nodup_nil, large,
       fun id member => (encodingBlocked_mem q id).1 member⟩
+
+/-- The pass costs at most quadratic work in the outstanding sections. -/
+theorem encodingBlockedW_work (q : QpackState) :
+    (encodingBlockedW q).2 ≤ q.outstanding.length * (q.outstanding.length + 1) + 1 := by
+  have pass := distinctW_work ((q.outstanding.filter fun o => !o.cancelled &&
+    decide (q.knownReceived < o.required)).map Outstanding.stream) []
+  have short : ((q.outstanding.filter fun o => !o.cancelled &&
+      decide (q.knownReceived < o.required)).map Outstanding.stream).length ≤ q.outstanding.length := by
+    rw [List.length_map]
+    exact List.length_filter_le _ _
+  simp only [List.length_nil, Nat.add_zero] at pass
+  have := Nat.mul_le_mul short (Nat.add_le_add_right short 1)
+  unfold encodingBlockedW
+  omega
 
 /-! ## Deciding `EncodesFields` -/
 
@@ -208,7 +334,7 @@ def encodesFieldsW (c : Config) (s : Connection) (id : Nat) (fields : List Field
       decide (sec.required = Http3Engine.requiredCount refs) &&
       decide (¬ s.peerSettings.blocked < (encodingBlockedIds q).length) &&
       HttpSemantics.teSendValid (Http3Spec.Fields.projectFields fields),
-     d.2 + 3 * fields.length + refs.length + s.qpack.outstanding.length + 12)
+     d.2 + 3 * fields.length + refs.length + q.outstanding.length + (encodingBlockedW q).2 + 12)
 
 theorem encodesFieldsW_decides (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
     (sec : Section) : (encodesFieldsW c s id fields sec).1 = true ↔ EncodesFields c s id fields sec := by
@@ -259,10 +385,12 @@ theorem decodeSection_refs_length {staticTable : List FieldLine} {t : Table} {se
     omega
 
 /-- The decision's work: the re-decode, three walks of the field list, a
-reference walk and a pass over the outstanding sections. -/
+reference walk, a filter over the outstanding sections with the new one,
+and the distinct-stream pass over them, quadratic in their number
+(`encodingBlockedW_work`). -/
 def encodesBound (c : Config) (s : Connection) (fields : List FieldLine) (sec : Section) : Nat :=
   localDecode c.staticTable s.qpack.encoding sec.lines.length + 3 * fields.length +
-    sec.lines.length + s.qpack.outstanding.length + 12
+    sec.lines.length + (s.qpack.outstanding.length + 1) * (s.qpack.outstanding.length + 3) + 13
 
 theorem encodesFieldsW_work (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
     (sec : Section) : (encodesFieldsW c s id fields sec).2 ≤ encodesBound c s fields sec := by
@@ -279,6 +407,23 @@ theorem encodesFieldsW_work (c : Config) (s : Connection) (id : Nat) (fields : L
     rw [hd] at value
     have := decodeSection_refs_length value.symm
     simp only at decode ⊢
+    have llen : (s.qpack.outstanding ++ (
+        if sec.required = 0 then [] else [⟨id, sec.required, refs, false⟩] : List Outstanding)).length ≤
+        s.qpack.outstanding.length + 1 := by
+      simp only [List.length_append]
+      split <;> simp
+    generalize hq : ({ s.qpack with outstanding := s.qpack.outstanding ++
+      if sec.required = 0 then [] else [⟨id, sec.required, refs, false⟩] } : QpackState) = q
+    have qlen : q.outstanding.length ≤ s.qpack.outstanding.length + 1 := by
+      subst hq
+      simp only [List.length_append]
+      split <;> simp
+    have blocked := encodingBlockedW_work q
+    have square := Nat.mul_le_mul qlen (Nat.add_le_add_right qlen 1)
+    have expand : (s.qpack.outstanding.length + 1) * (s.qpack.outstanding.length + 3) =
+        (s.qpack.outstanding.length + 1) * (s.qpack.outstanding.length + 1 + 1) +
+          (s.qpack.outstanding.length + 1) := by
+      ring
     omega
 
 /-! ## Request and promise -/
@@ -822,3 +967,6 @@ end
 #print axioms Http3Engine.Work.finishSendingW_work
 #print axioms Http3Engine.Work.completeResponseW_value
 #print axioms Http3Engine.Work.completeResponseW_work
+#print axioms Http3Engine.Work.distinctW_exact
+#print axioms Http3Engine.Work.distinctComparisons_le
+#print axioms Http3Engine.Work.encodingBlockedW_work
