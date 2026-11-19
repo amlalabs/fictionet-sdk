@@ -24,6 +24,7 @@ law of the new value for the view the host gives (`Call.Lawful`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpMachine
 
