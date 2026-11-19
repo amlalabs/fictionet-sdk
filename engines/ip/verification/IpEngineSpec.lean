@@ -3092,19 +3092,28 @@ def fragmentPlan4 (cfg : Config) (s : Machine) (req : Send) (length : Nat) :
   plan4 (emtuS4 cfg s req.source req.destination req.tos) (20 + (originOptions4 s req).length)
     (20 + 4 * (((copiedOptions4 s req).length + 3) / 4)) length
 
-/-- A request the host can send in fragments (`Transition.sendFragments4`):
-IPv4 with Don't Fragment clear, sendable but for its size (`Sendable4` with
-the path's estimate at the largest datagram), and the room after the first
-and after a later header at EMTU_S holds at least eight octets, the least a
-fragment that is not the last carries (RFC 791 3.2). Such a request is never
-refused (`Transition.refuse`): when its fragments do not fit, it waits. -/
-def Fragmentable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
-  req.ipv6 = false ∧ req.dontFragment = false ∧
-  Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req ∧
+/-- The host can cut a request into `fragmentPlan4`'s fragments and queue
+them: the room after the first and after a later header at EMTU_S holds at
+least eight octets, the least a fragment that is not the last carries (RFC
+791 3.2), and the plan has no more fragments than the transmit queue has
+rows, so it fits once the queue drains. -/
+def Plannable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   8 ≤ (emtuS4 cfg s req.source req.destination req.tos - (20 + (originOptions4 s req).length)) /
     8 * 8 ∧
   8 ≤ (emtuS4 cfg s req.source req.destination req.tos -
-    (20 + 4 * (((copiedOptions4 s req).length + 3) / 4))) / 8 * 8
+    (20 + 4 * (((copiedOptions4 s req).length + 3) / 4))) / 8 * 8 ∧
+  (fragmentPlan4 cfg s req req.payload.length).length ≤ cfg.transmittedRows
+
+/-- A request the host can send in fragments (`Transition.sendFragments4`):
+IPv4 with Don't Fragment clear, sendable but for its size (`Sendable4` with
+the path's estimate at the largest datagram), and `Plannable4`. Such a
+request is never refused (`Transition.refuse`): when its fragments do not
+fit, it waits. One whose plan has more fragments than the transmit queue has
+rows can never go and is refused (RFC 1122 3.4: SEND may return an error). -/
+def Fragmentable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
+  req.ipv6 = false ∧ req.dontFragment = false ∧
+  Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req ∧
+  Plannable4 cfg s req
 
 /-- The source fragmenter's semantic contract specialized to a packet without
 extension headers before its upper-layer message. The fragment bytes use the
@@ -3335,6 +3344,22 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (head : s.icmpTransmitted = o :: rest)
       (encoded : IcmpEncoded o payload)
       (missing : ¬ ∃ hop routes, IcmpRoute cfg s o hop routes) :
+      Transition cfg s .emitIcmp
+        ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload)))
+  /-- An IPv4 message too large to go whole, marked to go in fragments, that
+  this host cannot cut into `fragmentPlan4`'s fragments within its transmit
+  queue (`Plannable4` fails), never goes. It goes back up refused, like a
+  message with no route: a host may drop an ICMP message for "a shortage of
+  ... resources" (RFC 1122 3.2.2.3), "there are still no guarantees that ...
+  a control message will be returned" (RFC 792), and SEND may return an
+  error indication to the layer above (RFC 1122 3.4). -/
+  | emitIcmpTooMany (s o rest payload hop routes)
+      (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
+      (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
+      (route : IcmpRoute cfg s o hop routes)
+      (large : emtuS4 cfg s o.source o.destination o.tos <
+        20 + 4 * ((o.options.length + 3) / 4) + payload.length)
+      (unplanned : ¬ Plannable4 cfg s (o.request payload)) :
       Transition cfg s .emitIcmp
         ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload)))
   | probe4 (s req mtu bytes hop routes) (family : req.ipv6 = false)

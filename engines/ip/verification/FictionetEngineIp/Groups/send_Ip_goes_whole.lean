@@ -90,11 +90,51 @@ def send.Ip.encode_icmp
         if (¬ whole) && (¬ o.fragment)
         then ok none
         else
-          let o1 ← send.Ip.fresh_id bufferBufferInst self s d 1#u8
-          match o1 with
-          | none => ok none
-          | some drawn =>
-            let (id, draws) := drawn
+          if whole
+          then
+            let o1 ← send.Ip.fresh_id bufferBufferInst self s d 1#u8
+            match o1 with
+            | none => ok none
+            | some drawn =>
+              let (id, draws) := drawn
+              let header ←
+                send.icmp_header
+                  bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
+              let s1 ←
+                types.Held.bytes
+                  bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o.options
+              let wanted ← send.options_of s1
+              let i2 ← if ipv6
+                         then ok 58#u8
+                         else ok 1#u8
+              let (a, i3) := wanted
+              let e ←
+                if ipv6 && (size > 65535#u64)
+                then ok send.Ext6.Jumbo
+                else ok send.Ext6.None
+              let h ←
+                types.Held.Insts.CoreCloneClone.clone
+                  bufferBufferInst.corecloneCloneInst o.message.data
+              let i4 ←
+                engine.outgoing_storage
+                  bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
+              let i5 ← 1#u64 + i4
+              ok (some
+                ({
+                   source := o.source,
+                   destination := o.destination,
+                   protocol := i2,
+                   tos := o.tos,
+                   hop_limit := o.hop_limit,
+                   dont_fragment := ipv6,
+                   id,
+                   draws,
+                   options := a,
+                   options_len := i3,
+                   ext6 := e
+                 }, h, header, i5, (ipv6 && (o.message.kind >= 1#u8)) &&
+                (o.message.kind <= 4#u8), whole))
+          else
             let header ←
               send.icmp_header bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                 o
@@ -125,8 +165,8 @@ def send.Ip.encode_icmp
                  tos := o.tos,
                  hop_limit := o.hop_limit,
                  dont_fragment := ipv6,
-                 id,
-                 draws,
+                 id := 0#u16,
+                 draws := 0#u32,
                  options := a,
                  options_len := i3,
                  ext6 := e
