@@ -656,34 +656,31 @@ theorem receive_ack_mid (W : World B S)
 
 /-! ## The contracts
 
-The two facts `Inside` does not carry yet, each ruled at 03:40 to go into
-it (TS): the scoreboard's ranges are separated (`Carried`), and the
-congestion words lie in their words (`congestion.mss ≤ 65535` in `Carried`,
-cwnd and the duplicate count below the margin in `Inner`, bytesAcked and
-limitedAllowance below their spec bounds). Until then the contracts are
-proved over `AckFacts` of every `Inside` TCB, and are not counted. -/
+The scoreboard's ranges are separated by `Tcb.Carried`
+(`Tcb.SendFacts`'s `Scoreboard.Sep`). The congestion words lying in their
+words (`CongestionFits`) are not all in `Inner`: cwnd, bytesAcked, the
+duplicate count and limitedAllowance have no spec bound there (T0 05:12:
+they come from the caller, `WordsNear`/`WordsFit`). Until that text lands
+the contracts take `CongestionFits` of every `Inside` TCB as a named
+premise, and are not counted. -/
 
-/-- The facts the two contracts read beyond `Inside`. -/
-def AckFacts (t : TcpSpec.Tcb) : Prop :=
-  TcpSpec.Scoreboard.Sep t.peerSacks ∧ CongestionFits t.congestion
-
-/-- `AckAdvanceContract`, over `AckFacts`. -/
+/-- `AckAdvanceContract`, over `CongestionFits`. -/
 theorem ack_advance_of (W : World B S)
-    (facts : ∀ c n t, Inside c n t → AckFacts t) :
+    (words : ∀ c n t, Inside c n t → CongestionFits t.congestion) :
     AckAdvanceContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
   intro s a n t fx p ack mid ins exact fresh holds
-  exact ack_advance_mid W mid ins p ack exact holds fresh (facts _ _ _ ins).1 (facts _ _ _ ins).2
+  exact ack_advance_mid W mid ins p ack exact holds fresh ins.1.sendFacts.2.1 (words _ _ _ ins)
 
-/-- `ReceiveAckContract`, over `AckFacts` and the contracts of
+/-- `ReceiveAckContract`, over `CongestionFits` and the contracts of
 `retransmit_head` and `dispatch`. -/
 theorem receive_ack_of (W : World B S)
-    (facts : ∀ c n t, Inside c n t → AckFacts t)
+    (words : ∀ c n t, Inside c n t → CongestionFits t.congestion)
     (retransmitHead_of : RetransmitHeadContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (dispatch_of : DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ReceiveAckContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
   intro s a n t fx p ack mid ins slack exact fresh holds notSent room
   exact receive_ack_mid W retransmitHead_of dispatch_of mid ins slack p ack exact room holds notSent
-    fresh (facts _ _ _ ins).1 (facts _ _ _ ins).2
+    fresh ins.1.sendFacts.2.1 (words _ _ _ ins)
 
 #print axioms ack_advance_of
 #print axioms receive_ack_of

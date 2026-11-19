@@ -1,3 +1,4 @@
+import TcpEngineSpec.SendShort
 import TcpEngineRefines.FinishPlain
 import TcpEngineRefines.Events
 import TcpEngineRefines.Reads
@@ -503,12 +504,10 @@ theorem finalize_facts_spec (W : World B S)
 `finalize_of` proves `FinalizeContract` from `finalize_facts_spec`. Of
 `FinalizeFacts`, SND.NXT below `2^63` comes from `Settled` (the margin,
 `Within innerSlack`), and the released segments carry an ACK with text,
-SYN or FIN by `Tcb.DeferredMore` in `Tcb.Carried`. Two facts are not yet in
-the spec's invariants on this tip, and `finalize_of` takes each as a named
-premise: the path sizes in 32 bits (`MtuCarried`, which `Tcb.Carried`
-gives once it holds `Tcb.MtuWord`) and every segment of the core's effects
-short and sent from at least `2^32` (`ShortSent`, the spec service's
-`guardedCore_short_sent`).
+SYN or FIN by `Tcb.DeferredMore` in `Tcb.Carried`. `Tcb.Carried` also
+gives the path sizes in 32 bits (`Tcb.MtuWord`) and `Tcb.SendOut`, from
+which every segment of the core's effects is short and sent from at least
+`2^32` (`guardedCore_short_sent_of`).
 -/
 
 /-- RFC 9293 section 3.10.7.4: a released deferred segment has the flags
@@ -568,41 +567,22 @@ theorem guardedCore_more (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (ev : TcpSpec.Ev
   · exact h
   · exact TcpSpec.stepCore_more t c ev h
 
-/-- Named premise, not yet a fact on this tip: the machine's TCB has its
-path sizes in 32 bits. `Tcb.Carried` gives it once it holds `Tcb.MtuWord`
-(the spec service's Carried fold; ValidConfig bounds the configured path
-MTU and `step_mtuWord` keeps it). -/
-def MtuCarried : Prop :=
-  ∀ (P : TcpSpec.SocketPair) (L : UInt64) (c : TcpSpec.Choice) (E : TcpSpec.Engine),
-    TcpSpec.Mid P L c E → E.tcb.MtuWord
-
-/-- Named premise, not yet a fact on this tip: every segment among the
-guarded core's effects (the released ones included) carries fewer than
-`2^33` octets of text, and one that is not a reset and occupies sequence
-space leaves the core's SND.NXT at least `2^32`, read from what
-`FinalizeContract` assumes: the machine's invariants before and after the
-step and `Settled` of the core's TCB. -/
-def ShortSent : Prop :=
-  ∀ (P : TcpSpec.SocketPair) (L : UInt64) (c : TcpSpec.Choice) (E : TcpSpec.Engine) (time : Nat)
-    (ev : TcpSpec.Event),
-    TcpSpec.Mid P L c E → TcpSpec.Mid P L c (TcpSpec.enqueue E (TcpSpec.step E.tcb c time ev)) →
-    Settled (TcpSpec.guardedCore (TcpSpec.advance E.tcb time) c ev).1 →
-    ∀ p, TcpSpec.Effect.segment p ∈ (TcpSpec.guardedCore (TcpSpec.advance E.tcb time) c ev).2.1 →
-      p.data.length < 2 ^ 33 ∧
-        (p.rst = false → 0 < TcpSpec.segmentLength p →
-          2 ^ 32 ≤ (TcpSpec.guardedCore (TcpSpec.advance E.tcb time) c ev).1.sndNext)
-
 /-- RFC 6298 section 5 and RFC 9293 sections 3.8.3, 3.8.4, 3.8.6 and
-3.10.7.4: `FinalizeContract`, over the two named premises `MtuCarried` and
-`ShortSent`. -/
-theorem finalize_of (W : World B S) (mtuCarried : MtuCarried) (shortSent : ShortSent) :
+3.10.7.4: `FinalizeContract`. The path sizes in 32 bits and the deferred
+output's shape come from `Tcb.Carried` of the machine's TCB (`Tcb.More`);
+every segment of the core's effects is short and, when it is not a reset
+and occupies sequence space, sent from at least `2^32`, by
+`guardedCore_short_sent_of` over `Tcb.SendOut` (in `Tcb.Carried`) and the
+core's `Tcb.IssBelow` (in `Settled`). -/
+theorem finalize_of (W : World B S) :
     FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
   intro s1 a P L time ev fx b base text inv after stamped _ before split mid settled
-  have more0 : (TcpSpec.advance a.engine.tcb time).More :=
-    TcpSpec.advance_more _ time ⟨inv.carried.2.2.2.2.2.2, mtuCarried P L a.choice a.engine inv⟩
+  have carried0 := TcpSpec.advance_carried _ time inv.carried
+  have more0 : (TcpSpec.advance a.engine.tcb time).More := carried0.more
   have moreCore := guardedCore_more _ a.choice ev more0
   have within := settled.2.2.2.2.2.2.2.1
-  have ss := shortSent P L a.choice a.engine time ev inv after settled
+  have ss := TcpSpec.guardedCore_short_sent_of _ a.choice ev carried0.sendFacts.1
+    settled.2.2.2.2.2.1
   rw [split] at ss
   refine finalize_facts_spec W inv after stamped before split mid settled
     ⟨?_, moreCore.2.1, moreCore.2.2, fun p hp => (ss p hp).1, fun p hp => (ss p hp).2,

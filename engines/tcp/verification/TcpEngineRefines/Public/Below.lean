@@ -1,4 +1,5 @@
 import TcpEngineRefines.Trunk.Wrap
+import TcpEngineRefines.Finalize
 import TcpEngineRefines.Events.Below
 import TcpEngineRefines.Events.IllegalOptions
 
@@ -48,31 +49,37 @@ theorem illegal_options_contract (W : World B S) :
     trivial (fun _ _ => rfl)
     (fun _ a _ mid _ => illegal_options_core W a.choice mid.frame.choice mid)
 
-/-! ## The public step theorems, over the finalizer's contract -/
+/-! ## The public step theorems
+
+Each is its core's contract through `below_event_of_core`, with the
+finalizer's contract from `finalize_of`; the end of a batch is
+`finish_batch_of` over the same. -/
 
 /-- RFC 9293 section 3.9.2.2 and RFC 1122 section 4.2.3.9: the translated
 ICMP error is the machine's step for it. -/
-theorem icmp_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (e : types.IcmpError) :
+theorem icmp_event (W : World B S) (e : types.IcmpError) :
     BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Icmp e) :=
-  below_event_of_core W _ fin (icmp_contract W e)
+  below_event_of_core W _ (finalize_of W) (icmp_contract W e)
 
 /-- RFC 1191 and RFC 8201: the translated path MTU is the machine's step
 for it. -/
-theorem path_mtu_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (mtu : U32) :
+theorem path_mtu_event (W : World B S) (mtu : U32) :
     BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.PathMtu mtu) :=
-  below_event_of_core W _ fin (path_mtu_contract W mtu)
+  below_event_of_core W _ (finalize_of W) (path_mtu_contract W mtu)
 
 /-- RFC 9293 section 3.1 (MUST-7): the translated drop of a segment with an
 illegal option length is the machine's step for it. -/
-theorem illegal_options_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+theorem illegal_options_event (W : World B S) :
     BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .IllegalOptions :=
-  below_event_of_core W _ fin (illegal_options_contract W)
+  below_event_of_core W _ (finalize_of W) (illegal_options_contract W)
 
+/-- RFC 9293 section 3.10.7.4 and RFC 1122 section 4.2.3.2: the translated
+end of a reception batch is the machine's step for it. -/
+theorem finish_batch_event (W : World B S) :
+    FinishBatchEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  finish_batch_of W (finalize_of W)
+
+#print axioms finish_batch_event
 #print axioms icmp_event
 #print axioms path_mtu_event
 #print axioms illegal_options_event

@@ -1,11 +1,13 @@
 import TcpEngineRefines.Trunk.Wrap
+import TcpEngineRefines.Finalize
 import TcpEngineRefines.Events.Abort
 import TcpEngineRefines.Events.Below
 import TcpEngineRefines.Events.Close
 import TcpEngineRefines.Send.WriteCore
 import TcpEngineRefines.Events.Request
+import TcpEngineRefines.Receive.Deliver
 
-/-! # Five commands: cores and public step theorems (unit T3)
+/-! # Six commands: cores and public step theorems (unit T3)
 
 Each command's core (`Events/`, `Send/WriteCore.lean`) meets
 `CommandCore`, for every input. `command_event_of_core` (Trunk/Wrap.lean)
@@ -17,6 +19,8 @@ then gives the command's public step theorem `CommandEventAt`.
 - `write_contract`: SEND (RFC 9293 section 3.10.2), through the clip.
 - `request_contract`: a pending connection request (RFC 9293 section
   3.9.1.1), through the clip.
+- `hold_window_contract`: holding the receive window (RFC 9293 section
+  3.8.6.2.2).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -105,44 +109,59 @@ theorem request_contract (W : World B S) (syn : types.Arrival B) (wait : U64) :
   simp only [rules.Tcp.command_core, hp, bind_ok]
   exact h
 
-/-! ## The public step theorems, over the finalizer's contract -/
+/-! ## `.holdWindow` -/
+
+/-- The core of holding the receive window meets the contract: `Ready`
+gives the positions, and every held position lies above RCV.NXT. -/
+theorem hold_window_contract (W : World B S) (on : Bool) :
+    CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.HoldWindow on) :=
+  command_core_of W (.HoldWindow on) (.holdWindow on) (fun _ => rfl) rfl (fun _ _ => trivial)
+    trivial (fun _ _ => rfl) (fun _ a _ mid ready =>
+      hold_window_core W a.choice mid ready.positions (held_above ready.wf) on)
+
+/-! ## The public step theorems
+
+Each is its core's contract through `command_event_of_core`, with the
+finalizer's contract from `finalize_of`. -/
 
 /-- RFC 9293 section 3.10.5: the translated ABORT is the machine's step
 for it. -/
-theorem reset_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+theorem reset_event (W : World B S) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Abort :=
-  command_event_of_core W _ fin (reset_contract W)
+  command_event_of_core W _ (finalize_of W) (reset_contract W)
 
 /-- RFC 9293 section 3.10.2: the translated refusal of a pending request
 is the machine's step for it. -/
-theorem reject_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+theorem reject_event (W : World B S) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Reject :=
-  command_event_of_core W _ fin (reject_contract W)
+  command_event_of_core W _ (finalize_of W) (reject_contract W)
 
 /-- RFC 9293 section 3.10.4: the translated CLOSE is the machine's step
 for it. -/
-theorem close_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+theorem close_event (W : World B S) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Close :=
-  command_event_of_core W _ fin (close_contract W)
+  command_event_of_core W _ (finalize_of W) (close_contract W)
 
 /-- RFC 9293 section 3.10.2: the translated SEND is the machine's step for
 it, for every input. -/
-theorem write_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (data : byte_stream.octets.Octets B) (urgent : Bool) :
+theorem write_event (W : World B S) (data : byte_stream.octets.Octets B) (urgent : Bool) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Write data urgent) :=
-  command_event_of_core W _ fin (write_contract W data urgent)
+  command_event_of_core W _ (finalize_of W) (write_contract W data urgent)
 
 /-- RFC 9293 section 3.9.1.1 with the PENDING state: the translated
 connection request is the machine's step for it, for every input. -/
-theorem request_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (syn : types.Arrival B) (wait : U64) :
+theorem request_event (W : World B S) (syn : types.Arrival B) (wait : U64) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Request syn wait) :=
-  command_event_of_core W _ fin (request_contract W syn wait)
+  command_event_of_core W _ (finalize_of W) (request_contract W syn wait)
+
+/-- RFC 9293 section 3.8.6.2.2: the translated hold of the receive window
+is the machine's step for it. -/
+theorem hold_window_event (W : World B S) (on : Bool) :
+    CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.HoldWindow on) :=
+  command_event_of_core W _ (finalize_of W) (hold_window_contract W on)
+
+#print axioms hold_window_contract
+#print axioms hold_window_event
 
 #print axioms request_contract
 #print axioms request_event

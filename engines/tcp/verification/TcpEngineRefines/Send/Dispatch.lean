@@ -993,13 +993,14 @@ theorem dispatch_mid (W : World B S)
     exact m4
 
 
-/-! ## The contracts over the facts the spec service is adding
+/-! ## The contracts
 
-T0 03:40 ruled that `congestion.mss ≤ 65535` goes into `Tcb.Carried` and
-cwnd into `Inner` with the margin; the limited-transmit count is asked for
-on the ledger (T6 03:28). Until they land, `may_dispatch_of` and
-`dispatch_of` take them as named facts of every `Inside` TCB, and are not
-counted. Each discharge is one line from `Inside`. -/
+`congestion.mss ≤ 65535` is in `Tcb.Carried` (`Tcb.SendOut`'s
+`Tcb.MssWord`), so `may_dispatch_of` takes no premise. cwnd and the
+limited-transmit count have no bound in `Inner` (T0 05:12: the words with
+no spec bound come from the caller, `WordsFit`); until that text lands,
+`dispatch_of` takes them as named facts of every `Inside` TCB and is not
+counted. -/
 
 /-- The payload limit is at most the MSS. -/
 theorem payloadLimit_le_mss (t : TcpSpec.Tcb) : TcpSpec.payloadLimit t ≤ t.congestion.mss := by
@@ -1034,25 +1035,23 @@ theorem inner_snd_below {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb}
     Int.mul_le_mul_of_nonneg_right (by exact_mod_cast few) (by norm_num)
   omega
 
-/-- `may_dispatch` is `TcpSpec.mayDispatch` (`MayDispatchContract`), over
-the MSS bound T0 ruled into `Tcb.Carried`. -/
-theorem may_dispatch_of (W : World B S)
-    (mss : ∀ c n t, Inside c n t → t.congestion.mss ≤ 65535) :
+/-- `may_dispatch` is `TcpSpec.mayDispatch` (`MayDispatchContract`), with
+the MSS bound from `Tcb.Carried`. -/
+theorem may_dispatch_of (W : World B S) :
     MayDispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
   intro s a n t fx count mid ins
   have i := ins.1
-  have hm := mss _ _ _ ins
+  have hm : t.congestion.mss ≤ 65535 := i.sendFacts.1.1.1
   have hb := inner_snd_below i
   have hp := payloadLimit_le_mss t
   exact may_dispatch_spec W mid.body mid.frame.serves
     (fun e he => (i.wf.2.2.1.2.2.2.2.1 e he).1) i.positions (by omega) count
 
 /-- `dispatch` is `TcpSpec.dispatch` (`DispatchContract`), over `render`'s
-contract and the three word bounds: the MSS (T0 03:40, `Tcb.Carried`),
-cwnd (T0 03:40, `Inner`) and the limited-transmit count (T6 03:28). -/
+contract and two word bounds, cwnd and the limited-transmit count; the MSS
+bound is `Tcb.Carried`'s. -/
 theorem dispatch_of (W : World B S)
     (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (mss : ∀ c n t, Inside c n t → t.congestion.mss ≤ 65535)
     (cwnd : ∀ c n t, Inside c n t → t.congestion.cwnd < 2 ^ 63)
     (lsent : ∀ c n t, Inside c n t → t.congestion.limitedSent < 2 ^ 63) :
     DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
@@ -1061,7 +1060,7 @@ theorem dispatch_of (W : World B S)
   obtain ⟨SS, Y, D, side⟩ := ins.2
   have hb := inner_snd_below i
   have ord := side.order
-  have hm := mss _ _ _ ins
+  have hm : t.congestion.mss ≤ 65535 := i.sendFacts.1.1.1
   have hp := payloadLimit_le_mss t
   have hc := cwnd _ _ _ ins
   have hr := restarted_cwnd_le t a.choice

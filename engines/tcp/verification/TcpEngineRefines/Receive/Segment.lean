@@ -894,7 +894,10 @@ theorem inside_synReceived {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h :
       i.carried.2.2.1, i.segments, fun _ => i.iss holds, i.sack, i.deferredMore,
       TcpSpec.negotiate_scaleWord t c P, fun _ => i.synText (Or.inl sent),
       fun e => absurd (show TcpSpec.State.synReceived = .pending from e) (by decide),
-      i.carried.more.2.1, i.carried.more.2.2⟩⟩, S',
+      i.carried.more.2.1, i.carried.more.2.2,
+      ⟨⟨TcpSpec.SendShort.negotiate_mss t c P, i.sendFacts.1.2.1,
+        fun _ => i.sendFacts.1.2.2 (Or.inl holds)⟩,
+        i.sendFacts.2.1, TcpSpec.negotiate_allowanceWord t c P i.sendFacts.2.2⟩⟩⟩, S',
     max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
   exact TcpSpec.SendReach.samestate_side (synTaken t c P)
     { synTaken t c P with state := .synReceived, passive := false } (synTaken_side t c P sd)
@@ -965,7 +968,11 @@ theorem inside_handshake {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : I
       i.carried.2.2.1, i.segments,
       fun _ => ⟨isb.1, by show t.iss ≤ a; have := isb.2; omega⟩, i.sack, i.deferredMore,
       TcpSpec.negotiate_scaleWord t c P, fun e => (estab_not_syn _ e).elim, fun e => (estab_not_pending _ e).elim,
-      i.carried.more.2.1, fun s hs => i.carried.more.2.2 s (List.mem_of_mem_filter hs)⟩⟩,
+      i.carried.more.2.1, fun s hs => i.carried.more.2.2 s (List.mem_of_mem_filter hs),
+      ⟨⟨TcpSpec.SendShort.negotiate_mss t c P,
+        ⟨fun s hs => i.sendFacts.1.2.1.1 s (List.mem_of_mem_filter hs), i.sendFacts.1.2.1.2⟩,
+        fun _ => i.sendFacts.1.2.2 (Or.inl holds)⟩,
+        i.sendFacts.2.1, TcpSpec.negotiate_allowanceWord t c P i.sendFacts.2.2⟩⟩⟩,
     S', max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
   exact TcpSpec.SendReach.established_side (synTaken t c P) _ a (synTaken_side t c P sd) sent lo hi
     (by show (if (synTaken t c P).closeQueued then TcpSpec.State.finWaitOne else .established) =
@@ -1261,7 +1268,10 @@ theorem inside_accept {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Insi
       fun e => absurd (show TcpSpec.State.listen = .synSent ∨ TcpSpec.State.listen = .synReceived
         from e) (by decide),
       fun e => absurd (show TcpSpec.State.listen = .pending from e) (by decide),
-      i.carried.more.2.1, i.carried.more.2.2⟩⟩, S', Y, D, ?_⟩
+      i.carried.more.2.1, i.carried.more.2.2,
+      ⟨⟨i.sendFacts.1.1, i.sendFacts.1.2.1, fun hh => i.sendFacts.1.2.2 (hh.elim
+        (fun e => absurd (show TcpSpec.holdsSequence .listen = true from e) (by decide))
+        Or.inr)⟩, i.sendFacts.2.1, i.sendFacts.2.2⟩⟩⟩, S', Y, D, ?_⟩
   exact TcpSpec.SendReach.samestate_side { t with retainedSyn := none } (acceptTcb t) sd
     (by show TcpSpec.holdsSequence .listen = TcpSpec.holdsSequence t.state; rw [pend]; rfl)
     (fun e => absurd (show TcpSpec.State.listen = .synSent from e) (by decide))
