@@ -38,6 +38,19 @@ namespace fictionet_engine_ssh
 @[global_simps, irreducible]
 def connection.WINDOW_LIMIT : Std.U64 := 4294967295#u64
 
+/-- [fictionet_engine_ssh::connection::grant_window]:
+    Source: 'engines/ssh/src/connection.rs'
+    Visibility: public -/
+def connection.grant_window
+  (window : Std.U32) (bytes : Std.U32) : Result (Option Std.U32) := do
+  let i ← lift (UScalar.cast .U64 window)
+  let i1 ← lift (UScalar.cast .U64 bytes)
+  let grown ← i + i1
+  if grown > connection.WINDOW_LIMIT
+  then ok none
+  else let i2 ← lift (UScalar.cast .U32 grown)
+       ok (some i2)
+
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::receive_channel]:
     Source: 'engines/ssh/src/connection.rs' -/
 def connection.Ssh.receive_channel
@@ -155,18 +168,15 @@ def connection.Ssh.receive_channel
           engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
             { self with channels := s } engine.PROTOCOL_ERROR
         | types.Msg.ChannelWindowAdjust _ bytes =>
-          let i ← lift (UScalar.cast .U64 ch.send_window)
-          let i1 ← lift (UScalar.cast .U64 bytes)
-          let grown ← i + i1
-          if grown > connection.WINDOW_LIMIT
-          then
+          let o1 ← connection.grant_window ch.send_window bytes
+          match o1 with
+          | none =>
             let s := get_mut_back o
             engine.Ssh.disconnect worldBytesInst worldWorldInst
               worldAccountsInst { self with channels := s }
               engine.PROTOCOL_ERROR
-          else
-            let i2 ← lift (UScalar.cast .U32 grown)
-            let s := get_mut_back (some { ch with send_window := i2 })
+          | some next =>
+            let s := get_mut_back (some { ch with send_window := next })
             ok { self with channels := s }
         | types.Msg.ChannelData _ data =>
           let s := get_mut_back o

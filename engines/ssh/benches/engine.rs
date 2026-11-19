@@ -13,7 +13,12 @@
 //! - `flood-<n>`: sixteen CHANNEL_DATA messages received, processed by one
 //!   `process_all`, each read in full and its notice drained.
 //! - `send-<n>`: data sent, flushed, the packet drained and its transmitted
-//!   size reported.
+//!   size reported. `n` is at most 32755: the peer's maximum packet is
+//!   32768 and a data message encodes in its length plus 13 octets.
+//!
+//! Every step is checked: a refused command, a missing packet or notice, or
+//! a payload of the wrong length stops the run. `iterations` times `n` must
+//! fit in the 2^32 - 1 octet windows, which nothing grows.
 //!
 //! The world is a stand-in (no cryptography; the engine never calls the
 //! world on these paths except to measure a message against the payload
@@ -274,6 +279,33 @@ fn go(e: &mut Engine, i: Input<Buf, u64>) -> Observation<Buf, u64, Rc<Negotiated
     }
 }
 
+/// A step the engine takes: anything but a refusal.
+fn taken(e: &mut Engine, i: Input<Buf, u64>) {
+    if let Observation::Refused = go(e, i) {
+        panic!("the engine refused a command the bench needs");
+    }
+}
+
+/// Reads one whole buffered segment of `size` octets on channel `id` and
+/// drains its data notice.
+fn drain_data(e: &mut Engine, id: u32, size: usize) {
+    assert!(matches!(
+        go(e, Input::Read { id, bytes: size }),
+        Observation::None
+    ));
+    match go(e, Input::DrainNotice) {
+        Observation::Notice(Some(Notice::Data {
+            id: seen,
+            code: None,
+            bytes,
+        })) => {
+            assert_eq!(seen, id);
+            assert_eq!(black_box(bytes).as_ref().len(), size);
+        }
+        _ => panic!("expected one application DATA notice"),
+    }
+}
+
 /// Sends everything that may be sent, drains it and reports its size.
 fn flush(e: &mut Engine) {
     loop {
@@ -460,53 +492,56 @@ fn main() {
     };
     let mut e = Ssh::new(settings, stand, Store).expect("valid settings");
     let id = setup(&mut e);
+    // Both windows (ours and the peer's) start at 2^32 - 1 and nothing
+    // grants more, so every message measured must fit in them: otherwise
+    // the engine would refuse the later ones and the run would count work
+    // it did not do.
+    assert!(
+        iterations * size as u64 <= u64::from(u32::MAX),
+        "iterations times size passes the 2^32 - 1 window: use fewer iterations"
+    );
     let data = b(&vec![0x5a; size]);
+    let arrive = |e: &mut Engine| {
+        taken(
+            e,
+            Input::Receive {
+                message: Msg::ChannelData {
+                    recipient: id,
+                    data: data.clone(),
+                },
+                payload: data.clone(),
+            },
+        );
+    };
     match kind {
         "receive" => {
             for _ in 0..iterations {
-                go(
-                    &mut e,
-                    Input::Receive {
-                        message: Msg::ChannelData {
-                            recipient: id,
-                            data: data.clone(),
-                        },
-                        payload: data.clone(),
-                    },
-                );
-                go(&mut e, Input::Process);
-                go(&mut e, Input::Read { id, bytes: size });
-                black_box(go(&mut e, Input::DrainNotice));
+                arrive(&mut e);
+                taken(&mut e, Input::Process);
+                drain_data(&mut e, id, size);
             }
         }
         "flood" => {
-            // Sixteen messages received back to back, processed in one
-            // `process_all`, then read and their notices drained;
+            // Up to sixteen messages received back to back, processed in
+            // one `process_all`, then read and their notices drained;
             // `iterations` counts messages.
             const BATCH: u64 = 16;
-            for _ in 0..iterations / BATCH {
-                for _ in 0..BATCH {
-                    go(
-                        &mut e,
-                        Input::Receive {
-                            message: Msg::ChannelData {
-                                recipient: id,
-                                data: data.clone(),
-                            },
-                            payload: data.clone(),
-                        },
-                    );
+            let mut left = iterations;
+            while left != 0 {
+                let batch = left.min(BATCH);
+                for _ in 0..batch {
+                    arrive(&mut e);
                 }
-                assert_eq!(e.process_all() as u64, BATCH);
-                for _ in 0..BATCH {
-                    go(&mut e, Input::Read { id, bytes: size });
-                    black_box(go(&mut e, Input::DrainNotice));
+                assert_eq!(e.process_all() as u64, batch);
+                for _ in 0..batch {
+                    drain_data(&mut e, id, size);
                 }
+                left -= batch;
             }
         }
         "send" => {
             for _ in 0..iterations {
-                go(
+                taken(
                     &mut e,
                     Input::SendData {
                         id,
@@ -514,19 +549,25 @@ fn main() {
                         bytes: data.clone(),
                     },
                 );
-                go(&mut e, Input::FlushService);
-                if let Observation::Transport(Some(TransportOutput::Packet(p))) =
-                    go(&mut e, Input::DrainTransport)
-                {
-                    go(
-                        &mut e,
-                        Input::Transmitted {
-                            epoch: p.epoch,
-                            bytes: size as u64 + 64,
-                        },
-                    );
-                    black_box(p);
+                taken(&mut e, Input::FlushService);
+                let p = match go(&mut e, Input::DrainTransport) {
+                    Observation::Transport(Some(TransportOutput::Packet(p))) => p,
+                    _ => panic!("expected one packet"),
+                };
+                match &p.message {
+                    // The peer's channel number is 3 (`setup`).
+                    Msg::ChannelData { recipient: 3, data } => {
+                        assert_eq!(black_box(data).as_ref().len(), size);
+                    }
+                    _ => panic!("expected the CHANNEL_DATA just sent"),
                 }
+                taken(
+                    &mut e,
+                    Input::Transmitted {
+                        epoch: p.epoch,
+                        bytes: size as u64 + 64,
+                    },
+                );
             }
         }
         _ => panic!("unknown workload {kind}"),

@@ -1,4 +1,5 @@
 import SshRefines.ChannelNotice
+import SshRefines.Window
 
 /-! # A message to an established channel (RFC 4254 sections 5-8)
 
@@ -123,36 +124,29 @@ theorem receive_channel_spec (bi : world.Bytes B) (wi : world.World W B N M)
     rw [put]
     simp [msg, channel, he, ch', cf, rcF]
   case ChannelWindowAdjust r bytes =>
-    obtain ⟨w64, hw64, hw64v⟩ := ok_of_spec (U64.add_spec
-      (x := UScalar.cast .U64 ch.send_window) (y := UScalar.cast .U64 bytes) (by scalar_tac))
-    have wv : w64.val = ch.send_window.val + bytes.val := by
-      rw [hw64v]; simp
-    have lim : connection.WINDOW_LIMIT.val = SshSpec.windowLimit := by
-      simp [connection.WINDOW_LIMIT, SshSpec.windowLimit]
     have spec_none := SshSpec.CreditEquivalence.grant_isNone (channel m ch).sendWindow
       (u32 bytes).toNat
-    by_cases over : SshSpec.windowLimit < ch.send_window.val + bytes.val
-    · have big : connection.WINDOW_LIMIT.val < w64.val := by omega
-      refine ⟨dis, by simp [hget, rcF, cf, hw64, big, same, lift, hdis], wdis, kdis, ?_⟩
+    obtain ⟨g, hg, hgv⟩ := grant_window_spec ch.send_window bytes
+    cases g with
+    | none =>
+      refine ⟨dis, by simp [hget, rcF, cf, hg, same, hdis], wdis, kdis, ?_⟩
       rw [vdis]
       have : ((ByteStream.Credit.ofWindow (channel m ch).sendWindow).grant (u32 bytes).toNat
           SshSpec.windowLimit).isNone = true := by
-        rw [spec_none]; simp [channel, u32_toNat']; omega
+        rw [spec_none]; simp only at hgv; simp [channel, u32_toNat']; omega
       simp [msg, this]
-    have small : ¬ connection.WINDOW_LIMIT.val < w64.val := by omega
+    | some next =>
+    obtain ⟨newWindow, over⟩ := hgv
     have notNone : ((ByteStream.Credit.ofWindow (channel m ch).sendWindow).grant (u32 bytes).toNat
         SshSpec.windowLimit).isNone = false := by
       rw [spec_none]; simp [channel, u32_toNat']; omega
-    let ch' : engine.Channel B := { ch with send_window := UScalar.cast .U32 w64 }
-    have newWindow : (UScalar.cast .U32 w64).val = ch.send_window.val + bytes.val := by
-      have : w64.val < 2 ^ 32 := by unfold SshSpec.windowLimit at over; omega
-      rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by simpa using this), wv]
+    let ch' : engine.Channel B := { ch with send_window := next }
     obtain ⟨bslots, border, blen⟩ := backAt ch'
     have w : Written s.channels (back (some ch')) pos.val ch' := ⟨bslots, border, blen⟩
     have wfw := Wf.written (ch' := ch') wf held rfl rfl rfl rfl w
     have put := put_channel_view (m := m) (c := c) (ch' := ch') wf held rfl rfl rfl w
     refine ⟨{ s with channels := back (some ch') }, by
-        simp [hget, rcF, cf, hw64, small, lift, ch'], wfw, ⟨rfl, rfl⟩, ?_⟩
+        simp [hget, rcF, cf, hg, ch'], wfw, ⟨rfl, rfl⟩, ?_⟩
     rw [put]
     have cw : channel m ch' =
         { channel m ch with sendWindow := (channel m ch).sendWindow + (u32 bytes).toNat } := by
