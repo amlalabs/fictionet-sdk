@@ -372,8 +372,100 @@ theorem advise_direct_admitted (cfg : Config) (s : Machine) (v sense : Bool)
   · rintro rfl
     exact .accept (.adviseDirect _ _ _ _ _ _ absent) fits
 
+/-- Every failure of `g` has a route choice: with no other default the
+cache as it is; otherwise every moving entry takes one default `u ≠ g`
+that is `Usable` once `g` is marked (one not judged failed, or any other
+when all are). -/
+theorem moved_exists (cfg : Config) (s : Machine) (v : Bool) (g : List UInt8) :
+    ∃ routes, Moved cfg s v g routes := by
+  classical
+  by_cases other : ∃ g' ∈ gateways cfg v, g' ≠ g
+  · -- A default other than `g` that is `Usable` once `g` is marked.
+    have pick : ∃ u ∈ gateways cfg v, u ≠ g ∧ Usable cfg (s.markFailed v g) v u := by
+      by_cases up : ∃ u ∈ gateways cfg v, u ≠ g ∧ (s.markFailed v g).failedGateway v u = false
+      · obtain ⟨u, mem, ne, ok⟩ := up
+        exact ⟨u, mem, ne, mem, .inl ok⟩
+      · obtain ⟨u, mem, ne⟩ := other
+        refine ⟨u, mem, ne, mem, .inr fun g' mem' => ?_⟩
+        by_cases e : g' = g
+        · subst e
+          simp [Machine.failedGateway, Machine.markFailed]
+        · by_contra c
+          exact up ⟨g', mem', e, by simpa using c⟩
+    obtain ⟨u, _, ne, use⟩ := pick
+    let next := fun r : Route => if moves cfg v g r then { r with gateway := u } else r
+    refine ⟨s.routes.map next, by simp, fun e mem => ?_⟩
+    obtain ⟨i, hi, he⟩ := List.getElem_of_mem mem
+    have h1 : e.1 = s.routes[i]'(by simp at hi; omega) := by rw [← he]; simp
+    have h2 : e.2 = next (s.routes[i]'(by simp at hi; omega)) := by rw [← he]; simp
+    rw [h1, h2]
+    unfold Rerouted
+    split
+    · rename_i c
+      have mv := (moves_iff cfg v g _).mpr c
+      simp only [next, mv, ↓reduceIte]
+      refine ⟨?_, ?_, ?_, ne, use⟩ <;> trivial
+    · rename_i c
+      have mv : moves cfg v g (s.routes[i]'(by simp at hi; omega)) = false := by
+        by_contra d
+        exact c ((moves_iff cfg v g _).mp (by simpa using d))
+      simp [next, mv]
+  · exact ⟨s.routes, (moved_none cfg s v g other s.routes).mpr rfl⟩
+
+/-- The admitted steps of a link failure for the current next hop of its
+destination: the failure of that gateway with some route choice whose state
+fits, or, when no choice fits, the congestion drop that leaves the state as
+it is. -/
+theorem linkFailureCurrent_admitted (cfg : Config) (s : Machine)
+    (f : StackBoundary.LinkFailure)
+    (current : s.route f.ipv6 f.destination f.tos = some f.nextHop) (m' : Machine) :
+    Admitted cfg s (.linkFailure f) m' ↔
+      (∃ routes, Moved cfg s f.ipv6 f.nextHop routes ∧
+          m' = s.failedOver f.ipv6 f.nextHop routes ∧ m'.Fits cfg) ∨
+        (m' = s ∧ ∀ routes, Moved cfg s f.ipv6 f.nextHop routes →
+          ¬ (s.failedOver f.ipv6 f.nextHop routes).Fits cfg) := by
+  constructor
+  · intro h
+    cases h with
+    | accept tr room =>
+      cases tr with
+      | linkFailureStale _ stale => exact absurd current stale
+      | linkFailureCurrent _ routes _ moved => exact .inl ⟨routes, moved, rfl, room⟩
+    | congested _ _ full =>
+      refine .inr ⟨rfl, fun routes moved fits => full ⟨_, ?_, fits⟩⟩
+      exact .linkFailureCurrent _ _ routes current moved
+  · rintro (⟨routes, moved, rfl, room⟩ | ⟨same, none_⟩)
+    · exact .accept (.linkFailureCurrent _ _ routes current moved) room
+    · rw [same]
+      obtain ⟨routes, moved⟩ := moved_exists cfg s f.ipv6 f.nextHop
+      refine .congested trivial ⟨_, .linkFailureCurrent _ _ routes current moved⟩ ?_
+      rintro ⟨after, tr, fits⟩
+      cases tr with
+      | linkFailureStale _ stale => exact stale current
+      | linkFailureCurrent _ routes' _ moved' => exact none_ routes' moved' fits
+
+/-- A link failure for a gateway that is not the current next hop of its
+destination changes nothing, and nothing else is admitted. -/
+theorem linkFailureStale_admitted (cfg : Config) (s : Machine) (f : StackBoundary.LinkFailure)
+    (stale : s.route f.ipv6 f.destination f.tos ≠ some f.nextHop) (fits : s.Fits cfg)
+    (m' : Machine) :
+    Admitted cfg s (.linkFailure f) m' ↔ m' = s := by
+  constructor
+  · intro h
+    cases h with
+    | accept tr _ =>
+      cases tr with
+      | linkFailureStale => rfl
+      | linkFailureCurrent _ _ current _ => exact absurd current stale
+    | congested => rfl
+  · rintro rfl
+    exact .accept (.linkFailureStale _ _ stale) fits
+
 end IpSpec
 
+#print axioms IpSpec.moved_exists
+#print axioms IpSpec.linkFailureCurrent_admitted
+#print axioms IpSpec.linkFailureStale_admitted
 #print axioms IpSpec.adviseNegative_admitted
 #print axioms IpSpec.advise_direct_admitted
 #print axioms IpSpec.rerouted_cost

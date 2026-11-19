@@ -12,7 +12,7 @@ route through the failed one moves to (`replacement`, through
 `Machine.failedGateway`, the storage of the old marks `failedOver_cost`
 subtracts, and a gateway `Rerouted` allows: one other than `g` that is
 `Usable` once `g` is marked, which exists exactly when another default is
-known (RFC 1122 3.3.1.4, 3.3.1.5). -/
+known (RFC 1122 3.3.1.4, 3.3.1.5): `replacement_spec`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -221,6 +221,243 @@ theorem marks_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draf
     have eb := all b (by simp)
     simp [ea, eb] at nd'
 
+/-! ## The replacement gateway -/
+
+/-- The test `other_gateway` makes of a default `c`: not `g`, and, when only
+working gateways are wanted, not judged failed. -/
+def otherOk (m : IpSpec.Machine) (g : types.Address) (working : Bool) (c : types.Address) :
+    Bool :=
+  !sameAs g c && (!working || !m.failedGateway (isV6 c) (addr c))
+
+/-- The test `others_failed` makes of a default `c`: it is `g` or judged
+failed. -/
+def otherDown (m : IpSpec.Machine) (g : types.Address) (c : types.Address) : Bool :=
+  sameAs g c || m.failedGateway (isV6 c) (addr c)
+
+theorem other_gateway_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (v : Bool)
+    (g : types.Address) (working : Bool) (nn : Usize)
+    (hn : nn.val = (gatewayList s.config v).length) :
+    ∀ k (i : Usize), (gatewayList s.config v).length - i.val = k →
+      i.val ≤ (gatewayList s.config v).length →
+      engine.Ip.other_gateway_loop inst s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
+          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.routes s.failed s.config v g working nn i =
+        ok (((gatewayList s.config v).drop i.val).find? (otherOk m g working))
+  | k, i, hk, hi => by
+    rw [engine.Ip.other_gateway_loop]
+    by_cases lt : i < nn
+    · have lt' : i.val < (gatewayList s.config v).length := by
+        have := (UScalar.lt_equiv _ _).mp lt; omega
+      have drop : (gatewayList s.config v).drop i.val =
+          (gatewayList s.config v)[i.val] :: (gatewayList s.config v).drop (i.val + 1) := by
+        rw [List.drop_eq_getElem_cons lt']
+      have fg := failed_gateway_spec bytes inst s m rel (gatewayList s.config v)[i.val]
+      simp only [lt, ↓reduceIte, gateway_spec s.config v i lt', bind_ok, same_spec]
+      rw [fg, bind_ok, drop, List.find?_cons]
+      by_cases hit : otherOk m g working (gatewayList s.config v)[i.val] = true
+      · rw [ite_yes (by simpa [otherOk, sameAs] using hit), hit]
+      · have hf : otherOk m g working (gatewayList s.config v)[i.val] = false := by simpa using hit
+        obtain ⟨i2, hi2, hv⟩ := TableProofs.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+          (by scalar_tac))
+        simp at hv
+        have rest := other_gateway_loop_spec inst s m rel v g working nn hn (k - 1) i2
+          (by omega) (by omega)
+        rw [hv] at rest
+        rw [ite_no (by simpa [otherOk, sameAs] using hf), hf, hi2, bind_ok, rest]
+    · have ge : (gatewayList s.config v).length ≤ i.val := by
+        have : ¬ nn.val > i.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
+        omega
+      simp only [lt, ↓reduceIte, List.drop_eq_nil_of_le ge, List.find?_nil]
+  termination_by k => k
+  decreasing_by omega
+
+theorem other_gateway_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (v : Bool)
+    (g : types.Address) (working : Bool) :
+    engine.Ip.other_gateway inst s v g working =
+      ok ((gatewayList s.config v).find? (otherOk m g working)) := by
+  obtain ⟨n, hn, hv⟩ := gateway_count_spec s.config v
+  unfold engine.Ip.other_gateway
+  rw [hn, bind_ok, other_gateway_loop_spec bytes inst s m rel v g working n hv _ 0#usize rfl
+    (by simp)]
+  simp
+
+theorem others_failed_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (v : Bool)
+    (g : types.Address) (nn : Usize) (hn : nn.val = (gatewayList s.config v).length) :
+    ∀ k (i : Usize), (gatewayList s.config v).length - i.val = k →
+      i.val ≤ (gatewayList s.config v).length →
+      engine.Ip.others_failed_loop inst s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
+          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.routes s.failed s.config v g nn i =
+        ok (((gatewayList s.config v).drop i.val).all (otherDown m g))
+  | k, i, hk, hi => by
+    rw [engine.Ip.others_failed_loop]
+    by_cases lt : i < nn
+    · have lt' : i.val < (gatewayList s.config v).length := by
+        have := (UScalar.lt_equiv _ _).mp lt; omega
+      have drop : (gatewayList s.config v).drop i.val =
+          (gatewayList s.config v)[i.val] :: (gatewayList s.config v).drop (i.val + 1) := by
+        rw [List.drop_eq_getElem_cons lt']
+      have fg := failed_gateway_spec bytes inst s m rel (gatewayList s.config v)[i.val]
+      simp only [lt, ↓reduceIte, gateway_spec s.config v i lt', bind_ok, same_spec]
+      rw [fg, bind_ok, drop, List.all_cons]
+      by_cases hit : otherDown m g (gatewayList s.config v)[i.val] = true
+      · obtain ⟨i2, hi2, hv⟩ := TableProofs.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+          (by scalar_tac))
+        simp at hv
+        have rest := others_failed_loop_spec inst s m rel v g nn hn (k - 1) i2
+          (by omega) (by omega)
+        rw [hv] at rest
+        rw [ite_no (by
+            revert hit; simp only [otherDown, sameAs]
+            cases (isV6 (gatewayList s.config v)[i.val] == isV6 g) <;>
+              cases (addr (gatewayList s.config v)[i.val] == addr g) <;>
+              cases m.failedGateway (isV6 (gatewayList s.config v)[i.val])
+                (addr (gatewayList s.config v)[i.val]) <;> simp),
+          hit, hi2, bind_ok, rest, Bool.true_and]
+      · have hf : otherDown m g (gatewayList s.config v)[i.val] = false := by simpa using hit
+        rw [ite_yes (by
+            revert hf; simp only [otherDown, sameAs]
+            cases (isV6 (gatewayList s.config v)[i.val] == isV6 g) <;>
+              cases (addr (gatewayList s.config v)[i.val] == addr g) <;>
+              cases m.failedGateway (isV6 (gatewayList s.config v)[i.val])
+                (addr (gatewayList s.config v)[i.val]) <;> simp),
+          hf, Bool.false_and]
+    · have ge : (gatewayList s.config v).length ≤ i.val := by
+        have : ¬ nn.val > i.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
+        omega
+      simp only [lt, ↓reduceIte, List.drop_eq_nil_of_le ge, List.all_nil]
+  termination_by k => k
+  decreasing_by omega
+
+theorem others_failed_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (v : Bool)
+    (g : types.Address) :
+    engine.Ip.others_failed inst s v g = ok ((gatewayList s.config v).all (otherDown m g)) := by
+  obtain ⟨n, hn, hv⟩ := gateway_count_spec s.config v
+  unfold engine.Ip.others_failed
+  rw [hn, bind_ok, others_failed_loop_spec bytes inst s m rel v g n hv _ 0#usize rfl (by simp)]
+  simp
+
+
+/-- A default of `g`'s family is `g` (by `same`) exactly when its octets are. -/
+theorem sameAs_family {c g : types.Address} (hc : isV6 c = isV6 g) :
+    sameAs g c = true ↔ addr c = addr g := by
+  simp [sameAs, hc]
+
+/-- A default of `g`'s family is not `g` (by `same`) exactly when its octets
+differ. -/
+theorem sameAs_false {c g : types.Address} (hc : isV6 c = isV6 g) :
+    sameAs g c = false ↔ addr c ≠ addr g := by
+  simp [sameAs, hc]
+
+/-- The marked state's failed test, for `g`'s family. -/
+theorem markFailed_failedGateway (m : IpSpec.Machine) (v : Bool) (g a : List UInt8) :
+    (m.markFailed v g).failedGateway v a = (a == g || m.failedGateway v a) := by
+  simp only [IpSpec.Machine.failedGateway, IpSpec.Machine.markFailed]
+  rw [Bool.eq_iff_iff]
+  simp only [List.contains_iff_mem, List.mem_append, List.mem_filter, List.mem_singleton,
+    Prod.mk.injEq, true_and, Bool.or_eq_true, beq_iff_eq]
+  by_cases e : a = g
+  · simp [e]
+  · simp [e]
+
+/-- Under `Rel`, `replacement` picks a gateway `Rerouted` allows: another
+default of `g`'s family, `Usable` once `g` is marked failed; and it picks
+one exactly when another default is known (RFC 1122 3.3.1.5). -/
+theorem replacement_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : types.Address) :
+    ∃ o, engine.Ip.replacement inst s (isV6 g) g = ok o ∧
+      (o.isSome ↔ ∃ g' ∈ IpSpec.gateways (conf s.config Q S F H) (isV6 g), g' ≠ addr g) ∧
+      ∀ n, o = some n → addr n ≠ addr g ∧
+        IpSpec.Usable (conf s.config Q S F H) (m.markFailed (isV6 g) (addr g)) (isV6 g)
+          (addr n) ∧ isV6 n = isV6 g := by
+  have fam := gatewayList_family s.config (isV6 g)
+  have gws := gatewayList_addr s.config Q S F H (isV6 g)
+  -- The defaults other than `g`, as the spec's addresses.
+  have others : (∃ g' ∈ IpSpec.gateways (conf s.config Q S F H) (isV6 g), g' ≠ addr g) ↔
+      ∃ c ∈ gatewayList s.config (isV6 g), sameAs g c = false := by
+    rw [← gws]
+    simp only [List.mem_map]
+    constructor
+    · rintro ⟨_, ⟨c, mem, rfl⟩, ne⟩
+      exact ⟨c, mem, (sameAs_false (fam c mem)).mpr ne⟩
+    · rintro ⟨c, mem, ne⟩
+      exact ⟨addr c, ⟨c, mem, rfl⟩, (sameAs_false (fam c mem)).mp ne⟩
+  -- A default other than `g` is a gateway `Rerouted` allows when it is not
+  -- judged failed, or when every default other than `g` is.
+  have usable : ∀ c ∈ gatewayList s.config (isV6 g), sameAs g c = false →
+      (m.failedGateway (isV6 g) (addr c) = false ∨
+        (gatewayList s.config (isV6 g)).all (otherDown m g) = true) →
+      addr c ≠ addr g ∧
+        IpSpec.Usable (conf s.config Q S F H) (m.markFailed (isV6 g) (addr g)) (isV6 g)
+          (addr c) ∧ isV6 c = isV6 g := by
+    intro c mem ne either
+    have ne' : addr c ≠ addr g := (sameAs_false (fam c mem)).mp ne
+    refine ⟨ne', ⟨by rw [← gws]; exact List.mem_map_of_mem mem, ?_⟩, fam c mem⟩
+    rcases either with ok_ | all
+    · left
+      rw [markFailed_failedGateway]
+      simp [ne', ok_]
+    · right
+      intro g' mem'
+      rw [← gws] at mem'
+      obtain ⟨c', cmem, rfl⟩ := List.mem_map.mp mem'
+      rw [markFailed_failedGateway]
+      have d := List.all_eq_true.mp all c' cmem
+      simp only [otherDown, Bool.or_eq_true] at d
+      rcases d with same | down
+      · simp [(sameAs_family (fam c' cmem)).mp same]
+      · rw [fam c' cmem] at down
+        simp [down]
+  unfold engine.Ip.replacement
+  rw [other_gateway_spec bytes inst s m rel, bind_ok]
+  rcases hw : (gatewayList s.config (isV6 g)).find? (otherOk m g true) with _ | c
+  · -- No working default other than `g`: every other one has failed.
+    have all : (gatewayList s.config (isV6 g)).all (otherDown m g) = true := by
+      rw [List.all_eq_true]
+      intro c mem
+      have none_ := List.find?_eq_none.mp hw c mem
+      revert none_
+      simp only [otherOk, otherDown]
+      cases sameAs g c <;> cases m.failedGateway (isV6 c) (addr c) <;> simp
+    simp only [others_failed_spec bytes inst s m rel, bind_ok, all, ↓reduceIte,
+      other_gateway_spec bytes inst s m rel]
+    refine ⟨_, rfl, ?_, ?_⟩
+    · rw [others, Option.isSome_iff_exists]
+      constructor
+      · rintro ⟨c, hc⟩
+        have hmem := List.mem_of_find?_eq_some hc
+        have ok_ := List.find?_some hc
+        exact ⟨c, hmem, by simpa [otherOk] using ok_⟩
+      · rintro ⟨c, mem, ne⟩
+        cases hf : (gatewayList s.config (isV6 g)).find? (otherOk m g false) with
+        | none =>
+          have := List.find?_eq_none.mp hf c mem
+          simp [otherOk, ne] at this
+        | some c' => exact ⟨c', rfl⟩
+    · intro c hc
+      have hmem := List.mem_of_find?_eq_some hc
+      have ok_ := List.find?_some hc
+      exact usable c hmem (by simpa [otherOk] using ok_) (.inr all)
+  · have hmem := List.mem_of_find?_eq_some hw
+    have ok_ := List.find?_some hw
+    have ne : sameAs g c = false := by
+      revert ok_; simp only [otherOk]; cases sameAs g c <;> simp
+    have up : m.failedGateway (isV6 g) (addr c) = false := by
+      rw [← fam c hmem]
+      revert ok_; simp only [otherOk]
+      cases m.failedGateway (isV6 c) (addr c) <;> simp
+    refine ⟨some c, rfl, ?_, ?_⟩
+    · simp only [Option.isSome_some, true_iff]
+      exact others.mpr ⟨c, hmem, ne⟩
+    · rintro n ⟨⟩
+      exact usable c hmem ne (.inl up)
+
 end Advise
 
 end IpRust
@@ -230,3 +467,6 @@ end IpRust
 #print axioms IpRust.gateway_spec
 #print axioms IpRust.failed_gateway_spec
 #print axioms IpRust.marks_spec
+#print axioms IpRust.other_gateway_spec
+#print axioms IpRust.others_failed_spec
+#print axioms IpRust.replacement_spec
