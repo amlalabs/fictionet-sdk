@@ -12,7 +12,8 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         local_cid_len: 8,
         peer_cid: [peer; CID],
         peer_cid_len: 8,
-        max_ack_delay: 25,
+        local_max_ack_delay: 25,
+        peer_max_ack_delay: 25,
         ack_delay_exponent: 3,
         idle_timeout: 30_000,
         active_cid_limit: 4,
@@ -93,13 +94,16 @@ fn protected_frames(sender: &mut Conn, number: u8, frames: &[u8]) -> Vec<u8> {
     packet[1..pn_offset].copy_from_slice(&sender.peer_ids.id[row][..cid_len]);
     packet[pn_offset] = number;
     packet[header..header + frames.len()].copy_from_slice(frames);
-    assert!(seal_packet(
-        sender.application_write.as_mut().unwrap(),
-        &mut packet,
-        pn_offset,
-        1,
-        payload,
-        u64::from(number),
+    assert!(matches!(
+        seal_packet(
+            sender.application_write.as_mut().unwrap(),
+            &mut packet,
+            pn_offset,
+            1,
+            payload,
+            u64::from(number),
+        ),
+        Sealed::Done
     ));
     packet
 }
@@ -1434,4 +1438,110 @@ fn ack_frames_update_the_estimates_in_order_with_their_ack_delay() {
     assert_eq!(client.recovery.rtt.minimum_rtt(), Some(80));
     assert_eq!(client.recovery.rtt.smoothed_rtt(), 88);
     assert_eq!(client.recovery.rtt.rtt_variation(), 36);
+}
+
+/// A cipher whose seal fails from the given send on (counting from zero).
+struct FailFrom {
+    mask: Mask,
+    from: u32,
+    sealed: core::cell::Cell<u32>,
+}
+
+impl Aead for FailFrom {
+    fn seal(&self, nonce: &[u8; NONCE], packet: &mut [u8], header: usize, payload: usize) -> bool {
+        let count = self.sealed.get();
+        self.sealed.set(count + 1);
+        if count >= self.from {
+            return false;
+        }
+        self.mask.seal(nonce, packet, header, payload)
+    }
+    fn open(&self, nonce: &[u8; NONCE], packet: &mut [u8], header: usize, payload: usize) -> bool {
+        self.mask.open(nonce, packet, header, payload)
+    }
+    fn mask(&self, sample: &[u8; SAMPLE]) -> [u8; MASK] {
+        self.mask.mask(sample)
+    }
+}
+
+fn failing_client(from: u32) -> Connection<FailFrom> {
+    let cipher = |key| FailFrom {
+        mask: Mask { key },
+        from,
+        sealed: core::cell::Cell::new(0),
+    };
+    Connection::new(
+        &config(Role::Client, 1, 2),
+        cipher([5; 16]),
+        [9; NONCE],
+        cipher([3; 16]),
+        [7; NONCE],
+    )
+    .unwrap()
+}
+
+/// The connection spec's `Step.sealFailure`: a failed seal spends its
+/// packet number, records nothing as sent, and closes the connection with
+/// INTERNAL_ERROR once (RFC 9000 sections 10.2 and 12.3, RFC 9001 section 5.3).
+#[test]
+fn failed_seal_spends_its_number_and_closes_with_internal_error() {
+    let mut client = failing_client(1);
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = vec![0u8; 1452];
+    assert!(
+        client
+            .send_stream(&mut packet, row, b"first", false, Time(10))
+            .is_ok()
+    );
+    assert_eq!(client.application.next, 1);
+    assert_eq!(client.application.len, 1);
+    let flight = client.application.in_flight;
+    let sealed = client.application_write.as_ref().unwrap().packets;
+
+    let refused = client.send_stream(&mut packet, row, b"second", false, Time(11));
+    assert!(matches!(refused, Err(SendRefusal::SealFailed)));
+    assert_eq!(client.application.next, 2);
+    assert_eq!(client.application.len, 1);
+    assert_eq!(client.application.in_flight, flight);
+    assert_eq!(client.application_write.as_ref().unwrap().packets, sealed);
+    assert_eq!(client.streams.send_next[row], 5);
+    assert!(matches!(client.phase, State::Closing));
+    assert!(matches!(client.close_error, Some(Error::Internal)));
+
+    // Once: the closing connection sends nothing more and keeps its error.
+    let again = client.send_stream(&mut packet, row, b"third", false, Time(12));
+    assert!(matches!(again, Err(SendRefusal::Closed)));
+    assert_eq!(client.application.next, 2);
+    assert!(matches!(client.close_error, Some(Error::Internal)));
+}
+
+fn client_with_delays(local: u64, peer: u64) -> Conn {
+    let mut settings = config(Role::Client, 1, 2);
+    settings.local_max_ack_delay = local;
+    settings.peer_max_ack_delay = peer;
+    Conn::new(
+        &settings,
+        Mask { key: [5; 16] },
+        [9; NONCE],
+        Mask { key: [3; 16] },
+        [7; NONCE],
+    )
+    .unwrap()
+}
+
+/// RFC 9000 section 13.2.1: this endpoint delays its ACK by at most its own
+/// max_ack_delay; RFC 9002 section 6.2.1: the PTO adds the peer's.
+#[test]
+fn local_and_peer_max_ack_delay_are_used_apart() {
+    let (_, mut server) = pair();
+    let near = client_with_delays(10, 25);
+    let far = client_with_delays(10, 100);
+    assert_eq!(far.pto(), near.pto() + 75);
+    assert_eq!(client_with_delays(40, 25).pto(), near.pto());
+
+    let mut client = client_with_delays(10, 25);
+    let row = server.streams.open_local(1).unwrap();
+    let mut packet = send_at(&mut server, row, b"data", Time(20));
+    assert!(client.receive(&mut packet, Time(30)).is_ok());
+    assert_eq!(client.timers.deadline(ACK_TIMER), Some(Time(40)));
 }

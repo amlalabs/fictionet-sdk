@@ -2,20 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetEngineQuicShape.Groups.TAG
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.SentStream
-public import FictionetEngineQuicShape.Groups.ShortPacket
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.PacketSpace_reclaim_for_send
 public import FictionetEngineQuicShape.Groups.Streams_sent_fin
-public import FictionetEngineQuicShape.Groups.seal_packet
-public import FictionetEngineQuicShape.Groups.SendRefusal
 public import FictionetEngineQuicShape.Groups.Connection
 public import FictionetEngineQuicShape.Groups.Connection_confirmed
-public import FictionetEngineQuicShape.Groups.Connection_write_header_loop0
-public import FictionetEngineQuicShape.Groups.stream_frame_type
-public import FictionetEngineQuicShape.Groups.padded_payload_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,7 +42,7 @@ def Connection.after_send
     then Streams.sent_fin self.streams row
     else ok self.streams
   let (r, s1, ps2, ps3, ps4, o, o1, o2, o3, o4, o5, b, a, i1, pi, s2, tt, r1,
-    i2, i3, o6, i4, i5, i6, b1) ←
+    i2, i3, o6, i4, i5, i6, i7, b1) ←
     if self.idle_armed_by_send
     then
       ok (self.role, self.phase, self.initial, self.handshake, ps1,
@@ -58,7 +51,8 @@ def Connection.after_send
         self.key_phase, self.local_cid, self.local_cid_len, self.peer_ids, s,
         self.timers, { self.recovery with timer_set := now },
         self.auth_failures, self.integrity_limit, self.close_error,
-        self.max_ack_delay, self.peer_ack_delay_exponent, self.idle_timeout,
+        self.local_max_ack_delay, self.peer_max_ack_delay,
+        self.peer_ack_delay_exponent, self.idle_timeout,
         self.idle_armed_by_send)
     else
       do
@@ -77,8 +71,8 @@ def Connection.after_send
         self1.application_write, self1.key_phase, self1.local_cid,
         self1.local_cid_len, self1.peer_ids, self1.streams, self1.timers,
         self1.recovery, self1.auth_failures, self1.integrity_limit,
-        self1.close_error, self1.max_ack_delay, self1.peer_ack_delay_exponent,
-        self1.idle_timeout, true)
+        self1.close_error, self1.local_max_ack_delay, self1.peer_max_ack_delay,
+        self1.peer_ack_delay_exponent, self1.idle_timeout, true)
   let self1 ←
     Connection.rearm_loss AeadInst
       {
@@ -103,51 +97,12 @@ def Connection.after_send
         auth_failures := i2,
         integrity_limit := i3,
         close_error := o6,
-        max_ack_delay := i4,
-        peer_ack_delay_exponent := i5,
-        idle_timeout := i6,
+        local_max_ack_delay := i4,
+        peer_max_ack_delay := i5,
+        peer_ack_delay_exponent := i6,
+        idle_timeout := i7,
         idle_armed_by_send := b1
       }
   ok (total, self1)
-
-/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::seal_stream]:
-    Source: 'engines/quic-shape/src/lib.rs' -/
-def Connection.seal_stream
-  {A : Type _} (AeadInst : Aead A) (self : Connection A)
-  (packet : Slice Std.U8) (layout : ShortPacket) (stream : SentStream)
-  (data : Slice Std.U8) (now : fictionet_core.Time) :
-  Result ((core.result.Result Std.Usize SendRefusal) × (Connection A) ×
-    (Slice Std.U8))
-  := do
-  let («at», packet1) ←
-    Connection.write_header AeadInst self packet layout.pn_bytes layout.number
-  let («end», packet2) ←
-    Connection.write_stream_frame AeadInst self packet1 «at» stream data
-  let (payload, packet3) ←
-    padded_payload packet2 layout.header_bytes «end» layout.pn_bytes
-  let (packet4, sealed, o) ←
-    match self.application_write with
-    | none => ok (packet3, core.result.Result.Err SendRefusal.NoKeys, none)
-    | some k =>
-      do
-      let (b, k1, packet5) ←
-        seal_packet AeadInst k packet3 layout.pn_offset layout.pn_bytes payload
-          layout.number
-      let r ←
-        if b
-        then ok (core.result.Result.Ok ())
-        else ok (core.result.Result.Err SendRefusal.KeysSpent)
-      ok (packet5, r, some k1)
-  match sealed with
-  | core.result.Result.Ok _ =>
-    let i ← layout.header_bytes + payload
-    let i1 ← i + TAG
-    let (i2, self1) ←
-      Connection.after_send AeadInst { self with application_write := o }
-        stream i1 now
-    ok (core.result.Result.Ok i2, self1, packet4)
-  | core.result.Result.Err r =>
-    ok (core.result.Result.Err r, { self with application_write := o },
-      packet4)
 
 end fictionet_engine_quic_shape

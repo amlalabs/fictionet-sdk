@@ -84,9 +84,9 @@ def recoveryNumber (read : AckRead) (after : Summary) : U64 :=
 def recoverySentAt (space : PacketSpace) (read : AckRead) (after : Summary) : U64 :=
   read.fresh_largest.getD (sentAt space after.newly)
 
-def recoveryPacket (space : PacketSpace) (read : AckRead) (before after : Summary) :
+def recoveryPacket (space : PacketSpace) (read : AckRead) (_before after : Summary) :
     fictionet_core.rtt.quic.Packet :=
-  ⟨0#u64, recoverySentAt space read after, after.acked_eliciting != before.acked_eliciting⟩
+  ⟨0#u64, recoverySentAt space read after, after.newly_eliciting⟩
 
 def recoveryTable (space : PacketSpace) (read : AckRead) (before after : Summary) :
     fictionet_core.table.Table U64 fictionet_core.rtt.quic.Packet 1#usize :=
@@ -96,7 +96,7 @@ def recoveryAck (space : PacketSpace) (read : AckRead) (before after : Summary)
     (timing : AckContext) (delay : U128) : fictionet_core.rtt.quic.Ack 1#usize :=
   ⟨.Application, 0#u64, read.largest, recoveryTable space read before after,
     timing.now_ms, timing.now_ms, .Available, timing.confirmation, delay,
-    timing.max_ack_delay, timing.role, timing.peer_validation⟩
+    timing.peer_max_ack_delay, timing.role, timing.peer_validation⟩
 
 private theorem singleton_insert (number : U64) (packet : fictionet_core.rtt.quic.Packet) :
     ∃ empty : fictionet_core.table.Table U64 fictionet_core.rtt.quic.Packet 1#usize,

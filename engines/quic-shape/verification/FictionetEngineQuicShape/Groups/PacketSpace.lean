@@ -96,11 +96,8 @@ def ack_recovery
         1#usize
     let (_, newly1) ←
       fictionet_core.table.Table.insert newly number
-        ({
-           path := 0#u64,
-           sent_at,
-           eliciting := (after.acked_eliciting != before.acked_eliciting)
-         } : fictionet_core.rtt.quic.Packet)
+        ({ path := 0#u64, sent_at, eliciting := after.newly_eliciting } :
+        fictionet_core.rtt.quic.Packet)
     let o ←
       fictionet_core.rtt.quic.decode_ack_delay timing.ack_delay_exponent
         read.delay
@@ -120,7 +117,7 @@ def ack_recovery
             keys := fictionet_core.rtt.quic.Keys.Available,
             confirmation := timing.confirmation,
             delay,
-            max_ack_delay := timing.max_ack_delay,
+            max_ack_delay := timing.peer_max_ack_delay,
             role := timing.role,
             peer_validation := timing.peer_validation
           }
@@ -318,12 +315,11 @@ def PacketSpace.acknowledge
       Array.index_mut_usize self.sent_acknowledged row
     let i1 ← summary.acked + 1#u64
     let b1 ← Array.index_usize self.sent_eliciting row
-    let i2 ←
-      if b1
-      then summary.acked_eliciting + 1#u64
-      else ok summary.acked_eliciting
-    let b2 ← Array.index_usize self.sent_outstanding row
-    if b2
+    let b2 ← if b1
+               then ok true
+               else ok summary.newly_eliciting
+    let b3 ← Array.index_usize self.sent_outstanding row
+    if b3
     then
       let a ← Array.update self.sent_outstanding row false
       let bytes ← Array.index_usize self.sent_bytes row
@@ -335,7 +331,7 @@ def PacketSpace.acknowledge
         {
           summary
             with
-            acked := i1, acked_eliciting := i2, newly := number, visited := i
+            acked := i1, newly_eliciting := b2, newly := number, visited := i
         })
     else
       let a := index_mut_back true
@@ -343,7 +339,7 @@ def PacketSpace.acknowledge
         {
           summary
             with
-            acked := i1, acked_eliciting := i2, newly := number, visited := i
+            acked := i1, newly_eliciting := b2, newly := number, visited := i
         })
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::mark_range]: loop 0:

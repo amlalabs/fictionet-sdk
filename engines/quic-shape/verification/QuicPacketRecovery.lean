@@ -442,30 +442,29 @@ delivers its precise range and FIN. Re-observing the settled row delivers
 nothing. The other packet remains outstanding. -/
 theorem late_ack_run (s : PacketSpace) :
     ∃ stats repeatedStats,
-      (retained s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+      (retained s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
         ok (settled s, stats) ∧
       stats.acked = 1#u64 ∧
-      (settled s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+      (settled s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
         ok (settled s, repeatedStats) ∧ repeatedStats.acked = 0#u64 ∧
       (snapshot (retained s)).deliver sink (settled s) [] =
         ok [⟨41, 0, 6#u64, 2#u64, true, .Acknowledged⟩] ∧
       (snapshot (settled s)).deliver sink (settled s) [] = ok [] ∧
-      stats.acked_eliciting.val = (if s.sent_eliciting.val.getD 127 false then 1 else 0) ∧
-      stats.newly = 41#u64 ∧ repeatedStats.acked_eliciting = 0#u64 ∧ repeatedStats.newly = 0#u64 := by
+      stats.newly_eliciting = s.sent_eliciting.val.getD 127 false ∧
+      stats.newly = 41#u64 ∧ repeatedStats.newly_eliciting = false ∧ repeatedStats.newly = 0#u64 := by
   obtain ⟨⟨after, stats⟩, ran, row, atSlot, updated, counted, _, eliciting, newly⟩ := TableProofs.ok_of_spec
     (QuicShapeProofs.acknowledge_after_loss_spec (retained s)
-      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (retained_ring s)
+      ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (retained_ring s)
       (by change (41 : Nat) ≤ 41; decide) (by change (41 : Nat) < 41 + 2; decide)
       (by simp [retained, Array.repeat]) (by simp [retained, Array.repeat])
-      (by change (0 : Nat) < U64.max; scalar_tac) (by change (0 : Nat) < U64.max; scalar_tac)
-      (fun _ => by change (0 : Nat) < U64.max; scalar_tac))
+      (by change (0 : Nat) < U64.max; scalar_tac) (by change (0 : Nat) < U64.max; scalar_tac))
   have slot : row = 127#usize := UScalar.eq_of_val_eq (by simpa [retained] using atSlot)
   subst row
   change after = settled s at updated
   subst after
   obtain ⟨⟨after, repeatedStats⟩, duplicate, unchanged, duplicateCount, _, duplicateEliciting, duplicateNewly⟩ :=
     TableProofs.ok_of_spec (QuicShapeProofs.acknowledge_duplicate_spec (settled s)
-      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (settled_ring s)
+      ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (settled_ring s)
       (by change (41 : Nat) ≤ 41; decide) (by change (41 : Nat) < 41 + 2; decide)
       (by simp [settled, retained, Array.repeat]) (by change (0 : Nat) < U64.max; scalar_tac))
   change after = settled s at unchanged

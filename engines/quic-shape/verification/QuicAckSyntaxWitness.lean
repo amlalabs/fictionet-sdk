@@ -36,7 +36,7 @@ private def ackFields : Prefix truncated 0#usize where
   firstRead := readOctet truncated 3#usize 4#usize 0#u8 0#u64 (by decide) rfl (by decide) rfl rfl
 
 public def timing : AckContext := ⟨2#u64, 3#u8, 25#u64, .Confirmed, .Client, .Complete⟩
-public def summary : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
+public def summary : Summary := ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩
 
 private def AllPending (s : PacketSpace) : Prop :=
   ∀ n, tracked s n → s.sent_acknowledged.val.getD (ackSlot s n) false = false ∧
@@ -135,8 +135,7 @@ public theorem ack_range_validation_run (streams : Streams) :
     · obtain ⟨⟨result, marked, checked⟩, ran, shape, _, _, _, _, _, _, exactEnd, counted, marks, _⟩ :=
         TableProofs.ok_of_spec (read_ranges_refines sent ringThree twoFields 0#usize 2#u64 2#u64
           1#u64 summary (by decide) (by decide) (by change 256 ≤ U64.max; scalar_tac)
-          (by change 256 ≤ U64.max; scalar_tac) (by change 3 ≤ U64.max; scalar_tac)
-          (by change 256 ≤ U64.max; scalar_tac))
+          (by change 256 ≤ U64.max; scalar_tac) (by change 3 ≤ U64.max; scalar_tac))
       have parsed := (exactEnd 2#usize).mpr two_fields_valid
       change result = .Ok 2#usize at parsed
       have consistent : AckConsistent sent := by
@@ -207,8 +206,7 @@ public theorem ack_fin_run (streams : Streams) : ∃ fresh sent marked checked a
     contradiction
   obtain ⟨⟨marked, checked⟩, markRun, shape, walk, applyMark⟩ := TableProofs.ok_of_spec
     (mark_range_refines sent sentRing 0#u64 0#u64 summary
-      (by change 128 ≤ U64.max; scalar_tac) (by change 128 ≤ U64.max; scalar_tac)
-      (by change 128 ≤ U64.max; scalar_tac))
+      (by change 128 ≤ U64.max; scalar_tac) (by change 128 ≤ U64.max; scalar_tac))
   have marks := applyMark consistent
   change Marks marked sent (fun n => (0 : Nat) ≤ n ∧ n ≤ 0) at marks
   change SameShape marked sent at shape

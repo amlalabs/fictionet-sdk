@@ -221,4 +221,18 @@ theorem short_stream_packet_size (destinationId : List UInt8) (numberBytes id of
 
 #print axioms short_stream_packet_size
 
+/-- The engine spec's `oneAck` (`Step.send`, `Coalescable`; engine choice
+under RFC 9000 sections 13.2.3 and 19.3): the frames of a short STREAM
+packet, one STREAM frame and its PADDING, hold no ACK frame. -/
+theorem short_stream_no_ack (id offset : Nat) (data : List UInt8) (fin : Bool) (pad : Nat) :
+    (([Frame.stream id offset data fin] ++ List.replicate pad Frame.padding).filter
+      Frame.isAck).length = 0 := by
+  induction pad with
+  | zero => rfl
+  | succ k ih =>
+      rw [List.replicate_succ', ← List.append_assoc, List.filter_append, List.length_append, ih]
+      rfl
+
+#print axioms short_stream_no_ack
+
 end QuicPacketSize

@@ -374,7 +374,7 @@ once, then retirement frees the ACKed head without a second flight charge. -/
 theorem late_ack_survives_retirement_run (s : PacketSpace) :
     ∃ stats next,
       (lost s).retire = ok (lost s) ∧
-      (lost s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+      (lost s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
         ok (acknowledged s, stats) ∧ stats.acked = 1#u64 ∧
       (snapshot (lost s)).deliver QuicPacketRecovery.Witness.sink (acknowledged s) [] =
         ok ([⟨41, 0, 6#u64, 2#u64, true, .Acknowledged⟩] : List Event) ∧
@@ -382,7 +382,7 @@ theorem late_ack_survives_retirement_run (s : PacketSpace) :
         ok [] ∧
       (acknowledged s).retire = ok next ∧ next.base.val = 42 ∧ next.len.val = 1 ∧
       next.in_flight = (lost s).in_flight ∧
-      stats.acked_eliciting.val = (if s.sent_eliciting.val.getD 127 false then 1 else 0) ∧
+      stats.newly_eliciting = s.sent_eliciting.val.getD 127 false ∧
       stats.newly = 41#u64 := by
   obtain ⟨stats, _, ack, first, _, _, delivered, twice, eliciting, newly, _, _⟩ :=
     QuicPacketRecovery.Witness.late_ack_run (withFinCounter s)

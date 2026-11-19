@@ -97,7 +97,7 @@ def ack : Slice U8 := Slice.from [3#u8, 0#u8, 0#u8, 0#u8] (by scalar_tac)
 def now : U64 := 55#u64
 def delay : U64 := 40#u64
 
-def tally : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
+def tally : Summary := ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩
 
 private theorem readOctet (pos next : Usize) (octet : U8) (value : U64)
     (inside : pos.val < ack.length) (read : ack.index_usize pos = ok octet)
@@ -119,7 +119,7 @@ def marked : PacketSpace :=
     in_flight := 96#u64 }
 
 def noted : PacketSpace := { marked with acked_any := true, largest_acked := 3#u64 }
-def markedSummary : Summary := { tally with acked := 1#u64, acked_eliciting := 1#u64, newly := 3#u64, visited := 1#u64, ranges := 1#u64 }
+def markedSummary : Summary := { tally with acked := 1#u64, newly_eliciting := true, newly := 3#u64, visited := 1#u64, ranges := 1#u64 }
 def lossSummary : Summary := { markedSummary with visited := 5#u64 }
 
 private theorem fourthRing : QuicShapeProofs.Ring fourth := by
@@ -131,7 +131,7 @@ private theorem markOne : fourth.acknowledge 3#u64 tally =
   have counterFits : 0 < U64.max := by scalar_tac
   obtain ⟨⟨space, stats⟩, ran, row, rowEq, framed, visits, effect, counters⟩ := TableProofs.ok_of_spec
     (QuicShapeProofs.acknowledge_exact fourth fourthRing 3#u64 tally (by decide) (by decide)
-      counterFits (fun _ => counterFits) (fun _ _ => counterFits))
+      counterFits (fun _ => counterFits))
   have last : row = 3#usize := UScalar.eq_of_val_eq rowEq
   subst row
   dsimp only at effect counters
@@ -140,9 +140,9 @@ private theorem markOne : fourth.acknowledge 3#u64 tally =
   have exactFlight : space.in_flight = 96#u64 := UScalar.eq_of_val_eq charge
   have exactCount : stats.acked = 1#u64 := UScalar.eq_of_val_eq count
   have exactVisits : stats.visited = 1#u64 := UScalar.eq_of_val_eq visits
-  have exactEliciting : stats.acked_eliciting = 1#u64 := UScalar.eq_of_val_eq eliciting
+  have exactEliciting : stats.newly_eliciting = true := eliciting
   rw [exactFlight] at state
-  change stats = { tally with visited := stats.visited, acked := stats.acked, acked_eliciting := stats.acked_eliciting, newly := stats.newly } at framed
+  change stats = { tally with visited := stats.visited, acked := stats.acked, newly_eliciting := stats.newly_eliciting, newly := stats.newly } at framed
   rw [exactCount, exactVisits, exactEliciting, newly] at framed
   rwa [state, framed] at ran
 
@@ -235,7 +235,7 @@ theorem loss_after_ack_run (streams : Streams)
         ok (.Ok 4#usize, after, ready, stats) ∧
       after.in_flight.val = 32 ∧ after.loss_time_ms = some 85#u64 ∧
       stats.acked.val = 1 ∧ stats.lost.val = 2 ∧ stats.visited.val = 8 ∧
-      stats.acked_eliciting.val = 1 ∧ stats.newly.val = 3 ∧
+      stats.newly_eliciting = true ∧ stats.newly.val = 3 ∧
       (List.range 4).map (fun i => after.sent_outstanding.val.getD i false) = [false, false, true, false] ∧
       ready.send_fin_pending.val.getD 0 false = true := by
   refine ⟨rfl, ?_, ?_, ?_, ?_, ?_⟩
@@ -304,7 +304,7 @@ theorem initialized_loss_run :
         ok (.Ok 4#usize, after, ready, stats) ∧
       after.in_flight.val = 32 ∧ after.loss_time_ms = some 85#u64 ∧
       stats.acked.val = 1 ∧ stats.lost.val = 2 ∧ stats.visited.val = 8 ∧
-      stats.acked_eliciting.val = 1 ∧ stats.newly.val = 3 ∧
+      stats.newly_eliciting = true ∧ stats.newly.val = 3 ∧
       (List.range 4).map (fun i => after.sent_outstanding.val.getD i false) = [false, false, true, false] ∧
       ready.send_fin_pending.val.getD 0 false = true := by
   obtain ⟨initial, started, _, _, _, initialSpace, initialFin, _⟩ :=

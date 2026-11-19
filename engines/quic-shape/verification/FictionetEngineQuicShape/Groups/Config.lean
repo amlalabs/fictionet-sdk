@@ -28,7 +28,8 @@ structure Config where
   local_cid_len : Std.Usize
   peer_cid : Array Std.U8 20#usize
   peer_cid_len : Std.Usize
-  max_ack_delay : Std.U64
+  local_max_ack_delay : Std.U64
+  peer_max_ack_delay : Std.U64
   ack_delay_exponent : Std.U8
   idle_timeout : Std.U64
   active_cid_limit : Std.Usize

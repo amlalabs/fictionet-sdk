@@ -145,7 +145,8 @@ def Connection.new
                   auth_failures := 0#u64,
                   integrity_limit := config.integrity_limit,
                   close_error := none,
-                  max_ack_delay := config.max_ack_delay,
+                  local_max_ack_delay := config.local_max_ack_delay,
+                  peer_max_ack_delay := config.peer_max_ack_delay,
                   peer_ack_delay_exponent := config.ack_delay_exponent,
                   idle_timeout := config.idle_timeout,
                   idle_armed_by_send := false
