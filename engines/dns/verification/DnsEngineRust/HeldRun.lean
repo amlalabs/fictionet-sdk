@@ -238,7 +238,8 @@ theorem held_start : ∃ (st0 st1 : WEngine) (m : message.Message (Slice U8) mes
     simp only at this
     omega
   obtain ⟨st1, s1, run, hrecv, h1⟩ :=
-    serve_query_spec h0 (.Udp serverEp peerEp) hm (by decide +kernel) 24#usize (by decide) hhandle
+    serve_query_spec h0 (.Udp serverEp peerEp) hm (by decide +kernel) 24#usize (by decide)
+      (fun _ => hhandle)
   rw [serverRoute_eq, show (24#usize).val = wwwQueryBytes.length from rfl] at hrecv
   have hs1 := keep_inv rfl hrecv
   subst hs1
@@ -331,8 +332,53 @@ theorem held_tick_run : ∃ (st0 st1 st2 st3 : WEngine) (m : message.Message (Sl
   subst hr
   exact ⟨st0, st1, st2, st3, m, r, b, k, hnew, hm, hserve, h1, run2, h2, run3, hrv, hb, hk, hv, h3⟩
 
+/-! ## The handle limit is not empty
+
+`serve_query_refused` (owner decision 1: the handle counter is a machine
+limit on the run) assumes a related state, `next_handle = u64::MAX` and a
+query the spec holds. A run cannot reach that state (it takes 2^64 - 1
+held questions), so the witness is built directly: the started engine with
+its counter set to `u64::MAX` (`rel_next_handle`, nothing held), and the
+query of the runs above. On it the engine changes nothing while the spec's
+`Receive.question` is enabled. -/
+
+/-- The started spec state with the handle counter at the limit. -/
+def limitState : DnsEngine.State := { nextHandle := core.num.U64.MAX.val }
+
+theorem limit_keep : specAct creditConfig limitState (routeView (.Udp serverEp peerEp)) wwwQuery
+    (24#usize).val (decide (creditConfig.maxPending ≤ limitState.asked.length)) = .keep := by
+  rw [serverRoute_eq, show (24#usize).val = wwwQueryBytes.length from rfl,
+    show decide (creditConfig.maxPending ≤ limitState.asked.length) = false by decide]
+  have hl : DnsEngine.listening creditConfig limitState serverRoute =
+      DnsEngine.listening creditConfig {} serverRoute := rfl
+  simp only [specAct, hl, listening_start, wwwQuery_size, wwwQuery_ok]
+  rfl
+
+/-- The premises of `serve_query_refused` hold together, and its
+conclusion on them: the engine keeps its state and the spec can hold the
+query. -/
+theorem refused_witness : ∃ (st : WEngine) (m : message.Message (Slice U8) message.RECORDS),
+    Rel creditConfig st limitState ∧ st.next_handle = core.num.U64.MAX ∧
+    MessageFits sliceOctets m wwwQuery wwwQueryBytes.length ∧
+    specAct creditConfig limitState (routeView (.Udp serverEp peerEp)) wwwQuery (24#usize).val
+      (decide (creditConfig.maxPending ≤ limitState.asked.length)) = .keep ∧
+    server.Dns.serve_query sliceOctets st (.Udp serverEp peerEp) m 24#usize = ok st ∧
+    ∃ reply, DnsEngine.ServerRoute creditConfig serverRoute (routeView reply) ∧
+      DnsEngine.Receive creditConfig serverRoute wwwQuery wwwQueryBytes.length limitState
+        (DnsEngine.keepQuestion creditConfig limitState (routeView reply) wwwQuery) := by
+  obtain ⟨st0, -, h0⟩ := run_start
+  obtain ⟨m, hm⟩ := messageFits_of_below_records wwwQuery_below
+  have h : Rel creditConfig { st0 with next_handle := core.num.U64.MAX } limitState :=
+    rel_next_handle h0 rfl core.num.U64.MAX
+  obtain ⟨hrun, reply, hroute, hrecv⟩ :=
+    serve_query_refused h (.Udp serverEp peerEp) hm (by decide +kernel) 24#usize rfl limit_keep
+  rw [show (24#usize).val = wwwQueryBytes.length from rfl] at hrecv
+  exact ⟨_, m, h, rfl, hm, limit_keep, hrun, reply, hroute, hrecv⟩
+
 end DnsEngineRust.Witness
 
+#print axioms DnsEngineRust.Witness.limit_keep
+#print axioms DnsEngineRust.Witness.refused_witness
 #print axioms DnsEngineRust.Witness.keep_inv
 #print axioms DnsEngineRust.Witness.held_reach
 #print axioms DnsEngineRust.Witness.held_start

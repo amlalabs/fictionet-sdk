@@ -12,7 +12,10 @@ RCODE and no data on the reply route (`error`, `busy`); `Keep` holds the
 question under the next handle (`question`, `keep_question_spec`). The
 driver reserved room before taking the message (`ServerRoom`), so the
 output queue and the held-question table have a free row. The handle
-counter is a machine limit (owner decision 1): `next_handle + 1 < 2^64`. -/
+counter is a machine limit (owner decision 1): `next_handle + 1 < 2^64`,
+needed only when the decision is `keep` (the one write that takes a
+handle). With `serve_query_refused` (the `keep` decision at `u64::MAX`)
+the two theorems cover every query that fits. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
@@ -133,7 +136,9 @@ theorem keep_question_refused (st : Dns B L S A C Q P X) (reply : Route) (b : B)
 theorem serve_query_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (route : Route) {R : Usize} {m : message.Message B R} {dm : Dns.Message} {n : Nat}
     (hm : MessageFits ob m dm n) (hqr : dm.header.qr = false) (size : Usize)
-    (room : DnsEngine.ServerRoom cfg s) (hhandle : st.next_handle.val + 1 < 2^64) :
+    (room : DnsEngine.ServerRoom cfg s)
+    (hhandle : specAct cfg s (routeView route) dm size.val
+      (decide (cfg.maxPending ≤ s.asked.length)) = .keep → st.next_handle.val + 1 < 2^64) :
     ∃ st' s', server.Dns.serve_query ob st route m size = ok st' ∧
       DnsEngine.Receive cfg (routeView route) dm size.val s s' ∧ Rel cfg st' s' := by
   obtain ⟨ys, hy, hask⟩ := h.asked
@@ -145,6 +150,8 @@ theorem serve_query_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : R
   have hfull : full = true ↔ cfg.maxPending ≤ s.asked.length := by
     simp only [full, decide_eq_true_eq, ge_iff_le]
     rw [UScalar.le_equiv, hcast, hheld, h.agrees.maxPending, hk, hys]
+  have hfull' : full = decide (cfg.maxPending ≤ s.asked.length) := by
+    cases hf : full <;> simp_all
   obtain ⟨a, ha, hav⟩ := server_action_spec h route hm size full
   have hdm := msgOf_of_fits hm
   have hret := room.2
@@ -189,7 +196,7 @@ theorem serve_query_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : R
       unfold DnsEngine.CreditRoom at hret
       omega
     obtain ⟨st', hkeep, hrel⟩ := keep_question_spec h reply m.octets dm hdm
-      (immediateError_none_one (specAct_keep_none hact)) roomA hhandle
+      (immediateError_none_one (specAct_keep_none hact)) roomA (hhandle (by rw [← hfull']; exact hact))
     exact ⟨st', _, by simp [server.Dns.write_action, hrr, hkeep], specAct_keep hqr hfull hroute hact,
       hrel⟩
 
@@ -199,7 +206,10 @@ counter's machine limit (owner decision 1), a query the spec holds
 is dropped by the engine with no reply and no change. Stated through
 `serve_query` itself, its decision and its reply route, at the level the
 query step uses; `message_refused` lifts it to `Dns.step` once
-`Input::Message` lands, with `nextHandle + 1 < 2^64` in `InputFits`. -/
+`Input::Message` lands. Its `InputFits` clause takes the same conditional
+form, for `qr = false` only: a query the spec would hold needs
+`nextHandle + 1 < 2^64`; replies never take a handle. `refused_witness`
+(`HeldRun.lean`) shows the three premises hold together. -/
 theorem serve_query_refused {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (route : Route) {R : Usize} {m : message.Message B R} {dm : Dns.Message} {n : Nat}
     (hm : MessageFits ob m dm n) (hqr : dm.header.qr = false) (size : Usize)
@@ -238,6 +248,43 @@ theorem serve_query_refused {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h 
   rw [hrun, hak]
   simp [server.Dns.write_action, hrr, keep_question_refused st reply m.octets hmax]
 
+/-- The two theorems partition every query that fits: on any related state
+with room, `serve_query` is a `Receive` step of the spec, or the handle
+counter is at its machine limit, the spec would hold the query, and the
+engine changes nothing (`serve_query_refused`). -/
+theorem serve_query_cases {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (route : Route) {R : Usize} {m : message.Message B R} {dm : Dns.Message} {n : Nat}
+    (hm : MessageFits ob m dm n) (hqr : dm.header.qr = false) (size : Usize)
+    (room : DnsEngine.ServerRoom cfg s) :
+    (∃ st' s', server.Dns.serve_query ob st route m size = ok st' ∧
+      DnsEngine.Receive cfg (routeView route) dm size.val s s' ∧ Rel cfg st' s') ∨
+    (st.next_handle = core.num.U64.MAX ∧
+      specAct cfg s (routeView route) dm size.val
+        (decide (cfg.maxPending ≤ s.asked.length)) = .keep ∧
+      server.Dns.serve_query ob st route m size = ok st) := by
+  by_cases hmax : st.next_handle = core.num.U64.MAX
+  · by_cases hk : specAct cfg s (routeView route) dm size.val
+        (decide (cfg.maxPending ≤ s.asked.length)) = .keep
+    · exact Or.inr ⟨hmax, hk, (serve_query_refused h route hm hqr size hmax hk).1⟩
+    · exact Or.inl (serve_query_spec h route hm hqr size room (fun hk' => absurd hk' hk))
+  · refine Or.inl (serve_query_spec h route hm hqr size room (fun _ => ?_))
+    have hne : st.next_handle.val ≠ 2^64 - 1 := by
+      intro e
+      apply hmax
+      have hmv : core.num.U64.MAX.val = 2^64 - 1 := by unfold core.num.U64.MAX; rfl
+      exact UScalar.eq_of_val_eq (by rw [e, hmv])
+    have hb := st.next_handle.hBounds
+    simp only [UScalarTy.numBits] at hb
+    omega
+
+/-- Changing the handle counter while nothing is held keeps `Rel`. -/
+theorem rel_next_handle {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (hnone : s.asked = []) (k : U64) :
+    Rel cfg { st with next_handle := k } { s with nextHandle := k.val } :=
+  { h with
+    askedBelow := by intro a ha; simp [hnone] at ha
+    nextHandle := rfl }
+
 end DnsEngineRust
 
 #print axioms DnsEngineRust.msgOf_of_fits
@@ -246,3 +293,5 @@ end DnsEngineRust
 #print axioms DnsEngineRust.serve_query_spec
 #print axioms DnsEngineRust.keep_question_refused
 #print axioms DnsEngineRust.serve_query_refused
+#print axioms DnsEngineRust.serve_query_cases
+#print axioms DnsEngineRust.rel_next_handle
