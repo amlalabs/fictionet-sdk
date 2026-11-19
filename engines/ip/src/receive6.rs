@@ -124,10 +124,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if p[0] >> 4 != 6 {
             return true;
         }
-        let limit = 40 + payload_length6(p);
-        if limit > p.len() {
+        // By subtraction (`p.len() >= 40` above): a Jumbo Payload Length
+        // near 2^32 cannot make `40 + length` pass `usize::MAX`.
+        let length = payload_length6(p);
+        if length > p.len() - 40 {
             return true;
         }
+        let limit = 40 + length;
         if !self.addressed6(be128(p, 8), be128(p, 24)) {
             return true;
         }

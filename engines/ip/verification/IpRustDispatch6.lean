@@ -322,7 +322,6 @@ theorem step6_quiet {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     (released : receive6.Released S)
     (w : Walk6 (conf s.config Q S F H) m p0 lm m1 (octets (bytes packet)) at_)
     (rs : Released6 s m released m1)
-    (by_limit : at_.position.val ≤ at_.limit.val) (room : at_.limit.val + 2400 ≤ Usize.max)
     (quiet : IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
         at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .noNext ∨
       IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
@@ -333,7 +332,7 @@ theorem step6_quiet {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
       LowerStep bytes s m (.packet6 p0 lm) s' := by
   obtain ⟨sl, hsl, slv⟩ := laws.read packet
   obtain ⟨wk, hwk, wkv⟩ := walk6_spec s.config Q S F H sl at_.limit at_.nh at_.position
-    at_.field at_.order by_limit room
+    at_.field at_.order
   rw [slv, orderFirst_firstOf] at wkv
   obtain ⟨s', hfree, rel', freed⟩ := free_released_spec bytes inst s m rel released rs.1 m1
     (rs.frees bytes inst rel)
@@ -348,6 +347,441 @@ theorem step6_quiet {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
   rcases quiet with h | h | h <;> rw [h] at wkv <;> cases wk <;> simp [walkOf] at wkv <;>
     simp [hfree]
 
+/-- What `dispatch6` is given: the packet holds its IPv6 header and the walk's
+`limit`, the upper-layer header starts inside it, and the packet is one IPv6
+packet (Payload Length is 16 bits, a Jumbo Payload Length 32, RFC 2675 2). -/
+structure Input6 (packet : B) (at_ : receive6.Walking) (position : Usize) : Prop where
+  long : 40 ≤ (bytes packet).length
+  inside : at_.limit.val ≤ (bytes packet).length
+  header : 40 ≤ position.val
+  upper : position.val ≤ at_.limit.val
+  bounded : at_.limit.val ≤ 2 ^ 32 + 39
+
+set_option maxRecDepth 4096
+
+/-- What `dispatch6` returns from `s`, against `IpSpec.Dispatch6` from `m1`
+(the machine with the released reassemblies removed) with no ICMP work:
+taken, a dispatch and its drain that fit, related to the engine after;
+refused, the engine unchanged while a dispatch and its drain exist and none of
+them fits (the spec's congested case). -/
+def Dispatched6 {Q S F H : Usize} (s : engine.Ip B Q S F H) (m1 : IpSpec.Machine)
+    (p : List UInt8) (limit protocol position : Nat) (fragmented lm : Bool)
+    (r : Bool) (s' : engine.Ip B Q S F H) : Prop :=
+  s'.config = s.config ∧ HandlesStep s s' ∧
+    if r = true then
+      ∃ mid after, IpSpec.Dispatch6 (conf s.config Q S F H) p limit protocol position fragmented
+          lm m1 mid ∧ IpSpec.IcmpDrain (conf s.config Q S F H) mid after ∧
+        after.Fits (conf s.config Q S F H) ∧ Rel bytes s' after
+    else s' = s ∧
+      (∃ mid after, IpSpec.Dispatch6 (conf s.config Q S F H) p limit protocol position fragmented
+          lm m1 mid ∧ IpSpec.IcmpDrain (conf s.config Q S F H) mid after) ∧
+      ¬ ∃ mid after, IpSpec.Dispatch6 (conf s.config Q S F H) p limit protocol position fragmented
+          lm m1 mid ∧ IpSpec.IcmpDrain (conf s.config Q S F H) mid after ∧
+        after.Fits (conf s.config Q S F H)
+
+/-- With fewer than two released rows nothing is set aside or settled, and the
+innermost row is the one `Frees` names for `m1`. -/
+theorem released_small {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2) :
+    receive6.Ip.lend inst s released = ok (0#u64, s) ∧
+      (∀ (t : engine.Ip B Q S F H) (taken : Bool) (lent : U64),
+        receive6.Ip.settle inst t taken lent released = ok t) ∧
+      ∃ row, receive6.Released.innermost released = ok row ∧ Frees s m row m1 := by
+  have lt : released.count < 2#usize := by simpa using small
+  refine ⟨by simp [receive6.Ip.lend, lt],
+    fun t taken lent => by simp [receive6.Ip.settle, lt], ?_⟩
+  have all := rs.frees bytes inst rel
+  by_cases zero : released.count = 0#usize
+  · have rows : releasedRows released = [] := by simp [releasedRows, zero]
+    rw [rows] at all
+    exact ⟨types.END, by simp [receive6.Released.innermost, zero], .inl ⟨rfl, all⟩⟩
+  · have one : released.count.val = 1 := by
+      have nz : released.count.val ≠ 0 := fun h => zero (UScalar.eq_of_val_eq h)
+      omega
+    have room : 0 < S.val := by have := rs.1; omega
+    obtain ⟨row, hrow, rowv⟩ := index_ok released.rows 0#usize (by simpa using room)
+    have rows : releasedRows released = [row] := by
+      unfold releasedRows
+      rw [one, List.take_one, List.head?_eq_getElem?]
+      rw [show (released.rows.val)[0]? = some row from rowv]
+      rfl
+    rw [rows] at all
+    obtain ⟨mid, fr, rest⟩ := all
+    obtain ⟨s1, freed, -⟩ := frees_rel bytes inst s m rel row mid fr
+    have same : m1 = mid := rest s1 freed
+    refine ⟨row, ?_, by simpa [same] using fr⟩
+    unfold receive6.Released.innermost
+    have within : ¬ released.count > S := by
+      intro h
+      have := rs.1
+      change S.val < released.count.val at h
+      omega
+    have sub : released.count - 1#usize = ok 0#usize := by
+      obtain ⟨n, hn, hv⟩ := ok_of_spec
+        (Usize.sub_spec (x := released.count) (y := 1#usize) (by scalar_tac))
+      have nzero : n = 0#usize := UScalar.eq_of_val_eq (by simpa [one] using hv.1)
+      simpa [nzero] using hn
+    simp [zero, within, sub, hrow]
+
+/-- Every allowed IPv6 specific destination has the same storage. -/
+theorem specDest6_storage {cfg : IpSpec.Config} (valid : cfg.Valid) {d : List UInt8}
+    {spec spec' : Option (List UInt8)} (h : IpSpec.SpecDest cfg true d spec)
+    (h' : IpSpec.SpecDest cfg true d spec') :
+    IpSpec.storageAddress spec = IpSpec.storageAddress spec' := by
+  unfold IpSpec.SpecDest at h h'
+  by_cases g : IpSpec.multicast6 d = true
+  · simp only [↓reduceIte, g] at h h'
+    obtain ⟨mine, none_⟩ := h
+    obtain ⟨mine', none'⟩ := h'
+    cases spec with
+    | none =>
+      cases spec' with
+      | none => rfl
+      | some a =>
+        have := none_ rfl a
+        rw [mine' a rfl] at this
+        cases this
+    | some a =>
+      cases spec' with
+      | none =>
+        have := none' rfl a
+        rw [mine a rfl] at this
+        cases this
+      | some a' =>
+        simp [IpSpec.storageAddress, (valid.own6 a (mine a rfl)).1,
+          (valid.own6 a' (mine' a' rfl)).1]
+  · simp only [↓reduceIte, g] at h h'
+    rw [h, h']
+
+/-- The choice of specific destination preserves an IPv6 delivery's storage. -/
+theorem delivery6_choice {cfg : IpSpec.Config} (valid : cfg.Valid)
+    {p : List UInt8} {limit protocol position : Nat} {lm : Bool}
+    {spec spec' : Option (List UInt8)}
+    (h : IpSpec.SpecDest cfg true (IpSpec.destination6 p) spec)
+    (h' : IpSpec.SpecDest cfg true (IpSpec.destination6 p) spec') :
+    (IpSpec.delivery6 cfg p limit protocol position lm spec).storage =
+      (IpSpec.delivery6 cfg p limit protocol position lm spec').storage := by
+  simp only [IpSpec.Delivery.storage, IpSpec.delivery6, specDest6_storage valid h h']
+
+/-- The choice of specific destination preserves an IPv6 control's storage. -/
+theorem control6_choice {cfg : IpSpec.Config} (valid : cfg.Valid)
+    {p : List UInt8} {limit position : Nat} {fragmented : Bool}
+    {spec spec' : Option (List UInt8)}
+    (h : IpSpec.SpecDest cfg true (IpSpec.destination6 p) spec)
+    (h' : IpSpec.SpecDest cfg true (IpSpec.destination6 p) spec') :
+    (IpSpec.control6 p limit position fragmented spec).storage =
+      (IpSpec.control6 p limit position fragmented spec').storage := by
+  simp only [IpSpec.Control.storage, IpSpec.control6, specDest6_storage valid h h']
+
+/-- The control built by the IPv6 dispatch arm. -/
+def builtControl6 (packet : B) (at_ : receive6.Walking) (position : Usize)
+    (src dst : U128) (hop : U8) (spec : Option types.Address) : engine.Control B :=
+  { source := .V6 src, destination := .V6 dst, hop_limit := hop,
+    fragment_header := at_.fragmented, spec_dest := spec,
+    header := { buf := packet, span := { start := 0#usize, «end» := position } },
+    bytes := { buf := packet, span := { start := position, «end» := at_.limit } } }
+
+/-- The fixed IPv6 header, specific destination and cloned control view. -/
+theorem dispatch6_control_front {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (packet : B) (at_ : receive6.Walking) (position : Usize)
+    (inp : Input6 bytes packet at_ position) :
+    ∃ sl src dst spec cloned hop,
+      inst.coreconvertAsRefSelfSliceU8Inst.as_ref packet = ok sl ∧
+      wire.be128 sl 8#usize = ok src ∧ wire.be128 sl 24#usize = ok dst ∧
+      receive.Ip.spec_dest6 inst s dst = ok spec ∧
+      inst.corecloneCloneInst.clone packet = ok cloned ∧
+      wire.byte_at sl 7#usize = ok hop ∧
+      IpSpec.SpecDest (conf s.config Q S F H) true
+        (IpSpec.destination6 (octets (bytes packet))) (optAddr spec) ∧
+      ControlIn bytes (builtControl6 cloned at_ position src dst hop spec) ∧
+      control bytes (builtControl6 cloned at_ position src dst hop spec) =
+        IpSpec.control6 (octets (bytes packet)) at_.limit.val position.val at_.fragmented
+          (optAddr spec) ∧
+      (control bytes (builtControl6 cloned at_ position src dst hop spec)).storage + 1 < 2 ^ 64 := by
+  obtain ⟨sl, hsl, slv⟩ := laws.read packet
+  obtain ⟨src, hsrc, srcv⟩ := be128_spec sl 8#usize (by simp)
+    (by simp only [slv, show (8#usize).val = 8 from rfl]; have := inp.long; omega)
+  obtain ⟨dst, hdst, dstv⟩ := be128_spec sl 24#usize (by simp)
+    (by simp only [slv]; exact inp.long)
+  obtain ⟨spec, hspec, specific, v6⟩ := spec_dest6_spec inst s rel.valid dst
+  obtain ⟨cloned, hclone, clonev⟩ := laws.clone packet
+  obtain ⟨hop, hhop, hopv⟩ := byte_at_spec sl 7#usize
+  have hin : ControlIn bytes (builtControl6 cloned at_ position src dst hop spec) := by
+    exact ⟨⟨by simp [builtControl6], by simpa [builtControl6, clonev] using
+      (Nat.le_trans inp.upper inp.inside)⟩,
+      ⟨inp.upper, by simpa [builtControl6, clonev] using inp.inside⟩⟩
+  have view : control bytes (builtControl6 cloned at_ position src dst hop spec) =
+      IpSpec.control6 (octets (bytes packet)) at_.limit.val position.val at_.fragmented
+        (optAddr spec) := by
+    simp [control, builtControl6, IpSpec.control6, held, isV6, addr, srcv, dstv, hopv, slv,
+      clonev, IpSpec.source6, IpSpec.destination6, FictionetSpec.Ip.slice, octets,
+      List.map_take, List.map_drop]
+  refine ⟨sl, src, dst, spec, cloned, hop, hsl, hsrc, hdst, hspec, hclone, hhop,
+    ?_, hin, view, ?_⟩
+  · simpa [IpSpec.destination6, ← slv, dstv] using specific
+  · have sa : IpSpec.storageAddress (optAddr spec) ≤ 16 := by
+      cases spec with
+      | none => simp [optAddr, IpSpec.storageAddress]
+      | some a =>
+        obtain ⟨x, rfl⟩ := v6 a rfl
+        simp [optAddr, addr, IpSpec.storageAddress, length_a16]
+    have hh := held_length bytes _ hin.1
+    have hb := held_length bytes _ hin.2
+    simp only [control_storage_eq, builtControl6, addr, length_a16] at hh hb ⊢
+    simp only [hh, hb, show (0#usize).val = 0 from rfl, Nat.sub_zero]
+    have := inp.upper
+    have := inp.bounded
+    omega
+
+/-- A Neighbor Discovery output with at most one released reassembly is an
+emission from the machine with that reassembly removed. -/
+theorem emit_neighbor_released {Draft : Type} {Q S F H : Usize}
+    (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine)
+    (rel : Rel bytes s m) (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2) (c : engine.Control B) (hin : ControlIn bytes c)
+    (bound : (control bytes c).storage + 1 < 2 ^ 64) :
+    ∃ r s', receive6.Ip.emit_released inst s (.Neighbor c) released = ok (r, s') ∧
+      s'.config = s.config ∧ HandlesStep s s' ∧
+      if r = true then
+        (m1.emit (.neighbor (control bytes c))).Fits (conf s.config Q S F H) ∧
+          Rel bytes s' (m1.emit (.neighbor (control bytes c)))
+      else s' = s ∧ ¬ (m1.emit (.neighbor (control bytes c))).Fits (conf s.config Q S F H) := by
+  obtain ⟨lend, settle, row, inner, fr⟩ := released_small bytes inst s m m1 rel released rs small
+  obtain ⟨s1, freed, rel1⟩ := frees_rel bytes inst s m rel row m1 fr
+  have fcfg := (Freed.of_freedAt freed).config
+  obtain ⟨charge, charged, cv⟩ := control_charge bytes inst.coreconvertAsRefSelfSliceU8Inst c hin
+    (by omega)
+  obtain ⟨r, t, run, cfg, hs, out⟩ := emit_spec bytes inst s1 m1 rel1 (.Neighbor c) charge
+    charged cv (by omega) hin (by trivial)
+  have comm := emit_freeing_freed bytes inst s s1 m m1 rel rel1 row freed (.Neighbor c)
+  change engine.Ip.emit_freeing inst s (.Neighbor c) row =
+    fromFreed s (engine.Ip.emit inst s1 (.Neighbor c)) at comm
+  rw [run, fromFreed_ok] at comm
+  refine ⟨r, if r then t else s, ?_, ?_⟩
+  · simp only [receive6.Ip.emit_released, settle, bind_ok]
+    rw [lend, pair_ok, inner, bind_ok, comm, bind_ok]
+    rfl
+  · cases r with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      exact ⟨by trivial, HandlesStep.refl s, by trivial,
+        by simpa only [fcfg, output] using out.2⟩
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      obtain ⟨l, ch, f, v, eq⟩ := Freed.of_freedAt freed
+      have handles : HandlesStep s t := by
+        rw [eq] at hs
+        exact hs
+      exact ⟨cfg.trans fcfg, handles, by simpa only [fcfg, output] using out⟩
+
+/-- RFC 4861 and RFC 6980 5, `Dispatch6.neighbor`: Neighbor Discovery (133 to
+137) not behind a Fragment header goes to the link service. -/
+theorem dispatch6_neighbor {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2) (inp : Input6 bytes packet at_ position)
+    (icmp : protocol.val = 58)
+    (kind : 133 ≤ byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+        (at_.limit.val - position.val)) 0 ∧
+      byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+        (at_.limit.val - position.val)) 0 ≤ 137)
+    (unfragmented : at_.fragmented = false) :
+    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
+      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
+        at_.fragmented at_.group r s' := by
+  obtain ⟨sl, src, dst, spec, cloned, hop, hsl, hsrc, hdst, hspec, hclone, hhop,
+    specific, hin, view, bound⟩ := dispatch6_control_front bytes laws s m rel packet at_ position inp
+  let c := builtControl6 cloned at_ position src dst hop spec
+  obtain ⟨payload, hpayload, pv⟩ := held_bytes bytes laws c.bytes hin.2
+  obtain ⟨k, hk, kv⟩ := byte_at_spec payload 0#usize
+  have cb : held bytes c.bytes = FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+      (at_.limit.val - position.val) := congrArg IpSpec.Control.bytes view
+  have kval : k.val = byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+      (at_.limit.val - position.val)) 0 := by simpa [pv, cb] using kv
+  have nd : ((k >= 133#u8) && (k <= 137#u8)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv]
+    simpa [kval] using kind
+  obtain ⟨row, inner, fr⟩ := (released_small bytes inst s m m1 rel released rs small).2.2
+  obtain ⟨s1, freed, rel1⟩ := frees_rel bytes inst s m rel row m1 fr
+  have fcfg := (Freed.of_freedAt freed).config
+  have controls : m1.controls = [] := rel1.controls
+  have errors : m1.errors = [] := rel1.errors
+  obtain ⟨r, s', run, cfg, hs, out⟩ := emit_neighbor_released bytes inst s m m1 rel released rs
+    small c hin bound
+  have mine := IpSpec.Dispatch6.neighbor (cfg := conf s.config Q S F H)
+    (p := octets (bytes packet)) (limit := at_.limit.val) (position := position.val)
+    (linkGroup := at_.group) m1 (optAddr spec) icmp kind specific unfragmented
+  have idle : ∀ x, IpSpec.IcmpDrain (conf s.config Q S F H) (m1.emit (.neighbor x))
+      (m1.emit (.neighbor x)) := fun x => .done _
+        (by simpa [IpSpec.Machine.emit] using controls)
+        (by simpa [IpSpec.Machine.emit] using errors)
+  refine ⟨r, s', ?_, cfg, hs, ?_⟩
+  · have pe : protocol = 58#u8 := UScalar.eq_of_val_eq icmp
+    unfold receive6.Ip.dispatch6
+    simp only [hsl, hsrc, hdst, hspec, hclone, hhop, pe, ↓reduceIte, bind_ok]
+    change receive6.Ip.control6 inst s c src dst released = _
+    unfold receive6.Ip.control6
+    simp only [hpayload, hk, nd, bind_ok, ↓reduceIte]
+    have cf : c.fragment_header = false := unfragmented
+    simpa only [cf, Bool.false_eq_true, ↓reduceIte] using run
+  · rw [view] at out
+    cases r with
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      exact ⟨_, _, mine, idle _, out⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      refine ⟨out.1, ⟨_, _, mine, idle _⟩, ?_⟩
+      rintro ⟨mid, after, step, drain, fit⟩
+      cases step with
+      | ipsec _ security => omega
+      | upper _ other => exact other.1 icmp
+      | neighborBad _ _ _ _ fragment => simp_all
+      | icmp _ _ other => exact other kind
+      | icmpBad _ _ other => exact other kind
+      | neighbor spec' _ _ specific' _ =>
+        have e := drain_idle (by simpa [IpSpec.Machine.emit] using controls)
+          (by simpa [IpSpec.Machine.emit] using errors) drain
+        rw [e] at fit
+        apply out.2
+        refine (emit_fits_iff ?_).mpr fit
+        exact control6_choice rel.valid specific specific'
+
+set_option linter.unusedVariables false in
+/-- RFC 6980 5, `Dispatch6.neighborBad`: Neighbor Discovery behind a Fragment
+header is dropped (the released rows go). -/
+theorem dispatch6_neighbor_bad {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2) (inp : Input6 bytes packet at_ position)
+    (icmp : protocol.val = 58)
+    (kind : 133 ≤ byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+        (at_.limit.val - position.val)) 0 ∧
+      byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+        (at_.limit.val - position.val)) 0 ≤ 137)
+    (hasFragment : at_.fragmented = true) :
+    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
+      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
+        at_.fragmented at_.group r s' := by
+  obtain ⟨sl, src, dst, spec, cloned, hop, hsl, hsrc, hdst, hspec, hclone, hhop,
+    specific, hin, view, bound⟩ := dispatch6_control_front bytes laws s m rel packet at_ position inp
+  let c := builtControl6 cloned at_ position src dst hop spec
+  obtain ⟨payload, hpayload, pv⟩ := held_bytes bytes laws c.bytes hin.2
+  obtain ⟨k, hk, kv⟩ := byte_at_spec payload 0#usize
+  have cb : held bytes c.bytes = FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+      (at_.limit.val - position.val) := congrArg IpSpec.Control.bytes view
+  have kval : k.val = byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+      (at_.limit.val - position.val)) 0 := by simpa [pv, cb] using kv
+  have nd : ((k >= 133#u8) && (k <= 137#u8)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv]
+    simpa [kval] using kind
+  obtain ⟨s', hfree, rel', freed⟩ := free_released_spec bytes inst s m rel released rs.1 m1
+    (rs.frees bytes inst rel)
+  refine ⟨true, s', ?_, freed.config, freed.handles, ?_⟩
+  · have pe : protocol = 58#u8 := UScalar.eq_of_val_eq icmp
+    unfold receive6.Ip.dispatch6
+    simp only [hsl, hsrc, hdst, hspec, hclone, hhop, pe, ↓reduceIte, bind_ok]
+    change receive6.Ip.control6 inst s c src dst released = _
+    unfold receive6.Ip.control6
+    simp only [hpayload, hk, nd, bind_ok, ↓reduceIte]
+    have cf : c.fragment_header = true := hasFragment
+    simp only [cf, ↓reduceIte, hfree, bind_ok]
+  · simp only [↓reduceIte]
+    exact ⟨m1, m1, IpSpec.Dispatch6.neighborBad m1 (optAddr spec) icmp kind specific
+      hasFragment, .done _ rel'.controls rel'.errors, by simpa [freed.config] using rel'.fits,
+      rel'⟩
+
+set_option linter.unusedVariables false in
+/-- RFC 4443 2.4, `Dispatch6.icmpBad`: an ICMPv6 message that fails the checks
+(short, unknown informational type, bad checksum) is dropped. -/
+theorem dispatch6_icmp_bad {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2) (inp : Input6 bytes packet at_ position)
+    (icmp : protocol.val = 58)
+    (kind : ¬ (133 ≤ byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+        (at_.limit.val - position.val)) 0 ∧
+      byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+        (at_.limit.val - position.val)) 0 ≤ 137))
+    (bad : ∀ spec, ¬ IpSpec.ValidIcmp (IpSpec.control6 (octets (bytes packet)) at_.limit.val
+      position.val at_.fragmented spec)) :
+    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
+      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
+        at_.fragmented at_.group r s' := by
+  obtain ⟨sl, src, dst, spec, cloned, hop, hsl, hsrc, hdst, hspec, hclone, hhop,
+    specific, hin, view, bound⟩ := dispatch6_control_front bytes laws s m rel packet at_ position inp
+  let c := builtControl6 cloned at_ position src dst hop spec
+  obtain ⟨payload, hpayload, pv⟩ := held_bytes bytes laws c.bytes hin.2
+  obtain ⟨k, hk, kv⟩ := byte_at_spec payload 0#usize
+  obtain ⟨n, hn, nv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst c.bytes hin.2
+  have cb : held bytes c.bytes = FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+      (at_.limit.val - position.val) := congrArg IpSpec.Control.bytes view
+  have kval : k.val = byteAt (held bytes c.bytes) 0 := by simpa [pv] using kv
+  have nd : ((k >= 133#u8) && (k <= 137#u8)) = false := by
+    apply Bool.eq_false_iff.mpr
+    simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv]
+    simpa [kval, cb] using kind
+  obtain ⟨checked, hchecked, iff⟩ := icmp_checksum6_spec payload src dst
+  have checksum : checked = true → IpSpec.ValidChecksum (control bytes c) := by
+    intro good
+    have h := iff.mp good
+    change FictionetSpec.Ip.ChecksumVerifies
+      (a16 src ++ a16 dst ++ FictionetSpec.Ip.natBytes 4 (held bytes c.bytes).length ++
+        [0, 0, 0, 58] ++ held bytes c.bytes)
+    rw [← pv, octets_length]
+    exact h
+  have invalid : ¬ ((n >= 8#u64) &&
+      decide (k.val < 128 ∨ k.val = 128 ∨ k.val = 129 ∨ k.val = 130 ∨ k.val = 131 ∨
+        k.val = 132 ∨ k.val = 143)) = true ∨ checked = false := by
+    by_cases tests : ((n >= 8#u64) &&
+        decide (k.val < 128 ∨ k.val = 128 ∨ k.val = 129 ∨ k.val = 130 ∨ k.val = 131 ∨
+          k.val = 132 ∨ k.val = 143)) = true
+    · right
+      apply Bool.eq_false_iff.mpr
+      intro good
+      apply bad (optAddr spec)
+      rw [← view]
+      refine ⟨checksum good, ?_, ?_⟩
+      · have hn8 : 8 ≤ n.val := by
+          have both := tests
+          simp only [Bool.and_eq_true] at both
+          simpa using both.1
+        simpa only [control, nv] using hn8
+      · have both := tests
+        simp only [Bool.and_eq_true] at both
+        have known := both.2
+        simpa [control, c, builtControl6, isV6, kval] using known
+    · exact .inl tests
+  obtain ⟨s', hfree, rel', freed⟩ := free_released_spec bytes inst s m rel released rs.1 m1
+    (rs.frees bytes inst rel)
+  refine ⟨true, s', ?_, freed.config, freed.handles, ?_⟩
+  · have pe : protocol = 58#u8 := UScalar.eq_of_val_eq icmp
+    unfold receive6.Ip.dispatch6
+    simp only [hsl, hsrc, hdst, hspec, hclone, hhop, pe, ↓reduceIte, bind_ok]
+    change receive6.Ip.control6 inst s c src dst released = _
+    unfold receive6.Ip.control6
+    simp only [hpayload, hk, nd, Bool.false_eq_true, ↓reduceIte, hn, known_icmp6_spec, bind_ok]
+    rcases invalid with tests | fail
+    · have no : ((n >= 8#u64) &&
+          decide (k.val < 128 ∨ k.val = 128 ∨ k.val = 129 ∨ k.val = 130 ∨ k.val = 131 ∨
+            k.val = 132 ∨ k.val = 143)) = false := Bool.eq_false_iff.mpr tests
+      simp only [no, Bool.false_eq_true, ↓reduceIte, hfree, bind_ok]
+    · simp [hchecked, fail, hfree]
+  · simp only [↓reduceIte]
+    exact ⟨m1, m1, IpSpec.Dispatch6.icmpBad m1 (optAddr spec) icmp kind specific
+      (bad (optAddr spec)), .done _ rel'.controls rel'.errors,
+      by simpa [freed.config] using rel'.fits, rel'⟩
+
 end Steps
 
 end IpRust
@@ -357,3 +791,12 @@ end IpRust
 #print axioms IpRust.spec_dest6_spec
 #print axioms IpRust.icmp_checksum6_spec
 #print axioms IpRust.step6_quiet
+#print axioms IpRust.released_small
+#print axioms IpRust.specDest6_storage
+#print axioms IpRust.delivery6_choice
+#print axioms IpRust.control6_choice
+#print axioms IpRust.dispatch6_control_front
+#print axioms IpRust.dispatch6_neighbor_bad
+#print axioms IpRust.dispatch6_icmp_bad
+#print axioms IpRust.emit_neighbor_released
+#print axioms IpRust.dispatch6_neighbor
