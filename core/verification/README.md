@@ -35,6 +35,22 @@ and every Lean package that requires it.
   that start in their specs start, stacked, in the pair's. `Refines.reach`:
   every state a world can bring a refining machine to is one its spec
   reaches.
+- `Fork.lean`: one lower machine with two faces and an upper machine on
+  each, over the translation of `core/src/stack/fork.rs`. A machine has two
+  faces when two specs over one state describe it and share its lower sides
+  (`Faces`). A stack on one face of such a machine has two faces again
+  (`Spec.aside`, `Spec.aside_laws`, `Spec.aside_progress`,
+  `Spec.aside_faces`, `aside_refines`). The fork is that step taken twice,
+  so `fork_refines` is `stack_refines` and `aside_refines`, each used
+  twice: the fork refines its spec on both faces, over one relation, for
+  any joint rank of the lower machine with the first upper and of that pair
+  with the second. `Spec.fork_faces`: the fork has two faces like its lower
+  machine. `fork_starts`: three machines that start in their specs start,
+  joined, in the fork's. `Faces.reach`: moves on both faces in any order
+  keep the relation. `Calm.aside` gives the second joint rank for calm
+  machines (`fork_refines_calm`). `fork_step_first` and the theorems after
+  it: the functions of the Rust `Fork` are the two layers' functions. No
+  machine in the tree has two faces yet, so `Faces` has no instance here.
 - `ExampleSpec.lean`, `Example.lean`: `stack_refines` applied twice, to a
   stack of three layers of small machines translated from
   `core/src/stack/example.rs`. `three_layers_hold_evens` and
