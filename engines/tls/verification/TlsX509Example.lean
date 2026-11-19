@@ -180,7 +180,8 @@ theorem services : Supported HandshakeExample.codec crypto config := by
   refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14,
     ⟨c1, c2, c3, HandshakeExample.x509Service_ok _ _, ?_⟩, a16, a17, a18, a19, a20,
     ⟨a21.recordBytes, a21.header, a21.expandLength, a21.hashLength, a21.hmacLength,
-      a21.nonceParameters, a21.suiteHash⟩, a22⟩
+      a21.nonceParameters, a21.suiteHash⟩, a22.1, a22.2.1,
+    fun _ h => by simp [config, HandshakeExample.config] at h⟩
   intro alg publicKey tbs signature accepted
   rw [Examples.config_signature_oid accepted]
   decide
