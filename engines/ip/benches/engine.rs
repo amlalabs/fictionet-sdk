@@ -12,7 +12,7 @@
 //!   a Routing header with no remaining segments.
 //! - `receive6_jumbo`: 70000 UDP octets in a Jumbo Payload packet.
 //! - `reassemble6`: 2800 UDP octets in two or eight IPv6 fragments, in
-//!   order or reversed. The completed buffer allocates on every call.
+//!   order or reversed. The completed buffer is drafted from the world's pool.
 //! - `too_big6`: Packet Too Big against sent history, hit or miss.
 //! - `echo4`: an ICMP Echo Request of 56 data octets is received, answered,
 //!   encoded and the reply frame taken.
@@ -29,15 +29,14 @@
 //!   order, 8 last first) is reassembled, delivered, taken and released.
 //!
 //! Every packet is built once, before timing; each call hands the engine a
-//! shared handle to it (an `Rc` clone), as a link would hand over a received
+//! shared handle to it (a clone), as a link would hand over a received
 //! buffer. The counts include the calls that take the engine's output: what
 //! a transport or link above and below does with it is not counted.
 
 use std::hint::black_box;
-use std::rc::Rc;
 
 use divan::Bencher;
-use fictionet_bench_support::Bench;
+use fictionet_bench_support::{Bench, Pooled};
 use fictionet_codec::parse::Span;
 use fictionet_engine_ip::{
     Address, Buffer, Config, Held, Ip, LinkCast, List, Local4, Message, Output, Prefix6, Send,
@@ -67,37 +66,46 @@ fn main() {
     fictionet_bench_support::main();
 }
 
+/// The world's buffers. A draft is taken from the world's pool, zeroed, and
+/// filled and sealed in place; its storage goes back to the pool when the
+/// last handle to it goes, wherever that is (a released delivery, a sent
+/// history row the engine forgets). Packets the bench builds are copies
+/// taken from the pool before timing.
 #[derive(Clone)]
-struct Buf(Rc<[u8]>);
+struct Buf(Pooled);
 
 impl AsRef<[u8]> for Buf {
     fn as_ref(&self) -> &[u8] {
-        &self.0
+        self.0.as_ref()
     }
 }
 
 impl Buffer for Buf {
-    type Draft = Vec<u8>;
+    type Draft = Pooled;
 
-    fn draft(len: usize) -> Vec<u8> {
-        vec![0; len]
+    fn draft(len: usize) -> Pooled {
+        Pooled::take(len)
     }
 
-    fn write(draft: &mut Vec<u8>, at: usize, bytes: &[u8]) {
+    fn write(draft: &mut Pooled, at: usize, bytes: &[u8]) {
+        let draft = draft.as_mut();
         let end = (at + bytes.len()).min(draft.len());
         if at < end {
             draft[at..end].copy_from_slice(&bytes[..end - at]);
         }
     }
 
-    fn seal(draft: Vec<u8>) -> Self {
-        Buf(Rc::from(draft))
+    fn seal(draft: Pooled) -> Self {
+        Buf(draft)
     }
 }
 
 const Q: usize = 64;
 
-type Engine = Ip<Buf, Q, 8, 128, 2048>;
+/// The rows of sent history the engine keeps.
+const HISTORY: usize = 2048;
+
+type Engine = Ip<Buf, Q, 8, 128, HISTORY>;
 
 const HOST4: [u8; 4] = [192, 0, 2, 1];
 const PEER4: [u8; 4] = [192, 0, 2, 7];
@@ -267,7 +275,7 @@ fn data() -> Vec<u8> {
 }
 
 fn buf(bytes: Vec<u8>) -> Buf {
-    Buf(Rc::from(bytes))
+    Buf(Pooled::copy_of(&bytes))
 }
 
 /// The octets of a frame: the headers the engine wrote, then the body.
@@ -344,6 +352,7 @@ fn receive4(bencher: Bencher, held: usize) {
     }
     let mut octets = 0usize;
     let calls = Bench::new(bencher)
+        .steady_state()
         .case(held)
         .bytes(1400)
         .run(|| octets += deliver4(black_box(&mut e), &packet));
@@ -359,6 +368,7 @@ fn receive4_options(bencher: Bencher) {
     let packet = buf(ipv4(17, 1, 0x4000, &options, &data()[..1400]));
     let mut octets = 0usize;
     let calls = Bench::new(bencher)
+        .steady_state()
         .bytes(1400)
         .run(|| octets += deliver4(black_box(&mut e), &packet));
     assert_eq!(octets as u64, 1400 * calls, "every datagram delivered");
@@ -403,6 +413,7 @@ fn reassemble6<const REVERSE: bool>(bencher: Bencher, pieces: usize) {
     check_delivery(&mut e, &payload);
     let mut octets = 0usize;
     let calls = Bench::new(bencher)
+        .steady_state()
         .case(pieces)
         .bytes(payload.len())
         .run(|| {
@@ -475,7 +486,7 @@ fn echo4(bencher: Bencher) {
     let mut now = 0u64;
     let mut replies = 0u64;
     let mut octets = 0usize;
-    let calls = Bench::new(bencher).run(|| {
+    let calls = Bench::new(bencher).steady_state().run(|| {
         let e = black_box(&mut *e);
         if replies % 1024 == 1023 {
             now += 130_000;
@@ -518,9 +529,39 @@ fn send4(bencher: Bencher) {
     let mut e = engine(9000);
     let payload = buf(data());
     let mut octets = 0usize;
-    let calls = Bench::new(bencher).bytes(1400).run(|| {
+    let calls = Bench::new(bencher).steady_state().bytes(1400).run(|| {
         let e = black_box(&mut *e);
         assert!(e.step(Message::Send(request4(&payload, 1400, true))));
+        octets += e.take_transmitted().expect("a frame").length();
+    });
+    assert_eq!(octets as u64, 1420 * calls, "every datagram sent whole");
+}
+
+#[divan::bench]
+fn send4_discover(bencher: Bencher) {
+    // As `send4`, with Path MTU Discovery on: the sent history keeps the
+    // prefix a quote can cover (548 octets), copied out of the payload's
+    // larger buffer (`sent_prefix`). A datagram over 576 octets goes only
+    // with the receiver's assurance (RFC 1122 3.3.3), so the send gives one.
+    let mut c = config(9000);
+    c.discover4 = true;
+    let mut e = Box::new(Engine::new(c, 0).expect("valid configuration"));
+    let payload = buf(data());
+    let request = || {
+        let mut r = request4(&payload, 1400, true);
+        r.receiver_limit = Some(9000);
+        r
+    };
+    // Fill the history first: from then on each send forgets the oldest
+    // prefix, whose storage the next send's draft takes back.
+    for _ in 0..HISTORY {
+        assert!(e.step(Message::Send(request())));
+        assert!(e.take_transmitted().is_some(), "a frame");
+    }
+    let mut octets = 0usize;
+    let calls = Bench::new(bencher).steady_state().bytes(1400).run(|| {
+        let e = black_box(&mut *e);
+        assert!(e.step(Message::Send(request())));
         octets += e.take_transmitted().expect("a frame").length();
     });
     assert_eq!(octets as u64, 1420 * calls, "every datagram sent whole");
@@ -534,7 +575,7 @@ fn send4_fragmented(bencher: Bencher) {
     let mut frames = 0u64;
     let mut now = 0u64;
     let mut sends = 0u64;
-    let calls = Bench::new(bencher).bytes(3000).run(|| {
+    let calls = Bench::new(bencher).steady_state().bytes(3000).run(|| {
         let e = black_box(&mut *e);
         // Each send takes an identification for one MDL.
         if sends % 1024 == 1023 {
@@ -576,13 +617,17 @@ fn reassemble4(bencher: Bencher, pieces: usize) {
         fragments.reverse();
     }
     let mut octets = 0usize;
-    let calls = Bench::new(bencher).case(pieces).bytes(2800).run(|| {
-        let e = black_box(&mut *e);
-        for p in &fragments {
-            assert!(e.step(Message::Packet4(p.clone(), LinkCast::Unicast)));
-        }
-        octets += take_delivery(e);
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(pieces)
+        .bytes(2800)
+        .run(|| {
+            let e = black_box(&mut *e);
+            for p in &fragments {
+                assert!(e.step(Message::Packet4(p.clone(), LinkCast::Unicast)));
+            }
+            octets += take_delivery(e);
+        });
     assert_eq!(octets as u64, 2800 * calls, "every datagram reassembled");
 }
 
@@ -625,7 +670,7 @@ fn tick(bencher: Bencher, case: &str) {
         "empty" => {
             let mut e = engine(9000);
             let mut now = 0u64;
-            Bench::new(bencher).case(case).run(|| {
+            Bench::new(bencher).steady_state().case(case).run(|| {
                 now += 1;
                 assert!(black_box(&mut *e).step(Message::Tick(now)));
             });
@@ -639,10 +684,14 @@ fn tick(bencher: Bencher, case: &str) {
             let mut e = filled(c);
             let before = e.storage();
             let mut now = 0u64;
-            Bench::new(bencher).case(case).items(8 + 2 * 256).run(|| {
-                now += 1;
-                assert!(black_box(&mut *e).step(Message::Tick(now)));
-            });
+            Bench::new(bencher)
+                .steady_state()
+                .case(case)
+                .items(8 + 2 * 256)
+                .run(|| {
+                    now += 1;
+                    assert!(black_box(&mut *e).step(Message::Tick(now)));
+                });
             assert_eq!(e.storage(), before, "nothing due");
         }
         _ => {
@@ -688,7 +737,7 @@ fn too_big4(bencher: Bencher) {
         matches!(e.take_received(), Some(Output::PathMtuChanged(n)) if n.mtu == 1400),
         "the first lowers the path to 1400"
     );
-    Bench::new(bencher).run(|| {
+    Bench::new(bencher).steady_state().run(|| {
         let e = black_box(&mut *e);
         assert!(e.step(Message::Packet4(packet.clone(), LinkCast::Unicast)));
         while let Some(o) = e.take_received() {

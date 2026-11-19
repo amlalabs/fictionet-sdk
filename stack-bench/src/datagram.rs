@@ -737,6 +737,17 @@ impl World {
         })
     }
 
+    /// Allocations each kind of work made, when the world counts: UDP,
+    /// the IPv4 stand-in, the network and the link, in that order.
+    pub fn allocation_shares(&self) -> Option<[u64; 4]> {
+        Some([
+            self.a.upper().allocations()? + self.b.upper().allocations()?,
+            self.a.lower().allocations()? + self.b.lower().allocations()?,
+            self.network_work.allocations()?,
+            self.link_work.allocations()?,
+        ])
+    }
+
     /// A frame the guest sends: a datagram from the guest's port to host
     /// A's, written by a UDP engine of the guest's own and the IPv4 header.
     ///
