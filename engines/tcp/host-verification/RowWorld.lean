@@ -6,9 +6,12 @@ open fictionet_core fictionet_engine_tcp
 
 namespace TcpHostProofs
 
+section
+
+variable {B W : Type} (world : host.World W B)
+
 /-- The keyed clock calculation shared by the connection worlds. -/
-theorem keyed_iss_spec {B W : Type} (world : host.World W B)
-    (services : host.Keyed W) (now : U64) :
+theorem keyed_iss_spec (services : host.Keyed W) (now : U64) :
     ∃ iss, host.Keyed.Insts.Fictionet_engine_tcpTypesServices.iss world services now =
       ok (iss, services) ∧ iss.val = (now.val * 250 + services.offset.val) % 2 ^ 32 := by
   refine ⟨core.num.U32.wrapping_add
@@ -21,6 +24,13 @@ theorem keyed_iss_spec {B W : Type} (world : host.World W B)
   have divides : 2 ^ 32 ∣ 2 ^ 64 := by norm_num
   rw [Nat.mod_mod_of_dvd _ divides, Nat.mod_add_mod]
 
+end
+
+/-- What the host's environment gives its connections: the buffer type's
+views and the host world's buffers and option octets, with the laws the
+connection proofs use (`TcpEngineRefines.World` without its pair and ISS
+source, which each row supplies). `Good` is what the world keeps true of
+its own state. -/
 structure Env (B Wt : Type) where
   asRef : core.convert.AsRef B (Slice U8)
   asMut : core.convert.AsMut B (Slice U8)
@@ -95,7 +105,6 @@ def rowWorld {B Wt : Type} (E : Env B Wt) (source : TcpSpec.IssSource)
     obtain ⟨n, call, eq⟩ := E.options st.world r serves.1
     exact ⟨n, by simp only [host.Keyed.Insts.Fictionet_engine_tcpTypesServices.option_octets,
       call], eq⟩
-
 
 #print axioms keyed_iss_spec
 #print axioms keyed_iss
