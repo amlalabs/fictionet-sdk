@@ -254,7 +254,8 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
     localCritical := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs
     peerBound := by simp [Http3Engine.earlyRestarted, Http3Engine.initial, Http3Engine.peerRowCount]
     insertZero := rfl
-    pendingRows := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs }
+    pendingRows := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs
+    pendingValid := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs }
 
 theorem live_restarted (h : Rel c s a) (closed : a.closed = false) (old new : U64)
     (ready : Http3Engine.InputReady c a (.earlyRestarted old.val new.val)) :

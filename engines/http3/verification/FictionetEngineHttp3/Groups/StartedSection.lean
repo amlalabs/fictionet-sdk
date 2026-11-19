@@ -26,7 +26,6 @@ structure StartedSection where
   sign : Bool
   delta : Std.U64
   required : Std.U64
-  base : Std.U64
   arrival : Std.U64
   push : Option Std.U64
 

@@ -28,7 +28,7 @@ variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LO
 def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
-  | .peerOpen _ | .prefix _ _ _ | .sectionRequired _ _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _
+  | .peerOpen _ | .prefix _ _ _ | .sectionPrefix _ _ _ | .sectionRequired _ _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _
   | .stop _ _
   | .unknownData _ _
   | .increasePush _ | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .feedback _ | .gracefulClose
@@ -272,6 +272,31 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
       | frame _ raw limits r _ _ _ found source tb lb dec ready =>
         obtain ⟨f, hf⟩ := frame_named tb lb dec hsec hdata
         exact ⟨.Frame (u64Of id (stream_lt h.toCore found)) f d, _, x, rp, hf, by simp [u64Of_val]⟩
+    · rename_i id push pfx
+      cases cs with
+      | sectionPrefix _ _ _ pb rdy =>
+        obtain ⟨r, count, hs, _, hpend, _, henc, _, _⟩ := rdy
+        have hid := stream_lt h.toCore hs
+        obtain ⟨rs, -, -, -, hst⟩ := h.rowsHeld
+        rw [hst] at hs
+        obtain ⟨v, rfl, _⟩ := lookup_some hs
+        have hencl : pfx.encodedRequired < 2 ^ 64 := by
+          rw [← henc]
+          cases hv : v.pending <;> simp [row, hv] at hpend
+          rename_i c'
+          rw [← hpend]; simp only [requiredSection]; exact c'.encoded.hBounds
+        have hdl : pfx.delta < 2 ^ 64 := by simpa [Http3Engine.Interface.InDomain] using dom
+        obtain ⟨e0, sg, d0⟩ := pfx
+        have hp : prefixOf ⟨u64Of e0 hencl, sg, u64Of d0 hdl⟩ = ⟨e0, sg, d0⟩ := by
+          simp [prefixOf, u64Of_val]
+        cases push with
+        | none =>
+          exact ⟨.SectionPrefix (u64Of id hid) none ⟨u64Of e0 hencl, sg, u64Of d0 hdl⟩,
+            by simp [EventRel, u64Of_val, hp]⟩
+        | some q =>
+          have hq : q < 2 ^ 64 := varint_lt (pb q rfl)
+          exact ⟨.SectionPrefix (u64Of id hid) (some (u64Of q hq)) ⟨u64Of e0 hencl, sg, u64Of d0 hdl⟩,
+            by simp [EventRel, u64Of_val, hp]⟩
     · rename_i id push enc
       cases cs with
       | sectionRequired _ _ _ pb source _ =>

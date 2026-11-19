@@ -1,6 +1,7 @@
 import Http3EngineRefines.CancelRuns
 import Http3EngineRefines.Sections
 import Http3EngineRefines.Terminal
+import Http3EngineRefines.DecoderRuns
 
 /-! # Witness runs: a field section begins, is cut short, and blocks
 
@@ -240,6 +241,146 @@ theorem section_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
   obtain ⟨b0, bp, -⟩ := section_begun_facts c n
   obtain ⟨tc, tl, -⟩ := section_truncated_facts c n
   exact ⟨s1, s2, s3, t1, rel1, h2, rel2, b0, bp, h3, rel3, tc, tl,
+    run_append run1 (.cons _ _ _ _ _ st2 (.cons _ _ _ _ _ st3 (.nil _)))⟩
+
+/-! ## The rest of the prefix (`sectionPrefix`) -/
+
+/-- Sign 0 and Delta Base 5 after the encoded count 0: Base 5. -/
+def basePrefix : fictionet_proto_qpack.qpack.Prefix := ⟨0#u64, false, 5#u64⟩
+
+/-- Sign 1 and Delta Base 0 against Required Insert Count 0: Base -1. -/
+def negativePrefix : fictionet_proto_qpack.qpack.Prefix := ⟨0#u64, true, 0#u64⟩
+
+/-- The request row holding the whole prefix of `basePrefix`. -/
+def startedRow0 : Http3Engine.Stream :=
+  { requestRow with pending := [.started ⟨⟨0, false, 5⟩, 0, 5, 0, none⟩] }
+
+/-- After `basePrefix` on stream `0`. -/
+def sectionStarted (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3Engine.Connection :=
+  Http3Engine.putStream (sectionBegun c n) 0 startedRow0
+
+/-- After `negativePrefix` on stream `0` instead. -/
+def prefixFailed (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3Engine.Connection :=
+  Http3Engine.connectionError (sectionBegun c n) .decompression
+
+theorem begun_streams (c : Http3Engine.Config) (n : Http3Engine.Negotiated) :
+    (sectionBegun c n).streams 0 = some (begunRow 0 0) := by
+  simp [sectionBegun, Http3Engine.putStream]
+
+theorem begun_prefix_ready (c : Http3Engine.Config) (n : Http3Engine.Negotiated) (pfx : Qpack.Interface.Prefix)
+    (henc : pfx.encodedRequired = 0) : Http3Engine.PrefixReady (sectionBegun c n) 0 none pfx :=
+  ⟨begunRow 0 0, ⟨0, 0, 0, none⟩, begun_streams c n, rfl, rfl, rfl, henc.symm, Nat.zero_le _,
+    fun _ hk => by simp [begunRow, requestRow] at hk⟩
+
+theorem begun_core_step (c : Http3Engine.Config) (n : Http3Engine.Negotiated) (p : fictionet_proto_qpack.qpack.Prefix)
+    (henc : p.insert_count.val = 0) :
+    Http3Engine.CoreStep c (sectionBegun c n) (.sectionPrefix 0 none (prefixOf p))
+      (Http3Engine.receiveSectionPrefix c (sectionBegun c n) 0 none (prefixOf p)) :=
+  .sectionPrefix _ 0 none _ (fun _ h => by cases h) (begun_prefix_ready c n _ henc)
+
+theorem section_started_eq (c : Http3Engine.Config) (n : Http3Engine.Negotiated) :
+    Http3Engine.receiveSectionPrefix c (sectionBegun c n) 0 none (prefixOf basePrefix) = sectionStarted c n := by
+  have pr := begun_prefix_ready c n (prefixOf basePrefix) (by simp [prefixOf, basePrefix])
+  unfold Http3Engine.receiveSectionPrefix
+  simp only [begun_streams, begunRow, requestRow]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (not_not.mpr pr))]
+  simp [Http3Engine.reconstructRequired, Qpack.decodeRequiredInsertCount,
+    Http3Engine.prefixBase, Qpack.decodeBase, sectionStarted, startedRow0, prefixOf, basePrefix, requestRow]
+
+theorem prefix_failed_eq (c : Http3Engine.Config) (n : Http3Engine.Negotiated) :
+    Http3Engine.receiveSectionPrefix c (sectionBegun c n) 0 none (prefixOf negativePrefix) = prefixFailed c n := by
+  have pr := begun_prefix_ready c n (prefixOf negativePrefix) (by simp [prefixOf, negativePrefix])
+  unfold Http3Engine.receiveSectionPrefix
+  simp only [begun_streams, begunRow, requestRow]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (not_not.mpr pr))]
+  simp [Http3Engine.reconstructRequired, Qpack.decodeRequiredInsertCount,
+    Http3Engine.prefixBase, Qpack.decodeBase, prefixFailed, prefixOf, negativePrefix]
+
+/-- From `sectionBegun`, `handle` takes `SectionPrefix 0 None p` to the
+named successor `a1`. -/
+theorem prefix_taken {c : Http3Engine.Config} {n : Http3Engine.Negotiated} {s : Engine ROWS LOWER UPPER}
+    (rel : Rel c s (sectionBegun c n)) (server : c.role = .server) (p : fictionet_proto_qpack.qpack.Prefix)
+    (henc : p.insert_count.val = 0) {a1 : Http3Engine.Connection}
+    (e1 : Http3Engine.receiveSectionPrefix c (sectionBegun c n) 0 none (prefixOf p) = a1)
+    (live : a1.closed = false ∨ a1.streams = (sectionBegun c n).streams)
+    (bounded : Output.Bounded (capacity s.config) a1) :
+    ∃ s', Http3.handle s (.SectionPrefix 0#u64 none p) = ok (.Ok (), s') ∧ Rel c s' a1 ∧
+      Http3Engine.Step c (sectionBegun c n) (.sectionPrefix 0 none (prefixOf p)) a1 := by
+  have qb : Quiet (sectionBegun c n) := quiet_put (quiet_opened c n) 0 _
+  have ready : Http3Engine.InputReady c (sectionBegun c n)
+      (.sectionPrefix (0#u64).val ((none : Option U64).map (·.val)) (prefixOf p)) := by
+    simp [Http3Engine.InputReady, qb.restart, server]
+  have st : Http3Engine.Step c (sectionBegun c n) (.sectionPrefix 0 none (prefixOf p)) a1 := by
+    rw [← e1]
+    exact step_core rel.toCore qb.closed ready (begun_core_step c n p henc) (by rw [e1]; exact live)
+  obtain ⟨o, ho, hp, hto⟩ := live_section_prefix rel qb.closed 0#u64 none p ready
+  cases o with
+  | none => exact absurd ⟨_, st⟩ hp
+  | some q =>
+    obtain ⟨_, charge, commit⟩ := hto _ rfl
+    have e1' : Http3Engine.receiveSectionPrefix c (sectionBegun c n) (0#u64).val
+        ((none : Option U64).map (·.val)) (prefixOf p) = a1 := e1
+    rw [e1'] at charge commit
+    obtain ⟨s', h', rel'⟩ := handle_taken (ev := .SectionPrefix 0#u64 none p)
+      (e := .sectionPrefix (0#u64).val ((none : Option U64).map (·.val)) (prefixOf p))
+      rel qb.closed rfl trivial ready ho charge commit bounded
+    exact ⟨s', h', rel', st⟩
+
+/-- A server takes the client's request stream `0`, the prefix of a
+HEADERS section with Required Insert Count 0, then the rest of the prefix:
+sign 0 and Delta Base 5. The row holds the whole prefix, Base 5. A second
+prefix for the same section has no step and changes nothing. Sign 1 and
+Delta Base 0 instead would put the Base below zero:
+QPACK_DECOMPRESSION_FAILED (RFC 9204 section 4.5.1.2). -/
+theorem prefix_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
+    (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
+    (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
+    (remembered : n.remembered.getD {} = settings setup.remembered)
+    (server : c.role = .server)
+    (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
+    ∃ s1 s2 s3 s4, Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
+        .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧ Rel c s1 (serverOpened c n) ∧
+      Http3.handle s1 (.SectionRequired 0#u64 none 0#u64) = ok (.Ok (), s2) ∧ Rel c s2 (sectionBegun c n) ∧
+      Http3.handle s2 (.SectionPrefix 0#u64 none basePrefix) = ok (.Ok (), s3) ∧ Rel c s3 (sectionStarted c n) ∧
+      (sectionStarted c n).streams 0 = some startedRow0 ∧
+      startedRow0.pending = [.started ⟨⟨0, false, 5⟩, 0, 5, 0, none⟩] ∧
+      Http3.handle s3 (.SectionPrefix 0#u64 none basePrefix) = ok (.Err .Pending, s3) ∧
+      Http3.handle s2 (.SectionPrefix 0#u64 none negativePrefix) = ok (.Ok (), s4) ∧
+      Rel c s4 (prefixFailed c n) ∧ (prefixFailed c n).closed = true ∧
+      (prefixFailed c n).lower = [.close .decompression] ∧
+      Http3Engine.Run c (Http3Engine.initial c n)
+        [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0,
+          .sectionRequired 0 none 0, .sectionPrefix 0 none ⟨0, false, 5⟩] (sectionStarted c n) := by
+  obtain ⟨s1, t1, rel1, run1, _⟩ := server_open_run hc n setup attempted accepted remembered server s started
+  have qb : Quiet (sectionBegun c n) := quiet_put (quiet_opened c n) 0 _
+  obtain ⟨s2, h2, rel2, st2⟩ := section_taken rel1 server 0#u64 (section_begun_eq (c := c) n) (Or.inl qb.closed)
+    (quiet_bounded qb _)
+  have qs : Quiet (sectionStarted c n) := quiet_put qb 0 _
+  obtain ⟨s3, h3, rel3, st3⟩ := prefix_taken rel2 server basePrefix rfl (section_started_eq c n)
+    (Or.inl qs.closed) (quiet_bounded qs _)
+  obtain ⟨s4, h4, rel4, _⟩ := prefix_taken rel2 server negativePrefix rfl (prefix_failed_eq c n)
+    (Or.inr (by simp [prefixFailed, Http3Engine.connectionError, Http3Engine.emit]))
+    (quiet_error_bounded qb _ rel2.floor)
+  -- a second prefix: the row holds a whole prefix, so no step
+  have h0 : (sectionStarted c n).streams 0 = some startedRow0 := by
+    simp [sectionStarted, Http3Engine.putStream]
+  have nostep : ¬ ∃ a', Http3Engine.Step c (sectionStarted c n)
+      (.sectionPrefix (0#u64).val ((none : Option U64).map (·.val)) (prefixOf basePrefix)) a' := by
+    refine no_step (fun a' hcs => ?_) (by simp) (by simp)
+    cases hcs with
+    | sectionPrefix _ _ _ _ rdy =>
+      obtain ⟨r, _, hr, _, hpend, _⟩ := rdy
+      have h0' : (sectionStarted c n).streams (0#u64).val = some startedRow0 := h0
+      rw [h0'] at hr; cases hr
+      simp [startedRow0] at hpend
+  have refused := refused_no_step rel3 (ev := .SectionPrefix 0#u64 none basePrefix)
+    (e := .sectionPrefix (0#u64).val ((none : Option U64).map (·.val)) (prefixOf basePrefix)) rfl nostep
+  have hw : Output.world (.sectionPrefix (0#u64).val ((none : Option U64).map (·.val)) (prefixOf basePrefix)) =
+    false := rfl
+  simp only [hw, Bool.false_eq_true, ↓reduceIte] at refused
+  have hf : (prefixFailed c n).closed = true ∧ (prefixFailed c n).lower = [.close .decompression] := by
+    simp [prefixFailed, Http3Engine.connectionError, Http3Engine.emit, qb.lower]
+  exact ⟨s1, s2, s3, s4, t1, rel1, h2, rel2, h3, rel3, h0, rfl, refused, h4, rel4, hf.1, hf.2,
     run_append run1 (.cons _ _ _ _ _ st2 (.cons _ _ _ _ _ st3 (.nil _)))⟩
 
 /-! ## A blocked section and the blocked-stream limit -/
@@ -530,6 +671,22 @@ theorem example_section_run : ∃ (s s1 s2 s3 : Engine 110#usize 27#usize 16#usi
     Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered rfl s hs
   exact ⟨s, s1, s2, s3, hs, t, h2, rel2, h3, rel3⟩
 
+/-- The prefix run on the example server. -/
+theorem example_prefix_run : ∃ (s s1 s2 s3 s4 : Engine 110#usize 27#usize 16#usize),
+    Http3.new 110#usize 27#usize 16#usize exampleServerConfig noSetup = ok (some s) ∧
+    Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
+      .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧
+    Http3.handle s1 (.SectionRequired 0#u64 none 0#u64) = ok (.Ok (), s2) ∧
+    Http3.handle s2 (.SectionPrefix 0#u64 none basePrefix) = ok (.Ok (), s3) ∧
+    Rel serverConfig s3 (sectionStarted serverConfig Http3Engine.Examples.negotiated) ∧
+    Http3.handle s3 (.SectionPrefix 0#u64 none basePrefix) = ok (.Err .Pending, s3) ∧
+    Http3.handle s2 (.SectionPrefix 0#u64 none negativePrefix) = ok (.Ok (), s4) ∧
+    Rel serverConfig s4 (prefixFailed serverConfig Http3Engine.Examples.negotiated) := by
+  obtain ⟨s, hs⟩ := example_server_new
+  obtain ⟨s1, s2, s3, s4, t, _, h2, _, h3, rel3, _, _, r3, h4, rel4, _⟩ := prefix_run exampleServerConfig_rel
+    Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered rfl s hs
+  exact ⟨s, s1, s2, s3, s4, hs, t, h2, h3, rel3, r3, h4, rel4⟩
+
 /-- The blocked run on the example blocking server. -/
 theorem example_blocked_run : ∃ (s s1 s2 s3 s4 : Engine 110#usize 29#usize 16#usize),
     Http3.new 110#usize 29#usize 16#usize exampleBlockedServerConfig noSetup = ok (some s) ∧
@@ -548,6 +705,8 @@ theorem example_blocked_run : ∃ (s s1 s2 s3 s4 : Engine 110#usize 29#usize 16#
 
 #print axioms section_run
 #print axioms blocked_run
+#print axioms prefix_run
+#print axioms example_prefix_run
 #print axioms example_section_run
 #print axioms example_blocked_run
 #print axioms example_blocked_server_supported

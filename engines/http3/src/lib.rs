@@ -63,6 +63,7 @@ mod rows;
 mod tests;
 
 use fictionet_core::Deque;
+pub use fictionet_proto_qpack::qpack::Prefix;
 use fictionet_proto_qpack::qpack::required_insert_count;
 pub use rows::Rows;
 
@@ -297,7 +298,9 @@ pub struct RequiredSection {
     pub push: Option<u64>,
 }
 
-/// The whole prefix of a section begun (`StartedSection`).
+/// The whole prefix of a section begun (`StartedSection`). The Base is
+/// not kept: it is `required + delta`, or `required - delta - 1` with the
+/// sign set (RFC 9204 section 4.5.1.2), and the first may pass 64 bits.
 #[derive(Clone, Copy, Debug)]
 pub struct StartedSection {
     /// The Required Insert Count as encoded on the wire.
@@ -308,8 +311,6 @@ pub struct StartedSection {
     pub delta: u64,
     /// The Required Insert Count.
     pub required: u64,
-    /// The Base.
-    pub base: u64,
     /// The decoder's insert count when the count arrived.
     pub arrival: u64,
     /// The push ID of a PUSH_PROMISE; `None` for HEADERS.
@@ -524,6 +525,14 @@ pub enum Event {
         stream: u64,
         push: Option<u64>,
         encoded: u64,
+    },
+    /// The QPACK reader read the rest of the section prefix on `stream`:
+    /// the sign and Delta Base after the Required Insert Count
+    /// (`sectionPrefix`, RFC 9204 section 4.5.1.2).
+    SectionPrefix {
+        stream: u64,
+        push: Option<u64>,
+        prefix: Prefix,
     },
     Finish(u64),
     Reset {
@@ -853,6 +862,12 @@ enum Transition {
     /// longer receives, and the connection closes with H3_FRAME_ERROR
     /// (`receiveFinish`, RFC 9114 section 7.1).
     Truncated {
+        at: usize,
+        row: Row,
+    },
+    /// The row at `at` has read its section's whole prefix: it becomes
+    /// `row`, which holds it (`receiveSectionPrefix`).
+    SectionPrefix {
         at: usize,
         row: Row,
     },
@@ -1251,6 +1266,7 @@ fn peer_input(event: &Event) -> bool {
         Event::Frame { .. } => true,
         Event::Decoder { .. } => true,
         Event::SectionRequired { .. } => true,
+        Event::SectionPrefix { .. } => true,
         Event::Finish(_) => true,
         Event::Reset { .. } => true,
         Event::Stop { .. } => true,
@@ -1460,6 +1476,33 @@ fn push_too_large(push: Option<u64>) -> bool {
         Some(push) => push > VARINT_MAX,
         None => false,
     }
+}
+
+/// Whether two sections name the same push, or are both HEADERS.
+fn same_push(kept: Option<u64>, push: Option<u64>) -> bool {
+    match kept {
+        Some(kept) => match push {
+            Some(push) => kept == push,
+            None => false,
+        },
+        None => match push {
+            Some(_) => false,
+            None => true,
+        },
+    }
+}
+
+/// `PrefixReady` of a kept count: the prefix continues the same section
+/// (its push and encoded count), and the decoder has had every insert it
+/// needs (RFC 9204 section 2.2.1).
+fn prefix_ready(count: RequiredSection, push: Option<u64>, encoded: u64, inserted: u64) -> bool {
+    same_push(count.push, push) && count.encoded == encoded && count.required <= inserted
+}
+
+/// A Base below zero: the sign set and a Delta Base at or above the
+/// Required Insert Count (`prefixBase` is none, RFC 9204 section 4.5.1.2).
+fn base_negative(required: u64, prefix: Prefix) -> bool {
+    prefix.sign && required <= prefix.delta_base
 }
 
 /// Whether a client allowed `push` with the MAX_PUSH_ID it sent.
@@ -2060,6 +2103,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 push,
                 encoded,
             } => self.prepare_section_required(*stream, *push, *encoded),
+            Event::SectionPrefix {
+                stream,
+                push,
+                prefix,
+            } => self.prepare_section_prefix(*stream, *push, *prefix),
             Event::Finish(stream) => self.prepare_finish(*stream),
             Event::Reset { stream, error } => self.prepare_reset(*stream, *error),
             Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
@@ -2918,6 +2966,56 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         (Transition::SectionRequired { at, row }, self.charge)
     }
 
+    /// `CoreStep.sectionPrefix` (`receiveSectionPrefix`): the rest of the
+    /// prefix of the section whose Required Insert Count a row holds
+    /// (`PrefixReady`: the same push and encoded count, and not blocked).
+    /// A sign with a Delta Base at or above the count would put the Base
+    /// below zero, which closes the connection with
+    /// QPACK_DECOMPRESSION_FAILED (RFC 9204 section 4.5.1.2). The count is
+    /// not reconstructed again: the row kept the one its encoding stands
+    /// for, against the inserts at its arrival.
+    fn prepare_section_prefix(
+        &self,
+        stream: u64,
+        push: Option<u64>,
+        prefix: Prefix,
+    ) -> Option<(Transition, Charge)> {
+        if push_too_large(push) {
+            return None;
+        }
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !found.receiving_open {
+            return None;
+        }
+        let count = match found.pending {
+            Pending::Required(count) => count,
+            Pending::Empty => return None,
+            Pending::Started(_) => return None,
+        };
+        if !prefix_ready(count, push, prefix.insert_count, self.insert_count) {
+            return None;
+        }
+        if base_negative(count.required, prefix) {
+            return Some(self.error(Error::Decompression));
+        }
+        let row = Row {
+            pending: Pending::Started(StartedSection {
+                encoded: count.encoded,
+                sign: prefix.sign,
+                delta: prefix.delta_base,
+                required: count.required,
+                arrival: count.arrival,
+                push,
+            }),
+            ..found
+        };
+        Some((Transition::SectionPrefix { at, row }, self.charge))
+    }
+
     /// `cancelStream` of a request row whose FIN arrived before its HEADERS
     /// (`processFinish`, phase `initial`). Only a server has request rows,
     /// so the code is H3_REQUEST_INCOMPLETE, never H3_REQUEST_REJECTED: the
@@ -3430,6 +3528,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             }
             Transition::PushCancelled { at, push } => self.cancel_remembered(at, push),
             Transition::SectionRequired { at, row } => self.rows.set(at, row),
+            Transition::SectionPrefix { at, row } => self.rows.set(at, row),
             Transition::Truncated { at, row } => {
                 self.rows.set(at, row);
                 self.connection_error(Error::Frame);

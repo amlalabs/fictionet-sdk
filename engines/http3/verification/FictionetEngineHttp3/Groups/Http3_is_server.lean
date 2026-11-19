@@ -190,5 +190,8 @@ def Http3.commit
   | Transition.Truncated «at» row =>
     let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
     Http3.connection_error { self with rows := r } Error.Frame
+  | Transition.SectionPrefix «at» row =>
+    let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
+    ok { self with rows := r }
 
 end fictionet_engine_http3

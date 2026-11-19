@@ -411,7 +411,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(29) {
+        match self.below(30) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -500,6 +500,15 @@ impl Events {
                 stream,
                 push: None,
                 encoded: self.below(4),
+            },
+            28 => Event::SectionPrefix {
+                stream,
+                push: None,
+                prefix: Prefix {
+                    insert_count: self.below(4),
+                    sign: self.below(2) == 0,
+                    delta_base: self.below(3),
+                },
             },
             _ => Event::ServiceUnavailable,
         }
@@ -680,6 +689,63 @@ fn sections_begin_block_and_truncate() {
     let _ = upper_all(&mut engine);
     assert!(engine.take(Event::Finish(0)));
     assert!(closed_with(&mut engine, Error::Frame));
+}
+
+fn prefix(stream: u64, encoded: u64, sign: bool, delta_base: u64) -> Event {
+    Event::SectionPrefix {
+        stream,
+        push: None,
+        prefix: Prefix {
+            insert_count: encoded,
+            sign,
+            delta_base,
+        },
+    }
+}
+
+/// RFC 9204 sections 2.2.1 and 4.5.1.2: the rest of a prefix continues the
+/// section begun, once it is not blocked; a Base below zero closes.
+#[test]
+fn section_prefix_continues_the_section() {
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    let _ = lower_all(&mut engine);
+    // No section begun: nothing to continue.
+    assert!(!engine.take(prefix(0, 0, false, 0)));
+    assert!(engine.take(section(0, 0)));
+    // Another section's count, or the wrong kind of frame: refused.
+    let before = show(&mut engine);
+    assert!(!engine.take(prefix(0, 1, false, 0)));
+    assert!(!engine.take(Event::SectionPrefix {
+        stream: 0,
+        push: Some(0),
+        prefix: Prefix {
+            insert_count: 0,
+            sign: false,
+            delta_base: 0,
+        },
+    }));
+    assert_eq!(show(&mut engine), before);
+    // Base 0 + 5: the section holds its whole prefix, once.
+    assert!(engine.take(prefix(0, 0, false, 5)));
+    assert!(!engine.take(prefix(0, 0, false, 5)));
+    assert_eq!(show(&mut engine), before);
+
+    // A blocked count waits for its inserts.
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(section(0, 2)));
+    let before = show(&mut engine);
+    assert!(!engine.take(prefix(0, 2, false, 0)));
+    assert_eq!(show(&mut engine), before);
+
+    // Sign set with Delta Base 0 against count 0: Base -1.
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(section(0, 0)));
+    assert!(engine.take(prefix(0, 0, true, 0)));
+    assert!(closed_with(&mut engine, Error::Decompression));
 }
 
 /// RESET_STREAM on a request stream tells the application the request was

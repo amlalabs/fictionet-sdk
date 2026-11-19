@@ -115,7 +115,34 @@ def requiredSection (r : fictionet_engine_http3.RequiredSection) : Http3Engine.R
 
 /-- The whole prefix of a section begun. -/
 def startedSection (h : fictionet_engine_http3.StartedSection) : Http3Engine.StartedSection :=
-  ⟨⟨h.encoded.val, h.sign, h.delta.val⟩, h.required.val, h.base.val, h.arrival.val, h.push.map (·.val)⟩
+  ⟨⟨h.encoded.val, h.sign, h.delta.val⟩, h.required.val,
+    (Http3Engine.prefixBase h.required.val h.sign h.delta.val).getD 0, h.arrival.val, h.push.map (·.val)⟩
+
+/-- A section prefix as the QPACK reader delivers it. -/
+def prefixOf (p : fictionet_proto_qpack.qpack.Prefix) : Qpack.Interface.Prefix :=
+  ⟨p.insert_count.val, p.sign, p.delta_base.val⟩
+
+theorem prefixOf_iff {p q : fictionet_proto_qpack.qpack.Prefix} : prefixOf p = prefixOf q ↔ p = q := by
+  constructor
+  · intro h
+    obtain ⟨e, sg, d⟩ := p
+    obtain ⟨e', sg', d'⟩ := q
+    simp only [prefixOf, Qpack.Interface.Prefix.mk.injEq] at h
+    obtain ⟨h1, rfl, h3⟩ := h
+    rw [UScalar.eq_of_val_eq h1, UScalar.eq_of_val_eq h3]
+  · rintro rfl; rfl
+
+/-- A kept Required Insert Count is the one its encoding stands for
+against the inserts at its arrival (RFC 9204 section 4.5.1.1). -/
+def PendingValid (c : Http3Engine.Config) (p : List Http3Engine.Pending) : Prop :=
+  ∀ count, p = [.required count] →
+    Http3Engine.reconstructRequired (Http3Engine.settingsValues c.localSettings).table count.arrival
+      count.encoded = some count.required
+
+theorem pendingValid_nil (c : Http3Engine.Config) : PendingValid c [] := fun _ h => by cases h
+
+theorem pendingValid_started (c : Http3Engine.Config) (h : Http3Engine.StartedSection) :
+    PendingValid c [.started h] := fun _ e => by cases e
 
 /-- The section a row has begun, as the spec's pending list. -/
 @[simp] def pendingOf : fictionet_engine_http3.Pending → List Http3Engine.Pending
@@ -163,12 +190,12 @@ theorem pendingOf_inj {p q : fictionet_engine_http3.Pending} (h : pendingOf p = 
   | Started s =>
     cases q with
     | Started s' =>
-      obtain ⟨e, sg, d, rq, b, ar, pu⟩ := s
-      obtain ⟨e', sg', d', rq', b', ar', pu'⟩ := s'
+      obtain ⟨e, sg, d, rq, ar, pu⟩ := s
+      obtain ⟨e', sg', d', rq', ar', pu'⟩ := s'
       simp only [pendingOf, startedSection, List.cons.injEq, Http3Engine.Pending.started.injEq,
         Http3Engine.StartedSection.mk.injEq, Qpack.Interface.Prefix.mk.injEq, and_true] at h
-      obtain ⟨⟨h1, h2, h3⟩, h4, h5, h6, h7⟩ := h
-      rw [u64_val_inj h1, h2, u64_val_inj h3, u64_val_inj h4, u64_val_inj h5, u64_val_inj h6, push_inj h7]
+      obtain ⟨⟨h1, h2, h3⟩, h4, -, h6, h7⟩ := h
+      rw [u64_val_inj h1, h2, u64_val_inj h3, u64_val_inj h4, u64_val_inj h6, push_inj h7]
     | _ => simp_all [pendingOf]
 
 /-- The spec row names the engine row. -/
@@ -259,6 +286,8 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .Decoder stream i, e => e = .decoder stream.val (decoderInstr i)
   | .SectionRequired stream push encoded, e =>
       e = .sectionRequired stream.val (push.map (·.val)) encoded.val
+  | .SectionPrefix stream push p, e =>
+      e = .sectionPrefix stream.val (push.map (·.val)) (prefixOf p)
   | .Finish stream, e => e = .finish stream.val
   | .Reset stream err, e => e = .reset stream.val (error err)
   | .Stop stream err, e => e = .stop stream.val (error err)
@@ -480,6 +509,10 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   every transition that ends the receiving half forgets it. -/
   pendingRows : ∀ id r, a.streams id = some r → r.pending ≠ [] →
     r.kind = .request ∧ r.receivingOpen = true
+  /-- A kept Required Insert Count is the one its encoding stands for
+  against the inserts at its arrival (`receiveSectionRequired`), so
+  `receiveSectionPrefix`'s second reconstruction always agrees. -/
+  pendingValid : ∀ id r, a.streams id = some r → PendingValid c r.pending
 
 /-- The decoder's insert count, on both sides. -/
 theorem insertCount_rel {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER}
