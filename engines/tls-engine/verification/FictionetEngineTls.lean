@@ -26,6 +26,7 @@ public import FictionetEngineTls.Groups.delivery_Delivery
 public import FictionetEngineTls.Groups.handshake_Reassembly_pending
 public import FictionetEngineTls.Groups.delivery_classify_alert
 public import FictionetEngineTls.Groups.delivery_Receive_application_allowed
+public import FictionetEngineTls.Groups.delivery_Receive_classify_canceled
 public import FictionetEngineTls.Groups.record_UsageLimit
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.read_EarlyReception

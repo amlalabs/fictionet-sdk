@@ -12,7 +12,7 @@ public import FictionetEngineTls.Groups.handshake_Reassembly
 public import FictionetEngineTls.Groups.delivery_Received
 public import FictionetEngineTls.Groups.read_OpenedWith
 public import FictionetEngineTls.Groups.delivery_Delivery
-public import FictionetEngineTls.Groups.delivery_Receive_application_allowed
+public import FictionetEngineTls.Groups.delivery_Receive_classify_canceled
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.read_ReadKey
 public import FictionetEngineTls.Groups.record_WriteKey
