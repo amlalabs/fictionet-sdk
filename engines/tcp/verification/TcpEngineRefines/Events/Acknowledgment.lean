@@ -84,7 +84,7 @@ theorem acknowledgment_built (W : World B S)
     types.Payload.empty, byte_stream.octets.Short.new, rules.message, lift] at h
   have hs := Result.ok_injective h
   cases hs
-  simp [Built, Raw, PayloadExact, OctetsProofs.length, payload, octets]
+  simp [Built, Raw, PayloadExact, OctetsProofs.length, octets]
 
 /-- The bare ACK, staged in the middle of an event. -/
 theorem emit_acknowledgment_mid (W : World B S)

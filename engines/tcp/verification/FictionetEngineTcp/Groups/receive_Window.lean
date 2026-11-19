@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Advice
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.control_Choice
@@ -98,10 +99,12 @@ structure host.TcpHost (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize)
   report_turn : Bool
   pending : Option fictionet_core.endpoints.Advice
   held : Option (host.SocketPair × (types.Command B))
+  unbinding : Option fictionet_core.endpoints.Binding
   located : Option (host.SocketPair × Std.Usize)
   sending : fictionet_core.queue.Queue Std.Usize M
   earliest : Option fictionet_core.Time
   quiet_until : Option Std.U64
+  now : Std.U64
   drops : Array Std.U64 8#usize
 
 end fictionet_engine_tcp

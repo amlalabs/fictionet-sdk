@@ -194,7 +194,7 @@ theorem render_empty_built (W : World B S)
     simp [hs, hst, hrn, hw, ho, hm, rules.message, lift, bind_ok,
       ok.injEq, Prod.mk.injEq] at rendered <;>
     obtain ⟨rfl, _⟩ := rendered <;>
-    simp [Built, Raw, PayloadExact, payload, octets, OctetsProofs.length]
+    simp [Built, Raw, PayloadExact, octets, OctetsProofs.length]
 
 /-- RFC 9293 sections 3.8 and 3.10.7.4: a SYN entry carries no text
 (`start_syn` makes it with `len = 0`): the segment is the spec's

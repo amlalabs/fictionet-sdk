@@ -6,7 +6,6 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_TcpHost_drop
@@ -172,71 +171,5 @@ def host.TcpHost.receive
       host.TcpHost.drop fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst WorldInst self host.DropReason.NotLocal
-
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::ip_input]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.TcpHost.ip_input
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
-  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-  USERQ DEFER) (now : fictionet_core.Time) (input : host.IpInput B) :
-  Result (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-    USERQ DEFER)
-  := do
-  match input with
-  | host.IpInput.Segment incoming =>
-    host.TcpHost.receive fictionet_coreendpointsIpInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst WorldInst self now incoming
-  | host.IpInput.Icmp pair error =>
-    let (o, self1) ←
-      host.TcpHost.find fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self pair
-    match o with
-    | none =>
-      host.TcpHost.drop fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self1 host.DropReason.NoConnection
-    | some «at» =>
-      let (b, self2) ←
-        host.TcpHost.below fictionet_coreendpointsIpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self1 «at» now (some (types.Below.Icmp
-          error))
-      if b
-      then ok self2
-      else
-        host.TcpHost.drop fictionet_coreendpointsIpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self2 host.DropReason.Full
-  | host.IpInput.PathMtu pair mtu =>
-    let (o, self1) ←
-      host.TcpHost.find fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self pair
-    match o with
-    | none =>
-      host.TcpHost.drop fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self1 host.DropReason.NoConnection
-    | some «at» =>
-      let (b, self2) ←
-        host.TcpHost.below fictionet_coreendpointsIpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self1 «at» now (some
-          (types.Below.PathMtu mtu))
-      if b
-      then ok self2
-      else
-        host.TcpHost.drop fictionet_coreendpointsIpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self2 host.DropReason.Full
 
 end fictionet_engine_tcp

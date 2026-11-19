@@ -82,6 +82,8 @@ public import FictionetEngineTcp.Groups.host_local_binding
 public import FictionetEngineTcp.Groups.host_Outbound
 public import FictionetEngineTcp.Groups.host_Path
 public import FictionetEngineTcp.Groups.host_TcpHost_new
+public import FictionetEngineTcp.Groups.host_TcpHost_advance
+public import FictionetEngineTcp.Groups.host_TcpHost_set_ip
 public import FictionetEngineTcp.Groups.host_TcpHost_impl_drops
 public import FictionetEngineTcp.Groups.host_TcpHost_drop
 public import FictionetEngineTcp.Groups.host_TcpHost_impl_connections_loop
@@ -96,6 +98,7 @@ public import FictionetEngineTcp.Groups.Tcp_Insts_Fictionet_coreHoldsUpNotice_ho
 public import FictionetEngineTcp.Groups.host_TcpHost_release
 public import FictionetEngineTcp.Groups.host_TcpHost_locate
 public import FictionetEngineTcp.Groups.host_TcpHost_retired
+public import FictionetEngineTcp.Groups.Tcp_diffserv
 public import FictionetEngineTcp.Groups.host_TcpHost_ephemeral_ports
 public import FictionetEngineTcp.Groups.host_TcpHost_foreign
 public import FictionetEngineTcp.Groups.host_TcpHost_path
@@ -133,7 +136,7 @@ public import FictionetEngineTcp.Groups.rules_Tcp_persist_interval
 public import FictionetEngineTcp.Groups.rules_Tcp_persisting
 public import FictionetEngineTcp.Groups.rules_HeadCounts
 public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.types_Payload_len
+public import FictionetEngineTcp.Groups.types_Payload_is_empty
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.rules_record_sacks_loop
@@ -141,6 +144,7 @@ public import FictionetEngineTcp.Groups.rules_record_clock
 public import FictionetEngineTcp.Groups.rules_record_ack
 public import FictionetEngineTcp.Groups.send_Sent_length
 public import FictionetEngineTcp.Groups.send_texts
+public import FictionetEngineTcp.Groups.types_Payload_wide_len
 public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.rules_Tcp_decorate_flags
 public import FictionetEngineTcp.Groups.send_mask
@@ -269,9 +273,10 @@ public import FictionetEngineTcp.Groups.host_TcpHost_closed
 public import FictionetEngineTcp.Groups.host_TcpHost_iss_offset
 public import FictionetEngineTcp.Groups.host_TcpHost_listener_for
 public import FictionetEngineTcp.Groups.host_TcpHost_quiet
+public import FictionetEngineTcp.Groups.host_TcpHost_ip_input_loop
 public import FictionetEngineTcp.Groups.host_TcpHost_recover_loop0
 public import FictionetEngineTcp.Groups.host_TcpHost_bind
-public import FictionetEngineTcp.Groups.host_TcpHost_detach_loop
+public import FictionetEngineTcp.Groups.host_TcpHost_embryonic
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreEndpointsSuitableOutbound_suitable
 public import FictionetEngineTcp.Groups.host_TcpHost_call
 public import FictionetEngineTcp.Groups.host_TcpHost_max_sizes
@@ -338,6 +343,7 @@ public import FictionetEngineTcp.Groups.types_Timestamps_Insts_CoreCmpEq_assert_
 public import FictionetEngineTcp.Groups.types_Options_Insts_CoreCloneClone
 public import FictionetEngineTcp.Groups.types_Options_Insts_CoreDefaultDefault_default
 public import FictionetEngineTcp.Groups.types_Payload_Insts_CoreCloneClone
+public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.types_Segment_Insts_CoreCloneClone
 public import FictionetEngineTcp.Groups.types_MAX_ROUTE
 public import FictionetEngineTcp.Groups.types_Route_Insts_CoreCloneClone_clone

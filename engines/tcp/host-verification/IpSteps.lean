@@ -127,6 +127,8 @@ theorem lookup_row {V : Type} {N : Usize} (t : endpoints.Endpoints V N)
 
 variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
+variable {E : Env B W} {issSource : TcpSpec.IssSource}
+
 variable (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
   (asMut : core.convert.AsMut B (Slice U8)) (clone : core.clone.Clone B) (world : host.World W B)
   (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
@@ -155,20 +157,30 @@ theorem drop_spec (r : host.DropReason) :
     array_read s.drops (dropIndex r) (dropIndex_bound r), lift,
     array_write s.drops (dropIndex r) _ (dropIndex_bound r)]
 
-theorem drop_preserves (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem drop_preserves (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (reason : host.DropReason) :
-    ∃ s', host.TcpHost.drop ip asRef asMut clone world s reason = ok s' ∧ Rel view s' h := by
+    ∃ s', host.TcpHost.drop ip asRef asMut clone world s reason = ok s' ∧ Rel ip E issSource view s' h := by
   rw [drop_spec ip asRef asMut clone world s reason]
   exact ⟨_, rfl, rel.bookkeeping view s h s.located _⟩
 
-theorem quiet_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s h) (now : Time) :
+/-- Rel kept, engine state unchanged: a completed loss changes only its counter. -/
+theorem drop_result_rel (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
+    (reason : host.DropReason)
+    (s' : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (run : host.TcpHost.drop ip asRef asMut clone world s reason = ok s') :
+    Rel ip E issSource view s' h := by
+  obtain ⟨expected, call, kept⟩ := drop_preserves ip asRef asMut clone world s view h rel reason
+  have same := ok.injEq.mp (call.symm.trans run)
+  exact same ▸ kept
+
+theorem quiet_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h) (now : Time) :
     host.TcpHost.quiet ip asRef asMut clone world s now =
       ok (h.protocol.quietUntil.any (fun deadline => decide (now.val < deadline))) := by
   rw [← rel.protocol_quiet view s h]
   cases he : s.quiet_until <;> simp [host.TcpHost.quiet, he, UScalar.lt_equiv]
 
 /-- A non-local envelope either meets the quiet gate or changes only its drop counter. -/
-theorem receive_nonlocal (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem receive_nonlocal (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (i : host.Incoming B) (isLocal : ip.is_local s.ip i.destination = ok false) :
     host.TcpHost.receive ip asRef asMut clone world s now i =
       if h.protocol.quietUntil.any (fun deadline => decide (now.val < deadline)) then ok s
@@ -603,7 +615,7 @@ theorem envelope_spec {S : Type} (env : TcpEngineRefines.World B S) (i : host.In
 
 /-- An invalid local envelope changes only its drop counter, unless the host is quiet. -/
 theorem receive_invalid {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
-    (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
+    (rel : Rel ip E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (isLocal : ip.is_local s.ip i.destination = ok true)
     (invalid : TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = false) :
     host.TcpHost.receive ip asRef asMut clone world s now i =
@@ -623,7 +635,7 @@ theorem receive_invalid {S : Type} (env : TcpEngineRefines.World B S) (h : HostV
 
 /-- The host dispatches to the live pair's row, the listener with room, or CLOSED. -/
 theorem receive_inventory_route {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
-    (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
+    (rel : Rel ip E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (isLocal : ip.is_local s.ip i.destination = ok true)
     (valid : TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = true) :
     ∃ (m : Map) (cache : Option (host.SocketPair × Usize)) (listener : Option Usize),
@@ -689,7 +701,7 @@ theorem receive_inventory_route {S : Type} (env : TcpEngineRefines.World B S) (h
 /-- Both searches agree in both directions with the engine host. The
 quiet, locality and validity gates precede all three dispatch branches. -/
 theorem receive_route {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
-    (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
+    (rel : Rel ip E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (clock : now.val = h.engine.host.now) (localDestination : Bool)
     (isLocal : ip.is_local s.ip i.destination = ok localDestination) :
     ∃ (m : Map) (cache : Option (host.SocketPair × Usize)) (listener : Option Usize),
@@ -784,7 +796,7 @@ theorem receive_route {S : Type} (env : TcpEngineRefines.World B S) (h : HostVie
 /-- The three envelope gates preserve the relation and take the spec's
 unchanged receive step. Locality is the external IP service's meaning. -/
 theorem receive_ignored {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
-    (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
+    (rel : Rel ip E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (clock : now.val = h.engine.host.now)
     (locality : ip.is_local s.ip i.destination =
       ok (decide (addressOf i.destination ∈ h.engine.host.addresses)))
@@ -793,7 +805,7 @@ theorem receive_ignored {S : Type} (env : TcpEngineRefines.World B S) (h : HostV
       h.engine.host.quietUntil.any (fun d => decide (h.engine.host.now < d)) = true)
     (src : TcpSpec.IssSource) :
     ∃ s', host.TcpHost.receive ip asRef asMut clone world s now i = ok s' ∧
-      Rel env.view s' h ∧
+      Rel ip E issSource env.view s' h ∧
       h.engine.host.receive (incomingOf env.view i) src {} = h.engine.host ∧
       TcpSpec.HostEngineStep src h.engine h.engine := by
   have spec := ignored_engine_step h.engine (incomingOf env.view i) src (by
@@ -867,6 +879,45 @@ theorem closed_report {S : Type} (env : TcpEngineRefines.World B S) (i : host.In
         split at run <;> simp [ok.injEq] at run <;>
           subst s' <;> exact Or.inr ⟨_, rfl, spec⟩
 
+/-- CLOSED either keeps Rel with the engine unchanged, or puts its exact
+reset reply in one pending IP source and relates the resulting report. -/
+theorem closed_pending_rel {S : Type} (env : TcpEngineRefines.World B S)
+    (h : HostView) (rel : Rel ip E issSource env.view s h) (i : host.Incoming B)
+    (exact : TcpEngineRefines.PayloadExact env.view i.arrival.segment.payload)
+    (sizes : ∀ l r t, ∃ receive send, ip.max_sizes s.ip l r t = ok (receive, send)) :
+    ∀ s', host.TcpHost.closed ip env.asRef asMut clone world s i = ok s' →
+      Rel ip E issSource env.view s' h ∨ ∃ out,
+        Rel ip E issSource env.view s'
+          (h.withReport (TcpEngineRefines.ipOutput env.view
+            (pairOf ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩) (.Send out))) ∧
+        [TcpEngineRefines.effect env.view (.Segment out.segment)] =
+          TcpSpec.resetReply (TcpEngineRefines.segment env.view i.arrival.segment) := by
+  obtain ⟨reply, reset, spec⟩ := TcpEngineRefines.reset_reply_spec env i.arrival.segment exact
+  intro s' run
+  unfold host.TcpHost.closed at run
+  cases enabled : s.config.reset_closed with
+  | false => simp [enabled] at run; subst s'; exact Or.inl rel
+  | true =>
+    simp only [enabled, ↓reduceIte, host.Incoming.pair, reset, bind_ok] at run
+    cases reply with
+    | none => simp only [ok.injEq] at run; subst s'; exact Or.inl rel
+    | some reply =>
+      dsimp only at run
+      cases report : s.report with
+      | some old =>
+        simp only [report, core.option.Option.is_some, Option.isSome_some, ↓reduceIte] at run
+        exact Or.inl (drop_result_rel ip env.asRef asMut clone world s env.view h rel
+          .ReportWaiting s' run)
+      | none =>
+        simp only [report, core.option.Option.is_some, Option.isSome_none,
+          Bool.false_eq_true, ↓reduceIte] at run
+        obtain ⟨receive, send, hs⟩ := sizes i.destination i.source 0#u8
+        obtain ⟨path, pathCall⟩ := path_total ip env.asRef asMut clone world s
+          ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ receive send hs
+        simp only [pathCall, bind_ok, lift] at run
+        split at run <;> simp only [ok.injEq] at run <;> subst s'
+        all_goals exact Or.inr ⟨_, rel.queue_report env.view s h _ _, spec⟩
+
 /-- LISTEN ignores RST, answers ACK through CLOSED, and ignores a segment without SYN. -/
 theorem listen_control_spec (now : Time) (r : Usize) (i : host.Incoming B) :
     (i.arrival.segment.flags.val.testBit 2 = true →
@@ -911,8 +962,8 @@ theorem syn_masks (flags : U8)
   simp only [rules.has, lift, bind_ok, ok.injEq] at hr ha hs
   exact ⟨by simpa [rst] using hr, by simpa [ack] using ha, by simpa [syn] using hs⟩
 
-/-- A SYN for a retained pair is counted without changing the host engine. -/
-theorem listen_syn_retained (view : B → Slice U8) (h : HostView) (rel : Rel view s h) (now : Time)
+/-- Rel kept, engine state unchanged: a SYN for a retained pair is counted. -/
+theorem listen_syn_retained (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h) (now : Time)
     (i : host.Incoming B) (r : Usize) (b : endpoints.Binding)
     (binding : listenerKey s r = some b)
     (rst : i.arrival.segment.flags.val.testBit 2 = false)
@@ -921,7 +972,7 @@ theorem listen_syn_retained (view : B → Slice U8) (h : HostView) (rel : Rel vi
     ∀ m, ConnRel s h.engine.host m →
       m.row ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ ≠ none →
       ∃ s', host.TcpHost.listen_segment ip asRef asMut clone world s now r i = ok s' ∧
-        host.TcpHost.drop ip asRef asMut clone world s .Retained = ok s' ∧ Rel view s' h := by
+        host.TcpHost.drop ip asRef asMut clone world s .Retained = ok s' ∧ Rel ip E issSource view s' h := by
   intro m conn retained
   obtain ⟨hr, ha, hs⟩ := syn_masks i.arrival.segment.flags rst ack syn
   have bindingCall : endpoints.Endpoints.binding s.listeners r = ok (some b) := by
@@ -1029,7 +1080,8 @@ theorem listen_syn_admission (now : Time) (i : host.Incoming B) (r : Usize)
     (syn : i.arrival.segment.flags.val.testBit 1 = true) :
     let pair : host.SocketPair := ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩
     let fresh := fun engine : Tcp B (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER =>
-      ({ engine, origin := some b, sending := false, retired := false, wake := none } : host.Row _)
+      ({ engine, origin := some b, counted := true, sending := false, retired := false, wake := none } :
+        host.Row _)
     ∀ s', host.TcpHost.listen_segment ip asRef asMut clone world s now r i = ok s' →
       (∃ retained, host.index.Hashed.find s.index pair = ok (some retained) ∧
         host.TcpHost.drop ip asRef asMut clone world s .Retained = ok s') ∨
@@ -1126,6 +1178,138 @@ theorem listen_syn_admission (now : Time) (i : host.Incoming B) (r : Usize)
           exact ⟨back, count, table', accepted, after, mutable, listenerFrame, added,
             countEq.2.1, by rw [replaced]; exact frame.1, belowCall, run⟩
 
+/-- Rel kept, engine state unchanged on retained, refused and allocation
+losses. The other branch allocated and indexed a row; the connection
+callbacks in `listen_syn_admission` still have to be related. -/
+theorem listen_syn_preallocation_losses (view : B → Slice U8) (h : HostView)
+    (rel : Rel ip E issSource view s h) (now : Time) (i : host.Incoming B) (r : Usize)
+    (b : endpoints.Binding) (listener : host.Listener)
+    (binding : listenerKey s r = some b) (value : listenerValue s r = some listener)
+    (rst : i.arrival.segment.flags.val.testBit 2 = false)
+    (ack : i.arrival.segment.flags.val.testBit 4 = false)
+    (syn : i.arrival.segment.flags.val.testBit 1 = true)
+    (s' : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (run : host.TcpHost.listen_segment ip asRef asMut clone world s now r i = ok s') :
+    let pair : host.SocketPair := ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩
+    Rel ip E issSource view s' h ∨ ∃ path offset engine made table index,
+      host.index.Hashed.find s.index pair = ok none ∧
+      host.TcpHost.path ip asRef asMut clone world s pair = ok path ∧
+      host.TcpHost.iss_offset ip asRef asMut clone world s pair = ok offset ∧
+      host.TcpHost.open ip asRef asMut clone world s path offset = ok (some engine) ∧
+      fictionet_core.table.Table.insert s.connections pair
+        { engine, origin := some b, counted := true, sending := false, retired := false,
+          wake := none } =
+          ok (.Ok made, table) ∧
+      host.index.Hashed.insert s.index pair made = ok (true, index) := by
+  have admission := listen_syn_admission ip asRef asMut clone world s now i r b listener
+    binding value rst ack syn s' run
+  dsimp only at admission ⊢
+  rcases admission with ⟨_, _, dropped⟩ | ⟨path, offset, find, pathCall, offsetCall, rest⟩
+  · exact Or.inl (drop_result_rel ip asRef asMut clone world s view h rel .Retained s' dropped)
+  rcases rest with ⟨_, dropped⟩ | ⟨engine, opened, rest⟩
+  · exact Or.inl (drop_result_rel ip asRef asMut clone world s view h rel .Refused s' dropped)
+  rcases rest with ⟨_, table, _, same, dropped⟩ | ⟨made, table, index, inserted, rest⟩
+  · subst table
+    exact Or.inl (drop_result_rel ip asRef asMut clone world s view h rel .Full s' dropped)
+  rcases rest with ⟨_, sameIndex, _, table', _, sameTable, dropped⟩ | ⟨indexed, _⟩
+  · subst index
+    subst table'
+    exact Or.inl (drop_result_rel ip asRef asMut clone world s view h rel .Full s' dropped)
+  · exact Or.inr ⟨path, offset, engine, made, table, index, find, pathCall, offsetCall,
+      opened, inserted, indexed⟩
+
+/-- Collect either keeps an old connection or appends the updated one. -/
+theorem collect_connections (h : TcpSpec.Host) (c : TcpSpec.Connection) :
+    (h.collect c).connections =
+      if c.engine.tcb.state = .closed || c.engine.tcb.state = .listen then
+        h.connections.filter (fun old => old.name != c.name)
+      else h.connections.filter (fun old => old.name != c.name) ++ [c] := by
+  unfold TcpSpec.Host.collect TcpSpec.Host.pendIp TcpSpec.Host.pendUser
+  repeat' first | rfl | split
+
+/-- The queues retained after retirement are exactly the pending sources
+that collect appends, with every application result tagged by its name. -/
+theorem collect_pending_sources (h : TcpSpec.Host) (c : TcpSpec.Connection)
+    (retired : c.engine.tcb.state = .closed ∨ c.engine.tcb.state = .listen) :
+    (c.engine.ipQueue = [] ∨ c.engine.ipQueue ∈ (h.collect c).ipPending) ∧
+    (c.engine.userQueue.map (fun u => (c.name, u)) = [] ∨
+      c.engine.userQueue.map (fun u => (c.name, u)) ∈ (h.collect c).userPending) := by
+  unfold TcpSpec.Host.collect
+  simp only [Bool.or_eq_true, decide_eq_true_eq, retired, ↓reduceIte]
+  unfold TcpSpec.Host.pendIp TcpSpec.Host.pendUser
+  repeat' split
+  all_goals simp_all
+
+/-- A connection newly made by listener receive has the host's configured
+capacities and current clock. Old connections retain their own engines. -/
+theorem listener_receive_engine_configuration (h : TcpSpec.Host) (i : TcpSpec.Incoming)
+    (source : TcpSpec.IssSource) (choice : TcpSpec.Choice) (l : TcpSpec.Listener)
+    (noConn : h.connectionFor i = none) (found : h.listenerFor i = some l) :
+    ∀ c ∈ (h.receive i source choice).connections,
+      c ∈ h.connections ∨ c.engine.ipCapacity = h.engineIpCapacity ∧
+        c.engine.userCapacity = h.engineUserCapacity ∧
+        c.engine.batchReserve = h.engineBatchReserve ∧ c.engine.tcb.now = h.now := by
+  unfold TcpSpec.Host.receive
+  dsimp only
+  split
+  · intro c member
+    exact Or.inl member
+  rw [noConn, found]
+  dsimp only
+  generalize engineEq : TcpSpec.enqueue _ _ = engine
+  have capacities : engine.ipCapacity = h.engineIpCapacity ∧
+      engine.userCapacity = h.engineUserCapacity ∧
+      engine.batchReserve = h.engineBatchReserve := by
+    rw [← engineEq]
+    exact TcpSpec.enqueue_capacity _ _
+  have clock : engine.tcb.now = h.now := by
+    rw [← engineEq, TcpSpec.enqueue_now, (TcpSpec.step_framed _ _ _ _).1]
+    exact Nat.max_self _
+  intro c member
+  rw [collect_connections] at member
+  split at member
+  · exact Or.inl (List.mem_filter.mp member).1
+  · rcases List.mem_append.mp member with old | fresh
+    · exact Or.inl (List.mem_filter.mp old).1
+    · have same := List.mem_singleton.mp fresh
+      subst c
+      exact Or.inr ⟨capacities.1, capacities.2.1, capacities.2.2, clock⟩
+
+/-- Passive OPEN changes no connection engine, so accept keeps the
+capacities established by listener receive. -/
+theorem passive_open_connections (h : TcpSpec.Host) (connectionName : Nat)
+    (binding : TcpSpec.Binding) (config : TcpSpec.Tcb) (source : TcpSpec.IssSource)
+    (choice : TcpSpec.Choice) :
+    (h.open connectionName binding false config source choice).connections = h.connections := by
+  unfold TcpSpec.Host.open TcpSpec.Host.answer TcpSpec.Host.pendUser
+  dsimp only
+  repeat' first | rfl | split
+
+/-- Exact row equality requires the received pair's configured capacities
+and clock. This is a consistency condition, not admission preservation. -/
+theorem listener_receive_row_configuration (view : B → Slice U8)
+    (before : TcpSpec.Host) (i : TcpSpec.Incoming) (choice : TcpSpec.Choice)
+    (l : TcpSpec.Listener) (noConn : before.connectionFor i = none)
+    (found : before.listenerFor i = some l)
+    (s' : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel ip E issSource view s' h)
+    (received : h.engine.host.connections = (before.receive i issSource choice).connections)
+    (p : host.SocketPair) (r : Usize) (row : host.Row _)
+    (pair : pairOf p = i.pair) (key : keyAt s' r = some p)
+    (value : rowAt s' r = some row) (live : row.retired = false) :
+    IPQ.val = before.engineIpCapacity ∧ USERQ.val = before.engineUserCapacity ∧
+      row.engine.batch_reserve.val = before.engineBatchReserve ∧
+      row.engine.tcb.now.val = before.now := by
+  obtain ⟨c, member, samePair, ip, user, batch, clock⟩ :=
+    rel.live_engine_configuration view s' h p r row key value live
+  rw [received] at member
+  rcases listener_receive_engine_configuration before i issSource choice l noConn found c member with old | caps
+  · have absent := List.find?_eq_none.mp noConn c old
+    simp only [samePair, pair, beq_self_eq_true] at absent
+    exact (absent trivial).elim
+  · exact ⟨ip.symm.trans caps.1, user.symm.trans caps.2.1, batch.symm.trans caps.2.2.1,
+      clock.trans caps.2.2.2⟩
+
 /-- CLOSED never replies to a reset. -/
 theorem closed_ignores_reset {S : Type} (env : TcpEngineRefines.World B S) (i : host.Incoming B)
     (exact : TcpEngineRefines.PayloadExact env.view i.arrival.segment.payload)
@@ -1178,6 +1362,25 @@ theorem closed_report_waiting {S : Type} (env : TcpEngineRefines.World B S)
   simp only [host.TcpHost.closed, enabled, ↓reduceIte, host.Incoming.pair,
     reset, bind_ok, waiting, core.option.Option.is_some, Option.isSome_some]
 
+/-- Rel kept, engine state unchanged: a suppressed closed-port reply is a loss. -/
+theorem closed_disabled_rel (view : B → Slice U8) (h : HostView)
+    (rel : Rel ip E issSource view s h) (i : host.Incoming B)
+    (disabled : s.config.reset_closed = false) :
+    ∃ s', host.TcpHost.closed ip asRef asMut clone world s i = ok s' ∧
+      Rel ip E issSource view s' h :=
+  ⟨s, closed_disabled ip asRef asMut clone world s i disabled, rel⟩
+
+/-- Rel kept, engine state unchanged: an occupied report slot loses another reset. -/
+theorem closed_report_waiting_rel {S : Type} (env : TcpEngineRefines.World B S)
+    (h : HostView) (rel : Rel ip E issSource env.view s h)
+    (i : host.Incoming B) (reply : types.Segment B) (report : host.IpOutput B)
+    (enabled : s.config.reset_closed = true) (waiting : s.report = some report)
+    (reset : rules.reset_reply env.asRef i.arrival.segment = ok (some reply)) :
+    ∃ s', host.TcpHost.closed ip env.asRef asMut clone world s i = ok s' ∧
+      Rel ip E issSource env.view s' h := by
+  rw [closed_report_waiting ip asMut clone world s env i reply report enabled waiting reset]
+  exact drop_preserves ip env.asRef asMut clone world s env.view h rel .ReportWaiting
+
 #print axioms locate_spec
 #print axioms keyAt_has_value
 #print axioms find_spec
@@ -1204,10 +1407,12 @@ theorem closed_report_waiting {S : Type} (env : TcpEngineRefines.World B S)
 #print axioms receive_route
 #print axioms receive_ignored
 #print axioms drop_preserves
+#print axioms drop_result_rel
 #print axioms incoming_normalized
 #print axioms ignored_engine_step
 #print axioms collect_restores_overlapping_listener
 #print axioms closed_report
+#print axioms closed_pending_rel
 #print axioms path_total
 #print axioms listen_control_spec
 #print axioms syn_masks
@@ -1217,10 +1422,18 @@ theorem closed_report_waiting {S : Type} (env : TcpEngineRefines.World B S)
 #print axioms table_insert_refused
 #print axioms table_insert_rollback
 #print axioms listen_syn_admission
+#print axioms listen_syn_preallocation_losses
+#print axioms collect_connections
+#print axioms collect_pending_sources
+#print axioms listener_receive_engine_configuration
+#print axioms passive_open_connections
+#print axioms listener_receive_row_configuration
 #print axioms closed_ignores_reset
 #print axioms connection_engine_step
 #print axioms closed_engine_step
 #print axioms closed_disabled
 #print axioms closed_report_waiting
+#print axioms closed_disabled_rel
+#print axioms closed_report_waiting_rel
 
 end TcpHostProofs

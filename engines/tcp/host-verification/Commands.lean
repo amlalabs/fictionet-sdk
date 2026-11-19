@@ -100,6 +100,9 @@ theorem fill_listener_nonoverlap (rows : List (Option (endpoints.Binding × host
 
 variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
+variable {E : Env B W} {issSource : TcpSpec.IssSource}
+
+
 variable (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
   (asMut : core.convert.AsMut B (Slice U8)) (clone : core.clone.Clone B) (world : host.World W B)
   (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
@@ -280,33 +283,78 @@ theorem bind_listeners_ok (h : HostView) (rel : ListenRel s h)
   intro listeners bindings
   exact listeners_ok_of_rows _ after listeners bindings
 
-/-- Unbind removes the exact listener row and detaches its connection origins. -/
-theorem unbind_spec (binding : endpoints.Binding) :
-    ∃ (found : Option Usize) (listeners : endpoints.Endpoints host.Listener N),
-      host.TcpHost.unbind ip asRef asMut clone world s binding =
-      (match found with
-      | none => ok s
-      | some _ => host.TcpHost.detach ip asRef asMut clone world { s with listeners } binding) ∧
+/-- A row is a listener's embryonic child exactly when the listener on `b`
+made it and it is still in SYN-RECEIVED. -/
+theorem embryonic_spec (r : Usize) (b : endpoints.Binding) :
+    host.TcpHost.embryonic ip asRef asMut clone world s r b =
+      ok (match rowAt s r with
+        | none => false
+        | some row => decide (row.origin = some b) &&
+            (row.engine.tcb.state matches .SynReceived)) := by
+  unfold host.TcpHost.embryonic rowAt
+  rw [TableProofs.get_spec, bind_ok]
+  cases (s.connections.rows.val[r.val]?).bind TableProofs.valueOf with
+  | none => rfl
+  | some row =>
+    cases o : row.origin with
+    | none =>
+      simp only [o, bind_ok, reduceCtorEq, decide_false, Bool.false_and, Tcp.state]
+      cases row.engine.tcb.state <;> simp
+    | some origin =>
+      simp only [o, EndpointsProofs.binding_same_spec, bind_ok, Option.some.injEq, Tcp.state]
+      cases row.engine.tcb.state <;> simp
+
+/-- Unbind (RFC 9293 section 3.10.4, CLOSE in LISTEN, as ruled for the
+host): the exact listener row is found; each of its children still in
+SYN-RECEIVED is aborted (`unbind_loop`, `embryonic_spec`); the listener row
+is removed exactly when every abort was taken, and otherwise stays. -/
+theorem unbind_spec (now : Time) (binding : endpoints.Binding) :
+    ∃ found : Option Usize,
       found.map (·.val) = s.listeners.table.rows.val.findIdx?
         (TableProofs.hit (fun k => decide (k = binding))) ∧
-      listeners.table.rows.val = match found with
-        | none => s.listeners.table.rows.val
-        | some r => s.listeners.table.rows.val.set r.val none := by
+      match found with
+      | none => host.TcpHost.unbind ip asRef asMut clone world s now binding = ok (true, s)
+      | some r =>
+          host.TcpHost.unbind ip asRef asMut clone world s now binding =
+            (host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize >>=
+              fun p => if p.2 then
+                endpoints.Endpoints.remove p.1.listeners r >>=
+                  fun q => ok (p.2, { p.1 with listeners := q.2 })
+              else ok (p.2, p.1)) ∧
+          ∀ s₁ done,
+            host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize =
+              ok (s₁, done) →
+            ∃ listeners : endpoints.Endpoints host.Listener N,
+              listeners.table.rows.val = s₁.listeners.table.rows.val.set r.val none ∧
+              host.TcpHost.unbind ip asRef asMut clone world s now binding =
+                ok (done, if done then { s₁ with listeners } else s₁) := by
   obtain ⟨found, call, rows⟩ := EndpointsProofs.find_spec s.listeners binding
+  refine ⟨found, rows, ?_⟩
   cases found with
-  | none => exact ⟨none, s.listeners, by simp [host.TcpHost.unbind, call], rows, rfl⟩
+  | none => simp [host.TcpHost.unbind, call]
   | some r =>
-    obtain ⟨listeners, remove, after⟩ := EndpointsProofs.remove_spec s.listeners r
-    refine ⟨some r, listeners, ?_, rows, after⟩
-    simp only [host.TcpHost.unbind, call, remove, bind_ok, Aeneas.Std.uncurry]
+    refine ⟨?_, ?_⟩
+    · simp only [host.TcpHost.unbind, call, bind_ok]
+      apply congrArg
+      funext p
+      obtain ⟨s₁, done⟩ := p
+      cases done <;> simp
+      apply congrArg
+      funext q
+      obtain ⟨_, e⟩ := q
+      rfl
+    intro s₁ done loop
+    obtain ⟨listeners, remove, after⟩ := EndpointsProofs.remove_spec s₁.listeners r
+    refine ⟨listeners, after, ?_⟩
+    cases done <;> simp [host.TcpHost.unbind, call, loop, remove]
 
 /-- Source selection is IP's answer, with the requested destination and TOS. -/
-theorem source_address_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem source_address_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (remote : net.header.Address) (tos : U8) (result : Option net.header.Address)
     (source : ip.source s.ip remote tos = ok result) :
     host.TcpHost.command ip asRef asMut clone world s now (.SourceAddress remote tos) =
       ok { s with answer := some (.Source remote tos result) } ∧
-    Rel view { s with answer := some (.Source remote tos result) }
+    Rel ip E issSource view { s with answer := some (.Source remote tos result) }
       { h with answer := some (.source (addressOf remote) tos.val (result.map addressOf)) } := by
   refine ⟨?_, ?_⟩
   · simp only [host.TcpHost.command, source, bind_ok]
@@ -314,12 +362,12 @@ theorem source_address_spec (view : B → Slice U8) (h : HostView) (rel : Rel vi
   simpa only [Option.map_some, answerOf, rel.pending] using hr
 
 /-- Both segment sizes are forwarded exactly, including TOS and both addresses. -/
-theorem max_sizes_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem max_sizes_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (localAddress remote : net.header.Address) (tos : U8) (receive send : Usize)
     (sizes : ip.max_sizes s.ip localAddress remote tos = ok (receive, send)) :
     host.TcpHost.command ip asRef asMut clone world s now (.MaxSizes localAddress remote tos) =
       ok { s with answer := some (.MaxSizes localAddress remote tos receive send) } ∧
-    Rel view { s with answer := some (.MaxSizes localAddress remote tos receive send) }
+    Rel ip E issSource view { s with answer := some (.MaxSizes localAddress remote tos receive send) }
       { h with answer := some (.maxSizes (addressOf localAddress) (addressOf remote)
         tos.val receive.val send.val) } := by
   refine ⟨?_, ?_⟩
@@ -328,11 +376,11 @@ theorem max_sizes_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s 
   simpa only [Option.map_some, answerOf, rel.pending] using hr
 
 /-- Advice occupies the pending IP slot and is acknowledged with the same value. -/
-theorem advise_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem advise_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (a : endpoints.Advice) :
     host.TcpHost.command ip asRef asMut clone world s now (.Advise a) =
       ok { s with pending := some a, answer := some (.Advised a) } ∧
-    Rel view { s with pending := some a, answer := some (.Advised a) }
+    Rel ip E issSource view { s with pending := some a, answer := some (.Advised a) }
       { h with pending := some (adviceOf a), answer := some (.advised (adviceOf a)) } := by
   exact ⟨rfl, rel.slots view s h (some (.Advised a)) (some a)⟩
 
@@ -396,6 +444,7 @@ theorem iss_hash_spec (pair : host.SocketPair) (value : W) (now : U64) :
 #print axioms listeners_ok_of_rows
 #print axioms fill_listener_nonoverlap
 #print axioms bind_listeners_ok
+#print axioms embryonic_spec
 #print axioms unbind_spec
 #print axioms suitable_spec
 #print axioms connect_port_spec

@@ -1006,7 +1006,8 @@ def Allowed (t : Tcb) (c : Choice) : Prop :=
     `negotiate` also accounts for actual option space. The MSS sent is at
     most MMS_R - 20 (section 3.7.1, MUST-67). Fs and Fr are fractions (sections
     3.8.6.2.1 and 3.8.6.2.2). The timer slack leaves part of the half second
-    of MUST-40 for the delayed ACK itself. -/
+    of MUST-40 for the delayed ACK itself. The path MTU fits 32 bits, as the
+    engine's `valid` requires. -/
 def ValidConfig (t : Tcb) : Prop :=
   3 ≤ t.r1 ∧ (∀ r2, t.r2 = some r2 → 100000 ≤ r2 ∧ retryDuration t.rtt t.r1 < r2) ∧
   180000 ≤ t.r2Syn ∧ retryDuration t.rtt t.r1 < t.r2Syn ∧
@@ -1019,7 +1020,7 @@ def ValidConfig (t : Tcb) : Prop :=
   t.rtt.granularity > 0 ∧ t.initialRto ≥ 1000 ∧ t.rtt.rto ≥ 1000 ∧
   t.rtt.ceiling.all (fun cap => decide (60000 ≤ cap))
   ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit ∧ 0 < t.deliveryLimit.toNat
-  ∧ 0 < t.sentCapacity
+  ∧ 0 < t.sentCapacity ∧ t.pathMtu < 2 ^ 32
 
 /-- RFC 9293 sections 3.3.2 and 3.10.7.4: states with sequence validation. -/
 def synchronized : State → Bool
@@ -2988,6 +2989,13 @@ structure Host where
   ipPending : List (List IpOutput) := []
   userPending : List (List (Nat × Effect)) := []
   quietUntil : Option Tick := none
+  /-- The output capacities and batch reserve of every connection engine
+  the host creates (`Engine.ipCapacity`, `userCapacity`, `batchReserve`):
+  the host's configuration, set when a run starts; no step changes them.
+  RFC 9293 sets no queue sizes. -/
+  engineIpCapacity : Nat := 256
+  engineUserCapacity : Nat := 256
+  engineBatchReserve : Nat := 16
 
 /-- RFC 9293 section 3.9.1.1: a source service must return a local unicast
     address of the destination's family. Its route selection is IP's job. -/
@@ -3073,7 +3081,9 @@ def Host.open (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
             if h.connections.any (fun c => c.engine.pair == pair) then h.answer «name» (.error .exists)
             else
               let t := h.configured pair config
-              let e : Engine := { pair, tcb := t }
+              let e : Engine :=
+                { pair := pair, tcb := t, ipCapacity := h.engineIpCapacity,
+                  userCapacity := h.engineUserCapacity, batchReserve := h.engineBatchReserve }
               h.collect ⟨«name», enqueue e (step t choice h.now (.activeOpen ((src.forPair pair).at h.now) false)), none⟩
 
 /-- RFC 9293 sections 3.1 and 3.10.7: IP supplies addresses; the endpoint
@@ -3123,12 +3133,17 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
         now := h.now, mmsR := configured.mmsR, localMss := configured.localMss,
         ipv6 := configured.ipv6, pathMtu := configured.pathMtu,
         ipOptionOctets := configured.ipOptionOctets }
-      let e : Engine := { pair, tcb := t }
+      let e : Engine :=
+        { pair := pair, tcb := t, ipCapacity := h.engineIpCapacity,
+          userCapacity := h.engineUserCapacity, batchReserve := h.engineBatchReserve }
       let result := enqueue e (step t choice h.now (.segment a ((src.forPair pair).at h.now)))
       let h := { h with listeners := h.listeners.filter (fun old => old.name != l.name) }
       h.collect ⟨l.name, result, some l.binding⟩
     | none =>
-      let e : Engine := { pair, tcb := { now := h.now, sourceRoute := a.returnRoute } }
+      let e : Engine :=
+        { pair := pair, tcb := { now := h.now, sourceRoute := a.returnRoute },
+          ipCapacity := h.engineIpCapacity, userCapacity := h.engineUserCapacity,
+          batchReserve := h.engineBatchReserve }
       let result := enqueue e (step e.tcb choice h.now (.segment a ((src.forPair pair).at h.now)))
       h.pendIp result.ipQueue
 

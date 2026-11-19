@@ -359,7 +359,7 @@ theorem finalize_facts_spec (W : World B S)
     show TcpSpec.finalize t0 a.choice r.2.2 r.1 r.2.1 = _
     rw [finalize_split, split, es, List.append_assoc]
   -- The fold's start.
-  obtain ⟨wf, pos, -, -, -, -, sack, S0, Y0, D0, side⟩ := settled
+  obtain ⟨wf, pos, -, -, -, -, sack, -, S0, Y0, D0, side⟩ := settled
   have posSt : Positions st := ⟨pos.base, pos.rcvHigh, pos.window, pos.scale, pos.sendCapacity,
     pos.sendEnd, pos.sendWindow, pos.peerWindow⟩
   have chain : ∃ lo hi, TcpSpec.SendReach.Chain lo hi st.outstanding ∧ st.sndUna ≤ lo ∧
@@ -496,8 +496,122 @@ theorem finalize_facts_spec (W : World B S)
           rw [tcbEq]
           exact ⟨hpos.base, hpos.rcvHigh, hpos.window, hpos.scale, hpos.sendCapacity,
             hpos.sendEnd, hpos.sendWindow, hpos.peerWindow⟩ }
-
-
 #print axioms finalize_facts_spec
+
+/-! # `finalize`, the contract
+
+`finalize_of` proves `FinalizeContract` from `finalize_facts_spec`. Of
+`FinalizeFacts`, SND.NXT below `2^63` comes from `Settled` (the margin,
+`Within innerSlack`), and the released segments carry an ACK with text,
+SYN or FIN by `Tcb.DeferredMore` in `Tcb.Carried`. Two facts are not yet in
+the spec's invariants on this tip, and `finalize_of` takes each as a named
+premise: the path sizes in 32 bits (`MtuCarried`, which `Tcb.Carried`
+gives once it holds `Tcb.MtuWord`) and every segment of the core's effects
+short and sent from at least `2^32` (`ShortSent`, the spec service's
+`guardedCore_short_sent`).
+-/
+
+/-- RFC 9293 section 3.10.7.4: a released deferred segment has the flags
+and text it had when it was deferred; only its ACK number and window are
+current. -/
+theorem released_carriesMore {t : TcpSpec.Tcb} (h : t.DeferredMore) :
+    ∀ e ∈ TcpSpec.released t, carriesMore e = true := by
+  intro e he
+  obtain ⟨s, hs, rfl⟩ := List.mem_map.mp he
+  obtain ⟨hack, hrst, hbare⟩ := h s hs
+  simp only [TcpSpec.bareAck, TcpSpec.Segment.ack, TcpSpec.Segment.rst, TcpSpec.Segment.syn,
+    TcpSpec.Segment.fin] at hack hrst hbare
+  cases hf : s.header.flags.ack
+  · rw [hf] at hack
+    cases hack
+  · rw [hf, hrst] at hbare
+    simp only [carriesMore, TcpSpec.bareAck, TcpSpec.Segment.ack, TcpSpec.Segment.rst,
+      TcpSpec.Segment.syn, TcpSpec.Segment.fin, hf, hrst]
+    cases hs1 : s.header.flags.syn <;> cases hf1 : s.header.flags.fin <;>
+      simp_all
+
+/-- An arrival keeps deferred output that carries an ACK and is neither a
+reset nor a bare ACK. -/
+theorem arrivalHold_deferredMore (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (a : TcpSpec.Arrival)
+    (iss : Int) (h : t.DeferredMore) : (TcpSpec.arrivalHold t c a iss).1.DeferredMore := by
+  unfold TcpSpec.arrivalHold
+  split
+  · apply TcpSpec.Tcb.DeferredMore.congr (t := (TcpSpec.receiveSegment _ c a.segment iss a.ce).1)
+      ?_ rfl
+    apply TcpSpec.receiveSegment_deferredMore
+    apply TcpSpec.updatePath_deferredMore
+    split <;> exact h
+  · exact h
+
+/-- Every segment the guarded core releases carries an ACK with text, SYN
+or FIN. -/
+theorem guardedRelease_carriesMore (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (ev : TcpSpec.Event)
+    (h : t.DeferredMore) : ∀ e ∈ TcpSpec.guardedRelease t c ev, carriesMore e = true := by
+  unfold TcpSpec.guardedRelease
+  split
+  · intro e he; cases he
+  · cases ev with
+    | finishBatch => exact released_carriesMore h
+    | segment a iss =>
+      simp only [TcpSpec.releasedBy]
+      split
+      · intro e he; cases he
+      · exact released_carriesMore (arrivalHold_deferredMore t c a iss h)
+    | _ => intro e he; cases he
+
+/-- The guarded core keeps the path sizes in 32 bits and the deferred
+output's shape (`Tcb.More`). -/
+theorem guardedCore_more (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (ev : TcpSpec.Event)
+    (h : t.More) : (TcpSpec.guardedCore t c ev).1.More := by
+  unfold TcpSpec.guardedCore
+  split
+  · exact h
+  · exact TcpSpec.stepCore_more t c ev h
+
+/-- Named premise, not yet a fact on this tip: the machine's TCB has its
+path sizes in 32 bits. `Tcb.Carried` gives it once it holds `Tcb.MtuWord`
+(the spec service's Carried fold; ValidConfig bounds the configured path
+MTU and `step_mtuWord` keeps it). -/
+def MtuCarried : Prop :=
+  ∀ (P : TcpSpec.SocketPair) (L : UInt64) (c : TcpSpec.Choice) (E : TcpSpec.Engine),
+    TcpSpec.Mid P L c E → E.tcb.MtuWord
+
+/-- Named premise, not yet a fact on this tip: every segment among the
+guarded core's effects (the released ones included) carries fewer than
+`2^33` octets of text, and one that is not a reset and occupies sequence
+space leaves the core's SND.NXT at least `2^32`, read from what
+`FinalizeContract` assumes: the machine's invariants before and after the
+step and `Settled` of the core's TCB. -/
+def ShortSent : Prop :=
+  ∀ (P : TcpSpec.SocketPair) (L : UInt64) (c : TcpSpec.Choice) (E : TcpSpec.Engine) (time : Nat)
+    (ev : TcpSpec.Event),
+    TcpSpec.Mid P L c E → TcpSpec.Mid P L c (TcpSpec.enqueue E (TcpSpec.step E.tcb c time ev)) →
+    Settled (TcpSpec.guardedCore (TcpSpec.advance E.tcb time) c ev).1 →
+    ∀ p, TcpSpec.Effect.segment p ∈ (TcpSpec.guardedCore (TcpSpec.advance E.tcb time) c ev).2.1 →
+      p.data.length < 2 ^ 33 ∧
+        (p.rst = false → 0 < TcpSpec.segmentLength p →
+          2 ^ 32 ≤ (TcpSpec.guardedCore (TcpSpec.advance E.tcb time) c ev).1.sndNext)
+
+/-- RFC 6298 section 5 and RFC 9293 sections 3.8.3, 3.8.4, 3.8.6 and
+3.10.7.4: `FinalizeContract`, over the two named premises `MtuCarried` and
+`ShortSent`. -/
+theorem finalize_of (W : World B S) (mtuCarried : MtuCarried) (shortSent : ShortSent) :
+    FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s1 a P L time ev fx b base text inv after stamped _ before split mid settled
+  have more0 : (TcpSpec.advance a.engine.tcb time).More :=
+    TcpSpec.advance_more _ time ⟨inv.carried.2.2.2.2.2.2, mtuCarried P L a.choice a.engine inv⟩
+  have moreCore := guardedCore_more _ a.choice ev more0
+  have within := settled.2.2.2.2.2.2.2.1
+  have ss := shortSent P L a.choice a.engine time ev inv after settled
+  rw [split] at ss
+  refine finalize_facts_spec W inv after stamped before split mid settled
+    ⟨?_, moreCore.2.1, moreCore.2.2, fun p hp => (ss p hp).1, fun p hp => (ss p hp).2,
+      guardedRelease_carriesMore _ a.choice ev more0.1⟩
+  have h1 := within.1
+  have h2 := TcpSpec.horizon_margin
+  simp only [TcpSpec.innerSlack] at h1
+  omega
+
+#print axioms finalize_of
 
 end TcpEngineRefines

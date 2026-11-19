@@ -88,13 +88,16 @@ def host.TcpHost.collect
   | some p =>
     let (pair, row) := p
     let h ← host.index.Hashed.remove self.index pair
-    match row.origin with
-    | none => ok { self with connections := t, index := h }
-    | some binding =>
-      host.TcpHost.release fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst { self with connections := t, index := h }
-        binding
+    if row.counted
+    then
+      match row.origin with
+      | none => ok { self with connections := t, index := h }
+      | some binding =>
+        host.TcpHost.release fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst
+          { self with connections := t, index := h } binding
+    else ok { self with connections := t, index := h }
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::after]:
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -154,13 +157,11 @@ def host.TcpHost.after
       | types.State.Closing => ok false
       | types.State.LastAck => ok false
       | types.State.TimeWait => ok false
-    let (o1, origin) ←
-      if b1
-      then ok (row.origin, none)
-      else
-        let (origin1, o2) := core.option.Option.take row.origin
-        ok (o2, origin1)
-    let b2 ←
+    let (b2, origin) ←
+      if row.counted && (¬ b1)
+      then ok (false, row.origin)
+      else ok (row.counted, none)
+    let b3 ←
       match state with
       | types.State.Closed => ok true
       | types.State.Pending => ok false
@@ -174,7 +175,7 @@ def host.TcpHost.after
       | types.State.Closing => ok false
       | types.State.LastAck => ok false
       | types.State.TimeWait => ok false
-    let b3 ←
+    let b4 ←
       match state with
       | types.State.Closed => ok false
       | types.State.Pending => ok false
@@ -188,7 +189,7 @@ def host.TcpHost.after
       | types.State.Closing => ok false
       | types.State.LastAck => ok false
       | types.State.TimeWait => ok false
-    let retired ← if b2 || b3
+    let retired ← if b3 || b4
                     then ok true
                     else ok row.retired
     let (t, q) ←
@@ -198,12 +199,12 @@ def host.TcpHost.after
         let (_, q1) ← fictionet_core.queue.Queue.push self.sending «at»
         let t1 :=
           get_mut_back (some
-            { row with origin := o1, sending := b, retired, wake })
+            { row with counted := b2, sending := b, retired, wake })
         ok (t1, q1)
       else
         let t1 :=
           get_mut_back (some
-            { row with origin := o1, sending := b, retired, wake })
+            { row with counted := b2, sending := b, retired, wake })
         ok (t1, self.sending)
     let self1 ←
       match origin with
@@ -213,12 +214,12 @@ def host.TcpHost.after
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst WorldInst
           { self with connections := t, sending := q } binding
-    let o2 ← host.sooner self1.earliest wake
+    let o1 ← host.sooner self1.earliest wake
     if (retired && (¬ sends)) && (¬ tells)
     then
       host.TcpHost.collect fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst { self1 with earliest := o2 } «at»
-    else ok { self1 with earliest := o2 }
+        corecloneCloneInst WorldInst { self1 with earliest := o1 } «at»
+    else ok { self1 with earliest := o1 }
 
 end fictionet_engine_tcp
