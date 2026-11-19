@@ -102,7 +102,7 @@ a record protected under the client handshake traffic key is `Abort … 20`:
 the state is `erase eFinished` and the effects are a bad_record_mac alert
 record, then `.log 20`, `.failed 20`, `.closeWrite`. -/
 theorem handshakeKeyed_refused {kind : UInt8} {content : Bytes}
-    (short : (inner kind content 0).length + 16 ≤ 16640) {d : State} {effects : List Effect}
+    (short : (inner kind content 0).length + tagLength ≤ 16640) {d : State} {effects : List Effect}
     (step : Step earlyCodec keyedCrypto earlyConfig eFinished
       (.record (recordBytes (handshakeKeyed kind content))) d effects) :
     d = erase eFinished ∧ ∃ wire, effects = [.wire wire, .log 20, .failed 20, .closeWrite] := by
@@ -149,7 +149,7 @@ theorem handshakeKeyed_refused {kind : UInt8} {content : Bytes}
 /-- The refusal is a step: the server answers with a bad_record_mac alert
 under its application key at sequence 0. -/
 theorem handshakeKeyed_abort {kind : UInt8} {content : Bytes}
-    (short : (inner kind content 0).length + 16 ≤ 16640) :
+    (short : (inner kind content 0).length + tagLength ≤ 16640) :
     ∃ d effects, Step earlyCodec keyedCrypto earlyConfig eFinished
       (.record (recordBytes (handshakeKeyed kind content))) d effects := by
   obtain ⟨failed, closed, _, _, writeClosed, suite, _, _, _, _, client, accepted, _⟩ :=
@@ -167,7 +167,7 @@ theorem handshakeKeyed_abort {kind : UInt8} {content : Bytes}
         (trafficSuite { eFinished with outgoing := [] } eFinished.write)
         (keyBytes earlyCodec keyedCrypto { eFinished with outgoing := [] } eFinished.write earlyInfo)
         (nonce earlyCodec keyedCrypto { eFinished with outgoing := [] } eFinished.write earlyInfo)
-        (earlyCodec.header 23 0x0303 ((inner 21 (Tls.alertG.enc ⟨2, 20⟩) 0).length + 16))
+        (earlyCodec.header 23 0x0303 ((inner 21 (Tls.alertG.enc ⟨2, 20⟩) 0).length + tagLength))
         (inner 21 (Tls.alertG.enc ⟨2, 20⟩) 0)⟩) := by
     have sent := SendRecord.encrypted (w := earlyCodec) (k := keyedCrypto) (cfg := earlyConfig)
       { eFinished with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 20⟩) 0 earlyInfo _
@@ -175,7 +175,7 @@ theorem handshakeKeyed_abort {kind : UInt8} {content : Bytes}
       (by rw [plain, epoch]; simp) (by decide)
       (by rw [plain, sequence]; decide) (by rw [plain, sequence]; decide) (by decide)
       (by decide) (by decide) rfl
-      (by simp [keyedCrypto, keyedSeal_length, inner, Tls.alertG])
+      (by simp [keyedCrypto, keyedSeal_length, inner, Tls.alertG, tagLength])
       (by simp [SendContentOk, Tls.alertG])
     rw [plain] at sent
     exact sent
@@ -200,8 +200,8 @@ theorem earlyRun_refuses_any (level description : UInt8) :
     ∀ d effects, Step earlyCodec keyedCrypto earlyConfig (earlyRun.states 4)
       (.record (recordBytes (handshakeKeyed 21 (Tls.alertG.enc ⟨level, description⟩)))) d effects →
       d = erase eFinished ∧ ∃ wire, effects = [.wire wire, .log 20, .failed 20, .closeWrite] := by
-  have short : (inner 21 (Tls.alertG.enc ⟨level, description⟩) 0).length + 16 ≤ 16640 := by
-    simp [inner, Tls.alertG]
+  have short : (inner 21 (Tls.alertG.enc ⟨level, description⟩) 0).length + tagLength ≤ 16640 := by
+    simp [inner, Tls.alertG, tagLength]
   exact ⟨handshakeKeyed_abort short, fun _ _ step => handshakeKeyed_refused short step⟩
 
 /-- Fable's two alerts: user_canceled and handshake_failure. -/
@@ -214,6 +214,58 @@ theorem earlyRun_refuses :
       d = erase eFinished ∧ ∃ wire, effects = [.wire wire, .log 20, .failed 20, .closeWrite]) :=
   ⟨(earlyRun_refuses_any 1 90).2, (earlyRun_refuses_any 2 40).2⟩
 
+/-! ## `keyedCrypto` tells keys and sequences apart
+
+RFC 8446 sections 5.2 and 5.3: each direction has its own key, and each
+record its own nonce. On the server's real keys after its ServerHello, a
+record sealed under one direction's handshake key does not open under the
+other's, and a record sealed at sequence 0 does not open at sequence 1. -/
+
+/-- The server handshake traffic secret. -/
+def serverHandshakeValue : Bytes :=
+  xorPad (List.replicate 32 0)
+    (HkdfLabelEncoding (text "tls13 " ++ text "s hs traffic") (List.replicate 32 0) 32) 32
+
+theorem eAnswered_write : eAnswered.write = ⟨.handshake, serverHandshakeValue, 0⟩ := by
+  have suite : keyedCrypto.suite pskReply.cipherSuite = some (keyedInfo .sha256) := rfl
+  have phase := eHeardIs.2.2.2.1
+  simp only [eAnswered, commitMessage, applyMessage, pskReply_not_retry, ↓reduceIte,
+    installHandshake, suite]
+  simp [append, phase, earlyConfig, pskConfig, serverConfig, keyed_derive, keyed_extract,
+    keyedInfo, info, serverHandshakeValue, Tls.HashAlg.length]
+
+theorem directions_separate :
+    tag (keyBytes earlyCodec keyedCrypto eAnswered eAnswered.read earlyInfo)
+        (nonce earlyCodec keyedCrypto eAnswered eAnswered.read earlyInfo) ≠
+      tag (keyBytes earlyCodec keyedCrypto eAnswered eAnswered.write earlyInfo)
+        (nonce earlyCodec keyedCrypto eAnswered eAnswered.write earlyInfo) := by
+  rw [eAnswered_keys.2, eAnswered_write]
+  simp only [keyBytes, nonce, keyed_expandLabel]
+  decide +kernel
+
+theorem sequences_separate :
+    tag (keyBytes earlyCodec keyedCrypto eAnswered eAnswered.read earlyInfo)
+        (nonce earlyCodec keyedCrypto eAnswered eAnswered.read earlyInfo) ≠
+      tag (keyBytes earlyCodec keyedCrypto eAnswered (bump eAnswered.read) earlyInfo)
+        (nonce earlyCodec keyedCrypto eAnswered (bump eAnswered.read) earlyInfo) := by
+  rw [eAnswered_keys.2]
+  simp only [bump, keyBytes, nonce, keyed_expandLabel]
+  decide +kernel
+
+/-- A client handshake record does not open as a server handshake record,
+nor at the next sequence. -/
+theorem keyed_separates (plaintext : Bytes) :
+    keyedOpen (keyBytes earlyCodec keyedCrypto eAnswered eAnswered.write earlyInfo)
+        (nonce earlyCodec keyedCrypto eAnswered eAnswered.write earlyInfo)
+        (keyedSeal (keyBytes earlyCodec keyedCrypto eAnswered eAnswered.read earlyInfo)
+          (nonce earlyCodec keyedCrypto eAnswered eAnswered.read earlyInfo) plaintext) = none ∧
+    keyedOpen (keyBytes earlyCodec keyedCrypto eAnswered (bump eAnswered.read) earlyInfo)
+        (nonce earlyCodec keyedCrypto eAnswered (bump eAnswered.read) earlyInfo)
+        (keyedSeal (keyBytes earlyCodec keyedCrypto eAnswered eAnswered.read earlyInfo)
+          (nonce earlyCodec keyedCrypto eAnswered eAnswered.read earlyInfo) plaintext) = none :=
+  ⟨keyedOpen_other _ directions_separate, keyedOpen_other _ sequences_separate⟩
+
+#print axioms keyed_separates
 #print axioms refusal_tags
 #print axioms handshakeKeyed_refused
 #print axioms handshakeKeyed_abort

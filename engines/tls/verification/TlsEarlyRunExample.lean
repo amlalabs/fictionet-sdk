@@ -373,13 +373,13 @@ theorem eDataStep :
   have traffic : readTraffic earlyConfig eFinished = ⟨.early, s, 0⟩ := by
     simp [accepted, ended, early, serverConfig]
   have short : earlyDataRecord.fragment.length ≤ 16640 := by
-    simp [earlyDataRecord, sealedUnder, keyedSeal_length, inner, earlyBytes]
+    simp [earlyDataRecord, sealedUnder, keyedSeal_length, inner, earlyBytes, tagLength]
   apply Step.receive _ _ _ earlyDataRecord _ failed closed
     (by simp [ReadsRecords, serverConfig, config]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo) (clear := inner 23 earlyBytes 0)
     (content := earlyBytes) (kind := 23)
   · simp only [goodNil, goodCons, recordChecks, traffic]
-    simp [earlyDataRecord, sealedUnder, keyedSeal_length, inner, earlyBytes, serverConfig]
+    simp [earlyDataRecord, sealedUnder, keyedSeal_length, inner, earlyBytes, serverConfig, tagLength]
   · rfl
   · simp only [keyedCrypto, suite]; rfl
   · rw [traffic]; simp
@@ -470,7 +470,7 @@ theorem eoedStep :
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode .endOfEarlyData) 0) (content := encode .endOfEarlyData) (kind := 22)
   · simp only [goodNil, goodCons, recordChecks, traffic]
-    simp [eoedRecord, sealedUnder, keyedSeal_length, eoedInner_length]
+    simp [eoedRecord, sealedUnder, keyedSeal_length, eoedInner_length, tagLength]
   · rfl
   · rw [fields]; simp only [keyedCrypto, suite]; rfl
   · rw [traffic]; simp
@@ -555,7 +555,7 @@ theorem clientFinStep :
     simp [ended, read, hs]
   have short : clientFinRecord.fragment.length ≤ 16640 := by
     simp [clientFinRecord, sealedUnder, keyedSeal_length, inner, encode, Tls.handshakeG,
-      finishedBytes, Tls.u8, Tls.be, Tls.Body.msgType, Tls.Body.enc]
+      finishedBytes, Tls.u8, Tls.be, Tls.Body.msgType, Tls.Body.enc, tagLength]
   have decoded : earlyCodec.decode (encode (.finished finishedBytes)) =
       .message (.finished finishedBytes) [] := by decide +kernel
   have whole : Frame (encode (.finished finishedBytes)) (encode (.finished finishedBytes)) [] := by

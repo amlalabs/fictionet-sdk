@@ -11,10 +11,15 @@ no run over it can show a record refused for its key. `keyedCrypto` is
   the secret XOR octet `i` of the HkdfLabel. So the client early, client
   handshake and server handshake traffic keys differ (their labels differ:
   "c e traffic", "c hs traffic", "s hs traffic").
-- The AEAD appends a 16-octet tag made from the key and the nonce, and
+- The AEAD appends a 28-octet tag, the 16-octet key followed by the
+  12-octet nonce (each zero-padded or cut to its width), and
   opening checks it (RFC 5116 section 2.2: "the decryption operation will
   return an error" when the inputs were not the ones it was sealed with).
-- Each suite expands records by those 16 octets.
+- Each suite expands records by those 28 octets. The tag carries the key
+  and the nonce whole, so a record opens only under the key and the
+  sequence it was sealed with: not under the other direction's key (the
+  two handshake secrets differ only at octet 9), not at the next
+  sequence, not under the other epoch's key.
 
 The codec `earlyCodec` is `ticketCodec` with early_data (RFC 8446
 section 4.2.10) in a ClientHello and an EncryptedExtensions, and it also
@@ -34,25 +39,32 @@ def xorPad (a b : Bytes) (n : Nat) : Bytes :=
 @[simp] theorem xorPad_length (a b : Bytes) (n : Nat) : (xorPad a b n).length = n := by
   simp [xorPad]
 
-/-- The example suite with a 16-octet tag. -/
-def keyedInfo (h : Tls.HashAlg) : SuiteInfo := { info with hash := h, expansion := 16 }
+/-- The octets a record grows by. -/
+def tagLength : Nat := 28
 
-/-- The record tag: 16 octets of the key XOR the nonce. -/
-def tag (key nonce : Bytes) : Bytes := xorPad key nonce 16
+/-- The example suite with a `tagLength`-octet tag. -/
+def keyedInfo (h : Tls.HashAlg) : SuiteInfo := { info with hash := h, expansion := tagLength }
+
+/-- The record tag: the key's first 16 octets, then the nonce's first 12. -/
+def tag (key nonce : Bytes) : Bytes := xorPad key [] 16 ++ xorPad nonce [] 12
+
+theorem tag_length (key nonce : Bytes) : (tag key nonce).length = tagLength := by
+  simp [tag, tagLength]
 
 def keyedSeal (key nonce plaintext : Bytes) : Bytes := plaintext ++ tag key nonce
 
-/-- Opening succeeds exactly when the last 16 octets are the tag of this
+/-- Opening succeeds exactly when the last `tagLength` octets are the tag of this
 key and nonce. -/
 def keyedOpen (key nonce ciphertext : Bytes) : Option Bytes :=
-  if 16 ≤ ciphertext.length ∧ ciphertext.drop (ciphertext.length - 16) = tag key nonce then
-    some (ciphertext.take (ciphertext.length - 16))
+  if tagLength ≤ ciphertext.length ∧
+      ciphertext.drop (ciphertext.length - tagLength) = tag key nonce then
+    some (ciphertext.take (ciphertext.length - tagLength))
   else none
 
 theorem keyedOpen_seal (key nonce plaintext : Bytes) :
     keyedOpen key nonce (keyedSeal key nonce plaintext) = some plaintext := by
-  have len : (tag key nonce).length = 16 := xorPad_length _ _ _
-  have sub : (plaintext ++ tag key nonce).length - 16 = plaintext.length := by
+  have len := tag_length key nonce
+  have sub : (plaintext ++ tag key nonce).length - tagLength = plaintext.length := by
     simp [len]
   simp only [keyedOpen, keyedSeal, sub, List.drop_left, List.take_left]
   simp [len]
@@ -62,8 +74,8 @@ nonce with another tag. -/
 theorem keyedOpen_other {key nonce key' nonce' : Bytes} (plaintext : Bytes)
     (other : tag key nonce ≠ tag key' nonce') :
     keyedOpen key' nonce' (keyedSeal key nonce plaintext) = none := by
-  have len : (tag key nonce).length = 16 := xorPad_length _ _ _
-  have sub : (plaintext ++ tag key nonce).length - 16 = plaintext.length := by
+  have len := tag_length key nonce
+  have sub : (plaintext ++ tag key nonce).length - tagLength = plaintext.length := by
     simp [len]
   simp only [keyedOpen, keyedSeal, sub, List.drop_left]
   simp [other]
@@ -191,8 +203,8 @@ def earlyPskEntry : Psk := { externalPsk with earlyLimit := 1024 }
 def earlyConfig : Config := { pskConfig with psks := [earlyPskEntry] }
 
 theorem keyedSeal_length (key nonce plaintext : Bytes) :
-    (keyedSeal key nonce plaintext).length = plaintext.length + 16 := by
-  simp [keyedSeal, tag]
+    (keyedSeal key nonce plaintext).length = plaintext.length + tagLength := by
+  simp [keyedSeal, tag_length]
 
 theorem keyedSuites : ∀ s ∈ earlyConfig.suites, ∃ info, keyedCrypto.suite s = some info ∧
     8 ≤ info.nonceMax ∧ max 8 info.nonceMin ≤ info.nonceMax ∧
@@ -212,7 +224,7 @@ theorem keyedAead : AeadServicesOk keyedCrypto := by
   | some hash =>
     rw [h] at suite
     cases suite
-    exact ⟨by simp [keyedInfo, info], fun key nonce _ plaintext => keyedSeal_length key nonce plaintext⟩
+    exact ⟨by simp [keyedInfo, info, tagLength], fun key nonce _ plaintext => keyedSeal_length key nonce plaintext⟩
 
 /-- `earlyCodec`, `keyedCrypto` and `earlyConfig` meet `Supported`. Every
 conjunct that does not read the changed services is the ticket example's. -/
