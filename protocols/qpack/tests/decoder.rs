@@ -1,8 +1,8 @@
 //! The decoder against RFC 9204 Appendix B, and inputs it must reject.
 
 use fictionet_proto_qpack::decoder::{
-    Decoder, EncoderStreamError, Excess, Feedback, Held, Limits, Lines, Outcome, Scope,
-    read_feedback,
+    Decoder, EncoderStreamError, Excess, Fail, Feedback, Held, Instruction, Limits, Lines, Outcome,
+    Scope, read_feedback,
 };
 
 fn hex(text: &str) -> Vec<u8> {
@@ -312,6 +312,50 @@ fn rejects_an_index_past_the_table() {
     );
     // Duplicate of the third newest entry: there are two.
     assert_eq!(decoder.encoder_stream(&hex("02")), Err(EncoderStreamError));
+}
+
+#[test]
+fn one_instruction_at_a_time_matches_the_stream() {
+    let mut whole = decoder(220, 0);
+    encoder(&mut whole, B2_ENCODER);
+    let mut single = decoder(220, 0);
+    let bytes = hex(B2_ENCODER);
+    let mut at = 0;
+    let mut kinds = Vec::new();
+    while at < bytes.len() {
+        let (parsed, next) = single.read(&bytes, at).expect("instruction");
+        kinds.push(matches!(parsed.instruction(), Instruction::SetCapacity(_)));
+        assert_eq!(single.apply(parsed), Ok(()));
+        assert!(next > at);
+        at = next;
+    }
+    assert_eq!(kinds, [true, false, false]);
+    assert_eq!(table(&single), table(&whole));
+    assert_eq!(single.insert_count(), whole.insert_count());
+    assert_eq!(single.capacity(), whole.capacity());
+    assert!(matches!(
+        single.read(&bytes, bytes.len()),
+        Err(Fail::Truncated)
+    ));
+    assert!(matches!(single.read(&bytes[..3], 1), Err(Fail::Truncated)));
+}
+
+#[test]
+fn a_refused_instruction_leaves_the_decoder() {
+    let mut decoder = decoder(220, 0);
+    encoder(&mut decoder, B2_ENCODER);
+    let before = table(&decoder);
+    // Duplicate of relative index 2: only two entries exist.
+    let duplicate = hex("02");
+    let (parsed, _) = decoder.read(&duplicate, 0).expect("instruction");
+    assert_eq!(decoder.apply(parsed), Err(EncoderStreamError));
+    // Set Dynamic Table Capacity 221, past the maximum of 220.
+    let capacity = hex("3fbe01");
+    let (parsed, _) = decoder.read(&capacity, 0).expect("instruction");
+    assert_eq!(decoder.apply(parsed), Err(EncoderStreamError));
+    assert_eq!(table(&decoder), before);
+    assert_eq!(decoder.insert_count(), 2);
+    assert_eq!(decoder.capacity(), 220);
 }
 
 #[test]
