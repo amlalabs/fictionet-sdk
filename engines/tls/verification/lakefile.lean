@@ -279,3 +279,6 @@ package tlsSpec where
 
 -- Witnesses for `client_flight_enabled` on `mainAuthRun`.
 @[default_target] lean_lib TlsClientFlightWitness
+
+-- RFC 8446 4.5: a client with accepted early data holds and writes under the early key.
+@[default_target] lean_lib TlsEarlyWrite
