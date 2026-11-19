@@ -1390,17 +1390,28 @@ theorem sum_short_spec (bytes : Slice U8) (hshort : bytes.val.length < 72) :
     rw [h64, hs, Nat.zero_add, show 8 * 8 = 64 by rfl, List.take_of_length_le (by omega), hspan]
     simp
 
+/-- A way `total_le` may sum `bytes`: in blocks always, and by `sum_short`
+when they are below `SHORT_BYTES`. -/
+def RunFits (bytes : Slice U8) : checksum.Run → Prop
+  | .Short => bytes.val.length < 72
+  | .Blocks => True
+
+/-- A way that fits a run fits every run no longer. -/
+theorem RunFits.of_le {a b : Slice U8} (hab : a.val.length ≤ b.val.length) :
+    ∀ {how : checksum.Run}, RunFits b how → RunFits a how
+  | .Short, h => by simp only [RunFits] at h ⊢; omega
+  | .Blocks, _ => trivial
+
 /-- `total_le` adds the little-endian 16-bit words of any number of bytes,
 an odd last byte left out, into a number that folds as their sum does:
-short runs by `sum_short`, others by blocks. -/
-theorem total_le_spec (bytes : Slice U8) :
-    checksum.total_le bytes ⦃ t =>
+short runs by `sum_short`, any run by blocks. -/
+theorem total_le_spec (bytes : Slice U8) (how : checksum.Run) (fits : RunFits bytes how) :
+    checksum.total_le bytes how ⦃ t =>
       foldCarries t.val = foldCarries (leSum (evenPart bytes.val)) ⦄ := by
   unfold checksum.total_le
-  by_cases hs : Slice.len bytes < checksum.SHORT_BYTES
-  · simp only [hs, ↓reduceIte]
-    exact sum_short_spec bytes (by simp [checksum.SHORT_BYTES] at hs; scalar_tac)
-  · simp only [hs, ↓reduceIte]
+  cases how with
+  | Short => exact sum_short_spec bytes fits
+  | Blocks =>
     apply WP.spec_mono (total_blocks_spec bytes)
     intro t ht
     exact ht.1
@@ -1509,13 +1520,14 @@ theorem evenPart_last (l : Bytes) (h : l.length % 2 = 1) :
 the rest's whole words, folded and swapped and added to the sum, then an
 odd last byte kept pending. It takes every byte from `i` as `byte` would,
 provided nothing is pending or no byte is left. -/
-theorem run_tail (s1 : checksum.Internet) (bytes : Slice U8) (i : Usize)
+theorem run_tail (s1 : checksum.Internet) (bytes : Slice U8) (i : Usize) (how : checksum.Run)
+    (fits : RunFits bytes how)
     (hi : i.val ≤ bytes.val.length) (hs : s1.odd = none ∨ bytes.val.length ≤ i.val) :
     (do
       let rest ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeFromUsizeSlice U8) bytes { start := i }
-      let i ← checksum.total_le rest
+      let i ← checksum.total_le rest how
       let i1 ← checksum.fold_to_16 i
       let i2 ← checksum.swapped i1
       let i3 ← checksum.add s1.sum i2
@@ -1541,9 +1553,11 @@ theorem run_tail (s1 : checksum.Internet) (bytes : Slice U8) (i : Usize)
     · rename_i hn
       exact absurd (by simpa using hi) hn
   have hdrop : (bytes.drop i).val = bytes.val.drop i.val := by simp [Slice.drop]
+  have hfits : RunFits (bytes.drop i) how :=
+    RunFits.of_le (by rw [hdrop]; simp) fits
   simp only [hindex, bind_ok]
   generalize hL : bytes.drop i = rest at *
-  step with total_le_spec rest as ⟨t, ht⟩
+  step with total_le_spec rest how hfits as ⟨t, ht⟩
   step with fold_to_16_spec as ⟨f, hf⟩
   rw [(swapped_spec f).1, bind_ok]
   have hrot := fold_swap t.val (evenPart rest.val) ht f hf
@@ -1595,16 +1609,18 @@ theorem run_tail (s1 : checksum.Internet) (bytes : Slice U8) (i : Usize)
     simp only [List.foldl_cons, List.foldl_nil]
     congr 2
 
-/-- `run` takes every byte it is given, and leaves the state that `byte`
-leaves taking them one at a time. -/
-theorem run_spec (s : checksum.Internet) (r : Slice U8) :
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.run s r ⦃ p =>
+/-- `take`, its whole words summed either way that fits the run, takes
+every byte it is given, and leaves the state that `byte` leaves taking
+them one at a time. -/
+theorem take_spec (s : checksum.Internet) (r : Slice U8) (how : checksum.Run)
+    (fits : RunFits r how) :
+    checksum.Internet.take s r how ⦃ p =>
       p.1.val = r.val.length ∧ p.2 = r.val.foldl ibyte s ⦄ := by
-  unfold checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+  unfold checksum.Internet.take
   rcases hs : s.odd with _ | h
   · simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
       bind_ok]
-    apply WP.spec_mono (run_tail s r 0#usize (by simp) (Or.inl hs))
+    apply WP.spec_mono (run_tail s r 0#usize how fits (by simp) (Or.inl hs))
     rintro ⟨n, t⟩ ⟨hn, ht⟩
     exact ⟨hn, by rw [ht]; rfl⟩
   · simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte]
@@ -1612,16 +1628,33 @@ theorem run_spec (s : checksum.Internet) (r : Slice U8) :
     rcases hr : r.val with _ | ⟨x, rest⟩
     · have h0 : (0#usize).val = 0 := by simp
       simp only [h0, List.getElem?_nil, bind_ok]
-      apply WP.spec_mono (run_tail s r 0#usize (by simp) (Or.inr (by simp [hr])))
+      apply WP.spec_mono (run_tail s r 0#usize how fits (by simp) (Or.inr (by simp [hr])))
       rintro ⟨n, t⟩ ⟨hn, ht⟩
       exact ⟨by rw [hn, hr], by rw [ht, hr]; rfl⟩
     · have h0 : (0#usize).val = 0 := by simp
       simp only [h0, List.getElem?_cons_zero]
       rw [byte_ok, bind_ok, bind_ok]
-      apply WP.spec_mono (run_tail (ibyte s x) r 1#usize (by simp [hr])
+      apply WP.spec_mono (run_tail (ibyte s x) r 1#usize how fits (by simp [hr])
         (Or.inl (ibyte_some s x h hs).1))
       rintro ⟨n, t⟩ ⟨hn, ht⟩
       exact ⟨by rw [hn, hr], by rw [ht, hr]; rfl⟩
+
+/-- `run` takes every byte it is given, and leaves the state that `byte`
+leaves taking them one at a time: a run below `SHORT_BYTES` by `sum_short`,
+a longer one in blocks. -/
+theorem run_spec (s : checksum.Internet) (r : Slice U8) :
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run s r ⦃ p =>
+      p.1.val = r.val.length ∧ p.2 = r.val.foldl ibyte s ⦄ := by
+  unfold checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+  by_cases hshort : Slice.len r < checksum.SHORT_BYTES
+  · simp only [hshort, ↓reduceIte]
+    exact take_spec s r .Short (by
+      simp only [RunFits]
+      simp [checksum.SHORT_BYTES] at hshort
+      scalar_tac)
+  · simp only [hshort, ↓reduceIte]
+    unfold checksum.Internet.take_long
+    exact take_spec s r .Blocks trivial
 
 /-- `Default::default` is `new`. -/
 theorem default_spec :
@@ -1983,6 +2016,7 @@ theorem internet_spec (bytes : Slice U8) :
 #print axioms fold_swap
 #print axioms evenPart_last
 #print axioms run_tail
+#print axioms take_spec
 #print axioms run_spec
 #print axioms default_spec
 #print axioms full_spec

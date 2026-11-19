@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_fold_to_16
+public import FictionetCodec.Groups.checksum_SHORT_BYTES
 public import FictionetCodec.Groups.checksum_swapped
 public import FictionetCodec.Groups.checksum_total_blocks_loop
 public import FictionetCodec.Groups.checksum_add_wide
 public import FictionetCodec.Groups.checksum_le_pair
-public import FictionetCodec.Groups.checksum_SHORT_BYTES
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
