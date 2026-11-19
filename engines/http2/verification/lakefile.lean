@@ -60,6 +60,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EnginePort
 -- The IPv6 words of a bracketed host (`ipv6_words`) against `ipv6B`.
 @[default_target] lean_lib Http2EngineIpv6
+-- The origin key of an authority (`put_host`, `origin_key`) against `hostB` and `keyB`.
+@[default_target] lean_lib Http2EngineKey
 -- `fields::classify` against the spec's `classify`, by site.
 @[default_target] lean_lib Http2EngineClassifySpec
 -- The HPACK integer limits of the translated prefix-integer reader.
