@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.fields_put
+public import FictionetEngineHttp2.Groups.fields_hex_char
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,21 +20,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http2
-/-- [fictionet_engine_http2::fields::put_decimal]: loop 0:
+/-- [fictionet_engine_http2::fields::put_hex]: loop 0:
     Source: 'engines/http2/src/fields.rs' -/
 @[rust_loop]
-def fields.put_decimal_loop0
+def fields.put_hex_loop0
   (value : Std.U64) (place : Std.U64) : Result Std.U64 := do
-  let i ← place * 10#u64
+  let i ← place * 16#u64
   if i <= value
-  then fields.put_decimal_loop0 value i
+  then fields.put_hex_loop0 value i
   else ok place
 partial_fixpoint
 
-/-- [fictionet_engine_http2::fields::put_decimal]: loop 1:
+/-- [fictionet_engine_http2::fields::put_hex]: loop 1:
     Source: 'engines/http2/src/fields.rs' -/
 @[rust_loop]
-def fields.put_decimal_loop1
+def fields.put_hex_loop1
   (scratch : Slice Std.U8) (value : Std.U64) (place : Std.U64)
   (out : Std.Usize) :
   Result (Std.Usize × (Slice Std.U8))
@@ -41,23 +42,23 @@ def fields.put_decimal_loop1
   if place > 0#u64
   then
     let i ← value / place
-    let i1 ← i % 10#u64
+    let i1 ← i % 16#u64
     let i2 ← lift (UScalar.cast .U8 i1)
-    let i3 ← i2 + 48#u8
+    let i3 ← fields.hex_char i2
     let (out1, scratch1) ← fields.put scratch out i3
-    let place1 ← place / 10#u64
-    fields.put_decimal_loop1 scratch1 value place1 out1
+    let place1 ← place / 16#u64
+    fields.put_hex_loop1 scratch1 value place1 out1
   else ok (out, scratch)
 partial_fixpoint
 
-/-- [fictionet_engine_http2::fields::put_decimal]:
+/-- [fictionet_engine_http2::fields::put_hex]:
     Source: 'engines/http2/src/fields.rs' -/
-def fields.put_decimal
+def fields.put_hex
   (scratch : Slice Std.U8) («at» : Std.Usize) (value : Std.U32) :
   Result (Std.Usize × (Slice Std.U8))
   := do
   let value1 ← lift (UScalar.cast .U64 value)
-  let place ← fields.put_decimal_loop0 value1 1#u64
-  fields.put_decimal_loop1 scratch value1 place «at»
+  let place ← fields.put_hex_loop0 value1 1#u64
+  fields.put_hex_loop1 scratch value1 place «at»
 
 end fictionet_engine_http2

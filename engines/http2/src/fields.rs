@@ -1182,17 +1182,23 @@ fn put_chars(scratch: &mut [u8], from: usize, to: usize, at: usize) -> usize {
     out
 }
 
-/// Writes `value` in decimal, no leading zero.
-fn put_decimal(scratch: &mut [u8], at: usize, value: u32) -> usize {
+/// The lowercase hexadecimal digit for `d`, below 16.
+fn hex_char(d: u8) -> u8 {
+    if d < 10 { d + 48 } else { d + 87 }
+}
+
+/// RFC 4291 section 2.2 (`hexText`): writes `value` in lowercase
+/// hexadecimal, no leading zero.
+fn put_hex(scratch: &mut [u8], at: usize, value: u32) -> usize {
     let value = value as u64;
     let mut place: u64 = 1;
-    while place * 10 <= value {
-        place *= 10;
+    while place * 16 <= value {
+        place *= 16;
     }
     let mut out = at;
     while place > 0 {
-        out = put(scratch, out, ((value / place) % 10) as u8 + 48);
-        place /= 10;
+        out = put(scratch, out, hex_char(((value / place) % 16) as u8));
+        place /= 16;
     }
     out
 }
@@ -1444,7 +1450,7 @@ fn put_host(scratch: &mut [u8], start: usize, end: usize, bracket: bool, at: usi
                     if k > 0 {
                         out = put(scratch, out, 58);
                     }
-                    out = put_decimal(scratch, out, words[k]);
+                    out = put_hex(scratch, out, words[k]);
                     k += 1;
                 }
                 return put(scratch, out, 93);

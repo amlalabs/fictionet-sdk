@@ -413,7 +413,7 @@ theorem ipv6Words_eq (y : List UInt8) : ipv6Words (uriString y) = ipv6B y := by
 def hostB (x : List UInt8) : List UInt8 :=
   if x.head? == some 91 && x.getLast? == some 93 then
     match ipv6B ((x.drop 1).dropLast) with
-    | some ws => ascii ("[" ++ String.intercalate ":" (ws.map toString) ++ "]")
+    | some ws => ascii ("[" ++ String.intercalate ":" (ws.map hexText) ++ "]")
     | none => x.flatMap latin1
   else x.flatMap latin1
 

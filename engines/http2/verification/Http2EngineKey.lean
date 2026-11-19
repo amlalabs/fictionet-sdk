@@ -7,7 +7,7 @@ engine writes an authority's origin key into scratch, octet for octet as
 the spec's `keyB` (`Http2EngineOriginSpec`) makes it.
 
 - `put_host_spec`: `fields::put_host` writes `hostB` of the host: an IPv6
-  literal as its eight decimal words between "[" and "]" (`ipv6_words_spec`,
+  literal as its eight hexadecimal words between "[" and "]" (`ipv6_words_spec`,
   `put_host_words_spec`), anything else as the UTF-8 of its octets
   (`put_chars`), "]" after it when the split at "]:" took it from the host.
 - `origin_key_spec`: `fields::origin_key` writes the normalized authority
@@ -31,15 +31,15 @@ namespace Http2EngineKey
 
 /-! ## `put_host` against `hostB` -/
 
-/-- Decimal words, each after ":" (`canonicalHost` past its first word). -/
+/-- Hexadecimal words, each after ":" (`canonicalHost` past its first word). -/
 def colonWords (l : List Nat) : List UInt8 :=
-  l.flatMap (fun y => Http2Spec.Interface.ascii ":" ++ Http2Spec.Interface.ascii (toString y))
+  l.flatMap (fun y => Http2Spec.Interface.ascii ":" ++ Http2Spec.Interface.ascii (Http2Spec.Interface.hexText y))
 
 theorem ascii_colon : Http2Spec.Interface.ascii ":" = [58] := by decide +kernel
 
 theorem ascii_intercalate (x : Nat) (l : List Nat) :
-    Http2Spec.Interface.ascii (String.intercalate ":" ((x :: l).map toString)) =
-      Http2Spec.Interface.ascii (toString x) ++ colonWords l := by
+    Http2Spec.Interface.ascii (String.intercalate ":" ((x :: l).map Http2Spec.Interface.hexText)) =
+      Http2Spec.Interface.ascii (Http2Spec.Interface.hexText x) ++ colonWords l := by
   induction l generalizing x with
   | nil => simp [colonWords]
   | cons y l ih =>
@@ -48,7 +48,7 @@ theorem ascii_intercalate (x : Nat) (l : List Nat) :
     simp [colonWords, List.append_assoc]
 
 theorem colonWords_cons (y : Nat) (l : List Nat) :
-    colonWords (y :: l) = 58 :: (Http2Spec.Interface.ascii (toString y) ++ colonWords l) := by
+    colonWords (y :: l) = 58 :: (Http2Spec.Interface.ascii (Http2Spec.Interface.hexText y) ++ colonWords l) := by
   simp [colonWords, ascii_colon]
 
 theorem put_host_loop_spec (words : Array U32 8#usize) :
@@ -83,9 +83,9 @@ theorem put_host_loop_spec (words : Array U32 8#usize) :
       obtain ⟨n1, s1, hp1, hn1, w1⟩ := put_spec s out 58#u8 (by omega)
       simp only [List.length_singleton] at hn1
       obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec words k (by simp; omega))
-      obtain ⟨w2, ⟨n2, s2, hp2, hn2, wr2⟩, hw2⟩ := put_decimal_spec s1 n1 x (by
+      obtain ⟨w2, ⟨n2, s2, hp2, hn2, wr2⟩, hw2⟩ := put_hex_spec s1 n1 x (by
         rw [w1.1, hn1, hxv]; omega)
-      have hl2 : w2.length = (Http2Spec.Interface.ascii (toString x.val)).length := by
+      have hl2 : w2.length = (Http2Spec.Interface.ascii (Http2Spec.Interface.hexText x.val)).length := by
         rw [← hw2, List.length_map]
       obtain ⟨k1, hk1, hk1v⟩ := usize_add k 1#usize (by simp; scalar_tac)
       have hk1v' : k1.val = k.val + 1 := by simpa using hk1v
@@ -109,12 +109,12 @@ theorem put_host_loop_spec (words : Array U32 8#usize) :
 /-- The whole loop: the eight words, ":" between them. -/
 theorem put_host_words_spec (words : Array U32 8#usize) (s : Slice U8) (out : Usize)
     (hroom : out.val + (Http2Spec.Interface.ascii
-      (String.intercalate ":" ((words.val.map (·.val)).map toString))).length ≤ s.val.length) :
+      (String.intercalate ":" ((words.val.map (·.val)).map Http2Spec.Interface.hexText))).length ≤ s.val.length) :
     ∃ (s' : Slice U8) (n' : Usize) (w : List U8),
       fictionet_engine_http2.fields.put_host_loop s words out 0#usize = ok (s', n') ∧
       n'.val = out.val + w.length ∧ Wrote s s' out.val w ∧
       w.map octet = Http2Spec.Interface.ascii
-        (String.intercalate ":" ((words.val.map (·.val)).map toString)) := by
+        (String.intercalate ":" ((words.val.map (·.val)).map Http2Spec.Interface.hexText)) := by
   have hl8 : words.val.length = 8 := by simp
   have hws : words.val.map (·.val) =
       (words.val[0]'(by omega)).val :: (words.val.drop 1).map (·.val) := by
@@ -133,8 +133,8 @@ theorem put_host_words_spec (words : Array U32 8#usize) (s : Slice U8) (out : Us
   have hn0 : ¬ (0#usize : Usize) > 0#usize := by decide
   obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec words 0#usize (by simp))
   have hxv' : x = words.val[0]'(by omega) := by rw [hxv]; rfl
-  obtain ⟨w2, ⟨n2, s2, hp2, hn2, wr2⟩, hw2⟩ := put_decimal_spec s out x (by rw [hxv']; omega)
-  have hl2 : w2.length = (Http2Spec.Interface.ascii (toString x.val)).length := by
+  obtain ⟨w2, ⟨n2, s2, hp2, hn2, wr2⟩, hw2⟩ := put_hex_spec s out x (by rw [hxv']; omega)
+  have hl2 : w2.length = (Http2Spec.Interface.ascii (Http2Spec.Interface.hexText x.val)).length := by
     rw [← hw2, List.length_map]
   obtain ⟨k1, hk1, hk1v⟩ := usize_add 0#usize 1#usize (by scalar_tac)
   have hk1v' : k1.val = 1 := by simpa using hk1v
@@ -292,7 +292,7 @@ theorem put_host_spec (s : Slice U8) (a e at0 : Usize) (bracket : Bool) (hae : a
       have hB : hostB (hostIn s a.val e.val bracket) =
           match ipv6B ((seg s (a.val + 1) inner.val).map octet) with
           | some ws => Http2Spec.Interface.ascii
-              ("[" ++ String.intercalate ":" (ws.map toString) ++ "]")
+              ("[" ++ String.intercalate ":" (ws.map Http2Spec.Interface.hexText) ++ "]")
           | none => (hostIn s a.val e.val bracket).flatMap latin1 := by
         unfold hostB
         rw [hcond, hc, hinner]
@@ -315,7 +315,7 @@ theorem put_host_spec (s : Slice U8) (a e at0 : Usize) (bracket : Bool) (hae : a
           rw [w1.1, hn1]
           omega)
         have hl2 : w2.length = (Http2Spec.Interface.ascii
-            (String.intercalate ":" ((words.val.map (·.val)).map toString))).length := by
+            (String.intercalate ":" ((words.val.map (·.val)).map Http2Spec.Interface.hexText))).length := by
           rw [← hw2, List.length_map]
         obtain ⟨n3, s3, hp3, hn3, w3⟩ := put_spec s2 n2 93#u8 (by
           rw [wr2.1, w1.1, hn2, hn1, hl2]
