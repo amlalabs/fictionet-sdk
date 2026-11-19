@@ -39,12 +39,20 @@ def Tcp.free
   Result Bool
   := do
   let i ← fictionet_core.queue.Queue.impl.len self.ip
-  let i1 ← i + self.deferred_len
-  let i2 ← i1 + self.batch_reserve
-  let i3 ← i2 + ip
-  let i4 ← fictionet_core.queue.Queue.impl.len self.user
-  let i5 ← i4 + user
-  ok ((i3 <= IPQ) && (i5 <= USERQ))
+  let i1 ← lift (UScalar.cast .U128 i)
+  let i2 ← lift (UScalar.cast .U128 self.deferred_len)
+  let i3 ← i1 + i2
+  let i4 ← lift (UScalar.cast .U128 self.batch_reserve)
+  let i5 ← i3 + i4
+  let i6 ← lift (UScalar.cast .U128 ip)
+  let ip_used ← i5 + i6
+  let i7 ← fictionet_core.queue.Queue.impl.len self.user
+  let i8 ← lift (UScalar.cast .U128 i7)
+  let i9 ← lift (UScalar.cast .U128 user)
+  let user_used ← i8 + i9
+  let i10 ← lift (UScalar.cast .U128 IPQ)
+  let i11 ← lift (UScalar.cast .U128 USERQ)
+  ok ((ip_used <= i10) && (user_used <= i11))
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::work_room]:
     Source: 'engines/tcp/src/lib.rs' -/

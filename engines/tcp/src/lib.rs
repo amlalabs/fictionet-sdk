@@ -632,10 +632,15 @@ impl<
 
     /// Whether `ip` places toward IP and `user` toward the application are
     /// free, beyond what a pending batch holds and is promised.
+    /// The sums are taken in `u128`, where four `usize` values cannot
+    /// overflow, so the answer holds for every queue size.
     fn free(&self, ip: usize, user: usize) -> bool {
-        let deferred = self.deferred_len;
-        (self.ip.len() + deferred + self.batch_reserve + ip <= IPQ)
-            & (self.user.len() + user <= USERQ)
+        let ip_used = self.ip.len() as u128
+            + self.deferred_len as u128
+            + self.batch_reserve as u128
+            + ip as u128;
+        let user_used = self.user.len() as u128 + user as u128;
+        (ip_used <= IPQ as u128) & (user_used <= USERQ as u128)
     }
 
     /// Whether the engine's own work (a poll, a send or a delivery) may run:
