@@ -130,6 +130,7 @@ import TcpEngineRefines.Send.ReceiveAck
 import TcpEngineRefines.Trunk.FinishSegment
 import TcpEngineRefines.Receive.Data
 import TcpEngineRefines.Receive.Synchronized
+import TcpEngineRefines.Receive.Segment
 import TcpEngineRefines.Receive.TrimSyn
 import TcpEngineRefines.Clip
 import TcpEngineRefines.Trunk.Wrap
