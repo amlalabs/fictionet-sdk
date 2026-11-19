@@ -11,6 +11,6 @@ lean=(systemd-run --user --scope --quiet --slice=fictionet-lean.slice -p MemoryM
 cd "$pkg"
 mkdir -p Http3Trace/Traces
 "${lean[@]}" build QuicTrace.Traces.Local Http3Trace.Diagnose --wfail
-python3 -I tools/http3_to_lean.py "$data/EvalHttp3.lean"
+python3 -I tools/http3_to_lean.py local "$data/EvalHttp3.lean"
 "${lean[@]}" env lean "$data/EvalHttp3.lean" > "$data/verdicts-http3.txt"
-python3 -I tools/http3_to_lean.py Http3Trace/Traces/Local.lean --verdicts "$data/verdicts-http3.txt"
+python3 -I tools/http3_to_lean.py local Http3Trace/Traces/Local.lean --verdicts "$data/verdicts-http3.txt"

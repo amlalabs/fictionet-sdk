@@ -10,16 +10,19 @@ structure PacketView where
   payload : Bytes
   frames : List FrameView
 
+/-- RFC 9000 17.2 and RFC 9369 3.2: the packet type of a version 1 or
+version 2 header (`Version.ofWire?`, `LongType.ofBits`). Retry and Version
+Negotiation carry no frames and have no packet type here. -/
 def PacketView.packetType (p : PacketView) : Option PacketType := do
   let b ← p.header.head?
   if b.toNat < 128 then some .oneRtt
-  else if (p.header.drop 1).take 4 != [0, 0, 0, 1] then none
   else
-    match b.toNat / 16 % 4 with
-    | 0 => some .initial
-    | 1 => some .zeroRtt
-    | 2 => some .handshake
-    | _ => none
+    let v ← Version.ofWire? (beNat ((p.header.drop 1).take 4))
+    match LongType.ofBits v (b.toNat / 16 % 4) with
+    | .initial => some .initial
+    | .zeroRtt => some .zeroRtt
+    | .handshake => some .handshake
+    | .retry => none
 
 def PacketView.role (p : PacketView) : Role := if p.fromServer then .server else .client
 
@@ -112,8 +115,22 @@ def FrameRules (p : PacketView) (kind : PacketType) (f : Frame) : Prop :=
   f.PermittedIn kind ∧
   match f with
   | .ack n _ first ranges _ => ¬ AckNegative n first ranges
+  -- 19.4: RESET_STREAM for the receiver's send-only stream is STREAM_STATE_ERROR.
+  | .resetStream id _ _ => ¬ RecvOnly p.role id
+  -- 19.5: STOP_SENDING for the receiver's receive-only stream is STREAM_STATE_ERROR.
+  | .stopSending id _ => ¬ SendOnly p.role id
   | .crypto off data => off + data.length ≤ varintMax
+  -- 19.7: "Clients MUST NOT send NEW_TOKEN frames"; an empty Token is
+  -- FRAME_ENCODING_ERROR.
+  | .newToken token => p.fromServer = true ∧ token ≠ []
   | .stream id off data _ => ¬ RecvOnly p.role id ∧ off + data.length ≤ varintMax
+  -- 19.10: MAX_STREAM_DATA for the receiver's receive-only stream is STREAM_STATE_ERROR.
+  | .maxStreamData id _ => ¬ SendOnly p.role id
+  -- 19.11 and 19.14: a stream count above 2^60 is FRAME_ENCODING_ERROR.
+  | .maxStreams _ n => n ≤ 2 ^ 60
+  | .streamsBlocked _ n => n ≤ 2 ^ 60
+  -- 19.13: STREAM_DATA_BLOCKED for the receiver's send-only stream is STREAM_STATE_ERROR.
+  | .streamDataBlocked id _ => ¬ RecvOnly p.role id
   | .newConnectionId seq retire _ _ => retire ≤ seq
   | .handshakeDone => p.fromServer = true
   | _ => True

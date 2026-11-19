@@ -24,21 +24,31 @@ def BodyOk (atEnd : Bool) (f : FrameView) : Prop :=
   | .ack n delay first ranges ecn => k = (if ecn.isSome then 3 else 2) ∧
     enc ([n, delay, ranges.length, first] ++ ranges.flatMap (fun r => [r.gap, r.len]) ++
       (match ecn with | some e => [e.ect0, e.ect1, e.ce] | none => [])) []
+  | .resetStream s e size => k = 0x04 ∧ enc [s, e, size] []
+  | .stopSending s e => k = 0x05 ∧ enc [s, e] []
   | .crypto off data => k = 6 ∧ enc [off, data.length] data
+  | .newToken token => k = 0x07 ∧ enc [token.length] token
   | .stream id off data fin =>
     let offBit := k.testBit 2
     let lenBit := k.testBit 1
     k = 8 + 4 * offBit.toNat + 2 * lenBit.toNat + fin.toNat ∧
       (offBit = false → off = 0) ∧ (lenBit = false → atEnd = true) ∧
       enc ([id] ++ (if offBit then [off] else []) ++ (if lenBit then [data.length] else [])) data
+  | .maxData n => k = 0x10 ∧ enc [n] []
   | .maxStreamData s n => k = 0x11 ∧ enc [s, n] []
+  | .maxStreams d n => k = (if d = .bidi then 0x12 else 0x13) ∧ enc [n] []
+  | .dataBlocked n => k = 0x14 ∧ enc [n] []
+  | .streamDataBlocked s n => k = 0x15 ∧ enc [s, n] []
+  | .streamsBlocked d n => k = (if d = .bidi then 0x16 else 0x17) ∧ enc [n] []
   | .newConnectionId seq ret cid token =>
     k = 0x18 ∧ 1 ≤ cid.length ∧ cid.length ≤ 20 ∧ token.length = 16 ∧
       enc [seq, ret] ([UInt8.ofNat cid.length] ++ cid ++ token)
+  | .retireConnectionId seq => k = 0x19 ∧ enc [seq] []
+  | .pathChallenge data => k = 0x1a ∧ data.length = 8 ∧ enc [] data
+  | .pathResponse data => k = 0x1b ∧ data.length = 8 ∧ enc [] data
   | .connectionCloseQuic e ft reason => k = 0x1c ∧ enc [e, ft, reason.length] reason
   | .connectionCloseApp e reason => k = 0x1d ∧ enc [e, reason.length] reason
   | .handshakeDone => k = 0x1e ∧ enc [] []
-  | _ => False
 
 instance (b : Bool) (f : FrameView) : Decidable (BodyOk b f) := by
   obtain ⟨frame, k, wireKind, fields, tail⟩ := f
@@ -65,9 +75,13 @@ private theorem fields_sound (last : Bool) (kind : Nat) (frame : Frame) (fields 
   case ack largest delay first ranges ecn =>
     obtain ⟨hk, vs, rfl⟩ := h
     cases ecn <;> exact ⟨hk, by simpa only [List.append_nil] using varintsOk_sound vs⟩
-  case maxStreamData =>
+  case resetStream | stopSending | maxData | maxStreamData | maxStreams | dataBlocked
+      | streamDataBlocked | streamsBlocked | retireConnectionId =>
     obtain ⟨hk, vs, rfl⟩ := h
     exact ⟨hk, by simpa using varintsOk_sound vs⟩
+  case pathChallenge | pathResponse =>
+    obtain ⟨hk, hl, vs, rfl⟩ := h
+    exact ⟨hk, hl, by simp [varintsOk_empty vs]⟩
   case stream =>
     obtain ⟨hk, off, lastOk, vs, rfl⟩ := h
     exact ⟨kind.testBit 2, kind.testBit 1, hk, off, lastOk, fields.flatten, varintsOk_sound vs, rfl⟩

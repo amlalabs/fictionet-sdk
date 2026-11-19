@@ -38,11 +38,22 @@ def Stream.append (s : Stream) (fragment : Fragment) : Option Stream := do
     else
       some { s with data := s.data ++ fragment.data.drop overlap, finalSize := final }
 
+/-- Insert after the fragments with the same or a smaller offset. -/
+def insertByOffset (f : Fragment) : List Fragment → List Fragment
+  | [] => [f]
+  | g :: gs => if f.offset < g.offset then f :: g :: gs else g :: insertByOffset f gs
+
+/-- A stable sort by offset. It is structural, so the kernel reduces it on
+long streams; `List.mergeSort` is well-founded recursion and `decide
++kernel` got stuck in it on network captures. -/
+def sortByOffset (fs : List Fragment) : List Fragment :=
+  fs.foldl (fun sorted f => insertByOffset f sorted) []
+
 def assemble (packets : List QuicTrace.PacketView) : Option (List Stream) :=
   let pieces := fragments packets
   let streams := (pieces.map (fun f => (f.fromServer, f.id))).eraseDups
   streams.mapM fun (server, id) =>
     let chunks := pieces.filter (fun f => f.fromServer == server && f.id == id)
-    (chunks.mergeSort (fun a b => a.offset ≤ b.offset)).foldlM Stream.append ⟨server, id, [], none⟩
+    (sortByOffset chunks).foldlM Stream.append ⟨server, id, [], none⟩
 
 end Http3Trace

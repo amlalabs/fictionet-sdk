@@ -11,7 +11,7 @@ lean=(systemd-run --user --scope --quiet --slice=fictionet-lean.slice -p MemoryM
 cd "$pkg"
 mkdir -p QuicTrace/Traces
 "${lean[@]}" build QuicTrace.Diagnose --wfail
-python3 -I tools/quic_to_lean.py "$data" "$data/EvalQuic.lean"
+python3 -I tools/quic_to_lean.py local "$data" "$data/EvalQuic.lean"
 "${lean[@]}" env lean "$data/EvalQuic.lean" > "$data/verdicts-quic.txt"
-python3 -I tools/quic_to_lean.py "$data" QuicTrace/Traces/Local.lean \
+python3 -I tools/quic_to_lean.py local "$data" QuicTrace/Traces/Local.lean \
   --verdicts "$data/verdicts-quic.txt"
