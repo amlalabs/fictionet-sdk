@@ -126,7 +126,8 @@ theorem ack_fill_refused :
     ¬ ∃ out t, Step laterOwed (.send .initial 1 1200 (hdrS 1) ackFill) out t := by
   rintro ⟨out, t, h⟩
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ oneAck =>
+  | send ok _ =>
+    have oneAck := ok.oneAck
     simp [ackFill, ack0, ackEcn0, Frame.isAck, List.filter_append] at oneAck
   | exhaust _ exhausted => asimp at exhausted
   | keysExhausted _ spent =>
@@ -200,12 +201,8 @@ theorem later_owed_ack_small {address : Address} {g : Frame}
 the datagram does not yet hold (`Coalescable`'s `keys` and `onePerLevel`). -/
 theorem coalescable_space {s : Machine} (co : Coalescable s) :
     ∃ sp, s.writeKeys sp = true ∧ ∀ q ∈ s.datagram, q.space ≠ sp := by
-  obtain ⟨sp, _, _, _, _, _, _, keys, _, _, _,
-    _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _,
-    _, _, onePerLevel, -⟩ := co
-  exact ⟨sp, keys, onePerLevel⟩
+  obtain ⟨sp, _, _, _, _, _, ok, _⟩ := co
+  exact ⟨sp, ok.keys, ok.onePerLevel⟩
 
 set_option maxHeartbeats 4000000 in
 /-- RFC 9000 sections 13.2.1, 13.2.3, 14.1 and 19.3, with `Step.send`'s
@@ -224,21 +221,18 @@ theorem later_owed_not_enabled : ¬ Enabled laterOwed (.ack .initial 0) := by
   cases step with
   | exhaust => simp at tx
   | keysExhausted => simp at tx
-  | send _ _ _ _ _ _ _ nonempty _ _
-      framesValid encoded _ headerOk _ _ _ _ _
-      _ oneAck _ _ _ _ _
-      _ _ _ _ _ _ _ _
-      packetSize _ _ padded =>
-    have acks := not_in_flight_acks live framesValid fl
+  | send ok padded =>
+    have acks := not_in_flight_acks live ok.framesValid fl
+    have oneAck := ok.oneAck
     rw [List.filter_eq_self.mpr acks] at oneAck
     obtain ⟨g, rfl⟩ : ∃ g, frames = [g] := by
       rcases frames with _ | ⟨g, _ | ⟨g', rest⟩⟩
-      · exact absurd rfl nonempty
+      · exact absurd rfl ok.nonempty
       · exact ⟨g, rfl⟩
       · simp at oneAck
-    have small := later_owed_ack_small (framesValid g (by simp)) (encoded g (by simp))
+    have small := later_owed_ack_small (ok.framesValid g (by simp)) (ok.encoded g (by simp))
       (acks g (by simp))
-    obtain ⟨usableDest, source, token, -, numbering⟩ := headerOk
+    obtain ⟨usableDest, source, token, -, numbering⟩ := ok.headerOk
     have dest := usable_short later_owed_reachable usableDest
     have sourceLen : header.sourceId.length = 8 := by rw [source (by decide)]; asimp
     have tokenEq : header.token = [] := by rw [token rfl]; asimp
@@ -246,7 +240,7 @@ theorem later_owed_not_enabled : ¬ Enabled laterOwed (.ack .initial 0) := by
       rcases numbering with ⟨bits, -⟩
       simp only [List.mem_cons, List.not_mem_nil, or_false] at bits
       omega
-    obtain ⟨-, -, ⟨eq, -⟩, -, -⟩ := packetSize
+    obtain ⟨-, -, ⟨eq, -⟩, -, -⟩ := ok.packetSize
     have body := varint_bytes_le (header.bits / 8 + FramesBytes [g] + TagBytes)
     have short : bytes ≤ 100 := by
       rw [eq]

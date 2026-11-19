@@ -116,9 +116,17 @@ theorem gWrite : Step (rowStart rows) (.write .initial exampleBytes) [] (g1 rows
 
 theorem gSend : Step (g1 rows) (.send .initial 0 1200 helloHdr helloFrames)
     (sendOut (g1 rows) .initial 0 1200 helloHdr helloFrames) (g2 rows) := by
-  apply Step.send (after := 1) (padded := .inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> gsimp))
-    (reserve := .next (by gsimp) (by decide) (fun _ => rfl))
-    (room := fun _ _ => atMost_empty _ (fun sp k => by cases sp <;> gsimp))
+  refine Step.send (after := 1)
+    { sending := ?_, keys := ?_, reserve := .next (by gsimp) (by decide) (fun _ => rfl), skip := ?_,
+      applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => atMost_empty _ (fun sp k => by cases sp <;> gsimp), responseCount := ?_,
+      doneFirst := ?_, firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_,
+      packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> gsimp))
   all_goals first | (gsimp; done) | (gsimp; intro higher; cases higher <;> simp) | gsimp
 
 theorem gFlush : Step (g2 rows) (.flush 1200) [.datagram 1200 exampleAddress] (g3 rows) := by
@@ -181,9 +189,17 @@ theorem gAck (three : 3 ≤ rows) : Step (g9 rows) (.send .initial 1 1200 ackHdr
   have one : AtMost (SentHeld (g9 rows)) 1 :=
     atMost_single (a := (Space.initial, 0)) fun ⟨sp, k⟩ ⟨r, at_, _, _⟩ => by
       cases sp <;> by_cases k0 : k = 0 <;> gsimp at at_ ⊢ <;> simp_all
-  apply Step.send (after := 2) (padded := .inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> gsimp))
-    (reserve := .next (by gsimp) (by decide) (fun h => by gsimp at h))
-    (room := fun _ _ => AtMost.le (by gsimp; omega) one)
+  refine Step.send (after := 2)
+    { sending := ?_, keys := ?_, reserve := .next (by gsimp) (by decide) (fun h => by gsimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => AtMost.le (by gsimp; omega) one, responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> gsimp))
   all_goals first | (gsimp; done) | (gsimp; intro higher; cases higher <;> simp) | gsimp
 
 theorem gAckFlush : Step (g10 rows) (.flush 1200) [.datagram 1200 exampleAddress] (g11 rows) := by

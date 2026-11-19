@@ -393,7 +393,7 @@ theorem step_room_kept {s t : Machine} {ev : Event} {out : List Effect} (r : Rea
     have room2 : AtMost (SentHeld s) (s.config.sentLimit -
         (if frames.any Eliciting = true ∧ s.probeOwed = some k.1 then 1 else 2)) := by
       match h with
-      | .send (room := room) .. => exact room both.1 both.2
+      | .send ok _ => exact ok.room both.1 both.2
       | .exhaust .. => exact absurd at_ notOld
       | .keysExhausted .. => exact absurd at_ notOld
     simp [el] at room2

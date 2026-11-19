@@ -223,13 +223,13 @@ theorem send_protected {s t : Machine} {space : Space} {number bytes : Nat} {hea
           unprotect open_ P c hpKey pt v s.generation head.length largestReceived wire =
             some (number, plain) := by
   cases step with
-  | send _ _ reserve _ _ _ _ _ version _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
+  | send ok _ =>
     have size : bytes = PacketBytes space header.destinationId header.sourceId header.token
-        (header.bits / 8) (FramesBytes frames) := packetSize.2.2.1.1
-    have room : SampleRoom (header.bits / 8) (FramesBytes frames) := packetSize.2.2.1.2
-    have enc := headerOk.2.2.2.2
+        (header.bits / 8) (FramesBytes frames) := ok.packetSize.2.2.1.1
+    have room : SampleRoom (header.bits / 8) (FramesBytes frames) := ok.packetSize.2.2.1.2
+    have enc := ok.headerOk.2.2.2.2
     have numberSmall : number < 2 ^ 62 := by
-      cases reserve with | next _ room _ => omega
+      cases ok.reserve with | next _ room _ => omega
     obtain ⟨bits, trunc, -, -⟩ := enc
     have width : 1 ≤ header.bits / 8 ∧ header.bits / 8 ≤ 4 := by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at bits
@@ -242,17 +242,17 @@ theorem send_protected {s t : Machine} {space : Space} {number bytes : Nat} {hea
     obtain ⟨wires, plain, head, all, encs, plen, rest⟩ := image_protected (space := space) (v := v)
       (dcid := header.destinationId) (scid := header.sourceId) (token := header.token)
       (full := number) (g := s.generation) (keyPhase := header.keyPhase) (spin := spin)
-      sealer open_ aead P suite hpKey keyLen ids width encoded
+      sealer open_ aead P suite hpKey keyLen ids width ok.encoded
       (fun ini => by subst ini; simp only [PacketBytes] at size; omega)
       (by cases space <;> simp only [PacketBytes] at size <;> omega) room
-    refine ⟨version ▸ named, wires, plain, head, all, encs, plen, ?_⟩
+    refine ⟨ok.version ▸ named, wires, plain, head, all, encs, plen, ?_⟩
     intro pt octs ad sealed c wire
     obtain ⟨image, len, hp, roundtrip⟩ := rest
     unfold SendPacket
     simp only [ad, sealed, octs] at *
     rw [truncEq]
     refine ⟨image, len.trans size.symm, hp, fun largest largestReceived isLargest above heard reorder lv => ?_⟩
-    obtain ⟨allowed, window_eq⟩ := number_encoding_allowed headerOk.2.2.2.2 isLargest above numberSmall
+    obtain ⟨allowed, window_eq⟩ := number_encoding_allowed ok.headerOk.2.2.2.2 isLargest above numberSmall
     exact roundtrip largest largestReceived allowed heard (by rw [window_eq]; exact reorder) lv
   | _ => simp at sent
 

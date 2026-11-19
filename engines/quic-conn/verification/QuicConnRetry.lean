@@ -234,7 +234,9 @@ theorem step_client_datagram {s t : Machine} {ev : Event} {out : List Effect}
     have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
     exact (((apply_generation_datagram s _).trans (frames_datagram_kept frames)).trans
       (receive_datagram _ _ _ _ _ _)).inv inv
-  case send => exact send_inv inv (by assumption)
+  case send =>
+    rename_i _ _ _ _ _ _ ok _
+    exact send_inv inv ok.applicationReady
   case acked =>
     refine DatagramKept.inv (DatagramKept.trans ?_ (acknowledge_datagram _ _ _)) inv
     exact ⟨rfl, rfl, id, id⟩
@@ -399,9 +401,17 @@ theorem retry_flush_refused : ¬ ∃ out t, Step f7 (.flush bytes) out t := by
 ID, with its token and the ClientHello again from offset 0. -/
 theorem send7 : Step f7 (.send .initial 2 1200 (retryHdr 2) againFrames)
     (sendOut f7 .initial 2 1200 (retryHdr 2) againFrames) f8 := by
-  apply Step.send (after := 3) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> rrsimp))
-    (reserve := .next (by rrsimp) (by decide) (fun h => by rrsimp at h))
-    (room := fun _ _ => atMost_empty _ (fun sp k => by cases sp <;> rrsimp))
+  refine Step.send (after := 3)
+    { sending := ?_, keys := ?_, reserve := .next (by rrsimp) (by decide) (fun h => by rrsimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => atMost_empty _ (fun sp k => by cases sp <;> rrsimp), responseCount := ?_,
+      doneFirst := ?_, firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_,
+      packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> rrsimp))
   all_goals first | (rrsimp; done) | (rrsimp; intro higher; cases higher <;> simp) | rrsimp
 
 theorem flush8 : Step f8 (.flush 1200) [.datagram 1200 addr] f9 := by
