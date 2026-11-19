@@ -21,6 +21,7 @@ package ipSpec where
 @[default_target] lean_lib IpProbeRuns
 @[default_target] lean_lib IpBudgetRuns
 @[default_target] lean_lib IpReroute
+@[default_target] lean_lib IpRedirectRuns
 
 @[default_target] lean_lib IpRateLimit
 
