@@ -2,12 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
-public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.IP_WORK
-public import FictionetEngineTcp.Groups.USER_WORK
-public import FictionetEngineTcp.Groups.POLLS
-public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,76 +49,5 @@ def Tcp.free
   let i10 ← lift (UScalar.cast .U128 IPQ)
   let i11 ← lift (UScalar.cast .U128 USERQ)
   ok ((ip_used <= i10) && (user_used <= i11))
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::work_room]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def Tcp.work_room
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result Bool
-  := do
-  let b ← control.Tcb.spent self.tcb
-  let b1 ←
-    Tcp.free coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self IP_WORK USER_WORK
-  ok ((¬ b) && b1)
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::output_room]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def Tcp.output_room
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result Bool
-  := do
-  let i ← IP_ROOM
-  let i1 ← USER_ROOM
-  Tcp.free coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst self i i1
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::room_below]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def Tcp.room_below
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result Bool
-  := do
-  let b ← control.Tcb.spent self.tcb
-  let b1 ←
-    Tcp.output_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self
-  ok ((¬ b) && b1)
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::room_above]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def Tcp.room_above
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result Bool
-  := do
-  let b ← control.Tcb.spent self.tcb
-  let b1 ←
-    Tcp.output_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self
-  ok (((¬ b) && (¬ self.tcb.batch_pending)) && b1)
 
 end fictionet_engine_tcp

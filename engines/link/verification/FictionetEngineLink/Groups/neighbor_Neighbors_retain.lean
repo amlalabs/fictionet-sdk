@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_push
-public import FictionetCore.Groups.table_Table_get
+public import FictionetCore.Groups.table_Table
 public import FictionetEngineLink.Groups.neighbor_Neighbors
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

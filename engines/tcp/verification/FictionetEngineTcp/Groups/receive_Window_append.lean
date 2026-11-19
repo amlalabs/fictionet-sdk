@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
 public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_next
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
