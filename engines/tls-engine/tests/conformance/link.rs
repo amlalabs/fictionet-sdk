@@ -128,6 +128,9 @@ pub struct Link {
     pub peer_alert: Option<u8>,
     /// The local write direction is closed.
     pub write_closed: bool,
+    /// The transport ended without the peer's `close_notify` (RFC 8446
+    /// section 6.1).
+    pub truncated: bool,
 }
 
 fn build(snap: &Snapshot) -> Endpoint {
@@ -216,6 +219,7 @@ impl Link {
             failed: false,
             peer_alert: None,
             write_closed: false,
+            truncated: false,
         }
     }
 
@@ -370,7 +374,11 @@ impl Link {
                 }
                 Effect::Failed(alert) => {
                     self.log.push(format!("engine failed {alert}"));
-                    self.failed = true;
+                    // A truncated end is reported as a failure that sends
+                    // nothing; the caller judges it by `truncated`.
+                    if !self.truncated {
+                        self.failed = true;
+                    }
                     self.ended = true;
                 }
                 Effect::CloseWrite => {
@@ -382,7 +390,10 @@ impl Link {
                         self.ended = true;
                     }
                 }
-                Effect::TruncatedEnd => self.log.push("truncated end".into()),
+                Effect::TruncatedEnd => {
+                    self.log.push("truncated end".into());
+                    self.truncated = true;
+                }
                 Effect::Protocol(_) => self.log.push("other engine effect".into()),
             }
         }
