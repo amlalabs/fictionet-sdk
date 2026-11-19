@@ -1417,7 +1417,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// releases in the same step. Changes nothing when it does not send them:
     /// `Unplanned` when there is no next hop, no plan within EMTU_S or more
     /// fragments than the transmit queue has rows, else
-    /// `Busy` (no Identification free, no room).
+    /// `Busy` (no data, no Identification free, no room).
     fn transmit_fragments(
         &mut self,
         head: Head,
@@ -1433,10 +1433,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Some(hop) => hop,
             None => return Fragmented::Unplanned,
         };
-        let lead = match icmp {
-            Some(_) => 8u64,
-            None => 0,
-        };
+        // The ICMP header, if any, is the first eight octets of the data.
+        let lead: u64 = if icmp.is_some() { 8 } else { 0 };
         let length = lead + body.len();
         // The headers are written with Identification zero; the one drawn
         // goes in once the plan is known to have room.
@@ -1475,7 +1473,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let first_room = fragment_room(emtu, first_end);
         let later_room = fragment_room(emtu, later_end);
         // The first fragment holds the ICMP header; every one holds data.
-        if (first_room < 8) | (later_room < 8) | (length == 0) {
+        if (first_room < 8) | (later_room < 8) {
             return Fragmented::Unplanned;
         }
         let plan = Plan::new(
@@ -1490,6 +1488,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         // 3.4: SEND may return an error).
         if plan.count > Q as u64 {
             return Fragmented::Unplanned;
+        }
+        // Every fragment carries data (`IpSpec.Fragments4`), so an empty
+        // datagram has none, and a request that is `Plannable4` is never
+        // refused (`Transition.refuse`): it waits. Callers send an empty
+        // datagram whole; this answer only keeps the two consistent.
+        if length == 0 {
+            return Fragmented::Busy;
         }
         let drawn = match self.fresh_id(source, destination, head.protocol) {
             Some(drawn) => drawn,
@@ -1538,8 +1543,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// with the history on (`IpSpec.Machine.record` keeps the newest H).
     pub(crate) fn dropped(&self, history: bool, count: u64) -> Dropped {
         let held = self.sent.len() as u64;
-        let removed = if history & (held + count > H as u64) {
-            held + count - H as u64
+        // The history holds at most H: `H - held` never wraps, where
+        // `held + count` could.
+        let free = H as u64 - held;
+        let removed = if history & (count > free) {
+            count - free
         } else {
             0
         };
