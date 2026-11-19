@@ -272,6 +272,9 @@ package tlsSpec where
 -- Check 1: the secrets (fork C).
 @[default_target] lean_lib TlsSecretBytes
 
+-- Decision 3: the service laws of `Supported`, negative checks (fork C).
+@[default_target] lean_lib TlsServiceLaws
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
