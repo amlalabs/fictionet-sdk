@@ -461,8 +461,182 @@ theorem linkFailureStale_admitted (cfg : Config) (s : Machine) (f : StackBoundar
   · rintro rfl
     exact .accept (.linkFailureStale _ _ stale) fits
 
+/-! ## One gateway for every moving entry
+
+The engine moves every entry through `g` to one replacement `a`
+(`choice`). These are the facts its step theorem reads. -/
+
+/-- Entry `r` after the failure of `g`, every moving entry going to `a`. -/
+def choice (cfg : Config) (v : Bool) (g a : List UInt8) (r : Route) : Route :=
+  if moves cfg v g r then { r with gateway := a } else r
+
+/-- Sending every moving entry to one `a ≠ g` that is `Usable` once `g` is
+marked is a route choice. -/
+theorem choice_moved (cfg : Config) (s : Machine) (v : Bool) (g a : List UInt8) (ne : a ≠ g)
+    (use : Usable cfg (s.markFailed v g) v a) :
+    Moved cfg s v g (s.routes.map (choice cfg v g a)) := by
+  refine ⟨by simp, fun e mem => ?_⟩
+  obtain ⟨i, hi, he⟩ := List.getElem_of_mem mem
+  have h1 : e.1 = s.routes[i]'(by simp at hi; omega) := by rw [← he]; simp
+  have h2 : e.2 = choice cfg v g a (s.routes[i]'(by simp at hi; omega)) := by rw [← he]; simp
+  rw [h1, h2]
+  unfold Rerouted
+  split
+  · rename_i c
+    have mv := (moves_iff cfg v g _).mpr c
+    simp only [choice, mv, ↓reduceIte]
+    refine ⟨?_, ?_, ?_, ne, use⟩ <;> trivial
+  · rename_i c
+    have mv : moves cfg v g (s.routes[i]'(by simp at hi; omega)) = false := by
+      by_contra d
+      exact c ((moves_iff cfg v g _).mp (by simpa using d))
+    simp [choice, mv]
+
+/-- The notices of that choice: one per moving entry, in order, naming `a`. -/
+theorem choice_notices (cfg : Config) (v : Bool) (g a : List UInt8) (ne : a ≠ g) :
+    ∀ rs : List Route, (rs.zip (rs.map (choice cfg v g a))).filterMap notice =
+      (rs.filter (moves cfg v g)).map (fun r => .routeChanged r.ipv6 r.destination r.tos a)
+  | [] => rfl
+  | r :: rs => by
+    have ih := choice_notices cfg v g a ne rs
+    by_cases mv : moves cfg v g r = true
+    · have rg : r.gateway = g := ((moves_iff cfg v g r).mp mv).2.1
+      have nt : notice (r, choice cfg v g a r) = some (.routeChanged r.ipv6 r.destination r.tos a) := by
+        have : ¬ r.gateway = a := by rw [rg]; exact Ne.symm ne
+        simp [notice, choice, mv, this]
+      simp only [List.map_cons, List.zip_cons_cons, List.filterMap_cons, nt, List.filter_cons, mv,
+        ↓reduceIte, ih]
+    · have mv' : moves cfg v g r = false := by simpa using mv
+      have nt : notice (r, choice cfg v g a r) = none := by simp [notice, choice, mv']
+      simp only [List.map_cons, List.zip_cons_cons, List.filterMap_cons, nt, List.filter_cons, mv',
+        Bool.false_eq_true, ↓reduceIte, ih]
+
+/-- A failure with the cache as it is: only the mark changes. -/
+theorem failedOver_same (s : Machine) (v : Bool) (g : List UInt8) :
+    s.failedOver v g s.routes = s.markFailed v g := by
+  have none_ : ∀ rs : List Route, (rs.zip rs).filterMap notice = [] := by
+    intro rs
+    induction rs with
+    | nil => rfl
+    | cons r rs ih => simp [notice, ih]
+  have paths : pathsAfterRoutes s.pathMtu s.routes s.routes = s.pathMtu := by
+    unfold pathsAfterRoutes
+    conv => rhs; rw [← List.map_id s.pathMtu]
+    refine List.map_congr_left (fun e _ => ?_)
+    have : s.routes.any (fun r => r.on e.ipv6 e.destination e.tos &&
+        !s.routes.any (fun next => next.on e.ipv6 e.destination e.tos &&
+          next.gateway == r.gateway)) = false := by
+      rw [List.any_eq_false]
+      intro r mem
+      by_cases on : r.on e.ipv6 e.destination e.tos = true
+      · have : s.routes.any (fun next => next.on e.ipv6 e.destination e.tos &&
+            next.gateway == r.gateway) = true :=
+          List.any_eq_true.mpr ⟨r, mem, by simp [on]⟩
+        simp [this]
+      · simp [on]
+    simp [this]
+  have nt : (fun e : Route × Route => if e.1.gateway = e.2.gateway then none else
+      some (Output.routeChanged e.2.ipv6 e.2.destination e.2.tos e.2.gateway)) = notice := rfl
+  simp only [Machine.failedOver, nt, none_, List.append_nil, paths]
+  rfl
+
+/-- Marking `g` failed drops its old marks and adds one. -/
+theorem markFailed_storage (s : Machine) (v : Bool) (g : List UInt8) :
+    (s.markFailed v g).storage + storageList (fun e => e.2.length) (s.failed.filter (· == (v, g))) =
+      s.storage + (1 + g.length) := by
+  have split : ∀ fs : List (Bool × List UInt8),
+      storageList (fun e => e.2.length) fs =
+        storageList (fun e => e.2.length) (fs.filter (· != (v, g))) +
+          storageList (fun e => e.2.length) (fs.filter (· == (v, g))) := by
+    intro fs
+    induction fs with
+    | nil => simp [storageList_nil]
+    | cons x xs ih =>
+      by_cases e : x = (v, g)
+      · subst e
+        simp only [List.filter_cons, bne_self_eq_false, beq_self_eq_true, Bool.false_eq_true,
+          ↓reduceIte, storageList_cons, ih]
+        omega
+      · have ne : (x != (v, g)) = true := by simpa using e
+        have ne' : (x == (v, g)) = false := by simpa using e
+        simp only [List.filter_cons, ne, ne', Bool.false_eq_true, ↓reduceIte, storageList_cons, ih]
+        omega
+  have sp := split s.failed
+  simp only [Machine.markFailed, Machine.storage, storageList_append, storageList_cons,
+    storageList_nil, sp]
+  omega
+
+/-- State `s` with every entry that moves when `g` fails sent to `a`: the
+notices queued, the entries moved, the paths voided. The failed list is
+left as it is. -/
+def Machine.movedTo (s : Machine) (cfg : Config) (v : Bool) (g a : List UInt8) : Machine :=
+  { s with
+    received := s.received ++ (s.routes.filter (moves cfg v g)).map
+      (fun r => .routeChanged r.ipv6 r.destination r.tos a)
+    routes := s.routes.map (choice cfg v g a)
+    pathMtu := voided cfg v g s.routes s.pathMtu }
+
+/-- The failure of `g` with every moving entry sent to `a` is the marked
+state with those entries moved. -/
+theorem failedOver_choice (cfg : Config) (s : Machine) (v : Bool) (g a : List UInt8) (ne : a ≠ g)
+    (use : Usable cfg (s.markFailed v g) v a) :
+    s.failedOver v g (s.routes.map (choice cfg v g a)) = (s.markFailed v g).movedTo cfg v g a := by
+  obtain ⟨len, each⟩ := choice_moved cfg s v g a ne use
+  have paths := pathsAfterRoutes_moves cfg (s.markFailed v g) v g s.pathMtu s.routes _ len each
+  have nt : (fun e : Route × Route => if e.1.gateway = e.2.gateway then none else
+      some (Output.routeChanged e.2.ipv6 e.2.destination e.2.tos e.2.gateway)) = notice := rfl
+  simp only [Machine.failedOver, nt, choice_notices cfg v g a ne, paths]
+  rfl
+
+/-- Moving the entries costs their notices: each one row, the destination
+and the new gateway, which is as long as `g`. Moved entries and voided
+paths keep their storage. -/
+theorem movedTo_storage (s : Machine) (cfg : Config) (v : Bool) (g a : List UInt8)
+    (alen : a.length = g.length) :
+    (s.movedTo cfg v g a).storage =
+      s.storage + storageList (fun r => r.destination.length + a.length)
+        (s.routes.filter (moves cfg v g)) := by
+  have notices : ∀ rs : List Route,
+      storageList Output.storage (rs.map (fun r => .routeChanged r.ipv6 r.destination r.tos a)) =
+        storageList (fun r => r.destination.length + a.length) rs := by
+    intro rs
+    induction rs with
+    | nil => rfl
+    | cons r rs ih => simp only [List.map_cons, storageList_cons, ih, Output.storage]
+  have routes : ∀ rs : List Route,
+      storageList (fun r => r.destination.length + r.gateway.length) (rs.map (choice cfg v g a)) =
+        storageList (fun r => r.destination.length + r.gateway.length) rs := by
+    intro rs
+    induction rs with
+    | nil => rfl
+    | cons r rs ih =>
+      simp only [List.map_cons, storageList_cons, ih, choice]
+      split
+      · rename_i mv
+        have rg : r.gateway = g := ((moves_iff cfg v g r).mp mv).2.1
+        simp [rg, alen]
+      · rfl
+  have paths : ∀ ps : List PathMtu,
+      storageList (fun p => p.source.length + p.destination.length) (voided cfg v g s.routes ps) =
+        storageList (fun p => p.source.length + p.destination.length) ps := by
+    intro ps
+    induction ps with
+    | nil => rfl
+    | cons p ps ih =>
+      unfold voided at ih ⊢
+      simp only [List.map_cons, storageList_cons, ih]
+      split <;> rfl
+  simp only [Machine.movedTo, Machine.storage, storageList_append, notices, routes, paths]
+  omega
+
 end IpSpec
 
+#print axioms IpSpec.choice_moved
+#print axioms IpSpec.choice_notices
+#print axioms IpSpec.failedOver_same
+#print axioms IpSpec.markFailed_storage
+#print axioms IpSpec.failedOver_choice
+#print axioms IpSpec.movedTo_storage
 #print axioms IpSpec.moved_exists
 #print axioms IpSpec.linkFailureCurrent_admitted
 #print axioms IpSpec.linkFailureStale_admitted
