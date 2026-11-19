@@ -24,6 +24,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::rebooting]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.rebooting
+  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  Result Bool
+  := do
+  match self.phase with
+  | Phase.Init => ok false
+  | Phase.InitReboot => ok false
+  | Phase.Selecting => ok false
+  | Phase.Requesting => ok false
+  | Phase.Bound => ok false
+  | Phase.Renewing => ok false
+  | Phase.Rebinding => ok false
+  | Phase.Rebooting => ok true
+  | Phase.Informing => ok false
+  | Phase.Informed => ok false
+  | Phase.Stopped => ok false
+
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::nak]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.nak
@@ -33,19 +54,8 @@ def Client.nak
   (self : Client B OFFERS OUT) (entropy : E) :
   Result (Client B OFFERS OUT)
   := do
-  let (p, b) ←
-    match self.phase with
-    | Phase.Init => ok (Phase.Init, self.reboot_rejected)
-    | Phase.InitReboot => ok (Phase.InitReboot, self.reboot_rejected)
-    | Phase.Selecting => ok (Phase.Selecting, self.reboot_rejected)
-    | Phase.Requesting => ok (Phase.Requesting, self.reboot_rejected)
-    | Phase.Bound => ok (Phase.Bound, self.reboot_rejected)
-    | Phase.Renewing => ok (Phase.Renewing, self.reboot_rejected)
-    | Phase.Rebinding => ok (Phase.Rebinding, self.reboot_rejected)
-    | Phase.Rebooting => ok (Phase.Rebooting, true)
-    | Phase.Informing => ok (Phase.Informing, self.reboot_rejected)
-    | Phase.Informed => ok (Phase.Informed, self.reboot_rejected)
-    | Phase.Stopped => ok (Phase.Stopped, self.reboot_rejected)
+  let b ←
+    Client.rebooting coreconvertAsRefBSliceU8Inst corecloneCloneInst self
   let (o, address) ←
     match self.lease with
     | none => ok (none, none)
@@ -57,8 +67,7 @@ def Client.nak
         {
           self
             with
-            phase := p,
-            reboot_rejected := b,
+            reboot_rejected := (self.reboot_rejected || b),
             previous_address := address,
             lease := o
         }
@@ -67,8 +76,7 @@ def Client.nak
         {
           self
             with
-            phase := p,
-            reboot_rejected := b,
+            reboot_rejected := (self.reboot_rejected || b),
             previous_address := address,
             lease := o
         } (Notice.StopAddress a)

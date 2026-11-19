@@ -58,12 +58,12 @@ theorem early_inv (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     unfold DhcpEngineSpec.ClientOutputRoom at hroom; omega
   obtain ⟨s', hs', h', hk⟩ := begin_renewal_spec (inst := inst) (cl := cl) he h hi.within
     (by unfold limit at *; omega) hroom' hL false
-  have hop : DhcpEngineSpec.ClientOperation c r a (.command .renewEarly) .consumed
+  have hop : ClientOperationFirst c r a (.command .renewEarly) .consumed
       (DhcpEngineSpec.beginRenewal c r a (leaseOf msg s L) false) :=
-    .early (hset.pump r) hp hal hroom
+    .early (hset.pumpFirst r) hp hal hroom
   have hfr : Frame msg c s s' := hk.frame
-  refine ⟨s', hs', h', ⟨?_, ?_, ?_, DhcpEngineSpec.ClientOutputBound.operation_charge hop hi.charge,
-    hfr.facts hi.facts, hfr.chosen hi.chosen, ?_, candidatePhase_operation hi.candidate hop⟩⟩
+  refine ⟨s', hs', h', ⟨?_, ?_, ?_, DhcpEngineSpec.ClientOutputBound.operation_charge hop.op hi.charge,
+    hfr.facts hi.facts, hfr.chosen hi.chosen, ?_, candidatePhase_operation hi.candidate hop.op⟩⟩
   · have := hi.within.2.2
     refine ⟨?_, ?_, ?_⟩ <;>
       simp [DhcpEngineSpec.beginRenewal, DhcpEngineSpec.scheduleRenewal,
@@ -82,14 +82,14 @@ spec's early renewal then the pump; busy exactly when the spec's `busy`
 applies; refused past `LIMIT` or when the spec has no operation (not BOUND
 with a lease). -/
 theorem command_renew_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ ans s', Client.command inst cl einst s e Command.RenewEarly = ok (ans, s') ∧
-      ((ans = .Consumed ∧ ∃ a', DhcpEngineSpec.ClientTransition c r a
+      ((ans = .Consumed ∧ ∃ a', ClientTransitionFirst c r a
           (.command (command msg s .RenewEarly)) .consumed a' ∧
           Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (ans = .Busy ∧ s' = s ∧
-          DhcpEngineSpec.ClientTransition c r a (.command (command msg s .RenewEarly)) .busy a) ∨
+          ClientTransitionFirst c r a (.command (command msg s .RenewEarly)) .busy a) ∨
         (ans = .Refused ∧ s' = s ∧
           ((limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries) ∨
             ∀ o t, ¬ DhcpEngineSpec.ClientOperation c r a
@@ -103,7 +103,7 @@ theorem command_renew_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
   by_cases hw : s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit
   · obtain ⟨hn, hix, ht⟩ := hw
     simp only [hn, hix, ht, decide_true, Bool.and_self, ↓reduceIte]
-    rw [output_room_spec h hOUT]
+    rw [output_room_spec h]
     simp only [bind_ok]
     by_cases hroom : DhcpEngineSpec.ClientOutputRoom c a
     · simp only [hroom, decide_true, ↓reduceIte]
@@ -120,10 +120,10 @@ theorem command_renew_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
               simp [DhcpEngineSpec.beginRenewal, DhcpEngineSpec.scheduleRenewal,
                 DhcpEngineSpec.emitClient, DhcpEngineSpec.newTransaction] <;>
               unfold limit at * <;> omega
-          obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hbud
+          obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hbud
           have hal : a.lease = some (leaseOf msg s L) := by rw [lease_view h, hL]; rfl
-          refine ⟨_, _, by simp [hs1, hs2], Or.inl ⟨rfl, a2, ?_, h2, hi2, settled_of_pump hp⟩⟩
-          exact .step (.early (hset.pump r) hb' hal hroom) hp
+          refine ⟨_, _, by simp [hs1, hs2], Or.inl ⟨rfl, a2, ?_, h2, hi2, settled_of_pumpFirst hp⟩⟩
+          exact .step (.early (hset.pumpFirst r) hb' hal hroom) hp
         · rw [renewable_false (Or.inl hb)]
           simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
           refine ⟨.Refused, s, rfl, Or.inr (Or.inr ⟨rfl, rfl, Or.inr ?_⟩)⟩
@@ -144,8 +144,8 @@ theorem command_renew_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
           cases hl
         | busy hp hnr => rw [hset.pump_eq hp] at hnr; exact hnr hroom
     · simp only [hroom, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨.Busy, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, .step (.busy (hset.pump r) hroom)
-        (hset.pump r)⟩)⟩
+      exact ⟨.Busy, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, .step (.busy (hset.pumpFirst r) hroom)
+        (hset.pumpFirst r)⟩)⟩
   · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
         decide (s.tries.val ≤ limit)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]

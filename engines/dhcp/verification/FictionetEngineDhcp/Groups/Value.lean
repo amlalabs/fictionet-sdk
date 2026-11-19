@@ -36,11 +36,77 @@ inductive Value where
 | U16s : alloc.vec.Vec Std.U16 → Value
 | NodeType : Std.U8 → Value
 
+/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Value}::clone]:
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def Value.Insts.CoreCloneClone.clone (self : Value) : Result Value := do
+  match self with
+  | Value.Addr __self_0 =>
+    let i ← lift (core.clone.impls.CloneU32.clone __self_0)
+    ok (Value.Addr i)
+  | Value.Addrs __self_0 =>
+    let v ← alloc.vec.CloneVec.clone core.clone.CloneU32 __self_0
+    ok (Value.Addrs v)
+  | Value.AddrPairs __self_0 =>
+    let v ←
+      alloc.vec.CloneVec.clone (BuiltinClone (Std.U32 × Std.U32)) __self_0
+    ok (Value.AddrPairs v)
+  | Value.I32 __self_0 =>
+    let i ← lift (core.clone.impls.CloneI32.clone __self_0)
+    ok (Value.I32 i)
+  | Value.U32 __self_0 =>
+    let i ← lift (core.clone.impls.CloneU32.clone __self_0)
+    ok (Value.U32 i)
+  | Value.U16 __self_0 =>
+    let i ← lift (core.clone.impls.CloneU16.clone __self_0)
+    ok (Value.U16 i)
+  | Value.U8 __self_0 =>
+    let i ← lift (core.clone.impls.CloneU8.clone __self_0)
+    ok (Value.U8 i)
+  | Value.Flag __self_0 =>
+    let b ← lift (core.clone.impls.CloneBool.clone __self_0)
+    ok (Value.Flag b)
+  | Value.Text __self_0 =>
+    let v ← alloc.vec.CloneVec.clone core.clone.CloneU8 __self_0
+    ok (Value.Text v)
+  | Value.Opaque __self_0 =>
+    let v ← alloc.vec.CloneVec.clone core.clone.CloneU8 __self_0
+    ok (Value.Opaque v)
+  | Value.U16s __self_0 =>
+    let v ← alloc.vec.CloneVec.clone core.clone.CloneU16 __self_0
+    ok (Value.U16s v)
+  | Value.NodeType __self_0 =>
+    let i ← lift (core.clone.impls.CloneU8.clone __self_0)
+    ok (Value.NodeType i)
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Value}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def Value.Insts.CoreCloneClone : core.clone.Clone Value := {
+  clone := Value.Insts.CoreCloneClone.clone
+}
+
 /-- [fictionet_engine_dhcp::Parameter]
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
 structure Parameter where
   code : Std.U8
   value : Value
+
+/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Parameter}::clone]:
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def Parameter.Insts.CoreCloneClone.clone
+  (self : Parameter) : Result Parameter := do
+  let i ← lift (core.clone.impls.CloneU8.clone self.code)
+  let v ← Value.Insts.CoreCloneClone.clone self.value
+  ok { code := i, value := v }
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Parameter}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def Parameter.Insts.CoreCloneClone : core.clone.Clone Parameter := {
+  clone := Parameter.Insts.CoreCloneClone.clone
+}
 
 end fictionet_engine_dhcp

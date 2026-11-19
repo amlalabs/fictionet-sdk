@@ -43,7 +43,7 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.WorkInputDomain,
     `DhcpEngineSpec.ClientReacquire, `DhcpEngineSpec.ClientProgress,
     `DhcpEngineSpec.ClientInvalidAck, `DhcpEngineSpec.DurationRange,
-    `DhcpEngineSpec.AddressWithdrawal]
+    `DhcpEngineSpec.AddressWithdrawal, `DhcpEngineSpec.ServerExpiries]
 
 /-- The Aeneas translation of the client engine in `engines/dhcp/src`. -/
 @[default_target] lean_lib FictionetEngineDhcp
@@ -139,6 +139,74 @@ DHCPRELEASE. -/
 /-- The parts of `configure`: the vendor in effect, the covered fallback codes. -/
 @[default_target] lean_lib DhcpClientConfigure
 
+/-- `configure` is `configured`. -/
+@[default_target] lean_lib DhcpClientConfiguration
+
+/-- The parts of an answer to a request: `fuzz`, `nak`. -/
+@[default_target] lean_lib DhcpClientAnswer
+
+/-- Accepting an ACK: `vendorNotices`, `acceptAck`, `informAck`. -/
+@[default_target] lean_lib DhcpClientAck
+
+/-- A received message in a state with room: `ClientInputStep`. -/
+@[default_target] lean_lib DhcpClientInput
+
+/-- Receiving a message: `receive` and `fullReceive`, then the pump. -/
+@[default_target] lean_lib DhcpClientReceive
+
+/-- The address check: `clear`, `conflict`, `fullProbe`, `staleProbe`. -/
+@[default_target] lean_lib DhcpClientProbe
+
+/-- The whole step: `step_spec`, every action. -/
+@[default_target] lean_lib DhcpClientStep
+
+/-- The closing theorem: `client_start` and `client_step`. -/
+@[default_target] lean_lib DhcpClientClose
+
+/-- Runs meet the machine domain: the clock is the sum of the ticks, the
+counters grow with the number of actions. -/
+@[default_target] lean_lib DhcpClientCounters
+
+/-- Every sound configuration that fits a machine is a Rust configuration. -/
+@[default_target] lean_lib DhcpClientFits
+
+/-- The receive obligations over `Received::new`. -/
+@[default_target] lean_lib DhcpClientAdapter
+
+/-- The top theorem: `Interface.ClientObligations` for the translated
+client, under the supported domain of decision 1. -/
+@[default_target] lean_lib DhcpClientObligations
+
+/-- The spec's adapter theorems for the translated client. -/
+@[default_target] lean_lib DhcpClientAdapterPreservation
+
+/-- A witness run of the top theorem's implementation through the Interface. -/
+@[default_target] lean_lib DhcpClientWitness
+
+/-- Witness runs 2 to 5 and a stale probe, through the Interface. -/
+@[default_target] lean_lib DhcpClientWitnessRuns
+
+/-- A full output queue: Busy and Blocked, through the Interface. -/
+@[default_target] lean_lib DhcpClientWitnessFull
+
+/-- Reboot with a saved lease, no answer, fallback, through the Interface. -/
+@[default_target] lean_lib DhcpClientWitnessReboot
+
+/-- Every lease a realistic run of fitting actions holds fits (`LeaseFits`). -/
+@[default_target] lean_lib DhcpClientLeaseFits
+
+/-- Two acceptable offers: the Rust takes the first, one allowed successor. -/
+@[default_target] lean_lib DhcpClientWitnessTwo
+
+/-- The choice made after a drain: it waited for room at the tick. -/
+@[default_target] lean_lib DhcpClientWitnessDrain
+
+/-- A lease the client made, saved and booted with: admission from the run. -/
+@[default_target] lean_lib DhcpClientWitnessSaved
+
+/-- A reply type under a request 'op': `Received::new` returns none. -/
+@[default_target] lean_lib DhcpClientMismatch
+
 /-- Booting, and the Boot command. -/
 @[default_target] lean_lib DhcpClientBoot
 
@@ -151,11 +219,47 @@ DHCPRELEASE. -/
 /-- A network change, and the NetworkChanged command. -/
 @[default_target] lean_lib DhcpClientChanged
 
+/-- Every command: the five command theorems as one. -/
+@[default_target] lean_lib DhcpClientCommand
+
 /-- The message view, and a concrete run that meets the hypotheses. -/
 @[default_target] lean_lib DhcpClientExamples
 
 /-- Concrete runs through the step theorems. -/
 @[default_target] lean_lib DhcpClientRuns
+
+/-- The translated server as the spec server: views, the relation, the invariant. -/
+@[default_target] lean_lib DhcpServerView
+
+/-- The server's restart, clock, storage completion and drain. -/
+@[default_target] lean_lib DhcpServerSteps
+
+/-- A received message's client key, registration, pool and address availability. -/
+@[default_target] lean_lib DhcpServerAvailable
+
+/-- A client's binding (`bindingFor`) and the lease policy (`policyDuration`). -/
+@[default_target] lean_lib DhcpServerPolicy
+
+/-- The address (`offerAddresses`) and the lease time (`offerDuration`) of an offer. -/
+@[default_target] lean_lib DhcpServerOffer
+
+/-- The renewal and rebinding times of a reply (`serverTimers`). -/
+@[default_target] lean_lib DhcpServerTimers
+
+/-- The kind of a DHCPREQUEST (`requestKind`) and the lease of its ACK (`AckDuration`). -/
+@[default_target] lean_lib DhcpServerAck
+
+/-- The Host Requirements defaults of a reply (`hostDefaults`), and `Clone`. -/
+@[default_target] lean_lib DhcpServerParameters
+
+/-- The parameters of a reply (`selectParameters`). -/
+@[default_target] lean_lib DhcpServerSelect
+
+/-- The frame of a reply (`replyBase`) and its route (`ReplyRoute`). -/
+@[default_target] lean_lib DhcpServerReply
+
+/-- Whether a DHCPREQUEST gets an ACK (`mayAcknowledge`) or a NAK (`shouldNak`). -/
+@[default_target] lean_lib DhcpServerNak
 
 -- The recommended retransmission delay as it was before it used the shared
 -- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
