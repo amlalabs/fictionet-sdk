@@ -7,6 +7,7 @@ import TcpEngineRefines.SignedLift
 import TcpEngineRefines.TcbReads
 import TcpEngineRefines.Receive.Accept
 import TcpEngineRefines.Events.Paws
+import TcpEngineRefines.DecorateFlags
 
 /-! # What an emitted segment records (the second half of `finish_segment`)
 
@@ -105,13 +106,13 @@ theorem half_val (x : U16) : (half x).toNat = x.val := by
 
 /-- A receiving position lifted on the engine's side is the spec's, plus
 `2^32` (`rpos`), for every RCV.NXT `Positions` admits. -/
-theorem lift_rcv {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t) (pos : Positions t)
+theorem lift_rcv {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t) (rcv : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (s : U32) : ∃ x, control.lift_seq tc.rcv_next s = ok x ∧
       rpos x (TcpSpec.liftSeq t.rcvNext (seq s)) := by
   have hr := r.rcvNext
   unfold rpos at hr
-  have low : 2 ^ 32 ≤ tc.rcv_next.val := by have := pos.base; omega
-  have high : tc.rcv_next.val < 2 ^ 63 := by have := pos.rcvHigh; omega
+  have low : 2 ^ 32 ≤ tc.rcv_next.val := by have := rcv.1; omega
+  have high : tc.rcv_next.val < 2 ^ 63 := by have := rcv.2; omega
   obtain ⟨x, hx, hxv⟩ := TableProofs.ok_of_spec (lift_seq_spec tc.rcv_next s low high)
   refine ⟨x, hx, ?_⟩
   unfold rpos
@@ -128,7 +129,7 @@ theorem record_ack_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
       rpos x (TcpSpec.liftSeq t.rcvNext (seq ack)) ∧
       rpos y (max t.maxRcvRight (TcpSpec.liftSeq t.rcvNext (seq ack) +
         ((w.val * 2 ^ (if syn then 0 else t.receiveScale) : Nat) : Int))) := by
-  obtain ⟨x, hx, hxv⟩ := lift_rcv r pos ack
+  obtain ⟨x, hx, hxv⟩ := lift_rcv r ⟨pos.base, pos.rcvHigh⟩ ack
   have hsc := r.receiveScale
   have scale := pos.scale
   have hm := r.maxRcvRight
@@ -217,7 +218,7 @@ def SackRel (rcvNext : Int) (x : U64 × U64) (b : types.SackBlock) : Prop :=
 /-- The loop of `record_sacks`: from slot `i` on, every slot below
 `min count 4` gets its lifted block; nothing else of the TCB changes. -/
 theorem record_sacks_loop_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
-    (pos : Positions t) (a : Array types.SackBlock 4#usize) (count : Usize) :
+    (rcv : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63) (a : Array types.SackBlock 4#usize) (count : Usize) :
     ∀ (d : Nat) (i : Usize) (h : Array (U64 × U64) 4#usize), min count.val 4 - i.val = d →
       i.val ≤ min count.val 4 →
       (∀ k, k < i.val → SackRel t.rcvNext h.val[k]! a.val[k]!) →
@@ -246,8 +247,8 @@ theorem record_sacks_loop_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel 
       exact ⟨hic, hi4⟩
     obtain ⟨b, hb, hbv⟩ := TableProofs.ok_of_spec
       (Array.index_usize_spec a i (by simp; omega))
-    obtain ⟨x, hx, hxv⟩ := lift_rcv r pos b.left
-    obtain ⟨y, hy, hyv⟩ := lift_rcv r pos b.right
+    obtain ⟨x, hx, hxv⟩ := lift_rcv r rcv b.left
+    obtain ⟨y, hy, hyv⟩ := lift_rcv r rcv b.right
     obtain ⟨h1, hh1, hh1v⟩ := TableProofs.ok_of_spec
       (Array.update_spec h i (x, y) (by simp; omega))
     obtain ⟨i1, hi1, hi1v⟩ := TableProofs.ok_of_spec
@@ -469,7 +470,7 @@ theorem stamp_entry_spec (W : World B S)
 remembers the first `min sack_len 4` blocks, lifted on the receiving
 side's positions, and nothing else of the TCB changes. -/
 theorem record_sacks_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
-    (pos : Positions t) (o : types.Options) :
+    (rcv : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63) (o : types.Options) :
     ∃ h len, rules.record_sacks tc o = ok { tc with sack_history := h, sack_history_len := len } ∧
       len.val ≤ 4 ∧
       List.Forall₂ (fun x p => rpos x.1 p.1 ∧ rpos x.2 p.2) (h.val.take len.val)
@@ -478,7 +479,7 @@ theorem record_sacks_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
   have hc : (UScalar.cast .Usize o.sack_len : Usize).val = o.sack_len.val := by
     rw [UScalar.cast_val_eq]
     exact Nat.mod_eq_of_lt (by have := o.sack_len.hBounds; scalar_tac)
-  obtain ⟨h, hrun, hall⟩ := record_sacks_loop_spec r pos o.sack (UScalar.cast .Usize o.sack_len)
+  obtain ⟨h, hrun, hall⟩ := record_sacks_loop_spec r rcv o.sack (UScalar.cast .Usize o.sack_len)
     _ 0#usize tc.sack_history rfl (by simp) (fun k hk => absurd hk (by simp))
   rw [hc] at hall
   have hl4 : o.sack.val.length = 4 := by scalar_tac
@@ -525,11 +526,186 @@ theorem recordSegment_sackHistory (view : B → Slice U8) (t : TcpSpec.Tcb) (p :
   cases mss <;> cases ws <;> cases ts <;> cases sp <;>
     by_cases h : len.val = 0 <;> simp [h]
 
+theorem cwr_bit : ∀ x : Fin 256, ((x.val &&& 128) != 0) = x.val.testBit 7 := by decide +kernel
+
+/-- `has(flags, CWR)` reads the CWR bit (bit 7). -/
+theorem has_cwr (f : U8) : rules.has f fictionet_proto_tcp.tcp.flags.CWR = ok (f.val.testBit 7) := by
+  rw [flag_consts.2.1, has_and]
+  have hf : f.val < 256 := by have := f.hBounds; simp only [UScalarTy.numBits] at this; omega
+  have key := cwr_bit ⟨f.val, hf⟩
+  simp only at key
+  rw [← key]
+  rfl
+
+/-- RFC 7323 sections 2.4, 4.3, 4.1 and 5.4, RFC 2018 section 4, RFC 3168
+section 6.1.2, both sides: `record_segment` returns normally, changes only
+the TCB and the retransmission queue, and the engine after it holds
+`TcpSpec.recordSegment` of the decorated segment's view.
+
+Premises beyond `Body`: `Positions` (RCV.NXT and the window shift), the
+queue's chain from SND.UNA (`SendReach`), SND.NXT below `2^63` and, for a
+segment with sequence space that is not a reset, at least `2^32` (where
+the engine's sending positions start); the segment's text exact and below
+`2^33` octets. -/
+theorem record_segment_spec (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    (body : Body W s t) (pos : Positions t)
+    {lo hi : Int} (chain : TcpSpec.SendReach.Chain lo hi t.outstanding) (hlo : t.sndUna ≤ lo)
+    (hhi : hi < 2 ^ 64) (p : types.Segment B) (exact : PayloadExact W.view p.payload)
+    (short : (segment W.view p).data.length < 2 ^ 33)
+    (sent : (segment W.view p).rst = false → 0 < TcpSpec.segmentLength (segment W.view p) →
+      2 ^ 32 ≤ t.sndNext)
+    (high : t.sndNext < 2 ^ 63) :
+    ∃ tc sr, rules.Tcp.record_segment W.asRef W.asMut W.clone W.services s p =
+        ok { s with tcb := tc, sent := sr } ∧
+      Body W { s with tcb := tc, sent := sr } (TcpSpec.recordSegment t (segment W.view p)) := by
+  obtain ⟨base, text, rv, sv, hun, hut, htext, shape⟩ := body.send
+  have r := body.tcb
+  have hrs : (segment W.view p).rst = p.flags.val.testBit 2 := rfl
+  have hsy : (segment W.view p).syn = p.flags.val.testBit 1 := rfl
+  have hcw : (segment W.view p).header.flags.cwr = p.flags.val.testBit 7 := rfl
+  have hw : (segment W.view p).window = p.window.val := half_val p.window
+  -- Step 1: the ACK part.
+  have step1 : ∃ tc1 : control.Tcb,
+      (if (¬ p.flags.val.testBit 2) && p.flags.val.testBit 4 then
+        (do let t ← rules.record_ack s.tcb p.ack p.window (p.flags.val.testBit 1)
+            ok { s with tcb := t })
+       else ok s) = ok { s with tcb := tc1 } ∧
+      TcbRel tc1 { t with
+        lastAckSent := (TcpSpec.recordSegment t (segment W.view p)).lastAckSent,
+        maxRcvRight := (TcpSpec.recordSegment t (segment W.view p)).maxRcvRight } := by
+    by_cases c : ((¬ p.flags.val.testBit 2) && p.flags.val.testBit 4) = true
+    · obtain ⟨x, y, hxy, hx, hy⟩ := record_ack_spec r pos p.ack p.window (p.flags.val.testBit 1)
+      refine ⟨{ s.tcb with max_rcv_right := y, last_ack_sent := x },
+        by simp only [c, ↓reduceIte, hxy, bind_ok], ?_⟩
+      have c' : p.flags.val.testBit 2 = false ∧ p.flags.val.testBit 4 = true := by
+        simpa using c
+      have hack : (segment W.view p).ack = some (seq p.ack) := by
+        simp only [TcpSpec.Segment.ack, segment, flags, c'.2]; rfl
+      have e1 : (TcpSpec.recordSegment t (segment W.view p)).lastAckSent =
+          TcpSpec.liftSeq t.rcvNext (seq p.ack) := by
+        simp only [TcpSpec.recordSegment, hrs, c'.1, hack, Bool.false_eq_true, ↓reduceIte,
+          Option.map_some, Option.getD_some]
+      have e2 : (TcpSpec.recordSegment t (segment W.view p)).maxRcvRight =
+          max t.maxRcvRight (TcpSpec.liftSeq t.rcvNext (seq p.ack) +
+            ((p.window.val * 2 ^ (if p.flags.val.testBit 1 then 0 else t.receiveScale) : Nat) : Int)) := by
+        simp only [TcpSpec.recordSegment, hrs, c'.1, hack, hsy, hw, Bool.false_eq_true, ↓reduceIte,
+          Option.map_some, Option.getD_some]
+      exact { r with lastAckSent := e1 ▸ hx, maxRcvRight := e2 ▸ hy }
+    · refine ⟨s.tcb, by simp only [c, Bool.false_eq_true, ↓reduceIte], ?_⟩
+      have c' : p.flags.val.testBit 2 = true ∨ p.flags.val.testBit 4 = false := by
+        cases h2 : p.flags.val.testBit 2
+        · right; simpa [h2] using c
+        · left; rfl
+      have keep : (TcpSpec.recordSegment t (segment W.view p)).lastAckSent = t.lastAckSent ∧
+          (TcpSpec.recordSegment t (segment W.view p)).maxRcvRight = t.maxRcvRight := by
+        rcases c' with h | h
+        · simp [TcpSpec.recordSegment, hrs, h]
+        · have hn : (segment W.view p).ack = none := by
+            simp only [TcpSpec.Segment.ack, segment, flags, h]; rfl
+          simp [TcpSpec.recordSegment, hn]
+      rw [keep.1, keep.2]
+      exact r
+  have clock := body.clock
+  obtain ⟨tc1, h1, r1⟩ := step1
+  -- Step 2: the entry's stamp.
+  have step2 : ∃ sr, (if p.flags.val.testBit 2 then ok { s with tcb := tc1 } else
+      rules.Tcp.stamp_entry W.asRef W.asMut W.clone W.services { s with tcb := tc1 } p) =
+        ok { s with tcb := tc1, sent := sr } ∧
+      SentView sr base text t.outstanding (liveStamps (TcpSpec.recordSegment t (segment W.view p))) := by
+    by_cases c : p.flags.val.testBit 2 = true
+    · refine ⟨s.sent, by simp only [c, ↓reduceIte], ?_⟩
+      have e : (TcpSpec.recordSegment t (segment W.view p)).tsHistory = t.tsHistory := by
+        simp [TcpSpec.recordSegment, hrs, c]
+      unfold liveStamps
+      rw [e]
+      exact sv
+    · have c' : (segment W.view p).rst = false := by rw [hrs]; simpa using c
+      obtain ⟨sr, hsr, hv⟩ := stamp_entry_spec W (s := { s with tcb := tc1 }) r1 sv chain hlo hhi p
+        exact short c' (sent c') high
+      exact ⟨sr, by simp only [c, Bool.false_eq_true, ↓reduceIte]; exact hsr, hv⟩
+  obtain ⟨sr, h2, sv'⟩ := step2
+  -- Step 3: the timestamp clock.
+  obtain ⟨v, cs, h3, hv, hcs, hcr⟩ := record_clock_spec r1 clock p.seq
+    (core.option.Option.is_some p.options.timestamps)
+  have hsome : core.option.Option.is_some p.options.timestamps =
+      (segment W.view p).timestamps.isSome := by
+    rw [segment_timestamps]; cases p.options.timestamps <;> rfl
+  have e3 : (TcpSpec.recordSegment t (segment W.view p)).tsLastSent =
+      (if core.option.Option.is_some p.options.timestamps then TcpSpec.timestamp t else t.tsLastSent) := by
+    rw [hsome]; rfl
+  have e4 : (TcpSpec.recordSegment t (segment W.view p)).tsClockStart =
+      (if core.option.Option.is_some p.options.timestamps && TcpSpec.timestamp t != t.tsLastSent then
+        TcpSpec.liftSeq t.sndNext (seq p.seq) else t.tsClockStart) := by
+    rw [hsome]; rfl
+  have r2 : TcbRel { tc1 with ts_last_sent := v, ts_clock_start := cs }
+      { t with
+        lastAckSent := (TcpSpec.recordSegment t (segment W.view p)).lastAckSent,
+        maxRcvRight := (TcpSpec.recordSegment t (segment W.view p)).maxRcvRight,
+        tsLastSent := (TcpSpec.recordSegment t (segment W.view p)).tsLastSent,
+        tsClockStart := (TcpSpec.recordSegment t (segment W.view p)).tsClockStart } :=
+    { r1 with tsLastSent := e3 ▸ hv, tsClockStart := e4 ▸ hcs, tsClockRange := hcr }
+  -- Step 4: the SACK history.
+  have step4 : ∃ tc3, (if ((¬ p.flags.val.testBit 2) && (¬ p.flags.val.testBit 1)) &&
+        p.flags.val.testBit 4 then rules.record_sacks { tc1 with ts_last_sent := v, ts_clock_start := cs }
+          p.options
+      else ok { tc1 with ts_last_sent := v, ts_clock_start := cs }) = ok tc3 ∧
+      TcbRel tc3 { t with
+        lastAckSent := (TcpSpec.recordSegment t (segment W.view p)).lastAckSent,
+        maxRcvRight := (TcpSpec.recordSegment t (segment W.view p)).maxRcvRight,
+        tsLastSent := (TcpSpec.recordSegment t (segment W.view p)).tsLastSent,
+        tsClockStart := (TcpSpec.recordSegment t (segment W.view p)).tsClockStart,
+        sackHistory := (TcpSpec.recordSegment t (segment W.view p)).sackHistory } := by
+    by_cases c : (((¬ p.flags.val.testBit 2) && (¬ p.flags.val.testBit 1)) && p.flags.val.testBit 4) = true
+    · obtain ⟨h, len, hs, hlen, hrel⟩ := record_sacks_spec r2 ⟨pos.base, pos.rcvHigh⟩ p.options
+      refine ⟨_, by simp only [c, ↓reduceIte]; exact hs, ?_⟩
+      have c' : (!(segment W.view p).rst && !(segment W.view p).syn &&
+          (segment W.view p).ack.isSome) = true := by
+        rw [hrs, hsy, segment_ack]; simpa using c
+      have e5 := recordSegment_sackHistory W.view t p c'
+      exact { r2 with sackHistoryLen := hlen, sackHistory := e5 ▸ hrel }
+    · refine ⟨{ tc1 with ts_last_sent := v, ts_clock_start := cs }, by simp only [c, Bool.false_eq_true, ↓reduceIte], ?_⟩
+      have c' : (!(segment W.view p).rst && !(segment W.view p).syn &&
+          (segment W.view p).ack.isSome) = false := by
+        rw [hrs, hsy, segment_ack]; simpa using c
+      have e5 : (TcpSpec.recordSegment t (segment W.view p)).sackHistory = t.sackHistory := by
+        simp only [TcpSpec.recordSegment, c', Bool.false_eq_true, ↓reduceIte]
+      rw [e5]
+      exact r2
+  obtain ⟨tc3, h4, r3⟩ := step4
+  have e6 : (TcpSpec.recordSegment t (segment W.view p)).cwrPending =
+      (t.cwrPending && !p.flags.val.testBit 7) := rfl
+  have rF : TcbRel { tc3 with cwr_pending := tc3.cwr_pending && ¬ p.flags.val.testBit 7 }
+      (TcpSpec.recordSegment t (segment W.view p)) :=
+    { r3 with cwrPending := by rw [e6, r3.cwrPending]; rfl }
+  refine ⟨{ tc3 with cwr_pending := tc3.cwr_pending && ¬ p.flags.val.testBit 7 }, sr, ?_, ?_⟩
+  · unfold rules.Tcp.record_segment
+    simp only [has_rst, has_syn, has_ack, has_cwr, bind_ok, h1, h2, h3, h4]
+  · exact {
+      tcb := rF
+      window := ⟨body.window.shape, body.window.runs, body.window.next, body.window.ready,
+        body.window.held⟩
+      send := ⟨base, text, rv, sv', hun, hut, htext,
+        ⟨shape.cursor, shape.packed, shape.fin, shape.quiet⟩⟩
+      gather := body.gather
+      board := ⟨body.board.words, body.board.span, body.board.una, body.board.marked,
+        body.board.clear, body.board.count⟩
+      deferredLen := body.deferredLen
+      deferredFull := body.deferredFull
+      deferred := body.deferred
+      retained := body.retained
+      retainedExact := body.retainedExact
+      options := body.options
+      sentCapacity := body.sentCapacity
+      clock := body.clock
+      recvFits := body.recvFits
+      sackFits := body.sackFits }
 #print axioms record_ack_spec
 #print axioms record_clock_spec
 #print axioms record_sacks_loop_spec
 #print axioms record_sacks_spec
 #print axioms recordSegment_sackHistory
 #print axioms stamp_entry_spec
+#print axioms record_segment_spec
 
 end TcpEngineRefines
