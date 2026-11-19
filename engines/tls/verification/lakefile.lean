@@ -77,6 +77,9 @@ package tlsSpec where
 -- Decision 1: the clock stays below 2^64.
 @[default_target] lean_lib TlsClock
 
+-- Protected records are opened under readTraffic or not delivered.
+@[default_target] lean_lib TlsReceiveOpened
+
 -- The interface TLS provides to QUIC (RFC 9001).
 @[default_target] lean_lib TlsQuicInterface
 
