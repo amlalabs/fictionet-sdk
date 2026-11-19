@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Span
 public import FictionetProtoHttpsig.Groups.sf_FieldKind
+public import FictionetProtoHttpsig.Groups.signature_Error
 public import FictionetProtoHttpsig.Groups.signature_Fields
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,5 +37,24 @@ structure signature.Context where
   bytes : Slice Std.U8
   fields : Slice signature.Field
   message : signature.Message
+
+/-- [fictionet_proto_httpsig::signature::value::selected_fields]:
+    Source: 'protocols/httpsig/src/signature/value.rs' -/
+def signature.value.selected_fields
+  (fields : Slice signature.Field) (range : sf.Span) :
+  Result (core.result.Result (Slice signature.Field) signature.Error)
+  := do
+  let i := Slice.len fields
+  if range.end > i
+  then ok (core.result.Result.Err signature.Error.Invalid)
+  else
+    if range.start > range.end
+    then ok (core.result.Result.Err signature.Error.Invalid)
+    else
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeUsizeSlice signature.Field) fields
+          { start := range.start, «end» := range.end }
+      ok (core.result.Result.Ok s)
 
 end fictionet_proto_httpsig

@@ -5,9 +5,9 @@ public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Receiving
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.Below
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_releasable
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,7 +44,9 @@ def rules.Http1.end_ready
     | Below.Open => ok false
     | Below.Ended _ => ok true
     | Below.Failed => ok false
-  ok (b && (¬ self.settled))
+  if b
+  then ok (¬ self.reading.settled)
+  else ok false
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::message_ready]:
     Source: 'engines/http1/src/rules.rs' -/
@@ -68,20 +70,53 @@ def rules.Http1.message_ready
     let i ←
       fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
         held.bytes
-    if (held.at < i) || self.again
+    if (held.at < i) || self.reading.again
     then
-      if ((¬ self.started) && self.server) && (self.pending >= PENDING)
-      then ok false
-      else
+      if self.reading.started
+      then
         match self.read with
         | Read.Head => ok true
         | Read.Body rd =>
-          if (¬ rd.discard) && (self.user_octets >= self.config.user_octets)
-          then ok false
-          else ok true
+          if rd.discard
+          then ok true
+          else
+            if self.user_octets >= self.config.user_octets
+            then ok false
+            else ok true
         | Read.Paused => ok true
         | Read.Discard => ok true
         | Read.Ended => ok true
+      else
+        if self.server
+        then
+          if self.pending >= PENDING
+          then ok false
+          else
+            match self.read with
+            | Read.Head => ok true
+            | Read.Body rd =>
+              if rd.discard
+              then ok true
+              else
+                if self.user_octets >= self.config.user_octets
+                then ok false
+                else ok true
+            | Read.Paused => ok true
+            | Read.Discard => ok true
+            | Read.Ended => ok true
+        else
+          match self.read with
+          | Read.Head => ok true
+          | Read.Body rd =>
+            if rd.discard
+            then ok true
+            else
+              if self.user_octets >= self.config.user_octets
+              then ok false
+              else ok true
+          | Read.Paused => ok true
+          | Read.Discard => ok true
+          | Read.Ended => ok true
     else
       rules.Http1.releasable coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst

@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_NONE
 public import FictionetProtoHttpsig.Groups.signature_Error
-public import FictionetProtoHttpsig.Groups.signature_equal_loop
 public import FictionetProtoHttpsig.Groups.signature_span
+public import FictionetProtoHttpsig.Groups.signature_equal_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,5 +50,39 @@ def signature.lookup
   := do
   let n ← Slice.index_usize nodes 0#usize
   signature.lookup_loop input nodes label n.children
+
+/-- [fictionet_proto_httpsig::signature::sections::lookup_label]:
+    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+def signature.sections.lookup_label
+  (bytes : Slice Std.U8) (nodes : Slice sf.Node) (label : Slice Std.U8) :
+  Result (core.result.Result Std.Usize signature.Error)
+  := do
+  let b ← core.slice.Slice.is_empty nodes
+  if b
+  then ok (core.result.Result.Err signature.Error.Missing)
+  else signature.lookup bytes nodes label
+
+/-- [fictionet_proto_httpsig::signature::sections::require_label_in]:
+    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+def signature.sections.require_label_in
+  (label : Slice Std.U8) (header_bytes : Slice Std.U8)
+  (header_nodes : Slice sf.Node) (trailer_bytes : Slice Std.U8)
+  (trailer_nodes : Slice sf.Node) :
+  Result (core.result.Result Unit signature.Error)
+  := do
+  let r ← signature.sections.lookup_label header_bytes header_nodes label
+  let b ← core.result.Result.is_ok r
+  if b
+  then ok (core.result.Result.Ok ())
+  else
+    let r1 ←
+      signature.sections.lookup_label trailer_bytes trailer_nodes label
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok ())
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame signature.Error) residual
 
 end fictionet_proto_httpsig

@@ -28,10 +28,10 @@ def checksum.le_word (word : Slice Std.U8) : Result Std.U64 := do
   | core.result.Result.Ok bytes => ok (core.num.U64.from_le_bytes bytes)
   | core.result.Result.Err _ => ok 0#u64
 
-/-- [fictionet_codec::checksum::sum_le]: loop 0:
+/-- [fictionet_codec::checksum::sum_le_halves]: loop 0:
     Source: 'codec/src/checksum.rs' -/
 @[rust_loop]
-def checksum.sum_le_loop0
+def checksum.sum_le_halves_loop0
   (words : core.slice.iter.ChunksExact Std.U8) (full : Std.U64)
   (high : Std.U64) :
   Result ((core.slice.iter.ChunksExact Std.U8) × Std.U64 × Std.U64)
@@ -44,13 +44,13 @@ def checksum.sum_le_loop0
     let full1 ← lift (core.num.U64.wrapping_add full value)
     let i ← value >>> 32#i32
     let high1 ← lift (core.num.U64.wrapping_add high i)
-    checksum.sum_le_loop0 words1 full1 high1
+    checksum.sum_le_halves_loop0 words1 full1 high1
 partial_fixpoint
 
-/-- [fictionet_codec::checksum::sum_le]: loop 1:
+/-- [fictionet_codec::checksum::sum_le_halves]: loop 1:
     Source: 'codec/src/checksum.rs' -/
 @[rust_loop]
-def checksum.sum_le_loop1
+def checksum.sum_le_halves_loop1
   (pairs : core.slice.iter.ChunksExact Std.U8) (sum : Std.U64) :
   Result Std.U64
   := do
@@ -63,19 +63,19 @@ def checksum.sum_le_loop1
     let i2 ← lift (core.num.U16.from_le_bytes (Array.make 2#usize [ i, i1 ]))
     let i3 ← lift (core.convert.num.FromU64U16.from i2)
     let sum1 ← sum + i3
-    checksum.sum_le_loop1 pairs1 sum1
+    checksum.sum_le_halves_loop1 pairs1 sum1
 partial_fixpoint
 
-/-- [fictionet_codec::checksum::sum_le]:
+/-- [fictionet_codec::checksum::sum_le_halves]:
     Source: 'codec/src/checksum.rs' -/
-def checksum.sum_le (bytes : Slice Std.U8) : Result Std.U64 := do
+def checksum.sum_le_halves (bytes : Slice Std.U8) : Result Std.U64 := do
   let words ← core.slice.Slice.chunks_exact bytes 8#usize
-  let (words1, full, high) ← checksum.sum_le_loop0 words 0#u64 0#u64
+  let (words1, full, high) ← checksum.sum_le_halves_loop0 words 0#u64 0#u64
   let i ← high <<< 32#i32
   let i1 ← lift (core.num.U64.wrapping_sub full i)
   let sum ← i1 + high
   let s ← core.slice.iter.ChunksExact.getRemainder words1
   let pairs ← core.slice.Slice.chunks_exact s 2#usize
-  checksum.sum_le_loop1 pairs sum
+  checksum.sum_le_halves_loop1 pairs sum
 
 end fictionet_codec
