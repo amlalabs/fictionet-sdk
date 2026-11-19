@@ -333,7 +333,7 @@ theorem deliver_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : TcpSpec.Positions t) (above : ∀ e ∈ t.held, t.rcvNext < e.1)
-    (delivered : t.delivered < TcpSpec.horizon)
+    (delivered : t.delivered < 2 ^ 63)
     (room : fx.length + (TcpSpec.deliver t).2.length ≤ 24) :
     ∃ s', rules.Tcp.deliver W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.deliver t).1 rel (fx ++ (TcpSpec.deliver t).2) := by
@@ -477,9 +477,7 @@ theorem deliver_mid (W : World B S)
     obtain ⟨before, hbefore, hbeforev, -⟩ := TableProofs.ok_of_spec (U64.sub_spec (x := i3)
       (y := s.window.ready) (by omega))
     have hdel := r.delivered
-    obtain ⟨i4, hi4, hi4v⟩ := add_ok s.tcb.delivered count (by
-      have : TcpSpec.horizon < 2 ^ 63 := by unfold TcpSpec.horizon; norm_num
-      omega)
+    obtain ⟨i4, hi4, hi4v⟩ := add_ok s.tcb.delivered count (by omega)
     -- The delivered octets.
     have hnew : byte_stream.octets.Octets.new W.asRef (back out2) =
         ok (.Range { bytes := back out2, start := 0#usize, «end» := Slice.len out2 }) := by
@@ -699,8 +697,17 @@ theorem hold_window_of :
     (by simp) on
   exact ⟨s', hs', by simpa only [List.nil_append] using m⟩
 
+/-- `DeliverContract`, word for word: the delivered count fits its word
+(`Tcb.WordsFit`), and one delivery adds at most the ready octets, below
+`2^32`. -/
+theorem deliver_of (W : World B S) :
+    DeliverContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx mid ins words room
+  exact deliver_mid W mid ins.1.positions (held_above ins.1.wf) words.2.2.2.2.2.2.1 room
+
 #print axioms held_above
 #print axioms receive_window_of
 #print axioms hold_window_of
+#print axioms deliver_of
 
 end TcpEngineRefines

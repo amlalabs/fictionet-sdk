@@ -2,6 +2,7 @@ import TcpEngineRefines.Shell
 import TcpEngineSpec.Ready
 import TcpEngineSpec.Guarded
 import TcpEngineSpec.Inner
+import TcpEngineSpec.Words
 
 /-! # The events a step runs, as hypotheses of the shell
 
@@ -96,6 +97,29 @@ def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ D
     (t : TcpSpec.Tcb),
     Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
     TcpSpec.Inner a.choice 2 t →
+    (∀ iss, (TcpSpec.guardedCore t a.choice
+      ((below W.view x).event iss)).1.deferredSegments.length ≤ a.engine.ipCapacity) →
+    ∃ iss, ((below W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
+      ((below W.view x).event iss).IssInCycle ∧
+      ∃ s' fx, rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+          ok ((TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.2, s') ∧
+        (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.1 =
+          TcpSpec.guardedRelease t a.choice ((below W.view x).event iss) ++ fx ∧
+        Mid W s' a (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).1
+          (TcpSpec.guardedRelease t a.choice ((below W.view x).event iss)) fx
+
+/-- `BelowCore` with the counting words near their limit at the input's
+start (`Tcb.WordsNear`): what the segment and probe cores give
+(`below_core_all`). The machine's between-parts invariant does not yet
+carry the words (ruling 5 (d) of 07:44 and its 07:48 correction), so
+`BelowCore` cannot take them yet; this is the contract the cores meet
+until it does. -/
+def BelowCoreNear (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
+    (x : types.Below B) : Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (t : TcpSpec.Tcb),
+    Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
+    TcpSpec.Inner a.choice 2 t → t.WordsNear →
     (∀ iss, (TcpSpec.guardedCore t a.choice
       ((below W.view x).event iss)).1.deferredSegments.length ≤ a.engine.ipCapacity) →
     ∃ iss, ((below W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
