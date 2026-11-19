@@ -17,8 +17,9 @@ It is the one relation every step theorem of the engine keeps
 - the deferred segments, the retained SYN, both output queues, the choices,
   the capacities, the pair, `owed`, and the world's services.
 
-`Rel` holds no `Wf`, `Fits` or clock bound: those come with the machine's
-`Inv` in each step theorem. `Mid` is the relation in the middle of an
+`Rel` holds no `Wf` or `Fits`: those come with the machine's `Inv` in each
+step theorem. It does hold the clock bound (`Body.clock`), because the
+wake (`WakeRefines`) has the relation as its only premise. `Mid` is the relation in the middle of an
 event: the spec TCB so far, and the effects staged so far in `fx`.
 
 The receive window's held text is the spec's `held` up to order: the spec
@@ -80,6 +81,11 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   options : t.ipOptionOctets = W.optionOctets
   /-- `valid` makes the retransmission queue `SENT` entries long. -/
   sentCapacity : t.sentCapacity = SENT.val
+  /-- Decision 1: the clock stays inside the domain. `time` stops it at
+  `control::LAST` (`horizon - 1`) and the machine's `Clock` at the same
+  place (`shell_bounded`). The wake reads it: a deadline stored as
+  `min d 2^63` is due exactly when the spec's is (`stored_due`). -/
+  clock : t.now < TcpSpec.horizon
 
 /-- What does not change within a step: the pair, capacities, choices and
 the world's services. -/
