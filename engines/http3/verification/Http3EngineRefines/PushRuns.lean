@@ -190,7 +190,12 @@ theorem cancelled_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Con
     (client : c.role = .client) (early : n.earlyAttempted = false) (acc : n.earlyAccepted = false)
     (one : c.maximumRememberedPushes = 1)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
-    ∃ s8 s9 s10 : Engine ROWS LOWER UPPER, Rel c s8 (clientGoaway c n) ∧
+    ∃ s6 s7 s8 s9 s10 : Engine ROWS LOWER UPPER,
+      Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
+        .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
+      Http3.handle s6 (.Frame 3#u64 (.Settings exampleSettings) true) = ok (.Ok (), s7) ∧
+      Http3.handle s7 (.Frame 3#u64 (.Goaway 0#u64) true) = ok (.Ok (), s8) ∧
+      Rel c s8 (clientGoaway c n) ∧
       Http3.handle s8 (.IncreasePush 0#u64) = ok (.Ok (), s9) ∧ Rel c s9 (clientAllowed c n) ∧
       (clientAllowed c n).lower = [.frame 2 (.maxPushId 0)] ∧
       (clientAllowed c n).sentMaximumPush = some 0 ∧ (clientAllowed c n).pushPermissions = [0] ∧
@@ -199,7 +204,7 @@ theorem cancelled_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Con
       (clientCancelled c n).pushIds = [0] ∧ (clientCancelled c n).pushes 0 = some { cancelled := true } ∧
       (clientCancelled c n).earlyPending = false ∧
       Http3Engine.Run c (Http3Engine.initial c n) cancelledEvents (clientCancelled c n) := by
-  obtain ⟨_, _, s8, _, _, _, _, _, _, _, _, rel8, _, _, gc, run8⟩ :=
+  obtain ⟨s6, s7, s8, t6, _, h7, _, _, _, _, h8, rel8, _, _, gc, run8⟩ :=
     client_frames_run hc n setup attempted accepted remembered client early acc s started
   obtain ⟨gl, gs, gp, gn, gr, g3⟩ := client_goaway_state c n
   have pending : (clientGoaway c n).earlyPending = false := by
@@ -242,7 +247,7 @@ theorem cancelled_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Con
   obtain ⟨ci, cp, -⟩ := client_cancelled_facts c n
   have pending10 : (clientCancelled c n).earlyPending = false := by
     simpa [clientCancelled, Http3Engine.putPush] using pending9
-  exact ⟨s8, s9, s10, rel8, h9, rel9, al, am, ap, h10, rel10, ci, cp, pending10,
+  exact ⟨s6, s7, s8, s9, s10, t6, h7, h8, rel8, h9, rel9, al, am, ap, h10, rel10, ci, cp, pending10,
     run_append run8 (.cons _ _ _ _ _ st9 (.cons _ _ _ _ _ st10 (.nil _)))⟩
 
 /-- A client allows push 0, the server cancels it, a second permission is
@@ -254,7 +259,12 @@ theorem push_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} 
     (client : c.role = .client) (early : n.earlyAttempted = false) (acc : n.earlyAccepted = false)
     (one : c.maximumRememberedPushes = 1)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
-    ∃ s8 s9 s10 s11 : Engine ROWS LOWER UPPER, Rel c s8 (clientGoaway c n) ∧
+    ∃ s6 s7 s8 s9 s10 s11 : Engine ROWS LOWER UPPER,
+      Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
+        .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
+      Http3.handle s6 (.Frame 3#u64 (.Settings exampleSettings) true) = ok (.Ok (), s7) ∧
+      Http3.handle s7 (.Frame 3#u64 (.Goaway 0#u64) true) = ok (.Ok (), s8) ∧
+      Rel c s8 (clientGoaway c n) ∧
       Http3.handle s8 (.IncreasePush 0#u64) = ok (.Ok (), s9) ∧ Rel c s9 (clientAllowed c n) ∧
       (clientAllowed c n).lower = [.frame 2 (.maxPushId 0)] ∧
       (clientAllowed c n).sentMaximumPush = some 0 ∧ (clientAllowed c n).pushPermissions = [0] ∧
@@ -267,7 +277,7 @@ theorem push_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} 
       (clientPushError c n).lower = [.frame 2 (.maxPushId 0), .close .id] ∧
       Http3Engine.Run c (Http3Engine.initial c n)
         (cancelledEvents ++ [.frame 3 (.cancelPush 1) true false false]) (clientPushError c n) := by
-  obtain ⟨s8, s9, s10, rel8, h9, rel9, al, am, ap, h10, rel10, ci, cp, pending10, run10⟩ :=
+  obtain ⟨s6, s7, s8, s9, s10, t6, h7, h8, rel8, h9, rel9, al, am, ap, h10, rel10, ci, cp, pending10, run10⟩ :=
     cancelled_run hc n setup attempted accepted remembered client early acc one s started
   obtain ⟨-, -, -, -, cc, cm, cr, c3⟩ := client_cancelled_facts c n
   -- a second permission: no step, the engine unchanged
@@ -295,7 +305,8 @@ theorem push_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} 
     (by rw [u3, e11]; exact client_push_error_bounded n rel10.floor)
   rw [u3, e11] at rel11 st11
   obtain ⟨ec, el, -, -, -⟩ := client_push_error_facts c n
-  exact ⟨s8, s9, s10, s11, rel8, h9, rel9, al, am, ap, h10, rel10, ci, cp, refused, h11, rel11, ec, el,
+  exact ⟨s6, s7, s8, s9, s10, s11, t6, h7, h8, rel8, h9, rel9, al, am, ap, h10, rel10, ci, cp, refused, h11,
+    rel11, ec, el,
     run_append run10 (.cons _ _ _ _ _ st11 (.nil _))⟩
 
 /-- The client's GOAWAY with bound 0 after the server cancelled push 0:
@@ -369,13 +380,20 @@ theorem client_goaway_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine
     (client : c.role = .client) (early : n.earlyAttempted = false) (acc : n.earlyAccepted = false)
     (one : c.maximumRememberedPushes = 1)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
-    ∃ s10 s12 : Engine ROWS LOWER UPPER, Rel c s10 (clientCancelled c n) ∧
+    ∃ s6 s7 s8 s9 s10 s12 : Engine ROWS LOWER UPPER,
+      Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
+        .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
+      Http3.handle s6 (.Frame 3#u64 (.Settings exampleSettings) true) = ok (.Ok (), s7) ∧
+      Http3.handle s7 (.Frame 3#u64 (.Goaway 0#u64) true) = ok (.Ok (), s8) ∧
+      Http3.handle s8 (.IncreasePush 0#u64) = ok (.Ok (), s9) ∧
+      Http3.handle s9 (.Frame 3#u64 (.CancelPush 0#u64) true) = ok (.Ok (), s10) ∧
+      Rel c s10 (clientCancelled c n) ∧
       Http3.handle s10 (.SendGoaway 0#u64) = ok (.Ok (), s12) ∧ Rel c s12 (clientSentGoaway c n) ∧
       (clientSentGoaway c n).lower = [.frame 2 (.maxPushId 0), .frame 2 (.goaway 0)] ∧
       (clientSentGoaway c n).sentGoaway = some 0 ∧ (clientSentGoaway c n).pushIds = [0] ∧
       (clientSentGoaway c n).pushes 0 = some { cancelled := true } ∧
       Http3Engine.Run c (Http3Engine.initial c n) (cancelledEvents ++ [.sendGoaway 0]) (clientSentGoaway c n) := by
-  obtain ⟨_, _, s10, _, _, _, _, _, _, _, rel10, _, _, pending10, run10⟩ :=
+  obtain ⟨s6, s7, s8, s9, s10, t6, h7, h8, _, h9, _, _, _, _, h10, rel10, _, _, pending10, run10⟩ :=
     cancelled_run hc n setup attempted accepted remembered client early acc one s started
   obtain ⟨-, -, -, -, cc, -, cr, -⟩ := client_cancelled_facts c n
   have hl : (clientCancelled c n).localControl = some 2 := by
@@ -406,12 +424,16 @@ theorem client_goaway_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine
       exact handle_taken rel10 cc rfl trivial ready ho charge commit
         (client_sent_goaway_bounded n rel10.floor)
   obtain ⟨gl, -, -, gs, gi, gp⟩ := client_sent_goaway_facts c n
-  exact ⟨s10, s12, rel10, h12, rel12, gl, gs, gi, gp, run_append run10 (.cons _ _ _ _ _ st (.nil _))⟩
+  exact ⟨s6, s7, s8, s9, s10, s12, t6, h7, h8, h9, h10, rel10, h12, rel12, gl, gs, gi, gp, run_append run10 (.cons _ _ _ _ _ st (.nil _))⟩
 
 /-- The push run on the supported example client, which may remember one
 push. -/
-theorem example_push_run : ∃ (s s8 s9 s10 s11 : Engine 1030#usize 12#usize 16#usize),
+theorem example_push_run : ∃ (s s6 s7 s8 s9 s10 s11 : Engine 1030#usize 12#usize 16#usize),
     Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) ∧
+    Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
+      .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
+    Http3.handle s6 (.Frame 3#u64 (.Settings exampleSettings) true) = ok (.Ok (), s7) ∧
+    Http3.handle s7 (.Frame 3#u64 (.Goaway 0#u64) true) = ok (.Ok (), s8) ∧
     Rel Http3Engine.Examples.config s8 (clientGoaway Http3Engine.Examples.config Http3Engine.Examples.negotiated) ∧
     Http3.handle s8 (.IncreasePush 0#u64) = ok (.Ok (), s9) ∧
     Http3.handle s9 (.Frame 3#u64 (.CancelPush 0#u64) true) = ok (.Ok (), s10) ∧
@@ -422,24 +444,30 @@ theorem example_push_run : ∃ (s s8 s9 s10 s11 : Engine 1030#usize 12#usize 16#
     Rel Http3Engine.Examples.config s11
       (clientPushError Http3Engine.Examples.config Http3Engine.Examples.negotiated) := by
   obtain ⟨s, hs⟩ := example_new
-  obtain ⟨s8, s9, s10, s11, rel8, h9, _, _, _, _, h10, rel10, _, _, refused, h11, rel11, _⟩ :=
+  obtain ⟨s6, s7, s8, s9, s10, s11, t6, h7, h8, rel8, h9, _, _, _, _, h10, rel10, _, _, refused, h11, rel11, _⟩ :=
     push_run exampleConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered rfl rfl rfl
       rfl s hs
-  exact ⟨s, s8, s9, s10, s11, hs, rel8, h9, h10, rel10, refused, h11, rel11⟩
+  exact ⟨s, s6, s7, s8, s9, s10, s11, hs, t6, h7, h8, rel8, h9, h10, rel10, refused, h11, rel11⟩
 
 /-- The client's GOAWAY on the supported example client. -/
-theorem example_client_goaway_run : ∃ (s s10 s12 : Engine 1030#usize 12#usize 16#usize),
+theorem example_client_goaway_run : ∃ (s s6 s7 s8 s9 s10 s12 : Engine 1030#usize 12#usize 16#usize),
     Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) ∧
+    Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
+      .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
+    Http3.handle s6 (.Frame 3#u64 (.Settings exampleSettings) true) = ok (.Ok (), s7) ∧
+    Http3.handle s7 (.Frame 3#u64 (.Goaway 0#u64) true) = ok (.Ok (), s8) ∧
+    Http3.handle s8 (.IncreasePush 0#u64) = ok (.Ok (), s9) ∧
+    Http3.handle s9 (.Frame 3#u64 (.CancelPush 0#u64) true) = ok (.Ok (), s10) ∧
     Rel Http3Engine.Examples.config s10
       (clientCancelled Http3Engine.Examples.config Http3Engine.Examples.negotiated) ∧
     Http3.handle s10 (.SendGoaway 0#u64) = ok (.Ok (), s12) ∧
     Rel Http3Engine.Examples.config s12
       (clientSentGoaway Http3Engine.Examples.config Http3Engine.Examples.negotiated) := by
   obtain ⟨s, hs⟩ := example_new
-  obtain ⟨s10, s12, rel10, h12, rel12, _⟩ :=
+  obtain ⟨s6, s7, s8, s9, s10, s12, t6, h7, h8, h9, h10, rel10, h12, rel12, _⟩ :=
     client_goaway_run exampleConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered
       rfl rfl rfl rfl s hs
-  exact ⟨s, s10, s12, hs, rel10, h12, rel12⟩
+  exact ⟨s, s6, s7, s8, s9, s10, s12, hs, t6, h7, h8, h9, h10, rel10, h12, rel12⟩
 
 #print axioms cancelled_run
 #print axioms push_run
