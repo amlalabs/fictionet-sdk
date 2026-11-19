@@ -77,6 +77,9 @@ pub(crate) enum Fragmented {
 /// from the last one.
 pub(crate) const ID_DRAWS: u32 = 8;
 
+/// Keystream octets `fresh_id` may read: four a draw.
+pub(crate) const ID_OCTETS: u64 = 4 * ID_DRAWS as u64;
+
 /// Whether bit `id` of `taken` is set.
 fn bit(taken: &[u64; 1024], id: u16) -> bool {
     (taken[(id >> 6) as usize] >> (id & 63) as u32) & 1 == 1
@@ -452,9 +455,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// with the number of draws it took. Draws a value; when it is in use,
     /// draws again, up to `ID_DRAWS` draws, then takes the first value after
     /// the last draw not in use. None only when all 65536 are in use for the
-    /// tuple. The stream itself moves on only when the datagram goes out
-    /// (`skip_ids`), so a refused send changes nothing.
+    /// tuple, or when the stream cannot give `ID_DRAWS` more draws (its end,
+    /// 2^70 octets in: a run limit, past which the send is refused). The
+    /// stream itself moves on only when the datagram goes out (`skip_ids`),
+    /// so a refused send changes nothing.
     fn fresh_id(&self, source: u32, destination: u32, protocol: u8) -> Option<(u16, u32)> {
+        if !self.ids.can_draw(ID_OCTETS) {
+            return None;
+        }
         let mut ids = self.ids.clone();
         let first = ids.random_u32() as u16;
         if !self.id_taken(source, destination, protocol, first) {
