@@ -7,6 +7,7 @@ import TlsRustCloseReceive
 import TlsRustHandshakeReceive
 import TlsRustApplicationReceive
 import TlsRustApplicationSend
+import TlsClientFlightRun
 import TlsTicketExample
 import Timers
 
@@ -1145,6 +1146,112 @@ theorem interleaved_alert_witness :
       built, created, prefixRun, prefixStep, ran, step, failed, drainedCall, Option.some.inj found⟩
 
 #print axioms interleaved_alert_witness
+
+section HeldAlert
+
+open TlsEngine TlsEngine.HandshakeExample
+
+attribute [local simp] postConfig config start shared pAfterHello
+  pAfterServerHello pAfterExtensions readTraffic writeTraffic
+attribute [local simp]
+  recordTraffic trafficSuite helloOf serverOf earlyPsk selectedIdentity
+  selectedIndex selectedShare selectedPsk agreement extract derive expandLabel
+attribute [local simp]
+  zeros finished finishedBase authenticationTranscript authenticationCertificate
+  certificateType certificateExtensions certificateFailure requestFor
+  authenticationKey certificateKey peerKeyOf
+attribute [local simp]
+  publicValid spkiValid postCodec postExtension crypto info clientHello postHello serverHello
+  encryptedExtensions certificate verify finishedBytes mainRequest mainCertificate
+  Tls.ClientHello.exts Tls.ServerHello.exts Side.peer
+attribute [local simp]
+  findExt Has ExtIs extension sigs certSigs TlsEngine.offered grouped modes
+attribute [local simp] Tls.HashAlg.length Tls.suiteHash
+attribute [local simp] placeVersions placeGroups placeSchemes placeShares
+  placeCertificateTypes placeVersion placeShare placeCertificateType
+attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt helloChecks
+  commonHelloChecks ServerChecks eeChecks certificateChecks cvChecks requestChecks
+attribute [local simp] extChecks extTypes placements interpreted
+attribute [local simp]
+  Responses nextPhase SenderChecks SentHello SentCertificate legacySignature
+  unallocatedSignature sha1 recordChecks contentChecks boundaryMessage compatibilityEffects
+  messageEffects nameOf
+attribute [local simp] mRecv mRequested mCertified mVerified mFinished mResponding mPlanned
+  commitMessage applyMessage append bumpRead bump installApplication setTraffic
+
+attribute [local simp] mHeld mReleased heldEffects
+
+
+private def heldAbortWire : Tls.Bytes := postCodec.recordBytes ⟨23, 771,
+  TlsEngine.inner 21 (Tls.alertG.enc ⟨2, 80⟩) 0⟩
+
+attribute [local simp] heldAbortWire Tls.alertG SendContentOk
+
+/-- The current engine spec permits a fatal alert at handshake sequence one
+while dropping the sealed record at sequence zero. The alert is observable
+before or after a flush of that record, as long as it has not been drained. -/
+theorem spec_abort_drops_undrained_ciphertext :
+    let effects := [TlsEngine.Effect.wire heldAbortWire, .log 80, .failed 80, .closeWrite]
+    let held : TlsEngine.Endpoint := ⟨mHeld, []⟩
+    let flushed : TlsEngine.Endpoint := ⟨mReleased, heldEffects⟩
+    let next : TlsEngine.Endpoint := ⟨TlsEngine.erase mHeld, effects⟩
+    TlsEngine.Reachable postCodec crypto postConfig held ∧
+    heldEffects.head? = some (.wire heldWire) ∧
+    (TlsEngine.recordTraffic postConfig mFinished 22).epoch = .handshake ∧
+    (TlsEngine.recordTraffic postConfig mFinished 22).sequence = 0 ∧
+    (TlsEngine.recordTraffic postConfig mReleased 21).epoch = .handshake ∧
+    (TlsEngine.recordTraffic postConfig mReleased 21).sequence = 1 ∧
+    (TlsEngine.recordTraffic postConfig mReleased 21).secret =
+      (TlsEngine.recordTraffic postConfig mFinished 22).secret ∧
+    TlsEngine.nonce postCodec crypto mReleased (TlsEngine.recordTraffic postConfig mReleased 21) info ≠
+      TlsEngine.nonce postCodec crypto mFinished (TlsEngine.recordTraffic postConfig mFinished 22) info ∧
+    TlsEngine.Transition postCodec crypto postConfig held (.input .flush) .silent flushed ∧
+    TlsEngine.Transition postCodec crypto postConfig held (.input .internalFailure) .silent next ∧
+    TlsEngine.Transition postCodec crypto postConfig flushed (.input .internalFailure) .silent next ∧
+    TlsEngine.Transition postCodec crypto postConfig next .drain (.output (some (.wire heldAbortWire)))
+      ⟨TlsEngine.erase mHeld, [.log 80, .failed 80, .closeWrite]⟩ := by
+  dsimp only
+  have beforeEpoch : (TlsEngine.recordTraffic postConfig mFinished 22).epoch = .handshake := by simp
+  have beforeSeq : (TlsEngine.recordTraffic postConfig mFinished 22).sequence = 0 := by simp
+  have afterEpoch : (TlsEngine.recordTraffic postConfig mReleased 21).epoch = .handshake := by simp [bumpWrite]
+  have afterSeq : (TlsEngine.recordTraffic postConfig mReleased 21).sequence = 1 := by simp [bumpWrite]
+  have different : TlsEngine.nonce postCodec crypto mReleased
+      (TlsEngine.recordTraffic postConfig mReleased 21) info ≠ TlsEngine.nonce postCodec crypto mFinished
+      (TlsEngine.recordTraffic postConfig mFinished 22) info := by
+    simp only [TlsEngine.nonce, beforeEpoch, afterEpoch, beforeSeq, afterSeq]
+    change Tls.recordNonce (List.replicate 12 0) 1 ≠ Tls.recordNonce (List.replicate 12 0) 0
+    decide +kernel
+  have sent : TlsEngine.SendRecord postCodec crypto postConfig mReleased 21
+      (Tls.alertG.enc ⟨2, 80⟩) (TlsEngine.bumpWrite postConfig mReleased 21) heldAbortWire := by
+    apply TlsEngine.SendRecord.encrypted (padding := 0) (info := info)
+    all_goals simp +decide [bumpWrite]
+  have emptyCursor : { mReleased with outgoing := [] } = mReleased := rfl
+  have heldOpen : mHeld.failed = false := by simp [bumpWrite]
+  have flushedOpen : mReleased.failed = false := heldOpen
+  have sameErased : TlsEngine.erase mReleased = TlsEngine.erase mHeld := rfl
+  have heldAbort := TlsEngine.Abort.alert mHeld _ 80 heldAbortWire (by simp [bumpWrite]) sent
+  have flushedAbort := TlsEngine.Abort.alert mReleased _ 80 heldAbortWire (by simp [bumpWrite]) (emptyCursor ▸ sent)
+  have flushing : TlsEngine.Step postCodec crypto postConfig mHeld .flush mReleased heldEffects :=
+    .flush mHeld heldEffects [] heldOpen (by simp) (by simp)
+  refine ⟨TlsEngine.HandshakeExample.mHeld_reachable, rfl, beforeEpoch, beforeSeq,
+    afterEpoch, afterSeq, ?_, different, ?_, ?_, ?_, .drain _ _ _⟩
+  · simp [bumpWrite]
+  · simpa only [flushedOpen, Bool.false_and, Bool.false_eq_true, ↓reduceIte, List.nil_append] using
+      (TlsEngine.Transition.input _ _ [] _ _ flushing (by simp +decide [bumpWrite]))
+  · simpa only [heldOpen, show (TlsEngine.erase mHeld).failed = true from rfl, Bool.not_false,
+      Bool.and_self, ↓reduceIte] using
+      (TlsEngine.Transition.input _ _ [] _ _ (.internalFailure _ _ _ heldOpen heldAbort)
+        (by simp only [heldOpen, show (TlsEngine.erase mHeld).failed = true from rfl, Bool.not_false,
+          Bool.and_self, ↓reduceIte]; decide +kernel))
+  · simpa only [sameErased, flushedOpen, show (TlsEngine.erase mHeld).failed = true from rfl,
+      Bool.not_false, Bool.and_self, ↓reduceIte] using
+      (TlsEngine.Transition.input _ _ heldEffects _ _ (.internalFailure _ _ _ flushedOpen flushedAbort)
+        (by simp only [flushedOpen, show (TlsEngine.erase mReleased).failed = true from rfl, Bool.not_false,
+          Bool.and_self, ↓reduceIte]; decide +kernel))
+
+#print axioms spec_abort_drops_undrained_ciphertext
+
+end HeldAlert
 
 private def receivedBytes (p : fictionet_core.piece.Piece Own) : Tls.Bytes :=
   if p.start.val ≤ p.end.val ∧ p.end.val ≤ p.bytes.length then seePayload p else []
