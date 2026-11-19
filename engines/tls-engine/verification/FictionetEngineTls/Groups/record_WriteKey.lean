@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.record_UsageLimit
+public import FictionetEngineTls.Groups.write_EarlyWrite
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,5 +35,6 @@ structure write.Write (A : Type _) (S : Type _) where
   key : record.WriteKey A
   canceled : Bool
   state : S
+  early : write.EarlyWrite A
 
 end fictionet_engine_tls

@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineTls.Groups.transport_Effect
-public import FictionetEngineTls.Groups.transport_ReadState
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,10 +21,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tls
-/-- [fictionet_engine_tls::transport::{fictionet_engine_tls::transport::Transport<S, E, N>}::push_terminal]:
+/-- [fictionet_engine_tls::transport::push_terminal]:
     Source: 'engines/tls-engine/src/transport.rs' -/
-def transport.Transport.push_terminal
-  {S : Type _} {E : Type _} {N : Std.Usize} (self : transport.Transport S E N)
+def transport.push_terminal
+  {E : Type _} {N : Std.Usize}
   (output : fictionet_core.queue.Queue (transport.Effect E) N)
   (effect : transport.Effect E) :
   Result (fictionet_core.queue.Queue (transport.Effect E) N)

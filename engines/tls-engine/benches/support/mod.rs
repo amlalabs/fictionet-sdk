@@ -1,7 +1,8 @@
 use fictionet_crypto::{Hash as CryptoHash, Sha256, Sha384, tls13};
 use fictionet_engine_tls::exporter::{Digest, Hash, Hkdf};
 
-pub(crate) struct Crypto;
+/// Computes exporter hashes and expansions with the shared crypto primitives.
+pub struct Crypto;
 
 fn hash<H: CryptoHash>(bytes: &[u8]) -> H::Out {
     let mut digest = H::new();
@@ -41,10 +42,10 @@ impl Hkdf for Crypto {
         let mut out = vec![0; length];
         match algo {
             Hash::Sha256 => {
-                tls13::expand_label::<Sha256>(secret, label, context, &mut out).unwrap()
+                tls13::expand_label::<Sha256>(secret, label, context, &mut out).unwrap();
             }
             Hash::Sha384 => {
-                tls13::expand_label::<Sha384>(secret, label, context, &mut out).unwrap()
+                tls13::expand_label::<Sha384>(secret, label, context, &mut out).unwrap();
             }
         }
         out

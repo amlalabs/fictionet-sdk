@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
-public import FictionetEngineTls.Groups.transport_Transport_push_terminal
+public import FictionetEngineTls.Groups.transport_push_terminal
 public import FictionetEngineTls.Groups.transport_SendCursor_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,15 +33,11 @@ def transport.Transport.fail
   let output ← fictionet_core.queue.Queue.new (transport.Effect E) N
   let output1 ←
     if truncated
-    then
-      transport.Transport.push_terminal self output
-        transport.Effect.TruncatedEnd
+    then transport.push_terminal output transport.Effect.TruncatedEnd
     else ok output
   let output2 ←
-    transport.Transport.push_terminal self output1 (transport.Effect.Failed
-      80#u8)
-  let output3 ←
-    transport.Transport.push_terminal self output2 transport.Effect.CloseWrite
+    transport.push_terminal output1 (transport.Effect.Failed 80#u8)
+  let output3 ← transport.push_terminal output2 transport.Effect.CloseWrite
   let sc ← transport.SendCursor.new E
   ok
     {

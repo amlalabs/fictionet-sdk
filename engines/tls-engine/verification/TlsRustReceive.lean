@@ -22,6 +22,7 @@ private theorem peer_window {p : Progress B} {state : TlsEngine.State}
   cases h : p.side <;> simp only [h, Control.Side.spec] at side <;>
     simp [Progress.peer_ccs_window, TlsEngine.ccsWindow, TlsEngine.peerFinished, h,
       ← side, first, client, server]
+  all_goals cases state.firstHello.isSome <;> simp
 
 private theorem byte_eq_one (value : U8) : byte value = 1 ↔ value = 1#u8 := by
   constructor
@@ -122,7 +123,7 @@ theorem receive_record_prefix_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (rep : Control.Related octets rest other cfg rust spec)
     (keys : match rust.read with
-      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (buffer : core.convert.AsRef B (Slice U8)) (wire : fictionet_core.piece.Piece B)
     (visible : Slice U8)
