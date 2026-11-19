@@ -251,6 +251,12 @@ empty queues are omitted, just as `Host.collect` omits them. -/
 structure RelOver (E : Env B W) (source : TcpSpec.IssSource)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : TcpSpec.Host) : Prop where
+  states : ∀ p r row c, keyAt s r = some p → rowAt s r = some row →
+    row.retired = false → c ∈ h.connections → c.engine.pair = pairOf p →
+    c.engine.tcb.state = TcpEngineRefines.state row.engine.tcb.state
+  origins : ∀ p r row c, keyAt s r = some p → rowAt s r = some row →
+    row.retired = false → c ∈ h.connections → c.engine.pair = pairOf p →
+    c.engine.tcb.state = .synReceived → c.listener = row.origin.map bindingOf
   live : ∀ p r row, keyAt s r = some p → rowAt s r = some row →
     row.retired = false → ∃ start a c,
       TcpEngineRefines.RelOver (rowWorld E source (pairOf p)) row.engine a ∧
@@ -280,6 +286,9 @@ structure Rel (E : Env B W) (source : TcpSpec.IssSource) (view : B → Slice U8)
   viewed : view = E.view
   reportSource : ∀ out, s.report = some out → ∃ reset,
     outputOf view out = .send reset ∧ [reset] ∈ h.engine.host.ipPending
+  configured : h.engine.host.engineIpCapacity = IPQ.val ∧
+    h.engine.host.engineUserCapacity = USERQ.val ∧
+    h.engine.host.engineBatchReserve = s.settings.config.batch_reserve.val
 
 variable {E : Env B W} {source : TcpSpec.IssSource}
 
@@ -306,8 +315,8 @@ theorem Rel.pending_report (view : B → Slice U8)
     ∃ reset, outputOf view out = .send reset ∧ [reset] ∈ h.engine.host.ipPending :=
   rel.reportSource out full
 
-/-- Exact engine equality includes the capacities carried by the row. -/
-theorem Rel.live_capacities (view : B → Slice U8)
+/-- Exact engine equality includes the row's capacities and clock. -/
+theorem Rel.live_engine_configuration (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel E source view s h)
     (p : host.SocketPair) (r : Usize) (row : host.Row _)
@@ -315,13 +324,14 @@ theorem Rel.live_capacities (view : B → Slice U8)
     (live : row.retired = false) :
     ∃ c ∈ h.engine.host.connections, c.engine.pair = pairOf p ∧
       c.engine.ipCapacity = IPQ.val ∧ c.engine.userCapacity = USERQ.val ∧
-      c.engine.batchReserve = row.engine.batch_reserve.val := by
+      c.engine.batchReserve = row.engine.batch_reserve.val ∧
+      row.engine.tcb.now.val = c.engine.tcb.now := by
   obtain ⟨start, a, c, machineRel, _, _, member, pair, engine, _⟩ :=
     rel.live_row view s h p r row key value live
   refine ⟨c, member, pair, ?_⟩
   rw [engine]
   exact ⟨machineRel.frame.ipCapacity, machineRel.frame.userCapacity,
-    machineRel.frame.batchReserve⟩
+    machineRel.frame.batchReserve, machineRel.body.tcb.now⟩
 
 /-- Read the remaining pending sources of a retired row. -/
 theorem Rel.retired_sources (view : B → Slice U8)
@@ -349,7 +359,7 @@ theorem Rel.slots (view : B → Slice U8) (s : State P B W N M H SLOTS SENT SACK
       { h with answer := answer.map answerOf, pending := pending.map adviceOf } := by
   obtain ⟨m, hr⟩ := rel.connections
   exact ⟨{ rel.listeners with }, ⟨m, { hr with }⟩, rfl, rel.report, rfl, rel.quiet,
-    rel.host, rel.capacity, { rel.engines with }, rel.viewed, rel.reportSource⟩
+    rel.host, rel.capacity, { rel.engines with }, rel.viewed, rel.reportSource, rel.configured⟩
 
 /-- The checked cache and loss counters are invisible to the host engine. -/
 theorem Rel.bookkeeping (view : B → Slice U8)
@@ -360,7 +370,7 @@ theorem Rel.bookkeeping (view : B → Slice U8)
   obtain ⟨m, conn⟩ := rel.connections
   exact ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, rel.report,
     rel.pending, rel.quiet, rel.host, rel.capacity, { rel.engines with },
-    rel.viewed, rel.reportSource⟩
+    rel.viewed, rel.reportSource, rel.configured⟩
 
 /-- Installing a report appends exactly its singleton pending IP source. -/
 theorem Rel.queue_report (view : B → Slice U8)
@@ -371,7 +381,7 @@ theorem Rel.queue_report (view : B → Slice U8)
       (h.withReport (TcpEngineRefines.ipOutput view (pairOf pair) request)) := by
   obtain ⟨m, conn⟩ := rel.connections
   refine ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, rfl, rel.pending,
-    rel.quiet, ?_, rel.capacity, ?_, rel.viewed, ?_⟩
+    rel.quiet, ?_, rel.capacity, ?_, rel.viewed, ?_, rel.configured⟩
   · exact congrArg (fun host : TcpSpec.Host =>
       host.pendIp [TcpEngineRefines.ipOutput view (pairOf pair) request]) rel.host
   · refine { rel.engines with retired := ?_ }
@@ -476,8 +486,14 @@ theorem new_index_invariant (ip : endpoints.Ip P)
 
 /-- The empty host abstraction leaves the IP environment as an input. -/
 def initialView (addresses : List TcpSpec.Address) (services : TcpSpec.IpServices)
-    (quiet : Option Nat) : HostView :=
-  let h : TcpSpec.Host := { addresses, ip := services, quietUntil := quiet }
+    (quiet : Option Nat) (ipCapacity userCapacity batchReserve : Nat) : HostView :=
+  let h : TcpSpec.Host :=
+    { addresses := addresses
+      ip := services
+      quietUntil := quiet
+      engineIpCapacity := ipCapacity
+      engineUserCapacity := userCapacity
+      engineBatchReserve := batchReserve }
   { protocol := h
     engine := { host := h, backlog := fun _ => 0, config := fun _ => {}, parked := [] }
     listenerLimits := []
@@ -498,7 +514,8 @@ theorem new_rel (ip : endpoints.Ip P)
     (run : host.TcpHost.new N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
       ip asRef asMut clone world config network settings entropy = ok (some s, entropy')) :
     Rel E source E.view s (initialView addresses services
-      (if config.recovery then some host.QUIET.val else none)) := by
+      (if config.recovery then some host.QUIET.val else none)
+      IPQ.val USERQ.val settings.config.batch_reserve.val) := by
   have invariant := new_index_invariant ip asRef asMut clone world config network settings
     entropy entropy' s run
   unfold host.TcpHost.new at run
@@ -562,12 +579,21 @@ theorem new_rel (ip : endpoints.Ip P)
     · exact quietEq
     · rfl
     · exact capacity
-    · constructor <;> intro p r row key value retired <;>
-        simp only [keyAt, connectionRowsEq, List.getElem?_replicate] at key <;>
+    · constructor
+      · intro p r row c key value live member
+        simp only [initialView, List.not_mem_nil] at member
+      · intro p r row c key value live member
+        simp only [initialView, List.not_mem_nil] at member
+      · intro p r row key value live
+        simp only [keyAt, connectionRowsEq, List.getElem?_replicate] at key
+        split at key <;> simp [TableProofs.keyOf] at key
+      · intro p r row key value retired
+        simp only [keyAt, connectionRowsEq, List.getElem?_replicate] at key
         split at key <;> simp [TableProofs.keyOf] at key
     · rfl
     · intro out report
       cases report
+    · exact ⟨rfl, rfl, rfl⟩
 
 #print axioms addressOf_injective
 #print axioms address_group
@@ -583,7 +609,7 @@ theorem new_rel (ip : endpoints.Ip P)
 #print axioms ConnRel.cache
 #print axioms Rel.live_row
 #print axioms Rel.pending_report
-#print axioms Rel.live_capacities
+#print axioms Rel.live_engine_configuration
 #print axioms Rel.retired_sources
 #print axioms Rel.slots
 #print axioms Rel.bookkeeping
