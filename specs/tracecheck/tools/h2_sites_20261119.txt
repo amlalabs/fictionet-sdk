@@ -1,0 +1,125 @@
+# Sites captured on 2026-11-19 by h2_capture_tls.sh: NAME HOST CURL-ARGS.
+google www.google.com https://www.google.com/robots.txt
+google www.google.com -Z --parallel-max 3 https://www.google.com/robots.txt https://www.google.com/favicon.ico https://www.google.com/robots.txt
+google www.google.com @HEADERS40 -Z --parallel-max 3 https://www.google.com/robots.txt https://www.google.com/robots.txt https://www.google.com/robots.txt
+apigithub api.github.com https://api.github.com/zen
+apigithub api.github.com -Z --parallel-max 3 https://api.github.com/zen https://api.github.com/favicon.ico https://api.github.com/zen
+cdnjs cdnjs.cloudflare.com https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js
+cdnjs cdnjs.cloudflare.com -Z --parallel-max 3 https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js https://cdnjs.cloudflare.com/favicon.ico https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js
+cdnjs cdnjs.cloudflare.com @HEADERS40 -Z --parallel-max 3 https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js
+cdnjs cdnjs.cloudflare.com --max-filesize 1000 https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js
+cdnjs cdnjs.cloudflare.com --limit-rate 40k https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js
+jsdelivr cdn.jsdelivr.net https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js
+jsdelivr cdn.jsdelivr.net -Z --parallel-max 3 https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js https://cdn.jsdelivr.net/favicon.ico https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js
+unpkg unpkg.com https://unpkg.com/react@18.3.1/umd/react.production.min.js
+unpkg unpkg.com -Z --parallel-max 3 https://unpkg.com/react@18.3.1/umd/react.production.min.js https://unpkg.com/favicon.ico https://unpkg.com/react@18.3.1/umd/react.production.min.js
+mozilla www.mozilla.org https://www.mozilla.org/robots.txt
+mozilla www.mozilla.org -Z --parallel-max 3 https://www.mozilla.org/robots.txt https://www.mozilla.org/favicon.ico https://www.mozilla.org/robots.txt
+mozilla www.mozilla.org @HEADERS40 -Z --parallel-max 3 https://www.mozilla.org/robots.txt https://www.mozilla.org/robots.txt https://www.mozilla.org/robots.txt
+microsoft www.microsoft.com https://www.microsoft.com/robots.txt
+microsoft www.microsoft.com -Z --parallel-max 3 https://www.microsoft.com/robots.txt https://www.microsoft.com/favicon.ico https://www.microsoft.com/robots.txt
+microsoft www.microsoft.com @HEADERS40 -Z --parallel-max 3 https://www.microsoft.com/robots.txt https://www.microsoft.com/robots.txt https://www.microsoft.com/robots.txt
+amazon www.amazon.com https://www.amazon.com/robots.txt
+amazon www.amazon.com -Z --parallel-max 3 https://www.amazon.com/robots.txt https://www.amazon.com/favicon.ico https://www.amazon.com/robots.txt
+amazon www.amazon.com @HEADERS40 -Z --parallel-max 3 https://www.amazon.com/robots.txt https://www.amazon.com/robots.txt https://www.amazon.com/robots.txt
+facebook www.facebook.com https://www.facebook.com/robots.txt
+facebook www.facebook.com -Z --parallel-max 3 https://www.facebook.com/robots.txt https://www.facebook.com/favicon.ico https://www.facebook.com/robots.txt
+facebook www.facebook.com @HEADERS40 -Z --parallel-max 3 https://www.facebook.com/robots.txt https://www.facebook.com/robots.txt https://www.facebook.com/robots.txt
+facebook www.facebook.com --max-filesize 1000 https://www.facebook.com/robots.txt
+youtube www.youtube.com https://www.youtube.com/robots.txt
+youtube www.youtube.com -Z --parallel-max 3 https://www.youtube.com/robots.txt https://www.youtube.com/favicon.ico https://www.youtube.com/robots.txt
+youtube www.youtube.com @HEADERS40 -Z --parallel-max 3 https://www.youtube.com/robots.txt https://www.youtube.com/robots.txt https://www.youtube.com/robots.txt
+reddit www.reddit.com https://www.reddit.com/robots.txt
+reddit www.reddit.com -Z --parallel-max 3 https://www.reddit.com/robots.txt https://www.reddit.com/favicon.ico https://www.reddit.com/robots.txt
+yahoo www.yahoo.com https://www.yahoo.com/robots.txt
+yahoo www.yahoo.com -Z --parallel-max 3 https://www.yahoo.com/robots.txt https://www.yahoo.com/favicon.ico https://www.yahoo.com/robots.txt
+fastly www.fastly.com https://www.fastly.com/robots.txt
+fastly www.fastly.com -Z --parallel-max 3 https://www.fastly.com/robots.txt https://www.fastly.com/favicon.ico https://www.fastly.com/robots.txt
+fastly www.fastly.com @HEADERS40 -Z --parallel-max 3 https://www.fastly.com/robots.txt https://www.fastly.com/robots.txt https://www.fastly.com/robots.txt
+gfonts fonts.googleapis.com https://fonts.googleapis.com/css2?family=Roboto
+gfonts fonts.googleapis.com -Z --parallel-max 3 https://fonts.googleapis.com/css2?family=Roboto https://fonts.googleapis.com/favicon.ico https://fonts.googleapis.com/css2?family=Roboto
+ajaxgoogle ajax.googleapis.com https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js
+ajaxgoogle ajax.googleapis.com -Z --parallel-max 3 https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js https://ajax.googleapis.com/favicon.ico https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js
+ajaxgoogle ajax.googleapis.com --max-filesize 1000 https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js
+ajaxgoogle ajax.googleapis.com --limit-rate 40k https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js
+python www.python.org https://www.python.org/robots.txt
+python www.python.org -Z --parallel-max 3 https://www.python.org/robots.txt https://www.python.org/favicon.ico https://www.python.org/robots.txt
+python www.python.org @HEADERS40 -Z --parallel-max 3 https://www.python.org/robots.txt https://www.python.org/robots.txt https://www.python.org/robots.txt
+pypi pypi.org https://pypi.org/simple/requests/
+pypi pypi.org -Z --parallel-max 3 https://pypi.org/simple/requests/ https://pypi.org/favicon.ico https://pypi.org/simple/requests/
+pypi pypi.org --max-filesize 1000 https://pypi.org/simple/requests/
+crates static.crates.io https://static.crates.io/crates/serde/serde-1.0.200.crate
+crates static.crates.io -Z --parallel-max 3 https://static.crates.io/crates/serde/serde-1.0.200.crate https://static.crates.io/favicon.ico https://static.crates.io/crates/serde/serde-1.0.200.crate
+crates static.crates.io --max-filesize 1000 https://static.crates.io/crates/serde/serde-1.0.200.crate
+crates static.crates.io --limit-rate 40k https://static.crates.io/crates/serde/serde-1.0.200.crate
+godev go.dev https://go.dev/robots.txt
+godev go.dev -Z --parallel-max 3 https://go.dev/robots.txt https://go.dev/favicon.ico https://go.dev/robots.txt
+mdn developer.mozilla.org https://developer.mozilla.org/robots.txt
+mdn developer.mozilla.org -Z --parallel-max 3 https://developer.mozilla.org/robots.txt https://developer.mozilla.org/favicon.ico https://developer.mozilla.org/robots.txt
+httpbin httpbin.org https://httpbin.org/get
+httpbin httpbin.org -Z --parallel-max 3 https://httpbin.org/get https://httpbin.org/favicon.ico https://httpbin.org/get
+httpbin httpbin.org @HEADERS40 -Z --parallel-max 3 https://httpbin.org/get https://httpbin.org/get https://httpbin.org/get
+httpbin httpbin.org @BODY100K https://httpbin.org/post
+httpbingo httpbingo.org https://httpbingo.org/get
+httpbingo httpbingo.org -Z --parallel-max 3 https://httpbingo.org/get https://httpbingo.org/favicon.ico https://httpbingo.org/get
+httpbingo httpbingo.org @HEADERS40 -Z --parallel-max 3 https://httpbingo.org/get https://httpbingo.org/get https://httpbingo.org/get
+httpbingo httpbingo.org @BODY100K https://httpbingo.org/post
+debian www.debian.org https://www.debian.org/robots.txt
+debian www.debian.org -Z --parallel-max 3 https://www.debian.org/robots.txt https://www.debian.org/favicon.ico https://www.debian.org/robots.txt
+shopify www.shopify.com https://www.shopify.com/robots.txt
+shopify www.shopify.com -Z --parallel-max 3 https://www.shopify.com/robots.txt https://www.shopify.com/favicon.ico https://www.shopify.com/robots.txt
+vercel vercel.com https://vercel.com/robots.txt
+vercel vercel.com -Z --parallel-max 3 https://vercel.com/robots.txt https://vercel.com/favicon.ico https://vercel.com/robots.txt
+netlify www.netlify.com https://www.netlify.com/robots.txt
+netlify www.netlify.com -Z --parallel-max 3 https://www.netlify.com/robots.txt https://www.netlify.com/favicon.ico https://www.netlify.com/robots.txt
+instagram www.instagram.com https://www.instagram.com/robots.txt
+instagram www.instagram.com -Z --parallel-max 3 https://www.instagram.com/robots.txt https://www.instagram.com/favicon.ico https://www.instagram.com/robots.txt
+tiktok www.tiktok.com https://www.tiktok.com/robots.txt
+tiktok www.tiktok.com -Z --parallel-max 3 https://www.tiktok.com/robots.txt https://www.tiktok.com/favicon.ico https://www.tiktok.com/robots.txt
+bbc www.bbc.co.uk https://www.bbc.co.uk/robots.txt
+bbc www.bbc.co.uk -Z --parallel-max 3 https://www.bbc.co.uk/robots.txt https://www.bbc.co.uk/favicon.ico https://www.bbc.co.uk/robots.txt
+dropbox www.dropbox.com https://www.dropbox.com/robots.txt
+dropbox www.dropbox.com -Z --parallel-max 3 https://www.dropbox.com/robots.txt https://www.dropbox.com/favicon.ico https://www.dropbox.com/robots.txt
+salesforce www.salesforce.com https://www.salesforce.com/robots.txt
+salesforce www.salesforce.com -Z --parallel-max 3 https://www.salesforce.com/robots.txt https://www.salesforce.com/favicon.ico https://www.salesforce.com/robots.txt
+ebay www.ebay.com https://www.ebay.com/robots.txt
+ebay www.ebay.com -Z --parallel-max 3 https://www.ebay.com/robots.txt https://www.ebay.com/favicon.ico https://www.ebay.com/robots.txt
+paypal www.paypal.com https://www.paypal.com/robots.txt
+paypal www.paypal.com -Z --parallel-max 3 https://www.paypal.com/robots.txt https://www.paypal.com/favicon.ico https://www.paypal.com/robots.txt
+adobe www.adobe.com https://www.adobe.com/robots.txt
+adobe www.adobe.com -Z --parallel-max 3 https://www.adobe.com/robots.txt https://www.adobe.com/favicon.ico https://www.adobe.com/robots.txt
+spotify www.spotify.com https://www.spotify.com/robots.txt
+spotify www.spotify.com -Z --parallel-max 3 https://www.spotify.com/robots.txt https://www.spotify.com/favicon.ico https://www.spotify.com/robots.txt
+whatsapp www.whatsapp.com https://www.whatsapp.com/robots.txt
+whatsapp www.whatsapp.com -Z --parallel-max 3 https://www.whatsapp.com/robots.txt https://www.whatsapp.com/favicon.ico https://www.whatsapp.com/robots.txt
+anthropic www.anthropic.com https://www.anthropic.com/robots.txt
+anthropic www.anthropic.com -Z --parallel-max 3 https://www.anthropic.com/robots.txt https://www.anthropic.com/favicon.ico https://www.anthropic.com/robots.txt
+huggingface huggingface.co https://huggingface.co/robots.txt
+huggingface huggingface.co -Z --parallel-max 3 https://huggingface.co/robots.txt https://huggingface.co/favicon.ico https://huggingface.co/robots.txt
+gstatic www.gstatic.com https://www.gstatic.com/generate_204
+gstatic www.gstatic.com -Z --parallel-max 3 https://www.gstatic.com/generate_204 https://www.gstatic.com/favicon.ico https://www.gstatic.com/generate_204
+jsdelivrcom www.jsdelivr.com https://www.jsdelivr.com/robots.txt
+jsdelivrcom www.jsdelivr.com -Z --parallel-max 3 https://www.jsdelivr.com/robots.txt https://www.jsdelivr.com/favicon.ico https://www.jsdelivr.com/robots.txt
+jquery code.jquery.com https://code.jquery.com/jquery-3.7.1.min.js
+jquery code.jquery.com -Z --parallel-max 3 https://code.jquery.com/jquery-3.7.1.min.js https://code.jquery.com/favicon.ico https://code.jquery.com/jquery-3.7.1.min.js
+jquery code.jquery.com --max-filesize 1000 https://code.jquery.com/jquery-3.7.1.min.js
+jquery code.jquery.com --limit-rate 40k https://code.jquery.com/jquery-3.7.1.min.js
+bootstrapcdn www.bootstrapcdn.com https://www.bootstrapcdn.com/robots.txt
+bootstrapcdn www.bootstrapcdn.com -Z --parallel-max 3 https://www.bootstrapcdn.com/robots.txt https://www.bootstrapcdn.com/favicon.ico https://www.bootstrapcdn.com/robots.txt
+kernelorg www.kernel.org https://www.kernel.org/robots.txt
+kernelorg www.kernel.org -Z --parallel-max 3 https://www.kernel.org/robots.txt https://www.kernel.org/favicon.ico https://www.kernel.org/robots.txt
+googlebig www.google.com @HEADERS200 https://www.google.com/robots.txt
+apigithubbig api.github.com @HEADERS200 https://api.github.com/zen
+cdnjsbig cdnjs.cloudflare.com @HEADERS200 https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js
+mozillabig www.mozilla.org @HEADERS200 https://www.mozilla.org/robots.txt
+microsoftbig www.microsoft.com @HEADERS200 https://www.microsoft.com/robots.txt
+amazonbig www.amazon.com @HEADERS200 https://www.amazon.com/robots.txt
+facebookbig www.facebook.com @HEADERS200 https://www.facebook.com/robots.txt
+fastlybig www.fastly.com @HEADERS200 https://www.fastly.com/robots.txt
+pythonbig www.python.org @HEADERS200 https://www.python.org/robots.txt
+httpbingobig httpbingo.org @HEADERS200 https://httpbingo.org/get
+googlecont www.google.com @HEADERS300 https://www.google.com/robots.txt
+cdnjscont cdnjs.cloudflare.com @HEADERS300 https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js
+amazoncont www.amazon.com @HEADERS300 https://www.amazon.com/robots.txt
+facebookcont www.facebook.com @HEADERS300 https://www.facebook.com/robots.txt
+httpbingocont httpbingo.org @HEADERS300 https://httpbingo.org/get
