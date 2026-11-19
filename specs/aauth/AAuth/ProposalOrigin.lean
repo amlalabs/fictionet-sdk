@@ -196,6 +196,9 @@ private theorem poll_keeps_approval_rows (p : Profile) (api : Interface f)
       split at accepted
       · exact filtered ((congrArg PersonServer.approvals
           (congrArg Prod.fst (Except.ok.inj accepted))).symm)
+      split at accepted
+      · exact filtered ((congrArg PersonServer.approvals
+          (congrArg Prod.fst (Except.ok.inj accepted))).symm)
       cases decided : approval.status with
       | none =>
         simp only [decided, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at accepted
@@ -208,9 +211,6 @@ private theorem poll_keeps_approval_rows (p : Profile) (api : Interface f)
           exact filtered ((congrArg PersonServer.approvals accepted.1).symm)
         | approve =>
           simp only [decided] at accepted
-          split at accepted
-          · exact filtered ((congrArg PersonServer.approvals
-              (congrArg Prod.fst (Except.ok.inj accepted))).symm)
           split at accepted
           · exact filtered ((congrArg PersonServer.approvals
               (congrArg Prod.fst (Except.ok.inj accepted))).symm)
@@ -295,6 +295,12 @@ theorem person_step_keeps_loaded_proposals (p : Profile) (api : Interface f)
         exact revocation_keeps_loaded_proposals p api live updated s.now req notice updatedBy liveLoaded
     all_goals contradiction
 
+private theorem proposal_of_equal_document {left right : Proposal f}
+    (same : left.toDocument = right.toDocument) : left = right := by
+  cases left
+  cases right
+  simpa [Proposal.toDocument] using same
+
 /-- At the fetch boundary the adapter must deliver the authenticated reply
     associated with this reference and invocation. The approval and resource
     then agree on the exact bytes and parsed parameters, even if some other
@@ -317,12 +323,44 @@ theorem approval_matches_signed_fetch (p : Profile) (api : Interface f)
     rw [← snapshot]
     exact Option.some.inj
       (loaded.2.1.symm.trans (by simpa only [reference] using delivered))
-  refine ⟨authenticated, ?_⟩
-  generalize approval.proposal = approved at same ⊢
-  generalize job.document = held at same ⊢
-  cases approved
-  cases held
-  simpa [Proposal.toDocument] using same
+  exact ⟨authenticated, proposal_of_equal_document same⟩
+
+/-- With the synchronous typed transport, every attempt to load a selected
+    proposal goes through the authenticated fetch endpoint. A PS approval
+    for that reference retains the resource's exact proposal. -/
+theorem person_issue_stores_signed_proposal (p : Profile) (api : Interface f)
+    (resource : Resource f p) (before after : PersonServer f p) (s : Stamp)
+    (sign : Time → Request f → Option (SignatureInput f))
+    (req : Request f) (issue : Issue f) (poll : Pending) (body : req.body = .issue issue)
+    (pending : before.step p (api.withResourceFetch p resource s.now sign) s req =
+      (after, .pending poll)) :
+    ∃ approval, after.approvals.rows = approval :: (before.tick s.now).approvals.rows ∧
+      approval.pending = poll.location ∧ approval.status = none ∧
+      checkServer p api s.now (documentFetchRequest p s.now sign approval.proposal.reference)
+        .person .optional = .ok p.personServer ∧
+      ∀ job,
+        (resource.tick s.now).jobs.find (fun row =>
+          row.document.reference.uri == approval.proposal.reference.uri) = some job →
+        approval.proposal = job.document := by
+  obtain ⟨approval, rows, location, status, loaded⟩ :=
+    person_issue_stores_loaded_proposal p _ before after s req issue poll body pending
+  refine ⟨approval, rows, location, status, ?_⟩
+  let fetch := documentFetchRequest p s.now sign approval.proposal.reference
+  let fetchStamp : Stamp := ⟨s.now, 0, 0, 0⟩
+  have fromResource : (match (resource.step p api fetchStamp fetch).2 with
+    | .document document => some document
+    | _ => none) = some approval.proposal.toDocument := loaded.2.1
+  cases reply : resource.step p api fetchStamp fetch with
+  | mk next result =>
+    cases result <;> simp only [reply, Option.some.injEq, reduceCtorEq] at fromResource
+    case document returned =>
+      obtain ⟨authenticated, _, snapshot⟩ :=
+        signed_fetch_refines p api resource next fetchStamp fetch
+          approval.proposal.reference.uri returned rfl reply
+      refine ⟨authenticated, fun job selected => proposal_of_equal_document ?_⟩
+      have equality : returned = job.document.toDocument := by
+        simpa only [show fetchStamp.now = s.now from rfl, selected] using snapshot
+      exact fromResource.symm.trans equality
 
 private theorem server_step_preserves_loaded (api : Interface f) (entry : ServerTransition f p)
     (step : entry.before.step p api entry.stamp entry.event = .ok (entry.after, entry.reply))

@@ -864,13 +864,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-checksum-bench"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-codec",
+ "internet-checksum",
+]
+
+[[package]]
 name = "fictionet-codec"
 version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
- "internet-checksum",
 ]
 
 [[package]]

@@ -2,7 +2,16 @@ use super::payload::{Writer, emit_base64, emit_display, emit_string};
 use super::{Bare, Error, NONE, Node, Truth, Value, key_char, key_start, token_char, token_start};
 
 /// Serialize a field or a selected member without its dictionary key.
+///
 /// An empty List or Dictionary returns zero to indicate field omission.
+/// Otherwise the result is the number of bytes written to `out`.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] for an invalid node index, malformed links or
+/// values, or an invalid source span. Returns [`Error::Capacity`] if the
+/// serialization does not fit. An error can leave part of the serialization
+/// in `out`.
 pub fn write_node(
     input: &[u8],
     nodes: &[Node],
@@ -12,22 +21,29 @@ pub fn write_node(
     let value = node_at(nodes, index)?;
     let mut writer = Writer { at: 0 };
     match value.value {
-        Value::List => emit_collection(input, nodes, &mut writer, out, value)?,
-        Value::Dictionary => emit_collection(input, nodes, &mut writer, out, value)?,
+        Value::List | Value::Dictionary => emit_collection(input, nodes, &mut writer, out, value)?,
         _ => emit_member(input, nodes, &mut writer, out, value)?,
     }
     Ok(writer.at)
 }
 
-/// Serialize a bare value. For span-bearing variants, `input` contains the
-/// original wire payload and the span selects that payload.
+/// Serialize a bare value into `out` and return the number of bytes written.
+///
+/// For span-bearing variants, `input` contains the original wire bytes and
+/// the span selects the payload.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] for an out-of-range number or date, an invalid
+/// span, or a malformed payload. Returns [`Error::Capacity`] if the serialization
+/// does not fit. An error can leave part of the serialization in `out`.
 pub fn write_bare(input: &[u8], bare: Bare, out: &mut [u8]) -> Result<usize, Error> {
     let mut writer = Writer { at: 0 };
     emit_bare(input, &mut writer, out, bare)?;
     Ok(writer.at)
 }
 
-fn node_at(nodes: &[Node], index: usize) -> Result<Node, Error> {
+const fn node_at(nodes: &[Node], index: usize) -> Result<Node, Error> {
     if index >= nodes.len() {
         return Err(Error::Syntax);
     }
@@ -160,7 +176,7 @@ fn emit_param_value(
     emit_bare(input, writer, out, bare)
 }
 
-fn emit_key(writer: &mut Writer, out: &mut [u8], key: &[u8]) -> Result<(), Error> {
+const fn emit_key(writer: &mut Writer, out: &mut [u8], key: &[u8]) -> Result<(), Error> {
     if !key_start(super::byte(key, 0)) {
         return Err(Error::Syntax);
     }
@@ -174,7 +190,7 @@ fn emit_key(writer: &mut Writer, out: &mut [u8], key: &[u8]) -> Result<(), Error
     writer.copy(out, key)
 }
 
-fn emit_token(writer: &mut Writer, out: &mut [u8], token: &[u8]) -> Result<(), Error> {
+const fn emit_token(writer: &mut Writer, out: &mut [u8], token: &[u8]) -> Result<(), Error> {
     if !token_start(super::byte(token, 0)) {
         return Err(Error::Syntax);
     }
@@ -207,8 +223,14 @@ fn emit_bare(input: &[u8], writer: &mut Writer, out: &mut [u8], bare: Bare) -> R
 
 const MAX_INTEGER: i64 = 999_999_999_999_999;
 
-/// Convert `coefficient × 10⁻ˢᶜᵃˡᵉ` to a Structured Fields Decimal. Round to the
-/// nearest thousandth with ties to even, then check the integral digit limit.
+/// Convert `coefficient × 10⁻ˢᶜᵃˡᵉ` to a Structured Fields Decimal.
+///
+/// Rounds to the nearest thousandth with ties to even.
+///
+/// # Errors
+///
+/// Returns [`Error::Syntax`] if the rounded value exceeds the format's
+/// 12-digit limit on the integral part.
 pub fn round_decimal(coefficient: i64, scale: u32) -> Result<Bare, Error> {
     let absolute = if coefficient < 0 {
         (-(coefficient + 1)) as u64 + 1
@@ -222,7 +244,7 @@ pub fn round_decimal(coefficient: i64, scale: u32) -> Result<Bare, Error> {
     Ok(Bare::Decimal(thousandths as i64))
 }
 
-fn decimal_thousandths(absolute: u64, scale: u32) -> Result<u64, Error> {
+const fn decimal_thousandths(absolute: u64, scale: u32) -> Result<u64, Error> {
     let limit = MAX_INTEGER as u64;
     if scale <= 3 {
         let factor = decimal_place(3 - scale);
@@ -246,7 +268,7 @@ fn decimal_thousandths(absolute: u64, scale: u32) -> Result<u64, Error> {
     Ok(rounded)
 }
 
-fn decimal_place(exponent: u32) -> u64 {
+const fn decimal_place(exponent: u32) -> u64 {
     let mut place = 1;
     let mut digits = 0;
     while digits < exponent {

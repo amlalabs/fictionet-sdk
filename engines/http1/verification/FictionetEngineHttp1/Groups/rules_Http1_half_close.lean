@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Wire
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_send
 public import FictionetEngineHttp1.Groups.rules_Http1_finish_closure
@@ -46,9 +46,10 @@ def rules.Http1.half_close
     | Write.Ready => ok false
     | Write.Body _ => ok false
     | Write.Ended => ok true
-  let r ← if self.peer_ended
-            then ok Read.Ended
-            else ok Read.Discard
+  let r ←
+    if self.connection.peer_ended
+    then ok Read.Ended
+    else ok Read.Discard
   if ended
   then
     ok
@@ -57,8 +58,9 @@ def rules.Http1.half_close
           with
           read := r,
           write := Write.Ended,
-          stop_requests := true,
-          stop_processing := true
+          requests :=
+            { self.requests with stop_requests := true, stop_processing := true
+            }
       }
   else
     rules.Http1.send coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -69,8 +71,9 @@ def rules.Http1.half_close
           with
           read := r,
           write := Write.Ended,
-          stop_requests := true,
-          stop_processing := true
+          requests :=
+            { self.requests with stop_requests := true, stop_processing := true
+            }
       } Wire.Finish
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::timeout]:
