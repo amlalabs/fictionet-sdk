@@ -1,4 +1,5 @@
 import IpRustCalls
+import IpRustRunLimits
 import IpMachine
 import IpSpecDone
 import Stack
@@ -854,7 +855,9 @@ theorem ip_starts :
         rw [maxv] at ne
         omega
       have serial := new_serial inst c now s run
-      have lim : Limits s := ⟨by rw [serial]; decide⟩
+      have lim : Limits s := ⟨by rw [serial]; decide,
+        RunLimits.ids_room_of_run inst c now s s run [] rfl
+          (by simp only [List.length_nil, EntropySpec.keystreamLength]; omega)⟩
       refine ⟨some ⟨s, none⟩, by simp [layer.IpLayer.new, last, run], ?_⟩
       refine ⟨(⟨conf c Q S F H, IpSpec.Interface.start (conf c Q S F H) now.val,
           true, none, ⟨[], [], [], []⟩⟩, ⟨[], [], [], []⟩), ?_, ?_⟩
