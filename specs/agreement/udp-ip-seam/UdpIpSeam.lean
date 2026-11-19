@@ -36,7 +36,7 @@ open Machines
 
 namespace UdpIpAgreement.Face
 
-open TcpIpAgreement (UdpDown portUnreachable Frees initializingOf)
+open TcpIpAgreement (portUnreachable Frees initializingOf)
 open TcpIpAgreement.Seam (State Input deliveryOf freeing deliver fromBelow FromTcp verdictOn
   udpSend respond fromUdp transition tick udpOut tcpOut downOut udpSpec UdpUp SpecInv)
 
@@ -49,19 +49,19 @@ def taken (a : State) : List Delivery := a.below.filterMap deliveryOf
 def isPassed (cfg : IpSpec.Config) (d : Delivery) : Bool := (datagramOf cfg d).isSome
 
 /-- UDP's verdict on a datagram: a Port Unreachable request or a release. -/
-def isVerdict : UdpDown → Bool
-  | .out (.portUnreachable _) => true
+def isVerdict : UdpSpec.IpOutput → Bool
+  | .portUnreachable _ => true
   | .release => true
   | _ => false
 
 /-- The message a verdict frees a delivery with (RFC 1122 4.1.3.1 for the
 Port Unreachable request). -/
-def verdictMsg : UdpDown → Delivery → IpSpec.Message
-  | .out (.portUnreachable _) => portUnreachable
+def verdictMsg : UdpSpec.IpOutput → Delivery → IpSpec.Message
+  | .portUnreachable _ => portUnreachable
   | _ => IpSpec.Message.releaseDelivery
 
 /-- The verdicts UDP gave the seam, in order. -/
-def verdicts (a : State) : List UdpDown := a.udpAbove.filter isVerdict
+def verdicts (a : State) : List UdpSpec.IpOutput := a.udpAbove.filter isVerdict
 
 /-- A UDP send among IP's messages. -/
 def udpSendOf : IpSpec.Message → Option IpSpec.Send
@@ -69,8 +69,8 @@ def udpSendOf : IpSpec.Message → Option IpSpec.Send
   | _ => none
 
 /-- A send among UDP's requests. -/
-def outgoingOf : UdpDown → Option UdpSpec.Outgoing
-  | .out (.send o) => some o
+def outgoingOf : UdpSpec.IpOutput → Option UdpSpec.Outgoing
+  | .send o => some o
   | _ => none
 
 /-- The seam's send request for UDP's datagram. -/
@@ -96,13 +96,13 @@ lined up. A delivery not passed to UDP is released, with no verdict. A
 delivery passed to UDP is freed by the next verdict, with that verdict's
 message. -/
 inductive Log (cfg : IpSpec.Config) :
-    List Delivery → List IpSpec.Message → List UdpDown → Prop
+    List Delivery → List IpSpec.Message → List UdpSpec.IpOutput → Prop
   | nil : Log cfg [] [] []
-  | released {d : Delivery} {fs : List Delivery} {ms : List IpSpec.Message} {vs : List UdpDown} :
+  | released {d : Delivery} {fs : List Delivery} {ms : List IpSpec.Message} {vs : List UdpSpec.IpOutput} :
       isPassed cfg d = false → Log cfg fs ms vs →
       Log cfg (d :: fs) (IpSpec.Message.releaseDelivery d :: ms) vs
-  | judged {d : Delivery} {w : UdpDown} {fs : List Delivery} {ms : List IpSpec.Message}
-      {vs : List UdpDown} :
+  | judged {d : Delivery} {w : UdpSpec.IpOutput} {fs : List Delivery} {ms : List IpSpec.Message}
+      {vs : List UdpSpec.IpOutput} :
       isPassed cfg d = true → isVerdict w = true → Log cfg fs ms vs →
       Log cfg (d :: fs) (verdictMsg w d :: ms) (w :: vs)
 
@@ -119,19 +119,17 @@ def Ordered (a : State) : Prop :=
 
 /-! ## The log -/
 
-theorem frees_verdictMsg (w : UdpDown) (d : Delivery) : Frees d (verdictMsg w d) := by
+theorem frees_verdictMsg (w : UdpSpec.IpOutput) (d : Delivery) : Frees d (verdictMsg w d) := by
   cases w with
   | release => exact .inl rfl
-  | out o =>
-    cases o with
-    | portUnreachable _ => exact .inr rfl
-    | advise _ => exact .inl rfl
-    | send _ => exact .inl rfl
+  | portUnreachable _ => exact .inr rfl
+  | advise _ => exact .inl rfl
+  | send _ => exact .inl rfl
 
-theorem freeing_verdictMsg (w : UdpDown) (d : Delivery) : freeing (verdictMsg w d) = true :=
+theorem freeing_verdictMsg (w : UdpSpec.IpOutput) (d : Delivery) : freeing (verdictMsg w d) = true :=
   (TcpIpAgreement.Seam.frees_freeing (frees_verdictMsg w d)).1
 
-theorem udpSendOf_verdictMsg (w : UdpDown) (d : Delivery) : udpSendOf (verdictMsg w d) = none := by
+theorem udpSendOf_verdictMsg (w : UdpSpec.IpOutput) (d : Delivery) : udpSendOf (verdictMsg w d) = none := by
   rcases frees_verdictMsg w d with h | h
   · rw [h]
     rfl
@@ -139,17 +137,15 @@ theorem udpSendOf_verdictMsg (w : UdpDown) (d : Delivery) : udpSendOf (verdictMs
     unfold portUnreachable
     split <;> rfl
 
-theorem outgoingOf_verdict {w : UdpDown} (v : isVerdict w = true) : outgoingOf w = none := by
+theorem outgoingOf_verdict {w : UdpSpec.IpOutput} (v : isVerdict w = true) : outgoingOf w = none := by
   cases w with
   | release => rfl
-  | out o =>
-    cases o with
-    | portUnreachable _ => rfl
-    | advise _ => rfl
-    | send _ => cases v
+  | portUnreachable _ => rfl
+  | advise _ => rfl
+  | send _ => cases v
 
 theorem Log.append {cfg : IpSpec.Config} {f₁ f₂ : List Delivery} {m₁ m₂ : List IpSpec.Message}
-    {v₁ v₂ : List UdpDown} (h₁ : Log cfg f₁ m₁ v₁) (h₂ : Log cfg f₂ m₂ v₂) :
+    {v₁ v₂ : List UdpSpec.IpOutput} (h₁ : Log cfg f₁ m₁ v₁) (h₂ : Log cfg f₂ m₂ v₂) :
     Log cfg (f₁ ++ f₂) (m₁ ++ m₂) (v₁ ++ v₂) := by
   induction h₁ with
   | nil => exact h₂
@@ -159,7 +155,7 @@ theorem Log.append {cfg : IpSpec.Config} {f₁ f₂ : List Delivery} {m₁ m₂ 
 /-- Each freed delivery has its own freeing message, as the seam's own
 invariant says (`TcpIpAgreement.Seam.released`). -/
 theorem Log.frees {cfg : IpSpec.Config} {fs : List Delivery} {ms : List IpSpec.Message}
-    {vs : List UdpDown} (h : Log cfg fs ms vs) : List.Forall₂ Frees fs ms := by
+    {vs : List UdpSpec.IpOutput} (h : Log cfg fs ms vs) : List.Forall₂ Frees fs ms := by
   induction h with
   | nil => exact .nil
   | released _ _ ih => exact .cons (.inl rfl) ih
@@ -168,7 +164,7 @@ theorem Log.frees {cfg : IpSpec.Config} {fs : List Delivery} {ms : List IpSpec.M
 /-- The freed deliveries that were passed to UDP are as many as the
 verdicts. -/
 theorem Log.judged_length {cfg : IpSpec.Config} {fs : List Delivery} {ms : List IpSpec.Message}
-    {vs : List UdpDown} (h : Log cfg fs ms vs) :
+    {vs : List UdpSpec.IpOutput} (h : Log cfg fs ms vs) :
     (fs.filter (isPassed cfg)).length = vs.length := by
   induction h with
   | nil => rfl
@@ -181,7 +177,7 @@ theorem Log.judged_length {cfg : IpSpec.Config} {fs : List Delivery} {ms : List 
 
 /-- Every entry of the log's third list is a verdict. -/
 theorem Log.all_verdicts {cfg : IpSpec.Config} {fs : List Delivery} {ms : List IpSpec.Message}
-    {vs : List UdpDown} (h : Log cfg fs ms vs) : ∀ w ∈ vs, isVerdict w = true := by
+    {vs : List UdpSpec.IpOutput} (h : Log cfg fs ms vs) : ∀ w ∈ vs, isVerdict w = true := by
   induction h with
   | nil => intro w hw; cases hw
   | released _ _ ih => exact ih
@@ -212,17 +208,17 @@ inductive Effect (cfg : IpSpec.Config) (a a' : State) : Prop
       (hd : a'.allDown = a.allDown ++ [IpSpec.Message.releaseDelivery d])
       (hw : a'.udpAbove = a.udpAbove)
   /-- A request of UDP's that is no verdict: a send or advice. -/
-  | request (w : UdpDown) (m : IpSpec.Message) (nv : isVerdict w = false)
+  | request (w : UdpSpec.IpOutput) (m : IpSpec.Message) (nv : isVerdict w = false)
       (hb : taken a' = taken a) (hf : a'.freed = a.freed) (hh : a'.held = a.held)
       (hd : a'.allDown = a.allDown ++ [m]) (hw : a'.udpAbove = a.udpAbove ++ [w])
       (hm : freeing m = false)
       (hs : (udpSendOf m).toList = (outgoingOf w).toList.map seamSend)
   /-- A verdict: the oldest held delivery is freed with the verdict's message. -/
-  | verdict (w : UdpDown) (d : Delivery) (v : isVerdict w = true) (hb : taken a' = taken a)
+  | verdict (w : UdpSpec.IpOutput) (d : Delivery) (v : isVerdict w = true) (hb : taken a' = taken a)
       (hf : a'.freed = a.freed ++ [d]) (hh : a.held = d :: a'.held)
       (hd : a'.allDown = a.allDown ++ [verdictMsg w d]) (hw : a'.udpAbove = a.udpAbove ++ [w])
   /-- A verdict while the seam holds nothing: it frees nothing. -/
-  | ignored (w : UdpDown) (v : isVerdict w = true) (hb : taken a' = taken a)
+  | ignored (w : UdpSpec.IpOutput) (v : isVerdict w = true) (hb : taken a' = taken a)
       (hf : a'.freed = a.freed) (hh : a.held = [] ∧ a'.held = []) (hd : a'.allDown = a.allDown)
       (hw : a'.udpAbove = a.udpAbove ++ [w])
 
@@ -282,7 +278,7 @@ theorem effect_fromTcp {cfg : IpSpec.Config} {a a' : State} {w : TcpSpec.IpOutpu
   | pathAck pair ack =>
     exact .other [] rfl rfl rfl (List.append_nil _).symm rfl (fun _ h => nomatch h)
 
-theorem effect_verdict (cfg : IpSpec.Config) (a : State) (w : UdpDown)
+theorem effect_verdict (cfg : IpSpec.Config) (a : State) (w : UdpSpec.IpOutput)
     (v : isVerdict w = true)
     (e : fromUdp a w = verdictOn { a with udpAbove := a.udpAbove ++ [w] } (verdictMsg w)) :
     Effect cfg a (fromUdp a w) := by
@@ -297,19 +293,17 @@ theorem effect_verdict (cfg : IpSpec.Config) (a : State) (w : UdpDown)
   · rw [verdictOn_cons (b := { a with udpAbove := a.udpAbove ++ [w] }) _ h]
     exact .verdict w d v rfl rfl h (List.append_assoc _ _ _).symm rfl
 
-theorem effect_fromUdp (cfg : IpSpec.Config) (a : State) (w : UdpDown) :
+theorem effect_fromUdp (cfg : IpSpec.Config) (a : State) (w : UdpSpec.IpOutput) :
     Effect cfg a (fromUdp a w) := by
   cases w with
   | release => exact effect_verdict cfg a .release rfl rfl
-  | out o =>
-    cases o with
-    | portUnreachable p => exact effect_verdict cfg a (.out (.portUnreachable p)) rfl rfl
-    | advise adv =>
-      exact .request (.out (.advise adv)) (TcpIpAgreement.udpAdvice adv) rfl rfl rfl rfl
-        (List.append_assoc _ _ _).symm rfl rfl rfl
-    | send o =>
-      exact .request (.out (.send o)) (IpSpec.Message.send (seamSend o)) rfl rfl rfl rfl
-        (List.append_assoc _ _ _).symm rfl rfl rfl
+  | portUnreachable p => exact effect_verdict cfg a (.portUnreachable p) rfl rfl
+  | advise adv =>
+    exact .request (.advise adv) (TcpIpAgreement.udpAdvice adv) rfl rfl rfl rfl
+      (List.append_assoc _ _ _).symm rfl rfl rfl
+  | send o =>
+    exact .request (.send o) (IpSpec.Message.send (seamSend o)) rfl rfl rfl rfl
+      (List.append_assoc _ _ _).symm rfl rfl rfl
 
 theorem effect_transition {cfg : IpSpec.Config} {addresses : List UdpSpec.Address}
     {a a' : State} {x : Input} {out : List Unit} (h : transition cfg addresses a x out a') :
@@ -553,7 +547,7 @@ theorem takesBelow_tight {cfg : IpSpec.Config} {addresses : List UdpSpec.Address
       (.inl (TcpIpAgreement.Seam.below_trace cfg addresses _ _).2.2.2))
 
 theorem takesUdp_tight {cfg : IpSpec.Config} {addresses : List UdpSpec.Address}
-    {room : State → Prop} {now : U64} {a a' : State} {ws : List UdpDown} {did : Bool}
+    {room : State → Prop} {now : U64} {a a' : State} {ws : List UdpSpec.IpOutput} {did : Bool}
     (h : Spec.Takes (transition cfg addresses) (fun _ w => Sum.inr (Sum.inr w)) room tick now
       a ws did a')
     (i : Inv cfg a) (t : Tight cfg a)
@@ -698,7 +692,7 @@ room above only while it holds a message for IP, and that is an output of
 the pair. So the two never wait on each other. -/
 theorem free (cfg : IpSpec.Config) (addresses : List UdpSpec.Address)
     {A₂ X' U W Y' : Type} (Sp₂ : Spec A₂ X' U W Y') (f : UdpSpec.IpInput → X')
-    (g : Y' → UdpDown) : (udpSpec cfg addresses).Free Sp₂ f g := by
+    (g : Y' → UdpSpec.IpOutput) : (udpSpec cfg addresses).Free Sp₂ f g := by
   intro a _ _ _ _ full
   exact Or.inr (Or.inl full)
 
