@@ -134,6 +134,7 @@ package ipSpec where
 @[default_target] lean_lib IpSendOptions4
 @[default_target] lean_lib IpRustTick
 @[default_target] lean_lib IpRustPortUnreachable
+@[default_target] lean_lib IpRustExpiry
 @[default_target] lean_lib IpRustClip
 @[default_target] lean_lib IpRustSendHead
 
