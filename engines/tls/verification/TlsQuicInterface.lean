@@ -753,6 +753,29 @@ theorem EventStep.took_receive {w : Codec} {k : Crypto} {cfg : Config} {c d : St
   cases step with
   | took _ order checked _ _ => exact ReceiveHandshake.accept c m [] _ order checked (fun _ => rfl)
 
+/-! ## Nothing owed to QUIC (moved from the QUIC lane's QuicTlsQuiet.lean,
+unchanged, crm/ideas/quic-handshakerun-decision-fable-20261118.md) -/
+
+namespace QuicTlsService
+
+variable {w : Codec} (svc : QuicTlsService w)
+
+/-- After `p` events TLS has nothing for QUIC. RFC 8446 sections 4.1 to 4.4
+(flights, `LocalTurn`): no handshake message is due from this side; section
+4.6.1: "At any time after the server has received the client Finished
+message, it MAY send a NewSessionTicket message", so none is owed once
+connected. RFC 9001 section 4.1.4: "As keys at a given encryption level become
+available to TLS, TLS indicates to QUIC that reading or writing keys at that
+encryption level are available", so every secret the state holds is among the
+first `p` events. -/
+def Quiet (p : Nat) : Prop :=
+  ∃ c, svc.states[p]? = some c ∧
+    (c.failed = false → c.phase ≠ .connected → ¬ LocalTurn svc.cfg c) ∧
+    ∀ level fromClient s, levelSecret c level fromClient = some s →
+      QuicEvent.secret level fromClient s ∈ svc.events.take p
+
+end QuicTlsService
+
 /-! ## A service that meets every obligation -/
 
 namespace QuicExample
