@@ -1196,6 +1196,36 @@ fn check_ring<const N: usize>(ring: &send::SentRing<N>) {
     }
 }
 
+/// Astra 17:09 TCP-H1: when two entries' starts agree modulo 2^32, the path
+/// MTU lookup takes the first entry in order (`outstanding.find?`) and the
+/// probe test asks whether any of them is a probe (`outstanding.any`).
+#[test]
+fn colliding_wire_starts_follow_the_spec() {
+    let entry = |start: u64, len: u64, probe: bool| send::Sent {
+        start,
+        len,
+        probe,
+        ..send::Sent::EMPTY
+    };
+    let mut ring = send::SentRing::<4>::new();
+    assert!(ring.push_back(entry(50, 50, false)));
+    assert!(ring.push_back(entry(100, 1 << 32, false)));
+    assert!(ring.push_back(entry(100 + (1 << 32), 10, true)));
+    let seq = control::wire(100);
+    assert_eq!(
+        ring.find_start(seq),
+        Some(1),
+        "the first entry starting there"
+    );
+    assert!(
+        ring.probe_at(seq),
+        "a later entry starting there is a probe"
+    );
+    assert_eq!(ring.find_start(control::wire(50)), Some(0));
+    assert!(!ring.probe_at(control::wire(50)));
+    assert_eq!(ring.find_start(control::wire(7)), None);
+}
+
 /// The branch-free count agrees with the processor's on every single bit,
 /// every run of low ones, and a spread of other words.
 #[test]
