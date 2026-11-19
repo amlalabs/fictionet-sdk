@@ -437,7 +437,7 @@ impl<B, const OUT: usize> Server<B, OUT> {
 
 #[cfg(test)]
 mod tests {
-    use super::receive::{binding_for, policy_duration, receive_pool, registered};
+    use super::receive::{binding_for, policy_duration, receive_pool, registered, server_timers};
     use super::*;
     use alloc::vec;
     use fictionet_proto_dhcp::dhcp;
@@ -610,6 +610,33 @@ mod tests {
         let bs = vec![binding(None)];
         assert!(binding_for(&bs, &key).is_none());
         assert!(binding_for(&bs, &ClientKey::Hw(1, vec![2, 0, 0, 0, 0, 1])) == Some(0));
+    }
+
+    #[test]
+    fn timers_come_before_the_lease_ends() {
+        // RFC 2131 section 4.4.5: T1 before T2 before expiry, whatever the
+        // configured times and the entropy word.
+        let configured = [
+            None,
+            Some(Duration::Seconds(1)),
+            Some(Duration::Seconds(u32::MAX - 1)),
+            Some(Duration::Infinity),
+        ];
+        for n in [3, 15, 16, 17, 3600, u32::MAX - 1] {
+            for word in [0, 1, 12345, u32::MAX] {
+                for t1 in configured {
+                    for t2 in configured {
+                        let (a, b) = server_timers(Duration::Seconds(n), t1, t2, word);
+                        let (Some(Duration::Seconds(a)), Some(Duration::Seconds(b))) = (a, b)
+                        else {
+                            panic!("finite timers expected");
+                        };
+                        assert!(a < b && b < n);
+                    }
+                }
+            }
+        }
+        assert!(server_timers(Duration::Seconds(2), None, None, 0) == (None, None));
     }
 
     #[test]

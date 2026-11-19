@@ -18,7 +18,15 @@ uses `hi.remaining`; `RemainingFits` is gone. Astra 1907 DHCP-H2 fixed:
 candidate), `pool_address_loop_spec` re-proved with the same statement.
 Astra 1907 DHCP-H1: the truncation is fixed by the above; the 4294967295
 boundary is confirmed and open (verdicts below). Main moved to
-5a98eb194c (with `rebuild/lints`); merged after this commit. Rule slip,
+5a98eb194c (with `rebuild/lints`); merged (ab6cfb0dfb), all checks and
+the gate pass. Then receive step (b) went on: `serverTimers` in Rust
+(`server_timers`, with `seven_eighths` and `timers_ordered`, in
+`receive.rs`) and proved in the new `DhcpServerTimers.lean` (standard
+axioms only): `timers_ordered_spec` (the `ltT` test on `relativeTimer`
+and `deadline`), `seven_eighths_spec`, and `server_timers_spec`
+(`server_timers` is `serverTimers` for every lease, configured times
+and entropy word; no premise). Test `timers_come_before_the_lease_ends`
+checks the RFC 2131 section 4.4.5 order T1 < T2 < lease. Rule slip,
 round 25: one Bash call used an empty heredoc to make a scratch file
 outside the repository, removed at once; nothing ran from it.
 
@@ -1499,11 +1507,16 @@ several. What remains is outside the client:
       * d` with `d` of 32 bits). Before the server's send obligations,
       close the 4294967295 boundary (round 25 verdicts, DHCP-H1 point 2:
       `wireDuration` for configured lease durations, `ExpiriesFit`
-      tightened by one second). Then the rest, in order:
+      tightened by one second). Also done in round 25:
+      `serverTimers` (`server_timers_spec`, `DhcpServerTimers.lean`).
+      Then the rest, in order:
       `selectParameters`
       (`firstParameters`, `lookupParameters`, `hostDefaults` from the
-      client's catalog code), `optionOrder`, `serverTimers` (one entropy
-      word), `replyBase`, `serverDestination` (and `ReplyRoute`'s
+      client's catalog code; a design point first: a reply's parameters
+      are copies of configuration `Parameter`s, whose `Value` holds
+      vectors, so `Parameter` needs a translated `Clone`, or the reply
+      holds indices into the configuration's tables), `optionOrder`,
+      `replyBase`, `serverDestination` (and `ReplyRoute`'s
       broadcast fallback when unicast is impossible), the packing
       (`Packed`: the requested parameters smallest first, then the
       others, kept in `wanted` order, with the placement of `Fits`; prove

@@ -2,7 +2,7 @@
 //! `ServerReceive` in `engines/dhcp/verification/DhcpEngineSpec.lean`:
 //! the client key test, `registered`, `receivePool`, `available`,
 //! `bindingFor`, `policyDuration`, `offerAddresses` (its head),
-//! `remaining` and `offerDuration`.
+//! `remaining`, `offerDuration` and `serverTimers`.
 //! `Server::receive` (the next step) calls them; until it exists they are
 //! used only by the tests and the proofs.
 #![allow(dead_code)]
@@ -285,6 +285,57 @@ pub(super) fn remaining(now: u64, expires: Option<u64>) -> Duration {
             Duration::Seconds((left / 1000) as u32)
         }
     }
+}
+
+/// `serverTimers`: RFC 2131 section 4.4.5, the renewal and rebinding
+/// times a reply advertising `duration` carries. For an infinite lease the
+/// configured ones; for a finite lease under three seconds none. Otherwise
+/// the configured ones when they come in order before the lease ends, else
+/// one half and seven eighths of the lease; each default is moved later by
+/// the same fuzz, the entropy `word` modulo a sixteenth of the lease.
+pub(super) fn server_timers(
+    duration: Duration,
+    t1: Option<Duration>,
+    t2: Option<Duration>,
+    word: u32,
+) -> (Option<Duration>, Option<Duration>) {
+    let n = match duration {
+        Duration::Infinity => return (t1, t2),
+        Duration::Seconds(n) => n,
+    };
+    if n < 3 {
+        return (None, None);
+    }
+    let fuzz = if n < 16 { 0 } else { word % (n / 16) };
+    // Each sum is below `n`: the fuzz is below a sixteenth of it.
+    let half = Duration::Seconds(n / 2 + fuzz);
+    let later = Duration::Seconds(seven_eighths(n) + fuzz);
+    let first = match t1 {
+        Some(d) => d,
+        None => half,
+    };
+    let second = match t2 {
+        Some(d) => d,
+        None => later,
+    };
+    if timers_ordered(duration, first, second) {
+        (Some(first), Some(second))
+    } else {
+        (Some(half), Some(later))
+    }
+}
+
+/// `7 * n / 8`, computed without overflow.
+fn seven_eighths(n: u32) -> u32 {
+    ((7 * u64::from(n)) / 8) as u32
+}
+
+/// Whether the timers `first` and then `second` come in order before a
+/// lease of `duration` ends (`serverTimers`' test, through `ltT`).
+fn timers_ordered(duration: Duration, first: Duration, second: Duration) -> bool {
+    let a = crate::relative_timer(duration, Some(first), 1, 2);
+    let b = crate::relative_timer(duration, Some(second), 7, 8);
+    crate::lt_t(a, b) && crate::lt_t(b, crate::deadline(0, duration))
 }
 
 impl<B, const OUT: usize> Server<B, OUT> {
