@@ -542,6 +542,22 @@ theorem valid_icmp4_kinds {h payload : List UInt8} {fragmented : Bool} {spec : O
     beq_iff_eq] at k
   omega
 
+/-- The Echo Request arm in the `Icmp4Arm` form (`dispatch4_echo4_frees`):
+outside the group Echo case an Echo Request is addressed to this host. -/
+theorem echo4_arm {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (opts : EchoOptions4Contract) :
+    Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 8) := by
+  intro release m1 fr src dst proto header payload invoking rep fragmented inp ic ge valid k8
+  have notGroup : (IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) ||
+      IpSpec.multicast4 (a4 dst)) = false := by
+    cases g : (IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) || IpSpec.multicast4 (a4 dst))
+    · rfl
+    · exact absurd ⟨g, k8⟩ ge
+  exact dispatch4_echo4_frees bytes laws s m rel release m1 fr inp fragmented rep ic k8 notGroup
+    valid opts
+
 /-- `Dispatch4Arms` from the arms: every whole IPv4 datagram's dispatch, at
 every row `Frees` names, is `Dispatched`. IPsec, a known transport (with a
 serial left to hand out, owner decision 1), an unknown protocol, the group
@@ -651,3 +667,4 @@ end IpRust
 #print axioms IpRust.valid_icmp4_kinds
 #print axioms IpRust.dispatch4_arms
 #print axioms IpRust.packet4_refines_of_arms
+#print axioms IpRust.echo4_arm
