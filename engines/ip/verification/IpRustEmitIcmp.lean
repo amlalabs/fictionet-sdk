@@ -1,12 +1,14 @@
 import IpRustEmitFragments4
-import IpRustEmitFragments6
+import IpRustIcmpFragments6
 
 /-! # `emit_icmp`, every case (`emitIcmp`)
 
-`emit_icmp_refines_of`: the step theorem of `Message.emitIcmp` in the form
+`emit_icmp_refines`: the step theorem of `Message.emitIcmp` in the form
 `Steps.emitIcmp` takes, from any related state with the spec's `Kept`,
-within the run limits (`Limits`), given the contract of
-`transmit_fragments6` for an ICMPv6 message (`TransmitIcmpFragments6`).
+within the run limits (`Limits`). `emit_icmp_refines_of` is the case split
+over the contract of `transmit_fragments6` for an ICMPv6 message
+(`TransmitIcmpFragments6`), which `transmit_icmp_fragments6_spec`
+discharges.
 
 The case split follows the engine: nothing waits (`emit_icmp_empty`); the
 oldest message has no next hop (`emit_icmp_no_route`); otherwise its
@@ -278,6 +280,18 @@ theorem emit_icmp_refines_of (tf : TransmitIcmpFragments6 bytes) {Draft : Type}
         hs hd routable whole frag small credit
       exact ⟨r, s', run, w.mono idsOf⟩
 
+/-- The step theorem of `Message.emitIcmp`: from any related state with
+`Kept`, `emit_icmp` returns, and within the run limits it is the spec's
+`emitIcmp` step or, not taken, the engine is as it was and the spec admits
+none. -/
+theorem emit_icmp_refines {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m) :
+    ∃ r s', send.Ip.emit_icmp inst s = ok (r, s') ∧
+      Within bytes (Limits s) s m .emitIcmp r s' :=
+  emit_icmp_refines_of bytes (transmit_icmp_fragments6_spec bytes) laws s m rel kept
+
 end EmitIcmp
 
 end IpRust
@@ -286,3 +300,4 @@ end IpRust
 #print axioms IpRust.emit_icmp_whole4_past
 #print axioms IpRust.emit_icmp_frag4_past
 #print axioms IpRust.emit_icmp_refines_of
+#print axioms IpRust.emit_icmp_refines
