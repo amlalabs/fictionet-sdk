@@ -139,19 +139,20 @@ theorem apply_request_spec (bi : world.Bytes B) (wi : world.World W B N M)
   case PtyReq term cols rows width height modes =>
     obtain ⟨d1, d1v⟩ := dimension_spec cols width
     obtain ⟨d2, d2v⟩ := dimension_spec rows height
+    obtain ⟨known, hknown, knownv⟩ := laws.terminalModes modes
     obtain ⟨r1, hpush, hheld, hlen⟩ := push_spec s.notices (ringList s.notices) wf.notices
       (types.Notice.Terminal ch.id
         (if cols.val ≠ 0 then some (.Characters cols) else if width.val ≠ 0 then some (.Pixels width)
           else none)
         (if rows.val ≠ 0 then some (.Characters rows) else if height.val ≠ 0 then
-          some (.Pixels height) else none) (some modes)) nfits
+          some (.Pixels height) else none) known) nfits
     refine ⟨{ s with notices := r1, channels := back (some (applied ch (.PtyReq term cols rows
       width height modes))) }, ?_,
       { wfw with notices := ringWf_of_holds hheld,
                  caps := wf.caps.keep rfl rfl hlen rfl rfl rfl rfl rfl }, rfl, rfl, rfl, rfl, ?_⟩
     · simp only [ne_eq, ite_not] at hpush
       by_cases hst : ch.started = true <;>
-        simp [hst, connection.Ssh.apply_request, connection.is_program, hget, d1, d2, clone, hpush,
+        simp [hst, connection.Ssh.apply_request, connection.is_program, hget, d1, d2, hknown, hpush,
           applied]
     · have e : view m c { s with notices := r1, channels := back (some (applied ch (.PtyReq term
             cols rows width height modes))) } =
@@ -159,7 +160,7 @@ theorem apply_request_spec (bi : world.Bytes B) (wi : world.World W B N M)
             height modes))) } with notices := (ringList r1).map (notice m c) } := rfl
       rw [e, put, ringList_of_holds hheld]
       simp only [SshSpec.applyRequest, chanReq, List.map_append, List.map_cons, List.map_nil,
-        notice, d1v, d2v]
+        notice, d1v, d2v, knownv]
       rfl
   case WindowChange cols rows width height =>
     obtain ⟨d1, d1v⟩ := dimension_spec cols width
@@ -169,7 +170,7 @@ theorem apply_request_spec (bi : world.Bytes B) (wi : world.World W B N M)
         (if cols.val ≠ 0 then some (.Characters cols) else if width.val ≠ 0 then some (.Pixels width)
           else none)
         (if rows.val ≠ 0 then some (.Characters rows) else if height.val ≠ 0 then
-          some (.Pixels height) else none) none) nfits
+          some (.Pixels height) else none) (alloc.vec.Vec.new types.TerminalMode)) nfits
     refine ⟨{ s with notices := r1, channels := back (some (applied ch (.WindowChange cols rows
       width height))) }, ?_,
       { wfw with notices := ringWf_of_holds hheld,

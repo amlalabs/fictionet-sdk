@@ -24,8 +24,8 @@ use std::rc::Rc;
 
 use fictionet_engine_ssh::{
     Accounts, AuthMethod, AuthRequest, Bytes, ChanReq, ChanType, Field, Forward, Group, Ident,
-    Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh, TransportOutput,
-    World,
+    Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh, TerminalMode,
+    TransportOutput, World,
 };
 
 #[derive(Clone)]
@@ -199,6 +199,9 @@ impl World<Buf> for Stand {
     }
     fn authorize_request(&self, _: &Buf, _: &ChanReq<Buf>) -> bool {
         true
+    }
+    fn terminal_modes(&self, _: &Buf) -> Vec<TerminalMode> {
+        Vec::new()
     }
     fn environment_allowed(&self, _: &Buf) -> bool {
         false

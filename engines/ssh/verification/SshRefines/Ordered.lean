@@ -224,6 +224,25 @@ theorem remove_spec {o : ring.Ordered T} {xs : List T} (h : OrdHolds o xs) (pos 
         show k ≠ pos.val by omega]
       exact vacant k (by omega) upper
 
+/-- `remove pos` past the last item refuses and leaves the list. -/
+theorem remove_outside {o : ring.Ordered T} {xs : List T} (h : OrdHolds o xs) (pos : Usize)
+    (outside : xs.length ≤ pos.val) : ring.Ordered.remove o pos = ok (none, o) := by
+  have hn : pos ≥ o.len := by have := h.1; scalar_tac
+  unfold ring.Ordered.remove
+  simp only [hn, ↓reduceIte]
+
+/-- `remove pos`, for every `pos`: the result is `xs[pos]?` and the list held
+is `xs.eraseIdx pos` (the same list when `pos` is past the last item). -/
+theorem remove_any {o : ring.Ordered T} {xs : List T} (h : OrdHolds o xs) (pos : Usize) :
+    ∃ o', ring.Ordered.remove o pos = ok (xs[pos.val]?, o') ∧ OrdHolds o' (xs.eraseIdx pos.val) := by
+  by_cases inside : pos.val < xs.length
+  · obtain ⟨o', ho', hh⟩ := remove_spec h pos inside
+    exact ⟨o', by rw [List.getElem?_eq_getElem inside]; exact ho', hh⟩
+  · have outside : xs.length ≤ pos.val := by omega
+    refine ⟨o, ?_, ?_⟩
+    · rw [remove_outside h pos outside, List.getElem?_eq_none outside]
+    · rw [List.eraseIdx_of_length_le outside]; exact h
+
 end OrderedProofs
 
 end SshRefines
@@ -231,3 +250,5 @@ end SshRefines
 #print axioms SshRefines.OrderedProofs.remove_spec
 #print axioms SshRefines.OrderedProofs.push_spec
 #print axioms SshRefines.OrderedProofs.get_spec
+#print axioms SshRefines.OrderedProofs.remove_outside
+#print axioms SshRefines.OrderedProofs.remove_any

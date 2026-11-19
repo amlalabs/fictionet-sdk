@@ -131,6 +131,10 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accou
     ok (c.authorizeOpen (m.bytes user) (chanType m k))
   authorizeRequest : ∀ user r, wi.authorize_request w user r =
     ok (c.authorizeRequest (m.bytes user) (chanReq m r))
+  -- RFC 4254 section 8: the modes of a pty-req, the unknown ones left out,
+  -- in order (they fit by `Codec.terminalModes_length`).
+  terminalModes : ∀ b, ∃ l, wi.terminal_modes w b = ok l ∧
+    l.val.map mode = (c.codec.terminalModes (m.bytes b)).filter (fun x => c.knownTerminalMode x.1)
   environmentAllowed : ∀ label, wi.environment_allowed w label =
     ok (c.environmentAllowed (m.bytes label))
   privilegesDropped : wi.privileges_dropped w = ok c.privilegesDropped

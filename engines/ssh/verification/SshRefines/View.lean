@@ -276,9 +276,13 @@ def dimension : types.Dimension → Ssh.TerminalDimension
   | .Characters v => .characters (u32 v)
   | .Pixels v => .pixels (u32 v)
 
-/-- A notice. The DEBUG text and terminal modes are kept as received; their
-meaning is the configured display filter and terminal-mode reader, with the
-unknown modes left out (`SshSpec.applyRequest`). -/
+/-- RFC 4254 section 8: a terminal mode, its opcode and argument. -/
+def mode (x : types.TerminalMode) : UInt8 × UInt32 := (u8 x.opcode, u32 x.argument)
+
+/-- A notice. Terminal modes are the ones the engine holds, field by field
+(the world read them and left the unknown ones out, `Laws.terminalModes`).
+The DEBUG text is kept as received; its meaning is the configured display
+filter. -/
 def notice (c : SshSpec.Config) : types.Notice B → SshSpec.Notice
   | .Authenticated user service => .authenticated (m.bytes user) (m.bytes service)
   | .ServiceStarted service => .serviceStarted (m.bytes service)
@@ -297,10 +301,7 @@ def notice (c : SshSpec.Config) : types.Notice B → SshSpec.Notice
   | .Eof id => .eof (u32 id)
   | .Closed id => .closed (u32 id)
   | .Terminal id width height modes =>
-      .terminal (u32 id) (width.map dimension) (height.map dimension)
-        (match modes with
-         | none => []
-         | some b => (c.codec.terminalModes (m.bytes b)).filter (fun x => c.knownTerminalMode x.1))
+      .terminal (u32 id) (width.map dimension) (height.map dimension) (modes.val.map mode)
   | .Display text => .display (c.codec.filterDisplay (m.bytes text))
   | .Disconnected reason => .disconnected (u32 reason)
 

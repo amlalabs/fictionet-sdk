@@ -8,7 +8,7 @@
 //! indexed, as the spec's `Crypto.cookie` and `Crypto.exponent` are: the
 //! engine counts draws and the world maps a draw to its value.
 
-use crate::types::{ChanReq, ChanType, Ident, KexInit, Method, Msg, Negotiated};
+use crate::types::{ChanReq, ChanType, Ident, KexInit, Method, Msg, Negotiated, TerminalMode};
 
 /// The world's owned bytes: in practice a range of a buffer the adapter
 /// filled, shared by cloning the handle, never by copying octets.
@@ -138,6 +138,10 @@ pub trait World<B> {
     fn authorize_open(&self, user: &B, kind: &ChanType<B>) -> bool;
     /// `Config.authorizeRequest`.
     fn authorize_request(&self, user: &B, request: &ChanReq<B>) -> bool;
+    /// `Codec.terminalModes` of a pty-req's encoded modes, keeping only the
+    /// modes `Config.knownTerminalMode` knows, in order (RFC 4254 section
+    /// 8: unknown modes are ignored).
+    fn terminal_modes(&self, modes: &B) -> alloc::vec::Vec<TerminalMode>;
     /// `Config.environmentAllowed`.
     fn environment_allowed(&self, label: &B) -> bool;
     /// `Config.privilegesDropped`.
