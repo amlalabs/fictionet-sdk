@@ -1232,6 +1232,8 @@ impl<
             let old = core::mem::replace(&mut t.rtt, Estimator::new(&t.rtt_config));
             t.rtt = Estimator::begin_data(old);
             t.congestion.cwnd = pick(self.choice.one_segment, 1, t.congestion.mss);
+            // Rule 5.7 applies once, when data transmission begins.
+            t.syn_retransmitted = false;
         }
     }
 

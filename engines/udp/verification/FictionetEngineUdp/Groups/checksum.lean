@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetCodec.Groups.checksum_add
-public import FictionetEngineUdp.Groups.Address
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineUdp.Groups.add_word
+public import FictionetEngineUdp.Groups.add_address
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,8 +27,10 @@ namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::checksum]:
     Source: 'engines/udp/src/lib.rs' -/
 def checksum
-  (source : Address) (destination : Address) (ports : (Std.U16 × Std.U16))
-  (length : Std.U16) (field : Std.U16) (data : Slice Std.U8) :
+  (source : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address)
+  (ports : (Std.U16 × Std.U16)) (length : Std.U16) (field : Std.U16)
+  (data : Slice Std.U8) :
   Result Std.U16
   := do
   let sum ← fictionet_codec.checksum.Internet.new

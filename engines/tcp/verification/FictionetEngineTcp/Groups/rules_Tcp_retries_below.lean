@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetEngineTcp.Groups.control_bound_rto_wide
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_Tcp_fail
 @[expose] public section

@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_move_to_back_loop_body
-public import FictionetCore.Groups.table_Table_find_loop_body
-public import FictionetCore.Groups.table_Table_get_mut
+public import FictionetCore.Groups.table_Table
 public import FictionetEngineLink.Groups.Array_Insts_CoreCmpPartialEqArray
 public import FictionetEngineLink.Groups.neighbor_Nud
 public import FictionetEngineLink.Groups.neighbor_Nud_Insts_CoreCmpPartialEqNud_eq
