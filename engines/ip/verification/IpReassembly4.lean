@@ -1256,7 +1256,7 @@ theorem delivers_576 {cfg : Config} (valid : cfg.Valid) {s : Machine}
     obtain ⟨s', dispatch⟩ := dispatch4_total cfg (reassembledEcn4 z.header n code) out true
       z.reportable z.invoking (s.put (key4 p) none)
     exact ⟨s', Receive4.finish s s' p b (piece4 p) n z out code ok addressed clean fragmented
-      shape fits room done sized reassembled ecn dispatch⟩
+      shape fits room consistent done sized reassembled ecn dispatch⟩
   · intro s' step
     obtain ⟨out, code, reassembled, ecn, dispatch⟩ :=
       complete_delivered step ok addressed clean fragmented regular room done sized available
