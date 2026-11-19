@@ -4,9 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.rtt_quic_Confirmation
 public import FictionetCore.Groups.rtt_quic_PeerValidation
-public import FictionetCore.Groups.rtt_quic_Role
 public import FictionetEngineQuicShape.Groups.State
-public import FictionetEngineQuicShape.Groups.Role
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.AckContext
 public import FictionetEngineQuicShape.Groups.Connection
@@ -34,19 +32,15 @@ def Connection.ack_context
   (now : fictionet_core.Time) :
   Result AckContext
   := do
-  let role ←
-    match self.role with
-    | Role.Client => ok fictionet_core.rtt.quic.Role.Client
-    | Role.Server => ok fictionet_core.rtt.quic.Role.Server
   match self.phase with
   | State.Handshaking =>
     ok
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
-        role,
+        role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending
       }
   | State.Active =>
@@ -54,9 +48,9 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
-        role,
+        role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending
       }
   | State.Confirmed =>
@@ -64,9 +58,9 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Confirmed,
-        role,
+        role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Complete
       }
   | State.Closing =>
@@ -74,9 +68,9 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
-        role,
+        role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending
       }
   | State.Draining =>
@@ -84,9 +78,9 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
-        role,
+        role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending
       }
   | State.Closed =>
@@ -94,9 +88,9 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
-        role,
+        role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending
       }
 

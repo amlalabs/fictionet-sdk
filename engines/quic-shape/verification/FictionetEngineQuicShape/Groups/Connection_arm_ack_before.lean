@@ -65,7 +65,7 @@ def Connection.after_receive
           congestion_experienced
       let delay ← if b
                     then ok 0#u64
-                    else ok self.max_ack_delay
+                    else ok self.local_max_ack_delay
       let i ← lift (core.num.U64.saturating_add now delay)
       let self2 ← Connection.arm_ack_before AeadInst self i
       let i1 ←

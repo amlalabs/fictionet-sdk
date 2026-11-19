@@ -54,7 +54,7 @@ theorem frame_error_rollback (space : PacketSpace) (streams : Streams) (peer : P
   unfold read_frames at run
   simp only [Summary.new, bind_ok] at run
   generalize read_frames_in_order space streams peer
-    { recovery, summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ }
+    { recovery, summary := ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ }
     payload context = draft at run
   have rollbackDraft (h :
       (do
@@ -77,7 +77,7 @@ theorem frame_error_rollback (space : PacketSpace) (streams : Streams) (peer : P
     split at run
     · split at run
       · generalize read_stream streams payload 1#usize kind
-          ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ = decoded at run
+          ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ = decoded at run
         cases decoded <;> simp at run
         rename_i result
         rcases result with ⟨outcome, _, _⟩
@@ -143,7 +143,8 @@ def config : Config where
   local_cid_len := 8#usize
   peer_cid := Array.repeat 20#usize 2#u8
   peer_cid_len := 8#usize
-  max_ack_delay := 25#u64
+  local_max_ack_delay := 25#u64
+  peer_max_ack_delay := 25#u64
   ack_delay_exponent := 3#u8
   idle_timeout := 30000#u64
   active_cid_limit := 2#usize

@@ -53,9 +53,9 @@ private theorem record (space : PacketSpace) (row size : Usize) (next time fligh
     addUsize space.len 1#usize size sizeStep, addU64 space.next 1#u64 next nextStep,
     addU64 space.in_flight 32#u64 flight charge]
 
-def tally : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
+def tally : Summary := ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩
 def markedSummary : Summary :=
-  { tally with acked := 1#u64, acked_eliciting := 1#u64, visited := 1#u64, ranges := 1#u64 }
+  { tally with acked := 1#u64, newly_eliciting := true, visited := 1#u64, ranges := 1#u64 }
 def marked : PacketSpace :=
   { second with
     sent_acknowledged := second.sent_acknowledged.set 0#usize true
@@ -63,7 +63,7 @@ def marked : PacketSpace :=
     in_flight := 32#u64 }
 def noted : PacketSpace := { marked with acked_any := true, largest_acked := 0#u64 }
 def ack : Slice U8 := Slice.from [2#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by scalar_tac)
-def context : AckContext := ⟨100#u64, 3#u8, 25#u64, true, true, true⟩
+def context : AckContext := ⟨100#u64, 3#u8, 25#u64, .Confirmed, .Client, .Complete⟩
 def read : AckRead := ⟨5#usize, 0#u64, 0#u64, some 10#u64⟩
 
 private theorem secondRing : QuicShapeProofs.Ring second := by
@@ -77,7 +77,7 @@ private theorem markOne : second.acknowledge 0#u64 tally =
   have counterFits : 0 < U64.max := by scalar_tac
   obtain ⟨⟨space, stats⟩, ran, row, rowEq, framed, visits, effect, recovery⟩ := TableProofs.ok_of_spec
     (QuicShapeProofs.acknowledge_exact second secondRing 0#u64 tally (by decide) (by decide)
-      counterFits (fun _ => counterFits) (fun _ _ => counterFits))
+      counterFits (fun _ => counterFits))
   have atZero : row = 0#usize := UScalar.eq_of_val_eq rowEq
   subst row
   dsimp only at effect recovery
@@ -86,7 +86,7 @@ private theorem markOne : second.acknowledge 0#u64 tally =
   have flight : space.in_flight = 32#u64 := UScalar.eq_of_val_eq charge
   have countEq : stats.acked = 1#u64 := UScalar.eq_of_val_eq count
   have visitedEq : stats.visited = 1#u64 := UScalar.eq_of_val_eq visits
-  have elicitingEq : stats.acked_eliciting = 1#u64 := UScalar.eq_of_val_eq eliciting
+  have elicitingEq : stats.newly_eliciting = true := eliciting
   rw [flight] at state
   rw [countEq, visitedEq, elicitingEq, newly] at framed
   dsimp only at framed
@@ -206,7 +206,8 @@ theorem ack_recovery_run (streams : Streams) (timer : U64) :
     rw [received, bind_ok] at recovered
     exact recovered
   refine ⟨initial, ⟨rtt, 100#u64⟩, created, ?_, values.1, values.2.1, values.2.2.1, values.2.2.2, rfl⟩
-  simp only [read_ack_step, decoded, bind_ok, uncurry_apply_pair, recoveryRun]
+  simp only [read_ack_step, show { tally with newly_eliciting := false } = tally from rfl,
+    decoded, bind_ok, uncurry_apply_pair, recoveryRun]
   rfl
 
 #print axioms ack_recovery_run
@@ -244,7 +245,8 @@ theorem read_frames_run :
   rw [startingRecovery] at stepped
   have recovered : ack_recovery initial.recovery noted read tally markedSummary context =
       ok final := by
-    simp only [read_ack_step, decoded, bind_ok, uncurry_apply_pair] at stepped
+    simp only [read_ack_step, show { tally with newly_eliciting := false } = tally from rfl,
+      decoded, bind_ok, uncurry_apply_pair] at stepped
     change (do
       let result ← ack_recovery initial.recovery noted read tally markedSummary context
       ok (core.result.Result.Ok 5#usize, noted, initial.streams,

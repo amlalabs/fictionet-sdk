@@ -27,39 +27,39 @@ namespace fictionet_engine_quic_shape
 @[rust_loop]
 def PacketSpace.read_ranges_loop
   (self : PacketSpace) (payload : Slice Std.U8) (b : Bool) (i : Std.U64)
-  (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64)
-  (i6 : Std.U64) (low : Std.U64) («at» : Std.Usize) (remaining : Std.U64) :
+  (i1 : Std.U64) (b1 : Bool) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64)
+  (i5 : Std.U64) (low : Std.U64) («at» : Std.Usize) (remaining : Std.U64) :
   Result ((core.result.Result Std.Usize Error) × PacketSpace × Bool ×
-    Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U64)
+    Std.U64 × Std.U64 × Bool × Std.U64 × Std.U64 × Std.U64 × Std.U64)
   := do
   if remaining > 0#u64
   then
     let o ← read_varint payload «at»
     match o with
     | none =>
-      ok (core.result.Result.Err Error.FrameEncoding, self, b, i, i1, i2, i3,
-        i4, i5, i6)
+      ok (core.result.Result.Err Error.FrameEncoding, self, b, i, i1, b1, i2,
+        i3, i4, i5)
     | some v =>
       let (gap, after_gap) := v
       let o1 ← read_varint payload after_gap
       match o1 with
       | none =>
-        ok (core.result.Result.Err Error.FrameEncoding, self, b, i, i1, i2, i3,
-          i4, i5, i6)
+        ok (core.result.Result.Err Error.FrameEncoding, self, b, i, i1, b1, i2,
+          i3, i4, i5)
       | some v1 =>
         let (length, after_length) := v1
-        let i7 ← gap + 2#u64
-        if i7 > low
+        let i6 ← gap + 2#u64
+        if i6 > low
         then
-          ok (core.result.Result.Err Error.FrameEncoding, self, b, i, i1, i2,
-            i3, i4, i5, i6)
+          ok (core.result.Result.Err Error.FrameEncoding, self, b, i, i1, b1,
+            i2, i3, i4, i5)
         else
-          let i8 ← low - gap
-          let top ← i8 - 2#u64
+          let i7 ← low - gap
+          let top ← i7 - 2#u64
           if length > top
           then
-            ok (core.result.Result.Err Error.FrameEncoding, self, b, i, i1, i2,
-              i3, i4, i5, i6)
+            ok (core.result.Result.Err Error.FrameEncoding, self, b, i, i1, b1,
+              i2, i3, i4, i5)
           else
             let low1 ← top - length
             let (self1, summary) ←
@@ -68,19 +68,19 @@ def PacketSpace.read_ranges_loop
                   eliciting := b,
                   stream_bytes := i,
                   acked := i1,
-                  acked_eliciting := i2,
-                  newly := i3,
-                  lost := i4,
-                  visited := i5,
-                  ranges := i6
+                  newly_eliciting := b1,
+                  newly := i2,
+                  lost := i3,
+                  visited := i4,
+                  ranges := i5
                 }
-            let i9 ← summary.ranges + 1#u64
+            let i8 ← summary.ranges + 1#u64
             let remaining1 ← remaining - 1#u64
             PacketSpace.read_ranges_loop self1 payload summary.eliciting
-              summary.stream_bytes summary.acked summary.acked_eliciting
-              summary.newly summary.lost summary.visited i9 low1 after_length
+              summary.stream_bytes summary.acked summary.newly_eliciting
+              summary.newly summary.lost summary.visited i8 low1 after_length
               remaining1
-  else ok (core.result.Result.Ok «at», self, b, i, i1, i2, i3, i4, i5, i6)
+  else ok (core.result.Result.Ok «at», self, b, i, i1, b1, i2, i3, i4, i5)
 partial_fixpoint
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::read_ranges]:
@@ -92,20 +92,20 @@ def PacketSpace.read_ranges
   := do
   let (self1, summary1) ← PacketSpace.mark_range self low high summary
   let i ← summary1.ranges + 1#u64
-  let (r, self2, b, i1, i2, i3, i4, i5, i6, i7) ←
+  let (r, self2, b, i1, i2, b1, i3, i4, i5, i6) ←
     PacketSpace.read_ranges_loop self1 payload summary1.eliciting
-      summary1.stream_bytes summary1.acked summary1.acked_eliciting
+      summary1.stream_bytes summary1.acked summary1.newly_eliciting
       summary1.newly summary1.lost summary1.visited i low «at» count
   ok (r, self2,
     {
       eliciting := b,
       stream_bytes := i1,
       acked := i2,
-      acked_eliciting := i3,
-      newly := i4,
-      lost := i5,
-      visited := i6,
-      ranges := i7
+      newly_eliciting := b1,
+      newly := i3,
+      lost := i4,
+      visited := i5,
+      ranges := i6
     })
 
 end fictionet_engine_quic_shape

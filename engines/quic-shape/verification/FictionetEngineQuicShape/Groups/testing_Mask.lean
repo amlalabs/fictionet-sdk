@@ -237,14 +237,16 @@ partial_fixpoint
 def testing.Mask.Insts.Fictionet_engine_quic_shapeAead.seal
   (self : testing.Mask) (nonce1 : Array Std.U8 12#usize)
   (packet : Slice Std.U8) (header : Std.Usize) (payload : Std.Usize) :
-  Result (Slice Std.U8)
+  Result (Bool × (Slice Std.U8))
   := do
   let packet1 ←
     testing.Mask.Insts.Fictionet_engine_quic_shapeAead.seal_loop0 self nonce1
       packet header payload 0#usize
   let tag ← testing.Mask.tag self nonce1 packet1 header payload
-  testing.Mask.Insts.Fictionet_engine_quic_shapeAead.seal_loop1 packet1 header
-    payload tag 0#usize
+  let packet2 ←
+    testing.Mask.Insts.Fictionet_engine_quic_shapeAead.seal_loop1 packet1
+      header payload tag 0#usize
+  ok (true, packet2)
 
 /-- Trait implementation: [fictionet_engine_quic_shape::testing::{impl fictionet_engine_quic_shape::Aead for fictionet_engine_quic_shape::testing::Mask}]
     Source: 'engines/quic-shape/src/lib.rs' -/
