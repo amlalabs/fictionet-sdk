@@ -46,7 +46,8 @@ package httpThreeSpec where
   roots := #[`Http3EngineSpec.UnknownInput]
 
 @[default_target] lean_lib Http3EngineMemory where
-  roots := #[`Http3EngineSpec.Memory, `Http3EngineSpec.BlockedAdmission, `Http3EngineSpec.RowAdmission]
+  roots := #[`Http3EngineSpec.Memory, `Http3EngineSpec.BlockedAdmission, `Http3EngineSpec.RowAdmission,
+    `Http3EngineSpec.EncoderLimits]
 
 @[default_target] lean_lib Http3EngineRetirement where
   roots := #[`Http3EngineSpec.Retirement]
