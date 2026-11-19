@@ -273,6 +273,108 @@ theorem released_charge_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
   refine ⟨c, t', loop, by unfold receive6.Ip.free_released; exact frees, by omega, by omega,
     rel1, fd, fun j nj => kept j (by simpa using nj)⟩
 
+/-! ## What a kept fragment adds to the spec state -/
+
+/-- What an offset-zero record holds. -/
+def zeroCharge : Option IpSpec.Zero → Nat
+  | none => 0
+  | some z => z.header.length + z.invoking.length
+
+/-- A reassembly the machine holds sits at some position of its slots. -/
+theorem slot_at {m : IpSpec.Machine} {kk : IpSpec.Key} {r : IpSpec.Reassembly}
+    (look : m.lookup kk = some r) :
+    ∃ p, ∃ hp : p < m.slots.length, m.slots[p].1 = kk ∧ m.slots[p].2 = r := by
+  obtain ⟨e, he, ek, er⟩ := IpSpec.lookup_mem look
+  obtain ⟨p, hp, hpe⟩ := List.getElem_of_mem he
+  exact ⟨p, hp, by rw [hpe]; exact ek, by rw [hpe]; exact er⟩
+
+/-- With no reassembly of the key, `put` adds one at the end. -/
+theorem kept_slots_absent (m : IpSpec.Machine) (k : engine.Key) (piece : engine.Fragment B)
+    (z : Option (engine.Zero B)) (look : m.lookup (key k) = none) :
+    (kept bytes m k piece z).slots = m.slots ++
+      [(key k, IpSpec.accumulate m.now none (fragment bytes piece) (z.map (IpRust.zero bytes)))] := by
+  have noKeys : ∀ e ∈ m.slots, e.1 ≠ key k := by
+    simpa only [IpSpec.Machine.lookup, Option.map_eq_none_iff, List.find?_eq_none,
+      beq_iff_eq] using look
+  have filter : m.slots.filter (fun e => e.1 != key k) = m.slots := by
+    apply List.filter_eq_self.mpr
+    intro e he
+    simpa using noKeys e he
+  unfold kept
+  rw [IpSpec.Machine.put_eq]
+  simp only [look, filter]
+
+/-- With the reassembly of the key at position `p`, `put` moves it, with
+the fragment added, to the end. -/
+theorem kept_slots_present (m : IpSpec.Machine) (nd : IpSpec.SlotsDistinct m) (k : engine.Key)
+    (piece : engine.Fragment B) (z : Option (engine.Zero B)) (r : IpSpec.Reassembly)
+    (look : m.lookup (key k) = some r) (p : Nat) (hp : p < m.slots.length)
+    (pk : m.slots[p].1 = key k) :
+    (kept bytes m k piece z).slots = m.slots.eraseIdx p ++
+      [(key k, IpSpec.accumulate m.now (some r) (fragment bytes piece)
+        (z.map (IpRust.zero bytes)))] := by
+  have filter : m.slots.filter (fun e => e.1 != key k) = m.slots.eraseIdx p := by
+    rw [← pk]; exact filter_key_eraseIdx m.slots p hp nd
+  unfold kept
+  rw [IpSpec.Machine.put_eq]
+  simp only [look, filter]
+
+/-- A kept fragment adds one fragment row. -/
+theorem kept_frags (m : IpSpec.Machine) (nd : IpSpec.SlotsDistinct m) (k : engine.Key)
+    (piece : engine.Fragment B) (z : Option (engine.Zero B)) :
+    ((kept bytes m k piece z).slots.map (fun e => e.2.fragments.length)).sum =
+      (m.slots.map (fun e => e.2.fragments.length)).sum + 1 := by
+  cases look : m.lookup (key k) with
+  | none =>
+    rw [kept_slots_absent bytes m k piece z look]
+    simp [IpSpec.accumulate]
+  | some r =>
+    obtain ⟨p, hp, pk, pr⟩ := slot_at look
+    rw [kept_slots_present bytes m nd k piece z r look p hp pk]
+    have permSum := ((perm_eraseIdx_back m.slots p hp).map
+      (fun e => e.2.fragments.length)).sum_eq
+    simp only [List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
+      at permSum
+    rw [pr] at permSum
+    simp only [List.map_append, List.map_singleton, List.sum_append, List.sum_singleton,
+      IpSpec.accumulate, List.length_append, List.length_singleton]
+    omega
+
+/-- The storage of the spec state with a fragment kept, when the key has no
+reassembly: a new one, its key and the fragment (with its offset-zero
+record). -/
+theorem kept_storage_absent (m : IpSpec.Machine) (k : engine.Key) (piece : engine.Fragment B)
+    (z : Option (engine.Zero B)) (look : m.lookup (key k) = none) :
+    (kept bytes m k piece z).storage = m.storage + (1 + (key k).storage) +
+      (1 + (fragment bytes piece).bytes.length) + zeroCharge (z.map (IpRust.zero bytes)) := by
+  have bal := kept_storage_balance bytes m k piece z
+  rw [kept_slots_absent bytes m k piece z look] at bal
+  simp only [IpSpec.storageList, Admission.charge_append, Admission.charge_singleton] at bal
+  cases z <;>
+    simp [IpSpec.accumulate, IpSpec.Reassembly.storage, IpSpec.storageList, zeroCharge] at bal ⊢ <;>
+    omega
+
+/-- The storage of the spec state with a fragment kept into the held
+reassembly `r`: the fragment, and an offset-zero record replacing the
+held one. -/
+theorem kept_storage_present (m : IpSpec.Machine) (nd : IpSpec.SlotsDistinct m) (k : engine.Key)
+    (piece : engine.Fragment B) (z : Option (engine.Zero B)) (r : IpSpec.Reassembly)
+    (look : m.lookup (key k) = some r) :
+    (kept bytes m k piece z).storage + (if z.isSome then zeroCharge r.zero else 0) =
+      m.storage + (1 + (fragment bytes piece).bytes.length) +
+        zeroCharge (z.map (IpRust.zero bytes)) := by
+  obtain ⟨p, hp, pk, pr⟩ := slot_at look
+  have bal := kept_storage_balance bytes m k piece z
+  rw [kept_slots_present bytes m nd k piece z r look p hp pk] at bal
+  have old := storageList_eraseIdx (fun e : IpSpec.Key × IpSpec.Reassembly =>
+    e.1.storage + e.2.storage) m.slots p hp
+  rw [pk, pr] at old
+  simp only [IpSpec.storageList, Admission.charge_append, Admission.charge_singleton] at bal old
+  cases z <;> cases hz : r.zero <;>
+    simp [IpSpec.accumulate, IpSpec.Reassembly.storage, IpSpec.storageList, zeroCharge, hz,
+      Admission.charge_append] at bal old ⊢ <;>
+    omega
+
 end Released6Charge
 
 end IpRust
@@ -283,3 +385,6 @@ end IpRust
 #print axioms IpRust.freedAt_kept
 #print axioms IpRust.released_charge_loop_spec
 #print axioms IpRust.released_charge_spec
+#print axioms IpRust.kept_frags
+#print axioms IpRust.kept_storage_absent
+#print axioms IpRust.kept_storage_present
