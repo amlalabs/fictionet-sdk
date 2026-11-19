@@ -99,6 +99,16 @@
   `proto-json-target/verify-runs/1795045025534378309.json` identifies
   `e54bf25d1e`, this worktree and the private library. The gate reports zero
   translation and theorem axioms.
+- The complete grammar and scanner accounting checkpoint passed all nine
+  Rust tests and benchmark smoke cases, strict Clippy, rustfmt, Cargo doc,
+  forced Aeneas generation and the forced translation check. The private
+  specification build completed 4,014 jobs. The private translation build
+  completed 3,747 jobs with the existing packages-directory manifest warning.
+  Gate record `proto-json-target/verify-runs/1795046567470587736.json` names
+  this worktree, proof revision `52ab7ba284` and the private Aeneas library
+  at `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
+  and theorem axioms. The generated root lockfile update was removed after
+  verification.
 
 ## Theorems
 
@@ -447,6 +457,7 @@ is `proto-json-target/bench-comparison-index-acceptance.log`.
 | `cf729801b7` | Prove recursive wire-to-index agreement, bounded acceptance soundness and canonical uniqueness across the interface. |
 | `e54bf25d1e` | Prove scalar completeness and the translated reads and mutations used in a successful trace. |
 | `8bd6b561dc` | Prove full bounded decoder completeness, recursive canonical rendering and redecoding, and a nested translated round trip at exact limits. |
+| `52ab7ba284` | Account for scanner work on both accepted and refused runs and state the public grammar equivalences. |
 
 ## Open
 
