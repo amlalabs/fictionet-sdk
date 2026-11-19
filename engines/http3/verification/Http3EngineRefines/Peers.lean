@@ -194,6 +194,12 @@ theorem peer_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).Nod
         rw [hv] at hp
         by_cases hd : w.val % 4 < 2 <;> simp [peerRow, hd] at hp
       · simp only [hx, ↓reduceIte] at hs; exact h.pendingRows id r hs hp)
+    (fun id r hs => by
+      by_cases hx : id = w.val
+      · simp only [hx, ↓reduceIte, Option.some.injEq] at hs
+        subst hs
+        rw [hv]; by_cases hd : w.val % 4 < 2 <;> simp [peerRow, hd, row, PendingValid]
+      · simp only [hx, ↓reduceIte] at hs; exact h.pendingValid id r hs)
 
 theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStreamId c w.val = false)
     (habs : a.streams w.val = none) (credit : Http3Engine.PeerOpenCredit c a w.val)

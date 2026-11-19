@@ -113,6 +113,7 @@ theorem stop_reading_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Hol
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (stopRow v abandon)
     (by simp [stopRow, hv]) (fun _ e => by simp [stopRow] at e)
     (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl) (fun hp => by simp [stopRow] at hp)
+    (by simp [stopRow, PendingValid])
   obtain ⟨fA, fM, _, _, fAI, _⟩ := fit
   simp only [stopped, deferred_emit, stoppedMid_deferred] at fM
   simp only [stopped, Http3Engine.emit, stoppedMid_lower] at fA fM fAI

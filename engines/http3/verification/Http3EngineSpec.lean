@@ -5612,12 +5612,14 @@ requires decoding up to 62 bits, so a reader that stops at 64 bits loses
 nothing an encoder must be able to send. The encoded Required Insert Count
 of a field section prefix is such an integer too (RFC 9204 section
 4.5.1.1); a valid one is at most twice the table's entry count, far below
-2^64. -/
+2^64. The Delta Base after it (section 4.5.1.2) is the same kind of
+prefixed integer, held to 64 bits likewise. -/
 def InDomain : Event → Prop
   | .tick milliseconds => milliseconds < 2 ^ 64
   | .decoder _ (.sectionAck stream) | .decoder _ (.streamCancel stream) => stream < 2 ^ 64
   | .decoder _ (.insertCountIncrement increment) => increment < 2 ^ 64
   | .sectionRequired _ _ encoded => encoded < 2 ^ 64
+  | .sectionPrefix _ _ pfx => pfx.delta < 2 ^ 64
   | _ => True
 
 theorem decoder_inDomain {id : Nat} {i : DecoderInstr} (h : decoderValue i < 2 ^ 64) :

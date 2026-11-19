@@ -132,6 +132,10 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_section_required h closed w push enc ready
     exact ⟨o, ho, hp⟩
+  | SectionPrefix w push p =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_section_prefix h closed w push p ready
+    exact ⟨o, ho, hp⟩
   | IncreasePush push =>
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_increase_push h closed push ready

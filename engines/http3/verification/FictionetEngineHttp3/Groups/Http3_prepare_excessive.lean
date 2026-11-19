@@ -22,6 +22,7 @@ public import FictionetEngineHttp3.Groups.Http3_prepare_cancel_request
 public import FictionetEngineHttp3.Groups.Http3_prepare_stop_reading
 public import FictionetEngineHttp3.Groups.Http3_prepare_stop
 public import FictionetEngineHttp3.Groups.Http3_prepare_abort
+public import FictionetEngineHttp3.Groups.Http3_prepare_section_prefix
 public import FictionetEngineHttp3.Groups.Http3_section_placement
 public import FictionetEngineHttp3.Groups.Http3_truncated
 public import FictionetEngineHttp3.Groups.Http3_first_settings
@@ -99,6 +100,8 @@ def Http3.prepare_live
     Http3.prepare_decoder self stream instruction
   | Event.SectionRequired stream push encoded =>
     Http3.prepare_section_required self stream push encoded
+  | Event.SectionPrefix stream push «prefix» =>
+    Http3.prepare_section_prefix self stream push «prefix»
   | Event.Finish stream => Http3.prepare_finish self stream
   | Event.Reset stream error => Http3.prepare_reset self stream error
   | Event.Stop stream error => Http3.prepare_stop self stream error

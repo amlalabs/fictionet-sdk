@@ -109,6 +109,7 @@ inductive Transition where
 | PushCancelled : Option Std.Usize → Std.U64 → Transition
 | SectionRequired : Std.Usize → Row → Transition
 | Truncated : Std.Usize → Row → Transition
+| SectionPrefix : Std.Usize → Row → Transition
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Transition}::clone]:
     Source: 'engines/http3/src/lib.rs'

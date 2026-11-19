@@ -207,6 +207,7 @@ theorem reject_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (rejectRow v abandon)
     (by simp [rejectRow, hv]) (fun _ e => by simp [rejectRow] at e)
     (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl) (fun hp => by simp [rejectRow] at hp)
+    (by simp [rejectRow, PendingValid])
   obtain ⟨fA, fM, fU, _, fAI, fUI⟩ := fit
   obtain ⟨hl, hu, hd, _, _⟩ := rejected_parts a w.val v abandon
   obtain ⟨cA, cM⟩ := reject_charges a.lower w.val v

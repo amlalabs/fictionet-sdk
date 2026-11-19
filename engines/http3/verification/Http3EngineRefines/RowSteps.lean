@@ -178,7 +178,8 @@ theorem core_rows (h : Core c s a) (r' : fictionet_engine_http3.rows.Rows fictio
       r.kind = .control ∨ r.kind = .encoder ∨ r.kind = .decoder)
     (hbound : Http3Engine.peerRowCount c { a with streams := st, streamIds := ids } true ≤ c.maxBidirectional ∧
       Http3Engine.peerRowCount c { a with streams := st, streamIds := ids } false ≤ c.maxUnidirectional)
-    (hpend : ∀ id r, st id = some r → r.pending ≠ [] → r.kind = .request ∧ r.receivingOpen = true) :
+    (hpend : ∀ id r, st id = some r → r.pending ≠ [] → r.kind = .request ∧ r.receivingOpen = true)
+    (hvalid : ∀ id r, st id = some r → PendingValid c r.pending) :
     Core c { s with rows := r', peer_bidi := pb, peer_uni := pu }
       { a with streams := st, streamIds := ids } := by
   exact { h with
@@ -191,7 +192,8 @@ theorem core_rows (h : Core c s a) (r' : fictionet_engine_http3.rows.Rows fictio
     requestsOpen := hro
     localCritical := hlc
     peerBound := hbound
-    pendingRows := hpend }
+    pendingRows := hpend
+    pendingValid := hvalid }
 
 /-- A held row with a section begun is a request row that still receives
 (`Core.pendingRows`). -/
@@ -220,7 +222,8 @@ theorem set_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows r
     (hopen : kind v.kind = .request → v.receiving_open = true → v.receiving_abandoned = false)
     (hloc : Http3Engine.localStreamId c rs[k.val].1.val = true →
       kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder)
-    (hpend : pendingOf v.pending ≠ [] → kind v.kind = .request ∧ v.receiving_open = true) :
+    (hpend : pendingOf v.pending ≠ [] → kind v.kind = .request ∧ v.receiving_open = true)
+    (hvalid : PendingValid c (pendingOf v.pending)) :
     ∃ r', fictionet_engine_http3.rows.Rows.set fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows k v = ok r' ∧
       Core c { s with rows := r' } (Http3Engine.putStream a rs[k.val].1.val (row v)) := by
   obtain ⟨r', hr', hh⟩ := Http3Rows.set_spec _ s.rows rs hrs k hk v
@@ -280,5 +283,18 @@ theorem set_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows r
         subst hs
         simpa [row] using hpend (by simpa [row] using hp)
       · simp only [hx, ↓reduceIte] at hs; exact h.pendingRows id r hs hp)
+    (fun id r hs => by
+      by_cases hx : id = rs[k.val].1.val
+      · simp only [hx, ↓reduceIte, Option.some.injEq] at hs
+        subst hs
+        simpa [row] using hvalid
+      · simp only [hx, ↓reduceIte] at hs; exact h.pendingValid id r hs)
+
+/-- A held row's section is valid (`Core.pendingValid`). -/
+theorem held_valid (h : Core c s a) {rs : Entries} (hnd : (rs.map (·.1.val)).Nodup)
+    (hst : ∀ id, a.streams id = lookup rs id) (k : Nat) (hk : k < rs.length) :
+    PendingValid c (pendingOf rs[k].2.pending) := by
+  have := h.pendingValid _ _ (by rw [hst]; exact lookup_at rs hnd k hk)
+  simpa [row] using this
 
 end Http3EngineRefines

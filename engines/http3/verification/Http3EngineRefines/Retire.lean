@@ -194,6 +194,11 @@ theorem retire_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.row
         split at hs
         · cases hs
         · exact h.pendingRows id r hs hp)
+      (fun id r hs => by
+        simp only [Admission.clearAt] at hs
+        split at hs
+        · cases hs
+        · exact h.pendingValid id r hs)
   refine ⟨{ s with rows := r', peer_bidi := pb, peer_uni := pu }, ?_, rfl, rfl, hcore⟩
   unfold Http3.retire
   rw [Http3Rows.id_spec _ s.rows rs hrs k hk, bind_ok, hr', bind_ok, hm2, bind_ok, hp', bind_ok, hm4,

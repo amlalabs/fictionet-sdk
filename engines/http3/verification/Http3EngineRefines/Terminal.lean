@@ -38,6 +38,7 @@ theorem stop_receiving_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Hol
       have := h.localCritical _ _ (by rw [hst]; exact lookup_at rs hnd k.val hk) hl
       simpa [row] using this)
     (fun hp => absurd (held_empty h hnd hst k.val hk hq) hp)
+    (by simpa using held_valid h hnd hst k.val hk)
   refine ⟨{ s with rows := r' }, ?_, rfl, rfl, hc⟩
   unfold Http3.stop_receiving
   rw [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok, hr', bind_ok]
@@ -93,6 +94,7 @@ theorem truncated_prepared (h : Rel c s a) (closed : a.closed = false) (w : U64)
       have := h.localCritical _ _ (by rw [hst]; exact lookup_at rs hnd k.val hk) hl
       simpa [row, truncRow] using this)
     (fun hp => by simp [truncRow, pendingOf] at hp)
+    (by simp [truncRow, PendingValid])
   rw [hw] at hc1
   have charge := error_charge hc1 .Frame ch hA hM hU
   refine ⟨(.Truncated k (truncRow rs[k.val].2), ch), by unfold Http3.truncated; rw [hch, bind_ok]; rfl,
@@ -477,6 +479,7 @@ theorem live_stop (h : Rel c s a) (closed : a.closed = false) (w : U64)
           (fun hq => by
             have := held_pending h.toCore hnd hst k.val hk (by simpa [v', hv] using hq)
             simpa [v', hv] using this)
+          (by simpa [v', hv] using held_valid h.toCore hnd hst k.val hk)
         rw [hw] at hc
         cases hsend : v.sending_open with
         | true =>

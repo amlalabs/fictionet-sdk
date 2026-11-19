@@ -71,6 +71,8 @@ public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.plan_mandatory
 public import FictionetEngineHttp3.Groups.blocked_rows_loop
 public import FictionetEngineHttp3.Groups.push_too_large
+public import FictionetEngineHttp3.Groups.same_push
+public import FictionetEngineHttp3.Groups.base_negative
 public import FictionetEngineHttp3.Groups.push_allowed
 public import FictionetEngineHttp3.Groups.move_feedback_loop
 public import FictionetEngineHttp3.Groups.owed_position_loop
@@ -121,6 +123,7 @@ public import FictionetEngineHttp3.Groups.Http3_prepare_cancel_request
 public import FictionetEngineHttp3.Groups.Http3_prepare_stop_reading
 public import FictionetEngineHttp3.Groups.Http3_prepare_stop
 public import FictionetEngineHttp3.Groups.Http3_prepare_abort
+public import FictionetEngineHttp3.Groups.Http3_prepare_section_prefix
 public import FictionetEngineHttp3.Groups.Http3_section_required
 public import FictionetEngineHttp3.Groups.Http3_section_placement
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel

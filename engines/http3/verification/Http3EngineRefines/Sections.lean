@@ -330,6 +330,12 @@ theorem section_required_to (h : Rel c s a) (closed : a.closed = false)
         (by simp [v', requiredRow, hv]) (fun _ _ => by simpa [v', requiredRow] using hab)
         (fun hl => by rw [hloc] at hl; cases hl)
         (fun _ => ⟨by simpa [v', requiredRow] using hreq, by simpa [v', requiredRow] using hro⟩)
+        (fun count hc => by
+          simp only [v', requiredRow, pendingOf, requiredSection, List.cons.injEq, and_true,
+            Http3Engine.Pending.required.injEq] at hc
+          subst hc
+          simp only [Http3Engine.reconstructRequired]
+          rw [← hins]; exact hrv)
       have hv'e : v' = { v with pending := .Required ⟨enc, req, s.insert_count, push⟩ } := rfl
       rw [hv'e] at hr'
       exact ⟨{ s with rows := r' }, by simp only [Http3.commit]; rw [hr', bind_ok], rfl, h1⟩
@@ -480,7 +486,201 @@ theorem section_saturated (h : Core c s a) (id : Nat) (push : Option Nat) {encod
   exact ⟨Http3Engine.Interface.sectionRequired_saturate c a a' id push small big,
     Http3Engine.Interface.receiveSectionRequired_saturate c a id push small big⟩
 
+/-! ## The rest of the prefix (`sectionPrefix`, RFC 9204 section 4.5.1.2) -/
+
+theorem same_push_spec (x y : Option U64) :
+    fictionet_engine_http3.same_push x y = ok (decide (x.map (·.val) = y.map (·.val))) := by
+  cases x with
+  | none => cases y <;> simp [fictionet_engine_http3.same_push]
+  | some a =>
+    cases y with
+    | none => simp [fictionet_engine_http3.same_push]
+    | some b =>
+      by_cases e : a = b
+      · subst e; simp [fictionet_engine_http3.same_push]
+      · have : a.val ≠ b.val := fun h => e (u64_val_inj h)
+        simp [fictionet_engine_http3.same_push, e, this]
+
+theorem prefix_ready_spec (count : fictionet_engine_http3.RequiredSection) (push : Option U64) (enc ins : U64) :
+    fictionet_engine_http3.prefix_ready count push enc ins =
+      ok (decide (count.push.map (·.val) = push.map (·.val) ∧ count.encoded.val = enc.val ∧
+        count.required.val ≤ ins.val)) := by
+  unfold fictionet_engine_http3.prefix_ready
+  rw [same_push_spec, bind_ok]
+  by_cases hp : count.push.map (·.val) = push.map (·.val)
+  · by_cases he : count.encoded = enc
+    · have hev : count.encoded.val = enc.val := by rw [he]
+      simp [hp, he, u64_le]
+    · have hev : count.encoded.val ≠ enc.val := fun x => he (u64_val_inj x)
+      simp [hp, he, hev]
+  · simp [hp]
+
+theorem base_negative_spec (req : U64) (p : fictionet_proto_qpack.qpack.Prefix) :
+    fictionet_engine_http3.base_negative req p =
+      ok (decide (Http3Engine.prefixBase req.val p.sign p.delta_base.val = none)) := by
+  unfold fictionet_engine_http3.base_negative
+  cases hs : p.sign
+  · simp [Http3Engine.prefixBase, Qpack.decodeBase]
+  · by_cases hle : req.val ≤ p.delta_base.val
+    · simp [Http3Engine.prefixBase, Qpack.decodeBase, hle, u64_le]
+    · simp [Http3Engine.prefixBase, Qpack.decodeBase, hle, u64_le]
+
+/-- No engine row is a push stream's, so `PushReady` holds of every one. -/
+theorem push_ready_row (b : Http3Engine.Connection) (v : fictionet_engine_http3.Row) :
+    Http3Engine.PushReady b (row v) := by
+  intro id hk
+  cases hv : v.kind <;> simp [row, kind, hv] at hk
+
+/-- `PrefixReady` of an engine row that receives and keeps a count. -/
+theorem prefix_ready_iff (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Row}
+    (hs : a.streams w = some (row v)) (hro : v.receiving_open = true)
+    {count : fictionet_engine_http3.RequiredSection} (hp : v.pending = .Required count)
+    (push : Option U64) (p : fictionet_proto_qpack.qpack.Prefix) :
+    Http3Engine.PrefixReady a w (push.map (·.val)) (prefixOf p) ↔
+      (count.push.map (·.val) = push.map (·.val) ∧ count.encoded.val = p.insert_count.val ∧
+        count.required.val ≤ s.insert_count.val) := by
+  rw [← insertCount_rel h]
+  constructor
+  · rintro ⟨r, c', hr, _, hpend, h1, h2, h3, _⟩
+    rw [hs] at hr; cases hr
+    simp only [row, hp, pendingOf, List.cons.injEq, Http3Engine.Pending.required.injEq, and_true] at hpend
+    subst hpend
+    exact ⟨h1, h2, h3⟩
+  · rintro ⟨h1, h2, h3⟩
+    exact ⟨row v, requiredSection count, hs, by simp [row, hro], by simp [row, hp], h1, h2, h3,
+      push_ready_row a v⟩
+
+/-- The row once its prefix is read. -/
+def startedRow (v : fictionet_engine_http3.Row) (count : fictionet_engine_http3.RequiredSection)
+    (push : Option U64) (p : fictionet_proto_qpack.qpack.Prefix) : fictionet_engine_http3.Row :=
+  { v with pending := .Started ⟨count.encoded, p.sign, p.delta_base, count.required, count.arrival, push⟩ }
+
+/-- Both sides of `prepare_live` for `sectionPrefix`. Every plan names the
+spec's successor, `receiveSectionPrefix`. -/
+theorem live_section_prefix (h : Rel c s a) (closed : a.closed = false) (w : U64) (push : Option U64)
+    (p : fictionet_proto_qpack.qpack.Prefix)
+    (ready : Http3Engine.InputReady c a (.sectionPrefix w.val (push.map (·.val)) (prefixOf p))) :
+    ∃ o, Http3.prepare_live s (.SectionPrefix w push p) = ok o ∧
+      Prepared c s a (.sectionPrefix w.val (push.map (·.val)) (prefixOf p)) o ∧
+      ∀ q, o = some q → PreparedTo c s a (.sectionPrefix w.val (push.map (·.val)) (prefixOf p)) q
+        (Http3Engine.receiveSectionPrefix c a w.val (push.map (·.val)) (prefixOf p)) := by
+  classical
+  have no : (∀ a', ¬ Http3Engine.CoreStep c a (.sectionPrefix w.val (push.map (·.val)) (prefixOf p)) a') →
+      ∃ o, (ok none : Result (Option (fictionet_engine_http3.Transition × fictionet_engine_http3.Charge))) = ok o ∧
+        Prepared c s a (.sectionPrefix w.val (push.map (·.val)) (prefixOf p)) o ∧
+        ∀ q, o = some q → PreparedTo c s a (.sectionPrefix w.val (push.map (·.val)) (prefixOf p)) q
+          (Http3Engine.receiveSectionPrefix c a w.val (push.map (·.val)) (prefixOf p)) :=
+    fun hn => ⟨none, rfl, none_of hn (by simp) (by simp), fun _ e => by cases e⟩
+  simp only [Http3.prepare_live, Http3.prepare_section_prefix, push_too_large_spec, bind_ok]
+  by_cases hpb : ∀ value, push.map (·.val) = some value → Http3Engine.VarInt value
+  swap
+  · simp only [decide_eq_true hpb, ↓reduceIte]
+    apply no; intro a' hc
+    cases hc with
+    | sectionPrefix _ _ _ pb _ => exact hpb pb
+  simp only [decide_eq_false (not_not.mpr hpb), Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨rs, o, hrs, hids, hnd, hst, ho, hm⟩ := find_row h.toCore w
+  rw [ho, bind_ok]
+  cases o with
+  | none =>
+    apply no; intro a' hc
+    cases hc with
+    | sectionPrefix _ _ _ _ rdy =>
+      obtain ⟨r, _, hr, _⟩ := rdy; rw [hm.1] at hr; cases hr
+  | some k =>
+  obtain ⟨hk, hw, hs⟩ := hm
+  simp only [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok]
+  cases hro : rs[k.val].2.receiving_open with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    apply no; intro a' hc
+    cases hc with
+    | sectionPrefix _ _ _ _ rdy =>
+      obtain ⟨r, _, hr, ho', _⟩ := rdy; rw [hs] at hr; cases hr
+      simp [row, hro] at ho'
+  | true =>
+  simp only [↓reduceIte]
+  cases hp : rs[k.val].2.pending with
+  | Empty =>
+    simp only
+    apply no; intro a' hc
+    cases hc with
+    | sectionPrefix _ _ _ _ rdy =>
+      obtain ⟨r, _, hr, _, hpend, _⟩ := rdy; rw [hs] at hr; cases hr
+      simp [row, hp] at hpend
+  | Started _ =>
+    simp only
+    apply no; intro a' hc
+    cases hc with
+    | sectionPrefix _ _ _ _ rdy =>
+      obtain ⟨r, _, hr, _, hpend, _⟩ := rdy; rw [hs] at hr; cases hr
+      simp [row, hp] at hpend
+  | Required count =>
+  simp only [prefix_ready_spec, bind_ok]
+  have hiff := prefix_ready_iff h.toCore hs hro hp push p
+  by_cases hrdy : count.push.map (·.val) = push.map (·.val) ∧ count.encoded.val = p.insert_count.val ∧
+      count.required.val ≤ s.insert_count.val
+  swap
+  · simp only [decide_eq_false hrdy, Bool.false_eq_true, ↓reduceIte]
+    apply no; intro a' hc
+    cases hc with
+    | sectionPrefix _ _ _ _ rdy => exact hrdy (hiff.mp rdy)
+  simp only [decide_eq_true hrdy, ↓reduceIte, base_negative_spec, bind_ok]
+  have pr := hiff.mpr hrdy
+  have cstep := Http3Engine.CoreStep.sectionPrefix (c := c) a w.val _ (prefixOf p) hpb pr
+  have hvalid : Http3Engine.reconstructRequired (Http3Engine.settingsValues c.localSettings).table
+      count.arrival.val count.encoded.val = some count.required.val := by
+    have := held_valid h.toCore hnd hst k.val hk
+    rw [hp] at this
+    exact this _ rfl
+  have hspec : Http3Engine.receiveSectionPrefix c a w.val (push.map (·.val)) (prefixOf p) =
+      match Http3Engine.prefixBase count.required.val p.sign p.delta_base.val with
+      | none => Http3Engine.connectionError a .decompression
+      | some base => Http3Engine.putStream a w.val { row rs[k.val].2 with pending :=
+          [.started ⟨prefixOf p, count.required.val, base, count.arrival.val, push.map (·.val)⟩] } := by
+    unfold Http3Engine.receiveSectionPrefix
+    simp only [hs]
+    have hpend : (row rs[k.val].2).pending = [.required (requiredSection count)] := by simp [row, hp]
+    simp only [hpend, pr, not_true_eq_false, ↓reduceIte, requiredSection, hvalid, ne_eq,
+      not_true_eq_false]
+    rfl
+  cases hbase : Http3Engine.prefixBase count.required.val p.sign p.delta_base.val with
+  | none =>
+    simp only [hbase, decide_true, ↓reduceIte]
+    rw [hspec, hbase] at cstep ⊢
+    obtain ⟨q, hq, hpre⟩ := error_to h closed ready .Decompression cstep
+    exact ⟨some q, by simp [hq], hpre.prepared, fun q' hq' => by cases hq'; exact hpre⟩
+  | some base =>
+    simp only [hbase, reduceCtorEq, decide_false, Bool.false_eq_true, ↓reduceIte]
+    rw [hspec, hbase] at cstep ⊢
+    simp only at cstep ⊢
+    set v := rs[k.val].2 with hv
+    let v' := startedRow v count push p
+    have hrow : row v' = { row v with pending :=
+        [.started ⟨prefixOf p, count.required.val, base, count.arrival.val, push.map (·.val)⟩] } := by
+      simp [v', startedRow, row, startedSection, prefixOf, hbase, hrdy.2.1, hrdy.1]
+    rw [← hrow] at cstep ⊢
+    subst hw
+    have hold : a.streams rs[k.val].1.val = some (row v) := hs
+    obtain ⟨hreq, _⟩ := held_pending h.toCore hnd hst k.val hk (by simp [← hv, hp])
+    obtain ⟨_, hab⟩ := request_row_facts h.toCore hs hreq hro
+    obtain ⟨_, hloc, _⟩ := h.requestsOpen _ _ hold (by simpa [row] using hreq)
+    obtain ⟨r', hr', h1⟩ := set_core h.toCore rs hrs hnd hids hst k hk v'
+      rfl (fun _ _ => by simpa [v', startedRow] using hab)
+      (fun hl => by rw [hloc] at hl; cases hl)
+      (fun _ => ⟨by simpa [v', startedRow] using hreq, by simpa [v', startedRow] using hro⟩)
+      (by simp [v', startedRow, pendingOf, pendingValid_started])
+    have hpre := some_to (t := .SectionPrefix k v') h closed ready cstep
+      (Or.inl (by simp [Http3Engine.putStream, closed])) (charge_same h.toCore rfl rfl rfl rfl)
+      (fun _ => ⟨{ s with rows := r' }, by simp only [Http3.commit]; rw [hr', bind_ok], rfl, h1⟩)
+    have ev : v' = { v with receiving_open := true, pending := .Started ⟨count.encoded, p.sign,
+        p.delta_base, count.required, count.arrival, push⟩ } := by
+      simp only [v', startedRow]; rw [← hro]
+    rw [ev] at hpre ⊢
+    exact ⟨_, rfl, hpre.prepared, fun q hq => by cases hq; exact hpre⟩
+
 #print axioms live_section_required
 #print axioms section_saturated
+#print axioms live_section_prefix
 
 end Http3EngineRefines

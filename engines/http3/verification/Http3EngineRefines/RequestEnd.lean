@@ -243,6 +243,7 @@ theorem cancel_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (cancelRow v abandon)
     (by simp [cancelRow, hv]) (fun _ e => by simp [cancelRow] at e)
     (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl) (fun hp => by simp [cancelRow] at hp)
+    (by simp [cancelRow, PendingValid])
   obtain ⟨fA, fM, fU, _, fAI, fUI⟩ := fit
   rw [cancelled_lower] at fA fAI
   rw [cancelled_lower, cancelled_deferred] at fM
@@ -432,6 +433,7 @@ theorem abort_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.ro
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (abortRow v abandon)
     (by simp [abortRow, hv]) (fun _ e => by simp [abortRow] at e)
     (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl) (fun hp => by simp [abortRow] at hp)
+    (by simp [abortRow, PendingValid])
   obtain ⟨_, fM, fU, _, _, fUI⟩ := fit
   simp only [aborted, deferred_emit, abortedMid_deferred] at fM
   simp only [aborted, Http3Engine.emit, List.append_nil, abortedMid_lower, abortedMid_upper] at fM fU fUI
