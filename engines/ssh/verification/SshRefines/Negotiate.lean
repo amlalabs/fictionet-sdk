@@ -309,48 +309,55 @@ theorem negotiate_spec (laws : Laws bi wi ai m c w) (k o : types.KexInit B) :
   cases h <;> cases x <;> cases e1 <;> cases e2 <;> cases m1 <;> cases m2 <;> cases c1 <;>
     cases c2 <;> simp [negotiated]
 
-/-- The first name of a list is a given name. -/
-theorem first_is_spec (laws : Laws bi wi ai m c w) (list : Slice B) (label : Slice Std.U8) :
-    engine.first_is bi.coreconvertAsRefSelfSliceU8Inst list label =
-      ok (decide ((list.val.map m.bytes).head? = some (sliceBytes label))) := by
-  unfold engine.first_is
-  cases hl : list.val with
+/-- Two name-lists start with the same name. -/
+theorem same_first_spec (laws : Laws bi wi ai m c w) (a b : Slice B) :
+    engine.same_first bi.coreconvertAsRefSelfSliceU8Inst a b =
+      ok (decide ((a.val.map m.bytes).head? = (b.val.map m.bytes).head?)) := by
+  have get : ∀ l : Slice B, core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice B) l
+      0#usize = ok l.val.head? := by
+    intro l
+    cases hl : l.val with
+    | nil => simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq, hl]
+    | cons y ys =>
+      simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq, hl]
+  unfold engine.same_first
+  rw [get a, get b]
+  simp only [bind_ok]
+  cases a.val with
   | nil =>
-    have : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice B) list 0#usize =
-        ok none := by
-      simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq, hl]
-    simp [this]
-  | cons y ys =>
-    have : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice B) list 0#usize =
-        ok (some y) := by
-      simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq, hl]
-    obtain ⟨sl, hsl, hslv⟩ := as_ref_bytes laws y
-    simp only [this, bind_ok, hsl, slice_eq_spec, hslv, List.map_cons, List.head?_cons,
-      Option.some.injEq]
+    cases b.val with
+    | nil => simp
+    | cons y ys => simp
+  | cons x xs =>
+    cases b.val with
+    | nil => simp
+    | cons y ys =>
+      obtain ⟨sx, hsx, vx⟩ := as_ref_bytes laws x
+      obtain ⟨sy, hsy, vy⟩ := as_ref_bytes laws y
+      simp only [List.head?_cons, hsx, hsy, bind_ok, slice_eq_spec, vx, vy, List.map_cons,
+        Option.some.injEq]
 
-/-- RFC 4253 section 7.1: with the exchange negotiated as `n`, the guess was
-wrong (`SshSpec.wrongGuess`) exactly when the peer said one follows and its
-first KEX or host key algorithm is not the negotiated one. -/
+/-- RFC 4253 sections 7 and 7.1: once negotiation succeeded, the guess was
+wrong (`SshSpec.wrongGuess`) exactly when the client said one follows and its
+first kex or host key algorithm is not the server's first one. -/
 theorem wrong_guess_spec (laws : Laws bi wi ai m c w) (k own : types.KexInit B)
     (n : types.Negotiated B)
     (hn : SshSpec.negotiate (kex m k) (kex m own) = some (negotiated m n)) :
-    engine.wrong_guess bi.coreconvertAsRefSelfSliceU8Inst k n =
+    engine.wrong_guess bi.coreconvertAsRefSelfSliceU8Inst k own =
       ok (SshSpec.wrongGuess (kex m k) (kex m own)) := by
   unfold engine.wrong_guess SshSpec.wrongGuess
   rw [hn]
-  obtain ⟨s1, h1, v1⟩ := as_ref_bytes laws n.kex
-  obtain ⟨s2, h2, v2⟩ := as_ref_bytes laws n.host_key
   cases hf : k.first_kex_follows
   · simp [kex, hf]
-  · have fk := first_is_spec laws (alloc.vec.Vec.deref k.kex) s1
-    have fh := first_is_spec laws (alloc.vec.Vec.deref k.host_key) s2
-    rw [deref_val, v1] at fk
-    rw [deref_val, v2] at fh
-    simp only [↓reduceIte, h1, h2, bind_ok, fk, fh, kex, hf, negotiated, Bool.true_and]
-    by_cases a : (k.kex.val.map m.bytes).head? = some (m.bytes n.kex)
+  · have fk := same_first_spec laws (alloc.vec.Vec.deref k.kex) (alloc.vec.Vec.deref own.kex)
+    have fh := same_first_spec laws (alloc.vec.Vec.deref k.host_key)
+      (alloc.vec.Vec.deref own.host_key)
+    rw [deref_val, deref_val] at fk fh
+    simp only [↓reduceIte, bind_ok, fk, fh, kex, hf, Bool.true_and]
+    by_cases a : (k.kex.val.map m.bytes).head? = (own.kex.val.map m.bytes).head?
     · rw [decide_eq_true a, a, bne_self_eq_false, Bool.false_or]
       simp only [↓reduceIte]
-      by_cases b : (k.host_key.val.map m.bytes).head? = some (m.bytes n.host_key)
+      by_cases b : (k.host_key.val.map m.bytes).head? = (own.host_key.val.map m.bytes).head?
       · rw [decide_eq_true b, b, bne_self_eq_false]
         rfl
       · rw [decide_eq_false b, bne_iff_ne.mpr b]

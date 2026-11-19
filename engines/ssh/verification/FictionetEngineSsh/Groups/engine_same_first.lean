@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.types_KexInit
-public import FictionetEngineSsh.Groups.types_Negotiated
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,39 +19,47 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
-/-- [fictionet_engine_ssh::engine::first_is]:
+/-- [fictionet_engine_ssh::engine::same_first]:
     Source: 'engines/ssh/src/engine.rs' -/
-def engine.first_is
+def engine.same_first
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (list : Slice B) (label : Slice Std.U8) :
+  Std.U8)) (a : Slice B) (b : Slice B) :
   Result Bool
   := do
   let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice B) list 0#usize
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice B) a 0#usize
+  let o1 ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice B) b 0#usize
   match o with
-  | none => ok false
-  | some first =>
-    let s ← coreconvertAsRefBSliceU8Inst.as_ref first
-    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s label
+  | none => match o1 with
+            | none => ok true
+            | some _ => ok false
+  | some x =>
+    match o1 with
+    | none => ok false
+    | some y =>
+      let s ← coreconvertAsRefBSliceU8Inst.as_ref x
+      let s1 ← coreconvertAsRefBSliceU8Inst.as_ref y
+      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s s1
 
 /-- [fictionet_engine_ssh::engine::wrong_guess]:
     Source: 'engines/ssh/src/engine.rs'
     Visibility: public -/
 def engine.wrong_guess
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (c : types.KexInit B) (n : types.Negotiated B) :
+  Std.U8)) (c : types.KexInit B) (s : types.KexInit B) :
   Result Bool
   := do
   if c.first_kex_follows
   then
-    let s := alloc.vec.Vec.deref c.kex
-    let s1 ← coreconvertAsRefBSliceU8Inst.as_ref n.kex
-    let b ← engine.first_is coreconvertAsRefBSliceU8Inst s s1
+    let s1 := alloc.vec.Vec.deref c.kex
+    let s2 := alloc.vec.Vec.deref s.kex
+    let b ← engine.same_first coreconvertAsRefBSliceU8Inst s1 s2
     if b
     then
-      let s2 := alloc.vec.Vec.deref c.host_key
-      let s3 ← coreconvertAsRefBSliceU8Inst.as_ref n.host_key
-      let b1 ← engine.first_is coreconvertAsRefBSliceU8Inst s2 s3
+      let s3 := alloc.vec.Vec.deref c.host_key
+      let s4 := alloc.vec.Vec.deref s.host_key
+      let b1 ← engine.same_first coreconvertAsRefBSliceU8Inst s3 s4
       ok (¬ b1)
     else ok true
   else ok false

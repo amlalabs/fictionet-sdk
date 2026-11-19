@@ -147,7 +147,7 @@ public import FictionetEngineSsh.Groups.names_GROUP14
 public import FictionetEngineSsh.Groups.names_GROUP1
 public import FictionetEngineSsh.Groups.engine_contains_loop
 public import FictionetEngineSsh.Groups.engine_chosen
-public import FictionetEngineSsh.Groups.engine_first_is
+public import FictionetEngineSsh.Groups.engine_same_first
 public import FictionetEngineSsh.Groups.names_is_group1
 public import FictionetEngineSsh.Groups.ring_Ordered_new
 public import FictionetEngineSsh.Groups.ring_Slab_new_loop

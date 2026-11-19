@@ -239,18 +239,16 @@ theorem headLength_le (l : List Bytes) : headLength l ≤ names l := by
       List.map_cons, List.sum_cons]
     omega
 
-/-- RFC 4253 section 7.1: whether the client's guess is wrong: a second
-negotiation and the comparison of each first name with the chosen one,
-charged its full length. -/
+/-- RFC 4253 sections 7 and 7.1: whether the client's guess is wrong, after a
+negotiation that succeeded: the client's and the server's first kex and host
+key names compared, each comparison charged the client name's full length. -/
 def wrongGuessW (c s : KexInit) : Bool × Nat :=
-  let ng := negotiateW c s
-  (wrongGuess c s, ng.2 + headLength c.kexAlgs + headLength c.hostKeyAlgs + 3)
+  (wrongGuess c s, headLength c.kexAlgs + headLength c.hostKeyAlgs + 3)
 
 theorem wrongGuessW_value (c s : KexInit) : (wrongGuessW c s).1 = wrongGuess c s := rfl
 
 theorem wrongGuessW_work (c s : KexInit) :
-    (wrongGuessW c s).2 ≤ negotiateBound s c + kexinitNames c + 3 := by
-  have := negotiateW_bound c s
+    (wrongGuessW c s).2 ≤ kexinitNames c + 3 := by
   have := headLength_le c.kexAlgs
   have := headLength_le c.hostKeyAlgs
   have : names c.kexAlgs + names c.hostKeyAlgs ≤ kexinitNames c := by unfold kexinitNames; omega

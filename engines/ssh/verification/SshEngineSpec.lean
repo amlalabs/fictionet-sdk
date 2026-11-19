@@ -240,11 +240,15 @@ def negotiate (c s : KexInit) : Option Negotiated := do
   let cs ← firstCommon c.compS2C s.compS2C
   return ⟨kex, host, ec, es, mc, ms, cc, cs⟩
 
-/-- RFC 4253 section 7.1: discard exactly the packet after a wrong guess. -/
+/-- RFC 4253 sections 7 and 7.1: discard exactly the packet after a wrong guess. "The
+guess is considered wrong if: the kex algorithm and/or the host key algorithm is guessed
+wrong (server and client have different preferred algorithm), or if any of the other
+algorithms cannot be agreed upon." The client `c` guesses its first algorithms; the
+server `s` prefers its own first ones. -/
 def wrongGuess (c s : KexInit) : Bool :=
   c.firstKexFollows && match negotiate c s with
     | none => true
-    | some n => c.kexAlgs.head? != some n.kex || c.hostKeyAlgs.head? != some n.hostKey
+    | some _ => c.kexAlgs.head? != s.kexAlgs.head? || c.hostKeyAlgs.head? != s.hostKeyAlgs.head?
 
 /-- RFC 4253 sections 8.1-8.2: the actual fixed groups, not caller-chosen primes. Group one
 is Oakley group two despite its SSH name. -/
@@ -316,10 +320,10 @@ structure Codec where
   /-- RFC 4254 section 8: each encoded mode is an opcode byte and a uint32
   argument, so the modes read from a string are no more than its octets. -/
   terminalModes_length : ∀ b, (terminalModes b).length ≤ b.length
+  /-- RFC 4253 section 11.3 and RFC 4251 section 9.2: the text of an
+  always-display DEBUG message as shown, control characters removed or
+  replaced with safe sequences (so the result may be longer than the text). -/
   filterDisplay : Bytes → Bytes
-  /-- RFC 4253 section 11.3: filtering a DEBUG message's text for display
-  leaves characters out and adds none. -/
-  filterDisplay_length : ∀ b, (filterDisplay b).length ≤ b.length
 
 /-- RFC 4253 section 6.1, RFC 4254 section 5.2: use canonical encoded
 payload size and the adapter's actual payload capacity. This is not an
@@ -490,12 +494,13 @@ def dataMsg (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) : Message :=
 /-- RFC 4254 section 5.2: CHANNEL_DATA is a byte, the recipient and the data string
 (9 octets besides the data); CHANNEL_EXTENDED_DATA adds the code (13). So a data
 message encodes in at most its data length plus 13 octets. The data is any string, so
-whether a data message may be sent does not depend on where its data is cut: both the
-prefix and the rest of sendable data are sendable (owner decision 7: the cut of
-`splitData`). -/
+whether a data message may be sent does not depend on where its data is cut: both
+nonempty pieces of sendable data cut strictly inside it are sendable (owner decision 7:
+the cut of `splitData`). -/
 def Config.DataBounds (c : Config) : Prop :=
   (∀ peer kind bytes, c.codec.encodedSize (dataMsg peer kind bytes) ≤ bytes.length + 13) ∧
   (∀ peer kind bytes, c.codec.messageSendValid (dataMsg peer kind bytes) = true → ∀ n,
+    0 < n → n < bytes.length →
     c.codec.messageSendValid (dataMsg peer kind (bytes.take n)) = true ∧
     c.codec.messageSendValid (dataMsg peer kind (bytes.drop n)) = true)
 
@@ -563,14 +568,15 @@ theorem Config.Valid.cut_lt {c : Config} (valid : c.Valid) (material : Option Ma
   simp only [decide_eq_false_iff_not, Nat.not_le] at nofit
   omega
 
-/-- Owner decision 7: both pieces of cut sendable data are sendable. -/
+/-- Owner decision 7: both pieces of sendable data cut strictly inside it are sendable. -/
 theorem Config.Valid.cut_valid {c : Config} (valid : c.Valid) {peer : UInt32}
     {kind : Option UInt32} {bytes : Bytes}
-    (ok : c.codec.messageSendValid (dataMsg peer kind bytes) = true) (n : Nat) :
+    (ok : c.codec.messageSendValid (dataMsg peer kind bytes) = true) (n : Nat)
+    (pos : 0 < n) (inside : n < bytes.length) :
     c.codec.messageSendValid (dataMsg peer kind (bytes.take n)) = true ∧
       c.codec.messageSendValid (dataMsg peer kind (bytes.drop n)) = true := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
-  exact size.2 peer kind bytes ok n
+  exact size.2 peer kind bytes ok n pos inside
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
