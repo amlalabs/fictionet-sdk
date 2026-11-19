@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_total_blocks_loop
-public import FictionetCodec.Groups.checksum_add_wide
+public import FictionetCodec.Groups.checksum_le_pair
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,7 +22,7 @@ set_option maxRecDepth 8192
 namespace fictionet_codec
 /-- [fictionet_codec::checksum::SHORT_BYTES]
     Source: 'codec/src/checksum.rs' -/
-@[global_simps, irreducible] def checksum.SHORT_BYTES : Std.Usize := 32#usize
+@[global_simps, irreducible] def checksum.SHORT_BYTES : Std.Usize := 72#usize
 
 /-- [fictionet_codec::checksum::total_le]:
     Source: 'codec/src/checksum.rs' -/

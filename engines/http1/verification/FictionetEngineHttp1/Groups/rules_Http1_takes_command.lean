@@ -8,13 +8,13 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Command
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_Http1_unread
 public import FictionetEngineHttp1.Groups.rules_Http1_enabled
 public import FictionetEngineHttp1.Groups.rules_Http1_time
-public import FictionetEngineHttp1.Groups.rules_Http1_client_request
+public import FictionetEngineHttp1.Groups.rules_Http1_start_request_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,7 +45,7 @@ def rules.Http1.takes_command
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
-  if self.live
+  if self.connection.live
   then
     rules.Http1.command_room coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst

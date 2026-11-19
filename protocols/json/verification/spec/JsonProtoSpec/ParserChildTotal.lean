@@ -51,6 +51,18 @@ private theorem link_total {capacity : Usize} {index : parse.Index capacity}
   simp [link_refines index owner slot previous count parent member node parentRead slotRead read
     different distinct increments]
 
+private theorem ObjectMembers.after_reservation {capacity : Usize} {input : Slice U8}
+    {index intermediate : parse.Index capacity} {parent member : Node} {owner slot : Usize}
+    (object : ObjectMembers input index owner parent members)
+    (pushed : parse.Index.push index member = ok (.Ok slot, intermediate)) :
+    ObjectMembers input intermediate owner parent members := by
+  obtain ⟨_, advanced, _, _, previousReads⟩ := push_reads pushed
+  refine ⟨object.chain.after_push (fun entry included => (object.owned entry included).2.1) pushed,
+    object.last, object.count, object.ordered, ?_⟩
+  intro entry contained
+  obtain ⟨after, used, node, read, ownerEq⟩ := object.owned entry contained
+  exact ⟨after, by omega, node, previousReads entry.1 node used read, ownerEq⟩
+
 private theorem predecessor_after_push {capacity : Usize} {input : Slice U8}
     {index intermediate : parse.Index capacity} {owner slot position start : Usize}
     {parent member : Node} {nameSpan : Span} {limits : fictionet_proto_json.Limits} {mode : Spelling}
@@ -72,20 +84,13 @@ private theorem predecessor_after_push {capacity : Usize} {input : Slice U8}
     obtain ⟨actual, quoted, _⟩ := (string_progress nameRead).2.2
     obtain ⟨bodyStart, key, advance, decoded, _⟩ := quoted.name_budget
     rw [← nameStart] at advance
-    have chain := object.chain.after_push (fun entry member => (object.owned entry member).2.1) pushed
-    have staged : ObjectMembers input intermediate owner parent members := by
-      have proof := push_reads pushed
-      refine ⟨chain, object.last, object.count, object.ordered, ?_⟩
-      intro entry contains
-      obtain ⟨after, used, node, read, owner⟩ := object.owned entry contains
-      have now : entry.1.val < intermediate.len.val := by have advanced := proof.2.1; omega
-      exact ⟨after, now, node, previousReads entry.1 node used read, owner⟩
+    have staged := object.after_reservation pushed
     have result := child_predecessor_eval isObject staged advance decoded mode
     refine ⟨count, _, result, ?_⟩
     intro previous found present
     rw [found] at result
     obtain ⟨front, back, split, selected, _, _, _⟩ :=
-      child_predecessor_split isObject chain object.last object.ordered advance decoded result
+      child_predecessor_split isObject staged.chain object.last object.ordered advance decoded result
     have nonempty : front ≠ [] := by
       intro empty
       rw [empty] at selected
@@ -157,5 +162,49 @@ theorem child_total {capacity : Usize} {input : Slice U8} {index : parse.Index c
           apply WP.spec_bind (link_total stillThere stored parentBefore count (earlier previous rfl))
           intro finished _
           exact WP.spec_bind (enter_total valueRead cursorValid.2 nameSpan cursor.parent) (by simp)
+
+/-- A grammatically valid child with available storage and a permissible
+name is linked at the next free slot, and the cursor enters that value. -/
+theorem child_ready {capacity : Usize} {input : Slice U8} {index : parse.Index capacity}
+    {cursor : parse.Cursor} {position start : Usize} {limits : fictionet_proto_json.Limits}
+    {mode : Spelling} {parent node : Node} {nameSpan : Span}
+    (known : IndexMembers input index limits.object_members_max.val)
+    (valid : CursorValid index limits.depth_max cursor) (occupied : cursor.parent.val < index.len.val)
+    (room : index.len.val < capacity.val) (parentRead : readNode index cursor.parent = ok parent)
+    (identified : parse.child_prefix input parent position limits mode = ok (.Ok (start, nameSpan)))
+    (parsed : parse.value input start cursor.depth limits mode = ok (.Ok node))
+    (nameAllowed : parent.kind = .Object → ∀ members,
+      ObjectMembers input index cursor.parent parent members →
+      ∃ first key, nameSpan.start + 1#usize = ok first ∧ NameScalars input first key ∧
+        (∀ entry ∈ members, entry.2 ≠ key) ∧
+        (mode = .Canonical → ∀ entry ∈ members, NameBefore entry.2 key)) :
+    ∃ following next, parse.Index.child index input cursor position limits mode = ok (.Ok following, next) ∧
+      next.len.val = index.len.val + 1 ∧
+      parse.enter index.len {node with «name» := nameSpan, parent := cursor.parent} cursor.depth = ok following := by
+  let child := {node with «name» := nameSpan, parent := cursor.parent}
+  obtain ⟨staged, pushed, _, _, _⟩ := push_room index child room
+  have reserve : parse.Index.push index child = ok (.Ok index.len, staged) := pushed
+  obtain ⟨_, advanced, _, stored, oldReads⟩ := push_reads reserve
+  have selected : ∃ previous, parse.child_predecessor input staged parent nameSpan mode = ok (.Ok previous) := by
+    by_cases isObject : parent.kind = .Object
+    · have isKnown := (known.2 cursor.parent parent occupied parentRead).2.2
+      simp only [ContainerMembers, isObject] at isKnown
+      obtain ⟨members, object, _⟩ := isKnown
+      obtain ⟨first, key, start, decoded, absent, ordered⟩ := nameAllowed isObject members object
+      exact child_predecessor_ready isObject (object.after_reservation reserve) start decoded absent ordered
+    · exact ⟨parent.last, nonobject_predecessor_eval input staged parent nameSpan mode isObject⟩
+  obtain ⟨previous, chosen⟩ := selected
+  obtain ⟨count, checked, lookup, prior⟩ := predecessor_after_push known occupied parentRead identified reserve
+  have checkedOk := ok_injective (lookup.symm.trans chosen)
+  have readParent := oldReads cursor.parent parent occupied parentRead
+  obtain ⟨next, linked, _⟩ := ok_value (link_total readParent stored occupied count (prior previous checkedOk))
+  obtain ⟨following, entered, _⟩ := ok_value (enter_total parsed valid.2 nameSpan cursor.parent)
+  have size := link_preserves_length linked
+  refine ⟨following, next, ?_, by rw [size]; exact advanced, entered⟩
+  change Aeneas.Std.Array.index_usize index.nodes cursor.parent = ok parent at parentRead
+  dsimp only [child] at reserve
+  unfold parse.Index.child
+  simp [parentRead, identified, parsed, reserve, uncurry, chosen, linked, entered,
+    core.result.Result.Insts.CoreOpsTry.branch]
 
 end JsonProtoSpec.Runtime
