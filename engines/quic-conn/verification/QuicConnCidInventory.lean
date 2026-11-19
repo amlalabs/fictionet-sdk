@@ -1,5 +1,37 @@
 import QuicConnBound
 
+/-!
+# QUIC connection: the connection ID inventory (review finding S8)
+
+RFC 9000 sections 5.1.1, 5.1.2, 19.15 and 19.16. `ActivePeerCount`,
+`RetireBacklog` and `usableCid` are defined over `List.range peerSeqBound`, and
+one NEW_CONNECTION_ID with a sparse sequence number raises `peerSeqBound` as
+far as it likes while at most `active_connection_id_limit + 1` IDs are live.
+The definitions keep their meaning; this file gives the executable equivalent
+over a finite inventory, in any physical order.
+
+* `CidInventory`, `BacklogInventory`: the active peer IDs and the retirements
+  not yet acknowledged, as lists. `active_count_inventory`,
+  `backlog_inventory`, `usable_inventory`, `usable_destination_inventory`: the
+  three definitions read off them.
+* `reachable_inventory`: every reachable state has both, of at most
+  `limit + 1` rows and `3 * limit + 1` retirements.
+* `addRows`/`addSeqs` (`addPeerId`), `retireRows`/`retireSeqs` (`retirePeer`),
+  and the RETIRE_CONNECTION_ID send, loss and acknowledgment: the inventory
+  after each step, from the one before, in one pass. The retirement half needs
+  `PeerBounded` (a stored ID below the floor would otherwise be missed).
+* `reachable_send_inspections`, `reachable_receive_inspections`,
+  `new_connection_id_inventory_work`: row inspections on a send's path filter
+  and on a NEW_CONNECTION_ID, bounded by the ID and path limits. Lookups in
+  the machine's function fields count as one inspection each.
+* `sparse_*`: two hand-built machines (not claimed reachable) with the same two
+  active IDs, one with `peerSeqBound = 6` and one with `2 ^ 61`: the same
+  counts and usability, a range of `2 ^ 61` against an inventory of 2.
+
+`new_connection_id_work` (QuicConnBound) stays as the semantic bound on
+changed keys.
+-/
+
 namespace QuicConnSpec
 
 open QuicSpec
