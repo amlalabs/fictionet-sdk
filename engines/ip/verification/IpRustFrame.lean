@@ -15,18 +15,18 @@ from the admitted step.
 
 * `Rel.rep`, `Rel.good`: the two halves of a `Rel`.
 * `Rel.of_rep`: the two halves, with a valid configuration, are a `Rel`.
-* `Rel.close_of`: from `Rel` before a step, the admitted spec step and `Rep`
-  after it, `Rel` after it. Eight of the ten spec-side fields come from
-  `IpSpec.admitted_otherFields`. The other two, `routeFamily` and
-  `zeroHeaders`, are the premise `Rest`: `IpGood.lean` shows neither is kept
-  by every admitted step as the spec stands (`GatewayLength`,
-  `ShortRebuiltHeader`), and their preservation waits on `Config.Valid`'s
-  gateway lengths and on `Kept`. `Rel.close`, with no such premise, is
-  stated once `IpSpec.Good.admitted` exists.
-* `LowerStep.of_choice_of`, `UpperStep.of_choice_of`: close an arm. An arm is
-  the engine's choice `t`, that `t` is a `Transition`, that `t` fits whenever
+* `Rel.close`: from `Rel` and `IpSpec.Kept` before a step, the admitted
+  spec step and `Rep` after it, `Rel` after it. Every spec-side field comes
+  from `IpSpec.Good.admitted`. This is the only way a new proof reaches `Rel`
+  after a step.
+* `LowerStep.of_choice`, `UpperStep.of_choice`: close an arm. An arm is the
+  engine's choice `t`, that `t` is a `Transition`, that `t` fits whenever
   any transition does (lower inputs), and what the Rust did: it returned the
-  state that reads as `t`, or it left the engine as it was. -/
+  state that reads as `t`, or it left the engine as it was.
+* `Rel.close_of`, `LowerStep.of_choice_of`, `UpperStep.of_choice_of`: the
+  same without `Kept`, for a caller that proves the two fields of `Good`
+  whose preservation needs `Kept` (`Rest`: `routeFamily`, `zeroHeaders`)
+  itself. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -186,6 +186,54 @@ theorem UpperStep.of_choice_of {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
     have fits : after.Fits (conf s.config Q S F H) := adm.fits rel.fits
     exact none after (adm.upper upper) fits
 
+theorem Rest.of_good {cfg : IpSpec.Config} {m : IpSpec.Machine} (good : IpSpec.Good cfg m) :
+    Rest m :=
+  ⟨good.routeFamily, good.zeroHeaders⟩
+
+/-- `Rel` after a step: from `Rel` and `Kept` before it, the admitted spec
+step, and `Rep` after it. -/
+theorem Rel.close {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {m m' : IpSpec.Machine}
+    {msg : IpSpec.Message} (rel : Rel bytes s m) (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (cfg' : s'.config = s.config)
+    (adm : IpSpec.Admitted (conf s.config Q S F H) m msg m') (rep : Rep bytes s' m') :
+    Rel bytes s' m' :=
+  rel.close_of cfg' adm rep (Rest.of_good (IpSpec.Good.admitted rel.valid rel.good kept adm))
+
+/-- A lower input, from the engine's choice `t` (`LowerStep.of_choice_of`,
+with the spec-side fields from `Kept`). -/
+theorem LowerStep.of_choice {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
+    {m t : IpSpec.Machine} {msg : IpSpec.Message} (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m) (lower : msg.lower)
+    (step : IpSpec.Transition (conf s.config Q S F H) m msg t)
+    (least : (∃ after, IpSpec.Transition (conf s.config Q S F H) m msg after ∧
+        after.Fits (conf s.config Q S F H)) → t.Fits (conf s.config Q S F H))
+    (cfg' : s'.config = s.config) (hs : HandlesStep s s')
+    (rust : (t.Fits (conf s.config Q S F H) ∧ Rep bytes s' t) ∨
+      (¬ t.Fits (conf s.config Q S F H) ∧ s' = s)) :
+    LowerStep bytes s m msg s' := by
+  refine LowerStep.of_choice_of rel lower step least cfg' hs ?_
+  rcases rust with ⟨fits, rep⟩ | refused
+  · exact .inl ⟨fits, rep,
+      Rest.of_good (IpSpec.Good.admitted rel.valid rel.good kept (.accept step fits))⟩
+  · exact .inr refused
+
+/-- An upper input, from the engine's choice or its refusal
+(`UpperStep.of_choice_of`, with the spec-side fields from `Kept`). -/
+theorem UpperStep.of_choice {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
+    {m : IpSpec.Machine} {msg : IpSpec.Message} {r : Bool} (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (upper : ¬ msg.lower) (cfg' : s'.config = s.config) (hs : HandlesStep s s')
+    (rust : (r = true ∧ ∃ t, IpSpec.Transition (conf s.config Q S F H) m msg t ∧
+        t.Fits (conf s.config Q S F H) ∧ Rep bytes s' t) ∨
+      (r = false ∧ s' = s ∧ ∀ after, IpSpec.Transition (conf s.config Q S F H) m msg after →
+        ¬ after.Fits (conf s.config Q S F H))) :
+    UpperStep bytes s m msg r s' := by
+  refine UpperStep.of_choice_of rel upper cfg' hs ?_
+  rcases rust with ⟨taken, t, step, fits, rep⟩ | refused
+  · exact .inl ⟨taken, t, step, fits, rep,
+      Rest.of_good (IpSpec.Good.admitted rel.valid rel.good kept (.accept step fits))⟩
+  · exact .inr refused
+
 end Close
 
 end IpRust
@@ -196,3 +244,6 @@ end IpRust
 #print axioms IpRust.Rel.close_of
 #print axioms IpRust.LowerStep.of_choice_of
 #print axioms IpRust.UpperStep.of_choice_of
+#print axioms IpRust.Rel.close
+#print axioms IpRust.LowerStep.of_choice
+#print axioms IpRust.UpperStep.of_choice
