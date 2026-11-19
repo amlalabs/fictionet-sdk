@@ -59,10 +59,17 @@ def postExtension (place : Place) (kind : UInt16) (bytes : Bytes) : Option ExtVa
   | .cr, 13 => if bytes = [0, 2, 8, 7] then some (.schemes [0x0807]) else none
   | _, _ => extension place kind bytes
 
-/-- The example's message decoder, extended with the CertificateRequest. -/
+/-- RFC 8446 sections 4.3.2: a main-handshake CertificateRequest, with an
+empty context and the one required extension, signature_algorithms. -/
+def mainRequest : CertificateRequest := ⟨[], [⟨13, [0, 2, 8, 7]⟩]⟩
+
+/-- The example's message decoder, extended with the two
+CertificateRequests. -/
 def postMessage (bytes : Bytes) : Decode :=
   if bytes = encode (.certificateRequest postRequest) then
     .message (.certificateRequest postRequest) []
+  else if bytes = encode (.certificateRequest mainRequest) then
+    .message (.certificateRequest mainRequest) []
   else peerMessage bytes
 
 def postCodec : Codec := { codec with decode := postMessage, extension := postExtension }
@@ -112,16 +119,24 @@ theorem postRequest_encodable : postCodec.encodable (.certificateRequest postReq
   simp +decide [Codec.encodable, Tls.Body.syn, Tls.certificateRequestG, postRequest,
     Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.vec, Tls.u16, Tls.be]
 
+theorem mainRequest_encodable : postCodec.encodable (.certificateRequest mainRequest) := by
+  simp +decide [Codec.encodable, Tls.Body.syn, Tls.certificateRequestG, mainRequest,
+    Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.vec, Tls.u16, Tls.be]
+
 theorem postFraming : CodecFraming postCodec := by
   refine ⟨fun bytes m rest decoded => ?_, fun frame len => ?_⟩
   · simp only [postCodec, postMessage] at decoded
-    split_ifs at decoded with h
+    split_ifs at decoded with h h'
     · injection decoded with hm hr
       subst hm hr
       exact ⟨by simp only [List.append_nil]; exact h, postRequest_encodable⟩
+    · injection decoded with hm hr
+      subst hm hr
+      exact ⟨by simp only [List.append_nil]; exact h', mainRequest_encodable⟩
     · exact framing.1 bytes m rest decoded
   · simp only [postCodec, postMessage]
     split_ifs
+    · simp
     · simp
     · exact framing.2 frame len
 
@@ -136,10 +151,17 @@ def postConfig : Config := { config with credentials := [certCredential] }
 `Supported`. -/
 theorem postSupported : Supported postCodec crypto postConfig := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, _, a19,
-    a20, a21, _⟩ := supported
-  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+    a20, a21, _, a23⟩ := supported
+  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
     postFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩,
-    postCodec_extensions⟩
+    postCodec_extensions, a23.1.withCredentials rfl rfl fun cred hc s hs => ?_,
+    credentialsOk_crypto _ (fun cred hc s hs => ?_), freshOk_crypto⟩
+  all_goals
+    simp only [postConfig, List.mem_singleton] at hc
+    subst hc
+    simp only [certCredential, List.mem_singleton] at hs
+    subst hs
+    decide
 
 theorem postWhole (m : Body) (decoded : postCodec.decode (encode m) = .message m []) :
     Frame (encode m) (encode m) [] := by
@@ -324,7 +346,7 @@ theorem postHelloStep :
     (by
       dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
-      simp +decide) chunk (by rfl) _ _ (Emit.all _ _)
+      simp +decide) chunk (chunk.one_record_of rfl) (by rfl) _ _ (Emit.all _ _)
   simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem postFinishedStep :
@@ -342,7 +364,7 @@ theorem postFinishedStep :
         (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.send pAfterFinished bumped (.finished finishedBytes) .connected [.wire wire]
     (by rfl) (by rfl) (by rfl) (by simp) postSendChecks.2.2 (by trivial)
-    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk (by rfl) _ _ (Emit.all _ _)
+    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk chunk.one_record (by rfl) _ _ (Emit.all _ _)
   convert step using 1 <;>
     simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump,
       List.append_assoc]
@@ -515,7 +537,7 @@ theorem answerStep :
         (encode (.certificate emptyCertificate) ++ encode (.finished finishedBytes)) []
         answerWire [] (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.sendFlight pRequested _ bumped _ [.wire answerWire] [] (by rfl) (by rfl)
-    (by rfl) flight chunk (by rfl) _ _ (Emit.all _ _)
+    (by rfl) flight chunk (chunk.one_record_of rfl) (by rfl) _ _ (Emit.all _ _)
   convert step using 1
   · rfl
   · rw [pRespondingIs]
@@ -547,6 +569,7 @@ def postRun : Run postCodec crypto postConfig where
     | 9 => exact answerStep
     | n + 10 =>
       have h := Step.tick (w := postCodec) (k := crypto) (cfg := postConfig) pAnswered 0
+        (by set_option linter.unusedSimpArgs false in simp [pAnswered, pRequested, pConnected, pAfterFinished, pAfterVerify, pAfterCertificate, pAfterExtensions, pAfterServerHello, pAfterHello, shared, start, connected, afterFinished, afterVerify, afterCertificate, afterExtensions, afterServerHello, afterHello, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle pAnswered _ pAnsweredTickets] at h
 
 #print axioms postRun
@@ -560,7 +583,8 @@ def postEnvironment : Tls.HandshakeEnvironment :=
     keys := ⟨[], [], fun _ => finishedBytes⟩ }
 
 theorem postEnvironment_agrees : EngineEnvironment postCodec crypto postConfig postEnvironment :=
-  ⟨rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, engineEnvironment_clientPskHash (w := postCodec) (k := crypto)
+    (services := postSupported.records) (base := exampleBase), rfl⟩
 
 /-- The hypotheses of `LabeledRun.postFinishedEventOk` are met, and its
 conclusion holds in `postEnvironment`: in a labeling of `postRun`, the log

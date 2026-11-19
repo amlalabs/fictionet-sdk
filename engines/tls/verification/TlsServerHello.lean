@@ -518,7 +518,7 @@ theorem SentServerHello.helloReplyWith {w : Codec} {k : Crypto} {cfg : Config} {
       obtain ⟨ms, ems, m1⟩ := mode
       obtain ⟨inGroups, inPol, _⟩ := groupFacts e hs
       exact ⟨offeredAt, hashIs, hashSome, valid,
-        ⟨ms, ExtIs.proto ext ems rfl (fun _ pv => pv.2.2), m1⟩, inGroups, inPol⟩
+        ⟨ms, ExtIs.proto ext ems rfl (fun _ pv => pv.2.2), m1⟩, inGroups, inPol, supported.greaseFree.1 _ inPol⟩
     · rename_i i hi hs
       obtain ⟨offeredAt, hashIs, hashSome, valid, _⟩ := pskFacts i hi
       have mode := modeOk (hasPsk i hi)
@@ -528,7 +528,7 @@ theorem SentServerHello.helloReplyWith {w : Codec} {k : Crypto} {cfg : Config} {
         ⟨ms, ExtIs.proto ext ems rfl (fun _ pv => pv.2.2), m0⟩⟩
     · rename_i e hi hs
       obtain ⟨inGroups, inPol, _⟩ := groupFacts e hs
-      exact ⟨inGroups, inPol⟩
+      exact ⟨inGroups, inPol, supported.greaseFree.1 _ inPol⟩
     · rename_i hi hs
       simp [hi, hs] at some_
   -- the ServerHello itself

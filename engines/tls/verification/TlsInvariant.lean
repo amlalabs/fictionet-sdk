@@ -306,10 +306,6 @@ theorem Inv.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
     exact Inv.deliver (Inv.bumpRead (c := { c with earlySkipEnded := true }) inv) delivered
   case badHeader => exact Inv.abort (by assumption)
   case badMac => exact Inv.abort (by assumption)
-  case handshakeAlert =>
-    rename_i delivered
-    exact Inv.deliver inv.bumpedRead delivered
-  case badHandshakeAlert => exact Inv.abort (by assumption)
   case badInner => exact Inv.abort (by assumption)
   case skip =>
     rename_i fits
@@ -352,12 +348,12 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
   case malformedRecord => exact Inv.abort (by assumption)
   case ignored => exact inv
   case send =>
-    rename_i sent _ _ _ _ order checked _ _ chunks _ emit
+    rename_i sent _ _ _ _ order checked _ _ chunks _ _ emit
     have same := chunks.same
     exact emit.inv (Inv.commit (inv.same same) ((nextPhase_same same _ _).trans order)
       ((commitFacts_of_checks checked).same same))
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
+    rename_i planned sent _ _ _ _ _ _ flight _ _ _ emit
     have after := inv.localFlight flight
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
     exact emit.inv (after.same same)
@@ -391,6 +387,10 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
     exact after
   case ccs => exact inv
   case close =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    obtain ⟨known, closed, rest⟩ := inv.same record.same
+    exact ⟨known, closed, rest⟩
+  case cancelClose =>
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     obtain ⟨known, closed, rest⟩ := inv.same record.same
     exact ⟨known, closed, rest⟩
@@ -503,9 +503,6 @@ theorem OutgoingKept.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
     unfold OutgoingKept at delivered ⊢
     rw [bumpRead_outgoing] at delivered
     exact delivered
-  case handshakeAlert =>
-    have delivered := OutgoingKept.deliver ‹Deliver _ _ _ _ _ _ _ _›
-    exact OutgoingKept.trans (Or.inl rfl) delivered
   case ccs => exact Or.inl rfl
   case skip => exact Or.inl rfl
   all_goals exact OutgoingKept.abort (by assumption)
@@ -598,6 +595,10 @@ theorem Step.outgoing {w : Codec} {k : Crypto} {cfg : Config}
     rw [record.same]
     exact Or.inl (Or.inl rfl)
   case close =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    rw [record.same]
+    exact Or.inl (Or.inl rfl)
+  case cancelClose =>
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     rw [record.same]
     exact Or.inl (Or.inl rfl)

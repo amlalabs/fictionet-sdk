@@ -53,7 +53,18 @@ def certCredential : Credential where
 /-- The example server configuration with that credential. -/
 def certConfig : Config := { serverConfig with credentials := [certCredential] }
 
-theorem certSupported : Supported retryCodec crypto certConfig := retrySupported
+theorem certSupported : Supported retryCodec crypto certConfig := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
+    a20, a21, a22, ⟨groups, _, alpn⟩, _⟩ := retrySupported
+  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
+    a20, a21, a22, ⟨groups, fun cred hc s hs => ?_, alpn⟩,
+    credentialsOk_crypto _ (fun cred hc s hs => ?_), freshOk_crypto⟩
+  all_goals
+    simp only [certConfig, List.mem_singleton] at hc
+    subst hc
+    simp only [certCredential, List.mem_singleton] at hs
+    subst hs
+    decide
 
 /-- The server's Certificate: its credential's chain, with no extensions. -/
 def certCertificate : Certificate := ⟨[], [⟨certLeaf, []⟩]⟩
@@ -98,7 +109,7 @@ theorem certSharedIs : certShared = { serverStart with
     phase := .answerHello, firstHello := some clientHello, hello := some clientHello,
     randomCounter := 3, transcript := encode (.clientHello clientHello),
     localShares := [(29, List.replicate 64 0)] } := by
-  simp [certShared, certHeardIs, serverStart, crypto]
+  simp [certShared, certHeardIs, serverStart, crypto, privateKeyLimit]
 
 def certAnswered : State :=
   commitMessage retryCodec crypto certConfig certShared .server (.serverHello serverReply)
@@ -176,7 +187,7 @@ theorem certReceiveStep :
     serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [helloRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes helloRecord) helloRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, certConfig, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, certConfig, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem certShareStep :
     Step retryCodec crypto certConfig certHeard (certInputs 1) certShared (certEffects 1) := by
@@ -210,7 +221,7 @@ theorem certReplyStep :
         (SendChunks.done certShared)
   exact Step.send certShared certShared (.serverHello serverReply) .encryptedExtensions _
     shared.1 shared.2.1 shared.2.2 (by simp +decide)
-    checks.1 checks.2 serverReply_encodable chunk (by simp only [certShared, certHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    checks.1 checks.2 serverReply_encodable chunk chunk.one_record (by simp only [certShared, certHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem certAnsweredIs : certAnswered.failed = false ∧ certAnswered.writeClosed = false ∧
     certAnswered.writeCanceled = false ∧ certAnswered.phase = .encryptedExtensions ∧
@@ -248,7 +259,7 @@ theorem certExtensionsStep :
         rfl)
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG, Tls.extsG,
       Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.vec, serverExtensions, Tls.u16, Tls.be])
-    chunk (by simp only [certAnswered, certShared, certHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk chunk.one_record (by simp only [certAnswered, certShared, certHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem certExtendedIs : certExtended.failed = false ∧ certExtended.writeClosed = false ∧
     certExtended.writeCanceled = false ∧ certExtended.phase = .serverAuth ∧
@@ -299,7 +310,13 @@ theorem certCertificateStep :
         rw [es]
         exact ⟨fun h => (by cases h), fun _ => ⟨certLeaf, [], [0x0807], 0x0807, rfl, helloSigs,
           List.mem_singleton_self _, List.mem_singleton_self _, rfl⟩, fun _ => fits,
-          fun _ x hx bp => (path x hx bp).elim, fun _ x hx bp => (path x hx bp).elim⟩
+          fun _ x hx bp => (path x hx bp).elim, fun _ x hx bp => (path x hx bp).elim,
+          fun _ _ _ => ⟨rfl, by simp [certCredential], fun x hx bp => (path x hx bp).elim⟩,
+          fun _ _ _ x hx bp => (path x hx bp).elim,
+          fun entry mem e emem => by
+            simp only [certCertificate, List.mem_singleton] at mem
+            subst mem
+            cases emem⟩
       · intro leaf rest _
         refine ⟨fun _ => rfl, fun h => by simp [certConfig, serverConfig] at h, ?_⟩
         intro _ fs _ f _ recognized
@@ -308,7 +325,8 @@ theorem certCertificateStep :
       refine ⟨?_, by decide +kernel⟩
       simp [Tls.Body.syn, Tls.certificateG, Tls.listVec, Tls.certificateEntryG, Tls.Bound.Holds,
         Tls.vec, Tls.extsG, Tls.be, Tls.lenWidth, certCertificate, leaf_length])
-    chunk (by simp only [certExtended, bumpWrite_outgoing, certAnswered, certShared, certHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk (by have fewest := chunk.one_record; simpa only [encode_eq''] using fewest)
+    (by simp only [certExtended, bumpWrite_outgoing, certAnswered, certShared, certHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem certCertifiedIs : certCertified.failed = false ∧ certCertified.writeClosed = false ∧
     certCertified.writeCanceled = false ∧ certCertified.phase = .serverVerify ∧
@@ -350,7 +368,7 @@ theorem certVerifyStep :
       exact helloSigs)
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.certificateVerifyG, certVerify,
       Tls.Bound.Holds])
-    chunk (by simp only [certCertified, bumpWrite_outgoing, certExtended, certAnswered, certShared, certHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk chunk.one_record (by simp only [certCertified, bumpWrite_outgoing, certExtended, certAnswered, certShared, certHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 /-- RFC 8446 section 2, Figure 1, the server's side through its
 CertificateVerify, with one X.509 credential; the clock inputs after it
@@ -371,6 +389,7 @@ def certRun : Run retryCodec crypto certConfig where
     | 5 => exact certVerifyStep
     | n + 6 =>
       have h := Step.tick (w := retryCodec) (k := crypto) (cfg := certConfig) certVerified 0
+        (by set_option linter.unusedSimpArgs false in simp [certVerified, certCertified, certExtended, certAnswered, certShared, certHeard, serverStart, serverConfig, config, certConfig, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle certVerified _ certVerifiedTickets] at h
 
 #print axioms certRun
@@ -384,10 +403,11 @@ def certFacts : Tls.CertFacts := { exampleFacts with
   validChain := fun _ => True }
 
 /-- The protocol environment of `certRun`: the example base with
-`certFacts`, and the engine's hash functions and PSK knowledge. -/
+`certFacts`, the credential's leaf as the endpoint's own certificate, and
+the engine's hash functions and PSK knowledge. -/
 def certEnvironment : Tls.HandshakeEnvironment :=
   engineEnvironment retryCodec crypto certConfig certSupported.records
-    { exampleBase with facts := certFacts }
+    { exampleBase with facts := certFacts, ownCertificates := fun _ => [certLeaf] }
 
 theorem certEnvironment_agrees : EngineEnvironment retryCodec crypto certConfig certEnvironment :=
   engineEnvironment_agrees _ _ _ _ _
