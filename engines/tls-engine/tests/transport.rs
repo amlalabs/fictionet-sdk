@@ -521,6 +521,45 @@ fn fallback_fatal_alert_replaces_a_full_queue() {
 }
 
 #[test]
+fn fallback_user_canceled_still_reads_a_later_close_notify() {
+    let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
+    let canceled = Piece::new(KeyTag(81).record(&[1, 90], 21, 2));
+    let ContentStep::Taken(scratch) = tls.receive_content(canceled, RecordScratch::new()) else {
+        panic!("the handshake key authenticates user_canceled");
+    };
+    assert_eq!(read_sequences(&tls), (Some(1), Some(0)));
+    assert!(matches!(tls.read_state(), ReadState::Open(_)));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(Received::PeerAlert(90))))
+    ));
+
+    let data = Piece::new(KeyTag(42).record(&[5], 23, 1));
+    let ContentStep::Taken(scratch) = tls.receive_content(data, scratch) else {
+        panic!("early data after user_canceled is still authenticated");
+    };
+    assert_eq!(read_sequences(&tls), (Some(1), Some(1)));
+    assert!(tls.next().is_none());
+
+    let closed = Piece::new(KeyTag(81).record(&[1, 0], 21, 2));
+    assert!(matches!(
+        tls.receive_content(closed, scratch),
+        ContentStep::Taken(_)
+    ));
+    assert_eq!(read_sequences(&tls), (Some(2), Some(1)));
+    assert!(matches!(tls.read_state(), ReadState::Closed(_)));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(Received::PeerAlert(0))))
+    ));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Protocol(Received::CleanEnd)))
+    ));
+    assert!(tls.next().is_none());
+}
+
+#[test]
 fn accepted_early_uses_the_handshake_key_only_for_alerts() {
     let mut tls = protected_endpoint(EarlyReception::Accepted, Some(42));
     let mut owned = vec![0xfa];
