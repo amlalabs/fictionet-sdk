@@ -131,9 +131,12 @@ def specificOf (d : Delivery) : Option UdpSpec.Address :=
 and verifies the checksum itself (`UdpSpec.validate`), so the octets are not
 decoded here. `directedBroadcast` is IP's own test of the destination
 (`IpSpec.broadcastTo4`). A delivery that is not UDP's, has an address of
-the wrong width, or has no specific destination gives nothing. -/
+the wrong width, has no specific destination, or carries more than the 65535
+octets UDP takes of IP (`UdpSpec.ipOctets`: an IPv6 jumbogram, RFC 2675,
+which `UdpSpec` leaves out) gives nothing. -/
 def datagramOf (cfg : Config) (d : Delivery) : Option UdpSpec.Datagram :=
-  if d.protocol = 17 then
+  if d.protocol = 17 ∧ d.payload.length ≤ UdpSpec.ipOctets ∧
+      d.header.length ≤ UdpSpec.ipOctets then
     match address d.ipv6 d.source, address d.ipv6 d.destination, specificOf d with
     | some source, some destination, some spec =>
       some ⟨source, destination, spec, d.payload.map octet, options d, tos d, d.reportable,
@@ -155,7 +158,7 @@ theorem datagramOf_eq {cfg : Config} {d : Delivery} {p : UdpSpec.Datagram}
     split at h
     · rename_i source destination spec hs hd hp
       cases h
-      refine ⟨udp, hs, hd, ?_, rfl, rfl, rfl, rfl, rfl⟩
+      refine ⟨udp.1, hs, hd, ?_, rfl, rfl, rfl, rfl, rfl⟩
       unfold specificOf at hp
       split at hp
       · rename_i sb e
@@ -189,9 +192,33 @@ theorem passed {cfg : Config} {d : Delivery} {p : UdpSpec.Datagram}
   · rw [ho]
     exact map_toU_octet _
 
+theorem datagramOf_sized {cfg : Config} {d : Delivery} {p : UdpSpec.Datagram}
+    (h : datagramOf cfg d = some p) :
+    d.payload.length ≤ UdpSpec.ipOctets ∧ d.header.length ≤ UdpSpec.ipOctets := by
+  unfold datagramOf at h
+  split at h
+  · rename_i c
+    exact c.2
+  · cases h
+
+/-- A datagram the seam passes is one UDP takes: its octets and options are
+within what IP carries in 16-bit length fields (`UdpSpec.Action.Carries`
+`UdpSpec.ipOctets`, the inputs `UdpSpec.Obligations.takesIp` covers). -/
+theorem passed_carries {cfg : Config} {d : Delivery} {p : UdpSpec.Datagram}
+    (h : datagramOf cfg d = some p) :
+    (UdpSpec.Action.ipStep (some (.datagram p))).Carries UdpSpec.ipOctets := by
+  obtain ⟨-, -, -, -, hb, ho, -, -, -⟩ := datagramOf_eq h
+  have sized := datagramOf_sized h
+  show p.bytes.length ≤ UdpSpec.ipOctets ∧ p.options.length ≤ UdpSpec.ipOctets
+  rw [hb, ho]
+  unfold options
+  simp only [List.length_map, List.length_drop]
+  exact ⟨sized.1, Nat.le_trans (Nat.sub_le _ _) sized.2⟩
+
 /-- Every delivery to UDP with addresses of its family's width and a
 specific destination becomes a datagram. -/
 theorem datagramOf_some (cfg : Config) (d : Delivery) (udp : d.protocol = 17)
+    (sized : d.payload.length ≤ UdpSpec.ipOctets ∧ d.header.length ≤ UdpSpec.ipOctets)
     (src : d.source.length = if d.ipv6 then 16 else 4)
     (dst : d.destination.length = if d.ipv6 then 16 else 4)
     (spec : ∃ sb, specific d = some sb ∧ sb.length = if d.ipv6 then 16 else 4) :
@@ -206,7 +233,7 @@ theorem datagramOf_some (cfg : Config) (d : Delivery) (udp : d.protocol = 17)
     exact hp
   exact ⟨⟨a, b, c, d.payload.map octet, options d, tos d, d.reportable,
     !d.ipv6 && IpSpec.broadcastTo4 cfg d.destination⟩,
-    by unfold datagramOf; rw [ite_eq_left udp, hs, hd, hsp]⟩
+    by unfold datagramOf; rw [ite_eq_left ⟨udp, sized⟩, hs, hd, hsp]⟩
 
 /-! ## What IP has decided of a delivery it holds -/
 
@@ -1017,10 +1044,12 @@ itself. IP does not test that the quoted datagram is one this host sent
 Packet Too Big), and UDP assumes it (`UdpSpec.IcmpFromIp`), so an error
 whose quoted source is not one of the host's addresses is not UDP's and
 gives nothing. So does one that is not about UDP, or whose addresses are
-not of the message's family's width. -/
+not of the message's family's width, or that carries more than the 65535 octets
+UDP takes of IP (`UdpSpec.ipOctets`; an IPv6 jumbogram). -/
 def errorOf (addresses : List UdpSpec.Address)
     (e : StackBoundary.TransportError IpSpec.IcmpMessage) : Option UdpSpec.IcmpError :=
-  if e.protocol = 17 then
+  if e.protocol = 17 ∧ e.control.header.length ≤ UdpSpec.ipOctets ∧
+      e.originalHeader.length ≤ UdpSpec.ipOctets ∧ e.quoted.length ≤ UdpSpec.ipOctets then
     match address e.control.ipv6 e.control.source,
       address e.control.ipv6 e.control.destination,
       address e.control.ipv6 (quotedSource e), address e.control.ipv6 (quotedDestination e) with
@@ -1069,12 +1098,33 @@ theorem icmp_decoded {addresses : List UdpSpec.Address}
       split at h
       · rename_i mem
         cases h
-        refine ⟨udp, (address_bytes hs).1, (address_bytes hd).1, map_toU_octet _,
+        refine ⟨udp.1, (address_bytes hs).1, (address_bytes hd).1, map_toU_octet _,
           octetAt_val _ _, octetAt_val _ _, ?_, map_toU_octet _, (address_bytes hl).1,
           (address_bytes hr).1, map_toU_octet _, mem, fam⟩
         show [(octetAt e.control.bytes 4).val, (octetAt e.control.bytes 5).val,
           (octetAt e.control.bytes 6).val, (octetAt e.control.bytes 7).val] = _
         simp only [octetAt_val]
+      · cases h
+    · cases h
+  · cases h
+
+/-- An error the seam passes is one UDP takes (`UdpSpec.Action.Carries`
+`UdpSpec.ipOctets`). -/
+theorem icmp_carries {addresses : List UdpSpec.Address}
+    {e : StackBoundary.TransportError IpSpec.IcmpMessage} {u : UdpSpec.IcmpError}
+    (h : errorOf addresses e = some u) :
+    (UdpSpec.Action.ipStep (some (.icmp u))).Carries UdpSpec.ipOctets := by
+  unfold errorOf at h
+  split at h
+  · rename_i c
+    split at h
+    · split at h
+      · cases h
+        show ((e.control.header.drop _).map octet).length ≤ UdpSpec.ipOctets ∧
+          (e.originalHeader.map octet).length ≤ UdpSpec.ipOctets ∧
+          (e.quoted.map octet).length ≤ UdpSpec.ipOctets
+        simp only [List.length_map, List.length_drop]
+        exact ⟨Nat.le_trans (Nat.sub_le _ _) c.2.1, c.2.2.1, c.2.2.2⟩
       · cases h
     · cases h
   · cases h
@@ -1513,6 +1563,7 @@ theorem estimate_sets_sizes (cfg : Config) (s : Machine) (l r : List UInt8) (t v
 end Mismatch
 
 #print axioms passed
+#print axioms passed_carries
 #print axioms datagramOf_some
 #print axioms ip_gave
 #print axioms ip_queued
@@ -1526,6 +1577,7 @@ end Mismatch
 #print axioms unreachable4_unicast
 #print axioms unreachable6_any
 #print axioms icmp_decoded
+#print axioms icmp_carries
 #print axioms sendable4_of
 #print axioms refused_causes
 #print axioms sendable6_of
