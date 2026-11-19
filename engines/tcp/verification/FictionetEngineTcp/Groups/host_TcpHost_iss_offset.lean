@@ -147,6 +147,7 @@ def host.TcpHost.listen_segment
                   ({
                      engine,
                      origin := o,
+                     counted := true,
                      sending := false,
                      retired := false,
                      wake := none

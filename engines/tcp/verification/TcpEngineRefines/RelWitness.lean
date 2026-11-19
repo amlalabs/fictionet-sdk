@@ -348,7 +348,7 @@ theorem SameSettings.validConfig {t u : TcpSpec.Tcb} (h : SameSettings t u) (rtt
   rw [rtt, h.r1, h.r2, h.r2Syn, h.overrideTimeout, h.challengeLimit, h.challengeInterval,
     h.offeredScale, h.localMss, h.mmsR, h.sendFraction, h.receiveFraction, h.timerSlack,
     h.ipOptionOctets, h.sourceRoute, h.pathMtu, h.initialRto, h.keepIdle, h.keepInterval,
-    h.keepLimit, h.deliveryLimit, h.sentCapacity]
+    h.keepLimit, h.deliveryLimit, h.sentCapacity, h.diffserv]
   exact v
 
 open Witness

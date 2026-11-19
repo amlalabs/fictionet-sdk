@@ -66,12 +66,18 @@ theorem config_iff (W : World B S) (IPQ USERQ SENT : Usize) (c : Config) (st : S
   simp only [RetriesOk, SettingsOk, SegmentsOk, StorageOk, TcpSpec.ValidConfig, TcpSpec.Allowed,
     TcpSpec.Engine.Sized, TcpSpec.engineReserve, startOf, TcpSpec.initial, specConfig,
     configChoice, TcpSpec.Tcb.ipOptionBytes, rttOfConfig, ← options] at fs fr dl ⊢
+  have dsb : (byte c.diffserv).toNat = c.diffserv.val := by
+    have b := c.diffserv.hBounds
+    simp only [UScalarTy.numBits] at b
+    simp only [byte, UInt8.toNat_ofNat']
+    omega
   constructor
-  · rintro ⟨⟨r1, rto, r2, r2syn, r2synr, gran, ceil⟩, ⟨o1, o2, cl, ci, os, ts, dlp, ki, kv, kl,
+  · rintro ⟨⟨r1, rto, r2, r2syn, r2synr, gran, ceil⟩, ⟨o1, o2, cl, ci, os, ds, ts, dlp, ki, kv, kl,
       ad, fs1, fs2, fr1, fr2⟩, ⟨m1, m2, m3, p1, p2⟩, ⟨s1, s2, s3, s4, s4b, s5, s5b, s6, s7, s8, b1, b2, u1, d1⟩⟩
     refine ⟨⟨r1, ?_, r2syn, r2synr, o1, o2, cl, ci, os, m1, m2, m3, (fs.mpr ⟨fs1, fs2⟩).1,
       (fs.mpr ⟨fs1, fs2⟩).2, (fr.mpr ⟨fr1, fr2⟩).1, (fr.mpr ⟨fr1, fr2⟩).2, Nat.zero_le _, ts, p2,
-      gran, rto, rto, ?_, ki, kv, kl, by rw [dl]; exact dlp, s2, p1⟩, ?_, ⟨by omega, by omega⟩,
+      gran, rto, rto, ?_, ki, kv, kl, by rw [dl]; exact dlp, s2, p1, by rw [dsb]; exact ds⟩, ?_,
+      ⟨by omega, by omega⟩,
       ⟨s1, ⟨s3, s4, s4b⟩, ⟨s5, s5b, s6⟩, ⟨s7, s8⟩, p1, d1, fun x h => (ceil x h).2⟩⟩
     · intro x hx
       obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hx
@@ -83,9 +89,9 @@ theorem config_iff (W : World B S) (IPQ USERQ SENT : Usize) (c : Config) (st : S
       obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hx
       exact ad y hy
   · rintro ⟨⟨r1, r2, r2syn, r2synr, o1, o2, cl, ci, os, m1, m2, m3, fsa, fsb, fra, frb, -, ts, p2,
-      gran, rto, -, ceilall, ki, kv, kl, dlp, s2, -⟩, ad, ⟨b, u⟩, sz⟩
+      gran, rto, -, ceilall, ki, kv, kl, dlp, s2, -, dsv⟩, ad, ⟨b, u⟩, sz⟩
     refine ⟨⟨r1, rto, fun y hy => r2 _ (by simp [hy]), r2syn, r2synr, gran, fun x hc => ⟨?_, sz.rto x hc⟩⟩,
-      ⟨o1, o2, cl, ci, os, ts, by rw [dl] at dlp; exact dlp, ki, kv, kl,
+      ⟨o1, o2, cl, ci, os, by rw [dsb] at dsv; exact dsv, ts, by rw [dl] at dlp; exact dlp, ki, kv, kl,
         fun d hd => ad _ (by simp [hd]), (fs.mp ⟨fsa, fsb⟩).1, (fs.mp ⟨fsa, fsb⟩).2,
         (fr.mp ⟨fra, frb⟩).1, (fr.mp ⟨fra, frb⟩).2⟩,
       ⟨m1, m2, m3, sz.path, p2⟩,

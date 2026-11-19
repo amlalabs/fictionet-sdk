@@ -171,10 +171,18 @@ pub enum IpInput<B> {
         /// The error.
         error: IcmpError,
     },
-    /// RFC 1191 and RFC 8201: a new path MTU for a pair.
+    /// RFC 1191 section 6.2 and RFC 8201 section 5.2: a new MTU for a
+    /// path, which every connection on the path hears.
     PathMtu {
-        /// The pair.
-        pair: SocketPair,
+        /// The path's local address.
+        source: Address,
+        /// The path's remote address.
+        destination: Address,
+        /// IPv4 keys its path cache on the type of service as well
+        /// (RFC 1191 section 5): the DSCP of the entry (RFC 2474 section 3),
+        /// whose connections are those with that current diffserv. `None`
+        /// for IPv6, whose cache is keyed on the addresses alone.
+        dscp: Option<u8>,
         /// The MTU.
         mtu: u32,
     },
@@ -326,6 +334,14 @@ pub enum IpOutput<B> {
         pair: SocketPair,
         /// The request.
         request: Request<B>,
+        /// The connection's DSCP when the request left it: the route the
+        /// request concerns is the entry for it (RFC 1122 sections 3.3.1.2
+        /// and 3.3.1.4; RFC 2474 section 3).
+        diffserv: u8,
+        /// RFC 1191 section 3.1: the largest IPv4 datagram the receiver
+        /// permits, 40 octets plus the MSS its SYN offered (536 if none,
+        /// RFC 9293 section 3.7.1). IP reads it for IPv4 only.
+        receiver_limit: u32,
     },
     /// Update IP with an application's delivery problem indication.
     Advise(Advice),
@@ -399,8 +415,12 @@ struct Listener {
 /// What a connection's row holds besides its engine.
 struct Row<E> {
     engine: E,
-    /// The listener that made it, while it counts against its backlog.
+    /// The listener that made it, for the connection's whole life
+    /// (`TcpSpec.Host`'s `Connection.listener`).
     origin: Option<Binding>,
+    /// Whether it counts against its listener's backlog: from the SYN
+    /// that made it until it leaves SYN-RECEIVED or is collected.
+    counted: bool,
     /// Whether the row is in the queue of rows with requests for IP.
     sending: bool,
     /// The connection is closed: segments for its pair are processed as
@@ -453,6 +473,9 @@ pub struct TcpHost<
     pending: Option<Advice>,
     /// A call its connection had no room for, with its pair.
     held: Option<(SocketPair, Call<B>)>,
+    /// A listener being unbound whose SYN-RECEIVED connections did not all
+    /// have room for their abort yet (`unbind`).
+    unbinding: Option<Binding>,
     /// The pair and row last located, checked against the table's key
     /// before use, so a repeated lookup skips the hash.
     located: Option<(SocketPair, usize)>,
@@ -463,12 +486,20 @@ pub struct TcpHost<
     /// RFC 9293 section 3.4.3: no segment is taken and no connection
     /// opened before this time (`TcpSpec.Host.quietUntil`).
     quiet_until: Option<u64>,
+    /// The host's clock: the latest time a step was given, never moved
+    /// back (`TcpSpec.Host.now`). Every step runs at it, so a new
+    /// connection starts at it and none runs behind another.
+    now: u64,
     drops: [u64; 8],
 }
 
 /// RFC 9293 section 3.4.3: the quiet time, one MSL (`TcpSpec`: `seconds
 /// 120`).
 const QUIET: u64 = 120_000;
+
+/// RFC 1191 section 3.1 with RFC 9293 section 3.7.1's default MSS: the
+/// receiver's permission when its SYN offered no MSS, 40 + 536 octets.
+const RECEIVER_DEFAULT: u32 = 576;
 
 /// The earlier of two wakes.
 const fn sooner(a: Option<Time>, b: Option<Time>) -> Option<Time> {
@@ -568,12 +599,34 @@ impl<
             report_turn: false,
             pending: None,
             held: None,
+            unbinding: None,
             located: None,
             sending: Queue::new(),
             earliest: None,
             quiet_until: if config.recovery { Some(QUIET) } else { None },
+            now: 0,
             drops: [0; 8],
         })
+    }
+
+    /// Moves the host's clock to `now` if that is later, and gives the
+    /// clock: every step runs at the latest time it was given
+    /// (`TcpSpec.HostStep.advance`), never earlier.
+    fn advance(&mut self, now: Time) -> Time {
+        if now.0 > self.now {
+            self.now = now.0;
+        }
+        Time(self.now)
+    }
+
+    /// The host's IP view, replaced when IP's addresses, routes or path
+    /// MTUs change. IP gives the new view here and then the inputs that
+    /// follow from it (`IpInput::PathMtu` for a changed path MTU), as
+    /// UDP's `set_ip`. Connections made after it are configured from it
+    /// (`TcpSpec.Host.configured`); connections already made learn of a
+    /// change through their own inputs.
+    pub fn set_ip(&mut self, ip: P) {
+        self.ip = ip;
     }
 
     /// How many discards were counted under `reason`, modulo 2^64.
@@ -662,6 +715,62 @@ impl<
         }
     }
 
+    /// Whether row `at` holds a live connection on the path from `source`
+    /// to `destination`, and, for an IPv4 path cache entry, with the
+    /// entry's DSCP as its current diffserv.
+    fn on_path(
+        &self,
+        at: usize,
+        source: &Address,
+        destination: &Address,
+        dscp: Option<u8>,
+    ) -> bool {
+        let pair = match self.connections.key(at) {
+            Some(pair) => pair,
+            None => return false,
+        };
+        match self.connections.get(at) {
+            Some(row) => {
+                let same_tos = match dscp {
+                    Some(d) => row.engine.diffserv() == d,
+                    None => true,
+                };
+                !row.retired
+                    & (pair.local.address == *source)
+                    & (pair.remote.address == *destination)
+                    & same_tos
+            }
+            None => false,
+        }
+    }
+
+    /// What IP gets with a request leaving the connection in row `at`: its
+    /// current DSCP, and its receiver's permission, 40 octets plus the MSS
+    /// the peer's SYN offered (RFC 1191 section 3.1).
+    fn leaving(&self, at: usize) -> (u8, u32) {
+        let limit = match self.offered_mss(at) {
+            Some(mss) => 40 + mss as u32,
+            None => RECEIVER_DEFAULT,
+        };
+        (self.diffserv_of(at), limit)
+    }
+
+    /// The current DSCP of the connection in row `at`.
+    fn diffserv_of(&self, at: usize) -> u8 {
+        match self.connections.get(at) {
+            Some(row) => row.engine.diffserv(),
+            None => 0,
+        }
+    }
+
+    /// The MSS the peer of the connection in row `at` offered, if any.
+    fn offered_mss(&self, at: usize) -> Option<u16> {
+        match self.connections.get(at) {
+            Some(row) => row.engine.peer_mss(),
+            None => None,
+        }
+    }
+
     /// Whether row `at` holds a retired connection.
     fn retired(&self, at: usize) -> bool {
         match self.connections.get(at) {
@@ -746,10 +855,11 @@ impl<
                 if queue {
                     row.sending = true;
                 }
-                let origin = if matches!(state, State::SynReceived) {
-                    None
+                let origin = if row.counted & !matches!(state, State::SynReceived) {
+                    row.counted = false;
+                    row.origin
                 } else {
-                    row.origin.take()
+                    None
                 };
                 if matches!(state, State::Closed) | matches!(state, State::Listen) {
                     row.retired = true;
@@ -785,8 +895,10 @@ impl<
     fn collect(&mut self, at: usize) {
         if let Some((pair, row)) = self.connections.remove(at) {
             self.index.remove(&pair);
-            if let Some(binding) = row.origin {
-                self.release(&binding);
+            if row.counted {
+                if let Some(binding) = row.origin {
+                    self.release(&binding);
+                }
             }
         }
     }
@@ -909,6 +1021,8 @@ impl<
                 ecn: 0,
                 path_mtu_limit: limit,
             }),
+            diffserv: 0,
+            receiver_limit: RECEIVER_DEFAULT,
         });
     }
 
@@ -947,6 +1061,7 @@ impl<
         let row = Row {
             engine,
             origin: Some(binding),
+            counted: true,
             sending: false,
             retired: false,
             wake: None,
@@ -1028,14 +1143,27 @@ impl<
                 }
                 None => self.drop(DropReason::NoConnection),
             },
-            IpInput::PathMtu { pair, mtu } => match self.find(&pair) {
-                Some(at) => {
-                    if !self.below(at, now, Some(Below::PathMtu(mtu))) {
-                        self.drop(DropReason::Full);
+            IpInput::PathMtu {
+                source,
+                destination,
+                dscp,
+                mtu,
+            } => {
+                let mut heard = false;
+                let mut at = 0;
+                while at < M {
+                    if self.on_path(at, &source, &destination, dscp) {
+                        heard = true;
+                        if !self.below(at, now, Some(Below::PathMtu(mtu))) {
+                            self.drop(DropReason::Full);
+                        }
                     }
+                    at += 1;
                 }
-                None => self.drop(DropReason::NoConnection),
-            },
+                if !heard {
+                    self.drop(DropReason::NoConnection);
+                }
+            }
         }
     }
 
@@ -1111,27 +1239,43 @@ impl<
         });
     }
 
-    fn unbind(&mut self, b: &Binding) {
-        if let Some(at) = self.listeners.find(b) {
-            let _ = self.listeners.remove(at);
-            self.detach(b);
-        }
-    }
-
-    /// The connections a listener on `b` made stop counting against it.
-    fn detach(&mut self, b: &Binding) {
+    /// RFC 9293 section 3.10.4: CLOSE of a listener deletes it. The
+    /// connections it made that are still in SYN-RECEIVED were never given
+    /// to the application, so each is aborted first (the `.reset` command:
+    /// RST sent, CLOSED), and nothing returns to the deleted listener.
+    /// Connections past SYN-RECEIVED keep running and keep their origin.
+    /// Answers whether the unbind is done: a child that has no room for its
+    /// abort now keeps the listener until a later step (`unbinding`).
+    fn unbind(&mut self, now: Time, b: &Binding) -> bool {
+        let Some(found) = self.listeners.find(b) else {
+            return true;
+        };
+        let mut done = true;
         let mut at = 0;
         while at < M {
-            if let Some(row) = self.connections.get_mut(at) {
+            if self.embryonic(at, b) && self.above(at, now, Call::Abort).is_some() {
+                done = false;
+            }
+            at += 1;
+        }
+        if done {
+            let _ = self.listeners.remove(found);
+        }
+        done
+    }
+
+    /// Whether the connection in row `at` was made by the listener on `b`
+    /// and is still in SYN-RECEIVED.
+    fn embryonic(&self, at: usize, b: &Binding) -> bool {
+        match self.connections.get(at) {
+            Some(row) => {
                 let made = match &row.origin {
                     Some(origin) => origin.same(b),
                     None => false,
                 };
-                if made {
-                    row.origin = None;
-                }
+                made & matches!(row.engine.state(), State::SynReceived)
             }
-            at += 1;
+            None => false,
         }
     }
 
@@ -1216,6 +1360,7 @@ impl<
         let row = Row {
             engine,
             origin: None,
+            counted: false,
             sending: false,
             retired: false,
             wake: None,
@@ -1262,15 +1407,26 @@ impl<
         }
     }
 
-    /// Offers the held call again; answers whether one was held.
+    /// Offers the held call and the waiting unbind again; answers whether
+    /// either was waiting.
     fn retry(&mut self, now: Time) -> bool {
-        match self.held.take() {
+        let unbound = match self.unbinding.take() {
+            Some(b) => {
+                if !self.unbind(now, &b) {
+                    self.unbinding = Some(b);
+                }
+                true
+            }
+            None => false,
+        };
+        let called = match self.held.take() {
             Some((pair, call)) => {
                 self.call(now, pair, call);
                 true
             }
             None => false,
-        }
+        };
+        unbound | called
     }
 
     /// RFC 1122 4.1.4 for TCP: `GET_MAXSIZES` as IP gives it.
@@ -1292,7 +1448,11 @@ impl<
                 port,
                 backlog,
             } => self.bind(address, port, backlog),
-            Command::Unbind(b) => self.unbind(&b),
+            Command::Unbind(b) => {
+                if !self.unbind(now, &b) {
+                    self.unbinding = Some(b);
+                }
+            }
             Command::Connect {
                 address,
                 port,
@@ -1378,9 +1538,10 @@ impl<
     for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn step<I: Source<IpInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let now = self.advance(now);
         let mut did = self.service(now);
         let mut going = true;
-        if self.held.is_some() {
+        if self.held.is_some() | self.unbinding.is_some() {
             did |= self.retry(now);
         }
         while going {
@@ -1417,8 +1578,13 @@ impl<
     for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let now = self.advance(now);
         let serviced = self.service(now) | self.retry(now);
-        if self.answer.is_some() | self.pending.is_some() | self.held.is_some() {
+        if self.answer.is_some()
+            | self.pending.is_some()
+            | self.held.is_some()
+            | self.unbinding.is_some()
+        {
             return if serviced { Some(now) } else { self.earliest };
         }
         match inputs.next() {
@@ -1501,6 +1667,7 @@ impl<
                 return None;
             };
             let pair = self.pair_at(at);
+            let (diffserv, receiver_limit) = self.leaving(at);
             let (request, more) = self.pull_request(at);
             if more {
                 let _ = self.sending.push(at);
@@ -1508,7 +1675,12 @@ impl<
             self.after(at);
             if let (Some(request), Some(pair)) = (request, pair) {
                 self.report_turn = true;
-                return Some(IpOutput::Send { pair, request });
+                return Some(IpOutput::Send {
+                    pair,
+                    request,
+                    diffserv,
+                    receiver_limit,
+                });
             }
         }
         match self.report.take() {
