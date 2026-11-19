@@ -1,0 +1,295 @@
+[
+ {
+  "name": "headExampleCom",
+  "host": "example.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headNeversslCom",
+  "host": "neverssl.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headGnuOrg",
+  "host": "www.gnu.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headKernelOrg",
+  "host": "www.kernel.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headDebianOrg",
+  "host": "www.debian.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headApacheOrg",
+  "host": "www.apache.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headW3Org",
+  "host": "www.w3.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headIetfOrg",
+  "host": "www.ietf.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headRfcEditorOrg",
+  "host": "www.rfc-editor.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headPythonOrg",
+  "host": "www.python.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headWikipediaOrg",
+  "host": "www.wikipedia.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headMozillaOrg",
+  "host": "www.mozilla.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headCloudflareCom",
+  "host": "www.cloudflare.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headGoogleCom",
+  "host": "www.google.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headBingCom",
+  "host": "www.bing.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headAmazonCom",
+  "host": "www.amazon.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headMicrosoftCom",
+  "host": "www.microsoft.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headAppleCom",
+  "host": "www.apple.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headGithubCom",
+  "host": "github.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headYahooCom",
+  "host": "www.yahoo.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headNginxOrg",
+  "host": "nginx.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headOpenbsdOrg",
+  "host": "www.openbsd.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headFreebsdOrg",
+  "host": "www.freebsd.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headArchlinuxOrg",
+  "host": "archlinux.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headUbuntuCom",
+  "host": "ubuntu.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headFastlyCom",
+  "host": "www.fastly.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headAkamaiCom",
+  "host": "www.akamai.com",
+  "scenario": "head"
+ },
+ {
+  "name": "headBbcCoUk",
+  "host": "www.bbc.co.uk",
+  "scenario": "head"
+ },
+ {
+  "name": "headIanaOrg",
+  "host": "www.iana.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headIscOrg",
+  "host": "www.isc.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headLwnNet",
+  "host": "lwn.net",
+  "scenario": "head"
+ },
+ {
+  "name": "headNlnetlabsNl",
+  "host": "www.nlnetlabs.nl",
+  "scenario": "head"
+ },
+ {
+  "name": "headNetbsdOrg",
+  "host": "www.netbsd.org",
+  "scenario": "head"
+ },
+ {
+  "name": "headPostgresqlOrg",
+  "host": "www.postgresql.org",
+  "scenario": "head"
+ },
+ {
+  "name": "tlsCloudflareCom",
+  "host": "www.cloudflare.com",
+  "scenario": "tls"
+ },
+ {
+  "name": "tlsGoogleCom",
+  "host": "www.google.com",
+  "scenario": "tls"
+ },
+ {
+  "name": "tlsGithubCom",
+  "host": "github.com",
+  "scenario": "tls"
+ },
+ {
+  "name": "tlsWikipediaOrg",
+  "host": "www.wikipedia.org",
+  "scenario": "tls"
+ },
+ {
+  "name": "tlsMozillaOrg",
+  "host": "www.mozilla.org",
+  "scenario": "tls"
+ },
+ {
+  "name": "tlsFastlyCom",
+  "host": "www.fastly.com",
+  "scenario": "tls"
+ },
+ {
+  "name": "tlsPythonOrg",
+  "host": "www.python.org",
+  "scenario": "tls"
+ },
+ {
+  "name": "tlsDebianOrg",
+  "host": "www.debian.org",
+  "scenario": "tls"
+ },
+ {
+  "name": "tlsLetsencryptOrg",
+  "host": "letsencrypt.org",
+  "scenario": "tls"
+ },
+ {
+  "name": "tlsRustLangOrg",
+  "host": "www.rust-lang.org",
+  "scenario": "tls"
+ },
+ {
+  "name": "bulkSpeedCloudflareCom",
+  "host": "speed.cloudflare.com",
+  "path": "/__down?bytes=65536",
+  "scenario": "tlsGet"
+ },
+ {
+  "name": "bulkCdnjsCloudflareCom",
+  "host": "cdnjs.cloudflare.com",
+  "path": "/ajax/libs/jquery/3.7.1/jquery.min.js",
+  "scenario": "tlsGet"
+ },
+ {
+  "name": "bulkCdnJsdelivrNet",
+  "host": "cdn.jsdelivr.net",
+  "path": "/npm/react@18.3.1/umd/react.production.min.js",
+  "scenario": "tlsGet"
+ },
+ {
+  "name": "bulkDebDebianOrg",
+  "host": "deb.debian.org",
+  "path": "/debian/dists/stable/Release",
+  "scenario": "get",
+  "range": "0-65535"
+ },
+ {
+  "name": "bulkMirrorsEdgeKernelOrg",
+  "host": "mirrors.edge.kernel.org",
+  "path": "/pub/linux/kernel/v6.x/ChangeLog-6.1",
+  "scenario": "get",
+  "range": "0-65535"
+ },
+ {
+  "name": "bulkFtpGnuOrg",
+  "host": "ftp.gnu.org",
+  "path": "/gnu/README",
+  "scenario": "get"
+ },
+ {
+  "name": "halfExampleCom",
+  "host": "example.com",
+  "scenario": "halfClose"
+ },
+ {
+  "name": "halfGnuOrg",
+  "host": "www.gnu.org",
+  "scenario": "halfClose"
+ },
+ {
+  "name": "halfNginxOrg",
+  "host": "nginx.org",
+  "scenario": "halfClose"
+ },
+ {
+  "name": "halfIanaOrg",
+  "host": "www.iana.org",
+  "scenario": "halfClose"
+ },
+ {
+  "name": "abortW3Org",
+  "host": "www.w3.org",
+  "scenario": "abort"
+ },
+ {
+  "name": "abortIetfOrg",
+  "host": "www.ietf.org",
+  "scenario": "abort"
+ },
+ {
+  "name": "abortDebianOrg",
+  "host": "www.debian.org",
+  "scenario": "abort"
+ }
+]
