@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetEngineTls.Groups.handshake_Epoch
-public import FictionetEngineTls.Groups.read_RecordScratch
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,24 +38,20 @@ structure read.RecordContent where
   epoch : handshake.Epoch
   opened_with : read.OpenedWith
 
-/-- [fictionet_engine_tls::read::RecordPreview]
+/-- [fictionet_engine_tls::read::ReadyRecord]
     Source: 'engines/tls-engine/src/read.rs'
     Visibility: public -/
-structure read.RecordPreview (B : Type _) where
-  original : fictionet_core.piece.Piece B
-  scratch : read.RecordScratch
+structure read.ReadyRecord (B : Type _) where
   content : read.RecordContent
+  wire : fictionet_core.piece.Piece B
 
 /-- [fictionet_engine_tls::delivery::ContentStep]
     Source: 'engines/tls-engine/src/delivery.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive delivery.ContentStep (B : Type _) where
-| Taken : read.RecordScratch → delivery.ContentStep B
-| Blocked :
-  fictionet_core.piece.Piece B →
-  read.RecordScratch →
-  delivery.ContentStep B
-| Handshake : read.RecordPreview B → delivery.ContentStep B
+| Taken : delivery.ContentStep B
+| Blocked : fictionet_core.piece.Piece B → delivery.ContentStep B
+| Handshake : read.ReadyRecord B → delivery.ContentStep B
 
 end fictionet_engine_tls

@@ -41,6 +41,7 @@ def ReadyForDelivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngi
     ReadyRecord.into_content reader ready = ok (ready.content, payload) ∧
     payload.bytes = ready.wire.bytes ∧ payload.start.val = wire.start.val + 5 ∧
     Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
+    ReadyRecord.payload reader ready = ok part ∧
     ∀ d effects,
       TlsEngine.Deliver w k cfg (deliveryState cfg c ready.content.opened_with)
         (byte ready.content.kind) (bytes part) d effects →
@@ -96,7 +97,9 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           Control.Related octets (ReadRest cfg (SkipRest cfg rest)) other cfg next target
       | .Blocked returned => returned = wire ∧ next = rust ∧ ∀ target,
           ¬ TlsEngine.Transition w k cfg spec (.input (.record (bytes held.wire))) .silent target
-      | .Ready ready => next = rust ∧ ∃ part,
+      | .Ready ready => next = rust ∧
+          TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire ∧
+          ∃ part,
           ReadyForDelivery w k cfg spec.connection reader wire held.wire ready part ∧
           InspectedRecord inst reader rust wire held.wire ready part := by
   obtain ⟨stage, after, ran, result⟩ := EarlySkip.receive_before_open_step w k services aead inst rep keep
@@ -143,7 +146,7 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         · exact notBefore ⟨skip, prior.2.2.2.2.2⟩
         · exact protected_.2.2 (by rw [← projection.regular, key]; rfl)
       have good := passed.resolve_right noSkip
-      obtain ⟨ready, payload, part, staged, same, selection, extract, owns, start, actual, body, delivers⟩ :=
+      obtain ⟨ready, payload, part, staged, same, selection, extract, owns, start, actual, peeked, body, deferred, delivers⟩ :=
         ReadBody.receive_checked_plaintext (cfg := cfg) (spec := spec) w k inst s openRust key earlyOff reader writer
           wire held header extent good nonCcsRaw epoch
       have taken : ∀ d effects,
@@ -151,8 +154,8 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
             (byte ready.content.kind) (bytes part) d effects →
           TlsEngine.ReceiveRecord w k cfg spec.connection raw d effects := by
         simpa only [selection, deliveryState] using delivers
-      refine ⟨.Ready ready, rust, ?_, rfl, part, ⟨raw, payload, decoded, extract,
-        by simpa only [same] using owns, start, actual, taken⟩, inspected ready part body⟩
+      refine ⟨.Ready ready, rust, ?_, rfl, deferred, part, ⟨raw, payload, decoded, extract,
+        by simpa only [same] using owns, start, actual, peeked, taken⟩, inspected ready part body⟩
       simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery, ran, staged]
     | regular epoch traffic info key agrees regular =>
       have protected_ : (TlsEngine.readTraffic cfg spec.connection).epoch ≠ .plaintext := by
@@ -168,13 +171,13 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
       | Taken => exact meaning
       | Blocked => exact meaning.elim
       | Ready body =>
-        obtain ⟨same, selection, _, payload, part, extract, owns, start, _, actual, openedBody, delivers⟩ := meaning
+        obtain ⟨same, selection, _, payload, part, extract, owns, start, _, actual, peeked, openedBody, deferred, delivers⟩ := meaning
         have taken : ∀ d effects,
             TlsEngine.Deliver w k cfg (deliveryState cfg spec.connection body.content.opened_with)
               (byte body.content.kind) (bytes part) d effects →
             TlsEngine.ReceiveRecord w k cfg spec.connection raw d effects := by
           simpa only [selection, deliveryState] using delivers
-        exact ⟨same, part, ⟨raw, payload, decoded, extract, owns, start, actual, taken⟩,
+        exact ⟨same, deferred, part, ⟨raw, payload, decoded, extract, owns, start, actual, peeked, taken⟩,
           inspected body part openedBody⟩
     | early early readEarly info earlyKey earlySpec earlyAgreement accepts =>
       have protected_ : (TlsEngine.readTraffic cfg spec.connection).epoch ≠ .plaintext := by
@@ -190,7 +193,7 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
       | Taken => exact meaning
       | Blocked => exact meaning.elim
       | Ready body =>
-        obtain ⟨same, payload, part, extract, owns, start, _, actual, openedBody, delivers⟩ := meaning
+        obtain ⟨same, payload, part, extract, owns, start, _, actual, peeked, openedBody, deferred, delivers⟩ := meaning
         have taken : ∀ d effects,
             TlsEngine.Deliver w k cfg (deliveryState cfg spec.connection body.content.opened_with)
               (byte body.content.kind) (bytes part) d effects →
@@ -198,7 +201,7 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           cases selection : body.content.opened_with with
           | Plaintext | Regular => simp only [selection] at delivers
           | Early => simp only [selection] at delivers; simpa only [selection, deliveryState] using delivers.2
-        exact ⟨same, part, ⟨raw, payload, decoded, extract, owns, start, actual, taken⟩,
+        exact ⟨same, deferred, part, ⟨raw, payload, decoded, extract, owns, start, actual, peeked, taken⟩,
           inspected body part openedBody⟩
 
 end TlsRust.RecordIntake

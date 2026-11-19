@@ -10,7 +10,6 @@ public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
 public import FictionetEngineTls.Groups.handshake_Reassembly
 public import FictionetEngineTls.Groups.delivery_Received
-public import FictionetEngineTls.Groups.read_RecordScratch
 public import FictionetEngineTls.Groups.read_OpenedWith
 public import FictionetEngineTls.Groups.delivery_Delivery
 public import FictionetEngineTls.Groups.delivery_Receive_application_allowed
@@ -20,14 +19,15 @@ public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.transport_push_terminal
 public import FictionetEngineTls.Groups.transport_SendCursor_new
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
-public import FictionetEngineTls.Groups.read_PreviewResult
+public import FictionetEngineTls.Groups.read_RecordDelivery
 public import FictionetEngineTls.Groups.read_Protection
-public import FictionetEngineTls.Groups.read_RecordPreview_payload
-public import FictionetEngineTls.Groups.read_RecordPreview_impl_content
-public import FictionetEngineTls.Groups.read_RecordPreview_defer
+public import FictionetEngineTls.Groups.read_ReadyRecord_payload
+public import FictionetEngineTls.Groups.read_ReadyRecord_impl_content
+public import FictionetEngineTls.Groups.delivery_TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN_reject_content
 public import FictionetEngineTls.Groups.handshake_Reassembly_start_fragment
 public import FictionetEngineTls.Groups.transport_Transport_output_room
-public import FictionetEngineTls.Groups.read_ReadyRecord
+public import FictionetEngineTls.Groups.record_Traffic_reseal
+public import FictionetEngineTls.Groups.read_ReadyRecord_into_content
 public import FictionetEngineTls.Groups.delivery_TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN_push_received
 public import FictionetEngineTls.Groups.transport_Transport_close_read
 @[expose] public section
@@ -92,71 +92,65 @@ def
   (recordAeadInst : record.Aead A)
   (self : transport.Transport (transport.Session (control.Connection B
   (write.Write A (read.Read A (delivery.Receive S)))) P T) (control.Output
-  (delivery.Received B)) N) (ready : read.RecordPreview B)
-  (plan : delivery.Delivery) :
-  Result (read.RecordScratch × (transport.Transport (transport.Session
-    (control.Connection B (write.Write A (read.Read A (delivery.Receive S)))) P
-    T) (control.Output (delivery.Received B)) N))
+  (delivery.Received B)) N) (plan : delivery.Delivery) :
+  Result (transport.Transport (transport.Session (control.Connection B
+    (write.Write A (read.Read A (delivery.Receive S)))) P T) (control.Output
+    (delivery.Received B)) N)
   := do
-  let self1 ←
-    match plan with
-    | delivery.Delivery.Handshake => fail panic
-    | delivery.Delivery.Discard => ok self
-    | delivery.Delivery.Application => fail panic
-    | delivery.Delivery.EarlyApplication _ => fail panic
-    | delivery.Delivery.Close =>
-      do
-      let self2 ← transport.Transport.close_read self
-      let self3 ←
-        delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.push_received
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          recordAeadInst self2 (delivery.Received.PeerAlert 0#u8)
+  match plan with
+  | delivery.Delivery.Handshake => fail panic
+  | delivery.Delivery.Discard => ok self
+  | delivery.Delivery.Application => fail panic
+  | delivery.Delivery.EarlyApplication _ => fail panic
+  | delivery.Delivery.Close =>
+    let self1 ← transport.Transport.close_read self
+    let self2 ←
       delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.push_received
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        recordAeadInst self3 delivery.Received.CleanEnd
-    | delivery.Delivery.Cancel =>
-      do
-      let (o, live_mut_back) ← transport.Transport.live_mut self
-      match o with
-      | none => fail panic
-      | some session =>
-        let self2 :=
-          live_mut_back (some
-            {
-              session
-                with
-                state :=
-                  {
-                    session.state
-                      with
-                      state :=
-                        {
-                          session.state.state
-                            with
-                            state :=
-                              {
-                                session.state.state.state
-                                  with
-                                  state :=
-                                    {
-                                      session.state.state.state.state
-                                        with
-                                        read_canceled := true
-                                    }
-                              }
-                        }
-                  }
-            })
-        delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.push_received
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          recordAeadInst self2 (delivery.Received.PeerAlert 90#u8)
-    | delivery.Delivery.PeerFatal description =>
-      delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.peer_failure
+        recordAeadInst self1 (delivery.Received.PeerAlert 0#u8)
+    delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.push_received
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst recordAeadInst
+      self2 delivery.Received.CleanEnd
+  | delivery.Delivery.Cancel =>
+    let (o, live_mut_back) ← transport.Transport.live_mut self
+    match o with
+    | none => fail panic
+    | some session =>
+      let self1 :=
+        live_mut_back (some
+          {
+            session
+              with
+              state :=
+                {
+                  session.state
+                    with
+                    state :=
+                      {
+                        session.state.state
+                          with
+                          state :=
+                            {
+                              session.state.state.state
+                                with
+                                state :=
+                                  {
+                                    session.state.state.state.state
+                                      with
+                                      read_canceled := true
+                                  }
+                            }
+                      }
+                }
+          })
+      delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.push_received
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        recordAeadInst self description
-    | delivery.Delivery.Reject _ => fail panic
-  let (_, rs) ← read.RecordPreview.defer ready
-  ok (rs, self1)
+        recordAeadInst self1 (delivery.Received.PeerAlert 90#u8)
+  | delivery.Delivery.PeerFatal description =>
+    delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.peer_failure
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst recordAeadInst
+      self description
+  | delivery.Delivery.Reject _ => fail panic
 
 /-- [fictionet_engine_tls::delivery::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, fictionet_engine_tls::delivery::Receive<S>>>>, P, T>, fictionet_engine_tls::control::Output<fictionet_engine_tls::delivery::Received<B>>, N>}::commit_delivery]:
     Source: 'engines/tls-engine/src/delivery.rs' -/
@@ -168,7 +162,7 @@ def
   (recordAeadInst : record.Aead A)
   (self : transport.Transport (transport.Session (control.Connection B
   (write.Write A (read.Read A (delivery.Receive S)))) P T) (control.Output
-  (delivery.Received B)) N) (ready : read.RecordPreview B)
+  (delivery.Received B)) N) (ready : read.ReadyRecord B)
   (plan : delivery.Delivery) :
   Result ((delivery.ContentStep B) × (transport.Transport (transport.Session
     (control.Connection B (write.Write A (read.Read A (delivery.Receive S)))) P
@@ -178,7 +172,7 @@ def
   match o with
   | none => fail panic
   | some session =>
-    let rc ← read.RecordPreview.impl.content ready
+    let rc ← read.ReadyRecord.impl.content ready
     let rx ←
       delivery.ReadAReceive.commit recordAeadInst session.state.state.state
         rc.opened_with
@@ -197,15 +191,14 @@ def
                     state := { session.state.state with state := rx }
                 }
           })
-      let (reuse, self2) ←
+      let self2 ←
         delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          recordAeadInst self1 ready delivery.Delivery.Discard
-      ok (delivery.ContentStep.Taken reuse, self2)
+          recordAeadInst self1 delivery.Delivery.Discard
+      ok (delivery.ContentStep.Taken, self2)
     | delivery.Delivery.Application =>
-      let (_, payload, reuse) ←
-        read.RecordPreview.into_content coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst ready
+      let (_, payload) ←
+        read.ReadyRecord.into_content coreconvertAsRefBSliceU8Inst ready
       let self1 :=
         live_mut_back (some
           {
@@ -222,11 +215,10 @@ def
         delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.push_received
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           recordAeadInst self1 (delivery.Received.Application payload)
-      ok (delivery.ContentStep.Taken reuse, self2)
+      ok (delivery.ContentStep.Taken, self2)
     | delivery.Delivery.EarlyApplication received_bytes =>
-      let (_, payload, reuse) ←
-        read.RecordPreview.into_content coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst ready
+      let (_, payload) ←
+        read.ReadyRecord.into_content coreconvertAsRefBSliceU8Inst ready
       let self1 :=
         live_mut_back (some
           {
@@ -258,7 +250,7 @@ def
         delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.push_received
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           recordAeadInst self1 (delivery.Received.EarlyApplication payload)
-      ok (delivery.ContentStep.Taken reuse, self2)
+      ok (delivery.ContentStep.Taken, self2)
     | delivery.Delivery.Close =>
       let self1 :=
         live_mut_back (some
@@ -272,11 +264,11 @@ def
                     state := { session.state.state with state := rx }
                 }
           })
-      let (reuse, self2) ←
+      let self2 ←
         delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          recordAeadInst self1 ready delivery.Delivery.Close
-      ok (delivery.ContentStep.Taken reuse, self2)
+          recordAeadInst self1 delivery.Delivery.Close
+      ok (delivery.ContentStep.Taken, self2)
     | delivery.Delivery.Cancel =>
       let self1 :=
         live_mut_back (some
@@ -290,11 +282,11 @@ def
                     state := { session.state.state with state := rx }
                 }
           })
-      let (reuse, self2) ←
+      let self2 ←
         delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          recordAeadInst self1 ready delivery.Delivery.Cancel
-      ok (delivery.ContentStep.Taken reuse, self2)
+          recordAeadInst self1 delivery.Delivery.Cancel
+      ok (delivery.ContentStep.Taken, self2)
     | delivery.Delivery.PeerFatal _ =>
       let self1 :=
         live_mut_back (some
@@ -308,11 +300,11 @@ def
                     state := { session.state.state with state := rx }
                 }
           })
-      let (reuse, self2) ←
+      let self2 ←
         delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          recordAeadInst self1 ready plan
-      ok (delivery.ContentStep.Taken reuse, self2)
+          recordAeadInst self1 plan
+      ok (delivery.ContentStep.Taken, self2)
     | delivery.Delivery.Reject _ =>
       let self1 :=
         live_mut_back (some
@@ -326,11 +318,11 @@ def
                     state := { session.state.state with state := rx }
                 }
           })
-      let (reuse, self2) ←
+      let self2 ←
         delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          recordAeadInst self1 ready plan
-      ok (delivery.ContentStep.Taken reuse, self2)
+          recordAeadInst self1 plan
+      ok (delivery.ContentStep.Taken, self2)
 
 /-- [fictionet_engine_tls::delivery::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, fictionet_engine_tls::delivery::Receive<S>>>>, P, T>, fictionet_engine_tls::control::Output<fictionet_engine_tls::delivery::Received<B>>, N>}::deliver_with_room]:
     Source: 'engines/tls-engine/src/delivery.rs' -/
@@ -342,7 +334,7 @@ def
   (recordAeadInst : record.Aead A)
   (self : transport.Transport (transport.Session (control.Connection B
   (write.Write A (read.Read A (delivery.Receive S)))) P T) (control.Output
-  (delivery.Received B)) N) (ready : read.RecordPreview B)
+  (delivery.Received B)) N) (ready : read.ReadyRecord B)
   (plan : delivery.Delivery) :
   Result ((delivery.ContentStep B) × (transport.Transport (transport.Session
     (control.Connection B (write.Write A (read.Read A (delivery.Receive S)))) P
@@ -356,8 +348,11 @@ def
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst recordAeadInst
       self ready plan
   else
-    let (original, reuse) ← read.RecordPreview.defer ready
-    ok (delivery.ContentStep.Blocked original reuse, self)
+    let p ←
+      read.TransportSessionConnectionBWriteAReadPTOutputN.defer_record
+        recordAeadInst coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self ready
+    ok (delivery.ContentStep.Blocked p, self)
 
 /-- [fictionet_engine_tls::delivery::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, fictionet_engine_tls::delivery::Receive<S>>>>, P, T>, fictionet_engine_tls::control::Output<fictionet_engine_tls::delivery::Received<B>>, N>}::deliver]:
     Source: 'engines/tls-engine/src/delivery.rs' -/
@@ -369,7 +364,7 @@ def
   (recordAeadInst : record.Aead A)
   (self : transport.Transport (transport.Session (control.Connection B
   (write.Write A (read.Read A (delivery.Receive S)))) P T) (control.Output
-  (delivery.Received B)) N) (ready : read.RecordPreview B) :
+  (delivery.Received B)) N) (ready : read.ReadyRecord B) :
   Result ((delivery.ContentStep B) × (transport.Transport (transport.Session
     (control.Connection B (write.Write A (read.Read A (delivery.Receive S)))) P
     T) (control.Output (delivery.Received B)) N))
@@ -377,8 +372,8 @@ def
   let rs ← transport.Transport.read_state self
   match rs with
   | transport.ReadState.Open session =>
-    let content ← read.RecordPreview.impl.content ready
-    let s ← read.RecordPreview.payload ready
+    let content ← read.ReadyRecord.impl.content ready
+    let s ← read.ReadyRecord.payload coreconvertAsRefBSliceU8Inst ready
     let plan ←
       delivery.Receive.classify session.state.state.state.state
         session.state.progress content.opened_with content.kind s
@@ -414,7 +409,7 @@ def
     | delivery.Delivery.Reject description =>
       delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        recordAeadInst self ready description
+        recordAeadInst self description
   | transport.ReadState.Closed _ => fail panic
   | transport.ReadState.Failed => fail panic
 
@@ -429,21 +424,20 @@ def
   (recordAeadInst : record.Aead A)
   (self : transport.Transport (transport.Session (control.Connection B
   (write.Write A (read.Read A (delivery.Receive S)))) P T) (control.Output
-  (delivery.Received B)) N) (wire : fictionet_core.piece.Piece B)
-  (scratch : read.RecordScratch) :
+  (delivery.Received B)) N) (wire : fictionet_core.piece.Piece B) :
   Result ((delivery.ContentStep B) × (transport.Transport (transport.Session
     (control.Connection B (write.Write A (read.Read A (delivery.Receive S)))) P
     T) (control.Output (delivery.Received B)) N))
   := do
-  let (pr, self1) ←
-    read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record
-      recordAeadInst coreconvertAsRefBSliceU8Inst self wire scratch
-  match pr with
-  | read.PreviewResult.Taken reuse =>
-    ok (delivery.ContentStep.Taken reuse, self1)
-  | read.PreviewResult.Blocked original reuse =>
-    ok (delivery.ContentStep.Blocked original reuse, self1)
-  | read.PreviewResult.Ready ready =>
+  let (rd, self1) ←
+    read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery
+      recordAeadInst coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self wire
+  match rd with
+  | read.RecordDelivery.Taken => ok (delivery.ContentStep.Taken, self1)
+  | read.RecordDelivery.Blocked original =>
+    ok (delivery.ContentStep.Blocked original, self1)
+  | read.RecordDelivery.Ready ready =>
     delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst recordAeadInst
       self1 ready
