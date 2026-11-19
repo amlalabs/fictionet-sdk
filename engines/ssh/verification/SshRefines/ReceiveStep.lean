@@ -91,6 +91,7 @@ structure DispatchRoom (bi : world.Bytes B) (wi : world.World W B N M) (ai : wor
   output : (ringList s.output).length + 1 < s.output.slots.val.length
   notices : (ringList s.notices).length < s.notices.slots.val.length
   inbox : (ringList s.inbox).length < s.inbox.slots.val.length
+  display : ∀ text lang, x = .Debug true text lang → Fits (c.codec.filterDisplay (m.bytes text))
   fresh : ∀ k, x = .Kexinit k → s.exchange = none → DrawFits (view m c s) ∧
     (ringList s.transport_ready).length < s.transport_ready.slots.val.length
   dhRoom : ∀ e, x = .KexdhInit e → ∀ y n v, Dh.Answers (view m c s) y n v →
@@ -117,7 +118,7 @@ theorem receive_message_spec (bi : world.Bytes B) (wi : world.World W B N M)
   case Debug always text lang =>
     cases always
     · exact ⟨s, rfl, wf, Keeps.refl s, rfl⟩
-    · obtain ⟨t, ht, htv⟩ := laws.filterDisplay text
+    · obtain ⟨t, ht, htv⟩ := laws.filterDisplay text (room.display text lang rfl)
       obtain ⟨r', hpush, hheld, hlen⟩ := push_spec s.notices _ wf.notices
         (types.Notice.Display t) room.notices
       refine ⟨{ s with notices := r' }, ?_,
@@ -206,8 +207,12 @@ theorem receive_spec (bi : world.Bytes B) (wi : world.World W B N M)
 /-- Machine limits of a received packet (owner decision 1), on the spec
 state, each asked only where the Rust computes with it: the draw of an
 exchange a KEXINIT starts, the answer to a KEXDH_INIT that is not skipped,
-and the receive epoch of a NEWKEYS that is taken. -/
+the receive epoch of a NEWKEYS that is taken, and the filtered text of an
+always-display DEBUG that is not skipped (RFC 4251 section 9.2: the filter
+may lengthen it). -/
 structure ReceiveFits (c : SshSpec.Config) (a : SshSpec.State) (p : SshSpec.Received) : Prop where
+  display : ∀ text lang, p.message = .debug true text lang →
+    (∀ y, a.exchange = some y → y.skipNext = false) → Fits (c.codec.filterDisplay text)
   draw : ∀ k, p.message = .kexinit k → a.exchange = none → DrawFits a
   answer : ∀ e, p.message = .kexdhInit e → (∀ y, a.exchange = some y → y.skipNext = false) →
     Dh.AnswerFits c { a with receiveSequence := a.receiveSequence + 1 } e
@@ -289,10 +294,13 @@ theorem receive_refines (bi : world.Bytes B) (wi : world.World W B N M)
         simp only [view, hx, Option.map_some, Option.some.injEq] at hy
         rw [← hy]
         exact noSkip z hx
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · have := room0.output; simp only [bumped]; omega
     · exact room0.notices
     · simp only [bumped]; omega
+    · intro text lang hx
+      subst hx
+      exact fits.display (m.bytes text) (m.bytes lang) rfl noSkipA
     · intro k hk idle
       subst hk
       have idleA : (view m c s).exchange = none := by simp [view, bumped] at idle ⊢; exact idle

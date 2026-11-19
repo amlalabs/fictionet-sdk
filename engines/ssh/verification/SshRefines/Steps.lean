@@ -135,10 +135,11 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accou
   -- in order (they fit by `Codec.terminalModes_length`).
   terminalModes : ∀ b, ∃ l, wi.terminal_modes w b = ok l ∧
     l.val.map mode = (c.codec.terminalModes (m.bytes b)).filter (fun x => c.knownTerminalMode x.1)
-  -- RFC 4253 section 11.3: a DEBUG text filtered for display (the
-  -- configuration's world returns it when `World.Supported.displayFits`).
-  filterDisplay : ∀ b, ∃ b', wi.filter_display w b = ok b' ∧
-    m.bytes b' = c.codec.filterDisplay (m.bytes b)
+  -- RFC 4253 section 11.3, RFC 4251 section 9.2: a DEBUG text filtered for
+  -- display, when the filtered text fits in memory (the filter may replace a
+  -- control character with a longer safe sequence).
+  filterDisplay : ∀ b, Fits (c.codec.filterDisplay (m.bytes b)) → ∃ b',
+    wi.filter_display w b = ok b' ∧ m.bytes b' = c.codec.filterDisplay (m.bytes b)
   environmentAllowed : ∀ label, wi.environment_allowed w label =
     ok (c.environmentAllowed (m.bytes label))
   privilegesDropped : wi.privileges_dropped w = ok c.privilegesDropped

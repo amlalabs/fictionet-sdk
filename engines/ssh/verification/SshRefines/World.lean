@@ -232,11 +232,6 @@ structure Supported (c : SshSpec.Config) : Prop where
     l.length ≤ Usize.max ∧ ∀ x ∈ l, x.length ≤ Usize.max
   offerCookie : ∀ e, (c.offer e).cookie.length ≤ Usize.max
   payloadLimit : ∀ k, c.codec.sendPayloadLimit k < 2 ^ 64 - 1
-  /-- A DEBUG text that fits in memory still fits once filtered for display
-  (RFC 4251 section 9.2 lets the filter replace a control character with a
-  longer safe sequence). -/
-  displayFits : ∀ b : Ssh.Bytes, b.length ≤ Usize.max →
-    (c.codec.filterDisplay b).length ≤ Usize.max
 
 theorem kex_kexOf {c : SshSpec.Config} (supported : Supported c) (e : Nat) :
     kex (modelOf c) (kexOf (c.offer e)) = c.offer e := by
@@ -322,8 +317,7 @@ theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Support
         id := funext fun _ => rfl
     rw [vecOf_val short, List.map_map, same, List.map_id]
     rfl⟩
-  filterDisplay := fun b =>
-    ⟨_, rfl, Octets.of_val (supported.displayFits b.val b.property)⟩
+  filterDisplay := fun _ fits => ⟨_, rfl, Octets.of_val fits⟩
   environmentAllowed := fun _ => rfl
   privilegesDropped := rfl
   signalsSupported := rfl
