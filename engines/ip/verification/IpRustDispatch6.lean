@@ -303,6 +303,436 @@ theorem icmp_checksum6_spec (sl : Slice U8) (src dst : U128) :
       exact ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
     exact zero.trans verifies
 
+/-! ## May an error be sent (RFC 4443 2.4(e)) -/
+
+/-- An octet the translation reads by index inside the slice is `byteAt`. -/
+theorem index_byte (p : Slice U8) (i : Usize) (h : i.val < p.val.length) :
+    ∃ b, Slice.index_usize p i = ok b ∧ b.val = byteAt (octets p.val) i.val := by
+  obtain ⟨b, hb, bv⟩ := ok_of_spec (Slice.index_usize_spec p i h)
+  refine ⟨b, hb, ?_⟩
+  have hget : (octets p.val)[i.val]? = some (octet b) := by
+    simp [octets, List.getElem?_map, List.getElem?_eq_getElem h, bv]
+  simp [byteAt, hget, octet_toNat]
+
+/-- The structural walk passes headers of at least eight octets that end
+inside `p`, so any fuel past `(p.length - pos) / 8` gives the same walk. -/
+theorem quotedUpper_fuel (p : List UInt8) :
+    ∀ (f g nh pos : Nat), (p.length - pos) / 8 < f → (p.length - pos) / 8 < g →
+      IpSpec.quotedUpper f p nh pos = IpSpec.quotedUpper g p nh pos
+  | 0, _, _, _, hf, _ => absurd hf (Nat.not_lt_zero _)
+  | _ + 1, 0, _, _, _, hg => absurd hg (Nat.not_lt_zero _)
+  | f + 1, g + 1, nh, pos, hf, hg => by
+    have key : ∀ n, 8 ≤ n → pos + n ≤ p.length → ∀ nh',
+        IpSpec.quotedUpper f p nh' (pos + n) = IpSpec.quotedUpper g p nh' (pos + n) :=
+      fun n hn hle nh' => quotedUpper_fuel p f g nh' (pos + n) (by omega) (by omega)
+    simp only [IpSpec.quotedUpper]
+    by_cases e : nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 51
+    · simp only [e, ↓reduceIte]
+      by_cases two : pos + 2 ≤ p.length
+      · simp only [two, ↓reduceIte]
+        by_cases a : nh = 51
+        · simp only [a, ↓reduceIte, true_and]
+          by_cases bad : 4 * (byteAt p (pos + 1) + 2) < 12 ∨ 4 * (byteAt p (pos + 1) + 2) % 8 ≠ 0
+          · simp only [bad, ↓reduceIte]
+          · simp only [bad, ↓reduceIte]
+            by_cases fit : pos + 4 * (byteAt p (pos + 1) + 2) ≤ p.length
+            · simp only [fit, ↓reduceIte]
+              exact key _ (by omega) fit _
+            · simp only [fit, ↓reduceIte]
+        · simp only [a, ↓reduceIte, false_and]
+          by_cases fit : pos + 8 * (byteAt p (pos + 1) + 1) ≤ p.length
+          · simp only [fit, ↓reduceIte]
+            exact key _ (by omega) fit _
+          · simp only [fit, ↓reduceIte]
+      · simp only [two, ↓reduceIte]
+    · simp only [e, ↓reduceIte]
+      by_cases f44 : nh = 44
+      · simp only [f44, ↓reduceIte]
+        by_cases ok8 : pos + 8 ≤ p.length ∧ FictionetSpec.Ip.be16 p (pos + 2) / 8 = 0
+        · simp only [ok8, and_self, ↓reduceIte]
+          exact key 8 le_rfl ok8.1 _
+        · simp only [ok8, ↓reduceIte]
+      · simp only [f44, ↓reduceIte]
+
+set_option maxHeartbeats 2000000 in
+/-- `quoted_upper`'s loop with `left` steps after this one is
+`IpSpec.quotedUpper` with `left + 1` fuel: every bound is tested against the
+octets left after `position`, so no sum passes `usize::MAX`. -/
+theorem quoted_upper_loop_spec (p : Slice U8) :
+    ∀ (n : Nat) (left : Usize) (nh : U8) (position : Usize), left.val = n →
+      ∃ o, receive.quoted_upper_loop p nh position left = ok o ∧
+        o.map (fun x => (x.1.val, x.2.val)) =
+          IpSpec.quotedUpper (n + 1) (octets p.val) nh.val position.val
+  | n, left, nh, position, hn => by
+    have lenb : p.val.length ≤ Usize.max := by scalar_tac
+    have ol : (octets p.val).length = p.val.length := octets_length _
+    -- The octets left after `position`, 0 past the end.
+    obtain ⟨room, hroom, roomv⟩ : ∃ room : Usize,
+        (if position > Slice.len p then ok 0#usize else Slice.len p - position) = ok room ∧
+          room.val = p.val.length - position.val := by
+      by_cases past : position > Slice.len p
+      · have : p.val.length < position.val := past
+        exact ⟨0#usize, by simp [past], by simp; omega⟩
+      · have : ¬ p.val.length < position.val := past
+        obtain ⟨r, hr, rv⟩ := ok_of_spec (Usize.sub_spec (x := Slice.len p) (y := position)
+          (by simp; omega))
+        exact ⟨r, by simp [past, hr], by simp at rv; omega⟩
+    -- The recursive call with one step fewer.
+    have next : ∀ (nh1 : U8) (position1 : Usize),
+        ∃ o, (if left = 0#usize then ok none
+            else do
+              let left1 ← left - 1#usize
+              receive.quoted_upper_loop p nh1 position1 left1) = ok o ∧
+          o.map (fun x => (x.1.val, x.2.val)) =
+            IpSpec.quotedUpper n (octets p.val) nh1.val position1.val := by
+      intro nh1 position1
+      by_cases z : left = 0#usize
+      · have nz : n = 0 := by rw [← hn, z]; rfl
+        subst nz
+        exact ⟨none, by simp [z], by simp [IpSpec.quotedUpper]⟩
+      · have lp : 0 < left.val := by
+          have : left.val ≠ 0 := fun h => z (UScalar.eq_of_val_eq h)
+          omega
+        obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+        obtain ⟨l1, hl1, l1v⟩ := ok_of_spec (Usize.sub_spec (x := left) (y := 1#usize)
+          (by simp; omega))
+        obtain ⟨o, ho, ov⟩ := quoted_upper_loop_spec p m l1 nh1 position1 (by simp at l1v; omega)
+        exact ⟨o, by simp [z, hl1, ho], ov⟩
+    rw [receive.quoted_upper_loop]
+    simp only [hroom, bind_ok]
+    rw [IpSpec.quotedUpper]
+    have e0 : (nh = 0#u8) = (nh.val = 0) := u_eq _ _
+    have e43 : (nh = 43#u8) = (nh.val = 43) := u_eq _ _
+    have e60 : (nh = 60#u8) = (nh.val = 60) := u_eq _ _
+    have e51 : (nh = 51#u8) = (nh.val = 51) := u_eq _ _
+    have e44 : (nh = 44#u8) = (nh.val = 44) := u_eq _ _
+    have e50 : (nh = 50#u8) = (nh.val = 50) := u_eq _ _
+    have e59 : (nh = 59#u8) = (nh.val = 59) := u_eq _ _
+    simp only [e0, e43, e60, e51, e44, e50, e59]
+    by_cases ext : nh.val = 0 ∨ nh.val = 43 ∨ nh.val = 60 ∨ nh.val = 51
+    · have extb : ((decide (nh.val = 0) || decide (nh.val = 43)) || decide (nh.val = 60) ||
+          decide (nh.val = 51)) = true := by
+        simp only [Bool.or_eq_true, decide_eq_true_eq]; tauto
+      simp only [extb, ext, ↓reduceIte]
+      by_cases short : room < 2#usize
+      · have : ¬ position.val + 2 ≤ (octets p.val).length := by
+          have : room.val < 2 := short
+          omega
+        exact ⟨none, by simp [short], by simp [this]⟩
+      have two : position.val + 2 ≤ (octets p.val).length := by
+        have : ¬ room.val < 2 := short
+        omega
+      simp only [short, ↓reduceIte, two]
+      obtain ⟨i1, hi1, i1v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 1#usize)
+        (by simp; omega))
+      have i1v' : i1.val = position.val + 1 := by simpa using i1v
+      obtain ⟨u, hu, uv⟩ := index_byte p i1 (by omega)
+      rw [i1v'] at uv
+      have ub : u.val < 256 := by have := u.hBounds; simpa using this
+      obtain ⟨nh1, hnh1, nh1v⟩ := index_byte p position (by omega)
+      simp only [hi1, hu, bind_ok, lift]
+      have uc : (UScalar.cast .Usize u).val = u.val := U8.cast_Usize_val_eq u
+      by_cases ah : nh.val = 51
+      · obtain ⟨i3, hi3, i3v⟩ := ok_of_spec (Usize.add_spec (x := UScalar.cast .Usize u)
+          (y := 2#usize) (by rw [uc]; scalar_tac))
+        obtain ⟨size, hsize, sizev⟩ := ok_of_spec (Usize.mul_spec (x := 4#usize) (y := i3)
+          (by rw [i3v, uc]; scalar_tac))
+        have sv : size.val = 4 * (byteAt (octets p.val) (position.val + 1) + 2) := by
+          rw [sizev, i3v, uc, uv]; rfl
+        simp only [ah, ↓reduceIte, hi3, hsize, bind_ok, true_and]
+        by_cases small : size < 12#usize
+        · have : 4 * (byteAt (octets p.val) (position.val + 1) + 2) < 12 := by
+            rw [← sv]; exact small
+          exact ⟨none, by simp [small], by simp [this]⟩
+        have nsmall : ¬ 4 * (byteAt (octets p.val) (position.val + 1) + 2) < 12 := by
+          rw [← sv]; exact small
+        obtain ⟨i4, hi4, i4v⟩ := ok_of_spec (Usize.rem_spec (x := size) (y := 8#usize) (by simp))
+        have i4v' : i4.val = size.val % 8 := by simpa using i4v
+        simp only [small, ↓reduceIte, hi4, bind_ok]
+        by_cases odd : i4 != 0#usize
+        · have : 4 * (byteAt (octets p.val) (position.val + 1) + 2) % 8 ≠ 0 := by
+            rw [← sv, ← i4v']
+            simpa [u_eq] using odd
+          exact ⟨none, by simp [odd], by simp [this]⟩
+        have even : 4 * (byteAt (octets p.val) (position.val + 1) + 2) % 8 = 0 := by
+          rw [← sv, ← i4v']
+          simpa [u_eq] using odd
+        simp only [odd, Bool.false_eq_true, ↓reduceIte, nsmall, even, ne_eq, not_true_eq_false,
+          or_self]
+        by_cases over : size > room
+        · have : ¬ position.val + 4 * (byteAt (octets p.val) (position.val + 1) + 2) ≤
+              (octets p.val).length := by
+            have : room.val < size.val := over
+            omega
+          exact ⟨none, by simp [over], by simp [this]⟩
+        have fit : position.val + 4 * (byteAt (octets p.val) (position.val + 1) + 2) ≤
+            (octets p.val).length := by
+          have : ¬ room.val < size.val := over
+          omega
+        obtain ⟨p1, hp1, p1v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := size)
+          (by omega))
+        obtain ⟨o, ho, ov⟩ := next nh1 p1
+        refine ⟨o, by simp only [over, ↓reduceIte, hnh1, hp1, bind_ok]; exact ho, ?_⟩
+        have p1e : p1.val = position.val + size.val := by simpa using p1v
+        rw [ov, nh1v, p1e, sv]
+        simp [fit]
+      · obtain ⟨i3, hi3, i3v⟩ := ok_of_spec (Usize.add_spec (x := UScalar.cast .Usize u)
+          (y := 1#usize) (by rw [uc]; scalar_tac))
+        obtain ⟨size, hsize, sizev⟩ := ok_of_spec (Usize.mul_spec (x := 8#usize) (y := i3)
+          (by rw [i3v, uc]; scalar_tac))
+        have sv : size.val = 8 * (byteAt (octets p.val) (position.val + 1) + 1) := by
+          rw [sizev, i3v, uc, uv]; rfl
+        simp only [ah, ↓reduceIte, hi3, hsize, bind_ok, false_and]
+        by_cases over : size > room
+        · have : ¬ position.val + 8 * (byteAt (octets p.val) (position.val + 1) + 1) ≤
+              (octets p.val).length := by
+            have : room.val < size.val := over
+            omega
+          exact ⟨none, by simp [over], by simp [this]⟩
+        have fit : position.val + 8 * (byteAt (octets p.val) (position.val + 1) + 1) ≤
+            (octets p.val).length := by
+          have : ¬ room.val < size.val := over
+          omega
+        obtain ⟨p1, hp1, p1v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := size)
+          (by omega))
+        obtain ⟨o, ho, ov⟩ := next nh1 p1
+        refine ⟨o, by simp only [over, ↓reduceIte, hnh1, hp1, bind_ok]; exact ho, ?_⟩
+        have p1e : p1.val = position.val + size.val := by simpa using p1v
+        rw [ov, nh1v, p1e, sv]
+        simp [fit]
+    · have extb : ((decide (nh.val = 0) || decide (nh.val = 43)) || decide (nh.val = 60) ||
+          decide (nh.val = 51)) = false := by
+        simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; omega
+      simp only [extb, ext, Bool.false_eq_true, ↓reduceIte]
+      by_cases frag : nh.val = 44
+      · simp only [frag, decide_true, ↓reduceIte]
+        by_cases short : room < 8#usize
+        · have : ¬ (position.val + 8 ≤ (octets p.val).length ∧
+              FictionetSpec.Ip.be16 (octets p.val) (position.val + 2) / 8 = 0) := by
+            have : room.val < 8 := short
+            omega
+          exact ⟨none, by simp [short], by simp only [this, ↓reduceIte, Option.map_none]⟩
+        have eight : position.val + 8 ≤ (octets p.val).length := by
+          have : ¬ room.val < 8 := short
+          omega
+        obtain ⟨i1, hi1, i1v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 2#usize)
+          (by simp; omega))
+        have i1v' : i1.val = position.val + 2 := by simpa using i1v
+        obtain ⟨i2, hi2, i2v⟩ := ok_of_spec (be16_at p i1 (by omega))
+        obtain ⟨i3, hi3, i3v⟩ := UScalar.div_spec i2 (y := 8#u16) (by decide)
+        have q : i3.val = FictionetSpec.Ip.be16 (octets p.val) (position.val + 2) / 8 := by
+          rw [i3v, i2v, i1v']; rfl
+        simp only [short, ↓reduceIte, hi1, hi2, hi3, bind_ok]
+        by_cases bad : i3 != 0#u16
+        · have : ¬ (position.val + 8 ≤ (octets p.val).length ∧
+              FictionetSpec.Ip.be16 (octets p.val) (position.val + 2) / 8 = 0) := by
+            have : i3.val ≠ 0 := by simpa [u_eq] using bad
+            rw [q] at this
+            exact fun h => this h.2
+          exact ⟨none, by simp [bad], by simp only [this, ↓reduceIte, Option.map_none]⟩
+        have good : position.val + 8 ≤ (octets p.val).length ∧
+            FictionetSpec.Ip.be16 (octets p.val) (position.val + 2) / 8 = 0 := by
+          have : i3.val = 0 := by simpa [u_eq] using bad
+          rw [q] at this
+          exact ⟨eight, this⟩
+        obtain ⟨nh1, hnh1, nh1v⟩ := index_byte p position (by omega)
+        obtain ⟨p1, hp1, p1v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 8#usize)
+          (by simp; omega))
+        obtain ⟨o, ho, ov⟩ := next nh1 p1
+        refine ⟨o, by simp only [bad, Bool.false_eq_true, ↓reduceIte, hnh1, hp1, bind_ok]; exact ho,
+          ?_⟩
+        have p1e : p1.val = position.val + 8 := by simpa using p1v
+        rw [ov, nh1v, p1e]
+        simp [good]
+      · simp only [frag, decide_false, Bool.false_eq_true, ↓reduceIte]
+        by_cases stop : nh.val = 50 ∨ nh.val = 59
+        · have sb : (decide (nh.val = 50) || decide (nh.val = 59)) = true := by
+            simp only [Bool.or_eq_true, decide_eq_true_eq]; exact stop
+          exact ⟨none, by simp [sb], by simp [stop]⟩
+        · have sb : (decide (nh.val = 50) || decide (nh.val = 59)) = false := by
+            simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; omega
+          exact ⟨some (nh, position), by simp [sb], by simp [stop]⟩
+  termination_by n => n
+  decreasing_by omega
+
+/-- `quoted_upper` of a slice is `IpSpec.quotedUpper` with one step more than
+the slice has octets. -/
+theorem quoted_upper_spec (p : Slice U8) (first : U8) (start : Usize) :
+    ∃ o, receive.quoted_upper p first start = ok o ∧
+      o.map (fun x => (x.1.val, x.2.val)) =
+        IpSpec.quotedUpper (p.val.length + 1) (octets p.val) first.val start.val := by
+  unfold receive.quoted_upper
+  exact quoted_upper_loop_spec p p.val.length (Slice.len p) first start (by simp)
+
+theorem anycast6_spec (c : config.Config) (Q S F H : Usize) (x : U128) :
+    engine.Config.anycast6 c x = ok ((conf c Q S F H).anycast6 (a16 x)) := by
+  unfold engine.Config.anycast6
+  rw [has128_spec]
+  congr 1
+  cases h : (conf c Q S F H).anycast6 (a16 x)
+  · have : x ∉ listed c.anycast6 := fun m => by
+      rw [(anycast6_listed c Q S F H x).mpr m] at h; cases h
+    simp [this]
+  · simp [(anycast6_listed c Q S F H x).mp h]
+
+set_option maxHeartbeats 1000000 in
+/-- RFC 4443 2.4(e): `may_report6`, given the packet's error limit
+(`error_limit6`, `IpSpec.errorLimit6`), is `IpSpec.mayReport6`. -/
+theorem may_report6_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (p : Slice U8) (limit L : Usize) (group exempt : Bool)
+    (long : 40 ≤ p.val.length)
+    (hL : L.val = IpSpec.errorLimit6 (octets p.val) limit.val) :
+    receive.Ip.may_report6 inst s p L group exempt =
+      ok (IpSpec.mayReport6 (conf s.config Q S F H) (octets p.val) limit.val group exempt) := by
+  -- The quotation: the packet up to `L`.
+  obtain ⟨q, hq, qv⟩ : ∃ q : Slice U8, (if L ≤ Slice.len p then
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
+        { «end» := L } else ok p) = ok q ∧ q.val = p.val.take L.val := by
+    by_cases inside : L ≤ Slice.len p
+    · have i' : L.val ≤ p.val.length := inside
+      obtain ⟨area, harea, hareav, -⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := L } p
+          (by simp [Slice.length]; omega))
+      refine ⟨area, by simpa [inside, core.slice.index.Slice.index] using harea, ?_⟩
+      simpa using hareav
+    · have i' : ¬ L.val ≤ p.val.length := inside
+      exact ⟨p, by simp [inside], by rw [List.take_of_length_le (by omega)]⟩
+  have qo : octets q.val = (octets p.val).take L.val := by simp [qv, octets, List.map_take]
+  obtain ⟨b6, hb6, b6v⟩ := byte_at_spec p 6#usize
+  obtain ⟨o, ho, ov⟩ := quoted_upper_spec q b6 40#usize
+  rw [qo, b6v] at ov
+  simp only [show (6#usize).val = 6 from rfl, show (40#usize).val = 40 from rfl] at ov
+  have ql : q.val.length = ((octets p.val).take L.val).length := by
+    rw [qv]; simp [octets]
+  -- The Rust test on the walk's end is the spec's `icmpErrorPacket`.
+  have qlen : q.val.length ≤ L.val := by rw [qv]; exact List.length_take_le _ _
+  have walk : ∀ nh pos, o = some (nh, pos) →
+      IpSpec.icmpErrorPacket (conf s.config Q S F H) (octets p.val)
+          (IpSpec.errorLimit6 (octets p.val) limit.val) =
+        (nh.val == 58 && decide (pos.val < L.val) &&
+          (decide (byteAt (octets p.val) pos.val < 128) ||
+            byteAt (octets p.val) pos.val == 137)) := by
+    intro nh pos e
+    rw [e] at ov
+    unfold IpSpec.icmpErrorPacket
+    rw [← hL]
+    by_cases zero : L.val = 0
+    · have none_ : IpSpec.quotedUpper L.val ((octets p.val).take L.val) (byteAt (octets p.val) 6)
+          40 = none := by rw [zero]; rfl
+      rw [none_]
+      simp [zero]
+    · have same : IpSpec.quotedUpper (q.val.length + 1) ((octets p.val).take L.val)
+          (byteAt (octets p.val) 6) 40 =
+          IpSpec.quotedUpper L.val ((octets p.val).take L.val) (byteAt (octets p.val) 6) 40 := by
+        apply quotedUpper_fuel
+        · omega
+        · have : ((octets p.val).take L.val).length ≤ L.val := List.length_take_le _ _
+          omega
+      rw [← same, ← ov]
+      simp
+  have none_walk : o = none →
+      IpSpec.icmpErrorPacket (conf s.config Q S F H) (octets p.val)
+          (IpSpec.errorLimit6 (octets p.val) limit.val) = false := by
+    intro e
+    rw [e] at ov
+    unfold IpSpec.icmpErrorPacket
+    rw [← hL]
+    by_cases zero : L.val = 0
+    · have none_ : IpSpec.quotedUpper L.val ((octets p.val).take L.val) (byteAt (octets p.val) 6)
+          40 = none := by rw [zero]; rfl
+      rw [none_]
+    · have same : IpSpec.quotedUpper (q.val.length + 1) ((octets p.val).take L.val)
+          (byteAt (octets p.val) 6) 40 =
+          IpSpec.quotedUpper L.val ((octets p.val).take L.val) (byteAt (octets p.val) 6) 40 := by
+        apply quotedUpper_fuel
+        · omega
+        · have : ((octets p.val).take L.val).length ≤ L.val := List.length_take_le _ _
+          omega
+      rw [← same, ← ov]
+      rfl
+  -- The addresses.
+  obtain ⟨dst, hdst, dstv⟩ := be128_spec p 24#usize (by simp) (by simp; omega)
+  obtain ⟨src, hsrc, srcv⟩ := be128_spec p 8#usize (by simp) (by simp; omega)
+  have hd : IpSpec.destination6 (octets p.val) = a16 dst := by rw [dstv]; rfl
+  have hs : IpSpec.source6 (octets p.val) = a16 src := by rw [srcv]; rfl
+  have un : IpSpec.unspecified6 (a16 src) = decide (src = 0#u128) := by
+    unfold IpSpec.unspecified6
+    rw [Bool.eq_iff_iff, a16_zero, decide_eq_true_eq, u_eq]
+    rfl
+  -- The checks after the walk, the same on every path.
+  have tail : (do
+      let destination ← wire.be128 p 24#usize
+      if exempt then do
+        let source ← wire.be128 p 8#usize
+        if source = 0#u128 then ok false
+        else do
+          let b ← engine.multicast6 source
+          if b then ok false
+          else do
+            let b1 ← engine.Config.anycast6 s.config source
+            ok (¬ b1 : Bool)
+      else do
+        let b ← engine.multicast6 destination
+        if b || group then ok false
+        else do
+          let source ← wire.be128 p 8#usize
+          if source = 0#u128 then ok false
+          else do
+            let b1 ← engine.multicast6 source
+            if b1 then ok false
+            else do
+              let b2 ← engine.Config.anycast6 s.config source
+              ok (¬ b2 : Bool)) =
+      ok ((exempt || (!IpSpec.multicast6 (IpSpec.destination6 (octets p.val)) && !group)) &&
+        !IpSpec.unspecified6 (IpSpec.source6 (octets p.val)) &&
+        !IpSpec.multicast6 (IpSpec.source6 (octets p.val)) &&
+        !(conf s.config Q S F H).anycast6 (IpSpec.source6 (octets p.val))) := by
+    simp only [hdst, hsrc, bind_ok, multicast6_spec, anycast6_spec s.config Q S F H, hd, hs, un]
+    cases exempt <;> cases group <;> cases IpSpec.multicast6 (a16 dst) <;>
+      cases IpSpec.multicast6 (a16 src) <;> cases (conf s.config Q S F H).anycast6 (a16 src) <;>
+      by_cases z : src = 0#u128 <;> simp [z]
+  unfold receive.Ip.may_report6 IpSpec.mayReport6
+  simp only [hq, hb6, bind_ok, ho]
+  cases o with
+  | none =>
+    rw [none_walk rfl]
+    refine tail.trans ?_
+    simp
+  | some x =>
+    obtain ⟨nh, pos⟩ := x
+    rw [walk nh pos rfl]
+    simp only [uncurry_apply_pair]
+    by_cases n58 : nh = 58#u8
+    · have nv : nh.val = 58 := by rw [n58]; rfl
+      rw [ite_eq_left n58]
+      by_cases inside : pos < L
+      · have iv : pos.val < L.val := inside
+        obtain ⟨k, hk, kv⟩ := byte_at_spec p pos
+        rw [ite_eq_left inside, hk, bind_ok]
+        by_cases err : ((k < 128#u8) || (k = 137#u8)) = true
+        · have : (decide (byteAt (octets p.val) pos.val < 128) ||
+              byteAt (octets p.val) pos.val == 137) = true := by
+            rw [← kv]
+            simpa [u_eq] using err
+          rw [ite_eq_left err]
+          simp [nv, iv, this]
+        · have : (decide (byteAt (octets p.val) pos.val < 128) ||
+              byteAt (octets p.val) pos.val == 137) = false := by
+            rw [← kv]
+            simpa [u_eq] using err
+          rw [ite_eq_right err]
+          refine tail.trans ?_
+          simp [this]
+      · have iv : ¬ pos.val < L.val := inside
+        rw [ite_eq_right inside]
+        refine tail.trans ?_
+        simp [iv]
+    · have nv : nh.val ≠ 58 := fun h => n58 (UScalar.eq_of_val_eq h)
+      rw [ite_eq_right n58]
+      refine tail.trans ?_
+      have nb : (nh.val == 58) = false := by simpa using nv
+      simp [nb]
+
 /-! ## The walk's silent ends -/
 
 section Steps
@@ -782,6 +1212,272 @@ theorem dispatch6_icmp_bad {Draft : Type} {draft : Draft → List U8} {Q S F H :
       (bad (optAddr spec)), .done _ rel'.controls rel'.errors,
       by simpa [freed.config] using rel'.fits, rel'⟩
 
+/-- The delivery the IPv6 dispatch arm builds (for IPsec or a transport). -/
+def builtDelivery6 (packet cloned : B) (at_ : receive6.Walking) (protocol : U8)
+    (position : Usize) (src dst : U128) (spec : Option types.Address) (rep : Bool) :
+    engine.Delivery B :=
+  { source := .V6 src, destination := .V6 dst, protocol := protocol, spec_dest := spec,
+    reportable := rep,
+    header := { buf := cloned, span := { start := 0#usize, «end» := position } },
+    payload := { buf := cloned, span := { start := position, «end» := at_.limit } },
+    invoking := { buf := packet, span := { start := 0#usize, «end» := at_.limit } } }
+
+/-- The fixed IPv6 header, specific destination, reportability and the
+delivery view for a non-ICMPv6 upper header. -/
+theorem dispatch6_delivery_front {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize)
+    (inp : Input6 bytes packet at_ position) :
+    ∃ sl src dst spec cloned lim rep,
+      inst.coreconvertAsRefSelfSliceU8Inst.as_ref packet = ok sl ∧
+      wire.be128 sl 8#usize = ok src ∧ wire.be128 sl 24#usize = ok dst ∧
+      receive.Ip.spec_dest6 inst s dst = ok spec ∧
+      inst.corecloneCloneInst.clone packet = ok cloned ∧
+      walk6.error_limit6 sl at_.limit = ok lim ∧
+      receive.Ip.may_report6 inst s sl lim at_.group false = ok rep ∧
+      IpSpec.SpecDest (conf s.config Q S F H) true
+        (IpSpec.destination6 (octets (bytes packet))) (optAddr spec) ∧
+      DeliveryIn bytes (builtDelivery6 packet cloned at_ protocol position src dst spec rep) ∧
+      delivery bytes (builtDelivery6 packet cloned at_ protocol position src dst spec rep) =
+        IpSpec.delivery6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+          protocol.val position.val at_.group (optAddr spec) ∧
+      2 * (1 + (delivery bytes
+        (builtDelivery6 packet cloned at_ protocol position src dst spec rep)).storage) <
+        2 ^ 64 := by
+  obtain ⟨sl, hsl, slv⟩ := laws.read packet
+  obtain ⟨src, hsrc, srcv⟩ := be128_spec sl 8#usize (by simp)
+    (by simp only [slv, show (8#usize).val = 8 from rfl]; have := inp.long; omega)
+  obtain ⟨dst, hdst, dstv⟩ := be128_spec sl 24#usize (by simp)
+    (by simp only [slv]; exact inp.long)
+  obtain ⟨spec, hspec, specific, v6⟩ := spec_dest6_spec inst s rel.valid dst
+  obtain ⟨cloned, hclone, clonev⟩ := laws.clone packet
+  obtain ⟨lim, hlim, limv⟩ := error_limit6_spec sl at_.limit
+  have rep := may_report6_spec inst s sl at_.limit lim at_.group false
+    (by rw [slv]; exact inp.long) limv
+  have hin : DeliveryIn bytes (builtDelivery6 packet cloned at_ protocol position src dst spec
+      (IpSpec.mayReport6 (conf s.config Q S F H) (octets sl.val) at_.limit.val at_.group false)) := by
+    refine ⟨⟨by simp [builtDelivery6], by simpa [builtDelivery6, clonev] using
+      (Nat.le_trans inp.upper inp.inside)⟩,
+      ⟨inp.upper, by simpa [builtDelivery6, clonev] using inp.inside⟩,
+      ⟨by simp [builtDelivery6], by simpa [builtDelivery6] using inp.inside⟩⟩
+  have view : delivery bytes (builtDelivery6 packet cloned at_ protocol position src dst spec
+      (IpSpec.mayReport6 (conf s.config Q S F H) (octets sl.val) at_.limit.val at_.group false)) =
+      IpSpec.delivery6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+        protocol.val position.val at_.group (optAddr spec) := by
+    simp [delivery, builtDelivery6, IpSpec.delivery6, held, isV6, addr, srcv, dstv, slv,
+      clonev, IpSpec.source6, IpSpec.destination6, FictionetSpec.Ip.slice, octets,
+      List.map_take, List.map_drop]
+  refine ⟨sl, src, dst, spec, cloned, lim, _, hsl, hsrc, hdst, hspec, hclone, hlim, rep,
+    ?_, hin, view, ?_⟩
+  · simpa [IpSpec.destination6, ← slv, dstv] using specific
+  · have sa : IpSpec.storageAddress (optAddr spec) ≤ 16 := by
+      cases spec with
+      | none => simp [optAddr, IpSpec.storageAddress]
+      | some a =>
+        obtain ⟨x, rfl⟩ := v6 a rfl
+        simp [optAddr, addr, IpSpec.storageAddress, length_a16]
+    generalize hd0 : builtDelivery6 packet cloned at_ protocol position src dst spec
+        (IpSpec.mayReport6 (conf s.config Q S F H) (octets sl.val) at_.limit.val at_.group
+          false) = d0 at hin ⊢
+    have hh := held_length bytes _ hin.1
+    have hp := held_length bytes _ hin.2.1
+    have hi := held_length bytes _ hin.2.2
+    have e : (delivery bytes d0).storage =
+        (addr d0.source).length + (addr d0.destination).length + (held bytes d0.header).length +
+          IpSpec.storageAddress (optAddr d0.spec_dest) + (held bytes d0.payload).length +
+          (held bytes d0.invoking).length := rfl
+    rw [e, hh, hp, hi, ← hd0]
+    simp only [builtDelivery6, addr, length_a16, show (0#usize).val = 0 from rfl, Nat.sub_zero]
+    have := inp.upper
+    have := inp.bounded
+    omega
+
+/-- An output with at most one released reassembly: the emission from the
+machine with that reassembly removed. -/
+theorem emit_released_spec {Draft : Type} {Q S F H : Usize}
+    (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine)
+    (rel : Rel bytes s m) (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2) (o : engine.Output B) (c : U64)
+    (charge : engine.output_storage inst.coreconvertAsRefSelfSliceU8Inst o = ok c)
+    (cv : c.val = (output bytes o).storage) (bound : c.val + 1 < 2 ^ 64)
+    (inside : OutputIn bytes o) (fresh : ∀ t : engine.Ip B Q S F H, HandleFresh bytes t o) :
+    ∃ r s', receive6.Ip.emit_released inst s o released = ok (r, s') ∧
+      s'.config = s.config ∧ HandlesStep s s' ∧
+      if r = true then
+        (m1.emit (output bytes o)).Fits (conf s.config Q S F H) ∧
+          Rel bytes s' (m1.emit (output bytes o))
+      else s' = s ∧ ¬ (m1.emit (output bytes o)).Fits (conf s.config Q S F H) := by
+  obtain ⟨lend, settle, row, inner, fr⟩ := released_small bytes inst s m m1 rel released rs small
+  obtain ⟨s1, freed, rel1⟩ := frees_rel bytes inst s m rel row m1 fr
+  have fcfg := (Freed.of_freedAt freed).config
+  obtain ⟨r, t, run, cfg, hs, out⟩ := emit_spec bytes inst s1 m1 rel1 o c charge cv bound inside
+    (fresh s1)
+  have comm := emit_freeing_freed bytes inst s s1 m m1 rel rel1 row freed o
+  change engine.Ip.emit_freeing inst s o row =
+    fromFreed s (engine.Ip.emit inst s1 o) at comm
+  rw [run, fromFreed_ok] at comm
+  refine ⟨r, if r then t else s, ?_, ?_⟩
+  · simp only [receive6.Ip.emit_released, settle, bind_ok]
+    rw [lend, pair_ok, inner, bind_ok, comm, bind_ok]
+    rfl
+  · cases r with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      exact ⟨by trivial, HandlesStep.refl s, by trivial, by simpa only [fcfg] using out.2⟩
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      obtain ⟨l, ch, f, v, eq⟩ := Freed.of_freedAt freed
+      have handles : HandlesStep s t := by
+        rw [eq] at hs
+        exact hs
+      exact ⟨cfg.trans fcfg, handles, by simpa only [fcfg] using out⟩
+
+/-- RFC 4301 and RFC 8200 4, `Dispatch6.ipsec`: a packet whose walk ends at
+AH or ESP goes to IPsec with its delivery; it is taken exactly when the
+output fits, for any choice of specific destination. -/
+theorem dispatch6_ipsec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2) (inp : Input6 bytes packet at_ position)
+    (security : protocol.val = 50 ∨ protocol.val = 51) :
+    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
+      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
+        at_.fragmented at_.group r s' := by
+  obtain ⟨sl, src, dst, spec, cloned, lim, rep, hsl, hsrc, hdst, hspec, hclone, hlim, hrep,
+    specific, hin, view, bound⟩ :=
+    dispatch6_delivery_front bytes laws s m rel packet at_ protocol position inp
+  obtain ⟨charge, charged, cv⟩ := delivery_charge bytes inst.coreconvertAsRefSelfSliceU8Inst
+    (builtDelivery6 packet cloned at_ protocol position src dst spec rep) hin (by omega)
+  obtain ⟨r, s', run, cfg, hs, out⟩ := emit_released_spec bytes inst s m m1 rel released rs
+    small (.Ipsec (builtDelivery6 packet cloned at_ protocol position src dst spec rep)) charge
+    charged cv (by omega) hin (fun _ => trivial)
+  have n58 : ¬ protocol = 58#u8 := by
+    intro e; rw [e] at security; simp at security
+  have p50 : ((protocol = 50#u8) || (protocol = 51#u8)) = true := by
+    rcases security with h | h
+    · simp [u_eq, h]
+    · simp [u_eq, h]
+  obtain ⟨row, -, fr⟩ := (released_small bytes inst s m m1 rel released rs small).2.2
+  obtain ⟨s1, -, rel1⟩ := frees_rel bytes inst s m rel row m1 fr
+  have controls : m1.controls = [] := rel1.controls
+  have errors : m1.errors = [] := rel1.errors
+  have mine := IpSpec.Dispatch6.ipsec (cfg := conf s.config Q S F H)
+    (p := octets (bytes packet)) (limit := at_.limit.val) (protocol := protocol.val)
+    (position := position.val) (fragmented := at_.fragmented) (linkGroup := at_.group)
+    m1 (optAddr spec) security specific
+  have idle : ∀ x, IpSpec.IcmpDrain (conf s.config Q S F H) (m1.emit (.ipsec x))
+      (m1.emit (.ipsec x)) := fun x => .done _
+        (by simpa [IpSpec.Machine.emit] using controls)
+        (by simpa [IpSpec.Machine.emit] using errors)
+  refine ⟨r, s', ?_, cfg, hs, ?_⟩
+  · unfold receive6.Ip.dispatch6
+    simp only [hsl, hsrc, hdst, hspec, hclone, n58, ↓reduceIte, bind_ok, hlim, hrep, p50]
+    exact run
+  · simp only [output, view] at out
+    cases r with
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      exact ⟨_, _, mine, idle _, out⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      refine ⟨out.1, ⟨_, _, mine, idle _⟩, ?_⟩
+      rintro ⟨mid, after, step, drain, fit⟩
+      cases step with
+      | neighbor _ icmp => omega
+      | neighborBad _ icmp => omega
+      | icmp _ icmp => omega
+      | icmpBad _ icmp => omega
+      | upper _ other => omega
+      | ipsec spec' _ specific' =>
+        have e := drain_idle (by simpa [IpSpec.Machine.emit] using controls)
+          (by simpa [IpSpec.Machine.emit] using errors) drain
+        rw [e] at fit
+        apply out.2
+        refine (emit_fits_iff ?_).mpr fit
+        exact delivery6_choice rel.valid specific specific'
+
+/-- RFC 8200 4 and RFC 1122 3.2.1.3, `Dispatch6.upper`: an upper-layer
+header other than ICMPv6, AH and ESP goes to the transport with the released
+row freed; the engine takes it when the delivery fits, else it is unchanged
+and no choice of specific destination fits. -/
+theorem dispatch6_upper {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2) (inp : Input6 bytes packet at_ position)
+    (other : protocol.val ≠ 58 ∧ protocol.val ≠ 50 ∧ protocol.val ≠ 51)
+    (serial : s.next_serial.val + 1 < 2 ^ 64) :
+    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
+      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
+        at_.fragmented at_.group r s' := by
+  obtain ⟨sl, src, dst, spec, cloned, lim, rep, hsl, hsrc, hdst, hspec, hclone, hlim, hrep,
+    specific, hin, view, bound⟩ :=
+    dispatch6_delivery_front bytes laws s m rel packet at_ protocol position inp
+  obtain ⟨lend, settle, row, inner, fr⟩ := released_small bytes inst s m m1 rel released rs small
+  obtain ⟨s1, freed, rel1⟩ := frees_rel bytes inst s m rel row m1 fr
+  obtain ⟨l, ch, f, v, eq⟩ := Freed.of_freedAt freed
+  have fcfg := (Freed.of_freedAt freed).config
+  have serial1 : s1.next_serial.val + 1 < 2 ^ 64 := by rw [eq]; exact serial
+  obtain ⟨r, t, run, cfg, hs, out⟩ := deliver_spec bytes laws s1 m1 rel1
+    (builtDelivery6 packet cloned at_ protocol position src dst spec rep) hin bound serial1
+  have comm := deliver_freed bytes inst s s1 m m1 rel rel1 row freed
+    (builtDelivery6 packet cloned at_ protocol position src dst spec rep)
+  rw [run, fromFreed_ok] at comm
+  have n58 : ¬ protocol = 58#u8 := fun e => other.1 (by rw [e]; rfl)
+  have p50 : ((protocol = 50#u8) || (protocol = 51#u8)) = false := by
+    have a : ¬ protocol = 50#u8 := fun e => other.2.1 (by rw [e]; rfl)
+    have b : ¬ protocol = 51#u8 := fun e => other.2.2 (by rw [e]; rfl)
+    simp [a, b]
+  have controls : m1.controls = [] := rel1.controls
+  have errors : m1.errors = [] := rel1.errors
+  have mine := IpSpec.Dispatch6.upper (cfg := conf s.config Q S F H)
+    (p := octets (bytes packet)) (limit := at_.limit.val) (protocol := protocol.val)
+    (position := position.val) (fragmented := at_.fragmented) (linkGroup := at_.group)
+    m1 (optAddr spec) other specific
+  have idle : ∀ x, IpSpec.IcmpDrain (conf s.config Q S F H) (m1.deliver x) (m1.deliver x) :=
+    fun x => .done _ (by simpa [IpSpec.Machine.deliver] using controls)
+      (by simpa [IpSpec.Machine.deliver] using errors)
+  refine ⟨r, if r then t else s, ?_, ?_⟩
+  · unfold receive6.Ip.dispatch6
+    simp only [hsl, hsrc, hdst, hspec, hclone, n58, ↓reduceIte, bind_ok, hlim, hrep, p50,
+      Bool.false_eq_true]
+    simp only [lend, inner, bind_ok]
+    simp only [builtDelivery6] at comm
+    simp only [comm, bind_ok, settle]
+    simp only [uncurry_apply_pair]
+    simp [comm]
+  · rw [view] at out
+    cases r with
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      obtain ⟨fit, rel', -⟩ := out
+      have handles : HandlesStep s t := by
+        rw [eq] at hs
+        exact hs
+      exact ⟨cfg.trans fcfg, handles, _, _, mine, idle _, by simpa only [fcfg] using fit,
+        rel'⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      refine ⟨rfl, HandlesStep.refl s, rfl, ⟨_, _, mine, idle _⟩, ?_⟩
+      rintro ⟨mid, after, step, drain, fit⟩
+      cases step with
+      | ipsec _ security => omega
+      | neighbor _ icmp => exact other.1 icmp
+      | neighborBad _ icmp => exact other.1 icmp
+      | icmp _ icmp => exact other.1 icmp
+      | icmpBad _ icmp => exact other.1 icmp
+      | upper spec' _ specific' =>
+        have e := drain_idle (by simpa [IpSpec.Machine.deliver] using controls)
+          (by simpa [IpSpec.Machine.deliver] using errors) drain
+        rw [e] at fit
+        apply out.2
+        refine (deliver_fits_iff ?_).mpr (by simpa only [fcfg] using fit)
+        exact delivery6_choice rel.valid specific specific'
+
 end Steps
 
 end IpRust
@@ -800,3 +1496,12 @@ end IpRust
 #print axioms IpRust.dispatch6_icmp_bad
 #print axioms IpRust.emit_neighbor_released
 #print axioms IpRust.dispatch6_neighbor
+#print axioms IpRust.quotedUpper_fuel
+#print axioms IpRust.quoted_upper_loop_spec
+#print axioms IpRust.quoted_upper_spec
+#print axioms IpRust.anycast6_spec
+#print axioms IpRust.may_report6_spec
+#print axioms IpRust.dispatch6_delivery_front
+#print axioms IpRust.emit_released_spec
+#print axioms IpRust.dispatch6_ipsec
+#print axioms IpRust.dispatch6_upper
