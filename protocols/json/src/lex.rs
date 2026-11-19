@@ -20,12 +20,12 @@ const fn plain_string_byte(value: u8) -> bool {
 
 #[inline]
 fn special_mask(block: Bytes<16>) -> u64 {
-    let escapes = simd::or(
-        simd::eq(block, simd::splat(b'"')),
-        simd::eq(block, simd::splat(b'\\')),
+    let escapes = simd::or_16(
+        simd::eq_16(block, simd::splat(b'"')),
+        simd::eq_16(block, simd::splat(b'\\')),
     );
-    let non_plain = simd::or(simd::lt(block, simd::splat(0x20)), block);
-    simd::mask(simd::or(escapes, non_plain))
+    let non_plain = simd::or_16(simd::lt_16(block, simd::splat(0x20)), block);
+    simd::mask(simd::or_16(escapes, non_plain))
 }
 
 #[inline]
