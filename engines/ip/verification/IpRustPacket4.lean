@@ -1,8 +1,10 @@
-import IpRustWhole4
+import IpRustHeld4
+import IpRustSlotOf
+import IpRustStarts
 
 /-! # A whole IPv4 datagram through `whole4`
 
-`whole4_end`: `whole4` with no reassembly to release hands `dispatch4` the
+`whole4_at`: `whole4` with the row `release` hands `dispatch4` the
 datagram's header (`header4`), data (`payload4`) and the datagram itself
 (`datagram4`), with `mayReport4` and the header's addresses and protocol, so
 any `dispatch4` result for such an input (`Dispatched`) is the result of the
@@ -74,26 +76,27 @@ theorem whole_input4 (p : List UInt8) (ok_ : IpSpec.WellFormed4 p)
     simp only [List.length_take, List.length_drop]
     omega
 
-/-- `whole4` with no reassembly to release, on a well-formed datagram with
-sound options, with the header length `ihl` and Total Length `total`
-`well_formed4` returned: it hands `dispatch4` the datagram's header, data
-and the datagram itself (RFC 791 3.1: octets past Total Length are not part
-of it), with `mayReport4`, so whatever `dispatch4` gives for such an input
-(`arms`) is the whole datagram's result. -/
-theorem whole4_end {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+/-- `whole4` with the row `release` (`END`, or a held reassembly), on a
+well-formed datagram with sound options, with the header length `ihl` and
+Total Length `total` `well_formed4` returned: it hands `dispatch4` the
+datagram's header, data and the datagram itself (RFC 791 3.1: octets past
+Total Length are not part of it), with `mayReport4`, so whatever `dispatch4`
+gives for such an input with that row (`arms`, from the start state `m`) is
+the whole datagram's result. -/
+theorem whole4_at {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (packet : B) (link : types.LinkCast)
     (ok_ : IpSpec.WellFormed4 (octets (bytes packet)))
     (clean : IpSpec.optionsFault4 (octets (bytes packet)) = none)
-    (ihl total : Usize) (hihl : ihl.val = FictionetSpec.Ip.v4Ihl (octets (bytes packet)) * 4)
+    (ihl total : Usize) (release : Usize) (hihl : ihl.val = FictionetSpec.Ip.v4Ihl (octets (bytes packet)) * 4)
     (htotal : total.val = FictionetSpec.Ip.v4TotalLength (octets (bytes packet)))
     (arms : ∀ (src dst : U32) (proto : U8) (header payload invoking : types.Held B) (rep : Bool),
       Input4 bytes src dst proto header payload invoking →
       ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep false
-          types.END = ok (r, s') ∧
+          release = ok (r, s') ∧
         Dispatched bytes s m (held bytes header) (held bytes payload) false rep
           (held bytes invoking) r s') :
-    ∃ r s', receive.Ip.whole4 inst s packet ihl total link types.END = ok (r, s') ∧
+    ∃ r s', receive.Ip.whole4 inst s packet ihl total link release = ok (r, s') ∧
       Dispatched bytes s m (IpSpec.header4 (octets (bytes packet)))
         (IpSpec.payload4 (octets (bytes packet))) false
         (IpSpec.mayReport4 (conf s.config Q S F H) (IpSpec.datagram4 (octets (bytes packet)))
@@ -206,14 +209,33 @@ theorem flags4_spec (p : List UInt8) (flags : U16)
     simp only [FictionetSpec.Ip.v4DF, hf, word, decide_eq_false_iff_not]
     omega
 
+/-- The key view is one-to-one on an IPv4 key. -/
+theorem key_v4_eq {r : engine.Key} {src dst : U32} {pr : U8} {idn : U16}
+    (h : key r = key (.V4 src dst pr idn)) : r = .V4 src dst pr idn := by
+  cases r with
+  | V4 s' d' p' i' =>
+    simp only [key, IpSpec.Key.v4.injEq] at h
+    obtain ⟨hs, hd, hp, hi⟩ := h
+    rw [a4_inj hs, a4_inj hd, UScalar.eq_of_val_eq hp, UScalar.eq_of_val_eq hi]
+  | V6 s' d' i' => simp [key] at h
+
+/-- Erasing a key no reassembly has changes nothing. -/
+theorem put_absent (m : IpSpec.Machine) (k : IpSpec.Key) (absent : ∀ e ∈ m.slots, e.1 ≠ k) :
+    m.put k none = m := by
+  rw [IpSpec.Machine.put_eq]
+  have keep : m.slots.filter (fun e => e.1 != k) = m.slots :=
+    List.filter_eq_self.mpr fun e he => by simpa using absent e he
+  simp [keep]
+
 /-- RFC 791 3.2, `Receive4.whole`: a well-formed, unfragmented datagram for
 this host with sound options and no open source route, given what
-`dispatch4` gives for a whole datagram's inputs (`arms`). The engine takes
-it as the spec's step (accepted, or congested when no step fits), except in
-the one case its retry is for: Don't Fragment clear and no dispatch from
-the machine as it is fits. Then `Receive4.whole` may still release the
-reassembly of the same identity (`flush`), and `packet4` tries again with
-that slot released. -/
+`dispatch4` gives for a whole datagram's inputs from each start state
+`Frees` names (`arms`), is the spec's `LowerStep`: accepted, or congested
+when no step fits. With Don't Fragment clear and no dispatch from the
+machine fitting, `packet4` releases the reassembly of the same identity
+(`Receive4.whole`'s flush, RFC 791 3.2) and tries again from
+`m.put (key4 p) none`; with no such reassembly that state is the machine
+itself. -/
 theorem packet4_whole {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (packet : B)
@@ -222,21 +244,15 @@ theorem packet4_whole {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     (clean : IpSpec.Clean4 (octets (bytes packet)))
     (unfragmented : FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
       FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0)
-    (arms : ∀ (src dst : U32) (proto : U8) (header payload invoking : types.Held B) (rep : Bool),
+    (arms : ∀ release m1, Frees s m release m1 →
+      ∀ (src dst : U32) (proto : U8) (header payload invoking : types.Held B) (rep : Bool),
       Input4 bytes src dst proto header payload invoking →
       ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep false
-          types.END = ok (r, s') ∧
-        Dispatched bytes s m (held bytes header) (held bytes payload) false rep
+          release = ok (r, s') ∧
+        Dispatched bytes s m1 (held bytes header) (held bytes payload) false rep
           (held bytes invoking) r s') :
-    (∃ s', receive.Ip.packet4 inst s packet link = ok (true, s') ∧
-      LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s') ∨
-    (FictionetSpec.Ip.v4DF (octets (bytes packet)) = false ∧
-      ¬ ∃ mid after, IpSpec.Dispatch4 (conf s.config Q S F H)
-          (IpSpec.header4 (octets (bytes packet))) (IpSpec.payload4 (octets (bytes packet))) false
-          (IpSpec.mayReport4 (conf s.config Q S F H) (IpSpec.datagram4 (octets (bytes packet)))
-            (linkCast link))
-          (IpSpec.datagram4 (octets (bytes packet))) m mid ∧
-        IpSpec.IcmpDrain (conf s.config Q S F H) mid after ∧ after.Fits (conf s.config Q S F H)) := by
+    ∃ s', receive.Ip.packet4 inst s packet link = ok (true, s') ∧
+      LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s' := by
   obtain ⟨sl, ihl, total, src, dst, flags, hsl, hv, hw, hihl, htotal, hsrc, hdst, ha, hf⟩ :=
     packet4_front bytes laws s packet link ok_ addressed
   have hfv : flags.val = FictionetSpec.Ip.be16 (octets (bytes packet)) 6 := by
@@ -259,48 +275,161 @@ theorem packet4_whole {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
   have ro := route_open4_spec sl ihl hihl' h20 hlen (by rw [hv]; exact clean.1)
   rw [hv, clean.2] at ro
   obtain ⟨t, ht, htv⟩ := laws.clone packet
-  obtain ⟨r, s1, run, cfg1, hs1, out⟩ := whole4_end bytes laws s m t link (by rw [htv]; exact ok_)
-    (by rw [htv]; exact clean.1) ihl total (by rw [htv]; exact hihl) (by rw [htv]; exact htotal) arms
+  obtain ⟨r, s1, run, cfg1, hs1, out⟩ := whole4_at bytes laws s m t link (by rw [htv]; exact ok_)
+    (by rw [htv]; exact clean.1) ihl total types.END (by rw [htv]; exact hihl)
+    (by rw [htv]; exact htotal) (arms types.END m (.inl ⟨rfl, rfl⟩))
   simp only [htv] at out
-  have mkStep : ∀ mid after, IpSpec.Dispatch4 (conf s.config Q S F H)
+  have mkStep : ∀ m1 mid after,
+      (m1 = m ∨ (FictionetSpec.Ip.v4DF (octets (bytes packet)) = false ∧
+        m1 = m.put (IpSpec.key4 (octets (bytes packet))) none)) →
+      IpSpec.Dispatch4 (conf s.config Q S F H)
         (IpSpec.header4 (octets (bytes packet))) (IpSpec.payload4 (octets (bytes packet))) false
         (IpSpec.mayReport4 (conf s.config Q S F H) (IpSpec.datagram4 (octets (bytes packet)))
           (linkCast link))
-        (IpSpec.datagram4 (octets (bytes packet))) m mid →
+        (IpSpec.datagram4 (octets (bytes packet))) m1 mid →
       IpSpec.IcmpDrain (conf s.config Q S F H) mid after →
       IpSpec.Transition (conf s.config Q S F H) m
-        (.packet4 (octets (bytes packet)) (linkCast link)) after := fun mid after d drain =>
-    .packet4 m mid after _ _ (.whole m m mid _ _ ok_ addressed clean unfragmented (.inl rfl) d) drain
+        (.packet4 (octets (bytes packet)) (linkCast link)) after := fun m1 mid after flush d drain =>
+    .packet4 m mid after _ _ (.whole m m1 mid _ _ ok_ addressed clean unfragmented flush d) drain
+  have front : ∀ y, receive.Ip.packet4 inst s packet link = y ↔ (do
+      let (b2, self1) ← receive.Ip.whole4 inst s t ihl total link types.END
+      if b2 then ok (true, self1) else
+        let i1 ← lift (flags &&& 16384#u16)
+        if i1 = 0#u16 then
+          let i2 ← Slice.index_usize sl 9#usize
+          let i3 ← wire.be16 sl 4#usize
+          let found ← reassembly.Ip.slot_of inst self1 (engine.Key.V4 src dst i2 i3)
+          if found < S then
+            let (_, self2) ← receive.Ip.whole4 inst self1 packet ihl total link found
+            ok (true, self2)
+          else ok (true, self1)
+        else ok (true, self1)) = y := by
+    intro y
+    unfold receive.Ip.packet4
+    by_cases ne20 : ihl.val = 20 <;>
+      simp [hsl, hw, hsrc, hdst, ha, hf, ne20, hfr, frnone, ro, notFragN, ht, u_eq, lift]
   cases r with
   | true =>
     simp only [↓reduceIte] at out
     obtain ⟨mid, after, d, drain, fit, rel'⟩ := out
-    refine .inl ⟨s1, ?_, cfg1, hs1, after, .accept (mkStep mid after d drain) fit, rel'⟩
-    unfold receive.Ip.packet4
-    by_cases ne20 : ihl.val = 20 <;>
-      simp [hsl, hw, hsrc, hdst, ha, hf, ne20, hfr, frnone, ro, notFragN, ht, run, u_eq, lift]
+    refine ⟨s1, (front _).mpr (by simp [run]), cfg1, hs1, after,
+      .accept (mkStep m mid after (.inl rfl) d drain) fit, rel'⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at out
-    obtain ⟨same, ⟨mid, after, d, drain⟩, none⟩ := out
-    subst same
+    obtain ⟨same, ⟨mid, after, d, drain⟩, nofit⟩ := out
+    subst s1
+    -- Any step admitted from `m` is a dispatch from `m`, or with Don't
+    -- Fragment clear from `m.put (key4 p) none`.
+    have onlyFrom : ∀ after', IpSpec.Transition (conf s.config Q S F H) m
+        (.packet4 (octets (bytes packet)) (linkCast link)) after' →
+        after'.Fits (conf s.config Q S F H) →
+        FictionetSpec.Ip.v4DF (octets (bytes packet)) = false ∧
+          ∃ mid', IpSpec.Dispatch4 (conf s.config Q S F H)
+            (IpSpec.header4 (octets (bytes packet))) (IpSpec.payload4 (octets (bytes packet)))
+            false (IpSpec.mayReport4 (conf s.config Q S F H)
+              (IpSpec.datagram4 (octets (bytes packet))) (linkCast link))
+            (IpSpec.datagram4 (octets (bytes packet)))
+            (m.put (IpSpec.key4 (octets (bytes packet))) none) mid' ∧
+          IpSpec.IcmpDrain (conf s.config Q S F H) mid' after' := by
+      intro after' tr fit
+      cases tr with
+      | packet4 mid' _ _ _ receive' drain' =>
+        obtain ⟨s1', flush, d'⟩ := receive4_whole_only ok_ addressed clean unfragmented receive'
+        rcases flush with rfl | ⟨dff, rfl⟩
+        · exact absurd ⟨mid', after', d', drain', fit⟩ nofit
+        · exact ⟨dff, mid', d', drain'⟩
     have dfcN : flags.val &&& 16384 = 0 ↔ (flags &&& 16384#u16) = 0#u16 := by
       constructor
       · intro h; exact UScalar.eq_of_val_eq (by simpa [UScalar.val_and] using h)
       · intro h; simpa [UScalar.val_and] using congrArg UScalar.val h
     by_cases dfc : (flags &&& 16384#u16) = 0#u16
-    · exact .inr ⟨dfIff.mp dfc, none⟩
-    · refine .inl ⟨s1, ?_, rfl, HandlesStep.refl s1, m, .congested trivial
-        ⟨after, mkStep mid after d drain⟩ ?_, rel⟩
-      · unfold receive.Ip.packet4
-        by_cases ne20 : ihl.val = 20 <;>
-          simp [hsl, hw, hsrc, hdst, ha, hf, ne20, hfr, frnone, ro, notFragN, ht, run, dfc, dfcN, u_eq, lift]
-      · rintro ⟨after', tr, fit⟩
-        cases tr with
-        | packet4 mid' _ _ _ receive' drain' =>
-          obtain ⟨s1', flush, d'⟩ := receive4_whole_only ok_ addressed clean unfragmented receive'
-          rcases flush with rfl | ⟨dff, -⟩
-          · exact none ⟨mid', after', d', drain', fit⟩
-          · exact dfc (dfIff.mpr dff)
+    swap
+    · refine ⟨s, (front _).mpr (by simp [run, dfc, lift]), rfl, HandlesStep.refl s, m,
+        .congested trivial ⟨after, mkStep m mid after (.inl rfl) d drain⟩ ?_, rel⟩
+      rintro ⟨after', tr, fit⟩
+      exact dfc (dfIff.mpr (onlyFrom after' tr fit).1)
+    -- Don't Fragment clear: the key of the datagram's reassembly.
+    have dff := dfIff.mp dfc
+    have long : 20 ≤ sl.val.length := by
+      have := ok_.1; rw [← hv, octets_length] at this; exact this
+    obtain ⟨src', dst', hsrc', hdst', es, ed⟩ := addresses4 sl long
+    rw [hsrc] at hsrc'
+    rw [hdst] at hdst'
+    simp only [ok.injEq] at hsrc' hdst'
+    subst src' dst'
+    rw [hv] at es ed
+    obtain ⟨pr, hpr, hprv⟩ := ok_of_spec
+      (Slice.index_usize_spec sl 9#usize (by simp [Slice.length]; omega))
+    have prv : pr.val = FictionetSpec.Ip.v4Protocol (octets (bytes packet)) := by
+      rw [← hv]
+      simp [FictionetSpec.Ip.v4Protocol, FictionetSpec.Ip.byteAt, octets,
+        List.getElem?_eq_getElem (show 9 < sl.val.length by omega), hprv, octet_toNat]
+    obtain ⟨idn, hidn, hidv⟩ := ok_of_spec (be16_val sl 4#usize (by simp))
+    have idv : idn.val = FictionetSpec.Ip.v4Identification (octets (bytes packet)) := by
+      rw [hidv, ← hv]
+      simp [FictionetSpec.Ip.v4Identification, FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat,
+        List.range_succ]
+    have hk : key (.V4 src dst pr idn) = IpSpec.key4 (octets (bytes packet)) := by
+      simp only [key, IpSpec.key4, es, ed, prv, idv]
+    obtain ⟨okS, xs, holdS, -, inSlots, -⟩ := rel.slots
+    obtain ⟨found, hfound, where_⟩ := slot_of_spec inst s xs okS holdS (.V4 src dst pr idn)
+    rcases where_ with ⟨rfl, absent⟩ | ⟨p, hp, hrow, hkey, -⟩
+    · -- No reassembly has the datagram's identity: the flush changes nothing.
+      have notS : ¬ (types.END : Usize).val < S.val := by
+        have := (UScalar.le_equiv _ _).mp (end_ge rel)
+        omega
+      have putm : m.put (IpSpec.key4 (octets (bytes packet))) none = m := by
+        apply put_absent
+        intro e he same
+        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem he
+        have hjx : j < xs.length := by rw [inSlots.length_eq]; exact hj
+        obtain ⟨fs, -, ⟨-, gs, -, -, -, ej⟩, -⟩ := inSlots.get hjx hj
+        simp only [List.get_eq_getElem] at ej
+        rw [ej, ← hk] at same
+        exact absent _ (List.getElem_mem hjx) (key_v4_eq same)
+      refine ⟨s, (front _).mpr (by simp [run, dfc, lift, hpr, hidn, hfound, notS]), rfl,
+        HandlesStep.refl s, m, .congested trivial
+          ⟨after, mkStep m mid after (.inl rfl) d drain⟩ ?_, rel⟩
+      rintro ⟨after', tr, fit⟩
+      obtain ⟨-, mid', d', drain'⟩ := onlyFrom after' tr fit
+      rw [putm] at d'
+      exact nofit ⟨mid', after', d', drain', fit⟩
+    · -- The reassembly at position `p` goes, and `dispatch4` runs again.
+      have hpm : p < m.slots.length := by rw [← inSlots.length_eq]; exact hp
+      obtain ⟨fs, -, ⟨-, gs, -, -, -, ej⟩, -⟩ := inSlots.get hp hpm
+      simp only [List.get_eq_getElem] at ej
+      have frees : Frees s m found (m.put (IpSpec.key4 (octets (bytes packet))) none) := by
+        refine .inr ⟨p, _, hrow, ?_, rfl⟩
+        rw [List.getElem?_eq_getElem hpm, ej]
+        simp only [Option.map_some]
+        rw [← hk, ← hkey]
+        rfl
+      have lt : found.val < S.val := by
+        have rows1 : [s.slot_chain].flatMap (rowsOf s.slots) = rowsOf s.slots s.slot_chain := by
+          simp
+        have := okS.below found.val (by rw [rows1]; exact List.mem_of_getElem? hrow)
+        have := okS.fresh
+        omega
+      obtain ⟨r2, s2, run2, cfg2, hs2, out2⟩ := whole4_at bytes laws s
+        (m.put (IpSpec.key4 (octets (bytes packet))) none) packet link ok_ clean.1 ihl total
+        found hihl htotal (arms found _ frees)
+      have runP : receive.Ip.packet4 inst s packet link = ok (true, s2) :=
+        (front _).mpr (by simp [run, dfc, lift, hpr, hidn, hfound, lt, run2])
+      cases r2 with
+      | true =>
+        simp only [↓reduceIte] at out2
+        obtain ⟨mid2, after2, d2, drain2, fit2, rel2⟩ := out2
+        exact ⟨s2, runP, cfg2, hs2, after2,
+          .accept (mkStep _ mid2 after2 (.inr ⟨dff, rfl⟩) d2 drain2) fit2, rel2⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at out2
+        obtain ⟨same2, -, nofit2⟩ := out2
+        subst s2
+        refine ⟨s, runP, rfl, HandlesStep.refl s, m, .congested trivial
+          ⟨after, mkStep m mid after (.inl rfl) d drain⟩ ?_, rel⟩
+        rintro ⟨after', tr, fit⟩
+        obtain ⟨-, mid', d', drain'⟩ := onlyFrom after' tr fit
+        exact nofit2 ⟨mid', after', d', drain', fit⟩
 
 end Whole
 
@@ -308,7 +437,9 @@ end IpRust
 
 #print axioms IpRust.held_range
 #print axioms IpRust.whole_input4
-#print axioms IpRust.whole4_end
+#print axioms IpRust.whole4_at
 #print axioms IpRust.receive4_whole_only
 #print axioms IpRust.flags4_spec
+#print axioms IpRust.key_v4_eq
+#print axioms IpRust.put_absent
 #print axioms IpRust.packet4_whole
