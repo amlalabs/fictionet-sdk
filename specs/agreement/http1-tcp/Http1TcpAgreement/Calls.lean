@@ -78,6 +78,19 @@ Room is per machine. A host that parks one refused call for all its rows
 makes every connection's commands wait for one connection's room. That is
 the TCP host's choice (per-connection parking) and waits for its top
 theorem; nothing here depends on it.
+
+## Reuse of a TIME-WAIT pair
+
+**Difference 5 (stated; the machine already chooses against it).** With
+the optional reuse of a TIME-WAIT pair (RFC 9293 section 3.6, RFC 6191
+section 2; `Choice.reopenTimeWait`) a new SYN replaces the old connection
+under the same name and tells the application nothing: the reported end is
+forgotten and no `.closed` is given (`reuse_forgets_end`). The new
+connection's octets would then follow an `.ended` with no last event in
+between, which no byte-stream user expects. `TcpSpec.shell` keeps
+`choice.reopenTimeWait = false` in its invariant, and every theorem here
+is for that choice. A host that turns reuse on must give the old
+connection's `.closed` first.
 -/
 
 namespace Http1Tcp
@@ -301,6 +314,20 @@ theorem abort_ends (t : Tcb) (c : Choice) (time : Tick) (alive : t.state ≠ .cl
   simp only [open_, Bool.false_eq_true, ↓reduceIte]
   rw [finalize_stream]
   exact told
+
+/-! ## Reuse of a TIME-WAIT pair -/
+
+/-- With TIME-WAIT reuse chosen, the SYN that reopens a pair forgets the
+end the old connection reported and tells the application nothing. -/
+theorem reuse_forgets_end (t : Tcb) (c : Choice) (p : Segment) (iss : Int)
+    (waiting : t.state = .timeWait) (syn : p.syn = true) (on : c.reopenTimeWait = true)
+    (can : canReopen t p iss = true) :
+    (receiveSegment t c p iss).1.state = .synReceived ∧
+      (receiveSegment t c p iss).1.endSent = false ∧
+      stream (receiveSegment t c p iss).2.1 = [] := by
+  unfold receiveSegment
+  rw [ite_eq_left ⟨waiting, syn, on⟩, ite_eq_left can]
+  exact ⟨rfl, rfl, rfl⟩
 
 /-! ## Events TCP never gives -/
 
