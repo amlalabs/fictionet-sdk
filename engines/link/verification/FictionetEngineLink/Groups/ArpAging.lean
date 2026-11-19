@@ -27,4 +27,33 @@ inductive ArpAging where
 | Poll : Std.U64 → ArpAging
 | Advice : ArpAging
 
+/-- [fictionet_engine_link::types::Config]
+    Source: 'engines/link/src/types.rs'
+    Visibility: public -/
+structure types.Config where
+  mac : Array Std.U8 6#usize
+  ipv4 : alloc.vec.Vec (Array Std.U8 4#usize)
+  arp_timeout : Std.U64
+  arp_aging : ArpAging
+  arp_request_interval : Std.U64
+  arp_poll_interval : Std.U64
+  arp_queue_capacity : Std.U64
+  arp_request_hardware : Array Std.U8 6#usize
+  interface_id : Array Std.U8 8#usize
+  hardware_derived_id : Bool
+  dup_addr_detect_transmits : Std.U64
+  multicast_loopback : Bool
+  autoconfigure : Bool
+  default_hop_limit : Std.U8
+  queue_capacity : Std.U64
+  rs_limit : Std.U64
+  router_capacity : Std.U64
+  prefix_capacity : Std.U64
+  slaac_capacity : Std.U64
+  work_capacity : Std.U64
+  output_capacity : Std.U64
+  manual_mtu : Option Std.U16
+  idle_retention : Std.U64
+  seed : Array Std.U8 32#usize
+
 end fictionet_engine_link
