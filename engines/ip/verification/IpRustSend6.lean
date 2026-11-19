@@ -1154,9 +1154,7 @@ theorem sendable6_at {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
     (he : IpSpec.emtuS6 (conf s.config Q S F H) m' (a16 src) (a16 dst) = emtu.val)
     (small : (send bytes r).payload.length + 8 < 2 ^ 64)
     (jumbo : ∃ bj, send6.supplied_jumbo_ok inst.coreconvertAsRefSelfSliceU8Inst r = ok bj ∧
-      (bj = true ↔ (65535 < (send bytes r).payload.length ∧ (send bytes r).protocol = 0 →
-        IpSpec.jumboFieldFrom (send bytes r).payload (send bytes r).payload.length 2
-          (8 + 8 * byteAt (send bytes r).payload 1) = some (send bytes r).payload.length))) :
+      (bj = true ↔ IpSpec.jumboOk6 (send bytes r) = true)) :
     ∃ b, send.Ip.sendable6 inst s r src dst emtu = ok b ∧
       (b = true ∧ (send bytes r).options = [] ↔
         IpSpec.Sendable6 (conf s.config Q S F H) m' (send bytes r)) := by
@@ -1240,9 +1238,7 @@ theorem sendable6_at {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
         ((send bytes r).protocol = 58 → 128 ≤ byteAt (send bytes r).payload 0) ∧
         IpSpec.unspecified6 (send bytes r).destination = false ∧
         (send bytes r).options = [] ∧ IpSpec.sendPayloadLength6 (send bytes r) < 2 ^ 32 ∧
-        (65535 < (send bytes r).payload.length ∧ (send bytes r).protocol = 0 →
-          IpSpec.jumboFieldFrom (send bytes r).payload (send bytes r).payload.length 2
-            (8 + 8 * byteAt (send bytes r).payload 1) = some (send bytes r).payload.length) ∧
+        IpSpec.jumboOk6 (send bytes r) = true ∧
         40 + IpSpec.sendPayloadLength6 (send bytes r) ≤
           IpSpec.emtuS6 (conf s.config Q S F H) m' (send bytes r).source
             (send bytes r).destination ∧
@@ -1372,13 +1368,10 @@ theorem held_is_empty_spec (inst : core.convert.AsRef B (Slice U8)) (h : types.H
   have := hin.1
   omega
 
-/-- The clause of `Sendable6` that `supplied_jumbo_ok` decides (RFC 2675 3,
-as the spec states it today): a payload over 65,535 octets that brings its
-own Hop-by-Hop header names its length in a Jumbo option. -/
+/-- The clause of `Sendable6` that `supplied_jumbo_ok` decides (RFC 2675
+2-3, `IpSpec.jumboOk6`). -/
 def JumboClause6 (req : IpSpec.Send) : Prop :=
-  65535 < req.payload.length ∧ req.protocol = 0 →
-    IpSpec.jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * byteAt req.payload 1) =
-      some req.payload.length
+  IpSpec.jumboOk6 req = true
 
 set_option maxHeartbeats 2000000 in
 /-- `send` on a `Sendable6` request from an IPv6 source to an IPv6
