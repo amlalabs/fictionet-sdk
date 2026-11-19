@@ -286,6 +286,68 @@ theorem command_step_take {I : Type} (src : Source I (host.Command B))
 
 end Slots
 
+/-! ## The host step theorems, as statements
+
+Each statement below is what one host operation that moves a connection
+must meet: from `Rel`, the translated call returns, `Rel` holds after it,
+and the host engine spec took a run of its steps (`TcpSpec.HostEngineRun`),
+since one connection machine step is several `TcpSpec.HostStep`s (its
+polls, the input, its settle). They are proved from `ConnRefines` and the
+spec run lemma (H1) once `Rel`'s row field agrees with `after` (ledger
+03:40). Nothing here is assumed by any theorem in this file. -/
+
+section Statements
+
+variable {P : Type} {N M H : Usize}
+
+/-- `below` on a live row, at the host's clock: the row's step from below
+with the input, then `after`. -/
+def BelowRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) : Prop :=
+  ∀ (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
+    (r : Usize) (p : host.SocketPair) (row : host.Row _) (now : Time)
+    (input : Option (types.Below B)),
+    Rel E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
+    now.val = h.engine.host.now →
+    ∃ taken s' h', host.TcpHost.below ip E.asRef E.asMut E.clone E.world s r now input =
+        ok (taken, s') ∧
+      Rel E source E.view s' h' ∧ TcpSpec.HostEngineRun source h.engine h'.engine
+
+/-- `above` on a live row, at the host's clock: the row's step from above
+with the call, then `after`; a call the row did not take comes back. -/
+def AboveRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) : Prop :=
+  ∀ (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
+    (r : Usize) (p : host.SocketPair) (row : host.Row _) (now : Time) (call : types.Command B),
+    Rel E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
+    now.val = h.engine.host.now →
+    ∃ back s' h', host.TcpHost.above ip E.asRef E.asMut E.clone E.world s r now call =
+        ok (back, s') ∧
+      Rel E source E.view s' h' ∧ TcpSpec.HostEngineRun source h.engine h'.engine
+
+/-- One pull of what goes to IP: the pending advice, or the head of one
+live connection's queue (`HostStep.drainIp`), or the head of one pending
+queue (`HostStep.drainIpPending`: the closed-port reset, or what a retired
+row still holds), or nothing. -/
+def NextRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) : Prop :=
+  ∀ (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView),
+    Rel E source E.view s h →
+    ∃ o s' h', host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next ip E.asRef E.asMut E.clone
+        E.world s = ok (o, s') ∧ Rel E source E.view s' h' ∧
+      match o with
+      | none => h'.engine = h.engine
+      | some out =>
+        (∃ a, outputOf E.view out = .advise a ∧ h.pending = some a ∧ h'.engine = h.engine) ∨
+        (∃ c ∈ h.engine.host.connections, ∃ x, c.engine.ipQueue.head? = some x ∧
+          outputOf E.view out = .send x ∧
+          h'.engine = { h.engine with
+            host := (h.engine.host.mapConnection c.name
+              (fun e => { e with ipQueue := e.ipQueue.drop 1 })) }) ∨
+        (∃ i q x, h.engine.host.ipPending[i]? = some q ∧ q.head? = some x ∧
+          outputOf E.view out = .send x ∧
+          h'.engine = { h.engine with host := { h.engine.host with
+            ipPending := TcpSpec.dropHeadAt h.engine.host.ipPending i } })
+
+end Statements
+
 #print axioms one_refines
 #print axioms one_gives
 #print axioms conn_of_events
