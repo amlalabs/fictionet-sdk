@@ -722,7 +722,9 @@ def r4 : Machine :=
     initialFailures := setAt c3.initialFailures c3.config.startVersion 0,
     inFlight := c3.inFlight - SpaceFlight c3 .initial,
     rtt := initialRtt, ptoCount := 0, timerSet := c3.now,
-    lastEliciting := setAt c3.lastEliciting .initial none }
+    lastEliciting := setAt c3.lastEliciting .initial none,
+    datagram := [], datagramProbe := false, probeOwed := none, probeBudget := 0,
+    window := InitialWindow c3.maxDatagram, recoveryCredit := false, burst := 0 }
 
 /-- The server's Initial 0 after the Retry: from the Retry's connection ID, to
 the client's ID, with a PING. -/
@@ -753,7 +755,7 @@ macro "fsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-Li
   SmallInitial, OldKeysAfterNew, MigrationAllowed, ReceiveFull, EcnFull, WindowBlocked,
   CarriesStreamFrame, ChallengeFrames, ChosenId, List.range_succ, List.range_zero] $[$loc]?)
 
-theorem retry3 : Step c3 (.retry retryPeer shortToken) [.recoveryDiscard .initial] r4 :=
+theorem retry3 : Step c3 (.retry retryPeer shortToken) [.recoveryDiscard .initial, .recoveryReset] r4 :=
   .retry (by wsimp) (by wsimp) (by wsimp) (by wsimp) (by simp [shortToken]) (by simp [retryPeer])
     (by wsimp; decide) (by rw [show c3.localId = own by wsimp]; decide) (by wsimp)
 

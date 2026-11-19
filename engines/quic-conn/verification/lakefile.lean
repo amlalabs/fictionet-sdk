@@ -127,3 +127,11 @@ package quicConnectionProofs where
 
 -- Supervisor Decision 1: a failed seal closes the connection, once.
 @[default_target] lean_lib QuicConnSealFailure
+
+-- RFC 9002 section 6.3: an accepted Retry resets recovery and drops the
+-- datagram being built; the runs from `c5` and `c6`.
+@[default_target] lean_lib QuicConnRetry
+
+-- The client handshake prefix at any table of at least two rows, and the owed
+-- Initial ACK sent and flushed before the clock moves.
+@[default_target] lean_lib QuicHandshakePrefix
