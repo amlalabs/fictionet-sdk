@@ -640,6 +640,10 @@ theorem admitted_no_route {cfg : Config} {m m' : Machine} {o : IcmpOutgoing}
       rw [head] at head2
       cases head2
       exact absurd ⟨hop, rs, route⟩ missing
+    | emitIcmpTooMany o2 rest2 _ hop rs head2 _ _ _ route =>
+      rw [head] at head2
+      cases head2
+      exact absurd ⟨hop, rs, route⟩ missing
     | emitIcmpNoRoute o2 rest2 payload head2 encoded _ =>
       rw [head] at head2
       cases head2
@@ -658,6 +662,7 @@ theorem admitted_empty {cfg : Config} {m m' : Machine} (empty : m.icmpTransmitte
     | emitIcmp6 o2 rest2 _ _ hop rs head2 => rw [empty] at head2; cases head2
     | emitIcmp6Fragments o2 rest2 _ _ _ hop rs head2 => rw [empty] at head2; cases head2
     | emitIcmpNoRoute o2 rest2 payload head2 => rw [empty] at head2; cases head2
+    | emitIcmpTooMany o2 rest2 _ hop rs head2 => rw [empty] at head2; cases head2
   | congested lower => exact lower.elim
 
 end IpSpec
