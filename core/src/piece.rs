@@ -47,6 +47,23 @@ impl<B: AsRef<[u8]>> Piece<B> {
             self.end = self.start.saturating_add(len);
         }
     }
+
+    /// Puts the range inside the buffer, `start <= end <= len`, keeping
+    /// the bytes it shows. Every piece this API builds is already so; a
+    /// machine calls this on what crosses its port, so its proofs need not
+    /// assume where the piece came from.
+    pub fn normalize_bounds(&mut self) {
+        let capacity = self.bytes.as_ref().len();
+        if self.start > capacity {
+            self.start = capacity;
+        }
+        if self.end > capacity {
+            self.end = capacity;
+        }
+        if self.end < self.start {
+            self.end = self.start;
+        }
+    }
 }
 
 impl<B: AsRef<[u8]>> AsRef<[u8]> for Piece<B> {
@@ -231,6 +248,32 @@ mod tests {
         }
         let mut absent: Option<Piece<Observed<'_>>> = None;
         assert!(take(&mut absent, 1).is_none());
+    }
+
+    #[test]
+    fn normalizing_bounds_keeps_the_bytes_from_start_and_makes_len_their_count() {
+        let bytes = [3u8, 1, 4, 1, 5, 9, 2, 6];
+        let capacity = bytes.len();
+        for start in 0..=capacity + 2 {
+            for end in 0..=capacity + 2 {
+                let mut piece = Piece { bytes, start, end };
+                // What the range means: the bytes from `start`, at most
+                // `end - start` of them.
+                let shown: alloc::vec::Vec<u8> = bytes
+                    .iter()
+                    .skip(start)
+                    .take(end.saturating_sub(start))
+                    .copied()
+                    .collect();
+                piece.normalize_bounds();
+                assert!(piece.start <= piece.end && piece.end <= capacity);
+                assert_eq!(piece.as_ref(), shown.as_slice());
+                assert_eq!(piece.len(), shown.len());
+                if start <= end && end <= capacity {
+                    assert_eq!((piece.start, piece.end), (start, end));
+                }
+            }
+        }
     }
 
     #[test]

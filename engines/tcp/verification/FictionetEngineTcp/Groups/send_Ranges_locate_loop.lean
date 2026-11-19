@@ -31,6 +31,7 @@ public import FictionetEngineTcp.Groups.send_SentRing_push_back
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Sent_text_start
 public import FictionetEngineTcp.Groups.types_Payload_one
+public import FictionetEngineTcp.Groups.send_Ranges_start_of
 public import FictionetEngineTcp.Groups.send_Ranges_slot
 public import FictionetEngineTcp.Groups.send_Ranges_ranged
 public import FictionetEngineTcp.Groups.send_Ranges_copied_loop
@@ -67,6 +68,20 @@ def send.Ranges.locate_loop
   := do
   if j < i1
   then
+    let start ←
+      send.Ranges.start_of coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst
+        {
+          slots := a,
+          head := i,
+          len := i1,
+          skip := i2,
+          base := i3,
+          bytes := i4,
+          gather := v,
+          gather_head := i5,
+          gathered := i6
+        } j
     let i7 ←
       send.Ranges.range_len coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -81,10 +96,13 @@ def send.Ranges.locate_loop
           gather_head := i5,
           gathered := i6
         } j
-    let length ← lift (UScalar.cast .U64 i7)
+    let i8 ← i7 - start
+    let length ← lift (UScalar.cast .U64 i8)
     if offset < length
-    then let i8 ← lift (UScalar.cast .Usize offset)
-         ok (some (j, i8))
+    then
+      let i9 ← lift (UScalar.cast .Usize offset)
+      let i10 ← start + i9
+      ok (some (j, i10))
     else
       let offset1 ← offset - length
       let j1 ← j + 1#usize
@@ -106,9 +124,7 @@ def send.Ranges.locate
   if position < self.base
   then ok none
   else
-    let i ← position - self.base
-    let i1 ← lift (UScalar.cast .U64 self.skip)
-    let offset ← i + i1
+    let offset ← position - self.base
     send.Ranges.locate_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst self.slots self.head
       self.len self.skip self.base self.bytes self.gather self.gather_head
