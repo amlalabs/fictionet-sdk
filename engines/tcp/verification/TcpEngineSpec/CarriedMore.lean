@@ -4,11 +4,6 @@ namespace TcpSpec
 
 set_option pp.structureInstances false
 
-/-- An urgent pointer queued before sequence space is assigned lies in the queued text. -/
-def Tcb.UpQueued (t : Tcb) : Prop :=
-  holdsSequence t.state = false → ∀ u, t.sndUp = some u →
-    t.sndNext ≤ u ∧ u ≤ t.sndNext + t.unsent.length
-
 /-- Deferred output carries an acknowledgment and is neither a reset nor a bare ACK. -/
 def Tcb.DeferredMore (t : Tcb) : Prop :=
   ∀ s ∈ t.deferredSegments,
@@ -489,10 +484,6 @@ theorem initial_more (config : Tcb) (recovery : Bool) (h : config.pathMtu < 2 ^ 
     (initial config recovery).More := by
   simpa [Tcb.More, Tcb.DeferredMore, Tcb.MtuWord, initial] using h
 
-theorem initial_upQueued (config : Tcb) (recovery : Bool) :
-    (initial config recovery).UpQueued := by
-  simp [Tcb.UpQueued, initial]
-
 theorem Tcb.DeferredMore.congr {t u : Tcb} (h : t.DeferredMore)
     (deferred : u.deferredSegments = t.deferredSegments) : u.DeferredMore := by
   unfold Tcb.DeferredMore at *
@@ -849,42 +840,6 @@ theorem initial_deferredMore (config : Tcb) (recovery : Bool) :
     (initial config recovery).DeferredMore := by
   simp [Tcb.DeferredMore, initial]
 
-/-- Returning to LISTEN needs the bounds on queued urgent data even before the return. -/
-theorem returnToListen_upQueued_counterexample :
-    let t : Tcb := { state := .synReceived, passive := true, sndUp := some (-1) }
-    t.UpQueued ∧ ¬(returnToListen t).UpQueued := by
-  dsimp only
-  constructor
-  · simp [Tcb.UpQueued, holdsSequence]
-  · intro h
-    have bad := h rfl (-1) rfl
-    norm_num [returnToListen] at bad
-
-/-- A reset can expose the same missing premise in the whole segment handler. -/
-theorem receiveSegment_upQueued_counterexample :
-    let t : Tcb := { state := .synReceived, passive := true, sndUp := some (-1) }
-    let p := message (rst := true)
-    t.UpQueued ∧ ¬(receiveSegment t {} p (2 ^ 32) false).1.UpQueued := by
-  dsimp only
-  constructor
-  · simp [Tcb.UpQueued, holdsSequence]
-  · intro h
-    have bad := h rfl (-1) rfl
-    change (0 : Int) ≤ -1 ∧ _ at bad
-    omega
-
-/-- A standalone persist probe in CLOSED can consume queued urgent text. -/
-theorem zeroWindowProbe_upQueued_counterexample :
-    let t : Tcb := { sndUp := some 0, unsent := [0] }
-    t.UpQueued ∧ ¬(zeroWindowProbe t).1.UpQueued := by
-  dsimp only
-  constructor
-  · norm_num [Tcb.UpQueued, holdsSequence]
-  · intro h
-    have bad := h rfl 0 rfl
-    change (1 : Int) ≤ 0 ∧ _ at bad
-    omega
-
 /-- Sending the FIN advances past an urgent endpoint even though text sending stops. -/
 theorem sendFin_sending_upQueued_counterexample :
     let t : Tcb := { state := .established, closeQueued := true, sndWindow := 1, sndUp := some 0 }
@@ -906,9 +861,6 @@ theorem sendFin_sending_upQueued_counterexample :
 #print axioms initial_more
 #print axioms step_deferredMore
 #print axioms initial_deferredMore
-#print axioms returnToListen_upQueued_counterexample
-#print axioms receiveSegment_upQueued_counterexample
-#print axioms zeroWindowProbe_upQueued_counterexample
 #print axioms sendFin_sending_upQueued_counterexample
 
 end TcpSpec
