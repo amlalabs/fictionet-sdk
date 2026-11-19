@@ -255,6 +255,12 @@ client, under the supported domain of decision 1. -/
 /-- The parameters of a reply (`selectParameters`). -/
 @[default_target] lean_lib DhcpServerSelect
 
+/-- The frame of a reply (`replyBase`) and its route (`ReplyRoute`). -/
+@[default_target] lean_lib DhcpServerReply
+
+/-- Whether a DHCPREQUEST gets an ACK (`mayAcknowledge`) or a NAK (`shouldNak`). -/
+@[default_target] lean_lib DhcpServerNak
+
 -- The recommended retransmission delay as it was before it used the shared
 -- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
 -- the shared randomized exponential backoff. Nothing imports it.

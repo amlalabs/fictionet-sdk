@@ -808,4 +808,123 @@ mod tests {
         s.after_stored = Some(ServerOutput::Conflict(ADDRESS));
         assert!(!s.room());
     }
+
+    fn request(kind: dhcp::MessageType, ciaddr: u32, giaddr: u32) -> reply::Request {
+        reply::Request {
+            kind,
+            htype: 1,
+            hw_addr: vec![2, 0, 0, 0, 0, 1],
+            xid: 0x1234_5678,
+            broadcast: false,
+            ciaddr,
+            giaddr,
+            client_id: Some(vec![7]),
+        }
+    }
+
+    #[test]
+    fn replies_copy_the_request_and_drop_boot_fields_in_a_nak() {
+        // RFC 2131 Table 3 and RFC 6842 section 3.
+        let mut c = config();
+        c.boot_server = 0xc000_0203;
+        c.server_name = vec![b's'];
+        c.boot_file = vec![b'f'];
+        let q = request(dhcp::MessageType::Request, ADDRESS, 0);
+        let ack = reply::reply_base(&c, &q, ReplyType::Ack, 0xc000_0201);
+        assert!(ack.xid == q.xid && ack.htype == 1 && ack.hw_addr == q.hw_addr);
+        assert!(ack.ciaddr == ADDRESS && ack.siaddr == c.boot_server);
+        assert!(ack.server_id == 0xc000_0201 && ack.client_id == Some(vec![7]));
+        assert!(ack.server_name == b"s" && ack.boot_file == b"f");
+        assert!(ack.diagnostic.as_deref() == Some(b"OK".as_slice()));
+        assert!(ack.yiaddr == 0 && ack.lease_time.is_none() && ack.parameters.is_empty());
+        let nak = reply::reply_base(&c, &q, ReplyType::Nak, 0xc000_0201);
+        assert!(nak.ciaddr == 0 && nak.siaddr == 0);
+        assert!(nak.server_name.is_empty() && nak.boot_file.is_empty());
+        assert!(nak.diagnostic.as_deref() == Some(b"NAK".as_slice()));
+        let inform = request(dhcp::MessageType::Inform, ADDRESS, 0);
+        let informed = reply::reply_base(&c, &inform, ReplyType::Ack, 0xc000_0201);
+        assert!(informed.ciaddr == 0);
+        let offer = reply::reply_base(
+            &c,
+            &request(dhcp::MessageType::Discover, 0, 0),
+            ReplyType::Offer,
+            1,
+        );
+        assert!(offer.ciaddr == 0 && offer.siaddr == c.boot_server);
+    }
+
+    #[test]
+    fn replies_take_the_route_of_section_4_1() {
+        use dhcp::MessageType::{Discover, Inform, Request};
+        let c = config();
+        let route = |q: &reply::Request, kind, unicast| {
+            let mut r = reply::reply_base(&c, q, kind, 0xc000_0201);
+            r.yiaddr = ADDRESS;
+            let d = reply::reply_destination(q, &r, unicast);
+            assert!(d.src_ip == 0xc000_0201);
+            (d.dst_ip, d.dst_port, d.link_broadcast, d.link_dst)
+        };
+        let possible = Unicast::Possible;
+        let relay = 0x0a00_0001;
+        // INFORM: to 'ciaddr', even through a relay (section 4.3.5).
+        let q = request(Inform, ADDRESS, relay);
+        assert!(route(&q, ReplyType::Ack, possible) == (ADDRESS, 68, false, None));
+        // Relayed: to the relay's server port.
+        let q = request(Request, 0, relay);
+        assert!(route(&q, ReplyType::Nak, possible) == (relay, 67, false, None));
+        // A local NAK is broadcast, even to a client with an address.
+        let q = request(Request, ADDRESS, 0);
+        assert!(route(&q, ReplyType::Nak, possible) == (u32::MAX, 68, true, None));
+        assert!(route(&q, ReplyType::Ack, possible) == (ADDRESS, 68, false, None));
+        let mut q = request(Discover, 0, 0);
+        let hw = Some(q.hw_addr.clone());
+        assert!(route(&q, ReplyType::Offer, possible) == (ADDRESS, 68, false, hw));
+        assert!(route(&q, ReplyType::Offer, Unicast::Impossible) == (u32::MAX, 68, true, None));
+        q.broadcast = true;
+        assert!(route(&q, ReplyType::Offer, possible) == (u32::MAX, 68, true, None));
+    }
+
+    #[test]
+    fn acknowledgement_and_nak_by_request_kind() {
+        // RFC 2131 sections 3.2 and 4.3.2.
+        use super::receive::RequestKind::{Extending, Rebooting, Selecting};
+        let key = binding(None).key;
+        let other = ClientKey::ClientId(vec![9]);
+        let me = 0xc000_0201;
+        let off = 0x0a00_0005;
+        let mut s = S::new(config(), 0, vec![binding(None)], vec![]).unwrap();
+        // SELECTING this server: an ACK for an available pool address,
+        // else a NAK; another server's: silence.
+        assert!(s.may_acknowledge(&key, Some(Selecting(me, ADDRESS)), 0));
+        assert!(!s.may_acknowledge(&other, Some(Selecting(me, ADDRESS)), 0));
+        assert!(s.should_nak(&other, Some(Selecting(me, ADDRESS)), 0));
+        assert!(!s.should_nak(&other, Some(Selecting(1, ADDRESS)), 0));
+        // INIT-REBOOT: the client's own binding, NAK off the subnet, and
+        // silence for a client unknown here.
+        assert!(s.may_acknowledge(&key, Some(Rebooting(ADDRESS)), 0));
+        assert!(!s.may_acknowledge(&key, Some(Rebooting(ADDRESS + 1)), 0));
+        assert!(s.should_nak(&key, Some(Rebooting(ADDRESS + 1)), 0));
+        assert!(s.should_nak(&other, Some(Rebooting(off)), 0));
+        assert!(!s.should_nak(&other, Some(Rebooting(ADDRESS)), 0));
+        // RENEWING: the client's live binding without authority; no NAK
+        // without authority.
+        assert!(s.may_acknowledge(&key, Some(Extending(ADDRESS)), 0));
+        assert!(!s.may_acknowledge(&other, Some(Extending(ADDRESS)), 0));
+        assert!(!s.should_nak(&key, Some(Extending(off)), 0));
+        s.config.renewal_authority = vec![0];
+        assert!(s.should_nak(&key, Some(Extending(off)), 0));
+        assert!(s.should_nak(&key, Some(Extending(ADDRESS + 1)), 0));
+        assert!(!s.should_nak(&key, Some(Extending(ADDRESS)), 0));
+        // An inactive binding: INIT-REBOOT still acknowledged by its
+        // address, renewal only under authority.
+        s.bindings[0].activity = Activity::Inactive;
+        assert!(s.may_acknowledge(&key, Some(Rebooting(ADDRESS)), 0));
+        assert!(s.may_acknowledge(&key, Some(Extending(ADDRESS)), 0));
+        s.config.renewal_authority = Vec::new();
+        assert!(!s.may_acknowledge(&key, Some(Extending(ADDRESS)), 0));
+        assert!(!s.should_nak(&key, Some(Rebooting(ADDRESS + 1)), 0));
+        // No pool, no kind: neither.
+        assert!(!s.may_acknowledge(&key, None, 0));
+        assert!(!s.should_nak(&key, Some(Selecting(me, ADDRESS)), 1));
+    }
 }
