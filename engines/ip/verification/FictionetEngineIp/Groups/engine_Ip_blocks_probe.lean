@@ -23,6 +23,7 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Fifo
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_passed
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
@@ -74,22 +75,23 @@ def engine.Ip.blocks_probe
       match e1.last_error with
       | none => ok false
       | some t => do
-                  let i ← t + 300000#u64
-                  ok (i > self.now)
+                  let b ← engine.passed t 300000#u64 self.now
+                  ok (¬ b)
     let probe ←
       match e1.last_probe with
       | none => ok false
       | some t =>
         do
         let i ← lift (UScalar.cast .U64 self.config.probe_interval)
-        let i1 ← t + i
-        ok ((¬ (cleared && on)) && (i1 > self.now))
+        let b ← engine.passed t i self.now
+        ok ((¬ (cleared && on)) && (¬ b))
     let increase ←
       match e1.last_increase with
       | none => ok false
-      | some t => do
-                  let i ← t + 60000#u64
-                  ok ((¬ ipv6) && (i > self.now))
+      | some t =>
+        do
+        let b ← engine.passed t 60000#u64 self.now
+        ok ((¬ ipv6) && (¬ b))
     ok ((error || probe) || increase)
   else ok false
 

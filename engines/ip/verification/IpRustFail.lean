@@ -552,9 +552,9 @@ theorem unfail_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draf
         fits.2.2.2.2.2.2.1, fits.2.2.2.2.2.2.2.1, fits.2.2.2.2.2.2.2.2.1,
         le_trans len fits.2.2.2.2.2.2.2.2.2⟩
       distinct := rel.distinct, oneRoute := rel.oneRoute, onePath := rel.onePath
-      pathFamily := rel.pathFamily, pathTimes := rel.pathTimes
+      pathFamily := rel.pathFamily
       routeFamily := rel.routeFamily, oneFailed := rel.oneFailed.filter _
-      clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+      freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid, ids := rel.ids, issued := rel.issued }
 
 /-! ## Refusing a gateway failure -/
 

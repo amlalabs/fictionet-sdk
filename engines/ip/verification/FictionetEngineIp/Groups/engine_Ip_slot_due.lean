@@ -6,6 +6,7 @@ public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_passed
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.types_Links_impl_next
 public import FictionetEngineIp.Groups.engine_expiry_report
@@ -38,8 +39,7 @@ def engine.Ip.slot_due
     match r.key with
     | engine.Key.V4 _ _ _ _ => ok (UScalar.cast .U64 self.config.timeout4)
     | engine.Key.V6 _ _ _ => ok 60000#u64
-  let i ← r.first + timeout
-  ok (i <= now)
+  engine.passed r.first timeout now
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::slot_due_at]:
     Source: 'engines/ip/src/engine.rs' -/
