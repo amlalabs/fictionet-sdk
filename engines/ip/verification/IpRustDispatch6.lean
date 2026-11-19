@@ -349,16 +349,13 @@ theorem step6_quiet {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
 
 /-- What `dispatch6` is given: the packet holds its IPv6 header and the walk's
 `limit`, the upper-layer header starts inside it, and the packet is one IPv6
-packet (Payload Length is 16 bits, a Jumbo Payload Length 32, RFC 2675 2).
-`short` is the length `may_report6` needs until `quoted_upper` stops forming
-`len + 1` (ledger 03:44). -/
+packet (Payload Length is 16 bits, a Jumbo Payload Length 32, RFC 2675 2). -/
 structure Input6 (packet : B) (at_ : receive6.Walking) (position : Usize) : Prop where
   long : 40 ≤ (bytes packet).length
   inside : at_.limit.val ≤ (bytes packet).length
   header : 40 ≤ position.val
   upper : position.val ≤ at_.limit.val
   bounded : at_.limit.val ≤ 2 ^ 32 + 39
-  short : (bytes packet).length < Usize.max
 
 set_option maxRecDepth 4096
 
