@@ -16,6 +16,8 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_read
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -26,6 +28,7 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -150,6 +153,96 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_link::ethernet::Tag}::OPENS]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts> for fictionet_proto_link::ethernet::Tag}::NOTHING]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def ethernet.Tag.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  : ethernet.Tag.CODEC.Seen :=
+  {
+    control :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    length_type :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
+
+/-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts> for fictionet_proto_link::ethernet::Tag}::value]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
+    Visibility: public -/
+def ethernet.Tag.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+  (seen : ethernet.Tag.CODEC.Seen) : Result ethernet.Tag := do
+  ok { control := seen.control, length_type := seen.length_type }
+
+/-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::Tag, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::Tag, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::Tag}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
+    Visibility: public -/
+def
+  ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read
+  (bytes : Slice Std.U8) : Result (Option (ethernet.Tag × Std.Usize)) := do
+  let i ←
+    ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian found1
+          0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
+              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let t ←
+                  ethernet.Tag.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+                    { control := found2, length_type := found5 }
+                ok (some (t, at1))
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_link::ethernet::Tag}::NAMES]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
@@ -168,20 +261,6 @@ def
   : Str :=
   toStr "Tag"
 
-/-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_link::ethernet::Tag}::OPENS]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.OPENS
-  : Result Std.U64 := do
-  let i ← lift (IScalar.hcast .U32 0#isize)
-  let i1 ← 0#u64 <<< i
-  let i2 ← lift (0#u64 ||| i1)
-  let i3 ← lift (IScalar.hcast .U32 1#isize)
-  let i4 ← 0#u64 <<< i3
-  ok (i2 ||| i4)
-
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts, (u16, (u16, ()))> for fictionet_proto_link::ethernet::Tag}::from_values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
@@ -198,21 +277,6 @@ def
   ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.values
   (value : ethernet.Tag) : Result (Std.U16 × (Std.U16 × Unit)) := do
   ok (value.control, (value.length_type, ()))
-
-/-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts> for fictionet_proto_link::ethernet::Tag}::NOTHING]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def ethernet.Tag.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
-  : ethernet.Tag.CODEC.Seen :=
-  {
-    control :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    length_type :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-  }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts> for fictionet_proto_link::ethernet::Tag}::COVERED]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
@@ -237,13 +301,6 @@ def ethernet.Tag.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   let i1 ← lift (IScalar.hcast .Usize 1#isize)
   let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
   ok (Slice.len s)
-
-/-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts> for fictionet_proto_link::ethernet::Tag}::value]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
-    Visibility: public -/
-def ethernet.Tag.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
-  (seen : ethernet.Tag.CODEC.Seen) : Result ethernet.Tag := do
-  ok { control := seen.control, length_type := seen.length_type }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC::Parts> for fictionet_proto_link::ethernet::Tag}::settle_field]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
@@ -621,6 +678,8 @@ def
     fictionet_codec.view.View V) =>
     ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Tag}::CODEC]

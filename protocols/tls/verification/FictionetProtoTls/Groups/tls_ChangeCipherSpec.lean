@@ -376,6 +376,9 @@ def
     fictionet_codec.view.View V) =>
     tls.ChangeCipherSpec.Insts.Fictionet_codecLayoutLayoutAChangeCipherSpecErrorParserPutUintBe1Error.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default tls.ChangeCipherSpec
+    tls.ChangeCipherSpec tls.Error tls.change_cipher_spec.Parser
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize) tls.Error
 }
 
 end fictionet_proto_tls

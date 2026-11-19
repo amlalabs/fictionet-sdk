@@ -87,6 +87,9 @@ def
     layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.show
     LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
     viewViewInst
+  read := layout.Layout.read.default (layout.ListOf T) (layout.List T)
+    Clause0_Error (layout.Listed T Clause0_Parser Clause0_Error) emit.PutBytes
+    Clause0_Error
 }
 
 end fictionet_codec

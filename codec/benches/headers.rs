@@ -910,3 +910,101 @@ fn tcp_options_etherparse(bencher: Bencher<'_, '_>, case: usize) {
         |()| ether_options(black_box(bytes)),
     );
 }
+
+/// The value read straight from the slice, or through the parser when the
+/// slice read gives none, as a caller holding a whole message does.
+fn read<L: Layout<'static>>(parser: &mut L::Parser, bytes: &[u8]) -> L::Value
+where
+    <L::Parser as Parse>::Error: std::fmt::Debug,
+{
+    match L::read(bytes) {
+        Some((value, _)) => value,
+        None => parse(parser, bytes),
+    }
+}
+
+#[divan::bench]
+fn dns_read_fictionet(bencher: Bencher<'_, '_>) {
+    let parser = DnsHeader::parser();
+    assert_eq!(DnsHeader::read(&DNS), Some((dns_value(), 12)));
+    measure(
+        bencher,
+        "dns_read_fictionet",
+        parser,
+        dns_sum(dns_value()),
+        |parser| dns_sum(read::<DnsHeader>(parser, black_box(&DNS))),
+    );
+}
+
+#[divan::bench]
+fn ipv4_read_fictionet(bencher: Bencher<'_, '_>) {
+    let (bytes, value) = ip_fixture();
+    let parser = IpHeader::parser();
+    assert_eq!(IpHeader::read(&bytes), Some((value, 20)));
+    measure(
+        bencher,
+        "ipv4_read_fictionet",
+        parser,
+        ip_sum(value),
+        |parser| ip_sum(read::<IpHeader>(parser, black_box(&bytes))),
+    );
+}
+
+#[divan::bench]
+fn tcp_read_fictionet(bencher: Bencher<'_, '_>) {
+    let bytes = tcp_fixture();
+    let value = tcp_value();
+    let parser = TcpHeader::parser();
+    assert_eq!(TcpHeader::read(&bytes), Some((value, 20)));
+    measure(
+        bencher,
+        "tcp_read_fictionet",
+        parser,
+        tcp_sum(value),
+        |parser| tcp_sum(read::<TcpHeader>(parser, black_box(&bytes))),
+    );
+}
+
+fn option_value(option: OptionField, bytes: &[u8]) -> u64 {
+    match option {
+        OptionField::End(_) => 0,
+        OptionField::Nop(_) => 1,
+        OptionField::Mss(value) => 2 + u64::from(value.length) + u64::from(value.value),
+        OptionField::Scale(value) => 3 + u64::from(value.length) + u64::from(value.value),
+        OptionField::Sack(value) => 4 + u64::from(value.length),
+        OptionField::Stamp(value) => {
+            8 + u64::from(value.length) + u64::from(value.value) + u64::from(value.echo)
+        }
+        OptionField::Other(tag, span) => {
+            u64::from(tag) + bytes_sum(span.of(bytes).expect("valid span"))
+        }
+    }
+}
+
+/// Each option read straight from the slice, one after another.
+fn read_options(mut bytes: &[u8]) -> u64 {
+    let mut sum = 0;
+    while !bytes.is_empty() {
+        let (option, used) = OptionField::read(bytes).expect("valid TCP option");
+        sum += option_value(option, bytes);
+        bytes = &bytes[used..];
+    }
+    sum
+}
+
+#[divan::bench(args = [12, 20])]
+fn tcp_options_read_fictionet(bencher: Bencher<'_, '_>, case: usize) {
+    validate_options(case);
+    let bytes = options(case);
+    measure(
+        bencher,
+        if case == 12 {
+            "tcp_options_read_fictionet_timestamps"
+        } else {
+            "tcp_options_read_fictionet_syn"
+        },
+        (),
+        options_expected(case),
+        |()| read_options(black_box(bytes)),
+    );
+}

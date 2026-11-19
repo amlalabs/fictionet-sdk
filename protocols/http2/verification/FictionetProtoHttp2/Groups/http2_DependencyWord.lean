@@ -13,11 +13,13 @@ public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_parser
+public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_shifted
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.emit_PutUint
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_emitter
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_parser
+public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_read
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -36,6 +38,7 @@ public import FictionetCodec.Groups.parse_UintError
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseParseTUintError_end
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_coreSourceResultFedUintError_next
 public import FictionetCodec.Groups.parse_Uint_new
+public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
@@ -424,6 +427,26 @@ def
   : http2.DependencyWord :=
   { exclusive := 0#u32, stream := 0#u32 }
 
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::DependencyWord}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def
+  http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (http2.DependencyWord × Std.Usize))
+  := do
+  let o ←
+    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian bytes
+  match o with
+  | none => ok none
+  | some found =>
+    let (number, size) := found
+    let r ← http2.DependencyWord.CODEC.Parser.split number
+    match r with
+    | core.result.Result.Ok found1 => ok (some (found1, size))
+    | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::DependencyWord, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::DependencyWord}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
@@ -550,6 +573,8 @@ def
     fictionet_codec.view.View V) =>
     http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.read
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::DependencyWord}::CODEC]
@@ -676,6 +701,94 @@ def
       fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   }
 
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}::OPENS]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  http2.Dependency.Insts.Fictionet_codecLayoutWritesPairDependencyWordPairU8TupleFlawSeenPartsPairDependencyWordPairU8Tuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::NOTHING]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  : http2.Dependency.CODEC.Seen :=
+  {
+    node :=
+      http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.EMPTY,
+    weight :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
+  }
+
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::value]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+  (seen : http2.Dependency.CODEC.Seen) : Result http2.Dependency := do
+  ok { node := seen.node, weight := seen.weight }
+
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Dependency, fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_http2::http2::Dependency}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def
+  http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (http2.Dependency × Std.Usize))
+  := do
+  let i ←
+    http2.Dependency.Insts.Fictionet_codecLayoutWritesPairDependencyWordPairU8TupleFlawSeenPartsPairDependencyWordPairU8Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.read
+        s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+              s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let d ←
+                  http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+                    { node := found2, weight := found5 }
+                ok (some (d, at1))
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}::NAMES]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
@@ -693,20 +806,6 @@ def
   http2.Dependency.Insts.Fictionet_codecLayoutWritesPairDependencyWordPairU8TupleFlawSeenPartsPairDependencyWordPairU8Tuple.NAME
   : Str :=
   toStr "Dependency"
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}::OPENS]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  http2.Dependency.Insts.Fictionet_codecLayoutWritesPairDependencyWordPairU8TupleFlawSeenPartsPairDependencyWordPairU8Tuple.OPENS
-  : Result Std.U64 := do
-  let i ← lift (IScalar.hcast .U32 0#isize)
-  let i1 ← 0#u64 <<< i
-  let i2 ← lift (0#u64 ||| i1)
-  let i3 ← lift (IScalar.hcast .U32 1#isize)
-  let i4 ← 0#u64 <<< i3
-  ok (i2 ||| i4)
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_proto_http2::http2::DependencyWord, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts, (fictionet_proto_http2::http2::DependencyWord, (u8, ()))> for fictionet_proto_http2::http2::Dependency}::from_values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
@@ -728,19 +827,6 @@ def
   Result (http2.DependencyWord × (Std.U8 × Unit))
   := do
   ok (value.node, (value.weight, ()))
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::NOTHING]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
-  : http2.Dependency.CODEC.Seen :=
-  {
-    node :=
-      http2.DependencyWord.Insts.Fictionet_codecLayoutLayoutADependencyWordFlawParserPutUintBe4Flaw.EMPTY,
-    weight :=
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::COVERED]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
@@ -765,13 +851,6 @@ def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   let i1 ← lift (IScalar.hcast .Usize 1#isize)
   let s ← lift (Array.to_slice (Array.make 2#usize [ i, i1 ]))
   ok (Slice.len s)
-
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::value]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
-    Visibility: public -/
-def http2.Dependency.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
-  (seen : http2.Dependency.CODEC.Seen) : Result http2.Dependency := do
-  ok { node := seen.node, weight := seen.weight }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC::Parts> for fictionet_proto_http2::http2::Dependency}::settle_field]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
@@ -1141,6 +1220,8 @@ def
     fictionet_codec.view.View V) =>
     http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    http2.Dependency.Insts.Fictionet_codecLayoutLayoutADependencyFlawRecordDependencyFlawSeenPartsSeqPutUintBe4PutUintBe1Flaw.read
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Dependency}::CODEC]

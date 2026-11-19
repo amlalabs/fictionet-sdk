@@ -21,6 +21,7 @@ public import FictionetCodec.Groups.layout_ParseCountedSpanFlaw_end_closure
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Prefixed
 public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_parser
+public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_shifted
 public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_Be
@@ -32,6 +33,7 @@ public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_UintError
 public import FictionetCodec.Groups.parse_narrow
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -530,6 +532,48 @@ def
         fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RenegotiationInfo}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::RenegotiationInfo, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::RenegotiationInfo, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RenegotiationInfo}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RenegotiationInfo}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::RenegotiationInfo}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.RenegotiationInfo.Insts.Fictionet_codecLayoutLayoutARenegotiationInfoFlawRecordRenegotiationInfoFlawSeenPartsSeqPutUintBe1PutBytesFlaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.RenegotiationInfo × Std.Usize))
+  := do
+  let i ←
+    tls.RenegotiationInfo.Insts.Fictionet_codecLayoutWritesPairPrefixedU8TupleFlawSeenPartsPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default
+        (fictionet_codec.layout.Prefixed Std.U8) fictionet_codec.parse.Span
+        fictionet_codec.error.Flaw (fictionet_codec.layout.Counted
+        (fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U8 1#usize))
+        (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+        fictionet_codec.parse.Be 1#usize) fictionet_codec.emit.PutBytes)
+        fictionet_codec.error.Flaw s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let ri ←
+            tls.RenegotiationInfo.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+              { renegotiated_connection := found2 }
+          ok (some (ri, «at»))
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RenegotiationInfo}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::RenegotiationInfo, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::RenegotiationInfo, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RenegotiationInfo}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RenegotiationInfo}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::RenegotiationInfo}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -640,6 +684,8 @@ def
     fictionet_codec.view.View V) =>
     tls.RenegotiationInfo.Insts.Fictionet_codecLayoutLayoutARenegotiationInfoFlawRecordRenegotiationInfoFlawSeenPartsSeqPutUintBe1PutBytesFlaw.show
     fictionet_codecviewViewInst
+  read :=
+    tls.RenegotiationInfo.Insts.Fictionet_codecLayoutLayoutARenegotiationInfoFlawRecordRenegotiationInfoFlawSeenPartsSeqPutUintBe1PutBytesFlaw.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RenegotiationInfo}::CODEC]

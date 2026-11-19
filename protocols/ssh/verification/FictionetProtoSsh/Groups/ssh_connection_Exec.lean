@@ -16,6 +16,7 @@ public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
@@ -24,6 +25,7 @@ public import FictionetProtoSsh.Groups.ssh_PutOctets
 public import FictionetProtoSsh.Groups.ssh_PutOctets_Insts_Fictionet_codecEmitEmit_emit
 public import FictionetProtoSsh.Groups.ssh_Octets
 public import FictionetProtoSsh.Groups.ssh_Octets_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_EMPTY
+public import FictionetProtoSsh.Groups.ssh_Octets_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_shifted
 public import FictionetProtoSsh.Groups.ssh_Octets_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_parser
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -431,6 +433,43 @@ def
       ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   }
 
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Exec, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::Exec, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::Parts>, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Exec}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def
+  ssh_connection.Exec.Insts.Fictionet_codecLayoutLayoutAExecErrorRecordExecErrorSeenPartsPutOctetsError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh_connection.Exec × Std.Usize))
+  := do
+  let i ←
+    ssh_connection.Exec.Insts.Fictionet_codecLayoutWritesPairOctetsTupleErrorSeenPartsPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default ssh.Octets
+        fictionet_codec.parse.Span ssh.Error ssh.ReadOctets ssh.PutOctets
+        ssh.Error s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let e ←
+            ssh_connection.Exec.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+              { command := found2 }
+          ok (some (e, «at»))
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Exec, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::Exec, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC::Parts>, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Exec}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
@@ -529,6 +568,8 @@ def
     fictionet_codec.view.View V) =>
     ssh_connection.Exec.Insts.Fictionet_codecLayoutLayoutAExecErrorRecordExecErrorSeenPartsPutOctetsError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh_connection.Exec.Insts.Fictionet_codecLayoutLayoutAExecErrorRecordExecErrorSeenPartsPutOctetsError.read
 }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Exec}::CODEC]

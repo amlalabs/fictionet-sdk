@@ -17,10 +17,12 @@ public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_shifted
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_parser
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_EMPTY
 @[expose] public section
@@ -541,6 +543,80 @@ def
       quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY
   }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::EcnCounts}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::EcnCounts, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::EcnCounts, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::EcnCounts}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::EcnCounts}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::EcnCounts}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.EcnCounts.Insts.Fictionet_codecLayoutLayoutAEcnCountsFlawRecordEcnCountsFlawSeenPartsSeqPutIntegerSeqPutIntegerPutIntegerFlaw.read
+  (bytes : Slice Std.U8) : Result (Option (quic.EcnCounts × Std.Usize)) := do
+  let i ←
+    quic.EcnCounts.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntPairVarIntTupleFlawSeenPartsPairVarIntPairVarIntPairVarIntTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default quic.varint.VarInt
+        quic.varint.VarInt fictionet_codec.error.Flaw quic.varint.Integer
+        quic.varint.PutInteger fictionet_codec.error.Flaw s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.layout.Layout.read.default quic.varint.VarInt
+              quic.varint.VarInt fictionet_codec.error.Flaw quic.varint.Integer
+              quic.varint.PutInteger fictionet_codec.error.Flaw s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let s2 ← fictionet_codec.parse.rest bytes at1
+                let o4 ←
+                  fictionet_codec.layout.Layout.read.default quic.varint.VarInt
+                    quic.varint.VarInt fictionet_codec.error.Flaw
+                    quic.varint.Integer quic.varint.PutInteger
+                    fictionet_codec.error.Flaw s2
+                match o4 with
+                | none => ok none
+                | some found6 =>
+                  let (found7, size2) := found6
+                  let r2 ←
+                    quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
+                      found7 at1
+                  match r2 with
+                  | core.result.Result.Ok found8 =>
+                    let o5 ← lift (Usize.checked_add at1 size2)
+                    match o5 with
+                    | none => ok none
+                    | some at2 =>
+                      let ec ←
+                        quic.EcnCounts.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+                          { ect0 := found2, ect1 := found5, ce := found8 }
+                      ok (some (ec, at2))
+                  | core.result.Result.Err _ => ok none
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::EcnCounts}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::EcnCounts, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::EcnCounts, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::EcnCounts}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::EcnCounts}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::EcnCounts}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -655,6 +731,8 @@ def
     fictionet_codec.view.View V) =>
     quic.EcnCounts.Insts.Fictionet_codecLayoutLayoutAEcnCountsFlawRecordEcnCountsFlawSeenPartsSeqPutIntegerSeqPutIntegerPutIntegerFlaw.show
     fictionet_codecviewViewInst
+  read :=
+    quic.EcnCounts.Insts.Fictionet_codecLayoutLayoutAEcnCountsFlawRecordEcnCountsFlawSeenPartsSeqPutIntegerSeqPutIntegerPutIntegerFlaw.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::EcnCounts}::CODEC]

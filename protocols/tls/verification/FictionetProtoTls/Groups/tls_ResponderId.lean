@@ -14,7 +14,6 @@ public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_wide
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
-public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_size
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.emit_PutBytes
@@ -25,24 +24,28 @@ public import FictionetCodec.Groups.layout_Counted_Insts_Fictionet_codecParseByt
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_read
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_List
 public import FictionetCodec.Groups.layout_ListOf
 public import FictionetCodec.Groups.layout_ListOf_Insts_Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error_EMPTY
 public import FictionetCodec.Groups.layout_ListOf_Insts_Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error_parser
+public import FictionetCodec.Groups.layout_ListOf_Insts_Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error_shifted
 public import FictionetCodec.Groups.layout_Listed
 public import FictionetCodec.Groups.layout_ParseCountedSpanFlaw_end_closure
 public import FictionetCodec.Groups.layout_ParseListedListClause0_Error_end_closure
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Prefixed
 public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_parser
+public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_shifted
 public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.layout_Tail
 public import FictionetCodec.Groups.layout_Tail_Insts_Fictionet_codecParseParseSpanFlaw_reset
+public import FictionetCodec.Groups.layout_ToEnd
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_EMPTY
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_shifted
-public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_size
 public import FictionetCodec.Groups.layout_choice_show
 public import FictionetCodec.Groups.parse_Be
 public import FictionetCodec.Groups.parse_Bytewise
@@ -57,6 +60,7 @@ public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_UintError
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.parse_Uint_new
+public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.parse_count_of
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
@@ -551,6 +555,52 @@ def
         fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ResponderId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ResponderId, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ResponderId, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ResponderId}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ResponderId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ResponderId}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.ResponderId.Insts.Fictionet_codecLayoutLayoutAResponderIdErrorRecordResponderIdErrorSeenPartsSeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.ResponderId × Std.Usize)) := do
+  let i ←
+    tls.ResponderId.Insts.Fictionet_codecLayoutWritesPairPrefixedIntU16BeTupleErrorSeenPartsPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default
+        (fictionet_codec.layout.Prefixed (fictionet_codec.layout.Int Std.U16
+        fictionet_codec.parse.Be)) fictionet_codec.parse.Span
+        fictionet_codec.error.Flaw (fictionet_codec.layout.Counted
+        (fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U16 2#usize))
+        (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+        fictionet_codec.parse.Be 2#usize) fictionet_codec.emit.PutBytes)
+        fictionet_codec.error.Flaw s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.U16.Insts.Fictionet_codecParseNumber found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let b ← fictionet_codec.parse.Span.is_empty found2
+        if b
+        then ok none
+        else
+          let o1 ← lift (Usize.checked_add 0#usize size)
+          match o1 with
+          | none => ok none
+          | some «at» =>
+            let ri ←
+              tls.ResponderId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                { id := found2 }
+            ok (some (ri, «at»))
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ResponderId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ResponderId, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ResponderId, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ResponderId}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ResponderId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ResponderId}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -662,6 +712,8 @@ def
     fictionet_codec.view.View V) =>
     tls.ResponderId.Insts.Fictionet_codecLayoutLayoutAResponderIdErrorRecordResponderIdErrorSeenPartsSeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.ResponderId.Insts.Fictionet_codecLayoutLayoutAResponderIdErrorRecordResponderIdErrorSeenPartsSeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ResponderId}::CODEC]
@@ -1338,6 +1390,100 @@ def
           fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OcspRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::OcspRequest, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::OcspRequest, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OcspRequest}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OcspRequest}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::OcspRequest}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.OcspRequest.Insts.Fictionet_codecLayoutLayoutAOcspRequestErrorRecordOcspRequestErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.OcspRequest × Std.Usize)) := do
+  let i ←
+    tls.OcspRequest.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfResponderIdPairPrefixedIntU16BeTupleErrorSeenPartsPairU16PairListResponderIdPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let _ ←
+      tls.OcspRequest.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian found1
+          0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.layout.Layout.read.default
+              (fictionet_codec.layout.ListOf tls.ResponderId)
+              (fictionet_codec.layout.List tls.ResponderId) tls.Error
+              (fictionet_codec.layout.Listed tls.ResponderId
+              (fictionet_codec.layout.Record tls.ResponderId tls.Error
+              tls.ResponderId.CODEC.Seen tls.ResponderId.CODEC.Parts)
+              tls.Error) fictionet_codec.emit.PutBytes tls.Error s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.shifted
+                tls.ResponderId.Insts.Fictionet_codecLayoutLayoutAResponderIdErrorRecordResponderIdErrorSeenPartsSeqPutUintBe2PutBytesError
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let s2 ← fictionet_codec.parse.rest bytes at1
+                let o4 ←
+                  fictionet_codec.layout.Layout.read.default
+                    (fictionet_codec.layout.Prefixed
+                    (fictionet_codec.layout.Int Std.U16
+                    fictionet_codec.parse.Be)) fictionet_codec.parse.Span
+                    fictionet_codec.error.Flaw (fictionet_codec.layout.Counted
+                    (fictionet_codec.parse.Uint fictionet_codec.parse.Be
+                    Std.U16 2#usize)) (fictionet_codec.parse.Seq
+                    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be
+                    2#usize) fictionet_codec.emit.PutBytes)
+                    fictionet_codec.error.Flaw s2
+                match o4 with
+                | none => ok none
+                | some found6 =>
+                  let (found7, size2) := found6
+                  let r2 ←
+                    fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
+                      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+                      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+                      fictionet_codec.U16.Insts.Fictionet_codecParseNumber
+                      found7 at1
+                  match r2 with
+                  | core.result.Result.Ok found8 =>
+                    let o5 ← lift (Usize.checked_add at1 size2)
+                    match o5 with
+                    | none => ok none
+                    | some at2 =>
+                      let or ←
+                        tls.OcspRequest.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                          {
+                            responder_length := found2,
+                            responders := found5,
+                            request_extensions := found8
+                          }
+                      ok (some (or, at2))
+                  | core.result.Result.Err _ => ok none
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OcspRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::OcspRequest, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::OcspRequest, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OcspRequest}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OcspRequest}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::OcspRequest}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -1492,6 +1638,8 @@ def
     fictionet_codec.view.View V) =>
     tls.OcspRequest.Insts.Fictionet_codecLayoutLayoutAOcspRequestErrorRecordOcspRequestErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.OcspRequest.Insts.Fictionet_codecLayoutLayoutAOcspRequestErrorRecordOcspRequestErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OcspRequest}::CODEC]
@@ -2239,6 +2387,62 @@ def
     tls.OcspRequest.Insts.Fictionet_codecLayoutLayoutAOcspRequestErrorRecordOcspRequestErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.EMPTY
   ok (tls.StatusRequest.Ocsp or)
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::StatusRequest, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::Parser, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::Emitter<'a>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::StatusRequest}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.StatusRequest.Insts.Fictionet_codecLayoutLayoutAStatusRequestErrorParserEmitterError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.StatusRequest × Std.Usize))
+  := do
+  let o ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+      bytes
+  match o with
+  | none => ok none
+  | some found =>
+    let (tag, width) := found
+    let rest ← fictionet_codec.parse.rest bytes width
+    match tag with
+    | 1#uscalar =>
+      let o1 ←
+        tls.OcspRequest.Insts.Fictionet_codecLayoutLayoutAOcspRequestErrorRecordOcspRequestErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          tls.OcspRequest.Insts.Fictionet_codecLayoutLayoutAOcspRequestErrorRecordOcspRequestErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (tls.StatusRequest.Ocsp found2, size1))
+        | core.result.Result.Err _ => ok none
+    | _ =>
+      let o1 ←
+        fictionet_codec.layout.Layout.read.default fictionet_codec.layout.ToEnd
+          fictionet_codec.parse.Span fictionet_codec.error.Flaw
+          fictionet_codec.layout.Tail fictionet_codec.emit.PutBytes
+          fictionet_codec.error.Flaw rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (tls.StatusRequest.Other tag found2, size1))
+        | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::StatusRequest, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::Parser, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::Emitter<'a>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::StatusRequest}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -2277,35 +2481,5 @@ def
     | core.result.Result.Ok value2 =>
       ok (core.result.Result.Ok (tls.StatusRequest.Other tag value2))
     | core.result.Result.Err flaw => ok (core.result.Result.Err flaw)
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::StatusRequest, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::Parser, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::Emitter<'a>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::StatusRequest}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.StatusRequest.Insts.Fictionet_codecLayoutLayoutAStatusRequestErrorParserEmitterError.size
-  (value : tls.StatusRequest) : Result Std.Usize := do
-  let choice ←
-    match value with
-    | tls.StatusRequest.Ocsp value1 =>
-      tls.OcspRequest.Insts.Fictionet_codecLayoutLayoutAOcspRequestErrorRecordOcspRequestErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.size
-        value1
-    | tls.StatusRequest.Other _ value1 =>
-      fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.size
-        value1
-  let i ←
-    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.size
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
-  ok (core.num.Usize.saturating_add i choice)
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::FLAG]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-@[global_simps, irreducible] def tls.StatusRequest.CODEC.FLAG : Std.U8 := 0#u8
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::named]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
-def tls.StatusRequest.CODEC.named (tag : Std.U8) : Result Bool := do
-  match tag with
-  | 1#uscalar => ok true
-  | _ => ok false
 
 end fictionet_proto_tls

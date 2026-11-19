@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayo
 public import FictionetCodec.Groups.layout_tagged
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_ResponderId
+public import FictionetProtoTls.Groups.tls_StatusRequest_CODEC_FLAG
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,6 +28,13 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_tls
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::named]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
+def tls.StatusRequest.CODEC.named (tag : Std.U8) : Result Bool := do
+  match tag with
+  | 1#uscalar => ok true
+  | _ => ok false
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::StatusRequest, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::Parser, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::StatusRequest}::CODEC::Emitter<'a>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::StatusRequest}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/

@@ -20,12 +20,14 @@ public import FictionetCodec.Groups.parse_Be
 public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_Extensions
 public import FictionetProtoTls.Groups.tls_ReadExtensions
 public import FictionetProtoTls.Groups.tls_Extensions_Insts_Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError_parser
 public import FictionetProtoTls.Groups.tls_ReadExtensions_Insts_Fictionet_codecParseParseExtensionsError_end
+public import FictionetProtoTls.Groups.tls_Extensions_Insts_Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError_shifted
 public import FictionetProtoTls.Groups.tls_Extensions_Insts_Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -437,6 +439,46 @@ def
     tls.Extensions.Insts.Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError.EMPTY
   ok { extensions := e }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EncryptedExtensions}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EncryptedExtensions, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EncryptedExtensions, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EncryptedExtensions}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EncryptedExtensions}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::EncryptedExtensions}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.EncryptedExtensions.Insts.Fictionet_codecLayoutLayoutAEncryptedExtensionsErrorRecordEncryptedExtensionsErrorSeenPartsSeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.EncryptedExtensions × Std.Usize))
+  := do
+  let i ←
+    tls.EncryptedExtensions.Insts.Fictionet_codecLayoutWritesPairExtensionsTupleErrorSeenPartsPairExtensionsTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let _ ←
+      tls.EncryptedExtensions.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default tls.Extensions tls.Extensions
+        tls.Error tls.ReadExtensions (fictionet_codec.parse.Seq
+        (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+        fictionet_codec.emit.PutBytes) tls.Error s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        tls.Extensions.Insts.Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let ee ←
+            tls.EncryptedExtensions.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+              { extensions := found2 }
+          ok (some (ee, «at»))
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EncryptedExtensions}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EncryptedExtensions, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EncryptedExtensions, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EncryptedExtensions}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EncryptedExtensions}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::EncryptedExtensions}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -543,6 +585,8 @@ def
     fictionet_codec.view.View V) =>
     tls.EncryptedExtensions.Insts.Fictionet_codecLayoutLayoutAEncryptedExtensionsErrorRecordEncryptedExtensionsErrorSeenPartsSeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.EncryptedExtensions.Insts.Fictionet_codecLayoutLayoutAEncryptedExtensionsErrorRecordEncryptedExtensionsErrorSeenPartsSeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EncryptedExtensions}::CODEC]

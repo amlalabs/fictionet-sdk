@@ -17,6 +17,7 @@ public import FictionetCodec.Groups.layout_List
 public import FictionetCodec.Groups.layout_ListOf
 public import FictionetCodec.Groups.layout_ListOf_Insts_Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error_EMPTY
 public import FictionetCodec.Groups.layout_ListOf_Insts_Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error_parser
+public import FictionetCodec.Groups.layout_ListOf_Insts_Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error_shifted
 public import FictionetCodec.Groups.layout_Listed
 public import FictionetCodec.Groups.layout_ParseListedListClause0_Error_end_closure
 public import FictionetCodec.Groups.layout_Parts
@@ -30,6 +31,7 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_pull_loop
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.Source
@@ -385,6 +387,9 @@ def
     fictionet_codec.view.View V) =>
     tls.PaddingByte.Insts.Fictionet_codecLayoutLayoutAPaddingByteErrorParserPutUintBe1Error.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default tls.PaddingByte
+    tls.PaddingByte tls.Error tls.padding_byte.Parser
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize) tls.Error
 }
 
 /-- [fictionet_proto_tls::tls::Padding]
@@ -761,6 +766,46 @@ def
       tls.PaddingByte.Insts.Fictionet_codecLayoutLayoutAPaddingByteErrorParserPutUintBe1Error
   ok { zeros := l }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Padding}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Padding, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Padding, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Padding}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Padding}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Padding}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.Padding × Std.Usize)) := do
+  let i ←
+    tls.Padding.Insts.Fictionet_codecLayoutWritesPairListOfPaddingByteTupleErrorSeenPartsPairListPaddingByteTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let _ ←
+      tls.Padding.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.NOTHING
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default (fictionet_codec.layout.ListOf
+        tls.PaddingByte) (fictionet_codec.layout.List tls.PaddingByte)
+        tls.Error (fictionet_codec.layout.Listed tls.PaddingByte
+        tls.padding_byte.Parser tls.Error) fictionet_codec.emit.PutBytes
+        tls.Error s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.shifted
+          tls.PaddingByte.Insts.Fictionet_codecLayoutLayoutAPaddingByteErrorParserPutUintBe1Error
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let p ←
+            tls.Padding.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+              { zeros := found2 }
+          ok (some (p, «at»))
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Padding}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Padding, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Padding, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Padding}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Padding}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Padding}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -859,6 +904,8 @@ def
     fictionet_codec.view.View V) =>
     tls.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Padding}::CODEC]

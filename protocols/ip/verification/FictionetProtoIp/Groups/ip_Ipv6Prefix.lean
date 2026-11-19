@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_EMPTY
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_parser
+public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_shifted
 public import FictionetCodec.Groups.PairWPair_Insts_Fictionet_codecLayoutEmitsAEPairSeq_emitter
 public import FictionetCodec.Groups.PairWTuple_Insts_Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter_emitter
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_byte_at
@@ -16,6 +17,7 @@ public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_parser
+public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_shifted
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.emit_PutArray
 public import FictionetCodec.Groups.emit_PutUint
@@ -23,8 +25,11 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_read
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_shifted
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_emitter
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_parser
+public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_read
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -44,6 +49,7 @@ public import FictionetCodec.Groups.parse_UintError
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseParseTUintError_end
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_coreSourceResultFedUintError_next
 public import FictionetCodec.Groups.parse_Uint_new
+public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
@@ -431,6 +437,24 @@ def
   : ip.Ipv6Prefix :=
   { version := 0#u32, traffic_class := 0#u32, flow_label := 0#u32 }
 
+/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6Prefix}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
+    Visibility: public -/
+def
+  ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.read
+  (bytes : Slice Std.U8) : Result (Option (ip.Ipv6Prefix × Std.Usize)) := do
+  let o ←
+    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian bytes
+  match o with
+  | none => ok none
+  | some found =>
+    let (number, size) := found
+    let r ← ip.Ipv6Prefix.CODEC.Parser.split number
+    match r with
+    | core.result.Result.Ok found1 => ok (some (found1, size))
+    | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6Prefix, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6Prefix}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
@@ -577,6 +601,8 @@ def
     fictionet_codec.view.View V) =>
     ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.read
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6Prefix}::CODEC]
@@ -1375,6 +1401,140 @@ def
         16#usize)
   }
 
+/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
+    Visibility: public -/
+def
+  ip.Ipv6.Insts.Fictionet_codecLayoutLayoutAIpv6FlawRecordIpv6FlawSeenPartsSeqPutUintBe4SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutArray16PutArray16Flaw.read
+  (bytes : Slice Std.U8) : Result (Option (ip.Ipv6 × Std.Usize)) := do
+  let i ←
+    ip.Ipv6.Insts.Fictionet_codecLayoutWritesPairIpv6PrefixPairIntU16BePairU8PairU8PairArrayU816PairArrayU816TupleFlawSeenPartsPairIpv6PrefixPairU16PairU8PairU8PairArrayU816PairArrayU816Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.read
+        s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        ip.Ipv6Prefix.Insts.Fictionet_codecLayoutLayoutAIpv6PrefixFlawParserPutUintBe4Flaw.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
+              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let s2 ← fictionet_codec.parse.rest bytes at1
+                let o4 ←
+                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+                    s2
+                match o4 with
+                | none => ok none
+                | some found6 =>
+                  let (found7, size2) := found6
+                  let r2 ←
+                    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                      found7 at1
+                  match r2 with
+                  | core.result.Result.Ok found8 =>
+                    let o5 ← lift (Usize.checked_add at1 size2)
+                    match o5 with
+                    | none => ok none
+                    | some at2 =>
+                      let s3 ← fictionet_codec.parse.rest bytes at2
+                      let o6 ←
+                        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+                          s3
+                      match o6 with
+                      | none => ok none
+                      | some found9 =>
+                        let (found10, size3) := found9
+                        let r3 ←
+                          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                            found10 at2
+                        match r3 with
+                        | core.result.Result.Ok found11 =>
+                          let o7 ← lift (Usize.checked_add at2 size3)
+                          match o7 with
+                          | none => ok none
+                          | some at3 =>
+                            let s4 ← fictionet_codec.parse.rest bytes at3
+                            let o8 ←
+                              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+                                16#usize s4
+                            match o8 with
+                            | none => ok none
+                            | some found12 =>
+                              let (found13, size4) := found12
+                              let r4 ←
+                                fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                                  found13 at3
+                              match r4 with
+                              | core.result.Result.Ok found14 =>
+                                let o9 ← lift (Usize.checked_add at3 size4)
+                                match o9 with
+                                | none => ok none
+                                | some at4 =>
+                                  let s5 ←
+                                    fictionet_codec.parse.rest bytes at4
+                                  let o10 ←
+                                    fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+                                      16#usize s5
+                                  match o10 with
+                                  | none => ok none
+                                  | some found15 =>
+                                    let (found16, size5) := found15
+                                    let r5 ←
+                                      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                                        found16 at4
+                                    match r5 with
+                                    | core.result.Result.Ok found17 =>
+                                      let o11 ←
+                                        lift (Usize.checked_add at4 size5)
+                                      match o11 with
+                                      | none => ok none
+                                      | some at5 =>
+                                        let i1 ←
+                                          ip.Ipv6.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+                                            {
+                                              «prefix» := found2,
+                                              payload_length := found5,
+                                              next_header := found8,
+                                              hop_limit := found11,
+                                              source := found14,
+                                              destination := found17
+                                            }
+                                        ok (some (i1, at5))
+                                    | core.result.Result.Err _ => ok none
+                              | core.result.Result.Err _ => ok none
+                        | core.result.Result.Err _ => ok none
+                  | core.result.Result.Err _ => ok none
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ip::ip::Ipv6, fictionet_codec::error::Flaw, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Seen, fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ip::ip::Ipv6}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
     Visibility: public -/
@@ -1522,6 +1682,8 @@ def
     fictionet_codec.view.View V) =>
     ip.Ipv6.Insts.Fictionet_codecLayoutLayoutAIpv6FlawRecordIpv6FlawSeenPartsSeqPutUintBe4SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutArray16PutArray16Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    ip.Ipv6.Insts.Fictionet_codecLayoutLayoutAIpv6FlawRecordIpv6FlawSeenPartsSeqPutUintBe4SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutArray16PutArray16Flaw.read
 }
 
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::Ipv6}::CODEC]

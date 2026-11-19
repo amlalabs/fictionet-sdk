@@ -2739,6 +2739,10 @@ def
     fictionet_codec.view.View V) =>
     ssh_connection.ChannelOpen.Insts.Fictionet_codecLayoutLayoutAChannelOpenErrorReaderWriterError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default ssh_connection.ChannelOpen
+    ssh_connection.ChannelOpen ssh.Error
+    ssh_connection.ChannelOpen.CODEC.Reader
+    ssh_connection.ChannelOpen.CODEC.Writer ssh.Error
 }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpen}::CODEC]

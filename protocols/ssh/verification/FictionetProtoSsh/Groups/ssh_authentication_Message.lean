@@ -29,6 +29,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.parse_Uint_new
+public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
@@ -47,6 +48,7 @@ public import FictionetProtoSsh.Groups.ssh_PutOctets_Insts_Fictionet_codecEmitEm
 public import FictionetProtoSsh.Groups.ssh_Utf8_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_parser
 public import FictionetProtoSsh.Groups.ssh_authentication_Request_Insts_Fictionet_codecLayoutWritesPairUtf8PairServiceNamePairServiceNamePairToEndTupleErrorSeenPartsPairSpanPairSp_b95209b97808c4d6
 public import FictionetProtoSsh.Groups.ssh_authentication_Request_Insts_Fictionet_codecLayoutLayoutARequestErrorRecordRequestErrorSeenPartsSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError_EMPTY
+public import FictionetProtoSsh.Groups.ssh_authentication_Request_Insts_Fictionet_codecLayoutLayoutARequestErrorRecordRequestErrorSeenPartsSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError_read
 public import FictionetProtoSsh.Groups.ssh_authentication_Request_Insts_Fictionet_codecLayoutLayoutARequestErrorRecordRequestErrorSeenPartsSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError_shifted
 public import FictionetProtoSsh.Groups.ssh_authentication_Request_Insts_Fictionet_codecLayoutLayoutARequestErrorRecordRequestErrorSeenPartsSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError_size
 public import FictionetProtoSsh.Groups.ssh_authentication_Request_Insts_Fictionet_codecLayoutLayoutARequestErrorRecordRequestErrorSeenPartsSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError_parser
@@ -56,6 +58,7 @@ public import FictionetProtoSsh.Groups.ssh_authentication_Failure_CODEC_Parts
 public import FictionetProtoSsh.Groups.ssh_authentication_Failure_Insts_CoreCmpPartialEqFailure_eq
 public import FictionetProtoSsh.Groups.ssh_NameList_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_parser
 public import FictionetProtoSsh.Groups.ssh_authentication_Failure_Insts_Fictionet_codecLayoutWritesPairNameListPairBooleanTupleErrorSeenPartsPairSpanPairBooleanTuple_from_values
+public import FictionetProtoSsh.Groups.ssh_authentication_Failure_Insts_Fictionet_codecLayoutLayoutAFailureErrorRecordFailureErrorSeenPartsSeqPutOctetsPutUintBe1Error_read
 public import FictionetProtoSsh.Groups.ssh_authentication_Failure_Insts_Fictionet_codecLayoutLayoutAFailureErrorRecordFailureErrorSeenPartsSeqPutOctetsPutUintBe1Error_shifted
 public import FictionetProtoSsh.Groups.ssh_authentication_Failure_Insts_Fictionet_codecLayoutLayoutAFailureErrorRecordFailureErrorSeenPartsSeqPutOctetsPutUintBe1Error_size
 public import FictionetProtoSsh.Groups.ssh_authentication_Failure_Insts_Fictionet_codecLayoutLayoutAFailureErrorRecordFailureErrorSeenPartsSeqPutOctetsPutUintBe1Error_parser
@@ -934,6 +937,82 @@ def
   ssh.authentication.Message.Request
     ssh.authentication.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorRecordRequestErrorSeenPartsSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError.EMPTY
 
+/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::Parser, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Message}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
+    Visibility: public -/
+def
+  ssh.authentication.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh.authentication.Message × Std.Usize))
+  := do
+  let o ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+      bytes
+  match o with
+  | none => ok none
+  | some found =>
+    let (tag, width) := found
+    let rest ← fictionet_codec.parse.rest bytes width
+    match tag with
+    | 50#uscalar =>
+      let o1 ←
+        ssh.authentication.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorRecordRequestErrorSeenPartsSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.authentication.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorRecordRequestErrorSeenPartsSeqPutOctetsSeqPutOctetsSeqPutOctetsPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.authentication.Message.Request found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 51#uscalar =>
+      let o1 ←
+        ssh.authentication.Failure.Insts.Fictionet_codecLayoutLayoutAFailureErrorRecordFailureErrorSeenPartsSeqPutOctetsPutUintBe1Error.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.authentication.Failure.Insts.Fictionet_codecLayoutLayoutAFailureErrorRecordFailureErrorSeenPartsSeqPutOctetsPutUintBe1Error.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.authentication.Message.Failure found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 52#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.authentication.Message.Success found2, size1))
+        | core.result.Result.Err _ => ok none
+    | _ => ok none
+
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::Parser, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Message}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
@@ -1109,6 +1188,8 @@ def
     fictionet_codec.view.View V) =>
     ssh.authentication.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh.authentication.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.read
 }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Message}::CODEC::named]:

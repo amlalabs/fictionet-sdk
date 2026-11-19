@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_EMPTY
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_parser
+public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_shifted
 public import FictionetCodec.Groups.PairWPair_Insts_Fictionet_codecLayoutEmitsAEPairSeq_emitter
 public import FictionetCodec.Groups.PairWTuple_Insts_Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter_emitter
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_byte_at
@@ -25,6 +26,7 @@ public import FictionetCodec.Groups.layout_ParseCountedSpanFlaw_end_closure
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Prefixed
 public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_parser
+public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_shifted
 public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_Be
@@ -39,12 +41,14 @@ public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_UintError
 public import FictionetCodec.Groups.parse_narrow
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_MAX_CID_LEN
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_shifted
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_parser
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_EMPTY
 public import FictionetProtoQuic.Groups.quic_Error_Insts_CoreConvertFromFlaw_from
@@ -794,6 +798,123 @@ def
         16#usize)
   }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::NewConnectionId, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::NewConnectionId, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::emit::PutArray<16usize>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::NewConnectionId}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.NewConnectionId.Insts.Fictionet_codecLayoutLayoutANewConnectionIdErrorRecordNewConnectionIdErrorSeenPartsSeqPutIntegerSeqPutIntegerSeqSeqPutUintBe1PutBytesPutArray16Error.read
+  (bytes : Slice Std.U8) :
+  Result (Option (quic.NewConnectionId × Std.Usize))
+  := do
+  let i ←
+    quic.NewConnectionId.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntPairPrefixedU8PairArrayU816TupleErrorSeenPartsPairVarIntPairVarIntPairSpanPairArrayU816Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default quic.varint.VarInt
+        quic.varint.VarInt fictionet_codec.error.Flaw quic.varint.Integer
+        quic.varint.PutInteger fictionet_codec.error.Flaw s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.layout.Layout.read.default quic.varint.VarInt
+              quic.varint.VarInt fictionet_codec.error.Flaw quic.varint.Integer
+              quic.varint.PutInteger fictionet_codec.error.Flaw s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              if found5.value <= found2.value
+              then
+                let o3 ← lift (Usize.checked_add «at» size1)
+                match o3 with
+                | none => ok none
+                | some at1 =>
+                  let s2 ← fictionet_codec.parse.rest bytes at1
+                  let o4 ←
+                    fictionet_codec.layout.Layout.read.default
+                      (fictionet_codec.layout.Prefixed Std.U8)
+                      fictionet_codec.parse.Span fictionet_codec.error.Flaw
+                      (fictionet_codec.layout.Counted
+                      (fictionet_codec.parse.Uint fictionet_codec.parse.Be
+                      Std.U8 1#usize)) (fictionet_codec.parse.Seq
+                      (fictionet_codec.emit.PutUint fictionet_codec.parse.Be
+                      1#usize) fictionet_codec.emit.PutBytes)
+                      fictionet_codec.error.Flaw s2
+                  match o4 with
+                  | none => ok none
+                  | some found6 =>
+                    let (found7, size2) := found6
+                    let r2 ←
+                      fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
+                        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+                        fictionet_codec.U8.Insts.Fictionet_codecParseNumber
+                        found7 at1
+                    match r2 with
+                    | core.result.Result.Ok found8 =>
+                      let b ← fictionet_codec.parse.Span.is_empty found8
+                      if b
+                      then ok none
+                      else
+                        let i1 ← fictionet_codec.parse.Span.len found8
+                        if i1 <= quic.MAX_CID_LEN
+                        then
+                          let o5 ← lift (Usize.checked_add at1 size2)
+                          match o5 with
+                          | none => ok none
+                          | some at2 =>
+                            let s3 ← fictionet_codec.parse.rest bytes at2
+                            let o6 ←
+                              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+                                16#usize s3
+                            match o6 with
+                            | none => ok none
+                            | some found9 =>
+                              let (found10, size3) := found9
+                              let r3 ←
+                                fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+                                  found10 at2
+                              match r3 with
+                              | core.result.Result.Ok found11 =>
+                                let o7 ← lift (Usize.checked_add at2 size3)
+                                match o7 with
+                                | none => ok none
+                                | some at3 =>
+                                  let nci ←
+                                    quic.NewConnectionId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                                      {
+                                        sequence := found2,
+                                        retire_prior_to := found5,
+                                        id := found8,
+                                        reset_token := found11
+                                      }
+                                  ok (some (nci, at3))
+                              | core.result.Result.Err _ => ok none
+                        else ok none
+                    | core.result.Result.Err _ => ok none
+              else ok none
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::NewConnectionId, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::NewConnectionId, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::emit::PutArray<16usize>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::NewConnectionId}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -933,6 +1054,8 @@ def
     fictionet_codec.view.View V) =>
     quic.NewConnectionId.Insts.Fictionet_codecLayoutLayoutANewConnectionIdErrorRecordNewConnectionIdErrorSeenPartsSeqPutIntegerSeqPutIntegerSeqSeqPutUintBe1PutBytesPutArray16Error.show
     fictionet_codecviewViewInst
+  read :=
+    quic.NewConnectionId.Insts.Fictionet_codecLayoutLayoutANewConnectionIdErrorRecordNewConnectionIdErrorSeenPartsSeqPutIntegerSeqPutIntegerSeqSeqPutUintBe1PutBytesPutArray16Error.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::NewConnectionId}::CODEC]
