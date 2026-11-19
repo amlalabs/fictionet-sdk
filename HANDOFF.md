@@ -49,6 +49,8 @@ wire soundness, recursive bounds for the indexed value, and scalar root
 wire-to-index agreement.
 Merge `0dbe5c283d` brings JSON through `cf729801b7`, connecting arbitrary
 successful container decodes to the independent source-order grammar.
+Merge `c3427dd4a0` brings JSON through `8bd6b561dc`, proving completeness
+of general-mode decoding for the entire independent bounded wire grammar.
 
 ## Done
 
@@ -332,6 +334,21 @@ successful container decodes to the independent source-order grammar.
   Aeneas library. The JOSE codec and both RFC specification packages
   passed with empty theorem and translation axiom lists. Cargo's generated
   workspace lockfile delta was restored after the gate.
+- The complete JSON proof extends JOSE's wire refinement to exact
+  acceptance for compact JWS, signed JWT and both JWK readers. From the
+  independent bounded grammar, the translated routines return the same
+  payload or key bytes. The source header determines one decoded `typ`,
+  and the signed fixture's escaped header now exercises the translated
+  object reader and protected-header checker.
+- Eight JOSE and nine JSON Rust tests, strict JOSE Clippy, rustfmt, Cargo
+  docs, benchmark smoke tests, and forced translation generation and
+  comparison passed. Both standalone JSON and JOSE builds passed with
+  `lake build --wfail` and the sourced private Aeneas library.
+- Gate record `proto-jose-target/verify-runs/1795046603752338945.json`
+  verifies `938e13037a` in the assigned worktree with its private Aeneas
+  library. The JOSE codec and both RFC specification packages passed
+  with empty theorem and translation axiom lists. Cargo's generated
+  workspace lockfile delta was restored after the gate.
 
 ## Continuation commits
 
@@ -344,6 +361,8 @@ successful container decodes to the independent source-order grammar.
 | `c46588a206` | Benchmark signed JWT verification with the SDK Ed25519 implementation. |
 | `0dbe5c283d` | Merge the shared recursive JSON wire and index agreement. |
 | `5c9301d61c` | Derive JWS, JWT and JWK refinement from the independent JSON wire grammar. |
+| `c3427dd4a0` | Merge the shared JSON decoder completeness proofs. |
+| `938e13037a` | Characterize translated JOSE acceptance over the complete bounded wire grammar. |
 
 ## Theorems
 
@@ -428,6 +447,10 @@ successful container decodes to the independent source-order grammar.
 | `JoseCodec.decoded_wire_members` | A successful shared JSON object read agrees recursively with the independent value on the original bytes, up to object permutations. The independent value meets the configured profile and has an RFC 8259 reading with the same meaning. |
 | `JoseCodec.typed_compact_wire_refines`, `shared_verified_jwt_wire_refines` | Typed compact acceptance supplies the protected object required by RFC 7515. Successful translated JWT verification supplies the actual compact framing, protected object, and claims object. The RFC 7519 direct recipient result requires the application's dispatch and claims checks. |
 | `JoseCodec.jwk_json_grammar_equivalent`, `shared_decoded_jwk_wire_refines` | Member permutations preserve typed JWK acceptance. Every successful translated JWK read supplies the RFC 8037 Ed25519 OKP fields from the source object, with the exact public key and optional seed. |
+| `JoseCodec.typed_header_iff_wire`, `typed_claims_iff_wire`, `typed_compact_iff_wire` | The indexed header and claims predicates and the typed compact predicate are equivalent to their independent bounded wire counterparts. Recursive JSON agreement preserves the claim values and header checks. |
+| `JoseCodec.wire_header_type_unambiguous` | Two checked independent readings of the same protected bytes yield the same decoded `typ`. |
+| `JoseCodec.shared_jws_wire_acceptance`, `shared_jwt_wire_acceptance` | Under core's verifier contract and the ASCII token-type interface, the translated calls accept exactly the configured independent compact wire grammar, return the exact decoded payload bytes and length, and require registered claim shapes for JWT. |
+| `JoseCodec.shared_jwk_wire_acceptance`, `shared_public_jwk_wire_acceptance` | The translated readers accept exactly the configured independent object grammar and typed OKP fields, and return the exact key bytes. The public-only reader requires an absent seed. |
 
 ## Examples
 
@@ -465,8 +488,10 @@ The RFC 8037 thumbprint vector also exercises the translated proof's
 public/private composition on the Rust APIs using the SDK SHA-256 adapter.
 `openssl_protected_fields_from_wire` independently lexes and parses the
 actual signed header, including the escaped `alg` name, and checks the
-explicit type. `wire_duplicate_claim_refused` derives both occurrences of
-`exp` from the original bytes and proves duplicate refusal.
+explicit type. `openssl_protected_header_translated` passes those bytes
+through the translated object reader and protected-header checker with
+three slots and two members. `wire_duplicate_claim_refused` derives both
+occurrences of `exp` from the original bytes and proves duplicate refusal.
 
 ## RFC choices
 
@@ -509,17 +534,11 @@ explicit type. `wire_duplicate_claim_refused` derives both occurrences of
 
 ## Open
 
-1. Whole-document decoder completeness against the independently stated
-   bounded JSON grammar remains on the shared JSON lane. Its
-   `cf729801b7` revision supplies recursive wire-to-index agreement after
-   a successful decode. JOSE uses it for JWS, JWT and JWK forward
-   refinement. The emitted public JWK has a separate byte-level
-   round-trip theorem.
-2. Main's bench-support has Divan allocation reporting and lacks
-   `Bench::steady_state()`. Commit `157fe2040b` on the lint branch adds
-   that API. SDK main now carries the workspace lockfile entries for
-   JSON and JOSE. This lane's base lockfile predates them and stays out
-   of scope.
+Main's bench-support has Divan allocation reporting. Commit `157fe2040b`
+on the lint branch adds `Bench::steady_state()`. The benchmark can enable
+that assertion after bench-support lands on the lane's base. SDK main
+carries the workspace lockfile entries for JSON and JOSE. This lane's
+base lockfile predates them and stays out of scope.
 
 ## Benchmark
 
@@ -578,6 +597,15 @@ Divan showed no allocation rows.
 | Compact decode | 118.8 ns | 1.86 GB/s | 4,378 |
 | Compact encode | 70.56 ns | 3.131 GB/s | 2,754 |
 | JWT verification | 31.30 µs | 7.059 MB/s | 492,157 |
+
+The wire completeness continuation used the same 221-byte token and
+50 samples per case on x86-64 Linux. Divan showed no allocation rows.
+
+| Operation | Median | Throughput | Instructions per call |
+| --- | ---: | ---: | ---: |
+| Compact decode | 119.3 ns | 1.851 GB/s | 4,378 |
+| Compact encode | 69.93 ns | 3.159 GB/s | 2,754 |
+| JWT verification | 27.67 µs | 7.984 MB/s | 492,133 |
 
 ## Build incident
 
