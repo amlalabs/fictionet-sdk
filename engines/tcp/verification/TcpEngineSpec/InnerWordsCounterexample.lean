@@ -26,7 +26,7 @@ example : Inner ({} : Choice) 0 recoveryWitness ∧
         Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
         Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
         Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
-        Tcb.AllowanceWord, Scoreboard.Sep]
+        Tcb.AllowanceWord, Tcb.SentOrder, Scoreboard.Sep]
   · have value : (ackAdvance recoveryWitness {} {} (2 ^ 32 + 2)).congestion.cwnd =
         horizon := by decide
     rw [value]
@@ -36,8 +36,11 @@ example : ¬ ((step recoveryWitness {} 0
     (.segment { segment := message (ack := some 2) } (2 ^ 32))).1.congestion.cwnd : Int) <
       ((horizon - 2 ^ 32 : Nat) : Int) + (1 : Int) * 2 ^ 32 := by decide
 
+/-- The machine tests the threshold too (`Engine.Spent`, T0 07:44 ruling 5
+and `WordsCounterexample.lean`), so it takes no work in this state: its
+threshold is at the horizon. -/
 example (pair : SocketPair) :
-    ¬ (Engine.mk pair recoveryWitness [] [] none 40 24 16).Spent := by
+    (Engine.mk pair recoveryWitness [] [] none 40 24 16).Spent := by
   norm_num [Engine.Spent, recoveryWitness, horizon]
 
 private def deliveryState (bytes : List UInt8) : Tcb :=
@@ -63,7 +66,7 @@ private theorem deliveryState_bound (bytes : List UInt8) (length : bytes.length 
         Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
         Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
         Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
-        Tcb.AllowanceWord, Scoreboard.Sep]
+        Tcb.AllowanceWord, Tcb.SentOrder, Scoreboard.Sep]
   · norm_num [deliveryState, horizon]
   · norm_num [deliveryState, horizon]
   · norm_num [deliveryState, horizon]
@@ -82,7 +85,7 @@ example : Inner ({} : Choice) 0 deliveryWitness ∧
 
 private theorem deliveryState_live (bytes : List UInt8) (pair : SocketPair) :
     ¬ (Engine.mk pair (deliveryState bytes) [] [] none 40 24 16).Spent := by
-  norm_num [Engine.Spent, deliveryState, horizon]
+  norm_num [Engine.Spent, deliveryState, horizon, largestWindow]
 
 example (pair : SocketPair) :
     ¬ (Engine.mk pair deliveryWitness [] [] none 40 24 16).Spent := by

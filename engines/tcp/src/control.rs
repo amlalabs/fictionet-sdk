@@ -688,6 +688,9 @@ impl Tcb {
             | (self.delivered >= near)
             | (self.congestion.cwnd >= near)
             | (self.congestion.duplicate_acks >= near)
+            | (self.congestion.bytes_acked >= near)
+            | (self.congestion.ssthresh >= near)
+            | (self.congestion.limited_sent >= near)
             | (self.probe_interval >= HORIZON / 2)
     }
 }

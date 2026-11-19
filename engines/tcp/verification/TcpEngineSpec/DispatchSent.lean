@@ -1,3 +1,4 @@
+import TcpEngineSpec.SentOrder
 import TcpEngineSpec.InnerFrame
 import TcpEngineSpec.CarriedFold
 import TcpEngineSpec.SendSide
@@ -79,7 +80,8 @@ theorem dispatchSent_sendFacts {t : Tcb} {c : Choice} {count : Nat} (h : t.SendF
     omega
   obtain ⟨a1, a2, a3⟩ :=
     idleRestart_allowanceWord t.congestion c (t.now - t.lastSentAt) t.rtt.rto
-  refine ⟨⟨⟨hm, h.1.1.2⟩, ⟨?_, h.1.2.1.2⟩, fun _ => ?_⟩, h.2.1, ?_, ?_, h.2.2.2.2⟩
+  refine ⟨⟨⟨hm, h.1.1.2⟩, ⟨?_, h.1.2.1.2⟩, fun _ => ?_⟩, h.2.1, ⟨?_, ?_, h.allowance.2.2⟩,
+    SentOrder.append h.sentOrder _ rfl rfl⟩
   · intro x hx
     change x ∈ t.outstanding ++ [dispatchEntry t c count] at hx
     rcases List.mem_append.mp hx with hx | hx
@@ -94,7 +96,7 @@ theorem dispatchSent_sendFacts {t : Tcb} {c : Choice} {count : Nat} (h : t.SendF
   · change (idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto).limitedAllowance ≤
       65535 * min 2 (idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto).duplicateAcks
     rw [a1, a2]
-    exact h.2.2.1
+    exact h.allowance.1
   · exact hm
 
 theorem dispatchSent_inner {c : Choice} {n : Nat} {t : Tcb} (count : Nat)
