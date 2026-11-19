@@ -114,6 +114,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustCharge
 @[default_target] lean_lib IpRustLinks
 @[default_target] lean_lib IpRustLinksPush
+@[default_target] lean_lib IpRustSlotOf
 @[default_target] lean_lib IpRustStep
 @[default_target] lean_lib IpRustQueries
 @[default_target] lean_lib IpRustRoutes
