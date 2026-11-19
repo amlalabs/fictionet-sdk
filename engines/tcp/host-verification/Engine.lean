@@ -151,6 +151,13 @@ structure HostView where
   report : Option OutputView
   pending : Option AdviceView
 
+/-- A report waits as one IP source, alongside the host's service outputs. -/
+def HostView.withReport (h : HostView) (output : TcpSpec.IpOutput) : HostView :=
+  { h with
+    protocol := h.protocol.pendIp [output]
+    engine := { h.engine with host := h.engine.host.pendIp [output] }
+    report := some (.send output) }
+
 variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
 abbrev State (P B W : Type) (N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :=
@@ -299,6 +306,39 @@ theorem Rel.pending_report (view : B → Slice U8)
     ∃ reset, outputOf view out = .send reset ∧ [reset] ∈ h.engine.host.ipPending :=
   rel.reportSource out full
 
+/-- Exact engine equality includes the capacities carried by the row. -/
+theorem Rel.live_capacities (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel E source view s h)
+    (p : host.SocketPair) (r : Usize) (row : host.Row _)
+    (key : keyAt s r = some p) (value : rowAt s r = some row)
+    (live : row.retired = false) :
+    ∃ c ∈ h.engine.host.connections, c.engine.pair = pairOf p ∧
+      c.engine.ipCapacity = IPQ.val ∧ c.engine.userCapacity = USERQ.val ∧
+      c.engine.batchReserve = row.engine.batch_reserve.val := by
+  obtain ⟨start, a, c, machineRel, _, _, member, pair, engine, _⟩ :=
+    rel.live_row view s h p r row key value live
+  refine ⟨c, member, pair, ?_⟩
+  rw [engine]
+  exact ⟨machineRel.frame.ipCapacity, machineRel.frame.userCapacity,
+    machineRel.frame.batchReserve⟩
+
+/-- Read the remaining pending sources of a retired row. -/
+theorem Rel.retired_sources (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel E source view s h)
+    (p : host.SocketPair) (r : Usize) (row : host.Row _)
+    (key : keyAt s r = some p) (value : rowAt s r = some row)
+    (retired : row.retired = true) :
+    ∃ connectionName ip user,
+      QueueProofs.Holds row.engine.ip ip ∧ QueueProofs.Holds row.engine.user user ∧
+      (ip.map (TcpEngineRefines.ipOutput E.view (pairOf p)) = [] ∨
+        ip.map (TcpEngineRefines.ipOutput E.view (pairOf p)) ∈ h.engine.host.ipPending) ∧
+      (user.map (fun u => (connectionName, TcpEngineRefines.notice E.view u)) = [] ∨
+        user.map (fun u => (connectionName, TcpEngineRefines.notice E.view u)) ∈
+          h.engine.host.userPending) :=
+  rel.engines.retired p r row key value retired
+
 theorem ConnRel.cache (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : TcpSpec.Host) (m : Map) (rel : ConnRel s h m)
     (cache : Option (host.SocketPair × Usize)) :
     ConnRel { s with located := cache } h m := { rel with }
@@ -321,6 +361,29 @@ theorem Rel.bookkeeping (view : B → Slice U8)
   exact ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, rel.report,
     rel.pending, rel.quiet, rel.host, rel.capacity, { rel.engines with },
     rel.viewed, rel.reportSource⟩
+
+/-- Installing a report appends exactly its singleton pending IP source. -/
+theorem Rel.queue_report (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel E source view s h)
+    (pair : host.SocketPair) (request : types.IpOutput B) :
+    Rel E source view { s with report := some (.Send pair request) }
+      (h.withReport (TcpEngineRefines.ipOutput view (pairOf pair) request)) := by
+  obtain ⟨m, conn⟩ := rel.connections
+  refine ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, rfl, rel.pending,
+    rel.quiet, ?_, rel.capacity, ?_, rel.viewed, ?_⟩
+  · exact congrArg (fun host : TcpSpec.Host =>
+      host.pendIp [TcpEngineRefines.ipOutput view (pairOf pair) request]) rel.host
+  · refine { rel.engines with retired := ?_ }
+    intro p r row key value retired
+    obtain ⟨connectionName, ip, user, holdsIp, holdsUser, pendingIp, pendingUser⟩ :=
+      rel.engines.retired p r row key value retired
+    refine ⟨connectionName, ip, user, holdsIp, holdsUser, ?_, pendingUser⟩
+    exact pendingIp.imp id (fun member => List.mem_append_left _ member)
+  · intro out full
+    have same : host.IpOutput.Send pair request = out := Option.some.inj full
+    subst out
+    exact ⟨_, rfl, by simp [HostView.withReport, TcpSpec.Host.pendIp]⟩
 
 theorem Rel.protocol_connections (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
@@ -520,8 +583,11 @@ theorem new_rel (ip : endpoints.Ip P)
 #print axioms ConnRel.cache
 #print axioms Rel.live_row
 #print axioms Rel.pending_report
+#print axioms Rel.live_capacities
+#print axioms Rel.retired_sources
 #print axioms Rel.slots
 #print axioms Rel.bookkeeping
+#print axioms Rel.queue_report
 #print axioms Rel.protocol_connections
 #print axioms Rel.protocol_quiet
 #print axioms bind_success
