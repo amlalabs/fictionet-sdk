@@ -1,4 +1,4 @@
-import IpRustKeep6
+import IpRustKeep6Released
 import IpRustIcmpArms6
 
 /-! # `packet6`'s step theorem: the walk and its loop
