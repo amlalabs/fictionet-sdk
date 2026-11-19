@@ -600,6 +600,11 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   pathFamily : ∀ e ∈ m.pathMtu, e.source.length = e.destination.length
   /-- Every time a Path MTU estimate holds was read from the clock. -/
   pathTimes : ∀ e ∈ m.pathMtu, TimesBelow e
+  /-- Every route cache entry's gateway is an address of the entry's family
+  (a default of that family, a Redirect's gateway, `RedirectValid`). The
+  engine marks a failed gateway with the gateway's own family, the spec
+  (`Machine.markFailed`) with the entry's. -/
+  routeFamily : ∀ r ∈ m.routes, r.gateway.length = if r.ipv6 then 16 else 4
   /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
   clock : m.now < 2 ^ 62
   /-- The configuration is valid: the constructor checks it

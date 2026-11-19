@@ -1920,3 +1920,36 @@ fn negative_advice_with_one_gateway_needs_no_queue_room() {
     assert_eq!(e.storage(), before + 1 + gateway.octets());
     assert_eq!(recount(&mut e), e.storage());
 }
+
+#[test]
+fn a_redirect_to_a_gateway_of_the_other_family_is_discarded() {
+    let mut e = engine();
+    let remote = [198, 51, 100, 7];
+    let destination = Address::V4(u32::from_be_bytes(remote));
+    let gateway = Address::V4(u32::from_be_bytes(GATEWAY4));
+    assert!(e.step(Message::Send(udp_send(remote, false, &[1]))));
+    let _ = e.take_transmitted();
+    let before = e.storage();
+    assert!(e.step(Message::Redirect {
+        sender: gateway,
+        destination,
+        tos: None,
+        gateway: Address::V6(u128::from_be_bytes(HOST6) + 1),
+    }));
+    assert_eq!(e.route(&destination, 0), Some(gateway));
+    assert!(e.take_received().is_none());
+    assert_eq!(e.storage(), before);
+    let next = Address::V4(u32::from_be_bytes([192, 0, 2, 253]));
+    assert!(e.step(Message::Redirect {
+        sender: gateway,
+        destination,
+        tos: None,
+        gateway: next,
+    }));
+    assert_eq!(e.route(&destination, 0), Some(next));
+    assert!(matches!(
+        e.take_received(),
+        Some(Output::RouteChanged { gateway: g, .. }) if g == next
+    ));
+    assert_eq!(recount(&mut e), e.storage());
+}

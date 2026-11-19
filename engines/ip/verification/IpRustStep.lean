@@ -138,7 +138,7 @@ theorem take_received_refines {Draft : Type} {Q S F H : Usize} {draft : Draft �
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes,
+          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes, routeFamily := rel.routeFamily,
           clock := rel.clock, valid := rel.valid
           ids := rel.ids, issued := rel.issued }
     · rintro o ⟨⟩
@@ -205,7 +205,7 @@ theorem take_transmitted_refines {Draft : Type} {Q S F H : Usize}
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes,
+          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes, routeFamily := rel.routeFamily,
           clock := rel.clock, valid := rel.valid
           ids := rel.ids, issued := rel.issued }
     · rintro f ⟨⟩
@@ -511,7 +511,7 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
         slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
         routes := rel.routes, failed := rel.failed, controls := rel.controls
         errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-        oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes,
+        oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes, routeFamily := rel.routeFamily,
         clock := rel.clock
         valid := rel.valid
         ids := rel.ids

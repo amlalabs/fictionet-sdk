@@ -569,7 +569,7 @@ theorem icmp4_action_allowed {cfg : Config} {s : Machine} {c : Control} {d : Ipv
               (if code.toNat ≥ 2 then some (byteAt q 1) else none)) = true
           · left
             intro onNet
-            exact invalid ⟨known, fun _ => onNet⟩
+            exact invalid ⟨known, fun _ => onNet, by simp [natBytes]⟩
           · right
             simp only [currentGateway4, message, addr4_destination, natBytes_addr4 _ dl, known,
               Bool.false_eq_true, ite_false]
