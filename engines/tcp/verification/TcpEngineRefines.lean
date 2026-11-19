@@ -127,3 +127,5 @@ import TcpEngineRefines.Receive.DecorateSack
 import TcpEngineRefines.Trunk.FinishEffects
 import TcpEngineRefines.Trunk.FinishSegment
 import TcpEngineRefines.Receive.Data
+import TcpEngineRefines.Receive.Synchronized
+import TcpEngineRefines.Receive.TrimSyn
