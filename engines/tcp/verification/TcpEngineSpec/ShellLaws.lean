@@ -308,11 +308,12 @@ a clear batch. -/
 theorem inv_mid {s : Shell} (inv : (shell src engineReserve start).Inv s) :
     Mid start.engine.pair start.engine.tcb.deliveryLimit s.choice s.engine ∧
       s.engine.tcb.Clear ∧ s.choice.reopenTimeWait = false := by
-  obtain ⟨wf, fits, sized, allowed, off, prev, batch, deferred, -, pair, limit, down, up, -, carried⟩ :=
+  obtain ⟨wf, fits, sized, allowed, off, prev, batch, deferred, -, pair, limit, down, up, -, carried,
+    limits, within⟩ :=
     inv
   exact ⟨⟨wf, fits, sized, allowed, prev, pair, limit,
     fun o m => down o (List.mem_append_left _ m), fun u m => up u (List.mem_append_left _ m),
-    fun _ => deferred, carried⟩, ⟨batch, deferred⟩, off⟩
+    fun _ => deferred, carried, limits, within⟩, ⟨batch, deferred⟩, off⟩
 
 /-- The invariant gives E10 (`EStamp`). -/
 theorem inv_stamp {k : Reserve} {s : Shell} (inv : (shell src k start).Inv s) : EStamp s.engine :=
@@ -321,7 +322,7 @@ theorem inv_stamp {k : Reserve} {s : Shell} (inv : (shell src k start).Inv s) : 
 /-- The invariant gives the cores' invariants (`Tcb.Carried`). -/
 theorem inv_carried {k : Reserve} {s : Shell} (inv : (shell src k start).Inv s) :
     s.engine.tcb.Carried :=
-  inv.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  inv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 /-- `Mid` after a step, with a clear batch, the same choice, the clock
 inside the domain and the traces toward the neighbors unchanged, gives the
@@ -334,7 +335,8 @@ theorem inv_of_mid {s s' : Shell} (inv : (shell src engineReserve start).Inv s)
     (shell src engineReserve start).Inv s' := by
   obtain ⟨-, -, -, -, off, -, -, -, -, -, -, downs, ups, -⟩ := inv
   refine ⟨mid.wf, mid.fits, mid.sized, by rw [choice]; exact mid.allowed, by rw [choice]; exact off,
-    mid.clear, clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_, stamp, mid.carried⟩
+    mid.clear, clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_, stamp, mid.carried,
+    mid.limits, mid.within⟩
   · intro o m
     rcases List.mem_append.mp m with m | m
     · exact mid.down o m
@@ -352,9 +354,9 @@ theorem StepWith.mid {X : Type} {room : Shell → Prop} {T : Engine → X → En
     {P : SocketPair} {L : UInt64} {s s₁ : Shell} {now : U64} {xs : List X} {did : Bool}
     (h : StepWith engineReserve room T s now xs did s₁) (off : s.choice.reopenTimeWait = false)
     (mid : Mid P L s.choice s.engine) (clear : s.engine.tcb.Clear)
-    (roomOf : room s → s.engine.Room engineReserve)
+    (roomOf : room s → ¬ s.engine.Spent ∧ s.engine.Room engineReserve)
     (takes : ∀ {e₁ e₂ : Engine} {x : X} {rest : List X}, Mid P L s.choice e₁ → e₁.tcb.Clear →
-      e₁.Free engineReserve.ip engineReserve.user →
+      e₁.tcb.Within 2 → e₁.Free engineReserve.ip engineReserve.user →
       (∃ m, T e₁ x m ∧ Takes engineReserve T m rest e₂) → Mid P L s.choice e₂) :
     Mid P L s.choice s₁.engine ∧ s₁.engine.tcb.Clear ∧ s₁.choice = s.choice ∧
       s₁.trace = s.trace := by
@@ -368,7 +370,9 @@ theorem StepWith.mid {X : Type} {room : Shell → Prop} {T : Engine → X → En
       exact ⟨m₁, fun _ => c₁⟩
     | cons x rest =>
       obtain ⟨r, more⟩ := taken
-      exact ⟨takes m₁ c₁ (clock_keeps_room mid.clear off (roomOf r) clock) more,
+      have near := (clock.within off mid clear
+        ((Engine.within_of_live (roomOf r).1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
+      exact ⟨takes m₁ c₁ near (clock_keeps_room mid.clear off (roomOf r).2 clock) more,
         fun e => by cases e⟩
   by_cases ran : ticked = true ∨ xs ≠ [] ∨ (s.owed = true ∧ e₂.WorkRoom engineReserve)
   · exact ((yes ran).2).mid off m₂.1
@@ -417,7 +421,7 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
       rw [tcb]
       exact initial_wf cfg recovery (tcb ▸ valid)
     refine ⟨⟨wf, fun old h => by rw [prev] at h; cases h⟩, ?_, sized, allowed, off, prev, ?_, ?_,
-      ?_, rfl, rfl, ?_, ?_, stamp, ?_⟩
+      ?_, rfl, rfl, ?_, ?_, stamp, ?_, ?_, ?_⟩
     · unfold Engine.Fits
       rw [ip, user, tcb]
       simp [initial]
@@ -433,40 +437,44 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
       simp
     · rw [tcb]
       exact initial_carried cfg recovery (tcb ▸ valid)
+    · rw [tcb]
+      exact ⟨by simp [initial], by simp [initial, largestWindow]⟩
+    · rw [tcb]
+      norm_num [initial, Tcb.Within, horizon]
   inv_takeBelow := by
     intro s now xs did s' inv h
     have bounded := shell_bounded inv h
     obtain ⟨s₁, step, rfl⟩ := h
     obtain ⟨mid, clear, off⟩ := inv_mid inv
-    obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => r.2)
-      (fun m₁ _ free ⟨_, take, more⟩ => more.midBelow off (take.mid off m₁ free))
-    have stamp := step.stamp off mid clear (fun r => r.2)
-      (fun m₁ _ free ⟨_, take, more⟩ => more.midBelow off (take.mid off m₁ free))
-      (fun m₁ _ free st ⟨_, take, more⟩ =>
-        more.stampBelow off (take.mid off m₁ free) (take.stamp off m₁ free st)) (inv_stamp inv)
+    obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => r)
+      (fun m₁ _ near free ⟨_, take, more⟩ => more.midBelow off (take.mid off m₁ near free))
+    have stamp := step.stamp off mid clear (fun r => r)
+      (fun m₁ _ near free ⟨_, take, more⟩ => more.midBelow off (take.mid off m₁ near free))
+      (fun m₁ _ near free st ⟨_, take, more⟩ =>
+        more.stampBelow off (take.mid off m₁ near free) (take.stamp off m₁ near free st)) (inv_stamp inv)
     exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl stamp
   inv_takeAbove := by
     intro s now ws did s' inv h
     have bounded := shell_bounded_above inv h
     obtain ⟨s₁, step, rfl⟩ := h
     obtain ⟨mid, clear, off⟩ := inv_mid inv
-    obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => r.2.2)
-      (fun m₁ c₁ free ⟨_, take, more⟩ =>
-        (more.midAbove off (take.mid off m₁ c₁ free).1 (take.mid off m₁ c₁ free).2).1)
-    have stamp := step.stamp off mid clear (fun r => r.2.2)
-      (fun m₁ c₁ free ⟨_, take, more⟩ =>
-        (more.midAbove off (take.mid off m₁ c₁ free).1 (take.mid off m₁ c₁ free).2).1)
-      (fun m₁ c₁ free st ⟨_, take, more⟩ =>
-        more.stampAbove off (take.mid off m₁ c₁ free).1 (take.mid off m₁ c₁ free).2
-          (take.stamp off m₁ c₁ free st)) (inv_stamp inv)
+    obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => ⟨r.1, r.2.2⟩)
+      (fun m₁ c₁ near free ⟨_, take, more⟩ =>
+        (more.midAbove off (take.mid off m₁ c₁ near free).1 (take.mid off m₁ c₁ near free).2).1)
+    have stamp := step.stamp off mid clear (fun r => ⟨r.1, r.2.2⟩)
+      (fun m₁ c₁ near free ⟨_, take, more⟩ =>
+        (more.midAbove off (take.mid off m₁ c₁ near free).1 (take.mid off m₁ c₁ near free).2).1)
+      (fun m₁ c₁ near free st ⟨_, take, more⟩ =>
+        more.stampAbove off (take.mid off m₁ c₁ near free).1 (take.mid off m₁ c₁ near free).2
+          (take.stamp off m₁ c₁ near free st)) (inv_stamp inv)
     exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl stamp
   inv_giveUp := by
     rintro ⟨e, c, owed, tr⟩ o s'
       ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp,
-        carried⟩
+        carried, limits, within⟩
       ⟨rfl, rfl⟩
     refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, ?_, stamp,
-      carried⟩
+      carried, limits, within⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢
       simp only [List.length_drop] at fits ⊢
@@ -477,10 +485,10 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
   inv_giveDown := by
     rintro ⟨e, c, owed, tr⟩ o s'
       ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp,
-        carried⟩
+        carried, limits, within⟩
       ⟨rfl, rfl⟩
     refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, ?_, up, stamp,
-      carried⟩
+      carried, limits, within⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢
       simp only [List.length_drop] at fits ⊢
@@ -508,6 +516,12 @@ machine from its start, whatever segments arrive: it is part of `Inv`. -/
 theorem shell_estamp (init : (shell src engineReserve start).init start) {s : Shell}
     (run : (shell src engineReserve start).Run start s) : EStamp s.engine :=
   inv_stamp (Spec.Laws.run_inv (shell_laws src start) ((shell_laws src start).inv_init init) run)
+
+/-- Every reached shell state stays within three sequence cycles of the margin. -/
+theorem shell_within (init : (shell src engineReserve start).init start) {s : Shell}
+    (run : (shell src engineReserve start).Run start s) : s.engine.tcb.Within 3 :=
+  (inv_mid (Spec.Laws.run_inv (shell_laws src start)
+    ((shell_laws src start).inv_init init) run)).1.within
 
 /-- The TCB of every state the machine reaches from its start is
 `Stamped`, whatever segments arrive (Fable's round-11 finding 1: the shell

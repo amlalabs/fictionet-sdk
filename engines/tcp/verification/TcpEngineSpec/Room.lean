@@ -32,6 +32,16 @@ namespace TcpSpec
 connection reaches it. The Rust `control::HORIZON = LIMIT - 4 * CYCLE`. -/
 def horizon : Nat := 2 ^ 62 - 2 ^ 34
 
+/-- The positions remain within the stated number of sequence cycles of the margin. -/
+def Tcb.Within (n : Nat) (t : Tcb) : Prop :=
+  t.sndNext < ((horizon - 2 ^ 32 : Nat) : Int) + (n : Int) * 2 ^ 32 ∧
+    t.rcvNext + 2 ^ 32 < ((horizon - 2 ^ 32 : Nat) : Int) + (n : Int) * 2 ^ 32
+
+/-- The elementary position facts needed to bound an event's movement. -/
+structure PositionLimits (t : Tcb) : Prop where
+  base : 0 ≤ t.rcvNext
+  peerWindow : t.sndWindow ≤ largestWindow
+
 /-- A position or counter has come within a sequence cycle of `horizon`, or
 `probeInterval` within a factor of two: the machine takes no more input and
 does no more work of its own. The margin is room for the step that crosses
