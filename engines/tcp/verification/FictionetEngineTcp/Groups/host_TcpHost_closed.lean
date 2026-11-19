@@ -7,6 +7,7 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_RECEIVER_DEFAULT
 public import FictionetEngineTcp.Groups.host_TcpHost_drop
 public import FictionetEngineTcp.Groups.host_TcpHost_path
 public import FictionetEngineTcp.Groups.rules_reset_reply
@@ -81,7 +82,9 @@ def host.TcpHost.closed
                       source_route := incoming.arrival.return_route,
                       ecn := 0#u8,
                       path_mtu_limit := core.num.U32.MAX
-                    })))
+                    })
+                    0#u8
+                    host.RECEIVER_DEFAULT))
             }
         else
           let limit ← lift (UScalar.cast .U32 path.path_mtu)
@@ -101,7 +104,9 @@ def host.TcpHost.closed
                       source_route := incoming.arrival.return_route,
                       ecn := 0#u8,
                       path_mtu_limit := limit
-                    })))
+                    })
+                    0#u8
+                    host.RECEIVER_DEFAULT))
             }
   else ok self
 

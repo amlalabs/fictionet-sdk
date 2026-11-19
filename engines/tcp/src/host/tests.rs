@@ -197,7 +197,7 @@ fn arriving(sent: Sent) -> Option<IpInput<Buf>> {
 
 fn sent(h: &mut Host) -> Vec<Sent> {
     let mut out = Vec::new();
-    while let Some(IpOutput::Send { pair, request }) = Source::<IpOutput<Buf>>::next(h) {
+    while let Some(IpOutput::Send { pair, request, .. }) = Source::<IpOutput<Buf>>::next(h) {
         out.push(Sent {
             pair,
             output: request,
@@ -1133,5 +1133,52 @@ fn a_path_mtu_reaches_every_connection_on_the_path() {
         assert!(invalid(&mut b, pair_to(A, 1000)));
         assert!(invalid(&mut b, pair_to(A, 1001)));
         assert_eq!(b.drops(DropReason::NoConnection), 1);
+    });
+}
+
+/// T0 04:35 and M7: a request leaves the host with its connection's
+/// current DSCP and the receiver's permission, 40 octets plus the MSS its
+/// SYN offered (RFC 1191 section 3.1), 576 when it offered none.
+#[test]
+fn a_request_leaves_with_its_dscp_and_the_receiver_s_permission() {
+    big(|| {
+        let mut b = host(&[B], 25);
+        listen(&mut b, None, 80, 4);
+        let mut offered = peer(100, None, flags::SYN, &[]);
+        offered.options.mss = Some(1000);
+        deliver(
+            &mut b,
+            0,
+            std::vec![
+                from(A, 1000, B, 80, offered),
+                from(A, 1001, B, 80, peer(200, None, flags::SYN, &[])),
+            ],
+        );
+        let leaving = |b: &mut Host| {
+            let mut out = Vec::new();
+            while let Some(IpOutput::Send {
+                pair,
+                diffserv,
+                receiver_limit,
+                ..
+            }) = Source::<IpOutput<Buf>>::next(b)
+            {
+                out.push((pair.remote.port, diffserv, receiver_limit));
+            }
+            out.sort();
+            out.dedup();
+            out
+        };
+        assert_eq!(leaving(&mut b), std::vec![(1000, 0, 1040), (1001, 0, 576)]);
+        assert_eq!(
+            call(&mut b, 1, pair_to(A, 1000), Call::SetDiffserv(10)),
+            Ok(())
+        );
+        // The SYN-ACK's retransmission leaves with the new DSCP.
+        let mut none: Feed<IpInput<Buf>> = Feed(VecDeque::new());
+        let _ = SM::<IpInput<Buf>>::step(&mut *b, Time(60_000), &mut none);
+        let out = leaving(&mut b);
+        assert!(out.contains(&(1000, 10, 1040)), "{out:?}");
+        assert!(out.contains(&(1001, 0, 576)), "{out:?}");
     });
 }

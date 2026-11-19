@@ -1424,6 +1424,21 @@ fn a_saturated_deadline_never_comes() {
     assert!(!a.told(|n| matches!(n, Notice::Reset)));
 }
 
+/// M8 (T0 03:46): the DSCP is six bits (RFC 2474 section 3). A value of
+/// 64 or more is refused and the connection keeps its DSCP.
+#[test]
+fn set_diffserv_takes_six_bits_only() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(0, Command::SetDiffserv(63));
+    a.drain_notices();
+    assert!(a.told(|n| matches!(n, Notice::Ok)));
+    assert_eq!(a.tcp.diffserv(), 63);
+    a.command(1, Command::SetDiffserv(64));
+    a.drain_notices();
+    assert!(a.told(|n| matches!(n, Notice::Error(Error::Invalid))));
+    assert_eq!(a.tcp.diffserv(), 63, "the refused value is not taken");
+}
+
 /// T7's overflow (T0 03:40): the head entry's transmission count is a
 /// word the engine stops at, as it stops at its positions and counters.
 /// Short of the limit the SYN's retransmission is still due; at the limit

@@ -76,6 +76,7 @@ public import FictionetEngineTcp.Groups.send_Ranges
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_QUIET
+public import FictionetEngineTcp.Groups.host_RECEIVER_DEFAULT
 public import FictionetEngineTcp.Groups.host_sooner
 public import FictionetEngineTcp.Groups.host_due
 public import FictionetEngineTcp.Groups.host_local_binding
@@ -99,6 +100,8 @@ public import FictionetEngineTcp.Groups.host_TcpHost_release
 public import FictionetEngineTcp.Groups.host_TcpHost_locate
 public import FictionetEngineTcp.Groups.host_TcpHost_retired
 public import FictionetEngineTcp.Groups.Tcp_diffserv
+public import FictionetEngineTcp.Groups.Tcp_peer_mss
+public import FictionetEngineTcp.Groups.host_TcpHost_diffserv_of
 public import FictionetEngineTcp.Groups.host_TcpHost_ephemeral_ports
 public import FictionetEngineTcp.Groups.host_TcpHost_foreign
 public import FictionetEngineTcp.Groups.host_TcpHost_path

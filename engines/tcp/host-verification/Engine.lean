@@ -136,7 +136,7 @@ inductive OutputView where
   | advise (advice : AdviceView)
 
 def outputOf {B : Type} (view : B → Slice U8) : host.IpOutput B → OutputView
-  | .Send p r => .send (TcpEngineRefines.ipOutput view (pairOf p) r)
+  | .Send p r _ _ => .send (TcpEngineRefines.ipOutput view (pairOf p) r)
   | .Advise a => .advise (adviceOf a)
 
 /-- The inventory retains parked bindings for endpoint allocation. The engine
@@ -437,7 +437,8 @@ theorem Rel.queue_report (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel ip E source view s h)
     (pair : host.SocketPair) (request : types.IpOutput B) :
-    Rel ip E source view { s with report := some (.Send pair request) }
+    Rel ip E source view
+      { s with report := some (.Send pair request 0#u8 host.RECEIVER_DEFAULT) }
       (h.withReport (TcpEngineRefines.ipOutput view (pairOf pair) request)) := by
   obtain ⟨m, conn⟩ := rel.connections
   refine ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, rfl, rel.pending,
@@ -451,7 +452,7 @@ theorem Rel.queue_report (view : B → Slice U8)
     refine ⟨connectionName, ip, user, holdsIp, holdsUser, ?_, pendingUser⟩
     exact pendingIp.imp id (fun member => List.mem_append_left _ member)
   · intro out full
-    have same : host.IpOutput.Send pair request = out := Option.some.inj full
+    have same : host.IpOutput.Send pair request 0#u8 host.RECEIVER_DEFAULT = out := Option.some.inj full
     subst out
     exact ⟨_, rfl, by simp [HostView.withReport, TcpSpec.Host.pendIp]⟩
 

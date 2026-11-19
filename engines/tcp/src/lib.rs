@@ -298,7 +298,7 @@ fn valid_settings(c: &Config) -> bool {
     if (c.challenge_limit == 0) | (c.challenge_interval == 0) {
         return false;
     }
-    if c.offered_scale > 14 {
+    if (c.offered_scale > 14) | (c.diffserv >= 64) {
         return false;
     }
     if (c.timer_slack >= 500) | (c.delivery_limit == 0) {
@@ -570,6 +570,11 @@ impl<
     /// RFC 2474 section 3: the DSCP the connection sends with now.
     pub fn diffserv(&self) -> u8 {
         self.tcb.diffserv
+    }
+
+    /// RFC 9293 section 3.7.1: the MSS the peer's SYN offered, if any.
+    pub fn peer_mss(&self) -> Option<u16> {
+        self.tcb.peer_mss
     }
 
     /// The connection's clock, in milliseconds.
