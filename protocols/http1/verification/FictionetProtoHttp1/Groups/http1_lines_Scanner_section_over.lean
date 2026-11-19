@@ -39,7 +39,7 @@ def http1.lines.Scanner.section_over
       | http1.lines.Phase.Cr =>
         do
         let i ← lift (core.num.Usize.wrapping_add self.line 1#usize)
-        if i = «end»
+        if (i = «end») && (¬ self.bare)
         then ok (core.num.Usize.wrapping_sub size 1#usize)
         else ok size
       | http1.lines.Phase.Bare => ok size

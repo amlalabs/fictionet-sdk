@@ -95,10 +95,10 @@ def stack.pass
   else
     ok (did, first_wake1, second_wake1, first1, { second with machine := t })
 
-/-- [fictionet_core::stack::settle]: loop body 0:
+/-- [fictionet_core::stack::rest]: loop body 0:
     Source: 'core/src/stack.rs' -/
 @[rust_loop_body]
-def stack.settle_loop.body
+def stack.rest_loop.body
   {T : Type _} {B : Type _} {F : Type _} {G : Type _} {A : Type _} (SMInst : SM
   F B) (RoomInst : Room F B) (WakeInst : Wake F) (SourceSideTInst : Source
   (stack.Side F A) T) (HoldsSideTInst : Holds (stack.Side F A) T) (SMInst1 : SM
@@ -118,10 +118,10 @@ def stack.settle_loop.body
   then ok (cont (first1, second1, true, first_wake1, second_wake1))
   else ok (done (first1, second1, did, first_wake1, second_wake1))
 
-/-- [fictionet_core::stack::settle]: loop 0:
+/-- [fictionet_core::stack::rest]: loop 0:
     Source: 'core/src/stack.rs' -/
 @[rust_loop]
-def stack.settle_loop
+def stack.rest_loop
   {T : Type _} {B : Type _} {F : Type _} {G : Type _} {A : Type _} (SMInst : SM
   F B) (RoomInst : Room F B) (WakeInst : Wake F) (SourceSideTInst : Source
   (stack.Side F A) T) (HoldsSideTInst : Holds (stack.Side F A) T) (SMInst1 : SM
@@ -134,10 +134,40 @@ def stack.settle_loop
   := do
   loop
     (fun (first1, second1, did1, first_wake1, second_wake1) =>
-      stack.settle_loop.body SMInst RoomInst WakeInst SourceSideTInst
+      stack.rest_loop.body SMInst RoomInst WakeInst SourceSideTInst
       HoldsSideTInst SMInst1 RoomInst1 WakeInst1 SourceSideBInst HoldsSideBInst
       now first1 second1 did1 first_wake1 second_wake1)
     (first, second, did, first_wake, second_wake)
+
+/-- [fictionet_core::stack::rest]:
+    Source: 'core/src/stack.rs' -/
+def stack.rest
+  {T : Type _} {B : Type _} {F : Type _} {G : Type _} {A : Type _} (SMInst : SM
+  F B) (RoomInst : Room F B) (WakeInst : Wake F) (SourceSideTInst : Source
+  (stack.Side F A) T) (HoldsSideTInst : Holds (stack.Side F A) T) (SMInst1 : SM
+  G T) (RoomInst1 : Room G T) (WakeInst1 : Wake G) (SourceSideBInst : Source
+  (stack.Side G A) B) (HoldsSideBInst : Holds (stack.Side G A) B) (now : Time)
+  (ahead : Option Time) (first : stack.Side F A) (second : stack.Side G A) :
+  Result ((Option Time) × (stack.Side F A) × (stack.Side G A))
+  := do
+  let did ← stack.busy ahead now
+  let (first1, first_wake) ←
+    if did
+    then
+      do
+      let first_wake1 ← WakeInst.wake first.machine
+      ok (first, first_wake1)
+    else ok (first, ahead)
+  let second_wake ← WakeInst1.wake second.machine
+  let (first2, second1, did1, first_wake1, second_wake1) ←
+    stack.rest_loop SMInst RoomInst WakeInst SourceSideTInst HoldsSideTInst
+      SMInst1 RoomInst1 WakeInst1 SourceSideBInst HoldsSideBInst now first1
+      second did first_wake second_wake
+  if did1
+  then ok (some now, first2, second1)
+  else
+    let o ← stack.earliest first_wake1 second_wake1
+    ok (o, first2, second1)
 
 /-- [fictionet_core::stack::settle]:
     Source: 'core/src/stack.rs' -/
@@ -152,19 +182,10 @@ def stack.settle
   Result ((Option Time) × S × (stack.Side F A) × (stack.Side G A))
   := do
   let (ahead, t, inputs1) ← SMInst.step SourceInst first.machine now inputs
-  let did ← stack.busy ahead now
-  let first_wake ← if did
-                     then WakeInst.wake t
-                     else ok ahead
-  let second_wake ← WakeInst1.wake second.machine
-  let (first1, second1, did1, first_wake1, second_wake1) ←
-    stack.settle_loop SMInst1 RoomInst WakeInst SourceSideTInst HoldsSideTInst
-      SMInst2 RoomInst1 WakeInst1 SourceSideBInst HoldsSideBInst now
-      { first with machine := t } second did first_wake second_wake
-  if did1
-  then ok (some now, inputs1, first1, second1)
-  else
-    let o ← stack.earliest first_wake1 second_wake1
-    ok (o, inputs1, first1, second1)
+  let (o, first1, second1) ←
+    stack.rest SMInst1 RoomInst WakeInst SourceSideTInst HoldsSideTInst SMInst2
+      RoomInst1 WakeInst1 SourceSideBInst HoldsSideBInst now ahead
+      { first with machine := t } second
+  ok (o, inputs1, first1, second1)
 
 end fictionet_core

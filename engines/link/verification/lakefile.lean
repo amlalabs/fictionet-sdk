@@ -71,3 +71,8 @@ package linkEngineSpec where
 -- were before they used the shared Admission.Cooldown and Admission keyed
 -- rows, and their equivalence with them. Nothing imports it.
 @[default_target] lean_lib LinkTimerEquivalence
+
+@[default_target] lean_lib LinkMachine
+
+-- The ordered tables of the Rust engine.
+@[default_target] lean_lib LinkRows
