@@ -63,13 +63,14 @@ private theorem reject_after_open (w : Codec) (k : Crypto)
     ∃ next effects,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content reader writer inst
         rust ready description = ok (.Taken ready.scratch, next) ∧
+      TlsEngine.Abort w k cfg spec.connection (byte description) (TlsEngine.erase spec.connection) effects ∧
       Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection, effects⟩ ∧
       Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
   have live := rep.2.2.1.2
   simp only [opened] at live
   obtain ⟨next, effects, abortCall, abortSpec, related⟩ :=
     Alerts.abort_agrees w k services aead inst description rep live.1 (by simpa [opened] using keys)
-  refine ⟨next, effects, ?_, ?_, related⟩
+  refine ⟨next, effects, ?_, abortSpec, ?_, related⟩
   · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content,
       abortCall, RecordPreview.defer]
   · obtain ⟨allowed, fault⟩ := rejected
@@ -103,12 +104,13 @@ theorem receive_rejected_content_step (w : Codec) (k : Crypto)
     ∃ next effects,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
         rust wire scratch = ok (.Taken ready.scratch, next) ∧
+      TlsEngine.Abort w k cfg spec.connection (byte description) (TlsEngine.erase spec.connection) effects ∧
       Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection, effects⟩ ∧
       Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
-  obtain ⟨next, effects, rejectedCall, step, related⟩ := reject_after_open
+  obtain ⟨next, effects, rejectedCall, abortSpec, step, related⟩ := reject_after_open
     w k services aead (reader := reader) (writer := writer) rep session opened reading keys
     visible ready raw decoded payload description rejected receive
-  refine ⟨next, effects, ?_, step, related⟩
+  refine ⟨next, effects, ?_, abortSpec, step, related⟩
   simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed,
     TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver, Transport.read_state,
     opened, RecordPreview.impl.content, peeked, classified, rejectedCall]
@@ -158,7 +160,7 @@ theorem receive_wrong_epoch_step (w : Codec) (k : Crypto)
     simp [Delivery.Meaning, readingData, TlsEngine.contentChecks, TlsEngine.fault, someBytes,
       occupied, wrongEpoch]
     rfl
-  obtain ⟨next, effects, rejectedCall, step, related⟩ := reject_after_open
+  obtain ⟨next, effects, rejectedCall, _, step, related⟩ := reject_after_open
     w k services aead (reader := reader) (writer := writer) rep session opened reading keys
     visible ready raw decoded payload 10#u8 rejected receive
   let receiver := session.state.state.state.state.receiver

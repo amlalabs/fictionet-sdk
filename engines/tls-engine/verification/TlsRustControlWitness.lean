@@ -698,6 +698,24 @@ private abbrev CloseMachine := Delivery.Endpoint Own Empty Unit Unit 4#usize 16#
 private def closeWire : Slice U8 :=
   Slice.from [21#u8, 3#u8, 3#u8, 0#u8, 2#u8, 1#u8, 0#u8] (by scalar_tac)
 
+private theorem closeWire_header (decoded : TlsEngine.decodeRecord (bytes closeWire) = .ok ⟨21, 771, [1, 0]⟩) :
+    record.decode closeWire = ok (.Ok ⟨21#u8, 771#u16, 2#usize⟩) := by
+  obtain ⟨parsed, ran, agrees, width⟩ := TableProofs.ok_of_spec (decode_agrees closeWire)
+  rw [decoded] at agrees
+  cases parsed with
+  | Err error => cases error <;> simp [frame] at agrees
+  | Ok result =>
+    have exactFrame := Except.ok.inj agrees
+    have kind := (ReadHeader.kind_eq result 21#u8).mp (congrArg Tls.TLSPlaintext.ctype exactFrame)
+    have v := congrArg (fun frame : Tls.TLSPlaintext => frame.legacyRecordVersion.toNat) exactFrame
+    change (UInt16.ofNat result.version.val).toNat = 771 at v
+    have bound : result.version.val < 65536 := result.version.lt_succ_max
+    have version : result.version = 771#u16 := UScalar.eq_of_val_eq
+      (by simpa [UInt16.toNat_ofNat, Nat.mod_eq_of_lt bound] using v)
+    have size : result.length = 2#usize := UScalar.eq_of_val_eq (width result rfl)
+    have equal : result = ⟨21#u8, 771#u16, 2#usize⟩ := by cases result; simp_all
+    simpa only [equal] using ran
+
 private def seePayload (p : fictionet_core.piece.Piece Own) : Tls.Bytes :=
   ((p.bytes.val.drop p.start.val).take (p.end.val - p.start.val)).map byte
 
@@ -743,22 +761,7 @@ theorem plaintext_close_witness :
     simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, wire,
       core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, closeWire]
   have decoded : TlsEngine.decodeRecord (bytes closeWire) = .ok ⟨21, 771, [1, 0]⟩ := by decide +kernel
-  have framed : record.decode closeWire = ok (.Ok header) := by
-    obtain ⟨parsed, ran, agrees, width⟩ := TableProofs.ok_of_spec (decode_agrees closeWire)
-    rw [decoded] at agrees
-    cases parsed with
-    | Err error => cases error <;> simp [frame] at agrees
-    | Ok result =>
-      have exactFrame := Except.ok.inj agrees
-      have kind := (ReadHeader.kind_eq result 21#u8).mp (congrArg Tls.TLSPlaintext.ctype exactFrame)
-      have v := congrArg (fun frame : Tls.TLSPlaintext => frame.legacyRecordVersion.toNat) exactFrame
-      change (UInt16.ofNat result.version.val).toNat = 771 at v
-      have bound : result.version.val < 65536 := result.version.lt_succ_max
-      have version : result.version = 771#u16 := UScalar.eq_of_val_eq
-        (by simpa [UInt16.toNat_ofNat, Nat.mod_eq_of_lt bound] using v)
-      have size : result.length = 2#usize := UScalar.eq_of_val_eq (width result rfl)
-      have equal : result = header := by cases result; simp_all [header]
-      simpa only [equal] using ran
+  have framed : record.decode closeWire = ok (.Ok header) := closeWire_header decoded
   have unchanged : { start with read := .Open session } = start := by
     cases start
     cases opened
@@ -831,6 +834,14 @@ theorem plaintext_close_witness :
 private def handshakePrefixWire : Slice U8 :=
   Slice.from [22#u8, 3#u8, 3#u8, 0#u8, 1#u8, 2#u8] (by scalar_tac)
 
+private def initialHandshakeRest (state : write.Write Empty (read.Read Empty (delivery.Receive Unit)))
+    (cache : tickets.Tickets Unit 4#usize) (c : TlsEngine.State) : Prop :=
+  Reassembly.Held state.state.state.receiver.fragments c.incomingFragment ∧
+  Reassembly.Epoch.spec state.state.state.receiver.epoch = c.incomingEpoch ∧
+  cache.len.val = c.tickets.length ∧ state.state.state.read_canceled = c.readCanceled ∧
+  state.state.early = .Regular ∧ state.state.key = .Plaintext ∧
+  state.key = .Plaintext ∧ state.early = .Unavailable
+
 /-- Run a plaintext ServerHello prefix through the translated constructor,
 scratch allocation and public receive. The byte is retained in the initial
 epoch, the clock and queues are unchanged, and the spec takes the prefix. -/
@@ -849,7 +860,9 @@ theorem handshake_prefix_witness :
         (.input (.record (bytes handshakePrefixWire))) .silent target ∧
       next.read = .Open after ∧ next.now_ms = 0#u64 ∧ QueueProofs.Holds next.output [] ∧
       Reassembly.Held after.state.state.state.state.receiver.fragments [2] ∧
-      Reassembly.Epoch.spec after.state.state.state.state.receiver.epoch = .plaintext := by
+      Reassembly.Epoch.spec after.state.state.state.state.receiver.epoch = .plaintext ∧
+      reuse.bytes.length = 16645 ∧
+      Related view initialHandshakeRest (CloseReceive.effect seePayload) config next target := by
   dsimp only
   let spec := TlsEngine.initial config
   let c := spec.connection
@@ -865,18 +878,13 @@ theorem handshake_prefix_witness :
       ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ()⟩⟩
   let session : CloseSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
     ⟨.Plaintext, false, rx, .Unavailable⟩⟩, cache⟩
-  let liveRest : write.Write Empty (read.Read Empty (delivery.Receive Unit)) →
-      tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
-    fun state cache c =>
-      Reassembly.Held state.state.state.receiver.fragments c.incomingFragment ∧
-      Reassembly.Epoch.spec state.state.state.receiver.epoch = c.incomingEpoch ∧
-      cache.len.val = c.tickets.length
-  have related : Live view liveRest config session c := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, held, rfl, empty⟩
+  have related : Live view initialHandshakeRest config session c := by
+    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩,
+      held, rfl, empty, rfl, rfl, rfl, rfl, rfl⟩
     · intro h; cases h
     · exact fun h => (h rfl).elim
   obtain ⟨start, built, opened, rep⟩ := TransportProofs.transport_starts (N := 16#usize)
-    (Live view liveRest config) (output (CloseReceive.effect seePayload)) config session 0#u64
+    (Live view initialHandshakeRest config) (output (CloseReceive.effect seePayload)) config session 0#u64
     rfl rfl (by decide) related
   have visible : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef wire =
       ok handshakePrefixWire := by
@@ -926,7 +934,7 @@ theorem handshake_prefix_witness :
   have fits : handshakePrefixWire.length ≤ scratch.bytes.length := by
     rw [capacity]
     decide
-  obtain ⟨ready, part, preview, _, _, chosen, peeked, exactData⟩ := RecordPreview.checked_ready
+  obtain ⟨ready, part, preview, _, keptCapacity, chosen, peeked, exactData⟩ := RecordPreview.checked_ready
     noInstalledKey sliceRef start session opened header wire handshakePrefixWire visible scratch fits
     content handshakePrefixWire rfl (by decide +kernel) checked
   have previewed : read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record noInstalledKey
@@ -959,8 +967,8 @@ theorem handshake_prefix_witness :
       ∃ updated, delivery.ReadAReceive.commit noInstalledKey
           { session.state.state.state with state := { session.state.state.state.state with receiver } }
           ready.content.opened_with = ok updated ∧
-        (liveRest session.state.state session.tickets c →
-          liveRest { session.state.state with state := updated } session.tickets
+        (initialHandshakeRest session.state.state session.tickets c →
+          initialHandshakeRest { session.state.state with state := updated } session.tickets
             (HandshakeReceive.retained config c (bytes part))) := by
     intro receiver stored epoch
     refine ⟨{ rx with state := { rx.state with receiver } }, ?_, ?_⟩
@@ -989,15 +997,154 @@ theorem handshake_prefix_witness :
     exact Bool.noConfusion (congrArg TlsEngine.State.failed active)
   | Open after =>
     simp only [openedAfter] at active
+    have relatedAfter := afterRep
     obtain ⟨_, _, ⟨clock, _⟩, effects, queue, effectView, _⟩ := afterRep
     have noEffects : effects = [] := List.map_eq_nil_iff.mp effectView.symm
     have nowZero : next.now_ms = 0#u64 := UScalar.eq_of_val_eq clock.symm
     have state := active.2.2.2.2.2.2.2.2
     exact ⟨session, start, next, scratch, ready.scratch, after,
       by simp [handshake.Receiver.new, initialized, session, rx], built, created, ran, step,
-      openedAfter, nowZero, noEffects ▸ queue, state.1, state.2.1⟩
+      openedAfter, nowZero, noEffects ▸ queue, state.1, state.2.1, keptCapacity.trans capacity, relatedAfter⟩
 
 #print axioms handshake_prefix_witness
+
+/-- Run both public receive calls from the translated constructor. An alert
+interleaved with a retained handshake prefix takes the content fault and
+queues the exact fatal alert instead of delivering the peer's close_notify. -/
+theorem interleaved_alert_witness :
+    let prefixInput : fictionet_core.piece.Piece Own := ⟨handshakePrefixWire, 0#usize, 6#usize⟩
+    let closing : fictionet_core.piece.Piece Own := ⟨closeWire, 0#usize, 7#usize⟩
+    let staged := HandshakeReceive.retained config (TlsEngine.initial config).connection [2]
+    let pending : TlsEngine.Endpoint := ⟨staged, []⟩
+    let fatal : Tls.Bytes := [21, 3, 3, 0, 2, 2, 10]
+    let effects := [TlsEngine.Effect.wire fatal, .log 10, .failed 10, .closeWrite]
+    ∃ (session : CloseSession) (start intermediate next drained : CloseMachine)
+      (scratch reused finalScratch : read.RecordScratch) (head : Effect (Output (delivery.Received Own))),
+      Transport.new (Output (delivery.Received Own)) 16#usize session 0#u64 = ok (some start) ∧
+      read.RecordScratch.new = ok scratch ∧
+      delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
+        sliceRef sliceMut noInstalledKey start prefixInput scratch = ok (.Taken reused, intermediate) ∧
+      TlsEngine.Transition codec crypto config (TlsEngine.initial config)
+        (.input (.record (bytes handshakePrefixWire))) .silent pending ∧
+      delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
+        sliceRef sliceMut noInstalledKey intermediate closing reused = ok (.Taken finalScratch, next) ∧
+      TlsEngine.Transition codec crypto config pending (.input (.record (bytes closeWire))) .silent
+        ⟨TlsEngine.erase staged, effects⟩ ∧ next.read = .Failed ∧
+      Transport.Insts.Fictionet_coreSourceEffect.next next = ok (some head, drained) ∧
+      TransportProofs.effect (output (CloseReceive.effect seePayload)) head = .wire fatal := by
+  dsimp only
+  obtain ⟨session, start, intermediate, scratch, reused, after, _, built, created, prefixRun,
+    prefixStep, opened, _, _, held, _, reusedCapacity, rep⟩ := handshake_prefix_witness
+  let wire : fictionet_core.piece.Piece Own := ⟨closeWire, 0#usize, 7#usize⟩
+  let raw : Tls.TLSPlaintext := ⟨21, 771, [1, 0]⟩
+  let header : record.Header := ⟨21#u8, 771#u16, 2#usize⟩
+  let content : read.RecordContent := ⟨21#u8, 2#usize, .Plaintext, .Plaintext⟩
+  let c := HandshakeReceive.retained config (TlsEngine.initial config).connection [2]
+  change Related view initialHandshakeRest (CloseReceive.effect seePayload) config intermediate ⟨c, []⟩ at rep
+  have live := rep.2.2.1.2
+  simp only [opened] at live
+  obtain ⟨side, _, _, serverFinished, _, _, rest⟩ := live.2.2
+  obtain ⟨_, _, _, canceled, mode, readKey, writeKey, earlyWrite⟩ := rest
+  have client : after.state.progress.side = .Client := by
+    cases h : after.state.progress.side <;> simp_all [Side.spec, config]
+  have notFinished : after.state.progress.server_finished = false := serverFinished
+  have notCanceled : after.state.state.state.state.read_canceled = false := canceled
+  have pending : (alloc.vec.Vec.deref after.state.state.state.state.receiver.fragments.buffer).val ≠ [] := by
+    intro none
+    have represented := (Reassembly.pending _ held).2
+    simp [bytes, none] at represented
+  have visible : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef wire =
+      ok closeWire := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, wire,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, closeWire]
+  have decoded : TlsEngine.decodeRecord (bytes closeWire) = .ok raw := by decide +kernel
+  have framed : record.decode closeWire = ok (.Ok header) := closeWire_header decoded
+  have unchanged : { intermediate with read := .Open after } = intermediate := by
+    cases intermediate
+    cases opened
+    rfl
+  have admitted : read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open
+      noInstalledKey sliceRef intermediate wire = ok (.Body header wire, intermediate) := by
+    simp [read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.content_header_fault,
+      write.TransportSessionConnectionBWritePTOutputN.receive_record_prefix,
+      write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
+      write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
+      control.TransportSessionConnectionPTOutputN.frame_record,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      Transport.read_state, Transport.live_mut, opened, visible, framed, header, client, notFinished,
+      read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
+      mode, readKey, record.PLAINTEXT_LIMIT, unchanged]
+  have inspected : read.Read.inspect_body noInstalledKey after.state.state.state header closeWire =
+      ok (.Ready content, closeWire) := by
+    simp [read.Read.inspect_body, read.Read.inspect_regular, mode, readKey, header, content]
+  obtain ⟨ready, payload, preview, _, _, chosen, peeked, exactData⟩ := RecordPreview.checked_ready
+    noInstalledKey sliceRef intermediate after opened header wire closeWire visible reused
+    (by rw [reusedCapacity]; decide) content closeWire rfl (by decide +kernel) inspected
+  have previewed : read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record noInstalledKey
+      sliceRef intermediate wire reused = ok (.Ready ready, intermediate) := by
+    simp [read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record, admitted, preview]
+  have data : bytes payload = [1, 0] := by rw [exactData]; decide +kernel
+  have classified : delivery.Receive.classify after.state.state.state.state after.state.progress
+      ready.content.opened_with ready.content.kind payload = ok (.Reject 10#u8) := by
+    simp [delivery.Receive.classify, chosen, content, notCanceled, handshake.Receiver.pending,
+      handshake.Reassembly.pending, core.slice.Slice.is_empty, Slice.length, pending]
+  have prep : RecordIntake.deliveryState config c ready.content.opened_with = c := by rw [chosen]; rfl
+  have rejected : Delivery.Meaning codec crypto config
+      (RecordIntake.deliveryState config c ready.content.opened_with) (byte ready.content.kind)
+      (bytes payload) (.Reject 10#u8) := by
+    rw [prep, chosen, data]
+    have alertKind : byte 21#u8 = 21 := rfl
+    simp [Delivery.Meaning, TlsEngine.contentChecks, TlsEngine.fault, content, alertKind, c,
+      HandshakeReceive.retained, TlsEngine.initial]
+    rfl
+  have checkedRecord : TlsEngine.Good (TlsEngine.recordChecks config c raw) := by
+    simp [TlsEngine.Good, TlsEngine.recordChecks, TlsEngine.readTraffic, c,
+      HandshakeReceive.retained, TlsEngine.initial, raw, config]
+  have received : ∀ d out, TlsEngine.Deliver codec crypto config
+      (RecordIntake.deliveryState config c ready.content.opened_with)
+      (byte ready.content.kind) (bytes payload) d out → TlsEngine.ReceiveRecord codec crypto config c raw d out := by
+    rw [prep, chosen, data]
+    intro d out delivery
+    exact .plain c d raw out (by decide) checkedRecord rfl delivery
+  have keys : Alerts.WriteKeyRep codec crypto noInstalledKey config after.state.state c := by
+    simp [Alerts.WriteKeyRep, Alerts.alertKey, earlyWrite, writeKey, Alerts.DirectionRep]
+    rfl
+  have aead : TlsEngine.AeadServicesOk crypto :=
+    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨next, out, ran, abort, step, related⟩ := HandshakeReceive.receive_rejected_content_step codec crypto
+    services aead (writer := sliceMut) rep after opened (by decide) keys wire closeWire reused ready previewed
+    raw decoded payload peeked 10#u8 classified rejected received
+  have effects : out = [.wire [21, 3, 3, 0, 2, 2, 10], .log 10, .failed 10, .closeWrite] := by
+    cases abort with
+    | closed _ closed => cases closed
+    | exhausted _ protected_ _ => exact (protected_ rfl).elim
+    | alert _ _ _ _ sent =>
+      cases sent with
+      | encrypted _ _ _ _ protected_ _ _ _ _ _ _ _ _ _ => exact (protected_ rfl).elim
+      | plain version _ _ _ permitted _ =>
+        rcases permitted with rfl | ⟨_, _, wrong, _⟩
+        · decide +kernel
+        · cases wrong
+  subst out
+  have failed : next.read = .Failed := by
+    have phase := related.2.2.1.2
+    cases status : next.read with
+    | Failed => rfl
+    | Open | Closed => simp only [status] at phase; cases phase.1
+  obtain ⟨out, drained, _, drainedCall, observed, _⟩ := TransportProofs.drain_step
+    (Live view initialHandshakeRest config) (output (CloseReceive.effect seePayload)) codec crypto config _ _ related
+  have found := TlsEngine.Observation.output.inj (drain_head observed)
+  cases out with
+  | none => cases found
+  | some head =>
+    exact ⟨session, start, intermediate, next, drained, scratch, reused, ready.scratch, head,
+      built, created, prefixRun, prefixStep, ran, step, failed, drainedCall, Option.some.inj found⟩
+
+#print axioms interleaved_alert_witness
 
 private def receivedBytes (p : fictionet_core.piece.Piece Own) : Tls.Bytes :=
   if p.start.val ≤ p.end.val ∧ p.end.val ≤ p.bytes.length then seePayload p else []
