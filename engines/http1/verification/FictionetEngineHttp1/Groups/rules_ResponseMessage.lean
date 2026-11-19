@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.piece_Piece_new
 public import FictionetCore.Groups.piece_Piece_truncate
-public import FictionetCore.Groups.table_Table_get
+public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge

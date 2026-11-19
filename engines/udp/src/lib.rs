@@ -24,108 +24,16 @@ use fictionet_codec::checksum::Internet;
 use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Fed, Layout};
-use fictionet_core::{Matches, Piece, Queue, SM, Source, Table, Time};
+pub use fictionet_core::endpoints::{Advice, BindError, Binding, Ip};
+use fictionet_core::endpoints::{Endpoints, PortRange};
+pub use fictionet_core::net::Address;
+use fictionet_core::{Piece, Queue, SM, Source, Time};
 use fictionet_proto_udp::udp::{self, HEADER_LEN};
-
-/// An IPv4 address (32 bits, RFC 768 pseudo-header) or an IPv6 address
-/// (128 bits, RFC 8200 8.1), most significant bit first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Address {
-    /// IPv4 address in network byte order.
-    V4(u32),
-    /// IPv6 address in network byte order.
-    V6(u128),
-}
-
-impl Address {
-    /// Whether this address belongs to IPv4.
-    #[must_use]
-    pub const fn is_v4(&self) -> bool {
-        match self {
-            Self::V4(_) => true,
-            Self::V6(_) => false,
-        }
-    }
-
-    /// The same address.
-    #[must_use]
-    pub const fn same(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::V4(a), Self::V4(b)) => *a == *b,
-            (Self::V6(a), Self::V6(b)) => *a == *b,
-            _ => false,
-        }
-    }
-
-    /// A multicast or limited-broadcast address: IPv4 class D (RFC 1122
-    /// 3.2.1.3) and 255.255.255.255, IPv6 `ff00::/8` (RFC 4291 2.7).
-    #[must_use]
-    pub const fn is_group(&self) -> bool {
-        match self {
-            Self::V4(a) => {
-                // Class D is 224.0.0.0 to 239.255.255.255: the top four bits
-                // are 1110.
-                if *a >> 28 == 0xe {
-                    return true;
-                }
-                *a == u32::MAX
-            }
-            Self::V6(a) => *a >> 120 == 0xff,
-        }
-    }
-}
 
 /// Whether `a` and `b` are both IPv4 or both IPv6.
 const fn same_family(a: &Address, b: &Address) -> bool {
     a.is_v4() == b.is_v4()
 }
-
-/// An endpoint: an address, or every local address (`None`), and a port.
-#[derive(Clone, Copy, Debug)]
-pub struct Binding {
-    /// Local address, or a wildcard for all local addresses.
-    pub address: Option<Address>,
-    /// Local UDP port.
-    pub port: u16,
-}
-
-impl Binding {
-    /// The same endpoint.
-    #[must_use]
-    pub const fn same(&self, other: &Self) -> bool {
-        if self.port != other.port {
-            return false;
-        }
-        match (&self.address, &other.address) {
-            (Some(a), Some(b)) => a.same(b),
-            (None, None) => true,
-            _ => false,
-        }
-    }
-
-    /// Two endpoints on one port overlap when either is a wildcard or they
-    /// name the same address.
-    #[must_use]
-    pub const fn overlaps(&self, other: &Self) -> bool {
-        if self.port != other.port {
-            return false;
-        }
-        match (&self.address, &other.address) {
-            (Some(a), Some(b)) => a.same(b),
-            _ => true,
-        }
-    }
-}
-
-/// Written out: the derived `PartialEq` compares the `Option` field with the
-/// standard library's `Option::eq`, which Aeneas translates to an axiom.
-impl PartialEq for Binding {
-    fn eq(&self, other: &Self) -> bool {
-        self.same(other)
-    }
-}
-
-impl Eq for Binding {}
 
 /// A UDP datagram passed up by IP.
 ///
@@ -217,19 +125,6 @@ pub struct Send<B> {
     pub checksum: bool,
 }
 
-/// RFC 1122 3.4 `ADVISE_DELIVPROB(sense`, local, remote, TOS).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Advice {
-    /// Whether delivery appears possible.
-    pub positive: bool,
-    /// Local address this advice concerns.
-    pub local_address: Address,
-    /// Remote address this advice concerns.
-    pub remote: Address,
-    /// Type of service this advice concerns.
-    pub tos: u8,
-}
-
 /// One application request to the UDP engine.
 pub enum Command<B> {
     /// Port 0 asks for an ephemeral port.
@@ -261,19 +156,6 @@ pub enum Command<B> {
     },
     /// Pass a delivery problem indication to IP.
     Advise(Advice),
-}
-
-/// Why an endpoint could not be bound.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BindError {
-    /// The requested address is absent from this host.
-    AddressNotLocal,
-    /// A binding already overlaps this endpoint.
-    InUse,
-    /// No ephemeral port is available for this address.
-    NoEphemeral,
-    /// Every one of the `N` binding rows is taken.
-    NoRoom,
 }
 
 /// Why an application datagram could not be sent.
@@ -474,18 +356,6 @@ impl DropReason {
     }
 }
 
-/// What IP fixes and the engine only reads (RFC 1122 3.4, 4.1.4). Each
-/// answer depends only on the arguments; the host changes the view with
-/// `Udp::set_ip`.
-pub trait Ip {
-    /// Whether `address` is one of this host's unicast addresses.
-    fn is_local(&self, address: &Address) -> bool;
-    /// `GET_SRCADDR(remote`, TOS): a local address of the remote's family.
-    fn source(&self, remote: &Address, tos: u8) -> Option<Address>;
-    /// `GET_MAXSIZES(local`, remote, TOS): `MMS_R` and `MMS_S`.
-    fn max_sizes(&self, local: &Address, remote: &Address, tos: u8) -> (usize, usize);
-}
-
 /// The engine's settings: the RFCs leave each of these open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -514,29 +384,11 @@ struct Counts {
     reports: usize,
 }
 
-/// A test for the binding table: the exact endpoint.
-struct Exact(Binding);
-
-impl Matches<Binding> for Exact {
-    fn matches(&self, key: &Binding) -> bool {
-        key.same(&self.0)
-    }
-}
-
-/// A test for the binding table: an endpoint that overlaps this one.
-struct Overlapping(Binding);
-
-impl Matches<Binding> for Overlapping {
-    fn matches(&self, key: &Binding) -> bool {
-        key.overlaps(&self.0)
-    }
-}
-
 /// The UDP engine: `N` binding rows, each with room for `M` deliveries.
 pub struct Udp<P, B, const N: usize, const M: usize> {
     ip: P,
     config: Config,
-    bindings: Table<Binding, Counts, N>,
+    bindings: Endpoints<Counts, N>,
     /// Row `i`'s unread deliveries, oldest first. A vacant row's queue is
     /// empty.
     inboxes: [Queue<Delivery<B>, M>; N],
@@ -656,7 +508,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         Some(Self {
             ip,
             config,
-            bindings: Table::new(),
+            bindings: Endpoints::new(),
             inboxes: core::array::from_fn(|_| Queue::new()),
             answer: None,
             pending: None,
@@ -705,22 +557,6 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             return false;
         }
         self.answer.is_none()
-    }
-
-    /// Demultiplexing: an exact binding first, then a wildcard (RFC 768
-    /// Fields).
-    fn lookup(&self, address: &Address, port: u16) -> Option<usize> {
-        let exact = Exact(Binding {
-            address: Some(*address),
-            port,
-        });
-        match self.bindings.find(&exact) {
-            Some(at) => Some(at),
-            None => self.bindings.find(&Exact(Binding {
-                address: None,
-                port,
-            })),
-        }
     }
 
     /// Validation of a datagram from IP, with the first failing reason.
@@ -790,7 +626,10 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             Ok(found) => found,
             Err(reason) => return self.drop(reason),
         };
-        let Some(at) = self.lookup(&p.specific_destination, found.destination) else {
+        let Some(at) = self
+            .bindings
+            .lookup(&p.specific_destination, found.destination)
+        else {
             return self.unreachable(p);
         };
         let length = usize::from(found.length);
@@ -840,7 +679,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
         let local_port = word(quoted[0], quoted[1]);
         let remote_port = word(quoted[2], quoted[3]);
-        let Some(at) = self.lookup(&e.local_address, local_port) else {
+        let Some(at) = self.bindings.lookup(&e.local_address, local_port) else {
             return self.drop(DropReason::IcmpNoPort);
         };
         let report_capacity = self.config.report_capacity;
@@ -873,25 +712,6 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
     }
 
-    /// Whether `b` overlaps a bound endpoint.
-    fn conflicts(&self, b: Binding) -> bool {
-        self.bindings.find(&Overlapping(b)).is_some()
-    }
-
-    /// The first ephemeral port free for `address`.
-    fn ephemeral(&self, address: Option<Address>) -> Option<u16> {
-        let mut port = self.config.ephemeral_low;
-        loop {
-            if !self.conflicts(Binding { address, port }) {
-                return Some(port);
-            }
-            if port >= self.config.ephemeral_high {
-                return None;
-            }
-            port += 1;
-        }
-    }
-
     /// A named address that is not one of this host's.
     fn foreign(&self, address: Option<Address>) -> bool {
         match address {
@@ -900,23 +720,24 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
     }
 
+    /// The ephemeral range (RFC 6056 section 3.2).
+    const fn ephemeral_ports(&self) -> PortRange {
+        PortRange {
+            low: self.config.ephemeral_low,
+            high: self.config.ephemeral_high,
+        }
+    }
+
     /// A named port is granted exactly when free; port 0 gets the first
-    /// free ephemeral port.
+    /// free ephemeral port: RFC 6056 Algorithm 3 with offset 0 from
+    /// `next_ephemeral` 0, which scans the range upward.
     fn bind_result(&self, address: Option<Address>, port: u16) -> Result<Binding, BindError> {
-        if self.foreign(address) {
-            return Err(BindError::AddressNotLocal);
-        }
-        if port != 0 {
-            let wanted = Binding { address, port };
-            if self.conflicts(wanted) {
-                return Err(BindError::InUse);
-            }
-            return Ok(wanted);
-        }
-        match self.ephemeral(address) {
-            Some(port) => Ok(Binding { address, port }),
-            None => Err(BindError::NoEphemeral),
-        }
+        let foreign = self.foreign(address);
+        let range = self.ephemeral_ports();
+        let (result, _) = self
+            .bindings
+            .bind_result(address, port, foreign, range, 0, 0);
+        result
     }
 
     fn bind(&mut self, address: Option<Address>, port: u16) {
@@ -928,7 +749,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
                 };
                 match self.bindings.insert(b, counts) {
                     Ok(_) => Ok(b),
-                    Err(_) => Err(BindError::NoRoom),
+                    Err(e) => Err(e),
                 }
             }
             Err(e) => Err(e),
@@ -942,7 +763,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
 
     /// Unbinding discards what the binding still holds, in place.
     fn unbind(&mut self, b: Binding) {
-        if let Some(at) = self.bindings.find(&Exact(b)) {
+        if let Some(at) = self.bindings.find(&b) {
             let _ = self.bindings.remove(at);
             clear(&mut self.inboxes[at]);
         }
@@ -1019,7 +840,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     }
 
     fn send_result(&self, c: &Send<B>) -> Result<Address, SendError> {
-        if self.bindings.find(&Exact(c.binding)).is_none() {
+        if self.bindings.find(&c.binding).is_none() {
             return Err(SendError::NotBound);
         }
         if !c.checksum & !c.destination.is_v4() {
@@ -1122,7 +943,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
 
     /// The next delivery for binding `b`, in arrival order.
     pub fn read(&mut self, b: &Binding) -> Option<Delivery<B>> {
-        let Some(at) = self.bindings.find(&Exact(*b)) else {
+        let Some(at) = self.bindings.find(b) else {
             return None;
         };
         let Some(delivery) = self.inboxes[at].pop() else {
