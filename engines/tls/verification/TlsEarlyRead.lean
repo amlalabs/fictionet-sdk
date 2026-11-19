@@ -370,6 +370,7 @@ theorem EarlyReadKept.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact kept.consume consumed
   case fatal => exact EarlyReadKept.erase w cfg c
   case rejected => exact EarlyReadKept.abort (by assumption)
+  case canceledRejected => exact EarlyReadKept.abort (by assumption)
   all_goals exact kept
 
 theorem EarlyReadKept.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}

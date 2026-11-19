@@ -152,6 +152,7 @@ theorem SecretsFit.deliver (services : RecordServicesOk w k) {c d : State} {kind
   case handshake => exact h.consume services ‹_›
   case fatal => exact SecretsFit.erase _
   case rejected => exact SecretsFit.abort ‹_›
+  case canceledRejected => exact SecretsFit.abort ‹_›
   all_goals exact h
 
 theorem SecretsFit.receiveRecord (services : RecordServicesOk w k) {c d : State}

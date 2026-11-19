@@ -368,6 +368,7 @@ theorem DeliverL.authHeld {c d : State} {kind : UInt8} {bytes : Bytes}
   | canceled => exact inv.quiet rfl (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
   | fatal => exact inv.quiet rfl (fun f => by simp [erase] at f) snap
   | rejected _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
+  | canceledRejected _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
 
 theorem ReceiveRecordL.authHeld {c d : State} {r : TLSPlaintext} {effects : List Effect}
     {obs : List Obs} (received : ReceiveRecordL w k cfg c r d effects obs)

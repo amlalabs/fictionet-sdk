@@ -207,6 +207,7 @@ theorem Counters.deliver (fits : cfg.Fits) {c d : State} {kind : UInt8} {bytes :
     · exact s2
   case fatal => exact Counters.erase _
   case rejected => exact Counters.abort ‹_›
+  case canceledRejected => exact Counters.abort ‹_›
   all_goals exact h
 
 theorem Counters.receiveRecord (fits : cfg.Fits) {c d : State} {r : TLSPlaintext}

@@ -160,6 +160,7 @@ theorem NoEarlyRequest.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact h.consume consumed
   case fatal => exact NoEarlyRequest.erase c
   case rejected => exact NoEarlyRequest.abort (by assumption)
+  case canceledRejected => exact NoEarlyRequest.abort (by assumption)
   all_goals exact h
 
 theorem NoEarlyRequest.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}

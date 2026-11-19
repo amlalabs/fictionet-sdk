@@ -88,6 +88,7 @@ theorem FlagsHold.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact h.consume consumed
   case fatal => exact FlagsHold.erase _
   case rejected => exact FlagsHold.abort (by assumption)
+  case canceledRejected => exact FlagsHold.abort (by assumption)
   all_goals exact h
 
 theorem FlagsHold.bumpRead {cfg : Config} {c : State} (h : FlagsHold a b c) :

@@ -135,6 +135,7 @@ theorem WindowShape.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact h.consume consumed
   case fatal => exact WindowShape.erase c
   case rejected => exact WindowShape.abort (by assumption)
+  case canceledRejected => exact WindowShape.abort (by assumption)
   all_goals exact h
 
 theorem WindowShape.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
