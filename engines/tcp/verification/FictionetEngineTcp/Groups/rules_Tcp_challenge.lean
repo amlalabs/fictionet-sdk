@@ -17,12 +17,12 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_segment_length
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
+public import FictionetEngineTcp.Groups.rules_Tcp_acknowledgment
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 public import FictionetEngineTcp.Groups.rules_Tcp_enter_time_wait
 public import FictionetEngineTcp.Groups.types_Payload_Insts_CoreCloneClone_clone
-public import FictionetEngineTcp.Groups.rules_Tcp_acknowledgment
 public import FictionetEngineTcp.Groups.rules_Tcp_return_to_listen
 public import FictionetEngineTcp.Groups.rules_Tcp_acceptable
 public import FictionetEngineTcp.Groups.rules_Tcp_acknowledge
@@ -58,13 +58,15 @@ def rules.Tcp.challenge
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
-  let i ← self.tcb.challenge_start + self.tcb.challenge_interval
+  let i ← control.sub0 self.tcb.now self.tcb.challenge_start
   let start ←
-    if i <= self.tcb.now
+    if (self.tcb.challenge_start <= self.tcb.now) &&
+      (self.tcb.challenge_interval <= i)
     then ok self.tcb.now
     else ok self.tcb.challenge_start
   let count ←
-    if i <= self.tcb.now
+    if (self.tcb.challenge_start <= self.tcb.now) &&
+      (self.tcb.challenge_interval <= i)
     then ok 0#u64
     else ok self.tcb.challenge_count
   if count < self.tcb.challenge_limit

@@ -28,14 +28,4 @@ def types.State.Insts.CoreCmpPartialEqState.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
-/-- Trait implementation: [fictionet_engine_tcp::types::{impl core::cmp::PartialEq<fictionet_engine_tcp::types::State> for fictionet_engine_tcp::types::State}]
-    Source: 'engines/tcp/src/types.rs' -/
-@[reducible]
-impl_def types.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
-  types.State types.State := {
-  eq := types.State.Insts.CoreCmpPartialEqState.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    types.State.Insts.CoreCmpPartialEqState
-}
-
 end fictionet_engine_tcp

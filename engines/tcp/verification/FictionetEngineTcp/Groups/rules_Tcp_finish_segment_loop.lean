@@ -17,8 +17,8 @@ public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.send_Sent_length
 public import FictionetEngineTcp.Groups.send_texts
-public import FictionetEngineTcp.Groups.rules_Tcp_decorate_loop
-public import FictionetEngineTcp.Groups.rules_segment_length
+public import FictionetEngineTcp.Groups.rules_Tcp_decorate_ack
+public import FictionetEngineTcp.Groups.rules_LONG
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

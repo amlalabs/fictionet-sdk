@@ -28,11 +28,13 @@
 //! 5961), built from `engines/tcp/verification/TcpEngineSpec.lean`.
 //!
 //! Each input is one `TcpSpec.EngineStep`: the spec's `step` at the
-//! connection's clock, then `enqueue`. A machine step first brings the
-//! clock to its time, polling each due timer once (`TimerAdvance`), then
-//! takes inputs while every result they can cause has room, then serves
-//! the engine's own events: ending a reception batch (`finishBatch`),
-//! sending (`dispatch`) and delivering (`deliver`).
+//! connection's clock, then `enqueue`. A machine step reads whether it has
+//! room for input, brings the clock to its time (never past the domain's
+//! last value), polling each due timer once while the engine's own work has
+//! room, then takes inputs while every result they can cause has room,
+//! then serves the engine's own events: ending a reception batch
+//! (`finishBatch`), sending (`dispatch`) and delivering (`deliver`). Work
+//! left for lack of room is owed, and the wake says so once room returns.
 //!
 //! Every queue has a fixed size chosen by the caller; nothing is allocated
 //! per segment except what the world's `Services::buffer` gives for
@@ -70,6 +72,18 @@ pub use types::{
 pub const IP_RESERVE: usize = 8;
 /// The most notices to the application one input or timer can cause.
 pub const USER_RESERVE: usize = 8;
+/// The most outputs to IP one of the engine's own events (a poll, a send
+/// or a delivery) can cause.
+pub const IP_WORK: usize = 4;
+/// The most notices one of the engine's own events can cause.
+pub const USER_WORK: usize = 4;
+/// The most timer polls one step runs before it takes input.
+pub const POLLS: usize = 4;
+/// Places an input is admitted with toward IP: room for a step's polls,
+/// then for the input's own result (`TcpSpec.Engine.Room`).
+pub const IP_ROOM: usize = IP_RESERVE + POLLS * IP_WORK;
+/// The same toward the application.
+pub const USER_ROOM: usize = USER_RESERVE + POLLS * USER_WORK;
 
 /// The connection's settings (the spec's `ValidConfig` fields and what
 /// `initial` copies), with the engine's capacities and choices.
@@ -212,24 +226,37 @@ pub struct Tcp<
     services: S,
     choice: Choice,
     batch_reserve: usize,
+    /// The last settle stopped for room with work left: a send or a
+    /// delivery is waiting for the outputs to be pulled.
+    owed: bool,
 }
 
-/// Whether `config` is one the spec allows (`TcpSpec.ValidConfig` and
-/// `Allowed`) and the engine's storage holds.
-fn valid(
-    config: &Config,
+/// The engine's storage, as its const parameters give it, and the octets
+/// the configured route's IP options take.
+struct Storage {
     option_octets: u64,
     slots: usize,
     sent: usize,
-    sack_bits: u64,
+    sack_words: usize,
     recv: usize,
     recv_words: usize,
     ipq: usize,
     userq: usize,
     defer: usize,
-) -> bool {
-    let c = config;
-    // RFC 9293 section 3.8.3: R1, R2 and the SYN R2.
+}
+
+/// Whether `config` is one the spec allows (`TcpSpec.ValidConfig` and
+/// `Allowed`) and the engine's storage holds.
+fn valid(config: &Config, storage: &Storage) -> bool {
+    valid_retries(config)
+        & valid_settings(config)
+        & valid_segments(config, storage.option_octets)
+        & valid_storage(config, storage)
+}
+
+/// RFC 9293 section 3.8.3: R1, R2 and the SYN R2; RFC 6298 sections 2.4
+/// and 2.5. The shared estimator also needs the initial RTO under the cap.
+fn valid_retries(c: &Config) -> bool {
     if c.r1 < 3 {
         return false;
     }
@@ -250,8 +277,6 @@ fn valid(
     if !retry_below(c.initial_rto, c.ceiling, c.r1, c.r2_syn) {
         return false;
     }
-    // RFC 6298 sections 2.4 and 2.5; the shared estimator also needs the
-    // initial RTO under the cap.
     if c.granularity == 0 {
         return false;
     }
@@ -260,8 +285,12 @@ fn valid(
             return false;
         }
     }
-    // RFC 9293 sections 3.8.6.2.1, 3.8.6.3 and 3.8.4; RFC 5961 section 7;
-    // RFC 7323 section 2.3.
+    true
+}
+
+/// RFC 9293 sections 3.8.6.2.1, 3.8.6.3 and 3.8.4; RFC 5961 section 7;
+/// RFC 7323 section 2.3.
+fn valid_settings(c: &Config) -> bool {
     if (c.override_timeout < 100) | (c.override_timeout > 1000) {
         return false;
     }
@@ -287,13 +316,16 @@ fn valid(
     if (fs_num == 0) | (fs_num > fs_den) | (fr_num == 0) | (fr_num > fr_den) {
         return false;
     }
-    // RFC 9293 section 3.7.1: the MSS fits its option and MMS_R, and the
-    // path leaves room for the headers.
+    true
+}
+
+/// RFC 9293 section 3.7.1: the MSS fits its option and MMS_R, and the path
+/// leaves room for the headers. Each guard returns before the arithmetic
+/// it protects: `|` evaluates both sides.
+fn valid_segments(c: &Config, option_octets: u64) -> bool {
     if (c.local_mss == 0) | (c.local_mss > 65535) {
         return false;
     }
-    // Each guard below returns before the arithmetic it protects: `|`
-    // evaluates both sides.
     if c.mms_r < 20 {
         return false;
     }
@@ -306,29 +338,155 @@ fn valid(
     if c.path_mtu - option_octets <= 60 {
         return false;
     }
-    // The engine's storage.
-    if (slots < 2) | (sent == 0) | (recv_words == 0) {
+    true
+}
+
+/// The engine's storage holds the configuration (`Sized`), with room in
+/// the IP queue for the batch reserve and the room for input.
+fn valid_storage(c: &Config, s: &Storage) -> bool {
+    if (s.slots < 2) | (s.sent == 0) | (s.recv_words == 0) {
         return false;
     }
-    if !recv.is_multiple_of(64) | (recv / 64 != recv_words) {
+    if !s.recv.is_multiple_of(64) | (s.recv / 64 != s.recv_words) {
+        return false;
+    }
+    // The window's positions, and one window past them, fit in a word.
+    if s.recv as u64 >= 4_294_967_296 {
         return false;
     }
     if c.send_capacity >= (1 << 40) {
         return false;
     }
-    if c.send_capacity + 2 > sack_bits {
+    // The gather ring holds the whole send buffer (`Ranges::new`), so its
+    // length must not truncate where `usize` is narrower than 40 bits.
+    if c.send_capacity > usize::MAX as u64 {
         return false;
     }
-    if c.receive_capacity > recv as u64 {
+    // Every position in flight has its own scoreboard bit. Counted in
+    // words, so a large `SACK_WORDS` cannot overflow.
+    if (c.send_capacity + 2).div_ceil(64) > s.sack_words as u64 {
         return false;
     }
-    if c.batch_reserve >= ipq {
+    // A delivery moves `delivered` by less than a cycle (`Tcb::spent`).
+    if (c.receive_capacity > s.recv as u64) | (c.receive_capacity >= control::CYCLE) {
         return false;
     }
-    if ipq - c.batch_reserve < IP_RESERVE {
+    if c.batch_reserve >= s.ipq {
         return false;
     }
-    (USER_RESERVE <= userq) & (ipq <= defer)
+    if s.ipq - c.batch_reserve < IP_ROOM {
+        return false;
+    }
+    (USER_ROOM <= s.userq) & (s.ipq <= s.defer)
+}
+
+/// A closed connection's TCB with `c`'s settings (`TcpSpec.initial`): one
+/// line per field of `control::Tcb`.
+fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
+    let rtt = Estimator::new(&rtt_config);
+    Tcb {
+        snd_una: 0,
+        snd_next: 0,
+        rcv_next: RECEIVE_BASE,
+        now: 0,
+        snd_window: 0,
+        rcv_window: if c.hold_window {
+            0
+        } else if c.receive_capacity < 65535 {
+            c.receive_capacity
+        } else {
+            65535
+        },
+        max_rcv_right: RECEIVE_BASE,
+        last_ack_sent: RECEIVE_BASE,
+        snd_wl1: RECEIVE_BASE,
+        snd_wl2: 0,
+        congestion: Congestion::new(),
+        state: State::Closed,
+        passive: false,
+        scaling: false,
+        timestamps_active: false,
+        sack_peer: false,
+        ecn_active: false,
+        batch_pending: false,
+        peer_fin: false,
+        end_sent: false,
+        close_queued: false,
+        syn_retransmitted: false,
+        send_scale: 0,
+        receive_scale: 0,
+        iss: 0,
+        max_window: 0,
+        peer_mss: None,
+        snd_up: None,
+        rcv_up: None,
+        held_fin: None,
+        fin_seq: None,
+        delivered: 0,
+        last_sent_at: 0,
+        user_deadline: None,
+        timers: TimerTable::new(),
+        probe_interval: 1000,
+        unacked_bytes: 0,
+        unacked_segments: 0,
+        timing: None,
+        challenge_start: 0,
+        challenge_count: 0,
+        rtt,
+        rtt_config,
+        ceiling: c.ceiling,
+        ts_recent: None,
+        last_peer_timestamp: None,
+        ts_last_sent: 0,
+        ts_clock_start: 0,
+        echo_ce: false,
+        cwr_pending: false,
+        congestion_end: 0,
+        ecn_blocked_until: None,
+        sack_trigger: None,
+        sack_history: [(0, 0); 4],
+        sack_history_len: 0,
+        keep_probes: 0,
+        last_received: 0,
+        quiet_until: if c.recovery { Some(120000) } else { None },
+        source_route: c.source_route,
+        nagle: c.nagle,
+        hold_window: c.hold_window,
+        keep_alive: c.keep_alive,
+        report_errors: c.report_errors,
+        report_delivery: c.report_delivery,
+        route_from_user: c.route_from_user,
+        byte_counting: c.byte_counting,
+        ipv6: c.ipv6,
+        scale_enabled: c.scale_enabled,
+        timestamps_enabled: c.timestamps_enabled,
+        ecn_enabled: c.ecn_enabled,
+        sack_enabled: c.sack_enabled,
+        ack_mitigation: c.ack_mitigation,
+        diffserv: c.diffserv,
+        ttl: c.ttl,
+        offered_scale: c.offered_scale,
+        override_timeout: c.override_timeout,
+        r1: c.r1,
+        r2: c.r2,
+        r2_syn: c.r2_syn,
+        challenge_limit: c.challenge_limit,
+        challenge_interval: c.challenge_interval,
+        send_capacity: c.send_capacity,
+        receive_capacity: c.receive_capacity,
+        delivery_limit: c.delivery_limit,
+        local_mss: c.local_mss,
+        mms_r: c.mms_r,
+        send_fraction: c.send_fraction,
+        receive_fraction: c.receive_fraction,
+        timer_slack: c.timer_slack,
+        initial_rto: c.initial_rto,
+        path_mtu: c.path_mtu,
+        ts_offset: c.ts_offset,
+        keep_idle: c.keep_idle,
+        keep_interval: c.keep_interval,
+        keep_limit: c.keep_limit,
+    }
 }
 
 impl<
@@ -348,20 +506,18 @@ impl<
     /// when the settings are outside the spec's ranges or do not fit the
     /// engine's storage.
     pub fn new(config: Config, services: S) -> Option<Self> {
-        let option_octets = services.option_octets(&config.source_route) as u64;
-        let sack_bits = 64 * SACK_WORDS as u64;
-        if !valid(
-            &config,
-            option_octets,
-            SLOTS,
-            SENT,
-            sack_bits,
-            RECV,
-            RECV_WORDS,
-            IPQ,
-            USERQ,
-            DEFER,
-        ) {
+        let storage = Storage {
+            option_octets: services.option_octets(&config.source_route) as u64,
+            slots: SLOTS,
+            sent: SENT,
+            sack_words: SACK_WORDS,
+            recv: RECV,
+            recv_words: RECV_WORDS,
+            ipq: IPQ,
+            userq: USERQ,
+            defer: DEFER,
+        };
+        if !valid(&config, &storage) {
             return None;
         }
         let rtt_config =
@@ -369,111 +525,8 @@ impl<
                 Some(rtt_config) => rtt_config,
                 None => return None,
             };
-        let rtt = Estimator::new(&rtt_config);
         let c = &config;
-        let tcb = Tcb {
-            snd_una: 0,
-            snd_next: 0,
-            rcv_next: RECEIVE_BASE,
-            now: 0,
-            snd_window: 0,
-            rcv_window: if c.hold_window {
-                0
-            } else if c.receive_capacity < 65535 {
-                c.receive_capacity
-            } else {
-                65535
-            },
-            max_rcv_right: RECEIVE_BASE,
-            last_ack_sent: RECEIVE_BASE,
-            snd_wl1: RECEIVE_BASE,
-            snd_wl2: 0,
-            congestion: Congestion::new(),
-            state: State::Closed,
-            passive: false,
-            scaling: false,
-            timestamps_active: false,
-            sack_peer: false,
-            ecn_active: false,
-            batch_pending: false,
-            peer_fin: false,
-            end_sent: false,
-            close_queued: false,
-            syn_retransmitted: false,
-            send_scale: 0,
-            receive_scale: 0,
-            iss: 0,
-            max_window: 0,
-            peer_mss: None,
-            snd_up: None,
-            rcv_up: None,
-            held_fin: None,
-            fin_seq: None,
-            delivered: 0,
-            last_sent_at: 0,
-            user_deadline: None,
-            timers: TimerTable::new(),
-            probe_interval: 1000,
-            unacked_bytes: 0,
-            unacked_segments: 0,
-            timing: None,
-            challenge_start: 0,
-            challenge_count: 0,
-            rtt,
-            rtt_config,
-            ceiling: c.ceiling,
-            ts_recent: None,
-            last_peer_timestamp: None,
-            ts_last_sent: 0,
-            ts_clock_start: 0,
-            echo_ce: false,
-            cwr_pending: false,
-            congestion_end: 0,
-            ecn_blocked_until: None,
-            sack_trigger: None,
-            sack_history: [(0, 0); 4],
-            sack_history_len: 0,
-            keep_probes: 0,
-            last_received: 0,
-            quiet_until: if c.recovery { Some(120000) } else { None },
-            source_route: c.source_route,
-            nagle: c.nagle,
-            hold_window: c.hold_window,
-            keep_alive: c.keep_alive,
-            report_errors: c.report_errors,
-            report_delivery: c.report_delivery,
-            route_from_user: c.route_from_user,
-            byte_counting: c.byte_counting,
-            ipv6: c.ipv6,
-            scale_enabled: c.scale_enabled,
-            timestamps_enabled: c.timestamps_enabled,
-            ecn_enabled: c.ecn_enabled,
-            sack_enabled: c.sack_enabled,
-            ack_mitigation: c.ack_mitigation,
-            diffserv: c.diffserv,
-            ttl: c.ttl,
-            offered_scale: c.offered_scale,
-            override_timeout: c.override_timeout,
-            r1: c.r1,
-            r2: c.r2,
-            r2_syn: c.r2_syn,
-            challenge_limit: c.challenge_limit,
-            challenge_interval: c.challenge_interval,
-            send_capacity: c.send_capacity,
-            receive_capacity: c.receive_capacity,
-            delivery_limit: c.delivery_limit,
-            local_mss: c.local_mss,
-            mms_r: c.mms_r,
-            send_fraction: c.send_fraction,
-            receive_fraction: c.receive_fraction,
-            timer_slack: c.timer_slack,
-            initial_rto: c.initial_rto,
-            path_mtu: c.path_mtu,
-            ts_offset: c.ts_offset,
-            keep_idle: c.keep_idle,
-            keep_interval: c.keep_interval,
-            keep_limit: c.keep_limit,
-        };
+        let tcb = initial_tcb(c, rtt_config);
         let mut window = Window::new();
         window.reset(RECEIVE_BASE);
         Some(Self {
@@ -503,6 +556,7 @@ impl<
                 close_ok: false,
             },
             batch_reserve: c.batch_reserve,
+            owed: false,
         })
     }
 
@@ -571,16 +625,35 @@ impl<
         self.user.len()
     }
 
-    // ---- Room (`TcpSpec.Engine.Fits`, reserved for the largest result).
+    // ---- Room (`TcpSpec.Engine.Free`, reserved for the largest result).
+    // The retransmission queue is not among the queues counted: a send waits
+    // for a place in it (`TcpSpec.mayDispatch`, `finReady`), so an
+    // acknowledgment that frees places is always taken.
 
-    /// Whether the output queues have room for anything one more transition
-    /// can cause. The retransmission queue is not among them: a send waits
-    /// for a place in it (`TcpSpec.mayDispatch`, `finReady`), so an
-    /// acknowledgment that frees places is always taken.
+    /// Whether `ip` places toward IP and `user` toward the application are
+    /// free, beyond what a pending batch holds and is promised.
+    /// The sums are taken in `u128`, where four `usize` values cannot
+    /// overflow, so the answer holds for every queue size.
+    fn free(&self, ip: usize, user: usize) -> bool {
+        let ip_used = self.ip.len() as u128
+            + self.deferred_len as u128
+            + self.batch_reserve as u128
+            + ip as u128;
+        let user_used = self.user.len() as u128 + user as u128;
+        (ip_used <= IPQ as u128) & (user_used <= USERQ as u128)
+    }
+
+    /// Whether the engine's own work (a poll, a send or a delivery) may run:
+    /// room for its one result, and the connection not spent
+    /// (`TcpSpec.Engine.WorkRoom`).
+    fn work_room(&self) -> bool {
+        !self.tcb.spent() & self.free(IP_WORK, USER_WORK)
+    }
+
+    /// Whether an input is admitted: room for a step's polls, then for the
+    /// input's own result (`TcpSpec.Engine.Room`).
     fn output_room(&self) -> bool {
-        let deferred = self.deferred_len;
-        (self.ip.len() + deferred + self.batch_reserve + IP_RESERVE <= IPQ)
-            & (self.user.len() + USER_RESERVE <= USERQ)
+        self.free(IP_ROOM, USER_ROOM)
     }
 
     fn room_below(&self) -> bool {
@@ -661,18 +734,20 @@ impl<
         }
     }
 
-    /// Brings the clock to `now`. Each due timer is polled once at `now`
-    /// while its result has room; with none due the clock just moves.
+    /// Brings the clock to `now`, kept inside the domain (`TcpSpec.Clock`).
+    /// Each due timer is polled once at the target while the engine's own
+    /// work has room, at most `POLLS` times; a due timer without room
+    /// leaves the clock where it is. With none due the clock just moves.
     fn time(&mut self, now: u64) -> bool {
+        let target = control::min64(max64(self.tcb.now, now), control::LAST);
         let mut did = false;
-        let mut rounds = 0;
-        while rounds < 16 {
-            rounds += 1;
-            let target = max64(self.tcb.now, now);
+        let mut polls = 0;
+        while polls < POLLS {
+            polls += 1;
             match self.next_deadline() {
                 Some(deadline) => {
                     if deadline <= target {
-                        if !self.output_room() {
+                        if !self.work_room() {
                             return did;
                         }
                         self.poll_event(target);
@@ -725,13 +800,12 @@ impl<
             | (self.tcb.peer_fin & (ready == 0) & !self.tcb.end_sent)
     }
 
-    /// Ends a pending batch, sends what may be sent, and delivers what is
-    /// ready, while the results have room.
-    fn settle(&mut self) -> bool {
-        let mut did = false;
+    /// Ends a pending batch, then sends what may be sent and delivers what
+    /// is ready while the engine's own work has room (`TcpSpec.Settle`).
+    /// Records whether it stopped for room with work left (`owed`).
+    fn settle(&mut self) {
         if self.tcb.batch_pending {
             self.finish_batch_event();
-            did = true;
         }
         let quiet = match self.tcb.quiet_until {
             Some(d) => self.tcb.now < d,
@@ -740,38 +814,55 @@ impl<
         let mut going = !quiet;
         while going {
             going = false;
-            if self.output_room() {
+            if self.work_room() {
                 let count = self.dispatch_count();
                 if self.dispatch_would(count) {
                     let before = self.tcb.snd_next;
                     self.dispatch_event(count);
-                    did = true;
                     going = self.tcb.snd_next > before;
                 }
             }
         }
         let mut delivering = true;
         while delivering {
-            delivering = false;
-            if self.deliverable() & self.output_room() {
+            delivering = self.deliverable() & self.work_room();
+            if delivering {
                 self.deliver_event();
-                did = true;
-                delivering = true;
             }
         }
-        did
+        let left = (self.unsent > 0) | self.fin_ready() | self.deliverable();
+        self.owed = !self.work_room() & left;
     }
 
-    /// The earliest moment a step has timer work (`TcpSpec.timerWake`, for
-    /// the engine's one choice): none while the queues lack room for it.
+    /// The end of a step that may have done something: a step that polled
+    /// a timer or took an input settles, and so does one with a settle
+    /// owed and room for it. Answers whether the step did something.
+    fn finish_step(&mut self, did: bool) -> bool {
+        if did | (self.owed & self.work_room()) {
+            self.settle();
+            return true;
+        }
+        false
+    }
+
+    /// The earliest moment a step has work with no new input. `Time(0)`
+    /// for work waiting now: a settle owed, or a deadline at or before the
+    /// clock. A deadline past the clock's last value never comes. None
+    /// while the engine's own work has no room, which includes once it is
+    /// spent.
     pub fn wake_at(&self) -> Option<Time> {
-        if self.tcb.spent() {
+        if !self.work_room() {
             return None;
+        }
+        if self.owed {
+            return Some(Time(0));
         }
         match self.next_deadline() {
             Some(deadline) => {
-                if self.output_room() {
-                    Some(Time(max64(self.tcb.now, deadline)))
+                if deadline <= self.tcb.now {
+                    Some(Time(0))
+                } else if deadline < control::HORIZON {
+                    Some(Time(deadline))
                 } else {
                     None
                 }
@@ -796,9 +887,11 @@ impl<
     const DEFER: usize,
 > SM<Up<Below<B>>> for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
+    /// The room for the first input is read before the clock moves: the
+    /// polls keep it (`IP_ROOM`), so an input offered with room is taken.
     fn step<I: Source<Up<Below<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = self.time(now.0);
         let mut going = self.room_below();
+        let mut did = self.time(now.0);
         while going {
             match inputs.next() {
                 Some(Up(below)) => {
@@ -809,10 +902,11 @@ impl<
                 None => going = false,
             }
         }
-        if self.settle() {
-            did = true;
+        if self.finish_step(did) {
+            Some(now)
+        } else {
+            self.wake_at()
         }
-        if did { Some(now) } else { self.wake_at() }
     }
 }
 
@@ -830,12 +924,11 @@ impl<
     const DEFER: usize,
 > SM<Down<Command<B>>> for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
+    /// The same order as from below: room, then the clock, then the
+    /// commands, then the settle.
     fn step<I: Source<Down<Command<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = self.time(now.0);
-        if self.settle() {
-            did = true;
-        }
         let mut going = self.room_above();
+        let mut did = self.time(now.0);
         while going {
             match inputs.next() {
                 Some(Down(command)) => {
@@ -846,10 +939,11 @@ impl<
                 None => going = false,
             }
         }
-        if self.settle() {
-            did = true;
+        if self.finish_step(did) {
+            Some(now)
+        } else {
+            self.wake_at()
         }
-        if did { Some(now) } else { self.wake_at() }
     }
 }
 
