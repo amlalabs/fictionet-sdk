@@ -9,8 +9,9 @@ Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fict
 - `f812c1d392` `Urgent` on `punctualRun` (`urgent_run`), `sleepyRun` (`sleepy_not_urgent`).
 - `10ff12225f` `rows_kept`, `advance_no_loss_pending`, `advance_within_pto` (toward `packet_settles_by`).
 - `9705eb173d` `outstanding_has_wake`, `handshake_has_wake` (task 4).
+- `76637064cd` `step_last_eliciting` (piece 1 of `packet_settles_by`).
 
-Built with `lake build --wfail`: quic-conn whole and quic-streams whole at `b96049f35e` (the only commit that changes an engine definition); QuicConnTimedWitness and QuicConnTimed at the later commits. quic-endpoint, quic-shape and specs/tracecheck import nothing from quic-conn. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`.
+Built with `lake build --wfail`: quic-conn whole and quic-streams whole at `b96049f35e` (the only commit that changes an engine definition); quic-conn whole again at the last code commit. quic-endpoint, quic-shape and specs/tracecheck import nothing from quic-conn. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`.
 
 ## Gates
 
@@ -36,7 +37,7 @@ Built with `lake build --wfail`: quic-conn whole and quic-streams whole at `b960
 
 The sketch is false as stated. `LossPending` ranges over every space, and `PtoAt` needs `¬ LossPending` (RFC 9002 A.8, SetLossDetectionTimer: a loss time in any space replaces the PTO). A server with Initial and Handshake packets in flight can keep the loss timer set indefinitely: it keeps sending Handshake packets and the peer acknowledges every other one, so at each clock advance some Handshake packet waits on its time threshold. The Initial PTO then never fires and the Initial packet never resolves, with no `Stuck` step and no amplification block. Fable's argument covers only the packets below the one in question, in its own space. So the theorem needs a hypothesis that no other space holds a packet over the window (`others`, as in `advance_no_loss_pending`), which holds after confirmation (Initial and Handshake discarded, RFC 9001 4.9.2) and on a client before Handshake keys. That is a weaker statement, required by RFC 9002 A.8.
 
-Plan for the closed bound, with the pieces built: after `start.now + base`, at every clock advance (no escape, nothing above the packet acknowledged) the clock moves to at most `lastEliciting + PtoPeriod … ptoCount` (`advance_no_loss_pending`, `advance_within_pto`), and an acknowledgment above the packet resolves it within `base` (`settle_from`). So between two ack-eliciting sends of the space the clock advances at most `base * 2 ^ ptoCount`. What remains: (1) a lemma that `lastEliciting space` changes only at an ack-eliciting send of the space (or goes to `none`); (2) bounding `ptoCount` over the window by `c + 2 * k`, which needs the table-room argument (after a `PtoLoss` no non-probe send takes the freed row, so the next expiry probes); (3) the assembly by induction on the number of sends. Without (2), the provable bound takes the backoff bound over the window as a hypothesis.
+Plan for the closed bound, with the pieces built: after `start.now + base`, at every clock advance (no escape, nothing above the packet acknowledged) the clock moves to at most `lastEliciting + PtoPeriod … ptoCount` (`advance_no_loss_pending`, `advance_within_pto`), and an acknowledgment above the packet resolves it within `base` (`settle_from`). So between two ack-eliciting sends of the space the clock advances at most `base * 2 ^ ptoCount`. Piece (1) is built: `step_last_eliciting` (only an ack-eliciting send of the space sets `lastEliciting`; every other step keeps it or forgets it). What remains: (2) bounding `ptoCount` over the window by `c + 2 * k`, which needs the table-room argument (after a `PtoLoss` no non-probe send takes the freed row, so the next expiry probes); and (3) the assembly by induction on the number of sends. Without (2), the provable bound takes the backoff bound over the window as a hypothesis.
 
 ## Task 4: built
 
@@ -67,7 +68,7 @@ Plan for the closed bound, with the pieces built: after `start.now + base`, at e
 
 ## Not done (order for round 19)
 
-1. `packet_settles_by`: the three remaining pieces above, with `others`. Then `quiet_sends_bounded`; `lossyRun`, `silentRun`; the spec header's check 6 line.
+1. `packet_settles_by`: pieces (2) and (3) above, with `others`. Then `quiet_sends_bounded`; `lossyRun`, `silentRun`; the spec header's check 6 line.
 2. Task 4: `due_at_wake`, `settle_exists`, the interface fields.
 3. 1441 QUIC-H2's higher-key case.
 4. `handshakeRun` (merge TLS `b75eac67aa` and the checked walk `3ce2061eb7` first; new `Supported` proofs once TLS lands its definition commit), with the 1709 QUIC-H1 Handshake-probe witness; S6/S4 witnesses 3 and 4.
