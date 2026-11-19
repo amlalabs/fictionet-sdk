@@ -2,6 +2,7 @@
 
 ## Done
 
+- The Mac gate for `c2219e2a36` built both TLS verification packages and returned wrapper exit 2 on the downstream `QuicTlsFit.lean` TLS service API mismatch, including the removed `TlsEngine.QuicExample.service`. The verification record is `/Users/souvik/fictionet-build2/target/verify-runs/1795055993061284000.json` and the local log is `../force-all/mac-gate-logs/c2219e2a364b046ccb65997f058870b0a512dfd1.log`. The final local rerun passed 47 engine and 37 codec tests, formatting, crate Clippy and Aeneas freshness. The upstream round 28 handoff-only tip `f204d8da5e` is included.
 - `Control.handshake_prefix_witness` runs the translated empty receiver, transport and scratch constructors and public `receive_content` on a one-byte plaintext ServerHello prefix. The spec takes its prefix transition, and the Rust receiver retains exactly the byte in the plaintext epoch with the unchanged clock and empty FIFO. The private Lean package passed all 5,060 jobs.
 - The Mac gate for `e1c4fae02c` exited 1 during Lake startup for the TLS spec package. It reported that Lake did not complete its protocol. The record is `/Users/souvik/fictionet-build2/target/verify-runs/1795055693780325000.json`. The same commit passed all 5,060 jobs in the private local Lean workspace.
 - Merged TLS round 28 through `ba9b3a9eae`. `RecordsShape.commit` covers the shape of the write keys across a committed message. The engine transition definitions are identical to the preceding merge.
@@ -98,6 +99,9 @@
 | Theorem | Statement |
 | --- | --- |
 | `TlsRust.ApplicationSend.send_step` | For regular or early application input, the translated send appends the sealed record and relates the updated key and early byte count. Refusal returns the exact Rust endpoint and both owners and excludes every spec transition under the stated relation and services. |
+| `TlsRust.Share.prepare_share_step` | A permitted group preparation in a live hello phase takes a spec step with no effects, the next entropy index and the exact ordered private-share list. A refusal preserves the entire Rust endpoint and excludes every spec transition under `Share.Fits`. |
+| `TlsRust.HandshakeReceive.receive_rejected_content_step` and `receive_wrong_epoch_step` | Given a matching authenticated opening, the first failed content check, including epoch mismatch, takes the fatal record transition and replaces the pending effects with the abort effects. The endpoint relates to the erased spec state. |
+| `TlsRust.PeerAlert.receive_canceled_application_step` | An authenticated application record after `user_canceled` takes the canceled-data transition, consumes the selected nonce and preserves the pending effects at every occupancy. |
 | `TlsRust.Control.early_application_send_witness` | The translated 0-RTT call rejects three bytes with two bytes of PSK allowance, then accepts two bytes from the same endpoint with exactly one early nonce consumed. |
 | `TlsRust.Control.spec_early_application_at_counter_limit` | At the last representable sent-byte count, the raw spec permits a one-byte send under an external PSK with allowance `2^64` and advances the count to `2^64`. |
 | `TlsRust.Delivery.classify_agrees` | Classifies the exact authenticated body against `contentChecks` and `Deliver`, including the early receive budget and first failed content check. Nonempty handshake content proceeds to `Consume`. |
