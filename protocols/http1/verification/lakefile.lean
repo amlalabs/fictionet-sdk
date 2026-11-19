@@ -41,3 +41,5 @@ package protoHttp1 where
 
 
 @[default_target] lean_lib Http1BridgeEncoderBody
+
+@[default_target] lean_lib Http1BridgeStartVersion
