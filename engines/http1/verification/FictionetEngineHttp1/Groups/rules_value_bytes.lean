@@ -7,8 +7,7 @@ public import FictionetCore.Groups.byte_stream_octets_Short_is_empty
 public import FictionetCore.Groups.byte_stream_octets_Short_keep
 public import FictionetCore.Groups.byte_stream_octets_Short_new
 public import FictionetCore.Groups.byte_stream_octets_Short_room
-public import FictionetCore.Groups.table_Table_get
-public import FictionetCore.Groups.table_Table_get_mut
+public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx

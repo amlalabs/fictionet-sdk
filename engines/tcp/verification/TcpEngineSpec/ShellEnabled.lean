@@ -196,10 +196,17 @@ theorem takeBelow_enabled (src : IssSource) {start s : Shell}
   obtain ⟨ticked, e₁, clock⟩ := clock_exists engineReserve s.choice engineReserve.polls s.engine
     (target s.engine.tcb.now now.val)
   obtain ⟨m₁, -⟩ := clock.mid off mid clear
-  have fresh : (x.event ((src.forPair e₁.pair).at e₁.tcb.now)).freshIss (src.forPair e₁.pair)
-      e₁.tcb.now := by
-    cases x <;> trivial
-  obtain ⟨a', take⟩ : ∃ a', TakeBelow src s.choice e₁ x a' := ⟨_, _, fresh, rfl⟩
+  let iss := (src.forPair e₁.pair).at e₁.tcb.now % 2 ^ 32 + 2 ^ 32
+  have fresh : (x.event iss).freshIss (src.forPair e₁.pair) e₁.tcb.now := by
+    cases x <;> simp [Below.event, Event.freshIss, iss, wireSeq, modulus,
+      SerialArithmetic.modulus, SerialArithmetic.tcpBits]
+  have cycle : (x.event iss).IssInCycle := by
+    have lo := Int.emod_nonneg ((src.forPair e₁.pair).at e₁.tcb.now) (by norm_num : (2 : Int) ^ 32 ≠ 0)
+    have hi := Int.emod_lt_of_pos ((src.forPair e₁.pair).at e₁.tcb.now) (by norm_num : (0 : Int) < 2 ^ 32)
+    cases x <;> simp only [Below.event, Event.IssInCycle]
+    dsimp [iss]
+    omega
+  obtain ⟨a', take⟩ : ∃ a', TakeBelow src s.choice e₁ x a' := ⟨_, iss, fresh, cycle, rfl⟩
   have m₂ := take.mid off m₁ (clock_keeps_room mid.clear off room.2 clock)
   obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂
   refine ⟨true, { s₁ with trace := { s.trace with below := s.trace.below ++ [x] } }, s₁,
@@ -215,10 +222,15 @@ theorem takeAbove_enabled (src : IssSource) {start s : Shell}
   obtain ⟨ticked, e₁, clock⟩ := clock_exists engineReserve s.choice engineReserve.polls s.engine
     (target s.engine.tcb.now now.val)
   obtain ⟨m₁, c₁⟩ := clock.mid off mid clear
-  have fresh : (x.event ((src.forPair e₁.pair).at e₁.tcb.now)).freshIss (src.forPair e₁.pair)
-      e₁.tcb.now := by
-    cases x <;> trivial
-  obtain ⟨a', take⟩ : ∃ a', TakeAbove src s.choice e₁ x a' := ⟨_, _, fresh, rfl⟩
+  let iss := (src.forPair e₁.pair).at e₁.tcb.now % 2 ^ 32 + 2 ^ 32
+  have fresh : (x.event iss).freshIss (src.forPair e₁.pair) e₁.tcb.now := by
+    cases x <;> simp [Command.event, Event.freshIss, iss, wireSeq, modulus,
+      SerialArithmetic.modulus, SerialArithmetic.tcpBits]
+  have cycle : (x.event iss).IssInCycle := by
+    have lo := Int.emod_nonneg ((src.forPair e₁.pair).at e₁.tcb.now) (by norm_num : (2 : Int) ^ 32 ≠ 0)
+    have hi := Int.emod_lt_of_pos ((src.forPair e₁.pair).at e₁.tcb.now) (by norm_num : (0 : Int) < 2 ^ 32)
+    cases x <;> simp only [Command.event, Event.IssInCycle] <;> dsimp [iss] <;> omega
+  obtain ⟨a', take⟩ : ∃ a', TakeAbove src s.choice e₁ x a' := ⟨_, iss, fresh, cycle, rfl⟩
   have m₂ := (take.mid off m₁ c₁ (clock_keeps_room mid.clear off room.2.2 clock)).1
   obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂
   refine ⟨true, { s₁ with trace := { s.trace with above := s.trace.above ++ [x] } }, s₁,

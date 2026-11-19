@@ -4,7 +4,7 @@ import TcpEngineRefines.Events.Below
 import TcpEngineRefines.Events.Close
 import TcpEngineRefines.Send.WriteCore
 
-/-! # Four commands' cores meet `CommandCore` (unit T3)
+/-! # Four commands: cores and public step theorems (unit T3)
 
 Each command's core (`Events/`, `Send/WriteCore.lean`) meets
 `CommandCore`, for every input. `command_event_of_core` (Trunk/Wrap.lean)
@@ -74,6 +74,41 @@ theorem write_contract (W : World B S) (data : byte_stream.octets.Octets B) (urg
       rw [same]
       exact h)
 
+/-! ## The public step theorems, over the finalizer's contract -/
+
+/-- RFC 9293 section 3.10.5: the translated ABORT is the machine's step
+for it. -/
+theorem reset_event (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Abort :=
+  command_event_of_core W _ fin (reset_contract W)
+
+/-- RFC 9293 section 3.10.2: the translated refusal of a pending request
+is the machine's step for it. -/
+theorem reject_event (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Reject :=
+  command_event_of_core W _ fin (reject_contract W)
+
+/-- RFC 9293 section 3.10.4: the translated CLOSE is the machine's step
+for it. -/
+theorem close_event (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Close :=
+  command_event_of_core W _ fin (close_contract W)
+
+/-- RFC 9293 section 3.10.2: the translated SEND is the machine's step for
+it, for every input. -/
+theorem write_event (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (data : byte_stream.octets.Octets B) (urgent : Bool) :
+    CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Write data urgent) :=
+  command_event_of_core W _ fin (write_contract W data urgent)
+
+#print axioms reset_event
+#print axioms reject_event
+#print axioms close_event
+#print axioms write_event
 #print axioms write_contract
 #print axioms reset_contract
 #print axioms reject_contract

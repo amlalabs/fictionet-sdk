@@ -4,16 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Be
 public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
+public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.udp_Header_Insts_Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error_emitter
-public import FictionetEngineUdp.Groups.Address
-public import FictionetEngineUdp.Groups.SendError
-public import FictionetEngineUdp.Groups.Outgoing
-public import FictionetEngineUdp.Groups.Ip
+public import FictionetEngineUdp.Groups.Send
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.checksum
-public import FictionetEngineUdp.Groups.header
-public import FictionetEngineUdp.Groups.Udp_tos_value
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,9 +31,10 @@ namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::header_for]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.header_for
-  {P : Type _} {B : Type _} (N : Std.Usize) (M : Std.Usize) (IpInst : Ip P)
+  {P : Type _} {B : Type _} (N : Std.Usize) (M : Std.Usize)
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (c : Send B) (source : Address) :
+  (c : Send B) (source : fictionet_core.net.header.Address) :
   Result (Array Std.U8 8#usize)
   := do
   let data ← coreconvertAsRefBSliceU8Inst.as_ref c.payload
@@ -81,41 +79,5 @@ def Udp.header_for
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian))) emitter s1
     ok (to_slice_mut_back s2)
   | core.result.Result.Err _ => ok out
-
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::send]:
-    Source: 'engines/udp/src/lib.rs' -/
-def Udp.send
-  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : Udp P B N M) (c : Send B) :
-  Result (Udp P B N M)
-  := do
-  let result ← Udp.send_result IpInst coreconvertAsRefBSliceU8Inst self c
-  match result with
-  | core.result.Result.Ok source =>
-    let header1 ←
-      Udp.header_for N M IpInst coreconvertAsRefBSliceU8Inst c source
-    ok
-      {
-        self
-          with
-          answer := (some (Answer.Sent result)),
-          pending :=
-            (some
-              (Request.Send
-              {
-                source,
-                destination := c.destination,
-                header := header1,
-                payload := c.payload,
-                options := c.options,
-                ttl := c.ttl,
-                tos := c.tos,
-                id := c.id,
-                dont_fragment := c.dont_fragment
-              }))
-      }
-  | core.result.Result.Err _ =>
-    ok { self with answer := (some (Answer.Sent result)) }
 
 end fictionet_engine_udp
