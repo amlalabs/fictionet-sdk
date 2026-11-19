@@ -300,6 +300,14 @@ theorem eFinishedIs : eFinished.failed = false ∧ eFinished.readClosed = false 
     installEarly, earlyPsk, installHandshake, installApplication, setTraffic, bumpWrite, bump,
     serverStart, append, pskByIdentity, serverConfig, config]
 
+/-- The server writes under its application key at sequence 0 after its
+Finished (RFC 8446 section 7.1). -/
+theorem eFinished_write : eFinished.write.epoch = .application false ∧
+    eFinished.write.sequence = 0 := by
+  simp +decide [eFinished, eExtended, eAnswered, eHeard, commitMessage, applyMessage,
+    installEarly, earlyPsk, installHandshake, installApplication, setTraffic, bumpWrite, bump,
+    serverStart, append, pskByIdentity, serverConfig, config]
+
 /-! ## The client's records -/
 
 /-- The early application record: `earlyBytes` under the client early
