@@ -1129,6 +1129,71 @@ theorem icmp_carries {addresses : List UdpSpec.Address}
     · cases h
   · cases h
 
+/-! ## Fit upward, item by item
+
+The three predicates the upward fit goes through, and the fit itself. IP
+guarantees `IpGives` of everything it gives up (`ip_queued`, `given_gave`).
+The seam gives UDP `upOf` of it. UDP assumes `UdpTakes` of everything it
+takes. The trace forms over `Machines.Spec` are these, for every item. -/
+
+/-- What IP guarantees of an output it gives up, and the seam assumes: a
+delivery carries the specific destination IP names by its rule. -/
+def IpGives (cfg : Config) (o : IpSpec.Output) : Prop :=
+  ∀ d, o = .deliver d → Gave cfg d
+
+/-- What the UDP face gives UDP for one IP output: the datagram of a delivery
+to UDP, the error of an ICMP error about UDP, nothing for any other. -/
+def upOf (cfg : Config) (addresses : List UdpSpec.Address) :
+    IpSpec.Output → Option UdpSpec.IpInput
+  | .deliver d => (datagramOf cfg d).map .datagram
+  | .transportError e => (errorOf addresses e).map .icmp
+  | _ => none
+
+/-- What UDP assumes of an input from IP: IP's facts about it
+(`UdpSpec.IpInput.FromIp`) and a size IP can carry
+(`UdpSpec.Action.Carries`, `UdpSpec.ipOctets`). -/
+def UdpTakes (addresses : List UdpSpec.Address) (i : UdpSpec.IpInput) : Prop :=
+  UdpSpec.IpInput.FromIp addresses i ∧
+    (UdpSpec.Action.ipStep (some i)).Carries UdpSpec.ipOctets
+
+/-- `up_fit`: what IP guarantees upward is, through the seam, what UDP
+assumes from below. -/
+theorem up_fit {cfg : Config} {addresses : List UdpSpec.Address} {ip : UdpSpec.IpServices}
+    (v : View cfg addresses ip) {o : IpSpec.Output} {i : UdpSpec.IpInput}
+    (gives : IpGives cfg o) (h : upOf cfg addresses o = some i) : UdpTakes addresses i := by
+  cases o with
+  | deliver d =>
+    have h' : (datagramOf cfg d).map UdpSpec.IpInput.datagram = some i := h
+    cases hd : datagramOf cfg d with
+    | none =>
+      rw [hd] at h'
+      cases h'
+    | some p =>
+      rw [hd] at h'
+      cases h'
+      exact ⟨passed_fromIp v (gives d rfl) hd, passed_carries hd⟩
+  | transportError e =>
+    have h' : (errorOf addresses e).map UdpSpec.IpInput.icmp = some i := h
+    cases he : errorOf addresses e with
+    | none =>
+      rw [he] at h'
+      cases h'
+    | some u =>
+      rw [he] at h'
+      cases h'
+      exact ⟨(icmp_decoded he).2.2.2.2.2.2.2.2.2.2.2, icmp_carries he⟩
+  | _ => cases h
+
+/-- `up_fit` over a whole trace: if IP's outputs meet its guarantee, the
+inputs the UDP face makes of them meet UDP's assumption. -/
+theorem up_fit_trace {cfg : Config} {addresses : List UdpSpec.Address}
+    {ip : UdpSpec.IpServices} (v : View cfg addresses ip) {tr : List IpSpec.Output}
+    (gives : ∀ o ∈ tr, IpGives cfg o) :
+    ∀ i ∈ tr.filterMap (upOf cfg addresses), UdpTakes addresses i := by
+  intro i mem
+  obtain ⟨o, om, h⟩ := List.mem_filterMap.mp mem
+  exact up_fit v (gives o om) h
+
 /-! ## Sends down -/
 
 /-- RFC 1122 3.4 SEND and 4.1.4: UDP's datagram as IP's send request, with
@@ -1578,6 +1643,8 @@ end Mismatch
 #print axioms unreachable6_any
 #print axioms icmp_decoded
 #print axioms icmp_carries
+#print axioms up_fit
+#print axioms up_fit_trace
 #print axioms sendable4_of
 #print axioms refused_causes
 #print axioms sendable6_of
