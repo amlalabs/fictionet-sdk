@@ -95,7 +95,7 @@ macro "esimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-Li
   IdOnPath, Probing, ProbingFrame, SendPermit, InFlight, CountsInFlight,
   Eliciting, CloseFrame, ExceedsConfidentiality, SpaceAead, InitialWindow, Error.code,
   Error.Transport, SentHeld, setAt, usableCid, IdleDue, EffectiveIdle, sendFrameState, Tracked,
-  Space.rank, silence, Machine.pto, keepSmall, List.range_succ, List.range_zero] $[$loc]?)
+  Space.rank, Frame.isAck, List.filter_cons, silence, Machine.pto, keepSmall, List.range_succ, List.range_zero] $[$loc]?)
 
 /-! ## The steps of the common prefix -/
 
@@ -118,7 +118,7 @@ theorem ewrite : Step (e0 rows) (.write .initial hello) [] (e1 rows) :=
 theorem esend0 : Step (e1 rows) (.send .initial 0 1200 (hdr 0) chFrames)
     (sendOut (e1 rows) .initial 0 1200 (hdr 0) chFrames) (e2 rows) := by
   refine .send (after := 1) ?_ ?_ (.next (by esimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by esimp))
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by esimp))
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
   all_goals esimp
 

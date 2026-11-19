@@ -111,7 +111,7 @@ macro "losimp" loc:(Lean.Parser.Tactic.location)? : tactic =>
     OldKeysAfterNew, MigrationAllowed, ReceiveFull, EcnFull, WindowBlocked, CarriesStreamFrame,
     ChallengeFrames, ChosenId, AckIntervals, AckTail, AckTailValid, AckRanges, Covers,
     IdleDue, EffectiveIdle, BurstLimit, peerMaxAckDelay, updateAckTime, Error.code,
-    Error.Transport, List.foldl_append, frames_bytes_append,
+    Error.Transport, Frame.isAck, List.filter_cons, List.foldl_append, frames_bytes_append,
     List.range_succ, List.range_zero] $[$loc]?)
 
 /-! ## The steps -/
