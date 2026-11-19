@@ -1196,6 +1196,90 @@ theorem released_row_lt {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.
   have := okS.fresh
   omega
 
+/-- `live_slot` in the walk's spec state `m1`: no live row exactly when `m1`
+has no reassembly of the key (a released one counts as gone); otherwise the
+row holds the reassembly `m1` has, its fragments held along their chain. -/
+theorem live_slot_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (released : receive6.Released S) (rd : Released6 s m released m1) (k : engine.Key) :
+    ∃ found, reassembly6.Ip.live_slot inst s k released = ok found ∧
+      ((S.val ≤ found.val ∧ m1.lookup (key k) = none) ∨
+        (found.val < S.val ∧ found ∉ releasedRows released ∧
+          ∃ r e, s.slots.items.val[found.val]? = some (some r) ∧ r.key = k ∧
+            m1.lookup (key k) = some e ∧
+            ∃ fs, ChainHolds s.fragments r.fragments fs ∧ Arranged bytes r fs (key k, e) ∧
+              (∀ f ∈ fs, FragmentIn bytes f) ∧ ReassemblyIn bytes r ∧ (key k, e) ∈ m.slots)) := by
+  obtain ⟨ks, rows, m1eq, -⟩ := Released6.keys bytes rel rd
+  obtain ⟨okS, xs, holdS, okF, inSlots, rin⟩ := rel.slots
+  obtain ⟨found0, hfound, where_⟩ := slot_of_any bytes inst s m xs okS holdS inSlots k
+  have endBig : types.END ≥ S := end_ge rel
+  have endNot : types.END ∉ releasedRows released := by
+    intro h
+    obtain ⟨i, hi, hie⟩ := List.getElem_of_mem h
+    have rk := rows.get hi (by rw [← rows.length_eq]; exact hi)
+    simp only [List.get_eq_getElem] at rk
+    rw [hie] at rk
+    have := released_row_lt bytes rel rk
+    have := (UScalar.le_equiv _ _).mp endBig
+    omega
+  unfold reassembly6.Ip.live_slot
+  rw [hfound, bind_ok, holds_spec released rd.1 found0]
+  rcases where_ with ⟨rfl, absent⟩ | ⟨p, hp, hpm, hrow, hkey, kp, look⟩
+  · refine ⟨types.END, by simp [endNot], .inl ⟨(UScalar.le_equiv _ _).mp endBig, ?_⟩⟩
+    rw [m1eq, lookup_fold]
+    split <;> simp [absent]
+  · obtain ⟨r, hr, item⟩ := holdS.items p hp
+    rw [hrow] at hr
+    cases hr
+    have rk0 : RowKey s found0 (key k) :=
+      ⟨List.mem_of_getElem? hrow, xs[p], item, by rw [hkey]⟩
+    by_cases mem : found0 ∈ releasedRows released
+    · -- A released row: its key is gone from `m1`.
+      refine ⟨types.END, by simp [mem], .inl ⟨(UScalar.le_equiv _ _).mp endBig, ?_⟩⟩
+      obtain ⟨i, hi, hie⟩ := List.getElem_of_mem mem
+      have hik : i < ks.length := by rw [← rows.length_eq]; exact hi
+      have rk := rows.get hi hik
+      simp only [List.get_eq_getElem] at rk
+      rw [hie] at rk
+      have same : ks[i] = key k := by
+        obtain ⟨-, r1, h1, k1⟩ := rk
+        rw [item] at h1
+        cases h1
+        rw [← k1, hkey]
+      rw [m1eq, lookup_fold, ite_eq_left (by rw [← same]; exact List.getElem_mem hik)]
+    · -- A live row: its key is not among the released ones.
+      have notK : key k ∉ ks := by
+        intro hk
+        obtain ⟨i, hik, hie⟩ := List.getElem_of_mem hk
+        have hi : i < (releasedRows released).length := by rw [rows.length_eq]; exact hik
+        have rk := rows.get hi hik
+        simp only [List.get_eq_getElem] at rk
+        rw [hie] at rk
+        obtain ⟨q, hq, hqr, kq⟩ := rowKey_pos bytes rel rk
+        have pq : p = q := by
+          have d := rel.distinct
+          unfold IpSpec.SlotsDistinct at d
+          rw [List.nodup_iff_injective_get] at d
+          have := @d ⟨p, by simpa using hpm⟩ ⟨q, by simpa using hq⟩ (by simp [kp, kq])
+          simpa using this
+        subst pq
+        rw [hrow] at hqr
+        apply mem
+        have e : (releasedRows released)[i] = found0 :=
+          UScalar.eq_of_val_eq (Option.some.inj hqr).symm
+        rw [← e]
+        exact List.getElem_mem hi
+      have below : found0.val < S.val := released_row_lt bytes rel rk0
+      obtain ⟨fs, holdF, arr, inside⟩ := inSlots.get hp hpm
+      simp only [List.get_eq_getElem] at holdF arr inside
+      have eSlot : m.slots[p] = (key k, m.slots[p].2) := by
+        rw [← kp]
+      refine ⟨found0, by simp [mem], .inr ⟨below, mem, xs[p], m.slots[p].2, item, hkey, ?_, fs,
+        holdF, ?_, inside, rin _ (List.getElem_mem hp), ?_⟩⟩
+      · rw [m1eq, lookup_fold, ite_eq_right notK, look]
+      · rw [← eSlot]; exact arr
+      · rw [← eSlot]; exact List.getElem_mem hpm
+
 /-! ## The arms of `fragment6` -/
 
 /-- What every arm of `fragment6` takes: the engine `s` related to `m`, the
@@ -1542,3 +1626,4 @@ end IpRust
 #print axioms IpRust.Released6.keys
 #print axioms IpRust.slot_of_any
 #print axioms IpRust.holds_spec
+#print axioms IpRust.live_slot_spec
