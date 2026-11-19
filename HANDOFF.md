@@ -17,8 +17,8 @@ tls-split/msgs/sup3-build1.log), with no sorry, admit, axiom, native_decide
 or bv_decide. Not pushed.
 
 **Gate.** The last gate that passed is 5adbfe9059 (iteration 1). The gate of
-173431b3fbb704f298986ab23bc70b702b25fbf9, started at 21:03 on 2026-11-18,
-was still waiting for the Mac lock at 23:20 (process alive, log empty). No
+173431b3fbb704f298986ab23bc70b702b25fbf9, queued at 21:03 on 2026-11-18,
+got the Mac at 22:59 and was still running at 23:12, with no result yet. No
 gate of 9c46fa2426 was started: one gate at a time. The next round reads
 `force-all/mac-gate-logs/173431b3fbb704f298986ab23bc70b702b25fbf9.log` and,
 once that gate has ended, starts one gate of its own tip with
