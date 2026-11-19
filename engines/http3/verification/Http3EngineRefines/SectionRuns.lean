@@ -579,10 +579,16 @@ theorem second_closed_eq (n : Http3Engine.Negotiated) :
     apply absurd _ hx
     rw [hi, hb]; exact hex
 
+/-- The rest of the prefix of the blocked section: Required Insert Count
+encoded 2, sign 0, Delta Base 0. -/
+def blockedPrefix : fictionet_proto_qpack.qpack.Prefix := ⟨2#u64, false, 0#u64⟩
+
 /-- A server with one table entry and one blocked stream allowed takes a
-section that needs an insert it has not had: the row is kept, blocked.
-The same prefix on a second request stream is a second blocked stream and
-closes with QPACK_DECOMPRESSION_FAILED. -/
+section that needs an insert it has not had: the row is kept, blocked. The
+rest of its prefix has no step while the insert is missing (RFC 9204
+section 2.2.1), so the engine refuses it and changes nothing. The same
+prefix on a second request stream is a second blocked stream and closes
+with QPACK_DECOMPRESSION_FAILED. -/
 theorem blocked_run {cfg : fictionet_engine_http3.Config} (hc : ConfigRel cfg blockedServerConfig)
     (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
@@ -594,6 +600,7 @@ theorem blocked_run {cfg : fictionet_engine_http3.Config} (hc : ConfigRel cfg bl
       Rel blockedServerConfig s2 (blockedBegun n) ∧
       (blockedBegun n).streams 0 = some (begunRow 2 1) ∧
       (begunRow 2 1).pending = [.required ⟨2, 1, 0, none⟩] ∧ Http3Engine.Blocked (blockedBegun n) 0 ∧
+      Http3.handle s2 (.SectionPrefix 0#u64 none blockedPrefix) = ok (.Err .Pending, s2) ∧
       Http3.handle s2 (.PeerOpen 4#u64) = ok (.Ok (), s3) ∧ Rel blockedServerConfig s3 (secondOpened n) ∧
       Http3.handle s3 (.SectionRequired 4#u64 none 2#u64) = ok (.Ok (), s4) ∧
       Rel blockedServerConfig s4 (blockedClosed n) ∧
@@ -606,6 +613,25 @@ theorem blocked_run {cfg : fictionet_engine_http3.Config} (hc : ConfigRel cfg bl
   -- stream 0: the section is kept, blocked
   obtain ⟨s2, h2, rel2, st2⟩ := section_taken rel1 rfl 2#u64 (blocked_begun_eq n) (Or.inl qb.closed)
     (quiet_bounded qb _)
+  -- the rest of the prefix waits for the insert: no step, nothing changes
+  have nostep : ¬ ∃ a', Http3Engine.Step blockedServerConfig (blockedBegun n)
+      (.sectionPrefix (0#u64).val ((none : Option U64).map (·.val)) (prefixOf blockedPrefix)) a' := by
+    refine no_step (fun a' hcs => ?_) (by simp) (by simp)
+    cases hcs with
+    | sectionPrefix _ _ _ _ rdy =>
+      obtain ⟨r, count, hr, _, hpend, _, _, hreq, _⟩ := rdy
+      have h0 : (blockedBegun n).streams (0#u64).val = some (begunRow 2 1) := by
+        rw [blocked_begun_streams]; simp
+      rw [h0] at hr; cases hr
+      simp only [begunRow, List.cons.injEq, and_true] at hpend
+      cases hpend
+      rw [blocked_begun_inserts] at hreq
+      simp at hreq
+  have refused2 := refused_no_step rel2 (ev := .SectionPrefix 0#u64 none blockedPrefix)
+    (e := .sectionPrefix (0#u64).val ((none : Option U64).map (·.val)) (prefixOf blockedPrefix)) rfl nostep
+  have hw2 : Output.world (.sectionPrefix (0#u64).val ((none : Option U64).map (·.val))
+      (prefixOf blockedPrefix)) = false := rfl
+  simp only [hw2, Bool.false_eq_true, ↓reduceIte] at refused2
   -- stream 4 opens
   have qs : Quiet (secondOpened n) := quiet_put qb 4 requestRow
   have credit : Http3Engine.PeerOpenCredit blockedServerConfig (blockedBegun n) 4 := by
@@ -652,7 +678,7 @@ theorem blocked_run {cfg : fictionet_engine_http3.Config} (hc : ConfigRel cfg bl
   have hcl : (blockedClosed n).closed = true ∧ (blockedClosed n).lower = [.close .decompression] := by
     simp [blockedClosed, Http3Engine.connectionError, Http3Engine.emit, qs.lower]
   exact ⟨s1, s2, s3, s4, t1, rel1, h2, rel2, by rw [blocked_begun_streams]; simp, rfl,
-    (blocked_begun_blocked n 0).mpr rfl, h3, rel3, h4', rel4, hcl.1, hcl.2,
+    (blocked_begun_blocked n 0).mpr rfl, refused2, h3, rel3, h4', rel4, hcl.1, hcl.2,
     run_append run1 (.cons _ _ _ _ _ st2 (.cons _ _ _ _ _ st3 (.cons _ _ _ _ _ st4 (.nil _))))⟩
 
 /-! ## Concrete engines -/
@@ -695,13 +721,14 @@ theorem example_blocked_run : ∃ (s s1 s2 s3 s4 : Engine 110#usize 29#usize 16#
     Http3.handle s1 (.SectionRequired 0#u64 none 2#u64) = ok (.Ok (), s2) ∧
     Rel blockedServerConfig s2 (blockedBegun Http3Engine.Examples.negotiated) ∧
     Http3Engine.Blocked (blockedBegun Http3Engine.Examples.negotiated) 0 ∧
+    Http3.handle s2 (.SectionPrefix 0#u64 none blockedPrefix) = ok (.Err .Pending, s2) ∧
     Http3.handle s2 (.PeerOpen 4#u64) = ok (.Ok (), s3) ∧
     Http3.handle s3 (.SectionRequired 4#u64 none 2#u64) = ok (.Ok (), s4) ∧
     Rel blockedServerConfig s4 (blockedClosed Http3Engine.Examples.negotiated) := by
   obtain ⟨s, hs⟩ := example_blocked_server_new
-  obtain ⟨s1, s2, s3, s4, t, _, h2, rel2, _, _, bl, h3, _, h4, rel4, _⟩ := blocked_run
+  obtain ⟨s1, s2, s3, s4, t, _, h2, rel2, _, _, bl, refused, h3, _, h4, rel4, _⟩ := blocked_run
     exampleBlockedServerConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered s hs
-  exact ⟨s, s1, s2, s3, s4, hs, t, h2, rel2, bl, h3, h4, rel4⟩
+  exact ⟨s, s1, s2, s3, s4, hs, t, h2, rel2, bl, refused, h3, h4, rel4⟩
 
 #print axioms section_run
 #print axioms blocked_run

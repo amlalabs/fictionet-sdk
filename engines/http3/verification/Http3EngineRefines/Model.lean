@@ -405,8 +405,15 @@ def lookupPush (ps : PushEntries) (id : Nat) : Option Http3Engine.Push :=
 structure Unfilled (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop where
   goawayFloor : a.goawayFloor = 0
   deferred : a.deferredControl = []
-  /-- Every QPACK field but the owed feedback (`Core.feedbackHeld`). -/
-  qpack : a.qpack = { feedback := a.qpack.feedback }
+  /-- Every QPACK field but the owed feedback (`Core.feedbackHeld`) and
+  the decoder's insert count (`Core.insertCount`). The engine owes no
+  Insert Count Increment: every insert is reported (RFC 9204 section
+  4.4.3). The decoder's table holds no entry, which the engine reads
+  only with the encoder stream (brief step 3d). -/
+  qpack : a.qpack =
+    { feedback := a.qpack.feedback
+      decoding := { insertCount := a.qpack.decoding.insertCount }
+      reportedReceived := a.qpack.decoding.insertCount }
   pushCount : a.pushCount = 0
 
 /-- The translated engine `s` is the spec connection `a` under configuration
@@ -501,10 +508,14 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   (`controlFrame`, CANCEL_PUSH) below the grant. -/
   pushRecords : ∀ id p, a.pushes id = some p →
     c.role = .client ∧ p.cancelled = true ∧ id < Http3Engine.grantedPushes a
-  /-- The decoder's insert count (RFC 9204 section 3.2.4) is the initial
-  one, as `Unfilled.qpack` says of the spec's: no encoder instruction is
-  read yet. `insertCount_rel` relates the two. -/
-  insertZero : s.insert_count.val = 0
+  /-- The decoder's insert count (RFC 9204 section 3.2.4), on both sides. -/
+  insertCount : a.qpack.decoding.insertCount = s.insert_count.val
+  /-- The engine's bound on its insert count: reconstructing a Required
+  Insert Count against it cannot pass 64 bits (the QPACK crate's
+  `required_insert_count`). A counter limit of the machine (owner
+  decision 1). -/
+  insertBound : s.insert_count.val + 3 * Qpack.maxEntries (Http3Engine.settingsValues c.localSettings).table ≤
+    U64.max
   /-- A section is begun only on a request row that still receives:
   every transition that ends the receiving half forgets it. -/
   pendingRows : ∀ id r, a.streams id = some r → r.pending ≠ [] →
@@ -516,8 +527,17 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
 
 /-- The decoder's insert count, on both sides. -/
 theorem insertCount_rel {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER}
-    {a : Http3Engine.Connection} (h : Core c s a) : a.qpack.decoding.insertCount = s.insert_count.val := by
-  rw [h.insertZero, h.unfilled.qpack]
+    {a : Http3Engine.Connection} (h : Core c s a) : a.qpack.decoding.insertCount = s.insert_count.val :=
+  h.insertCount
+
+/-- `Core.insertBound` at an insert count of zero, under the engine's
+table bound (`Small.tableCapacity`). -/
+theorem insertBound_zero {table : Nat} (small : table < 2 ^ 62) :
+    0 + 3 * Qpack.maxEntries table ≤ U64.max := by
+  have hm : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
+  rw [hm]
+  unfold Qpack.maxEntries
+  omega
 
 /-- `Core` and the capacity bound: a reachable state. -/
 structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)

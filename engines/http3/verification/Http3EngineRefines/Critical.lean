@@ -459,7 +459,7 @@ theorem critical_opened (h : Rel c s a) (closed : a.closed = false) (k : fiction
         hmiss hfresh
       -- the owed decoder feedback goes out once the decoder stream exists
       obtain ⟨fA, fM, fU, fO, fC, _⟩ := flush_charges (Http3Engine.startup c a (critical k) w.val)
-        a.qpack.feedback (by rw [parts_q]; exact h.unfilled.qpack)
+        a.qpack.feedback (k := a.qpack.decoding.insertCount) (by rw [parts_q]; exact h.unfilled.qpack)
       have hdef : Output.deferred (Http3Engine.startup c a (critical k) w.val) = Output.deferred a :=
         deferred_eq parts_d parts_q
       refine ⟨some (.Startup k w, ch), by rw [hch, bind_ok]; rfl,

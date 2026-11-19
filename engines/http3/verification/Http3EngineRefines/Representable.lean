@@ -444,5 +444,34 @@ theorem rust_prepareComplete_covered {trust : Http3Engine.SetupTrust}
   have step' : Http3Engine.Step st.c st.a e after := by rw [hc]; exact step
   exact rust_prepareComplete config _ e after (step_representable st.rel step' cov dom) reach step
 
+/-- The `sectionPrefix` clause of `InDomain` from the engine's side. A Delta
+Base of 2^64 or more is past the reader's limit, and RFC 9204 section 7.4
+names the error for it; the reader delivers `Malformed w ⟨Decompression,
+Connection⟩` (`Interface.sectionPrefix_overLimit`). Wherever the spec could
+take such a prefix from a related state, that input is in the domain, has a
+core step that closes the connection with QPACK_DECOMPRESSION_FAILED, and is
+a Rust event. A section begun on a row makes it a request row
+(`Core.pendingRows`). -/
+theorem section_prefix_over_limit (h : Core c s a) {id : Nat} {push : Option Nat}
+    {pfx : Qpack.Interface.Prefix} {a' : Http3Engine.Connection}
+    (st : Http3Engine.CoreStep c a (.sectionPrefix id push pfx) a') :
+    InDomain (.malformed id ⟨.decompression, .connection⟩) ∧
+      Http3Engine.CoreStep c a (.malformed id ⟨.decompression, .connection⟩)
+        (Http3Engine.connectionError a .decompression) ∧
+      ∃ ev, EventRel ev (.malformed id ⟨.decompression, .connection⟩) := by
+  have ready : Http3Engine.PrefixReady a id push pfx := by
+    cases st with
+    | sectionPrefix _ _ _ _ ready => exact ready
+  obtain ⟨row, count, found, _, pending, _⟩ := ready
+  have message : ∀ r, a.streams id = some r → r.kind = .request ∨ ∃ p, r.kind = .push p := by
+    intro r hr
+    rw [found] at hr
+    cases hr
+    exact Or.inl (h.pendingRows id row found (by rw [pending]; simp)).1
+  obtain ⟨dom, core⟩ := sectionPrefix_overLimit st message
+  obtain ⟨f, hf⟩ := fault_rust ⟨.decompression, .connection⟩ (Or.inr (Or.inr (Or.inr rfl)))
+  exact ⟨dom, core, .Malformed (u64Of id (stream_lt h found)) f, by simp [EventRel, u64Of_val, hf]⟩
+
+#print axioms section_prefix_over_limit
 
 end Http3EngineRefines
