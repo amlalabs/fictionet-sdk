@@ -13,8 +13,8 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 public import FictionetEngineTcp.Groups.rules_Tcp_enter_time_wait
@@ -68,9 +68,8 @@ def rules.Tcp.receive_fin
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
       p.seq
   let i1 ← i + syn
-  let i2 ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
-  let i3 ← lift (UScalar.cast .U64 i2)
-  let position ← i1 + i3
+  let i2 ← rules.text_length coreconvertAsRefBSliceU8Inst p
+  let position ← i1 + i2
   let honored ← control.Tcb.honored_window self.tcb
   let b1 ← control.readable self.tcb.state
   let b2 ← control.in_window self.tcb.rcv_next honored position
@@ -78,14 +77,14 @@ def rules.Tcp.receive_fin
     if (fin && (b1 && (¬ self.tcb.peer_fin))) && b2
     then
       do
-      let (o1, i4) ←
+      let (o1, i3) ←
         match self.tcb.held_fin with
         | none => ok (none, position)
         | some held =>
           do
           let position1 ← control.min64 position held
           ok (self.tcb.held_fin, position1)
-      ok (o1, some i4)
+      ok (o1, some i3)
     else ok (self.tcb.held_fin, self.tcb.held_fin)
   let at_next ←
     match fin_at with
@@ -93,12 +92,12 @@ def rules.Tcp.receive_fin
     | some f => ok (f = self.tcb.rcv_next)
   if ((b1 && (¬ self.tcb.peer_fin)) && at_next) && (honored > 0#u64)
   then
-    let i4 ← receive.Window.impl.ready self.window
+    let i3 ← receive.Window.impl.ready self.window
     let self1 ←
       rules.Tcp.take_fin coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         { self with tcb := { self.tcb with held_fin := o } }
-    if (i4 = 0#u64) && (¬ self.tcb.end_sent)
+    if (i3 = 0#u64) && (¬ self.tcb.end_sent)
     then
       let self2 ←
         rules.Tcp.tell coreconvertAsRefBSliceU8Inst

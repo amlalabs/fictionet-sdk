@@ -10,10 +10,10 @@ public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_Window_next
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.send_ones
@@ -134,9 +134,8 @@ def rules.Tcp.receive_data
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
       p.seq
   let i1 ← i + syn
-  let i2 ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
-  let i3 ← lift (UScalar.cast .U64 i2)
-  let fin_at ← i1 + i3
+  let i2 ← rules.text_length coreconvertAsRefBSliceU8Inst p
+  let fin_at ← i1 + i2
   let self1 ←
     rules.Tcp.receive_urgent coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
@@ -147,12 +146,12 @@ def rules.Tcp.receive_data
     if (b1 && b2) && b3
     then
       do
-      let i4 ←
+      let i3 ←
         match self.tcb.held_fin with
         | none => ok fin_at
         | some f => control.min64 fin_at f
       let w1 ← receive.Window.drop_from self1.window fin_at
-      ok (some i4, w1)
+      ok (some i3, w1)
     else ok (self1.tcb.held_fin, self1.window)
   let (text, self2) ←
     rules.Tcp.receive_text coreconvertAsRefBSliceU8Inst
