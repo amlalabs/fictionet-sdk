@@ -413,7 +413,6 @@ fn syn_sent_syn_received_rst() {
 
 /// smoltcp `test_syn_sent_rst`; RFC 5961 section 3.2 and corrected RFC 9293 section 3.10.7.3.
 #[test]
-#[ignore = "engine: SYN-SENT rejects reset acknowledging SYN, RFC 5961 section 3.2 and RFC 9293 section 3.10.7.3"]
 fn syn_sent_rst() {
     let mut h = syn_sent(plain());
     assert!(h.arrive(segment(PEER, ISS + 1, flags::RST | flags::ACK, 65535, &[])));

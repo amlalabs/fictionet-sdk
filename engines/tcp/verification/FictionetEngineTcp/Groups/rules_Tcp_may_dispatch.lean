@@ -64,31 +64,33 @@ def rules.Tcp.may_dispatch
           let i1 ← control.Tcb.window_cap self.tcb
           let cap ← control.max64 1#u64 i1
           let i2 ← self.tcb.snd_next + count
-          let i3 ← self.tcb.ts_clock_start + cap
-          if i2 > i3
+          let i3 ← lift (UScalar.hcast .I128 i2)
+          let i4 ← i3 - self.tcb.ts_clock_start
+          let i5 ← lift (UScalar.hcast .I128 cap)
+          if i4 > i5
           then ok false
           else
             let right ← control.Tcb.usable_right self.tcb
             if i2 > right
             then ok false
             else
-              let i4 ← self.tcb.snd_next + limit
-              if ((limit <= self.unsent) && (i4 <= right)) && (count != limit)
+              let i6 ← self.tcb.snd_next + limit
+              if ((limit <= self.unsent) && (i6 <= right)) && (count != limit)
               then ok false
               else
                 if count = limit
                 then ok true
                 else
                   let (num, den) := self.tcb.send_fraction
-                  let i5 ← lift (UScalar.cast .U128 count)
-                  let i6 ← lift (UScalar.cast .U128 den)
-                  let i7 ← i5 * i6
-                  let i8 ← lift (UScalar.cast .U128 num)
-                  let i9 ← lift (UScalar.cast .U128 self.tcb.max_window)
-                  let i10 ← i8 * i9
+                  let i7 ← lift (UScalar.cast .U128 count)
+                  let i8 ← lift (UScalar.cast .U128 den)
+                  let i9 ← i7 * i8
+                  let i10 ← lift (UScalar.cast .U128 num)
+                  let i11 ← lift (UScalar.cast .U128 self.tcb.max_window)
+                  let i12 ← i10 * i11
                   if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
-                    self.tcb.snd_una)) && ((count = self.unsent) || (i7 >=
-                    i10))
+                    self.tcb.snd_una)) && ((count = self.unsent) || (i9 >=
+                    i12))
                   then ok true
                   else
                     let o ← control.Tcb.deadline self.tcb control.OVERRIDE
@@ -133,16 +135,18 @@ def rules.Tcp.may_dispatch
             let i1 ← control.Tcb.window_cap self.tcb
             let cap ← control.max64 1#u64 i1
             let i2 ← self.tcb.snd_next + count
-            let i3 ← self.tcb.ts_clock_start + cap
-            if i2 > i3
+            let i3 ← lift (UScalar.hcast .I128 i2)
+            let i4 ← i3 - self.tcb.ts_clock_start
+            let i5 ← lift (UScalar.hcast .I128 cap)
+            if i4 > i5
             then ok false
             else
               let right ← control.Tcb.usable_right self.tcb
               if i2 > right
               then ok false
               else
-                let i4 ← self.tcb.snd_next + limit
-                if ((limit <= self.unsent) && (i4 <= right)) && (count !=
+                let i6 ← self.tcb.snd_next + limit
+                if ((limit <= self.unsent) && (i6 <= right)) && (count !=
                   limit)
                 then ok false
                 else
@@ -150,15 +154,15 @@ def rules.Tcp.may_dispatch
                   then ok true
                   else
                     let (num, den) := self.tcb.send_fraction
-                    let i5 ← lift (UScalar.cast .U128 count)
-                    let i6 ← lift (UScalar.cast .U128 den)
-                    let i7 ← i5 * i6
-                    let i8 ← lift (UScalar.cast .U128 num)
-                    let i9 ← lift (UScalar.cast .U128 self.tcb.max_window)
-                    let i10 ← i8 * i9
+                    let i7 ← lift (UScalar.cast .U128 count)
+                    let i8 ← lift (UScalar.cast .U128 den)
+                    let i9 ← i7 * i8
+                    let i10 ← lift (UScalar.cast .U128 num)
+                    let i11 ← lift (UScalar.cast .U128 self.tcb.max_window)
+                    let i12 ← i10 * i11
                     if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
-                      self.tcb.snd_una)) && ((count = self.unsent) || (i7 >=
-                      i10))
+                      self.tcb.snd_una)) && ((count = self.unsent) || (i9 >=
+                      i12))
                     then ok true
                     else
                       let o ← control.Tcb.deadline self.tcb control.OVERRIDE

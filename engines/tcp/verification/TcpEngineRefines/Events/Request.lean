@@ -68,7 +68,7 @@ theorem valid_envelope_spec (W : World B S) (a : types.Arrival B) :
 theorem retain_mid {W : World B S}
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
-    (x : Option (types.Segment B)) :
+    (x : Option (types.Segment B)) (exact : ∀ y, x = some y → PayloadExact W.view y.payload) :
     Mid W { s with retained_syn := x } a { t with retainedSyn := x.map (segment W.view) } rel fx :=
   have o := mid.outlets
   have f := mid.frame
@@ -83,7 +83,8 @@ theorem retain_mid {W : World B S}
         send := by
           obtain ⟨base, text, rv, sv, hu, hu2, htext, c⟩ := mid.body.send
           exact ⟨base, text, rv, sv, hu, hu2, htext, ⟨c.cursor, c.packed, c.fin, c.quiet⟩⟩
-        retained := rfl }
+        retained := rfl
+        retainedExact := exact }
     outlets := ⟨o.ip, o.user⟩
     frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,
       f.deferFits⟩ }
@@ -97,7 +98,8 @@ kept, "request" told. -/
 theorem request_taken_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (closed : t.state = .closed)
-    (syn : types.Arrival B) (wait : U64) :
+    (syn : types.Arrival B) (wait : U64)
+    (exact : PayloadExact W.view syn.segment.payload) :
     ∃ s', (do
         let «at» ← control.later s.tcb.now wait
         let tc ← control.Tcb.set_deadline { s.tcb with state := types.State.Pending }
@@ -162,7 +164,7 @@ theorem request_taken_mid (W : World B S)
       rtt := r.rtt.leave (by simp [t1]) }
   have k : Keeps t t1 := by constructor <;> rfl
   have m1 := mid_tcb mid r' k (SendShape.keep k (by simp [t1, closed, TcpSpec.holdsSequence]))
-  have m2 := retain_mid m1 (some syn.segment)
+  have m2 := retain_mid m1 (some syn.segment) (fun y h => by cases h; exact exact)
   obtain ⟨s', ht, -, m3⟩ := tell_mid W m2 .Request (by simp)
   refine ⟨s', ?_, ?_⟩
   · simp only [hu, h1, bind_ok, ht]
@@ -173,7 +175,8 @@ quiet time: the `.request` command, Mid -> Mid against the guarded core. -/
 theorem request_core (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
-    (syn : types.Arrival B) (wait : U64) :
+    (syn : types.Arrival B) (wait : U64)
+    (exact : PayloadExact W.view syn.segment.payload) :
     let e := TcpSpec.Event.request (arrival W.view syn) wait.val
     ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Request syn wait) =
         ok ((TcpSpec.guardedCore t c e).2.2, s') ∧
@@ -202,7 +205,7 @@ theorem request_core (W : World B S)
     by_cases ok : t.state = .closed ∧ TcpSpec.validEnvelope (arrival W.view syn) = true ∧
         (arrival W.view syn).segment.syn = true ∧ ¬ (arrival W.view syn).segment.rst = true ∧
         (arrival W.view syn).segment.ack = none
-    · obtain ⟨s', h, m⟩ := request_taken_mid W mid ok.1 syn wait
+    · obtain ⟨s', h, m⟩ := request_taken_mid W mid ok.1 syn wait exact
       simp only [iff_true_intro ok, ↓reduceIte]
       refine ⟨s', ?_, by simpa [pendingTcb, arrival] using m⟩
       split
