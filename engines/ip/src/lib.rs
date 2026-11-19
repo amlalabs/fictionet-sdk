@@ -47,6 +47,7 @@ mod receive6;
 mod send;
 mod send6;
 mod types;
+mod wake;
 mod walk6;
 mod wire;
 
