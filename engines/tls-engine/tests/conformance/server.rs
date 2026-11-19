@@ -180,6 +180,11 @@ fn retry_ok(first: &[u8], second: &[u8], group: u16) -> Result<(), u8> {
         return Err(47);
     }
     for ((kind, data), (other, changed)) in kept_one.into_iter().zip(kept_two) {
+        // A second hello that does not decode is a decode_error (RFC 8446
+        // section 6.2) before it is compared with the first.
+        if *other == 41 && psk_identities(changed).is_none() {
+            return Err(50);
+        }
         let ok = kind == other
             && match kind {
                 51 => parse::<KeyShares>(changed).is_ok_and(|list| {
