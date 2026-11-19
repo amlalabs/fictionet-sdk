@@ -549,4 +549,64 @@ theorem DecodedSpelling.copy_sound {input output final : Slice U8} {decoded : Li
       (source.realizes (cursor := 0#usize)) output 0#usize (by simp) copied
     cases impossible
 
+/-- One entry per visited copy-loop state, including the terminal check. -/
+inductive AsciiCopyChecks (input : Slice U8) : Slice U8 → Usize → Usize → Nat → Prop where
+  | endOfInput {output cursor pos} (done : input.len ≤ cursor) : AsciiCopyChecks input output cursor pos 1
+  | full {output cursor} (more : cursor < input.len) : AsciiCopyChecks input output cursor output.len 1
+  | rejected {output cursor pos} (more : cursor < input.len) (room : pos < output.len)
+      (read : indexed.ascii_byte input cursor = ok (.Err Error.Json)) : AsciiCopyChecks input output cursor pos 1
+  | copied {output updated cursor pos nextCursor nextPos octet checks}
+      (more : cursor < input.len) (room : pos < output.len)
+      (read : indexed.ascii_byte input cursor = ok (.Ok (nextCursor, octet)))
+      (write : Slice.update output pos octet = ok updated) (moved : pos + 1#usize = ok nextPos)
+      (rest : AsciiCopyChecks input updated nextCursor nextPos checks) :
+      AsciiCopyChecks input output cursor pos (checks + 1)
+
+/-- Copying a complete spelling returns and performs at most one loop
+check per remaining output slot and one terminal check. -/
+theorem Spelling.copy_returns {input : Slice U8} {cursor : Usize} {decoded checks}
+    (spelling : Spelling input cursor decoded checks) (output : Slice U8) (pos : Usize)
+    (posFits : pos.val ≤ output.val.length) :
+    ∃ status final, indexed.copy_ascii_loop input output cursor pos = ok (status, final) ∧
+      final.val.length = output.val.length ∧ ∃ rounds,
+        AsciiCopyChecks input output cursor pos rounds ∧ rounds ≤ output.val.length - pos.val + 1 := by
+  induction spelling generalizing output pos with
+  | @endOfInput cursor done =>
+    have endReached : ¬ cursor < input.len := by scalar_tac
+    exact ⟨.Ok pos, output, by rw [indexed.copy_ascii_loop]; simp [endReached], rfl,
+      1, .endOfInput (by scalar_tac), by omega⟩
+  | @rejected cursor more read =>
+    have inside : cursor < input.len := by scalar_tac
+    by_cases full : pos = output.len
+    · subst pos
+      exact ⟨.Err .Capacity, output, by rw [indexed.copy_ascii_loop]; simp [inside], rfl, 1, .full inside, by omega⟩
+    · exact ⟨.Err .Json, output, by rw [indexed.copy_ascii_loop]; simp [inside, full, read,
+        core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual], rfl,
+        1, .rejected inside (by scalar_tac) read, by omega⟩
+  | @byte cursor next octet tail checks forward fits read rest ih =>
+    have inside : cursor < input.len := by scalar_tac
+    by_cases full : pos = output.len
+    · subst pos
+      exact ⟨.Err .Capacity, output, by rw [indexed.copy_ascii_loop]; simp [inside], rfl, 1, .full inside, by omega⟩
+    · have slot : pos.val < output.val.length := by scalar_tac
+      obtain ⟨updated, write, update⟩ := ok_of_spec (Slice.update_spec output pos octet slot)
+      obtain ⟨nextPos, moved, movedVal⟩ := advance output pos 1#usize (by simp; omega)
+      have size : updated.val.length = output.val.length := by rw [update, Slice.set_val_eq, List.length_set]
+      obtain ⟨status, final, run, same, rounds, trace, budget⟩ := ih updated nextPos (by scalar_tac)
+      exact ⟨status, final, by rw [indexed.copy_ascii_loop]; simp [inside, full, read, write, moved, run,
+        core.result.Result.Insts.CoreOpsTry.branch], same.trans size,
+        rounds + 1, .copied inside (by scalar_tac) read write moved trace, by scalar_tac⟩
+
+theorem DecodedSpelling.copy_returns {input : Slice U8} {decoded : List U8}
+    (spelling : DecodedSpelling input.val decoded) (output : Slice U8) :
+    ∃ status final, indexed.copy_ascii input output = ok (status, final) ∧
+      final.val.length = output.val.length ∧ ∃ rounds,
+        AsciiCopyChecks input output 0#usize 0#usize rounds ∧ rounds ≤ output.val.length + 1 := by
+  cases spelling with
+  | ascii source =>
+    simpa using (source.realizes (cursor := 0#usize)).copy_returns output 0#usize (by simp)
+  | nonAscii source _ =>
+    simpa using (source.realizes (cursor := 0#usize)).copy_returns output 0#usize (by simp)
+
 end JoseAsciiAgreement

@@ -387,7 +387,9 @@ fn checksums_follow_their_definitions_and_are_independent_of_chunks() {
 #[test]
 fn checksum_of_all_ones_folds_every_carry() {
     // Every word 0xffff: the largest high halves and the most carries.
-    for length in [7, 8, 9, 31, 32, 33, 65535, 65536, 65537] {
+    for length in [
+        7, 8, 9, 31, 32, 33, 40, 41, 47, 48, 64, 71, 72, 65535, 65536, 65537,
+    ] {
         let bytes = vec![0xffu8; length];
         let mut byte = Internet::new();
         byte.step(Time(0), &mut FromIter(bytes.iter().copied()));

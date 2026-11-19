@@ -43,7 +43,7 @@ struct Pair {
     end: usize,
 }
 
-fn next_pair(query: &[u8], start: usize) -> Pair {
+const fn next_pair(query: &[u8], start: usize) -> Pair {
     let mut end = start;
     let mut equals = query.len();
     while end < query.len() {
@@ -69,7 +69,7 @@ fn next_pair(query: &[u8], start: usize) -> Pair {
     }
 }
 
-fn decode_form(raw: &[u8], out: &mut [u8]) -> Result<usize, Error> {
+const fn decode_form(raw: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     let mut pos = 0;
     let mut index = 0;
     while index < raw.len() {
@@ -140,7 +140,7 @@ fn matches_encoded(decoded: &[u8], encoded: &[u8]) -> bool {
     }
 }
 
-fn encoded_prefix(encoded: &[u8], pos: usize, bytes: &[u8]) -> Result<usize, Error> {
+const fn encoded_prefix(encoded: &[u8], pos: usize, bytes: &[u8]) -> Result<usize, Error> {
     let mut index = 0;
     let mut pos = pos;
     while index < bytes.len() {
@@ -190,7 +190,7 @@ fn write_unit(bytes: &[u8], out: &mut [u8], pos: &mut usize) -> Result<(), Error
     while index < bytes.len() {
         let byte = bytes[index];
         if unchanged(byte) {
-            append(out, pos, &bytes[index..index + 1])?;
+            append(out, pos, &[byte])?;
         } else {
             append(out, pos, &[b'%', to_hex(byte >> 4), to_hex(byte & 15)])?;
         }
@@ -209,7 +209,7 @@ enum Utf8Status {
     Replace,
 }
 
-fn utf8_unit(bytes: &[u8]) -> Utf8Unit {
+const fn utf8_unit(bytes: &[u8]) -> Utf8Unit {
     let first = bytes[0];
     let expected = match first {
         0x00..=0x7f => {
@@ -228,6 +228,10 @@ fn utf8_unit(bytes: &[u8]) -> Utf8Unit {
             };
         }
     };
+    utf8_tail(bytes, first, expected)
+}
+
+const fn utf8_tail(bytes: &[u8], first: u8, expected: usize) -> Utf8Unit {
     let mut len_bytes = 1;
     loop {
         if len_bytes == expected {
