@@ -25,7 +25,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_TcpHost_drop
 public import FictionetEngineTcp.Groups.Tcp_Insts_Fictionet_coreSourceUpNotice_next
 public import FictionetEngineTcp.Groups.host_TcpHost_path
-public import FictionetEngineTcp.Groups.valid_retries
+public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.types_Below
 public import FictionetEngineTcp.Groups.Tcp_output_room
 public import FictionetEngineTcp.Groups.Tcp_room_above
@@ -146,13 +146,14 @@ def host.TcpHost.listen_segment
                 fictionet_core.table.Table.insert self.connections pair
                   ({
                      engine,
+                     held := none,
                      origin := o,
                      counted := true,
                      sending := false,
                      retired := false,
                      wake := none
                    } : host.Row (Tcp B (host.Keyed W) SLOTS SENT SACK_WORDS
-                  RECV RECV_WORDS IPQ USERQ DEFER))
+                  RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B))
               match r with
               | core.result.Result.Ok made =>
                 let (b1, h) ← host.index.Hashed.insert self.index pair made
@@ -197,7 +198,7 @@ def host.TcpHost.listen_segment
                       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
                       corecloneCloneInst WorldInst
                       { self with listeners := e, connections := t1, index := h
-                      } made now (some (types.Below.Segment incoming.arrival))
+                      } made now (types.Below.Segment incoming.arrival)
                   if b2
                   then ok self1
                   else

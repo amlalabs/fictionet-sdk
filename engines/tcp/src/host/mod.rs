@@ -268,6 +268,13 @@ pub enum ConnectError {
 pub enum CallError {
     /// No connection has the pair.
     Nonexistent,
+    /// An OPEN, a SYN request or a recovery: the host makes these itself
+    /// (`Bind`, `Connect`, `Recover`), so they are not calls on a
+    /// connection (`TcpSpec.commandEvent`).
+    NotACall,
+    /// The connection still holds the caller's last call, not yet
+    /// answered. Only an abort is taken meanwhile, and it replaces it.
+    Busy,
 }
 
 /// The answer to a command (UDP's `Answer`).
@@ -338,9 +345,11 @@ pub enum IpOutput<B> {
         /// request concerns is the entry for it (RFC 1122 sections 3.3.1.2
         /// and 3.3.1.4; RFC 2474 section 3).
         diffserv: u8,
-        /// RFC 1191 section 3.1: the largest IPv4 datagram the receiver
-        /// permits, 40 octets plus the MSS its SYN offered (536 if none,
-        /// RFC 9293 section 3.7.1). IP reads it for IPv4 only.
+        /// RFC 1191 section 3.1 and RFC 8200 section 5: the largest datagram
+        /// the receiver permits, the IP and TCP headers (40 octets for IPv4,
+        /// 60 for IPv6) plus the MSS its SYN offered, or the family's default
+        /// MSS when it offered none (536 or 1220, RFC 9293 section 3.7.1).
+        /// IP reads it for both families.
         receiver_limit: u32,
     },
     /// Update IP with an application's delivery problem indication.
@@ -412,9 +421,16 @@ struct Listener {
     half_open: u16,
 }
 
-/// What a connection's row holds besides its engine.
-struct Row<E> {
+/// What a connection's row holds besides its engine: `E` the engine, `C`
+/// a call.
+struct Row<E, C> {
     engine: E,
+    /// A call the connection could not take yet, offered again on each
+    /// later step until it does; its answer waits until then. A write is
+    /// held when only room in the send buffer refuses it, any call when the
+    /// connection has no room for its results. The caller's data is never
+    /// dropped, and no other connection waits for this one.
+    held: Option<C>,
     /// The listener that made it, for the connection's whole life
     /// (`TcpSpec.Host`'s `Connection.listener`).
     origin: Option<Binding>,
@@ -456,7 +472,10 @@ pub struct TcpHost<
     listeners: Endpoints<Listener, N>,
     connections: Table<
         SocketPair,
-        Row<Tcp<B, Keyed<W>, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>>,
+        Row<
+            Tcp<B, Keyed<W>, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>,
+            Call<B>,
+        >,
         M,
     >,
     index: Hashed<H>,
@@ -471,8 +490,8 @@ pub struct TcpHost<
     report_turn: bool,
     /// An application's advice waiting for IP (UDP's pending request).
     pending: Option<Advice>,
-    /// A call its connection had no room for, with its pair.
-    held: Option<(SocketPair, Call<B>)>,
+    /// How many rows hold a call (`Row::held`).
+    holding: usize,
     /// A listener being unbound whose SYN-RECEIVED connections did not all
     /// have room for their abort yet (`unbind`).
     unbinding: Option<Binding>,
@@ -497,9 +516,18 @@ pub struct TcpHost<
 /// 120`).
 const QUIET: u64 = 120_000;
 
-/// RFC 1191 section 3.1 with RFC 9293 section 3.7.1's default MSS: the
+/// RFC 1191 section 3.1 with RFC 9293 section 3.7.1's default MSS: an IPv4
 /// receiver's permission when its SYN offered no MSS, 40 + 536 octets.
-const RECEIVER_DEFAULT: u32 = 576;
+const RECEIVER_DEFAULT_V4: u32 = 576;
+
+/// RFC 8200 section 5 with RFC 9293 section 3.7.1's default MSS: an IPv6
+/// receiver's permission when its SYN offered no MSS, 60 + 1220 octets.
+const RECEIVER_DEFAULT_V6: u32 = 1280;
+
+/// What `new` draws from its entropy: the ISN and port keys (32 octets
+/// each), the index's two hash keys (8 each) and the first ephemeral
+/// cursor (4).
+const KEY_OCTETS: u64 = 32 + 32 + 8 + 8 + 4;
 
 /// The earlier of two wakes.
 const fn sooner(a: Option<Time>, b: Option<Time>) -> Option<Time> {
@@ -521,6 +549,36 @@ const fn due(wake: Option<Time>, now: Time) -> bool {
     match wake {
         Some(t) => t.0 <= now.0,
         None => false,
+    }
+}
+
+/// The receiver's permission in a family when its SYN offered no MSS.
+const fn receiver_default(ipv6: bool) -> u32 {
+    if ipv6 {
+        RECEIVER_DEFAULT_V6
+    } else {
+        RECEIVER_DEFAULT_V4
+    }
+}
+
+/// The receiver's permission in a family, given the MSS its SYN offered:
+/// the IP and TCP headers plus that MSS, or the family's default.
+const fn receiver_limit(ipv6: bool, mss: Option<u16>) -> u32 {
+    match mss {
+        Some(mss) => {
+            let header: u32 = if ipv6 { 60 } else { 40 };
+            header + mss as u32
+        }
+        None => receiver_default(ipv6),
+    }
+}
+
+/// Whether an application may make `call` on a connection: OPEN, a SYN
+/// request and a recovery are the host's own (`TcpSpec.commandEvent`).
+const fn connection_call<B>(call: &Call<B>) -> bool {
+    match call {
+        Call::ActiveOpen { .. } | Call::PassiveOpen | Call::Request { .. } | Call::Recover => false,
+        _ => true,
     }
 }
 
@@ -568,12 +626,23 @@ impl<
     /// A host with no listeners or connections, its secret keys drawn from
     /// `entropy` (RFC 6528 section 3, RFC 6056 section 3.3.3), or `None`
     /// when the settings are not valid: the ephemeral range must lie in
-    /// 1024..65535 and be ordered, and the index must hold `M` rows.
+    /// 1024..65535 and be ordered, the connection settings must be ones
+    /// every connection engine takes whatever its path (`Tcp::admits`),
+    /// `entropy` must have the keys' octets left, and the index must hold
+    /// `M` rows. Nothing is drawn from `entropy` unless all of it can be.
     pub fn new(config: Config, ip: P, settings: Settings<W>, entropy: &mut Stream) -> Option<Self> {
         if config.ephemeral_low < 1024 {
             return None;
         }
         if config.ephemeral_low > config.ephemeral_high {
+            return None;
+        }
+        if !Tcp::<B, Keyed<W>, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>::admits(
+            &settings.config,
+        ) {
+            return None;
+        }
+        if !entropy.can_draw(KEY_OCTETS) {
             return None;
         }
         let mut isn_key = [0u8; 32];
@@ -598,7 +667,7 @@ impl<
             report: None,
             report_turn: false,
             pending: None,
-            held: None,
+            holding: 0,
             unbinding: None,
             located: None,
             sending: Queue::new(),
@@ -744,30 +813,18 @@ impl<
         }
     }
 
-    /// What IP gets with a request leaving the connection in row `at`: its
-    /// current DSCP, and its receiver's permission, 40 octets plus the MSS
-    /// the peer's SYN offered (RFC 1191 section 3.1).
+    /// What IP gets with a request leaving the connection in row `at`
+    /// (`TcpSpec.Handed`): its current DSCP, and its receiver's permission,
+    /// the headers of its family plus the MSS the peer's SYN offered, or
+    /// the family's default with none (RFC 1191 section 3.1, RFC 8200
+    /// section 5; `TcpSpec.Tcb.receiverLimit`).
     fn leaving(&self, at: usize) -> (u8, u32) {
-        let limit = match self.offered_mss(at) {
-            Some(mss) => 40 + mss as u32,
-            None => RECEIVER_DEFAULT,
-        };
-        (self.diffserv_of(at), limit)
-    }
-
-    /// The current DSCP of the connection in row `at`.
-    fn diffserv_of(&self, at: usize) -> u8 {
         match self.connections.get(at) {
-            Some(row) => row.engine.diffserv(),
-            None => 0,
-        }
-    }
-
-    /// The MSS the peer of the connection in row `at` offered, if any.
-    fn offered_mss(&self, at: usize) -> Option<u16> {
-        match self.connections.get(at) {
-            Some(row) => row.engine.peer_mss(),
-            None => None,
+            Some(row) => (
+                row.engine.diffserv(),
+                receiver_limit(row.engine.ipv6(), row.engine.peer_mss()),
+            ),
+            None => (0, RECEIVER_DEFAULT_V4),
         }
     }
 
@@ -842,13 +899,16 @@ impl<
     /// Reads the connection in row `at` after it moved: queues it for IP,
     /// keeps its wake, gives its listener's backlog back once it leaves
     /// SYN-RECEIVED, retires it once it is closed, and collects it once it
-    /// is retired and holds nothing (`TcpSpec.Host.collect`).
+    /// is retired and holds nothing, its held call answered included
+    /// (`TcpSpec.Host.collect`).
     fn after(&mut self, at: usize) {
-        let (sends, tells, wake, queue, origin, retired) = match self.connections.get_mut(at) {
+        let (sends, tells, calls, wake, queue, origin, retired) = match self.connections.get_mut(at)
+        {
             Some(row) => {
                 let state = row.engine.state();
                 let sends = Holds::<Down<Request<B>>>::holds(&row.engine);
                 let tells = Holds::<Up<Notice<B>>>::holds(&row.engine);
+                let calls = row.held.is_some();
                 let wake = row.engine.wake();
                 row.wake = wake;
                 let queue = sends & !row.sending;
@@ -864,7 +924,7 @@ impl<
                 if matches!(state, State::Closed) | matches!(state, State::Listen) {
                     row.retired = true;
                 }
-                (sends, tells, wake, queue, origin, row.retired)
+                (sends, tells, calls, wake, queue, origin, row.retired)
             }
             None => return,
         };
@@ -875,7 +935,7 @@ impl<
             self.release(&binding);
         }
         self.earliest = sooner(self.earliest, wake);
-        if retired & !sends & !tells {
+        if retired & !sends & !tells & !calls {
             self.collect(at);
         }
     }
@@ -936,13 +996,32 @@ impl<
         }
     }
 
-    /// Steps the connection in row `at` from below with `input`, or with
-    /// nothing; answers whether the input was taken.
-    fn below(&mut self, at: usize, now: Time, input: Option<Below<B>>) -> bool {
-        let mut one = match input {
-            Some(below) => One(Some(Up(below))),
-            None => One(None),
-        };
+    /// Steps the connection in row `at` with no input: its timers and its
+    /// own work, as far as one step of it goes.
+    fn tick(&mut self, at: usize, now: Time) {
+        let mut none = One(None);
+        if let Some(row) = self.connections.get_mut(at) {
+            let _ = SM::<Up<Below<B>>>::step(&mut row.engine, now, &mut none);
+        }
+        self.after(at);
+    }
+
+    /// Steps the connection in row `at` with no input until its wake has
+    /// not come, so an input routed to it next finds its timers serviced
+    /// up to `now`, or held for room (`TcpSpec.Clock`'s `rest` or `stall`),
+    /// never left due for want of polls.
+    fn serve(&mut self, at: usize, now: Time) {
+        while due(self.wake_of(at), now) {
+            self.tick(at, now);
+        }
+    }
+
+    /// Steps the connection in row `at` from below with `input`, its
+    /// timers serviced first (`serve`); answers whether the input was
+    /// taken.
+    fn below(&mut self, at: usize, now: Time, input: Below<B>) -> bool {
+        self.serve(at, now);
+        let mut one = One(Some(Up(input)));
         let taken = match self.connections.get_mut(at) {
             Some(row) => {
                 let _ = SM::<Up<Below<B>>>::step(&mut row.engine, now, &mut one);
@@ -954,9 +1033,11 @@ impl<
         taken
     }
 
-    /// Steps the connection in row `at` from above with `call`; gives the
-    /// call back when the connection did not take it.
+    /// Steps the connection in row `at` from above with `call`, its timers
+    /// serviced first (`serve`); gives the call back when the connection
+    /// did not take it.
     fn above(&mut self, at: usize, now: Time, call: Call<B>) -> Option<Call<B>> {
+        self.serve(at, now);
         let mut one = One(Some(Down(call)));
         if let Some(row) = self.connections.get_mut(at) {
             let _ = SM::<Down<Call<B>>>::step(&mut row.engine, now, &mut one);
@@ -980,7 +1061,7 @@ impl<
         let mut at = 0;
         while at < M {
             if due(self.wake_of(at), now) {
-                let _ = self.below(at, now, None);
+                self.tick(at, now);
                 did = true;
             }
             earliest = sooner(earliest, self.wake_of(at));
@@ -1022,7 +1103,7 @@ impl<
                 path_mtu_limit: limit,
             }),
             diffserv: 0,
-            receiver_limit: RECEIVER_DEFAULT,
+            receiver_limit: receiver_default(path.ipv6),
         });
     }
 
@@ -1061,6 +1142,7 @@ impl<
         let row = Row {
             engine,
             origin: Some(binding),
+            held: None,
             counted: true,
             sending: false,
             retired: false,
@@ -1083,7 +1165,7 @@ impl<
             let _ = SM::<Down<Call<B>>>::step(&mut row.engine, now, &mut open);
             let _ = Source::<Up<Notice<B>>>::next(&mut row.engine);
         }
-        if !self.below(made, now, Some(Below::Segment(incoming.arrival))) {
+        if !self.below(made, now, Below::Segment(incoming.arrival)) {
             self.drop(DropReason::Full);
         }
     }
@@ -1121,7 +1203,7 @@ impl<
         }
         let pair = incoming.pair();
         if let Some(at) = self.find(&pair) {
-            if !self.below(at, now, Some(Below::Segment(incoming.arrival))) {
+            if !self.below(at, now, Below::Segment(incoming.arrival)) {
                 self.drop(DropReason::Full);
             }
             return;
@@ -1137,7 +1219,7 @@ impl<
             IpInput::Segment(incoming) => self.receive(now, incoming),
             IpInput::Icmp { pair, error } => match self.find(&pair) {
                 Some(at) => {
-                    if !self.below(at, now, Some(Below::Icmp(error))) {
+                    if !self.below(at, now, Below::Icmp(error)) {
                         self.drop(DropReason::Full);
                     }
                 }
@@ -1154,7 +1236,7 @@ impl<
                 while at < M {
                     if self.on_path(at, &source, &destination, dscp) {
                         heard = true;
-                        if !self.below(at, now, Some(Below::PathMtu(mtu))) {
+                        if !self.below(at, now, Below::PathMtu(mtu)) {
                             self.drop(DropReason::Full);
                         }
                     }
@@ -1193,7 +1275,7 @@ impl<
         while self.sending.pop().is_some() {}
         self.report = None;
         self.pending = None;
-        self.held = None;
+        self.holding = 0;
         self.located = None;
         self.earliest = None;
         self.quiet_until = Some(now.0.saturating_add(QUIET));
@@ -1360,6 +1442,7 @@ impl<
         let row = Row {
             engine,
             origin: None,
+            held: None,
             counted: false,
             sending: false,
             retired: false,
@@ -1383,32 +1466,97 @@ impl<
         Ok(pair)
     }
 
-    /// A call the connection takes is answered. One it has no room for
-    /// stays with the host (`held`), offered again on each later step until
-    /// the connection takes it; no other command is taken meanwhile, so
-    /// the caller's data is never dropped.
+    /// A call on a live connection. OPEN, a SYN request and a recovery are
+    /// not calls (`connection_call`). A connection still holding the
+    /// caller's last call takes only an abort, which drops the held call
+    /// (the connection's data goes with the abort); anything else is
+    /// answered busy.
     fn call(&mut self, now: Time, pair: SocketPair, call: Call<B>) {
-        match self.find(&pair) {
-            Some(at) => match self.above(at, now, call) {
-                None => {
-                    self.answer = Some(Answer::Called {
-                        pair,
-                        result: Ok(()),
-                    });
-                }
-                Some(back) => self.held = Some((pair, back)),
-            },
-            None => {
-                self.answer = Some(Answer::Called {
-                    pair,
-                    result: Err(CallError::Nonexistent),
-                });
+        if !connection_call(&call) {
+            return self.called(pair, Err(CallError::NotACall));
+        }
+        let Some(at) = self.find(&pair) else {
+            return self.called(pair, Err(CallError::Nonexistent));
+        };
+        if self.holds_call(at) {
+            if !matches!(call, Call::Abort) {
+                return self.called(pair, Err(CallError::Busy));
             }
+            let _ = self.take_held(at);
+        }
+        self.offer(at, now, pair, call);
+    }
+
+    /// The answer to a call on `pair`.
+    const fn called(&mut self, pair: SocketPair, result: Result<(), CallError>) {
+        self.answer = Some(Answer::Called { pair, result });
+    }
+
+    /// Offers `call` to the live connection in row `at`: answered when the
+    /// connection takes it, else held in the row (`Row::held`). A write
+    /// the connection would refuse for send-buffer room alone is held
+    /// without stepping it.
+    fn offer(&mut self, at: usize, now: Time, pair: SocketPair, call: Call<B>) {
+        if self.write_waits(at, &call) {
+            return self.hold(at, call);
+        }
+        match self.above(at, now, call) {
+            None => self.called(pair, Ok(())),
+            Some(back) => self.hold(at, back),
         }
     }
 
-    /// Offers the held call and the waiting unbind again; answers whether
-    /// either was waiting.
+    /// Whether `call` is a write the connection in row `at` refuses now for
+    /// send-buffer room alone, and takes once acknowledgments free it
+    /// (`Tcp::write_waits`).
+    fn write_waits(&self, at: usize, call: &Call<B>) -> bool {
+        match call {
+            Call::Write { data, .. } => match self.connections.get(at) {
+                Some(row) => row.engine.write_waits(data.len() as u64),
+                None => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether row `at` holds a call.
+    fn holds_call(&self, at: usize) -> bool {
+        match self.connections.get(at) {
+            Some(row) => row.held.is_some(),
+            None => false,
+        }
+    }
+
+    /// Keeps `call` in row `at` until a later step offers it again.
+    fn hold(&mut self, at: usize, call: Call<B>) {
+        let fresh = match self.connections.get_mut(at) {
+            Some(row) => {
+                let fresh = row.held.is_none();
+                row.held = Some(call);
+                fresh
+            }
+            None => false,
+        };
+        if fresh {
+            self.holding += 1;
+        }
+    }
+
+    /// The call row `at` holds, taken from it.
+    fn take_held(&mut self, at: usize) -> Option<Call<B>> {
+        let taken = match self.connections.get_mut(at) {
+            Some(row) => row.held.take(),
+            None => None,
+        };
+        if taken.is_some() {
+            self.holding -= 1;
+        }
+        taken
+    }
+
+    /// Offers the waiting unbind and each held call again, a held call only
+    /// while no answer waits, in row order; answers whether either was
+    /// waiting.
     fn retry(&mut self, now: Time) -> bool {
         let unbound = match self.unbinding.take() {
             Some(b) => {
@@ -1419,14 +1567,29 @@ impl<
             }
             None => false,
         };
-        let called = match self.held.take() {
-            Some((pair, call)) => {
-                self.call(now, pair, call);
-                true
+        let mut called = false;
+        let mut at = 0;
+        while (self.holding > 0) & self.answer.is_none() & (at < M) {
+            if let Some(call) = self.take_held(at) {
+                called = true;
+                self.again(at, now, call);
             }
-            None => false,
-        };
+            at += 1;
+        }
         unbound | called
+    }
+
+    /// A held call offered again. A connection that has ended answers it
+    /// does not exist, and its row can then be collected.
+    fn again(&mut self, at: usize, now: Time, call: Call<B>) {
+        let Some(pair) = self.pair_at(at) else {
+            return;
+        };
+        if self.retired(at) {
+            self.called(pair, Err(CallError::Nonexistent));
+            return self.after(at);
+        }
+        self.offer(at, now, pair, call);
     }
 
     /// RFC 1122 4.1.4 for TCP: `GET_MAXSIZES` as IP gives it.
@@ -1541,9 +1704,6 @@ impl<
         let now = self.advance(now);
         let mut did = self.service(now);
         let mut going = true;
-        if self.held.is_some() | self.unbinding.is_some() {
-            did |= self.retry(now);
-        }
         while going {
             match inputs.next() {
                 Some(input) => {
@@ -1553,12 +1713,17 @@ impl<
                 None => going = false,
             }
         }
+        // An acknowledgment may have made room for a held call.
+        if (self.holding > 0) | self.unbinding.is_some() {
+            did |= self.retry(now);
+        }
         if did { Some(now) } else { self.earliest }
     }
 }
 
 /// Commands from applications, one at a time, as UDP: a command is taken
-/// only when no answer waits.
+/// only when no answer waits. A call a connection holds keeps only that
+/// connection waiting (`Row::held`).
 impl<
     P: Ip,
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
@@ -1580,11 +1745,7 @@ impl<
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
         let serviced = self.service(now) | self.retry(now);
-        if self.answer.is_some()
-            | self.pending.is_some()
-            | self.held.is_some()
-            | self.unbinding.is_some()
-        {
+        if self.answer.is_some() | self.pending.is_some() | self.unbinding.is_some() {
             return if serviced { Some(now) } else { self.earliest };
         }
         match inputs.next() {

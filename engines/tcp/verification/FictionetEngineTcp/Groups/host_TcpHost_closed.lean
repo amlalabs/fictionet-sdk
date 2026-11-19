@@ -7,7 +7,7 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_DropReason
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.host_RECEIVER_DEFAULT
+public import FictionetEngineTcp.Groups.host_receiver_default
 public import FictionetEngineTcp.Groups.host_TcpHost_drop
 public import FictionetEngineTcp.Groups.host_TcpHost_path
 public import FictionetEngineTcp.Groups.rules_reset_reply
@@ -64,50 +64,31 @@ def host.TcpHost.closed
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
             corecloneCloneInst WorldInst self pair
         let i ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
-        if path.path_mtu > i
-        then
-          ok
-            {
-              self
-                with
-                report :=
-                  (some
-                    (host.IpOutput.Send
-                    pair
-                    (types.IpOutput.Send
-                    {
-                      segment,
-                      diffserv := 0#u8,
-                      ttl := self.config.ttl,
-                      source_route := incoming.arrival.return_route,
-                      ecn := 0#u8,
-                      path_mtu_limit := core.num.U32.MAX
-                    })
-                    0#u8
-                    host.RECEIVER_DEFAULT))
-            }
-        else
-          let limit ← lift (UScalar.cast .U32 path.path_mtu)
-          ok
-            {
-              self
-                with
-                report :=
-                  (some
-                    (host.IpOutput.Send
-                    pair
-                    (types.IpOutput.Send
-                    {
-                      segment,
-                      diffserv := 0#u8,
-                      ttl := self.config.ttl,
-                      source_route := incoming.arrival.return_route,
-                      ecn := 0#u8,
-                      path_mtu_limit := limit
-                    })
-                    0#u8
-                    host.RECEIVER_DEFAULT))
-            }
+        let limit ←
+          if path.path_mtu > i
+          then ok core.num.U32.MAX
+          else ok (UScalar.cast .U32 path.path_mtu)
+        let i1 ← host.receiver_default path.ipv6
+        ok
+          {
+            self
+              with
+              report :=
+                (some
+                  (host.IpOutput.Send
+                  pair
+                  (types.IpOutput.Send
+                  {
+                    segment,
+                    diffserv := 0#u8,
+                    ttl := self.config.ttl,
+                    source_route := incoming.arrival.return_route,
+                    ecn := 0#u8,
+                    path_mtu_limit := limit
+                  })
+                  0#u8
+                  i1))
+          }
   else ok self
 
 end fictionet_engine_tcp

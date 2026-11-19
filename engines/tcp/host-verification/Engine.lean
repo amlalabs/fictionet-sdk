@@ -1,6 +1,7 @@
 import HostIndexProofs
 import TcpHostSpec
 import TcpEngineRefines.View.Items
+import TcpEngineRefines.View.TcbOf
 import TcpEngineSpec.HostEngine
 import RowWorld
 
@@ -132,12 +133,20 @@ def answerOf : host.Answer → AnswerView
   | .Advised a => .advised (adviceOf a)
 
 inductive OutputView where
-  | send (output : TcpSpec.IpOutput)
+  | send (handed : TcpSpec.Handed)
   | advise (advice : AdviceView)
 
+/-- What IP is handed: the request with the DSCP and the receiver's
+permission it leaves with (`TcpSpec.Handed`). -/
 def outputOf {B : Type} (view : B → Slice U8) : host.IpOutput B → OutputView
-  | .Send p r _ _ => .send (TcpEngineRefines.ipOutput view (pairOf p) r)
+  | .Send p r diffserv limit =>
+    .send ⟨TcpEngineRefines.ipOutput view (pairOf p) r, UInt8.ofNat diffserv.val, limit.val⟩
   | .Advise a => .advise (adviceOf a)
+
+/-- A Rust row's engine TCB in the spec's terms, for the two values a
+request leaving it is handed with (`host::leaving`): `tcbOf` relates the
+DSCP, the family and the peer's MSS exactly. -/
+def leavingTcb (t : control.Tcb) : TcpSpec.Tcb := TcpEngineRefines.tcbOf {} t
 
 /-- The inventory retains parked bindings for endpoint allocation. The engine
 host contains only listeners that can receive another connection. Answers
@@ -151,12 +160,14 @@ structure HostView where
   report : Option OutputView
   pending : Option AdviceView
 
-/-- A report waits as one IP source, alongside the host's service outputs. -/
-def HostView.withReport (h : HostView) (output : TcpSpec.IpOutput) : HostView :=
+/-- A report waits as one IP source, with the DSCP and permission it is
+handed with, alongside the host's service outputs. -/
+def HostView.withReport (h : HostView) (handed : TcpSpec.Handed) : HostView :=
   { h with
-    protocol := h.protocol.pendIp [output]
-    engine := { h.engine with host := h.engine.host.pendIp [output] }
-    report := some (.send output) }
+    protocol := h.protocol.pendIp handed.diffserv handed.receiverLimit [handed.output]
+    engine := { h.engine with
+      host := h.engine.host.pendIp handed.diffserv handed.receiverLimit [handed.output] }
+    report := some (.send handed) }
 
 variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
@@ -268,7 +279,8 @@ structure RelOver (E : Env B W) (source : TcpSpec.IssSource)
     row.retired = true → ∃ connectionName ip user,
       QueueProofs.Holds row.engine.ip ip ∧ QueueProofs.Holds row.engine.user user ∧
       ((ip.map (TcpEngineRefines.ipOutput E.view (pairOf p))) = [] ∨
-        ip.map (TcpEngineRefines.ipOutput E.view (pairOf p)) ∈ h.ipPending) ∧
+        ⟨(leavingTcb row.engine.tcb).diffserv, (leavingTcb row.engine.tcb).receiverLimit,
+          ip.map (TcpEngineRefines.ipOutput E.view (pairOf p))⟩ ∈ h.ipPending) ∧
       ((user.map (fun u => (connectionName, TcpEngineRefines.notice E.view u))) = [] ∨
         user.map (fun u => (connectionName, TcpEngineRefines.notice E.view u)) ∈ h.userPending)
   represented : ∀ c ∈ h.connections, ∃ p r row start a,
@@ -299,7 +311,8 @@ structure Rel (ip : endpoints.Ip P) (E : Env B W) (source : TcpSpec.IssSource) (
   engines : RelOver E source s h.engine.host
   viewed : view = E.view
   reportSource : ∀ out, s.report = some out → ∃ reset,
-    outputOf view out = .send reset ∧ [reset] ∈ h.engine.host.ipPending
+    outputOf view out = .send reset ∧
+      ⟨reset.diffserv, reset.receiverLimit, [reset.output]⟩ ∈ h.engine.host.ipPending
   configured : h.engine.host.engineIpCapacity = IPQ.val ∧
     h.engine.host.engineUserCapacity = USERQ.val ∧
     h.engine.host.engineBatchReserve = s.settings.config.batch_reserve.val
@@ -357,7 +370,7 @@ theorem zero_ack_delay_not_allowed (config : Config) (t : TcpSpec.Tcb)
 theorem Rel.row_choice (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel ip E source view s h)
-    (p : host.SocketPair) (r : Usize) (row : host.Row _)
+    (p : host.SocketPair) (r : Usize) (row : host.Row _ _)
     (key : keyAt s r = some p) (value : rowAt s r = some row)
     (a : TcpSpec.Shell × Machines.Trace (types.Below B) (types.Notice B)
       (types.Command B) (types.IpOutput B))
@@ -369,7 +382,7 @@ theorem Rel.row_choice (view : B → Slice U8)
 theorem Rel.live_row (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel ip E source view s h)
-    (p : host.SocketPair) (r : Usize) (row : host.Row _)
+    (p : host.SocketPair) (r : Usize) (row : host.Row _ _)
     (key : keyAt s r = some p) (value : rowAt s r = some row)
     (live : row.retired = false) :
     ∃ start a c,
@@ -385,14 +398,15 @@ theorem Rel.pending_report (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel ip E source view s h)
     (out : host.IpOutput B) (full : s.report = some out) :
-    ∃ reset, outputOf view out = .send reset ∧ [reset] ∈ h.engine.host.ipPending :=
+    ∃ reset, outputOf view out = .send reset ∧
+      ⟨reset.diffserv, reset.receiverLimit, [reset.output]⟩ ∈ h.engine.host.ipPending :=
   rel.reportSource out full
 
 /-- Exact engine equality includes the row's capacities and clock. -/
 theorem Rel.live_engine_configuration (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel ip E source view s h)
-    (p : host.SocketPair) (r : Usize) (row : host.Row _)
+    (p : host.SocketPair) (r : Usize) (row : host.Row _ _)
     (key : keyAt s r = some p) (value : rowAt s r = some row)
     (live : row.retired = false) :
     ∃ c ∈ h.engine.host.connections, c.engine.pair = pairOf p ∧
@@ -410,13 +424,14 @@ theorem Rel.live_engine_configuration (view : B → Slice U8)
 theorem Rel.retired_sources (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel ip E source view s h)
-    (p : host.SocketPair) (r : Usize) (row : host.Row _)
+    (p : host.SocketPair) (r : Usize) (row : host.Row _ _)
     (key : keyAt s r = some p) (value : rowAt s r = some row)
     (retired : row.retired = true) :
     ∃ connectionName ip user,
       QueueProofs.Holds row.engine.ip ip ∧ QueueProofs.Holds row.engine.user user ∧
       (ip.map (TcpEngineRefines.ipOutput E.view (pairOf p)) = [] ∨
-        ip.map (TcpEngineRefines.ipOutput E.view (pairOf p)) ∈ h.engine.host.ipPending) ∧
+        ⟨(leavingTcb row.engine.tcb).diffserv, (leavingTcb row.engine.tcb).receiverLimit,
+          ip.map (TcpEngineRefines.ipOutput E.view (pairOf p))⟩ ∈ h.engine.host.ipPending) ∧
       (user.map (fun u => (connectionName, TcpEngineRefines.notice E.view u)) = [] ∨
         user.map (fun u => (connectionName, TcpEngineRefines.notice E.view u)) ∈
           h.engine.host.userPending) :=
@@ -445,19 +460,21 @@ theorem Rel.bookkeeping (view : B → Slice U8)
     rel.pending, rel.quiet, rel.host, rel.capacity, { rel.engines with },
     rel.viewed, rel.reportSource, rel.configured, rel.rowChoices, rel.ipView, rel.sourceKey⟩
 
-/-- Installing a report appends exactly its singleton pending IP source. -/
+/-- Installing a report with DSCP 0 and the permission `limit` appends
+exactly its singleton pending IP source, handed with those two values. -/
 theorem Rel.queue_report (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel ip E source view s h)
-    (pair : host.SocketPair) (request : types.IpOutput B) :
+    (pair : host.SocketPair) (request : types.IpOutput B) (limit : U32) :
     Rel ip E source view
-      { s with report := some (.Send pair request 0#u8 host.RECEIVER_DEFAULT) }
-      (h.withReport (TcpEngineRefines.ipOutput view (pairOf pair) request)) := by
+      { s with report := some (.Send pair request 0#u8 limit) }
+      (h.withReport ⟨TcpEngineRefines.ipOutput view (pairOf pair) request, 0, limit.val⟩) := by
   obtain ⟨m, conn⟩ := rel.connections
-  refine ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, rfl, rel.pending,
+  refine ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, ?_, rel.pending,
     rel.quiet, ?_, rel.capacity, ?_, rel.viewed, ?_, rel.configured, rel.rowChoices, rel.ipView, rel.sourceKey⟩
+  · simp [outputOf, HostView.withReport]
   · exact congrArg (fun host : TcpSpec.Host =>
-      host.pendIp [TcpEngineRefines.ipOutput view (pairOf pair) request]) rel.host
+      host.pendIp 0 limit.val [TcpEngineRefines.ipOutput view (pairOf pair) request]) rel.host
   · refine { rel.engines with retired := ?_ }
     intro p r row key value retired
     obtain ⟨connectionName, ip, user, holdsIp, holdsUser, pendingIp, pendingUser⟩ :=
@@ -465,9 +482,10 @@ theorem Rel.queue_report (view : B → Slice U8)
     refine ⟨connectionName, ip, user, holdsIp, holdsUser, ?_, pendingUser⟩
     exact pendingIp.imp id (fun member => List.mem_append_left _ member)
   · intro out full
-    have same : host.IpOutput.Send pair request 0#u8 host.RECEIVER_DEFAULT = out := Option.some.inj full
+    have same : host.IpOutput.Send pair request 0#u8 limit = out := Option.some.inj full
     subst out
-    exact ⟨_, rfl, by simp [HostView.withReport, TcpSpec.Host.pendIp]⟩
+    refine ⟨_, rfl, ?_⟩
+    simp [HostView.withReport, TcpSpec.Host.pendIp]
 
 theorem Rel.protocol_connections (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
@@ -537,6 +555,15 @@ theorem new_index_invariant (ip : endpoints.Ip P)
   · simp at run
   split at run
   · simp at run
+  obtain ⟨admitted, _, run⟩ := bind_success run
+  cases admitted
+  · simp at run
+  simp only [↓reduceIte] at run
+  obtain ⟨octets, _, run⟩ := bind_success run
+  obtain ⟨drawable, _, run⟩ := bind_success run
+  cases drawable
+  · simp at run
+  simp only [↓reduceIte] at run
   obtain ⟨⟨bytes, back⟩, _, run⟩ := bind_success run
   obtain ⟨⟨entropy1, bytes1⟩, _, run⟩ := bind_success run
   obtain ⟨⟨bytes2, back2⟩, _, run⟩ := bind_success run
@@ -602,6 +629,15 @@ theorem new_rel (ip : endpoints.Ip P)
   · simp at run
   split at run
   · simp at run
+  obtain ⟨admitted, _, run⟩ := bind_success run
+  cases admitted
+  · simp at run
+  simp only [↓reduceIte] at run
+  obtain ⟨octets, _, run⟩ := bind_success run
+  obtain ⟨drawable, _, run⟩ := bind_success run
+  cases drawable
+  · simp at run
+  simp only [↓reduceIte] at run
   obtain ⟨⟨bytes, back⟩, _, run⟩ := bind_success run
   obtain ⟨⟨entropy1, bytes1⟩, _, run⟩ := bind_success run
   obtain ⟨⟨bytes2, back2⟩, _, run⟩ := bind_success run
@@ -637,7 +673,7 @@ theorem new_rel (ip : endpoints.Ip P)
           { ip := network, config, settings, listeners, connections, index,
             isn_key := back bytes1, port_key := back2 bytes3, next_ephemeral := next,
             answer := none, report := none, report_turn := false, pending := none,
-            held := none, unbinding := none, located := none, sending := queue,
+            holding := 0#usize, unbinding := none, located := none, sending := queue,
             earliest := none,
             quiet_until := quiet, now := 0#u64, drops := Array.repeat 8#usize 0#u64 }) = [] := by
       simp [listenerRows, listenerRowsEq]

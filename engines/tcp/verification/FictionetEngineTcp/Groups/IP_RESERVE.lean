@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.Config
-public import FictionetEngineTcp.Groups.IP_WORK
 public import FictionetEngineTcp.Groups.Storage
 public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.USER_RESERVE
+public import FictionetEngineTcp.Groups.IP_WORK
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
