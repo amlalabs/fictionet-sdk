@@ -5,7 +5,7 @@ Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
 
 ## Done in round 24
-Main did not move (5a98eb194c, already merged). Axioms of every new theorem: propext,
+Main moved once (f1fecf0200, merged in d06e9f7c26). Axioms of every new theorem: propext,
 Classical.choice, Quot.sound.
 - 71bf21a8b0, Fable check of round 23 (statement-level, fixed by strengthening as the finding
   proposed): `Laws.filterDisplay` is now guarded, `∀ b, Fits (c.codec.filterDisplay (m.bytes b))
@@ -38,6 +38,10 @@ Classical.choice, Quot.sound.
   available, the normalized passwords of a password request).
 - 4df7af56a6, SshRefines/Service.lean: `serviceArm`, **`service_request_spec`** (RFC 4253
   section 10, every branch), `userauth_started_spec`.
+- d06e9f7c26, merged main f1fecf0200 (119 commits; no conflict; no SSH file, specs/endtoend or
+  core change). Rust checks and `cargo xtask aeneas --check` pass after it.
+- SshRefines/QueueGlobal.lean: **`queue_global_spec`** (= `SshSpec.queueGlobal` of the view,
+  every branch), the first connection.rs function for process.
 
 ## Done in round 23
 Axioms of every new theorem: propext, Classical.choice, Quot.sound.
@@ -415,7 +419,7 @@ deleted, `caret` witness); see "Done in round 24". No witness finding.
   transport.rs, host.rs, ssh.rs), which only the adapter (brief step 8, E2E-4) will call. No
   local workaround written; the adapter uses the shared codec as it is then
   (rebuild/codec-perf).
-- Round 24: main did not move (5a98eb194c); the check5 `Config.channelLimit` reconciliation
+- Round 24: main moved to f1fecf0200 (merged, d06e9f7c26, no conflict); the check5 `Config.channelLimit` reconciliation
   stands (one definition, done in round 13). Every finding in the findings file has a verdict.
 - SSH-H1 (hourly review 19:07, `wrong_guess` compares with the negotiated winner): confirmed
   (RFC 4253 7: the guess is wrong when the two sides' preferred kex or host key algorithms
@@ -529,10 +533,11 @@ deleted, `caret` witness); see "Done in round 24". No witness finding.
 1. Process (brief step 6). Done: every auth.rs function below `process_message`
    (Auth.lean, Continue.lean, AuthResult.lean, AuthChecks.lean, Authenticate.lean,
    Service.lean). Remaining, one lemma per translated function:
-   - connection.rs: `connection_message` with `receive_open`, `receive_confirmation`,
+   - connection.rs (`queue_global` done, QueueGlobal.lean): `connection_message` with
+     `receive_open`, `receive_confirmation`,
      `receive_open_failure`, `receive_channel`, `receive_data` (discharges the `Laws.part`
      range at connection.rs:563), `receive_close`, `receive_request_reply`,
-     `queue_channel_request`, `queue_global`, `receive_global_reply`, `forward_result`;
+     `queue_channel_request`, `receive_global_reply`, `forward_result`;
    - auth.rs: `process_message` (its arms: unrecognized, `serviceArm` through
      `service_request_spec`, USERAUTH_REQUEST through `userauth_started_spec` and
      `authenticate_spec`, the userauth responses, and the connection arm) and `process`
