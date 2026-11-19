@@ -3224,9 +3224,9 @@ def fragmentPlan6 (emtu headers length : Nat) : List (Nat × Nat) :=
 
 /-- A request the host can send in fragments (`Transition.sendFragments6`):
 IPv6, too large for EMTU_S whole, sendable but for its size (`Sendable6`
-with the path pos 65,575 octets), no Neighbor Discovery message (RFC 6980 5),
+with the path at 65,575 octets), no Neighbor Discovery message (RFC 6980 5),
 over 1,500 octets only when the receiver takes it (RFC 8200 5), no Jumbo
-option of its own, pos most 65,535 octets and no Fragment header of its own
+option of its own, at most 65,535 octets and no Fragment header of its own
 (`Fragments6`), and the engine's plan exists: its Per-Fragment headers
 (`split6`), some octets after them, a fragment that is not the last holds
 eight octets or more, the first fragment holds every header through the
