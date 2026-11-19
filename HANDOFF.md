@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 14)
+# TCP engine lane: handoff (2026-11-18, round 15)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -885,6 +885,77 @@ had a verdict (list below the field table); nothing new. Main is still
    rounds 5 to 13, before any TCP file was checked. The coordinator needs to
    gate this tip.
 
+Round 15 (the chain's round 13; Fable check of round 14's statements, four
+findings, handled first in the order given). Astra findings: every one in
+reviews-62b/findings/rebuild-engine-tcp.md (file unchanged since 14:56)
+already had a verdict (list below the field table); nothing new. Main is
+still 64c137f81d (no merge needed).
+84. Fable finding 1 (keyEngine made no draw but the ISN key, so Separate
+   held with nothing to separate from): fixed in 448b5b4a40,
+   WorldWitness.lean. keyEngine is deleted. `engine_drawn`: core's
+   `EntropySpec.Satisfiable.engine isnGenerator alg rs` (the engine that
+   meets every entropy obligation, `satisfiable`) draws `drawnKey seed`
+   (keyAt isnGenerator seed 0) as the ISN key, with core's `separate` for
+   `Separate`, for every port algorithm with `rootStart alg ≤
+   keystreamLength` and both reset token designs. `keyedSource_keyed` over
+   that engine; `keyedSource_iss`: F() is the hash under the key at the
+   engine's root stream position 0 in every state it reaches from the seed
+   (`reachable_inv .. root_seed`), i.e. the keyed part of core's
+   `Satisfiable.iss`. `keyed_world` is stated over that engine with
+   Algorithm 1 (`simple_fits`).
+85. Fable findings 2 and 3 (start witnessed by the state itself; `c` tied on
+   three numbers, StorageOk only): fixed in 47ccbf74ca, RelWitness.lean.
+   `Witness.config` is now the TCB's settings (defaults with send 8,
+   receive 64, batch reserve 0, ceiling none, ECN off, scaling off, offered
+   scale 0); `config_accepts`: `Accepts (plainWorld src pair) 2 1 1 64 1 32
+   32 32 config` (through config_iff, all four of valid's parts).
+   `established_rel` now concludes `∃ c s a, Accepts .. c ∧ (shell src
+   engineReserve (startOf W 32 32 1 c)).init (startOf ..) ∧ Rel W s a ∧ ..
+   ∧ SameSettings a.engine.tcb (startOf ..).engine.tcb ∧ ValidConfig
+   a.engine.tcb ∧ (shell src engineReserve (startOf W 32 32 1 c)).Inv a`.
+   `SameSettings` (every field `initial` copies from the configuration,
+   with the RTO's granularity and ceiling) and `SameSettings.validConfig`
+   (ValidConfig transfers with equal RTT state) are new.
+86. Fable finding 4 (no reachable state with a non-empty field meets Rel):
+   OPEN, unchanged in substance. Closed by the brief's step 6
+   (`handshake_run`: from `start_rel`, OPEN, the SYN-ACK and the ACK, to
+   ESTABLISHED) and step 8's witness runs (a write and a poll, so
+   `outstanding ≠ []`, the retransmission row armed, the window based at
+   RECEIVE_BASE); then delete or demote `established_rel`.
+87. Round 3A, rest (0092eda680, 404823f2eb, 0ceeb7e8aa):
+   - `starts_machine` (Starts.lean): `starts` in core's `Machines.Starts`
+     form for `fun c => machine W (startOf W IPQ USERQ SENT c)`, `RelOver W`
+     and `Accepts`, with the services value `sv` fixed (`W.Serves sv`).
+   - Reads.lean: `holds_up`, `holds_down` (HoldsRefines), `up`, `down`
+     (SourceRefines, from up_rel/down_rel; ready and skip are core's
+     defaults, `Machines.ready_default`), `room_below_spec`,
+     `room_above_spec` (RoomRefines), through `spent_spec` (Tcb::spent is
+     Engine.Spent under TcbRel), `free_spec` (free is Engine.Free) and
+     `output_room_spec` (Engine.Room engineReserve).
+   - Rust finding, confirmed and fixed (0ceeb7e8aa): `free` summed four
+     usize counts (`ip.len() + deferred_len + batch_reserve + ip`); Rel
+     and the machine bound neither the batch reserve nor the sizes against
+     usize::MAX, so the translation could fail and RoomRefines (premise:
+     the relation only) was unprovable. The sums are now in u128; the
+     comparisons are unchanged. Translation regenerated, no axiom; cargo
+     fmt, clippy -D warnings (--no-deps, all targets), cargo test (23
+     pass), `aeneas --check` unchanged after regeneration.
+   - Domain.lean: `default_sized` (Config::default at the test sizes:
+     Sized and ValidConfig of the start) and `horizon_years` (horizon /
+     (1000*60*60*24*365) = 146235603, the plan's number).
+88. #print axioms: keyed_world, established_rel, starts_machine, holds_up,
+   holds_down, up, down, spent_spec, free_spec, room_below_spec,
+   room_above_spec, default_sized: propext, Classical.choice, Quot.sound at
+   most. `lake build --wfail` of the whole package (5194 jobs) passes at
+   0ceeb7e8aa.
+89. Local gate (engine-tcp-target/xtask.sh verify engines/tcp/verification
+   on 0ceeb7e8aa, record verify-runs/1795047353054039927.json naming this
+   worktree and commit): translations passed (every crate unchanged), Lake
+   startup failed ("Lake did not complete its protocol"); the user journal
+   shows the gate's scope at a 16G peak, 'oom-kill', at 16:16:51: the same
+   infrastructure failure as rounds 5 to 14, before any TCP file was
+   checked. The coordinator needs to gate this tip.
+
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
 
@@ -1026,23 +1097,35 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 
 Round 1B (the machine spec): finished. Round 2 (the relation): written, in
 the build, inhabited at the machine's start by a run of the translated
-`Tcp::new` (`start_rel`) and at a hand-built live connection that meets
-`Inv` (`established_rel`). Round 3A's first item, `starts`, is proved (item
-79), so the Starts part of Machines.Refines has its content; it still needs
-assembling into the core `Machines.Starts` record (see 1 below).
+`Tcp::new` (`start_rel`) and at a hand-built live connection from an
+accepted configuration that meets that start's `Inv` (`established_rel`).
+Round 3A: `starts_machine`, both HoldsRefines, both SourceRefines, both
+RoomRefines and Domain.lean are proved (item 87). Left of 3A:
 
-1. Round 3A, rest (Starts.lean is done; next file Reads.lean):
-   a. `Machines.Starts` form: wrap `starts` in core's record (Machine.lean
-      ~372) for `machine W (startOf ..)` and `RelOver`. The init and Rel
-      halves are proved; this is assembly.
-   b. Reads.lean: `room_below_spec`, `room_above_spec` (RoomRefines),
-      `holds_up`, `holds_down` (HoldsRefines), `up`, `down` (SourceRefines:
-      `up_rel`, `down_rel` in Sources.lean are the drains), `wake_spec`
-      (WakeRefines), `next_deadline_spec`; the time loop against `Clock`
-      (TCP-S2).
-   c. Domain.lean: `default_sized` (defaultConfig at the test sizes is
-      `Accepts`: `default_accepts` already proves it, so this is a restatement
-      for the plan's name) and `horizon_years`.
+1. Round 3A, rest:
+   a. `next_deadline_spec` and `wake_spec` (WakeRefines). What they need,
+      found this round:
+      - Rel has no clock bound, and WakeRefines' only premise is the
+        relation. With `now ≥ 2^63` (far) a stored deadline `min d far ≤
+        now` gives `some 0` where the spec's `d ≤ now` is false and
+        `d ≥ horizon` gives `none`. So add `now < horizon` to Rel (a
+        `Body` field; every step keeps it, `shell_bounded`; `starts` has
+        now = 0, `established_rel` now = 10; `up_rel`/`down_rel` copy it).
+        Below the horizon `stored_due` already gives the comparison.
+      - The timer table's `next_deadline` is the least `specDeadline` of
+        the rows (core: `next_deadline_spec`, `Matches`,
+        `TimerTable.nextDeadline_eq_some_iff`, `key_lt_of_matches`); the
+        TCP rows are the eight of `deadlines` (TcbRel.pending .. keep, each
+        `storedRow` = `d.map (min · far)`).
+      - `failure_ready` (front of the sent ring, transmissions - 1 > r1) is
+        `failureReady` (head of `outstanding`): needs `SentRing.front`
+        against `SentView` (Send fork piece, or prove it here).
+      - Then `Tcp.next_deadline = ok ((nextDeadline t).map (min · far))`
+        (as a U64), and wake: work_room is `WorkRoom engineReserve`
+        (spent_spec + free_spec at 4, 4), owed from `Rel.owed`, the
+        HORIZON comparison from the clock bound.
+   b. The time loop against `Clock` (TCP-S2), then the two StepRefines
+      (they need the trunk and the cores).
 2. Fable finding 3 of round 10 (retryBelow in the frozen file): waiting on
    the coordinator (item 65). `valid_retries_spec` already uses
    `retry_below_spec`, so nothing on this side changes when it lands.
@@ -1062,16 +1145,18 @@ assembling into the core `Machines.Starts` record (see 1 below).
    the top theorem and the witness runs.
 
 Witness runs ("the witness run does nothing" findings): one open, Fable
-round-12 finding 2's full fix (item 80): a live connection reached by a run
-from `start_rel` (retransmit row armed, ts_recent set, window positions at
-2^32 and above), closed by the step-8 witness runs once the handshake and
-data cores exist.
+round-12 finding 2's full fix (item 80) and round-13 finding 4 (item 86),
+the same item: a live connection reached by a run from `start_rel`
+(outstanding ≠ [], retransmit row armed, ts_recent set, window positions at
+2^32 and above), closed by the step-6 `handshake_run` and the step-8 witness
+runs once the handshake and data cores exist; then delete or demote
+`established_rel`.
 
-Count at the end of round 14: parts of Machines.Refines proved 0 of 9
-assembled (proved, not yet assembled: Starts' content `starts`, both
-SourceRefines drains `up_rel`/`down_rel`); event cores proved 0 of 30;
-witness runs built: 0 machine runs (the start is reached by `start_rel`, a
-run of `Tcp::new` only).
+Count at the end of round 15: parts of Machines.Refines proved 6 of 9 (up,
+down, roomBelow, roomAbove, holdsUp, holdsDown), plus the constructor
+`Machines.Starts` (`starts_machine`); left: wake, and the two steps (below,
+above); event cores proved 0 of 30; witness runs built: 0 machine runs (the
+start is reached by `start_rel`, a run of `Tcp::new` only).
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
