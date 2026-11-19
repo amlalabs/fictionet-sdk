@@ -68,3 +68,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeUriStop6
 
 @[default_target] lean_lib Http1BridgeStartLine
+
+@[default_target] lean_lib Http1BridgeStartLineSpec
