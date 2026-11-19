@@ -127,7 +127,7 @@ theorem reduce_row_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Re
   have hview2 : pendView p2 = reducedRow (pendView p) (fin16 size) := by
     simp only [p2, reducedRow, pendView, hr']
     rfl
-  refine ⟨_, ?_, hview2 ▸ rel_set_row h at' hat slot hslot hp p2 rfl rfl rfl hrow2 c' (by
+  refine ⟨_, ?_, hview2 ▸ rel_set_row h at' hat slot hslot hp p2 rfl rfl (List.Sublist.refl _) hrow2 c' (by
     simp only [DnsEngine.pendingCredits, pendView, p2]; omega)⟩
   have hcall : Dns.reduce_row st slot size = retry.Dns.spend st0 slot := by
     simp [Dns.reduce_row, Array.index_mut_usize, index_ok _ _ hslotL, hpe, st0, p1]
