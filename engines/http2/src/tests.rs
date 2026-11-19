@@ -295,8 +295,8 @@ fn stream_table_keeps_ascending_identifiers_and_erases_defaults() {
     }
     assert!(table.put(3, Stream::new()));
     assert_eq!(table.count(), 2);
-    assert!(table.get(3).is_default());
-    assert!(!table.get(5).is_default());
+    assert!(table.stored(table.find(3)).is_default());
+    assert!(!table.stored(table.find(5)).is_default());
     assert!(table.put(7, open));
     assert!(table.put(9, open));
     assert!(!table.put(11, open));

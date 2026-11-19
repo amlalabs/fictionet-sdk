@@ -36,6 +36,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineStep
 -- The field list a local HEADERS stores in the wire's field storage is the spec input's.
 @[default_target] lean_lib Http2EngineSendFields
+-- Local HEADERS against the spec: the refusals, toward `send_headers_steps`.
+@[default_target] lean_lib Http2EngineSend
 -- The stream table's binary search (`find`).
 @[default_target] lean_lib Http2EngineFind
 -- Changing one stored record in place (`edit`, `finish`) as the spec's `Put`.

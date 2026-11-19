@@ -42,12 +42,11 @@ inductive send.Sent where
 /-- [fictionet_engine_http2::send::{fictionet_engine_http2::Http2<B>}::accept_headers]:
     Source: 'engines/http2/src/send.rs' -/
 def send.Http2.accept_headers
-  {B : Type _} (self : Http2 B) (id : Std.U32) (sent : send.Sent)
-  (next : streams.State) (head : send.Head) :
+  {B : Type _} (self : Http2 B) (place : streams.Place) (id : Std.U32)
+  (sent : send.Sent) (next : streams.State) (head : send.Head) :
   Result (Http2 B)
   := do
-  let p ← streams.Streams.find self.streams id
-  match p with
+  match place with
   | streams.Place.At «at» =>
     let (slot, self1) ← Http2.edit self «at»
     let i ← ring.Ring.impl.len self1.unacked
@@ -69,11 +68,11 @@ def send.Http2.accept_headers
     let i4 ← if b
                then ok mark
                else ok record.closed_at
-    let (p1, b1, b2) ←
+    let (p, b1, b2) ←
       match sent with
       | send.Sent.Headers last =>
         do
-        let p2 ←
+        let p1 ←
           if last
           then ok streams.Phase.Ended
           else ok streams.Phase.Body
@@ -86,7 +85,7 @@ def send.Http2.accept_headers
                        then ok true
                        else ok record.responded
             ok (record.requested, b5)
-        ok (p2, b3, b4)
+        ok (p1, b3, b4)
       | send.Sent.Interim _ =>
         ok (record.send_phase, record.requested, record.responded)
     let record1 ←
@@ -98,7 +97,7 @@ def send.Http2.accept_headers
             recv_window := i3,
             closed_at := i4,
             state := next,
-            send_phase := p1,
+            send_phase := p,
             requested := b1,
             responded := b2
         } head
@@ -128,11 +127,11 @@ def send.Http2.accept_headers
       let i4 ← if b
                  then ok mark
                  else ok record.closed_at
-      let (p1, b1, b2) ←
+      let (p, b1, b2) ←
         match sent with
         | send.Sent.Headers last =>
           do
-          let p2 ←
+          let p1 ←
             if last
             then ok streams.Phase.Ended
             else ok streams.Phase.Body
@@ -145,7 +144,7 @@ def send.Http2.accept_headers
                          then ok true
                          else ok record.responded
               ok (record.requested, b5)
-          ok (p2, b3, b4)
+          ok (p1, b3, b4)
         | send.Sent.Interim _ =>
           ok (record.send_phase, record.requested, record.responded)
       let record1 ←
@@ -157,7 +156,7 @@ def send.Http2.accept_headers
               recv_window := i3,
               closed_at := i4,
               state := next,
-              send_phase := p1,
+              send_phase := p,
               requested := b1,
               responded := b2
           } head

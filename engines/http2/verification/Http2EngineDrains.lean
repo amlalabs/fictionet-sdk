@@ -198,24 +198,7 @@ theorem octets_pop_spec (r : Octets) (bs : List U8) (h : OctetsHold r bs) (c : U
     rcases h.head with e | e
     · exact e
     · omega
-  obtain ⟨room, hroom, hroomv⟩ := usize_sub (alloc.vec.Vec.len r.bytes) r.head (by rw [vec_len_val]; omega)
-  rw [vec_len_val] at hroomv
-  have hplace : ∃ p : Usize, fictionet_engine_http2.octets.ByteRing.place r g = ok p ∧
-      p.val = (r.head.val + g.val) % r.bytes.val.length ∧ p.val < r.bytes.val.length := by
-    unfold fictionet_engine_http2.octets.ByteRing.place
-    simp only [hroom, bind_ok]
-    by_cases hlt : g < room
-    · have hv := (UScalar.lt_equiv _ _).mp hlt
-      obtain ⟨p, hp, hpv⟩ := usize_add r.head g (by have := r.bytes.property; omega)
-      refine ⟨p, by simp [hlt, hp], ?_, ?_⟩
-      · rw [hpv, Nat.mod_eq_of_lt (by omega)]
-      · omega
-    · have hv := (UScalar.lt_equiv g room).not.mp hlt
-      obtain ⟨p, hp, hpv⟩ := usize_sub g room (by omega)
-      refine ⟨p, by simp [hlt, hp], ?_, ?_⟩
-      · rw [hpv, hroomv, Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]; omega
-      · omega
-  obtain ⟨p, hp, hpv, hplt⟩ := hplace
+  obtain ⟨p, hp, hpv, hplt⟩ := byte_place_spec r g hh (by omega)
   obtain ⟨l, hl, hlv⟩ := usize_sub r.len g (by omega)
   have hne : ¬ p = alloc.vec.Vec.len r.bytes := by
     intro e; have := congrArg UScalar.val e; simp at this; omega
