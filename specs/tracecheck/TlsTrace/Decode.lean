@@ -65,6 +65,7 @@ def bodyReader : UInt8 → Option (Reader Body)
   | 13 => some (do pure (.certificateRequest ⟨← vector 1, ← exts⟩))
   | 15 => some (do pure (.certificateVerify ⟨UInt16.ofNat (← uint 2), ← vector 2⟩))
   | 20 => some (fun bs => some (.finished bs, []))
+  | 24 => some (do pure (.keyUpdate (UInt8.ofNat (← uint 1))))
   | _ => none
 
 def decodeBody (m : Handshake) : Option Body := do
