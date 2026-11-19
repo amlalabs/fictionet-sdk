@@ -349,6 +349,22 @@ theorem SameSettings.validConfig {t u : TcpSpec.Tcb} (h : SameSettings t u) (rtt
 
 open Witness
 
+/-- E10 and the send-side invariant at the witness state (part of the
+machine's `Inv`): the one record, `(77, 5, 104)`, is above SND.UNA = 100 and
+is the end of the one entry `[100, 104)`; the queue chains from SND.UNA to
+SND.NXT; the SACK range `[102, 104)` lies in the flight. -/
+theorem witness_estamp {B S : Type} (W : World B S) (tab : timers.TimerTable 8#usize 8#usize)
+    (w : receive.Window 64#usize 1#usize) : TcpSpec.EStamp (shell W tab w).engine := by
+  refine ⟨⟨?_, fun old h => by cases h⟩, (shell W tab w).engine.tcb.sendCapacity, 0, ?_,
+    fun old h => by cases h⟩
+  · refine ⟨?_, Or.inl ?_, ?_, ?_⟩ <;>
+      simp [TcpSpec.Stamps.kv, TcpSpec.Stamps.Keyed, TcpSpec.Stamps.High, TcpSpec.Stamps.Ends,
+        shell, tcbOf, base, tcb, sentSpec, TcpSpec.Sent.length, state]
+  · refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      simp [TcpSpec.SendReach.view, TcpSpec.SendReach.Chain, TcpSpec.SendReach.dataCells,
+        TcpSpec.SendReach.synCount, TcpSpec.SendReach.finCount, TcpSpec.holdsSequence, shell,
+        tcbOf, base, tcb, sentSpec, TcpSpec.Sent.length, state]
+
 /-- `Rel` holds between a translated engine and a machine state: an
 ESTABLISHED connection with ready and held text, one outstanding entry with
 a live timestamp record, and a current SACK range, in the world of any ISS
@@ -463,7 +479,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
   have inv : (TcpSpec.shell src TcpSpec.engineReserve start).Inv (shell W tab w3) := by
     have tcbEq : (shell W tab w3).engine.tcb = tcbOf (base W w3) (tcb tab) := rfl
     refine ⟨⟨?wf, (fun old h => by cases h)⟩, ?fits, ?sized, ?allowed, rfl, rfl, rfl, rfl, ?now,
-      rfl, rfl, (by simp [shell]), (by simp [shell])⟩
+      rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3⟩
     case fits => simp [TcpSpec.Engine.Fits, shell, tcbOf, base, tcb]
     case sized => simp [TcpSpec.Engine.Sized, TcpSpec.engineReserve, shell]
     case allowed =>

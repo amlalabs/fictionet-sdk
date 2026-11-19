@@ -21,7 +21,8 @@ Each turn of the Rust loop reads `next_deadline` (`next_deadline_spec`):
 The poll is an event, and its proof is the trunk's `poll_event` wrapper
 over the `poll` core (steps 5 and 7). `time_spec` takes it as the
 hypothesis `PollEvent W`, stated as the wrapper's conclusion: from `Rel`,
-the machine's between-parts invariant (`TcpSpec.Mid`) and room for the
+the machine's between-parts invariant (`TcpSpec.Mid`), E10 (`TcpSpec.EStamp`,
+which the machine's `Inv` carries and every part of a step keeps) and room for the
 engine's own work, `poll_event` at a target inside the domain returns and
 is related to the spec's `poll` at that target. `refines_of_cores`
 discharges it from the cores.
@@ -106,14 +107,15 @@ theorem advance_rel (W : World B S)
 /-! ## The loop -/
 
 /-- The poll event, as the trunk's `poll_event` wrapper states it: from the
-relation, the between-parts invariant, a clear batch and room for the
+relation, the between-parts invariant, a clear batch, E10 (`EStamp`, which
+`Rel.Body.stale` after the poll needs: `stale` alone is not inductive) and room for the
 engine's own work, `poll_event` at a target from the clock to inside the
 domain returns, related to the spec's `poll` at that target. -/
 def PollEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
     Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (target : U64) (P : TcpSpec.SocketPair) (L : UInt64),
-    Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
+    Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear → TcpSpec.EStamp a.engine →
     a.choice.reopenTimeWait = false → a.engine.WorkRoom TcpSpec.engineReserve →
     a.engine.tcb.now ≤ target.val → target.val < TcpSpec.horizon →
     ∃ s', Tcp.poll_event W.asRef W.asMut W.clone W.services s target = ok s' ∧
@@ -130,7 +132,8 @@ theorem time_loop_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS
     ∀ (n : Nat) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
       (a : TcpSpec.Shell) (did : Bool) (polls : Usize),
       polls.val + n = POLLS.val → Rel W s a → TcpSpec.Mid P L a.choice a.engine →
-      a.engine.tcb.Clear → a.choice.reopenTimeWait = false → a.engine.tcb.now ≤ target.val →
+      a.engine.tcb.Clear → TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
+      a.engine.tcb.now ≤ target.val →
       ∃ flag s' e', Tcp.time_loop W.asRef W.asMut W.clone W.services s target did polls =
           ok (did || flag, s') ∧
         TcpSpec.Clock TcpSpec.engineReserve a.choice n a.engine target.val flag e' ∧
@@ -138,7 +141,7 @@ theorem time_loop_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS
   intro n
   induction n with
   | zero =>
-    intro s a did polls hp rel _ _ _ _
+    intro s a did polls hp rel _ _ _ _ _
     refine ⟨false, s, a.engine, ?_, .out, rel⟩
     unfold Tcp.time_loop
     have : ¬ polls < POLLS := by
@@ -146,7 +149,7 @@ theorem time_loop_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS
       scalar_tac
     simp only [this, ↓reduceIte, Bool.or_false]
   | succ n ih =>
-    intro s a did polls hp rel mid clear off le
+    intro s a did polls hp rel mid clear st off le
     have lt : polls < POLLS := by
       have : polls.val < POLLS.val := by omega
       scalar_tac
@@ -189,7 +192,7 @@ theorem time_loop_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS
           by_cases room : a.engine.WorkRoom TcpSpec.engineReserve
           · have bt : b = true := hbiff.mpr room
             simp only [bt, ↓reduceIte]
-            obtain ⟨s1, hs1, rel1⟩ := poll s a target P L rel mid clear off room le inside
+            obtain ⟨s1, hs1, rel1⟩ := poll s a target P L rel mid clear st off room le inside
             simp only [hs1, bind_ok]
             obtain ⟨mid1, clear1⟩ := mid.own off clear target.val .poll (Or.inl rfl) room
             have le1 : (TcpSpec.enqueue a.engine
@@ -199,7 +202,7 @@ theorem time_loop_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS
             obtain ⟨flag, s', e', hl, clock, rel'⟩ :=
               ih s1 { a with
                       engine := TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice target.val .poll) } true p1
-                (by rw [hp1v]; scalar_tac) rel1 mid1 clear1 off le1
+                (by rw [hp1v]; scalar_tac) rel1 mid1 clear1 (st.queue mid1.fits) off le1
             refine ⟨true, s', e', ?_, .service hn due room clock, rel'⟩
             rw [hl]
             simp
@@ -226,11 +229,12 @@ theorem last_spec : control.LAST ⦃ l => l.val = TcpSpec.horizon - 1 ⦄ := by
 
 /-- The translated `time` is the machine's clock part: `Clock` with
 `POLLS` polls at the machine's `target`, from any related state the
-between-parts invariant holds in with a clear batch. -/
+between-parts invariant and E10 hold in with a clear batch. -/
 theorem time_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (P : TcpSpec.SocketPair) (L : UInt64)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) (mid : TcpSpec.Mid P L a.choice a.engine) (clear : a.engine.tcb.Clear)
+    (st : TcpSpec.EStamp a.engine)
     (off : a.choice.reopenTimeWait = false) (now : U64) :
     ∃ flag s' e', Tcp.time W.asRef W.asMut W.clone W.services s now = ok (flag, s') ∧
       TcpSpec.Clock TcpSpec.engineReserve a.choice TcpSpec.engineReserve.polls a.engine
@@ -249,7 +253,7 @@ theorem time_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS RECV
     rw [gt]; exact TcpSpec.le_target _ clock
   obtain ⟨flag, s', e', hloop, hc, rel'⟩ :=
     time_loop_spec W poll P L g inside TcpSpec.engineReserve.polls s a false 0#usize
-      (by rw [polls_val]; rfl) rel mid clear off le
+      (by rw [polls_val]; rfl) rel mid clear st off le
   refine ⟨flag, s', e', ?_, by rw [← gt]; exact hc, rel'⟩
   unfold Tcp.time
   simp only [hm, hl, hg, bind_ok, hloop, Bool.false_or]

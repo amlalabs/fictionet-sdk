@@ -26,7 +26,7 @@ package tcpSpec where
     `TcpEngineSpec.WorkRecv, `TcpEngineSpec.WorkStep, `TcpEngineSpec.WorkEngine,
     `TcpEngineSpec.WorkExamples,
     `TcpEngineSpec.Window, `TcpEngineSpec.Invariant, `TcpEngineSpec.Machine,
-    `TcpEngineSpec.Room, `TcpEngineSpec.Effects, `TcpEngineSpec.Shell, `TcpEngineSpec.ShellClock, `TcpEngineSpec.ShellBounds, `TcpEngineSpec.ShellLaws,
+    `TcpEngineSpec.Room, `TcpEngineSpec.EStamp, `TcpEngineSpec.Effects, `TcpEngineSpec.Shell, `TcpEngineSpec.ShellClock, `TcpEngineSpec.ShellBounds, `TcpEngineSpec.ShellLaws,
     `TcpEngineSpec.Promises, `TcpEngineSpec.ShellInv, `TcpEngineSpec.ShellSound,
     `TcpEngineSpec.ShellEnabled, `TcpEngineSpec.ShellWitness, `TcpEngineSpec.HeldBlocks,
     `TcpEngineSpec.Stamps, `TcpEngineSpec.RetryBelow, `TcpEngineSpec.ShellStamps]
