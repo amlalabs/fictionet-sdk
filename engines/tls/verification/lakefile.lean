@@ -310,3 +310,6 @@ package tlsSpec where
 
 -- The receive frames of a run (Tls.ReceiveFrame), and their totality.
 @[default_target] lean_lib TlsReceiveFrames
+
+-- The frames of earlyRun: its four received records, in order.
+@[default_target] lean_lib TlsReceiveFramesExample
