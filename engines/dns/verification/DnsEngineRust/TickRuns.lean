@@ -295,6 +295,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
     Dns.step sliceOctets st0 (.Lookup tcpRequest) = ok (none, st1) ∧ Rel creditConfig st1 tcpBegun ∧
     Dns.step sliceOctets st1 (.Tick 0#u64) = ok (none, st2) ∧ Rel creditConfig st2 tcpOpened ∧
     Dns.step sliceOctets st2 .Drain = ok (some (.Connect l r), st3) ∧ epView l = source ∧ epView r = upstream ∧
+      Rel creditConfig st3 { tcpOpened with output := [] } ∧
     Dns.step sliceOctets st3 (.Established clientConnR) = ok (none, st4) ∧ Rel creditConfig st4 tcpConnected ∧
     Dns.step sliceOctets st4 (.Entropy 4662#u16 50003#u16) = ok (none, st5) ∧ Rel creditConfig st5 tcpDrawn ∧
     Dns.step sliceOctets st5 (.Tick 0#u64) = ok (none, st6) ∧ Rel creditConfig st6 tcpSent ∧
@@ -430,7 +431,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
             simpa [fin16] using this
         simp only [List.cons.injEq, and_true] at hques
         exact ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k, id, q, opt, hnew, run1, h1, run2,
-          h2, run3, hl, hr, run4, h4, run5, h5, run6, h6, r6, run7, h7, r7, hroute, hid, hques, hopt,
+          h2, run3, hl, hr, h3, run4, h4, run5, h5, run6, h6, r6, run7, h7, r7, hroute, hid, hques, hopt,
           ho7⟩
     | Connect l r => simp [emitView, tcpQueryOut] at ho7
     | Close k => simp [emitView, tcpQueryOut] at ho7
@@ -750,7 +751,7 @@ theorem discard_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 st9 st10 st11 st1
     k.val = 1 ∧ fin16 id = drawId4 ∧ questionView q = wwwQuestion ∧ opt.map (·.val) = some 1280 ∧
     emitView (B := Slice U8) creditConfig (.Query (.Tcp k) id q opt) = retryQueryOut := by
   obtain ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k0, id0, q0, opt0, hnew, run1, -, run2, -,
-    run3, -, -, run4, -, run5, -, run6, -, -, run7, h7, r7, -⟩ := tcp_run
+    run3, -, -, -, run4, -, run5, -, run6, -, -, run7, h7, r7, -⟩ := tcp_run
   rw [tcpWaiting_eq] at h7 r7
   obtain ⟨st8, st9, st10, st11, st12, st13, k, id, q, opt, rest⟩ := discard_steps st7 h7 r7
   exact ⟨st0, st1, st2, st3, st4, st5, st6, st7, st8, st9, st10, st11, st12, st13, l, r, k0, id0, q0,
@@ -805,7 +806,7 @@ theorem lost_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 : WEngine) (l r : En
     (live st7.lookups).length = 1 ∧ st7.connection_count.val = 0 ∧
     Dns.step sliceOctets st7 .Drain = ok (none, st8) ∧ Rel creditConfig st8 tcpLost := by
   obtain ⟨st0, st1, st2, st3, st4, st5, st6, st7, l, r, k0, id0, q0, opt0, hnew, run1, -, run2, -,
-    run3, -, -, run4, -, run5, -, run6, h6, r6, -⟩ := tcp_run
+    run3, -, -, -, run4, -, run5, -, run6, h6, r6, -⟩ := tcp_run
   have hcount : ∀ {st : WEngine} {s : DnsEngine.State}, Rel creditConfig st s →
       st.connection_count.val = s.connections.length := by
     intro st s h
