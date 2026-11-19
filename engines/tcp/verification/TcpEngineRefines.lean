@@ -18,6 +18,7 @@ import TcpEngineRefines.View.Tcb
 import TcpEngineRefines.View.Send
 import TcpEngineRefines.View.Board
 import TcpEngineRefines.Rel
+import TcpEngineRefines.Contracts
 import TcpEngineRefines.ReportCount
 import TcpEngineRefines.TimerRows
 import TcpEngineRefines.Sources
