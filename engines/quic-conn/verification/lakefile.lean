@@ -107,6 +107,10 @@ package quicConnectionProofs where
 -- probe's acknowledgment, with `packet_settles_by` applied (`lossyRun`).
 @[default_target] lean_lib QuicConnLossyWitness
 
+-- RFC 9000 sections 12.2 and 13.1: packets counted when a flush puts them on
+-- the wire, and acknowledgments counted when they arrive.
+@[default_target] lean_lib QuicConnWire
+
 -- RFC 9000 section 13.2.1, RFC 9002 section 6.2.4: a client's owed Initial ACK at
 -- the smallest table (review 1441 QUIC-H2).
 @[default_target] lean_lib QuicConnInitialAck
