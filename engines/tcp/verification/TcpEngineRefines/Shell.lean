@@ -98,6 +98,7 @@ theorem advance_rel (W : World B S)
           deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits

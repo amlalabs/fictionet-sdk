@@ -696,6 +696,7 @@ theorem record_segment_spec (W : World B S)
       deferredExact := body.deferredExact
       retained := body.retained
       retainedExact := body.retainedExact
+      retainedFormed := body.retainedFormed
       options := body.options
       sentCapacity := body.sentCapacity
       clock := body.clock

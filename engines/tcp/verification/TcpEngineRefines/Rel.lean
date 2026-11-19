@@ -164,7 +164,9 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   gather : s.ranges.gather.val.length = t.sendCapacity
   board : BoardView s.peer t
   deferredLen : s.deferred_len.val ≤ DEFER.val
-  deferredFull : ∀ o ∈ s.deferred.val.take s.deferred_len.val, o.isSome
+  /-- While nothing is being released every deferred slot is filled. The
+  release loop of `finish_effects` takes the slots one by one. -/
+  deferredFull : s.releasing.val = 0 → ∀ o ∈ s.deferred.val.take s.deferred_len.val, o.isSome
   /-- The deferred segments of a reception batch. Once `hold_acks(false)`
   releases them (`releasing > 0`, in the middle of an event) the spec has
   moved them to the event's effects (`TcpSpec.holdAcks false`) and its list
@@ -177,6 +179,11 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   /-- The retained SYN's payload is exact (audit D6): a reset answering it
   reads its length (`reset_reply_spec`). -/
   retainedExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload
+  /-- The retained SYN arrived clipped: both pieces of its payload lie
+  inside their buffers (`receive_data` reads it when the handshake
+  completes). -/
+  retainedFormed : ∀ x, s.retained_syn = some x →
+    Formed W.view x.payload.first ∧ Formed W.view x.payload.second
   /-- RFC 9293 sections 3.7.1 and 3.9.2.1: the world's option costs. -/
   options : t.ipOptionOctets = W.optionOctets
   /-- `valid` makes the retransmission queue `SENT` entries long. -/
@@ -253,8 +260,10 @@ structure Mid (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
   staged : s.fx_len.val ≤ 24 ∧ (∀ o ∈ s.fx.val.take s.fx_len.val, o.isSome) ∧
     fx = (taken s.fx s.fx_len).map (effect W.view) ∧
     ∀ p, rules.Fx.Segment p ∈ taken s.fx s.fx_len → Built W.view p
-  /-- `hold_acks(false)` releases every deferred slot at once. -/
-  releasing : s.releasing.val = 0 ∨ s.releasing.val = s.deferred_len.val
+  /-- `hold_acks(false)` releases every deferred slot at once, all filled. -/
+  releasing : s.releasing.val = 0 ∨
+    (s.releasing.val = s.deferred_len.val ∧
+      ∀ o ∈ s.deferred.val.take s.deferred_len.val, o.isSome)
   released : rel = releasedFx W s
   owed : s.owed = a.owed
 
