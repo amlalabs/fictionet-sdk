@@ -774,10 +774,11 @@ private def keyOctets (p : PrivateKey) : Tls.Bytes := p.val.map byte
 /-- The keystream serves 64 octets per TLS draw. -/
 private def position (m : Source) : Nat := (view m).pos / 64
 
-/-- Draw `index` is the 64 keystream octets after `index` earlier draws. -/
+/-- Draw `index` reads the keystream from the start of the `index`-th 64-octet
+block, as many octets as asked. -/
 private noncomputable def witnessCrypto : TlsEngine.Crypto :=
   { crypto with fresh := fun index bytes =>
-    ((EntropySpec.Generator.chacha20.window (EntropyProofs.seedOf seed) (64 * index) 64).map byte).take bytes }
+    (EntropySpec.Generator.chacha20.window (EntropyProofs.seedOf seed) (64 * index) bytes).map byte }
 
 /-- The stream is core's ChaCha20 keystream of the witness seed, at a draw
 boundary. -/
@@ -835,11 +836,10 @@ theorem prepare_share_witness :
     have revised : TlsEngine.RecordServicesOk codec witnessCrypto :=
       ⟨original.recordBytes, original.header, original.expandLength, original.hashLength,
         original.hmacLength, original.nonceParameters, original.suiteHash⟩
-    unfold TlsEngine.Supported
-    rw [show TlsEngine.RecordServicesOk codec witnessCrypto = TlsEngine.RecordServicesOk codec crypto from
-      propext ⟨fun _ => original, fun _ => revised⟩]
-    simpa only [TlsEngine.Supported, TlsEngine.GroupServicesOk, TlsEngine.CertificateServicesOk,
-      TlsEngine.AeadServicesOk, TlsEngine.CredentialsOk, witnessCrypto] using supported
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
+      _, a22, a23, a24, _⟩ := supported
+    exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
+      revised, a22, a23, a24, fun index bytes => by simp [witnessCrypto]⟩
   let origin := TlsEngine.initial config
   obtain ⟨stream, seeded, streamInv, streamView⟩ :=
     EntropyProofs.with_generator_spec gen EntropySpec.Generator.chacha20 () EntropyProofs.chacha20_computes seed
@@ -870,7 +870,10 @@ theorem prepare_share_witness :
     (Control.Live octets rest config) (Control.output other) config session 0#u64 rfl rfl (by decide) live
   have derive : ShareService privateShare witnessCrypto () keyOctets := by
     intro group fresh
-    exact (WP.spec_ok _).mpr rfl
+    apply (WP.spec_ok _).mpr
+    have size : (List.map byte fresh.val).length ≤ TlsEngine.privateKeyLimit := by
+      simp [TlsEngine.privateKeyLimit]
+    simp [keyOctets, witnessCrypto, TlsEngine.HandshakeExample.crypto, List.take_of_length_le size]
   have room : ∀ m : Source, position m = origin.connection.randomCounter →
       64 * position m + 64 ≤ EntropySpec.keystreamLength := by
     intro m here
