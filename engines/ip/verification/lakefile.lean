@@ -199,6 +199,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustSend6
 @[default_target] lean_lib IpSendJumbo6
 @[default_target] lean_lib IpRustSendJumbo6
+@[default_target] lean_lib IpFragments6Agree
 @[default_target] lean_lib IpRustReassembly6
 @[default_target] lean_lib IpRustLinksKeep
 @[default_target] lean_lib IpRustKeep
