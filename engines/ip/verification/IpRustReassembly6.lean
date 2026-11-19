@@ -2168,6 +2168,72 @@ theorem fragment6_abandoned {Draft : Type} {draft : Draft → List U8} {Q S F H 
     unfold reassembly6.Ip.queue6
     simp only [hsl, bind_ok, ha, hb, hfour, hi, hrow, lt, ↓reduceIte, abd, hs']
 
+
+/-- RFC 8200 4.5 (`Receive6.inconsistentDrop`): a fragment of a live
+reassembly that overlaps none of its fragments but whose end disagrees with
+what is held (`EndFits`) is dropped; the walk ends with the released rows
+freed. When the fragment is also an exact copy of a held one the engine
+drops it as that (`Receive6.duplicate`), which the spec allows too. -/
+theorem fragment6_inconsistentDrop {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      fp.val)
+    (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val)
+    (r : IpSpec.Reassembly) (found : m1.lookup (IpSpec.key6 (octets (bytes packet)) fp.val) = some r)
+    (live : r.abandoned = false)
+    (disjoint : ∀ old ∈ r.fragments,
+      ¬ IpSpec.Overlap old (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val))
+    (bad : ¬ IpSpec.EndFits r.fragments r.last
+      (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val)) :
+    Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
+  obtain ⟨sl, a, b, four, i, row, hd, fs, two, word, i7, start, eight, length, finish, data, c,
+    i12, i13, sc, b1, hsl, hv, ha, hb, hfour, hi, hk, hrow, hhold, habd, htwo, hword, hi7,
+    hstart, height, hlength, hfinish, hdata, hc, hi12, hi13, hscan, hb1, startV, finishV, moreV,
+    holdF, perm, lastV, zeroV, rowV, dupV, ovlV, clrV, b1V, reachV, seenV⟩ :=
+    queue6_setup bytes laws call kept.ecn kept.fragmentEnd
+  have frags : heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) = r.fragments := by
+    simp [heldFrags6, found]
+  have below : ¬ row ≥ S := fun g => by
+    have := rowV.mp ((UScalar.le_equiv _ _).mp g)
+    rw [found] at this
+    cases this
+  rw [found] at habd
+  simp only [Option.map_some, Option.getD_some, live] at habd
+  cases c with
+  | Overlap =>
+    exfalso
+    obtain ⟨f, hf, o⟩ := ovlV rfl
+    rw [frags] at hf
+    exact disjoint f hf o
+  | Duplicate =>
+    have same := dupV rfl
+    rw [frags] at same
+    refine fragment6_drop_of bytes call (.duplicate _ _ _ _ _ _ _ _ _ fp.val field.val r
+      call.walked queueable fits found live same) (fun s' hs' => ?_)
+    rw [fragment6_queues bytes laws call queueable fits]
+    unfold reassembly6.Ip.queue6
+    simp only [hsl, bind_ok, ha, hb, hfour, hi, hrow, below, ↓reduceIte, habd, htwo, hword, hi7,
+      lift, hstart, height, hlength, hfinish, hhold, hdata, hc, hs', Bool.false_eq_true]
+  | Clear =>
+    have nb : b1 = false := by
+      cases h : b1
+      · rfl
+      · exfalso
+        have := b1V.mp h
+        simp only [frags, found, Option.bind_some] at this
+        exact bad this
+    refine fragment6_drop_of bytes call (.inconsistentDrop _ _ _ _ _ _ _ _ _ fp.val field.val r
+      call.walked queueable fits found live disjoint bad) (fun s' hs' => ?_)
+    rw [fragment6_queues bytes laws call queueable fits]
+    unfold reassembly6.Ip.queue6
+    simp only [hsl, bind_ok, ha, hb, hfour, hi, hrow, below, ↓reduceIte, habd, htwo, hword, hi7,
+      lift, hstart, height, hlength, hfinish, hhold, hdata, hc, hi12, hi13, hscan, hb1, nb, hs',
+      Bool.false_eq_true]
+
 end Reassembly6
 
 end IpRust
@@ -2190,3 +2256,4 @@ end IpRust
 #print axioms IpRust.queue6_held
 #print axioms IpRust.ends_fit6_spec
 #print axioms IpRust.queue6_setup
+#print axioms IpRust.fragment6_inconsistentDrop
