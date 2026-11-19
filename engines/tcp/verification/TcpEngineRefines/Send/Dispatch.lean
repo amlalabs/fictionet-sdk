@@ -22,11 +22,14 @@ spec's predicate in that order, and `mayDispatch_iff` shows the two agree.
 
 `count_read`: `dispatch_count` is `TcpSpec.ownCount` (`CountRead`).
 
-`dispatch_would_spec`: `dispatch_would` is a FIN ready to go or a send the
-restarted TCB may make. `WouldRead` follows from it once SND.NXT plus the
-payload limit is known to fit a word (the MSS bound, ledger 03:00).
+`dispatch_would` is `Trunk/Own.lean`'s `would_read`, over
+`MayDispatchContract` (`may_dispatch_of` here).
 
 `send_fin_room`: `send_fin_mid` with only the room a FIN it sends uses.
+
+`dispatch_mid`: `dispatch` is `TcpSpec.dispatch` over `RenderContract`;
+`may_dispatch_of` and `dispatch_of` state the two contracts over the word
+bounds the spec service is adding to `Inside`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -639,44 +642,6 @@ theorem positions_restarted {t : TcpSpec.Tcb} (p : TcpSpec.Positions t) (c : Tcp
     TcpSpec.Positions (TcpSpec.restarted t c) :=
   ⟨p.base, p.rcvHigh, p.window, p.scale, p.sendCapacity, p.sendEnd, p.sendWindow, p.peerWindow⟩
 
-/-- RFC 9293 sections 3.10.2, 3.10.4 and 3.8.6.2.1: `dispatch_would` is a
-FIN ready to go, or a send the restarted TCB may make, and leaves the
-engine as it was. The premise is `may_dispatch_spec`'s: SND.NXT plus the
-payload limit fits a word. -/
-theorem dispatch_would_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
-    {P : TcpSpec.SocketPair} {L : UInt64} (rel : Rel W s a)
-    (m : TcpSpec.Mid P L a.choice a.engine) (count : U64)
-    (lim : a.engine.tcb.sndNext + (TcpSpec.payloadLimit a.engine.tcb : Int) < 2 ^ 64) :
-    ∃ b, Tcp.dispatch_would W.asRef W.asMut W.clone W.services s count = ok (b, s) ∧
-      (b = true ↔ TcpSpec.finReady a.engine.tcb = true ∨
-        (TcpSpec.sending (TcpSpec.restarted a.engine.tcb a.choice) = true ∧
-          TcpSpec.mayDispatch (TcpSpec.restarted a.engine.tcb a.choice) count.val)) := by
-  have body := rel.body
-  have r := body.tcb
-  have pos := rel.positions
-  have hready := fin_ready_spec W s a.engine.tcb body pos.sendWindow
-  cases hf : TcpSpec.finReady a.engine.tcb
-  · obtain ⟨idle, rto, x, hidle, hrto, hx, hxv⟩ :=
-      restart_spec r body.clock s.choice a.choice rel.frame.choice
-    have body' := body_restarted W body a.choice x hxv
-    have wf : a.engine.tcb.Wf := m.wf.1
-    have above : ∀ e ∈ (TcpSpec.restarted a.engine.tcb a.choice).held,
-        (TcpSpec.restarted a.engine.tcb a.choice).rcvNext < e.1 :=
-      fun e he => (wf.2.2.1.2.2.2.2.1 e he).1
-    obtain ⟨b2, hb2, hb2v⟩ := may_dispatch_spec W body' rel.frame.serves above
-      (positions_restarted pos a.choice)
-      (by rw [payloadLimit_restarted]; exact lim) count
-    refine ⟨TcpSpec.sending (TcpSpec.restarted a.engine.tcb a.choice) && b2, ?_, ?_⟩
-    · unfold Tcp.dispatch_would
-      simp only [hready, hf, Bool.false_eq_true, ↓reduceIte, hidle, hrto, hx, bind_ok,
-        sending_spec body'.tcb, hb2]
-    · rw [Bool.and_eq_true, hb2v]
-      simp
-  · refine ⟨true, ?_, by simp⟩
-    unfold Tcp.dispatch_would
-    simp only [hready, hf, bind_ok, ↓reduceIte]
-
 /-- `send_fin_mid` with the room it uses: a FIN that is not ready stages
 nothing, so only a FIN sent needs a free place. -/
 theorem send_fin_room (W : World B S)
@@ -1117,7 +1082,6 @@ theorem dispatch_of (W : World B S)
 #print axioms idleRestart_far
 #print axioms payloadLimit_restarted
 #print axioms positions_restarted
-#print axioms dispatch_would_spec
 #print axioms send_fin_room
 #print axioms dispatch_fin
 #print axioms if_ok
