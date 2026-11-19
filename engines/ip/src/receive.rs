@@ -51,7 +51,7 @@ fn payload_length6(p: &[u8]) -> usize {
 
 /// The ICMP checksum over `bytes`, with the IPv6 pseudo header when
 /// `pseudo` holds the addresses (RFC 4443 2.3, RFC 8200 8.1).
-fn icmp_checksum_ok(bytes: &[u8], pseudo: Option<(u128, u128)>) -> bool {
+pub(crate) fn icmp_checksum_ok(bytes: &[u8], pseudo: Option<(u128, u128)>) -> bool {
     match pseudo {
         None => checksum::internet(bytes) == 0,
         Some((source, destination)) => {
@@ -142,7 +142,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    fn spec_dest6(&self, destination: u128) -> Option<Address> {
+    pub(crate) fn spec_dest6(&self, destination: u128) -> Option<Address> {
         if !multicast6(destination) {
             return Some(Address::V6(destination));
         }
@@ -179,7 +179,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// RFC 4443 2.4(e) (`IpSpec.mayReport6`), for a packet of `limit` octets
     /// without a Jumbo Payload.
-    fn may_report6(&self, p: &[u8], limit: usize, group: bool, exempt: bool) -> bool {
+    pub(crate) fn may_report6(&self, p: &[u8], limit: usize, group: bool, exempt: bool) -> bool {
         let quoted = if limit <= p.len() { &p[..limit] } else { p };
         if let Some((nh, position)) = quoted_upper(quoted, byte_at(p, 6), 40) {
             if nh == 58 {
@@ -224,7 +224,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// RFC 8200 3 and RFC 4291 2.5.3, 2.7: the packet is for this node and
     /// its source is valid (`IpSpec.Addressed6`).
-    fn addressed6(&self, source: u128, destination: u128) -> bool {
+    pub(crate) fn addressed6(&self, source: u128, destination: u128) -> bool {
         if destination == crate::config::LOOPBACK6 {
             return false;
         }
@@ -489,7 +489,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// Hands a datagram up and keeps its context until the transport is
     /// done with it (`IpSpec.Machine.deliver`), the reassembly in row
     /// `release` (if any) going first. Returns whether it fit.
-    fn deliver(&mut self, d: Delivery<B>, release: usize) -> bool {
+    pub(crate) fn deliver(&mut self, d: Delivery<B>, release: usize) -> bool {
         let one = 1 + delivery_storage(&d);
         if self.received.len() >= Q {
             return false;
@@ -653,7 +653,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Queues an outgoing ICMP message when it fits, the reassembly in row
     /// `release` (if any) going first.
-    fn outgoing(&mut self, o: IcmpOutgoing<B>, release: usize) -> bool {
+    pub(crate) fn outgoing(&mut self, o: IcmpOutgoing<B>, release: usize) -> bool {
         let charge = 1 + outgoing_storage(&o);
         if self.icmp.len() >= Q {
             return false;
@@ -761,227 +761,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let destination = Address::V4(be32(q, 16));
         let tos = if code >= 2 { Some(byte_at(q, 1)) } else { None };
         self.redirect_freeing(sender, destination, tos, Address::V4(gateway), release)
-    }
-
-    /// One received IPv6 packet (`Message.packet6`). Taken whatever it
-    /// holds; when its result does not fit, the engine is left as it was.
-    /// Not taken yet: extension headers, Jumbo Payloads, and a Packet Too
-    /// Big with discovery on.
-    pub(crate) fn packet6(&mut self, packet: B, group: bool) -> bool {
-        let p = packet.as_ref();
-        // `IpSpec.WellFormed6`.
-        if p.len() < 40 {
-            return true;
-        }
-        if p[0] >> 4 != 6 {
-            return true;
-        }
-        let nh = p[6];
-        if (be16(p, 4) == 0) & (nh == 0) {
-            // A Jumbo Payload is not taken yet.
-            return false;
-        }
-        let limit = 40 + payload_length6(p);
-        if limit > p.len() {
-            return true;
-        }
-        let source = be128(p, 8);
-        let destination = be128(p, 24);
-        if !self.addressed6(source, destination) {
-            return true;
-        }
-        // The walk's first header.
-        if nh == 59 {
-            return true;
-        }
-        let extension = (nh == 0) | (nh == 60) | (nh == 43) | (nh == 44);
-        if extension {
-            return false;
-        }
-        if nh == 58 {
-            if (byte_at(p, 40) == 2) & self.config.discover6 {
-                // A Packet Too Big that may change a Path MTU is not taken yet.
-                return false;
-            }
-        }
-        let known = (nh == 50) | (nh == 51) | (nh == 58) | self.config.upper6.has(nh);
-        if !known {
-            // RFC 8200 4: an unrecognized Next Header, Parameter Problem
-            // code 1 pointing at it.
-            let reportable = self.may_report6(p, limit, group, false);
-            if !reportable {
-                return true;
-            }
-            let r = Report {
-                ipv6: true,
-                kind: 4,
-                code: 1,
-                pointer: 6,
-                invoking: Held {
-                    buf: packet,
-                    span: Span {
-                        start: 0,
-                        end: limit,
-                    },
-                },
-            };
-            let _ = self.report(r, END);
-            return true;
-        }
-        let _ = self.dispatch6(packet, limit, nh, 40, group, source, destination);
-        true
-    }
-
-    /// An upper-layer header reached by the walk (`IpSpec.Dispatch6`).
-    /// Returns whether the result fit; when it did not, nothing changed.
-    #[allow(clippy::too_many_arguments)]
-    fn dispatch6(
-        &mut self,
-        packet: B,
-        limit: usize,
-        protocol: u8,
-        position: usize,
-        group: bool,
-        source: u128,
-        destination: u128,
-    ) -> bool {
-        let spec = self.spec_dest6(destination);
-        let header = Held {
-            buf: packet.clone(),
-            span: Span {
-                start: 0,
-                end: position,
-            },
-        };
-        let payload = Held {
-            buf: packet.clone(),
-            span: Span {
-                start: position,
-                end: limit,
-            },
-        };
-        if protocol == 58 {
-            let kind = byte_at(payload.bytes(), 0);
-            let c = Control {
-                source: Address::V6(source),
-                destination: Address::V6(destination),
-                hop_limit: byte_at(packet.as_ref(), 7),
-                fragment_header: false,
-                spec_dest: spec,
-                header,
-                bytes: payload,
-            };
-            if (kind >= 133) & (kind <= 137) {
-                return self.emit(Output::Neighbor(c));
-            }
-            let checked = icmp_checksum_ok(c.bytes.bytes(), Some((source, destination)));
-            if !checked {
-                return true;
-            }
-            if c.bytes.len() < 8 {
-                return true;
-            }
-            let known = (kind < 128)
-                | (kind == 128)
-                | (kind == 129)
-                | (kind == 130)
-                | (kind == 131)
-                | (kind == 132)
-                | (kind == 143);
-            if !known {
-                return true;
-            }
-            return self.icmp6(c);
-        }
-        let reportable = self.may_report6(packet.as_ref(), limit, group, false);
-        let invoking = Held {
-            buf: packet,
-            span: Span {
-                start: 0,
-                end: limit,
-            },
-        };
-        let d = Delivery {
-            source: Address::V6(source),
-            destination: Address::V6(destination),
-            protocol,
-            spec_dest: spec,
-            reportable,
-            header,
-            payload,
-            invoking,
-        };
-        if (protocol == 50) | (protocol == 51) {
-            return self.emit(Output::Ipsec(d));
-        }
-        self.deliver(d, END)
-    }
-
-    /// A checked ICMPv6 message (`IpSpec.IcmpAction`, IPv6).
-    fn icmp6(&mut self, c: Control<B>) -> bool {
-        let kind = byte_at(c.bytes.bytes(), 0);
-        if kind == 128 {
-            return self.echo6(c);
-        }
-        if kind == 129 {
-            return self.emit(Output::IcmpUser(c));
-        }
-        if kind < 128 {
-            return self.transport_error(c, true, END);
-        }
-        // Multicast Listener messages go to their service.
-        self.emit(Output::Icmp(c))
-    }
-
-    /// RFC 4443 4.2: Echo Reply (`IpSpec.echoReply6`).
-    fn echo6(&mut self, c: Control<B>) -> bool {
-        let sender = match c.source {
-            Address::V6(a) => a,
-            Address::V4(_) => return true,
-        };
-        if (sender == 0) | (sender == crate::config::LOOPBACK6) {
-            return true;
-        }
-        let to = match c.destination {
-            Address::V6(a) => a,
-            Address::V4(_) => return true,
-        };
-        let source = if multicast6(to) | self.config.anycast6(to) {
-            match crate::config::first_source6(&self.config) {
-                Some(a) => a,
-                None => return true,
-            }
-        } else {
-            to
-        };
-        let bytes = c.bytes.bytes();
-        let id_sequence = be32(bytes, 4);
-        let start = c.bytes.span.start + 8;
-        let data = Held {
-            buf: c.bytes.buf.clone(),
-            span: Span {
-                start,
-                end: c.bytes.span.end,
-            },
-        };
-        let o = IcmpOutgoing {
-            source: Address::V6(source),
-            destination: Address::V6(sender),
-            tos: 0,
-            hop_limit: self.hop_limit,
-            options: Held {
-                buf: data.buf.clone(),
-                span: Span { start: 0, end: 0 },
-            },
-            message: IcmpOut {
-                kind: 129,
-                code: 0,
-                rest: id_sequence,
-                data,
-            },
-            fragment: true,
-        };
-        self.outgoing(o, END)
     }
 
     /// The transport has no listener for the IPv4 delivery `handle` names

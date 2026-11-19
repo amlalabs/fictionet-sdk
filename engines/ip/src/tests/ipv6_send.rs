@@ -1,0 +1,584 @@
+//! Properties of originated IPv6 packets and replies.
+
+use super::*;
+
+fn step(e: &mut Engine, message: Message<Buf>) {
+    assert!(e.step(message));
+    assert_eq!(recount(e), e.storage());
+}
+
+fn send(e: &mut Engine, r: &Send<Buf>) {
+    step(
+        e,
+        Message::Send(Send {
+            source: r.source,
+            destination: r.destination,
+            protocol: r.protocol,
+            tos: r.tos,
+            hop_limit: r.hop_limit,
+            dont_fragment: r.dont_fragment,
+            options: r.options.clone(),
+            payload: r.payload.clone(),
+            receiver_limit: r.receiver_limit,
+            initializing: r.initializing,
+        }),
+    );
+}
+
+fn peer(rng: &mut Rng) -> [u8; 16] {
+    let mut address = HOST6;
+    address[8..].copy_from_slice(&rng.next().to_be_bytes());
+    address[15] |= 2;
+    address
+}
+
+fn request(rng: &mut Rng, destination: [u8; 16], protocol: u8, data: &[u8]) -> Send<Buf> {
+    let start = rng.below(32) as usize;
+    let mut backing = rng.bytes(start);
+    backing.extend_from_slice(data);
+    backing.extend_from_slice(&rng.sized(1, 32));
+    Send {
+        source: Address::V6(u128::from_be_bytes(HOST6)),
+        destination: Address::V6(u128::from_be_bytes(destination)),
+        protocol,
+        tos: rng.next() as u8,
+        hop_limit: if rng.below(2) == 0 {
+            None
+        } else {
+            Some(rng.next() as u8)
+        },
+        dont_fragment: rng.below(2) == 0,
+        options: empty(),
+        payload: Held {
+            buf: buf(backing),
+            span: fictionet_codec::parse::Span {
+                start,
+                end: start + data.len(),
+            },
+        },
+        receiver_limit: Some((40 + data.len()) as u32),
+        initializing: false,
+    }
+}
+
+fn frames(e: &mut Engine) -> Vec<Vec<u8>> {
+    let mut packets = Vec::new();
+    while let Some(frame) = e.take_transmitted() {
+        packets.push(frame_bytes(&frame));
+        assert_eq!(recount(e), e.storage());
+    }
+    assert_eq!(recount(e), e.storage());
+    packets
+}
+
+fn header(packet: &[u8], r: &Send<Buf>, default_hop: u8) {
+    assert_eq!(packet[0] >> 4, 6);
+    let ip = Ipv6Header::from_slice(packet).unwrap().0;
+    assert_eq!(ip.traffic_class, r.tos);
+    assert_eq!(ip.hop_limit, r.hop_limit.unwrap_or(default_hop));
+    assert_eq!(Address::V6(u128::from_be_bytes(ip.source)), r.source);
+    assert_eq!(
+        Address::V6(u128::from_be_bytes(ip.destination)),
+        r.destination
+    );
+}
+
+fn receiver(destination: [u8; 16]) -> Engine {
+    let mut cfg = config();
+    cfg.own6.items[0] = u128::from_be_bytes(destination);
+    cfg.emtu6 = 200_000;
+    cfg.upper6 = cfg.upper6.with(253);
+    Engine::new(cfg, 0).unwrap()
+}
+
+fn delivery(e: &mut Engine, r: &Send<Buf>) {
+    let output = e.take_received();
+    assert_eq!(recount(e), e.storage());
+    match output {
+        Some(Output::Deliver(d, handle)) => {
+            assert_eq!(d.source, r.source);
+            assert_eq!(d.destination, r.destination);
+            assert_eq!(d.protocol, r.protocol);
+            assert_eq!(d.payload.bytes(), r.payload.bytes());
+            step(e, Message::ReleaseDelivery(handle));
+        }
+        _ => panic!(
+            "no delivery of {} octets for protocol {}",
+            r.payload.len(),
+            r.protocol
+        ),
+    }
+    assert!(e.take_received().is_none());
+    assert_eq!(e.icmp.len(), 0);
+    assert!(e.slots.is_empty());
+    assert!(e.fragments.is_empty());
+    assert_eq!(recount(e), e.storage());
+    assert_eq!(e.storage(), 0);
+}
+
+fn refused(e: &mut Engine, r: &Send<Buf>) {
+    send(e, r);
+    assert!(frames(e).is_empty());
+    let output = e.take_received();
+    assert_eq!(recount(e), e.storage());
+    match output {
+        Some(Output::Refused(back)) => {
+            assert_eq!(back.source, r.source);
+            assert_eq!(back.destination, r.destination);
+            assert_eq!(back.protocol, r.protocol);
+            assert_eq!(back.tos, r.tos);
+            assert_eq!(back.hop_limit, r.hop_limit);
+            assert_eq!(back.dont_fragment, r.dont_fragment);
+            assert_eq!(back.options.bytes(), r.options.bytes());
+            assert_eq!(back.payload.bytes(), r.payload.bytes());
+            assert_eq!(back.receiver_limit, r.receiver_limit);
+            assert_eq!(back.initializing, r.initializing);
+        }
+        _ => panic!(
+            "no refusal for protocol {} and {} octets",
+            r.protocol,
+            r.payload.len()
+        ),
+    }
+    assert!(e.take_received().is_none());
+    assert_eq!(recount(e), e.storage());
+    assert_eq!(e.storage(), 0);
+}
+
+// Read options independently of the engine's header walk.
+fn jumbo(packet: &[u8]) -> (u8, &[u8]) {
+    assert_eq!(packet[6], 0);
+    assert_eq!(&packet[4..6], &[0, 0]);
+    let end = 48 + 8 * packet[41] as usize;
+    assert!(end <= packet.len());
+    let mut at = 42;
+    let mut length = None;
+    while at < end {
+        let kind = packet[at];
+        if kind == 0 {
+            at += 1;
+        } else {
+            assert!(at + 2 <= end);
+            let size = packet[at + 1] as usize;
+            assert!(at + 2 + size <= end);
+            if kind == 194 {
+                assert_eq!(size, 4);
+                assert_eq!(at % 4, 2);
+                assert!(length.is_none());
+                length = Some(u32::from_be_bytes(
+                    packet[at + 2..at + 6].try_into().unwrap(),
+                ));
+            }
+            at += 2 + size;
+        }
+    }
+    let length = length.expect("no Jumbo option") as usize;
+    assert!(length > 65535);
+    assert_eq!(length, packet.len() - 40);
+    (packet[40], &packet[end..])
+}
+
+fn fragments(packets: &[Vec<u8>], r: &Send<Buf>, hop: u8, mtu: usize) -> (u32, Vec<u8>) {
+    assert!(
+        packets.len() > 1,
+        "no fragments for {} octets on MTU {mtu}",
+        r.payload.len()
+    );
+    let mut ordered: Vec<_> = packets.iter().collect();
+    ordered.sort_by_key(|p| u16::from_be_bytes([p[42], p[43]]) >> 3);
+    let id = u32::from_be_bytes(ordered[0][44..48].try_into().unwrap());
+    let mut data = Vec::new();
+    for (i, p) in ordered.iter().enumerate() {
+        assert!(p.len() > 48 && p.len() <= mtu);
+        header(p, r, hop);
+        assert_eq!(p[6], 44);
+        assert_eq!(u16::from_be_bytes([p[4], p[5]]) as usize, p.len() - 40);
+        assert_eq!(p[40], r.protocol);
+        assert_eq!(p[41], 0);
+        let flags = u16::from_be_bytes([p[42], p[43]]);
+        assert_eq!(flags & 6, 0);
+        assert_eq!((flags >> 3) as usize * 8, data.len());
+        assert_eq!(flags & 1 != 0, i + 1 < ordered.len());
+        assert_eq!(u32::from_be_bytes(p[44..48].try_into().unwrap()), id);
+        if flags & 1 != 0 {
+            assert_eq!((p.len() - 48) % 8, 0);
+        }
+        if i == 0 {
+            let needed = match r.protocol {
+                6 => 20.max(4 * (r.payload.bytes()[12] >> 4) as usize),
+                17 | 58 => 8,
+                _ => 0,
+            };
+            assert!(p.len() - 48 >= needed);
+        }
+        data.extend_from_slice(&p[48..]);
+    }
+    assert_eq!(data, r.payload.bytes());
+    (id, data)
+}
+
+#[test]
+fn whole_sends_preserve_the_requested_header_fields_and_payload() {
+    let mut rng = Rng(0x7365_6e64_7768_6f6c);
+    for case in 0..300 {
+        let destination = peer(&mut rng);
+        let mut cfg = config();
+        cfg.mtu6 = [1280, 1500, 9000, 65575][case % 4];
+        cfg.emtu6 = cfg.emtu6.max(cfg.mtu6);
+        cfg.default_hop_limit = rng.next() as u8;
+        cfg.discover6 = rng.below(2) == 0;
+        let source = peer(&mut rng);
+        cfg.own6.items[0] = u128::from_be_bytes(source);
+        let room = cfg.mtu6 as usize - 40;
+        let length = match case % 5 {
+            0 => 0,
+            1 => 1,
+            2 => room,
+            3 => room - 1,
+            _ => rng.below((room + 1) as u64) as usize,
+        };
+        let protocol = [0, 6, 17, 59, 253][case % 5];
+        let data = rng.bytes(length);
+        let mut r = request(&mut rng, destination, protocol, &data);
+        r.source = Address::V6(u128::from_be_bytes(source));
+        let hop = cfg.default_hop_limit;
+        let mut e = Engine::new(cfg, 0).unwrap();
+        send(&mut e, &r);
+        let packets = frames(&mut e);
+        assert_eq!(packets.len(), 1, "payload {length}, MTU {}", e.config.mtu6);
+        let p = &packets[0];
+        header(p, &r, hop);
+        assert_eq!(p.len(), 40 + length);
+        assert_eq!(u16::from_be_bytes([p[4], p[5]]) as usize, length);
+        assert_eq!(p[6], protocol);
+        assert_eq!(&p[40..], data);
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+#[test]
+fn jumbo_sends_insert_or_preserve_a_valid_option_and_refuse_missing_or_wrong_lengths() {
+    let mut rng = Rng(0x7365_6e64_6a75_6d62);
+    for case in 0..80 {
+        let destination = peer(&mut rng);
+        let length = if case == 0 {
+            65536
+        } else {
+            65536 + rng.below(100_000) as usize
+        };
+        let mut cfg = config();
+        cfg.mtu6 = (48 + length + rng.below(1000) as usize) as u32;
+        cfg.emtu6 = cfg.mtu6;
+        let mut e = Engine::new(cfg, 0).unwrap();
+        let protocol = [6, 17, 253][case % 3];
+        let mut data = rng.bytes(length);
+        if protocol == 17 {
+            data[4..6].fill(0);
+        }
+        let r = request(&mut rng, destination, protocol, &data);
+        send(&mut e, &r);
+        let packets = frames(&mut e);
+        assert_eq!(packets.len(), 1);
+        let p = &packets[0];
+        header(p, &r, e.hop_limit);
+        assert_eq!(&p[40..44], &[protocol, 0, 194, 4]);
+        let (next, upper) = jumbo(p);
+        assert_eq!(next, protocol);
+        assert_eq!(upper, data);
+        let mut rx = receiver(destination);
+        step(&mut rx, Message::Packet6(buf(p.clone()), false));
+        delivery(&mut rx, &r);
+
+        let hbh_length = 8 * (1 + rng.below(4) as usize);
+        let option = 2 + 4 * rng.below(((hbh_length - 6) / 4 + 1) as u64) as usize;
+        let mut supplied = std::vec![0; hbh_length];
+        supplied[0] = protocol;
+        supplied[1] = (hbh_length / 8 - 1) as u8;
+        supplied[option..option + 2].copy_from_slice(&[194, 4]);
+        supplied[option + 2..option + 6].copy_from_slice(&(length as u32).to_be_bytes());
+        supplied.extend_from_slice(&data[..length - hbh_length]);
+        let r = request(&mut rng, destination, 0, &supplied);
+        send(&mut e, &r);
+        let packets = frames(&mut e);
+        assert_eq!(packets.len(), 1);
+        let p = &packets[0];
+        header(p, &r, e.hop_limit);
+        assert_eq!(p.len(), 40 + length);
+        assert_eq!(&p[40..], supplied);
+        let (next, upper) = jumbo(p);
+        assert_eq!(next, protocol);
+        assert_eq!(upper, &supplied[hbh_length..]);
+        let upper_request = request(&mut rng, destination, protocol, upper);
+        step(&mut rx, Message::Packet6(buf(p.clone()), false));
+        delivery(&mut rx, &upper_request);
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+
+        for wrong in [
+            None,
+            Some(65535),
+            Some(length as u32 - 1),
+            Some(length as u32 + 1),
+        ] {
+            let mut bad = supplied.clone();
+            match wrong {
+                None => bad[option..option + 6].fill(0),
+                Some(value) => bad[option + 2..option + 6].copy_from_slice(&value.to_be_bytes()),
+            }
+            let r = request(&mut rng, destination, 0, &bad);
+            refused(&mut e, &r);
+        }
+    }
+}
+
+#[test]
+fn fragments_fit_the_path_include_the_transport_header_and_reassemble() {
+    let mut rng = Rng(0x7365_6e64_6672_6167);
+    for case in 0..240 {
+        let destination = peer(&mut rng);
+        let mut cfg = config();
+        cfg.mtu6 = 1280 + rng.below(7721) as u32;
+        cfg.discover6 = rng.below(2) == 0;
+        cfg.id_seed.copy_from_slice(&rng.bytes(32));
+        let mtu = cfg.mtu6 as usize;
+        let length = match case % 4 {
+            0 => mtu - 39,
+            1 => 65535,
+            2 => 2 * ((mtu - 48) / 8 * 8),
+            _ => mtu - 39 + rng.below((65575 - mtu) as u64) as usize,
+        };
+        let protocol = if case % 2 == 0 { 17 } else { 6 };
+        let mut data = rng.bytes(length);
+        if protocol == 6 {
+            data[12] = ((5 + rng.below(11)) as u8) << 4;
+        } else {
+            data[4..6].copy_from_slice(&(length as u16).to_be_bytes());
+        }
+        let r = request(&mut rng, destination, protocol, &data);
+        let mut e = Engine::new(cfg, 0).unwrap();
+        send(&mut e, &r);
+        let mut packets = frames(&mut e);
+        fragments(&packets, &r, e.hop_limit, mtu);
+        for end in (1..packets.len()).rev() {
+            packets.swap(end, rng.below((end + 1) as u64) as usize);
+        }
+        let mut rx = receiver(destination);
+        for p in packets {
+            step(&mut rx, Message::Packet6(buf(p), false));
+        }
+        delivery(&mut rx, &r);
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+#[test]
+fn fragmented_identifications_stay_unique_until_the_maximum_datagram_lifetime() {
+    let mut rng = Rng(0x7365_6e64_6964_656e);
+    for _ in 0..80 {
+        let destination = peer(&mut rng);
+        let mut cfg = config();
+        cfg.id_seed.copy_from_slice(&rng.bytes(32));
+        cfg.mdl_beyond_minute = rng.below(120_001) as u32;
+        let mut e = Engine::new(cfg, 0).unwrap();
+        let stream = e.ids.clone();
+        let data = rng.sized(1501, 4096);
+        let mut ids = Vec::new();
+        for i in 0..12 {
+            // Replaying the draws forces collisions, including the fallback search.
+            e.ids = stream.clone();
+            let r = request(
+                &mut rng,
+                destination,
+                if i % 2 == 0 { 17 } else { 253 },
+                &data,
+            );
+            send(&mut e, &r);
+            let packets = frames(&mut e);
+            let (id, _) = fragments(&packets, &r, e.hop_limit, e.config.mtu6 as usize);
+            assert!(!ids.contains(&id));
+            ids.push(id);
+            assert!(e.take_received().is_none());
+            assert_eq!(recount(&mut e), e.storage());
+        }
+        let r = request(&mut rng, destination, 17, &data);
+        let almost = e.config.mdl() - 1;
+        step(&mut e, Message::Tick(almost));
+        e.ids = stream.clone();
+        send(&mut e, &r);
+        let (id, _) = fragments(&frames(&mut e), &r, e.hop_limit, e.config.mtu6 as usize);
+        assert!(!ids.contains(&id));
+        let after = e.config.mdl() + rng.below(1000);
+        step(&mut e, Message::Tick(after));
+        e.ids = stream;
+        send(&mut e, &r);
+        fragments(&frames(&mut e), &r, e.hop_limit, e.config.mtu6 as usize);
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+#[test]
+fn forbidden_addresses_errors_neighbor_fragments_and_unassured_sizes_are_refused() {
+    let mut rng = Rng(0x7365_6e64_7265_6675);
+    for case in 0..160 {
+        let destination = peer(&mut rng);
+        let data = rng.sized(8, 256);
+        for scenario in 0..7 {
+            let mut e = engine();
+            e.config.mtu6 = 1280;
+            let mut r = request(&mut rng, destination, 17, &data);
+            match scenario {
+                0 => r.destination = Address::V6(1),
+                1 => r.source = Address::V6(0xff02_0000_0000_0000_0000_0000_0000_0001),
+                2 => r.destination = Address::V6(0),
+                3 => {
+                    r.destination = Address::V6(
+                        (0xff00u128 | ((rng.below(16) as u128) << 4)) << 112 | rng.next() as u128,
+                    )
+                }
+                4 => {
+                    let mut error = data.clone();
+                    error[0] = if case < 128 {
+                        case as u8
+                    } else {
+                        rng.below(128) as u8
+                    };
+                    r = request(&mut rng, destination, 58, &error);
+                }
+                5 => {
+                    let mut nd = rng.sized(1241, 2048);
+                    nd[0] = 133 + (case % 5) as u8;
+                    r = request(&mut rng, destination, 58, &nd);
+                }
+                _ => {
+                    let unassured = rng.sized(1461, 4096);
+                    r = request(&mut rng, destination, 17, &unassured);
+                    r.receiver_limit = if case % 2 == 0 {
+                        None
+                    } else {
+                        Some((39 + unassured.len()) as u32)
+                    };
+                }
+            }
+            refused(&mut e, &r);
+        }
+    }
+}
+
+#[test]
+fn echo_replies_preserve_jumbo_data_whole_and_large_data_across_fragments() {
+    let mut rng = Rng(0x6563_686f_7365_6e64);
+    for case in 0..80 {
+        let source = peer(&mut rng);
+        for large in [false, true] {
+            let length = if large {
+                if case == 0 {
+                    65536
+                } else {
+                    65536 + rng.below(100_000) as usize
+                }
+            } else if case == 0 {
+                65535
+            } else {
+                1501 + rng.below(60_000) as usize
+            };
+            let data = rng.bytes(length - 8);
+            let echo = etherparse::IcmpEchoHeader {
+                id: rng.next() as u16,
+                seq: rng.next() as u16,
+            };
+            let icmp = etherparse::Icmpv6Header::with_checksum(
+                Icmpv6Type::EchoRequest(echo),
+                source,
+                HOST6,
+                &data,
+            )
+            .unwrap();
+            let mut body = icmp.to_bytes().to_vec();
+            body.extend_from_slice(&data);
+            let mut incoming = if large {
+                let mut hbh = std::vec![58, 0, 194, 4];
+                hbh.extend_from_slice(&((length + 8) as u32).to_be_bytes());
+                hbh.extend_from_slice(&body);
+                let mut p = ipv6_packet(source, IpNumber(0), &hbh);
+                p[4..6].fill(0);
+                p
+            } else {
+                ipv6_packet(source, IpNumber(58), &body)
+            };
+            incoming[7] = 1 + rng.below(255) as u8;
+            let mut cfg = config();
+            cfg.mtu6 = if large {
+                (length + 48) as u32
+            } else {
+                1280 + rng.below(221) as u32
+            };
+            cfg.emtu6 = cfg.emtu6.max(cfg.mtu6);
+            cfg.default_hop_limit = rng.next() as u8;
+            let mtu = cfg.mtu6 as usize;
+            let mut e = Engine::new(cfg, 0).unwrap();
+            step(&mut e, Message::Packet6(buf(incoming), false));
+            assert!(e.take_received().is_none());
+            assert_eq!(e.icmp.len(), 1);
+            assert_eq!(recount(&mut e), e.storage());
+            assert!(e.emit_icmp());
+            assert_eq!(recount(&mut e), e.storage());
+            let packets = frames(&mut e);
+            let reply_header = etherparse::Icmpv6Header::with_checksum(
+                Icmpv6Type::EchoReply(echo),
+                HOST6,
+                source,
+                &data,
+            )
+            .unwrap();
+            let mut expected = reply_header.to_bytes().to_vec();
+            expected.extend_from_slice(&data);
+            let mut r = request(&mut rng, source, 58, &expected);
+            r.tos = 0;
+            r.hop_limit = None;
+            let reply = if large {
+                assert_eq!(packets.len(), 1);
+                header(&packets[0], &r, e.hop_limit);
+                assert!(packets[0].len() <= mtu);
+                assert_eq!(&packets[0][40..44], &[58, 0, 194, 4]);
+                let (next, upper) = jumbo(&packets[0]);
+                assert_eq!(next, 58);
+                upper.to_vec()
+            } else {
+                fragments(&packets, &r, e.hop_limit, mtu).1
+            };
+            let parsed = Icmpv6Slice::from_slice(&reply).unwrap();
+            assert!(parsed.is_checksum_valid(HOST6, source));
+            assert_eq!(parsed.type_u8(), 129);
+            assert_eq!(parsed.code_u8(), 0);
+            assert_eq!(&reply[4..8], &body[4..8]);
+            assert_eq!(parsed.payload(), data);
+            assert_eq!(reply, expected);
+            let mut rx = receiver(source);
+            for p in packets.into_iter().rev() {
+                step(&mut rx, Message::Packet6(buf(p), false));
+            }
+            let output = rx.take_received();
+            assert_eq!(recount(&mut rx), rx.storage());
+            match output {
+                Some(Output::IcmpUser(c)) => {
+                    assert_eq!(c.source, r.source);
+                    assert_eq!(c.destination, r.destination);
+                    assert_eq!(c.bytes.bytes(), expected);
+                    assert_eq!(c.fragment_header, !large);
+                }
+                _ => panic!("no complete Echo Reply for the user"),
+            }
+            assert!(rx.take_received().is_none());
+            assert!(rx.slots.is_empty());
+            assert!(rx.fragments.is_empty());
+            assert_eq!(recount(&mut rx), rx.storage());
+            assert_eq!(rx.storage(), 0);
+            assert!(!e.emit_icmp());
+            assert_eq!(recount(&mut e), e.storage());
+            assert!(e.take_received().is_none());
+        }
+    }
+}

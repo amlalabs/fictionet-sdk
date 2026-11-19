@@ -13,11 +13,11 @@ public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_loopback4
-public import FictionetEngineIp.Groups.send_Head
+public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.send_options_of_loop
-public import FictionetEngineIp.Groups.send_ID_DRAWS
-public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
-public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
+public import FictionetEngineIp.Groups.send_redraw_loop
+public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
+public import FictionetEngineIp.Groups.send6_Ip_goes_whole6
 public import FictionetEngineIp.Groups.send_icmp_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -74,7 +74,10 @@ def send.Ip.encode_icmp
       o.message.data
   let size ← 8#u64 + i
   let ipv6 ← types.Address.is_v6 o.destination
-  let whole ← send.Ip.goes_whole bufferBufferInst self o size
+  let whole ←
+    if ipv6
+    then send6.Ip.goes_whole6 bufferBufferInst self o size
+    else send.Ip.goes_whole bufferBufferInst self o size
   match o.source with
   | types.Address.V4 s =>
     match o.destination with
@@ -103,6 +106,10 @@ def send.Ip.encode_icmp
                        then ok 58#u8
                        else ok 1#u8
             let (a, i3) := wanted
+            let e ←
+              if ipv6 && (size > 65535#u64)
+              then ok send.Ext6.Jumbo
+              else ok send.Ext6.None
             let h ←
               types.Held.Insts.CoreCloneClone.clone
                 bufferBufferInst.corecloneCloneInst o.message.data
@@ -121,17 +128,16 @@ def send.Ip.encode_icmp
                  id,
                  draws,
                  options := a,
-                 options_len := i3
+                 options_len := i3,
+                 ext6 := e
                }, h, header, i5, (ipv6 && (o.message.kind >= 1#u8)) &&
               (o.message.kind <= 4#u8), whole))
     | types.Address.V6 _ => ok none
-  | types.Address.V6 s =>
+  | types.Address.V6 _ =>
     match o.destination with
     | types.Address.V4 _ => ok none
-    | types.Address.V6 d =>
-      let i1 ← 40#u64 + size
-      let i2 ← engine.Ip.emtu_s6 bufferBufferInst self s d
-      if i1 > i2
+    | types.Address.V6 _ =>
+      if (¬ whole) && ((¬ o.fragment) || (size > 65535#u64))
       then ok none
       else
         if ((ipv6 && (o.message.kind >= 1#u8)) && (o.message.kind <= 4#u8)) &&
@@ -140,34 +146,39 @@ def send.Ip.encode_icmp
         else
           let header ←
             send.icmp_header bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
-          let s1 ←
+          let s ←
             types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
               o.options
-          let wanted ← send.options_of s1
-          let i3 ← if ipv6
+          let wanted ← send.options_of s
+          let i1 ← if ipv6
                      then ok 58#u8
                      else ok 1#u8
-          let (a, i4) := wanted
+          let (a, i2) := wanted
+          let e ←
+            if ipv6 && (size > 65535#u64)
+            then ok send.Ext6.Jumbo
+            else ok send.Ext6.None
           let h ←
             types.Held.Insts.CoreCloneClone.clone
               bufferBufferInst.corecloneCloneInst o.message.data
-          let i5 ←
+          let i3 ←
             engine.outgoing_storage
               bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
-          let i6 ← 1#u64 + i5
+          let i4 ← 1#u64 + i3
           ok (some
             ({
                source := o.source,
                destination := o.destination,
-               protocol := i3,
+               protocol := i1,
                tos := o.tos,
                hop_limit := o.hop_limit,
                dont_fragment := ipv6,
                id := 0#u16,
                draws := 0#u32,
                options := a,
-               options_len := i4
-             }, h, header, i6, (ipv6 && (o.message.kind >= 1#u8)) &&
+               options_len := i2,
+               ext6 := e
+             }, h, header, i4, (ipv6 && (o.message.kind >= 1#u8)) &&
             (o.message.kind <= 4#u8), whole))
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::encode_first]:

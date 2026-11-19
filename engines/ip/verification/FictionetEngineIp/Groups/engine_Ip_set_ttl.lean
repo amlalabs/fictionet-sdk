@@ -9,10 +9,10 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.pmtu_Ip_path_index_loop
 public import FictionetEngineIp.Groups.send_Ip_redirect_freeing_loop
-public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
+public import FictionetEngineIp.Groups.send_uncountable
+public import FictionetEngineIp.Groups.receive_Ip_addressed6
 public import FictionetEngineIp.Groups.engine_Ip_delivered_at
 public import FictionetEngineIp.Groups.receive_well_formed4
-public import FictionetEngineIp.Groups.receive_Ip_report
 public import FictionetEngineIp.Groups.options_earlier
 public import FictionetEngineIp.Groups.engine_max3
 public import FictionetEngineIp.Groups.engine_Ip_raise_paths_loop
@@ -71,7 +71,7 @@ def engine.Ip.step
   | engine.Message.Packet4 bytes link =>
     receive.Ip.packet4 bufferBufferInst self bytes link
   | engine.Message.Packet6 bytes group =>
-    receive.Ip.packet6 bufferBufferInst self bytes group
+    receive6.Ip.packet6 bufferBufferInst self bytes group
   | engine.Message.LinkFailure failure =>
     engine.Ip.link_failure bufferBufferInst self failure
   | engine.Message.Tick now => engine.Ip.tick bufferBufferInst self now

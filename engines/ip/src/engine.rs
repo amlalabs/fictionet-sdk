@@ -321,7 +321,7 @@ pub struct Fragment<B> {
 /// header's octet at `next_header_field` reads as `next_header`.
 pub struct Zero<B> {
     pub header: Held<B>,
-    pub next_header_field: u16,
+    pub next_header_field: u32,
     pub next_header: u8,
     pub invoking: Held<B>,
     pub reportable: bool,

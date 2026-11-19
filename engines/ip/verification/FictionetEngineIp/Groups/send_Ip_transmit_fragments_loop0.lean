@@ -24,14 +24,14 @@ public import FictionetEngineIp.Groups.send_sent_prefix
 public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
-public import FictionetEngineIp.Groups.send_Head
+public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.options_fresh_here
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_Ip_fragment_frame_loop
 public import FictionetEngineIp.Groups.send_room_after
 public import FictionetEngineIp.Groups.send_copied_options_loop0_loop0
-public import FictionetEngineIp.Groups.send_ID_DRAWS
-public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
+public import FictionetEngineIp.Groups.send_redraw_loop
+public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -226,8 +226,14 @@ def send.Ip.transmit_fragments
           let first := Array.repeat 72#usize 0#u8
           let (first_end, first1) ←
             send.write_head first
-              { head with dont_fragment := false, id, draws := 0#u32 } 0#usize
-              self.now
+              {
+                head
+                  with
+                  dont_fragment := false,
+                  id,
+                  draws := 0#u32,
+                  ext6 := send.Ext6.None
+              } 0#usize self.now
           let (a, i1) ← send.copied_options first1 first_end
           let later := Array.repeat 72#usize 0#u8
           let (later_end, later1) ←
@@ -239,7 +245,8 @@ def send.Ip.transmit_fragments
                   id,
                   draws := 0#u32,
                   options := a,
-                  options_len := i1
+                  options_len := i1,
+                  ext6 := send.Ext6.None
               } 0#usize self.now
           let emtu ← engine.Ip.emtu_s4 bufferBufferInst self s d head.tos
           let i2 ← send.room_after emtu first_end
