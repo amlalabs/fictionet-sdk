@@ -71,6 +71,8 @@ def Http3.commit
   := do
   match transition with
   | Transition.Nothing => ok self
+  | Transition.Capacity capacity =>
+    ok { self with decoder_capacity := capacity }
   | Transition.RequestCritical kind => Http3.request_critical self kind
   | Transition.RequestStartup kind =>
     let self1 ← Http3.request_critical self kind

@@ -313,8 +313,8 @@ theorem feedback_commit (h : Core c s a) {d x : U64} {ids : List U64} {r : Usize
   have run : Http3.commit s (.Feedback r d x) = ok { s with lower := lo', feedback := fb' } := by
     simp [Http3.commit, herase, hpush]
   have keep : ∀ (q : Http3Engine.QpackState) (l : List (Http3Engine.DecoderInstr × Nat)),
-      q = { feedback := q.feedback, decoding := { insertCount := q.decoding.insertCount }, reportedReceived := q.decoding.insertCount } →
-        ({ q with feedback := l } : Http3Engine.QpackState) = { feedback := l, decoding := { insertCount := q.decoding.insertCount }, reportedReceived := q.decoding.insertCount } := by
+      q = { feedback := q.feedback, decoding := { insertCount := q.decoding.insertCount, capacity := q.decoding.capacity }, reportedReceived := q.decoding.insertCount } →
+        ({ q with feedback := l } : Http3Engine.QpackState) = { feedback := l, decoding := { insertCount := q.decoding.insertCount, capacity := q.decoding.capacity }, reportedReceived := q.decoding.insertCount } := by
     intro q l hq
     rw [hq]
   refine ⟨_, run, rfl, { h with

@@ -6,6 +6,7 @@ public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.OpenFailure
 public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.DecoderInstruction
+public import FictionetEngineHttp3.Groups.EncoderInstruction
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
 @[expose] public section
@@ -133,6 +134,7 @@ inductive Event where
 | Malformed : Std.U64 → Fault → Event
 | Frame : Std.U64 → PeerFrame → Bool → Event
 | Decoder : Std.U64 → DecoderInstruction → Event
+| Encoder : Std.U64 → EncoderInstruction → Event
 | SectionRequired : Std.U64 → Option Std.U64 → Std.U64 → Event
 | SectionPrefix :
   Std.U64 →

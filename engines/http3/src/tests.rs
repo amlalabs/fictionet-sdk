@@ -411,7 +411,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(31) {
+        match self.below(32) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -513,6 +513,14 @@ impl Events {
             29 => Event::SectionTooLarge {
                 stream,
                 minimum: self.below(200),
+            },
+            30 => Event::Encoder {
+                stream,
+                instruction: if self.below(2) == 0 {
+                    EncoderInstruction::SetCapacity(self.below(5000))
+                } else {
+                    EncoderInstruction::Duplicate(self.below(3))
+                },
             },
             _ => Event::ServiceUnavailable,
         }
@@ -1395,6 +1403,65 @@ fn decoder_instructions() {
         }));
         assert!(engine.is_closed());
         assert!(closed_with(&mut engine, Error::DecoderStream));
+    }
+}
+
+/// Instructions on the peer's encoder stream (RFC 9204 sections 3.2.3 and
+/// 4.3): a capacity up to the advertised 4096 is taken and changes no
+/// output; a larger one, or a Duplicate into the empty table, closes with
+/// QPACK_ENCODER_STREAM_ERROR; on a stream that is not an encoder stream
+/// the instruction has no step. With no dynamic table advertised every
+/// instruction closes.
+#[test]
+fn encoder_instructions() {
+    let typed = |table: u64| {
+        let mut engine = Engine::new(
+            Config {
+                table_capacity_bytes: table,
+                decoder_required: table != 0,
+                ..config(Role::Client)
+            },
+            ESTABLISHED,
+        )
+        .unwrap();
+        assert!(engine.take(Event::PeerOpen(3)));
+        assert!(engine.take(Event::PeerOpen(7)));
+        assert!(engine.take(Event::Prefix {
+            stream: 7,
+            kind: 2,
+            stop_unknown: false,
+        }));
+        engine
+    };
+    let mut engine = typed(4096);
+    let before = format!("{:?}", engine.lower_at(0));
+    for capacity in [0, 4096, 100] {
+        assert!(engine.take(Event::Encoder {
+            stream: 7,
+            instruction: EncoderInstruction::SetCapacity(capacity),
+        }));
+        assert!(!engine.is_closed());
+    }
+    assert_eq!(before, format!("{:?}", engine.lower_at(0)));
+    assert_eq!(
+        engine.handle(Event::Encoder {
+            stream: 3,
+            instruction: EncoderInstruction::SetCapacity(0),
+        }),
+        Err(Refusal::Pending)
+    );
+    for (table, instruction) in [
+        (4096, EncoderInstruction::SetCapacity(4097)),
+        (4096, EncoderInstruction::SetCapacity(u64::MAX)),
+        (4096, EncoderInstruction::Duplicate(0)),
+        (0, EncoderInstruction::SetCapacity(0)),
+    ] {
+        let mut engine = typed(table);
+        assert!(engine.take(Event::Encoder {
+            stream: 7,
+            instruction,
+        }));
+        assert!(closed_with(&mut engine, Error::EncoderStream));
     }
 }
 

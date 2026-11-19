@@ -139,6 +139,17 @@ pub enum DecoderInstruction {
     InsertCountIncrement(u64),
 }
 
+/// A QPACK encoder-stream instruction the peer sent that carries no octets
+/// (`EncoderInstr`, RFC 9204 section 4.3). The two inserts carry a name or
+/// a value and come with octet storage.
+#[derive(Clone, Copy, Debug)]
+pub enum EncoderInstruction {
+    /// Set Dynamic Table Capacity (section 4.3.1).
+    SetCapacity(u64),
+    /// Duplicate the dynamic entry that many inserts back (section 4.3.4).
+    Duplicate(u64),
+}
+
 /// An error the byte reader found on a stream it still reads (`Fault`).
 #[derive(Clone, Copy, Debug)]
 pub struct Fault {
@@ -548,6 +559,12 @@ pub enum Event {
         stream: u64,
         instruction: DecoderInstruction,
     },
+    /// The QPACK reader read a whole `instruction` on the peer's encoder
+    /// stream `stream` (`encoder`).
+    Encoder {
+        stream: u64,
+        instruction: EncoderInstruction,
+    },
     /// The frame reader read the header of a HEADERS frame on `stream`, or
     /// of a PUSH_PROMISE for `push`, and the QPACK reader its encoded
     /// Required Insert Count (`sectionRequired`, RFC 9204 section 4.5.1.1).
@@ -741,6 +758,8 @@ struct Rejection {
 enum Transition {
     /// The state does not change.
     Nothing,
+    /// The peer's encoder set the decoder's dynamic table capacity.
+    Capacity(u64),
     /// Ask for a critical stream ahead of queued output (`requestCritical`).
     RequestCritical(Critical),
     /// A send opportunity: ask for the next critical stream, then send the
@@ -1324,6 +1343,7 @@ fn peer_input(event: &Event) -> bool {
         Event::Malformed { .. } => true,
         Event::Frame { .. } => true,
         Event::Decoder { .. } => true,
+        Event::Encoder { .. } => true,
         Event::SectionRequired { .. } => true,
         Event::SectionPrefix { .. } => true,
         Event::SectionTooLarge { .. } => true,
@@ -1709,6 +1729,10 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     /// RFC 9204 section 3.2.4). The engine reads no encoder instruction
     /// yet, so it stays zero.
     insert_count: u64,
+    /// The capacity the peer's encoder set for the decoder's dynamic table
+    /// (`qpack.decoding.capacity`, RFC 9204 section 3.2.3). Zero until a
+    /// Set Dynamic Table Capacity arrives.
+    decoder_capacity: u64,
 }
 
 impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWER, UPPER> {
@@ -1791,6 +1815,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             sent_goaway: None,
             sent_maximum_push: None,
             insert_count: 0,
+            decoder_capacity: 0,
             pushes: Rows::new(Push {
                 cancelled: false,
                 first_seen: 0,
@@ -2159,6 +2184,10 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 stream,
                 instruction,
             } => self.prepare_decoder(*stream, *instruction),
+            Event::Encoder {
+                stream,
+                instruction,
+            } => self.prepare_encoder(*stream, *instruction),
             Event::SectionRequired {
                 stream,
                 push,
@@ -2646,6 +2675,48 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             DecoderInstruction::StreamCancel(_) => Some((Transition::Nothing, self.charge)),
             DecoderInstruction::SectionAck(_) => Some(self.error(Error::DecoderStream)),
             DecoderInstruction::InsertCountIncrement(_) => Some(self.error(Error::DecoderStream)),
+        }
+    }
+
+    /// `encoder` (RFC 9204 sections 3.2.3 and 4.3, `receiveEncoder`): only on
+    /// a stream the reader still reads whose type is the encoder stream.
+    /// On another encoder-typed stream it is H3_FRAME_UNEXPECTED. With no
+    /// dynamic table allowed every instruction is
+    /// QPACK_ENCODER_STREAM_ERROR (section 3.2.3). Set Dynamic Table
+    /// Capacity takes a capacity up to the one this endpoint advertised
+    /// (section 4.3.1); the table holds no entry, so nothing is evicted.
+    /// Duplicate names no entry in an empty table (section 4.3.4).
+    fn prepare_encoder(
+        &self,
+        stream: u64,
+        instruction: EncoderInstruction,
+    ) -> Option<(Transition, Charge)> {
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !found.receiving_open {
+            return None;
+        }
+        if !is_encoder(&found.kind) {
+            return None;
+        }
+        if !holds_stream(&self.peer_encoder, stream) {
+            return Some(self.error(Error::FrameUnexpected));
+        }
+        if self.config.table_capacity_bytes == 0 {
+            return Some(self.error(Error::EncoderStream));
+        }
+        match instruction {
+            EncoderInstruction::SetCapacity(capacity) => {
+                if capacity <= self.config.table_capacity_bytes {
+                    Some((Transition::Capacity(capacity), self.charge))
+                } else {
+                    Some(self.error(Error::EncoderStream))
+                }
+            }
+            EncoderInstruction::Duplicate(_) => Some(self.error(Error::EncoderStream)),
         }
     }
 
@@ -3582,6 +3653,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     fn commit(&mut self, transition: Transition) {
         match transition {
             Transition::Nothing => {}
+            Transition::Capacity(capacity) => self.decoder_capacity = capacity,
             Transition::RequestCritical(kind) => self.request_critical(kind),
             Transition::RequestStartup(kind) => {
                 self.request_critical(kind);
@@ -4240,6 +4312,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.sent_goaway = None;
         self.sent_maximum_push = None;
         self.insert_count = 0;
+        self.decoder_capacity = 0;
         self.pushes.clear();
     }
 }

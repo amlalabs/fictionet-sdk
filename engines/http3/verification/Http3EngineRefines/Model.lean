@@ -95,6 +95,12 @@ def decoderInstr : fictionet_engine_http3.DecoderInstruction → Http3Engine.Dec
   | .StreamCancel w => .streamCancel w.val
   | .InsertCountIncrement n => .insertCountIncrement n.val
 
+/-- The encoder-stream instructions that carry no octets (RFC 9204 sections
+4.3.1 and 4.3.4). -/
+def encoderInstr : fictionet_engine_http3.EncoderInstruction → Http3Engine.EncoderInstr
+  | .SetCapacity n => .setCapacity n.val
+  | .Duplicate r => .duplicate r.val
+
 def critical : fictionet_engine_http3.Critical → Http3Engine.Critical
   | .Control => .control
   | .Encoder => .encoder
@@ -302,6 +308,7 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .Frame stream f duplicates, e =>
       ∃ v excess repair, FrameRel f v ∧ e = .frame stream.val v duplicates excess repair
   | .Decoder stream i, e => e = .decoder stream.val (decoderInstr i)
+  | .Encoder stream i, e => e = .encoder stream.val (encoderInstr i)
   | .SectionRequired stream push encoded, e =>
       e = .sectionRequired stream.val (push.map (·.val)) encoded.val
   | .SectionPrefix stream push p, e =>
@@ -427,11 +434,11 @@ structure Unfilled (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop 
   /-- Every QPACK field but the owed feedback (`Core.feedbackHeld`) and
   the decoder's insert count (`Core.insertCount`). The engine owes no
   Insert Count Increment: every insert is reported (RFC 9204 section
-  4.4.3). The decoder's table holds no entry, which the engine reads
-  only with the encoder stream (brief step 3d). -/
+  4.4.3). The decoder's table holds no entry: the engine reads no insert
+  (brief step 3d); its capacity is `Core.decoderCapacity`. -/
   qpack : a.qpack =
     { feedback := a.qpack.feedback
-      decoding := { insertCount := a.qpack.decoding.insertCount }
+      decoding := { insertCount := a.qpack.decoding.insertCount, capacity := a.qpack.decoding.capacity }
       reportedReceived := a.qpack.decoding.insertCount }
   pushCount : a.pushCount = 0
 
@@ -529,6 +536,9 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
     c.role = .client ∧ p.cancelled = true ∧ id < Http3Engine.grantedPushes a
   /-- The decoder's insert count (RFC 9204 section 3.2.4), on both sides. -/
   insertCount : a.qpack.decoding.insertCount = s.insert_count.val
+  /-- The decoder's dynamic table capacity the peer's encoder set (RFC 9204
+  section 3.2.3), on both sides. -/
+  decoderCapacity : a.qpack.decoding.capacity = s.decoder_capacity.val
   /-- The engine's bound on its insert count: reconstructing a Required
   Insert Count against it cannot pass 64 bits (the QPACK crate's
   `required_insert_count`). A counter limit of the machine (owner

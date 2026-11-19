@@ -50,7 +50,8 @@ theorem core_unique {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Eng
   have ef := DequeProofs.holds_unique s.feedback fs fs' hfs hfs'
   subst ef
   have eQpack : a.qpack = a'.qpack := by
-    rw [h.unfilled.qpack, h'.unfilled.qpack, hfa, hfa', h.insertCount, h'.insertCount]
+    rw [h.unfilled.qpack, h'.unfilled.qpack, hfa, hfa', h.insertCount, h'.insertCount, h.decoderCapacity,
+      h'.decoderCapacity]
   -- the fields related one to one
   have eEpoch : a.epoch = a'.epoch := by rw [h.epoch, h'.epoch]
   have eOpening : a.opening = a'.opening := by rw [h.opening, h'.opening]

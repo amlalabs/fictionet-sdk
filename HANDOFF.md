@@ -1,12 +1,135 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in; main had not moved by the end of round 14.
+(64c137f81d) is merged in; main had not moved by the end of round 15.
 The brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
 2026-11-18), with the header rules of
 `crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
-`crm/ideas/lane-decisions-20261118.md`. Round 13 ended at the commit that
+`crm/ideas/lane-decisions-20261118.md`. Round 15 ended at the commit that
 adds this text.
+
+## Round 15
+
+Commits:
+- 19e8f02831: Fable's two findings on round 14.
+- The next commit: `encoder` (Set Dynamic Table Capacity and Duplicate),
+  the differential tests, and this text.
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (38): the 37 of round 14 and
+`encoder`, restricted to the instructions with no octets (Set Dynamic Table
+Capacity, Duplicate) the way `frame` is restricted; the two inserts carry
+octets and wait for storage (3d). Rust only: none. Neither (18): retirePush,
+dataChunk, pushId, sectionComplete, resume, request, headers, data,
+finishSending, promise, openPush, cancelPush, cancelReceivedPush, encode,
+sendUnknown, openUnknown, expirePush, tunnelFailure. `step_representable`
+(`Covered`) covers the same 38 (`encoder` through `OctetFree`).
+
+### Fable check of round 14: how each finding was handled
+
+1. `sectionTooLarge_saturate` one-sided: fixed in 19e8f02831.
+   `sectionTooLarge_unsaturate` (engine spec, `TooLargeSizes.lean`) is the
+   converse Fable stated, with the reader's parse as hypotheses
+   (`lengthBound`, `parsed`, `big`, `small`); `sectionTooLarge_saturate_iff`
+   states both directions. `too_large_saturated` (`TooLarge.lean`) gives
+   both directions at `U64.max` from `Core`, and that the successor is
+   `receiveSectionTooLarge`.
+2. No witness of the taken branch: fixed in 19e8f02831. `prefix_run` goes on
+   from `sectionStarted`: `handle s3 (SectionTooLarge 0 m)` is taken (m past
+   the field limit, at least 32, application capacity 15 and two
+   descriptors), `Rel c s5 (tooLargeSent c n)` (= `refusedLarge ...`), its
+   `lower` is exactly `largeOut 0` (431 HEADERS, FIN, STOP_SENDING
+   H3_NO_ERROR), row 0 has `receivingOpen = false`, `sendingOpen = false`,
+   `sending = {phase := .finished, complete := true}`, `pending = []`;
+   `SectionTooLarge 0 field_max` and `SectionTooLarge 0 31` return
+   `.Err .Pending` with `s3` unchanged; the spec's `Run` includes the step.
+   `example_prefix_run` does it on the example server with 16385, 16384 and
+   31. To get there, `live_section_too_large` now also names its successor
+   (`PreparedTo ... receiveSectionTooLarge`), and `server_open_run` also
+   gives `s1.config = cfg`.
+
+### Astra findings and owner requests on the board
+
+No new numbered finding since round 14; earlier verdicts stand (HTTP3-H2
+(1709) open for 3d, HTTP3-H1 (1709) for 3e). New on the board: the owner's
+differential-test request (18:50) and the perf request (18:55).
+- Differential tests: done as far as today's events allow, by GPT-6.1 Sol
+  (task `engine-http3-target/sol/difftest-task.md`, reviewed by me).
+  `engines/http3/tests/difftest.rs`: 79 passing regression scenarios from
+  h3spec v0.1.15, quiche 0.24.6 and h3 h3-v0.0.8 (clones in
+  `difftest-refs/`, nothing vendored), 193 ignored with the missing input
+  named. Table: `engine-http3-target/sol/difftest-table.md` (510 rows). No
+  (a) or (b) row: nothing to re-confirm before proving. Two (d) rows:
+  quiche accepts CANCEL_PUSH for an ID it never allowed (RFC 9114 section
+  7.2.3 says H3_ID_ERROR) and h3 accepts an Insert Count Increment past
+  the inserts (RFC 9204 section 4.4.3 says QPACK_DECODER_STREAM_ERROR).
+  The 14 scenarios ignored as "needs encoder instructions" were written
+  before `Event::Encoder`; next round, un-ignore the ones that use only Set
+  Dynamic Table Capacity or Duplicate.
+- Perf against the references: open. The engine takes parsed events and
+  the references parse bytes, so a per-operation comparison now would
+  compare different work. It needs step 5's byte adapter; bench-support is
+  not in main either.
+
+### encoder (RFC 9204 sections 3.2.3, 4.3.1 and 4.3.4)
+
+- Rust: `EncoderInstruction { SetCapacity(u64), Duplicate(u64) }`,
+  `Event::Encoder { stream, instruction }`, `Http3.decoder_capacity`
+  (reset by the restart), `Transition::Capacity`. `prepare_encoder`: no
+  row, a row not receiving or not encoder-typed: none; not the peer's
+  encoder stream: H3_FRAME_UNEXPECTED; no table advertised:
+  QPACK_ENCODER_STREAM_ERROR; a capacity up to the advertised one is taken;
+  larger, or Duplicate (empty table): QPACK_ENCODER_STREAM_ERROR. Test
+  `encoder_instructions`; the random test takes `Encoder`.
+- Lean: `Core.decoderCapacity`, `Unfilled.qpack` keeps the capacity
+  (entries still empty), `encoderInstr`, `EventRel`/`fromRust` cases,
+  `Encoder.lean` (`receive_encoder_named`, `capacity_core`,
+  `live_encoder`, two-sided with named successor), the `Live` arm,
+  `Covered`/`OctetFree`, the `step_representable` case.
+- Spec change (engine spec only, decision 1, the input domain):
+  `EncoderInDomain`, and `InDomain (.encoder _ i) = EncoderInDomain i`
+  (Set Dynamic Table Capacity and Duplicate integers below 2^64).
+  `Adapter.encoderLimits` stops those two integers at 2^64 - 1
+  (`encoderCap`; string lengths and name indices keep their budget), and
+  `encoder_limits_value` proves every instruction the reader delivers is in
+  the domain; `readNext_inDomain` uses it. A larger integer was an error
+  either way (`applyEncoder`).
+- Witness: `encoder_run` (any client with a table, any `k` up to it):
+  peer stream 3 typed as the encoder stream, `SetCapacity k` taken to
+  `clientSized` with `decoding.capacity = k` and no output, the same on
+  stream 2 refused with the engine unchanged, `Duplicate 0` closes with
+  QPACK_ENCODER_STREAM_ERROR; spec `Run`. `example_encoder_run` on
+  `exampleTableClientConfig` (table 34, k = 34).
+
+### Rule slips
+
+`python3 -I -` with stdin /dev/null once (no-op) and one empty heredoc
+(`cat > file <<'X'`, file removed at once). Neither ran anything.
+
+### Next (round 15 update)
+
+Octet storage is still blocked (HTTP/2 arena not in core or main; main
+unchanged at 64c137f81d). In order:
+1. Un-ignore the difftest scenarios `Encoder` now covers.
+2. Rest of step 2 (split `lib.rs`, constant-time lookup with the HTTP3-H1
+   (1441) shape for rows and pushes, the remaining `Rel` fields).
+3. 3b, 3c (with the H3_MESSAGE_ERROR branch of `oversizedHeaders`), 3d
+   (the encoder inserts, the one-insert witness, `Unfilled.qpack` reduced,
+   HTTP3-H2), 3e (HTTP3-H1 (1709)) once octets land. Octet-free and next:
+   `pushId`, `expirePush`, `cancelReceivedPush` on a client (a push stream
+   before its promise); they need `Push.stream`, `Kind::Push`, `pushCount`
+   in `Rel`, and the client GOAWAY's `rejectPush` over pushes with streams.
+4. Step 4, step 5 (the reader saturates the encoded count and the
+   oversized size to `u64::MAX`, refuses a Delta Base past 64 bits as
+   `Malformed` decompression; the encoder reader uses `encoderLimits`).
+5. Drop `Config.decoder_required` (redundant with `table_capacity_bytes`).
+6. Perf against the references after step 5.
+
+Open, unchanged: `tableServerConfig` has no reserved setting;
+`PendingValid` for `.started`; correction 6 (`idempotent_empty`), round 5
+item 3, the stronger `supports`, no witness of a GOAWAY that rejects
+nothing.
 
 ## Round 14
 

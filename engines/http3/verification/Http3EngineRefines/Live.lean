@@ -3,6 +3,7 @@ import Http3EngineRefines.StopReading
 import Http3EngineRefines.Goaway
 import Http3EngineRefines.LiveFrame
 import Http3EngineRefines.Decoder
+import Http3EngineRefines.Encoder
 import Http3EngineRefines.FeedbackOne
 import Http3EngineRefines.Sections
 import Http3EngineRefines.TooLarge
@@ -111,6 +112,10 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | Decoder w i =>
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_decoder h closed w i ready
+    exact ⟨o, ho, hp⟩
+  | Encoder w i =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_encoder h closed w i ready
     exact ⟨o, ho, hp⟩
   | Finish w => subst he; exact live_finish h closed w ready
   | Reset w err => subst he; exact live_reset h closed w err ready

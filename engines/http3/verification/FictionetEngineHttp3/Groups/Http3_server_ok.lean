@@ -152,7 +152,8 @@ def Http3.new
           peer_maximum_push := none,
           sent_goaway := none,
           sent_maximum_push := none,
-          insert_count := 0#u64
+          insert_count := 0#u64,
+          decoder_capacity := 0#u64
         })
     else ok none
   else ok none
