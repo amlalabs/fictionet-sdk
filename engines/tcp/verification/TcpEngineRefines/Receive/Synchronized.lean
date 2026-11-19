@@ -7,6 +7,7 @@ import TcpEngineRefines.Receive.Urgent
 import TcpEngineRefines.Send.Record
 import TcpEngineRefines.DecorateFlags
 import TcpEngineSpec.InnerKeep
+import TcpEngineSpec.Fresh
 import TcpEngineRefines.Receive.AckNeed
 import TcpEngineRefines.Receive.Data
 import TcpEngineRefines.Send.AckLeaves
@@ -309,7 +310,7 @@ theorem return_to_listen_mid (W : World B S)
           deferredLen := by simp
           deferredFull := by simp
           deferred := by simp [taken, TcpSpec.returnToListen]
-          deferredExact := fun _ h => by simp [taken] at h
+          deferredExact := by simp [taken]
           retained := rfl
           retainedExact := fun _ h => by cases h
           retainedFormed := fun _ h => by cases h
@@ -1525,10 +1526,9 @@ theorem receive_synchronized_of (W : World B S)
     rw [hu2]; split
     · exact hus
     · exact hus
-  have hfu : Fresh u := by
-    rw [hu2]; split
-    · exact fresh_updateRecent (segment W.view p) fresh
-    · exact fresh_updateRecent (segment W.view p) fresh
+  have freshU : Fresh u := by
+    rw [hu2]
+    split <;> exact TcpSpec.updateRecent_fresh t (segment W.view p) fresh
   rw [← hu2] at room ⊢
   simp only [h2, bind_ok]
   by_cases hsyn : p.flags.val.testBit 1 = true
@@ -1539,13 +1539,13 @@ theorem receive_synchronized_of (W : World B S)
     rw [hk]
     rw [← hg] at room ⊢
     exact hRA s2 a n u fx g m2 iu' room4 (by rw [huS]; exact holds) (by rw [huS]; exact notSent)
-      hclip hfu room
+      hclip freshU room
   · rw [if_fails hsyn]
     have ht : TcpSpec.trimSyn t (segment W.view p) = segment W.view p := by
       unfold TcpSpec.trimSyn; rw [hY]; simp [hsyn]
     rw [ht] at room ⊢
     exact hRA s2 a n u fx p m2 iu' room4 (by rw [huS]; exact holds) (by rw [huS]; exact notSent)
-      clip hfu room
+      clip freshU room
 
 
 

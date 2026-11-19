@@ -207,7 +207,9 @@ theorem takeBelow_enabled (src : IssSource) {start s : Shell}
     dsimp [iss]
     omega
   obtain ⟨a', take⟩ : ∃ a', TakeBelow src s.choice e₁ x a' := ⟨_, iss, fresh, cycle, rfl⟩
-  have m₂ := take.mid off m₁ (clock_keeps_room mid.clear off room.2 clock)
+  have near := (clock.within off mid clear
+    ((Engine.within_of_live room.1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
+  have m₂ := take.mid off m₁ near (clock_keeps_room mid.clear off room.2 clock)
   obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂
   refine ⟨true, { s₁ with trace := { s.trace with below := s.trace.below ++ [x] } }, s₁,
     ⟨ticked, e₁, a', clock, ⟨room, a', take, .nil⟩, fun _ => ⟨rfl, settle⟩,
@@ -231,7 +233,9 @@ theorem takeAbove_enabled (src : IssSource) {start s : Shell}
     have hi := Int.emod_lt_of_pos ((src.forPair e₁.pair).at e₁.tcb.now) (by norm_num : (0 : Int) < 2 ^ 32)
     cases x <;> simp only [Command.event, Event.IssInCycle] <;> dsimp [iss] <;> omega
   obtain ⟨a', take⟩ : ∃ a', TakeAbove src s.choice e₁ x a' := ⟨_, iss, fresh, cycle, rfl⟩
-  have m₂ := (take.mid off m₁ c₁ (clock_keeps_room mid.clear off room.2.2 clock)).1
+  have near := (clock.within off mid clear
+    ((Engine.within_of_live room.1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
+  have m₂ := (take.mid off m₁ c₁ near (clock_keeps_room mid.clear off room.2.2 clock)).1
   obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂
   refine ⟨true, { s₁ with trace := { s.trace with above := s.trace.above ++ [x] } }, s₁,
     ⟨ticked, e₁, a', clock, ⟨room, a', take, .nil⟩, fun _ => ⟨rfl, settle⟩,

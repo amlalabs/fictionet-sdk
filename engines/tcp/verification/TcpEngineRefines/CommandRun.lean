@@ -92,8 +92,8 @@ theorem CommandReady.after {src : TcpSpec.IssSource} {P : TcpSpec.SocketPair} {L
   have free8 : a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user :=
     h.free.mono (by simp only [TcpSpec.engineReserve]; omega)
       (by simp only [TcpSpec.engineReserve]; omega)
-  obtain ⟨mid', clear'⟩ := take.mid h.off h.mid h.clear free8
-  have stamp' := take.stamp h.off h.mid h.clear free8 h.stamp
+  obtain ⟨mid', clear'⟩ := take.mid h.off h.mid h.clear (h.near.mono (by norm_num)) free8
+  have stamp' := take.stamp h.off h.mid h.clear (h.near.mono (by norm_num)) free8 h.stamp
   obtain ⟨iss, -, -, rfl⟩ := take
   have kept := step_kept_still a.engine.tcb a.choice a.engine.tcb.now (still iss)
   have tcb := TcpSpec.enqueue_tcb_clear a.engine
