@@ -1,4 +1,4 @@
-import TcpEngineSpec.ShellInv
+import TcpEngineSpec.ShellStamps
 
 /-!
 The TCP machine against core's machine laws (Fable's completion plan, "The
@@ -308,10 +308,14 @@ a clear batch. -/
 theorem inv_mid {s : Shell} (inv : (shell src engineReserve start).Inv s) :
     Mid start.engine.pair start.engine.tcb.deliveryLimit s.choice s.engine ∧
       s.engine.tcb.Clear ∧ s.choice.reopenTimeWait = false := by
-  obtain ⟨wf, fits, sized, allowed, off, prev, batch, deferred, -, pair, limit, down, up⟩ := inv
+  obtain ⟨wf, fits, sized, allowed, off, prev, batch, deferred, -, pair, limit, down, up, -⟩ := inv
   exact ⟨⟨wf, fits, sized, allowed, prev, pair, limit,
     fun o m => down o (List.mem_append_left _ m), fun u m => up u (List.mem_append_left _ m),
     fun _ => deferred⟩, ⟨batch, deferred⟩, off⟩
+
+/-- The invariant gives E10 (`EStamp`). -/
+theorem inv_stamp {k : Reserve} {s : Shell} (inv : (shell src k start).Inv s) : EStamp s.engine :=
+  inv.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 /-- `Mid` after a step, with a clear batch, the same choice, the clock
 inside the domain and the traces toward the neighbors unchanged, gives the
@@ -320,10 +324,11 @@ theorem inv_of_mid {s s' : Shell} (inv : (shell src engineReserve start).Inv s)
     (mid : Mid start.engine.pair start.engine.tcb.deliveryLimit s.choice s'.engine)
     (clear : s'.engine.tcb.Clear) (choice : s'.choice = s.choice)
     (now : s'.engine.tcb.now < horizon) (down : s'.trace.down = s.trace.down)
-    (up : s'.trace.up = s.trace.up) : (shell src engineReserve start).Inv s' := by
-  obtain ⟨-, -, -, -, off, -, -, -, -, -, -, downs, ups⟩ := inv
+    (up : s'.trace.up = s.trace.up) (stamp : EStamp s'.engine) :
+    (shell src engineReserve start).Inv s' := by
+  obtain ⟨-, -, -, -, off, -, -, -, -, -, -, downs, ups, -⟩ := inv
   refine ⟨mid.wf, mid.fits, mid.sized, by rw [choice]; exact mid.allowed, by rw [choice]; exact off,
-    mid.clear, clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_⟩
+    mid.clear, clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_, stamp⟩
   · intro o m
     rcases List.mem_append.mp m with m | m
     · exact mid.down o m
@@ -399,12 +404,14 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
     rintro s o s' ⟨-, rfl⟩
     rfl
   inv_init := by
-    rintro s ⟨rfl, ⟨cfg, recovery, tcb⟩, valid, allowed, off, sized, ip, user, prev, -, trace⟩
+    intro s init
+    have stamp := init_estamp init
+    obtain ⟨rfl, ⟨cfg, recovery, tcb⟩, valid, allowed, off, sized, ip, user, prev, -, trace⟩ := init
     have wf : s.engine.tcb.Wf := by
       rw [tcb]
       exact initial_wf cfg recovery (tcb ▸ valid)
     refine ⟨⟨wf, fun old h => by rw [prev] at h; cases h⟩, ?_, sized, allowed, off, prev, ?_, ?_,
-      ?_, rfl, rfl, ?_, ?_⟩
+      ?_, rfl, rfl, ?_, ?_, stamp⟩
     · unfold Engine.Fits
       rw [ip, user, tcb]
       simp [initial]
@@ -425,7 +432,11 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
     obtain ⟨mid, clear, off⟩ := inv_mid inv
     obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => r.2)
       (fun m₁ _ free ⟨_, take, more⟩ => more.midBelow off (take.mid off m₁ free))
-    exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl
+    have stamp := step.stamp off mid clear (fun r => r.2)
+      (fun m₁ _ free ⟨_, take, more⟩ => more.midBelow off (take.mid off m₁ free))
+      (fun m₁ _ free st ⟨_, take, more⟩ =>
+        more.stampBelow off (take.mid off m₁ free) (take.stamp off m₁ free st)) (inv_stamp inv)
+    exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl stamp
   inv_takeAbove := by
     intro s now ws did s' inv h
     have bounded := shell_bounded_above inv h
@@ -434,11 +445,18 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
     obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => r.2.2)
       (fun m₁ c₁ free ⟨_, take, more⟩ =>
         (more.midAbove off (take.mid off m₁ c₁ free).1 (take.mid off m₁ c₁ free).2).1)
-    exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl
+    have stamp := step.stamp off mid clear (fun r => r.2.2)
+      (fun m₁ c₁ free ⟨_, take, more⟩ =>
+        (more.midAbove off (take.mid off m₁ c₁ free).1 (take.mid off m₁ c₁ free).2).1)
+      (fun m₁ c₁ free st ⟨_, take, more⟩ =>
+        more.stampAbove off (take.mid off m₁ c₁ free).1 (take.mid off m₁ c₁ free).2
+          (take.stamp off m₁ c₁ free st)) (inv_stamp inv)
+    exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl stamp
   inv_giveUp := by
     rintro ⟨e, c, owed, tr⟩ o s'
-      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up⟩ ⟨rfl, rfl⟩
-    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, ?_⟩
+      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp⟩
+      ⟨rfl, rfl⟩
+    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, ?_, stamp⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢
       simp only [List.length_drop] at fits ⊢
@@ -448,8 +466,9 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
       exact up u (mem_pull m)
   inv_giveDown := by
     rintro ⟨e, c, owed, tr⟩ o s'
-      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up⟩ ⟨rfl, rfl⟩
-    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, ?_, up⟩
+      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp⟩
+      ⟨rfl, rfl⟩
+    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, ?_, up, stamp⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢
       simp only [List.length_drop] at fits ⊢
@@ -458,10 +477,48 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
       dsimp only at m
       exact down d (mem_pull m)
   guarantees := by
-    rintro s ⟨-, -, -, -, -, -, -, -, -, -, -, down, up⟩
+    rintro s ⟨-, -, -, -, -, -, -, -, -, -, -, down, up, -⟩
     exact ⟨fun u m => up u (List.mem_append_right _ m),
       fun d m => down d (List.mem_append_right _ m)⟩
 
 #print axioms shell_laws
+
+/-! ## E10 in every state the machine reaches -/
+
+section Runs
+
+open TcpSpec.Stamps (Stamped)
+
+variable {src : IssSource} {start : Shell}
+
+/-- E10 with the send-side invariant, in every state of every run of the
+machine from its start, whatever segments arrive: it is part of `Inv`. -/
+theorem shell_estamp (init : (shell src engineReserve start).init start) {s : Shell}
+    (run : (shell src engineReserve start).Run start s) : EStamp s.engine :=
+  inv_stamp (Spec.Laws.run_inv (shell_laws src start) ((shell_laws src start).inv_init init) run)
+
+/-- The TCB of every state the machine reaches from its start is
+`Stamped`, whatever segments arrive (Fable's round-11 finding 1: the shell
+form of `Stamps.run_stamped`). -/
+theorem shell_stamped (init : (shell src engineReserve start).init start) {s : Shell}
+    (run : (shell src engineReserve start).Run start s) : Stamped s.engine.tcb :=
+  (shell_estamp init run).1.1
+
+/-- Spec issue E10 in every state the machine reaches from its start: a
+timestamp record at or below SND.UNA exists only while SND.UNA = SND.NXT,
+and every record above SND.UNA is the end of a retransmission-queue entry
+(RFC 7323 section 4, RFC 6298 section 3). These are `Rel.Body.stale` and
+the left-to-right half of `SentView.stamps`. -/
+theorem shell_stamps (init : (shell src engineReserve start).init start) {s : Shell}
+    (run : (shell src engineReserve start).Run start s) :
+    (∀ h ∈ s.engine.tcb.tsHistory, h.2.2 ≤ s.engine.tcb.sndUna →
+        s.engine.tcb.sndUna = s.engine.tcb.sndNext) ∧
+      (∀ h ∈ s.engine.tcb.tsHistory, s.engine.tcb.sndUna < h.2.2 →
+        ∃ x ∈ s.engine.tcb.outstanding, h.2.2 = x.start + x.length) :=
+  ⟨(shell_stamped init run).stale, (shell_stamped init run).keyedEnd⟩
+
+end Runs
+
+#print axioms shell_stamps
 
 end TcpSpec

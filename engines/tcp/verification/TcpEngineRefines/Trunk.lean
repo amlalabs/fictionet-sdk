@@ -10,9 +10,13 @@ and RFC 9293 sections 3.8.3 and 3.8.6): its state, SND.UNA, SND.NXT,
 SND.WND, the user and persist deadlines, cwnd, the head of the
 retransmission queue, and the timestamp state.
 
-`BeforeRel b t` says the engine's snapshot `b` (`rules::Before`) holds those
-fields of the spec TCB `t`; `before_spec` proves the translated `before`
-takes it from any engine whose connection state is `t` (`Body`).
+`BeforeRel base text b t` says the engine's snapshot `b` (`rules::Before`) holds those
+fields of the spec TCB `t`, the head of the queue read against the send
+buffer's text `text` from `base`; `before_spec` proves the translated
+`before` takes it from any engine whose connection state is `t` (`Body`),
+with the `base` and `text` of that engine's send buffer and queue
+(`RangesView`, `SentView`), so the head's text is the engine's (Fable's
+round-15 finding 2).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -23,7 +27,7 @@ namespace TcpEngineRefines
 variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
 /-- The fields of the spec TCB `finalize` reads from before the event. -/
-structure BeforeRel (b : rules.Before) (t : TcpSpec.Tcb) : Prop where
+structure BeforeRel (base : Int) (text : List UInt8) (b : rules.Before) (t : TcpSpec.Tcb) : Prop where
   state : state b.state = t.state
   sndUna : spos b.snd_una t.sndUna
   sndNext : spos b.snd_next t.sndNext
@@ -33,7 +37,7 @@ structure BeforeRel (b : rules.Before) (t : TcpSpec.Tcb) : Prop where
   cwnd : b.cwnd.val = t.congestion.cwnd
   /-- RFC 6298 section 5: the head of the retransmission queue
   (`resent`, the R1 advice, `timerFloor`). -/
-  head : ∃ base text, List.Forall₂ (SentRel base text) b.head.toList t.outstanding.head?.toList
+  head : List.Forall₂ (SentRel base text) b.head.toList t.outstanding.head?.toList
   timestampsActive : b.timestamps_active = t.timestampsActive
   tsRecent : b.ts_recent.map (fun x => (seq x.1, x.2.val)) = t.tsRecent
 
@@ -57,16 +61,19 @@ theorem deadline_spec (tc : control.Tcb) (k : Usize) :
 theorem before_spec (W : World B S)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t) :
-    ∃ b, rules.Tcp.before W.asRef W.asMut W.clone W.services s = ok b ∧ BeforeRel b t := by
+    ∃ b, rules.Tcp.before W.asRef W.asMut W.clone W.services s = ok b ∧
+      ∃ base text, RangesView W s.ranges base text ∧
+        SentView s.sent base text t.outstanding (liveStamps t) ∧ BeforeRel base text b t := by
   have r := body.tcb
-  obtain ⟨base, text, -, view, -⟩ := body.send
+  obtain ⟨base, text, ranges, view, -⟩ := body.send
   obtain ⟨o, ho, hov⟩ := deadline_spec s.tcb control.PROBE
   have probe := r.probe
   unfold storedRow at probe
   unfold rules.Tcp.before
   rw [ho, bind_ok, front_spec s.sent view.head, bind_ok]
-  refine ⟨_, rfl, ⟨r.state, r.sndUna, r.sndNext, r.sndWindow, r.userDeadline, ?_, ?_,
-    ⟨base, text, forall₂_head view.entries⟩, r.timestampsActive, r.tsRecent⟩⟩
+  refine ⟨_, rfl, base, text, ranges, view, ⟨r.state, r.sndUna, r.sndNext, r.sndWindow,
+    r.userDeadline, ?_, ?_,
+    forall₂_head view.entries, r.timestampsActive, r.tsRecent⟩⟩
   · unfold stored
     rw [hov, probe]
   · have hc := congrArg TcpSpec.Congestion.cwnd r.congestion

@@ -1,4 +1,5 @@
 import TcpEngineSpec.Room
+import TcpEngineSpec.EStamp
 import Machine
 
 /-!
@@ -316,7 +317,13 @@ and, for a send, forbids fragmentation. `GuaranteesUp`: every range of
 text given to the application fits the delivery limit it was configured
 with. The stronger byte-stream promise (the text given up is the peer's
 stream in order) needs the receive-stream invariant and is not stated
-here yet; see HANDOFF.md. -/
+here yet; see HANDOFF.md.
+
+`Inv` ends with E10 (`EStamp`, RFC 7323 section 4): the timestamp history
+holds no record at or below SND.UNA while data is in flight, and each
+record above it is an entry end. It is kept by every step
+(`StepWith.stamp`, `ShellStamps.lean`), and the engine's poll, which
+moves `Rel.Body.stale` forward, needs it. -/
 noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     Machines.Spec Shell Below Effect Command IpOutput where
   init s := s = start ∧ (∃ cfg recovery, s.engine.tcb = initial cfg recovery) ∧
@@ -331,7 +338,8 @@ noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     s.engine.pair = start.engine.pair ∧
     s.engine.tcb.deliveryLimit = start.engine.tcb.deliveryLimit ∧
     (∀ o ∈ s.engine.ipQueue ++ s.trace.down, o.Promised start.engine.pair) ∧
-    (∀ u ∈ s.engine.userQueue ++ s.trace.up, u.Promised start.engine.tcb.deliveryLimit)
+    (∀ u ∈ s.engine.userQueue ++ s.trace.up, u.Promised start.engine.tcb.deliveryLimit) ∧
+    EStamp s.engine
   takeBelow s now xs did s' :=
     ∃ s₁, StepWith k (fun s => ¬ s.engine.Spent ∧ s.engine.Room k) (TakeBelow src s.choice)
       s now xs did s₁ ∧ s' = { s₁ with trace := { s.trace with below := s.trace.below ++ xs } }
