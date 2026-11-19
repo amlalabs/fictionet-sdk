@@ -1793,7 +1793,8 @@ impl<
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
             let probe = message(
-                wire(t.snd_next - 1),
+                // SEG.SEQ = SND.NXT - 1 modulo 2^32 (RFC 9293 3.8.4, 3.8.6.1).
+                wire(t.snd_next.wrapping_sub(1)),
                 Some(wire(t.rcv_next)),
                 0,
                 None,
@@ -1853,7 +1854,7 @@ impl<
         let at = later(t.now, t.keep_interval);
         t.set_deadline(KEEP, Some(at));
         let probe = message(
-            wire(t.snd_next - 1),
+            wire(t.snd_next.wrapping_sub(1)),
             Some(wire(t.rcv_next)),
             0,
             None,
