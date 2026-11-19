@@ -9,11 +9,10 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_loopback4
-public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.send_Ip_reachable4
 public import FictionetEngineIp.Groups.options_option_end
-public import FictionetEngineIp.Groups.send_Ip_transmit_loop
+public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send_options_of_loop
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.send_Fragmented
@@ -165,14 +164,11 @@ def send.Ip.emit_icmp
         if sent
         then
           let (_, d) ← fictionet_core.deque.Deque.pop_front self1.icmp
-          let self2 ←
-            engine.Ip.release_storage bufferBufferInst { self1 with icmp := d }
-              charge
           if error6
           then
-            let i ← self2.error_send_credit - 1000#u64
-            ok (true, { self2 with error_send_credit := i })
-          else ok (true, self2)
+            let i ← self1.error_send_credit - 1000#u64
+            ok (true, { self1 with error_send_credit := i, icmp := d })
+          else ok (true, { self1 with icmp := d })
         else ok (false, self1)
     else send.Ip.refuse_first bufferBufferInst self
 
