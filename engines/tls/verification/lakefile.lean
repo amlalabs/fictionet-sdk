@@ -273,3 +273,6 @@ package tlsSpec where
 
 -- Fable's client-window record budget (`ClientRecordsInv`).
 @[default_target] lean_lib TlsClientBudget
+
+-- Fable's `client_flight_enabled`: the client's last flight goes out.
+@[default_target] lean_lib TlsClientFlight
