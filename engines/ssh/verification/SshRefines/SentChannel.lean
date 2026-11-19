@@ -1,14 +1,20 @@
 import SshRefines.SentService
 import SshRefines.OpenLocal
+import SshRefines.Answer
 
-/-! # Effects of sending channel messages (RFC 4254 sections 5.1, 5.3)
+/-! # Effects of sending connection messages (RFC 4254 sections 4, 5, 6.3, 7.1)
 
 More arms of `SshSpec.sentEffects`, for the service queue's flush
 (`flushService`): `live_by_peer_spec` (the first channel with a peer number
 that has not closed both ways, `SshSpec.sentEffects`' search),
 `sent_close_spec` (a sent CLOSE marks that channel), `sent_confirm_spec` (a
-sent OPEN_CONFIRMATION confirms the channel and tells the application) and
-`sent_open_spec` (a sent CHANNEL_OPEN marks its pending open, `markSent`). -/
+sent OPEN_CONFIRMATION confirms the channel and tells the application),
+`sent_open_spec` (a sent CHANNEL_OPEN marks its pending open, `markSent`),
+`sent_global_spec` (a global request waits for its reply; a tcpip-forward
+records the remote listener) and `sent_request_spec` (a channel request waits
+for its reply on its channel, `waitOut`; an X11 request records the grant).
+Two machine limits of owner decision 1, stated on the spec state and asked
+only where the Rust grows a list: `RemoteFits` and `RequestsOutFits`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ssh
@@ -394,9 +400,257 @@ theorem sent_open_spec (bi : world.Bytes B) (wi : world.World W B N M)
         simp only [differ, ↓reduceIte]
 
 
+/-- The remote listener list is shorter than `Usize.max`, so one more can be
+recorded (owner decision 1: a machine limit on the spec state). -/
+def RemoteFits (a : SshSpec.State) : Prop := a.remoteForwards.length < Usize.max
+
+/-- The engine's global request asks the peer to listen. -/
+def IsTcpipForward (request : types.GlobalReq B) : Prop :=
+  ∃ addr port, request = .TcpipForward addr port
+
+/-- RFC 4254 sections 4, 7.1: a sent global request that wants a reply waits
+for it in `globalOut`, and a sent tcpip-forward records the remote listener. -/
+theorem sent_global_spec (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
+    (s : engine.Ssh B W A N M) (wf : Wf s) (laws : Laws bi wi ai m c s.world)
+    (reply : Bool) (request : types.GlobalReq B)
+    (room : reply = true → (ringList s.global_out).length < s.global_out.slots.val.length)
+    (remote : IsTcpipForward request → RemoteFits (view m c s)) :
+    ∃ s', engine.Ssh.sent_effects bi wi ai s (.GlobalRequest reply request) = ok s' ∧ Wf s' ∧
+      Keeps s s' ∧ view m c s' =
+        SshSpec.sentEffects c (view m c s) (.globalRequest reply (globalReq m request)) := by
+  -- The reply wait.
+  obtain ⟨s1, h1, w1, v1, f1⟩ : ∃ s1 : engine.Ssh B W A N M,
+      (if reply then do
+          let (_, r) ← ring.Ring.push s.global_out
+            ({ want_reply := reply, request } : engine.PendingGlobal B)
+          ok { s with global_out := r }
+        else ok s) = ok s1 ∧ Wf s1 ∧
+      view m c s1 = (if reply then { view m c s with globalOut :=
+        (view m c s).globalOut ++ [⟨reply, globalReq m request⟩] } else view m c s) ∧
+      s1.remote_forwards = s.remote_forwards ∧ s1.settings = s.settings ∧ s1.world = s.world := by
+    cases reply with
+    | false => exact ⟨s, rfl, wf, rfl, rfl, rfl, rfl⟩
+    | true =>
+      obtain ⟨r', hpush, hheld, hlen⟩ := push_spec s.global_out _ wf.globalOut
+        ({ want_reply := true, request } : engine.PendingGlobal B) (room rfl)
+      refine ⟨{ s with global_out := r' }, by simp [hpush],
+        { wf with globalOut := ringWf_of_holds hheld,
+                  caps := wf.caps.keep rfl rfl rfl rfl rfl rfl rfl hlen }, ?_, rfl, rfl, rfl⟩
+      simp [view, ringList_of_holds hheld, pendingGlobal]
+  obtain ⟨f1, set1, world1⟩ := f1
+  have spec : SshSpec.sentEffects c (view m c s) (.globalRequest reply (globalReq m request)) =
+      (let a := if reply then { view m c s with globalOut :=
+          (view m c s).globalOut ++ [⟨reply, globalReq m request⟩] } else view m c s
+        match globalReq m request with
+        | .tcpipForward addr port => { a with remoteForwards := a.remoteForwards ++ [⟨addr, port⟩] }
+        | .cancelTcpipForward .. => a
+        | _ => a) := rfl
+  rw [spec, ← v1]
+  cases request with
+  | TcpipForward addr port =>
+    have rf : (orderedList s1.remote_forwards).length < Usize.max := by
+      have := remote ⟨addr, port, rfl⟩
+      unfold RemoteFits at this
+      simpa [view, f1] using this
+    obtain ⟨o', ho', hh'⟩ := OrderedProofs.push_spec w1.remoteForwards
+      ({ address := addr, port } : world.Forward B) rf
+    have rfWf : OrdWf o' := by unfold OrdWf; rw [orderedList_of_holds hh']; exact hh'
+    refine ⟨{ s1 with remote_forwards := o' }, ?_,
+      { w1 with remoteForwards := rfWf, caps := w1.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl },
+      ⟨set1, world1⟩, ?_⟩
+    · simp only [engine.Ssh.sent_effects, engine.Ssh.sent_global, laws.cloneBytes, bind_ok]
+      rw [h1]
+      simp [ho']
+    · show { view m c s1 with remoteForwards := (orderedList o').map (forward m) } = _
+      rw [orderedList_of_holds hh', List.map_append]
+      rfl
+  | CancelTcpipForward addr port =>
+    refine ⟨s1, ?_, w1, ⟨set1, world1⟩, rfl⟩
+    simp only [engine.Ssh.sent_effects, engine.Ssh.sent_global, bind_ok]
+    rw [h1]
+    simp
+  | Other label data =>
+    refine ⟨s1, ?_, w1, ⟨set1, world1⟩, rfl⟩
+    simp only [engine.Ssh.sent_effects, engine.Ssh.sent_global, bind_ok]
+    rw [h1]
+    simp
+
+/-- The single-connection flag of an X11 request (RFC 4254 section 6.3.1). -/
+def x11Of : types.ChanReq B → Option Bool
+  | .X11Req single _ _ _ => some single
+  | _ => none
+
+/-- RFC 4254 section 5.4: a request sent on channel `id` that wants a reply
+waits for it, after the ones sent before it. -/
+def waitOut (a : SshSpec.State) (id : UInt32) (q : SshSpec.PendingRequest) : SshSpec.State :=
+  { a with requestsOut := fun i => if i = id then a.requestsOut i ++ [q] else a.requestsOut i }
+
+/-- The outgoing requests of the live channel with that peer number are fewer
+than `Usize.max`, so one more can wait for its reply (owner decision 1: a
+machine limit on the spec state; the spec leaves this trusted growth
+unbounded). -/
+def RequestsOutFits (a : SshSpec.State) (peer : UInt32) : Prop :=
+  ∀ g, a.channels.find? (fun ch => livePeer peer ch) = some g →
+    (a.requestsOut g.localId).length < Usize.max
+
+/-- RFC 4254 sections 5.4, 6.3.1: a sent channel request that wants a reply
+waits for it on its channel, and a sent X11 request records the grant. -/
+theorem sent_request_spec (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
+    (s : engine.Ssh B W A N M) (wf : Wf s) (peer : Std.U32) (reply : Bool)
+    (request : types.ChanReq B)
+    (fits : reply = true → RequestsOutFits (view m c s) (u32 peer)) :
+    ∃ s', engine.Ssh.sent_effects bi wi ai s (.ChannelRequest peer reply request) = ok s' ∧
+      Wf s' ∧ Keeps s s' ∧ view m c s' = SshSpec.sentEffects c (view m c s)
+        (.channelRequest (u32 peer) reply (chanReq m request)) := by
+  obtain ⟨r, hr, hrv⟩ := live_by_peer_spec bi wi ai m c s wf peer
+  have spec : ∀ a : SshSpec.State, SshSpec.sentEffects c a
+      (.channelRequest (u32 peer) reply (chanReq m request)) =
+      match a.channels.find? (fun ch => livePeer (u32 peer) ch) with
+      | none => a
+      | some g =>
+        let a1 := if reply then waitOut a g.localId ⟨reply, chanReq m request⟩ else a
+        match x11Of request with
+        | some single => SshSpec.putChannel a1 { g with x11 := some single, x11Used := false }
+        | none => a1 := by
+    intro a
+    cases request <;> rfl
+  rw [spec]
+  cases hg : (view m c s).channels.find? (fun ch => livePeer (u32 peer) ch) with
+  | none =>
+    rw [hg] at hrv
+    subst hrv
+    refine ⟨s, ?_, wf, ⟨rfl, rfl⟩, rfl⟩
+    simp only [engine.Ssh.sent_effects, engine.Ssh.sent_channel_request, hr, bind_ok,
+      engine.Ssh.channel_at]
+    cases request <;> simp
+  | some g =>
+    rw [hg] at hrv
+    obtain ⟨key, ch, rfl, held, rfl⟩ := hrv
+    obtain ⟨ks, hks⟩ := wf.channels
+    have hs : slotItem s.channels key.val = some ch := by unfold slotItem; rw [held]
+    obtain ⟨back, hget, hback⟩ := get_mut_spec s.channels key
+    rw [hs] at hget
+    have mem : ch ∈ slabList s.channels := by
+      obtain ⟨k, hk, hk', e, x⟩ := slotItem_some hks hs
+      rw [slabList_of_holds hks]
+      exact x ▸ List.getElem_mem hk
+    obtain ⟨rb, rin, rout, lb, lin⟩ := wf.channelRings ch mem
+    have chKey : ch.id.val = key.val := wf.channelKeys _ _ held
+    have reqOut : (view m c s).requestsOut (u32 ch.id) =
+        (ringList ch.requests_out).map (pendingRequest m) := by
+      have := requestsOut_slot (m := m) hks wf.channelKeys ch.id
+      rw [chKey, hs] at this
+      exact this
+    have reqIn : (view m c s).requestsIn (u32 ch.id) =
+        (ringList ch.requests_in).map (pendingRequest m) := by
+      have := requestsIn_slot (m := m) hks wf.channelKeys ch.id
+      rw [chKey, hs] at this
+      exact this
+    -- The request ring after the wait.
+    obtain ⟨ro, hheld, hpushed, hkept⟩ : ∃ ro, Holds ro (ringList ch.requests_out ++
+          (if reply then [({ want_reply := reply, request } : engine.PendingRequest B)] else [])) ∧
+        (reply = true → ring.Ring.push_growing ch.requests_out
+          ({ want_reply := true, request } : engine.PendingRequest B) = ok ro) ∧
+        (reply = false → ro = ch.requests_out) := by
+      cases reply with
+      | false =>
+        refine ⟨ch.requests_out, ?_, fun e => absurd e (by decide), fun _ => rfl⟩
+        simp only [Bool.false_eq_true, ↓reduceIte, List.append_nil]
+        exact rout
+      | true =>
+        have room := fits rfl (channel m ch) hg
+        rw [show (channel m ch).localId = u32 ch.id from rfl, reqOut, List.length_map] at room
+        obtain ⟨r', hpush, hh⟩ := push_growing_spec ch.requests_out _ rout
+          ({ want_reply := true, request } : engine.PendingRequest B) room
+        exact ⟨r', by simpa using hh, fun _ => hpush, fun e => by cases e⟩
+    let ch1 : engine.Channel B := { ch with requests_out := ro }
+    let ch2 : engine.Channel B := match x11Of request with
+      | none => ch1
+      | some single => { ch1 with x11_used := false, x11 := some single }
+    obtain ⟨bslots, border, blen⟩ := hback ch hs ch2
+    have w : Written s.channels (back (some ch2)) key.val ch2 := ⟨bslots, border, blen⟩
+    have same : ch2.id = ch.id := by simp only [ch2]; split <;> rfl
+    have rings2 : RingWf ch2.buffered ∧ RingWf ch2.requests_in ∧ RingWf ch2.requests_out ∧
+        ch2.buffered.slots.val.length = s.settings.buffer_limit.val ∧
+        ch2.requests_in.slots.val.length = s.settings.request_limit.val := by
+      have r2 : RingWf ro := ringWf_of_holds hheld
+      simp only [ch2]
+      split <;> exact ⟨rb, rin, r2, lb, lin⟩
+    have wf2 := Wf.replaced (ch' := ch2) wf held same rings2 w
+    have put := put_channel_view_requests (m := m) (c := c) (ch' := ch2) wf held same w
+    refine ⟨{ s with channels := back (some ch2) }, ?_, wf2, ⟨rfl, rfl⟩, ?_⟩
+    · simp only [engine.Ssh.sent_effects, engine.Ssh.sent_channel_request, hr, bind_ok,
+        engine.Ssh.channel_at, hget]
+      simp only [ch2, ch1]
+      cases reply with
+      | false => cases request <;> simp [x11Of, hkept rfl]
+      | true => cases request <;> simp [x11Of, hpushed rfl]
+    · rw [put]
+      have inEq : (fun i => if i = u32 ch.id then
+          (ringList ch2.requests_in).map (pendingRequest m) else (view m c s).requestsIn i) =
+          (view m c s).requestsIn := by
+        have e2 : ch2.requests_in = ch.requests_in := by simp only [ch2]; split <;> rfl
+        funext i
+        by_cases e : i = u32 ch.id
+        · simp only [e, ↓reduceIte, reqIn, e2]
+        · simp only [e, ↓reduceIte]
+      have o2 : ch2.requests_out = ro := by simp only [ch2]; split <;> rfl
+      rw [inEq, o2, ringList_of_holds hheld]
+      let a1 := if reply then waitOut (view m c s) (channel m ch).localId
+        ⟨reply, chanReq m request⟩ else view m c s
+      have outEq : (fun i => if i = u32 ch.id then
+          (ringList ch.requests_out ++ (if reply then
+            [({ want_reply := reply, request } : engine.PendingRequest B)] else [])).map
+            (pendingRequest m) else (view m c s).requestsOut i) = a1.requestsOut := by
+        funext i
+        cases reply with
+        | false =>
+          by_cases e : i = u32 ch.id
+          · simp only [a1, e, ↓reduceIte, reqOut, List.append_nil, Bool.false_eq_true]
+          · simp only [a1, e, ↓reduceIte, Bool.false_eq_true]
+        | true =>
+          by_cases e : i = u32 ch.id
+          · simp only [a1, waitOut, e, ↓reduceIte, reqOut, List.map_append, channel]
+            rfl
+          · have e' : ¬ i = (channel m ch).localId := e
+            simp only [a1, waitOut, e, e', ↓reduceIte]
+      rw [outEq]
+      have held' := putChannel_held (m := m) (c := c) wf held
+      have chs := congrArg SshSpec.State.channels held'
+      have ka : ∀ y : SshSpec.Channel, SshSpec.putChannel a1 y =
+          { a1 with channels := (SshSpec.putChannel (view m c s) y).channels } := by
+        intro y
+        simp only [a1]
+        cases reply <;> rfl
+      have left : ∀ y : SshSpec.Channel, ({ SshSpec.putChannel (view m c s) y with
+          requestsIn := (view m c s).requestsIn, requestsOut := a1.requestsOut } : SshSpec.State) =
+          { a1 with channels := (SshSpec.putChannel (view m c s) y).channels } := by
+        intro y
+        simp only [a1]
+        cases reply <;> rfl
+      rw [left]
+      cases hx : x11Of request with
+      | none =>
+        have c2 : channel m ch2 = channel m ch := by simp only [ch2, hx]; rfl
+        rw [c2, chs]
+        show _ = a1
+        simp only [a1]
+        cases reply <;> rfl
+      | some single =>
+        have c2 : channel m ch2 = { channel m ch with x11 := some single, x11Used := false } := by
+          simp only [ch2, hx]; rfl
+        rw [c2]
+        show _ = SshSpec.putChannel a1 { channel m ch with x11 := some single, x11Used := false }
+        rw [ka]
+
 end SshRefines
 
 #print axioms SshRefines.sent_open_spec
 #print axioms SshRefines.sent_confirm_spec
 #print axioms SshRefines.live_by_peer_spec
 #print axioms SshRefines.sent_close_spec
+
+#print axioms SshRefines.sent_global_spec
+#print axioms SshRefines.sent_request_spec
