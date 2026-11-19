@@ -267,6 +267,33 @@ fn expire_bindings(bindings: &mut [Binding], now: u64) {
     }
 }
 
+/// 2^32 seconds in milliseconds: a binding's seconds left must stay below
+/// it to fit the 32-bit lease time field (RFC 2132 section 9.2).
+const REMAINING: u64 = 4_294_967_296_000;
+
+/// Whether `expires` is `REMAINING` milliseconds or more after `now`.
+fn too_late(expires: Option<u64>, now: u64) -> bool {
+    match expires {
+        Some(t) => (t > now) && (t - now >= REMAINING),
+        None => false,
+    }
+}
+
+/// Whether some binding of `bindings` expires `REMAINING` milliseconds or
+/// more after `now`, so its seconds left would not fit 32 bits. A server
+/// never commits such a binding: every expiry is a commit time plus a
+/// 32-bit lease time, and the clock only grows.
+fn expires_too_late(bindings: &[Binding], now: u64) -> bool {
+    let mut i = 0;
+    while i < bindings.len() {
+        if too_late(bindings[i].expires, now) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// `serverTick`'s offer rule: keep the offers still held at `now`.
 fn held_offers(offers: Vec<HeldOffer>, now: u64) -> Vec<HeldOffer> {
     let mut kept = Vec::new();
@@ -281,8 +308,9 @@ fn held_offers(offers: Vec<HeldOffer>, now: u64) -> Vec<HeldOffer> {
 impl<B, const OUT: usize> Server<B, OUT> {
     /// RFC 2131 sections 3.3 and 4: restart from the persistent clock and
     /// the committed database (`serverInitial`): expired bindings are no
-    /// longer live. `None` when the clock is past [`LIMIT`] or the queue
-    /// has no room for one durable write and its reply.
+    /// longer live. `None` when the clock is past [`LIMIT`], the queue
+    /// has no room for one durable write and its reply, or a binding
+    /// expires 2^32 seconds or more after `now` (no server commits one).
     pub fn new(
         config: ServerConfig,
         now: u64,
@@ -290,6 +318,9 @@ impl<B, const OUT: usize> Server<B, OUT> {
         unavailable: Vec<u32>,
     ) -> Option<Self> {
         if (now > LIMIT) | (OUT < 2) {
+            return None;
+        }
+        if expires_too_late(&committed, now) {
             return None;
         }
         let mut bindings = committed;
@@ -477,6 +508,16 @@ mod tests {
         assert!(s.bindings[0].activity == Activity::Inactive);
         assert!(s.bindings[1].activity == Activity::Active);
         assert!(S::new(config(), LIMIT + 1, vec![], vec![]).is_none());
+    }
+
+    #[test]
+    fn restart_refuses_an_expiry_past_32_bit_seconds() {
+        let now = 5_000;
+        let last = now + REMAINING - 1;
+        assert!(S::new(config(), now, vec![binding(Some(last))], vec![]).is_some());
+        let far = vec![binding(Some(last)), binding(Some(now + REMAINING))];
+        assert!(S::new(config(), now, far, vec![]).is_none());
+        assert!(S::new(config(), now, vec![binding(None)], vec![]).is_some());
     }
 
     #[test]

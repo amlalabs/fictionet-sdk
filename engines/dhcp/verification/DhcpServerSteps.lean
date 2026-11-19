@@ -239,31 +239,136 @@ theorem tick_view (s : server.Server B OUT) (xs : List server.ServerOutput) (ms 
   rw [hn]
   rfl
 
+/-! ## Expiries within 32-bit seconds -/
+
+/-- `serverTick` keeps every expiry less than 2^32 seconds ahead: it
+changes no expiry and the clock only grows. -/
+theorem expiriesFit_serverTick {a : DhcpEngineSpec.ServerState}
+    (h : DhcpEngineSpec.Interface.ExpiriesFit a.now a.bindings) (ms : Nat) :
+    DhcpEngineSpec.Interface.ExpiriesFit (DhcpEngineSpec.serverTick a ms).now
+      (DhcpEngineSpec.serverTick a ms).bindings := by
+  intro b hb t ht
+  simp only [DhcpEngineSpec.serverTick, List.mem_map] at hb ⊢
+  obtain ⟨b0, hb0, rfl⟩ := hb
+  have ht0 : t ∈ b0.expires := by
+    by_cases hr : DhcpEngineSpec.reached (a.now + ms) b0.expires = true
+    · simpa [hr] using ht
+    · simpa [hr] using ht
+  have := h b0 hb0 t ht0
+  omega
+
+/-- The test of `too_late`: an expiry 2^32 seconds or more after `now`. -/
+def late (now : U64) (b : server.Binding) : Bool :=
+  match b.expires with
+  | none => false
+  | some t => decide (now.val + 2 ^ 32 * 1000 ≤ t.val)
+
+theorem too_late_spec (b : server.Binding) (now : U64) :
+    server.too_late b.expires now = ok (late now b) := by
+  unfold server.too_late late
+  cases b.expires with
+  | none => rfl
+  | some t =>
+    simp only
+    by_cases htn : now.val < t.val
+    · have hgt : t > now := (UScalar.lt_equiv _ _).mpr htn
+      obtain ⟨d, hd, hdv⟩ := ok_of_spec (U64.sub_spec (x := t) (y := now)
+        ((UScalar.le_equiv _ _).mpr (by omega)))
+      simp only [hgt, ↓reduceIte, hd, bind_ok, ok.injEq]
+      have hR : server.REMAINING.val = 2 ^ 32 * 1000 := by
+        simp [server.REMAINING]
+      apply decide_eq_decide.mpr
+      rw [ge_iff_le, UScalar.le_equiv, hR, hdv.1]
+      omega
+    · have hgt : ¬ t > now := fun h => htn ((UScalar.lt_equiv _ _).mp h)
+      simp only [hgt, ↓reduceIte, ok.injEq]
+      symm
+      simp only [decide_eq_false_iff_not]
+      omega
+
+/-- The loop of `expires_too_late` from row `i`. -/
+theorem expires_too_late_loop_spec (l : Slice server.Binding) (now : U64) :
+    ∀ (n : Nat) (i : Usize), l.val.length - i.val ≤ n → i.val ≤ l.val.length →
+      server.expires_too_late_loop l now i = ok ((l.val.drop i.val).any (late now)) := by
+  intro n
+  induction n with
+  | zero =>
+    intro i hk hle
+    have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, slice_len]; omega
+    rw [server.expires_too_late_loop]
+    simp only [hge, ↓reduceIte]
+    have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
+    simp [this]
+  | succ n ih =>
+    intro i hk hle
+    by_cases hi : i.val < l.val.length
+    · have hlt : i < Slice.len l := by rw [UScalar.lt_equiv, slice_len]; exact hi
+      obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec l i hi)
+      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+        (by scalar_tac))
+      have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
+      have hdrop : l.val.drop i.val = y :: l.val.drop (i.val + 1) := by
+        rw [List.drop_eq_getElem_cons hi, ← hyv]
+      rw [server.expires_too_late_loop]
+      simp only [hlt, ↓reduceIte, hy, bind_ok, too_late_spec]
+      rw [hdrop, List.any_cons]
+      cases hl : late now y
+      · simp only [Bool.false_eq_true, ↓reduceIte, hi2, bind_ok, Bool.false_or]
+        rw [ih i2 (by omega) (by omega), hi2']
+      · simp
+    · have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, slice_len]; omega
+      rw [server.expires_too_late_loop]
+      simp only [hge, ↓reduceIte]
+      have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
+      simp [this]
+
+/-- No binding is late exactly when every expiry is less than 2^32
+seconds ahead. -/
+theorem late_iff (now : U64) (l : List server.Binding) :
+    l.any (late now) = false ↔
+      DhcpEngineSpec.Interface.ExpiriesFit now.val (l.map binding) := by
+  simp only [List.any_eq_false, DhcpEngineSpec.Interface.ExpiriesFit, List.mem_map,
+    forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+  apply forall_congr'
+  intro b
+  apply imp_congr_right
+  intro _
+  unfold late
+  cases he : b.expires with
+  | none => simp [binding, he]
+  | some t => simp [binding, he]
+
 /-- The invariant holds after any allowed transition that keeps the clock
-and the entropy count within `LIMIT`. -/
+and the entropy count within `LIMIT` and every expiry within 2^32 seconds
+ahead. -/
 theorem Inv.step {a t : DhcpEngineSpec.ServerState} {x : DhcpEngineSpec.ServerAction}
     {o : DhcpEngineSpec.ServerObservation} (hi : Inv c a)
     (ht : DhcpEngineSpec.ServerTransition c r a x o t) (hn : t.now ≤ limit)
-    (he : t.entropyIndex ≤ limit) (hw : t.storage = .ready ↔ t.afterStored = []) : Inv c t where
+    (he : t.entropyIndex ≤ limit) (hw : t.storage = .ready ↔ t.afterStored = [])
+    (hx : DhcpEngineSpec.Interface.ExpiriesFit t.now t.bindings) : Inv c t where
   now := hn
   entropy := he
   safe := DhcpEngineSpec.ServerProgress.transition_storage_safe ht hi.safe
   charge := DhcpEngineSpec.Capacity.output_step ht hi.charge
   waiting := hw
+  remaining := hx
 
 /-- `Server::new` restarts in `serverInitial` from the clock and the
 committed database it is handed, or refuses exactly when the clock is past
-`LIMIT` or the queue has no room for a write and its reply (which no
-sound configuration has). -/
+`LIMIT`, the queue has no room for a write and its reply (which no sound
+configuration has), or a binding expires 2^32 seconds or more ahead (which
+no server commits, `ExpiriesFit`). -/
 theorem new_spec (cfg : server.ServerConfig) (hc : Corresponds OUT cfg c) (now : U64)
     (committed : alloc.vec.Vec server.Binding) (unavailable : alloc.vec.Vec U32) :
     ∃ res, server.Server.new B OUT cfg now committed unavailable = ok res ∧
       ((∃ s, res = some s ∧ now.val ≤ limit ∧ 2 ≤ OUT.val ∧
+          DhcpEngineSpec.Interface.ExpiriesFit now.val (committed.val.map binding) ∧
           Related msg c s (DhcpEngineSpec.serverInitial now.val (committed.val.map binding)
             (unavailable.val.map w32)) ∧
           Inv c (DhcpEngineSpec.serverInitial now.val (committed.val.map binding)
             (unavailable.val.map w32))) ∨
-        (res = none ∧ (limit < now.val ∨ OUT.val < 2))) := by
+        (res = none ∧ (limit < now.val ∨ OUT.val < 2 ∨
+          ¬ DhcpEngineSpec.Interface.ExpiriesFit now.val (committed.val.map binding)))) := by
   unfold server.Server.new
   rw [limit_eq]
   simp only [bind_ok]
@@ -272,17 +377,35 @@ theorem new_spec (cfg : server.ServerConfig) (hc : Corresponds OUT cfg c) (now :
       simp only [Bool.or_eq_true, decide_eq_true_eq, gt_iff_lt, UScalar.lt_equiv]
       simpa using hr
     simp only [hb, ↓reduceIte]
-    exact ⟨none, rfl, Or.inr ⟨rfl, hr⟩⟩
+    refine ⟨none, rfl, Or.inr ⟨rfl, ?_⟩⟩
+    rcases hr with hr | hr
+    · exact Or.inl hr
+    · exact Or.inr (Or.inl hr)
   · have hb : (decide (now > 4611686018427387904#u64) || decide (OUT < 2#usize)) = false := by
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt, UScalar.lt_equiv]
       simpa using hr
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
+    have hlate : server.expires_too_late (alloc.vec.Vec.deref committed) now =
+        ok (committed.val.any (late now)) := by
+      have e := expires_too_late_loop_spec (alloc.vec.Vec.deref committed) now
+        committed.val.length 0#usize (by simp [alloc.vec.Vec.deref]) (by simp)
+      simpa [server.expires_too_late, alloc.vec.Vec.deref] using e
+    rw [hlate, bind_ok]
+    cases hl : committed.val.any (late now)
+    case true =>
+      refine ⟨none, by simp, Or.inr ⟨rfl, Or.inr (Or.inr ?_)⟩⟩
+      rw [← late_iff]
+      simp [hl]
+    case false =>
+    have hfit := (late_iff now committed.val).mp hl
+    simp only [Bool.false_eq_true, ↓reduceIte]
     obtain ⟨bs, hbs, hbv⟩ := expire_bindings_spec committed.slice now
     obtain ⟨q, hq, hqh⟩ := QueueProofs.new_spec server.ServerOutput OUT
     refine ⟨some (⟨now, 0#u64, server.Storage.Ready, none, q, ⟨bs⟩, unavailable,
         alloc.vec.Vec.new server.HeldOffer, alloc.vec.Vec.new (server.PendingOffer B), cfg⟩ :
           server.Server B OUT), by simp [lift, alloc.vec.Vec.deref_mut, hbs, hq],
-      Or.inl ⟨_, rfl, by omega, by omega, ⟨hc, ⟨[], hqh, ?_⟩, by simp [alloc.vec.Vec.new]⟩, ?_⟩⟩
+      Or.inl ⟨_, rfl, by omega, by omega, hfit,
+        ⟨hc, ⟨[], hqh, ?_⟩, by simp [alloc.vec.Vec.new]⟩, ?_⟩⟩
     · simp only [view, DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick, Nat.add_zero]
       have hv : (alloc.vec.Vec.mk bs).val = committed.val.map (expireOne now) := hbv
       rw [hv, expire_view]
@@ -290,12 +413,14 @@ theorem new_spec (cfg : server.ServerConfig) (hc : Corresponds OUT cfg c) (now :
       intro b _
       rfl
     · refine ⟨by simp [DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick]; omega,
-        by simp [DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick], ?_, ?_, ?_⟩
+        by simp [DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick], ?_, ?_, ?_, ?_⟩
       · simp [DhcpEngineSpec.ServerProgress.StorageSafe, DhcpEngineSpec.serverInitial,
           DhcpEngineSpec.serverTick]
       · simp [DhcpEngineSpec.Capacity.outputSize, DhcpEngineSpec.serverInitial,
           DhcpEngineSpec.serverTick]
       · simp [DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick]
+      · unfold DhcpEngineSpec.serverInitial
+        exact expiriesFit_serverTick hfit 0
 
 /-- `tick`: the clock moves by `ms` (`ServerTransition.tick`, an allowed
 transition at every state), or, exactly when the clock would pass
@@ -342,7 +467,7 @@ theorem tick_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
       by simp [hnow, lift, alloc.vec.Vec.deref_mut, hbs, core.mem.replace, hv],
       Or.inl ⟨rfl, hn', .tick _ _, ⟨h.config, ⟨xs, hq, ?_⟩, h.keys⟩, ?_⟩⟩
     · exact (tick_view s xs ms.val now' ⟨bs⟩ v hnowv hbv hvv).symm
-    · refine hi.step (r := r) (.tick _ _) ?_ hi.entropy ?_
+    · refine hi.step (r := r) (.tick _ _) ?_ hi.entropy ?_ (expiriesFit_serverTick hi.remaining _)
       · simpa [DhcpEngineSpec.serverTick] using hn'
       · simpa [DhcpEngineSpec.serverTick] using hi.waiting
 
@@ -375,7 +500,7 @@ theorem stored_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
   | Waiting =>
     have hw : (view msg s xs).storage = .waiting := by simp [view, hs, storage]
     have hst := DhcpEngineSpec.ServerTransition.stored (c := c) (entropy := r) _ hw
-    have hinv := hi.step hst hi.now hi.entropy (by simp)
+    have hinv := hi.step hst hi.now hi.entropy (by simp) hi.remaining
     cases ha : s.after_stored with
     | none =>
       refine ⟨_, { s with storage := server.Storage.Ready, after_stored := none },
@@ -422,7 +547,7 @@ theorem drain_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
       have hst := DhcpEngineSpec.ServerTransition.drainStore (c := c) (entropy := r) _ _ _ _
         hhead hqd
       refine ⟨_, _, rfl, _, rfl, by simp [view], _, hst, ⟨h.config, ⟨rest, hq', ?_⟩, h.keys⟩,
-        hi.step hst hi.now hi.entropy ?_⟩
+        hi.step hst hi.now hi.entropy ?_ hi.remaining⟩
       · simp [view, storage]
       · have := hi.waiting
         rw [hqd] at this
@@ -434,7 +559,7 @@ theorem drain_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
             hhead (by intro bs u; simp [output])
          exact ⟨_, _, rfl, _, rfl, by simp [view], _, hst,
            ⟨h.config, ⟨rest, hq', by simp [view]⟩, h.keys⟩,
-           hi.step hst hi.now hi.entropy hi.waiting⟩)
+           hi.step hst hi.now hi.entropy hi.waiting hi.remaining⟩)
 
 /-- `room` is `ServerRoom`: room for a durable write and its reply, after
 the outputs and the reply already waiting. -/
@@ -478,22 +603,27 @@ theorem room_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
       simp only [decide_eq_false_iff_not, DhcpEngineSpec.ServerRoom, hcap]
       omega
 
-/-- With a sound configuration and a clock within `LIMIT`, `Server::new`
-starts: the restart the spec's `ServerRun.nil` begins from. -/
+/-- With a sound configuration, a clock within `LIMIT` and every expiry
+less than 2^32 seconds ahead (`ExpiriesFit`, part of `DatabaseFits`),
+`Server::new` starts: the restart the spec's `ServerRun.nil` begins from. -/
 theorem new_of_sound (cfg : server.ServerConfig) (hc : Corresponds OUT cfg c)
     (hs : c.Sound) (now : U64) (hn : now.val ≤ limit)
-    (committed : alloc.vec.Vec server.Binding) (unavailable : alloc.vec.Vec U32) :
+    (committed : alloc.vec.Vec server.Binding) (unavailable : alloc.vec.Vec U32)
+    (hx : DhcpEngineSpec.Interface.ExpiriesFit now.val (committed.val.map binding)) :
     ∃ s, server.Server.new B OUT cfg now committed unavailable = ok (some s) ∧
       Related msg c s (DhcpEngineSpec.serverInitial now.val (committed.val.map binding)
         (unavailable.val.map w32)) ∧
       Inv c (DhcpEngineSpec.serverInitial now.val (committed.val.map binding)
         (unavailable.val.map w32)) := by
   obtain ⟨res, hres, hcase⟩ := new_spec (B := B) (msg := msg) cfg hc now committed unavailable
-  rcases hcase with ⟨s, rfl, -, -, hr, hi⟩ | ⟨-, hr⟩
+  rcases hcase with ⟨s, rfl, -, -, -, hr, hi⟩ | ⟨-, hr⟩
   · exact ⟨s, hres, hr, hi⟩
   · have h2 := hs.1
     rw [hc.outputCapacity] at h2
-    omega
+    rcases hr with hr | hr | hr
+    · omega
+    · omega
+    · exact absurd hx hr
 
 end Server
 

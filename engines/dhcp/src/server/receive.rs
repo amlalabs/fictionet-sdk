@@ -274,8 +274,9 @@ pub(super) fn overridden(overrides: &[(ClientKey, u32)], key: &ClientKey) -> boo
 }
 
 /// `remaining`: RFC 2131 section 3.3, the whole seconds left of a live
-/// lease that expires at `expires`, or an infinite lease. The seconds are
-/// taken to fit 32 bits.
+/// lease that expires at `expires`, or an infinite lease. The seconds fit
+/// 32 bits: `Server::new` refuses a binding that expires 2^32 seconds or
+/// more ahead, and every binding the server commits expires sooner.
 pub(super) fn remaining(now: u64, expires: Option<u64>) -> Duration {
     match expires {
         None => Duration::Infinity,
@@ -399,12 +400,13 @@ impl<B, const OUT: usize> Server<B, OUT> {
         policy_duration(&self.config, key, lease_time, pool)
     }
 
-    /// The first address of `pool` usable by `key`.
+    /// The first address of `pool` usable by `key`. Each address is in
+    /// the pool, so only its availability is tested.
     pub(super) fn pool_address(&self, pool: &Pool, key: &ClientKey) -> Option<u32> {
         let mut i = 0;
         while i < pool.addresses.len() {
             let address = pool.addresses[i];
-            if self.usable(pool, key, address) {
+            if self.available(key, address) {
                 return Some(address);
             }
             i += 1;

@@ -10,6 +10,7 @@ public import FictionetEngineDhcp.Groups.server_Unicast
 public import FictionetEngineDhcp.Groups.server_Storage
 public import FictionetEngineDhcp.Groups.server_Dest
 public import FictionetEngineDhcp.Groups.server_expire_bindings_loop
+public import FictionetEngineDhcp.Groups.server_REMAINING
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,22 +41,27 @@ def server.Server.new
   if (now > i) || (OUT < 2#usize)
   then ok none
   else
-    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut committed)
-    let s1 ← server.expire_bindings s now
-    let q ← fictionet_core.queue.Queue.new server.ServerOutput OUT
-    let committed1 := deref_mut_back s1
-    ok (some
-      {
-        now,
-        entropy_index := 0#u64,
-        storage := server.Storage.Ready,
-        after_stored := none,
-        outputs := q,
-        bindings := committed1,
-        unavailable,
-        offers := (alloc.vec.Vec.new server.HeldOffer),
-        checks := (alloc.vec.Vec.new (server.PendingOffer B)),
-        config
-      })
+    let s := alloc.vec.Vec.deref committed
+    let b ← server.expires_too_late s now
+    if b
+    then ok none
+    else
+      let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut committed)
+      let s2 ← server.expire_bindings s1 now
+      let q ← fictionet_core.queue.Queue.new server.ServerOutput OUT
+      let committed1 := deref_mut_back s2
+      ok (some
+        {
+          now,
+          entropy_index := 0#u64,
+          storage := server.Storage.Ready,
+          after_stored := none,
+          outputs := q,
+          bindings := committed1,
+          unavailable,
+          offers := (alloc.vec.Vec.new server.HeldOffer),
+          checks := (alloc.vec.Vec.new (server.PendingOffer B)),
+          config
+        })
 
 end fictionet_engine_dhcp
