@@ -4,7 +4,7 @@ use fictionet_core::{Piece, Source, Time, byte_stream::octets::Octets};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
 use fictionet_engine_tls::handshake::{Epoch, Receiver};
-use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey, RecordScratch};
+use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey};
 use fictionet_engine_tls::record::{
     Aead, AlertRecord, HEADER, NONCE, Traffic, UsageLimit, WriteKey, nonce,
 };
@@ -153,8 +153,8 @@ fn endpoint(protected: bool, hello: bool, finished: bool) -> Endpoint {
 
 fn receive(endpoint: &mut Endpoint, wire: Vec<u8>) {
     assert!(matches!(
-        endpoint.receive_content(Piece::new(wire), RecordScratch::new()),
-        ContentStep::Taken(_)
+        endpoint.receive_content(Piece::new(wire)),
+        ContentStep::Taken
     ));
 }
 
@@ -432,13 +432,49 @@ fn ticket_retention_caps_even_an_excessive_advertised_lifetime() {
 }
 
 #[test]
-fn aead_adapters_preserve_unauthenticated_input_for_key_fallback() {
+fn aead_adapters_preserve_failure_length_and_reseal_successful_opens() {
     fn check<A: Aead>(cipher: A) {
-        let mut wire = protect_raw(&[42, 23]);
-        wire[HEADER] ^= 1;
-        let original = wire.clone();
-        assert!(!cipher.open(&IV, &mut wire, 2));
-        assert_eq!(wire, original);
+        for size in [0, 1, 64, 16384] {
+            let mut inner: Vec<u8> = (0u8..=u8::MAX)
+                .cycle()
+                .map(|i| i.wrapping_mul(17))
+                .take(size)
+                .collect();
+            inner.push(23);
+            let original = protect_raw(&inner);
+            for offset in HEADER..original.len() {
+                let mut damaged = original.clone();
+                damaged[offset] ^= 1;
+                assert!(!cipher.open(&IV, &mut damaged, inner.len()));
+                assert_eq!(damaged.len(), original.len());
+            }
+            let mut opened = original.clone();
+            assert!(cipher.open(&IV, &mut opened, inner.len()));
+            assert_eq!(&opened[HEADER..HEADER + inner.len()], inner);
+            cipher.seal(&IV, &mut opened, inner.len());
+            assert_eq!(opened, original);
+        }
+        let mut damaged = protect_raw(&[42, 23]);
+        damaged[HEADER] ^= 1;
+        let length = damaged.len();
+        let mut owner = vec![0xfa];
+        owner.extend_from_slice(&damaged);
+        owner.push(0xfb);
+        let pointer = owner.as_ptr();
+        let mut wire = Piece::new(owner);
+        wire.skip(1);
+        wire.truncate(length);
+        let mut rx = Traffic::new(cipher, IV, UsageLimit::SequenceSpace).unwrap();
+        let Err((error, returned)) = rx.open_owned(wire) else {
+            panic!("corrupted ciphertext must fail authentication");
+        };
+        assert_eq!(error, fictionet_engine_tls::record::ProtectError::BadMac);
+        assert_eq!(returned.start(), 1);
+        assert_eq!(returned.as_ref().len(), length);
+        assert_eq!(returned.buffer().as_ptr(), pointer);
+        assert_eq!(returned.buffer()[0], 0xfa);
+        assert_eq!(returned.buffer()[length + 1], 0xfb);
+        assert_eq!(rx.next_sequence(), Some(0));
     }
     check(aead::RustCrypto::new(&KEY));
     check(aead::Ring::new(&KEY));
