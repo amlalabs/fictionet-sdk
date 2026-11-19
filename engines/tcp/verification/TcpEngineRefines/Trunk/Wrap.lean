@@ -125,7 +125,7 @@ theorem below_core_of (W : World B S) (x : types.Below B) (ev : TcpSpec.Event)
         Mid W s' a (TcpSpec.stepCore t a.choice ev).1 (TcpSpec.releasedBy t a.choice ev)
           (TcpSpec.stepCore t a.choice ev).2.1) :
     BelowCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
-  intro s a t mid _ ready _ _ _
+  intro s a t mid _ ready _ _
   refine ⟨0, by rw [hev]; exact fresh _ _, by rw [hev]; exact cycle, ?_⟩
   obtain ⟨s', hs, m⟩ := h s a t mid ready
   rw [hev, TcpSpec.guardedCore_of_unblockable t a.choice blk,
@@ -294,7 +294,6 @@ theorem finish_batch_event (W : World B S)
 theorem below_rest (W : World B S) (x : types.Below B)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (core : BelowCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x)
-    (clip : BelowClipped W.view x)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {P : TcpSpec.SocketPair} {L : UInt64}
     (rel : Rel W s a) (near : a.engine.tcb.Within 2) (inv : TcpSpec.Mid P L a.choice a.engine)
@@ -320,7 +319,7 @@ theorem below_rest (W : World B S) (x : types.Below B)
     TcpSpec.guardedCore_deferred_le_now a.engine a.choice _ inv.clear
       (TcpSpec.room_fits a.engine a.choice _ inv.clear free)
   obtain ⟨iss, fresh, cycle, s1, fx, hcore, split, mid1⟩ :=
-    core s a a.engine.tcb mid quiet ready inner clip room
+    core s a a.engine.tcb mid quiet ready inner room
   have take : TcpSpec.TakeBelow W.source a.choice a.engine (below W.view x)
       (TcpSpec.enqueue a.engine
         (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ((below W.view x).event iss))) := by
@@ -335,12 +334,10 @@ theorem below_rest (W : World B S) (x : types.Below B)
 /-- An input from IP whose core meets `BelowCore` has its public step
 theorem, over the finalizer's contract: a pending batch ends first unless
 the input is a segment (RFC 9293 section 3.10.7.4), then the input's
-event runs. `clip` is the core clip's guarantee at the input point, `True`
-for every input but a segment. -/
+event runs. -/
 theorem below_event_of_core (W : World B S) (x : types.Below B)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (core : BelowCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x)
-    (clip : BelowClipped W.view x) :
+    (core : BelowCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x) :
     BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
   intro s a P L rel near inv stamp off free
   have flag : s.tcb.batch_pending = a.engine.tcb.batchPending := rel.body.tcb.batchPending
@@ -364,7 +361,7 @@ theorem below_event_of_core (W : World B S) (x : types.Below B)
         !(below W.view x).isSegment) = false := by
       rw [endB.2.1, Bool.false_and]
     obtain ⟨iss, fresh, cycle, b, hb, refresh, s2, hcore, s', hfin, rel'⟩ :=
-      below_rest W x fin core clip (a := { a with engine := _ }) rel1 near1 endB.1 stamp1 off
+      below_rest W x fin core (a := { a with engine := _ }) rel1 near1 endB.1 stamp1 off
         free1 nb
     refine ⟨s', _, ?_, ⟨iss, ?_, cycle, ?_⟩, rel'⟩
     · rw [below_event_unfold, flag, ended]
@@ -381,7 +378,7 @@ theorem below_event_of_core (W : World B S) (x : types.Below B)
     have nb : (a.engine.tcb.batchPending && !(below W.view x).isSegment) = false := by
       simpa using ended
     obtain ⟨iss, fresh, cycle, b, hb, refresh, s2, hcore, s', hfin, rel'⟩ :=
-      below_rest W x fin core clip rel (near.mono (by norm_num)) inv stamp off free nb
+      below_rest W x fin core rel (near.mono (by norm_num)) inv stamp off free nb
     refine ⟨s', _, ?_, ⟨iss, fresh, cycle, ?_⟩, rel'⟩
     · rw [below_event_unfold, flag, nb]
       simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hb, hcore]
