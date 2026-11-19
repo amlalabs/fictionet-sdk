@@ -234,6 +234,7 @@ theorem EventStep.clock {c d : State} {e : QuicEvent} (step : EventStep w k cfg 
   case sent => exact commit_nowMs ..
   case took => exact commit_nowMs ..
   case refused => rfl
+  case aborted => rfl
   case secret => rfl
 
 /-- QUIC mode: every state of a walk from a fresh state keeps the fresh
