@@ -502,4 +502,473 @@ theorem advance_bound (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
 #print axioms due_backoff
 #print axioms advance_bound
 
+/-! ## The closed bound -/
+
+/-- The bounds `packet_settles_by` carries from one interval between two
+ack-eliciting sends of the space to the next, as offsets from the packet's
+send time. After `i` sends, the space's last ack-eliciting send is at most
+`(SettleSpan age base c i).1` after the packet, and `2 ^ ptoCount` is at most
+`(SettleSpan age base c i).2` when the interval begins. `age` is how long
+before `start` the packet was sent, `c` the backoff at `start`. -/
+def SettleSpan (age base c : Nat) : Nat → Nat × Nat
+  | 0 => (age, 2 ^ c)
+  | i + 1 =>
+      let p := SettleSpan age base c i
+      let reach := max (age + base) (p.1 + base * (2 * p.2))
+      (reach, 2 * max p.2 reach)
+
+/-- How far past the packet's send time the clock gets in interval `i`: the
+end of an older packet's time-threshold wait, or the PTO time after at most
+one PTO loss. -/
+def SettleReach (age base c i : Nat) : Nat :=
+  max (age + base) ((SettleSpan age base c i).1 + base * (2 * (SettleSpan age base c i).2))
+
+theorem settle_span_succ (age base c i : Nat) :
+    SettleSpan age base c (i + 1) =
+      (SettleReach age base c i, 2 * max (SettleSpan age base c i).2 (SettleReach age base c i)) := rfl
+
+theorem span_le_reach (age base c i : Nat) : (SettleSpan age base c i).1 ≤ SettleReach age base c i :=
+  Nat.le_trans (Nat.le_add_right _ _) (Nat.le_max_right _ _)
+
+theorem reach_le_succ (age base c i : Nat) :
+    SettleReach age base c i ≤ SettleReach age base c (i + 1) := by
+  have := span_le_reach age base c (i + 1)
+  rw [settle_span_succ] at this
+  exact this
+
+theorem span_mono (age base c : Nat) {i j : Nat} (ij : i ≤ j) :
+    (SettleSpan age base c i).1 ≤ (SettleSpan age base c j).1 := by
+  induction ij with
+  | refl => exact Nat.le_refl _
+  | step _ ih =>
+      refine Nat.le_trans ih ?_
+      rw [settle_span_succ]
+      exact span_le_reach _ _ _ _
+
+theorem reach_le_span (age base c : Nat) {i k : Nat} (lt : i < k) :
+    SettleReach age base c i ≤ (SettleSpan age base c k).1 := by
+  have := span_mono age base c (show i + 1 ≤ k from lt)
+  rw [settle_span_succ] at this
+  exact this
+
+theorem age_le_span (age base c k : Nat) : age ≤ (SettleSpan age base c k).1 :=
+  span_mono age base c (Nat.zero_le k)
+
+/-- What `packet_settles_by` tracks at step `j` after the ack-eliciting sends
+`sends` of the space: the packet is outstanding on a live connection with
+nothing above it acknowledged, and the last send time, the clock and the
+backoff are within `SettleSpan`. The backoff is in one of three modes: as at
+the interval's start; doubled once by a PTO loss, with a row free since; or
+raised by probes, with the probe still owed. -/
+structure Tracking (tr : Trace) (space : Space) (number : Nat) (record : Sent)
+    (start age base c : Nat) (sends : List (Nat × Nat)) (j : Nat) : Prop where
+  row : (tr.state j).sent space number = some record
+  live : Live (tr.state j).phase
+  kept : (tr.state j).discarded space = false
+  conf : space = .application → (tr.state j).phase = .confirmed
+  noneAbove : ∀ l, number < l → (tr.state j).peerAcked space l = false
+  last : ∃ L, (tr.state j).lastEliciting space = some L ∧
+    L ≤ record.time + (SettleSpan age base c sends.length).1
+  now : (tr.state j).now ≤ record.time + SettleReach age base c sends.length
+  backoff : (2 ^ (tr.state j).ptoCount ≤ (SettleSpan age base c sends.length).2 ∨
+      2 ^ (tr.state j).ptoCount ≤ 2 * (SettleSpan age base c sends.length).2 ∧
+        AtMost (SentHeld (tr.state j)) ((tr.state j).config.sentLimit - 1)) ∨
+    ((tr.state j).probeOwed = some space ∧
+      2 ^ (tr.state j).ptoCount ≤
+        2 * max (SettleSpan age base c sends.length).2 (SettleReach age base c sends.length))
+  ordered : sends.Pairwise (fun a b => a.1 < b.1)
+  sent : ∀ p ∈ sends, start ≤ p.1 ∧ p.1 < j ∧ ElicitingAt tr space p.1 p.2 ∧
+    (tr.state p.1).now ≤ record.time + (SettleSpan age base c sends.length).1
+
+/-- What ends the tracking by step `j`: a step that resolves the packet, a
+stuck PTO or probe, or the amplification limit; an acknowledgment above the
+packet with the clock within `bound`; or `k` ack-eliciting sends of the space,
+all within `bound`. -/
+def SettleEscape (tr : Trace) (space : Space) (number : Nat) (record : Sent)
+    (start j k bound : Nat) : Prop :=
+  (∃ i, start ≤ i ∧ i < j ∧ (PacketResolved tr i space number ∨
+    (∃ sp, Stuck tr i (.pto sp) ∨ Stuck tr i (.probe sp)) ∨ AmplificationBlocked (tr.state i))) ∨
+  (∃ i later, start ≤ i ∧ i ≤ j ∧ (tr.state i).now ≤ bound ∧
+    (tr.state i).sent space number = some record ∧ Live (tr.state i).phase ∧
+    number < later ∧ (tr.state i).peerAcked space later = true) ∨
+  (∃ sends : List (Nat × Nat), sends.length = k ∧ sends.Pairwise (fun a b => a.1 < b.1) ∧
+    ∀ p ∈ sends, start ≤ p.1 ∧ ElicitingAt tr space p.1 p.2 ∧ (tr.state p.1).now ≤ bound)
+
+theorem SettleEscape.next {tr : Trace} {space : Space} {number : Nat} {record : Sent}
+    {start j k bound : Nat} (e : SettleEscape tr space number record start j k bound) :
+    SettleEscape tr space number record start (j + 1) k bound := by
+  rcases e with ⟨i, si, ij, bad⟩ | ⟨i, later, si, ij, rest⟩ | sends
+  · exact .inl ⟨i, si, by omega, bad⟩
+  · exact .inr (.inl ⟨i, later, si, by omega, rest⟩)
+  · exact .inr (.inr sends)
+
+/-- A transmitted packet of a send that leaves the connection live. -/
+theorem send_transmits {s t : Machine} {space : Space} {n bytes : Nat} {header : Header}
+    {frames : List Frame} {out : List Effect} (h : Step s (.send space n bytes header frames) out t)
+    (live : Live t.phase) : Effect.transmit space n bytes header frames ∈ out := by
+  cases h with
+  | send => simp
+  | exhaust => exact absurd live (by simp [Live, silence])
+  | keysExhausted => exact absurd live (by simp [Live, silence])
+
+/-- One step of the tracking: from `Tracking` at `j`, step `j` either ends it
+(`SettleEscape`) or keeps it, with one more send when it is an ack-eliciting
+send of the space. -/
+theorem tracking_step (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
+    {start j k base c age number : Nat} {space : Space} {record : Sent}
+    (periods : PeriodsWithin tr space start base) (sj : start ≤ j) (jlt : j < tr.steps)
+    (othersJ : ∀ sp, sp ≠ space → ∀ n, ¬ SentHeld (tr.state j) (sp, n))
+    (othersNext : ∀ sp, sp ≠ space → ∀ n, ¬ SentHeld (tr.state (j + 1)) (sp, n))
+    (ua : record.acknowledged = false) (ul : record.lost = false)
+    (el : record.frames.any Eliciting = true)
+    (below : number < (tr.state start).next space)
+    (startNow : (tr.state start).now = record.time + age)
+    {sends : List (Nat × Nat)} (len : sends.length < k)
+    (T : Tracking tr space number record start age base c sends j) :
+    SettleEscape tr space number record start (j + 1) k (record.time + (SettleSpan age base c k).1) ∨
+      ∃ sends' : List (Nat × Nat), sends'.length < k ∧
+        Tracking tr space number record start age base c sends' (j + 1) := by
+  classical
+  have h := tr.step jlt
+  have r := tr.reachable (Nat.le_of_lt jlt)
+  have r' := tr.reachable (show j + 1 ≤ tr.steps by omega)
+  have reachK : SettleReach age base c sends.length ≤ (SettleSpan age base c k).1 :=
+    reach_le_span _ _ _ len
+  by_cases bad : PacketResolved tr j space number ∨
+      (∃ sp, Stuck tr j (.pto sp) ∨ Stuck tr j (.probe sp)) ∨ AmplificationBlocked (tr.state j)
+  · exact .inl (.inl ⟨j, sj, Nat.lt_succ_self _, bad⟩)
+  have notRes : ¬ PacketResolved tr j space number := fun x => bad (.inl x)
+  have notPto : ∀ sp, ¬ Stuck tr j (.pto sp) := fun sp x => bad (.inr (.inl ⟨sp, .inl x⟩))
+  have notProbe : ∀ sp, ¬ Stuck tr j (.probe sp) := fun sp x => bad (.inr (.inl ⟨sp, .inr x⟩))
+  have notBlocked : ¬ AmplificationBlocked (tr.state j) := fun x => bad (.inr (.inr x))
+  have row' : (tr.state (j + 1)).sent space number = some record := by
+    rcases step_row r h T.row with same | gone | a | l
+    · exact same
+    · exact absurd (.inr (.inr (.inl gone))) notRes
+    · exact absurd (.inl a) notRes
+    · exact absurd (.inr (.inl l)) notRes
+  have live' : Live (tr.state (j + 1)).phase :=
+    Classical.byContradiction fun dead => notRes (.inr (.inr (.inr dead)))
+  obtain ⟨discEq, probeKeep⟩ := step_space_kept h row'
+  have kept' : (tr.state (j + 1)).discarded space = false := by rw [discEq]; exact T.kept
+  have conf' : space = .application → (tr.state (j + 1)).phase = .confirmed := fun app => by
+    rcases step_confirmed_or_done h (.inl (T.conf app)) with cf | dead
+    · exact cf
+    · exact absurd live' dead
+  obtain ⟨L, hL, Lle⟩ := T.last
+  have timeL : record.time ≤ L := by
+    obtain ⟨L', hL', le', -⟩ := timer_armed r T.row ua ul el
+    rw [hL] at hL'
+    cases hL'
+    exact le'
+  -- The clock after the step stays within the interval's reach.
+  have nowNext : (tr.state (j + 1)).now ≤ record.time + SettleReach age base c sends.length := by
+    rcases step_now h with same | ⟨c', ev, tnow⟩
+    · rw [same]; exact T.now
+    rw [tnow]
+    by_cases fwd : (tr.state j).now < c'
+    case neg => rw [Nat.max_eq_left (by omega)]; exact T.now
+    have adv : Advances tr j := ⟨jlt, c', ev, fwd⟩
+    rcases T.backoff with modeA | ⟨owed, -⟩
+    · rcases advance_bound tr urgent punctual periods sj adv ev T.live T.row ua ul el T.kept T.conf
+          othersJ below T.noneAbove hL with blk | ⟨sp, st⟩ | le
+      · exact absurd blk notBlocked
+      · exact absurd st (notPto sp)
+      · have two : 2 ^ (tr.state j).ptoCount ≤ 2 * (SettleSpan age base c sends.length).2 := by
+          rcases modeA with a | ⟨a, -⟩ <;> omega
+        have scale := Nat.mul_le_mul_left base two
+        have hA : (tr.state start).now + base ≤ record.time + SettleReach age base c sends.length := by
+          have := Nat.le_max_left (age + base)
+            ((SettleSpan age base c sends.length).1 + base * (2 * (SettleSpan age base c sends.length).2))
+          unfold SettleReach
+          omega
+        have hB : L + base * 2 ^ (tr.state j).ptoCount ≤
+            record.time + SettleReach age base c sends.length := by
+          have := Nat.le_max_right (age + base)
+            ((SettleSpan age base c sends.length).1 + base * (2 * (SettleSpan age base c sends.length).2))
+          unfold SettleReach
+          omega
+        exact Nat.max_le.mpr ⟨T.now, Nat.le_trans le (Nat.max_le.mpr ⟨hA, hB⟩)⟩
+    · have due : Due (tr.state j) (.probe space) := ⟨T.live, owed⟩
+      exact absurd ⟨adv, due, urgent j adv (.probe space) trivial due⟩ (notProbe space)
+  have boundNext : (tr.state (j + 1)).now ≤ record.time + (SettleSpan age base c k).1 := by omega
+  -- An acknowledgment above the packet ends the tracking.
+  by_cases above : ∃ l, number < l ∧ (tr.state (j + 1)).peerAcked space l = true
+  · obtain ⟨l, lt, acked⟩ := above
+    exact .inl (.inr (.inl ⟨j + 1, l, by omega, Nat.le_refl _, boundNext, row', live', lt, acked⟩))
+  have noneAbove' : ∀ l, number < l → (tr.state (j + 1)).peerAcked space l = false :=
+    fun l lt => by
+      cases e : (tr.state (j + 1)).peerAcked space l with
+      | false => rfl
+      | true => exact absurd ⟨l, lt, e⟩ above
+  have powStep : ∀ {a b : Nat}, a ≤ b → 2 ^ a ≤ 2 ^ b := fun ab => Nat.pow_le_pow_right (by decide) ab
+  have reachSucc := reach_le_succ age base c sends.length
+  by_cases isSend : ∃ n' bytes header frames, tr.event j = .send space n' bytes header frames ∧
+      frames.any Eliciting = true
+  · -- An ack-eliciting send of the space: one more send, a new interval.
+    obtain ⟨n', bytes, header, frames, evj, elf⟩ := isSend
+    have tx : Effect.transmit space n' bytes header frames ∈ tr.output j := by
+      have h' := h
+      rw [evj] at h'
+      exact send_transmits h' live'
+    have at_ : ElicitingAt tr space j n' := ⟨jlt, bytes, header, frames, evj, tx, elf⟩
+    have ordered' : (sends ++ [(j, n')]).Pairwise (fun a b => a.1 < b.1) :=
+      List.pairwise_append.mpr ⟨T.ordered, List.pairwise_singleton _ _, fun a ha b hb => by
+        simp only [List.mem_singleton] at hb
+        subst hb
+        exact (T.sent a ha).2.1⟩
+    have count' : (tr.state (j + 1)).ptoCount ≤ (tr.state j).ptoCount := by
+      rcases step_backoff h with le | ⟨_, e, -⟩ | ⟨_, _, _, e, -⟩
+      · exact le
+      · rw [evj] at e; cases e
+      · rw [evj] at e; cases e
+    have powNext : 2 ^ (tr.state (j + 1)).ptoCount ≤
+        2 * max (SettleSpan age base c sends.length).2 (SettleReach age base c sends.length) := by
+      have := powStep count'
+      have := Nat.le_max_left (SettleSpan age base c sends.length).2 (SettleReach age base c sends.length)
+      rcases T.backoff with (a | ⟨a, -⟩) | ⟨-, a⟩ <;> omega
+    have nowJ : (tr.state j).now ≤ record.time + SettleReach age base c sends.length := T.now
+    by_cases full : sends.length + 1 = k
+    · refine .inl (.inr (.inr ⟨sends ++ [(j, n')], by simp [full], ordered', fun p hp => ?_⟩))
+      rcases List.mem_append.mp hp with old | new
+      · obtain ⟨sp, -, at_p, time⟩ := T.sent p old
+        exact ⟨sp, at_p, Nat.le_trans time (by
+          have := span_mono age base c (Nat.le_of_lt len); omega)⟩
+      · simp only [List.mem_singleton] at new
+        subst new
+        exact ⟨sj, at_, by show (tr.state j).now ≤ _; omega⟩
+    refine .inr ⟨sends ++ [(j, n')], by simp; omega, ?_⟩
+    have lenEq : (sends ++ [(j, n')]).length = sends.length + 1 := by simp
+    obtain ⟨L', hL', -, le'⟩ := timer_armed r' row' ua ul el
+    refine ⟨row', live', kept', conf', noneAbove', ⟨L', hL', ?_⟩, ?_, ?_, ordered', ?_⟩
+    · rw [lenEq, settle_span_succ]; omega
+    · rw [lenEq]; omega
+    · rw [lenEq, settle_span_succ]; exact .inl (.inl powNext)
+    · intro p hp
+      rw [lenEq, settle_span_succ]
+      rcases List.mem_append.mp hp with old | new
+      · obtain ⟨sp, pj, at_p, time⟩ := T.sent p old
+        exact ⟨sp, by omega, at_p, by
+          have := span_le_reach age base c sends.length
+          show (tr.state p.1).now ≤ record.time + SettleReach age base c sends.length
+          omega⟩
+      · simp only [List.mem_singleton] at new
+        subst new
+        exact ⟨sj, Nat.lt_succ_self _, at_, nowJ⟩
+  -- Any other step: the interval goes on with the same last send time.
+  have notSend : ∀ n' bytes header frames, tr.event j = .send space n' bytes header frames →
+      frames.any Eliciting = true → False := fun n' b hd fr e el' => isSend ⟨n', b, hd, fr, e, el'⟩
+  have lastNext : (tr.state (j + 1)).lastEliciting space = some L := by
+    obtain ⟨L', hL', -⟩ := timer_armed r' row' ua ul el
+    rcases step_last_eliciting h space with (same | gone) | ⟨n', b, hd, fr, e, el'⟩
+    · rw [same]; exact hL
+    · rw [gone] at hL'; cases hL'
+    · exact (notSend n' b hd fr e el').elim
+  refine .inr ⟨sends, len, row', live', kept', conf', noneAbove', ⟨L, lastNext, Lle⟩, nowNext, ?_,
+    T.ordered, fun p hp => ?_⟩
+  · rcases step_backoff h with le | ⟨sp', evp, due, cnt, owed⟩ | ⟨sp', n', rec, evl, rowl, loss, cnt⟩
+    · rcases T.backoff with (a | ⟨a, room⟩) | ⟨owed, a⟩
+      · exact .inl (.inl (Nat.le_trans (powStep le) a))
+      · rcases step_room_kept r h room with room' | ⟨sp'', n'', b, hd, fr, evs, elf, held⟩
+        · exact .inl (.inr ⟨Nat.le_trans (powStep le) a, room'⟩)
+        · by_cases same : sp'' = space
+          · subst same; exact (notSend n'' b hd fr evs elf).elim
+          · exact (othersNext sp'' same n'' held).elim
+      · rcases probeKeep owed with o | ⟨n'', b, hd, fr, evs, elf⟩ | ⟨other, -, owedT, due⟩
+        · exact .inr ⟨o, Nat.le_trans (powStep le) a⟩
+        · exact (notSend n'' b hd fr evs elf).elim
+        · obtain ⟨same, -⟩ := due_backoff T.row ua ul el T.kept T.conf othersJ due
+          subst same
+          exact .inr ⟨owedT, Nat.le_trans (powStep le) a⟩
+    · -- A probe: the backoff is bounded by the time since the last send.
+      obtain ⟨same, L'', hL'', le''⟩ := due_backoff T.row ua ul el T.kept T.conf othersJ due
+      subst same
+      rw [hL] at hL''
+      cases hL''
+      refine .inr ⟨owed, ?_⟩
+      rw [cnt, Nat.pow_succ]
+      have := Nat.le_max_right (SettleSpan age base c sends.length).2 (SettleReach age base c sends.length)
+      have := T.now
+      omega
+    · -- A PTO loss: only with the table full, so only in the first mode.
+      have full := loss.2.2.2.2.2
+      rcases T.backoff with (a | ⟨-, room⟩) | ⟨owed, -⟩
+      · refine .inl (.inr ⟨?_, ?_⟩)
+        · rw [cnt, Nat.pow_succ]; omega
+        · have h' := h
+          rw [evl] at h'
+          rw [step_config h]
+          exact AtMost.remove (reachable_sent_held r) ⟨rec, rowl, loss.1, loss.2.1⟩
+            (fun x held => lost_unheld h' held)
+      · exact (full room).elim
+      · exact (full (reachable_probe_room r T.live owed)).elim
+  · obtain ⟨sp, pj, at_p, time⟩ := T.sent p hp
+    exact ⟨sp, by omega, at_p, time⟩
+
+/-- RFC 9002 sections 6.1, 6.2.1 and 6.2.4: an outstanding packet has its
+verdict within a bound that depends only on its age at `start`, the period
+bound `base`, the backoff `c` at `start`, the path's count `k` and its delay.
+Under `Urgent` and `Punctual`, while no other space holds a packet (RFC 9002
+Appendix A.8: a loss time in another space would replace this space's PTO),
+once the clock is past `record.time + (SettleSpan age base c k).1 + delay +
+base`, some step has resolved the packet, or a PTO or an owed probe was stuck,
+or the amplification limit held the server's timer. -/
+theorem packet_settles_by (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
+    {start k delay base c number : Nat} {space : Space} {record : Sent}
+    (path : AcksOneOf tr space start k delay) (periods : PeriodsWithin tr space start base)
+    (outstanding : Liveness.Outstanding (tr.state start) space number record)
+    (kept : (tr.state start).discarded space = false)
+    (eligible : space = .application → (tr.state start).phase = .confirmed)
+    (backoff : (tr.state start).ptoCount = c) :
+    ∀ m, start ≤ m → m ≤ tr.steps →
+      (∀ j, start ≤ j → j ≤ m → ∀ sp, sp ≠ space → ∀ n, ¬ SentHeld (tr.state j) (sp, n)) →
+      record.time + (SettleSpan ((tr.state start).now - record.time) base c k).1 + delay + base <
+        (tr.state m).now →
+      (∃ j, start ≤ j ∧ j < m ∧ PacketResolved tr j space number) ∨
+      (∃ j sp, start ≤ j ∧ j < m ∧ (Stuck tr j (.pto sp) ∨ Stuck tr j (.probe sp))) ∨
+      (∃ j, start ≤ j ∧ j < m ∧ AmplificationBlocked (tr.state j)) := by
+  classical
+  intro m sm m_le others late
+  obtain ⟨row, ua, ul, el⟩ := outstanding
+  have rs := tr.reachable (show start ≤ tr.steps by omega)
+  have timeRec : record.time ≤ (tr.state start).now := (timer_past rs).2 space number record row
+  generalize ageDef : (tr.state start).now - record.time = age at late
+  have startNow : (tr.state start).now = record.time + age := by omega
+  have ageK := age_le_span age base c k
+  have below : number < (tr.state start).next space := by
+    apply Nat.lt_of_not_le
+    intro le
+    have := (reachable_flight rs).below space number le
+    rw [this] at row
+    cases row
+  have startM : start < m := by
+    rcases Nat.lt_or_ge start m with lt | ge
+    · exact lt
+    · have : m = start := by omega
+      subst this
+      omega
+  by_cases live : Live (tr.state start).phase
+  case neg =>
+    exact .inl ⟨start, Nat.le_refl _, startM,
+      .inr (.inr (.inr (step_not_live (tr.step (by omega)) live)))⟩
+  have claim : ∀ j, start ≤ j → j ≤ m →
+      SettleEscape tr space number record start j k (record.time + (SettleSpan age base c k).1) ∨
+      ∃ sends : List (Nat × Nat), sends.length < k ∧
+        Tracking tr space number record start age base c sends j := by
+    intro j sj
+    induction sj with
+    | refl =>
+        intro _
+        by_cases kz : k = 0
+        · exact .inl (.inr (.inr ⟨[], by simp [kz], List.Pairwise.nil, by simp⟩))
+        by_cases above : ∃ l, number < l ∧ (tr.state start).peerAcked space l = true
+        · obtain ⟨l, lt, acked⟩ := above
+          exact .inl (.inr (.inl ⟨start, l, Nat.le_refl _, Nat.le_refl _, by omega, row, live, lt,
+            acked⟩))
+        obtain ⟨L, hL, timeL, nowL⟩ := timer_armed rs row ua ul el
+        refine .inr ⟨[], by simp; omega, row, live, kept, eligible, fun l lt => ?_, ⟨L, hL, ?_⟩, ?_, ?_,
+          List.Pairwise.nil, by simp⟩
+        · cases e : (tr.state start).peerAcked space l with
+          | false => rfl
+          | true => exact absurd ⟨l, lt, e⟩ above
+        · show L ≤ record.time + age
+          omega
+        · have := Nat.le_max_left (age + base)
+            ((SettleSpan age base c 0).1 + base * (2 * (SettleSpan age base c 0).2))
+          show (tr.state start).now ≤ record.time + SettleReach age base c 0
+          unfold SettleReach
+          omega
+        · refine .inl (.inl (show 2 ^ (tr.state start).ptoCount ≤ 2 ^ c from ?_))
+          rw [backoff]
+          exact Nat.le_refl _
+    | @step j sj ih =>
+        have sj : start ≤ j := sj
+        intro jm
+        rcases ih (by omega) with e | ⟨sends, len, T⟩
+        · exact .inl e.next
+        · exact tracking_step tr urgent punctual periods sj (by omega)
+            (others j sj (by omega)) (others (j + 1) (by omega) jm) ua ul el below startNow len T
+  rcases claim m sm (Nat.le_refl _) with
+      (⟨i, si, im, bad⟩ | ⟨i, later, si, im, nowI, rowI, liveI, lt, acked⟩ |
+        ⟨sends, count, ordered, all⟩) | ⟨sends, len, T⟩
+  · rcases bad with res | ⟨sp, st⟩ | blk
+    · exact .inl ⟨i, si, im, res⟩
+    · exact .inr (.inl ⟨i, sp, si, im, st⟩)
+    · exact .inr (.inr ⟨i, si, im, blk⟩)
+  · obtain ⟨j, ij, jm, res⟩ := settle_from tr urgent punctual periods si im m_le rowI liveI ua ul
+      (Liveness.eliciting_in_flight el) lt acked (by omega) (by omega)
+    exact .inl ⟨j, by omega, jm, res⟩
+  · obtain ⟨j, sj, jm, res⟩ := packet_settles tr urgent punctual path periods (by omega)
+      ⟨row, ua, ul, el⟩ sends count ordered (fun p hp => ⟨(all p hp).1, (all p hp).2.1⟩) m m_le
+      (fun p hp => by have := (all p hp).2.2; omega)
+    exact .inl ⟨j, sj, jm, res⟩
+  · have := T.now
+    have := reach_le_span age base c len
+    omega
+
+/-- One interval multiplies the sum of the bounds by at most `6 * base + 6`. -/
+theorem span_step (age base c i : Nat) :
+    (SettleSpan age base c (i + 1)).1 + (SettleSpan age base c (i + 1)).2 + age + base ≤
+      (6 * base + 6) * ((SettleSpan age base c i).1 + (SettleSpan age base c i).2 + age + base) := by
+  rw [settle_span_succ]
+  generalize hY : (SettleSpan age base c i).1 = Y
+  generalize hE : (SettleSpan age base c i).2 = E
+  have reach : SettleReach age base c i ≤ age + base + Y + base * (2 * E) := by
+    unfold SettleReach
+    rw [hY, hE]
+    exact Nat.max_le.mpr ⟨by omega, by omega⟩
+  generalize hB : Y + E + age + base = B
+  have eB : base * E ≤ base * B := Nat.mul_le_mul_left base (by omega)
+  have two : base * (2 * E) = 2 * (base * E) := by rw [Nat.mul_left_comm]
+  have six : (6 * base + 6) * B = 6 * (base * B) + 6 * B := by
+    rw [Nat.add_mul, Nat.mul_assoc]
+  have mx : max E (SettleReach age base c i) ≤ E + SettleReach age base c i :=
+    Nat.max_le.mpr ⟨Nat.le_add_right _ _, Nat.le_add_left _ _⟩
+  simp only
+  omega
+
+/-- RFC 9002 section 6.2.1: the bound of `packet_settles_by` in closed form.
+After `k` intervals the last send is at most `(2 * age + base + 2 ^ c) *
+(6 * base + 6) ^ k` after the packet. -/
+theorem settle_span_le (age base c k : Nat) :
+    (SettleSpan age base c k).1 ≤ (2 * age + base + 2 ^ c) * (6 * base + 6) ^ k := by
+  have all : (SettleSpan age base c k).1 + (SettleSpan age base c k).2 + age + base ≤
+      (2 * age + base + 2 ^ c) * (6 * base + 6) ^ k := by
+    induction k with
+    | zero =>
+        show age + 2 ^ c + age + base ≤ (2 * age + base + 2 ^ c) * (6 * base + 6) ^ 0
+        rw [Nat.pow_zero, Nat.mul_one]
+        omega
+    | succ k ih =>
+        refine Nat.le_trans (span_step age base c k)
+          (Nat.le_trans (Nat.mul_le_mul_left _ ih) (Nat.le_of_eq ?_))
+        rw [Nat.pow_succ, Nat.mul_comm ((6 * base + 6) ^ k) (6 * base + 6)]
+        exact Nat.mul_left_comm _ _ _
+  omega
+
+/-- `packet_settles_by` with the closed bound `settle_span_le`. -/
+theorem packet_settles_by_closed (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
+    {start k delay base c number : Nat} {space : Space} {record : Sent}
+    (path : AcksOneOf tr space start k delay) (periods : PeriodsWithin tr space start base)
+    (outstanding : Liveness.Outstanding (tr.state start) space number record)
+    (kept : (tr.state start).discarded space = false)
+    (eligible : space = .application → (tr.state start).phase = .confirmed)
+    (backoff : (tr.state start).ptoCount = c) :
+    ∀ m, start ≤ m → m ≤ tr.steps →
+      (∀ j, start ≤ j → j ≤ m → ∀ sp, sp ≠ space → ∀ n, ¬ SentHeld (tr.state j) (sp, n)) →
+      record.time + (2 * ((tr.state start).now - record.time) + base + 2 ^ c) * (6 * base + 6) ^ k +
+        delay + base < (tr.state m).now →
+      (∃ j, start ≤ j ∧ j < m ∧ PacketResolved tr j space number) ∨
+      (∃ j sp, start ≤ j ∧ j < m ∧ (Stuck tr j (.pto sp) ∨ Stuck tr j (.probe sp))) ∨
+      (∃ j, start ≤ j ∧ j < m ∧ AmplificationBlocked (tr.state j)) := by
+  intro m sm m_le others late
+  have := settle_span_le ((tr.state start).now - record.time) base c k
+  exact packet_settles_by tr urgent punctual path periods outstanding kept eligible backoff m sm m_le
+    others (by omega)
+
+#print axioms tracking_step
+#print axioms packet_settles_by
+#print axioms settle_span_le
+#print axioms packet_settles_by_closed
+
 end QuicConnSpec
