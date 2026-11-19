@@ -7,7 +7,7 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.engine_delivered_storage
-public import FictionetEngineIp.Groups.receive_payload_length6
+public import FictionetEngineIp.Groups.receive_Ip_unreachable_ok6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

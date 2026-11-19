@@ -41,9 +41,13 @@ mod engine;
 mod options;
 mod pmtu;
 mod reassembly;
+mod reassembly6;
 mod receive;
+mod receive6;
 mod send;
+mod send6;
 mod types;
+mod walk6;
 mod wire;
 
 pub use buffer::Buffer;

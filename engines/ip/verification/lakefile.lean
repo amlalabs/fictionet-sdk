@@ -7,6 +7,7 @@ require codecProofs from "../../../codec/verification"
 require codecMeaning from "../../../codec/verification/meaning"
 require protoIpSpec from "../../../protocols/ip/verification/spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
+require routesProofs from "../../../core/verification/routes"
 require admissionSpec from "../../../core/verification/admission-spec"
 
 package ipSpec where
@@ -14,6 +15,11 @@ package ipSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib IpEngineSpec
+@[default_target] lean_lib IpKeptSlots
+@[default_target] lean_lib IpKeptDelivered6
+@[default_target] lean_lib IpKeptIcmpOptions4
+@[default_target] lean_lib IpKeptSent
+@[default_target] lean_lib IpGood
 
 @[default_target] lean_lib IpAdapterPreservation
 
@@ -23,6 +29,8 @@ package ipSpec where
 @[default_target] lean_lib IpReroute
 @[default_target] lean_lib IpRedirectRuns
 @[default_target] lean_lib IpLeast
+@[default_target] lean_lib IpTickLeast
+@[default_target] lean_lib IpLeast6
 
 @[default_target] lean_lib IpRateLimit
 
@@ -114,6 +122,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustCharge
 @[default_target] lean_lib IpRustLinks
 @[default_target] lean_lib IpRustLinksPush
+@[default_target] lean_lib IpRustSlotOf
 @[default_target] lean_lib IpRustStep
 @[default_target] lean_lib IpRustQueries
 @[default_target] lean_lib IpRustRoutes
@@ -130,15 +139,33 @@ package ipSpec where
 @[default_target] lean_lib IpRustPutOptions
 @[default_target] lean_lib IpRustReport
 @[default_target] lean_lib IpRustReport6
+@[default_target] lean_lib IpRustPayload6
 @[default_target] lean_lib IpRustReceive4
+@[default_target] lean_lib IpRustValidIcmp4
 @[default_target] lean_lib IpRustOptionArms4
 @[default_target] lean_lib IpRustDeliver
 @[default_target] lean_lib IpRustDispatch4
 @[default_target] lean_lib IpRustStamp4
+@[default_target] lean_lib IpRustWhole4
+@[default_target] lean_lib IpRustEchoOptions4
+@[default_target] lean_lib IpRustPacket4
+@[default_target] lean_lib IpRustFrees
+@[default_target] lean_lib IpRustFreesIcmp
+@[default_target] lean_lib IpRustHeld4
+@[default_target] lean_lib IpRustIcmpArms4
+@[default_target] lean_lib IpRustIcmpArms4b
+@[default_target] lean_lib IpRustIcmpArms4c
 @[default_target] lean_lib IpSendOptions4
 @[default_target] lean_lib IpRustTick
 @[default_target] lean_lib IpRustPortUnreachable
+@[default_target] lean_lib IpRustPortUnreachable6
 @[default_target] lean_lib IpRustExpiry
+@[default_target] lean_lib IpRustLinksRemove
+@[default_target] lean_lib IpRustFreeSlot
+@[default_target] lean_lib IpRustTickHistories
+@[default_target] lean_lib IpRustDueReports
+@[default_target] lean_lib IpRustExpireSlots
+@[default_target] lean_lib IpRustTickStep
 @[default_target] lean_lib IpRustClip
 @[default_target] lean_lib IpRustSendHead
 @[default_target] lean_lib IpRustSendOptions
@@ -146,8 +173,34 @@ package ipSpec where
 @[default_target] lean_lib IpRustWriteHead
 @[default_target] lean_lib IpSend4Cost
 @[default_target] lean_lib IpRustTransmit
+@[default_target] lean_lib IpRustCommit
+@[default_target] lean_lib IpRustTransmit4
+@[default_target] lean_lib IpRustSendLeaves
+@[default_target] lean_lib IpRustSend4
+@[default_target] lean_lib IpSend4Whole
+@[default_target] lean_lib IpRustSend4Whole
+@[default_target] lean_lib IpRustSendMixed
+@[default_target] lean_lib IpRustSendFragments4
+@[default_target] lean_lib IpCopiedOptions4
+@[default_target] lean_lib IpFragmentCharge4
+@[default_target] lean_lib IpFragmentPacket4
+@[default_target] lean_lib IpFragmentPlan4
+@[default_target] lean_lib IpRustTransmitFragments4
+@[default_target] lean_lib IpRustSend6
+@[default_target] lean_lib IpSendJumbo6
+@[default_target] lean_lib IpRustSendJumbo6
+@[default_target] lean_lib IpRustReassembly6
+@[default_target] lean_lib IpRustFragment4
+@[default_target] lean_lib IpRustFinish4
+@[default_target] lean_lib IpRustFrame
+@[default_target] lean_lib IpRustEngine
+@[default_target] lean_lib IpRustObligations
+@[default_target] lean_lib IpRustCalls
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing
 -- imports it.
 @[default_target] lean_lib IpHistoryEquivalence
+@[default_target] lean_lib IpRustProbe4
+@[default_target] lean_lib IpRustWalk6
+@[default_target] lean_lib IpRustEmit4

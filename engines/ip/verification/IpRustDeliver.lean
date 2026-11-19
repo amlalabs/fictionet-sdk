@@ -297,10 +297,36 @@ theorem deliver_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
         · simp only [oldSerial y hy, ↓reduceIte]; have := rel.issued y hy; omega
         · simp only [List.mem_singleton.mp hy, ↓reduceIte]; omega }
 
+/-- The machine limit of `deliver` (owner decision 1): once the last serial
+is reached, a delivery is refused, whatever reassembly it would release, and
+the engine is unchanged. -/
+theorem deliver_exhausted {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (d : engine.Delivery B) (inside : DeliveryIn bytes d)
+    (small : 2 * (1 + (delivery bytes d).storage) < 2 ^ 64) (release : Usize)
+    (last : s.next_serial.val = 2 ^ 64 - 1) :
+    receive.Ip.deliver inst s d release = ok (false, s) := by
+  obtain ⟨xs, held, -, -, -⟩ := rel.received
+  obtain ⟨n, hn, hnv⟩ := delivery_charge bytes inst.coreconvertAsRefSelfSliceU8Inst d inside
+    (by omega)
+  unfold receive.Ip.deliver
+  simp only [hn, bind_ok]
+  obtain ⟨one, ho, -⟩ := ok_of_spec (UScalar.add_spec (x := 1#u64) (y := n) (by scalar_tac))
+  simp only [ho, bind_ok]
+  obtain ⟨q, hq, -⟩ := QueueProofs.len_spec s.received xs held
+  rw [hq, bind_ok]
+  have ismax : s.next_serial = core.num.U64.MAX := by
+    apply UScalar.eq_of_val_eq
+    rw [last]
+    rfl
+  unfold types.Links.is_full
+  by_cases full : q ≥ Q <;> by_cases tfull : s.delivered.len ≥ Q <;> simp [full, tfull, ismax]
+
 end Deliver
 
 end IpRust
 
+#print axioms IpRust.deliver_exhausted
 #print axioms IpRust.held_clone_spec
 #print axioms IpRust.delivery_clone_spec
 #print axioms IpRust.deliver_spec
