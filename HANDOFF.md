@@ -1,40 +1,58 @@
 # TCP engine lane: handoff (2026-11-18, round 20)
 
-## Split status (supervisor, iteration 1, 2026-11-18 19:30)
+## Split status (supervisor, iteration 2, 2026-11-18 21:00)
 
 The lane is split into four forks (A trunk, B receive, C send, D control
 and timers), each in `.fictionet-comp-work/engine-tcp-{a,b,c,d}` on
 `rebuild/engine-tcp-fork-{a,b,c,d}`. The board is
 `.fictionet-comp-work/tcp-split/board.md`; the section "Supervisor,
-iteration 1" has the decisions, the review and each fork's next steps.
+iteration 2" has the decisions, the review and each fork's next steps.
 
-Merged tip: 3d20b09310 (all four forks). `lake build --wfail` of the whole
-package passes (5268 jobs); cargo fmt, test (24), clippy `--no-deps` and
-`cargo xtask aeneas --check engine-tcp` pass.
+Merged tip: f7e907986f (all four forks), then main (5a98eb194c) merged at
+1edaf761c4. At both, `lake build --wfail` of the whole package passes (5290
+and 5314 jobs); cargo fmt, test (26 unit + 3 integration), clippy
+`--no-deps --all-targets` and `cargo xtask aeneas --check engine-tcp` pass.
+Forks merge the lane branch and get main with it.
 
 Coverage: 33 spec events. Cores proved two-sided in the Mid -> Mid shape:
-`.finishBatch`, `.passiveOpen`, `.write`. No public step theorem yet
-(`finalize_spec` and the wrappers are not written). `refines_of_events`
+`.finishBatch`, `.passiveOpen`, `.write`, `.recover` (4 of 33). No public
+step theorem yet (`finalize_spec` is not written). `refines_of_events`
 (Refine.lean) gives all nine parts of `Machines.Refines` from `Events W`;
-`Events W` is not proved. The whole-engine refinement is not proved.
+`Events W` is not proved. The whole-engine refinement is not proved. No
+witness run from `start_rel` exists; `established_rel` and `batch_rel` are
+hand-built.
 
 Open must-fix (owner in brackets; details on the board):
-- S1 [A] `Events W` cannot be proved as stated: unformed inputs, long
-  arrivals, `FinReadyRead`'s missing bound, the quiet-time guard.
-- S2 [B] `segment_length`, `acceptable`, `text_bounds` overflow u64 on a
-  long arrival; the theorems carry `small` until the Rust is fixed.
-- S3 [B] `text_bounds_spec` is against `segStart`/`textHigh`; connect them
-  to `TcpSpec.receiveText`.
-- Astra 18:34 must-fix 1 [A, D] FIN and `WindowView.next`, and `flush`;
-  2 [A] buffer write-back law; 3 [A, C] send cursor; 4 [A] guarded core;
-  5 [A] `Formed` at the port boundary; 6 [D] stamp copied on a split
-  retransmission.
-- Position bounds as one `Body` field [A] (HANDOFF item 118).
-- smoltcp scenarios [D support, then B, C, D] and the perf table [C].
+- M1 [A] `Rel.positions` has no lemma that a step keeps it; every public
+  step theorem needs it.
+- M2 [A] `established_rel` and `batch_rel` sit at a state no run reaches;
+  move them to `RECEIVE_BASE` now, replace them by runs after
+  `finalize_spec`.
+- S1 [A] unformed inputs: the clip goes into core (`normalize_bounds`).
+  The `FinReadyRead` and quiet-time parts are closed.
+- S3 [B] `text_bounds_spec` is against `segStart`/`textHigh`; `append_text`,
+  `retain_text`, `receive_text` against `TcpSpec.receiveText` close it.
+- Astra 18:34 must-fix 3 [A, C] `Packed` and the FIN fact in `Body.send`
+  (the cursor is in); 5 [A] `Formed` at the port boundary; 6 [D] fixed in
+  Rust, `retransmit_head` proof open.
+- Astra 19:07 must-fix 1 [A, D] signed `ts_clock_start` (not re-confirmed);
+  2 [A] `lift_seq` below one cycle, two instances (re-confirmed); 3 [B]
+  urgent status after an ordinary FIN (re-confirmed, spec and Rust change);
+  4 [C] zero-window test sends no probe; 5 [C, D, A] new SACK information;
+  6 [D, A] granularity and the exact RTO (not re-confirmed; blocks
+  `timers_spec`); 7 [C] the perf table against smoltcp, not started.
+- smoltcp scenarios: support module and 3 control scenarios in; receive
+  and send files not started.
 
-Mac gate: started for 3d20b09310 at 19:27, queued on slot 1. Log:
-`.fictionet-comp-work/force-all/mac-gate-logs/3d20b09310c364267ef4d6f26f399b60a24a8678.log`.
-Read it at the start of the next iteration.
+Closed in iteration 2: S2 (arrival of any length, `text_length`); Astra
+18:34 must-fix 1, 2, 4, and 6 in Rust; Astra 19:07 must-fix 8, speedups 2
+and 3; the rest of Astra 14:41 TCP-H1.
+
+Mac gate: 3d20b09310 (iteration 1) passed, exit 0. The gate for
+f7e907986f started at 20:38 on slot 1. Log:
+`.fictionet-comp-work/force-all/mac-gate-logs/f7e907986fcfd89216a034b077572cfcc6cf3d7a.log`.
+Read it at the start of the next iteration. 1edaf761c4 (main merged) is not
+gated yet.
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
