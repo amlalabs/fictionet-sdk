@@ -2,8 +2,9 @@
 
 use fictionet_proto_httpsig::sf::{FieldKind, Node, Span};
 use fictionet_proto_httpsig::signature::{
-    AAuthProfile, Context, Error, Field, Fields, Message, Request, Response, parse_signature,
-    parse_signature_input, write_signature,
+    AAuthProfile, Context, Error, Field, Fields, Message, MessageSignatures, Request, Response,
+    SignatureFieldStorage, SignatureSectionStorage, parse_signature, parse_signature_input,
+    write_signature,
 };
 
 #[derive(Default)]
@@ -204,6 +205,179 @@ fn signature_codec_pairs_values_by_label() {
         write_signature(b"Sig", &[0, 1], &mut out),
         Err(Error::Invalid)
     );
+}
+
+struct SectionStorage {
+    input_bytes: [u8; 128],
+    input_nodes: [Node; 16],
+    signature_bytes: [u8; 128],
+    signature_nodes: [Node; 16],
+}
+
+impl SectionStorage {
+    const EMPTY: Self = Self {
+        input_bytes: [0; 128],
+        input_nodes: [Node::EMPTY; 16],
+        signature_bytes: [0; 128],
+        signature_nodes: [Node::EMPTY; 16],
+    };
+
+    const fn storage(&mut self) -> SignatureSectionStorage<'_> {
+        SignatureSectionStorage {
+            inputs: SignatureFieldStorage {
+                bytes: &mut self.input_bytes,
+                nodes: &mut self.input_nodes,
+            },
+            signatures: SignatureFieldStorage {
+                bytes: &mut self.signature_bytes,
+                nodes: &mut self.signature_nodes,
+            },
+        }
+    }
+}
+
+fn message_fields(headers: &[(&[u8], &[u8])], trailers: &[(&[u8], &[u8])]) -> (Fixture, Fields) {
+    let mut fixture = Fixture::default();
+    for &(name, bytes) in headers.iter().chain(trailers) {
+        fixture.field(name, bytes, None);
+    }
+    let fields = Fields {
+        headers: Span {
+            start: 0,
+            end: headers.len(),
+        },
+        trailers: Span {
+            start: headers.len(),
+            end: fixture.fields.len(),
+        },
+    };
+    (fixture, fields)
+}
+
+#[test]
+fn signature_fields_combine_lines_and_pair_across_sections() {
+    let (fixture, fields) = message_fields(
+        &[
+            (b"Signature-Input", b"a=();nonce=\"foo"),
+            (b"unrelated", b"value"),
+            (b"signature-input", b"\t bar\", c=()"),
+            (b"Signature", b"c=:Aw==:"),
+            (b"sIgNaTuRe", b"b=:Ag==:"),
+        ],
+        &[(b"signature-input", b"b=()"), (b"signature", b"a=:AQ==:")],
+    );
+    let context = fixture.context(Message::Response(Response {
+        status: 200,
+        fields,
+        request: None,
+    }));
+    let mut headers = SectionStorage::EMPTY;
+    let mut trailers = SectionStorage::EMPTY;
+    let parsed = MessageSignatures::parse(context, headers.storage(), trailers.storage()).unwrap();
+    let mut out = [0; 64];
+    let len = parsed
+        .input(b"a")
+        .unwrap()
+        .write_parameters(&mut out)
+        .unwrap();
+    assert_eq!(&out[..len], b"();nonce=\"foo, bar\"");
+    for (label, expected) in [(b"a", 1), (b"b", 2), (b"c", 3)] {
+        assert!(parsed.input(label).is_ok());
+        assert_eq!(parsed.signature(label, &mut out), Ok(1));
+        assert_eq!(out[0], expected);
+    }
+    assert_eq!(parsed.input(b"unknown").err(), Some(Error::Missing));
+    assert_eq!(parsed.signature(b"unknown", &mut out), Err(Error::Missing));
+    assert_eq!(parsed.signature(b"a", &mut []), Err(Error::Capacity));
+}
+
+#[test]
+fn signature_fields_reject_invalid_message_wide_labels() {
+    const INPUT: &[u8] = b"signature-input";
+    const SIG: &[u8] = b"signature";
+    for (headers, trailers, expected) in [
+        (
+            &[(INPUT, b"a=()" as &[u8]), (SIG, b"a=:AQ==:")][..],
+            &[(INPUT, b"a=()" as &[u8])][..],
+            Error::Duplicate,
+        ),
+        (
+            &[(INPUT, b"a=()"), (SIG, b"a=:AQ==:")],
+            &[(SIG, b"a=:Ag==:")],
+            Error::Duplicate,
+        ),
+        (
+            &[(INPUT, b"a=()"), (INPUT, b"a=()"), (SIG, b"a=:AQ==:")],
+            &[],
+            Error::Invalid,
+        ),
+        (
+            &[(INPUT, b"a=()"), (SIG, b"a=:AQ==:"), (SIG, b"a=:Ag==:")],
+            &[],
+            Error::Invalid,
+        ),
+        (&[(INPUT, b"a=()")], &[(SIG, b"b=:Ag==:")], Error::Missing),
+        (
+            &[(INPUT, b"a=()"), (SIG, b"a=:AQ==:")],
+            &[(SIG, b"b=:Ag==:")],
+            Error::Missing,
+        ),
+        (
+            &[(INPUT, b"a=();nonce=\"foo"), (SIG, b"a=:AQ==:")],
+            &[(INPUT, b"bar\"")],
+            Error::Invalid,
+        ),
+        (&[(INPUT, b"")], &[], Error::Invalid),
+        (&[], &[], Error::Missing),
+    ] {
+        let (mut fixture, fields) = message_fields(headers, trailers);
+        let request = Request {
+            fields,
+            ..fixture.request()
+        };
+        let context = fixture.context(Message::Request(request));
+        let mut headers = SectionStorage::EMPTY;
+        let mut trailers = SectionStorage::EMPTY;
+        assert_eq!(
+            MessageSignatures::parse(context, headers.storage(), trailers.storage()).err(),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn signature_fields_with_absent_sections_and_capacity_retry() {
+    let (mut fixture, fields) = message_fields(
+        &[(b"signature-input", b"a=()")],
+        &[(b"signature", b"a=:AQ==:")],
+    );
+    let request = Request {
+        fields,
+        ..fixture.request()
+    };
+    let context = fixture.context(Message::Request(request));
+    let mut headers = SectionStorage::EMPTY;
+    let mut trailers = SectionStorage::EMPTY;
+    let mut short_bytes = [0; 3];
+    let mut short = headers.storage();
+    short.inputs.bytes = &mut short_bytes;
+    let result = MessageSignatures::parse(context, short, trailers.storage());
+    assert_eq!(result.err(), Some(Error::Capacity));
+
+    let mut header = headers.storage();
+    header.signatures = SignatureFieldStorage {
+        bytes: &mut [],
+        nodes: &mut [],
+    };
+    let mut trailer = trailers.storage();
+    trailer.inputs = SignatureFieldStorage {
+        bytes: &mut [],
+        nodes: &mut [],
+    };
+    let parsed = MessageSignatures::parse(context, header, trailer).unwrap();
+    let mut out = [0; 1];
+    assert_eq!(parsed.signature(b"a", &mut out), Ok(1));
+    assert_eq!(out, [1]);
 }
 
 #[test]

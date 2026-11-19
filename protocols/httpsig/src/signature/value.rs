@@ -239,7 +239,7 @@ fn write_field(
     Ok(sf::write_node(input, nodes, index, out)?)
 }
 
-fn selected_fields(fields: &[Field], range: Span) -> Result<&[Field], Error> {
+pub(super) fn selected_fields(fields: &[Field], range: Span) -> Result<&[Field], Error> {
     if range.end > fields.len() {
         return Err(Error::Invalid);
     }
@@ -301,6 +301,15 @@ fn combine_fields(
         }
         index += 1;
     }
+}
+
+pub(super) fn combine_signature_lines(
+    name: &[u8],
+    fields: &[Field],
+    bytes: &[u8],
+    out: &mut [u8],
+) -> Result<usize, Error> {
+    Ok(combine_fields(name, fields, bytes, out)?.len_bytes)
 }
 
 fn write_binary_field(

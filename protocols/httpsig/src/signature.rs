@@ -7,7 +7,7 @@ use crate::sf::{self, Bare, FieldKind, NONE, Node, Span, Truth, Value};
 pub enum Error {
     /// The syntax, component parameters, or message value is invalid.
     Invalid,
-    /// A covered component or selected query parameter occurs more than once.
+    /// A label, covered component, or selected query parameter occurs more than once.
     Duplicate,
     /// A required label, component, or related request is unavailable.
     Missing,
@@ -163,12 +163,15 @@ const KEY: u8 = 16;
 const NAME: u8 = 32;
 
 mod query;
+mod sections;
 mod value;
+
+pub use sections::{MessageSignatures, SignatureFieldStorage, SignatureSectionStorage};
 
 /// Parse a combined Signature-Input field value into caller-owned storage.
 ///
-/// Concatenate multiple field lines in their received order with a comma
-/// separator before calling this function.
+/// Concatenate multiple field lines in their received order with a comma and
+/// space, or use [`MessageSignatures::parse`] for a complete message.
 ///
 /// # Errors
 ///
@@ -208,8 +211,8 @@ fn validate_inputs(input: &[u8], nodes: &[Node], mut member: usize) -> Result<()
 
 /// Parse a combined Signature field value into caller-owned storage.
 ///
-/// Concatenate multiple field lines in their received order with a comma
-/// separator before calling this function.
+/// Concatenate multiple field lines in their received order with a comma and
+/// space, or use [`MessageSignatures::parse`] for a complete message.
 ///
 /// # Errors
 ///

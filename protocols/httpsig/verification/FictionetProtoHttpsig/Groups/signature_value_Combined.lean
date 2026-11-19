@@ -2,11 +2,16 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Span_of
+public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_FieldKind
 public import FictionetProtoHttpsig.Groups.signature_Error
 public import FictionetProtoHttpsig.Groups.signature_append
+public import FictionetProtoHttpsig.Groups.signature_sections_SignatureFieldStorage
+public import FictionetProtoHttpsig.Groups.signature_sections_Dictionary
+public import FictionetProtoHttpsig.Groups.signature_sections_FieldName
 public import FictionetProtoHttpsig.Groups.signature_Field
 public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
+public import FictionetProtoHttpsig.Groups.signature_SignatureInputs
 public import FictionetProtoHttpsig.Groups.signature_value_lower
 public import FictionetProtoHttpsig.Groups.signature_value_ByteMode
 public import FictionetProtoHttpsig.Groups.signature_value_FieldOccurrences
@@ -163,5 +168,96 @@ def signature.value.combine_fields
   := do
   signature.value.combine_fields_loop «name» fields bytes out 0#usize
     signature.value.FieldOccurrences.Absent 0#usize none
+
+/-- [fictionet_proto_httpsig::signature::value::combine_signature_lines]:
+    Source: 'protocols/httpsig/src/signature/value.rs' -/
+def signature.value.combine_signature_lines
+  («name» : Slice Std.U8) (fields : Slice signature.Field)
+  (bytes : Slice Std.U8) (out : Slice Std.U8) :
+  Result ((core.result.Result Std.Usize signature.Error) × (Slice Std.U8))
+  := do
+  let (r, out1) ← signature.value.combine_fields «name» fields bytes out
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    ok (core.result.Result.Ok val.len_bytes, out1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.Usize (core.convert.FromSame signature.Error) residual
+    ok (r1, out1)
+
+/-- [fictionet_proto_httpsig::signature::sections::parse_field]:
+    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+def signature.sections.parse_field
+  (field : signature.sections.FieldName) (fields : Slice signature.Field)
+  (bytes : Slice Std.U8) (store : signature.sections.SignatureFieldStorage) :
+  Result ((core.result.Result signature.sections.Dictionary signature.Error) ×
+    signature.sections.SignatureFieldStorage)
+  := do
+  let «name» ←
+    match field with
+    | signature.sections.FieldName.Input =>
+      ok (Array.to_slice
+        (Array.make 15#usize [
+          115#u8, 105#u8, 103#u8, 110#u8, 97#u8, 116#u8, 117#u8, 114#u8,
+          101#u8, 45#u8, 105#u8, 110#u8, 112#u8, 117#u8, 116#u8
+          ]))
+    | signature.sections.FieldName.Signature =>
+      ok (Array.to_slice
+        (Array.make 9#usize [
+          115#u8, 105#u8, 103#u8, 110#u8, 97#u8, 116#u8, 117#u8, 114#u8, 101#u8
+          ]))
+  let (r, combined) ←
+    signature.value.combine_signature_lines «name» fields bytes store.bytes
+  match r with
+  | core.result.Result.Ok len =>
+    let input ←
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) combined
+        { «end» := len }
+    match field with
+    | signature.sections.FieldName.Input =>
+      let (r1, nodes) ← signature.parse_signature_input input store.nodes
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue si =>
+        ok (core.result.Result.Ok { bytes := si.input, nodes := si.nodes },
+          { bytes := combined, nodes })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            signature.sections.Dictionary (core.convert.FromSame
+            signature.Error) residual
+        ok (r2, { bytes := combined, nodes })
+    | signature.sections.FieldName.Signature =>
+      let (r1, nodes) ← signature.parse_signature input store.nodes
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue s =>
+        ok (core.result.Result.Ok { bytes := s.input, nodes := s.nodes },
+          { bytes := combined, nodes })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            signature.sections.Dictionary (core.convert.FromSame
+            signature.Error) residual
+        ok (r2, { bytes := combined, nodes })
+  | core.result.Result.Err e =>
+    match e with
+    | signature.Error.Invalid =>
+      ok (core.result.Result.Err signature.Error.Invalid,
+        { store with bytes := combined })
+    | signature.Error.Duplicate =>
+      ok (core.result.Result.Err signature.Error.Duplicate,
+        { store with bytes := combined })
+    | signature.Error.Missing =>
+      let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+      let s1 ← lift (Array.to_slice (Std.Array.empty sf.Node))
+      ok (core.result.Result.Ok { bytes := s, nodes := s1 },
+        { store with bytes := combined })
+    | signature.Error.Capacity =>
+      ok (core.result.Result.Err signature.Error.Capacity,
+        { store with bytes := combined })
 
 end fictionet_proto_httpsig
