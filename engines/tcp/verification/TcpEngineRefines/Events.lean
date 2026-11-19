@@ -141,7 +141,9 @@ def FinishBatchEvent (W : World B S)
 
 /-- A send of queued text or the FIN (RFC 9293 sections 3.8.6.2.1 and
 3.10.4) with the engine's own count, as the settle runs it: with room for
-the engine's own work and when the count would send. -/
+the engine's own work, when the count would send and the quiet time is
+over (RFC 9293 section 3.4.3: the settle sends only then, and `rules::dispatch`
+does not test it). -/
 def DispatchEvent (W : World B S)
     (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) : Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
@@ -150,6 +152,7 @@ def DispatchEvent (W : World B S)
     TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.WorkRoom TcpSpec.engineReserve →
     count.val = TcpSpec.ownCount a.engine.tcb a.choice → TcpSpec.ownWould a.engine.tcb a.choice →
+    TcpSpec.quietBlocked a.engine.tcb (.dispatch count.val) = false →
     ∃ s', Tcp.dispatch_event W.asRef W.asMut W.clone W.services s count = ok s' ∧
       Rel W s' { a with
         engine := TcpSpec.enqueue a.engine
@@ -181,12 +184,14 @@ def CountRead (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ D
       count.val = TcpSpec.ownCount a.engine.tcb a.choice
 
 /-- `dispatch_would` of the engine's count is the spec's `ownWould` and
-leaves the engine as it was. -/
+leaves the engine as it was. The settle reads it with E10 and room for the
+engine's own work, which `may_dispatch` on the restarted TCB needs. -/
 def WouldRead (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
     Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (count : U64) (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
+    TcpSpec.EStamp a.engine → a.engine.WorkRoom TcpSpec.engineReserve →
     count.val = TcpSpec.ownCount a.engine.tcb a.choice →
     ∃ b, Tcp.dispatch_would W.asRef W.asMut W.clone W.services s count = ok (b, s) ∧
       (b = true ↔ TcpSpec.ownWould a.engine.tcb a.choice)
