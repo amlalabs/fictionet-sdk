@@ -124,7 +124,7 @@ live, or the peer sent a different packet under the same number (RFC 9000
 section 12.3: "A QUIC endpoint MUST NOT reuse a packet number within the same
 packet number space in one connection"). -/
 theorem duplicate_arm (tr : Trace) {space : Space} {i n : Nat} {p : Packet}
-    (lt : i < tr.steps) (ev : tr.event i = .packet p) (sp : p.space = space)
+    (lt : i < tr.steps) (sp : p.space = space)
     (cov : ∃ f ∈ p.frames, f.ackCovers n = true)
     (dup : (tr.state i).received p.space p.number = true) :
     (tr.state i).peerAcked space n = true ∨ ¬ Live (tr.state i).phase ∨

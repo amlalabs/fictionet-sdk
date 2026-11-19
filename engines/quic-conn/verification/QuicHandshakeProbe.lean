@@ -36,12 +36,22 @@ namespace QuicConnSpec.TlsFit
 open QuicSpec
 open QuicConnSpec.TrackedWitness (pad pad_eq mem_pad pad_any pad_all pad_bytes flushed sendOut atMost_single
   atMost_empty clocked probed initial_smoothed received)
-open QuicConnSpec.SilentWitness (atMost_pair)
+open QuicConnSpec.SilentWitness (atMost_pair pto_value)
 
 /-! ## The bytes and packets -/
 
 /-- The client's TLS Finished as the example TLS writes it (RFC 8446 section 4.4.4). -/
 def clientFinBytes : List UInt8 := exampleCodec.encode (.finished TlsEngine.QuicExample.clientFin)
+
+/-- RFC 8446 section 4.4.4: a four-byte handshake header and 32 bytes of verify data. -/
+theorem clientFinBytes_length : clientFinBytes.length = 36 := by decide +kernel
+
+/-- RFC 9002 section 6.2.1: the Handshake period before any RTT sample, at
+backoff 0 and 1. -/
+theorem handshake_period_values :
+    PtoPeriod initialRtt .handshake false 25 0 = 1001 ∧
+      PtoPeriod initialRtt .handshake false 25 1 = 2002 := by
+  refine ⟨?_, ?_⟩ <;> decide
 
 /-- The client's Handshake packets: to the server's Source Connection ID, from
 its own (RFC 9000 section 7.2), with a one-byte packet number. -/
@@ -107,7 +117,7 @@ set_option linter.unusedSimpArgs false in
 macro "psimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
   Frame.isAck, List.filter_cons,
   p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29,
-  hsHdr, finFrames, probeFrames, hsSize, clientFinBytes, probed,
+  hsHdr, finFrames, probeFrames, hsSize, clientFinBytes_length, pto_value, probed,
   g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, rowStart, rowConfig, ackHdr, ackFrames,
   cryptoIn, credited, delivered,
   srvPacket, srvFrames, si_size, hs_size, pad_cost, siPacket, hsPacket, srvId, rxCrypto, received, clocked,
@@ -135,6 +145,9 @@ macro "psimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-Li
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
+-- The states are nested record updates back to `initial`; evaluating a
+-- premise on the late ones passes the default limit.
+set_option maxHeartbeats 4000000
 
 section Steps
 
@@ -176,7 +189,6 @@ theorem pReadSecret : Step (p14 rows) (.readSecret .application) [] (p15 rows) :
 theorem pWrite : Step (p15 rows) (.write .handshake clientFinBytes) [] (p16 rows) :=
   .write (by psimp) (by psimp) (by psimp) (by psimp) (by psimp)
 
-set_option maxHeartbeats 4000000 in
 /-- The Finished with the owed Handshake ACK in Handshake 0. The two Initial
 rows are still held when it is built, so it needs four rows. -/
 theorem pSendFin (four : 4 ≤ rows) : Step (p16 rows) (.send .handshake 0 (hsSize finFrames) (hsHdr 0) finFrames)
@@ -184,9 +196,17 @@ theorem pSendFin (four : 4 ≤ rows) : Step (p16 rows) (.send .handshake 0 (hsSi
   have two : AtMost (SentHeld (p16 rows)) 2 :=
     atMost_pair (a := (Space.initial, 0)) (b := (Space.initial, 1)) fun ⟨sp, k⟩ ⟨r, at_, _, _⟩ => by
       cases sp <;> by_cases k0 : k = 0 <;> by_cases k1 : k = 1 <;> psimp at at_ ⊢ <;> simp_all
-  apply Step.send (after := 1) (padded := .inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> psimp))
-    (reserve := .next (by psimp) (by decide) (fun h => by psimp at h))
-    (room := fun _ _ => AtMost.le (by psimp; omega) two)
+  refine Step.send (after := 1)
+    { sending := ?_, keys := ?_, reserve := .next (by psimp) (by decide) (fun _ => rfl),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => AtMost.le (by psimp; omega) two, responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> psimp))
   all_goals first | (psimp; done) | (psimp; intro higher; cases higher <;> simp) | psimp
 
 theorem pFlushFin : Step (p17 rows) (.flush (hsSize finFrames)) [.datagram (hsSize finFrames) exampleAddress]
@@ -258,7 +278,7 @@ A.11). -/
 theorem p21_pto : PtoAt (p21 rows) .handshake 1002 := by
   have h := space_pto_at (s := p21 rows) (sp := .handshake) (L := 1) (by psimp) (by psimp)
     (fun other k kept => by cases other <;> psimp at kept ⊢) p21_elig (by psimp)
-  have p := period_values.1
+  have p := handshake_period_values.1
   psimp at h ⊢
   simpa [p] using h
 
@@ -273,7 +293,6 @@ theorem p21_held : AtMost (SentHeld (p21 rows)) 1 :=
 theorem pProbe1 (four : 4 ≤ rows) : Step (p21 rows) (.probe .handshake) [] (p22 rows) :=
   .probe (by psimp) (by psimp) p21_due (AtMost.le (by psimp; omega) p21_held)
 
-set_option maxHeartbeats 4000000 in
 /-- The first probe: a PING in Handshake 1. -/
 theorem pSendProbe1 (four : 4 ≤ rows) :
     Step (p22 rows) (.send .handshake 1 (hsSize probeFrames) (hsHdr 1) probeFrames)
@@ -281,9 +300,17 @@ theorem pSendProbe1 (four : 4 ≤ rows) :
   have one : AtMost (SentHeld (p22 rows)) 1 :=
     atMost_single (a := (Space.handshake, 0)) fun ⟨sp, k⟩ ⟨r, at_, _, _⟩ => by
       cases sp <;> by_cases k0 : k = 0 <;> psimp at at_ ⊢ <;> simp_all
-  apply Step.send (after := 2) (padded := .inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> psimp))
-    (reserve := .next (by psimp) (by decide) (fun h => by psimp at h))
-    (room := fun _ _ => AtMost.le (by psimp; omega) one)
+  refine Step.send (after := 2)
+    { sending := ?_, keys := ?_, reserve := .next (by psimp) (by decide) (fun h => by psimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => AtMost.le (by psimp; omega) one, responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> psimp))
   all_goals first | (psimp; done) | (psimp; intro higher; cases higher <;> simp) | psimp
 
 theorem pFlushProbe1 : Step (p23 rows) (.flush (hsSize probeFrames))
@@ -305,7 +332,7 @@ backoff 1 (2002 ms): the send of the probe kept the increment. -/
 theorem p26_pto : PtoAt (p26 rows) .handshake 3004 := by
   have h := space_pto_at (s := p26 rows) (sp := .handshake) (L := 1002) (by psimp) (by psimp)
     (fun other k kept => by cases other <;> psimp at kept ⊢) p26_elig (by psimp)
-  have p := period_values.2.1
+  have p := handshake_period_values.2
   psimp at h ⊢
   simpa [p] using h
 
@@ -319,7 +346,6 @@ theorem p26_held : AtMost (SentHeld (p26 rows)) 2 :=
 theorem pProbe2 (four : 4 ≤ rows) : Step (p26 rows) (.probe .handshake) [] (p27 rows) :=
   .probe (by psimp) (by psimp) p26_due (AtMost.le (by psimp; omega) p26_held)
 
-set_option maxHeartbeats 4000000 in
 /-- The second probe: a PING in Handshake 2. -/
 theorem pSendProbe2 (four : 4 ≤ rows) :
     Step (p27 rows) (.send .handshake 2 (hsSize probeFrames) (hsHdr 2) probeFrames)
@@ -327,9 +353,17 @@ theorem pSendProbe2 (four : 4 ≤ rows) :
   have two : AtMost (SentHeld (p27 rows)) 2 :=
     atMost_pair (a := (Space.handshake, 0)) (b := (Space.handshake, 1)) fun ⟨sp, k⟩ ⟨r, at_, _, _⟩ => by
       cases sp <;> by_cases k0 : k = 0 <;> by_cases k1 : k = 1 <;> psimp at at_ ⊢ <;> simp_all
-  apply Step.send (after := 3) (padded := .inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> psimp))
-    (reserve := .next (by psimp) (by decide) (fun h => by psimp at h))
-    (room := fun _ _ => AtMost.le (by psimp; omega) two)
+  refine Step.send (after := 3)
+    { sending := ?_, keys := ?_, reserve := .next (by psimp) (by decide) (fun h => by psimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => AtMost.le (by psimp; omega) two, responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> psimp))
   all_goals first | (psimp; done) | (psimp; intro higher; cases higher <;> simp) | psimp
 
 theorem pFlushProbe2 : Step (p28 rows) (.flush (hsSize probeFrames))
