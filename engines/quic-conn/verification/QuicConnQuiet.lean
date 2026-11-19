@@ -600,15 +600,8 @@ theorem step_row_credit {s t : Machine} {ev : Event} {out : List Effect} (r : Re
   | sealFailure space number =>
       cases h with
       | sealFailure =>
-          simp only [TrackedSendIn, VerdictIn, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-          refine Nat.le_of_eq (row_credit_extend r ?_ ?_ ?_ ?_).symm
-          · rfl
-          rotate_left
-          · rfl
-          · rfl
-          by_cases same : sp = space
-          · subst same; simp only [setAt_same]; exact Nat.le_of_lt (reserve_strict ‹Reserve _ _ _›).2.2.1
-          · simp [setAt_other _ _ _ _ same]
+          -- Decision 1: a failed seal closes the connection.
+          exact absurd live (by simp [closing, Live])
   | complete =>
       cases h
       case completeServer =>
@@ -648,8 +641,8 @@ theorem step_next {s t : Machine} {ev : Event} {out : List Effect} (h : Step s e
           have skip : number ≤ s.next space + 1 := by assumption
           have e := reserve_after ‹Reserve _ _ _›
           by_cases same : sp = space
-          · subst same; simp only [setAt_same, e]; simp [SealFailureIn]; omega
-          · simp [setAt_other _ _ _ _ same]
+          · subst same; simp only [closing, setAt_same, e]; simp [SealFailureIn]; omega
+          · simp [closing, setAt_other _ _ _ _ same]
   | packet p => exact absurd rfl (noPacket p)
   | acked =>
       cases h

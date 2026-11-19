@@ -124,3 +124,6 @@ package quicConnectionProofs where
 
 -- RFC 9000 sections 5.1.1, 5.1.2, 19.15 and 19.16: finite connection ID inventories.
 @[default_target] lean_lib QuicConnCidInventory
+
+-- Supervisor Decision 1: a failed seal closes the connection, once.
+@[default_target] lean_lib QuicConnSealFailure
