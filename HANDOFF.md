@@ -24,6 +24,20 @@ Classical.choice, Quot.sound.
   key), `spend_x11_spec` (view = `spent`, the X11 part of openLocal and receiveOpen),
   `outgoing_loop_spec`, `outgoing_open_allowed_spec`, `openLocal_refines` (`valid`, `Rel`,
   `Laws`; both sides).
+- (commit after 9457fba5fc), brief step 3, answerGlobal. Rust: `forward_result` joins its
+  refusal tests without short circuits (one branch; the translation had duplicated the
+  continuation per test); `authorize_forward` is asked even when the port alone refuses.
+  Spec: `Codec.boundPortData_length` (RFC 4254 section 7.1: the data is the bound uint32),
+  proved for the example codec; `Laws.boundPortData` lost its `Fits` premise.
+  SshRefines/AnswerGlobal.lean: `same_forward_spec`, `local_forward_loop_spec`,
+  `local_forward_spec`, `drop_loop_spec` (= the spec's `filter`), `granted_spec`,
+  `privileged_spec`, `refusal_eq`, `forward_result_spec` (= `SshSpec.forwardResult`, every
+  request and answer), `answerGlobal_refines`. The last takes, besides `valid`, `Rel`,
+  `Laws`, two machine limits of owner decision 1 stated on the spec state (as
+  `channelRequest_refines` takes `cookieFits`): `userFits` (the authenticated user's
+  normalized name fits in memory; the Rust normalizes it to look up the account) and
+  `forwardsFit` (the local listener list is shorter than `Usize.max`, so one more can be
+  pushed). Both go to the closing step's run hypothesis (brief step 7).
 
 ## Done in round 18
 Main did not move (64c137f81d, already merged). No Rust or spec change. Axioms of every new
@@ -168,6 +182,13 @@ Check of round 17 (before round 18), two statement-level findings: both fixed in
 (see "Done in round 18"): the draw bound and the cookie bound are now premises of the X11
 branch only, `Laws.fakeX11Cookie` is guarded by `Fits` again, and `World.Supported` has no
 cookie field.
+Check of round 18 (before round 19), two statement-level findings, both fixed by
+strengthening in afead177f0: (1) the pty-req notice now carries the world's known modes and
+the view has no decode/filter inside (`Laws.terminalModes`); (2) Ordered `remove` has
+`remove_outside` and the both-sides `remove_any`. No witness finding this time. Note for the
+next check: the DEBUG `Display` notice has the same shape finding 1 had (the view applies
+`c.codec.filterDisplay`); fix it the same way (a world `filter_display`, with a codec length
+law if the filter keeps the length) before `receive_refines`, which is where it is pushed.
 
 ## Verdicts on review findings
 - SSH-1, SSH-2, SSH-3 (Astra): confirmed and fixed in round 6 (e9e8bbf7a7); round 7 narrowed
@@ -220,6 +241,20 @@ cookie field.
   request ring popped and written back (`answerRequest_refines`). Ring `push_front` not done.
 - Round 18: reviews-62b/findings/rebuild-engine-ssh.md has no section newer than the 14:41
   hourly review; every finding in it has a verdict above.
+
+## Checks at 67fde6d20c (round 19)
+- cargo test, clippy -D warnings, fmt, `cargo xtask aeneas` and `--check`: pass.
+- `lake build --wfail` of the whole package: 4356 jobs, pass. specs/endtoend (spec changed:
+  two Codec laws): 7588 jobs, pass, no edit there. `#print axioms` of `openLocal_refines`,
+  `answerGlobal_refines`, `forward_result_spec`, `allocate_spec`, `spend_x11_spec`,
+  `outgoing_open_allowed_spec`, `remove_outside`, `remove_any`, `laws_worldOf`,
+  `answerRequest_refines`: propext, Classical.choice, Quot.sound only.
+- Gate (gate.sh, local, private Aeneas of this worktree, at 67fde6d20c): FAILED in
+  infrastructure before building, as in rounds 13 to 18: "Lake did not complete its protocol;
+  Lake failed", startup.log empty. Record verify-runs/1795050607090925298.json names this
+  worktree's private Aeneas (engine-ssh/gate-aeneas). Needs the coordinator.
+- Review findings: reviews-62b/findings/rebuild-engine-ssh.md has no section newer than the
+  14:41 hourly review; every finding has a verdict below. Main did not move (64c137f81d).
 
 ## Checks at d317445570 (round 18)
 - Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
@@ -275,12 +310,12 @@ cookie field.
   Needs the coordinator.
 
 ## Spec inputs (33)
-- Rust and a two-sided step theorem (28): identify, preamble, peerIdentification,
+- Rust and a two-sided step theorem (29): identify, preamble, peerIdentification,
   invalidIdentification, transportError, transportLost, disconnect, transmitted, rekey, tick,
   sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow, sendData,
   deliverEof, read, programExit, closeChannel, closeAfterExit, retire, globalRequest,
-  answerOpen, channelRequest, answerRequest, openLocal.
-- Rust only (5): receive, process, flushTransport, flushService, answerGlobal.
+  answerOpen, channelRequest, answerRequest, openLocal, answerGlobal.
+- Rust only (4): receive, process, flushTransport, flushService.
 - Neither: none.
 
 ## Next, in the brief's order
@@ -292,31 +327,24 @@ cookie field.
    `Laws.part` range is shown at each caller (done for step.rs read, `read_refines`;
    connection.rs:563 and step.rs split_data remain).
 2. Shared layer leftovers: Ring `push_front_spec` (flushService's split); the
-   `spare.len + channels.len ≤ channel_limit` bound in `Wf` (only needed if a proof needs a
-   recycle push to succeed); push lemmas per fixed ring from the spec's reachable bound (as
-   `Rel.room`, Bounds.lean:30). Ordered is done (Ordered.lean); what answerGlobal and
-   openLocal still need on top: the search loops `local_forward` (connection.rs:631, against
-   `∈ s.localForwards` with `same_forward`), `granted` (a Vec copy of the list, for
-   `port_available`), `drop_local_forwards` (repeated `remove_spec`, against the spec's
-   `filter`), `remote_port`, and the `OrdWf` view of `orderedList` (`orderedList_of_holds`).
-3. Commands left: openLocal (`allocate` loop against `Admission.firstFree`,
-   `outgoing_open_allowed` (Ordered get, `listener_matches`), `x11_grant` loop, `channel_at`,
-   openings `insert_spec` at the allocated number: free in both slabs, keep `Wf.disjoint`),
-   answerGlobal (global_in pop, `forward_result` against `SshSpec.forwardResult`: `privileged`
-   (accounts), `authorize_forward`, `port_available`, `bound_port_data`, Ordered push/remove).
-   Answer.lean (round 18) is the pattern for a pop, a write-back and the four reply cases:
-   `pre` stated generically over the Booleans after `generalize`, proved by `cases` on each
-   Boolean and the reply flag, then `rw [pre]; simp [...]` per case; a final `fin` equation
-   (`view s' = SshSpec.answerX ...`) then `exact target` avoids simp eta-expanding the spec
-   record. Pattern also: Open.lean (slab insert and
-   remove, `Wf` rebuilt field by field), Request.lean (a `pre` equation of the translated body
-   after the guards, proved by `cases request <;> cases reply <;> simp`, then
-   `simp only [step.Ssh.step]; rw [pre, sd]` before the last `simp`). Lessons from round 17:
-   `simp` with many large hypotheses in context (`simp_all`, `split at hs <;> simp_all`)
-   times out: `clear` the big ones first; `simp` normalizes `p ≥ limit` to the `.val` order,
-   so pass `.val` facts; a record update `{ s with closed := false, .. }` from `simp [hc]` no
-   longer matches a lemma about `{ s with .. }`: state the lemma at the `closed := false`
-   record; `rw` does not close a goal that is only `rfl` up to unfolding `view`: add `rfl`.
+   `spare.len + channels.len ≤ channel_limit` bound in `Wf` (only if a proof needs a recycle
+   push to succeed); push lemmas per fixed ring from the spec's reachable bound (as
+   `Rel.room`, Bounds.lean:30); `remote_port` and `drop_remote_forwards` (receive side; the
+   local-listener loops of AnswerGlobal.lean are the pattern). Done in round 19: Ordered
+   `remove` for every position; `local_forward`, `granted`, `drop_local_forwards`;
+   `allocate`, `x11_grant`, `spend_x11` (reuse `spend_x11_spec` for the peer's X11 open in
+   process).
+3. Commands: all 15 channel commands are proved (round 19 closed openLocal and answerGlobal).
+   Patterns: OpenLocal.lean (a loop over a slab's order with `key_at_spec`; a loop with the
+   whole state exploded into arguments, stated on `s.field` arguments, the struct literal is
+   `s` by eta), AnswerGlobal.lean (a strong induction for a remove-until-absent loop; a
+   translated Boolean test equal to the spec's by `generalize` of each atom and `cases`),
+   Answer.lean, Open.lean, Request.lean. Lessons from round 19: `simp [hc]` with
+   `hc : ¬ s.closed = true` rewrites `s.closed` inside every struct literal, so state the
+   world-call lemmas after `simp only [hcf] at h` or pass `eta`; a struct instance continued
+   on a new line needs its fields at a column at or right of the first field; a Rust `||`/`&&`
+   chain of early returns translates into one copied continuation per test: join the tests
+   with `|`/`&` into one Boolean first (as `forward_result`, `x11_grant_at`).
 4. Transport: `sent_effects_spec`, `flushTransport_refines`, `flushService_refines` (taken
    side and `outputFailure`; the refusal side needs owner decision 7, which is approved in
    lane-decisions-20261118.md: the cut is fixed from the payload limit with a data-size law in
@@ -334,7 +362,7 @@ cookie field.
 7. specs/endtoend should state that composed connections have different
    `Config.connection` (the hypothesis `draws_distinct` leaves to the composition). That
    package belongs to another lane.
-8. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 18).
+8. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 19, see checks).
 9. Benchmarks unchanged (receive 862, flood 825, send 679 instructions per message).
 
 
@@ -348,6 +376,13 @@ cookie field.
 ## Named hypotheses left
 TickFits (clock), ReportFits (adapter's byte report), DrawFits (one random draw per exchange or
 X11 request; `channelRequest_refines` takes it, and the cookie's `Fits`, only for X11).
+Round 19: `answerGlobal_refines` takes `userFits` (`a.auth.accepted = true → Fits
+(c.normalizeUser a.auth.user)`) and `forwardsFit` (`a.localForwards.length < Usize.max`), both
+machine limits of decision 1 on the spec state. The authentication proofs (process) will need
+the same `userFits` for `normalize_user`. The closing step (brief step 7) gathers all of them into
+the run hypothesis; the remaining guarded `Laws` fields (identBody, kexPayload, hostKey, sign,
+negotiated, plans, normalizeUser, normalizePassword, changePrompt, fakeX11Cookie) are discharged
+the same way where a step proof calls them.
 
 ## Rules followed and tooling notes
 Lean under systemd-run --slice=fictionet-lean.slice MemoryMax=20G; cargo MemoryMax=12G;
