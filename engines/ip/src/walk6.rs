@@ -142,22 +142,27 @@ pub(crate) fn payload_length6(p: &[u8]) -> usize {
     }
 }
 
-/// Whether the Payload Length is zero and no Jumbo option stands for it.
-fn jumbo_absent(p: &[u8]) -> bool {
+/// Whether the Payload Length is zero and no valid Jumbo option stands for
+/// it: there is none, or its length is at most 65535, which RFC 2675 3 makes
+/// an error (`IpSpec.validJumbo6` is none).
+fn jumbo_unbounded(p: &[u8]) -> bool {
     if be16(p, 4) != 0 {
         return false;
     }
-    jumbo_field6(p).is_none()
+    match jumbo_field6(p) {
+        Some(length) => length <= 65535,
+        None => true,
+    }
 }
 
 /// The octets an error about `p` may quote and inspect (`IpSpec.errorLimit6`):
-/// with a zero Payload Length, a Hop-by-Hop header and no Jumbo option the
-/// packet declares no bound, so all that arrived (RFC 2675 3).
+/// with a zero Payload Length, a Hop-by-Hop header and no valid Jumbo option
+/// the packet declares no bound, so all that arrived (RFC 2675 3).
 pub(crate) fn error_limit6(p: &[u8], limit: usize) -> usize {
     if byte_at(p, 6) != 0 {
         return limit;
     }
-    if jumbo_absent(p) { p.len() } else { limit }
+    if jumbo_unbounded(p) { p.len() } else { limit }
 }
 
 /// RFC 2675 2-3: the Jumbo option, only in Hop-by-Hop, four octets long,
@@ -276,7 +281,9 @@ pub(crate) fn options6(
 }
 
 /// Whether the walk's first header is a Hop-by-Hop header whose zero
-/// Payload Length has no Jumbo option (`missingJumbo`).
+/// Payload Length has no valid Jumbo option (`missingJumbo`). That header is
+/// read from all that arrived, so an invalid Jumbo length reaches the option
+/// check (RFC 2675 3).
 fn missing_jumbo(p: &[u8], nh: u8, order: Order) -> bool {
     match order {
         Order::First => {}
@@ -285,7 +292,7 @@ fn missing_jumbo(p: &[u8], nh: u8, order: Order) -> bool {
     if nh != 0 {
         return false;
     }
-    jumbo_absent(p)
+    jumbo_unbounded(p)
 }
 
 /// RFC 8200 4.5 and RFC 2675 3: a Fragment header at `position`.
