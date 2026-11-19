@@ -291,18 +291,31 @@ Identification no live row holds for the pair, the packets of the plan's
 pieces (`planned6Packets`) carry the same Flow Label, the Per-Fragment
 headers, the Fragment header, the plan's offsets and M flags and the
 octets of each piece; the first holds every header through the
-upper-layer header (RFC 7112 5) because the plan's first piece does. -/
-theorem planned_fragments6 (cfg : Config) (m : Machine) (req : Send) (id : Nat)
-    (frag : Fragmentable6 cfg m req)
+upper-layer header (RFC 7112 5) because the plan's first piece does.
+`planned_fragments6_of` takes the nine facts about the request the proof
+reads (an ICMPv6 message in fragments has them without being
+`Fragmentable6`); `planned_fragments6` reads them off `Fragmentable6`. -/
+theorem planned_fragments6_of (cfg : Config) (m : Machine) (req : Send) (id : Nat)
+    (large : emtuS6 cfg m req.source req.destination < 40 + req.payload.length)
+    (jumbo : req.protocol = 0 → jumboFieldFrom req.payload req.payload.length 2
+      (8 + 8 * byteAt req.payload 1) = none)
+    (small : req.payload.length ≤ 65535)
+    (chain : FictionetSpec.Ip.chainHasFragment req.protocol req.payload = false)
+    {k f : Nat} (split : split6 req = some (k, f))
+    (kE : 48 + k < emtuS6 cfg m req.source req.destination) (kn : k < req.payload.length)
+    (chunk8 : 8 ≤ (emtuS6 cfg m req.source req.destination - 48 - k) / 8 * 8)
+    (walk : (firstHeaderEnd cfg req.payload
+      (k + ((fragmentPlan6 (emtuS6 cfg m req.source req.destination) k
+        (req.payload.length - k)).head?.map Prod.snd).getD 0)
+      (k + ((fragmentPlan6 (emtuS6 cfg m req.source req.destination) k
+        (req.payload.length - k)).head?.map Prod.snd).getD 0 + 1)
+      (if k = 0 then req.protocol else byteAt req.payload f) k).isSome)
     (free : ∀ e ∈ m.recent, e.1 = Key.v6 req.source req.destination id → e.2 ≤ m.now)
     (hid : id < 2 ^ 32) (lsrc : req.source.length = 16) (ldst : req.destination.length = 16)
     (htos : req.tos < 256) (hproto : req.protocol < 256)
-    (hhop : req.hopLimit.getD m.hopLimit < 256) {k f : Nat} (split : split6 req = some (k, f)) :
+    (hhop : req.hopLimit.getD m.hopLimit < 256) :
     Fragments6 cfg m req id (planned6Packets cfg m req k f id) ∧
       Planned6 cfg m req (planned6Packets cfg m req k f id) := by
-  obtain ⟨-, large, -, -, -, jumbo, small, chain, k', f', split', kE, kn, chunk8, walk, -⟩ := frag
-  rw [split] at split'
-  obtain ⟨rfl, rfl⟩ : k = k' ∧ f = f' := by simpa using split'
   generalize hE : emtuS6 cfg m req.source req.destination = E at *
   generalize hL : req.payload.length - k = L
   have Lpos : 0 < L := by omega
@@ -481,10 +494,27 @@ theorem planned_fragments6 (cfg : Config) (m : Machine) (req : Send) (id : Nat)
     simp only [Fragment.finish, startv, bytesv, Prod.mk.injEq, true_and]
     omega
 
+
+/-- `planned_fragments6_of` for a request the host can fragment. -/
+theorem planned_fragments6 (cfg : Config) (m : Machine) (req : Send) (id : Nat)
+    (frag : Fragmentable6 cfg m req)
+    (free : ∀ e ∈ m.recent, e.1 = Key.v6 req.source req.destination id → e.2 ≤ m.now)
+    (hid : id < 2 ^ 32) (lsrc : req.source.length = 16) (ldst : req.destination.length = 16)
+    (htos : req.tos < 256) (hproto : req.protocol < 256)
+    (hhop : req.hopLimit.getD m.hopLimit < 256) {k f : Nat} (split : split6 req = some (k, f)) :
+    Fragments6 cfg m req id (planned6Packets cfg m req k f id) ∧
+      Planned6 cfg m req (planned6Packets cfg m req k f id) := by
+  obtain ⟨-, large, -, -, -, jumbo, small, chain, k', f', split', kE, kn, chunk8, walk, -⟩ := frag
+  rw [split] at split'
+  obtain ⟨rfl, rfl⟩ : k = k' ∧ f = f' := by simpa using split'
+  exact planned_fragments6_of cfg m req id large jumbo small chain split kE kn chunk8 walk free
+    hid lsrc ldst htos hproto hhop
+
 end IpRust
 
 #print axioms IpSpec.plan6_facts
 #print axioms IpSpec.plan6_ordered
 #print axioms IpSpec.plan6_covers
 #print axioms IpRust.fragment6Packet_facts
+#print axioms IpRust.planned_fragments6_of
 #print axioms IpRust.planned_fragments6
