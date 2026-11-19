@@ -10,7 +10,7 @@ public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.types_ChanReq_Insts_CoreCloneClone_clone

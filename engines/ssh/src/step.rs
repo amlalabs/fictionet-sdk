@@ -548,7 +548,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         Some(Observation::None)
     }
 
-    /// `EngineStep.flushTransport` and `transportOutputFailure`.
+    /// `EngineStep.flushTransport`, `transportKeysSpent` and
+    /// `transportOutputFailure`.
     #[inline(never)]
     fn on_flush_transport(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
         if self.closed || self.unaccounted.is_some() {
@@ -558,6 +559,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             None => return None,
             Some(m) => (m.number(), self.sendable(m)),
         };
+        if self.keys_spent() {
+            self.disconnect(crate::engine::KEY_EXCHANGE_FAILED);
+            return Some(Observation::None);
+        }
         if !ok {
             let reason = if 20 <= number && number <= 49 {
                 crate::engine::KEY_EXCHANGE_FAILED
@@ -574,7 +579,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         Some(Observation::None)
     }
 
-    /// `EngineStep.flushService`, `splitData` and `outputFailure`.
+    /// `EngineStep.flushService`, `splitData`, `serviceKeysSpent` and
+    /// `outputFailure`.
     fn on_flush_service(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
         if self.closed {
             return None;
@@ -583,6 +589,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             None => return None,
             Some(m) => (is_data(m), self.sendable(m)),
         };
+        if self.keys_spent() {
+            self.disconnect(crate::engine::KEY_EXCHANGE_FAILED);
+            return Some(Observation::None);
+        }
         if !ok && !data {
             self.disconnect(crate::engine::PROTOCOL_ERROR);
             return Some(Observation::None);

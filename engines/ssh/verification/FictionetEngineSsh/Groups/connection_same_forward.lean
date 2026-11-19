@@ -22,6 +22,7 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.names_same
 public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.ring_Ordered_push
 public import FictionetEngineSsh.Groups.ring_Ordered_remove_loop
@@ -75,6 +76,109 @@ def connection.Ssh.remote_forward_is
     connection.same_forward worldBytesInst.coreconvertAsRefSelfSliceU8Inst f
       address port
 
+/-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::drop_newest_remote_forward]: loop 0:
+    Source: 'engines/ssh/src/connection.rs' -/
+@[rust_loop]
+def connection.Ssh.drop_newest_remote_forward_loop
+  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
+  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
+  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
+  world.Accounts A B) (b : Bool) (b1 : Bool) (i : Std.U32) (i1 : Std.U32)
+  (o : Option Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64)
+  (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
+  (r : ring.Ring (types.TransportOutput B Clause1_Num Clause1_Material))
+  (r1 : ring.Ring (types.Msg B Clause1_Num))
+  (r2 : ring.Ring (types.Msg B Clause1_Num))
+  (r3 : ring.Ring (engine.Inbound B Clause1_Num))
+  (r4 : ring.Ring (types.Notice B)) (s : ring.Slab (engine.Channel B))
+  (o1 : Option Clause1_Material) (o2 : Option Clause1_Material)
+  (o3 : Option (engine.Exchange B Clause1_Num Clause1_Material))
+  (o4 : Option B) (o5 : Option (types.Ident B)) (o6 : Option B)
+  (a : engine.Authentication B) (s1 : ring.Slab (engine.Opening B))
+  (o7 : ring.Ordered (world.Forward B)) (o8 : ring.Ordered (world.Forward B))
+  (r5 : ring.Ring (engine.PendingGlobal B))
+  (r6 : ring.Ring (engine.PendingGlobal B)) (r7 : ring.Ring (engine.Spare B))
+  (s2 : engine.Settings) (t : W) (t1 : A) (address : B) (port : Std.U32)
+  (pos : Std.Usize) :
+  Result (ring.Ordered (world.Forward B))
+  := do
+  if pos > 0#usize
+  then
+    let pos1 ← pos - 1#usize
+    let b2 ←
+      connection.Ssh.remote_forward_is worldBytesInst worldWorldInst
+        worldAccountsInst
+        {
+          closed := b,
+          identification_sent := b1,
+          send_sequence := i,
+          receive_sequence := i1,
+          unaccounted := o,
+          send_epoch := i2,
+          receive_epoch := i3,
+          transmitted := i4,
+          sent_under_keys := i5,
+          now := i6,
+          key_since := i7,
+          random_index := i8,
+          output := r,
+          ready := r1,
+          transport_ready := r2,
+          inbox := r3,
+          notices := r4,
+          channels := s,
+          send_material := o1,
+          receive_material := o2,
+          exchange := o3,
+          session_id := o4,
+          peer_identification := o5,
+          service := o6,
+          auth := a,
+          openings := s1,
+          local_forwards := o7,
+          remote_forwards := o8,
+          global_in := r5,
+          global_out := r6,
+          spare := r7,
+          settings := s2,
+          world := t,
+          accounts := t1
+        } pos1 address port
+    if b2
+    then let (_, o9) ← ring.Ordered.remove o8 pos1
+         ok o9
+    else
+      connection.Ssh.drop_newest_remote_forward_loop worldBytesInst
+        worldWorldInst worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 i8 r r1
+        r2 r3 r4 s o1 o2 o3 o4 o5 o6 a s1 o7 o8 r5 r6 r7 s2 t t1 address port
+        pos1
+  else ok o8
+partial_fixpoint
+
+/-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::drop_newest_remote_forward]:
+    Source: 'engines/ssh/src/connection.rs' -/
+def connection.Ssh.drop_newest_remote_forward
+  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
+  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
+  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
+  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
+  (address : B) (port : Std.U32) :
+  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
+  := do
+  let pos ← ring.Ordered.impl.len self.remote_forwards
+  let o ←
+    connection.Ssh.drop_newest_remote_forward_loop worldBytesInst
+      worldWorldInst worldAccountsInst self.closed self.identification_sent
+      self.send_sequence self.receive_sequence self.unaccounted self.send_epoch
+      self.receive_epoch self.transmitted self.sent_under_keys self.now
+      self.key_since self.random_index self.output self.ready
+      self.transport_ready self.inbox self.notices self.channels
+      self.send_material self.receive_material self.exchange self.session_id
+      self.peer_identification self.service self.auth self.openings
+      self.local_forwards self.remote_forwards self.global_in self.global_out
+      self.spare self.settings self.world self.accounts address port pos
+  ok { self with remote_forwards := o }
+
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::drop_remote_forwards]: loop 0:
     Source: 'engines/ssh/src/connection.rs' -/
 @[rust_loop]
@@ -85,16 +189,16 @@ def connection.Ssh.drop_remote_forwards_loop
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
   (address : B) (port : Std.U32) (pos : Std.Usize) :
   Result (Bool × Bool × Std.U32 × Std.U32 × (Option Std.U64) × Std.U64 ×
-    Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U64 × (ring.Ring
-    (types.TransportOutput B Clause1_Num Clause1_Material)) × (ring.Ring
-    (types.Msg B Clause1_Num)) × (ring.Ring (types.Msg B Clause1_Num)) ×
-    (ring.Ring (engine.Inbound B Clause1_Num)) × (ring.Ring (types.Notice B))
-    × (ring.Slab (engine.Channel B)) × (Option Clause1_Material) × (Option
-    Clause1_Material) × (Option (engine.Exchange B Clause1_Num
-    Clause1_Material)) × (Option B) × (Option (types.Ident B)) × (Option B)
-    × (engine.Authentication B) × (ring.Slab (engine.Opening B)) ×
-    (ring.Ordered (world.Forward B)) × (ring.Ordered (world.Forward B)) ×
-    (ring.Ring (engine.PendingGlobal B)) × (ring.Ring (engine.PendingGlobal
+    Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U64 ×
+    (ring.Ring (types.TransportOutput B Clause1_Num Clause1_Material)) ×
+    (ring.Ring (types.Msg B Clause1_Num)) × (ring.Ring (types.Msg B
+    Clause1_Num)) × (ring.Ring (engine.Inbound B Clause1_Num)) × (ring.Ring
+    (types.Notice B)) × (ring.Slab (engine.Channel B)) × (Option
+    Clause1_Material) × (Option Clause1_Material) × (Option (engine.Exchange
+    B Clause1_Num Clause1_Material)) × (Option B) × (Option (types.Ident B))
+    × (Option B) × (engine.Authentication B) × (ring.Slab (engine.Opening
+    B)) × (ring.Ordered (world.Forward B)) × (ring.Ordered (world.Forward B))
+    × (ring.Ring (engine.PendingGlobal B)) × (ring.Ring (engine.PendingGlobal
     B)) × (ring.Ring (engine.Spare B)) × engine.Settings × W × A)
   := do
   let i ← ring.Ordered.impl.len self.remote_forwards
@@ -115,12 +219,12 @@ def connection.Ssh.drop_remote_forwards_loop
   else
     ok (self.closed, self.identification_sent, self.send_sequence,
       self.receive_sequence, self.unaccounted, self.send_epoch,
-      self.receive_epoch, self.transmitted, self.now, self.key_since,
-      self.random_index, self.output, self.ready, self.transport_ready,
-      self.inbox, self.notices, self.channels, self.send_material,
-      self.receive_material, self.exchange, self.session_id,
-      self.peer_identification, self.service, self.auth, self.openings,
-      self.local_forwards, self.remote_forwards, self.global_in,
+      self.receive_epoch, self.transmitted, self.sent_under_keys, self.now,
+      self.key_since, self.random_index, self.output, self.ready,
+      self.transport_ready, self.inbox, self.notices, self.channels,
+      self.send_material, self.receive_material, self.exchange,
+      self.session_id, self.peer_identification, self.service, self.auth,
+      self.openings, self.local_forwards, self.remote_forwards, self.global_in,
       self.global_out, self.spare, self.settings, self.world, self.accounts)
 partial_fixpoint
 
@@ -134,8 +238,8 @@ def connection.Ssh.drop_remote_forwards
   (address : B) (port : Std.U32) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let (b, b1, i, i1, o, i2, i3, i4, i5, i6, i7, r, r1, r2, r3, r4, s, o1, o2,
-    o3, o4, o5, o6, a, s1, o7, o8, r5, r6, r7, s2, t, t1) ←
+  let (b, b1, i, i1, o, i2, i3, i4, i5, i6, i7, i8, r, r1, r2, r3, r4, s, o1,
+    o2, o3, o4, o5, o6, a, s1, o7, o8, r5, r6, r7, s2, t, t1) ←
     connection.Ssh.drop_remote_forwards_loop worldBytesInst worldWorldInst
       worldAccountsInst self address port 0#usize
   ok
@@ -148,9 +252,10 @@ def connection.Ssh.drop_remote_forwards
       send_epoch := i2,
       receive_epoch := i3,
       transmitted := i4,
-      now := i5,
-      key_since := i6,
-      random_index := i7,
+      sent_under_keys := i5,
+      now := i6,
+      key_since := i7,
+      random_index := i8,
       output := r,
       ready := r1,
       transport_ready := r2,
@@ -239,7 +344,7 @@ def connection.Ssh.receive_global_reply
                     engine.PROTOCOL_ERROR
                 else
                   let self1 ←
-                    connection.Ssh.drop_remote_forwards worldBytesInst
+                    connection.Ssh.drop_newest_remote_forward worldBytesInst
                       worldWorldInst worldAccountsInst
                       { self with notices := r1, global_out := r } addr port
                   let o1 ←
@@ -254,9 +359,9 @@ def connection.Ssh.receive_global_reply
                 worldAccountsInst { self with notices := r1, global_out := r }
                 engine.PROTOCOL_ERROR
         else
-          connection.Ssh.drop_remote_forwards worldBytesInst worldWorldInst
-            worldAccountsInst { self with notices := r1, global_out := r } addr
-            port
+          connection.Ssh.drop_newest_remote_forward worldBytesInst
+            worldWorldInst worldAccountsInst
+            { self with notices := r1, global_out := r } addr port
       else
         if empty
         then

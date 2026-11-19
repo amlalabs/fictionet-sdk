@@ -399,6 +399,7 @@ def view (m : Model B N M A) (_c : SshSpec.Config) (s : engine.Ssh B W A N M) : 
   now := s.now.val
   keySince := s.key_since.val
   transmitted := s.transmitted.val
+  sentUnderKeys := s.sent_under_keys.val
   unaccounted := s.unaccounted.map (·.val)
   service := s.service.map m.bytes
   auth := authentication m s.auth

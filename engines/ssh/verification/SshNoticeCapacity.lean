@@ -75,10 +75,10 @@ theorem step_notice_bound {c : Config} {s t : State} {i : Input}
   case receive room =>
     exact notice_small ((Capacity.receive_notice_bound c s _ room).trans (Nat.le_add_right _ _))
   case process room _ _ => exact ordinary room (grow_process c s requests).notices
-  case flushTransport m tail _ _ room _ head _ _ _ =>
+  case flushTransport m tail _ _ room _ head _ _ _ _ =>
     simp only [flushTransport, head]
     exact one room (sent_notices c _ m)
-  case flushService m tail _ _ room _ head _ _ _ =>
+  case flushService m tail _ _ room _ head _ _ _ _ =>
     simp only [flushService, head]
     exact one room (sent_notices c _ m)
   case answerRequest room _ _ _ => exact one room (answerRequest_notices c s _ _)
