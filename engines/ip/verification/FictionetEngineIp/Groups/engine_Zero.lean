@@ -24,7 +24,7 @@ namespace fictionet_engine_ip
     Visibility: public -/
 structure engine.Zero (B : Type _) where
   header : types.Held B
-  next_header_field : Std.U16
+  next_header_field : Std.U32
   next_header : Std.U8
   invoking : types.Held B
   reportable : Bool

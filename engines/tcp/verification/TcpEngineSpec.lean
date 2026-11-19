@@ -122,6 +122,7 @@ The IP discovery services still require separate implementations.
 | 7323 §5.7 | Provide path discovery whenever PAWS is supported | `PathMtuIntegrated`, `HostPathMtuIntegrated`, `PathMtuService` |
 | 2018 §2 | SACK permission is confined to SYN | `render`, `decorate` |
 | 2018 §4 | SACK reporting requires peer permission | `acknowledgment`, `reportBlocks`, `Tcb.sackPeer` |
+| 5681 §3.2 | A peer that reports SACK blocks uses SACK, with or without SACK-permitted | `ackAdvance`, `Tcb.sackReported` |
 | 2018 §4 | First block contains the triggering segment unless ACK advanced | `receiveText`, `reportBlocks`, `Tcb.sackTrigger` |
 | 2018 §§5–5.1 | Timeout resends the leftmost data independently of earlier SACKs | `poll`, `retransmitHead` |
 | 2018 §5.1 | Preserve congestion control when using SACK | `receiveAck`, `duplicateAck`, `congestionTimeout` |
@@ -882,6 +883,7 @@ structure Tcb where
   ecnBlockedUntil : Option Tick := none
   sackEnabled : Bool := true
   sackPeer : Bool := false
+  sackReported : Bool := false
   sackHistory : List (Int × Int) := []
   sackTrigger : Option Int := none
   peerSacks : List (Int × Int) := []
@@ -1202,6 +1204,7 @@ def flush (t : Tcb) (state : State := .closed) : Tcb :=
     deferredSegments := [], batchPending := false, keepAt := none, keepProbes := 0,
     scaling := false, sendScale := 0, receiveScale := 0, timestampsActive := false,
     tsRecent := none, tsHistory := [], peerSacks := [], sackHistory := [], sackPeer := false,
+    sackReported := false,
     echoCe := false, cwrPending := false, ecnActive := false, ecnBlockedUntil := none }
 
 /-- RFC 9293 section 3.10.7.4, second and fourth steps, SYN-RECEIVED: a
@@ -1227,6 +1230,7 @@ def returnToListen (t : Tcb) : Tcb :=
     unackedBytes := 0, unackedSegments := 0, timing := none,
     scaling := false, sendScale := 0, receiveScale := 0, timestampsActive := false,
     tsRecent := none, tsHistory := [], peerSacks := [], sackHistory := [], sackPeer := false,
+    sackReported := false,
     echoCe := false, cwrPending := false, ecnActive := false, ecnBlockedUntil := none }
 
 /-- RFC 9293 sections 3.6 (MUST-13), 3.3.1 and 3.10.8: TIME-WAIT holds the
@@ -1270,7 +1274,8 @@ def startSyn (t : Tcb) (iss : Int) (passive : Bool) : Tcb × List Effect :=
     sndWindow := if passive then t.sndWindow else 0,
     maxWindow := if passive then t.maxWindow else 0,
     rcvNext := if passive then t.rcvNext else 0,
-    sackPeer := passive && t.sackPeer, peerSacks := [], sackHistory := [], sackTrigger := none,
+    sackPeer := passive && t.sackPeer, sackReported := false, peerSacks := [], sackHistory := [],
+    sackTrigger := none,
     iss, sndUna := iss, sndNext := iss + 1, outstanding := [s], lastSentAt := t.now,
     timing := some ⟨iss, iss + 1, t.now⟩, synRetransmitted := false,
     sndUp := t.sndUp.map (fun up => up - t.sndNext + (iss + 1)),
@@ -1363,7 +1368,10 @@ def AckNeed.join : AckNeed → AckNeed → AckNeed
     responsibility for it; RCV.NXT plus RCV.WND does not move left. RFC 5681
     section 4.2 and RFC 9293 section 3.8.6.3: a segment that is out of order,
     above a gap or fills a gap is acknowledged at once, and so is every second
-    full-sized segment (2*RMSS octets, SHLD-19); other in-order text may wait. -/
+    full-sized segment (2*RMSS octets, SHLD-19); other in-order text may wait.
+    The full-sized segment count stops at 2: section 3.8.6.3 asks only
+    whether two have arrived since the last ACK, and the count is otherwise
+    unbounded while a batch holds its ACKs. -/
 def receiveText (t : Tcb) (p : Segment) : Tcb × AckNeed :=
   if !readable t.state || p.data.isEmpty then (t, .none) else
   if honoredWindow t = 0 then (t, .immediate) else
@@ -1376,7 +1384,8 @@ def receiveText (t : Tcb) (p : Segment) : Tcb × AckNeed :=
   let u := { t with
     held := rest, ready := t.ready ++ bytes, rcvNext := drained.2.1,
     rcvWindow := t.rcvWindow - bytes.length, unackedBytes := t.unackedBytes + bytes.length,
-    unackedSegments := t.unackedSegments + if t.localMss ≤ p.data.length then 1 else 0,
+    unackedSegments := t.unackedSegments +
+      if t.localMss ≤ p.data.length ∧ t.unackedSegments < 2 then 1 else 0,
     sackTrigger := if bytes.isEmpty then some start else none }
   let need := if start ≠ t.rcvNext ∨ ¬t.held.isEmpty ∨ ¬rest.isEmpty then AckNeed.immediate
     else if 2 * t.localMss ≤ u.unackedBytes ∨ 2 ≤ u.unackedSegments then .immediate else .delayable
@@ -1591,6 +1600,10 @@ def currentBoard (t : Tcb) : List (Int × Int) :=
 def newSackInfo (board sacks : List (Int × Int)) : Bool :=
   sacks.any (fun b => !board.any (fun old => decide (old.1 ≤ b.1 ∧ b.2 ≤ old.2)))
 
+/-- RFC 2018 section 3: the segment carries a SACK option. -/
+def sackOption (p : Segment) : Bool :=
+  p.options.any (fun | .sack _ => true | _ => false)
+
 /-- RFC 6675 section 3: record each reported block in the scoreboard. -/
 def recordSacks (board sacks : List (Int × Int)) : List (Int × Int) :=
   sacks.foldl (fun acc b => addBlock b acc) board
@@ -1607,9 +1620,14 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   let board := currentBoard t
   let freshSack := newSackInfo board sacks
   -- RFC 5681 section 3.2 step 1: "a sender using SACK [RFC2018] MUST NOT send new data
-  -- unless the incoming duplicate acknowledgment contains new SACK information". Our SYN
-  -- offers SACK-permitted whenever `sackEnabled`, so the peer may report blocks for our data.
-  let allowLimited := !t.sackEnabled || freshSack
+  -- unless the incoming duplicate acknowledgment contains new SACK information". With
+  -- SACK off we do not use it. A peer that sent SACK-permitted (`sackPeer`) uses it.
+  -- A peer that did not may still report blocks: our SYN offers SACK-permitted whenever
+  -- `sackEnabled`, and RFC 2018 section 4 lets any receiver of that option send SACK.
+  -- Such a peer uses SACK once it has sent a SACK option (`sackReported`, this ACK's
+  -- included); until then its duplicate ACKs count as from a peer without SACK.
+  let reported := t.sackReported || sackOption p
+  let allowLimited := !t.sackEnabled || freshSack || (!t.sackPeer && !reported)
   let recorded := recordSacks board sacks
   let c := if advanced then newAck t.congestion choice t.byteCounting (ackedText t ack)
     else if isDuplicateAck t p ack then
@@ -1618,13 +1636,13 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   if advanced then
     let sampled := takeTimestampSample t p ack
     { sampled with
-      sndUna := ack, congestion := c,
+      sndUna := ack, congestion := c, sackReported := reported,
       peerSacks := recorded.filter (fun b => decide (ack < b.2)),
       outstanding := (t.outstanding.filter (fun s => decide (ack < s.start + s.length))).map
         (fun s => s.after ack),
       sndUp := t.sndUp.filter (fun up => decide (ack < up)),
       tsHistory := t.tsHistory.filter (fun h => decide (ack < h.2.2)) }
-  else { t with congestion := c, peerSacks := recorded }
+  else { t with congestion := c, peerSacks := recorded, sackReported := reported }
 
 /-- RFC 9293 section 3.10.7.4, fifth step: if SND.UNA =< SEG.ACK =< SND.NXT and
     the segment is not stale, update the send window. The persist timer of
@@ -1781,12 +1799,14 @@ def receiveAck (t : Tcb) (c : Choice) (p : Segment) (ack : Int) : Tcb × List Ef
 /-- RFC 6298 rule 5.7 and RFC 5681 section 3.1: after a lost SYN or SYN-ACK,
     an RTO below three seconds becomes three seconds when data transmission
     begins, and the initial congestion window is "one segment consisting of
-    at most SMSS bytes". -/
+    at most SMSS bytes". Both apply once, when data transmission begins, so
+    the lost-SYN fact is cleared here. -/
 def finishHandshake (t : Tcb) (c : Choice) : Tcb :=
   if t.synRetransmitted then
     { t with
       rtt := { t.rtt with rto := max 3000 t.rtt.rto },
-      congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss } }
+      congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss },
+      synRetransmitted := false }
   else t
 
 /-- RFC 9293 sections 3.5.3 and 3.10.7.4: passive SYN-RECEIVED resets return to
@@ -1975,7 +1995,10 @@ def receiveSegment (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool :
     let ack := p.ack.map (liftSeq t.sndUna)
     if ack.any (fun a => decide (a ≤ t.iss ∨ t.sndNext < a)) then quiet (t, resetReply p)
     else if p.rst then
-      if ack.isSome ∧ liftSeq t.rcvNext p.seq = t.rcvNext then
+      -- RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: in
+      -- SYN-SENT a reset is acceptable when its ACK acknowledges the SYN;
+      -- RCV.NXT is not yet known, so its sequence number is not checked.
+      if ack.isSome then
         quiet (flush t, [.error .reset, .reset]) else (t, [], false)
     else if p.syn then
       let u := { (negotiate t c p) with
@@ -2277,7 +2300,11 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     let u := { t with holdWindow := on }
     let window := receiveWindow u
     let u := { u with rcvWindow := window }
-    (u, [.ok] ++ if t.rcvWindow < window then [acknowledgment u] else [], false)
+    -- RFC 9293 sections 3.10.7.1 and 3.4.3: the window update is an ACK, so
+    -- it goes out only on a synchronized connection (CLOSED sends only
+    -- resets, and a recovered connection is CLOSED until it opens again).
+    (u, [.ok] ++ if synchronized t.state && decide (t.rcvWindow < window) then
+      [acknowledgment u] else [], false)
   | .setKeepAlive on idle interval limit =>
     if 0 < idle ∧ 0 < interval ∧ 2 ≤ limit then
       ({ t with
@@ -2944,15 +2971,22 @@ structure Connection where
   listener : Option Binding := none
 
 /-- RFC 9293 section 3.9.1.1: separate named records let LISTEN coexist
-    with SYN-SENT and SYN-RECEIVED on the same local endpoint. -/
+    with SYN-SENT and SYN-RECEIVED on the same local endpoint. Each live
+    connection keeps its own output queues and its own clock
+    (`Connection.engine`); RFC 9293 orders nothing across connections. The
+    host keeps only the outputs that belong to no live connection, one queue
+    per source in that source's order (`ipPending`, `userPending`): the
+    remaining outputs of a connection whose record is gone, a reset for a
+    segment that matches no connection, and answers to names with no
+    connection. -/
 structure Host where
   addresses : List Address
   ip : IpServices
   now : Tick := 0
   listeners : List Listener := []
   connections : List Connection := []
-  ipQueue : List IpOutput := []
-  userQueue : List (Nat × Effect) := []
+  ipPending : List (List IpOutput) := []
+  userPending : List (List (Nat × Effect)) := []
   quietUntil : Option Tick := none
 
 /-- RFC 9293 section 3.9.1.1: a source service must return a local unicast
@@ -2966,9 +3000,21 @@ def SourceSound (h : Host) : Prop :=
 def Host.nameUsed (h : Host) («name» : Nat) : Bool :=
   h.listeners.any (fun l => l.name == «name») || h.connections.any (fun c => c.name == «name»)
 
+/-- A source's remaining outputs to IP, as one new pending queue. -/
+def Host.pendIp (h : Host) (q : List IpOutput) : Host :=
+  match q with
+  | [] => h
+  | _ => { h with ipPending := h.ipPending ++ [q] }
+
+/-- A source's remaining results for applications, as one new pending queue. -/
+def Host.pendUser (h : Host) (q : List (Nat × Effect)) : Host :=
+  match q with
+  | [] => h
+  | _ => { h with userPending := h.userPending ++ [q] }
+
 /-- RFC 9293 section 3.9.1: queue a result for its local connection name. -/
 def Host.answer (h : Host) («name» : Nat) (effect : Effect) : Host :=
-  { h with userQueue := h.userQueue ++ [(«name», effect)] }
+  h.pendUser [(«name», effect)]
 
 /-- RFC 9293 sections 3.7.1 and 3.9.1.1: initialize an incarnation from
     configuration and the IP service, without importing old sequence state. -/
@@ -2979,17 +3025,16 @@ def Host.configured (h : Host) (pair : SocketPair) (config : Tcb) : Tcb :=
     mmsR := mms, localMss := min config.localMss (mms - 20), pathMtu := h.ip.pathMtu pair,
     quietUntil := h.quietUntil, ipOptionOctets := h.ip.optionOctets pair }
 
-/-- RFC 9293 sections 3.9 and 3.10: transfer queues in order to the host,
-    retaining the connection while it holds a TCB. A passive reset restores
-    the original listener and its pending user calls. -/
+/-- RFC 9293 sections 3.9 and 3.10: a connection keeps its queues while it
+    holds a TCB; when its record goes (CLOSED, or back to LISTEN), what it
+    still has to give becomes one pending queue for each side. A passive
+    reset restores the original listener and its pending user calls. -/
 def Host.collect (h : Host) (c : Connection) : Host :=
-  let stripped := { c with engine := { c.engine with ipQueue := [], userQueue := [] } }
   let conns := h.connections.filter (fun old => old.name != c.name)
-  let h := { h with
-    connections := if c.engine.tcb.state = .closed || c.engine.tcb.state = .listen then conns
-      else conns ++ [stripped],
-    ipQueue := h.ipQueue ++ c.engine.ipQueue,
-    userQueue := h.userQueue ++ c.engine.userQueue.map (fun e => (c.name, e)) }
+  let h := if c.engine.tcb.state = .closed || c.engine.tcb.state = .listen then
+      (({ h with connections := conns } : Host).pendIp c.engine.ipQueue).pendUser
+        (c.engine.userQueue.map (fun e => (c.name, e)))
+    else { h with connections := conns ++ [c] }
   if c.engine.tcb.state = .listen then
     match c.listener with
     | some binding => { h with listeners := h.listeners ++ [⟨c.name, binding, c.engine.tcb⟩] }
@@ -3012,7 +3057,7 @@ def Host.open (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
     { h with
       listeners := h.listeners ++
         [⟨«name», binding, { (initial config) with state := .listen, passive := true, now := h.now }⟩],
-      userQueue := h.userQueue ++ [(«name», .ok)] }
+      userPending := h.userPending ++ [[(«name», .ok)]] }
   else match binding.remote with
     | none => h.answer «name» (.error .unspecified)
     | some remote =>
@@ -3068,7 +3113,8 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
       h.quietUntil.any (fun d => decide (h.now < d)) then h else
   match h.connectionFor i with
   | some c => h.collect { c with
-      engine := enqueue c.engine (step c.engine.tcb choice h.now (.segment a ((src.forPair pair).at h.now))) }
+      engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now
+        (.segment a ((src.forPair pair).at c.engine.tcb.now))) }
   | none =>
     match h.listenerFor i with
     | some l =>
@@ -3084,14 +3130,14 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
     | none =>
       let e : Engine := { pair, tcb := { now := h.now, sourceRoute := a.returnRoute } }
       let result := enqueue e (step e.tcb choice h.now (.segment a ((src.forPair pair).at h.now)))
-      { h with ipQueue := h.ipQueue ++ result.ipQueue }
+      h.pendIp result.ipQueue
 
 /-- RFC 9293 section 3.10.2: SEND on a listener with a specified remote
     becomes active OPEN, preserving queued RECEIVE and SEND calls. -/
 def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choice : Choice) : Host :=
   match h.connections.find? (fun c => c.name == «name») with
   | some c => h.collect { c with
-      engine := enqueue c.engine (step c.engine.tcb choice h.now e) }
+      engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now e) }
   | none => match h.listeners.find? (fun l => l.name == «name») with
     | none => h.answer «name» (.error .nonexistent)
     | some l =>
@@ -3110,10 +3156,10 @@ def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choi
           opened.collect { c with engine := enqueue en (step t choice h.now (.write span urgent)) }
       | _, _ =>
         let result := step l.tcb choice h.now e
-        { h with
+        ({ h with
           listeners := (h.listeners.filter (fun old => old.name != «name»)) ++
-            (if result.1.state = .closed then [] else [⟨«name», l.binding, result.1⟩]),
-          userQueue := h.userQueue ++ result.2.map (fun effect => («name», effect)) }
+            (if result.1.state = .closed then [] else [⟨«name», l.binding, result.1⟩]) } : Host).pendUser
+          (result.2.map (fun effect => («name», effect)))
 
 /-- RFC 9293 section 3.9.2.2: ICMP quotes select the connection that sent
     the offending packet. Unknown and already-deleted tuples are ignored. -/
@@ -3121,7 +3167,7 @@ def Host.icmp (h : Host) (pair : SocketPair) (error : IcmpError) (choice : Choic
   match h.connections.find? (fun c => c.engine.pair == pair) with
   | none => h
   | some c => h.collect { c with
-      engine := enqueue c.engine (step c.engine.tcb choice h.now (.icmp error)) }
+      engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now (.icmp error)) }
 
 /-- RFC 9293 sections 3.9 and 3.10: application commands and internal
     dispatch/delivery services, excluding IP events and record creation. -/
@@ -3136,15 +3182,23 @@ def HostChoice (h : Host) (c : Choice) : Prop :=
   (∀ r ∈ h.connections, Allowed r.engine.tcb c) ∧
     (∀ l ∈ h.listeners, Allowed l.tcb c)
 
-/-- RFC 9293 section 3.10.8: one tick services timers of all connections;
-    no connection can postpone another connection's deadline. -/
-inductive AdvanceConnections (target : Tick) : List Connection → List Connection → Prop where
-  | nil : AdvanceConnections target [] []
-  | cons (c : Connection) (last : Engine) (cs after : List Connection)
-      (batch : c.engine.tcb.batchPending = false)
-      (timers : TimerAdvance c.engine target last)
-      (rest : AdvanceConnections target cs after) :
-      AdvanceConnections target (c :: cs) ({ c with engine := last } :: after)
+/-- Drop the head of the `i`-th queue; a queue that empties goes. -/
+def dropHeadAt {α : Type} : List (List α) → Nat → List (List α)
+  | [], _ => []
+  | q :: qs, 0 => match q.drop 1 with
+    | [] => qs
+    | rest => rest :: qs
+  | q :: qs, n + 1 => q :: dropHeadAt qs n
+
+/-- The connection named `«name»` with `f` applied to its engine. -/
+def Host.mapConnection (h : Host) («name» : Nat) (f : Engine → Engine) : Host :=
+  { h with connections := h.connections.map (fun c =>
+      if c.name = «name» then { c with engine := f c.engine } else c) }
+
+/-- Every output to IP the host holds: each connection's queue and each
+    pending queue. -/
+def Host.queuedIp (h : Host) : List IpOutput :=
+  (h.connections.map (·.engine.ipQueue)).flatten ++ h.ipPending.flatten
 
 /-- RFC 9293 sections 3.9 and 3.10: host transitions use only the defined
     functions, preserve unrelated records, and make time explicit. -/
@@ -3157,7 +3211,8 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
       (allowed : HostChoice h choice) : HostStep src h (h.receive i src choice)
   | command (h : Host) («name» : Nat) (e : Event) (choice : Choice)
       (kind : commandEvent e = true) (allowed : HostChoice h choice)
-      (iss : ∀ c ∈ h.connections, c.name = «name» → e.freshIss (src.forPair c.engine.pair) h.now)
+      (iss : ∀ c ∈ h.connections, c.name = «name» →
+        e.freshIss (src.forPair c.engine.pair) c.engine.tcb.now)
       (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false ∨ e = .finishBatch) :
       HostStep src h (h.command «name» e src choice)
   | icmp (h : Host) (pair : SocketPair) (error : IcmpError) (choice : Choice)
@@ -3169,33 +3224,53 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
       (batch : ∀ c ∈ h.connections, c.engine.pair = pair → c.engine.tcb.batchPending = false) :
       HostStep src h (h.connections.foldl (fun updated c =>
         if c.engine.pair = pair then updated.collect { c with
-          engine := enqueue c.engine (step c.engine.tcb choice h.now (.pathMtu mtu)) }
+          engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now (.pathMtu mtu)) }
         else updated)
         { h with ip := { h.ip with pathMtu := fun destination =>
           if destination = pair then mtu else h.ip.pathMtu destination } })
-  | tick (h : Host) (milliseconds : Nat) (after : List Connection)
-      (timers : AdvanceConnections (h.now + milliseconds) h.connections after) :
-      HostStep src h (after.foldl Host.collect
-        { h with
-          connections := [], now := h.now + milliseconds,
-          listeners := h.listeners.map (fun l => { l with
-            tcb := advance l.tcb (h.now + milliseconds) }) })
+  /-- RFC 9293 section 3.10.8: the host's clock moves on; listeners move
+  with it, and each connection's clock moves when that connection is
+  ticked. -/
+  | advance (h : Host) (milliseconds : Nat) :
+      HostStep src h { h with
+        now := h.now + milliseconds,
+        listeners := h.listeners.map (fun l => { l with
+          tcb := advance l.tcb (h.now + milliseconds) }) }
+  /-- RFC 9293 section 3.10.8: one connection's timers, by its own clock, up
+  to a time the host has reached. No connection postpones another's
+  deadline: each is ticked on its own. -/
+  | tick (h : Host) (c : Connection) (target : Tick) (last : Engine)
+      (member : c ∈ h.connections) (batch : c.engine.tcb.batchPending = false)
+      (forward : c.engine.tcb.now ≤ target) (reached : target ≤ h.now)
+      (timers : TimerAdvance c.engine target last) :
+      HostStep src h (h.collect { c with engine := last })
   | probePath (h : Host) (c : Connection) (mtu : Nat) (choice : Choice)
       (member : c ∈ h.connections) (allowed : Allowed c.engine.tcb choice)
       (batch : c.engine.tcb.batchPending = false) :
       HostStep src h (h.collect { c with
-        engine := enqueue c.engine (step c.engine.tcb choice h.now (.probePath mtu)) })
+        engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now (.probePath mtu)) })
   | recover (h : Host) :
       HostStep src h { h with
-        connections := [], listeners := [], ipQueue := [],
+        connections := [], listeners := [], ipPending := [],
         quietUntil := some (h.now + seconds 120) }
   | illegalOptions (h : Host) (c : Connection) (choice : Choice)
       (member : c ∈ h.connections) (allowed : Allowed c.engine.tcb choice)
       (batch : c.engine.tcb.batchPending = false) :
       HostStep src h (h.collect { c with
-        engine := enqueue c.engine (step c.engine.tcb choice h.now .illegalOptions) })
-  | drainIp (h : Host) : HostStep src h { h with ipQueue := h.ipQueue.drop 1 }
-  | drainUser (h : Host) : HostStep src h { h with userQueue := h.userQueue.drop 1 }
+        engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now .illegalOptions) })
+  /-- RFC 9293 section 3.9: IP takes the next output of any live
+  connection; which connection goes next is the stepper's choice. -/
+  | drainIp (h : Host) (c : Connection) (member : c ∈ h.connections) :
+      HostStep src h (h.mapConnection c.name (fun e => { e with ipQueue := e.ipQueue.drop 1 }))
+  /-- IP takes the next output of the `i`-th pending queue. -/
+  | drainIpPending (h : Host) (i : Nat) (lt : i < h.ipPending.length) :
+      HostStep src h { h with ipPending := dropHeadAt h.ipPending i }
+  /-- The application takes the next result of any live connection. -/
+  | drainUser (h : Host) (c : Connection) (member : c ∈ h.connections) :
+      HostStep src h (h.mapConnection c.name (fun e => { e with userQueue := e.userQueue.drop 1 }))
+  /-- The application takes the next result of the `i`-th pending queue. -/
+  | drainUserPending (h : Host) (i : Nat) (lt : i < h.userPending.length) :
+      HostStep src h { h with userPending := dropHeadAt h.userPending i }
 
 /-- RFC 9293 section 3.9.1.1: host runs begin without preloaded connection
     state; address assignment and routing services are supplied by IP. -/
@@ -3203,7 +3278,7 @@ structure HostRun (src : IssSource) where
   pathService : PathMtuService
   state : Nat → Host
   initial : (state 0).now = 0 ∧ (state 0).listeners = [] ∧ (state 0).connections = [] ∧
-    (state 0).ipQueue = [] ∧ (state 0).userQueue = [] ∧ SourceSound (state 0) ∧
+    (state 0).ipPending = [] ∧ (state 0).userPending = [] ∧ SourceSound (state 0) ∧
     ((state 0).quietUntil = none ∨ (state 0).quietUntil = some (seconds 120))
   follows : ∀ n, HostStep src (state n) (state (n + 1))
 
@@ -3215,8 +3290,8 @@ def HostPathMtuIntegrated {src : IssSource} (r : HostRun src) : Prop :=
   (∀ n pair, (r.state n).ip.pathMtu pair = r.pathService.limit n pair) ∧
   (∀ n c, c ∈ (r.state n).connections →
     c.engine.tcb.pathMtu = r.pathService.limit n c.engine.pair) ∧
-  (∀ n p, IpOutput.send p ∈
-      (r.state (n + 1)).ipQueue.drop (r.state n).ipQueue.length →
+  (∀ n p, (r.state n).queuedIp.count (IpOutput.send p) <
+      (r.state (n + 1)).queuedIp.count (IpOutput.send p) →
     p.dontFragment = true ∧
       (p.pathMtuLimit ≤ r.pathService.limit n p.pair ∨
        r.pathService.probe n p.pair = some (p.segment.seq, p.pathMtuLimit)))
@@ -3439,12 +3514,55 @@ example : (receiveAck
 
 /-- RFC 5681 section 3.2 step 1: "a sender using SACK [RFC2018] MUST NOT send new data
     unless the incoming duplicate acknowledgment contains new SACK information": the
-    same duplicate ACK, with no SACK block, sends nothing when SACK was offered. -/
+    same duplicate ACK, with no SACK block, sends nothing to a peer that uses SACK. -/
 example : (receiveAck
     { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
       outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := true,
-      congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
+      sackPeer := true, congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
     (message (ack := some 10) (window := 100)) 10).1.sndNext = 11 := by
+  decide +kernel
+
+/-- RFC 5681 section 3.2 step 1: with SACK on here and a peer whose SYN carried no
+    SACK-permitted, a duplicate ACK with no block sends one new segment. -/
+example : (receiveAck
+    { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
+      outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := true,
+      sackPeer := false, congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
+    (message (ack := some 10) (window := 100)) 10).1.sndNext = 12 := by
+  decide +kernel
+
+/-- RFC 2018 section 4 and RFC 5681 section 3.2 step 1: a peer without SACK-permitted
+    that still reports a block already covered sends no new information, so no new
+    data goes out. -/
+example : (receiveAck
+    { state := .established, sndUna := 10, sndNext := 12, sndWindow := 100,
+      outstanding := [{ start := 10, data := [1, 2] }], unsent := [3], sackEnabled := true,
+      sackPeer := false, peerSacks := [(11, 12)],
+      congestion := { cwnd := 2, mss := 1, initial := 1 } } {}
+    (message (ack := some 10) (window := 100) (options := [.sack [⟨11, 12⟩]])) 10).1.sndNext
+      = 12 := by
+  decide +kernel
+
+/-- RFC 5681 section 3.2 step 1: the same peer, once it has reported a block, uses SACK,
+    so its later duplicate ACK with no block sends no new data. -/
+example : (receiveAck
+    { state := .established, sndUna := 10, sndNext := 12, sndWindow := 100,
+      outstanding := [{ start := 10, data := [1, 2] }], unsent := [3], sackEnabled := true,
+      sackPeer := false, sackReported := true, peerSacks := [(11, 12)],
+      congestion := { cwnd := 2, mss := 1, initial := 1 } } {}
+    (message (ack := some 10) (window := 100)) 10).1.sndNext = 12 := by
+  decide +kernel
+
+/-- RFC 5681 section 3.2 step 1: a peer without SACK-permitted whose duplicate ACK carries
+    a SACK option with only a block below SND.UNA uses SACK and reports nothing new: no new
+    data goes out, and the option is remembered. -/
+example :
+    let u := (receiveAck
+      { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
+        outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := true,
+        sackPeer := false, congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
+      (message (ack := some 10) (window := 100) (options := [.sack [⟨4, 9⟩]])) 10).1
+    u.sndNext = 11 ∧ u.sackReported = true := by
   decide +kernel
 
 /-- RFC 9293 section 3.10.7.4: SYN completion replaces stale window-update variables. -/
@@ -3785,6 +3903,18 @@ example :
     rfcOldReply.1.state = .synSent := by
   decide +kernel
 
+/-- RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: in SYN-SENT a
+    reset whose ACK acknowledges the SYN closes the connection, whatever its
+    sequence number; one with no ACK, or an ACK outside the SYN, is dropped. -/
+example :
+    (step rfcOpenA.1 {} 0 (.segment
+      { segment := message (seq := 7777) (ack := some 101) (rst := true) } 0)).1.state = .closed ∧
+    (step rfcOpenA.1 {} 0 (.segment
+      { segment := message (seq := 7777) (rst := true) } 0)).1.state = .synSent ∧
+    (step rfcOpenA.1 {} 0 (.segment
+      { segment := message (seq := 7777) (ack := some 334) (rst := true) } 0)).1.state = .synSent := by
+  decide +kernel
+
 /-- RFC 9293 figure 9: a half-open peer challenges the new SYN with its current ACK. -/
 example :
     let b : Tcb := { rfcConfig with
@@ -4060,7 +4190,8 @@ private theorem rfcDrain_run : ∀ (count : Nat) (next : Int),
 private def rfcDelivered (t : Tcb) (count : Nat) : Tcb := { t with
   held := [], ready := t.ready ++ List.replicate count 0, rcvNext := t.rcvNext + count,
   rcvWindow := t.rcvWindow - count, unackedBytes := t.unackedBytes + count,
-  unackedSegments := t.unackedSegments + if t.localMss ≤ count then 1 else 0,
+  unackedSegments := t.unackedSegments +
+    if t.localMss ≤ count ∧ t.unackedSegments < 2 then 1 else 0,
   sackTrigger := none }
 
 /-- RFC 9293 section 3.10.7.4: an in-order run of zero bytes into an empty

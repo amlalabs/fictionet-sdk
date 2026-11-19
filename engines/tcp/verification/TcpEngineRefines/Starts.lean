@@ -65,7 +65,7 @@ theorem rttRel_start {r : rtt.Tcp} {rc : rtt.TcpConfig} {ceiling : Option U64}
     simp only [RttProofs.config, RttSpec.clockLimit]
     omega
   refine ⟨valid, ?_, rfl, (Nat.min_eq_right rtoLt).symm, (Nat.max_eq_right g).symm, minimum, ?_,
-    rfl, fun h => by simp [hs] at h, fun h => by cases h⟩
+    rfl, by simp [hs]⟩
   · refine ⟨rtoLt, by simp [RttProofs.tcp, hb], fun e h => ?_⟩
     simp only [RttProofs.tcp, he] at h
     cases h
@@ -149,10 +149,12 @@ theorem initial_tcb_rel (W : World B S) (SENT : Usize) (c : Config) (rc : rtt.Tc
         ecnBlocked := fun x h => by cases h
         quietUntil := by first | exact none_le | exact quiet_le
         rows := fun r x h => ?_
+        probeInterval := by simp [far]
         table := table
         rtt := rtt _
         rttInitial := cg2
         sackHistoryLen := by simp
+        tsClockRange := by simp
         sendFraction := fs
         receiveFraction := fr } ?_
   all_goals first
@@ -344,7 +346,8 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
         ⟨by intro h; simp [startOf, TcpSpec.initial, TcpSpec.holdsSequence] at h, trivial,
           by simp [startOf, TcpSpec.initial], fun _ => by simp [startOf, TcpSpec.initial]⟩⟩,
         ?_, bview, by simp,
-      by simp, by simp [taken, startOf, TcpSpec.initial], rfl, rfl, rfl,
+      by simp, by simp [taken, startOf, TcpSpec.initial], by simp [taken],
+      rfl, (fun _ h => by cases h), (fun _ h => by cases h), rfl, rfl,
       by simp [startOf, TcpSpec.initial, TcpSpec.horizon],
       by simpa [startOf, TcpSpec.initial, specConfig] using rcap,
       by simpa [startOf, TcpSpec.initial, specConfig] using sack⟩,
@@ -359,7 +362,7 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
       refine ⟨by simp [startOf, TcpSpec.initial], by simp [startOf, TcpSpec.initial], ?_,
         by simp [startOf, TcpSpec.initial],
         by simpa [startOf, TcpSpec.initial, specConfig] using cap, ?_,
-        by simp [startOf, TcpSpec.initial]⟩
+        by simp [startOf, TcpSpec.initial], by simp [startOf, TcpSpec.initial]⟩
       · show TcpSpec.honoredWindow (TcpSpec.initial (specConfig W SENT.val c) c.recovery) < 2 ^ 32
         unfold TcpSpec.honoredWindow TcpSpec.initial
         refine Nat.max_lt.mpr ⟨?_, by simp⟩

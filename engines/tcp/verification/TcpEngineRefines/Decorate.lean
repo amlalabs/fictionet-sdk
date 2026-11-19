@@ -95,10 +95,6 @@ theorem segment_with (view : B → Slice U8) (p : types.Segment B) (a : U32) (w 
         header := { (segment view p).header with ack := seq a, window := half w },
         options := options o } := rfl
 
-/-- A segment before `decorate`: no SACK option yet. -/
-def Raw (p : types.Segment B) : Prop :=
-  p.options.sack_permitted = false ∧ p.options.sack_len.val = 0
-
 /-- The view of a raw segment's options with its timestamp field set: the
 others, then the timestamp option. -/
 theorem options_stamp (o : types.Options) (raw : o.sack_permitted = false ∧ o.sack_len.val = 0)

@@ -1,0 +1,684 @@
+module
+
+public import FictionetCore
+public import EntropySpec
+public import Table
+
+@[expose] public section
+
+/-! # Endpoints
+
+Theorems about the Aeneas translation of `core/src/endpoints.rs`: the
+endpoint table UDP's bindings and TCP's listeners share, and RFC 6056 port
+selection. Each is stated for every input.
+
+`select_port_spec`: the translated `select_port` is the entropy spec's
+Algorithm 3 (`EntropySpec.alg3`, RFC 6056 section 3.3.3) on the range, for
+any suitability test that is a function of the port.
+-/
+
+open Aeneas Aeneas.Std Result ControlFlow
+open fictionet_core
+
+namespace EndpointsProofs
+
+open TableProofs (ok_of_spec)
+
+open endpoints
+
+instance : DecidableEq net.header.Address := fun a b => by
+  cases a <;> cases b <;> simp only [net.header.Address.V4.injEq,
+    net.header.Address.V6.injEq, reduceCtorEq] <;> infer_instance
+
+instance : DecidableEq Binding := fun a b =>
+  decidable_of_iff (a.address = b.address ∧ a.port = b.port) (by
+    cases a; cases b; simp)
+
+def isV4 : net.header.Address → Bool
+  | .V4 _ => true
+  | .V6 _ => false
+
+def isGroup : net.header.Address → Bool
+  | .V4 a => decide (a.val / 2 ^ 28 = 14 ∨ a.val = 2 ^ 32 - 1)
+  | .V6 a => decide (a.val / 2 ^ 120 = 255)
+
+def overlap (a b : Binding) : Bool :=
+  decide (a.port = b.port) &&
+    (a.address.isNone || b.address.isNone || decide (a.address = b.address))
+
+theorem is_v4_spec (a : net.header.Address) : Address.is_v4 a = ok (isV4 a) := by
+  cases a <;> rfl
+
+theorem same_spec (a b : net.header.Address) : Address.same a b = ok (decide (a = b)) := by
+  cases a <;> cases b <;> simp [Address.same]
+
+theorem shr_val {ty} (x : UScalar ty) (k : I32) (h0 : 0 ≤ k.val) (h1 : k.val < ty.numBits) :
+    ∃ z, (x >>> k) = ok z ∧ z.val = x.val / 2 ^ k.toNat := by
+  obtain ⟨z, hz, hzv, _⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec x k h0 h1)
+  exact ⟨z, hz, by rw [hzv, Nat.shiftRight_eq_div_pow]⟩
+
+theorem is_group_spec (a : net.header.Address) : Address.is_group a = ok (isGroup a) := by
+  cases a with
+  | V4 x =>
+    obtain ⟨z, hz, hzv⟩ := shr_val x 28#i32 (by decide) (by decide)
+    change z.val = x.val / 2 ^ 28 at hzv
+    have he : (z = 14#u32) ↔ x.val / 2 ^ 28 = 14 := by
+      exact ⟨fun h => by rw [← hzv, h]; rfl,
+        fun h => UScalar.eq_of_val_eq (by rw [hzv, h]; rfl)⟩
+    have hm : (x = core.num.U32.MAX) ↔ x.val = 2 ^ 32 - 1 := by
+      exact ⟨fun h => h ▸ rfl, fun h => UScalar.eq_of_val_eq h⟩
+    simp only [Address.is_group, hz, bind_ok, isGroup]
+    split <;> simp_all
+  | V6 x =>
+    obtain ⟨z, hz, hzv⟩ := shr_val x 120#i32 (by decide) (by decide)
+    change z.val = x.val / 2 ^ 120 at hzv
+    simp only [Address.is_group, hz, bind_ok, isGroup]
+    congr 1
+    apply decide_eq_decide.mpr
+    exact ⟨fun h => by rw [← hzv, h]; rfl,
+      fun h => UScalar.eq_of_val_eq (by rw [hzv, h]; rfl)⟩
+
+theorem binding_same_spec (a b : Binding) : Binding.same a b = ok (decide (a = b)) := by
+  cases a with | mk aa ap =>
+    cases b with | mk ba bp =>
+      by_cases hp : ap = bp
+      · subst bp
+        cases aa <;> cases ba <;> simp [Binding.same, same_spec]
+      · simp [Binding.same, hp]
+
+theorem binding_clone_spec (a : Binding) : Binding.Insts.CoreCloneClone.clone a = ok a := rfl
+
+theorem binding_eq_spec (a b : Binding) :
+    Binding.Insts.CoreCmpPartialEqBinding.eq a b = ok (decide (a = b)) :=
+  binding_same_spec a b
+
+theorem overlaps_spec (a b : Binding) : Binding.overlaps a b = ok (overlap a b) := by
+  cases a with | mk aa ap =>
+    cases b with | mk ba bp =>
+      by_cases hp : ap = bp
+      · subst bp
+        cases aa <;> cases ba <;> simp [Binding.overlaps, overlap, same_spec]
+      · simp [Binding.overlaps, overlap, hp]
+
+theorem exact_pure (w : Binding) :
+    TableProofs.Pure Exact.Insts.Fictionet_coreTableMatchesBinding w
+      (fun k => decide (k = w)) := fun k => binding_same_spec k w
+
+theorem overlapping_pure (w : Binding) :
+    TableProofs.Pure Overlapping.Insts.Fictionet_coreTableMatchesBinding w
+      (fun k => overlap k w) := fun k => overlaps_spec k w
+
+variable {V : Type} {N : Usize}
+
+theorem new_spec (V : Type) (N : Usize) :
+    ∃ t, Endpoints.new V N = ok t ∧ t.table.rows.val = List.replicate N.val none := by
+  obtain ⟨t, ht, hv⟩ := TableProofs.new_spec Binding V N
+  exact ⟨⟨t⟩, by simp [Endpoints.new, ht], hv⟩
+
+theorem default_spec (V : Type) (N : Usize) :
+    ∃ t, Endpoints.Insts.CoreDefaultDefault.default V N = ok t ∧
+      t.table.rows.val = List.replicate N.val none := new_spec V N
+
+theorem find_spec (t : Endpoints V N) (w : Binding) :
+    ∃ r, Endpoints.find t w = ok r ∧
+      r.map (·.val) = t.table.rows.val.findIdx? (TableProofs.hit (fun k => decide (k = w))) :=
+  TableProofs.find_spec _ t.table w _ (exact_pure w)
+
+theorem lookup_spec (t : Endpoints V N) (a : net.header.Address) (p : U16) :
+    ∃ r, Endpoints.lookup t a p = ok r ∧ r.map (·.val) =
+      (t.table.rows.val.findIdx? (TableProofs.hit (fun k => decide (k = ⟨some a, p⟩)))).or
+      (t.table.rows.val.findIdx? (TableProofs.hit (fun k => decide (k = ⟨none, p⟩)))) := by
+  obtain ⟨r, hr, hv⟩ := find_spec t ⟨some a, p⟩
+  obtain ⟨w, hw, hwv⟩ := find_spec t ⟨none, p⟩
+  change table.Table.find _ _ _ = _ at hr hw
+  cases r with
+  | none => exact ⟨w, by simp [Endpoints.lookup, hr, hw], by rw [← hv, ← hwv]; rfl⟩
+  | some i => exact ⟨some i, by simp [Endpoints.lookup, hr], by rw [← hv]; rfl⟩
+
+def conflicts (t : Endpoints V N) (b : Binding) : Bool :=
+  t.table.rows.val.any (TableProofs.hit (fun k => overlap k b))
+
+theorem conflicts_spec (t : Endpoints V N) (b : Binding) :
+    Endpoints.conflicts t b = ok (conflicts t b) := by
+  obtain ⟨r, hr, hv⟩ := TableProofs.find_spec _ t.table b _ (overlapping_pure b)
+  simp only [Endpoints.conflicts, hr, bind_ok, core.option.Option.is_some]
+  congr 1
+  have hm : (r.map (·.val)).isSome = r.isSome := by cases r <;> rfl
+  rw [← hm, hv]
+  simp [conflicts, List.findIdx?_isSome]
+
+theorem binding_spec (t : Endpoints V N) (i : Usize) :
+    Endpoints.binding t i = ok ((t.table.rows.val[i.val]?).bind TableProofs.keyOf) :=
+  TableProofs.key_spec t.table i
+
+theorem get_spec (t : Endpoints V N) (i : Usize) :
+    Endpoints.get t i = ok ((t.table.rows.val[i.val]?).bind TableProofs.valueOf) :=
+  TableProofs.get_spec t.table i
+
+theorem get_mut_spec (t : Endpoints V N) (i : Usize) :
+    ∃ back, Endpoints.get_mut t i = ok ((t.table.rows.val[i.val]?).bind TableProofs.valueOf, back) ∧
+      ∀ x, (back x).table.rows.val = t.table.rows.val.modify i.val (TableProofs.putValue x) := by
+  obtain ⟨back, hb, hv⟩ := TableProofs.get_mut_spec t.table i
+  exact ⟨fun x => ⟨back x⟩, by simp [Endpoints.get_mut, hb], hv⟩
+
+theorem insert_spec (t : Endpoints V N) (b : Binding) (v : V) :
+    ∃ r t', Endpoints.insert t b v = ok (r, t') ∧
+      match t.table.rows.val.findIdx? Option.isNone with
+      | none => r = .Err BindError.NoRoom ∧ t' = t
+      | some j => ∃ i : Usize, i.val = j ∧ r = .Ok i ∧
+          t'.table.rows.val = t.table.rows.val.set j (some (b, v)) := by
+  obtain ⟨r, t', ht, hv⟩ := TableProofs.insert_spec t.table b v
+  cases h : t.table.rows.val.findIdx? Option.isNone with
+  | none =>
+    rw [h] at hv
+    obtain ⟨rfl, rfl⟩ := hv
+    exact ⟨.Err .NoRoom, t, by simp [Endpoints.insert, ht], rfl, rfl⟩
+  | some j =>
+    rw [h] at hv
+    obtain ⟨i, hi, rfl, hv⟩ := hv
+    exact ⟨.Ok i, ⟨t'⟩, by simp [Endpoints.insert, ht], i, hi, rfl, hv⟩
+
+theorem remove_spec (t : Endpoints V N) (i : Usize) :
+    ∃ t', Endpoints.remove t i = ok ((t.table.rows.val[i.val]?).bind id, t') ∧
+      t'.table.rows.val = t.table.rows.val.set i.val none := by
+  obtain ⟨t', ht, hv⟩ := TableProofs.remove_spec t.table i
+  exact ⟨⟨t'⟩, by simp [Endpoints.remove, ht], hv⟩
+
+theorem one_next_spec {T : Type} (s : endpoints.One T) :
+    endpoints.One.Insts.Fictionet_coreSource.next s = ok (s, none) := by
+  cases s <;> rfl
+
+/-- The translated suitability test `inst` at `s` and `key` computes the
+function `q` of the port. -/
+def PureSuitable {S K : Type} (inst : endpoints.Suitable S K) (s : S) (key : K)
+    (q : Nat → Bool) : Prop :=
+  ∀ port : U16, inst.suitable s key port = ok (q port.val)
+
+/-- The spec's range of a translated one, when it is ordered. -/
+def range (r : endpoints.PortRange) (h : r.low.val ≤ r.high.val) : EntropySpec.PortRange :=
+  ⟨r.low.val, r.high.val, h, r.high.hmax⟩
+
+theorem u32_size : U32.size = 2 ^ 32 := U32.size_eq
+
+theorem cast_u16_u32 (x : U16) : (UScalar.cast .U32 x).val = x.val := by
+  rw [UScalar.cast_val_eq]
+  have : x.val < 65536 := by scalar_tac
+  exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
+
+theorem wrapping_add_u32 (x y : U32) :
+    (core.num.U32.wrapping_add x y).val = (x.val + y.val) % 2 ^ 32 := by
+  rw [core.num.U32.wrapping_add_val_eq, UScalar.size_UScalarTyU32, u32_size]
+
+/-- One try of the loop, as the spec's `alg3` takes it: the port is
+`low + (next + offset) mod 2^32 mod count`, `next` moves on by one, and the
+loop ends at a suitable port. -/
+theorem select_port_body_spec {S K : Type} (inst : endpoints.Suitable S K) (s : S) (key : K)
+    (q : Nat → Bool) (hq : PureSuitable inst s key q) (r : EntropySpec.PortRange)
+    (low : U32) (hlow : low.val = r.low) (offset count next left : U32)
+    (hcount : count.val = r.count) (hleft : 0 < left.val) :
+    ∃ n1 l1 : U32, n1.val = (next.val + 1) % 2 ^ 32 ∧ l1.val = left.val - 1 ∧
+      ∃ port : U16, port.val = r.low + (next.val + offset.val) % 2 ^ 32 % r.count ∧
+        endpoints.select_port_loop.body inst offset s key low count next left =
+          ok (if q port.val then done (some port, n1) else cont (n1, l1)) := by
+  have hpos := r.count_pos
+  have hle := r.low_le
+  have hhi := r.high_lt
+  have hg : left > 0#u32 := (UScalar.lt_equiv _ _).mpr (by simp; omega)
+  have hcz : count.val ≠ 0 := by omega
+  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (U32.rem_spec (core.num.U32.wrapping_add next offset)
+    (y := count) hcz)
+  rw [wrapping_add_u32] at hi3v
+  have hlt3 : i3.val < r.count := by rw [hi3v, ← hcount]; exact Nat.mod_lt _ (by omega)
+  have hcast : low.val = r.low := hlow
+  have hcnt : r.count = r.high + 1 - r.low := rfl
+  obtain ⟨port, hport, hportv⟩ := ok_of_spec (U32.add_spec (x := low)
+    (y := i3) (by rw [hcast]; scalar_tac))
+  obtain ⟨l1, hl1, hl1v⟩ := ok_of_spec (U32.sub_spec (x := left) (y := 1#u32) (by simp; omega))
+  have hpv : port.val = r.low + (next.val + offset.val) % 2 ^ 32 % r.count := by
+    rw [hportv, hcast, hi3v, hcount]
+  have hp16 : (UScalar.cast .U16 port).val = port.val := by
+    rw [UScalar.cast_val_eq]
+    exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
+  refine ⟨core.num.U32.wrapping_add next 1#u32, l1, by rw [wrapping_add_u32]; rfl,
+    by simp at hl1v; omega, UScalar.cast .U16 port, by rw [hp16, hpv], ?_⟩
+  have hs := hq (UScalar.cast .U16 port)
+  simp only [endpoints.select_port_loop.body, hg, ↓reduceIte, hi3, hport, hl1, bind_ok, lift,
+    hs]
+  cases q (UScalar.cast .U16 port).val <;> rfl
+
+/-- The loop: `left` more tries from `next`, each the spec's next try. -/
+theorem select_port_loop_spec {S K : Type} (inst : endpoints.Suitable S K) (s : S) (key : K)
+    (q : Nat → Bool) (hq : PureSuitable inst s key q) (r : EntropySpec.PortRange)
+    (low : U32) (hlow : low.val = r.low) (offset count : U32) (hcount : count.val = r.count) :
+    ∀ (k : Nat) (left next : U32), left.val = k →
+      ∃ p, endpoints.select_port_loop inst offset s key low count next left = ok p ∧
+        p.1.map (·.val) = (EntropySpec.alg3 r q offset.val k next.val).1 ∧
+        p.2.val = (EntropySpec.alg3 r q offset.val k next.val).2 := by
+  intro k
+  induction k with
+  | zero =>
+    intro left next hk
+    have hz : ¬ left > 0#u32 := by
+      intro hg; have := (UScalar.lt_equiv _ _).mp hg; simp at this; omega
+    refine ⟨(none, next), ?_, by simp [EntropySpec.alg3], by simp [EntropySpec.alg3]⟩
+    unfold endpoints.select_port_loop
+    rw [loop]
+    simp [endpoints.select_port_loop.body, hz]
+  | succ n ih =>
+    intro left next hk
+    obtain ⟨n1, l1, hn1, hl1, port, hport, hbody⟩ :=
+      select_port_body_spec inst s key q hq r low hlow offset count next left hcount (by omega)
+    obtain ⟨p, hp, hp1, hp2⟩ := ih l1 n1 (by omega)
+    have hstep : EntropySpec.alg3 r q offset.val (n + 1) next.val =
+        (if q (r.low + (next.val + offset.val) % 2 ^ 32 % r.count) then
+          (some (r.low + (next.val + offset.val) % 2 ^ 32 % r.count), (next.val + 1) % 2 ^ 32)
+        else EntropySpec.alg3 r q offset.val n ((next.val + 1) % 2 ^ 32)) := by
+      simp only [EntropySpec.alg3]
+    rw [hstep, ← hport]
+    unfold endpoints.select_port_loop
+    rw [loop]
+    simp only [hbody, bind_ok]
+    cases hqv : q port.val with
+    | true => exact ⟨(some port, n1), by simp, by simp, by simp [hn1]⟩
+    | false =>
+      refine ⟨p, ?_, by simp only [Bool.false_eq_true, ↓reduceIte]; rw [hp1, hn1],
+        by simp only [Bool.false_eq_true, ↓reduceIte]; rw [hp2, hn1]⟩
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact hp
+
+/-- RFC 6056 section 3.3.3: `select_port` on an ordered range is Algorithm
+3 with `count` tries from `next`. -/
+theorem select_port_spec {S K : Type} (inst : endpoints.Suitable S K) (s : S) (key : K)
+    (q : Nat → Bool) (hq : PureSuitable inst s key q) (r : endpoints.PortRange)
+    (ordered : r.low.val ≤ r.high.val) (offset next : U32) :
+    ∃ p, endpoints.select_port inst r offset next s key = ok p ∧
+      p.1.map (·.val) = (EntropySpec.alg3 (range r ordered) q offset.val
+        (range r ordered).count next.val).1 ∧
+      p.2.val = (EntropySpec.alg3 (range r ordered) q offset.val
+        (range r ordered).count next.val).2 := by
+  have hn : ¬ r.low > r.high := by
+    intro h; have := (UScalar.lt_equiv _ _).mp h; omega
+  have hhi := r.high.hmax
+  have hh := cast_u16_u32 r.high
+  have hl := cast_u16_u32 r.low
+  obtain ⟨d, hd, hdv⟩ := ok_of_spec (U32.sub_spec (x := UScalar.cast .U32 r.high)
+    (y := UScalar.cast .U32 r.low) (by rw [hh, hl]; exact ordered))
+  have h16 : r.high.val < 65536 := by scalar_tac
+  have hfit : d.val + (1#u32).val ≤ U32.max := by
+    have hd1 := hdv.1
+    rw [hh, hl] at hd1
+    have : U32.max = 4294967295 := by scalar_tac
+    simp only [this, hd1]
+    have : (1#u32).val = 1 := rfl
+    omega
+  obtain ⟨c, hc, hcv⟩ := ok_of_spec (U32.add_spec (x := d) (y := 1#u32) hfit)
+  have hcount : c.val = (range r ordered).count := by
+    rw [hcv, hdv.1, hh, hl]
+    simp [range, EntropySpec.PortRange.count]
+    omega
+  obtain ⟨p, hp, h1, h2⟩ := select_port_loop_spec inst s key q hq (range r ordered) (UScalar.cast .U32 r.low) (cast_u16_u32 r.low)
+    offset c hcount _ c next rfl
+  refine ⟨p, ?_, by rw [h1, hcount], by rw [h2, hcount]⟩
+  have hfrom (x : U16) : core.convert.num.FromU32U16.from x = UScalar.cast .U32 x := by
+    apply UScalar.eq_of_val_eq
+    rw [cast_u16_u32]
+    rfl
+  simp only [endpoints.select_port, hn, ↓reduceIte, lift, hfrom, hd, hc, bind_ok]
+  exact hp
+
+theorem suitable_pure (t : Endpoints V N) (a : Option net.header.Address) :
+    PureSuitable (Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress V N) t a
+      (fun p => !(t.table.rows.val.any (TableProofs.hit (fun k =>
+        decide (k.port.val = p) &&
+          (k.address.isNone || a.isNone || decide (k.address = a)))))) := by
+  intro p
+  have he (x : U16) : decide (x = p) = decide (x.val = p.val) :=
+    decide_eq_decide.mpr ⟨fun h => h ▸ rfl, UScalar.eq_of_val_eq⟩
+  simp only [Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress.suitable,
+    conflicts_spec, bind_ok, conflicts, overlap]
+  simp only [Bool.not_eq_true]
+  have hrows : t.table.rows.val.any (TableProofs.hit (fun k =>
+      decide (k.port = p) && (k.address.isNone || a.isNone || decide (k.address = a)))) =
+      t.table.rows.val.any (TableProofs.hit (fun k =>
+      decide (k.port.val = p.val) && (k.address.isNone || a.isNone || decide (k.address = a)))) := by
+    congr 1
+    funext row
+    cases row <;> simp [TableProofs.hit, he]
+  rw [hrows]
+  cases t.table.rows.val.any (TableProofs.hit (fun k =>
+    decide (k.port.val = p.val) && (k.address.isNone || a.isNone || decide (k.address = a)))) <;> rfl
+
+def suitable (t : Endpoints V N) (a : Option net.header.Address) (p : Nat) : Bool :=
+  !(t.table.rows.val.any (TableProofs.hit (fun k =>
+    decide (k.port.val = p) &&
+      (k.address.isNone || a.isNone || decide (k.address = a)))))
+
+theorem suitable_port (t : Endpoints V N) (a : Option net.header.Address) (p : U16) :
+    suitable t a p.val = !conflicts t ⟨a, p⟩ := by
+  have h := suitable_pure t a p
+  simpa [Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress,
+    Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress.suitable, conflicts_spec,
+    bind_ok, suitable] using h.symm
+
+theorem bind_result_foreign_spec (t : Endpoints V N) (a : Option net.header.Address)
+    (p : U16) (r : PortRange) (offset next : U32) :
+    Endpoints.bind_result t a p true r offset next = ok (.Err .AddressNotLocal, next) := by
+  rfl
+
+theorem bind_result_named_spec (t : Endpoints V N) (a : Option net.header.Address)
+    (p : U16) (hp : p ≠ 0#u16) (r : PortRange) (offset next : U32) :
+    Endpoints.bind_result t a p false r offset next =
+      ok ((if conflicts t ⟨a, p⟩ then .Err .InUse else .Ok ⟨a, p⟩), next) := by
+  have hne : (p != 0#u16) = true := by simp [hp]
+  simp only [Endpoints.bind_result, Bool.false_eq_true, hne, ↓reduceIte,
+    conflicts_spec, bind_ok]
+  cases conflicts t ⟨a, p⟩ <;> rfl
+
+theorem bind_result_zero_spec (t : Endpoints V N) (a : Option net.header.Address)
+    (r : PortRange) (ordered : r.low.val ≤ r.high.val) (offset next : U32) :
+    ∃ found after, Endpoints.bind_result t a 0#u16 false r offset next =
+        ok ((match found with | none => .Err .NoEphemeral | some p => .Ok ⟨a, p⟩), after) ∧
+      found.map (·.val) = (EntropySpec.alg3 (range r ordered) (suitable t a)
+        offset.val (range r ordered).count next.val).1 ∧
+      after.val = (EntropySpec.alg3 (range r ordered) (suitable t a)
+        offset.val (range r ordered).count next.val).2 ∧
+      ∀ p, found = some p → conflicts t ⟨a, p⟩ = false ∧
+        r.low.val ≤ p.val ∧ p.val ≤ r.high.val := by
+  obtain ⟨⟨found, after⟩, hs, hv, ha⟩ := select_port_spec _ t a _ (suitable_pure t a)
+    r ordered offset next
+  change found.map (·.val) = (EntropySpec.alg3 (range r ordered) (suitable t a)
+    offset.val (range r ordered).count next.val).1 at hv
+  refine ⟨found, after, ?_, hv, ha, fun p hp => ?_⟩
+  · cases found <;> simp [Endpoints.bind_result, hs]
+  · have he : EntropySpec.alg3 (range r ordered) (suitable t a) offset.val
+        (range r ordered).count next.val = (some p.val, after.val) := by
+      apply Prod.ext
+      · rw [← hv, hp]; rfl
+      · exact ha.symm
+    have h := EntropySpec.alg3_sound _ _ _ _ _ _ _ he
+    rw [suitable_port] at h
+    exact ⟨by simpa using h.1, h.2⟩
+
+theorem alg3_exhausted (r : EntropySpec.PortRange) (q : Nat → Bool) :
+    ∀ c next after, next + c ≤ r.count →
+      EntropySpec.alg3 r q 0 c next = (none, after) →
+      ∀ i, i < c → q (r.low + next + i) = false := by
+  have hcount : r.count ≤ 65536 := by
+    have := r.high_lt
+    simp only [EntropySpec.PortRange.count]; omega
+  intro c
+  induction c with
+  | zero => intro next after _ _ i hi; omega
+  | succ c ih =>
+    intro next after hn he i hi
+    have hnext : next < r.count := by omega
+    have hw : next < 2 ^ 32 := by omega
+    have hw1 : next + 1 < 2 ^ 32 := by omega
+    simp only [EntropySpec.alg3, Nat.add_zero, Nat.mod_eq_of_lt hw,
+      Nat.mod_eq_of_lt hnext, Nat.mod_eq_of_lt hw1] at he
+    cases hq : q (r.low + next) with
+    | true => simp [hq] at he
+    | false =>
+      simp only [hq, Bool.false_eq_true, ↓reduceIte] at he
+      cases i with
+      | zero => simpa using hq
+      | succ i =>
+        simpa [Nat.add_assoc, Nat.add_left_comm, Nat.add_comm] using
+          (ih (next + 1) after (by omega) he i (by omega))
+
+theorem select_port_exhausted (t : Endpoints V N) (a : Option net.header.Address)
+    (r : PortRange) (ordered : r.low.val ≤ r.high.val) (after : U32)
+    (call : select_port (Endpoints.Insts.Fictionet_coreEndpointsSuitableOptionAddress V N)
+      r 0#u32 0#u32 t a = ok (none, after)) :
+    ∀ p : U16, r.low.val ≤ p.val → p.val ≤ r.high.val → conflicts t ⟨a, p⟩ = true := by
+  obtain ⟨res, hs, hv, ha⟩ := select_port_spec _ t a _ (suitable_pure t a) r ordered 0#u32 0#u32
+  rw [call] at hs
+  have he : res = (none, after) := by simpa using hs.symm
+  subst res
+  have hex : EntropySpec.alg3 (range r ordered) (suitable t a) 0
+      (range r ordered).count 0 = (none, after.val) := by
+    apply Prod.ext
+    · exact hv.symm
+    · exact ha.symm
+  intro p hlo hhi
+  have h := alg3_exhausted _ _ _ _ _ (by omega) hex (p.val - r.low.val)
+    (by simp [range, EntropySpec.PortRange.count]; omega)
+  have hidx : (range r ordered).low + 0 + (p.val - r.low.val) = p.val := by
+    simp [range]; omega
+  rw [hidx, suitable_port] at h
+  simpa using h
+
+/-- One constructor per actual translated table-loop invocation. This
+counts vacant rows as well as occupied rows and the terminal test. -/
+inductive TableTrace {K W T : Type} (inst : fictionet_core.table.Matches T K)
+    (table : fictionet_core.table.Table K W N) (wanted : T) :
+    Usize → Option Usize → Nat → Prop where
+  | done {i r} (call : fictionet_core.table.Table.find_loop.body inst table wanted i =
+      ok (.done r)) : TableTrace inst table wanted i r 1
+  | next {i j r n} (call : fictionet_core.table.Table.find_loop.body inst table wanted i =
+      ok (.cont j)) (tail : TableTrace inst table wanted j r n) :
+      TableTrace inst table wanted i r (n + 1)
+
+theorem TableTrace.exec {K W T : Type} {inst : fictionet_core.table.Matches T K}
+    {table : fictionet_core.table.Table K W N} {wanted i r n}
+    (h : TableTrace inst table wanted i r n) :
+    fictionet_core.table.Table.find_loop inst table wanted i = ok r := by
+  change loop _ i = ok r
+  induction h with
+  | done call => rw [loop]; simp [call]
+  | next call _ ih => rw [loop]; simpa [call] using ih
+
+/-- Every pure matcher inspects at most the physical array size and one terminal test. -/
+theorem table_loop_work {K W T : Type} (inst : fictionet_core.table.Matches T K)
+    (table : fictionet_core.table.Table K W N) (wanted : T)
+    (test : K → Bool) (pure : TableProofs.Pure inst wanted test) :
+    ∀ k (i : Usize), N.val - i.val = k → i.val ≤ N.val →
+      ∃ r n, TableTrace inst table wanted i r n ∧ n ≤ k + 1 := by
+  have body : fictionet_core.table.Table.find_loop.body inst table wanted =
+      TableProofs.scanBody table (fun row => ok (TableProofs.hit test row)) := by
+    funext i
+    simp only [fictionet_core.table.Table.find_loop.body, TableProofs.scanBody]
+    split
+    · congr 1
+      funext row
+      cases row with
+      | none => rfl
+      | some e =>
+        cases e with
+        | mk key value =>
+          simp only [Aeneas.Std.uncurry, pure key, TableProofs.hit]
+    · rfl
+  intro k
+  induction k with
+  | zero =>
+    intro i hk hi
+    have hn : ¬ i < N := by
+      intro bad
+      have := (UScalar.lt_equiv _ _).mp bad
+      omega
+    exact ⟨none, 1, .done (by rw [body]; simp [TableProofs.scanBody, hn]), by omega⟩
+  | succ k ih =>
+    intro i hk hi
+    have lt : i.val < N.val := by omega
+    have lt' : i < N := (UScalar.lt_equiv _ _).mpr lt
+    have len : i.val < table.rows.val.length := by rw [TableProofs.rows_length]; exact lt
+    have hb : fictionet_core.table.Table.find_loop.body inst table wanted i =
+        (if TableProofs.hit test table.rows.val[i.val] then
+          (ok (ControlFlow.done (some i)) : Result (ControlFlow Usize (Option Usize)))
+        else do
+          let j ← i + 1#usize
+          ok (ControlFlow.cont j)) := by
+      rw [body]
+      simp only [TableProofs.scanBody, lt', ↓reduceIte,
+        TableProofs.index_eq table i len, bind_ok]
+    cases hit : TableProofs.hit test table.rows.val[i.val] with
+    | true => exact ⟨some i, 1, .done (by simp [hb, hit]), by omega⟩
+    | false =>
+      obtain ⟨j, add, val⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+        (by scalar_tac))
+      have jval : j.val = i.val + 1 := val
+      obtain ⟨r, n, trace, bound⟩ := ih j (by omega) (by omega)
+      exact ⟨r, n + 1, .next (by simp [hb, hit, add]) trace, by omega⟩
+
+theorem table_find_work {K W T : Type} (inst : fictionet_core.table.Matches T K)
+    (table : fictionet_core.table.Table K W N) (wanted : T)
+    (test : K → Bool) (pure : TableProofs.Pure inst wanted test) :
+    ∃ r n, fictionet_core.table.Table.find inst table wanted = ok r ∧
+      TableTrace inst table wanted 0#usize r n ∧ n ≤ N.val + 1 := by
+  obtain ⟨r, n, trace, bound⟩ := table_loop_work inst table wanted test pure N.val 0#usize
+    (by simp) (by simp)
+  exact ⟨r, n, trace.exec, trace, bound⟩
+
+/-- Each constructor records one translated loop body and counts its suitability calls. -/
+inductive PortTrace {S K : Type} (inst : Suitable S K) (s : S) (key : K)
+    (low offset count : U32) : U32 → U32 → (Option U16 × U32) → Nat → Prop where
+  | done {next left result}
+      (call : select_port_loop.body inst offset s key low count next left = ok (.done result)) :
+      PortTrace inst s key low offset count next left result (if left.val = 0 then 0 else 1)
+  | more {next left next' left' result n}
+      (call : select_port_loop.body inst offset s key low count next left = ok (.cont (next', left')))
+      (tail : PortTrace inst s key low offset count next' left' result n) :
+      PortTrace inst s key low offset count next left result (n + 1)
+
+theorem PortTrace.exec {S K : Type} {inst : Suitable S K} {s : S} {key : K}
+    {low offset count next left result n} (h : PortTrace inst s key low offset count next left result n) :
+    select_port_loop inst offset s key low count next left = ok result := by
+  change loop _ (next, left) = ok result
+  induction h with
+  | done call => rw [loop]; simp [call]
+  | more call _ ih => rw [loop]; simpa [call] using ih
+
+theorem port_loop_work {S K : Type} (inst : Suitable S K) (s : S) (key : K)
+    (q : Nat → Bool) (hq : PureSuitable inst s key q) (r : EntropySpec.PortRange)
+    (low : U32) (hlow : low.val = r.low) (offset count : U32) (hcount : count.val = r.count) :
+    ∀ k (left next : U32), left.val = k →
+      ∃ result n, PortTrace inst s key low offset count next left result n ∧ n ≤ k := by
+  intro k
+  induction k with
+  | zero =>
+    intro left next hk
+    have hn : ¬ left > 0#u32 := by
+      intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
+    refine ⟨(none, next), 0, ?_, by omega⟩
+    have h := PortTrace.done (inst := inst) (s := s) (key := key) (low := low)
+      (offset := offset) (count := count) (next := next) (left := left)
+      (result := (none, next))
+      (by simp [select_port_loop.body, hn])
+    simpa [hk] using h
+  | succ k ih =>
+    intro left next hk
+    obtain ⟨next', left', -, hl, port, -, hb⟩ :=
+      select_port_body_spec inst s key q hq r low hlow offset count next left hcount (by omega)
+    cases hp : q port.val with
+    | true =>
+      refine ⟨(some port, next'), 1, ?_, by omega⟩
+      have h := PortTrace.done (by simpa [hp] using hb)
+      simpa [show left.val ≠ 0 by omega] using h
+    | false =>
+      obtain ⟨result, n, trace, bound⟩ := ih left' next' (by omega)
+      exact ⟨result, n + 1, .more (by simpa [hp] using hb) trace, by omega⟩
+
+theorem select_port_work {S K : Type} (inst : Suitable S K) (s : S) (key : K)
+    (q : Nat → Bool) (hq : PureSuitable inst s key q) (r : PortRange)
+    (ordered : r.low.val ≤ r.high.val) (offset next : U32) :
+    ∃ count result n, count.val = (range r ordered).count ∧
+      select_port inst r offset next s key = ok result ∧
+      PortTrace inst s key (UScalar.cast .U32 r.low) offset count next count result n ∧
+      n ≤ (range r ordered).count := by
+  have hn : ¬ r.low > r.high := by
+    intro h; have := (UScalar.lt_equiv _ _).mp h; omega
+  have hh := cast_u16_u32 r.high
+  have hl := cast_u16_u32 r.low
+  obtain ⟨d, hd, hdv⟩ := ok_of_spec (U32.sub_spec (x := UScalar.cast .U32 r.high)
+    (y := UScalar.cast .U32 r.low) (by rw [hh, hl]; exact ordered))
+  have h16 : r.high.val < 65536 := by scalar_tac
+  obtain ⟨count, hc, hcv⟩ := ok_of_spec (U32.add_spec (x := d) (y := 1#u32)
+    (by have := hdv.1; rw [hh, hl] at this; scalar_tac))
+  have hcount : count.val = (range r ordered).count := by
+    rw [hcv, hdv.1, hh, hl]
+    simp [range, EntropySpec.PortRange.count]; omega
+  obtain ⟨result, n, trace, bound⟩ := port_loop_work inst s key q hq (range r ordered)
+    (UScalar.cast .U32 r.low) hl offset count hcount _ count next rfl
+  refine ⟨count, result, n, hcount, ?_, trace, by omega⟩
+  have hfrom (x : U16) : core.convert.num.FromU32U16.from x = UScalar.cast .U32 x := by
+    apply UScalar.eq_of_val_eq
+    rw [cast_u16_u32]; rfl
+  simp only [select_port, hn, ↓reduceIte, lift, hfrom, hd, hc, bind_ok]
+  exact trace.exec
+
+theorem select_port_unordered_spec {S K : Type} (inst : Suitable S K) (s : S) (key : K)
+    (r : PortRange) (unordered : r.high.val < r.low.val) (offset next : U32) :
+    select_port inst r offset next s key = ok (none, next) := by
+  have h : r.low > r.high := (UScalar.lt_equiv _ _).mpr unordered
+  simp [select_port, h]
+
+theorem bind_result_zero_unordered_spec (t : Endpoints V N) (a : Option net.header.Address)
+    (r : PortRange) (unordered : r.high.val < r.low.val) (offset next : U32) :
+    Endpoints.bind_result t a 0#u16 false r offset next = ok (.Err .NoEphemeral, next) := by
+  simp [Endpoints.bind_result, select_port_unordered_spec _ t a r unordered offset next]
+
+/-- Every bind request returns its decision and cursor. Foreign and named requests
+leave the cursor alone; an ephemeral request follows Algorithm 3, or refuses an empty range. -/
+theorem bind_result_spec (t : Endpoints V N) (a : Option net.header.Address)
+    (p : U16) (foreign : Bool) (r : PortRange) (offset next : U32) :
+    ∃ result after, Endpoints.bind_result t a p foreign r offset next = ok (result, after) ∧
+      if foreign then result = .Err .AddressNotLocal ∧ after = next
+      else if p = 0#u16 then
+        if ordered : r.low.val ≤ r.high.val then
+          ∃ found : Option U16,
+            result = (match found with | none => .Err .NoEphemeral | some q => .Ok ⟨a, q⟩) ∧
+            found.map (·.val) = (EntropySpec.alg3 (range r ordered) (suitable t a)
+              offset.val (range r ordered).count next.val).1 ∧
+            after.val = (EntropySpec.alg3 (range r ordered) (suitable t a)
+              offset.val (range r ordered).count next.val).2 ∧
+            ∀ q, found = some q → conflicts t ⟨a, q⟩ = false ∧
+              r.low.val ≤ q.val ∧ q.val ≤ r.high.val
+        else result = .Err .NoEphemeral ∧ after = next
+      else result = (if conflicts t ⟨a, p⟩ then .Err .InUse else .Ok ⟨a, p⟩) ∧ after = next := by
+  cases foreign with
+  | true => exact ⟨_, next, rfl, by simp⟩
+  | false =>
+    by_cases hp : p = 0#u16
+    · subst p
+      by_cases ho : r.low.val ≤ r.high.val
+      · obtain ⟨found, after, call, hv, ha, hs⟩ := bind_result_zero_spec t a r ho offset next
+        refine ⟨_, after, call, ?_⟩
+        simp only [Bool.false_eq_true, ↓reduceIte, ho]
+        exact ⟨found, rfl, hv, ha, hs⟩
+      · exact ⟨_, next, bind_result_zero_unordered_spec t a r (by omega) offset next,
+          by simp [ho]⟩
+    · exact ⟨_, next, bind_result_named_spec t a p hp r offset next, by simp [hp]⟩
+
+#print axioms select_port_work
+#print axioms table_find_work
+#print axioms is_v4_spec
+#print axioms same_spec
+#print axioms is_group_spec
+#print axioms binding_same_spec
+#print axioms binding_clone_spec
+#print axioms binding_eq_spec
+#print axioms overlaps_spec
+#print axioms exact_pure
+#print axioms overlapping_pure
+#print axioms new_spec
+#print axioms default_spec
+#print axioms find_spec
+#print axioms lookup_spec
+#print axioms conflicts_spec
+#print axioms binding_spec
+#print axioms get_spec
+#print axioms get_mut_spec
+#print axioms insert_spec
+#print axioms remove_spec
+#print axioms suitable_pure
+#print axioms one_next_spec
+#print axioms select_port_spec
+#print axioms select_port_unordered_spec
+#print axioms bind_result_foreign_spec
+#print axioms bind_result_named_spec
+#print axioms bind_result_zero_spec
+#print axioms bind_result_zero_unordered_spec
+#print axioms bind_result_spec
+#print axioms select_port_exhausted
+
+end EndpointsProofs
