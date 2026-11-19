@@ -240,10 +240,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         Some(end)
     }
 
-    /// Whether an IPv4 send may go out whole (`IpSpec.Sendable4`), or with
-    /// `whole` false, whether it may go in fragments: `Sendable4` with the
-    /// path's estimate at 65535 (`Transition.sendFragments4`).
-    fn sendable4(&self, r: &Send<B>, source: u32, destination: u32, whole: bool) -> bool {
+    /// `IpSpec.Sendable4` with EMTU_S `emtu`: the caller passes the path's
+    /// (`emtu_s4`) for a send that goes out whole, 65535 for one that may go
+    /// in fragments (`Sendable4` with the path's estimate at 65535,
+    /// `Transition.sendFragments4`), and the probe size for a probe
+    /// (`ProbeSendable`: `Sendable4` with the path's estimate at it).
+    fn sendable4(&self, r: &Send<B>, source: u32, destination: u32, emtu: u64) -> bool {
         let local = self.config.local4(source) | (r.initializing & (source >> 24 == 0));
         if !local {
             return false;
@@ -271,11 +273,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             None => return false,
         };
         let length = end as u64 + r.payload.len();
-        let emtu = if whole {
-            self.emtu_s4(source, destination, r.tos)
-        } else {
-            65535
-        };
         let cap = if emtu < 65535 { emtu } else { 65535 };
         if length > cap {
             return false;
@@ -293,9 +290,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.next_hop(&r.source, &r.destination, r.tos).is_some()
     }
 
-    /// Whether an IPv6 send may go out whole (`IpSpec.Sendable6`, no options,
-    /// no Jumbo Payload).
-    fn sendable6(&self, r: &Send<B>, source: u128, destination: u128) -> bool {
+    /// `IpSpec.Sendable6` with EMTU_S `emtu` (no options, no Jumbo Payload):
+    /// the caller passes the path's (`emtu_s6`) for a send, the probe size
+    /// for a probe (`ProbeSendable`).
+    fn sendable6(&self, r: &Send<B>, source: u128, destination: u128, emtu: u64) -> bool {
         let first = byte_at(r.payload.bytes(), 0);
         let solicit = r.initializing & (source == 0) & (r.protocol == 58) & (first == 135);
         if !(self.config.own6(source) | solicit) {
@@ -319,7 +317,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if multicast6(destination) & ((destination >> 112) & 0xf == 0) {
             return false;
         }
-        if 40 + r.payload.len() > self.emtu_s6(source, destination) {
+        if 40 + r.payload.len() > emtu {
             return false;
         }
         // `IpSpec.Routable`.
@@ -421,13 +419,43 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         (held >= H) | (held >= 65536)
     }
 
+    /// The headers of the datagram a request `r` sends with identification
+    /// `id`, drawn in `draws` draws (`IpSpec.Emits4`, `Emits6`): TOS and
+    /// protocol as asked, the request's hop limit, else the configured TTL
+    /// (IPv4) or hop limit (IPv6), and the options as asked. An IPv6 packet is
+    /// never fragmented on the way, so it counts as Don't Fragment.
+    fn head_of(&self, r: &Send<B>, id: u16, draws: u32) -> Head {
+        let ipv6 = r.destination.is_v6();
+        let options = options_of(r.options.bytes());
+        Head {
+            source: r.source,
+            destination: r.destination,
+            protocol: r.protocol,
+            tos: r.tos,
+            hop_limit: match r.hop_limit {
+                Some(v) => v,
+                None => {
+                    if ipv6 {
+                        self.hop_limit
+                    } else {
+                        self.ttl
+                    }
+                }
+            },
+            dont_fragment: ipv6 | r.dont_fragment,
+            id,
+            draws,
+            options: options.0,
+            options_len: options.1,
+        }
+    }
+
     /// A send from the transport (`Message.send`): out whole when it may,
     /// refused when it may not. Not taken yet: one that needs fragmenting.
     pub(crate) fn send(&mut self, r: Send<B>) -> bool {
-        let wanted = options_of(r.options.bytes());
         match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => {
-                if self.sendable4(&r, s, d, true) {
+                if self.sendable4(&r, s, d, self.emtu_s4(s, d, r.tos)) {
                     // An atomic datagram's identification means nothing and
                     // may be any value (RFC 6864 4.1): zero, which says
                     // nothing about the stream non-atomic ones come from.
@@ -439,45 +467,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                             None => return false,
                         }
                     };
-                    let id = drawn.0;
-                    let draws = drawn.1;
-                    let head = Head {
-                        source: r.source,
-                        destination: r.destination,
-                        protocol: r.protocol,
-                        tos: r.tos,
-                        hop_limit: match r.hop_limit {
-                            Some(v) => v,
-                            None => self.ttl,
-                        },
-                        dont_fragment: r.dont_fragment,
-                        id,
-                        draws,
-                        options: wanted.0,
-                        options_len: wanted.1,
-                    };
+                    let head = self.head_of(&r, drawn.0, drawn.1);
                     return self.transmit(head, r.payload, None, 0);
                 }
                 // `Transition.sendFragments4`: Don't Fragment clear, too
                 // large for EMTU_S whole. When the fragments do not fit,
                 // the send is refused (`Transition.refuse`: it is not
                 // `Sendable4` as it stands).
-                if !r.dont_fragment & self.sendable4(&r, s, d, false) {
-                    let head = Head {
-                        source: r.source,
-                        destination: r.destination,
-                        protocol: r.protocol,
-                        tos: r.tos,
-                        hop_limit: match r.hop_limit {
-                            Some(v) => v,
-                            None => self.ttl,
-                        },
-                        dont_fragment: false,
-                        id: 0,
-                        draws: 0,
-                        options: wanted.0,
-                        options_len: wanted.1,
-                    };
+                if !r.dont_fragment & self.sendable4(&r, s, d, 65535) {
+                    let head = self.head_of(&r, 0, 0);
                     if self.transmit_fragments(head, r.payload.clone(), None, 0) {
                         return true;
                     }
@@ -489,22 +487,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                     return false;
                 }
                 // `Sendable6`: IPv6 sends carry no IPv4 options.
-                if r.options.is_empty() & self.sendable6(&r, s, d) {
-                    let head = Head {
-                        source: r.source,
-                        destination: r.destination,
-                        protocol: r.protocol,
-                        tos: r.tos,
-                        hop_limit: match r.hop_limit {
-                            Some(v) => v,
-                            None => self.hop_limit,
-                        },
-                        dont_fragment: true,
-                        id: 0,
-                        draws: 0,
-                        options: [0u8; 40],
-                        options_len: 0,
-                    };
+                if r.options.is_empty() & self.sendable6(&r, s, d, self.emtu_s6(s, d)) {
+                    let head = self.head_of(&r, 0, 0);
                     return self.transmit(head, r.payload, None, 0);
                 }
             }
@@ -1042,10 +1026,92 @@ pub(crate) fn sent_storage<B: AsRef<[u8]>>(p: &Sent<B>) -> u64 {
 }
 
 impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q, S, F, H> {
-    /// A Path MTU probe (`Message.probe`). Not taken yet.
+    /// A Path MTU probe of size `mtu` (`Message.probe`; RFC 1191 3, RFC
+    /// 8201 4). When it may go (`IpSpec.ProbeSendable`) it is sent whole,
+    /// as a send is (`Transition.probe4`, `probe6`), and the path's entry
+    /// records the probe and goes last (`IpSpec.probeEntry`,
+    /// `Machine.putPath`); when its result does not fit, nothing changes.
+    /// When it may not go, it goes back up refused (`Transition.probeRefused`).
     pub(crate) fn probe(&mut self, request: Send<B>, mtu: u32) -> bool {
-        let _ = (request, mtu);
-        false
+        let at = self.path_index(&request.source, &request.destination, request.tos);
+        if self.probe_sendable(&request, mtu, at) {
+            let head = self.head_of(&request, 0, 0);
+            if !self.transmit(head, request.payload, None, 0) {
+                return false;
+            }
+            self.probe_path(at, mtu);
+            return true;
+        }
+        self.emit(Output::Refused(request))
+    }
+
+    /// `IpSpec.ProbeSendable` for a probe of size `mtu`, `at` the row of the
+    /// path's entry (`H` when it has none): probes are allowed on the path
+    /// (`ProbeAllowed`), the size is at most the first-hop MTU and above the
+    /// path's estimate, and the request is sendable with that size as the
+    /// estimate and makes a packet of exactly that size. An IPv4 probe sets
+    /// Don't Fragment (RFC 1191 3), so it is atomic and carries ID 0 (RFC
+    /// 6864 4.1).
+    fn probe_sendable(&self, r: &Send<B>, mtu: u32, at: usize) -> bool {
+        let ipv6 = r.destination.is_v6();
+        let first = if ipv6 {
+            self.config.mtu6
+        } else {
+            self.config.mtu4
+        };
+        if mtu > first {
+            return false;
+        }
+        let estimate = match self.paths.get(at) {
+            Some(e) => e.mtu,
+            None => first,
+        };
+        if estimate >= mtu {
+            return false;
+        }
+        if !self.probe_allowed(&r.source, &r.destination, r.tos, false) {
+            return false;
+        }
+        let size = mtu as u64;
+        match (r.source, r.destination) {
+            (Address::V4(s), Address::V4(d)) => {
+                let asked = r.options.bytes().len();
+                if !r.dont_fragment | (asked > 40) {
+                    return false;
+                }
+                let header = 20 + 4 * (asked as u64).div_ceil(4);
+                if (size < header) || (r.payload.len() != size - header) {
+                    return false;
+                }
+                self.sendable4(r, s, d, size)
+            }
+            (Address::V6(s), Address::V6(d)) => {
+                // A Jumbo probe would be 8 octets over its size.
+                if !r.options.is_empty() | (r.payload.len() > 65535) {
+                    return false;
+                }
+                if (size < 40) || (r.payload.len() != size - 40) {
+                    return false;
+                }
+                self.sendable6(r, s, d, size)
+            }
+            _ => false,
+        }
+    }
+
+    /// The path entry in row `at` after a probe of size `mtu` went out
+    /// (`IpSpec.probeEntry`): its last probe now, its probe size `mtu`; it
+    /// goes last (`Machine.putPath`). The row count and the storage are
+    /// unchanged.
+    fn probe_path(&mut self, at: usize, mtu: u32) {
+        let mut entry = match self.paths.get(at) {
+            Some(e) => *e,
+            None => return,
+        };
+        entry.last_probe = Some(self.now);
+        entry.probe_mtu = Some(mtu);
+        let _ = self.paths.remove(at);
+        let _ = self.paths.push(entry);
     }
 }
 

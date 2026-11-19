@@ -77,26 +77,4 @@ def types.Fifo.push_over
     | core.result.Result.Ok _ => ok (evicted, self2)
     | core.result.Result.Err item1 => ok (some item1, self2)
 
-/-- [fictionet_engine_ip::types::{fictionet_engine_ip::types::Fifo<T, N>}::get]:
-    Source: 'engines/ip/src/types.rs'
-    Visibility: public -/
-def types.Fifo.get
-  {T : Type _} {N : Std.Usize} (self : types.Fifo T N) (k : Std.Usize) :
-  Result (Option T)
-  := do
-  if k >= self.len
-  then ok none
-  else
-    if self.head >= N
-    then ok none
-    else
-      let «at» ← types.Fifo.slot self k
-      if «at» >= N
-      then ok none
-      else
-        let o ← Array.index_usize self.slots «at»
-        match o with
-        | none => ok none
-        | some _ => ok o
-
 end fictionet_engine_ip

@@ -6,8 +6,8 @@ public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
+public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.pmtu_sent_at
 public import FictionetEngineIp.Groups.pmtu_sent_len

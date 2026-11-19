@@ -22,7 +22,7 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_Config_gateway_count
 public import FictionetEngineIp.Groups.engine_Config_gateway
 public import FictionetEngineIp.Groups.types_Address_same
-public import FictionetEngineIp.Groups.engine_Ip_failed_gateway_loop
+public import FictionetEngineIp.Groups.types_Rows_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
