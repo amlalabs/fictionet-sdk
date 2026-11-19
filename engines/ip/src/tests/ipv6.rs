@@ -333,3 +333,824 @@ fn a_jumbo_length_shorter_than_its_header_is_a_parameter_problem() {
         v6_problem(&mut e, &packet[..40 + small as usize], 0, 44);
     }
 }
+
+struct V6Fragments {
+    source: [u8; 16],
+    id: u32,
+    protocol: u8,
+    next: u8,
+    headers: Vec<u8>,
+}
+
+impl V6Fragments {
+    fn plain(source: [u8; 16], id: u32, protocol: u8) -> Self {
+        Self {
+            source,
+            id,
+            protocol,
+            next: 44,
+            headers: Vec::new(),
+        }
+    }
+
+    fn prefixed(rng: &mut Rng, source: [u8; 16], id: u32, protocol: u8) -> Self {
+        let (next, headers) = v6_chain(rng, 44);
+        Self {
+            next,
+            headers,
+            ..Self::plain(source, id, protocol)
+        }
+    }
+
+    fn fragment(&self, start: usize, more: bool, data: &[u8]) -> Vec<u8> {
+        assert_eq!(start % 8, 0);
+        assert!(start / 8 < 8192);
+        let mut body = if start == 0 {
+            self.headers.clone()
+        } else {
+            Vec::new()
+        };
+        body.extend_from_slice(&[self.protocol, 0]);
+        body.extend_from_slice(&((start as u16) | u16::from(more)).to_be_bytes());
+        body.extend_from_slice(&self.id.to_be_bytes());
+        body.extend_from_slice(data);
+        ipv6_packet(
+            self.source,
+            IpNumber(if start == 0 { self.next } else { 44 }),
+            &body,
+        )
+    }
+
+    fn whole(&self, protocol: u8, data: &[u8]) -> Vec<u8> {
+        let mut headers = self.headers.clone();
+        let next = if headers.is_empty() {
+            protocol
+        } else {
+            let mut at = 0;
+            loop {
+                let end = at + 8 * (headers[at + 1] as usize + 1);
+                if end == headers.len() {
+                    headers[at] = protocol;
+                    break;
+                }
+                at = end;
+            }
+            self.next
+        };
+        headers.extend_from_slice(data);
+        ipv6_packet(self.source, IpNumber(next), &headers)
+    }
+
+    fn split(&self, rng: &mut Rng, data: &[u8]) -> Vec<Vec<u8>> {
+        assert!(data.len() > 8);
+        let mut parts = Vec::new();
+        let mut start = 0;
+        while start < data.len() {
+            let size = 8 * (1 + rng.below(32) as usize);
+            let end = if start == 0 {
+                size.min((data.len() - 1) / 8 * 8)
+            } else {
+                (start + size).min(data.len())
+            };
+            parts.push(self.fragment(start, end < data.len(), &data[start..end]));
+            start = end;
+        }
+        assert!(parts.len() >= 2);
+        parts
+    }
+}
+
+fn v6_shuffle<T>(rng: &mut Rng, items: &mut [T]) {
+    for end in (1..items.len()).rev() {
+        items.swap(end, rng.below((end + 1) as u64) as usize);
+    }
+}
+
+fn v6_upper(rng: &mut Rng, source: [u8; 16], kind: u8) -> Vec<u8> {
+    let data = rng.sized(32, 1000);
+    let mut packet = Vec::new();
+    let builder = PacketBuilder::ipv6(source, HOST6, 64);
+    match kind {
+        17 => builder
+            .udp(rng.next() as u16, rng.next() as u16)
+            .write(&mut packet, &data),
+        128 => builder
+            .icmpv6_echo_request(rng.next() as u16, rng.next() as u16)
+            .write(&mut packet, &data),
+        129 => builder
+            .icmpv6_echo_reply(rng.next() as u16, rng.next() as u16)
+            .write(&mut packet, &data),
+        _ => panic!("unsupported upper-layer packet"),
+    }
+    .unwrap();
+    packet[40..].to_vec()
+}
+
+fn v6_echo_reply(e: &mut Engine, source: [u8; 16], request: &[u8]) {
+    assert!(e.take_received().is_none());
+    assert!(e.emit_icmp());
+    assert_eq!(recount(e), e.storage());
+    let frame = e.take_transmitted().expect("no Echo Reply");
+    assert_eq!(recount(e), e.storage());
+    let bytes = frame_bytes(&frame);
+    let ip = Ipv6Header::from_slice(&bytes).unwrap().0;
+    let reply = Icmpv6Slice::from_slice(&bytes[40..]).unwrap();
+    assert_eq!(ip.source, HOST6);
+    assert_eq!(ip.destination, source);
+    assert!(reply.is_checksum_valid(ip.source, ip.destination));
+    assert_eq!(reply.type_u8(), 129);
+    assert_eq!(reply.code_u8(), 0);
+    assert_eq!(&bytes[44..48], &request[4..8]);
+    assert_eq!(reply.payload(), &request[8..]);
+    assert!(e.take_transmitted().is_none());
+    assert!(!e.emit_icmp());
+    assert_eq!(recount(e), e.storage());
+}
+
+fn v6_reassembled(e: &mut Engine, packet: &[u8], position: usize, kind: u8) {
+    match kind {
+        17 => v6_delivered(e, packet, position),
+        128 => v6_echo_reply(e, packet[8..24].try_into().unwrap(), &packet[position..]),
+        129 => {
+            match e.take_received() {
+                Some(Output::IcmpUser(c)) => {
+                    assert_eq!(c.header.bytes(), &packet[..position]);
+                    assert_eq!(c.bytes.bytes(), &packet[position..]);
+                    assert!(c.fragment_header);
+                    assert_eq!(
+                        c.source,
+                        Address::V6(u128::from_be_bytes(packet[8..24].try_into().unwrap()))
+                    );
+                    assert_eq!(c.destination, Address::V6(u128::from_be_bytes(HOST6)));
+                }
+                _ => panic!("no reassembled Echo Reply for the user"),
+            }
+            assert!(e.take_received().is_none());
+            assert_eq!(recount(e), e.storage());
+        }
+        _ => panic!("unsupported reassembled packet"),
+    }
+}
+
+#[test]
+fn interleaved_fragments_rebuild_the_first_headers_and_every_upper_layer_octet() {
+    let mut rng = Rng(0x6672_6167_6d65_6e74);
+    for round in 0..240 {
+        let mut e = engine();
+        let before = e.storage();
+        let source = v6_source(&mut rng);
+        let mut expected = Vec::new();
+        let mut kinds = Vec::new();
+        let mut positions = Vec::new();
+        let mut arrivals = Vec::new();
+        for which in 0..2 {
+            let kind = [17, 128, 129][(round + which) % 3];
+            let protocol = if kind == 17 { 17 } else { 58 };
+            let data = v6_upper(&mut rng, source, kind);
+            let fragments = V6Fragments::prefixed(&mut rng, source, which as u32, protocol);
+            positions.push(40 + fragments.headers.len());
+            expected.push(fragments.whole(protocol, &data));
+            kinds.push(kind);
+            arrivals.extend(
+                fragments
+                    .split(&mut rng, &data)
+                    .into_iter()
+                    .map(|p| (which, p)),
+            );
+        }
+        v6_shuffle(&mut rng, &mut arrivals);
+        let mut completed = [false; 2];
+        for (which, packet) in arrivals {
+            v6_step(&mut e, Message::Packet6(buf(packet), false));
+            if !e.received.is_empty() || e.icmp.len() != 0 {
+                assert!(!completed[which]);
+                v6_reassembled(&mut e, &expected[which], positions[which], kinds[which]);
+                completed[which] = true;
+            }
+        }
+        assert_eq!(completed, [true; 2]);
+        assert!(e.slots.is_empty());
+        assert!(e.fragments.is_empty());
+        assert_eq!(e.storage(), before);
+    }
+}
+
+#[test]
+fn reassembly_preserves_equal_ecn_and_ce_and_rejects_ce_with_not_ect() {
+    let mut rng = Rng(0x6563_6e66_7261_6773);
+    for _ in 0..160 {
+        let source = v6_source(&mut rng);
+        let data = v6_upper(&mut rng, source, 17);
+        for scenario in 0..8 {
+            let mut e = engine();
+            let id = rng.next() as u32;
+            let fragments = V6Fragments::prefixed(&mut rng, source, id, 17);
+            let codes = match scenario {
+                0..=3 => std::vec![scenario; 3],
+                4..=6 => {
+                    let mut codes = std::vec![1 + rng.below(2) as u8; 3];
+                    codes[(scenario - 4) as usize] = 3;
+                    codes
+                }
+                _ => std::vec![0, 3],
+            };
+            let mut parts = Vec::new();
+            for (i, code) in codes.iter().enumerate() {
+                let start = 8 * i;
+                let last = i + 1 == codes.len();
+                let end = if last { data.len() } else { start + 8 };
+                let mut p = fragments.fragment(start, !last, &data[start..end]);
+                p[1] = (p[1] & 0xcf) | (code << 4);
+                parts.push(p);
+            }
+            v6_shuffle(&mut rng, &mut parts);
+            for p in parts {
+                v6_step(&mut e, Message::Packet6(buf(p), false));
+            }
+            if scenario == 7 {
+                assert!(e.take_received().is_none());
+                assert_eq!(e.icmp.len(), 0);
+            } else {
+                let mut expected = fragments.whole(17, &data);
+                let combined = if scenario < 4 { scenario } else { 3 };
+                expected[1] = (expected[1] & 0xcf) | (combined << 4);
+                v6_delivered(&mut e, &expected, 40 + fragments.headers.len());
+            }
+            assert!(e.slots.is_empty());
+            assert!(e.fragments.is_empty());
+            assert_eq!(e.storage(), 0);
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct V6ZeroState {
+    header: Vec<u8>,
+    invoking: Vec<u8>,
+    field: u32,
+    next: u8,
+    reportable: bool,
+    group: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct V6SlotState {
+    key: Key,
+    first: u64,
+    chain: Chain,
+    held: u64,
+    last: Option<u32>,
+    abandoned: bool,
+    zero: Option<V6ZeroState>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct V6FragmentState {
+    start: u32,
+    more: bool,
+    ecn: u8,
+    arrival: u32,
+    data: Vec<u8>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct V6State {
+    storage: u64,
+    chain: Chain,
+    slots: Vec<Option<V6SlotState>>,
+    slot_links: Vec<(usize, usize)>,
+    fragments: Vec<Option<V6FragmentState>>,
+    fragment_links: Vec<(usize, usize)>,
+    delivered: Chain,
+    serial: u64,
+    received: usize,
+    icmp: usize,
+    transmitted: usize,
+    credit: u64,
+}
+
+fn v6_state(e: &Engine) -> V6State {
+    V6State {
+        storage: e.storage(),
+        chain: e.slot_chain,
+        slots: (0..8)
+            .map(|i| {
+                e.slots.get(i).map(|r| V6SlotState {
+                    key: r.key,
+                    first: r.first,
+                    chain: r.fragments,
+                    held: r.held,
+                    last: r.last,
+                    abandoned: r.abandoned,
+                    zero: r.zero.as_ref().map(|z| V6ZeroState {
+                        header: z.header.bytes().to_vec(),
+                        invoking: z.invoking.bytes().to_vec(),
+                        field: z.next_header_field,
+                        next: z.next_header,
+                        reportable: z.reportable,
+                        group: z.link_group,
+                    }),
+                })
+            })
+            .collect(),
+        slot_links: (0..8).map(|i| (e.slots.prev(i), e.slots.next(i))).collect(),
+        fragments: (0..128)
+            .map(|i| {
+                e.fragments.get(i).map(|f| V6FragmentState {
+                    start: f.start,
+                    more: f.more,
+                    ecn: f.ecn,
+                    arrival: f.arrival,
+                    data: f.data.bytes().to_vec(),
+                })
+            })
+            .collect(),
+        fragment_links: (0..128)
+            .map(|i| (e.fragments.prev(i), e.fragments.next(i)))
+            .collect(),
+        delivered: e.delivered_chain,
+        serial: e.next_serial,
+        received: e.received.len(),
+        icmp: e.icmp.len(),
+        transmitted: e.transmitted.len(),
+        credit: e.error_credit,
+    }
+}
+
+#[test]
+fn atomic_fragments_deliver_immediately_without_disturbing_the_same_identification() {
+    let mut rng = Rng(0x6174_6f6d_6963_7636);
+    for _ in 0..200 {
+        let mut e = engine();
+        let source = v6_source(&mut rng);
+        let id = rng.next() as u32;
+        let held = V6Fragments::prefixed(&mut rng, source, id, 17);
+        let data = v6_upper(&mut rng, source, 17);
+        let split = 8 * (1 + rng.below(((data.len() - 1) / 8) as u64) as usize);
+        v6_step(
+            &mut e,
+            Message::Packet6(buf(held.fragment(0, true, &data[..split])), false),
+        );
+        assert_eq!(e.slots.len(), 1);
+        let before = v6_state(&e);
+        for delivered in 1..=3 {
+            let atomic = V6Fragments::prefixed(&mut rng, source, id, 17);
+            let atomic_data = v6_upper(&mut rng, source, 17);
+            let packet = atomic.fragment(0, false, &atomic_data);
+            v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
+            v6_delivered(&mut e, &packet, 48 + atomic.headers.len());
+            // Delivery serials advance, but the held reassembly and its links do not.
+            let mut after = v6_state(&e);
+            assert_eq!(after.serial, before.serial + delivered);
+            after.serial = before.serial;
+            assert_eq!(after, before);
+        }
+        v6_step(
+            &mut e,
+            Message::Packet6(buf(held.fragment(split, false, &data[split..])), false),
+        );
+        v6_delivered(&mut e, &held.whole(17, &data), 40 + held.headers.len());
+        assert!(e.slots.is_empty());
+        assert!(e.fragments.is_empty());
+        assert_eq!(e.storage(), 0);
+    }
+}
+
+#[test]
+fn overlaps_abandon_until_timeout_while_exact_duplicates_allow_completion() {
+    let mut rng = Rng(0x6f76_6572_6c61_7073);
+    for _ in 0..200 {
+        let source = v6_source(&mut rng);
+        let data = v6_upper(&mut rng, source, 17);
+        let id = rng.next() as u32;
+        let fragments = V6Fragments::prefixed(&mut rng, source, id, 17);
+        let split = 16 + 8 * rng.below(3) as usize;
+        for overlap in [false, true] {
+            let mut e = engine();
+            let first = fragments.fragment(0, true, &data[..split]);
+            v6_step(&mut e, Message::Packet6(buf(first.clone()), false));
+            let before = v6_state(&e);
+            let collision = if overlap {
+                fragments.fragment(split - 8, true, &data[split - 8..split + 8])
+            } else {
+                first.clone()
+            };
+            v6_step(&mut e, Message::Packet6(buf(collision), false));
+            if overlap {
+                assert_eq!(e.slots.len(), 1);
+                let row = e.slot_chain.head;
+                assert!(e.slots.get(row).unwrap().abandoned);
+                assert!(e.fragments.is_empty());
+                let abandoned = v6_state(&e);
+                for packet in [
+                    first.clone(),
+                    fragments.fragment(split, false, &data[split..]),
+                ] {
+                    v6_step(&mut e, Message::Packet6(buf(packet), false));
+                    assert_eq!(v6_state(&e), abandoned);
+                }
+                v6_step(&mut e, Message::Tick(59_999));
+                assert_eq!(e.slots.len(), 1);
+                assert!(e.slots.get(row).unwrap().abandoned);
+                v6_step(&mut e, Message::Packet6(buf(first.clone()), false));
+                assert_eq!(v6_state(&e), abandoned);
+                v6_step(&mut e, Message::Tick(60_000));
+                assert!(e.slots.is_empty());
+                assert_eq!(e.storage(), 0);
+                assert!(!e.emit_icmp());
+                assert_eq!(recount(&mut e), e.storage());
+                assert!(e.take_transmitted().is_none());
+                v6_step(&mut e, Message::Packet6(buf(first), false));
+            } else {
+                assert_eq!(v6_state(&e), before);
+            }
+            assert_eq!(e.icmp.len(), 0);
+            assert!(e.take_received().is_none());
+            v6_step(
+                &mut e,
+                Message::Packet6(buf(fragments.fragment(split, false, &data[split..])), false),
+            );
+            v6_delivered(
+                &mut e,
+                &fragments.whole(17, &data),
+                40 + fragments.headers.len(),
+            );
+            assert!(e.slots.is_empty());
+            assert!(e.fragments.is_empty());
+            assert_eq!(e.storage(), 0);
+        }
+    }
+}
+
+#[test]
+fn malformed_fragments_report_alignment_size_and_missing_upper_headers() {
+    let mut rng = Rng(0x6672_6167_6572_726f);
+    for _ in 0..160 {
+        let source = v6_source(&mut rng);
+        for scenario in 0..3 {
+            let mut e = engine();
+            let id = rng.next() as u32;
+            let fragments = V6Fragments::prefixed(&mut rng, source, id, 17);
+            let (packet, code, pointer) = match scenario {
+                0 => {
+                    let length = 8 * rng.below(64) as usize + 1 + rng.below(7) as usize;
+                    (fragments.fragment(0, true, &rng.bytes(length)), 0, 4)
+                }
+                1 => {
+                    let start = 65528 - 8 * rng.below(16) as usize;
+                    let length = 65536 - start + rng.below(64) as usize;
+                    // Put extension headers on a nonzero fragment too, so the
+                    // pointer must be relative to this fragment's own header.
+                    let mut body = fragments.headers.clone();
+                    let bare = fragments.fragment(start, false, &rng.bytes(length));
+                    body.extend_from_slice(&bare[40..]);
+                    (
+                        ipv6_packet(source, IpNumber(fragments.next), &body),
+                        0,
+                        42 + fragments.headers.len(),
+                    )
+                }
+                _ => {
+                    // Eight fragmentable octets contain a Destination Options
+                    // header followed by none of the UDP header it names.
+                    let mut short = std::vec![17, 0];
+                    short.resize(8, 0);
+                    let headless = V6Fragments {
+                        protocol: 60,
+                        ..fragments
+                    };
+                    (headless.fragment(0, true, &short), 3, 0)
+                }
+            };
+            v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
+            v6_problem(&mut e, &packet, code, pointer);
+            assert!(e.slots.is_empty());
+            assert!(e.fragments.is_empty());
+            assert_eq!(e.storage(), 0);
+        }
+    }
+}
+
+#[test]
+fn neighbor_discovery_goes_to_its_service_only_without_a_fragment_header() {
+    let mut rng = Rng(0x6e65_6967_6862_6f72);
+    for _ in 0..100 {
+        let source = v6_source(&mut rng);
+        for kind in 133..=137 {
+            let mut message = Vec::new();
+            PacketBuilder::ipv6(source, HOST6, 255)
+                .icmpv6_raw(kind, 0, [0; 4])
+                .write(&mut message, &rng.sized(32, 128))
+                .unwrap();
+            let id = rng.next() as u32;
+            let fragments = V6Fragments::prefixed(&mut rng, source, id, 58);
+            for atomic in [false, true] {
+                let mut e = engine();
+                let packet = if atomic {
+                    fragments.fragment(0, false, &message[40..])
+                } else {
+                    fragments.whole(58, &message[40..])
+                };
+                v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
+                if atomic {
+                    assert!(e.take_received().is_none());
+                } else {
+                    match e.take_received() {
+                        Some(Output::Neighbor(c)) => {
+                            let position = 40 + fragments.headers.len();
+                            assert_eq!(c.header.bytes(), &packet[..position]);
+                            assert_eq!(c.bytes.bytes(), &message[40..]);
+                            assert!(!c.fragment_header);
+                            assert_eq!(c.source, Address::V6(u128::from_be_bytes(source)));
+                            assert_eq!(c.destination, Address::V6(u128::from_be_bytes(HOST6)));
+                        }
+                        _ => panic!("no Neighbor Discovery message for its service"),
+                    }
+                }
+                assert!(e.take_received().is_none());
+                assert!(!e.emit_icmp());
+                assert_eq!(recount(&mut e), e.storage());
+                assert!(e.take_transmitted().is_none());
+                assert!(e.slots.is_empty());
+                assert_eq!(e.storage(), 0);
+            }
+        }
+    }
+}
+
+fn v6_too_big(source: [u8; 16], mtu: u32, quote: &[u8]) -> Vec<u8> {
+    let mut packet = Vec::new();
+    PacketBuilder::ipv6(source, HOST6, 64)
+        .icmpv6(Icmpv6Type::PacketTooBig { mtu })
+        .write(&mut packet, quote)
+        .unwrap();
+    packet
+}
+
+fn v6_transport_error(e: &mut Engine, packet: &[u8], quote: &[u8]) {
+    match e.take_received() {
+        Some(Output::TransportError(error)) => {
+            assert_eq!(error.protocol, quote[6]);
+            assert_eq!(error.original_header.bytes(), &quote[..40]);
+            assert_eq!(error.quoted.bytes(), &quote[40..]);
+            assert_eq!(error.control.header.bytes(), &packet[..40]);
+            assert_eq!(error.control.bytes.bytes(), &packet[40..]);
+        }
+        _ => panic!("no transport error"),
+    }
+    assert_eq!(recount(e), e.storage());
+}
+
+#[test]
+fn packet_too_big_lowers_only_validated_paths_and_reports_only_actual_decreases() {
+    let mut rng = Rng(0x706d_7475_7175_6f74);
+    for _ in 0..160 {
+        let remote = v6_source(&mut rng);
+        for discover in [false, true] {
+            let mut cfg = config();
+            cfg.discover6 = discover;
+            cfg.mtu6 = 1500 + rng.below(7500) as u32;
+            let mut old = cfg.mtu6;
+            let mut e = Engine::new(cfg, 0).unwrap();
+            let data = v6_upper(&mut rng, HOST6, 17);
+            v6_step(
+                &mut e,
+                Message::Send(Send {
+                    source: Address::V6(u128::from_be_bytes(HOST6)),
+                    destination: Address::V6(u128::from_be_bytes(remote)),
+                    protocol: 17,
+                    tos: rng.next() as u8,
+                    hop_limit: Some(64),
+                    dont_fragment: true,
+                    options: empty(),
+                    payload: Held {
+                        buf: buf(data.clone()),
+                        span: fictionet_codec::parse::Span {
+                            start: 0,
+                            end: data.len(),
+                        },
+                    },
+                    receiver_limit: None,
+                    initializing: false,
+                }),
+            );
+            let sent = frame_bytes(&e.take_transmitted().expect("no sent IPv6 packet"));
+            assert_eq!(recount(&mut e), e.storage());
+            assert!(e.take_received().is_none());
+            for scenario in 0..9 {
+                let mut quote = sent.clone();
+                quote.truncate(48 + rng.below((quote.len() - 47) as u64) as usize);
+                let reported = match scenario {
+                    0 => 0,
+                    1 => 1279,
+                    2 => 1280 + rng.below(220) as u32,
+                    3 => 1280 + rng.below((old - 1279) as u64) as u32,
+                    4 => old + 1 + rng.below(1000) as u32,
+                    5 => old,
+                    7 => rng.below(1280) as u32,
+                    _ => 1280,
+                };
+                if scenario == 2 {
+                    // A transport octet different from the sent packet cannot
+                    // name it even when all immutable IPv6 fields match.
+                    let changed = 40 + rng.below((quote.len() - 40) as u64) as usize;
+                    quote[changed] ^= 1;
+                } else {
+                    // Hop Limit and ECN are mutable en route.
+                    quote[7] = rng.next() as u8;
+                    quote[1] ^= (rng.below(4) as u8) << 4;
+                }
+                if scenario == 8 {
+                    quote[39] ^= 2;
+                }
+                let packet = v6_too_big(remote, reported, &quote);
+                let before = e.storage();
+                let old_paths = e.paths.len();
+                v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
+                let valid = reported >= 1280 && scenario != 2 && scenario != 8;
+                if discover && valid {
+                    let reduced = old.min(reported).max(1280);
+                    if reduced < old {
+                        match e.take_received() {
+                            Some(Output::PathMtuChanged(n)) => {
+                                assert_eq!(n.source, Address::V6(u128::from_be_bytes(HOST6)));
+                                assert_eq!(n.destination, Address::V6(u128::from_be_bytes(remote)));
+                                assert_eq!(n.tos, 0);
+                                assert_eq!(n.mtu, reduced);
+                            }
+                            _ => panic!("no notice for a lowered IPv6 path estimate"),
+                        }
+                        assert_eq!(recount(&mut e), e.storage());
+                    }
+                    old = reduced;
+                    assert_eq!(e.paths.len(), 1);
+                    assert_eq!(e.paths.get(0).unwrap().mtu, old);
+                    v6_transport_error(&mut e, &packet, &quote);
+                } else if discover {
+                    assert_eq!(e.storage(), before);
+                    assert_eq!(e.paths.len(), old_paths);
+                    if old_paths != 0 {
+                        assert_eq!(e.paths.get(0).unwrap().mtu, old);
+                    }
+                } else {
+                    v6_transport_error(&mut e, &packet, &quote);
+                    assert!(e.paths.is_empty());
+                    assert_eq!(e.storage(), before);
+                }
+                assert!(e.take_received().is_none());
+                assert_eq!(e.icmp.len(), 0);
+                assert_eq!(recount(&mut e), e.storage());
+            }
+        }
+    }
+}
+
+#[test]
+fn nested_reassembly_delivers_the_whole_packet_and_releases_both_reassemblies() {
+    let mut rng = Rng(0x6e65_7374_6564_7636);
+    for _ in 0..240 {
+        let mut e = engine();
+        let source = v6_source(&mut rng);
+        let id = rng.next() as u32;
+        let inner = V6Fragments::plain(source, id, 17);
+        let outer = V6Fragments::prefixed(&mut rng, source, id.wrapping_add(1), 44);
+        let data = v6_upper(&mut rng, source, 17);
+        let split = 16 + 8 * rng.below(((data.len() - 17) / 8) as u64) as usize;
+        let encapsulated = inner.fragment(0, true, &data[..split]);
+        let outer_split = 16 + 8 * rng.below(((split - 8) / 8) as u64) as usize;
+        let mut first = std::vec![
+            inner.fragment(split, false, &data[split..]),
+            outer.fragment(0, true, &encapsulated[40..40 + outer_split]),
+        ];
+        v6_shuffle(&mut rng, &mut first);
+        for packet in first {
+            v6_step(&mut e, Message::Packet6(buf(packet), false));
+        }
+        assert_eq!(e.slots.len(), 2);
+        assert_eq!(e.fragments.len(), 2);
+        assert!(e.take_received().is_none());
+        v6_step(
+            &mut e,
+            Message::Packet6(
+                buf(outer.fragment(outer_split, false, &encapsulated[40 + outer_split..])),
+                false,
+            ),
+        );
+        v6_delivered(&mut e, &outer.whole(17, &data), 40 + outer.headers.len());
+        assert!(e.slots.is_empty());
+        assert!(e.fragments.is_empty());
+        assert_eq!(e.storage(), 0);
+    }
+}
+
+#[test]
+fn congestion_preserves_storage_slot_order_and_fragments_even_for_nested_completion() {
+    let mut rng = Rng(0x636f_6e67_6573_7436);
+    for _ in 0..80 {
+        for full_queue in [false, true] {
+            for scenario in 0..4 {
+                let mut cfg = config();
+                cfg.state_budget =
+                    if full_queue { 32768 } else { MIN_STATE_BUDGET } + rng.below(256);
+                let mut e = Engine::new(cfg, 0).unwrap();
+                let source = v6_source(&mut rng);
+                let id = rng.next() as u32;
+                let inner = V6Fragments::plain(source, id, 17);
+                let outer = V6Fragments::plain(source, id.wrapping_add(1), 44);
+                let unrelated = V6Fragments::plain(source, id.wrapping_add(2), 17);
+                let unrelated_data = rng.bytes(16);
+                v6_step(
+                    &mut e,
+                    Message::Packet6(
+                        buf(unrelated.fragment(8, false, &unrelated_data[8..])),
+                        false,
+                    ),
+                );
+                let data = rng.sized(1024, 128);
+                let packet = match scenario {
+                    0 => ipv6_packet(source, IpNumber(17), &data),
+                    1 => {
+                        let quote = ipv6_packet(HOST6, IpNumber(17), &data);
+                        v6_too_big(source, 1280, &quote)
+                    }
+                    2 => {
+                        v6_step(
+                            &mut e,
+                            Message::Packet6(buf(inner.fragment(0, true, &data[..16])), false),
+                        );
+                        inner.fragment(16, false, &data[16..])
+                    }
+                    _ => {
+                        let encapsulated = inner.fragment(0, true, &data[..16]);
+                        v6_step(
+                            &mut e,
+                            Message::Packet6(buf(inner.fragment(16, false, &data[16..])), false),
+                        );
+                        v6_step(
+                            &mut e,
+                            Message::Packet6(
+                                buf(outer.fragment(0, true, &encapsulated[40..56])),
+                                false,
+                            ),
+                        );
+                        outer.fragment(16, false, &encapsulated[56..])
+                    }
+                };
+                let held = match scenario {
+                    2 => 2,
+                    3 => 3,
+                    _ => 1,
+                };
+                assert_eq!(e.slots.len(), held);
+                assert_eq!(e.fragments.len(), held);
+                if full_queue {
+                    for _ in 0..64 {
+                        let filler = ipv6_packet(source, IpNumber(17), &[]);
+                        v6_step(&mut e, Message::Packet6(buf(filler), false));
+                    }
+                    assert_eq!(e.received.len(), 64);
+                }
+                let before = v6_state(&e);
+                for _ in 0..3 {
+                    v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
+                    assert_eq!(
+                        v6_state(&e),
+                        before,
+                        "congested result changed state: queue full {full_queue}, scenario {scenario}"
+                    );
+                }
+                if full_queue {
+                    for _ in 0..64 {
+                        match e.take_received() {
+                            Some(Output::Deliver(d, handle)) => {
+                                assert!(d.payload.bytes().is_empty());
+                                assert_eq!(recount(&mut e), e.storage());
+                                v6_step(&mut e, Message::ReleaseDelivery(handle));
+                            }
+                            _ => panic!("congestion changed an already queued delivery"),
+                        }
+                    }
+                    v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
+                    if scenario == 1 {
+                        v6_transport_error(&mut e, &packet, &packet[48..]);
+                    } else {
+                        v6_delivered(&mut e, &inner.whole(17, &data), 40);
+                    }
+                    assert_eq!(e.slots.len(), 1);
+                    assert_eq!(e.fragments.len(), 1);
+                    v6_step(
+                        &mut e,
+                        Message::Packet6(
+                            buf(unrelated.fragment(0, true, &unrelated_data[..8])),
+                            false,
+                        ),
+                    );
+                    v6_delivered(&mut e, &unrelated.whole(17, &unrelated_data), 40);
+                    assert!(e.slots.is_empty());
+                    assert!(e.fragments.is_empty());
+                    assert_eq!(e.storage(), 0);
+                }
+            }
+        }
+    }
+}
