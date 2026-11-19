@@ -4496,7 +4496,10 @@ a capacity past the advertised maximum (below 2^62) and an index past the
 table's entries are QPACK_ENCODER_STREAM_ERROR either way (`applyEncoder`).
 `encoder_limits_read` (`Http3EngineSpec/EncoderLimits.lean`) states it: on
 the peer's encoder stream, the capped reader's fault gives the connection
-that `receiveEncoder` gives for the uncapped reader's instruction.
+that `receiveEncoder` gives for the uncapped reader's instruction. On
+octets that end inside such an integer, where the capped reader already
+fails and the uncapped one asks for more, `encoder_limits_truncated_read`
+gives the same for every instruction the octets complete to.
 String lengths and name indices keep the budget a fitting insertion needs. -/
 def encoderCap (m : Qpack.IntUse → Nat) : Qpack.IntUse → Nat
   | .capacity => min (m .capacity) (2 ^ 64 - 1)

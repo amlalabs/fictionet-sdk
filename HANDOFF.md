@@ -4,8 +4,156 @@ Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
 (5a98eb194c) is merged in (9154d9466e). The brief is
 `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable, 2026-11-18), with
 the header rules of `crm/ideas/rust-engines-review-fable-20261118.md` and
-the owner decisions in `crm/ideas/lane-decisions-20261118.md`. Round 16
+the owner decisions in `crm/ideas/lane-decisions-20261118.md`. Round 17
 ended at the commit that adds this text.
+
+## Round 17
+
+Main has not moved (5a98eb194c). One commit: Fable's four findings on
+round 16, the field-section/431 benchmark, and this text.
+
+### Inputs (spec `Event`: 56 constructors)
+
+Unchanged from round 16. Rust and a two-sided step theorem over `Rel`
+(39); Rust only: none; neither (17): retirePush, dataChunk, pushId,
+sectionComplete, resume, request, headers, data, finishSending, promise,
+openPush, cancelPush, cancelReceivedPush, sendUnknown, openUnknown,
+expirePush, tunnelFailure. `encoder` and `encode` cover Set Dynamic Table
+Capacity on the empty table only (finding 2 below); a Duplicate is never
+counted as covered. No constructor was added: the four statement-level and
+witness findings came first, and each of the octet-free candidates needs
+the `Rel` change of step 2 first:
+- `pushId`, `expirePush`, `cancelReceivedPush`: a client push stream row
+  (`Kind::Push`, `Push.stream`, `pushCount` in `Core`) is a new row kind
+  that every existing step theorem quantifies over (frames, FIN, reset,
+  STOP_SENDING, stopReading, retirement, GOAWAY's `rejectPush` with a
+  stream, CANCEL_PUSH on a push with a stream), and `pushRecords` must
+  drop `cancelled = true`. That is the step-2 `Rel` change, one round.
+- `retirePush` never steps from a related state (no push is delivered),
+  and `resume` is a stutter while no frame is retained; a theorem for
+  either now would rest on the pins, so neither was added.
+- `openUnknown` and `sendUnknown` carry octets (`.raw id bytes`).
+
+### Fable check of round 16: how each finding was handled
+
+1. No witness for `encode`'s taken branch: fixed.
+   `EncodeRuns.lean`, `encode_run`: from `new`, a client takes the
+   server's SETTINGS with a field limit of 16384 and
+   SETTINGS_QPACK_MAX_TABLE_CAPACITY 34 on control stream 3 (`clientTable`,
+   through `frame_taken`), `OpenQpack Encoder`, drains the request,
+   `Opened ⟨0, 1, uni⟩ 6`, drains the type (`encoderReady`, with
+   `localEncoder = some 6` and `peerSettings.table = 34`). Then
+   `handle s11 (.Encode (.SetCapacity 34)) = ok (.Ok (), s12)`,
+   `Rel c s12 (encodeSized c n)`, `lower = [.encoder 6 (.setCapacity 34)]`,
+   `qpack.encoding.capacity = 34`; `SetCapacity 35` and `Duplicate 0`
+   return `(.Err .Invalid, s11)` (the finding said `.Pending`; `encode` is
+   a world event, so `refused_no_step` gives `.Invalid`) with the engine
+   unchanged; and the spec `Run` from `initial` ending in
+   `.encode (.setCapacity 34) none`. Uniqueness of every step is proved
+   (`encode_sized_unique` pins `next` from `applyEncoder`).
+   `example_encode_run` on the example client (`Engine 1030 12 16`).
+2. `Unfilled.qpack` pins the encoder (and decoder) table empty: confirmed,
+   open, statement-level, closes in 3d (the inserts need octet storage).
+   Until then the docs say what is covered: `Covered` (`Representable.lean`)
+   and `Encode.lean` now state that `encoder`/`encode` are two-sided for
+   Set Dynamic Table Capacity on the empty table only, that the Duplicate
+   case of `step_representable` and `live_encode`'s Duplicate arm and
+   `EvictionAllowed` rest on the pin, and that a Duplicate that succeeds
+   and a resize that evicts are not covered. The 3d fix is unchanged from
+   round 16: drop both entry pins from `Unfilled.qpack`, restate
+   `live_encode` and `receive_encoder_named` over any table (`Table.resize`
+   with `EvictionAllowed` as a check that can refuse; Duplicate by
+   `nameReference` and `Table.insert`), and a witness of SetCapacity,
+   Insert, Duplicate taken, a shrinking SetCapacity that evicts, and one
+   refused because the entry is not evictable.
+3. No instance of `encoder_limits_read`'s hypotheses: fixed
+   (`EncoderLimits.lean`, namespace `Instructions.Examples`, which now
+   imports `Instructions`). With `wideAdapter` on stream 3 of the table
+   example: `(setCapacity (2^64)).encode` and `(duplicate (2^64)).encode`
+   parse under `encoderLimitsUncapped` to the instruction with no rest
+   (`capacity_wide_parsed`, `duplicate_wide_parsed`), and
+   `encoder_limits_read` applies to each (with `connection_within`), giving
+   the `.malformed 3 ⟨.encoderStream, .connection⟩` read and the
+   `receiveEncoder` equality. Boundary: `setCapacity (2^64 - 1)` and
+   `duplicate (2^64 - 1)` are delivered by the capped reader.
+4. The truncated case (optional): done.
+   `encoder_limits_truncated`: if the capped parse of `bytes` is
+   `overLimit` and the uncapped one `truncated`, every instruction the
+   uncapped reader delivers from `bytes ++ more` is outside
+   `EncoderInDomain` (the inserts read the same under both limits,
+   `readInt_congr`, `readStr_congr`, `readStr8_congr`; the integer case
+   via `readIntCont_truncated`, `readInt_truncated`, `readIntCont_ge`).
+   `encoder_limits_truncated_read` gives the early
+   `.malformed … ⟨.encoderStream, .connection⟩` read and, for every
+   completion, `faultResult = receiveEncoder`. Instance: `capacityOpen`
+   (Set Dynamic Table Capacity 2^64 with its last octet marked continued:
+   capped `overLimit`, uncapped `truncated`, completion `++ [0]` delivers
+   `setCapacity (2^64)`). A shortest encoding of 2^64 never ends inside the
+   integer past 2^64 - 1 under `wideAdapter` (the cap is only passed at the
+   last octet), which is why the instance uses the longer encoding. The
+   `encoderCap` docstring and the module header name both theorems.
+
+### Astra findings
+
+No new finding on the board since round 16 (last entry: the DNS lane's
+`layout!` note, handled in round 16). Earlier verdicts stand.
+
+### Perf: field-section/431 on populated tables (CROSS-H1, must-fix)
+
+New bench `too_large` (`benches/engine.rs`): a server with its critical
+streams open and 1, 50 or 99 other live request rows; per call six events
+on a fresh request stream (PeerOpen, SectionRequired 0, SectionPrefix,
+SectionTooLarge 16385, the application's Feedback(StreamCancel), the four
+commands drained, RetireStream), each asserted taken. Release,
+bench-support (instructions per call, user space):
+
+| live rows | instructions/call | per event | median time/call |
+|---|---|---|---|
+| 1 | 3047 | 508 | 181 ns |
+| 50 | 5715 | 953 | 263 ns |
+| 99 | 8388 | 1398 | 395 ns |
+
+About 54 instructions per live row per call: every event finds its row by
+the linear scan in `Rows::find`. Must-fix, owner step 2 (constant-time row
+lookup in the HTTP3-H1 (1441) shape, index carried from `prepare` to
+`commit`). The comparison with h3/nghttp3 on the same wire input waits for
+step 5's byte adapter; the engine takes parsed events now.
+
+### Gates
+
+See the commit message of this round's commit (lake build --wfail of the
+whole package, cargo test 37 + 83, clippy -D warnings, fmt, cargo xtask
+aeneas and --check, main's gate).
+
+### Rule slips
+
+One empty heredoc (`cat > file <<'X'` with nothing in it, file removed at
+once) and one `python3 -I -c "print(1)"`; neither touched the repository.
+
+### Next (round 17 update)
+
+In order:
+1. Step 2's `Rel` change for push streams: `Kind::Push(u64)`,
+   `Push.stream`, `push_count` in `Core` (out of `Unfilled`), `pushRow`
+   with the stream, `pushRecords` generalized; re-prove the step theorems
+   over push rows. Then `pushId`, `expirePush` (and the `Expire`
+   opportunity), `cancelReceivedPush` on a client.
+2. Constant-time row and push lookup (HTTP3-H1 (1441)); rerun `too_large`
+   (target: flat in live rows). Split `lib.rs`.
+3. Octet storage (core `Octets`/`Piece` for DATA; ask the HTTP/2 board to
+   move its fields arena to core), then 3b, 3c (with the H3_MESSAGE_ERROR
+   branch of `oversizedHeaders`), 3d (round-16 finding 2 above, the
+   one-insert witness, HTTP3-H2), 3e (HTTP3-H1 (1709)).
+4. Step 4, step 5 (section reader per HTTP3-H1 (1907); encoder reader
+   with `encoderLimits`, now covered by `encoder_limits_read` and
+   `encoder_limits_truncated_read`).
+5. Drop `Config.decoder_required`.
+6. Perf against the references after step 5.
+
+Open, unchanged: `tableServerConfig` has no reserved setting;
+`PendingValid` for `.started`; correction 6 (`idempotent_empty`), round 5
+item 3, the stronger `supports`, no witness of a GOAWAY that rejects
+nothing.
 
 ## Round 16
 

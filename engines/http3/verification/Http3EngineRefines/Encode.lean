@@ -12,7 +12,12 @@ The encoder's table holds no entry (`Unfilled.qpack`: the engine sends no
 insert yet), so a resize evicts nothing (`EvictionAllowed` holds) and a
 Duplicate names no entry: no step. Set Dynamic Table Capacity names no field
 line, so the spec's `source` is `none`. The two inserts carry octets; the
-Rust `Event` cannot name them yet (`Representable`). -/
+Rust `Event` cannot name them yet (`Representable`). So this is two-sided
+for Set Dynamic Table Capacity on the empty table only: the Duplicate arm's
+"no step" and `EvictionAllowed` both rest on the table pinned empty by
+`Unfilled.qpack`, and a Duplicate that succeeds or a resize that evicts
+(RFC 9204 section 2.1.1) waits for 3d, which relates the entries. The
+witness run is `encode_run` (`EncodeRuns.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_http3 (Http3)
