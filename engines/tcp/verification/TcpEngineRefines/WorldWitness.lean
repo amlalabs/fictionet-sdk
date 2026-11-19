@@ -1,4 +1,5 @@
 import TcpEngineRefines.Rel
+import EntropySatisfiable
 
 /-! # A world the engine can run in, for every ISS source and connection
 
@@ -15,9 +16,9 @@ draw the ISS that `src` gives `pair` at the caller's time (RFC 9293 section
 3.4.1, `TcpSpec.IssSource.at`), hand out zero-filled buffers of the asked
 length, and charge no IP option octets. `world_for` states that every
 source and pair has a world. `keyed_world` exhibits a family of sources
-meeting `IssSource.Keyed` (F() is ChaCha20's keyed hash of the pair under a
-key drawn from the seed) and gives each of its sources a world for every
-pair.
+meeting `IssSource.Keyed` over core's entropy engine (F() is ChaCha20's keyed
+hash of the pair under the key that engine draws from the seed) and gives
+each of its sources a world for every pair.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -82,59 +83,37 @@ theorem world_for (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
 
 Fable's round-12 finding 4: `world_for` holds for every source, but no
 theorem exhibited a family meeting `IssSource.Keyed`, the premise of
-`Conforms` and `HostConforms`. `keyed_world` does: an entropy model that
-draws the ISN key at creation (`keyEngine`, meeting `EntropySpec.Separate`)
-and, for every seed, a source whose F() is the entropy spec's ChaCha20 keyed
-hash of the socket pair under the key drawn from that seed. The source
-receives the pair as `SocketPair.key`, so F() reads the pair back from it:
-`pair_key_inj` proves `SocketPair.key` is injective (RFC 9293 section
-3.4.1 asks for a function of the whole 4-tuple). -/
+`Conforms` and `HostConforms`. Fable's round-13 finding 1: the first
+witness used an entropy model that made no draw but the ISN key, so its
+`Separate` half held because there was nothing to separate from.
 
-/-- An entropy model that draws only the ISN key: its state is the seed it
-was created with, it never moves, its stream stands after the 32 octets it
-drew at creation, and its one window is `Secret.isnKey` at position 0. -/
-def keyEngine : EntropySpec.Engine where
-  State := EntropySpec.Seed
-  Key := Unit
-  create := id
-  Next _ _ := False
-  stream s := ⟨s, 32⟩
-  row _ _ := none
-  window _ u := match u with
-    | .secret .isnKey => some 0
-    | _ => none
+The entropy model here is core's: `EntropySpec.Satisfiable.engine`, the one
+engine that meets every obligation of the entropy spec at once (ISN, ports,
+resolver, QUIC and TLS draws; `EntropySpec.Satisfiable.satisfiable`). Its
+`Separate` is core's `separate`, over every draw it makes. Its ISN key is the
+32 bytes of the seed's keystream at `Secret.isnKey`'s window (position 0,
+`secretWindow`), so `IsnKeyDrawn` holds with the key `keyAt isnGenerator
+seed 0` (`engine_drawn`). For every seed, `keyedSource seed` has F() the
+entropy spec's ChaCha20 keyed hash of the socket pair under that key; the
+source receives the pair as `SocketPair.key`, so F() reads the pair back from
+it (`pair_key_inj`: the key is injective, RFC 9293 section 3.4.1 asks for a
+function of the whole 4-tuple). `keyedSource_iss` shows F() is the keyed
+part of the engine's own ISN (`EntropySpec.Satisfiable.iss`) in every state
+it reaches from that seed. -/
 
-theorem keyEngine_separate (G : EntropySpec.Generator) : EntropySpec.Separate G keyEngine where
-  create_stream _ := rfl
-  stream_bounded _ _ _ := by
-    show 32 ≤ EntropySpec.keystreamLength
-    unfold EntropySpec.keystreamLength
-    omega
-  row_bounded _ _ _ _ _ h := by simp [keyEngine] at h
-  stream_forward _ _ _ _ hn := (hn : False).elim
-  row_fork _ _ _ _ _ h := by simp [keyEngine] at h
-  window_none_of_row_none _ _ _ _ _ := rfl
-  behind _ _ u p _ h := by
-    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [keyEngine] at h
-    subst h
-    show 0 + 32 ≤ 32
-    omega
-  apart _ _ u v p q _ huv hu hv := by
-    exfalso
-    apply huv
-    rcases u with _ | (_ | _ | _ | _ | _ | _) <;> simp [keyEngine] at hu
-    rcases v with _ | (_ | _ | _ | _ | _ | _) <;> simp [keyEngine] at hv
-    rfl
-  window_fresh _ _ _ _ _ _ hn _ := (hn : False).elim
-  row_forward _ _ _ _ _ _ _ hn _ _ _ := (hn : False).elim
-
-/-- The key `keyEngine` draws from `seed`: its keystream at position 0. -/
+/-- The key core's entropy engine draws for the ISN from `seed`: its
+keystream at position 0. -/
 def drawnKey (seed : EntropySpec.Seed) : EntropySpec.Seed :=
   EntropySpec.keyAt TcpProtoSpec.isnGenerator seed 0
 
-theorem keyEngine_drawn (seed : EntropySpec.Seed) :
-    TcpProtoSpec.IsnKeyDrawn keyEngine seed (drawnKey seed) :=
-  ⟨keyEngine_separate _, fun _ _ => ⟨0, rfl, rfl⟩⟩
+/-- Core's entropy engine draws `drawnKey seed` as the ISN key, in a window
+apart from every other draw it makes (`EntropySpec.Satisfiable.separate`). -/
+theorem engine_drawn (alg : EntropySpec.PortAlgorithm) (rs : EntropySpec.ResetTokenSource)
+    (hfit : EntropySpec.Satisfiable.rootStart alg ≤ EntropySpec.keystreamLength)
+    (seed : EntropySpec.Seed) :
+    TcpProtoSpec.IsnKeyDrawn (EntropySpec.Satisfiable.engine TcpProtoSpec.isnGenerator alg rs) seed
+      (drawnKey seed) :=
+  ⟨EntropySpec.Satisfiable.separate _ alg rs hfit, fun _ _ => ⟨0, rfl, rfl⟩⟩
 
 theorem split_mul_add {x y x' y' m : Nat} (hy : y < m) (hy' : y' < m)
     (h : x * m + y = x' * m + y') : x = x' ∧ y = y' := by
@@ -189,21 +168,57 @@ noncomputable def keyedSource (seed : EntropySpec.Seed) : TcpSpec.IssSource wher
       EntropySpec.isnHash TcpProtoSpec.isnGenerator (drawnKey seed) (Classical.choose h).isnInput
     else 0
 
-/-- `keyedSource` meets the spec's `IssSource.Keyed` over `keyEngine`. -/
-theorem keyedSource_keyed : TcpSpec.IssSource.Keyed keyEngine keyedSource := by
-  intro seed
-  refine ⟨drawnKey seed, keyEngine_drawn seed, fun pair => ?_⟩
+/-- F() of `keyedSource seed` for a pair is the keyed hash of that pair. -/
+theorem keyedSource_pair (seed : EntropySpec.Seed) (k : Nat) (pair : TcpSpec.SocketPair) :
+    (keyedSource seed).keyed k pair.key =
+      EntropySpec.isnHash TcpProtoSpec.isnGenerator (drawnKey seed) pair.isnInput := by
   simp only [keyedSource]
   split
   · next h => rw [pair_key_inj (Classical.choose_spec h)]
   · next h => exact absurd ⟨pair, rfl⟩ h
 
+/-- `keyedSource` meets the spec's `IssSource.Keyed` over core's entropy
+engine, for every port algorithm whose secrets fit the keystream and both
+reset token designs. -/
+theorem keyedSource_keyed (alg : EntropySpec.PortAlgorithm) (rs : EntropySpec.ResetTokenSource)
+    (hfit : EntropySpec.Satisfiable.rootStart alg ≤ EntropySpec.keystreamLength) :
+    TcpSpec.IssSource.Keyed (EntropySpec.Satisfiable.engine TcpProtoSpec.isnGenerator alg rs)
+      keyedSource :=
+  fun seed => ⟨drawnKey seed, engine_drawn alg rs hfit seed,
+    fun pair => keyedSource_pair seed _ pair⟩
+
+/-- F() of `keyedSource seed` is the keyed part of the ISN core's entropy
+engine computes (`EntropySpec.Satisfiable.iss`) in every state it reaches
+from `seed`: the hash under the key at its root stream's position 0. -/
+theorem keyedSource_iss (alg : EntropySpec.PortAlgorithm) (rs : EntropySpec.ResetTokenSource)
+    (hfit : EntropySpec.Satisfiable.rootStart alg ≤ EntropySpec.keystreamLength)
+    {seed : EntropySpec.Seed}
+    {e : (EntropySpec.Satisfiable.engine TcpProtoSpec.isnGenerator alg rs).State}
+    (h : (EntropySpec.Satisfiable.engine TcpProtoSpec.isnGenerator alg rs).Reachable seed e)
+    (k : Nat) (pair : TcpSpec.SocketPair) :
+    (keyedSource seed).keyed k pair.key =
+      EntropySpec.isnHash TcpProtoSpec.isnGenerator
+        (EntropySpec.keyAt TcpProtoSpec.isnGenerator e.root.seed 0) pair.isnInput := by
+  rw [keyedSource_pair, drawnKey,
+    (EntropySpec.Satisfiable.reachable_inv TcpProtoSpec.isnGenerator alg rs hfit h).root_seed]
+
+/-- Algorithm 1 (RFC 6056 section 3.3.1) keeps no table, so the secrets fit
+the keystream. -/
+theorem simple_fits :
+    EntropySpec.Satisfiable.rootStart .simple ≤ EntropySpec.keystreamLength := by
+  simp only [EntropySpec.Satisfiable.rootStart, EntropySpec.Satisfiable.resetPos,
+    EntropySpec.Satisfiable.startPos, EntropySpec.Satisfiable.tableLen, EntropySpec.keystreamLength]
+  omega
+
 /-- A family of ISS sources meeting `IssSource.Keyed` (RFC 6528 section 3)
-exists, and every source of it, with every socket pair, has a world. -/
-theorem keyed_world : ∃ (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → TcpSpec.IssSource),
-    TcpSpec.IssSource.Keyed E srcOf ∧
+over core's entropy engine exists, and every source of it, with every socket
+pair, has a world. -/
+theorem keyed_world : ∃ srcOf : EntropySpec.Seed → TcpSpec.IssSource,
+    TcpSpec.IssSource.Keyed
+        (EntropySpec.Satisfiable.engine TcpProtoSpec.isnGenerator .simple .keyed) srcOf ∧
       ∀ seed pair, ∃ W : World (Slice U8) Unit, W.source = srcOf seed ∧ W.pair = pair :=
-  ⟨keyEngine, keyedSource, keyedSource_keyed, fun seed pair => world_for (keyedSource seed) pair⟩
+  ⟨keyedSource, keyedSource_keyed .simple .keyed simple_fits,
+    fun seed pair => world_for (keyedSource seed) pair⟩
 
 #print axioms keyed_world
 
