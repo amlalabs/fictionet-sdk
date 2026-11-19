@@ -2,6 +2,8 @@ import IpRustHeld4
 import IpRustSlotOf
 import IpRustStarts
 import IpRustIcmpArms4b
+import IpRustIcmpArms4c
+import IpGood
 
 /-! # A whole IPv4 datagram through `whole4`
 
@@ -650,6 +652,45 @@ theorem packet4_refines_of_arms {Draft : Type} {draft : Draft → List U8} {Q S 
   packet4_refines_of bytes laws s m rel packet link
     (dispatch4_arms bytes laws s m rel serial normal echo4 redirect4 tooBig4) frag
 
+/-- The Redirect arm in the `Icmp4Arm` form (I4's `dispatch4_redirect4` at
+the row `Frees` names). -/
+theorem redirect4_arm {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
+    Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 5) := by
+  intro release m1 fr src dst proto header payload invoking rep fragmented inp ic _ valid k5
+  exact dispatch4_frees bytes inst s m rel release m1 fr src dst proto header payload invoking rep
+    fragmented fun s1 freed rel1 => by
+      obtain ⟨c, l, ch, f, v, -, -, -, rfl, -⟩ := freed
+      exact dispatch4_redirect4 bytes laws _ m1 rel1 inp fragmented rep ic k5 valid
+
+/-- RFC 791 3.2, `Receive4`, on a reachable machine (`Kept`, whose
+`pathNormal` the received errors use): every received IPv4 datagram is the
+spec's `LowerStep`, given a serial left to hand out (owner decision 1, I0
+02:54), the `echo_options4` contract, the Fragmentation Needed arm and the
+fragment arm. -/
+theorem packet4_refines_of_kept {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m) (packet : B)
+    (link : types.LinkCast) (serial : s.next_serial.val + 1 < 2 ^ 64)
+    (opts : EchoOptions4Contract)
+    (tooBig4 : Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 3 ∧
+      FictionetSpec.Ip.byteAt p 1 = 4 ∧ (conf s.config Q S F H).discover4 = true))
+    (frag : ∀ (ihl total : Usize), IpSpec.WellFormed4 (octets (bytes packet)) →
+      IpSpec.Addressed4 (conf s.config Q S F H) (octets (bytes packet)) (linkCast link) →
+      IpSpec.Clean4 (octets (bytes packet)) →
+      ¬ (FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
+        FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0) →
+      ihl.val = FictionetSpec.Ip.v4Ihl (octets (bytes packet)) * 4 →
+      total.val = FictionetSpec.Ip.v4TotalLength (octets (bytes packet)) →
+      ∃ s', reassembly.Ip.fragment4 inst s packet ihl total link = ok (true, s') ∧
+        LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s') :
+    ∃ s', receive.Ip.packet4 inst s packet link = ok (true, s') ∧
+      LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s' :=
+  packet4_refines_of_arms bytes laws s m rel packet link serial kept.pathNormal
+    (echo4_arm bytes laws s m rel opts) (redirect4_arm bytes laws s m rel) tooBig4 frag
+
 end Whole
 
 end IpRust
@@ -668,3 +709,5 @@ end IpRust
 #print axioms IpRust.dispatch4_arms
 #print axioms IpRust.packet4_refines_of_arms
 #print axioms IpRust.echo4_arm
+#print axioms IpRust.redirect4_arm
+#print axioms IpRust.packet4_refines_of_kept
