@@ -595,7 +595,7 @@ def openEngine (host : TcpSpec.Host) (pair : TcpSpec.SocketPair) (config : TcpSp
     (src : TcpSpec.IssSource) (choice : TcpSpec.Choice) : TcpSpec.Engine :=
   let t := host.configured pair config
   TcpSpec.enqueue { pair, tcb := t, ipCapacity := host.engineIpCapacity,
-      userCapacity := host.engineUserCapacity, batchReserve := host.engineBatchReserve }
+                    userCapacity := host.engineUserCapacity, batchReserve := host.engineBatchReserve }
     (TcpSpec.step t choice host.now (.activeOpen ((src.forPair pair).at host.now) false))
 
 /-- Outside quiet time, the engine of an active OPEN is in SYN-SENT and has
@@ -605,11 +605,13 @@ theorem openEngine_synSent (host : TcpSpec.Host) (pair : TcpSpec.SocketPair) (co
     (hquiet : host.quietUntil.any (fun d => decide (host.now < d)) = false) :
     (openEngine host pair config src choice).tcb.state = .synSent ∧
       (openEngine host pair config src choice).pair = pair := by
-  obtain ⟨htcb, hpair⟩ := enqueue_closed { pair, tcb := host.configured pair config }
+  obtain ⟨htcb, hpair⟩ := enqueue_closed
+    { pair, tcb := host.configured pair config, ipCapacity := host.engineIpCapacity,
+      userCapacity := host.engineUserCapacity, batchReserve := host.engineBatchReserve }
     (TcpSpec.step (host.configured pair config) choice host.now
       (.activeOpen ((src.forPair pair).at host.now) false)) rfl
   refine ⟨?_, hpair⟩
-  unfold openEngine
+  dsimp only [openEngine]
   rw [htcb]
   apply step_activeOpen_state _ _ _ _ rfl
   show host.quietUntil.any (fun d => decide (max host.now host.now < d)) = false
@@ -699,7 +701,7 @@ theorem tcp_takes_call (src : TcpSpec.IssSource) (h : TcpSpec.Host) (fresh : Nat
     (hchoice : TcpSpec.HostChoice h choice)
     (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false)
     (hiss : ∀ c ∈ h.connections,
-      (TcpSpec.Event.accept iss).freshIss (src.forPair c.engine.pair) h.now) :
+      (TcpSpec.Event.accept iss).freshIss (src.forPair c.engine.pair) c.engine.tcb.now) :
     TcpSpec.HostStep src h
       (match call with
       | .connect binding => h.open fresh binding true config src choice
