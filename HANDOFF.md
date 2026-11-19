@@ -1,8 +1,37 @@
-# engine-ssh handoff (2026-11-18, end of round 24; "round 16" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 25; "round 16" of the 2026-11-18 chain, resumed)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
+
+## Done in round 25
+Round 24 was stopped with `queue_global_spec` uncommitted; it built and is committed here.
+Main did not move (f1fecf0200, merged in d06e9f7c26). The Fable finding relayed for this round
+(`Supported.displayFits`, unguarded `Laws.filterDisplay`) is the round 23 check, already fixed
+by strengthening in 71bf21a8b0 (see "Done in round 24"). Axioms of every new theorem: propext,
+Classical.choice, Quot.sound. No Rust change.
+- d3f12f8a62, SshRefines/QueueGlobal.lean: **`queue_global_spec`** (= `SshSpec.queueGlobal`).
+- f51b616ce6, SshRefines/OpenReply.lean: `sent_open_view` (the spec's search for a sent,
+  unanswered open is slot `id`), `sent_local_open_spec`, `drop_opening` (the spec's filter on
+  the number, `Wf` kept), **`receive_open_failure_spec`** (= `SshSpec.receiveOpenFailure`).
+  SshRefines/Confirm.lean: `peer_free_spec` (= `SshSpec.peerFree`), `open_to_channel` (open
+  leaves its slot, a fresh channel takes the number: the spec's filter and `newChannel`
+  appended; `answerOpen_refines` still has its own inline copy of this, to fold onto the lemma
+  later), **`receive_confirmation_spec`** (= `SshSpec.receiveConfirmation`, every branch).
+- 52b2d51db9, SshRefines/Incoming.lean: `reasons` (open failure codes 1, 3, 4),
+  `remote_port_spec`, `incoming_open_allowed_spec` (= `SshSpec.incomingOpenAllowed`),
+  `open_failure_spec`, **`receive_open_spec`** (= `SshSpec.receiveOpen`, every branch).
+- eb9870b335, SshRefines/ReceiveData.lean: **`receive_data_spec`** (= `SshSpec.receiveData` on
+  the channel in slot `pos`). The cut goes through `Laws.part` from 0 to the window, below the
+  data's length: this discharges the `Laws.part` range for process. Segment-ring room is asked
+  only when some data is kept (`take window ≠ []`), which is where `process` waits
+  (`SshSpec.bufferFull`).
+- Tooling: the `let (o, back) ← get_mut ..` tuple bind is not reduced by `simp only`/`dsimp`
+  (no matcher; `receive_data.match_1` is the Option match). Close the Rust side with full
+  `simp [hget, hsl, ...]`, giving branch facts in simp normal form (`¬ ch.own_max.val <
+  sl.val.length`, `0 < tk.val`, an `if` on `.val` comparisons), then `rw [htk, bind_ok, hi2,
+  bind_ok]` for the arithmetic binds. A `¬ b = true` hypothesis passed to simp rewrites `b` to
+  `false` everywhere, struct fields included; finish with `simp only [e1, e2]`.
 
 ## Done in round 24
 Main moved once (f1fecf0200, merged in d06e9f7c26). Axioms of every new theorem: propext,
@@ -413,6 +442,35 @@ FIXED by strengthening in 71bf21a8b0 (guarded law, `ReceiveFits.display`, `displ
 deleted, `caret` witness); see "Done in round 24". No witness finding.
 
 ## Verdicts on review findings
+- Hourly review 21:07 (round 25 verdicts):
+  - SSH-H1 (prove the plan-order equation before the nested loop): already done.
+    `can_continue_spec` (Continue.lean, a1887f27dd) is an exact list equality with
+    `SshSpec.canContinue` of the view, order included, through `remaining_kept` (a plan less
+    the completed methods keeps each name's first surviving occurrences in plan order) and
+    `eraseDups_addAll`; `add_spec` covers `Methods::add`. Nothing more to do.
+  - SSH-H2 (must-fix: do not put `MaterialsFit` in the closing run hypothesis; derive it from
+    the producer): confirmed. The two installed materials and the pending exchange's material
+    all come from `wi.material` on a `types.Negotiated` record (`Laws.material`), so their
+    negotiated names fit by `bytes_fit`. To do in the closing step (brief step 7, Next item 3):
+    a `ProducedNames` invariant carried through the concrete-run induction (start: three empty
+    slots; DH: the call-site record; NEWKEYS send/receive: transfer; copies through
+    `cloneMaterial`), then `MaterialsFit` from it twice. It needs the run induction, so it is
+    not done this round; `MaterialsFit` stays a premise of `password_protected_spec` and
+    `AuthFits` until then, and is not to join the run hypothesis.
+  - SSH-H3 (count completed methods once per operation): confirmed as a constant-factor
+    redundancy, rejected as must-fix. `auth_complete` recounts `completed` per plan, but
+    `completed` grows only while some plan still needs that method (`method_needed`), so its
+    count per method is at most the largest per-plan count; the recount costs at most as much
+    as counting the plan itself, under twice the current loop and the same order. It runs once
+    per USERAUTH_REQUEST, over trusted plans. Changing it re-proves `plan_done_spec`,
+    `auth_complete_spec`, `can_continue_spec`; left for after the top theorem, with the
+    measurement the finding asks for (first-plan success, first-factor failure, a late match).
+  - CROSS-H1 (codec `Uint::run`): not this lane (shared codec, rebuild/codec-perf); the SSH
+    engine parses nothing (see the DNS lane note below).
+  - CROSS-H2 (shared `ring_slot` in core, runtime-sized deque): noted; core is not this
+    lane's to change. With main's Queue/Deque/Table it is the after-top-theorem item (Next,
+    item 7): SSH `Ring::get` would call the shared arithmetic, and `clear`/`push_growing` need
+    explicit operations in a shared runtime deque.
 - DNS lane note (2026-11-18, `layout!` costs about 145 instructions per fixed-field octet):
   checked; not on this engine's hot path. engines/ssh depends only on fictionet-core
   (Cargo.toml) and parses nothing; `layout!` is used by protocols/ssh (authentication.rs,
@@ -499,6 +557,17 @@ deleted, `caret` witness); see "Done in round 24". No witness finding.
   definition). The findings file's newest section is still the 17:09 hourly review; every
   finding has a verdict above.
 
+## Checks (round 25)
+- No Rust change this round and main did not move, so the round 24 Rust checks stand
+  (cargo test, clippy -D warnings, fmt, `cargo xtask aeneas --check`).
+- `lake build --wfail` of SshRefines at eb9870b335: 4263 jobs, pass. No spec file changed.
+- `#print axioms` of `queue_global_spec`, `sent_open_view`, `drop_opening`,
+  `receive_open_failure_spec`, `peer_free_spec`, `open_to_channel`,
+  `receive_confirmation_spec`, `incoming_open_allowed_spec`, `open_failure_spec`,
+  `receive_open_spec`, `receive_data_spec`: propext, Classical.choice, Quot.sound only.
+- Gate (gate.sh, at eb9870b335): started, not finished when this round ended; log
+  ../engine-ssh-scratch/r25-gate1.log. The next round checks its result first.
+
 ## Checks (round 24)
 - At 4ab4829ee6 (the Rust change): cargo test (36 tests), clippy -D warnings, fmt,
   `cargo xtask aeneas` and `cargo xtask aeneas --check`: pass.
@@ -526,18 +595,25 @@ deleted, `caret` witness); see "Done in round 24". No witness finding.
   answerOpen, channelRequest, answerRequest, openLocal, answerGlobal, flushTransport,
   flushService, receive. (`receive_refines` re-checked after the `ReceiveFits.display` change.)
 - Rust only (1): process. Its authentication half is proved (every auth.rs function except
-  `process` and `process_message`); the connection half (connection.rs) is next.
+  `process` and `process_message`). Its connection half: `queue_global`,
+  `receive_open_failure`, `receive_confirmation`, `receive_open`, `receive_data` proved (round
+  25); the channel-level rest and `connection_message` next.
 - Neither: none.
 
 ## Next, in the brief's order
 1. Process (brief step 6). Done: every auth.rs function below `process_message`
    (Auth.lean, Continue.lean, AuthResult.lean, AuthChecks.lean, Authenticate.lean,
    Service.lean). Remaining, one lemma per translated function:
-   - connection.rs (`queue_global` done, QueueGlobal.lean): `connection_message` with
-     `receive_open`, `receive_confirmation`,
-     `receive_open_failure`, `receive_channel`, `receive_data` (discharges the `Laws.part`
-     range at connection.rs:563), `receive_close`, `receive_request_reply`,
-     `queue_channel_request`, `receive_global_reply`, `forward_result`;
+   - connection.rs (done: `queue_global`, `receive_open_failure`, `receive_confirmation`,
+     `receive_open`, `receive_data`; QueueGlobal, OpenReply, Confirm, Incoming, ReceiveData):
+     `connection_message` with
+     (`find_channel_spec` exists in Channels.lean)
+     `receive_channel` (window adjust, EOF, the notice arm `channel_notice` with
+     `request_allowed_spec`/`apply_request_spec` in Answer.lean), `receive_close` (ready
+     filter loop, then `close_channel`, whose loop is proved in Close.lean),
+     `receive_request_reply`,
+     `queue_channel_request`, `receive_global_reply` (`forward_result_spec` exists in
+     AnswerGlobal.lean);
    - auth.rs: `process_message` (its arms: unrecognized, `serviceArm` through
      `service_request_spec`, USERAUTH_REQUEST through `userauth_started_spec` and
      `authenticate_spec`, the userauth responses, and the connection arm) and `process`
@@ -548,7 +624,7 @@ deleted, `caret` witness); see "Done in round 24". No witness finding.
      push of authentication and service acceptance comes from `readyBatchRoom`, output and
      notice room for the disconnects from `transportRoom`/`noticeRoom` and `Rel.room`.
      Premises: `AuthFits` for a USERAUTH_REQUEST head that `process_message` authenticates
-     (try first to derive `MaterialsFit` from `Rel`: the names come from the two KEXINITs).
+     (`MaterialsFit` stays a premise here; the closing step discharges it, Astra 21:07 SSH-H2).
 2. Witness runs (need process for the channel and authentication runs): Fable round 12
    finding 4 (run with peer input), the rekey-due tick witness, the transmitted and banner
    witnesses, the SSH-H1 (17:09) old-epoch report witness, the round 16 channel run, Fable
@@ -558,8 +634,9 @@ deleted, `caret` witness); see "Done in round 24". No witness finding.
    hypothesis-level `caret_laws`/`caret_receiveFits` for now).
 3. Closing (brief step 7): one run hypothesis gathering TickFits, ReportFits, DrawFits,
    EpochFits, Dh.HeldFits, Dh.AnswerFits, cookieFits, userFits, forwardsFit, ServiceFits,
-   ReceiveFits (now with `display`), AuthFits (PlansFit, grow, MaterialsFit unless derived,
-   the prompt and normalized names), with the 64-bit horizon, the default configuration and
+   ReceiveFits (now with `display`), AuthFits (PlansFit, grow, the prompt and normalized
+   names; MaterialsFit is discharged by the `ProducedNames` run invariant, 21:07 SSH-H2,
+   not gathered), with the 64-bit horizon, the default configuration and
    witness runs meeting it; `rust_reachable_rel` by induction over the plain run (CROSS-H1).
    Then the adapter (E2E-4, owner decision 9: after the engine).
 4. Open finding items: E2E-4, W-4, the rest of SSH-H1 (14:41: `read_most` from the Rust
@@ -586,7 +663,7 @@ FailureFits, RemoteFits, RequestsOutFits, each only for the head of ready that u
 `ReceiveFits` (receive: draw, answer, epoch, and since round 24 `display`, the filtered text
 of a taken always-display DEBUG; each only where the Rust uses it). For process (rounds 23
 and 24): `AuthFits` (Authenticate.lean): `PlansFit` of the requested user and service, `grow`
-(one more completed method fits), `MaterialsFit` (likely derivable from `Rel`), the change
+(one more completed method fits), `MaterialsFit` (to be discharged by a `ProducedNames` invariant in the run induction, 21:07 SSH-H2), the change
 prompt, the normalized user when the service is available, and the normalized passwords of a
 password request. The closing step gathers them into one run hypothesis. The remaining
 guarded `Laws` field (fakeX11Cookie) is discharged where a step proof calls it.
