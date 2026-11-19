@@ -259,7 +259,7 @@ theorem pskReplyStep :
         (SendChunks.done pskHeard)
   exact Step.send pskHeard pskHeard (.serverHello pskReply) .encryptedExtensions _
     failed closed canceled (by simp +decide)
-    pskReplyChecks.1 pskReplyChecks.2 pskReply_encodable chunk (by simp only [pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    pskReplyChecks.1 pskReplyChecks.2 pskReply_encodable chunk chunk.one_record (by simp only [pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 /-- What the EncryptedExtensions and Finished are checked against: the
 state after the ServerHello holds PSK 0 for suite 0x1301 and writes under
@@ -307,7 +307,7 @@ theorem pskExtensionsStep :
     (by simp +decide [hello, serverConfig, config])
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG, Tls.extsG,
       Tls.listVec, Tls.Bound.Holds, Tls.vec])
-    chunk (by simp only [pskAnswered, pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk chunk.one_record (by simp only [pskAnswered, pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem pskExtendedIs : pskExtended.failed = false ∧ pskExtended.writeClosed = false ∧
     pskExtended.writeCanceled = false ∧ pskExtended.phase = .serverAuth ∧
@@ -353,7 +353,7 @@ theorem pskFinishedStep :
     (by simp +decide [phase, psk, hash, finished, finishedBytes, serverConfig, config])
     trivial
     (by simp +decide)
-    chunk (by simp only [pskExtended, bumpWrite_outgoing, pskAnswered, pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk chunk.one_record (by simp only [pskExtended, bumpWrite_outgoing, pskAnswered, pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem pskFinishedIs : pskFinished.failed = false ∧ pskFinished.writeClosed = false ∧
     pskFinished.writeCanceled = false ∧ pskFinished.phase = .clientStart ∧
@@ -399,7 +399,7 @@ theorem ticketStep :
     (by simp +decide [nonces, serverConfig, config])
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.newSessionTicketG, Tls.extsG,
       Tls.listVec, Tls.Bound.Holds, Tls.vec])
-    chunk (by simp only [pskFinished, bumpWrite_outgoing, pskExtended, pskAnswered, pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk chunk.one_record (by simp only [pskFinished, bumpWrite_outgoing, pskExtended, pskAnswered, pskHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem ticketedTickets : pskTicketed.tickets = [] := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nonces, tickets⟩ := pskFinishedIs

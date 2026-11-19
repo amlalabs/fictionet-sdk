@@ -153,13 +153,14 @@ theorem send_any_limit {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {m 
   have heldStep : Step w k cfg c (.send m) { d with outgoing := effects } [] := by
     cases step
     case send =>
-      obtain ⟨sent, phase, chunkEffects, order, chunks, emit⟩ : ∃ sent phase chunkEffects,
+      obtain ⟨sent, phase, chunkEffects, order, chunks, fewest, emit⟩ : ∃ sent phase chunkEffects,
           nextPhase w c cfg.side m = some phase ∧
           SendChunks w k cfg c (w.encode m) sent chunkEffects ∧
+          chunkEffects.length ≤ ((w.encode m).length + 16383) / 16384 ∧
           Emit (commitMessage w k cfg sent cfg.side m phase)
             (chunkEffects ++ compatibilityEffects w cfg c [m] ++ messageEffects w k cfg c cfg.side m)
             d effects :=
-        ⟨_, _, _, ‹_›, ‹_›, ‹_›⟩
+        ⟨_, _, _, ‹_›, ‹_›, ‹_›, ‹_›⟩
       have empty : (commitMessage w k cfg sent cfg.side m phase).outgoing = [] := by
         rw [commitMessage_outgoing, chunks.outgoing, quiet]
       have full := emit.whole empty
@@ -170,7 +171,7 @@ theorem send_any_limit {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {m 
         rw [same]
       rw [target]
       refine Step.send c sent m phase chunkEffects ‹c.failed = false› ‹c.writeClosed = false› ‹c.writeCanceled = false›
-        order ‹Good _› ‹SenderChecks _ _ _ _ _ _ _› ‹w.encodable m› chunks quiet _ _ ?_
+        order ‹Good _› ‹SenderChecks _ _ _ _ _ _ _› ‹w.encodable m› chunks fewest quiet _ _ ?_
       rw [full]
       by_cases none : effects = []
       · subst none

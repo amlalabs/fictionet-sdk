@@ -82,25 +82,25 @@ section Commit
 
 variable (w : Codec) (k : Crypto) (cfg : Config) (c : State) (s : Side) (m : Body) (p : Phase)
 
-theorem commit_retry : (commitMessage w k cfg c s m p).retry = (applyMessage w k cfg c s m).retry :=
+private theorem commit_retry : (commitMessage w k cfg c s m p).retry = (applyMessage w k cfg c s m).retry :=
   commitMessage_proj (·.retry) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
-theorem commit_hello : (commitMessage w k cfg c s m p).hello = (applyMessage w k cfg c s m).hello :=
+private theorem commit_hello : (commitMessage w k cfg c s m p).hello = (applyMessage w k cfg c s m).hello :=
   commitMessage_proj (·.hello) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
 theorem commit_earlyRead :
     (commitMessage w k cfg c s m p).earlyRead = (applyMessage w k cfg c s m).earlyRead :=
   commitMessage_proj (·.earlyRead) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
-theorem commit_selectedPsk :
+private theorem commit_selectedPsk :
     (commitMessage w k cfg c s m p).selectedPsk = (applyMessage w k cfg c s m).selectedPsk :=
   commitMessage_proj (·.selectedPsk) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
-theorem commit_psk : (commitMessage w k cfg c s m p).psk = (applyMessage w k cfg c s m).psk :=
+private theorem commit_psk : (commitMessage w k cfg c s m p).psk = (applyMessage w k cfg c s m).psk :=
   commitMessage_proj (·.psk) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
-theorem commit_clientFinished :
+private theorem commit_clientFinished :
     (commitMessage w k cfg c s m p).clientFinished = (applyMessage w k cfg c s m).clientFinished :=
   commitMessage_proj (·.clientFinished) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
-theorem commit_earlyAccepted :
+private theorem commit_earlyAccepted :
     (commitMessage w k cfg c s m p).earlyAccepted = (applyMessage w k cfg c s m).earlyAccepted :=
   commitMessage_proj (·.earlyAccepted) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
-theorem commit_earlyEnded :
+private theorem commit_earlyEnded :
     (commitMessage w k cfg c s m p).earlyEnded = (applyMessage w k cfg c s m).earlyEnded :=
   commitMessage_proj (·.earlyEnded) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
 theorem commit_suite' : (commitMessage w k cfg c s m p).suite = (applyMessage w k cfg c s m).suite :=
@@ -408,13 +408,13 @@ theorem EarlyReadKept.step {w : Codec} {k : Crypto} {cfg : Config}
     exact kept.receiveRecord received
   case malformedRecord => exact EarlyReadKept.abort (by assumption)
   case send =>
-    rename_i sent _ _ _ _ order checked _ _ chunks _ emit
+    rename_i sent _ _ _ _ order checked _ _ chunks _ _ emit
     have same := chunks.same
     exact emit.preserve _ (fun _ _ h => h)
       ((kept.same same).commit ((nextPhase_same same _ _).trans order)
         ((earlyFacts_of_checks checked).same same))
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
+    rename_i planned sent _ _ _ _ _ _ flight _ _ _ emit
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
     exact emit.preserve _ (fun _ _ h => h) ((kept.localFlight flight).same same)
   case abortNegotiation => exact EarlyReadKept.abort (by assumption)

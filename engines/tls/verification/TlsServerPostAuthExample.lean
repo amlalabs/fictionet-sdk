@@ -346,7 +346,7 @@ theorem spReplyStep :
     spReplyChecks.1 spReplyChecks.2
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.serverHelloG, Tls.extsG, Tls.listVec,
       Tls.extensionG, Tls.Bound.Holds, Tls.vec])
-    chunk (by simp only [spHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk chunk.one_record (by simp only [spHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem spAnsweredIs : spAnswered.failed = false ∧ spAnswered.writeClosed = false ∧
     spAnswered.writeCanceled = false ∧ spAnswered.phase = .encryptedExtensions ∧
@@ -382,7 +382,7 @@ theorem spExtensionsStep :
     (by simp +decide [hello, serverConfig, config])
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG, Tls.extsG,
       Tls.listVec, Tls.Bound.Holds, Tls.vec])
-    chunk (by simp only [spAnswered, spHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk chunk.one_record (by simp only [spAnswered, spHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem spExtendedIs : spExtended.failed = false ∧ spExtended.writeClosed = false ∧
     spExtended.writeCanceled = false ∧ spExtended.phase = .serverAuth ∧
@@ -418,7 +418,7 @@ theorem spFinishedStep :
     (by simp +decide [phase, psk, hash, finished, finishedBytes, serverConfig, config])
     trivial
     (by simp +decide)
-    chunk (by simp only [spExtended, bumpWrite_outgoing, spAnswered, spHeard,
+    chunk chunk.one_record (by simp only [spExtended, bumpWrite_outgoing, spAnswered, spHeard,
       commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem spFinishedIs : spFinished.failed = false ∧ spFinished.readClosed = false ∧
@@ -492,7 +492,7 @@ theorem spRequestStep :
     canceled (by simp [phase])
     (by simp +decide [requestChecks, hello, contexts])
     (serverPostRequest_sender spConnected (by simp [counter, crypto]))
-    serverPostRequest_encodable chunk outgoing _ _ (Emit.all _ _)
+    serverPostRequest_encodable chunk chunk.one_record outgoing _ _ (Emit.all _ _)
 
 /-- What the client's post-handshake messages are checked against: the
 server, connected, holds its request and reads under the client

@@ -165,7 +165,7 @@ theorem mainAnswerStep :
         (encode (.certificate mainCertificate) ++ encode (.finished finishedBytes)) []
         mAnswerWire [] (by decide +kernel) record (SendChunks.done _)
   exact Step.sendFlight mFinished _ _ _ [.wire mAnswerWire] _ (by simp) (by simp)
-    (by simp) flight chunk (by simp) _ _ (Emit.all _ _)
+    (by simp) flight chunk chunk.one_record (by simp) _ _ (Emit.all _ _)
 
 theorem mAnsweredTickets : mAnswered.tickets = [] := by simp [mAnswered, sentFlight]
 

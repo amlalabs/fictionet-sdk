@@ -1,363 +1,902 @@
-# Rust QUIC wave handoff
-
-## Run 18
-
-- Main `64c137f81d` and QUIC spec `7d074379ab` are already ancestors. Main still excludes the strict lint branch. The engine changes in this round are under `engines/quic-shape`.
-- `QuicPacketLoss.lose_fin_spec` proves that a lost FIN only sets the selected pending bit if the stream has yet to acknowledge its FIN. `lose_spec` frames the complete packet and stream states. It clears the selected packet's outstanding bit, subtracts its exact recorded byte charge, and schedules the FIN when appropriate. `detect_lost_spec` gives whole-output equality between the translated batched loss walk and a scalar reference. Each iteration uses the packet and time thresholds, preserves settled rows, retains the minimum representable future deadline, and counts visits and newly lost rows. Eight-row skips are sound with wrapped ring arithmetic. The premises are the sent-ring bounds and room in the two summary counters. [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3), [RFC 9002 §6.1 and Appendix A.10](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.10)
-- `QuicPacketLoss.read_ack_frame_spec` composes the translated decoder, ACK marks, largest observation, FIN settlements and complete loss walk. It returns success at the exact decoded cursor with the exact recovery-scan output. The ACK range and FIN passes together visit at most twice the occupancy and preserve the loss counter. The proof needs an `AckConsistent` ring, valid FIN slots and the empty-FIN-count invariant, and capacity in the summary counters. The prior exact syntax and unsent-ACK refusal theorems still apply. Deriving these invariants in the protected receiver and fitting the output to `Step.receive` and `Step.lost` are open. [RFC 9000 §§13.1 and 19.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.3)
-- `QuicPacketLoss.Witness.loss_after_ack_run` executes the translated empty-ring constructor and records four 32-byte packets, then decodes an ACK for packet 3 at 55 ms with a 40 ms threshold. Packet 0 follows the packet threshold and packet 1 follows the time threshold. Packet 2 remains in flight with an 85 ms deadline. Flight is 32 bytes, the counters are one ACK, two losses and eight visits, and the FIN carried on packet 0 becomes repairable. It supplies the decoded boundary with a stream table whose FIN on row 0 is unacknowledged.
-- `QuicPacketLoss.read_frames_ack_only` connects a fully consumed translated ACK to the public frame walker. With a legal post-ACK ring and FIN count, the walker commits the ACK effects, removes exactly the acknowledged prefix, and preserves the peer CID table. `QuicPacketLoss.Witness.initialized_loss_run` discharges the decoded witness's starting packet and FIN state through `QuicPacketTransitions.confirmed_constructor_run`, using the translated confirmed-connection fixture. The witness records sends at the ledger boundary and consumes the decoded ACK body. Authenticated send and receive refinement remain open.
-- The six original review verdicts, the PTO anchor, sent-ring admission and shortest STREAM header verdicts remain as recorded below. The late-ACK novelty accounting is fixed. The RTT and PTO portion is confirmed and open: the packet reader parses and drops Delay and computes the time threshold before applying any ACK effects. Keep the local ACK cap separate from the peer exponent and cap. Stage per-frame RTT and backoff effects transactionally, then derive the loss threshold from the new state. The spec's `NewlyAcked` also covers a previously unobserved number outside the runtime ring. The live directory, exact partial-ACK bitmap relation, conditional recovery wrapper, sent-record retention, cross-epoch feedback, close source and three-machine composition findings remain confirmed and open. [RFC 9000 §§9.4 and 18.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-18.2), [RFC 9002 §§5.1–5.3, 6.2.1 and Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7)
-- Ten x86-64-v3 release runs per scale on a Ryzen 9 9900X, pinned to CPU 10 with null protection. Instructions per operation subtract paired one-million from two-million counts. Task-clock ns per operation use the two-million runs. The allocator interposer counts were unchanged at both scales. The raw samples are in `../engine-quic-scratch/run18-measurements.log`. These timings cover the packet spike. A matched reference implementation, real protection, handshake and endpoint benchmarks remain open.
-
-| Workload | Instructions/op, median [range] | ns/op, median [range] | Steady-state allocations/op |
-| --- | ---: | ---: | ---: |
-| Send 1,200 bytes with batched ACKs | 1,302 [1,302–1,302] | 35.38 [35.12–36.01] | 0 |
-| Send and receive 1,200 bytes with batched ACKs | 2,280 [2,268–2,292] | 68.12 [67.03–69.67] | 0 |
-| Four-packet recovery | 7,153 [7,129–7,165] | 255.51 [238.47–379.26] | 0 |
-| Four-packet recovery and owner settlement | 8,368 [8,344–8,380] | 283.43 [275.71–302.54] | 0 |
-| Owned repair | 13,092 [12,996–13,140] | 532.40 [519.25–671.43] | 0 |
-| Decoded 32-packet threshold losses followed by late ACK | 4,850 [4,850–4,850] | 156.45 [148.59–166.79] | 0 |
-
-- The full local engine `lake build --wfail` passed 8,174 jobs using the private Aeneas library. The new declarations depend only on `propext`, `Classical.choice` and `Quot.sound`. All 48 Rust tests, engine-only all-targets and all-features Clippy with warnings denied, formatting, rustdoc and the Cargo repair benchmark passed. Forced Aeneas regeneration reproduced the checked-in translation and freshness passed. The Mac gate delegates to an atomic push to remote verifier refs. The explicit no-push rule leaves the gate pending.
-- `Connection::write_stream_frame` now copies the bounded payload slice in one operation. `QuicPacketSize.write_stream_frame_bytes` proves the exact frame cursor and unchanged packet capacity and gives byte-for-byte equality over the copied prefix. `write_stream_frame_extent` keeps its original statement. The Aeneas translation has zero axioms. The updated full local build passed 8,172 jobs. All 48 Rust tests, engine-only Clippy, fmt, rustdoc, Aeneas regeneration and freshness, and the Cargo repair benchmark passed. [RFC 9000 §19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.8)
-- The paired copy measurements alternate the previous vectorized byte-loop binary and the new slice-copy binary on CPU 10, at one and two million operations, with ten pairs per workload. The protected send benchmark uses null protection. Its 1,200-byte payload rate is 39.34 GB/s at the median. Connection memory is 20,776 bytes with null protection. Allocation counts stayed 17, 17, 21, 21, 19 and 15 at both scales and in both binaries. Raw samples are in `../engine-quic-scratch/run18-copy-paired.log`.
-
-| Workload | Loop instructions/op | Copy instructions/op, median [range] | Loop ns/op | Copy ns/op, median [range] |
-| --- | ---: | ---: | ---: | ---: |
-| Send 1,200 bytes with batched ACKs | 1,302 | 938 [938–938] | 35.53 | 30.50 [29.89–31.57] |
-| Send and receive 1,200 bytes with batched ACKs | 2,280 | 1,916 [1,892–1,928] | 69.54 | 65.57 [63.55–73.92] |
-| Four-packet recovery | 7,153 | 5,703 [5,673–5,709] | 278.43 | 300.01 [218.58–331.70] |
-| Four-packet recovery and owner settlement | 8,368 | 6,912 [6,888–6,924] | 354.37 | 341.43 [268.74–390.98] |
-| Owned repair | 13,068 | 11,953 [11,929–12,001] | 594.15 | 556.36 [510.62–627.36] |
-| Decoded 32-packet losses followed by late ACK | 4,850 | 4,849 [4,849–4,849] | 187.09 | 180.97 [149.16–255.98] |
-
-- The four-packet recovery timing ranges overlap. A second ten-pair run with cycles counted measured 1,719 [1,473–1,986] cycles and 339.73 [289.79–383.78] ns with the loop, and 1,356 [1,178–1,740] cycles and 267.41 [226.54–340.51] ns with the copy. Those samples are in `../engine-quic-scratch/run18-recovery-paired.log`.
-- Reconfirmed that `Step.sealFailure` can consume the next packet number on every live, keyed step with `Reserve` and `skip` even when there was no attempt to build and seal a packet. Tie the event to a prepared packet and the protection provider's failure verdict. Keep the skip and key-limit premises. The current Rust protection trait has an infallible seal call, so there is no scheduled failure input to refine yet. [RFC 9000 §§12.3, 17.1 and 21.4](https://www.rfc-editor.org/rfc/rfc9000.html#section-21.4), [RFC 9001 §5.3](https://www.rfc-editor.org/rfc/rfc9001.html#section-5.3)
-
-## Run 17
-
-- Main `64c137f81d` remains an ancestor and excludes `rebuild/lints`. Merge `c3bb810df2` brings in `cd6f6f87ff`, including `QuicConnSettle.packet_settles_by` and its supporting facts. The settlement bound assumes the other packet spaces are clear over the window because an outstanding time-threshold loss in any space takes priority over PTO. Merge `b7d11c283c` adds the reachable deadline invariant that discharges the former `retirement_by` premise. [RFC 9002 Appendix A.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.8)
-- Merged spec tip `7d074379ab` and kept the engine handoff here. The spec-side handoff is available through the merge's second parent. In `4037889e4e`, `Step.sealFailure` gains `number ≤ s.next space + 1`, the same packet-number skip limit as `Step.send`. A failed seal consumes the selected number and spends at most one skipped number. The spike's `Aead::seal` returns unit and there is no scheduled `sealFailure` input. A fallible seal contract and the checked number reservation belong to the connection implementation. The new `ackedRun` is a spec-side witness. [RFC 9000 §§12.3, 17.1 and 21.4](https://www.rfc-editor.org/rfc/rfc9000.html#section-21.4)
-- `bbe1eaf323` proves `QuicShapeProofs.mark_range_refines` and `read_ranges_refines` over the translated range mutators. For each tracked packet, the ACK bit is the prior bit or membership in the wire ranges, and outstanding is the prior outstanding bit with covered packets removed. The proof preserves packet metadata, the whole receive state, and the existing cursor, counter and work bounds. It assumes `AckConsistent`, which says a retained acknowledged packet has already left flight. The exact byte release is available at the individual row through `acknowledge_exact`. The range theorem bounds total flight above by its prior value. `record_sent_statuses` proves the recording API initializes just the appended row's status and preserves every earlier tracked row's status. `QuicAckSyntax.read_ack_frame_after_validation` carries the exact marks into the real ACK frame's continuation. [RFC 9000 §§13.1, 19.3.1 and 21.9](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.3.1)
-- `QuicAckSyntax.Witness.ack_range_validation_run` starts the translated packet space, records three packets, consumes two disjoint wire ranges, and proves that packets 0 and 2 are acknowledged while packet 1 stays outstanding. The same state supplies the truncated ACK refusal witness. `AckConsistent` follows for this run from the recorded status bits. The remaining work is to derive it, and the recovery counter bounds, from the production connection relation.
-- `2b44d6378c` proves `QuicAckSyntax.note_largest_acked_spec`, the exact largest observed ACK with every other field framed. `acknowledge_fins_spec` gives exact per-stream pending and acknowledged FIN bits, preserves every other stream field, and counts visits. It needs a valid stream slot for every retained FIN and a zero FIN count to preclude acknowledged FINs in the ring. `lost_by_spec` gives both sides of the translated packet and time threshold guard. `QuicAckSyntax.Witness.ack_fin_run` starts the translated packet space, records and ACKs a FIN-only transmission, and runs the FIN pass against a supplied stream table. It settles stream 0's FIN and reports two row visits. [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3), [RFC 9002 §§6.1.1 and 6.1.2](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.1)
-- `d97f5f8f2b` proves `QuicAckSyntax.read_ack_frame_to_loss`. The accepted translated frame reader reaches loss detection with the exact wire ACK marks, largest observed ACK, FIN changes and range count. It uses ring consistency, FIN slot and count invariants, and bounds on the machine counters. `detect_lost_at_floor` proves the loss continuation returns without altering the packet or stream records when the largest observed ACK is at or below the oldest retained number. It clears the cached loss deadline and preserves the summary. The general loss fold, protected receive and their full-state effects are open. [RFC 9002 §6.1 and Appendix A.10](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.10)
-- Review verdicts stand for the six original findings, the PTO anchor, the sent-ring admission guard, and the zero-offset STREAM geometry. Their fixes and scope are in the Packet review and earlier run entries. The wraparound late-ACK verdict and novelty counting are fixed. The associated RTT and PTO backoff finding remains confirmed and open. The protected reader still discards ACK Delay, takes the loss delay before the packet, and uses one `max_ack_delay` for both local ACK scheduling and peer PTO. Fit remote exponent and delay separately from local delay. Process per-frame RTT and backoff transactionally with core's RTT estimator, which takes its prior state by value. A snapshot of that state or an ordered, bounded ACK journal would keep failed packet processing from changing it. Distinguish observation novelty from RTT eligibility, including ACKs with no retained row. The partial-ACK bitmap relation, conditional recovery wrapper, live directory, sent-record retirement, cross-epoch feedback, close source and three-machine composition findings remain confirmed and open. [RFC 9000 §18.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-18.2), [RFC 9002 §§5.1–5.3, 6.2.1 and Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7)
-- Release measurements on a Ryzen 9 9900X use x86-64-v3, CPU 10 and null protection. Five runs each at one and two million operations give median instruction deltas and median task clock at two million. Send of a 1,200-byte STREAM payload with batched ACKs took 1,302 instructions and 37.85 ns. Four-packet recovery without owned writes took 7,153 and 309.41 ns, with owned writes and settlement 8,380 and 288.93 ns, and repair 13,092 and 528.37 ns. Decoded 32-packet loss followed by late ACK took 4,850 and 154.62 ns. Total allocation counts were 17, 21, 21, 19 and 15 at both scales, for zero steady-state allocations per operation. `Connection<Null>` is 20,776 bytes, `PacketSpace` 6,256, the inline send store 112 and a recovery verdict 40. Raw samples are in `../engine-quic-scratch/run17-measurements.log`.
-- Rust passed all 48 tests, package formatting, engine-only all-targets and all-features Clippy with warnings denied, rustdoc and the repair-selector Cargo benchmark. Forced Aeneas regeneration reproduced the tracked translation, and the freshness check passed. Dependency-inclusive Clippy still reports 34 existing `fictionet-core` diagnostics. The Mac gate helper performs an atomic force push to its verifier refs. The no-push rule leaves the gate pending. The most recent existing gate record, `1795026749887937450.json`, names this worktree at `129c1845ee`.
-- The merged revision passed `lake build --wfail` locally for the engine and all three QUIC spec packages. The builds completed 8,168 engine, 3,818 connection, 7,034 stream and 3,649 endpoint jobs. The generated engine has zero axioms. The new proofs and translated witnesses depend only on `propext`, `Classical.choice` and `Quot.sound`.
-
-## Run 16
-
-- Main `64c137f81d` remains an ancestor. It excludes `rebuild/lints`. Merge `b5eddda32f` brings in QUIC spec tip `9672012f54`, including the liveness transitions, TLS fit changes and wake obligations. The unchanged streams spec has `write_enabled_iff`. The existing Rust write refinement remains at the level of a related live row. The spec lane's handoff is available through the merge's second parent.
-- Merged newer spec tip `e5bb92d322`. Confirmed that subsequent discards of an already discarded number space preserve `ptoCount` and `timerSet`. Client Handshake send and server Handshake receive emit `.recoveryDiscard .initial` on the first discard, and HANDSHAKE_DONE emits `.recoveryDiscard .handshake` on the first discard. `CongestionShown` now requires a real first-sample step in the trace prefix. Both changes belong to the pending runtime recovery and handshake path. [RFC 9002 §§6.2.1, 7.6.2 and Appendix A.11](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.11)
-- Followed spec tip `d9391f8cc9`, which adds `step_last_eliciting` in `QuicConnTimed` without changing `Step`. The engine proofs and generated translation have the same inputs as with `e5bb92d322`.
-- Reconfirmed the recovery changes in `QuicConnEngineSpec`. `FrameStep.ack` and `ackConfirms` use `AckRecovery` on pre-ACK history, keep decoded ACK Delay and ECN in the effect, and record observed ACKs before verdicts. `Step.lost` requires `LossCause` and updates timer state. `Step.probe` requires the earliest `PtoDue`, write keys and a free row. Ordinary `Step.send` reserves the probe row and applies burst pacing. `Step.clock` has no output. `Step.recovery` accepts a window and recovery flag and emits no effect. Key discard, Retry and path reset reset recovery state. `QuicConnTimed.WakeAt` names twelve gates. Core `RttSpec.Quic.arm` covers eligible packet spaces, with the separate client anti-deadlock rule from `timerSet`. `Step.unreadableParameters` closes with 0x08 and emits `streamClosed`; `QuicTlsFit.UnreadableFrom` ties that event to the bytes TLS took. The engine spike implements a subset of the Application packet path. [RFC 9002 §§5.1, 6.1, 6.2 and 7.7](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2), [RFC 9000 §§7.4 and 20.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-20.1)
-- **Late ACK accounting confirmed and fixed in `37cafbdc54`.** `PacketSpace::acknowledge` previously gated `Summary.acked` on `sent_outstanding`. It now counts the first transition of `sent_acknowledged` and releases flight only from an outstanding row. The protected receive regression first declares a loss, then delivers that stream owner's first late ACK and receives a duplicate in a separate protected packet at a later time. The counts are one then zero. Flight stays zero and exactly one ACK verdict reaches the owner. The translated `QuicShapeProofs.acknowledge_after_loss_spec` sets precisely the selected retained row's ACK bit and increments novelty and visits once. `acknowledge_duplicate_spec` preserves the entire packet space and novelty and counts one visit. `QuicPacketRecovery.Witness.late_ack_run` executes both translated row calls at a wrapped physical slot and dispatches only the first STREAM plus FIN verdict. `QuicPacketRetention.Witness.late_ack_survives_retirement_run` preserves the lost head before the ACK and retires it afterward. Both witnesses start from a supplied ring fixture. [RFC 9002 §5.1 and Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7)
-- `514f85664f` proves `QuicShapeProofs.acknowledge_exact`: for a tracked number and bounded visit and novelty counters, the translated operation returns the exact slot, exact status and flight changes, and whole-state framing in the duplicate, first outstanding ACK and first ACK after loss cases. `release_exact` accompanies it and gives the exact Natural subtraction and framing. The first and duplicate specializations, and the range walk's existing shape and work bound, now use this single proof of the translated mutator.
-- **RTT and backoff portion of the late ACK finding confirmed and open.** The current decoder still discards the Delay field, and protected receive still computes loss using the pre-packet RTT. Novelty of a retained row now reaches the existing timer rearm. Derive ACK evidence per frame from pre-mark state, retain the decoded delay in u128 using the negotiated exponent, and stage RTT with the packet transaction, so a later malformed frame leaves recovery state alone. The existing shared `Quic::receive` consumes its estimator and accepts actual newly acknowledged rows. Reuse it without fabricating sender rows. A shared snapshot API for the small RTT state would permit a single transactional frame walk. An engine-local bounded journal of the ordered observations could also replay them after validation. The runtime must use the resulting estimate for the loss decision and preserve ACK-only novelty separately from RTT eligibility. `AckRecovery` also treats previously unobserved numbers below `next` as novel without a retained row. The tracked-ring count cannot serve as that predicate without an explicit history and retirement boundary. [RFC 9002 §§5.1–5.3, 6.1.2 and Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7)
-- **Other review verdicts.** The original six path findings and the later PTO-anchor, sent-ring admission, and zero-offset STREAM findings keep the verdicts and commits below. The partial-ACK ownership proof remains open. The translated wrapper still assumes receive totality and `SinkLaw`. The stream-directory, retained sent rows, cross-epoch verdicts, and close-source findings remain confirmed and open for the spec-side reasons below. Combining authenticated packet processing, the owned stream service, and endpoint dispatch remains open. There are no rejected QUIC-specific findings.
-- Release measurements use null packet protection on a Ryzen 9 9900X, x86-64-v3, pinned to CPU 10. Median instruction deltas at one and two million operations and median task-clock at two million give 1,302 instructions and 36.95 ns for a 1,200-byte send with batched ACKs, 7,153 and 271.64 ns for a four-packet recovery batch, 8,368 and 293.41 ns with owned writes and settlement, 13,044 and 591.03 ns for repair, and 4,850 and 163.94 ns for decoded 32-packet loss followed by late ACK. Allocation calls were flat at 17, 21, 21, 19 and 15 for one and two million operations. Struct sizes stayed at 20,776 bytes for `Connection<Null>`, 6,256 for `PacketSpace`, 112 for the inline send store and 40 for a verdict. The ACK-heavy benchmark spent 176 more instructions per batch than Run 15. Raw samples are in `../engine-quic-scratch/run16-measurements.log`.
-- The Rust unit and integration suite passed all 48 tests. Engine-only Clippy, fmt, rustdoc, `cargo bench` for the repair selector, Aeneas regeneration and freshness, and the 8,168-job engine Lean build with `--wfail` passed. The merged connection and endpoint specs built 3,815 and 3,649 jobs respectively with `--wfail`. The dependency-inclusive Clippy run stops at 34 existing `fictionet-core` diagnostics. The generated engine has zero axioms. The new proofs and witnesses depend only on `propext`, `Classical.choice` and `Quot.sound`. The Mac gate remains pending. The supplied gate helper uses `git push` to replace two private verifier refs, and this lane has an explicit no-push rule. The last checked gate record names this worktree and an earlier revision.
-
-## Run 15
-
-- Main `64c137f81d` remains an ancestor and excludes the strict lint branch. Merge `e09c87b25c` brings in QUIC spec tip `15cb990154`. The stream spec is unchanged. `QuicConnSpec.ParametersDecode` and `ParametersFrom` now tie the parameters input to the extension 57 bytes the peer's TLS message supplied. `TlsQuiet` distinguishes a sent ClientHello awaiting its peer from a ClientHello that is still owed, and the endpoint witness reaches two CID issuances on one client binding. The liveness timer work is on the spec lane's `rebuild/quic-complete-task2` branch. The Rust spike has no TLS service or endpoint peer-parameter dispatch. [RFC 9000 §§5.1.1, 7.4 and 18](https://www.rfc-editor.org/rfc/rfc9000.html#section-18), [RFC 9001 §§4.1 and 8.2](https://www.rfc-editor.org/rfc/rfc9001.html#section-8.2)
-- Confirmed the transport-parameter syntax gap from the spec handoff. `Step.badParameters` still takes a typed `Parameters` through `.parameters`, and `ParametersFrom` requires a successful decode for that event. Extension 57 with `[0x04, 0x02, 0x00]` declares a two-byte value and supplies one byte, so it has no transport-parameter decode. Extend the connection boundary with a malformed-parameters input carrying those authenticated extension bytes, enabled when no `ps, p` satisfy `TransportParametersEnc ps body ∧ ParametersDecode receiver.peer ps p`. Take the normal closing transition with `TRANSPORT_PARAMETER_ERROR` and `.streamClosed`, using the existing closing-period premise. Extend the fit to show the rejected bytes came from the ClientHello or EncryptedExtensions TLS took. Keep TLS alert 109 for absence of the extension, and retain `Step.badParameters` for decoded values. The spec lane owns the change. [RFC 9000 §§7.4, 18 and 20.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-20.1), [RFC 9001 §8.2](https://www.rfc-editor.org/rfc/rfc9001.html#section-8.2)
-- The ACK reader now validates additional ranges and the ECN tail before checking for an unsent number. Previously a malformed ACK with an unsent Largest Acknowledged could close with `PROTOCOL_VIOLATION` even when an additional range underflowed. The protected Rust regression checks `FRAME_ENCODING_ERROR` and preserves flight in that case. A valid unsent ACK still reports `PROTOCOL_VIOLATION`. A separate protected regression decodes three ECN counts, two with wider legal varint encodings, then consumes the following PING. [RFC 9000 §§13.1, 16 and 19.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.3)
-- `QuicShapeProofs.read_ranges_loop_spec` and `read_ranges_spec` now give success at exactly the end of the validated range sequence, with the exact range count and the existing ring and work bounds. `QuicAckSyntax.skip_ecn_spec` is total and returns a position exactly when the three counts are complete or the frame carries no ECN tail. `read_ack_rejects_incomplete_prefix`, `read_ack_rejects_first_underflow`, `read_ack_rejects_bad_ranges`, `read_ack_rejects_bad_ecn` and `read_ack_rejects_unsent` give the exact refusal and preserve the entire packet space, streams, and summary. The unsent-number refusal requires a valid wire tail. `read_ack_frame_after_validation` proves that the range mutation succeeds after a valid preflight, returns the exact cursor and feeds the marked ring into the translated FIN and loss continuation. That continuation's totality and full state correspondence are open. The spike currently consumes the ACK Delay and ECN fields without retaining their values for the spec's `recoveryAck` effect. [RFC 9000 §§13.4, 19.3 and 21.9](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.3), [RFC 9002 §§5.3 and 6.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.1)
-- `read_frame_ack` ties the two wire tags to the ACK reader and preserves the peer CID inventory. `read_frames_first_ack_refusal` lifts rejected ACKs at the start of a payload through the public frame walk. `QuicAckSyntax.Witness.ack_range_validation_run` starts the translated packet space, records three packets and shows the valid two-range walk returns its exact cursor and count. The truncated counterpart keeps the entire initial state. `ack_ecn_validation_run` consumes three ECN counts and leaves a following PING to its caller. With the CE count missing, the public translated frame walk preserves the initial 32-byte flight charge, streams and peer CID state.
-- Release workload measurements on a Ryzen 9 9900X at x86-64-v3, pinned to CPU 10, use null protection. The 1,200-byte send with batched ACKs took 1,300 instructions and 35.30 ns per send. The four-packet recovery driver took 7,145 and 251.76 ns per batch. Adding owned writes and settlement took 8,336 and 294.39 ns. The repair batch took 13,136 and 524.45 ns. The decoded 32-record loss and late ACK took 4,674 and 144.93 ns. Allocation calls stayed at 17, 21, 21, 19 and 15 respectively from one to two million operations, giving zero steady-state allocations. `Connection<Null>` is 20,776 bytes, `PacketSpace` 6,256, the inline owner store 112 and the verdict 40. Raw samples are in `../engine-quic-scratch/run15-final-measurements.log`.
-- Review verdicts. The six original findings remain confirmed with their scoped fixes in the Packet review table. The timer and sent-ring fixes (`3d887e0a83`, `8a56b7d92c`) and zero-offset STREAM fix (`cb2159f464`) still apply. The range and ECN proof advances the recovery wrapper finding. `receive_with_recovery_spec` still assumes translated receive totality and `SinkLaw`. The partial-ACK owner-proof gap is confirmed. Rust already exercises overlapping partial ranges across words, while the translated witness can still take the full-owner shortcut. The proof needs a representation of the live unacknowledged bits and their exact count under repeated and overlapping subranges. The stream directory, sent-record retirement and congestion-epoch findings remain confirmed. The scheduled three-machine composition and close source are open. The proposed spec fixes and all remaining actions are listed below. [RFC 9000 §§4.5, 4.6, 9.4, 10.2 and 13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3), [RFC 9002 Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7)
-- Machine-level coverage is still open. The stream input enum has all action tags, and the `write` and `finish` theorems cover related live rows. The full scheduler needs to derive counter and storage bounds from its state relation, including the ACK accounting bounds in this round, and prove the run-level machine domain for the default configuration and witnesses. A 64-bit millisecond clock has a horizon of about 584 million years. The bounded stream directory and sent-history policy still require the upstream changes below.
-- The ACK fix, proofs and witnesses are in `34079dc83c`. The warning-as-error builds passed 8,168 engine jobs, 3,803 connection-spec jobs and 3,649 endpoint-spec jobs. New theorems and witnesses use only `propext`, `Classical.choice` and `Quot.sound`, and the generated engine has zero axioms. All 48 Rust tests, formatting, engine-only all-targets and all-features Clippy, rustdoc, the repair-selector Cargo benchmark, Aeneas regeneration and freshness passed. Clippy including dependencies reports the 34 existing `fictionet-core` diagnostics. The newest existing local gate record (`1795026749887937450.json`) names this worktree and an earlier revision. A new gate is pending because the Mac verifier pushes private refs and this lane has an explicit no-push rule.
-
-## Run 14
-
-- Main `64c137f81d` remains an ancestor and excludes `rebuild/lints`. Merges `2761caaded` and `a2948edd88` bring in exact encoded packet charging, shortest long-header Length, matching the transmitted header in `send_image`, the first-Initial witnesses, and `CompletesFrom` tying the ALPN on completion to the selected TLS state. The spec's later-Initial duty uses ACK, PING and PADDING with one free sent row when there are no higher write keys. With higher write keys it still uses ACK and PADDING and requires two free rows. The spec witness at `e0efc472b1` reaches the one-free-row case. The spec witness at `0d929dd2fa` reaches the elicitation duty after two unacknowledged ACK-only Initial sends when the configured gap is two. These are spec-side changes. The spike still lacks Initial and Handshake transmission, the corresponding TLS connection step and actual datagram assembly. [RFC 9000 §§8.1, 13.2.4, 14.1, 16 and 19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-14.1), [RFC 9001 §§4.9, 5.4.2 and 8.1](https://www.rfc-editor.org/rfc/rfc9001.html#section-4.9)
-- Upstream `a65db37b9e` adds the transport-parameter wire grammar, including integer value boundaries and the preferred-address layout. A received parameter permits any legal varint width. Its TLV lengths must delimit exactly the encoded values, and a configured address family is absent when both address and port are zero. The TLS transport-parameter decoding and connection boundary remain open in Rust. [RFC 9000 §§16 and 18](https://www.rfc-editor.org/rfc/rfc9000.html#section-18)
-- `cb2159f464` aligns the existing 1-RTT STREAM writer with the spec's encoding choice. It omits OFF at offset zero, always includes LEN, and uses the same geometry when the conservative flight check against the caller's full slice fails. `QuicPacketSize.varint_len_spec` gives the shortest varint width, `stream_frame_type_spec` gives OFF/LEN/FIN for all four cases, and `write_stream_frame_extent` proves the translated writer succeeds with the exact frame extent and preserves slice capacity. `stream_payload_bytes_spec` and `padded_payload_extent` agree on the exact sample reserve. `stream_flight_charge` gives both results of the translated guard from the exact padded length when the packet fits. `short_stream_packet_size` equates that short-header charge with `PacketBytes` and proves `SampleRoom` for the corresponding STREAM and PADDING frames. The proofs cover frame extent and charging. Full byte-by-byte packet-image refinement, the conservative output-buffer admission rule and scheduled packet send remain open. [RFC 9000 §§16, 17.3.1 and 19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.8), [RFC 9001 §§5.3 and 5.4.2](https://www.rfc-editor.org/rfc/rfc9001.html#section-5.4.2)
-- `QuicPacketSize.Witness.stream_header_boundary_run` runs the translated type and charge calculations for 64 bytes at offset zero and a separate FIN at 64, yielding 68 and 5 plaintext bytes. The Rust regression runs both through the protected send and receive paths and checks the exact decrypted bytes. A second Rust regression checks the actual flight charge at the last admissible byte and one byte short. The translated witness runs the helper code. A protected translated connection round trip remains open.
-- `a16f52d36a` fixes packet-buffer mutation on `NoKeys` and `KeysSpent`. Both fresh and repair STREAM sends now check key availability before any write. `QuicPacketTransitions.write_key_refusal_spec` distinguishes no key, used-up confidentiality allowance and a usable key exactly. `protected_write_key_refuses` proves the translated writer returns the exact error, packet and whole connection when the flight check passes but the key guard refuses. Rust checks both failures after sending exactly the configured two packets. The spec's separate silent `keysExhausted` close under `Unusable` can still take the same `send` input. Key update and that close need machine-step implementations before the local refusal can be lifted. [RFC 9001 §§6.1 and 6.6](https://www.rfc-editor.org/rfc/rfc9001.html#section-6.6)
-- `0394233750` adds the ACK preflight proofs. `QuicAckSyntax.validate_ack_ranges_spec` proves the translated read-only walk always returns normally from an in-bounds start. It accepts exactly the additional-range grammar over translated varints, returns its exact end, and consumes at least two bytes per additional range. Refusal excludes every parse at that position. `read_ack_rejects_bad_ranges` applies it in the actual translated ACK reader. With a decoded prefix naming a sent packet and a fitting first range, malformed additional ranges leave the entire packet space, streams and summary intact. `QuicAckSyntax.Witness.ack_range_validation_run` accepts a complete gap/length pair, starts a new translated packet space, records packets 0 through 2 and passes an ACK for packet 2 whose additional range ends after its gap. It observes the precise error and full state identity before any ACK effects. ECN validation and the successful mutation fold remain to be composed with this preflight. [RFC 9000 §§13.1 and 19.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.3)
-- Review recheck. The six original implemented-path findings keep the verdicts in the Packet review table. The reviewed sent-ring admission and PTO-base defects remain fixed as recorded in Run 13. The recovery wrapper still assumes translated receive totality and a concrete sink law. The spec still permits credit that exceeds the 16-row table and keeps a priority command enabled for a retained retired row. The sent-history bound still counts only outstanding records, and recovery routing across congestion epochs still lacks a stream verdict independent of path feedback. The composition finding advances on actual size for the 1-RTT STREAM writer only. The connection close source, scheduled stream owner, and three-machine refinement remain open. See the exact proposed spec changes and the input inventory below.
-- Release measurements use null protection on a Ryzen 9 9900X, x86-64-v3, CPU 10. Instructions are median deltas at one and two million operations. Time is median task-clock at two million. The 1,200-byte send with batched ACKs measured 1,300 instructions and 34.84 ns. Four sends plus a protected ACK measured 7,169 and 261.02 ns. The same batch with four writes and owner settlement measured 8,384 and 305.59 ns. The repair batch measured 13,064 and 719.78 ns. A decoded 32-record loss followed by late ACK measured 4,720 and 147.43 ns. Total allocation calls stayed at 17, 21, 21, 19 and 15 respectively at both iteration counts, giving zero steady-state allocations. `Connection<Null>` is 20,776 bytes, `PacketSpace` 6,256, the inline owner store 112 and the verdict 40. Raw samples are in `../engine-quic-scratch/run14-final-measurements.log`.
-- The final local warning-as-error builds passed 8,168 engine jobs and 3,800 connection-spec jobs after the transport-parameter merge. All 47 Rust tests, formatting, engine-only all-target and all-feature Clippy, rustdoc, Aeneas regeneration and freshness, and the cargo repair-selector benchmark passed. Optimized workspace assembly uses vector status comparison in recovery dispatch on x86-64 and AArch64. The AArch64 assembly was cross-compiled on Linux and no binary was linked. The generated engine translation contains no axioms. New theorem dependencies are limited to `propext`, `Classical.choice` and `Quot.sound`. Dependency-inclusive Clippy reports 34 existing `fictionet-core` diagnostics. The current Mac verifier requires pushing two private verifier refs. The explicit no-push rule remains in force pending clarification.
-
-## Run 13
-
-- Main `64c137f81d` remains an ancestor and excludes `rebuild/lints`. Merge `bea0e445f8` includes QUIC spec tip `68a1c7bd17`. The streams spec is unchanged. The connection spec adds `Local.elicitGap`, an elicitation duty, the first-Initial ACK and probe conditions and a largest-ACK monotonicity theorem. The full connection-spec warning-as-error build passed 3,800 jobs. The Application packet spike still lacks a quiet-send PING scheduler. [RFC 9000 §§13.2.1, 13.2.3, 14.1 and 17.2.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.2.1), [RFC 9002 §6.2](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2)
-- **Sent-ring review confirmed and fixed** in `8a56b7d92c`. The decoded recorder checks slot and packet-number room plus the exact flight charge before calling the private mutator. Protected sends that might overflow check their encoded charge before writing or sealing. `QuicShapeProofs.record_sent_exact` proves both outcomes for a related ring, including full state identity on refusal. `record_sent_spec` retains the exact success postcondition. Rust tests exercise all three refusal causes and equality at the flight ceiling. The full warning-as-error Lean build passed 8,114 jobs for this commit. [RFC 9000 §12.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-12.3), [RFC 9002 Appendix A.5](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.5)
-- **Recovery timer review confirmed and fixed** in the Application path in `3d887e0a83`. The old PTO took the ACK receive time as its base. The new path uses the latest tracked ack-eliciting send and prioritizes the earliest pending time-threshold loss. Shared core RTT supplies backoff and idle cutoff. Protected Rust tests check retention of the 1046 ms PTO, independent idle restart, cancellation with nothing in flight, and preservation of the 384 ms loss deadline across another send. Clock ticks that fire loss or PTO and other packet spaces remain open. With idle disabled the spike uses `u64::MAX` as the core PTO cutoff, so a PTO exactly at that tick remains a boundary case for full machine refinement. [RFC 9000 §10.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-10.1), [RFC 9002 Appendix A.8–A.9](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.8)
-- `QuicPacketTimers.remember_loss_time_spec` proves exact minimum selection and frames the rest of a packet space. `last_eliciting_sent_spec` proves the exact ring-tail timestamp or empty result. `recovery_deadline_spec` relates the selected time to cached time-threshold loss and the core PTO spec. `rearm_loss_spec` proves room for the recovery row, gives its exact deadline, and preserves every other timer row and connection field. `protected_flight_refuses` proves identity on connection and packet when the translated flight guard refuses. The cache invariant through arbitrary packet walks remains open.
-- `QuicPacketTimers.Witness.partial_ack_deadlines_run` runs the translated ACK marker, loss walk, timer arm and timer query over three tracked application packets. ACK 0 leaves the 1056 ms PTO intact. In the alternate run ACK 1 selects the 384 ms loss deadline instead. `record_flight_boundary_run` exercises the translated decoded recorder at the u64 flight limit, first refusing two bytes with the entire ring preserved, then accepting one byte. These witness fixtures start with supplied engine states. The protected receipt regressions run in Rust.
-- `QuicStreamSend.words_for_spec` gives the exact rounded bitmap word count. `release_slot_spec` clears precisely the used words and drops the owner, preserving spare words and bitmap length. `acknowledge_disjoint_spec` gives zero charge released and whole-slot identity for disjoint verdicts. `acknowledge_entire_owner_spec` proves exact reclamation and clearing for a verdict covering the entire owner. `QuicStreamSendWitness.acknowledge_releases_owner_run` calls the translated constructor, writes four owned bytes, ACKs the trailing two, and then ACKs all four. It observes zero live descriptors and charged bytes, the original cursor at four, and restored Room. Per-bit accounting and composition over arbitrary overlapping verdicts and multiple descriptors remain open. [RFC 9000 §§13.3 and 21.7](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-- **Recovery wrapper review confirmed and open.** The translated frame walk still needs a totality theorem and `receive_with_recovery_spec` still takes a successful translated call equation and an abstract `SinkLaw`. The lane has protected Rust regressions for ACK then fatal frame, retained loss ACK across receipts, two ACK frames, wrapped slots, and FIN repair. The concrete byte owner fold, a path change run and protection through the full translated receive remain open. [RFC 9000 §§9.4, 12.4 and 13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-- **Stream directory review confirmed and open.** Row-local write and finish proofs require membership. `MachineStep.maxStreams` still grants credit independent of live and promised rows, and `retired_priority_enabled` still distinguishes a retained row after `retire`. A full-directory STREAM_LIMIT_ERROR inside granted credit is wrong. The upstream spec needs live-slot reservations and explicit late-frame and local-command retirement semantics. [RFC 9000 §§3.2, 4.5, 4.6 and 19.10](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.6)
-- **Retirement and recovery-epoch review confirmed and open.** `SentHeld` counts outstanding records and provides no bound for all addressable settled records. The Rust spike preserves late ACKs until a successful send reclaims a settled head. The spec needs an explicit retire transition and STREAM verdict effects independent of the current path's congestion feedback. [RFC 9000 §§9.4 and 13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3), [RFC 9002 Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7)
-- **Scheduled composition review confirmed and open.** The pipeline still needs the owned stream directory, actual wire-size correspondence and the connection close source. `Effect.closed` only carries the reason and the connection size premise can describe an ACK-only Initial with no encoded PADDING. The ACK and probe duty theorems now address the first Initial, but still operate on the spec's size estimate. `Covered` or similar input subsets must stay out of any exported run hypothesis. Use the real scheduler's Holds, Room and Wake alongside protocol obligations once the state relation is in place. [RFC 9000 §§10.2, 12.2, 14.1, 17.2.2 and 19.19](https://www.rfc-editor.org/rfc/rfc9000.html#section-14.1)
-- Release packet benchmarks on a Ryzen 9 9900X at x86-64-v3, pinned to CPU 10, use null protection. Instruction counts are median deltas from one to two million calls. Time is median task-clock at two million calls. The fresh 1,200-byte send with batched ACKs measured 1,304 instructions and 60.83 ns. The packet-only driver with four sends and their protected ACK measured 7,185 and 370.87 ns. Adding four writes and owner settlements measured 8,400 and 447.63 ns. The repair batch measured 13,149 and 835.81 ns. The decoded 32-record loss and late ACK measured 4,719 and 243.93 ns. Allocations stayed flat at 17, 21, 21, 19 and 15 per process respectively, giving zero allocations per steady-state operation. `Connection<Null>` is 20,776 bytes, `PacketSpace` 6,256, the inline owner store 112, and the verdict 40. Raw samples are in `../engine-quic-scratch/run13-measurements.log`.
-- All 46 Rust tests, workspace formatting, engine-only all-targets and all-features Clippy with warnings denied, rustdoc, and the repair-selector cargo benchmark passed. Clippy including dependencies reports 34 existing `fictionet-core` errors. Aeneas regeneration and freshness passed with zero generated axioms. The full engine warning-as-error Lean build passed 8,150 jobs, with only `propext`, `Classical.choice` and `Quot.sound` in new proof dependencies. LLVM still emits a 128-bit vector comparison for the recovery dispatch group on x86-64 and AArch64. The AArch64 check was assembly-only, cross-compiled on Linux. The coordinator reopened the Mac gate. Its script requires an atomic force-push of two private verifier refs, so the gate is pending authorization for that transfer under the no-push rule.
-
-## Run 12
-
-- Main `64c137f81d` remains an ancestor and excludes `rebuild/lints`. Merge `cc9599085d` brings in the server version premise for `readSecret`, `writeSecret`, CRYPTO `write` and `configure`, the one-number send skip bound and `Encodable`. The new spec's `Encodable` matches the four-byte window under the greatest-acknowledged-number invariant. The 1-RTT spike chooses the next consecutive number, which satisfies the skip bound. Runtime handling of server TLS secrets remains open. The full connection spec build passed 3,776 jobs, including the previously failing TLS fit witness. [RFC 9000 §§12.3, 17.1 and 21.4](https://www.rfc-editor.org/rfc/rfc9000.html#section-17.1), [RFC 9369 §4.1](https://www.rfc-editor.org/rfc/rfc9369.html#section-4.1)
-- The packet spike now prunes only the acknowledged prefix after a receipt. A separate authenticated packet can deliver a first late ACK for the oldest lost STREAM and settle its owner. A successful protected send may reuse the oldest settled slot when tracking is full. Refusal before sealing preserves the record. Reclaiming a slot preserves flight, the next packet number, and all other physical slots. An ACK wholly below the new base cannot reach the replacement packet or settle its STREAM data. This is a bounded spike policy with one reclaim per send. The connection spec still needs a matching retirement transition. The authenticated loss verdict must already be held by the scheduler before the tracked loss can be reclaimed. [RFC 9000 §§12.3 and 13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3), [RFC 9002 §6.1 and Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.1)
-- `QuicPacketRetention.can_track_spec` gives both truth values of the tracking guard from packet-number room and the oldest slot's status. `remove_head_spec` gives the exact next base, head, length and FIN count and preserves every other field and the ring bounds. `retire_spec` gives the exact acknowledged prefix, its first retained record or an empty ring, and the FIN-count invariant. `reclaim_for_send_spec` gives identity when a slot is already free and exact oldest-settled-slot removal when full. Existing `QuicPacketRecovery.mark_before_base_spec` rules out any verdict below the reclaimed base. These are translated packet-track proofs. The scheduler and connection's spec steps still require their own relation.
-- `QuicPacketRetention.Witness.late_ack_survives_retirement_run` runs translated retirement on a wrapped two-record fixture, then invokes the translated first late ACK and verdict dispatch. It gives packet 41's byte range `[6, 8)` and FIN exactly once, then prunes its head and retains packet 42 with unchanged flight. Two protected Rust regressions exercise separate receipts settling owned bytes and replaying the ACK, and full-ring refusal, repair reuse and a subsequent ACK below base. The Lean witness begins at a supplied loss state. A protected whole-machine Lean run remains open.
-- On a Ryzen 9 9900X with x86-64-v3, CPU 10 and null protection, the 1,200-byte fresh send with batched ACKs measured 1,256 instructions and 33.92 ns. Four owned 1,200-byte writes and sends plus their protected ACK measured 8,063 instructions and 345.85 ns per batch. The synthetic pressure workload, two writes and sends plus the protected ACK/loss, repair and its ACK, measured 16,830 instructions and 959.42 ns per batch. It saturates the 128-slot ring and the loss and verdict walks still scan retained rows. Run 11's same repair workload before cross-receipt retention measured 9,209 instructions and 335.26 ns. A decoded 32-record loss followed by a late ACK measured 4,469 instructions and 244.08 ns. The release measurements use differences between median instruction totals at one and two million calls and median task-clock at two million calls. Allocation totals did not grow between counts, giving zero steady-state allocations in all four workloads. `Connection<Null>` is 20,728 bytes and `PacketSpace` is 6,240 bytes. Raw measurements are in `../engine-quic-scratch/run12-measurements.log`.
-- The dispatch and loss walks now skip contiguous groups of eight unchanged or settled slots, preserving the scalar path at wraps and around actual changes. `QuicPacketRecovery.deliver_spec` still proves the exact list fold in original packet-number order for any sink satisfying its transition law. `QuicPacketRetention.settled_loss_group_spec` proves that a skipped group contains only retained, already-settled packets before the largest ACK. LLVM emits a 128-bit status comparison on x86-64-v3 and AArch64 from the same safe Rust. The AArch64 assembly was cross-compiled on Linux. The final build's four workloads measured 1,249 instructions and 47.68 ns, 8,171 and 362.10 ns, 12,926 and 522.22 ns, and 4,484 and 147.82 ns, respectively. The full-ring repair workload still costs 40 percent more instructions than the run without cross-receipt retention. Allocation totals stayed at 17, 21, 19 and 15 per process for each workload at one and two million operations. Raw data are in `../engine-quic-scratch/run12-tip-measurements.log`.
-- The engine passed 42 Rust tests, workspace formatting, engine-only all-targets and all-features Clippy with warnings denied, rustdoc, and the repair selector Cargo benchmark. Aeneas regeneration and freshness passed with zero generated axioms. The full engine warning-as-error build passed 8,075 jobs. New proof dependencies are limited to `propext`, `Classical.choice` and `Quot.sound`. Dependency-inclusive Clippy still fails on 34 existing `fictionet-core` diagnostics. The Mac gate remains paused, and the Mac transfer uses Git push. The last available gate record predates this run.
-- The optimized engine passed the same checks, including 8,079 jobs in the full engine Lean build. Merge `15af0eff35` brings in the connection spec's `ack_enabled` theorem, and the full connection spec build passed 3,776 jobs at that merge. The proof exposes stream enqueueing, number exhaustion, and the client first-Initial CRYPTO precondition. ACK transmission and the `streamProcessed` event remain open in Rust. [RFC 9000 §§13.1, 13.2.1, 14.1 and 17.2.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.1)
-- Merge `841fed3df0` incorporates spec tip `7fec75c0e2`, with the short and overlong Retry token witnesses and the current TLS refusal contract. The engine Lean build passed 8,079 jobs after the merge. `QuicPacketNumber.next_width_spec` relates the translated width selector to the connection's `Encodable` predicate in both directions and proves the chosen width is the shortest legal one. `reserve_consecutive` supplies `Reserve` and the skip bound for the spike's consecutive choice. `fresh_send_refuses_unencodable` proves the public send preserves the complete connection and packet on a width refusal when the ordinary send checks pass. `unencodable_disables_send` proves there is no corresponding reference send step while the space has a number left and the keys are usable. The silent exhaustion steps remain open in Rust. `width_boundary_run` executes the translated selector at the last encodable and first unencodable values with and without a prior ACK. The full Lean build with these proofs passed 8,112 jobs, with only `propext`, `Classical.choice` and `Quot.sound` in the theorem dependencies. [RFC 9000 §§12.3 and 17.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-17.1)
-- The spec's new `ack_enabled` theorem assumes an Initial packet was tracked first when a client owes an Initial ACK. The merged `hello_ready` at `ed3bbe8986` supplies the legal CRYPTO frame from a written ClientHello. For an ACK before the client's first recorded Initial, or after Retry clears its Initial history, extend the duty to allow an enabled ClientHello CRYPTO send carrying that ACK. State its packet-size, congestion and tracking-room conditions in `Sendable`. The client controls the first send, so merely assuming it happened leaves that scheduling obligation uncovered. [RFC 9000 §§13.2.1, 14.1 and 17.2.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-17.2.2)
-- Final post-merge builds passed 3,800 jobs for the connection spec and 8,112 for the engine, both with warnings denied. Logs are in `../engine-quic-scratch/run12-probe-conn.log` and `run12-probe-engine.log`.
-
-## Run 11
-
-- Main `64c137f81d` remains an ancestor and excludes `rebuild/lints`. Merge `f6427425ee` brings in QUIC spec tip `cdbb61fada` and its connection send-duty lemmas. This round also merges spec tip `dce700292f`. It separates processed packets from merely received packets for ACK generation, caps encoded ACK Delay, discards before an ECN count would stop fitting a varint, and checks that a Retry token leaves room for an Initial with any legal destination CID. The eventual connection sender must implement these choices. The receive spike records STREAM receipts after parsing, before an owned stream queue exists. It needs the `streamProcessed` handoff before treating those packets as ACK-eligible. This lane edited only the Rust spike, its translation and proofs, and this handoff. [RFC 9000 §§8.1.2, 13.1, 13.2.3, 13.2.5, 14.1, 16 and 19.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.1)
-- Commit `de348e54b5` removes the loss-driven rewind. Fresh sends advance from the greatest sent offset. `send_stream_repair` takes an authenticated loss verdict and the associated send owners. It selects the earliest pending run inside that verdict, bounded by the packet budget, first acknowledged byte, owner boundary and lost range. Repair leaves fresh offsets and connection credit in place. FIN attaches only at the original final offset and can be sent on its own when only FIN is due. The caller matches the verdict to its stream store, applies ACK verdicts before selection and retains the repair cursor across packets. The lifetime of a lost record across receive calls and a scheduler that owns those inputs remain open. [RFC 9000 §§4.1, 4.5, 13.3 and 19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-- `QuicPacketRepair.loss_keeps_fresh` proves a tracked loss preserves the fresh send offsets, high-water marks and charged connection credit. `window_spec` computes the exact loss window or refuses an ACK verdict and any cursor outside the original interval. `frame_spec` verifies the exact first pending run and its payload and FIN, permits a standalone FIN only when a final offset is due, and excludes both bytes and FIN on refusal. `settled_loss_refuses` proves the public call leaves the complete connection and packet unchanged when no bytes or FIN remain, given a valid packet layout and loss window. `repair_dispatch` proves a successful public call passes precisely that selected frame to the translated packet writer and returns its end offset. These are packet-path proofs over the translated implementation. Whole-machine stream ownership and QUIC spec steps remain open.
-- `QuicStreamSendWitness.owned_packet_frame_run` invokes the translated constructor, writes four owned bytes, acknowledges bytes 2 and 3 through the translated store and executes the packet writer's selector. It obtains exactly bytes `[17, 34]` at offset 0, of length 2, with no FIN. The protected Rust runs exercise the same adjacent-packet ACK and loss, suppression after ACK of the repair, subsequent fresh data at offset 4, and a 12-byte FIN repair split into 4 and 8 bytes at zero spare connection credit. The Rust runs open protected packets with the test protection implementation. The Lean witness runs the selector, with the ACK supplied as a byte-range verdict. An end-to-end protected Lean witness remains open.
-- The release benchmark on a Ryzen 9 9900X, x86-64-v3, CPU 10 and null protection measured 9,209 user instructions and 335.26 ns per repair batch. Each batch writes and sends two 1,200-byte ranges, processes the protected ACK and loss, sends the repair and processes its protected ACK. A 1,200-byte fresh send with its share of a batch ACK measured 1,253 instructions and 33.74 ns. These are deltas between the median instruction counts at one and two million calls, and median task-clock per operation at two million calls. The allocator recorded 19 and 17 calls per process respectively at either count, giving zero steady-state allocations. `Connection<Null>` is 20,728 bytes, the send store 112, and the repair receipt 16. LLVM emits a 256-bit copy loop on x86-64-v3 and a 128-bit copy loop in the baseline aarch64 cross-build. No extra SIMD model was needed. Raw data are in `../engine-quic-scratch/run11-measurements.log` and `run11-aarch64-bench.s`.
-- Rust passed all 40 tests, workspace formatting, engine-only all-targets and all-features Clippy with warnings denied, rustdoc and the repair selector cargo bench. Aeneas regeneration and freshness passed. The full 8,070-job warning-as-error engine Lean build passed before and after the spec merge. The repair theorems and witness depend only on `propext`, `Classical.choice` and `Quot.sound`. Dependency-inclusive Clippy remains blocked by 34 existing diagnostics in `fictionet-core`. The coordinator's Mac gate pause remains active. The Mac transfer also requires a push to verifier refs, which needs an exception to the no-push rule. The existing gate record predates this tip.
-- The separate full connection-spec build at `dce700292f` fails in `QuicTlsFit.lean:1913`. The witness `exampleRun.valid` still supplies a server negotiation argument to `Step.write`. That step now takes live, level, keys and byte bound. Remove the obsolete fourth argument to the constructor at that call, keep the existing byte-bound proof, and rebuild `exampleRun`, `example_writes` and `example_message`. Server reply ordering belongs to the wire transition, as queued TLS bytes have produced no reply. The spec lane owns the change. See `../engine-quic-scratch/run11-post-merge-conn.log`. [RFC 9001 §4.1.3](https://www.rfc-editor.org/rfc/rfc9001.html#section-4.1.3), [RFC 9368 §2.3](https://www.rfc-editor.org/rfc/rfc9368.html#section-2.3)
-- The current blocking spec mismatches are listed under Stream Room and remaining spec changes. Retained send records still lack a finite retirement rule, path-scoped congestion feedback cannot substitute for stream verdicts, and stream credit does not reserve live rows or define aggregate retirement. The close source and wire-length bridge are also open. The bounded stream directory and scheduled whole-engine refinement depend on those rules. The machine-domain top theorem, including default and witness support and the roughly 584-million-year 64-bit millisecond horizon, remains open.
-
-## Run 10
-
-- Main `64c137f81d` is merged in `56f19cdf9a`. The strict lint branch is still outside main. No engine spec or codec source was edited in this lane.
-- Merge `ab3a6a9d61` brings in QUIC spec tip `9f270bb7b3`. The connection requires every new datagram to be flushable or completable by coalescing, and exposes `dropDatagram` when a subsequent event rules out both options. `send_small_refused` rejects the old 100-byte Initial and `no_stuck_datagram` proves every reachable built datagram can flush, complete and flush, or be dropped. The full connection spec build passed 3,776 jobs. The new event belongs to the connection's remaining Rust input surface. [RFC 9000 §§12.2 and 14.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-14.1)
-- Spec tip `4f7a3c56d2` changes only the upstream handoff. Its wire-size issue remains relevant to the engine. `FlushOk` uses the packet byte count, while `Tracked` derives flight accounting from the frames. With no equality to a real encoding, a 1,200-byte client Initial consisting of ACK alone can satisfy the size predicate without the PADDING frame that would make it count toward flight. The spec lane owns the wire-length bridge and its recovery consequences. [RFC 9000 §14.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-14.1), [RFC 9002 §7](https://www.rfc-editor.org/rfc/rfc9002.html#section-7)
-- The protected 1-RTT receive adapter now compares the two packet status bits at each original sent slot and delivers the first ACK or a new loss with stream row, absolute offset, exact STREAM length and FIN. It walks at most 128 slots, delivers effects only after the entire authenticated packet succeeds, and can read metadata for rows retired during the same call. An ACK of a retained lost row yields an acknowledgement without charging flight twice. A rejected packet leaves the sink untouched. [RFC 9000 §§12.4, 13.1, 13.3 and 19.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-- `QuicPacketRecovery.change_spec` proves the exact four-bit comparison. `event_spec` proves the original ring slot, packet number and STREAM metadata for each delivered event and identifies the no-event cases. `deliver_spec` proves the ordered fold of those events for a sink that meets its stated transition law. `receive_with_recovery_spec` agrees with the translated receiver on the result, connection and packet, and proves that rejection and success without ACKs preserve the sink. On accepted ACKs it gives the exact event fold. This theorem takes the translated receive result as a premise. It leaves the connection's full protocol refinement and arbitrary-store ACK update open.
-- `QuicPacketRecovery.Witness.late_ack_run` executes the translated ACK and dispatch on a two-record ring wrapped at slot 127. Packet 41 was lost, its first ACK reports `[6, 8)` and FIN with no second flight charge, and observing the settled state again delivers no event. The protected Rust regression sends adjacent two-byte ranges, ACKs the later range and repairs precisely the earlier bytes from the same owner. The server opens the repaired packet and reports two STREAM bytes at the original offset. A second Rust regression exercises an authenticated ACK followed by a fatal frame and verifies that the owner and outstanding packet remain unchanged.
-- In `cb58c0cd1c`, packet processing holds the original sent slots until the entire frame sequence ends. A protected packet containing ACK 1 then ACK 0 can settle packet 0 after the first ACK declared it lost. The sink sees two acknowledgements, the owned buffer releases all four bytes, and flight falls to zero. The standalone decoded `PacketSpace::read_ack` still retires after its one frame. `frame_walk_continue` proves that a successful decoded frame passes its updated draft straight into the next frame. `frame_walk_finish` gives the exact retirement decision at the end of the sequence. `mark_before_base_spec` proves that an ACK wholly below the retained base leaves both the ring and its summary unchanged. [RFC 9000 §§12.4 and 13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-- Release measurement on x86-64-v3, CPU 10, with null protection and four 1,200-byte sends per protected ACK. The packet driver measured 6,767 user instructions and 405 ns per batch. The owned path measured 7,742 instructions and 436 ns per batch, including four writes and four owner settlements. Instructions are the difference between medians at one and two million batches. Time is the median task-clock per batch at two million. Both modes recorded 21 allocator calls for the entire process at either count, so the steady-state allocation count was zero. The connection with null protection is 20,728 bytes, a packet space 6,240, the inline owner store 112, and each stream verdict 40. Raw samples are in `../engine-quic-scratch/run10-defer-bench.log`.
-- Dispatch landed in `5120ecd7ff`. The final crate passed 39 tests, engine-only all-targets and all-features Clippy with warnings denied, rustfmt, rustdoc, Aeneas regeneration and freshness, and the full 8,033-job warning-as-error Lean build. The new proofs use only `propext`, `Classical.choice` and `Quot.sound`. Dependency-inclusive Clippy still finds 34 existing diagnostics in `fictionet-core`. See `../engine-quic-scratch/run10-defer-full-lean3.log` and `run10-dependency-clippy.log`.
-- The final gate is pending because its Mac wrapper requires an atomic Git push to the verification refs and this run prohibits pushing. The prior gate record `1795026749887937450.json` names this worktree and predates this round.
-- The recovery review finding remains open at the engine boundary. The inherited borrowed sender can still span ACKed data. The integrated regression feeds the owned selector's result back into the protected sender. Whole-machine ownership, a schedule that uses the owned selector for every repair, and sender retirement after loss across separate receives remain open. The other five review verdicts stand as listed below. [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3), [RFC 9002 §6.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.1)
-
-## Run 9
-
-- Main `eaa84bddbf` is still an ancestor and excludes `rebuild/lints`. Merge `089e15a8f2` incorporates QUIC spec commit `b7a49b9628`. The upstream Room proof now requires `next + segment < 2^62` after full acknowledgement. The spec lane also updated the trace checker for the allowed first-Initial CRYPTO frame order. Merge `b91d031755` incorporates spec tip `8999fad95f` with the connection's finite-trace duties. The full 8,024-job engine build passed after that merge in `../engine-quic-scratch/run9-merged-final.log`. This lane edited no spec or codec source.
-- Merges `2ceed19857`, `526118eb2a` and `ba9de788af` incorporate the short header-protection sample discard proof, the endpoint's explicit 20-byte Initial CID admission bound and its fixed close codes. The existing Rust short-header guard checks for the full sample before opening a packet. Endpoint admission and close handling remain to be implemented. The spec lane's round 8 notes are at `a9a37c9ba6:HANDOFF.md`. [RFC 9001 §5.4.2](https://www.rfc-editor.org/rfc/rfc9001.html#section-5.4.2), [RFC 9000 §17.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-17.2)
-- Spec tip `2bdcf9e82b` is merged through `43abfef63b`. The full engine Lean build passed 8,024 jobs at that revision. The separate local `QuicProtection` and `QuicConnDutiesWitness` build passed 3,749 jobs. See `../engine-quic-scratch/run9-tip-build.log` and `run9-spec-targets.log`.
-- Sent packet records now keep the byte count of the actual STREAM payload alongside the offset, stream row and FIN. The send path writes the record once after sealing. Loss of a FIN-only packet queues its FIN without rewinding data. The protected Rust regressions check the recorded byte count and final offset for both inline and standalone FIN, including the difference between STREAM bytes and encrypted packet bytes. `QuicShapeProofs.record_packet_spec` proves the exact slot metadata and preserves the packet-number ring and flight accounting over the translation. This supplies the range needed at the feedback boundary. [RFC 9000 §§4.5, 12.3, 13.3 and 19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-- The translated `acknowledge_then_repair_run` starts with the public constructor and a four-byte owned write. It executes `SendBuffer.acknowledge` for bytes 2 and 3, retains both leading bytes, and invokes `SendBuffer.repair` over the whole original sent range. The returned bytes are exactly `[17, 34]`. The ACK is supplied as a byte-range verdict at the store boundary. The packet-authentication-to-store composition and the proof of this ACK update for arbitrary valid stores remain open.
-- `QuicShapeProofs.acknowledge_after_loss_spec` proves that the translated ACK handler finds the exact ring slot of a retained non-outstanding packet and changes only its acknowledged bit. Its STREAM range, FIN and flight accounting are preserved. The visit counter increases once. The theorem requires a retained row. The public reader can retire that row before the ACK. The owned repair and sent-range changes are in `5a6157fd86`, and this proof is in `fdf3f8cfcc`.
-- The full warning-as-error Lean build passed 8,024 jobs with the upstream Room correction. `record_packet_spec`, `repair_next_spec`, and `acknowledge_then_repair_run` printed only `propext`, `Classical.choice` and `Quot.sound`. Rust passed 36 tests, engine-only all-targets and all-features Clippy, formatting, and rustdoc. Aeneas regeneration and freshness passed. Dependency-inclusive Clippy reports 34 existing diagnostics in `fictionet-core`. See `../engine-quic-scratch/run9-full-lean3.log`, `run9-final-rust.log`, `run9-aeneas2.log` and `run9-dependency-clippy.log`.
-- Gate pending. The prescribed Mac wrapper calls `git push --atomic` with forced updates of the verifier's `candidate` and `base` refs. The no-push instruction leaves that transfer awaiting explicit authorization. The spec lane also reports its Mac gate stopped because the Mac workspace lists `protocols/httpsig` without its `Cargo.toml`. The previous engine gate record in Run 8 names this worktree and predates the upstream Room correction.
-- The x86-64-v3 repair benchmark at one and two million calls on CPU 10 measured 1,000.69 user instructions and 50.66 ns per `repair_next` selection. The cursor-exact `repair` took 618.37 instructions and 28.33 ns. The driver took 14.00 instructions and 0.63 ns. All measured modes had 32 allocation calls at either count. The fixture retains 16 live 1,200-byte owners. See `../engine-quic-scratch/run9-v3-measurements.log`.
-- On x86-64-v3, the 1,200-byte null-protection send took 1,157.17 user instructions and 55.78 ns. Its send-and-receive workload took 2,029.17 instructions and 110.86 ns. Recording 32 raw packets took 957.00 instructions and 61.67 ns. The sixteen-range ACK workload took 5,491.00 instructions and 300.40 ns, including recording and the second ACK. These are differences between median totals at one and two million calls. The allocation counts stayed flat, at 17 for each packet workload and 15 for each ring workload. `PacketSpace` is 6,240 bytes and `Connection<Mask>` 20,824 on x86-64. Each space gained 1,024 bytes for 128 full-width payload lengths. See `../engine-quic-scratch/run9-v3-measurements.log` and `run9-sizes.log`.
-- All six review findings still have the verdicts in the table below. The borrowed packet sender can still rewind across acknowledged data. The ring still retires a lost head record before its first late ACK, when the spec would take that ACK. The next change needs an explicit sent-record retirement rule and validated range/FIN delivery to the owned row. Retiring rows early or treating a missing record as a spec-authorized refusal would break the two-sided proof. [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3), [RFC 9002 §6.1 and Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.1)
-- The merged connection spec's `small_initial_stuck` exhibits a reachable 100-byte client Initial datagram with a due flush and no enabled flush. `Step.send` can leave an undersized sealed packet while `Step.flush` correctly enforces 1,200 bytes. The connection spec needs a way to reach that minimum, either by reserving and adding protected PADDING before sealing or by requiring that a coalescing plan can complete. Keep the existing flush minimum. [RFC 9000 §§12.2 and 14.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-14.1)
-
-## Run 8
-
-- Main `eaa84bddbf` remains an ancestor and still excludes `rebuild/lints`. Merge `129c1845ee` brings in QUIC spec tip `dc964f5f8d` and preserves this lane's handoff. The spec tip changes only its own handoff.
-- Recovery can now find the next pending byte even when a loss cursor starts inside an ACKed prefix or a released owner. `SendBuffer::repair_next` uses the ordered live-slot index and the existing bitmap and owned ranges. It lends one nonempty contiguous slice at the returned absolute offset. The first ACKed byte, the end of the write owner, the original sent end and the packet budget bound the slice. The existing cursor-exact selector remains available. No fields or per-call allocations were added. The Rust regression covers an ACKed prefix crossing a bitmap word, a released middle owner, range and budget cuts, physical slot reuse and aliasing the source. [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-- `QuicStreamRepair.first_byte_spec` characterizes the first byte with the requested bitmap status. `first_unacknowledged_spec` characterizes the earliest eligible absolute offset in one owner and excludes every eligible byte on refusal. `repair_next_spec` proves that a returned slice starts at the earliest eligible byte across the disjoint live owners and has the exact payload and bounds. A refusal implies zero budget or absence of eligible bytes across all live owners. These are translated store properties with explicit layout and bitmap coverage hypotheses. The packet path still has to supply actual validated packet verdicts and establish those hypotheses in its full-state relation.
-- `QuicStreamSendWitness.repair_next_run` starts from a four-byte owner with bytes 0 and 2 ACKed, executes the public translated selector and lends only byte 1 (value 34). The prior translated `repair_boundary_run` starts from an owner with its final two bytes ACKed and lends its first two. Both start from bitmap snapshots. The translated constructor, write, Room boundary and refused-write witnesses also build. The targeted Lake run passed 7,959 jobs, with printed dependencies limited to `propext`, `Classical.choice` and `Quot.sound`. See `../engine-quic-scratch/run8-targeted-final.log`.
-- Rust passed 36 tests, engine-only Clippy for all targets and features with warnings denied, rustfmt, rustdoc and regenerated Aeneas freshness. Dependency-inclusive Clippy still reports 34 existing `fictionet-core` diagnostics. The translation emitted zero axioms.
-- The full 8,022-job Lean build reported only `QuicStreamsStorage.lean:385` as a failed required target. `cargo xtask verify engine-quic-shape` reached the same declaration after successful translation. Record `../engine-quic-target/verify-runs/1795026749887937450.json` names this worktree and the lane's private Aeneas library. The new Rust, translated code and proofs are uncommitted pending the full check. See `../engine-quic-scratch/run8-full-lean.log` and `../engine-quic-scratch/run8-gate.log`.
-- Five release samples each at one and two million calls, pinned to CPU 10, measured 1,094.69 user instructions and 48.53 ns per `repair_next` call. The fixture has 16 live 1,200-byte owners and skips the first 600 ACKed bytes of each range. The exact-cursor selector with the last 600 bytes ACKed measured 668.38 instructions and 30.72 ns. Driver overhead was 14.00 instructions and 0.64 ns. All three modes had 32 calls to the allocator at each iteration count, giving zero steady-state allocations. `SendBuffer<&[u8]>` remains 112 bytes inline and `Piece<&[u8]>` 32. These measurements cover selection and borrowing. See `../engine-quic-scratch/run8-repair-perf.log` and the `repair-next` mode in `engines/quic-shape/benches/stream_names.rs`.
-- Finish the upstream Room check, then connect validated ACK and loss verdicts to the owned range store. The ring still drops a lost head record immediately, while the spec enables a first late ACK. Sender retirement and delivery of STREAM recovery effects across epochs are open. The entry point for the existing borrowed packet sender still has the original rewind behavior. The remaining stream, connection and endpoint input list is below. [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3), [RFC 9002 §6.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.1)
-
-## Continuation status
-
-- Run 7 started clean at `9e1d278330`. Main `5d3e2f1069` and QUIC spec `aa317b9712` are already ancestors. The strict lint branch is still outside main.
-- `SendBuffer::repair` binary-searches the live owner order and lends the prefix starting at the caller's repair cursor. The packet's sent end, packet budget, owner end and first acknowledged byte all bound the slice. A freed owner or already ACKed cursor produces an empty slice. The regression checks adjacent ACK ranges, a bitmap word boundary, limits, a late ACK, physical slot reuse and aliasing the original backing. The borrowed packet sender still needs to route validated packet verdicts to this owner store and keep late-ACK records under a spec-authorized lifetime. This is progress on the confirmed recovery finding. [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-- The new translated proof work is in `engines/quic-shape/verification/QuicStreamRepair.lean`. `clear_end_spec` and `clear_run_spec` give the exact first marked bit and clear prefix bounds. `slot_repair_spec` specifies original backing bytes and all range limits. `repair_slot_spec` specifies the greatest eligible live write offset. `repair_spec` composes lookup and slicing over the occupied ordered slots. `QuicStreamSendWitness.repair_boundary_run` uses the public translation on a one-owner snapshot with the two trailing bytes acknowledged. The read-only diagnostic over these translated modules printed only `propext`, `Classical.choice` and `Quot.sound` in `run7-witness-elaboration3.log`. Wiring and verifying a protected ACK-to-repair run remains open.
-- The Rust baseline with the new regression passed 35 tests, engine-only all-targets and all-features Clippy with warnings denied, formatting, and rustdoc. Aeneas regeneration and freshness passed. `run7-checks.log` records these under `../engine-quic-scratch`.
-- The repair benchmark uses 16 live 1,200-byte owners with the trailing 600 bytes acknowledged in each one. Five samples at one and two million calls pinned to CPU 10 gave 662.38 user instructions and 29.02 ns per selection on merged main. The matching driver took 14.00 instructions and 0.57 ns. The allocator interposer recorded 32 total calls at either count for each mode, so both had zero steady-state allocations. The measurement includes the driver and lends a slice without writing a packet. Build with `cargo bench -p fictionet-engine-quic-shape --bench stream_names --no-run --message-format=json` and run the emitted executable with `repair 2000000` or `repair-driver 2000000`. Full samples are in `../engine-quic-scratch/run7-main-repair-perf.log`. The store remains 112 inline bytes and the range owner 32.
-- The local ignored QUIC shape Lake manifest had pinned the shared checkout even after sourcing `cand6j-env.sh`. The run repointed that manifest to the lane's private Aeneas checkout. The first baseline also saw a local missing module after the translation changed mid-build. Subsequent builds reached the current generated modules and were blocked trying to replace shared read-only Mathlib outputs, beginning with `Mathlib.Tactic.Group.olean`. See `run7-trimmed-lean.log` in the scratch directory.
-- Gate record `../engine-quic-target/verify-runs/1795021205193938368.json` names this worktree and its private translator and reports translation success. Its Lake phase failed replacing read-only Mathlib files. The lane made a private copy of the dependency packages, leaving the shared source and build artifacts untouched. The lane's previous package symlink is preserved as `.lake/shared-packages.engine-quic` inside the private checkout.
-- The QUIC spec advanced to `179e092c03`. Its endpoint now ties CID issuance to an advancing source with distinct identifiers and reset tokens. Merge `a63bb19f06` carries the spec lane's changes and preserves this handoff.
-- Merge `7cd32a95a3` brings in main `eaa84bddbf`, including core receive-buffer improvements. Merge `75c2a998f5` brings in spec tip `d4952f6f8e` with no tree changes. Main still excludes the strict lint branch. Engine tests, engine-only Clippy, formatting, rustdoc and Aeneas regeneration and freshness passed after the main merge. Dependency-inclusive Clippy still fails on 34 existing `fictionet-core` diagnostics.
-- The private dependencies rebuilt under the same 20 GB scope, initially with six workers and then with twelve. The 8,010-job full build compiled `QuicStreamRepair` and `QuicStreamSendWitness`, including `repair_boundary_run`. Their printed dependencies were `propext`, `Classical.choice` and `Quot.sound`. The build's sole required target failure was upstream `QuicStreamsStorage.lean:385`. See `../engine-quic-scratch/run7-private-deps-lean-resumed.log`.
-- On the final merged source, `lake build --wfail QuicStreamRepair QuicStreamSendWitness` passed 7,955 jobs. The 8,018-job full build again reported only `QuicStreamsStorage` as a failed required target. The final gate record `../engine-quic-target/verify-runs/1795025164815026967.json` names this worktree and reports successful translation and a failed Lake phase. The gate log also records the failed Room declaration. Logs are `run7-merged-targeted-lean.log`, `run7-merged-lean.log` and `run7-merged-gate.log` in the scratch directory. The repair and its translation and proofs are present as uncommitted work because the full checks are required before the implementation commit.
-
-### Prior upstream Room proof blocker
-
-`QuicStreamSpec.Storage.acknowledged_restores_room` formerly claimed unconditional scheduler Room after `acknowledge s 0 s.next` on a valid, unsealed, unabandoned store. The Room rule also requires `s.next.toNat + c.segment < bound`. Take `ceilingLimits` and `ceilingStore (2^62 - 1)`. The store is valid, unsealed and unabandoned, all owner slots are free, and acknowledgement leaves the store as it was. `none_left` proves Room is false there. The spec lane added the offset premise in `b7a49b9628`.
-
-Keep the new Room rule and expose the exact postcondition as `room c (acknowledge s 0 s.next) ↔ s.next.toNat + c.segment < bound` under the existing configuration, validity and phase premises. The forward direction is Room's offset conjunct and `acknowledgement_keeps_offset`. The reverse direction combines that offset with `acknowledge_all` and `empty_room`. Acknowledging every owner restores storage room at the ceiling, and the offset reserve remains false. Recheck `none_left` and `segment_left` as boundary witnesses. The spec lane owns this correction. [RFC 9000 §§2.4 and 19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.8)
-
-- Run 6 merged `rebuild/quic-complete` at `aa317b9712` in `6c983153ff`. That merge has no file changes. Main remains `5d3e2f1069`, and `rebuild/lints` is still outside its ancestry. The spec now reserves terminal offset space in scheduler Room, as the Rust room check already does.
-- The run 6 Rust baseline passed 34 tests, engine-only Clippy for all targets and features with warnings denied, workspace formatting and engine rustdoc. The read-only Lean baseline failed when Lake tried to replace shared Aeneas and Mathlib build artifacts, starting with `Aeneas.Tactic.Step.DspecInduction`. The gate passed its translation phase and then failed during Lake workspace startup when a Mathlib hook tried to unpack 21 cache entries. The read-only mount prevented writes to the backend. The gate record `../engine-quic-target/verify-runs/1795017483943896708.json` names this worktree. Logs are `../engine-quic-scratch/run6-baseline-lean.log`, `run6-baseline-gate.log` and `run6-baseline-rust.log`. Resume verification when the shared backend is ready for a read-only build and gate startup.
-- The sent-row lifetime mismatch below is separate from the verification blocker. The packet spike drops a lost head row immediately. The reference `Step.acked` still accepts the first observed ACK for that record. The reference `Step.forget` advances only the receive floor. This run made no Rust or theorem changes.
-
-- Merged main at `5d3e2f1069` in `80673e036e` and `rebuild/quic-complete` at `3ab1167bc0` in `554d310aaa`. Main does not yet contain `rebuild/lints`.
-- The post-merge Rust baseline passed all 34 tests. The Lean baseline and two retries stopped in shared Mathlib while Lake attempted to replace build artifacts. The first missing module was `Mathlib.Data.NNRat.Defs`. The read-only mount prevented changes to the shared library. The latest attempt is in `../engine-quic-scratch/run5-baseline-retry2.log`. The post-merge verification gate remains pending.
-- Merged `rebuild/quic-complete` again through `a04a9a1fdd`. `7f38c84f99` adds the segment offset reserve to the scheduler storage spec and the connection CID issuance uniqueness contract. The spec lane also recorded a shared-cache failure for its gate of that change. Its root handoff remains available at its tip. This worktree keeps its engine handoff.
-- Once the shared artifacts are available, rebuild the baseline and run the gate. Then resume the outstanding packet recovery finding before new feature work. Validated ACKs need to settle the owned stream ranges, and repair selection must stop at the first acknowledged byte. The connection's sent-record lifetime must account for late ACKs. Preserve the live-row, retirement and congestion-epoch spec issues below.
-
-Branch `rebuild/engine-quic` in this worktree, started from main `46552cffa1`. Main `efc79a8126` was merged in `aa2eabf531` and `rebuild/quic-complete` `0a7c9732a5` in `4084f0af4b`. Those merges include the revised QUIC and TLS interface proofs. This implementation extends `engines/quic-shape`. All codec, spec, workspace manifest and lockfile changes on this branch came from upstream merges.
-
-## Packet review
-
-| Finding | Independent verdict |
-| --- | --- |
-| Partial packet updates after a fatal receive error | Confirmed and fixed in `abbb8951f8`. ACK syntax and ECN counts are validated before effects. The packet reader stages mutations and commits after the entire frame sequence succeeds. A sole STREAM frame stages only stream state. A fatal receive stores the error and enters closing. Protected regressions check the sent ring, bytes in flight, proposed credit, opened rows and refusal of further ordinary sends. CONNECTION_CLOSE transmission and closing-period scheduling remain part of the connection engine work. [RFC 9000 §§10.2, 13.1 and 19.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.3) |
-| Empty FIN refusal and data after final size | Confirmed and fixed for the packet writer in `67c3dfbdaa`. Empty FIN takes no credit, including after earlier data consumes all credit. Tracked ACKs settle FIN, and loss makes a repair at the original final size eligible. The protected Rust tests cover empty, separate and inline FIN, final-size extension refusal, and lost FIN recovery. A full translated protected send run and late verdicts after a sent row has been retired remain open. [RFC 9000 §§3.1 and 4.5](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.5) |
-| Sequence zero omitted from peer CID accounting | Confirmed and fixed in `abbb8951f8`. The handshake CID occupies an active slot, admission checks the advertised limit after applying the retirement floor, and headers use a surviving active CID. A repeated sequence already in the retirement queue keeps one obligation. Tests cover limit two and inspect the emitted DCID after retiring sequence zero. Endpoint retirement transmission and acknowledgement remain open. [RFC 9000 §§5.1.1, 5.1.2 and 19.15](https://www.rfc-editor.org/rfc/rfc9000.html#section-5.1.1) |
-| ACK deadline postponement and missing idle restarts | Confirmed and fixed in `abbb8951f8` for packet scheduling. It preserves the earliest deadline, expedites for a second outstanding eliciting packet, reordering, gaps or a CE mark, and restarts idle timing on each processed receipt and the first subsequent eliciting send. Disabled idle timing stays disabled. Tests check the actual rows. ACK transmission, the stream enqueue handoff and a scheduled connection tick remain open. [RFC 9000 §§10.1, 13.2.1 and 13.2.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.2.1) |
-| Rewound send cursor crosses acknowledged ranges | Confirmed. `de348e54b5` fixes byte selection at the protected sender using the owned store and the authenticated sent-range verdict. `cb58c0cd1c` preserves late ACKs across frames within a receipt. Run 12 preserves lost records across receipts until a successful send needs the oldest settled slot. Scheduling, ownership of retained verdicts and the spec retirement boundary remain open. [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3), [RFC 9002 §6.1 and Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.1) |
-| Authentication failures past receive integrity limit | Confirmed and fixed in `abbb8951f8` for the 1-RTT receive path. The constructor takes the negotiated integrity allowance independently of the send key limit. An excess failure enters closing with AEAD_LIMIT_REACHED and blocks further ordinary packet work. The protected Rust test checks the boundary. The translated run below starts at the failed-open verdict. Other key spaces and a protected translated witness remain open. [RFC 9001 §6.6](https://www.rfc-editor.org/rfc/rfc9001.html#section-6.6) |
-
-| Translated theorem | Statement |
-| --- | --- |
-| `QuicPacketTransitions.frame_error_rollback` | If the translated reader returns a decoded frame error, it returns the original packet space, streams and peer CID inventory. |
-| `QuicPacketTransitions.close_spec` | The translated close records the exact reason and closing phase, preserving all other connection fields. |
-| `QuicPacketTransitions.authentication_failure_spec` | Below the configured allowance, the translated failed-open handler increments the count and discards. At or above the allowance it increments, reports AEAD_LIMIT_REACHED and enters closing. The machine count saturates at the integer ceiling. |
-| `QuicPacketTransitions.closing_receive_spec` | With closing phase, the translated ordinary receive preserves the input packet and the whole connection. |
-| `QuicPacketTransitions.authentication_failure_run` | The translated constructor produces a confirmed connection with limit one and zero failures. Its next failed-open verdict is tolerated, the following one closes the connection, and ordinary receive after closing refuses. |
-| `QuicPacketTransitions.carries_fin_spec` | When the row exists and its end offset fits, the translated selector carries a first FIN after the full offered range at or above the greatest sent offset. On a sealed row it carries only a pending FIN at the original final size. The rule covers an empty offered range. |
-
-Packet spike measurements use the release driver in `engines/quic-shape/examples/bench.rs`, pinned to CPU 10. Each workload ran five times at one and two million operations. Instructions are the difference of the two mean user-mode counts divided by one million. Time is the median elapsed time at two million operations, including the driver and its batched ACKs. The interposer reported 17 allocations at both counts for packet modes and 15 at both counts for the ACK workload. Null protection isolates engine work. The checksum mask is a test stand-in.
-
-| Workload | User instructions/op | ns/op | Steady-state allocations/op |
-| --- | ---: | ---: | ---: |
-| Send 1,200-byte STREAM, null protection | 1,302.10 | 53.83 | 0 |
-| Send and receive 1,200-byte STREAM, null protection | 2,202.09 | 84.42 | 0 |
-| Send 1,200-byte STREAM, checksum mask | 40,386.09 | 1,839.99 | 0 |
-| Send and receive 1,200-byte STREAM, checksum mask | 80,343.11 | 3,715.99 | 0 |
-| ACK sixteen ranges across 32 tracked packets | 5,349.00 | 251.75 | 0 |
-
-Raw samples are in `../engine-quic-scratch/packet-perf.log`.
-
-The packet changes passed 31 Rust tests, engine-only Clippy with warnings denied, formatting, rustdoc, Aeneas regeneration and freshness, and the full 7,993-job Lean build with warnings treated as errors. The gate record `../engine-quic-target/verify-runs/1795013225664209153.json` names this worktree and reports zero translation axioms.
-
-Packet receive, CID and timer changes are in `abbb8951f8`. FIN changes are in `67c3dfbdaa` and passed 34 Rust tests and the same checks. The full Lean build passed 8,001 jobs. Gate record `../engine-quic-target/verify-runs/1795013603874707387.json` names this worktree and reports zero translation axioms.
-
-After the FIN changes, the allocation counts were still flat between one and two million operations. The release driver reported 1,351.3 instructions and 38.11 ns for a 1,200-byte send, and 2,258.5 instructions and 69.80 ns for its send-and-receive pair with null protection. Recording 32 packets took 924 instructions and 41.41 ns. The sixteen-range ACK workload, including its record and second ACK, took 5,537 instructions and 184.46 ns. Raw samples are in `../engine-quic-scratch/packet-fin-perf.log`.
-
-The measured sizes on x86-64 are 17,752 bytes for `Connection<Mask>`, 5,216 for each `PacketSpace`, 1,048 for the spike stream table, 528 for the peer CID inventory, 80 for the timer table and 48 for each key record. The packet benchmark uses a single STREAM frame. Mixed packets take the full draft path, and the ACK benchmark calls the decoded ACK handler directly.
-
-The timer bridge proof is still open. The draft is in `../engine-quic-scratch/timer-proof.patch` after direct Lean retries encountered missing or incompatible shared build artifacts. The packet tests check the timer rows, and the implementation uses core `TimerTable` with capacity equal to the number of rows.
-
-## Owned writes and receive credit
-
-The write-room spec and its fitted invariant have landed. The Rust constructor now rejects invalid send limits and initial receive credit that exceeds the configured stream or connection windows. MAX_DATA authorizes precisely a legal value within released offsets plus the connection window. The control boundary takes the release total from the row owner. When the receive rows are integrated, maintain that total incrementally and prove its equality to the reference sum. The per-stream MAX_STREAM_DATA cap and receive window store still need implementation.
-
-`stream::send::SendBuffer` reserves the configured number of descriptors and their ACK bitmaps in its constructor. Writes move a core `Piece<B>` into a vacant stable slot or return it unchanged. A compact order vector lists write offsets in insertion order and reuses free slots after out-of-order ACKs. ACKs free an owner after its last byte is acknowledged, and reset releases all retained owners. The write and ACK paths allocate no descriptors or bitmaps after construction. The design uses a runtime-configured fixed slot count, which matches the spec configuration. Integrate by reserving storage before admitting a row. The ACK bitmap and abandon paths have Rust tests and a translation. Their protocol-step proofs are open.
-
-| Theorem | Statement |
-| --- | --- |
-| `QuicStreamControl.starts` | The translated constructor validates the two parameter sets, positive blocked interval, the four initial receive caps and the send limits. A successful call builds the exact spec initial control state. |
-| `QuicStreamControl.transmit_max_data_step` | Given the related release total, a taken call emits the exact credit frame and current maximum. A refusal preserves the control and excludes every spec transition for that input. |
-| `QuicStreamControl.max_data_cap_spec` | Computes the minimum of 2^62 − 1 and released offsets plus the connection window. |
-| `QuicStreamSend.write_storage_spec` | A refusal preserves the store and returns the same owner. Success appends precisely the offered owner in slot order, updates the offset and charges, and preserves the slot-layout invariant. |
-| `QuicStreamWrite.row_room` | Room is exactly a writable row with a free descriptor, visible-byte reserve and offset headroom for the largest configured segment. |
-| `QuicStreamWrite.write_step` | Given a related materialized row in a reachable live machine, a taken write yields the exact spec replacement and keeps the write-side relation. Refusal preserves the Rust row and the offered Piece and excludes every matching spec step using the upstream `write_enabled_iff`. The view relates contents, ordered offsets and footprints, the history cursor, limits, charges and writable state. Whole-machine lookup, the closed gate, and the ACK bitmap relation still need integration. |
-| `QuicStreamWrite.finish_step` | A first finish seals the related row at the write cursor without releasing owners. Refusal preserves the entire row and excludes every reference Finish transition for that input. |
-| `QuicStreamSpec.write_absent` | An absent row has no reference write transition. |
-| `QuicStreamNamesWitness.seventeen_peer_rows` | A configured client advertising 17 peer bidi streams, with zero data credit, must materialize the 17 peer names implied by STREAM_DATA_BLOCKED for ID 65. Every allowed choice for that spec receive transition creates the same seventeen rows. |
-
-`QuicStreamControlWitness.connection_window_run` checks the translated cap at 65,536 and a preserved state and absent transition at 65,537. `QuicStreamSendWitness.one_slot_run` runs the translated constructor and both sides of the write operation. `QuicStreamWriteWitness.write_slot_run` uses the two-sided step theorem with a reachable opened reference row, instantiates flow control at zero peer credit, accepts a four-byte owned write and refuses a second when the one descriptor is full. There are eight configured visible bytes, so the refusal is due to the slot. `QuicStreamWriteWitness.finish_after_write_run` then seals the outstanding four-byte write at final size four, preserves the owner and refuses repeated Finish in the same state. The earlier wire witness still uses the translated varint codec. Translated ACK, retransmission, encrypted packet and receive delivery runs remain open.
-
-### Current performance measurements
-
-Each row ran five times per iteration count, pinned to CPU 10. The tables were populated with 128 stream names or 16 live 1,200-byte send owners. Instructions are the difference of mean user-mode instruction counts over the two iteration counts. Nanoseconds are the median at the larger count and include the driver. Control runs used 20 and 40 million iterations. Send runs used one and two million iterations. The interposer saw 32 allocation calls over each entire process at both one and two million iterations, including startup and reservation.
-
-| Workload | User instructions/op | ns/op | Steady-state allocations/op |
-| --- | ---: | ---: | ---: |
-| Name driver | 7 | 0.45 | 0 |
-| Existing name through Control | 39 | 1.70 | 0 |
-| Open and drain eight peer names | 77 | 3.26 | 0 |
-| Send driver | 15 | 0.90 | 0 |
-| Full ACK and replacement write | 781 | 33.00 | 0 |
-| Two reordered partial ACKs and replacement write | 2,384 | 107.74 | 0 |
-
-`Control` is 328 bytes, `Receive` is 24, `SendBuffer<&[u8]>` is 112 inline and `Piece<&[u8]>` is 32. The send store also reserves heap storage for the order indices, descriptors and bitmaps. The driver is `engines/quic-shape/benches/stream_names.rs`. Raw data is in `../engine-quic-scratch/finish-perf.log` and `finish-allocations.log`.
-
-## Stream control
-
-`stream::control::Control` now owns the four name lanes, independent ACK and accept limits, open demand, the transport parameters, global flow-control values, clock, flight count and closed state. It distinguishes peer and local credit in both roles. A received STREAM_DATA_BLOCKED that opens implicitly advances one lane and returns an owned range of names, whose ordered IDs the caller drains before the next engine input. The scalar control operations use fixed storage. The Rust table that holds mutable per-stream records and their payload owners is still open.
-
-The `QuicStreamControl.view` translation models all scalar state, including the distinction between concrete stream types and the spec's periodic updates at out-of-range keys. It takes the stream directory as a parameter. Control steps preserve that directory or, for successful opens, relate the result to the exact initial records from `openThrough`. The caller still has to supply and maintain a concrete stream directory. These are theorems against actual `MachineStep` constructors, over the control component.
-
-| Translated theorem | Statement |
-| --- | --- |
-| `starts` and `initial_limits_spec` | Validation rejects precisely invalid transport parameters or zero blocked interval. Success gives the exact spec initial machine. Stream initial send and receive limits and the receive-window target agree in both roles and directions. |
-| `open_step` | `Opened` gives the named spec transition, including directory extension and cleared demand. `Blocked` takes the spec step for reporting the current limit and setting demand. `Closed` leaves the Rust control unchanged and proves that no Open transition exists. |
-| `cancel_open_step`, `accept_step` | Cancel clears demand even after closure. Accept raises the peer type's cumulative application limit and is refused only after closure, leaving the control unchanged. |
-| `closed_step`, `tick_step` | Closing notifies only on the first transition. Tick advances the translated clock and stores the exact supplied flight count when the trusted elapsed value and clock fit in u64 milliseconds. |
-| `transmit_max_data_step`, `transmit_max_streams_step`, `transmit_streams_blocked_step` | Taken gives the spec wire effect and exact credit state. Refusal preserves the control and proves the corresponding spec transition disabled. |
-| `receive_max_data_step`, `receive_max_streams_step`, `receive_data_blocked_step`, `receive_streams_blocked_step`, `receive_stream_data_blocked_step` | Each decoded receive is consumed. Closed connections absorb the input. Legal credit advances by max. Blocked frames grant no credit. STREAM_DATA_BLOCKED opens exactly the implicit range or produces the exact protocol close. Invalid numeric fields generate FRAME_ENCODING_ERROR. |
-| `acknowledge_max_data_step`, `acknowledge_max_streams_step` | These always consume the acknowledgement. Live connections raise the corresponding known credit, and closed connections absorb it. |
-
-`QuicStreamControlWitness.started` checks the translated constructor with unequal client and server credit. `wire_peer_open_run` decodes the ID and limit from STREAM_DATA_BLOCKED bytes through the translated varint codec and applies the receive theorem. `wire_peer_open_drain` drains the returned batch through translated Source, yielding 1, 5, 9 and then empty. `blocked_and_cancel_run` runs translated Open at zero local credit, transmits STREAMS_BLOCKED, cancels the application request, and exercises the refusal theorem for the same transmit after cancellation. `clock_run` proves the trusted clock premise for 250 elapsed milliseconds and two packets in flight and consumes the translated tick. Packet authentication, owned payload delivery and recovery witnesses remain open.
-
-## Done so far
-
-- Rust `stream::Input<B>` matches all 22 `QuicStreamSpec.Action` constructors. Its nine frame forms carry decoded fields. STREAM and service payloads use core `Piece<B>`. Aeneas translates the input type along with the executable stream-name paths.
-- `Names` stores a cumulative mark and a credit limit for one stream type. Peer preparation validates the ID and direction before computing a potential update. Commit checks that the plan still starts at the current mark and fits the credit. `Openings` holds the pending ordered IDs in 16 bytes and supports the core `Source` and `Holds` traits directly. The caller is responsible for selecting the correct type using the ID or direction and committing before consuming a prepared batch.
-- Rust tests cover new and existing peer names, the largest legal stream ID, stale commit, local-open block and recovery on increased credit, local close and bad direction or credit. The crate still runs the inherited spike packet tests.
-
-## Translated theorems and witnesses
-
-| Theorem | Statement |
-| --- | --- |
-| `new_spec` | The constructor rejects precisely credit greater than 2^60. Accepted credit initializes a legal mark at zero. |
-| `extend_spec` | Legal MAX_STREAMS leaves the mark unchanged and raises credit by max. An out-of-range update is refused with the name state unchanged. |
-| `peer_name_spec` | Across all translated input constructors, the five stream-specific receive frames map to the exact ID and half specified by their frame form. |
-| `prepare_spec` | For a related name state, each of Existing, New, Encoding, StreamState and StreamLimit agrees with `QuicStreamSpec.prepare`. New carries the exact ordered list of implicit opens. |
-| `commit_spec` and `commit_prepared` | Commit accepts exactly a current, fitting batch and preserves the name state on refusal. A successful spec-prepared batch always commits to the mark in `openThrough`. |
-| `holds_spec` and `pull_spec` | Holds is equivalent to pending IDs. Each translated pull returns the head and leaves precisely the tail, with the last ID fixed. |
-| `open_spec` and `open_step` | The two successful name outcomes give the precise allowed or flow-blocked `MachineStep.open` batch and a related mark for the affected type. The closed result leaves that mark unchanged and proves no spec Open step is enabled. This relation is over the affected name state. |
-
-`peer_open_run` starts a client with bidi credit of four, classifies decoded STREAM_DATA_BLOCKED for ID 9, prepares and commits the translated name state, and drains 1, 5, 9, then empty. It instantiates the preparation and commit proofs and gives an actual `MachineStep.receive` for the spec. `local_open_run` takes translated Open on a live client and instantiates `open_step` with local bidi ID 0. These runs use the decoded stream interface. Packet codec and payload delivery witnesses are pending.
-
-## Measured stream-name paths
-
-x86-64 release profile, Rust 1.99, pinned to CPU 10. Each workload ran five times at 20 and 40 million iterations. Instructions are the difference of the two mean `perf stat -e instructions:u` counts divided by 20 million. Time is the median reported at 40 million iterations, including the loop. The allocator interposer counted 14 calls over the entire process at both 10 and 20 million iterations for each mode.
-
-| Workload | User instructions/op | ns/op | Steady-state allocation calls/op |
-| --- | ---: | ---: | ---: |
-| Driver ID loop | 7 | 0.32 | 0 |
-| Existing name, 128 names already opened | 37 | 1.30 | 0 |
-| Prepare and commit eight peer names, then drain all eight | 68 | 2.95 | 0 |
-
-The existing-name workload measures 30 instructions per operation above its driver. `Names` and `Openings` are 16 bytes each, `PeerAdmission` is 24, and `Input<Arc<[u8]>>` is 72. These figures cover only the name paths. The reproducible driver is `engines/quic-shape/benches/stream_names.rs`. Raw measurements are in `../engine-quic-scratch/perf.log` and `allocations.log`.
-
-## Current checks
-
-- This run's engine changes passed 34 Rust tests, engine-only Clippy with warnings denied, rustfmt, rustdoc and Aeneas regeneration and freshness. Dependency-inclusive Clippy still reports 34 lints in `fictionet-core`.
-- The post-merge engine `lake build --wfail` passed 8,001 jobs. The engine gate passed with the Room changes before the final upstream merges. Record `1795013962220833286.json` names this worktree and has no translation axioms. The later merges changed upstream specs and trace checks.
-- Post-merge gate runs hit missing shared Lean artifacts. The combined run `1795014050255524168.json` encountered missing Mathlib Translate and Group Hom modules. The engine-only runs `1795014832461604411.json` and `1795014904902733090.json` encountered missing Mathlib Init and Batteries Lint modules. Those records all name this worktree. Restore a consistent pinned Lean build cache before rerunning the post-merge gate.
-
-## Earlier stream checks
-
-- Cargo test passed all 25 tests, including refusal identity, out-of-order bitmap ACKs and slot reuse. Formatting, engine-only Clippy with warnings denied, and rustdoc passed. Dependency-inclusive Clippy encountered 34 existing lints in core.
-- Aeneas regeneration and freshness checks passed. The engine translation declares zero axioms.
-- `lake build --wfail` passed 7,957 jobs. Printed engine theorem dependencies are limited to `propext`, `Classical.choice` and `Quot.sound`.
-- Main’s `cargo xtask verify engine-quic-shape` passed. The record `../engine-quic-target/verify-runs/1795011031064871023.json` names this worktree and has an empty translation-axiom report.
-
-## Previous checks
-
-- Cargo test passed all 22 tests. Clippy passed for the engine and its targets with `--no-deps -- -D warnings`. The dependency-inclusive invocation failed on 34 existing core lints. Formatting and rustdoc passed.
-- `cargo xtask aeneas engine-quic-shape` regenerated the translation and `--check` found it current. The generated groups contain zero axioms.
-- The full engine verification package passed `lake build --wfail` with 7,919 jobs. Printed translated theorem and witness dependencies are limited to `propext`, `Classical.choice` and `Quot.sound`.
-- `cargo xtask verify engine-quic-shape` passed. Record `1795007886671052220.json` in `../engine-quic-target/verify-runs` names this worktree and records the verified engine changes before commit. The gate's translation-axiom report is empty.
-
-## Stream Room and remaining spec changes
-
-1. **Reserve terminal offset space in scheduler Room.** Commit `36a16fb976` adds `next + segment < 2^62` to the Rust room check. `QuicStreamSend.room_spec` computes this exact condition alongside the writable state, slots and byte cap. `QuicStreamWrite.row_room` relates it to the reference cursor and owners, and `row_room_admits` derives an actual reference Write transition for any fitting range on a related live row. `QuicStreamSendWitness.offset_room_run` executes the translated store at the one-byte, zero-byte and four-byte boundaries with free descriptors and byte budget. It shows two owner-preserving refusals and two accepted writes. These are store states at specified offsets. Upstream `7f38c84f99` added the scheduler-side reserve and its `room_admits_step` theorem. The producer signal at the terminal cursor remains open. [RFC 9000 §§2.4 and 19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.8)
-2. **Reserve live stream rows when advertising credit.** `Parameters.Valid` admits local initial counts up to 2^60. `MachineStep.maxStreams` can advertise any count up to that bound without checking `acceptLimit` or live rows. An authenticated peer can open every credited bidi name and give each an independent send limit through MAX_STREAM_DATA while sending no stream bytes. Require a configured per-type live capacity. The current `row_for_receive` can produce STREAM_LIMIT_ERROR inside advertised credit when its sixteen slots are full. The translated control keeps name admission independent of this table. For each peer type enforce `live + (advertised - nextName) ≤ capacity` initially and after raising credit. An implied open moves one reservation to a live row. Retirement frees a live row and never lowers cumulative credit or `nextName`. For local types, account for live rows in local Open admission independently of the peer's advertised limit. A frame within advertised credit must still be processed. The compact range in this unit preserves all notifications, including sparse jumps. Live rows remain a separate resource. [RFC 9000 §§3.2, 4.6, 19.10 and 21.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.6)
-3. **Use aggregate retired accounting and a bounded receive window.** `MachineStep.retire` only sets a flag and retains every per-stream record in `Machine.streams`. The diagnostic lemma `retired_priority_enabled` shows that `MachineStep.stream` still enables a per-row priority update after retirement. Before reclaiming rows, specify what each local command and late peer frame does on a retired name. At retirement add the final receive, emitted and claimed amounts to cumulative counters, and preserve the monotone name marks. Include the optional late FINAL_SIZE_ERROR rule under §4.5 so retired names stay closed with no new credit charge. The upstream receive-cap rules now use the released offsets and the read prefix. A future retirement rule needs to preserve these totals when reclaiming a row. The `retired_priority_enabled` lemma continues to demonstrate that a retired stream cannot be represented by these counters alone. [RFC 9000 §§4.1, 4.2, 4.4, 4.5, 4.6 and 19.9](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.5)
-4. **Preserve stream recovery across congestion epochs.** `QuicConnSpec.Step.acked` permits the first acknowledgement after loss, but `Step.acked` and `Step.lost` emit no feedback when the record's epoch differs from the current path epoch. `acknowledge` and `loseFrame` do not send STREAM verdicts by a separate effect. Add stream ACK/loss effects driven by the sent STREAM ranges and FIN, independent of congestion feedback. Preserve a reachable late-ACK witness across a path change. [RFC 9000 §§9.4 and 13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-5. **Specify sender-side retirement for settled records.** `recordSend` inserts records, and `Step.acked` and `Step.lost` mark them without deleting them. `SentHeld` counts only outstanding rows, so `sentLimit` does not bound the retained records. `Step.forget` changes only `receiveFloor`; Retry and key discard clear entire spaces. Add a separate retirement transition keyed by space and packet number, enabled only for acknowledged records and declared-lost records whose repair obligations have been recorded. Charge every retained record to a configured limit. An ACK for a retained lost record still settles its STREAM ranges and FIN. An ACK for a retired lost record can consume peer acknowledgement information with no packet or stream feedback. The repair duty remains until an ACK of a retained transmission settles it. A full table must still admit recovery feedback and release an eligible row without waiting for an unrelated outstanding packet. Run 12's contiguous ring waits if the oldest record is outstanding, even when a later slot could be retired. The spec currently allows a send based on the outstanding count. A stable-slot sender that can reclaim a later settled record would close that gap. Prove retention, room under repeated loss and repair, and both sides of the late-ACK boundary. The RFC allows detecting spurious loss and leaves the retention policy open. [RFC 9002 §6.1 and Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.1), [RFC 9000 §13.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.3)
-6. **Carry the close source through the connection effect.** The peer transport and application close branches enter draining and emit `Effect.closed error`. Local commands, TLS alerts and receive validation failures emit the same constructor. Give `Effect.closed` a source value that distinguishes local transport or application closure from peer transport or application closure. Carry it through the endpoint and stream adapters. Keep the existing silent idle, stateless reset, key exhaustion and packet-number exhaustion outcomes distinct. Re-prove the interface fit and show a local and a peer close with equal error values expose different sources. [RFC 9000 §§10.1–10.3 and 19.19](https://www.rfc-editor.org/rfc/rfc9000.html#section-10)
-7. **Put machine-domain admission at the engine interface.** `Step.clock` can advance an unbounded `Nat` clock to `2^64` on a live connection with idle timing disabled. Define support and input admission for representable clocks, counters and extents in the engine interface, and prove the original protocol run under the explicit domain hypothesis. Derive refusal, with the whole implementation state unchanged, at the domain boundary. The protocol idle and recovery relations can continue using unbounded durations. Prove the default configuration and all real witness inputs fit this domain. The u64 millisecond horizon is about 584 million years. [RFC 9000 §10.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-10.1), [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1)
-
-## Open in order
-
-Stage per-frame RTT and backoff updates and derive the counter and row invariants for the actual frame walk. Lift the cursor and complete decoded ACK state effects through translated protected receive. Make the scheduler own authenticated verdicts, owner selection and repair progress. Prove the retention rule against the upstream retirement transition once it lands. The next stream milestone is a bounded directory that can take every within-credit peer action. The live-row reservation and retirement rules must land upstream before using a full-directory refusal or deleting a retired row in the engine proof. The QUIC stream top theorem, full-state Starts, machine-level two-sided steps and scheduled Holds, Room and Wake remain open. The connection and endpoint input coverage also remains open.
-
-1. Materialize stream records and implement the owned service boundary. Missing stream actions are `priority`, `notifyReadable`, `notifyWriteBlocked`, `deliveryMode`, `reset`, `stop`, `deliver`, `deliverAt`, `endRead`, `readReset`, `lost`, and `retire`. Remaining `receive` frames are STREAM, RESET_STREAM, STOP_SENDING and MAX_STREAM_DATA. Remaining `transmit` frames are STREAM, RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, DATA_BLOCKED and STREAM_DATA_BLOCKED. Remaining `acknowledge` frames are STREAM, RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, DATA_BLOCKED, STREAM_DATA_BLOCKED and STREAMS_BLOCKED. `write` and `finish` have exact proofs for a related row on a live connection. The concrete row directory, whole-machine dispatch and its absent and closed refusal paths are open. Name admission alone is available for all peer stream-specific frames.
-2. Prove full-state Starts, two-sided steps, Holds, Room, Wake, and `QuicStreamSpec.Correct` over an actual scheduled machine. Add translated witnesses for payload delivery, retransmission and application notifications.
-3. Implement the connection. All `QuicConnSpec.Event` constructors lack end-to-end coverage against the spec, including `clock`, `datagram`, `packet`, `reset`, `versionNegotiation`, `convert`, `incompatible`, `readSecret`, `writeSecret`, `parameters`, `unreadableParameters`, `complete`, `read`, `write`, `deliver`, `send`, `flush`, `dropDatagram`, `sealFailure`, `close`, `alert`, `recovery`, `acked`, `lost`, `probe`, `retry`, `forget`, `keyUpdate`, `dropOldKeys`, `issue`, `retire`, `newToken`, `abandon`, `forgetAddress`, `buffer`, `preferred`, `mtu`, `routeMtu`, `minimumMtuFailed`, `discoverMtu`, `serverRetry`, `configure`, `streamReady`, `streamProcessed`, `replayClose` and `socketClosed`. The inherited spike uses core timers and a combined AEAD/header-protection contract for a subset of packet paths.
-4. Implement the endpoint. All `QuicEndpointSpec.Action` constructors are still missing runtime or end-to-end proof coverage: `datagram`, `open`, `accept`, `reject`, `processed`, `peerParameters`, `close`, `applicationClose`, `peerClose`, `send`, `closingPacket`, `issueId`, `retireId`, `peerId`, `retirePeerId`, `retirementAck`, `idleExpired`, `discardClosingKeys`, `path`, `validatePath`, `recentAddresses`, `receiveToken`, `discardToken`, `issueToken`, `retryPull`, `negotiationPull`, `refusalPacket`, `resetPull`, `noticePull`, `bufferedPull`, `discardBuffered`, `networkPull`, `resetOutputPull`, `updatePto`, `advanceSource`, `advertiseReset`, `issuePreferred`, `compatibleVersion`, `rebind`, `tick` and `socketClosed`.
+# Split status (supervisor, iteration 1, 2026-11-18)
+
+The lane runs as a split workflow: forks A (timer liveness), B (handshake), C (higher keys and seal), and a supervisor that merges, reviews, decides and relays. Board: `.fictionet-comp-work/quic-split/board.md` (read "Supervisor decision, iteration 1" first). Decisions on file: `fictionet/crm/ideas/quic-split-decisions.md`. Nothing pushed.
+
+## Merged
+
+Proof tip `796ec23a53` = round 19's `7d074379ab` + fork A `ad6d1264a6` + fork B `d436b3bd4b` (with TLS `rebuild/tls-complete-history` `ba9b3a9eae`) + fork C `07c8019f8e`. No conflicts; the quic-conn lakefile keeps every fork's `lean_lib`. No statement and no engine definition changed in the merge. quic-conn (with engines/tls) builds whole with `lake build --wfail`. quic-endpoint, quic-streams, quic-shape and specs/tracecheck are untouched since `7d074379ab`. Main (5a98eb194c) is not merged yet: fork B does it first in iteration 2.
+
+## Gate
+
+Mac gate started 2026-11-18 20:33 on `796ec23a539f992ddb85c77fad49cc1180ccf939` with engines/quic-conn/verification, engines/quic-endpoint/verification, engines/quic-streams/verification, engines/quic-shape/verification and specs/tracecheck (pid 771955). Not waited for. Result: `force-all/mac-gate-logs/796ec23a539f992ddb85c77fad49cc1180ccf939.log`; the next iteration reads it. Local: quic-conn built whole with `lake build --wfail` (exit 0, 20:33); quic-streams and specs/tracecheck building locally at the time of writing (`quic-split/sup/build2.log`).
+The earlier gate on `13adb5e2fd` (round 17) left an empty log and no process: it has no result.
+
+## Proved this iteration
+
+- **A.** `quiet_sends_bounded`, `quiet_numbers_bounded`, `quiet_sends_inventory` (QuicConnQuiet.lean): with no peer packet and no Retry, sends ≤ owed acknowledgments + verdicts + one `sentLimit`. `urgent_no_stuck_pto`, `packet_settles_by_urgent` (QuicConnSettle.lean).
+- **B.** QuicHandshakeRun.lean: `flightTrace` (13 engine steps on TLS's `handshakeService` walk), `flight_tls_quiet`, `flight_advances`; `heldFinishedTrace`, `held_finished_not_quiet`; the blockers `handshake_alpn_none`, `handshake_completion_none`, `complete_none_ends`, `server_parameters_refused`, `handshake_parameters_refused`.
+- **C.** `initial_ack_by` for the largest processed number (QuicConnInitialAck.lean); `ack_fill_send`, `later_owed_enabled` (a 1200-byte Initial of ACK frames, no PADDING); `beforeRun`/`afterRun` with `before_not_shown`, `after_shown`, `after_sample_first` (QuicConnCongestionWitness.lean); `image_split`, `image_protected`, `send_protected` (QuicConnSeal.lean); `CidInventory`, `BacklogInventory`, `reachable_inventory` and the inspection bounds (QuicConnCidInventory.lean).
+
+## Decisions (exact definitions on the board)
+
+1. A failed seal closes the connection with INTERNAL_ERROR, once. Owner C, then A drops the seal-failure term.
+2. Every ACK frame the engine builds covers the oldest ready owed number (`AckOldest`, `Step.send`'s `ackOldest`). Owner C. `initial_ack_by` then loses `top`.
+3. At most one ACK frame per packet built (`oneAck`). Owner C.
+4. A second TLS walk with `h3` and the two connection ID parameters; `handshakeService` stays as the negative fixture. Requested on the TLS board. B consumes it.
+5. An accepted Retry resets recovery and drops the datagram being built. Owner B.
+6. The path premise is counted at the UDP output (`Outgoing.number`, `WireElicitingAt`). Owner A.
+7. Check 6 stays open; the header line is not written.
+8. Witnesses are reached states: the sparse CID example becomes a run. Owner C.
+
+## Open must-fix
+
+- A: A1 (verdicts in the quiet bound), A2 (`others`, mixed spaces), A3 (window ending closed); review 1834 items 1 to 5; `silentRun`, `lossyRun`; the driver obligations; the timer check after Retry.
+- B: B1 (padded server Initial), B2 (no clock step at `h9` with the ACK enabled before any `Urgent` use); Decision 5; 1709 QUIC-H1; the positive handshake and the CID suffix (wait on Decision 4); S13.
+- C: Decisions 1, 2, 3; C1 (`initial_ack_by` escapes), C2 (installed-key seal corollary, stated plaintexts), C3 (ACK-triggered congestion interval and the window reduction before the next send), C4 (sparse CID run).
+- All: differential tests and paired benchmarks against quinn/quiche (owner requests of 18:50 and 18:55). No table yet.
+
+## Findings file
+
+`reviews-62b/findings/rebuild-quic-complete.md`. Closed by this merge: S8 (but C4), 1441 QUIC-H1 at the image level (but C2), 1709 QUIC-H2's paired intervals (but C3), 1834 item 5's first step, the negative half of 1834 item 7, 1907 item 7's fixture error. Open: 1441 QUIC-H2 general case, 1709 QUIC-H1, 1834 items 1 to 6 and the positive half of 7, 1907 items 1 to 6, S13.
+
+## Engine definitions changed this iteration
+
+None merged. Decisions 1, 2, 3, 5 and 6 will change `Step.sealFailure`, `Step.send`, `Coalescable`, `Step.retry` and `Outgoing`; the plan is relayed in `codex-wave2/header.md` ("QUIC spec split, iteration 1").
+
+# QUIC complete: handoff (round 19, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r19-scratch/` (`lean.sh <pkg> <abs log> [targets]`). Stopped at the coordinator's request (QUIC moves to its own workflow); the workflow continues from this tip.
+
+## Commits
+
+- `7a4d614f3e` Step facts for `packet_settles_by` (new QuicConnSettle.lean, new `lean_lib` in the lakefile).
+- `cd6f6f87ff` `packet_settles_by`, with its closed bound.
+- `5ef87a944c` `retirement_by` without its extra hypothesis (`reachable_deadline`).
+- `4037889e4e` `Step.sealFailure` gets `skip` (engine definition); `ackedRun` meets `AcksOneOf`, `Urgent`, `Punctual`; `punctualRun` breaks `AcksOneOf`.
+
+Built with `lake build --wfail` at `4037889e4e`: quic-conn whole, quic-streams whole, specs/tracecheck whole. quic-endpoint and quic-shape import nothing from quic-conn. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gates
+
+- `13adb5e2fd` (round 17): still queued on Mac slot 1 at the end of this round (log empty, not killed). So this round's tip was not gated (one gate of mine at a time). Next gate: `4037889e4e` (or later) with the five packages, once `13adb5e2fd` finishes.
+
+## Task 2: `packet_settles_by` (QuicConnSettle.lean)
+
+Statement: under `Urgent`, `Punctual`, `AcksOneOf tr space start k delay`, `PeriodsWithin tr space start base`, an `Outstanding` packet at `start` whose space is kept (and confirmed for Application), backoff `c` at `start`, and no other space holding a packet over `[start, m]`: once `record.time + (SettleSpan age base c k).1 + delay + base < (tr.state m).now` (`age = start.now - record.time`), some step in `[start, m)` resolved the packet, or a PTO or an owed probe was `Stuck`, or `AmplificationBlocked` held. Closed form (`settle_span_le`, `packet_settles_by_closed`): `(SettleSpan age base c k).1 ≤ (2 * age + base + 2 ^ c) * (6 * base + 6) ^ k`.
+
+- `others` (no other space holds a packet) is RFC 9002 Appendix A.8: a loss time in any space replaces the PTO (round 18 finding).
+- **Found against the brief: the backoff is not bounded by `c + 2k`.** Several `Step.probe` steps can fall at one clock value: RTT samples from the peer at that value can shorten the period, and A.8 recomputes the timer from the current RTT; a client keeps its backoff on Initial acknowledgments (6.2.1), so in the client Initial space the count can jump by more than one per probe send (needs several samples at one instant, so `sentLimit` above about 6; not exhibited as a trace). The proof bounds the backoff by elapsed time instead: `due_backoff` (at every expiry `last + 2 ^ ptoCount ≤ now`), at most one PTO loss per interval (`step_room_kept`: the freed row stays free until an ack-eliciting send), and no clock advance after a probe before its send (`step_space_kept`, else `Stuck`). Hence the base in the closed form, not 2.
+- New: `pto_period_pow`, `pto_period_pos`, `SpaceKept`, `step_space_kept`, `step_confirmed_or_done`, `step_backoff`, `lost_unheld`, `step_room_kept`, `pto_at_space`, `due_backoff`, `advance_bound`, `SettleSpan`, `SettleReach`, `Tracking`, `SettleEscape`, `send_transmits`, `tracking_step`, `span_step`, `settle_span_le`.
+
+## `retirement_by` (QuicConnTimed)
+
+`early` removed. New reachable invariant `DeadlineFacts` (`reachable_deadline`): a live connection has no close deadline, a retiring one has one, and its clock is at or before it. Helpers `deadline_none`, `deadline_closing`, `draining_from`, `deadline_silence`, `DeadlineFrom`, `frame_deadline`, `frames_deadline`, `live_step_deadline`, `step_deadline`. Stronger statement.
+
+## Check 6 witnesses (QuicConnTimedWitness)
+
+- `ackedRun`: `punctualRun` to 1 ms, clock 40, the server's ACK of Initial 0 (round 16's `ackedZero`), `.acked .initial 0` (`verdict0`, state `z0`), clock 41. `acked_run_acks : AcksOneOf ackedRun .initial 0 1 40`, `acked_urgent`, `acked_punctual` (`settled_z0`: the anti-deadlock PTO at 160 is the only timer).
+- `punctual_not_acks : ¬ AcksOneOf punctualRun .initial 0 1 1000`.
+- So each of `Urgent`, `Punctual`, `AcksOneOf` has a trace that meets it and one that fails it (`urgent_run`/`sleepy_not_urgent`, `punctual_run`/`late_not_punctual`, `acked_run_acks`/`punctual_not_acks`). The spec header's check 6 line is not written yet. `packet_settles_by` is not applied on a trace (`ackedRun` ends before its bound).
+
+## Found: `Step.sealFailure` had no `skip`
+
+`Reserve` alone let one seal failure move `next` anywhere below 2^62, spending the encodable range in one engine step, so `ack_enabled`'s `encodable` hypothesis was not only the peer's. Fixed: `skip : number ≤ s.next space + 1` (RFC 9000 12.3, 17.1, 21.4; same engine choice as `Step.send`). Fewer behaviors.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- `Step.sealFailure`: new premise `skip : number ≤ s.next space + 1`. Rust: a failed seal consumes a number at most one past `next`. Rebase point: `4037889e4e`.
+
+## Changed statements, with reasons
+
+- `retirement_by`: `early` dropped (stronger; proved invariant).
+- `packet_settles_by`: added `others` (RFC 9002 A.8); bound `SettleSpan` in place of `base * 2 ^ (c + 2k)` (the count bound is false, see above; RFC 9002 A.8, 6.2.1).
+- `Step.sealFailure`: `skip` (fewer behaviors).
+
+## Verdicts
+
+- 1441 QUIC-H2, higher-key case: still open.
+- 1709 QUIC-H1 Handshake-probe witness, 1709 QUIC-H2 paired witness: still open.
+- Others as round 18.
+
+## Next, in order (everything open)
+
+1. Gate `4037889e4e` (or the workflow's tip) with the five packages once `13adb5e2fd` is done. Fix any failure.
+2. The spec header's check 6 line: "`packet_settles_by`, `ack_by_deadline`, `idle_closes_by`, under `Urgent`, `Punctual`, and `AcksOneOf`", citing the witnesses above.
+3. `quiet_sends_bounded`. Plan: in a window with no `.packet` or `.retry` and the connection live at the end, the transmitted sends of a space are at most `A + B + 2 * sentLimit` (A: acknowledgments owed at the start; B: `.lost`/`.acked` events of the space). ACK-only sends map injectively to owed numbers (`noAckLoop`; owed only shrink without a peer packet); tracked sends map to rows that are held at the end (≤ sentLimit), freed by their own verdict event (≤ B), or removed at the single discard of the space (≤ sentLimit; needs the invariant "discarded → no write keys, no rows": keys are installed only for undiscarded spaces, `writeSecret`'s `fresh`). Then `next` advances by at most twice the sends plus seal failures (now with `skip`). Bounding B by the peer (acks fixed; PTO losses limited by `due_backoff`) is a further step.
+4. `lossyRun` (Fable's S3 1C script: probe, ack of the probe, loss of 0 by threshold, close) and `silentRun` (`maxIdleTimeout := 5000`, second probe at 3003, idle close at 5001, `idle_closes_by`/`handshake_ends_by` applied). Both need a config with an idle timeout, so new states; `ptoRun`'s steps are the model. Apply `packet_settles_by` on a trace that runs past its bound.
+5. Task 4: `due_at_wake`, `Settles`/`SettleBound`/`settle_exists`, `crypto_in_flight`/`crypto_resolves`/`crypto_acked_by`, the interface fields (`poll`, `wake`, `pollStep`, `pollNone`, `wakeSound`, `wakeTight`, `driver_contracts`).
+6. 1441 QUIC-H2's higher-key case (route in Fable's task-2 note, "What this unblocks"); `LocalValid` stays at `2 ≤ sentLimit` per the coordinator.
+7. `handshakeRun`: merge TLS's latest tip (with `b75eac67aa`, `3ce2061eb7`); if TLS's definitions commit for `client_flight_enabled` landed, add the new `Supported` proofs (record-room law, `CredentialsOk`; `quiet_reachable` takes `svc.zeroRtt = false`); then `handshakeRun`, the 1709 QUIC-H1 Handshake-probe witness on it (successive backoff counts with Initial discarded), S6/S4 witnesses 3 and 4.
+8. The S8 brief; the seal at the protection boundary (1441 QUIC-H1); 1709 QUIC-H2's paired loss-interval witness (one interval before the first sample, one after).
+
+# QUIC complete: handoff (round 18, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r18-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `9672012f54` (the coordinator's, before this round's work): round 16 gate line.
+- `b96049f35e` Hourly review 1709 QUIC-H1 and QUIC-H2; `retirement_by`, `idle_closes_by`, `handshake_ends_by`; `TimeFair`, `retirement_progress`, `idle_ends` deleted.
+- `f812c1d392` `Urgent` on `punctualRun` (`urgent_run`), `sleepyRun` (`sleepy_not_urgent`).
+- `10ff12225f` `rows_kept`, `advance_no_loss_pending`, `advance_within_pto` (toward `packet_settles_by`).
+- `9705eb173d` `outstanding_has_wake`, `handshake_has_wake` (task 4).
+- `76637064cd` `step_last_eliciting` (piece 1 of `packet_settles_by`).
+
+Built with `lake build --wfail`: quic-conn whole and quic-streams whole at `b96049f35e` (the only commit that changes an engine definition); quic-conn whole again at the last code commit. quic-endpoint, quic-shape and specs/tracecheck import nothing from quic-conn. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gates
+
+- `e993c53c04` (round 16): stopped by the coordinator at 17:30 before it ran (superseded).
+- `13adb5e2fd` (round 17): still queued on Mac slot 1 at the end of this round (log empty). Not killed, so no new gate was started (one gate of mine at a time).
+- Next gate: this round's tip, with the five packages, once `13adb5e2fd` finishes.
+
+## Hourly review 20261118-1709, re-confirmed and fixed
+
+- **QUIC-H1: confirmed, fixed.** `discard` set `ptoCount := 0` and `timerSet := now` every time. `recordSend` calls `discard target .initial` on every client Handshake send, the receive step calls it on every server Handshake packet, and HANDSHAKE_DONE (its `complete` premise admits `.confirmed`) on every repeat. So a Handshake probe paid for by `Step.probe`'s `ptoCount + 1` lost the increment at its own send. Fix (RFC 9002 6.2.1 "the PTO backoff MUST be increased"; A.11 OnPacketNumberSpaceDiscarded runs once): a space already discarded keeps `ptoCount` and `timerSet`; `.recoveryDiscard` is emitted only when the space was not yet discarded (send, receive, HANDSHAKE_DONE). New: `send_frames_backoff`, `discard_again_recovery`, `send_keeps_backoff` (a send keeps the backoff unless it is the client's first Handshake send). Not done: the reviewer's concrete reached witness (Initial-only `ptoRun` extended with a Handshake probe sequence and successive counts) needs a run that installs Handshake keys, which is `handshakeRun`'s.
+- **QUIC-H2: confirmed, fixed.** `CongestionShown tr n` took `(tr.state sample).rtt.sampled = true` at any index, including past `steps`, where `tr.state` is unconstrained. Now: `sample < n`, the estimator has no sample at `sample` and has one at every state up to `n` (so step `sample` takes the first sample, which only an ACK frame's `RttUpdate` does, with no reset in between), and `PersistentCongestion` uses `(tr.state sample).now`. RFC 9002 7.6.2 ("SHOULD NOT start until there is at least one RTT sample", adopted). New: `congestion_shown_prefix` (two traces agreeing on states `0..n` give the same judgment), `congestion_shown_sample` (the sample step precedes the first lost packet's send time). Not done: the paired concrete witness (a loss interval before the first sample and one after).
+
+## Task 3: what is built this round
+
+- `retirement_by` (RFC 9000 10.2): from a retiring state with deadline `d` and `now ≤ d`, every later state past `d` is closed. Changed against Fable's sketch: adds `early : (tr.state n).now ≤ d` (weaker statement, one more hypothesis). It should follow from a reachable invariant (a retiring state's clock is at or before its deadline: `closing` and `draining` set the deadline from now, and a clock step past it is `expire`), which is not proved yet; once it is, `early` can go.
+- `idle_closes_by` (RFC 9000 10.1, RFC 9002 6.2.1), `handshake_ends_by`: as sketched, with `moved`. Helpers `trace_not_live`, `last_clock_step`.
+- `TimeFair`, `retirement_progress`, `idle_ends` deleted (no other users).
+- `urgent_run`: `punctualRun` meets `Urgent`; `punctual_flush_met` (the flush duty met before the first clock step); `settled_c3`, `settled_d1`.
+- `sleepyRun`, `sleepy_not_urgent`: through the PTO at 1001 (`d2_c4`: the punctual path reaches the tracked witness's `c4`), then `.clock 1002` with no probe.
+- Toward `packet_settles_by` (Fable's order): `settled_row`, `rows_kept`; `advance_no_loss_pending`; `advance_within_pto`.
+
+## `packet_settles_by`: found against Fable's sketch
+
+The sketch is false as stated. `LossPending` ranges over every space, and `PtoAt` needs `¬ LossPending` (RFC 9002 A.8, SetLossDetectionTimer: a loss time in any space replaces the PTO). A server with Initial and Handshake packets in flight can keep the loss timer set indefinitely: it keeps sending Handshake packets and the peer acknowledges every other one, so at each clock advance some Handshake packet waits on its time threshold. The Initial PTO then never fires and the Initial packet never resolves, with no `Stuck` step and no amplification block. Fable's argument covers only the packets below the one in question, in its own space. So the theorem needs a hypothesis that no other space holds a packet over the window (`others`, as in `advance_no_loss_pending`), which holds after confirmation (Initial and Handshake discarded, RFC 9001 4.9.2) and on a client before Handshake keys. That is a weaker statement, required by RFC 9002 A.8.
+
+Plan for the closed bound, with the pieces built: after `start.now + base`, at every clock advance (no escape, nothing above the packet acknowledged) the clock moves to at most `lastEliciting + PtoPeriod … ptoCount` (`advance_no_loss_pending`, `advance_within_pto`), and an acknowledgment above the packet resolves it within `base` (`settle_from`). So between two ack-eliciting sends of the space the clock advances at most `base * 2 ^ ptoCount`. Piece (1) is built: `step_last_eliciting` (only an ack-eliciting send of the space sets `lastEliciting`; every other step keeps it or forgets it). What remains: (2) bounding `ptoCount` over the window by `c + 2 * k`, which needs the table-room argument (after a `PtoLoss` no non-probe send takes the freed row, so the next expiry probes); and (3) the assembly by induction on the number of sends. Without (2), the provable bound takes the backoff bound over the window as a hypothesis.
+
+## Task 4: built
+
+- `outstanding_has_wake` (RFC 9002 6.2.1): `AmplificationBlocked` is the only escape. `handshake_has_wake` (6.2.2.1). Helpers `loss_pending_wake`, `eligible_wake`. No missing timer found.
+
+## Changed statements
+
+- `discard` (engine definition): keeps `ptoCount`, `timerSet` for a space already discarded. Fewer behaviors; RFC 9002 6.2.1, A.11.
+- `Step.send`, `Step.receive`, `FrameStep.handshakeDone` outputs: `.recoveryDiscard` only on the first discard. Fewer effects; RFC 9002 A.11.
+- `CongestionShown`: stronger (sample bound to a real first-sample step in the prefix); RFC 9002 7.6.2.
+- `retirement_by`: `early` hypothesis added (see above; to be removed by the retiring-deadline invariant).
+- `packet_settles_by`: not built; needs `others` (RFC 9002 A.8), see above.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- `discard`: `ptoCount := if s.discarded space then s.ptoCount else 0`, `timerSet := if s.discarded space then s.timerSet else s.now`. Rust: run OnPacketNumberSpaceDiscarded (backoff and timer reset) only on the first discard of a space; later Handshake sends, server Handshake receives and repeated HANDSHAKE_DONE leave the backoff alone.
+- `Step.send` output: `.recoveryDiscard .initial` only when `s.role = .client ∧ space = .handshake ∧ s.discarded .initial = false`.
+- `Step.receive` output: `.recoveryDiscard .initial` only when `s.role = .server ∧ p.space = .handshake ∧ s.discarded .initial = false`.
+- `FrameStep.handshakeDone` output: `.recoveryConfirmed :: (if s.discarded .handshake then [] else [.recoveryDiscard .handshake])`.
+- `CongestionShown` (QuicConnDuties, the controller's contract): the sample is a real step before `n`.
+- Rebase point for the engine lane: `b96049f35e`.
+
+## Verdicts
+
+- 1709 QUIC-H1: fixed (above). 1709 QUIC-H2: fixed (above).
+- 1441 QUIC-H2, higher-key case: still open.
+- Others as round 17.
+
+## Not done (order for round 19)
+
+1. `packet_settles_by`: pieces (2) and (3) above, with `others`. Then `quiet_sends_bounded`; `lossyRun`, `silentRun`; the spec header's check 6 line.
+2. Task 4: `due_at_wake`, `settle_exists`, the interface fields.
+3. 1441 QUIC-H2's higher-key case.
+4. `handshakeRun` (merge TLS `b75eac67aa` and the checked walk `3ce2061eb7` first; new `Supported` proofs once TLS lands its definition commit), with the 1709 QUIC-H1 Handshake-probe witness; S6/S4 witnesses 3 and 4.
+5. The S8 brief; the seal at the protection boundary.
+6. 1709 QUIC-H2's paired congestion witness.
+7. Open for the owner: `LocalValid`'s `2 ≤ sentLimit` → `3 ≤ sentLimit` (the 1709 reviewer notes this would remove the configuration under review without proving the higher-key guarantee).
+
+# QUIC complete: handoff (round 17, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r17-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `13adb5e2fd` Merge of TLS `rebuild/tls-complete-history` `ef42213164`: `fresh` in QuicTlsFitReceive proves the new `FreshState` conjunct `now < clockLimit` (`by decide`, clock 0); QuicTlsQuiet drops its copy of `Quiet` and the position lemmas, which TLS now has in TlsQuicInterface.lean and TlsQuicServiceExample.lean (with the full `handshakeService_quiet`). HANDOFF.md kept as this lane's.
+- `89ec039854` `TimerFacts` (new QuicConnTimed.lean) and the `PtoDue`/`RttSpec.Quic.arm` equivalence (QuicConnRttEquivalence).
+- `98f58db547` `WakeAt`, `Punctual`, `pto_fires`, `loss_detected`, `packet_settles`.
+- `0e37f9600a` `punctualRun` and `lateRun` (new QuicConnTimedWitness.lean).
+
+Built with `lake build --wfail`: after the merge, all five packages whole (quic-conn, quic-endpoint, quic-streams, quic-shape, specs/tracecheck); after the later commits, quic-conn whole. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound`. No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gates
+
+- `e993c53c04` (round 16): still running on Mac slot 2 at the end of this round; no result in `quic-r16-scratch/gate-e993c53c04.log` yet. Nothing to fix from it.
+- `13adb5e2fd` (this round, after the merge, five packages): started once; output `quic-r17-scratch/gate-13adb5e2fd.log`, full log `force-all/mac-gate-logs/13adb5e2fd….log`. Queued for Mac slot 1 at the end of the round.
+
+## Re-confirmed
+
+- The coordinator's TLS note: confirmed against the diff. `FreshState` gained `now < clockLimit`; `QuicTlsService.Quiet` is in TlsQuicInterface.lean unchanged; `clientState1_is`, `handshakeService_not_quiet_zero`, `handshakeService_quiet_one` and `handshakeService_quiet` (the full set [1, 4, 5, 6, 7, 11]) are in TlsQuicServiceExample.lean. QuicTlsQuiet builds against them unchanged.
+- Fable's `TimerFacts.armed`/`past` route (task-2 note section 2): holds as written. `step_timer` goes through every `Step` with one generic lemma (`TimerFacts.mono`) plus `discard`, `recordSend`, the ACK frame (`AckRecovery` sets the timer to now or keeps it) and the verdict flags.
+- `PtoDue` is core's `arm` "with the loss timer taking priority, plus the client anti-deadlock case" (task-2 note section 6): confirmed, with the exact boundary below.
+
+## Task 3: what is built
+
+QuicConnTimed.lean:
+
+- `TimerFacts` (`armed`, `lastPast`, `timerPast`, `rowsPast`), `step_timer`, `reachable_timer_facts`; Fable's two fields as theorems `timer_armed` (a row with an ack-eliciting packet in flight has `lastEliciting = some last` with `time ≤ last ≤ now`) and `timer_past`.
+- `WakeAt`, twelve constructors, each a time gate of `Step` or `Due` with its RFC section: `ack`, `pto`, `lossTime`, `idle`, `closed`, `burst`, `closeResponse`, `challenge`, `validation`, `oldKeys` (`Step.dropOldKeys`), `oldKeysKept` (`expirePaths`, 3 PTO), `keyUpdate` (`UpdatePermitted`). `Punctual`.
+- `punctual_ack` (`AckPunctual` is part of `Punctual`) and `ack_by_deadline_punctual` (the final form of `ack_by_deadline`).
+- `exists_least` (least witness by induction on a bound, used only inside proofs), `earliest_pto`, `pto_fires`.
+- `PeerView`, `step_peer_view` (only a packet from the peer or a Retry changes `peerAcked` and `rtt`), `step_peer_acked` (acknowledgments are kept), `step_row`, `PacketResolved`, `loss_detected`.
+- `ElicitingAt`, `AcksOneOf`, `PeriodsWithin`, `trace_now_mono`, `trace_next_mono`, `sent_at_next`, `row_tracked`, `settle_from`, `packet_settles`.
+
+`packet_settles`'s proof: the first step at which every send is `delay` in the past is preceded by a clock step, so the acknowledgment `AcksOneOf` gives is already there one state earlier, at a clock value at most `delay` after some send. From that state (`settle_from`), take the first state at the final clock value; the step into it advances the clock. There the verdict is due (the packet itself was acknowledged) or, by `Punctual` at `WakeAt.lossTime` and `LossDelay ≤ base`, the time-threshold loss is; `Urgent` with `verdict_enabled`/`loss_enabled` forbids that step. So the bound is: resolved before the first state whose clock is more than `delay + base` past each of the `k` sends.
+
+QuicConnRttEquivalence (end of file): `armStep`, `arm_fold`, `arm_fold_some`, `arm_fold_none`, `ptoCandidates` (one core `TimerCandidate` per kept space with an ack-eliciting packet in flight, at its `lastEliciting`), `EligiblePto`, `pto_at_iff`, `armOf`, and:
+
+- `arm_sound`: `armOf s = some (csp, d)` gives a space with `sp.shared = csp`, `PtoAt s sp d`, and `d` the earliest PTO time (needs `Live`, not `AmplificationBlocked`, not `LossPending`).
+- `arm_complete`: where the peer validated the address or some space is eligible, every `PtoAt` time is at or after what `arm` selects.
+- `pto_due_arm`: under those conditions, `(∃ sp, PtoDue s sp) ↔ ∃ csp d, armOf s = some (csp, d) ∧ d ≤ s.now`.
+- `arm_loss`: a pending loss time arms nothing in core and no `PtoAt`.
+- `arm_anti_deadlock`: with no eligible space core's `arm` selects nothing; the client anti-deadlock PTO (RFC 9002 6.2.2.1, from `timerSet`) is the engine's own.
+
+### Witnesses (QuicConnTimedWitness)
+
+- `punctualRun`: the client sends and flushes the ClientHello at 0, the clock stops at 1 (the burst wake) and at 1001 (the PTO). `punctual_run` (by cases on all twelve `WakeAt` constructors at 1, `d1_wakes`).
+- `lateRun`: the same client, clock from 0 to 3000. `late_not_punctual`: it passes `WakeAt.pto c3_pto` (1001).
+
+Note: `WakeAt.burst` makes the scheduler stop 1 ms after any tracked send (RFC 9002 7.7). Round 16's `ptoRun` jumps from 0 to 1001 and is therefore not `Punctual`; `punctualRun` is the punctual version of its first expiry.
+
+### Changed statements, with reasons
+
+Against Fable's design-note sketches (not built before):
+
+- `pto_fires`: the met and stuck alternatives name an expiry of any space (`∃ sp, Meets … (.pto sp)`, `∃ sp, Stuck tr k (.pto sp)`). Weaker conclusion. RFC 9002 6.2.1: "the timer MUST be set to the earlier value", so the due expiry at the clock step may be another space's (`Due (.pto sp)` is `PtoDue`, the earliest). `n_le` dropped (fewer hypotheses).
+- `loss_detected`: one more alternative, a packet from the peer or a Retry at that clock value after which the loss is no longer due. Weaker conclusion. Fable's statement is false: an ACK frame at the same clock value can take an RTT sample that raises `LossDelay` above the elapsed time, or acknowledge the packet itself (then the verdict is due, not the loss). RFC 9002 Appendix A.7 runs `DetectAndRemoveLostPackets` after the RTT update. `n_le` dropped.
+- `ElicitingAt`: also requires `tr.event i = .send space number …` (the sketch read only the transmit effect). This lets the number be read off the step (`sent_at_next`). `AcksOneOf` then quantifies over fewer send lists.
+- `packet_settles`: takes `Urgent`, `Punctual` (the design note's common hypotheses) and `start ≤ tr.steps`. `Punctual` is needed: without it the clock can jump from before the time threshold to past the bound in one step, and the loss becomes due only at the end.
+- No existing statement changed. No `Step` or `Machine` change.
+
+## Verdicts
+
+- 1441 QUIC-H2, higher-key case: still open (not built this round).
+- Others as round 16.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- None in `Step`, `Machine` or the duties. Rebase point stays `481c714448` (+ `e993c53c04`).
+- New spec-side definitions the Rust can target: `WakeAt` (what `wake` must cover, `wakeSound`: ACK deadlines, `PtoAt`, the loss time `record.time + LossDelay rtt`, idle, close deadline, burst at now + 1, close reply interval, challenge rate, validation deadlines, old-key times, key-update wait); `ptoCandidates` (the engine's PTO is core's `arm` over these when no loss time is pending and the peer validated the address or a space is eligible, and the anti-deadlock PTO otherwise).
+
+## Not done (order for round 18)
+
+1. Task 3, rest: `packet_settles_by` (count the expiries: each gives a probe, or a PTO loss and the next expiry's probe; from `packet_settles` with `k` probes and `pto_fires`), `quiet_sends_bounded`, `idle_closes_by`, `handshake_ends_by`, `retirement_by`, then delete `TimeFair`, `idle_ends`, `retirement_progress`; witnesses `lossyRun`, `silentRun`, `sleepyRun` (and `Urgent` on `punctualRun`); the spec header's check 6 line.
+2. Task 4 (`outstanding_has_wake`, `due_at_wake`, `settle_exists`, the interface fields).
+3. 1441 QUIC-H2's higher-key case as a timed theorem (route in Fable's task-2 note, "What this unblocks").
+4. `handshakeRun` with `handshake_tls_quiet`, `heldFinishedTrace`; S6/S4 witnesses 3 and 4.
+5. The S8 brief; the seal at the protection boundary (1441 QUIC-H1).
+6. Open for the owner: `LocalValid`'s `2 ≤ sentLimit` → `3 ≤ sentLimit`.
+
+# QUIC complete: handoff (round 16, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r16-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `481c714448` Liveness task 2, one commit (squash of the side branch, rebased on `15cb990154`). **The Codex QUIC engine lane rebases on this commit** (list below).
+- `e993c53c04` Fable's malformed-transport-parameters decision: `Event.unreadableParameters`, `Step.unreadableParameters`.
+- Both reached `rebuild/quic-complete` by fast-forward from `rebuild/quic-complete-task2`.
+
+Built with `lake build --wfail` at `e993c53c04`: quic-conn, quic-endpoint, quic-streams, quic-shape and specs/tracecheck, each whole. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`. The tracecheck snapshot has no connection events (no `Effect.recoveryTime`, no `.recovery`).
+
+## Gate
+
+- `10234b063a` (round 15): still queued for Mac slot 1 at the end of this round; log `force-all/mac-gate-logs/10234b063a….log` is empty. It is superseded by `e993c53c04`.
+- `e993c53c04` (this round, five packages with quic-shape): started once; terminated by SIGTERM (exit 143) after 1464 s while waiting on Mac slot 2, before any build output (the verify log holds only the slot line). No result; not retried. Output `quic-r16-scratch/gate-e993c53c04.log`.
+
+## Liveness task 2 (`crm/ideas/quic-liveness-task2-fable-20261118.md`): done
+
+Engine definitions changed, by name (for the Codex lane):
+
+- **`Machine`.** New: `rtt`, `ptoCount`, `lastEliciting` (per space), `timerSet`, `burst`. Gone: `pto` (now `Machine.pto`, computed) and `recoveryDeadline`.
+- **The PTO timer.** `PtoAt` / `PtoDue`: earliest space, loss time first (`LossPending`), client anti-deadlock PTO from `timerSet`, none at a server at its amplification limit.
+- **`Step.probe`.** Only at `PtoDue`, for the earliest space, with a free row. `ptoCount + 1`, `timerSet := now`.
+- **`Step.lost`.** Only by `LossCause`: a threshold (`LossAllowed`, never for an acknowledged packet) or, with the table full, `PtoLoss` (one packet, any space, `ptoCount + 1`). Sets `timerSet`.
+- **`Step.send`.** `room` keeps the last row for the owed PTO probe; `paced` keeps `burst + bytes ≤ BurstLimit` unless the packet is a probe datagram. `recordSend` writes `lastEliciting`, `timerSet`, `burst`.
+- **`FrameStep.ack`, `ackConfirms`.** `AckRecovery`: sample, backoff reset (not at an unvalidated client outside Handshake), timer.
+- **`Step.clock`.** No output; `burst := 0` when time moves.
+- **`Event.recovery window entering`.** `Step.recovery` writes only the window and the flag. `Effect.recoveryTime` gone.
+- **`discard`, `Step.retry`, path reset** as in Fable's section 1.
+- **`RecoveryContract`** deleted; `CongestionContract` over `Trace` (QuicConnDuties); `VersionNegotiatedExecution.recovery` is `.congestion`.
+- **Duties.** `Duty.pto`, `Duty.loss`, both timed.
+
+New theorems (QuicConnDuties): `step_probe_owed`, `reachable_probe_room` (`ProbeMono` now tracks every space), `reachable_key_facts` (`RowsKeyed`: a space with a row has write keys; `ClientKeyed`: a live client holds Initial or Handshake write keys until confirmed), `pto_at_keys`, `loss_enabled`, `pto_enabled` (no engine-controlled hypothesis), `reachable_window` (`WindowFacts`), `flight_zero`, `first_room_window`, `first_room_of`. Helpers `row_of_two`, `paced_of_room`, `paced_of_probe`.
+
+Witnesses: QuicConnTrackedWitness `ptoRun` (`c3_pto` 1001, `c7_pto` 3003, `c10_pto` 5005; `probe4`, `send5` the PING probe on the last row, `lost8` by `PtoLoss` with count 2, `probe10`, `send11` the ClientHello again in Initial 2; `c12_reachable`), rejected `c3_no_probe`, `c7b_no_probe` (2002 ms), `c8_no_probe` (no row), `c3_no_loss`, `burst_refused` / `burst_accepted` on the hand-built `burstFull`, `recovery_keeps`, `c3_flight`. QuicConnDutiesWitness `ackedZero` (`acked_zero_recovery`: first sample ⟨true, 40, 40, 40, 20⟩, `timerSet = 40`, backoff kept; `acked_zero_verdict`; `acked_zero_not_lost`), `retry_anti_deadlock`, `later_owed_no_row`.
+
+### Changed statements, with reasons
+
+- `Step.lost`, `Step.probe`, `Step.send`: fewer behaviors (RFC 9002 6.1, 6.2.1, 6.2.4, 7.7; the reserved row is an engine choice under 6.2.4).
+- `SendableTo`, `FirstRoom`, `ack_enabled.initialRoom`: two free rows and burst room (stronger hypotheses; `Step.send`'s `room` and `paced`). `ChallengeDuty` takes the stronger `SendableTo`.
+- `ping_send`: `can` replaced by keys, window, the row bound (one row when the space's probe is owed, else two) and `0 < probeBudget ∨ burst room`.
+- `probe_enabled`: the row is now a theorem (`reachable_probe_room`). The window conjunct stays, as `0 < probeBudget ∨ (window room ∧ burst room)`; see "Found against Fable's note".
+- `elicit_enabled`: unchanged statement over the new `Sendable`.
+- `later_owed_enabled` (QuicConnDutiesWitness) is false now and became `later_owed_no_row`: at `sentLimit = 2` with one row held the client's padded Initial ACK has no row until the PTO (Fable predicted this). `skip_one_taken` moved from `c3` to `c5` (the probe after the first expiry), since at `c3` a non-probe PING has no row.
+- `CongestionShown`/`CongestionContract` copied from Fable's text verbatim (the sample index is unconstrained, as in the old contract).
+
+### Found against Fable's note (not weakened around)
+
+1. **`probe_enabled` without the window conjunct is false.** `probeOwed = some sp` does not imply `0 < probeBudget`: eliciting sends in another space while the probe is owed spend both probe datagrams at flush (`datagramProbe`), and `probeOwed` stays. So the probe needs the window (and burst room) once the budget is spent. Kept as a hypothesis, stated as `0 < probeBudget ∨ …`.
+2. **`first_room_window` needs `kept : s.discarded .initial = false`.** Without it a client that sent a Handshake packet still satisfies `FirstOwed s .initial` vacuously, with Handshake rows in flight. Same hypothesis as `first_rows_empty`.
+3. **`ack_enabled`'s `first` cannot shrink to `HelloWritten` alone**: the burst room is not a reachable fact (`burst` is not reset by Retry). `first_room_of` gives `FirstRoom` from `kept`, the phase and the burst room.
+4. **`TimerFacts` built in part**: `keyed` and `client` (as `RowsKeyed`, `ClientKeyed`), which is what `pto_enabled` needs. `armed`, `past` and `gone` are not built; task 3 needs `armed`.
+
+## Malformed transport parameters (`crm/ideas/quic-bad-parameters-decision-fable-20261118.md`): done
+
+Re-confirmed against RFC 9000 7.4, 18, 18.2, 20.1 and RFC 9001 8.2. `Event.unreadableParameters`, `Step.unreadableParameters` (`Live`, `3 * pto ≤ period`, output `[.closed .transportParameter, .streamClosed]`, target `closing`), the `TlsProgress` arm, header rows and INTERFACE sentence. QuicConnProtocol `Unreadable`. QuicTlsFit `UnreadableFrom`, `UnreadableOn`, `unreadable_closes`, `unreadable_parameters_unfit`, `truncatedBody`/`truncated_unreadable`, `paddedBody`/`padded_unreadable`, `unreadable_step` (from `exampleStart`: the step, phase `closing`, close error 0x08). No existing proof needed a repair. Rust: the stack hands `unreadable_parameters` (no payload) before further TLS output; close code 0x08.
+
+## Verdicts
+
+- Q2-3 (loss of an acknowledged packet): fixed (`LossAllowed`, `acked_not_lost`, witness `acked_zero_not_lost`).
+- Q2-4 (PTOs need not double): fixed (`Step.probe`/`PtoLoss` raise `ptoCount`; `ptoRun` 1001 → 3003 → 5005).
+- Q2-2 malformed-body gap: closed by `e993c53c04`.
+- 1441 QUIC-H2: the higher-key case is still open (task 3); the `sentLimit = 2` lower-key case is now refused by design until the PTO (`later_owed_no_row`).
+- Others as round 15.
+
+## Not done (order for round 17)
+
+1. Liveness tasks 3 and 4 (`WakeAt`, `packet_settles_by`, `quiet_sends_bounded`); `TimerFacts.armed`/`past`; QUIC-H2's higher-key case as a timed theorem; the `PtoDue` ↔ `RttSpec.Quic.arm` equivalence in QuicConnRttEquivalence.
+2. `handshakeRun` with `handshake_tls_quiet`, `heldFinishedTrace`; S6/S4 witnesses 3 and 4 on it.
+3. The S8 liveness brief; the seal at the protection boundary (1441 QUIC-H1).
+4. Open for the owner (Fable's note): `LocalValid`'s `2 ≤ sentLimit` could become `3 ≤ sentLimit` to keep the later Initial ACK prompt.
+
+# QUIC complete: handoff (round 15, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r15-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `a65db37b9e` Q2-2 grammar: RFC 9000 section 18 transport parameters in QuicProtoSpec.
+- `b033195c5d` Q2-2 tie: `ParametersDecode` (QuicConnProtocol) and the fit `ParametersFrom` (QuicTlsFit).
+- `cda4a31662` `handshakeRun` part 1 as Fable decided: new QuicTlsQuiet.lean (`StageAt`, `TlsQuiet`, `Quiet`, `helloTrace`, `unsentHelloTrace`).
+- `270b9d926c` S6/S4 witness 2 at the endpoint (`issueRun`, `two_issues`).
+
+Built with `lake build --wfail`: QuicProtoSpec; quic-conn (whole package, at `b033195c5d`; QuicTlsQuiet at `cda4a31662`); quic-endpoint (whole package). quic-streams and specs/tracecheck do not import the changed files. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`. `decide +kernel` once, for `exampleBytes.length = 128`.
+
+## Gate
+
+- Round 13's `8889352265`: passed (exit 0, 3030 s; recorded in `6f4b509b4d`).
+- Round 14's `1c15578024`: passed (xtask exit 0 after 1331 s; Mac record `fictionet-build2/target/verify-runs/1795044016693660000.json`).
+- This round's tip: see the CRM note.
+
+## Liveness task 2
+
+Started late in the round on the side branch `rebuild/quic-complete-task2` (WIP commit `026d234e98`, does not build yet). The lane branch stays clean until the whole package builds; then the change lands here as one commit. Fable's note `crm/ideas/quic-liveness-task2-fable-20261118.md` arrived late in the round.
+
+Re-confirmed against the code: the patch applies to `10234b063a`; with it and the two new files, QuicConnEngineSpec, QuicConnProgress, QuicConnFlight (`reachable_flight`) and QuicConnTimer build with `--wfail`. A whole-package build then fails only in QuicConnTracked, QuicConnRttEquivalence and QuicConnDuties, at the sites Fable lists (Duties 988 probe case, 1668 `coalescable_step`, 2170 `duty_send`, 3029 `VersionNegotiatedExecution`). Nothing in the note found false so far. The anti-deadlock period (`PtoPeriod … false 0 ptoCount`, no max_ack_delay) and the `PeerValidated s ∨ space = .handshake` reset match RFC 9002 A.7 and A.8.
+
+Done on the side branch: RttEquivalence (the ResetDeadline half deleted, header bullet restated), Tracked (both proofs repaired; builds), Duties started (`import QuicConnTimer`, the probe case from `PtoDue`, `coalescable_step`, `duty_send` with the new `row` and a `burst` hypothesis passed as `paced`).
+
+Next, in order: `FirstRoom`, `SendableTo`, `ack_enabled`, `ping_send`, `probe_enabled`, `elicit_enabled` (errors from Duties line 2394 on; each is a restated hypothesis for Changed statements); `VersionNegotiatedExecution.congestion`; `Duty.pto`/`.loss`, `loss_enabled`, `pto_enabled`; `reachable_probe_room` (in Duties, where the `ProbeMono` lemmas track `probeOwed`); `first_room_window`; then QuicConnTrackedWitness (`ptoRun` at 1001, 3003, 5005), QuicConnDutiesWitness (`clockOut` gone, `r4` Retry fields, `later_owed_no_row`), QuicTlsQuiet (`helloSend` needs `paced`), and the gate with engine-quic-shape.
+
+Before Fable's note, re-confirmed against the code at the tip (brief claims 3, 4, 8, 9): `Step.probe` and `Step.lost` have no timer or threshold premise (only `RecoveryContract.probe`/`.loss`); `Step.recovery` takes any `deadline` and `pto` (Q2-4); `SendPermit` has no burst term (`paced` is a run property); `Rtt.shared` is core's `RttSpec.Quic.State`. Also: `Rtt` and `initialRtt` are defined after `Machine` (QuicConnEngineSpec ~1950), so they must move above it for the new `rtt` field; quic-endpoint keeps its own `pto` per binding from `ConnectionPort.currentPto` and does not import the connection; QuicStreamsConnInterface reads `s.pto` once (a `Machine.pto` function keeps it). Tasks 3 and 4, `packet_settles_by`, `quiet_sends_bounded`, the window half of `FirstRoom` and QUIC-H2's higher-key case wait on it.
+
+## Q2-2, transport-parameters half: fixed
+
+- RFC re-read (RFC 9000 18, 18.1, 18.2, 7.4). QuicProtoSpec now states the grammar (the header's "Left out" entry said it would get its own spec; it is here): `TransportParameterEnc` (Figure 21), `TransportParametersEnc` (Figure 20), `IntegerValue` (18.2: one varint), `PreferredAddress`, `PreferredAddressEnc` (Figure 22), `PreferredAddress.offered` (an all-zero family is not offered), `parameterValue`. Theorems: `varint_nonempty`, `varint_front`, `integer_value_unique`, `parameter_nonempty`, `parameter_front`, `transport_parameters_unique`. Examples: a two-parameter body; a varint with a trailing byte is no integer value.
+- QuicConnProtocol: `IntegerParameter` (with the 18.2 defaults), `ParametersDecode sender ps p` (identifiers in order, so a repeat reaches `ParameterValues`'s `Nodup`; integers; IDs and reset token as bytes; disable_active_migration zero-length; preferred_address; version_information `.parsed` when `VersionInformationParsed` holds, else `.malformed`), `integer_parameter_unique`. Put there, not in the engine spec, because QuicConnEngineSpec imports only `QuicProtoSpec.Version`/`Types`.
+- QuicTlsFit: `PeerExtensions` (a server reads a ClientHello, a client EncryptedExtensions), `ParametersFrom svc run` (every `.parameters p` is the `ParametersDecode` of the extension 57 data of a peer message TLS took), `service_credit`, `changed_credit_unfit` (the changed-credit witness: a record whose initial_max_data differs from the bytes TLS took breaks the fit, through uniqueness), `sampleParameters`/`sampleBody`/`sampleRecord`, `sample_encoded`, `sample_decodes`, `sample_values` (passes `ParameterValues .server`), `sample_not_double`.
+- Found, not fixed (engine interface): a body with no reading (RFC 9000 7.4: TRANSPORT_PARAMETER_ERROR) has no event. The connection learns parameters only as a decoded `Parameters` (`Event.parameters`), so no step closes on a malformed extension 57. Needs an event (or a decode inside the step) when `Step` is next changed; flag for Fable with task 2.
+
+## `handshakeRun` part 1 (Fable's decision, `crm/ideas/quic-handshakerun-decision-fable-20261118.md`)
+
+Re-confirmed first: QUIC mode has no record endpoint (`EventStep` only), so `Path.drain` does not apply. RFC quotes checked against the RFC text: RFC 9001 sections 3, 4.1.3 ("Each time that TLS is provided with new data..."), 4.1.4 ("As keys at a given encryption level...", "However, a TLS implementation could perform some of its processing asynchronously"), RFC 8446 4.6.1.
+
+- New QuicTlsQuiet.lean (lakefile entry added): `secretOf`, `Secrets`, `StageAt`, `TlsQuiet` (engine choice, RFC 9001 4.1.3, 4.1.4). "Moves to TLS" section with Fable's `QuicTlsService.Quiet` unchanged, `clientState1_is`, `handshakeService_not_quiet_zero`, `handshakeService_quiet_one`. The TLS lane moves these into TlsQuicInterface/TlsQuicServiceExample and deletes them here.
+- `helloTrace`: `exampleStart`, `.write .initial exampleBytes` (128 bytes, TLS's `handshakeService` ClientHello), `.send .initial 0 1200` with `[.crypto 0 exampleBytes] ++ pad 1032` (PacketBytes 1200 with an 8-byte DCID and 1-byte SCID), `.flush 1200`, `.clock 1`. `hello_advances` (step 3 moves the clock), `hello_stage` (position 1), `hello_tls_quiet`.
+- `unsentHelloTrace`: `.clock 1` straight after `initial` (`unsentClock`: Fable's open point, `Step.clock` accepts it). `unsent_hello_not_quiet`: position 0 owes the ClientHello, every later position has handed it over while `TlsSent` is empty.
+- Fable's quiet set [1, 4, 5, 6, 7, 11]: read against the states, it matches (0 is `LocalTurn`; 2, 3 hold unreported handshake secrets; 8, 9 are `clientStart`; 10 holds the unreported client application secret). Only `Quiet 1` and `¬ Quiet 0` are proved; the full `↔` (and the check that `clientState7` keeps the handshake secrets reported at events 2 and 3) is TLS's, with `handshake_tls_quiet`.
+- Not done: `handshake_tls_quiet`, `heldFinishedTrace` (with `handshakeRun`, after task 2); `tls_handoff_enabled`.
+
+## S6/S4 witnesses
+
+- Witness 2 (endpoint, QuicEndpointIssueWitness): a client binding under `source` opens (ID `be8 0`), takes the server's Initial (counter to 2), `processed`, `peerParameters`, `issueId` twice (`be8 2`, `be8 3`). `issueRun : IssueRun source issuePort i0 [be8 0, be8 2, be8 3] i6` from `i0_reachable`; `two_issues` from `fresh_never_repeats`.
+- Witnesses 3 and 4 (connection) not done. `Step.issue` needs only `Live` and `parameters = some p`, but the scenario's `RETIRE_CONNECTION_ID 1` arrives in a 1-RTT packet (RFC 9000 19.16, `FrameAllowed`), which needs a run through the handshake to 1-RTT keys and completion (RFC 9001 5.7), plus a sent NEW_CONNECTION_ID (`localSentBound`). That is `handshakeRun`'s run; build it with `handshakeRun` after task 2 so the send proofs are written once against the new `Step.send`.
+
+## Changed statements
+
+- None weakened. New definitions only: `ParametersDecode`, `ParametersFrom`, `TlsQuiet` and the grammar.
+- Liveness brief task 5 part 1, "no queued output, discharged from `Path.drain`", is replaced by `TlsQuiet` with `Quiet` (Fable's decision). Neither stronger nor weaker: the old one had no statement.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- No `Step` change. New spec-side definitions: QuicProtoSpec's transport-parameter grammar; `IntegerParameter`, `ParametersDecode` (QuicConnProtocol). Rust consequence: the parameters handed to the connection are exactly `ParametersDecode` of the extension 57 bytes TLS took (defaults per RFC 9000 18.2; a malformed value is TRANSPORT_PARAMETER_ERROR, which today has no event, see Q2-2 above).
+- `TlsQuiet` is an engine choice on the TLS side: when the clock moves forward on a live connection, everything TLS produced has been handed to the connection.
+
+## Verdicts
+
+- Q2-2: fixed (both halves), with the malformed-body interface gap above.
+- 1441 QUIC-H1/H2, Q2-1, Q2-5, Q2-8 to Q2-14: as round 14 (no change to the code they read). No new GPT-6.2-Astra hint since 1441.
+
+## Not done (order for round 16)
+
+1. Finish liveness task 2 on `rebuild/quic-complete-task2` from `026d234e98` (order above), then land it on this branch as one commit. Ask Fable about an event for a malformed extension 57.
+2. Tasks 3 and 4, `packet_settles_by`, `quiet_sends_bounded`, window half of `FirstRoom`, QUIC-H2's higher-key case.
+3. `handshakeRun` with `handshake_tls_quiet`, `heldFinishedTrace`; on the same run, S6/S4 witnesses 3 and 4.
+4. The S8 liveness brief; the seal at the protection boundary (1441 QUIC-H1).
+
+# QUIC complete: handoff (round 14, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r14-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `3f99d6bf04` Q2-2, ALPN half: completion carries the ALPN TLS selected.
+- `a5530281ea` Fable's Length-width decision (shortest Length kept).
+- `ab9f299f11` hourly review 1441 QUIC-H1: the sizing lemma builds the packet of the send's own header.
+- `749afeac7c` hourly review 1441 QUIC-H2: a client's later Initial ACK takes one row when it may carry a PING.
+- `e0efc472b1` `laterOwed` witness (1441 QUIC-H2).
+- `0d929dd2fa` `elicitRun`.
+
+Built with `lake build --wfail`: quic-conn (whole package) and quic-streams at `0d929dd2fa`. quic-endpoint does not depend on quic-conn; specs/tracecheck does not import the connection spec. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound`. No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gate
+
+Round 13's gate of `8889352265` was running on the Mac at the end of this round (log `force-all/mac-gate-logs/888935226592925e1761c09d18c6866134b8b2de.log`, no result yet). This round's tip is gated once with the four packages; see the CRM note for the result.
+
+## Task 1: Fable's Length-width decision (`crm/ideas/quic-length-width-decision-fable-20261118.md`)
+
+Re-confirmed: `PacketBytes` charges `VarintBytes` for the Length; `ack_to_zero_bytes` gives 39; `exhaust` and `keysExhausted` are refuted at `ampExact`. Done: the `PacketBytes` doc comment (Fable's text); `two_byte_length_no_step` (no step sends the ACK-only Initial charged 40 bytes); `length_gap` (`VarintBytes body + body` is never 65, 16386 or 16387); the round 13 "Rust consequences" line below now states the decision and drops the header-field option.
+
+## Task 2: Q2-2
+
+- **ALPN half: fixed.** `CompletesFrom` now asks for a TLS state with both Finished flags whose `selectedAlpn` is the completion's `protocol` (stronger fit; RFC 9001 4.1.1, 8.1). `service_completes` also concludes `svc.completed = true`. New: `service_protocol`, `other_protocol_unfit` (a second accepted name breaks the fit when every completed state selected another), `established_protocol`. A concrete transcript check waits for `handshakeRun`.
+- **Transport-parameters half: confirmed, not fixed.** Nothing ties the `.parameters p` record (`Step.parameters`) to the extension 57 body TLS took, and QuicProtoSpec has no RFC 9000 section 18 grammar to decode it. Fix: a transport-parameters grammar in the protocol spec, then a fit `ParametersFrom svc run` (each `.parameters p` is the decoding of extension 57 of a ClientHello or EncryptedExtensions in `svc.received`), with a changed-credit witness.
+
+## Hourly review 20261118-1441, re-confirmed
+
+- **QUIC-H1: confirmed, fixed.** `packet_bytes_image` built `.oneRtt false 0 false …` whatever Key Phase `Step.send` required, and took a free version. New `ImagePacket` (RFC 9000 17.2, 17.2.2, 17.2.4, 17.3.1: version, IDs, token, number and width, Key Phase, spin bit, Reserved Bits 0) and `SendPacket`. `packet_bytes_image` takes `keyPhase` and images exactly that packet, for either spin bit. `send_image` takes `named : Version.ofWire? s.version = some v` and concludes `ofWire? header.version = some v`, the 1-RTT Key Phase of the current generation, and the image of `SendPacket`. Witnesses: `odd_phase_image` (Key Phase 1, first byte 0x44), `v2_handshake_image` (Version field 0x6b3343cf). `edge_initial_image`/`over_initial_image` now name their packet. Not done: instantiating `sealed` with the actual seal at the protection boundary.
+- **QUIC-H2: confirmed, fixed for the case it names.** `initialRoom`'s row conjunct is now `sentLimit - (if Handshake or 1-RTT write key then 2 else 1)` (weaker hypothesis). With no higher write key, `ack_enabled` sends ACK + PING + PADDING (RFC 9001 4.9 restricts only previous levels), which takes one row. Witness `laterOwed` (`c3` with `sentLimit 2` receives a server Initial with a PING): `later_owed_reachable`, `later_owed_due`, `later_owed_held`, `later_owed_old_room_fails`, `later_owed_enabled`. Not done: the higher-key case's progress path (needs liveness task 2).
+
+## Task 3: `elicitRun`
+
+`ackOnlyThree` replayed under `ecfg := { cfg with elicitGap := 2 }` (`e0`..`e6`; copied, since `Step` never reads `elicitGap`). `elicit_due` (two numbers used, none acknowledged, nothing ack-eliciting outstanding), `default_gap_not_due` (the same run under `cfg` owes nothing), `elicit_run_enabled` (from `elicit_enabled`, every hypothesis discharged).
+
+## Changed statements
+
+- `CompletesFrom`: stronger (protocol is TLS's selection; RFC 9001 8.1). `service_completes`: stronger conclusion.
+- `packet_bytes_image`: new argument `keyPhase`, conclusion names the packet (stronger). `send_image`: new hypothesis `named` (the version `v` is the connection's), conclusion names the packet and adds the version and Key Phase facts.
+- `ack_enabled.initialRoom`: weaker (one row when no higher write key; RFC 9001 4.9, RFC 9000 14.1).
+- `edge_initial_image`, `over_initial_image`: stronger (concrete packet).
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- No `Step` change. `PacketBytes` doc comment only (Fable's decision: shortest Length).
+- New spec-side definitions (QuicConnProtocol, not engine premises): `ImagePacket`, `SendPacket`. The Rust's wire writer should write the spin bit as it likes, Reserved Bits 0, and the Key Phase `Step.send` fixes.
+- Duty-level: a client's later Initial ACK with no Handshake or 1-RTT write key may carry a PING (ACK + PING + PADDING to 1200).
+
+## Verdicts (re-confirmed this round at the tip)
+
+- Q2-1: the two counterexamples are closed upstream (TLS merge): `FreshState` pins the first state to the engine's initial state (both Finished flags false), and `EventStep.took` needs `Good (handshakeChecks …)`, which checks verify_data (alert 51, TlsEngineSpec 1718). The positive half (a valid exchange establishes) is `handshakeRun`.
+- Q2-2: ALPN fixed; parameters confirmed (above).
+- Q2-5: confirmed. `recordSend` keeps no row for an ACK-only packet; `RttSample` requires the largest's row. Brief: do not spend time on it.
+- Q2-8: confirmed. `SpaceFlight` sums over `List.range (s.next space)`; `ImmediateAck` scans `List.range (Expected s p.space)` from 0 (item A/D).
+- Q2-9: confirmed. Streams `retire` keeps the row; `Names.lower` requires every lower name's row; `createdIds` materializes every implicit open.
+- Q2-10: confirmed. `wire_sendable` concludes a per-frame predicate; no theorem yields a packet carrying a written byte.
+- Q2-11: confirmed. `QuicStreamsHttp3Fit` proves ID ranges only; no ticket correlation.
+- Q2-12: confirmed. A new empty STREAM needs only `offset ≤ s.emitted`.
+- Q2-13: confirmed. `writeBlockedNotified` is cleared only by a new write (QuicStreamsEngineSpec 1050).
+- Q2-14: confirmed. `ReadsInto`/`AlertsOn` quantify over encodings of typed bodies; a framed malformed body is never asked about, though TLS's `RefusedWith` now covers raw bytes with alert 50.
+
+## Not done (order for round 15)
+
+1. Liveness task 2 (RFC 9002 sender state into `Machine`, one commit) not started. Fable sizes it at two rounds, and the brief wants it as one `Step` commit, so it should start at the beginning of a round, not mid-round. Tasks 3 and 4, `quiet_sends_bounded`, the window half of `FirstRoom`, and the 1441 QUIC-H2 higher-key case all wait on it.
+2. `handshakeRun` part 1 (the TLS fit predicate): needs a design choice. `QuicTlsService` is a walk with no clock or output queue, while `Path.drain` is about the `TlsProgress` endpoint's effect queue. "No queued output at a clock-forward step" needs a map from connection steps to walk positions (how many TLS events have happened by step `n`), which neither interface has. **Fable decision**: add that stage map to the fit, or state the predicate over the `TlsProgress` endpoint and relate it to `QuicTlsService`.
+3. S6/S4 witnesses 2 to 4; the S8 liveness brief; Q2-2 parameters (grammar first); the seal at the protection boundary (1441 QUIC-H1).
+
+# QUIC complete: handoff (round 13, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r13-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
+
+## Commits
+
+- `8889352265` S5: a packet is charged its encoded size (QUIC-H1, QUIC-H2). Built with `lake build --wfail`: quic-conn (whole package), quic-streams, specs/tracecheck. quic-endpoint does not depend on quic-conn and is unchanged. New theorems print only `propext`, `Classical.choice`, `Quot.sound`. No `sorry`, `admit`, `axiom` or `native_decide`.
+- `f8a954d7a8` task 2, first half: `firstRun`/`owedFirst` and `noHello` (QuicConnDutiesWitness). Built with `lake build --wfail`; nothing imports the file.
+
+## Gate
+
+Passed, exit 0 after 3030 s: `mac-gate.sh 8889352265 engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+## RFC re-confirmed before S5
+
+- RFC 9000 8.1: the limit is on bytes sent ("three times the amount of data received"), so the charge must be the packet's real size.
+- RFC 9000 14.1: Initial datagrams reach 1200 bytes "adding PADDING frames as necessary"; 19.1: PADDING is a one-byte frame. So a padded packet lists its PADDING frames, and (RFC 9002 2) is in flight.
+- RFC 9000 17.2, 17.2.2: long header layout; Token Length and Length are varints; Length covers the Packet Number and Payload. 16: "Values do not need to be encoded on the minimum number of bytes" (so shortest form is an engine choice).
+- RFC 9000 17.2.5, 8.1.2: the Retry token is repeated in every later Initial; no RFC limit on it.
+- RFC 9001 5.3 (16-byte tag for every AEAD of v1/v2), 5.4.2 (packet number plus protected payload at least 20 bytes).
+
+## S5 (QuicConnEngineSpec, QuicConnProtocol, QuicConnDuties)
+
+- `VarintBytes`, `FrameBytes`, `FramesBytes`, `TagBytes`, `PacketBytes`, `SampleRoom`. `MinPacketBytes` deleted.
+- `Step.send` and `Coalescable`: `packetSize` requires `bytes = PacketBytes space dcid scid token (bits / 8) (FramesBytes frames) ∧ SampleRoom ...` (was `MinPacketBytes ≤ bytes`).
+- The sizing lemma (QuicConnProtocol): `frame_image`, `frames_image`, `packet_bytes_image` (the protocol spec's `FramesEnc` and `PacketImage` of the protected packet, exactly `PacketBytes` long), `send_image` (at any send, exactly `bytes`).
+- `InitialTokenFits`: room in 1200 bytes for the first Initial with `InitialDutyFrames` (an ACK with one gap and ECN counts, every integer eight bytes, plus a one-byte CRYPTO frame: 70 bytes) and a four-byte packet number, for any server ID up to 20 bytes. `initial_token_fits_iff`: `119 + localId + VarintBytes token + token ≤ 1200`. For an 8-byte client ID the boundary is a 1071-byte token (packet exactly 1200), and 1072 is refused (1201).
+- Duties: `ackFor` (the ACK of `number` and the largest processed packet, `ackShape`, at most 66 bytes), `AckTop`, `dutyHeader` (four-byte packet number, `number_encoding_four`), `DutyBytes`, `padCount`, `pad_initial`, `duty_le`, `duty_send` (one lemma for every duty packet; replaces `eliciting_send` and the inline ACK-only proof). `AckBytes s space c number top` and `ProbeBytes s space c acks` are the exact size of the packet each lemma sends.
+
+### Changed statements (each with its reason)
+
+- `Step.send.packetSize`, `Coalescable`: exact size (fewer behaviors; RFC 9000 8.1, 12.4, 14.1, 17.2, 19; RFC 9001 5.3, 5.4.2).
+- `InitialTokenFits`: room for the duty frames, from the encoding (fewer tokens; RFC 9000 8.1.2, 14.1, 17.2.2). `initial_token_fits_iff` restated.
+- `ack_enabled`: `cid : ∃ c, ∀ top, AckTop s space top → AckPath s c (AckBytes s space c number top)` (exact size of the packet sent; RFC 9000 8.1). New hypothesis `initialRoom : client → initial → ¬ FirstOwed → (inFlight + 1200 ≤ window ∨ recoveryCredit) ∧ AtMost (SentHeld s) (sentLimit - 2)`: a client's later Initial ACK carries PADDING to 1200 bytes (RFC 9000 14.1), so it is in flight (RFC 9002 2) and congestion controlled (RFC 9002 7). This is round 10's stated S5 condition and Fable's started decision ("That condition applies to the not-first case").
+- `ping_send`, `probe_enabled`, `elicit_enabled`: `cid : ∃ c, ∀ acks, ProbeAcks s space acks → AckPath s c (ProbeBytes s space c acks)` (exact size; RFC 9000 8.1). The piggybacked ACK now covers the largest processed packet (`ackFor top top`), which `ackPiggyback`, `TruthfulAck` and `AckCurrent` allow.
+- `ElicitShape` gains PADDING.
+- Witness sizes: client Initial packets list their PADDING (`pad`), server ACK-only Initial packets are 39 bytes (were 100), the small client Initial is 49 bytes (was 100). `long_token_old_rule` restated over `PacketBytes`.
+
+### Witnesses (QuicConnTrackedWitness, QuicConnDutiesWitness)
+
+- `edge_sizes`, `edge_token_fits`, `retry_edge_taken`, `retry_over_ignored`, `retry_long_ignored`, `long_token_old_rule`.
+- `edge_initial_image`, `over_initial_image`: the protocol `PacketImage` of the first Initial with its duty frames is exactly 1200 bytes with the 1071-byte token and 1201 with the 1072-byte one (QUIC-H1 from the grammar).
+- `ack_to_zero_bytes`, `amp_exact_taken`, `amp_short_refused`: the 39-byte ACK-only packet is sent with exactly 39 bytes of amplification room and refused with 38, whatever size the event names (QUIC-H2 at the step). `ampExact`/`ampShort` are hand-built from `s1`, not proved reachable.
+
+## Task 2: `firstRun` and `noHello` (QuicConnDutiesWitness)
+
+- `r4`, `retry3`: `c3` (ClientHello sent in Initial 0 and flushed) takes `.retry retryPeer shortToken`; its Initial table is emptied. `Routable` accepts the server Initial that follows (no fallback needed).
+- `q0`, `recvQ0`, `owedFirst`, `owed_first_reachable`, `owed_first_due`: a server Initial 0 with a PING; `Due owedFirst (.ack .initial 0)` and `FirstOwed owedFirst .initial`.
+- `owed_first_enabled`: `Enabled owedFirst (.ack .initial 0)`, obtained from `ack_enabled` with every hypothesis discharged on the concrete reachable state (the window half of `FirstRoom` holds there: nothing in flight after the Retry).
+- `first_ack_only_refused`: no ACK-only Initial is transmitted at `owedFirst` (the reason for `first`).
+- `noHello`, `no_hello_reachable`, `no_hello_stuck`: the same packet reaches `c0` before the ClientHello is written: the ACK is due, `HelloWritten` fails, and nothing meets the duty.
+
+## Verdicts
+
+- QUIC-H1: fixed. The token bound is derived from the encoded first Initial; boundary and first rejection are theorems against the protocol grammar.
+- QUIC-H2: fixed. The charge is the encoded size; the duty lemmas ask for exactly the room of the packet they send; exact room and one byte less are checked at the step.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- New: `VarintBytes`, `FrameBytes`, `FramesBytes`, `TagBytes`, `PacketBytes`, `SampleRoom`, `InitialDutyFrames`. Deleted: `MinPacketBytes`.
+- `Step.send` (`packetSize`) and `Coalescable`: the charged `bytes` is the encoded size, and packet number plus frames are at least 4 bytes.
+- `InitialTokenFits` (used by `Step.retry`, `Step.noRetry`, the client start condition): `119 + localId + varint(token length) + token ≤ 1200`.
+- Rust consequences: every varint in the shortest form, including Token Length and the long-header Length field (shortest by Fable's Length-width decision, `crm/ideas/quic-length-width-decision-fable-20261118.md`: the engine sizes the packet first and writes the Length with the shortest varint; no fixed-width writer, no back-patching. With the shortest Length, the Length field plus what it covers never takes 65, 16386 or 16387 bytes (`length_gap`), so fill a long-header room with that decision's three-case rule); STREAM frames always carry Length and carry Offset only when it is nonzero; the 16-byte tag counts; a padded Initial lists its PADDING frames and is tracked in flight.
+
+## Not done (order for round 14)
+
+1. Task 2, rest: `elicitRun` (the server run of QuicConnTrackedWitness replayed from `initial .server` with `{ cfg with elicitGap := 2 }`: after two ACK-only Initial packets `.elicit .initial` is due, and `elicit_enabled` gives the PING, padded to 1200 bytes). The existing run is written against `cfg`; copy `s0`..`s7` with the new config, or prove once that a config differing only in `elicitGap` steps the same.
+2. Liveness tasks 2 to 4: `packet_settles_by`, the new `.recovery`, `quiet_sends_bounded`, the window half of `FirstRoom`.
+3. `handshakeRun` (TLS fit predicate first), S6/S4 witnesses 2 to 4, the S8 liveness brief; Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed.
+
+# QUIC complete: handoff (round 12, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r12-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
+
+## Commits
+
+- `ed3bbe8986` `ProbeFacts`, `SendWritten`, `FirstOwed`, `HelloWritten`, `hello_ready`.
+- `2a12860c73` merge of TLS `rebuild/tls-complete-history` `d0a248dc51` (`GreaseFree` in `Supported`, RFC 8701). QuicTlsFit and QuicTlsFitReceive build unchanged. HANDOFF.md kept as this lane's.
+- `746e2e40c7` `probe_enabled`; `ack_enabled` takes `first` in place of `started`; `ack_frame_exists`, `eliciting_send`.
+- `af0cfece69` peer connection IDs are at most 20 bytes; `AckPath` drops the bound.
+- `3f5b7e9e53` `first_send_starts`, `first_rows_empty`, `first_room_rows`.
+- `7161d4194d` Fable's remaining witnesses; `skip_far_no_transmit`, `first_needs_crypto`, `no_hello_no_initial`. Also renames the length invariant to `reachable_peer_ids_short`: `af0cfece69` and `3f5b7e9e53` do not build `QuicConnBound` (name clash with Bound's `reachable_peer_ids`), so gate the tip, not those two.
+- `16fd738931` `Duty.elicit`, `elicit_enabled`, `ping_send`.
+- `d74aacb561` `ack_largest_monotone`.
+
+Tip built with `lake build --wfail`: quic-conn (whole package), quic-endpoint, quic-streams, specs/tracecheck (the last three at `16fd738931`; `d74aacb561` adds theorems to QuicConnDuties only, and quic-conn was rebuilt whole there). New theorems print only `propext`, `Classical.choice`, `Quot.sound`. No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gate
+
+Not run: the Mac is paused for 8q (mac-gate.sh exits 75). When reopened, gate the tip in one run: `mac-gate.sh <tip> engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+## Task 1: `probe_enabled` (QuicConnDuties)
+
+- `ProbeFacts`, `reachable_probe_facts`: `probeOwed = some .application → ConfirmedOrDone phase` (RFC 9002 6.2.1, `Step.probe`'s `confirmation`; stronger than "not handshaking"), and the sent-record invariant `DoneOwner s → DoneServer s`: HANDSHAKE_DONE is pending, or carried by a sent row, only for a server whose phase is confirmed or ended (RFC 9001 4.1.2, RFC 9000 19.20, 13.3). Re-confirmed first: `loseFrame .handshakeDone` sets `donePending` from a lost row, so the row invariant is needed.
+- `ack_frame_exists`: the ACK frame of `ack_enabled`, factored out.
+- `eliciting_send`: an ack-eliciting packet of PING, HANDSHAKE_DONE, CRYPTO and ACK frames passes every `Step.send` premise.
+- `ping_send`: PING plus the owed ACK (13.2.1) plus HANDSHAKE_DONE while pending (RFC 9001 4.1.2), or, as a client's first Initial, CRYPTO 0 (17.2.2).
+- `probe_enabled`: `Enabled s (.probe space) ∨ (2^62 - 1 ≤ next ∧ the send closes silently)`.
+
+## Fable's `started` decision (crm/ideas/quic-ack-started-decision-fable-20261118.md), re-confirmed against the code
+
+- `started` removed. `ack_enabled` takes `first : FirstOwed s space → HelloWritten s ∧ FirstRoom s`; in that state the ACK rides with `CRYPTO 0 [b]` at 1200 bytes. `probe_enabled` and `elicit_enabled` take `first : FirstOwed s space → HelloWritten s`. Confirmed: rows are written only for `Tracked` packets and removed only by `discard` and `Step.retry`.
+- `send_data_written`, `hello_ready` (via `SendWritten`: `Step.write` is the only writer of `sendData`/`sendOffset`).
+- `first_send_starts`, `ClientRows`, `first_rows_empty`, `first_room_rows`: the row half of `FirstRoom` is a theorem while handshaking. **Window half not proved**: no invariant ties `inFlight` to the rows between `.recovery` reports. It stays a hypothesis (recovery's).
+- `reachable_peer_ids_short`, `usable_short` (QuicConnMemory): every stored peer ID passed the RFC's own check (`InitialChoice`, `Routable` 17.2, NEW_CONNECTION_ID via `WellFormedFrame` carried through `Frames` from `Step.receive`'s `encoded` 19.15, preferred_address via `ParameterValues` 18.2, `Step.retry`'s `cid` 17.2). No store point lacked its check; no `Step` change. `AckPath` lost `cid.length ≤ 20`.
+- `first_needs_crypto`, `no_hello_no_initial` (the `noHello` failure as a general theorem: before TLS writes a ClientHello byte, no first Initial is transmitted).
+- Not done: the concrete `firstRun`/`owedFirst` witness (`owed_first_enabled`, `first_ack_only_refused`) and the concrete `noHello` run. `first_needs_crypto` is the general form of `first_ack_only_refused`.
+
+## Task 2: rest of decision 1
+
+- Part C: `Local.elicitGap` (default 2^14, Fable's number), `LocalValid` gains `1 ≤ elicitGap ∧ elicitGap ≤ 2^30`, `GapTo`, `ElicitingAbove`, `Duty.elicit` (untimed), `Due`, `Meets`, `elicit_enabled`. Not done: `elicitRun` (needs the server run replayed with `elicitGap := 2`; the existing run bakes in `cfg`).
+- `ack_largest_monotone` with `step_processed`, `sent_frame_valid`, `covers_le_top`. `forget` does not break "processed stays processed": it raises a floor and keeps `received`.
+- `quiet_sends_bounded`: waits for liveness task 2 (`Step.lost`'s `LossAllowed`), not started.
+
+## Task 3: Fable's remaining witnesses (QuicConnDutiesWitness)
+
+- `skip_one_taken`, `skip_two_refused`, `skip_two_reserved` (from `c3`, next 1: Initial 2 is a step, Initial 3 transmits nothing, `Reserve` alone took it); general `skip_far_no_transmit`.
+- `gapState`: `gap_due`, `gap_not_enabled`, `gap_not_encodable`.
+- `ecnFullState`: `ecn_full`, `ecn_full_discarded` (`Step.discardPacket`), `ecn_full_kept`, `ecn_full_ack_encodes`.
+- `lateState`: `old_delay_unencodable` (the old `AckDelay`), `new_delay_fits`.
+- `pendingTop`: `pending_top_old_none` (no ACK under the old `TruthfulAck`), `pending_top_ack_ok` (the ACK of 0 is a legal frame now), `pending_top_due`, `pending_top_process`. `Enabled pendingTop (.ack .application 0)` itself is not shown (hand-built, not `Reachable`).
+- `retry_long_id_ignored`.
+- All four states are hand-built and not proved reachable.
+
+## Changed statements (each with its reason)
+
+- `ack_enabled`: `started` → `first` (Fable; RFC 9000 13.2.1, 14.1, 17.2.2, 17.2.5.3).
+- `AckPath`: loses `cid.length ≤ 20` (now `usable_short`; RFC 9000 17.2, 19.15).
+- `probe_enabled`: Fable's hypotheses plus `cid : ∃ c, AckPath s c (ProbeBytes s space c)` (`Sendable` has no `preferredId` condition and no size for the packet; RFC 9000 9.5, 8.1, 14.1) and `first` (Fable's started decision).
+- `hello_ready` gains `live` (`SendFrame` refuses CRYPTO while closing, RFC 9000 10.2).
+- `first_send_starts` gains the disjunct `¬ Live t.phase` (`Step.exhaust` and `Step.keysExhausted` are `.send` events that keep the table; RFC 9000 12.3, RFC 9001 6.6).
+- `Due .elicit` (narrower than Fable's): no higher write keys (RFC 9001 4.9: only ACK and CRYPTO at a previous level, a PING only as a probe) and `applicationReady`.
+- Name: `reachable_peer_ids` → `reachable_peer_ids_short` (Bound already has `reachable_peer_ids`).
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- `Local` gains `elicitGap : Nat := 2^14`; `LocalValid` gains `1 ≤ config.elicitGap ∧ config.elicitGap ≤ 2^30` (after `2 ≤ config.sentLimit`).
+- No `Step` change this round. Duty-level additions (`Duty.elicit`, `GapTo`, `ElicitingAbove`) are in QuicConnDuties: the engine owes the PING when `Due .elicit` holds.
+
+## Review findings (hourly GPT-6.2-Astra, 20261118-1318), re-confirmed
+
+- **QUIC-H1: confirmed.** `MinPacketBytes .initial` counts one byte for the Token Length varint; a token of 64 bytes or more needs two (RFC 9000 16), so `InitialTokenFits` admits tokens one byte too long, and it leaves no room for the CRYPTO frame the first Initial must carry. The witnesses `retry_short_taken`/`long_token_old_rule` compare in the same lower-bound model. Root cause: `bytes` is not tied to the encoded packet (S5). Fable decision 5 already says `InitialTokenFits` is restated when S5 lands; fix it there, from the Initial grammar.
+- **QUIC-H2: confirmed (first half).** For a short-header ACK-only packet, `AckBytes = MinPacketBytes .application = 21 + dcid`, while the real packet with an ACK_ECN frame needs at least `1 + dcid + 1 + 8 + 16 = 26 + dcid`. So `AckPath`'s amplification room can be smaller than the real packet. Same root cause (S5); the fix is to derive the charge from the encoded frames, and to reuse it for `probe_enabled`/`elicit_enabled`. The second half (`started` is sender-controlled) is fixed this round by Fable's decision (`first`, `first_send_starts`).
+
+## Not done
+
+- Task 4, `handshakeRun`: blocked on liveness tasks 2 to 4 (`.recovery` in its new form, `packet_settles_by`), which the design's step 6 requires. Its part 1 (the fit predicate "no queued TLS output at a clock-forward step", from `Path.drain`) not started.
+- Task 5, S6/S4 witnesses 2 to 4: not started.
+- Task 6, the liveness brief from S8: not started; Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed.
+- `firstRun`/`owedFirst`, `elicitRun`, the window half of `FirstRoom`, `quiet_sends_bounded`, S5 (which carries H1 and H2).
+
+# QUIC complete: handoff (round 11, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r11-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
+
+## Commits
+
+- `dce700292f` Fable decisions 4, 5 and 3.
+- `3d16f50f83` Fable decisions 2 and 1 (parts A and B).
+- `d5a681c543` `ack_enabled`.
+- `22e2db1d8f` merge of TLS `rebuild/tls-complete-history` at its tip `10c7d4d251` (contains `3ce2061eb7` and `b75eac67aa`); QuicTlsFit* updated.
+- `dd7f7a3cf2` decision 5 witnesses.
+
+Each built with `lake build --wfail`: quic-conn (whole package), quic-streams, specs/tracecheck; quic-endpoint at the merge. New theorems print only `propext`, `Classical.choice`, `Quot.sound` (some fewer).
+
+## Gate
+
+Not run: the Mac is paused for 8q (mac-gate.sh exits 75). When reopened, gate the tip in one run: `mac-gate.sh <tip> engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+## Fable's five decisions: re-confirmed, then done
+
+| # | Re-confirmed at `cdbb61fada` | Done |
+| --- | --- | --- |
+| 4 | `AckDelay` pinned the exact delay; `WellFormedFrame` needs it below 2^62. No invariant bounded `ecnCounts`; only `recordReceive` writes them. | `AckDelay` caps at 2^62 - 1, `ack_delay_fits`. `EcnFull` joins `ReceiveFull`; `ecn_counts_fit` (QuicConnMemory). |
+| 5 | `Step.retry`'s `tokenFits` was `token.length ≤ maxUdpPayload`; `initial`'s client token had no bound. | `InitialTokenFits`, `initial_token_fits_iff`; `Step.retry`/`noRetry` use it; `Reachable.start` and `Trace.start` carry it for a client; `token_fits`. Witnesses: `retry_short_taken`, `retry_long_ignored`, `long_token_old_rule` (QuicConnTrackedWitness). |
+| 3 | `pending_largest_no_transmit` (round 10) shows the block. | `Processed`, `TruthfulAck` (MUSTs only), `AckCurrent` (engine choice, in `SendFrame`), `ackPiggyback` asks for an ACK only when a processed packet is owed, `Duty.process` (timed), `process_enabled`, `pending_not_acknowledged`. `pending_largest_no_transmit` deleted, `BoundaryContract.streams` deleted. |
+| 2 | `Step.writeSecret` and `Step.readSecret` had no `versionKnown` premise. | `negotiated` on both; `ServerNegotiated`, `reachable_server_negotiated`, `server_keys_negotiated`, `server_configured_negotiated`; `read_secret_taken`/`write_secret_taken` gain `negotiated`, their reachable forms discharge it from `configured`. Examples on `versionExampleServer`: the write secret is a step after `convert` and none before. |
+| 1 | `Reserve.next` takes any number at or above the counter. | Part A: `Encodable`, `encodable_iff`. Part B: `Step.send` and `Coalescable` gain `skip : number ≤ s.next space + 1`. Part C (`Duty.elicit`) not done. |
+
+## `ack_enabled` (QuicConnDuties)
+
+Proved: `Enabled s (.ack space number) ∨ Enabled s (.process space number) ∨ (2^62 - 1 ≤ s.next space ∧ the send closes silently)`. The ACK-only packet covers the owed packet and the largest processed one (`ack_ranges_exist`, `exists_top`), its size is `AckBytes` (1200 for a client's Initial, RFC 9000 14.1, otherwise `MinPacketBytes`).
+
+New invariants it needed (QuicConnMemory): `AckFacts`/`reachable_ack_facts` (received numbers below 2^62, from `Routable`; a 1-RTT ACK is owed only after the handshake phase, from `Routable`; every path MTU at least 1200; the peer's maximum UDP payload at least 1200), `reachable_local_id` (local ID at most 20 bytes, a server's token empty). QuicConnDuties now imports QuicConnMemory.
+
+### Changed statements against Fable's text (each found by the proof)
+
+- `cid` is `AckPath s c (AckBytes s space c)`: Fable's three conjuncts plus `c.length ≤ 20` and `Step.send`'s `preferredId` condition (RFC 9000 9.5, 9.6), with the amplification room sized for the packet actually sent (`AckBytes`; RFC 9000 8.1, 14.1). `c.length ≤ 20` is true of every stored peer ID (RFC 9000 17.2, checked on receipt) but not yet proved as an invariant.
+- New hypothesis `started : s.role = .client → space = .initial → ∃ k record, s.sent .initial k = some record`. **Fable decision.** `Step.send`'s `firstCrypto` (RFC 9000 17.2.2, the first Initial carries the ClientHello) demands CRYPTO at offset 0 in a client Initial while its Initial table is empty. That happens after a Retry (the table is cleared) or when a server Initial arrives before the client's first send. Then the ACK can ride only with the ClientHello, an in-flight packet that needs the window, a row and 1200 bytes. Options: keep `started` (the client's own first send, so engine-controlled), or add a disjunct "a crypto-carrying packet is enabled under `Sendable`".
+- `applicationReady` needed no hypothesis: proved from `AckFacts.appOwed`.
+
+## TLS merge (task 2)
+
+- `service_missing_parameters` now concludes `∃ a, EndsNow … (.alert a)` (weaker; RFC 9001 8.2 and RFC 8446 4.2.1 are both MUSTs; TLS checks the hello first; 109 when 57 is the only fault, TLS's `missingTransport_fault`).
+- `refusalService` goes through `RefusedWith` (states `[freshTls, erase freshTls]`, `receiveLevel` gone). `rxService`: Finished at Initial, alert 10 by `stateLevel`.
+- `bareService` is TLS's `QuicExample.bareService`: the ClientHello missing only 57, refused with 109. `bare_ends` (alert 109) from `bare_alerts`; `bare_ends_some` from the general theorem.
+- `handshakeRun` (task 5) not started.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+`AckDelay` (cap at 2^62 - 1; compute `(now - receivedAt) * 1000` in u128), `ReceiveFull` (+`EcnFull`), `TruthfulAck`, new `Processed`, `AckCurrent` (in `SendFrame`'s ACK arm), `Step.send` (`ackPiggyback` relaxed, new `skip`), `Coalescable` (same two), `Step.retry`/`Step.noRetry` (`InitialTokenFits`), `Step.readSecret`/`Step.writeSecret` (`negotiated`), `BoundaryContract.streams` deleted, start condition `InitialTokenFits` for a client's initial token.
+
+## Not done
+
+- `probe_enabled`. It needs, beyond `ack_enabled`'s facts: `donePending = true → role = server ∧ (Live → confirmed)` (`doneFirst`; `loseFrame .handshakeDone` can set `donePending` again, so this needs an invariant on sent records: only a confirmed server's packets carry HANDSHAKE_DONE), `probeOwed = some .application → phase ≠ handshaking` (`Step.probe`'s `confirmation`), and the piggybacked ACK frame (the `ack_enabled` construction, factored). Same `started` question.
+- Decision 1 Part C (`Duty.elicit`, `elicit_enabled`, `elicitRun`), `quiet_sends_bounded` (after task 2), `ack_largest_monotone`.
+- Witnesses still owed from the decision note: `pendingTop` (needs a 1-RTT run), `ecnFullState`, `gapState`, the old `AckDelay` failure, `skip`'s refused send.
+- `handshakeRun` (task 5), S6/S4 witnesses 2 to 4, the liveness brief's order from S8; Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed.
+- No GPT-6.2-Astra speed review in the findings file yet.
+
+# QUIC complete: handoff (round 10, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r10-scratch/` (`lean.sh <pkg> <abs log> [targets]`, which sources `cand6j-env.sh` from inside the worktree with no overrides).
+
+## Commits
+
+- `67a94ea9b8` the escapes of `ack_enabled` and `probe_enabled`, as theorems (`QuicConnDuties.lean`, section "Sends the RFC forbids"). Built with `lake build --wfail` (QuicConnDuties); axioms `propext`, `Classical.choice`, `Quot.sound` (`pending_largest_no_ack`: `propext` only).
+
+## Gate
+
+Not run: the Mac is paused for 8q. When it is lifted: `mac-gate.sh 9f270bb7b3 …` then the tip, with `engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+## Item 1: the escapes, decided from the RFC
+
+Each escape is a state in which no `.send` of the space transmits, so `Meets` for `.ack`/`.probe` fails. Proved this round:
+
+| Escape | Theorem | RFC | Verdict |
+| --- | --- | --- | --- |
+| numbers spent, `2^62 - 1 ≤ next` | `spent_no_transmit`, `spent_closes` | 9000 12.3 | Real exception, discharged by the RFC's alternative: the send event's `Step.exhaust` closes silently (`¬ Live` after). |
+| 2^31 numbers past the largest acknowledged (2^32 with none) | `unencodable_no_transmit`, `unacked_unencodable_no_transmit` | 9000 17.1 | **Fable decision.** The RFC forbids the packet and gives no alternative. The gap grows by the connection's own sends, including the ACK-only packets the ACK duty forces, which the peer need not acknowledge (9000 13.2.4 only says a receiver "could send a PING ... occasionally"); only the peer's acknowledgments close it. |
+| `versionKnown = false`, Handshake or 1-RTT | `version_unknown_no_transmit` | 9369 4.1, 9368 2.3 | Client: real exception, left only by the peer's packets (`recordReceive`: a differing version or server CRYPTO), so a hypothesis `space ≠ .initial → s.versionKnown = true` is peer-controlled. Under a real TLS it is unreachable (Handshake keys come from ServerHello, whose CRYPTO sets `versionKnown`); not proved, since `writeSecret` does not require it. Server: `versionKnown` is set by its own `convert` step, and `writeSecret .handshake` does not wait for it, so the server could hold Handshake keys and dodge. **Fable decision** for the server half (RFC 9368 2.3 orders selection before the reply, but `Step` does not). |
+| client Initial ACK once S5 lands | (not yet a theorem; S5 first) | 9000 14.1, 9002 2, 7 | Real exception: a 1200-byte ACK-only Initial must carry PADDING, so it counts in flight, is congestion controlled and takes a row. Statement for S5: for `s.role = .client ∧ space = .initial`, hypotheses `s.inFlight + 1200 ≤ s.window ∨ s.recoveryCredit = true` and `AtMost (SentHeld s) (s.config.sentLimit - 2)` (stated capacities). Not needed while `bytes` is free. |
+| `pathTooSmall` on the peer path | `too_small_no_transmit` | 9000 14.3 | Real exception, path-controlled ("MUST immediately cease sending ... except ... CONNECTION_CLOSE"; a live connection sends no close). Hypothesis `s.pathTooSmall s.peerAddress = false`. "MAY terminate" is a permission, not a discharge. |
+| path below the smallest packet | — | 9000 14, 17.2.5.2, 8.1.2 | `pathMtu` never drops below 1200 (`ignoreMtu`), so only a client Initial whose token makes `MinPacketBytes .initial` exceed the path, the peer's maximum, or 2^11 under `largeConfidentiality`. The token comes from the peer (Retry, NEW_TOKEN); the RFC sets no token limit and requires it in every Initial. Peer-controlled hypothesis `MinPacketBytes .initial cid s.localId s.token ≤ …`; flagged with the decision below. |
+
+Found this round while writing the ACK frame `ack_enabled` needs (`SendFrame`, `WellFormedFrame`):
+
+- **Pending stream packet** (`pending_largest_no_ack`, `pending_largest_no_transmit`, RFC 9000 13.1 MUST): a packet whose STREAM frames the stream engine has not enqueued cannot be acknowledged. `TruthfulAck` also requires every ACK to cover the largest received number, which RFC 9000 19.3 only calls "usually" the case. Together: one pending packet at the top blocks every live packet of its space while any ACK is owed there (probes and stream data too). **Fable decision**: relax `TruthfulAck`'s last conjunct to the RFC, or keep it and carry a streams-engine hypothesis (owned by `BoundaryContract.streams`, task 7).
+- **ACK Delay field** (`AckDelay`, RFC 9000 13.2.5, 19.3): the spec pins the exact measured delay, but the field is a varint below 2^62. With exponent 3 the measured delay overflows after about 3.7·10^16 ms since the largest received packet; the decision-1 clock limit (2^64) does not exclude it. RFC 13.2.5's "report the measured delay" is a SHOULD. **Fable decision**: a machine limit on the clock, or the RFC's SHOULD.
+- **ECN counts** (`WellFormedFrame`, 19.3.2 varints): no invariant bounds `ecnCounts` below 2^62. They count received packets, at most 2^62 per space (numbers below 2^62), so they reach 2^62 only if every number, including 2^62 - 1 (which a sender may never use, 12.3), arrives marked. **Fable decision** with the clock limit above (machine limit, or refuse number 2^62 - 1 on receipt).
+
+Consequence: `ack_enabled` and `probe_enabled` are not proved this round. `probe_enabled` needs the same ACK frame (`ackPiggyback`: a live ack-eliciting packet of a space that owes an ACK carries one). Their statements once decided: conclusion `Enabled s d ∨ (2^62 - 1 ≤ s.next space ∧ ∃ out t, Step s (.send …) out t ∧ ¬ Live t.phase)`; hypotheses the design's plus `negotiated`, `pathTooSmall`, the token fit, and whatever Fable picks for the four open items.
+
+## Coordinator item: TLS `3ce2061eb7` (checked QUIC walk)
+
+Merged locally, built, then aborted (not committed), as the coordinator allowed. `QuicTlsFit.lean` builds unchanged. `QuicTlsFitReceive.lean` fails in `refusalService`:
+- mechanical: `receiveLevel` is no longer a field (now a theorem); `fresh` is `FreshState`; `EventStep.refused` needs `failed = false` and `RefusedWith`, and the state after is `erase c` (so `states := [freshTls, erase freshTls]`).
+- `rxService` (Finished at Initial, alert 10): `RefusedWith` holds by `stateLevel` (Finished is not an Initial message). Doable.
+- `bareService` cannot be repaired as is: `bareHello` has no extensions, so the checked server's first failing check is supported_versions (`helloChecks`, alert 70), not quic_transport_parameters (109, `quicChecks` runs last). `RefusedWith` then forces 70, while the interface field `transportParameters` demands 109 for any received ClientHello without extension 57. **TLS interface finding** (for the TLS lane): no `QuicTlsService` can receive a ClientHello missing both 43 and 57; RFC 9001 8.2 (0x016d) and RFC 8446 4.2.1 (protocol_version) are both MUSTs, so the field should accept the first failing check's alert, or the check order must put 57 first. On the QUIC side, `bareService` needs a ClientHello lacking only 57 (e.g. `HandshakeExample.clientHello`, which is under `retryCodec`, not this file's `exampleCodec`).
+
+## Not done
+
+- S6/S4 witnesses 2 to 4 (need a 1-RTT connection run; not started).
+- `ack_enabled`, `probe_enabled` (decisions above).
+- S8 (not started: `peerIds` is a function, so "counts over stored IDs" needs a key list or a predicate form; `ActivePeerCount`/`RetireBacklog` are read in `QuicConnBound.lean:1473`, `QuicConnMemory.lean:139,147`, `QuicConnProgress.lean:245`; `usableCid` in `recordSend` and witnesses that compute it).
+- Task 2 onward; Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed; `handshakeRun` waits for the TLS merge above.
+
+# QUIC complete: handoff (round 9, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r9-scratch/` (`lean.sh <pkg> <abs log>`). `handshakeRun` (task 5) is on hold until the coordinator says TLS's checked walk (round 18, TLS-D1) has landed: `handshakeService` at a215b54a49 is not a real handshake.
+
+## Commits
+
+- `9f270bb7b3` the Step hole round 8 found (RFC 9000 12.2, 14.1). Changes `Step` (new premise `Step.send.padded`, new constructor `Step.dropDatagram`, new event `Event.dropDatagram`, `silence` clears the datagram): the engine lane must rebase on it.
+
+## Gate
+
+- Tip `2bdcf9e82b` (four packages): exit 2 after 1297 s, the same stale `protocols/httpsig` (no `Cargo.toml`) in the Mac slot-1 workspace. Log `force-all/mac-gate-logs/2bdcf9e82bd753df8b4682c30900fa349c262a16.log`, Mac log `mac-build/logs/verify.2bdcf9e82b….QKgR4RfyUI.log`.
+- Retry after 15 minutes, on `9f270bb7b3` (it contains `2bdcf9e82b`): no result. Three background runs here ended with exit 144 while still waiting for the Mac slot lock, before anything ran on the Mac (`mac-gate-logs/9f270bb7b3….log` is empty). Something outside this lane stopped them; rerun `mac-gate.sh 9f270bb7b3 engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification specs/tracecheck`.
+
+Local `lake build --wfail` passes for quic-conn (whole package), quic-endpoint and quic-streams at `9f270bb7b3`. specs/tracecheck does not import the connection spec. New theorems print only `propext`, `Classical.choice`, `Quot.sound`.
+
+## The Step hole (`9f270bb7b3`)
+
+- `FlushOk s`: `Step.flush`'s rules (not closed, draining sends one packet, one address, the three 1200-byte rules) for the datagram as built.
+- `Coalescable s`: a packet `Step.send` accepts now, in a space the datagram does not hold, after which the datagram meets `FlushOk`. Its conjuncts are `Step.send`'s premises, written out (a premise mentioning `Step` itself is not a legal inductive).
+- `Step.send.padded : FlushOk t ∨ Coalescable t` for `t = recordSend …`: PADDING in that packet, or a later coalesced packet the state allows. It covers all three size rules: the server's ack-eliciting Initial and the path validation frames had the same hole.
+- `Step.dropDatagram (retained) (built) (unsized : ¬ FlushOk s) (alone : ¬ Coalescable s)`: the datagram is not sent, its packets stay recorded and RFC 9002 6 declares them lost. Why it is needed: `padded` holds when the packet is built, but an input taken before the next packet can break `Coalescable` (a `.recovery` report that shrinks the window, a received packet that retires the destination ID or replaces the server's ID, a close or a reset). Inputs cannot be refused mid-datagram, since `reachable_progress` keeps every input enabled. `send_no_drop`: the drop is never enabled right after the connection's own send.
+- `silence` clears the datagram (RFC 9000 10.1, 12.3: a closed connection sends nothing).
+- Theorems (`QuicConnDuties.lean`): `apply_generation_phase`, `frame_open`, `frames_open`, `acknowledge_phase`, `lose_phase`, `record_send_datagram`, `step_closed_empty`, `reachable_open`, `send_flushable`, `send_no_drop`, `flush_ok_step`, `coalescable_step`, `flush_enabled (r : Reachable s) (due : Due s .flush) : Enabled s .flush` (the design's statement; round 8's six hypotheses are gone), `no_stuck_datagram (r) (built)`: a flush, a coalescing send then a flush, or a drop empties it, with no input and at one clock value.
+- Witness (`QuicConnDutiesWitness.lean`): `small_not_flushable`, `small_not_coalescable`, `send_small_if_padded` (every other premise of the 100-byte send holds, so the old rule took it), `send_small_refused`, `small_initial_stuck` (the old rule's state: flush due, no flush, no completing send).
+
+### Changed statements
+
+- `Meets s .flush` (design: `∃ bytes, e = .flush bytes`) also counts `.dropDatagram` and a send with `¬ FlushOk s` after which `FlushOk` holds. RFC 9000 12.2 and 14.1: the coalescing send is how the datagram becomes sendable.
+- `flush_enabled`: hypotheses `retained`, `single`, `to`, `clientInitial`, `serverInitial`, `pathFrames` replaced by `Reachable s` (stronger).
+- `small_initial_stuck` restated as the old rule's failure; `small_reachable` deleted (the state is no longer reachable).
+- `ack_send_ignores_table` gains `ready : FlushOk (recordSend {s with sent := table} …)` (weaker; RFC 9000 14.1: a send that leaves its datagram to a later coalesced packet depends on that packet, which is tracked and so reads the table).
+- `Step.send` gains `padded` (fewer behaviors: no short datagram that cannot be completed). `silence` clears `datagram`, `datagramProbe`.
+
+## Escapes `ack_enabled` and `probe_enabled` would need that the design does not list
+
+Read from `Step.send`; not yet proved or witnessed.
+1. `NumberEncoding`: a packet number more than 2^31 above the largest the peer acknowledged (or 2^32 with none acknowledged) cannot be encoded, so no packet of that space can be sent. The connection's own sends move `next`; the peer's acknowledgments move the other end.
+2. `2^62 - 1 ≤ next`: `Step.exhaust` (RFC 9000 12.3), no transmit.
+3. `negotiated`: a Handshake or 1-RTT send needs `versionKnown`; a client can hold Handshake keys (`writeSecret` does not need `versionKnown`) and owe a probe there.
+4. A client's Initial ACK: `padded` plus the 1200-byte rule make it carry PADDING once S5 ties `bytes` to the frames, so it is in flight and needs the window and a sent-table row (RFC 9000 14.1, RFC 9002 7). Today `bytes` is free (S5), so a 1200-byte ACK-only packet is not in flight.
+5. `pathTooSmall` and `pathMtu`: a path below `MinPacketBytes` takes only a close.
+
+## Not done
+
+S6/S4 witnesses 2 to 4; `ack_enabled`, `probe_enabled` (escapes above first need a decision); S8, task 2 and the rest of the order. Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14 not re-confirmed.
+
+# QUIC complete: handoff (round 8, 2026-11-18)
+
+Branch `rebuild/quic-complete`, worktree `.fictionet-comp-work/quic-complete`. Nothing pushed. Work list: Fable's liveness design and brief (`crm/ideas/quic-liveness-design-fable-20261118.md`, `quic-liveness-brief-fable-20261118.md`); its table places every remaining `quic.md` item. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r8-scratch/` (`lean.sh` takes an absolute log path).
+
+## Commits (round 8)
+
+- `b7a49b9628` the two Mac gate failures of `d4952f6f8e`: `QuicStreamsStorage.acknowledged_restores_room` gains `ceiling` (S11 added the offset ceiling to `room`); `specs/tracecheck`'s decision for `ClientFirstInitialOk` is now `zeroCrypto_iff` alone (the spec relaxed it in `d3a36b559f`), and curl's capture now conforms (`curl_verdict`, `curl_first_initial`, `curl_first_crypto_offset` restated; `Traces/Local.lean` verdict flipped by hand, the generator's verdict file is external).
+- `8999fad95f` liveness brief task 1.
+- `fa0348048a` review Q2-15. `b1de6feed5` review Q2-6. `f96546af51` review Q2-7.
+
+## Gate
+
+- `d4952f6f8e` (contains `7f38c84f99` and `e3e4825842`): failed on the Mac with the two errors fixed in `b7a49b9628`.
+- `b7a49b9628`: two Mac runs, both exit 2 before any build (cargo): the Mac slot-1 workspace `/Users/souvik/fictionet-build/workspace/sdk` has a `protocols/httpsig` directory with no `Cargo.toml` (not from this branch). Infrastructure; needs the coordinator.
+- Tip `f96546af51` (four packages: quic-conn, quic-endpoint, quic-streams, specs/tracecheck): exit 2, the same `protocols/httpsig` error. Rerun on the tip once the Mac workspace is cleaned. Logs: `force-all/mac-gate-logs/<commit>.log`.
+- Local `lake build --wfail`: quic-conn (whole package), quic-endpoint, quic-streams, specs/tracecheck all pass at their commits. New theorems print only `propext`, `Classical.choice`, `Quot.sound`.
+
+## Liveness brief claims
+
+1 to 10 confirmed in round 7. Claim 5 also holds for `QuicStreamsEngineSpec.lean`'s own `EngineDuties` (a separate definition, task 6). Claim 11: half true. End-to-end `History` is a finite `List TimedCall` with `Timely` (confirmed). HTTP/3's `Progress` is step-local (each opportunity's event is `dispatch`'s), but `Conforms` (`Http3EngineSpec.lean:3766` on `rebuild/engine-http3`) takes `Nat → Connection` with `∀ n, Step`, so HTTP/3's conformance is over infinite sequences, not finite ones. It has no "at some later step" clause, so it does not block task 2.
+
+## Task 1 (`QuicConnDuties.lean`, `QuicConnDutiesWitness.lean`)
+
+- Definitions: `Trace`, `Trace.run`, `Trace.run_state`, `Trace.reachable`, `Trace.step`, `Trace.Within`; `Duty` (no `pto`, `loss` yet), `Duty.Timed`, `InFlightByte`, `Due`, `Sends`, `Meets`, `Enabled`, `SettledOn`, `Settled`, `Advances`, `Urgent`, `Eager`, `Stuck`, `AckPunctual` (the brief's local hypothesis: the `WakeAt.ack` part of `Punctual`), `ResponseCarried`, `OwedReceived`, `OwedFacts`.
+- Theorems: `step_now`, `reachable_owed_received`, `step_owed`, `step_not_live`, `ack_by_deadline`, `probe_sent`, `verdict_enabled`, `flush_enabled`.
+- Witnesses: `stalledRun`, `stalled_not_urgent`; `ackTrace` (three-ACK server trace plus `.clock 1`), `ack_urgent`, `ack_punctual`, `ack_applied` (`ack_by_deadline` from step 1 to 10), `ack_step_named` (step 1 sends `ACK 0`); `small_reachable`, `small_initial_stuck`.
+- Moved to `QuicConnDuties.lean`: `VersionNegotiatedExecution` (`duties : ∀ tr, tr.Within run → Urgent tr ∧ Eager tr ∧ ResponseCarried tr`; `negotiation`, `challenges`, `endpoint` keep `NegotiationDuty`, `ChallengeDuty`, `EndpointDuty` over runs until task 7), `EndpointExecution`.
+- Deleted as the brief lists, plus the run-based `PacketResolved` of `QuicRecoveryLiveness.lean` (only the deleted theorems used it; task 3 restates it over traces).
+- Not done: `ack_enabled`, `probe_enabled` (they need a generic `Step.send` built from `Sendable`; expect escapes the design does not list: `2^62 - 1 ≤ next` leads to `Step.exhaust`, `onePerLevel` with a built datagram).
+
+### Hole in `Step` found by `flush_enabled`
+
+`small_initial_stuck`: a reachable client (`c0`, write, `.send .initial 0 100 …`) holds a 100-byte Initial datagram. `Due small .flush` and `¬ Enabled small .flush`: `Step.flush.clientInitial` needs 1200 bytes, `Step.send` never requires a client's Initial packet or datagram to reach it, and `onePerLevel` stops a second Initial packet. RFC 9000 14.1. Reported, not patched; `flush_enabled` takes the flush size rules as hypotheses.
+
+### Changed statements
+
+- `probe_sent`: adds the disjunct `¬ Live (tr.state (j + 1)).phase` (weaker; RFC 9000 10.2, a closing connection sends only CONNECTION_CLOSE). Without it the statement is false: `closing` keeps `probeOwed`, then the clock moves with nothing due.
+- `flush_enabled`: hypotheses `retained`, `single`, `to`, `clientInitial`, `serverInitial`, `pathFrames` (the design's two-hypothesis form is false, see above).
+- `ack_by_deadline`: local hypothesis `AckPunctual` (as the brief asks); to become `Punctual` in task 3.
+- `VersionNegotiatedExecution.duties`, `PathResponseDuty` → `ResponseCarried` (first conjunct, over traces).
+- `QuicStreamsStorage.acknowledged_restores_room` gains `ceiling` (weaker, RFC 9000 19.8).
+- `protection_roundtrip` gains `padded : 4 ≤ octets + plain.length` (weaker, RFC 9001 5.4.2).
+
+## Review verdicts (round 8)
+
+- Q2-15 confirmed, fixed (`unprotect` checks the sample; `incomplete_sample_discarded`; the review's packet is discarded, the padded one opens). The link to the packet decoder (`PacketImage`/`PnOffsetOf`) is still open.
+- Q2-6 confirmed, fixed (`InitialRequest` bounds both IDs; `oversized_not_request`).
+- Q2-7 confirmed, fixed (`ContainsClose` substitutes exclude 109 and 120; `mandatory_close_exact`).
+- Q2-3, Q2-4 confirmed (`LossAllowed` has no `peerAcked` conjunct; `Step.recovery` takes any deadline): task 2 closes both.
+- Q2-1, Q2-2, Q2-5, Q2-8 to Q2-14: not re-confirmed this round.
+
+## Not done
+
+- S6/S4 witnesses 2 to 4 (task 0): unchanged from round 7.
+- Brief order from here: S8, task 2 (one commit, name `Machine`, `Event.recovery`, `Step.probe`, `Step.lost`, `Step.send` in this file), task 3, item A, task 4, item B and S2, S7, S5 and item D, S13 and correction 6 and item E, task 5, task 6, item F, item G, task 7.
+
+# QUIC complete: handoff (round 7, 2026-11-18)
+
+Branch `rebuild/quic-complete`, worktree `.fictionet-comp-work/quic-complete`. Nothing pushed. Full notes: `crm/ideas/quic-complete-opus-20261118.md` (Round 7 section). Scripts, logs, commit messages: `.fictionet-comp-work/quic-r7-scratch/` (`lean.sh`, `gate.sh`, `sgate.sh`, `eplean.sh`, `errs.sh`). The order of work is Fable's brief `crm/ideas/lane-briefs-fable-20261118/quic.md`, with the owner's decisions in `crm/ideas/lane-decisions-20261118.md` (decision 10: row capacity tied to advertised credit, close effect with its source; decision 1 for the top theorems).
+
+## Done this round
+
+- `aa317b9712` merge of main `5d3e2f1069` (clean).
+- `e3e4825842` S6/S4 endpoint half (Fable's round-5 decision), built with `lake build --wfail` (quic-endpoint and quic-conn):
+  - Spec: `Crypto.idSpace`, `idsDistinct`, `tokensDistinct`; `State.issued` and `record` deleted; `RetryState.index`; `Fresh`, `Operation.retry`, `issueId`, `preferred` use `s.next < crypto.idSpace`; `initialState`/`Reachable.start` lose `issued`.
+  - `QuicEndpointIssue.lean`: `draw_advances`, `fresh_never_repeats`, `issued_differ`, `issue_fresh_discharge` (discharges the connection's `BoundaryContract.issueFresh`), `exhausted_no_issue`, `exhausted_no_preferred`, `restart_fresh`.
+  - `QuicEndpointIssueWitness.lean`: witness 1 `source` (every `Crypto` field), `constant_source_fails`, witness 5 `exhausted`.
+  - quic-conn header rows 9000 5.1 and 10.3.2 cite `issue_fresh_discharge`.
+
+## Gate status: blocked by infrastructure
+
+No gate has passed this round. `7f38c84f99` and the S6 commit are built by `lake build --wfail` only.
+- With the shared library (`AENEAS_LEAN=.../deepfix/gate-aeneas/backends/lean`): the gate's aggregate workspace is created from scratch, runs mathlib's post-update hook, and `cache get` fails with "Permission denied" on the now read-only shared mathlib (`lake-workspaces/bfd7d729774abd8f/startup.log`, record `verify-runs/1795018594048560505.json`).
+- With the private checkout from `cand6j-env.sh`: `xtask/Lake.lean:334` refuses: "expected the pinned Aeneas Lean library at .../aeneas-private/.fictionet-comp-work__quic-complete/gate-aeneas/backends/lean", because the packages' `lake-manifest.json` files pin `aeneas` at the shared path (records `verify-runs/1795019835709214213.json`, `1795021301938168719.json`).
+- After the coordinator's manifest fix (re-sourced env, `MATHLIB_NO_CACHE_ON_UPDATE=1`): three runs (records `1795021389777334651`, `1795022831841633638`, `1795023086980858342`) end "Lake did not complete its protocol". Each time the gate's own Lake scope (xtask `scoped(lake, "16G")`, `xtask/src/main.rs:2371`) is OOM-killed at 16G peak (journal: `run-p3758587` 09:26 after 23 min, `run-p4001793` 09:31 after 4 min, one more after 09:33), mostly single-threaded and while `startup.log` still reads "mathlib: running post-update hooks". The workspace load itself seems to exhaust memory; the cause is not in this lane's code (quic-conn and quic-endpoint build with `lake build --wfail` in about the same tree).
+- After the 09:40 Mathlib refresh: one run stopped with no record when the user systemd manager restarted (g11); the next (record `1795025846431073330`) was OOM-killed again in the xtask 16G Lake scope (`run-p360290`, 10:27, 16G peak after 10 min), with `startup.log` empty this time. Stopped here as the coordinator asked; waiting for the xtask cap change.
+Rerun `quic-r7-scratch/gate.sh <log> engines/quic-conn/verification engines/quic-endpoint/verification engines/quic-streams/verification engine-quic-shape` once the coordinator fixes this.
+
+## Liveness brief (`crm/ideas/quic-liveness-brief-fable-20261118.md`): claims re-confirmed at `179e092c03`
+
+1. Confirmed: `reserve_strict` (`QuicConnEngineSpec.lean:3183`) and `Step.exhaust` still bound each space's numbers.
+2. Confirmed: `TimeFair` (`:3677`) asks for a `.clock` past every deadline while the connection is not closed.
+3. Confirmed: `Step.lost` and `Step.probe` (`:2953`, `:2963`) have no timer or threshold premise.
+4. Confirmed: `Step.recovery` (`:2934`) constrains only `window` and `flight`; `deadline` is free (Q2-4).
+5. Confirmed for quic-conn (the coordinator agrees). Also: `QuicStreamsEngineSpec.lean` has its own `EngineDuties` (the streams duties, a separate definition; brief task 6).
+6. Confirmed: `now` is set only by the three `.clock` steps (`:2574`, `:2577`, `:2580`) and by `initial` (`now := 0`).
+7. Confirmed: `ackOwed` is set by `discard` (`:1407`), `recordReceive` (`:1779`), `recordSend` (`:1865`) and `initial` (`:2034`).
+8. Confirmed: `SendPermit` has no burst term; `RecoveryContract.paced` (`:5211`) is a run property.
+9. Confirmed: `RttSpec` `Reference.lean` has `Quic.acknowledgedCount` (`:461`), `Quic.expire` (`:487`), `Quic.arm` (`:508`); `QuicRttTimers.pto_spec` exists (`core/verification/QuicRttTimers.lean:36`).
+10. Confirmed: `Step.close`'s `lasting : 3 * s.pto ≤ period` (`:2582`) is a lower bound only.
+11. Not checked (HTTP/3 and end-to-end branches).
+
+## Not done (S6/S4)
+
+- Witness 2 (two `.issueId` on a reachable binding): needs a concrete `ConnectionPort` and a client run through `receive`/`processed` (for `authenticated`) and `peerParameters`. Not built.
+- Witnesses 3 and 4 at the connection (issue, retire, issue; the failure reissue): need a connection run that reaches `parameters = some p`. Not built.
+- `IssueRun` lists one ID per issuing step; a lemma that a step issues at most one ID is not proved (no operation queues two issuing notices).
+
+## Next (brief order, minus liveness)
+
+The coordinator holds S3 and all recovery liveness (TimeFair, TlsFair, ConfirmationFair, CryptoDuty, QuicRecoveryLiveness.lean) until Fable's new design arrives. Do not start it.
+1. Gate once infrastructure works.
+2. S6/S4 witnesses 2 to 4.
+3. Statement-level must-fixes from the reviews (re-confirm first): the second Astra review Q2-1 to Q2-15 in `reviews-62b/findings/rebuild-quic-complete.md` (not yet re-confirmed; no verdicts yet), S2, S5, S8, S13.
+4. Memory items: brief items A (forgetting), B (stream rows, decision 10), S7 (endpoint, includes the notice queue admission bound the second review raises).
+5. Brief items E, F (close source per decision 10), G.
+
+## Review verdicts this round
+
+- S4: confirmed; fixed at the endpoint (`fresh_never_repeats`, `issue_fresh_discharge`); connection-side witnesses 3 and 4 open.
+- S6: confirmed; the contract is inhabited (`IssueWitness.source`) and has a failing instance (`constant_source_fails`).
+- Q2-1 to Q2-15: not yet re-confirmed.
