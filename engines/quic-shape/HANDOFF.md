@@ -1,5 +1,27 @@
 # Rust QUIC wave handoff
 
+## Run 19 (QUIC split fork D, iteration 1, 2026-11-18)
+
+- Merged the lane tip `c7fb4bffc4` (`d844dbb035`). This handoff moved here from the repository root, which is the spec lane's `HANDOFF.md`.
+- `9a5810d7b6`: core's `rtt::quic::Quic` derives `Clone, Copy`, so the frame walk can stage it. The regenerated core group only adds the two instances.
+- `3624a0d98a`: `AckRecovery` in the ACK path. Each ACK frame marks its ranges, then `ack_recovery` updates the staged `Recovery { rtt, timer_set }` with core's `Quic::receive` on a one-row table (the frame's largest when newly acknowledged, else the last newly acknowledged number) and the ACK Delay decoded with the peer's `ack_delay_exponent` (`Config.ack_delay_exponent`, refused above 20). Losses are detected once after the frame sequence with `rtt_loss_delay` of the updated estimates; a loss and a tracked send set `timer_set`. [RFC 9002 §§5.1–5.3, 6.1, 6.2.1, A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7), [RFC 9000 §19.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.3)
+- Proofs: `QuicPacketAckRecovery` (`unacknowledged_sent_at_spec`, `ack_recovery_spec`, `ack_recovery_unchanged`, `ack_recovery_invalid_delay`, `read_frames_rollback`) and `QuicPacketAckRecoveryWitness` (`ack_recovery_run`, `read_frames_run`: confirmed constructor, records at 10 and 20, ACK of 0 at 100, latest 90, smoothed 90, rttvar 45, `timer_set` 100). 47 statements changed only to follow the code; list in `.fictionet-comp-work/quic-split/msgs/d-sol-proofs-statements.md`. `lake build --wfail` 8,190 jobs; axioms only `propext`, `Classical.choice`, `Quot.sound`. 49 Rust tests, clippy, fmt, aeneas `--check` pass.
+- Known gap: the spec's `NewlyAcked` counts a retired number with `peerAcked = false`; the Rust cannot see retired rows (fork A owns the sender-history answer).
+- Paired benchmarks (review 1907 must-fix 6), outside the repo at `.fictionet-comp-work/difftest-refs/quic-bench/RESULTS.md`, Ryzen 9 9900X CPU 10, x86-64-v3, AES-128-GCM on all three (ring for ours), quinn-proto 0.11.19, quiche 0.30.1 (0.24.6 needs a crate not in the offline registry), ten runs, median [range]:
+
+| Workload | Fictionet | quinn | quiche |
+| --- | ---: | ---: | ---: |
+| send 1,200 B (ns / instr) | 247 [234–267] / 2,993 | 728 [650–799] / 8,415 | 744 [704–801] / 7,920 |
+| recv 1,200 B (ns / instr) | 276 [240–330] / 3,037 | 543 [519–710] / 5,323 | 573 [387–778] / 5,074 |
+| bulk 1 MiB (GB/s) | 2.1 [1.9–2.4] | 1.0 [0.5–1.3] | 1.0 [1.0–1.1] |
+| ACK of 32, one range (ns / instr) | 483 [360–546] / 4,809 | 4,157 / 51,714 | 3,243 / 40,571 |
+| ACK of 32, 16 ranges (ns / instr) | 599 [411–661] / 6,928 | 4,845 / 50,863 | 3,751 / 40,248 |
+| idle connection memory (inline + Rust heap, B) | 25,536 + 0 | 6,160 + 19,584 | 7,968 + 9,829 (+ BoringSSL, not counted) |
+
+  Our engine does less per packet than the references (no congestion controller, pacing or flow-control frame scheduling yet), so the packet rows show today's cost, not parity of function. Memory is a must-fix: our connection is 25.5 KB inline, against at least 17.8 KB for quiche; the three 128-slot sent rings (about 6.3 KB each, with Initial and Handshake spaces that a confirmed connection no longer needs) dominate.
+
+Open in order (this lane): engine-definition changes as the forks post them (Decisions 3, 2, 1, 5, 6); connection memory (sized sent rings per space, Initial and Handshake storage released at discard); `next_ack_range` helper (review 1907 speedup 2); exact packet sizes for long headers once they exist; `WakeAt` gates; main merge after fork B's.
+
 ## Run 18
 
 - Main `64c137f81d` and QUIC spec `7d074379ab` are already ancestors. Main still excludes the strict lint branch. The engine changes in this round are under `engines/quic-shape`.
