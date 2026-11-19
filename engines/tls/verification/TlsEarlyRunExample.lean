@@ -654,7 +654,7 @@ def earlyRun : Run earlyCodec keyedCrypto earlyConfig where
 and 1, step 6 under the client handshake traffic key at sequence 0
 (RFC 8446 sections 4.2.10, 4.5 and 5.3, Appendix A.2). Step 4 delivers the
 early data as early data. -/
-theorem earlyRun_keys :
+theorem earlyRun_readKeys :
     (readTraffic earlyConfig (earlyRun.states 4)).epoch = .early ∧
     (readTraffic earlyConfig (earlyRun.states 4)).sequence = 0 ∧
     (readTraffic earlyConfig (earlyRun.states 5)).epoch = .early ∧
@@ -679,7 +679,7 @@ theorem earlyRun_keys :
     | (show (readTraffic earlyConfig eEnded).epoch = _; simp [ended6, read6, hs])
     | (show (readTraffic earlyConfig eEnded).sequence = _; simp [ended6, read6, hs])
 
-#print axioms earlyRun_keys
+#print axioms earlyRun_readKeys
 
 end
 
