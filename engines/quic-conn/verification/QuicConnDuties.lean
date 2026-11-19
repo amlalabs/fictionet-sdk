@@ -1,4 +1,6 @@
 import QuicConnMemory
+import QuicConnTimer
+import QuicConnTracked
 
 /-!
 # QUIC connection: duties and the urgency contract (spec done check 6)
@@ -466,9 +468,7 @@ theorem reachable_owed_received (r : Reachable s) : OwedReceived s := by
 
 /-! ## Duties -/
 
-/-- The connection's duties that need no timer state. The PTO (RFC 9002
-sections 6.2.1 and 6.2.4) and loss (RFC 9002 sections 6.1 and 7.4) duties
-need RFC 9002's sender state in `Machine` and come with it. -/
+/-- The connection's duties. -/
 inductive Duty where
   /-- RFC 9000 section 12.2: a built datagram is emitted. -/
   | flush
@@ -505,6 +505,11 @@ inductive Duty where
   PING or other small ack-eliciting frame occasionally ... to elicit an ACK from the
   peer". Untimed: the engine fixes the instant, so it is under `Eager`. -/
   | elicit (space : Space)
+  /-- RFC 9002 sections 6.2.1 and 6.2.4: an expired PTO is acted on. -/
+  | pto (space : Space)
+  /-- RFC 9002 sections 6.1 and 7.4: a packet that meets a loss threshold is
+  declared lost. -/
+  | loss (space : Space) (number : Nat)
 
 /-- RFC 9000 sections 10.2, 12.2, 13.2.1; RFC 9001 sections 4.1.2, 4.1.3; RFC
 9002 section 6.2.4: the duties whose instant the RFC fixes. The others (the
@@ -566,6 +571,9 @@ def Due (s : Machine) : Duty → Prop
       (∀ higher, space.rank < higher.rank → s.writeKeys higher = false) ∧
       -- `Step.send`'s `applicationReady`: a client sends no 1-RTT packet while handshaking.
       (space = .application → s.phase ≠ .handshaking ∨ s.role = .server)
+  | .pto space => PtoDue s space
+  | .loss space number => Live s.phase ∧
+      ∃ record, s.sent space number = some record ∧ LossAllowed s space number record
 
 /-- A transmitted packet of `space` whose frames and header satisfy `ok`. -/
 def Sends (space : Space) (ok : List Frame → Header → Prop) (e : Event) (out : List Effect) : Prop :=
@@ -598,6 +606,11 @@ def Meets (s : Machine) : Duty → Event → List Effect → Prop
   | .stream frame, e, out => Sends .application (fun fr _ => frame ∈ fr) e out
   | .process space number, e, _ => ∃ result, e = .streamProcessed space number result
   | .elicit space, e, out => Sends space (fun fr _ => fr.any Eliciting = true) e out
+  -- RFC 9002 section 6.2.4: the probe is owed, or with no row free a packet is
+  -- declared lost (`PtoLoss`). Where `PtoDue` holds no threshold loss is a step
+  -- (`loss_excludes_pto`), so any `.lost` here is the PTO's.
+  | .pto space, e, _ => e = .probe space ∨ ∃ sp number, e = .lost sp number
+  | .loss space number, e, _ => e = .lost space number
 
 /-- Some step of the connection meets the duty now. -/
 def Enabled (s : Machine) (d : Duty) : Prop := ∃ e out t, Step s e out t ∧ Meets s d e out
@@ -735,28 +748,28 @@ structure ProbeFacts (s : Machine) : Prop where
   done : DoneOwner s → DoneServer s
 
 /-- A transition that keeps the role, never leaves a confirmed or ended phase
-for the handshake, owes no new application probe and adds no HANDSHAKE_DONE. -/
+for the handshake, owes no new probe and adds no HANDSHAKE_DONE. -/
 private def ProbeMono (s t : Machine) : Prop :=
   t.role = s.role ∧ (ConfirmedOrDone s.phase → ConfirmedOrDone t.phase) ∧
-  (t.probeOwed = some .application → s.probeOwed = some .application) ∧
+  (∀ sp, t.probeOwed = some sp → s.probeOwed = some sp) ∧
   (DoneOwner t → DoneOwner s)
 
-private theorem ProbeMono.refl (s : Machine) : ProbeMono s s := ⟨rfl, id, id, id⟩
+private theorem ProbeMono.refl (s : Machine) : ProbeMono s s := ⟨rfl, id, fun _ => id, id⟩
 
 private theorem ProbeMono.trans {a b c : Machine} (h : ProbeMono b c) (g : ProbeMono a b) :
     ProbeMono a c :=
-  ⟨h.1.trans g.1, fun x => h.2.1 (g.2.1 x), fun o => g.2.2.1 (h.2.2.1 o),
+  ⟨h.1.trans g.1, fun x => h.2.1 (g.2.1 x), fun sp o => g.2.2.1 sp (h.2.2.1 sp o),
     fun o => g.2.2.2 (h.2.2.2 o)⟩
 
 private theorem ProbeMono.facts {s t : Machine} (k : ProbeMono s t) (f : ProbeFacts s) :
     ProbeFacts t :=
-  ⟨fun o => k.2.1 (f.appProbe (k.2.2.1 o)),
+  ⟨fun o => k.2.1 (f.appProbe (k.2.2.1 _ o)),
     fun o => ⟨k.1.trans (f.done (k.2.2.2 o)).1, k.2.1 (f.done (k.2.2.2 o)).2⟩⟩
 
 private theorem ended_confirmed_or_done {p : State} (dead : ¬ Live p) : ConfirmedOrDone p := .inr dead
 
 private theorem discard_probe_mono (s : Machine) (sp : Space) : ProbeMono s (discard s sp) := by
-  refine ⟨rfl, id, fun o => ?_, fun o => ?_⟩
+  refine ⟨rfl, id, fun _ o => ?_, fun o => ?_⟩
   · simp only [discard] at o
     split at o
     · cases o
@@ -777,11 +790,11 @@ private theorem frame_probe_mono {s t : Machine} {p : Packet} {f : Frame} {out :
     · rw [same]; exact c
     · exact .inl conf
     · right; rw [dr]; simp [Live]
-  have rest : (t.probeOwed = some .application → s.probeOwed = some .application) ∧
+  have rest : (∀ sp, t.probeOwed = some sp → s.probeOwed = some sp) ∧
       (DoneOwner t → DoneOwner s) := by
     cases step
     all_goals first
-      | exact ⟨id, id⟩
+      | exact ⟨fun _ => id, id⟩
       | exact ⟨(discard_probe_mono _ _).2.2.1, (discard_probe_mono _ _).2.2.2⟩
   exact ⟨role, ph, rest⟩
 
@@ -806,8 +819,8 @@ private theorem acknowledge_probe_mono (s : Machine) (space : Space) (frames : L
     refine (ih (acknowledgeFrame s space f)).trans ?_
     cases f
     case handshakeDone =>
-      exact ⟨rfl, id, id, fun o => o.elim (fun p => by simp [acknowledgeFrame] at p) .inr⟩
-    all_goals exact ⟨rfl, id, id, id⟩
+      exact ⟨rfl, id, fun _ => id, fun o => o.elim (fun p => by simp [acknowledgeFrame] at p) .inr⟩
+    all_goals exact ⟨rfl, id, fun _ => id, id⟩
 
 private theorem send_frames_probe_mono (address : Address) (s : Machine) (frames : List Frame) :
     ProbeMono s (frames.foldl (sendFrameState address) s) := by
@@ -817,7 +830,7 @@ private theorem send_frames_probe_mono (address : Address) (s : Machine) (frames
     refine (ih (sendFrameState address s f)).trans ⟨?_, ?_, ?_, fun o => ?_⟩
     · cases f <;> rfl
     · cases f <;> exact id
-    · cases f <;> exact id
+    · cases f <;> exact fun _ => id
     · rcases o with p | q
       · cases f
         case handshakeDone => simp [sendFrameState] at p
@@ -851,18 +864,18 @@ private theorem record_send_probe (s : Machine) (space : Space) (number bytes : 
     (header : Header) (frames : List Frame) :
     (recordSend s space number bytes header frames).role = s.role ∧
     (recordSend s space number bytes header frames).phase = s.phase ∧
-    ((recordSend s space number bytes header frames).probeOwed = some .application →
-      s.probeOwed = some .application) ∧
+    (∀ sp, (recordSend s space number bytes header frames).probeOwed = some sp →
+      s.probeOwed = some sp) ∧
     (DoneOwner (recordSend s space number bytes header frames) →
       DoneOwner s ∨ Frame.handshakeDone ∈ frames) := by
   have base := send_frames_probe_mono header.address s frames
   have core := record_send_core (s := s) (space := space) (number := number) (bytes := bytes)
     (header := header) (frames := frames)
   have discardKeep : ∀ u : Machine, (DoneOwner u → DoneOwner s ∨ Frame.handshakeDone ∈ frames) →
-      (u.probeOwed = some .application → s.probeOwed = some .application) →
-      ((discard u .initial).probeOwed = some .application → s.probeOwed = some .application) ∧
+      (∀ sp, u.probeOwed = some sp → s.probeOwed = some sp) →
+      (∀ sp, (discard u .initial).probeOwed = some sp → s.probeOwed = some sp) ∧
       (DoneOwner (discard u .initial) → DoneOwner s ∨ Frame.handshakeDone ∈ frames) :=
-    fun u d p => ⟨fun o => p ((discard_probe_mono u .initial).2.2.1 o),
+    fun u d p => ⟨fun sp o => p sp ((discard_probe_mono u .initial).2.2.1 sp o),
       fun o => d ((discard_probe_mono u .initial).2.2.2 o)⟩
   refine ⟨?_, core.1, ?_⟩
   · have := base.1
@@ -889,12 +902,12 @@ private theorem record_send_probe (s : Machine) (space : Space) (number bytes : 
           · rw [setAt_other _ _ _ _ hs] at e
             exact .inl (.inr ⟨_, _, _, e, m⟩)
         · exact .inl (.inr ⟨_, _, _, e, m⟩)
-    · intro o
+    · intro _ o
       simp only at o
       split at o
       · cases o
       · exact o
-  · refine ⟨fun o => ?_, fun o => ?_⟩
+  · refine ⟨fun _ o => ?_, fun o => ?_⟩
     · simp only at o
       split at o
       · cases o
@@ -948,16 +961,16 @@ private theorem apply_generation_probe_mono (s : Machine) (p : Packet) :
   unfold applyGeneration
   split
   · exact ProbeMono.refl _
-  · split <;> exact ⟨rfl, id, id, id⟩
+  · split <;> exact ⟨rfl, id, fun _ => id, id⟩
 
 private theorem receive_probe_mono (s target : Machine) (p : Packet) (v m : Bool) (c : Prop)
     [Decidable c] :
     ProbeMono target (creditNew s p (observePath
       (if c then discard (recordReceive target p v) .initial else recordReceive target p v) p m)) := by
   split
-  · exact ProbeMono.trans (b := discard (recordReceive target p v) .initial) ⟨rfl, id, id, id⟩
-      ((discard_probe_mono (recordReceive target p v) .initial).trans ⟨rfl, id, id, id⟩)
-  · exact ⟨rfl, id, id, id⟩
+  · exact ProbeMono.trans (b := discard (recordReceive target p v) .initial) ⟨rfl, id, fun _ => id, id⟩
+      ((discard_probe_mono (recordReceive target p v) .initial).trans ⟨rfl, id, fun _ => id, id⟩)
+  · exact ⟨rfl, id, fun _ => id, id⟩
 
 set_option linter.unusedSimpArgs false in
 /-- Every step keeps `ProbeFacts`. -/
@@ -971,32 +984,34 @@ theorem step_probe_facts {s t : Machine} {ev : Event} {out : List Effect}
   case send =>
     have framesValid := ‹∀ f ∈ _, SendFrame s _ _ f›
     obtain ⟨role, phase, probe, owner⟩ := record_send_probe s _ _ _ _ _
-    refine ⟨fun o => by rw [phase]; exact f.appProbe (probe o), fun o => ?_⟩
+    refine ⟨fun o => by rw [phase]; exact f.appProbe (probe _ o), fun o => ?_⟩
     rcases owner o with old | carried
     · exact ⟨role.trans (f.done old).1, by rw [phase]; exact (f.done old).2⟩
     · obtain ⟨server, confirmed, -⟩ := (framesValid _ carried).2.2
       exact ⟨role.trans server, by rw [phase]; exact .inl confirmed⟩
   case acked =>
     exact ProbeMono.facts (s := s) ((acknowledge_probe_mono _ _ _).trans
-      ⟨rfl, id, id, owner_update (by assumption) _ (by rfl) (fun d => .inl d) rfl⟩) f
+      ⟨rfl, id, fun _ => id, owner_update (by assumption) _ (by rfl) (fun d => .inl d) rfl⟩) f
   case lost =>
     obtain ⟨role, phase, probe, table, done⟩ := lose_probe _ _
     exact ProbeMono.facts (s := s) ⟨role, fun c => by rw [phase]; exact c,
-      fun o => by rw [probe] at o; exact o,
+      fun _ o => by rw [probe] at o; exact o,
       owner_update (by assumption) _ (by rfl) done table⟩ f
   case probe =>
-    have confirmation := ‹_ = Space.application → s.phase = State.confirmed›
+    have expired := ‹PtoDue s _›
     refine ⟨fun o => ?_, f.done⟩
     simp only [Option.some.injEq] at o
-    exact .inl (confirmation o)
+    obtain ⟨d, at_, -⟩ := expired
+    have confirmed := pto_at_application (o ▸ at_)
+    exact .inl confirmed
   case completeServer =>
     exact ⟨fun _ => .inl rfl, fun _ => ⟨‹s.role = .server›, .inl rfl⟩⟩
   case completeClient =>
     have hs := ‹s.phase = State.handshaking›
     exact ProbeMono.facts (s := s)
-      ⟨rfl, fun c => absurd c (by rw [hs]; simp [ConfirmedOrDone, Live]), id, id⟩ f
+      ⟨rfl, fun c => absurd c (by rw [hs]; simp [ConfirmedOrDone, Live]), fun _ => id, id⟩ f
   case retry =>
-    refine ProbeMono.facts (s := s) ⟨rfl, id, id, fun o => ?_⟩ f
+    refine ProbeMono.facts (s := s) ⟨rfl, id, fun _ => id, fun o => ?_⟩ f
     rcases o with p | ⟨sp, n, r, e, m⟩
     · exact .inl p
     · right
@@ -1005,12 +1020,12 @@ theorem step_probe_facts {s t : Machine} {ev : Event} {out : List Effect}
       · exact ⟨sp, n, r, by simpa [setAt_other _ _ _ _ hs] using e, m⟩
   all_goals refine ProbeMono.facts (s := s) ?_ f
   all_goals first
-    | exact ⟨rfl, id, id, id⟩
-    | exact ⟨rfl, fun _ => .inr (by simp [Live, closing, draining, silence]), id, id⟩
-    | exact (discard_probe_mono _ _).trans ⟨rfl, id, id, id⟩
+    | exact ⟨rfl, id, fun _ => id, id⟩
+    | exact ⟨rfl, fun _ => .inr (by simp [Live, closing, draining, silence]), fun _ => id, id⟩
+    | exact (discard_probe_mono _ _).trans ⟨rfl, id, fun _ => id, id⟩
     | exact (discard_probe_mono _ _).trans
-        ⟨rfl, fun _ => .inr (by simp [Live, closing, draining, silence]), id, id⟩
-    | exact (discard_probe_mono _ _).trans ⟨rfl, fun _ => .inl rfl, id, id⟩
+        ⟨rfl, fun _ => .inr (by simp [Live, closing, draining, silence]), fun _ => id, id⟩
+    | exact (discard_probe_mono _ _).trans ⟨rfl, fun _ => .inl rfl, fun _ => id, id⟩
 
 /-- `ProbeFacts` holds in every reachable state. -/
 theorem reachable_probe_facts (r : Reachable s) : ProbeFacts s := by
@@ -1021,6 +1036,395 @@ theorem reachable_probe_facts (r : Reachable s) : ProbeFacts s := by
       · simp [initial] at p
       · simp [initial] at e
   | step _ h ih => exact step_probe_facts h ih
+
+theorem acknowledge_probe_owed (s : Machine) (space : Space) (frames : List Frame) :
+    (acknowledge s space frames).probeOwed = s.probeOwed := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih =>
+    rw [List.foldl_cons, ih]
+    cases f <;> rfl
+
+/-- RFC 9002 section 6.2.4: a probe becomes owed only at `Step.probe`. Every
+other step keeps the owed probe or clears it. -/
+theorem step_probe_owed {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) (sp : Space) (o : t.probeOwed = some sp) :
+    s.probeOwed = some sp ∨ ∃ space, ev = .probe space := by
+  cases h
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    have k := (frames_probe_mono frames).trans (apply_generation_probe_mono s _)
+    exact .inl ((ProbeMono.trans (receive_probe_mono _ _ _ _ _ _) k).2.2.1 sp o)
+  case send => exact .inl ((record_send_probe s _ _ _ _ _).2.2.1 sp o)
+  case acked => exact .inl (by rw [acknowledge_probe_owed] at o; exact o)
+  case lost => exact .inl (by rw [(lose_probe _ _).2.2.1] at o; exact o)
+  case probe => exact .inr ⟨_, rfl⟩
+  all_goals first
+    | exact .inl o
+    | exact .inl ((discard_probe_mono _ _).2.2.1 sp o)
+    | (simp [silence, closing, draining] at o)
+    | (left; simp_all [silence, closing, draining, discard]; done)
+
+/-- RFC 9002 section 6.2.4 and `Step.send`'s `room`: while a PTO probe is owed
+on a live connection, a row is free for it. `Step.probe` asks for that row; a
+send that leaves the probe owed keeps a second row free, so it leaves one. -/
+def ProbeRoom (s : Machine) : Prop :=
+  ∀ sp, s.probeOwed = some sp → Live s.phase → AtMost (SentHeld s) (s.config.sentLimit - 1)
+
+/-- `recordSend` of an ack-eliciting packet in the space whose probe is owed
+clears the owed probe. -/
+theorem record_send_clears_probe (s : Machine) (space : Space) (number bytes : Nat)
+    (header : Header) (frames : List Frame) (el : frames.any Eliciting = true)
+    (owed : s.probeOwed = some space) :
+    (recordSend s space number bytes header frames).probeOwed = none := by
+  simp only [recordSend]
+  split <;> simp [discard, owed, el]
+
+theorem step_probe_room (r : Reachable s) (h : Step s ev out t) (inv : ProbeRoom s) :
+    ProbeRoom t := by
+  intro sp owed live
+  have config := step_config h
+  have two : 2 ≤ s.config.sentLimit :=
+    (reachable_bounded r).receive.valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have liveS : Live s.phase := Classical.byContradiction fun dead => step_not_live h dead live
+  rw [config]
+  by_cases fresh : ∃ (k : Space × Nat) (rec : Sent), t.sent k.1 k.2 = some rec ∧
+      rec.acknowledged = false ∧ rec.lost = false ∧ s.sent k.1 k.2 ≠ some rec
+  · -- The step sends a tracked packet: `room` applies.
+    obtain ⟨k, rec, at_, unacked, unlost, notOld⟩ := fresh
+    obtain ⟨bytes, header, frames, rfl, tracked, recFrames⟩ :=
+      (step_held h at_ unacked unlost).resolve_left notOld
+    have both := tracked
+    simp only [Tracked, Bool.and_eq_true, decide_eq_true_eq] at both
+    have room : AtMost (SentHeld s)
+        (s.config.sentLimit -
+          (if frames.any Eliciting = true ∧ s.probeOwed = some k.1 then 1 else 2)) := by
+      match h with
+      | .send (room := room) .. => exact room both.1 both.2
+      | .exhaust .. => exact absurd at_ notOld
+      | .keysExhausted .. => exact absurd at_ notOld
+    by_cases probe : frames.any Eliciting = true ∧ s.probeOwed = some k.1
+    · -- The probe itself: the owed probe is cleared.
+      exfalso
+      match h with
+      | .send .. =>
+        rw [record_send_clears_probe _ _ _ _ _ _ probe.1 probe.2] at owed
+        cases owed
+      | .exhaust .. => exact absurd at_ notOld
+      | .keysExhausted .. => exact absurd at_ notOld
+    · simp only [probe, ↓reduceIte] at room
+      have more := AtMost.insert (x := k) (Q := SentHeld t) (fun x ⟨rx, atx, ax, lx⟩ => by
+        rcases step_held h atx ax lx with old | ⟨_, _, _, e, _, _⟩
+        · exact .inl ⟨rx, old, ax, lx⟩
+        · simp only [Event.send.injEq] at e
+          exact .inr (Prod.ext e.1.symm e.2.1.symm)) room
+      exact AtMost.le (by omega) more
+  · -- No new outstanding row: every outstanding row was there before, unchanged.
+    have back : ∀ (x : Space × Nat) (rx : Sent), t.sent x.1 x.2 = some rx →
+        rx.acknowledged = false → rx.lost = false → s.sent x.1 x.2 = some rx :=
+      fun x rx atx ax lx => Classical.byContradiction fun notOld => fresh ⟨x, rx, atx, ax, lx, notOld⟩
+    have before : AtMost (SentHeld s) (s.config.sentLimit - 1) := by
+      rcases step_probe_owed h sp owed with o | ⟨space, rfl⟩
+      · exact inv sp o liveS
+      · match h with
+        | .probe (room := room) .. => exact room
+    exact AtMost.mono (fun x ⟨rx, atx, ax, lx⟩ => ⟨rx, back x rx atx ax lx, ax, lx⟩) before
+
+/-- RFC 9002 section 6.2.4: in every reachable state, while a probe is owed on a
+live connection, a row is free for it. -/
+theorem reachable_probe_room_inv (r : Reachable s) : ProbeRoom s := by
+  induction r with
+  | start => intro sp o; simp [initial] at o
+  | step reach step ih => exact step_probe_room reach step ih
+
+theorem reachable_probe_room (r : Reachable s) (live : Live s.phase) (owed : s.probeOwed = some sp) :
+    AtMost (SentHeld s) (s.config.sentLimit - 1) :=
+  reachable_probe_room_inv r sp owed live
+
+/-! ## Keys behind the PTO timer (RFC 9001 section 4.9; RFC 9002 section 6.2) -/
+
+/-- A space with a row holds its write keys. Rows are written only by a send,
+which needs the keys; the keys go only with the space's rows (`discard`, RFC
+9002 section 6.4) or when the connection ends silently (`silence`, which ends
+in `closed`). -/
+def RowsKeyed (s : Machine) : Prop :=
+  ∀ sp n r, s.sent sp n = some r → s.writeKeys sp = true
+
+/-- RFC 9001 section 4.9.1: a live client holds Initial or Handshake write keys
+until the handshake is confirmed. It discards Initial keys when it first sends
+a Handshake packet, and Handshake keys when the handshake is confirmed. -/
+def ClientKeyed (s : Machine) : Prop :=
+  s.role = .client → Live s.phase →
+    s.writeKeys .initial = true ∨ s.writeKeys .handshake = true ∨ s.phase = .confirmed
+
+/-- The two key facts, while the connection is not closed. -/
+def KeyFacts (s : Machine) : Prop :=
+  s.phase = .closed ∨ (RowsKeyed s ∧ ClientKeyed s)
+
+theorem RowsKeyed.discard {s : Machine} (k : RowsKeyed s) (space : Space) :
+    RowsKeyed (QuicConnSpec.discard s space) := by
+  intro sp n r e
+  by_cases same : sp = space
+  · subst same; simp [QuicConnSpec.discard] at e
+  · simp only [QuicConnSpec.discard, setAt_other _ _ _ _ same] at e ⊢
+    exact k _ _ _ e
+
+/-- A table whose rows all sit where rows sat before, with the same keys. -/
+theorem RowsKeyed.of_rows {s t : Machine} (k : RowsKeyed s)
+    (rows : ∀ sp n r, t.sent sp n = some r → ∃ r', s.sent sp n = some r')
+    (keys : t.writeKeys = s.writeKeys) : RowsKeyed t := by
+  intro sp n r e
+  obtain ⟨r', e'⟩ := rows sp n r e
+  rw [keys]
+  exact k _ _ _ e'
+
+theorem rows_update {s : Machine} {space : Space} {number : Nat} {record record' : Sent}
+    (at_ : s.sent space number = some record) :
+    ∀ sp n r, setAt s.sent space (setAt (s.sent space) number (some record')) sp n = some r →
+      ∃ r', s.sent sp n = some r' := by
+  intro sp n r e
+  by_cases hs : sp = space
+  · subst hs
+    simp only [setAt_same] at e
+    by_cases hn : n = number
+    · subst hn; exact ⟨_, at_⟩
+    · rw [setAt_other _ _ _ _ hn] at e; exact ⟨_, e⟩
+  · rw [setAt_other _ _ _ _ hs] at e; exact ⟨_, e⟩
+
+theorem frame_rows_keyed {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) (k : RowsKeyed s) : RowsKeyed t := by
+  cases step
+  all_goals first
+    | exact k
+    | exact k.discard _
+    | exact (show RowsKeyed _ from k).discard _
+
+theorem frames_rows_keyed {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) (k : RowsKeyed s) :
+    RowsKeyed t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact k
+  | stop => cases result; exact k
+  | cons _ step _ ih =>
+    cases result
+    exact ih (frame_rows_keyed step k) rfl
+  | later => cases result
+  | fail => cases result
+
+theorem frame_client_keyed {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) (k : ClientKeyed s) : ClientKeyed t := by
+  obtain ⟨role, phase, -⟩ := frame_step_core step
+  intro client live
+  have keysOr : t.writeKeys = s.writeKeys ∨ t.phase = .confirmed := by
+    cases step
+    all_goals first
+      | exact .inl rfl
+      | exact .inr rfl
+  rcases keysOr with keys | confirmed
+  · rw [keys]
+    rcases phase with same | confirmed | draining
+    · rw [same] at live ⊢
+      exact k (role ▸ client) live
+    · exact .inr (.inr confirmed)
+    · rw [draining] at live; simp [Live] at live
+  · exact .inr (.inr confirmed)
+
+theorem frames_client_keyed {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) (k : ClientKeyed s) :
+    ClientKeyed t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact k
+  | stop => cases result; exact k
+  | cons _ step _ ih =>
+    cases result
+    exact ih (frame_client_keyed step k) rfl
+  | later => cases result
+  | fail => cases result
+
+/-- A step that adds no row, never takes a key, keeps the role and leaves the
+phase as it was, confirmed, or no longer live. -/
+theorem keyed_of_mono {s t : Machine} (rk : RowsKeyed s) (ck : ClientKeyed s)
+    (rows : ∀ sp n r, t.sent sp n = some r → ∃ r', s.sent sp n = some r')
+    (keys : ∀ sp, s.writeKeys sp = true → t.writeKeys sp = true) (role : t.role = s.role)
+    (phase : t.phase = s.phase ∨ t.phase = .confirmed ∨ ¬ Live t.phase) :
+    RowsKeyed t ∧ ClientKeyed t := by
+  refine ⟨fun sp n r e => ?_, fun client live => ?_⟩
+  · obtain ⟨r', e'⟩ := rows sp n r e
+    exact keys _ (rk _ _ _ e')
+  · rcases phase with same | confirmed | dead
+    · rw [same] at live ⊢
+      rcases ck (role ▸ client) live with i | hs | c
+      · exact .inl (keys _ i)
+      · exact .inr (.inl (keys _ hs))
+      · exact .inr (.inr c)
+    · exact .inr (.inr confirmed)
+    · exact absurd live dead
+
+theorem send_frames_keys (address : Address) (s : Machine) (frames : List Frame) :
+    (frames.foldl (sendFrameState address) s).writeKeys = s.writeKeys := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih => exact (ih (sendFrameState address s f)).trans (by cases f <;> rfl)
+
+theorem acknowledge_keys (s : Machine) (space : Space) (frames : List Frame) :
+    (acknowledge s space frames).writeKeys = s.writeKeys := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => rfl
+  | cons f frames ih => exact (ih (acknowledgeFrame s space f)).trans (by cases f <;> rfl)
+
+theorem lose_keys (x : Machine) (record : Sent) : (lose x record).writeKeys = x.writeKeys := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing x with
+  | nil => rfl
+  | cons f frames ih => exact (ih (loseFrame x f)).trans (by cases f <;> rfl)
+
+/-- `recordSend` keeps every write key except the Initial one, which a client's
+first Handshake packet discards (RFC 9001 section 4.9.1). -/
+theorem record_send_keys (s : Machine) (space : Space) (number bytes : Nat) (header : Header)
+    (frames : List Frame) (sp : Space)
+    (kept : sp ≠ .initial ∨ ¬ (s.role = .client ∧ space = .handshake)) :
+    (recordSend s space number bytes header frames).writeKeys sp = s.writeKeys sp := by
+  simp only [recordSend]
+  split
+  · rename_i cl
+    rcases kept with ne | ne
+    · simp only [QuicConnSpec.discard, setAt_other _ _ _ _ ne]
+      rw [send_frames_keys]
+    · exact absurd cl ne
+  · simp only
+    rw [send_frames_keys]
+
+theorem setAt_true_mono {f : Space → Bool} {space sp : Space} (h : f sp = true) :
+    setAt f space true sp = true := by
+  by_cases e : sp = space
+  · subst e; simp [setAt_same]
+  · rw [setAt_other _ _ _ _ e]; exact h
+
+/-- RFC 9001 section 4.9.1: a send keeps both key facts. The new row is in a
+space with write keys (`Step.send`'s `keys`); a client's first Handshake packet
+drops the Initial rows with the Initial keys and holds Handshake keys. -/
+theorem record_send_keyed {s : Machine} {space : Space} {number bytes : Nat} {header : Header}
+    {frames : List Frame} (rk : RowsKeyed s) (ck : ClientKeyed s) (keys : s.writeKeys space = true) :
+    RowsKeyed (recordSend s space number bytes header frames) ∧
+      ClientKeyed (recordSend s space number bytes header frames) := by
+    have role := (record_send_probe s space number bytes header frames).1
+    have phase := (record_send_core (s := s) (space := space) (number := number) (bytes := bytes)
+      (header := header) (frames := frames)).1
+    refine ⟨fun sp n rec e => ?_, fun client live => ?_⟩
+    · by_cases dropped : sp = .initial ∧ (s.role = .client ∧ space = .handshake)
+      · obtain ⟨rfl, cl⟩ := dropped
+        simp [recordSend, cl, QuicConnSpec.discard] at e
+      have kept : sp ≠ .initial ∨ ¬ (s.role = .client ∧ space = .handshake) := by
+        by_cases i : sp = .initial
+        · exact .inr fun cl => dropped ⟨i, cl⟩
+        · exact .inl i
+      rw [record_send_keys _ _ _ _ _ _ _ kept]
+      rcases Liveness.record_send_sent s space number bytes header frames sp n with same | gone | ⟨rfl, rfl⟩
+      · rw [same] at e; exact rk _ _ _ e
+      · rw [gone] at e; cases e
+      · exact keys
+    · rw [phase] at live ⊢
+      by_cases cl : s.role = .client ∧ space = .handshake
+      · right; left
+        rw [record_send_keys _ _ _ _ _ _ _ (.inl (by decide))]
+        exact cl.2 ▸ keys
+      · rcases ck (role ▸ client) live with i | hs | c
+        · exact .inl (by rw [record_send_keys _ _ _ _ _ _ _ (.inr cl)]; exact i)
+        · exact .inr (.inl (by rw [record_send_keys _ _ _ _ _ _ _ (.inr cl)]; exact hs))
+        · exact .inr (.inr c)
+
+theorem step_key_facts {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) (inv : KeyFacts s) : KeyFacts t := by
+  rcases inv with closed | ⟨rk, ck⟩
+  · exact absurd h (fun h => closed_no_step h closed)
+  by_cases closedT : t.phase = .closed
+  · exact .inl closedT
+  right
+  cases h
+  case send => exact record_send_keyed rk ck ‹_›
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    have rkT := frames_rows_keyed frames (by unfold applyGeneration; split <;> (try split) <;> exact rk)
+    have ckT := frames_client_keyed frames (by unfold applyGeneration; split <;> (try split) <;> exact ck)
+    refine ⟨?_, ?_⟩
+    · split
+      · exact RowsKeyed.discard rkT _
+      · exact rkT
+    · split
+      · rename_i server
+        intro client
+        have roleT := ((frames_probe_mono frames).trans (apply_generation_probe_mono s _)).1
+        have clientS : s.role = .client := by rw [← roleT]; exact client
+        rw [clientS] at server
+        cases server.1
+      · exact ckT
+  case acked =>
+    refine keyed_of_mono rk ck (fun sp n r e => ?_) (fun sp k => ?_) ?_ ?_
+    · rw [Liveness.acknowledge_sent] at e
+      exact rows_update ‹_› sp n r e
+    · rw [acknowledge_keys]; exact k
+    · exact (acknowledge_probe_mono _ _ _).1
+    · exact .inl (acknowledge_core _ _ _).1
+  case lost =>
+    refine keyed_of_mono rk ck (fun sp n r e => ?_) (fun sp k => ?_) (lose_probe _ _).1
+      (.inl (lose_probe _ _).2.1)
+    · rw [(lose_probe _ _).2.2.2.1] at e
+      exact rows_update ‹_› sp n r e
+    · rw [lose_keys]; exact k
+  case writeSecret =>
+    exact keyed_of_mono rk ck (fun _ _ _ e => ⟨_, e⟩) (fun _ k => setAt_true_mono k) rfl (.inl rfl)
+  case retry =>
+    refine keyed_of_mono rk ck (fun sp n r e => ?_) (fun _ k => setAt_true_mono k) rfl (.inl rfl)
+    by_cases i : sp = .initial
+    · subst i; simp at e
+    · simp only [setAt_other _ _ _ _ i] at e; exact ⟨_, e⟩
+  case completeClient =>
+    -- RFC 9001 section 4.1.1: the client completes holding Handshake keys.
+    exact ⟨rk, fun _ _ => .inr (.inl ‹s.writeKeys .handshake = true ∧ _›.1)⟩
+  all_goals first
+    | exact keyed_of_mono rk ck (fun _ _ _ e => ⟨_, e⟩) (fun _ k => k) rfl (.inl rfl)
+    | (exfalso; apply closedT; simp [silence]; done)
+    | exact keyed_of_mono rk ck (fun _ _ _ e => ⟨_, e⟩) (fun _ k => k) rfl
+        (.inr (.inr (by simp [Live, closing, draining]; done)))
+    | exact ⟨rk.discard _, fun _ _ => .inr (.inr rfl)⟩
+
+
+/-- `KeyFacts` holds in every reachable state. -/
+theorem reachable_key_facts (r : Reachable s) : KeyFacts s := by
+  induction r with
+  | start =>
+      refine .inr ⟨fun sp n r e => by simp [initial] at e, fun _ _ => .inl ?_⟩
+      simp [initial]
+  | step _ h ih => exact step_key_facts h ih
+
+/-- RFC 9002 section 6.2.1 and Appendix A.8: the space of a PTO time has write
+keys, so the probe can be sent in it. A space with an ack-eliciting packet in
+flight holds its keys (`RowsKeyed`); the anti-deadlock PTO is in the Handshake
+space when its keys are there and in the Initial space otherwise, where a client
+that is not confirmed holds keys (`ClientKeyed`). -/
+theorem pto_at_keys (r : Reachable s) (at_ : PtoAt s space d) : s.writeKeys space = true := by
+  obtain ⟨live, -, -, timer⟩ := at_
+  have notClosed : s.phase ≠ .closed := fun c => by rw [c] at live; simp [Live] at live
+  obtain ⟨rk, ck⟩ := (reachable_key_facts r).resolve_left notClosed
+  rcases timer with ⟨⟨-, ⟨n, rec, e, -⟩, -⟩, -⟩ | ⟨notValidated, -, rfl, -⟩
+  · exact rk _ _ _ e
+  · have client : s.role = .client := by
+      cases role : s.role with
+      | client => rfl
+      | server => exact absurd (.inl role) notValidated
+    have notConfirmed : s.phase ≠ .confirmed := fun c => notValidated (.inr (.inl c))
+    by_cases hk : s.writeKeys .handshake = true
+    · simp [hk]
+    · simp only [hk]
+      rcases ck client live with i | hs | c
+      · exact i
+      · exact absurd hs hk
+      · exact absurd c notConfirmed
 
 /-! ## Written CRYPTO bytes are held (RFC 9000 sections 7 and 13.3) -/
 
@@ -1423,6 +1827,227 @@ theorem first_room_rows (r : Reachable s) (first : FirstOwed s .initial)
   | nil => simp
   | cons x _ => exact absurd (all x (by simp)) (first_rows_empty r first kept phase x)
 
+/-! ## The window floor (RFC 9002 sections 7.2 and 14; RFC 9000 section 14) -/
+
+/-- RFC 9000 section 14 and RFC 9002 section 7.2: the datagram size is at least
+1200 bytes and the window at least two of them, with the path and peer bounds
+the datagram size is taken from. -/
+structure WindowFacts (s : Machine) : Prop where
+  datagram : 1200 ≤ s.maxDatagram
+  window : 2400 ≤ s.window
+  mtu : ∀ a, 1200 ≤ s.pathMtu a
+  peerMax : ∀ p, s.parameters = some p → 1200 ≤ p.maxUdpPayload
+
+theorem WindowFacts.limit {s : Machine} (w : WindowFacts s) (a : Address) :
+    1200 ≤ DatagramLimit s a := by
+  unfold DatagramLimit
+  cases e : s.parameters with
+  | none => simp only [Option.map_none, Option.getD_none]; exact Nat.le_min.mpr ⟨w.mtu a, by decide⟩
+  | some p => simp only [Option.map_some, Option.getD_some]; exact Nat.le_min.mpr ⟨w.mtu a, w.peerMax p e⟩
+
+theorem initial_window_ge (m : Nat) (h : 1200 ≤ m) : 2400 ≤ InitialWindow m := by
+  have := initial_window_floor m
+  omega
+
+/-- RFC 9000 section 9.4: a validated path takes the path's datagram limit,
+and a reset the initial window for it. -/
+theorem validate_window {s : Machine} {address : Address} {data : List UInt8} {reset : Bool}
+    (w : WindowFacts s) : WindowFacts (validatePath s address data reset) := by
+  refine ⟨?_, ?_, w.mtu, w.peerMax⟩
+  · unfold validatePath; dsimp only
+    split
+    · exact w.limit _
+    · exact w.datagram
+  · unfold validatePath; dsimp only
+    split
+    · exact initial_window_ge _ (w.limit _)
+    · exact w.window
+
+/-- The same on a migration seen in a received packet. -/
+theorem observe_window {s : Machine} {p : Packet} {migrate : Bool} (w : WindowFacts s) :
+    WindowFacts (observePath s p migrate) := by
+  refine ⟨?_, ?_, w.mtu, w.peerMax⟩
+  · unfold observePath; dsimp only
+    split
+    · exact w.limit _
+    · exact w.datagram
+  · unfold observePath; dsimp only
+    split
+    · exact initial_window_ge _ (w.limit _)
+    · exact w.window
+
+/-- RFC 9000 section 14.2 and 18.2: a path size of at least 1200 bytes, capped
+by the peer's maximum UDP payload size, is at least 1200 bytes. -/
+theorem payload_limit {s : Machine} {payload : Nat} (w : WindowFacts s) (h : 1200 ≤ payload) :
+    1200 ≤ min payload ((s.parameters.map (·.maxUdpPayload)).getD 65527) := by
+  cases e : s.parameters with
+  | none => simp only [Option.map_none, Option.getD_none]; exact Nat.le_min.mpr ⟨h, by decide⟩
+  | some p => simp only [Option.map_some, Option.getD_some]; exact Nat.le_min.mpr ⟨h, w.peerMax p e⟩
+
+theorem send_frames_window (address : Address) (s : Machine) (frames : List Frame) :
+    (frames.foldl (sendFrameState address) s).maxDatagram = s.maxDatagram ∧
+      (frames.foldl (sendFrameState address) s).window = s.window := by
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons f frames ih =>
+    obtain ⟨d, w⟩ := ih (sendFrameState address s f)
+    exact ⟨d.trans (by cases f <;> rfl), w.trans (by cases f <;> rfl)⟩
+
+theorem record_send_window (s : Machine) (space : Space) (number bytes : Nat) (header : Header)
+    (frames : List Frame) :
+    (recordSend s space number bytes header frames).maxDatagram = s.maxDatagram ∧
+      (recordSend s space number bytes header frames).window = s.window := by
+  simp only [recordSend]
+  split <;> exact send_frames_window _ _ _
+
+theorem acknowledge_window (s : Machine) (space : Space) (frames : List Frame) :
+    (acknowledge s space frames).maxDatagram = s.maxDatagram ∧
+      (acknowledge s space frames).window = s.window := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons f frames ih =>
+    obtain ⟨d, w⟩ := ih (acknowledgeFrame s space f)
+    exact ⟨d.trans (by cases f <;> rfl), w.trans (by cases f <;> rfl)⟩
+
+theorem lose_window (x : Machine) (record : Sent) :
+    (lose x record).maxDatagram = x.maxDatagram ∧ (lose x record).window = x.window := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing x with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons f frames ih =>
+    obtain ⟨d, w⟩ := ih (loseFrame x f)
+    exact ⟨d.trans (by cases f <;> rfl), w.trans (by cases f <;> rfl)⟩
+
+/-- The tail of `Step.receive`: recording, the server's Initial discard, the
+path observation and the credit keep the window facts. -/
+theorem receive_window {x s : Machine} {p : Packet} {v m : Bool} {c : Prop} [Decidable c]
+    (w : WindowFacts x) :
+    WindowFacts (creditNew s p (observePath
+      (if c then discard (recordReceive x p v) .initial else recordReceive x p v) p m)) := by
+  have wx : WindowFacts (if c then discard (recordReceive x p v) .initial else recordReceive x p v) := by
+    split <;> exact ⟨w.datagram, w.window, w.mtu, w.peerMax⟩
+  have wO := observe_window (p := p) (migrate := m) wx
+  exact ⟨wO.datagram, wO.window, wO.mtu, wO.peerMax⟩
+
+theorem frame_window {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (step : FrameStep s p f out t) (w : WindowFacts s) : WindowFacts t := by
+  cases step
+  all_goals first
+    | exact ⟨w.datagram, w.window, w.mtu, w.peerMax⟩
+    | exact validate_window w
+
+theorem frames_window {s t : Machine} {p : Packet} {frames : List Frame}
+    {out : List Effect} (steps : Frames s p frames (.ok out t)) (w : WindowFacts s) :
+    WindowFacts t := by
+  generalize result : Outcome.ok out t = outcome at steps
+  induction steps generalizing out t with
+  | nil => cases result; exact w
+  | stop => cases result; exact w
+  | cons _ step _ ih =>
+    cases result
+    exact ih (frame_window step w) rfl
+  | later => cases result
+  | fail => cases result
+
+theorem step_window {s t : Machine} {ev : Event} {out : List Effect}
+    (r : Reachable s) (h : Step s ev out t) (w : WindowFacts s) : WindowFacts t := by
+  have facts := reachable_ack_facts (r.step h)
+  cases h
+  case receive =>
+    have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
+    have wT := frames_window frames
+      (by unfold applyGeneration; split <;> (try split) <;> exact ⟨w.datagram, w.window, w.mtu, w.peerMax⟩)
+    exact receive_window wT
+  case parameters p _ _ _ _ _ =>
+    refine ⟨Nat.le_min.mpr ⟨facts.mtu _, facts.peerMax p rfl⟩, w.window, facts.mtu, facts.peerMax⟩
+  case routeMtu =>
+    refine ⟨?_, ?_, facts.mtu, facts.peerMax⟩
+    · dsimp only
+      split
+      · exact payload_limit w ‹1200 ≤ _ ∧ _ ≤ 65527›.1
+      · exact w.datagram
+    · dsimp only
+      split
+      · exact Nat.le_trans w.window (Nat.le_max_left _ _)
+      · exact w.window
+  case mtu =>
+    refine ⟨?_, w.window, facts.mtu, facts.peerMax⟩
+    dsimp only
+    split
+    · exact payload_limit w ‹1200 ≤ _›
+    · exact w.datagram
+  case send =>
+    refine ⟨?_, ?_, facts.mtu, facts.peerMax⟩
+    · rw [(record_send_window _ _ _ _ _ _).1]; exact w.datagram
+    · rw [(record_send_window _ _ _ _ _ _).2]; exact w.window
+  case acked =>
+    refine ⟨?_, ?_, facts.mtu, facts.peerMax⟩
+    · rw [(acknowledge_window _ _ _).1]; exact w.datagram
+    · rw [(acknowledge_window _ _ _).2]; exact w.window
+  case lost =>
+    refine ⟨?_, ?_, facts.mtu, facts.peerMax⟩
+    · rw [(lose_window _ _).1]; exact w.datagram
+    · rw [(lose_window _ _).2]; exact w.window
+  case recovery =>
+    refine ⟨w.datagram, ?_, w.mtu, w.peerMax⟩
+    have := ‹2 * s.maxDatagram ≤ _›
+    have := w.datagram
+    simp only
+    omega
+  all_goals first
+    | exact ⟨w.datagram, w.window, facts.mtu, facts.peerMax⟩
+    | exact validate_window w
+    | (refine ⟨?_, ?_, facts.mtu, facts.peerMax⟩ <;> dsimp only <;> split <;>
+        first | exact w.datagram | exact w.window | omega)
+
+
+/-- `WindowFacts` holds in every reachable state. -/
+theorem reachable_window_facts (r : Reachable s) : WindowFacts s := by
+  induction r with
+  | start =>
+      refine ⟨by simp [initial], by simp [initial, InitialWindow], fun a => by simp [initial],
+        fun p e => by simp [initial] at e⟩
+  | step reach h ih => exact step_window reach h ih
+
+/-- RFC 9002 section 7.2: in every reachable state the datagram size is at
+least 1200 bytes and the window at least two datagrams. -/
+theorem reachable_window (r : Reachable s) : 1200 ≤ s.maxDatagram ∧ 2400 ≤ s.window :=
+  ⟨(reachable_window_facts r).datagram, (reachable_window_facts r).window⟩
+
+theorem table_flight_settled {table : Nat → Option Sent} {e : Nat} (b : Nat)
+    (h : ∀ n r, table n = some r → r.acknowledged = true ∨ r.lost = true) :
+    tableFlight table e b = 0 := by
+  induction b with
+  | zero => rfl
+  | succ b ih =>
+      rw [table_flight_succ, ih]
+      cases row : table b with
+      | none => rfl
+      | some r =>
+        rcases h b r row with a | l <;> simp_all [rowFlight, OutstandingBytes]
+
+/-- RFC 9002 sections 2 and 7: with no outstanding row, nothing is in flight. -/
+theorem flight_zero (r : Reachable s) (none_ : ∀ k, ¬ SentHeld s k) : s.inFlight = 0 := by
+  have settled : ∀ sp n rec, s.sent sp n = some rec → rec.acknowledged = true ∨ rec.lost = true := by
+    intro sp n rec e
+    cases a : rec.acknowledged <;> cases l : rec.lost
+    · exact absurd ⟨rec, e, a, l⟩ (none_ (sp, n))
+    all_goals simp
+  rw [in_flight_rows r]
+  simp only [FlightBytes, space_flight_table, table_flight_settled _ (settled _)]
+
+/-- RFC 9002 sections 7.2 and 14.1: while the client's next Initial is its first
+and its Initial space is kept, nothing is in flight and the window holds the
+1200-byte packet. -/
+theorem first_room_window (r : Reachable s) (first : FirstOwed s .initial)
+    (kept : s.discarded .initial = false) (phase : s.phase = .handshaking) :
+    s.inFlight + 1200 ≤ s.window := by
+  rw [flight_zero r (first_rows_empty r first kept phase)]
+  have := (reachable_window r).2
+  omega
+
 /-! ## Timed theorems -/
 
 /-- RFC 9000 section 13.2.1: an owed acknowledgment is on the wire by its
@@ -1670,13 +2295,13 @@ theorem coalescable_step (co : Coalescable s) :
     fresh, usable, nonempty, version, negotiated, framesValid, encoded, oldLevel, headerOk, path,
     preferredId, closingRate, noAckLoop, ackOnly, ackPiggyback, closeContents, closeLevel,
     pathUsable, oneChallenge, challengeRate, challengeRoom, room, responseCount, doneFirst,
-    firstCrypto, lastShort, onePerLevel, sameId, packetSize, permit, done⟩ := co
+    firstCrypto, lastShort, onePerLevel, sameId, packetSize, permit, paced, done⟩ := co
   exact ⟨space, number, bytes, header, frames, _, _,
     .send sending keys reserve skip applicationReady fresh usable nonempty version negotiated
       framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
       ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
       room responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit
-      (.inl done), done, rfl⟩
+      paced (.inl done), done, rfl⟩
 
 /-- RFC 9000 section 12.2: a built datagram can always leave the connection.
 It is flushed as built, completed by a coalesced packet (RFC 9000 section
@@ -2181,7 +2806,10 @@ theorem duty_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
     (window : InFlight frames → s.inFlight + DutyBytes s space c frames ≤ s.window ∨
       (frames.any Eliciting = true ∧ 0 < s.probeBudget) ∨ s.recoveryCredit = true)
     (row : InFlight frames →
-      AtMost (SentHeld s) (s.config.sentLimit - (if frames.any Eliciting then 1 else 2)))
+      AtMost (SentHeld s) (s.config.sentLimit -
+        (if frames.any Eliciting = true ∧ s.probeOwed = some space then 1 else 2)))
+    (burst : InFlight frames → ¬ (frames.any Eliciting = true ∧ 0 < s.probeBudget) →
+      s.burst + DutyBytes s space c frames ≤ BurstLimit s)
     (appReady : space = .application → s.phase ≠ .handshaking ∨ s.role = .server)
     (framesOk : ∀ f ∈ frames, SendFrame s space s.peerAddress f ∧ WellFormedFrame f ∧
       OldLevelFrame s space f ∧ ElicitShape f)
@@ -2278,16 +2906,55 @@ theorem duty_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
         by rw [empty]; simp; exact Nat.le_trans sizeMax (facts.mtu _),
         by rw [empty]; simp; exact peerMax⟩)
       (permit := ⟨amp, window⟩)
+      (paced := fun _ inF notProbe => burst inF notProbe)
       (padded := .inl flushOk), by simp [bytes, header]⟩
+
+/-- Two free rows give `Step.send`'s `room` for any packet. -/
+theorem row_of_two {s : Machine} {c : Prop} [Decidable c]
+    (h : AtMost (SentHeld s) (s.config.sentLimit - 2)) :
+    AtMost (SentHeld s) (s.config.sentLimit - (if c then 1 else 2)) :=
+  h.le (by split <;> omega)
+
+/-- Room under the burst limit for 1200 bytes gives `Step.send`'s `paced` for a
+packet of at most 1200 bytes. -/
+theorem paced_of_room {s : Machine} {bytes : Nat} {c : Prop} (le : bytes ≤ 1200)
+    (h : s.burst + 1200 ≤ BurstLimit s) : ¬ c → s.burst + bytes ≤ BurstLimit s :=
+  fun _ => by omega
+
+/-- An ack-eliciting packet goes as a probe datagram (RFC 9002 section 7.5:
+"Probe packets MUST NOT be blocked by the congestion controller") or within
+the burst limit. -/
+theorem paced_of_probe {s : Machine} {bytes : Nat} {frames : List Frame}
+    (el : frames.any Eliciting = true) (le : bytes ≤ 1200)
+    (h : 0 < s.probeBudget ∨ s.burst + 1200 ≤ BurstLimit s) :
+    ¬ (frames.any Eliciting = true ∧ 0 < s.probeBudget) → s.burst + bytes ≤ BurstLimit s :=
+  fun notProbe => by
+    rcases h with p | b
+    · exact absurd ⟨el, p⟩ notProbe
+    · omega
 
 /-- RFC 9000 sections 17.2.2 and 17.2.5.3: the client's next Initial packet is
 its first, or its first since a Retry; RFC 9002 sections 2 and 7: an
 ack-eliciting packet of 1200 bytes is admitted now (the window, a PTO probe or
-the recovery packet lets it out, `SendPermit`) and one row is free
-(`Step.send`'s `room`). -/
+the recovery packet lets it out, `SendPermit`), a row is free beside the one
+kept for a PTO probe (`Step.send`'s `room`, RFC 9002 section 6.2.4), and the
+burst limit has room for it (`Step.send`'s `paced`, RFC 9002 section 7.7). -/
 def FirstRoom (s : Machine) : Prop :=
   (s.inFlight + 1200 ≤ s.window ∨ 0 < s.probeBudget ∨ s.recoveryCredit = true) ∧
-  AtMost (SentHeld s) (s.config.sentLimit - 1)
+  AtMost (SentHeld s) (s.config.sentLimit - 2) ∧ s.burst + 1200 ≤ BurstLimit s
+
+/-- `FirstRoom` from the reachable facts: only the burst room is a hypothesis. -/
+theorem first_room_of (r : Reachable s) (first : FirstOwed s .initial)
+    (kept : s.discarded .initial = false) (phase : s.phase = .handshaking)
+    (burst : s.burst + 1200 ≤ BurstLimit s) : FirstRoom s :=
+  ⟨.inl (first_room_window r first kept phase),
+    by
+      intro items _ all
+      cases items with
+      | nil => simp
+      | cons x _ => exact absurd (all x (by simp)) (first_rows_empty r first kept phase x),
+    burst⟩
+
 
 /-- RFC 9000 sections 8.1 and 14.1: the bytes of the packet `ack_enabled` sends
 for `number` when the largest processed packet is `top`: 1200 for a client's
@@ -2310,11 +2977,11 @@ enabled, `Duty.process`) or the space's numbers are spent (then the send closes
 the connection silently, RFC 9000 section 12.3). The ACK covers the owed and the
 largest processed packet (`ackFor`). It goes as an ACK-only packet; in a
 client's Initial packet with PADDING to 1200 bytes (RFC 9000 section 14.1), which
-puts it in flight (RFC 9002 section 2), so it needs the window and a row
-(`initialRoom`). With no higher write key it also carries a PING and takes one
-row; with one, RFC 9001 section 4.9 allows only ACK and PADDING there, and an
-in-flight packet that is not ack-eliciting leaves a second row free
-(`Step.send`'s `room`). And when the client's next Initial is its first (RFC 9000
+puts it in flight (RFC 9002 section 2), so it needs the window, a row beside
+the one kept for a PTO probe (`Step.send`'s `room`, RFC 9002 section 6.2.4) and
+room under the burst limit (`paced`, RFC 9002 section 7.7) (`initialRoom`).
+With no higher write key it also carries a PING; with one, RFC 9001 section 4.9
+allows only ACK and PADDING there. And when the client's next Initial is its first (RFC 9000
 sections 17.2.2 and 17.2.5.3), with the start of the ClientHello. The
 amplification room asked (`cid`) is the exact size of that packet (`AckBytes`).
 The remaining hypotheses are the peer's, the path's, recovery's and TLS's (see
@@ -2328,8 +2995,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
     (first : FirstOwed s space → HelloWritten s ∧ FirstRoom s)
     (initialRoom : s.role = .client → space = .initial → ¬ FirstOwed s space →
       (s.inFlight + 1200 ≤ s.window ∨ s.recoveryCredit = true) ∧
-      AtMost (SentHeld s) (s.config.sentLimit -
-        (if s.writeKeys .handshake = true ∨ s.writeKeys .application = true then 2 else 1))) :
+      AtMost (SentHeld s) (s.config.sentLimit - 2) ∧ s.burst + 1200 ≤ BurstLimit s) :
     Enabled s (.ack space number) ∨ Enabled s (.process space number) ∨
     (2^62 - 1 ≤ s.next space ∧ ∃ n bytes header frames out t,
       Step s (.send space n bytes header frames) out t ∧ ¬ Live t.phase) := by
@@ -2371,7 +3037,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
   · -- The client's first Initial: the ACK rides with the start of the ClientHello.
     obtain ⟨client, ini, none_⟩ := fo
     subst ini
-    obtain ⟨written, window, row⟩ := first ⟨client, rfl, none_⟩
+    obtain ⟨written, window, row, burst⟩ := first ⟨client, rfl, none_⟩
     obtain ⟨b, helloOk, helloWf⟩ := hello_ready r live written s.peerAddress
     have baseSmall : FramesBytes [ackFor s .initial number top, .crypto 0 [b]] ≤ 70 := by
       simp only [FramesBytes, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
@@ -2390,7 +3056,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
       ⟨fun ne => absurd rfl ne, fun server => by rw [client] at server; cases server⟩
       encodable room (Nat.le_of_eq size) (fun _ _ => Nat.le_of_eq size.symm)
       (fun _ => by rw [size, el]; exact window.imp_right (Or.imp_left fun p => ⟨rfl, p⟩))
-      (fun _ => by rw [el]; simpa using row)
+      (fun _ => row_of_two row) (fun _ => paced_of_room (Nat.le_of_eq size) burst)
       (fun h => by cases h)
       (fun f m => by
         rw [← hfr] at m
@@ -2410,12 +3076,11 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
   · -- A client's later Initial ACK: PADDING to 1200 bytes, so in flight.
     obtain ⟨client, ini⟩ := ci
     subst ini
-    obtain ⟨window, row⟩ := initialRoom client rfl fo
+    obtain ⟨window, row, burst⟩ := initialRoom client rfl fo
     by_cases higher : s.writeKeys .handshake = true ∨ s.writeKeys .application = true
     case neg =>
       -- No higher write key: Initial is not a previous level (RFC 9001 section
-      -- 4.9), so the packet also carries a PING. Ack-eliciting, it takes one row.
-      simp only [higher, ↓reduceIte] at row
+      -- 4.9), so the packet also carries a PING.
       have pingOk : SendFrame s .initial s.peerAddress .ping ∧ WellFormedFrame .ping ∧
           OldLevelFrame s .initial .ping ∧ ElicitShape .ping := by
         refine ⟨⟨trivial, fun ret => absurd ret (live_not_retiring live), trivial⟩, trivial,
@@ -2441,7 +3106,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
         ⟨fun ne => absurd rfl ne, fun server => by rw [client] at server; cases server⟩
         encodable room (Nat.le_of_eq size) (fun _ _ => Nat.le_of_eq size.symm)
         (fun _ => by rw [size]; rcases window with w | w; exact .inl w; exact .inr (.inr w))
-        (fun _ => by rw [el]; simpa using row)
+        (fun _ => row_of_two row) (fun _ => paced_of_room (Nat.le_of_eq size) burst)
         (fun h => by cases h)
         (fun f m => by
           rw [← hfr] at m
@@ -2458,8 +3123,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
         (fun _ _ none => absurd ⟨client, rfl, none⟩ fo)
       exact meets _ ackIn _ _ _ _ step tx
     -- A higher write key is installed: only ACK and PADDING (RFC 9001 section
-    -- 4.9), in flight but not ack-eliciting, so one more row stays free.
-    simp only [higher, ↓reduceIte] at row
+    -- 4.9), in flight but not ack-eliciting.
     have baseSmall : FramesBytes [ackFor s .initial number top] ≤ 70 := by
       simp only [FramesBytes, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
       omega
@@ -2475,7 +3139,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
       ⟨fun ne => absurd rfl ne, fun server => by rw [client] at server; cases server⟩
       encodable room (Nat.le_of_eq size) (fun _ _ => Nat.le_of_eq size.symm)
       (fun _ => by rw [size]; rcases window with w | w; exact .inl w; exact .inr (.inr w))
-      (fun _ => by rw [notEl]; simpa using row)
+      (fun _ => row_of_two row) (fun _ => paced_of_room (Nat.le_of_eq size) burst)
       (fun h => by cases h)
       (fun f m => by
         rw [← hfr] at m
@@ -2505,7 +3169,8 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
         rcases h with cl | el
         · exact absurd ⟨cl, ini⟩ ci
         · rw [notEl] at el; cases el)
-      (fun inF => absurd inF notIn) (fun inF => absurd inF notIn) appReady
+      (fun inF => absurd inF notIn) (fun inF => absurd inF notIn) (fun inF => absurd inF notIn)
+      appReady
       (fun f m => by simp only [base, List.mem_singleton] at m; subst m; exact ackFull)
       (by simp [base])
       (fun _ => ⟨number, deadline, _, owed, List.mem_singleton_self _, covers⟩)
@@ -2544,9 +3209,16 @@ allowed. It is a PING, with the owed ACK frame (RFC 9000 section 13.2.1) and
 HANDSHAKE_DONE while it is pending (RFC 9001 section 4.1.2), or, as the
 client's first Initial, the start of the ClientHello (RFC 9000 section
 17.2.2); in the Initial space it is padded to 1200 bytes. The amplification
-room asked (`cid`) is that packet's exact size (`ProbeBytes`). -/
+room asked (`cid`) is that packet's exact size (`ProbeBytes`). It needs the
+window or a probe datagram (`SendPermit`), a row (one when the probe of the
+space is owed, else two, `Step.send`'s `room`, RFC 9002 section 6.2.4), and
+room under the burst limit unless it goes as a probe datagram (`paced`, RFC
+9002 sections 7.5 and 7.7). -/
 theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = [])
-    (can : Sendable s space)
+    (keys : s.writeKeys space = true ∧ ¬ KeysSpent s space ∧ ¬ Unusable s)
+    (window : s.inFlight + 1200 ≤ s.window ∨ 0 < s.probeBudget)
+    (row : AtMost (SentHeld s) (s.config.sentLimit - (if s.probeOwed = some space then 1 else 2)))
+    (burst : 0 < s.probeBudget ∨ s.burst + 1200 ≤ BurstLimit s)
     (cid : ∃ c, ∀ acks, ProbeAcks s space acks → AckPath s c (ProbeBytes s space c acks))
     (path : s.pathTooSmall s.peerAddress = false)
     (version : s.role = .client → space ≠ .initial → s.versionKnown = true)
@@ -2559,7 +3231,7 @@ theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
       Effect.transmit space number bytes header frames ∈ out ∧ frames.any Eliciting = true := by
   classical
   have probeFacts := reachable_probe_facts r
-  obtain ⟨-, keys, fresh, usableKeys, -, window, -, row⟩ := can
+  obtain ⟨keys, fresh, usableKeys⟩ := keys
   obtain ⟨c, cidAll⟩ := cid
   have fit := initial_fit r
   have pingOk : SendFrame s space s.peerAddress .ping ∧ WellFormedFrame .ping ∧
@@ -2638,7 +3310,7 @@ theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
       ⟨fun ne => absurd rfl ne, fun server => by rw [client] at server; cases server⟩
       encodable room (Nat.le_of_eq size) (fun _ _ => Nat.le_of_eq size.symm)
       (fun _ => by rw [size, el]; exact window' 1200 (Nat.le_refl _))
-      (fun _ => by rw [el]; simpa using row)
+      (fun _ => by rw [el]; simpa using row) (fun _ => paced_of_probe el (Nat.le_of_eq size) burst)
       (fun h => by cases h)
       (fun f m => by
         rw [← hfr] at m
@@ -2726,7 +3398,7 @@ theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
           · simp at m⟩
         encodable room (Nat.le_of_eq size) (fun _ _ => Nat.le_of_eq size.symm)
         (fun _ => by rw [size, el]; exact window' 1200 (Nat.le_refl _))
-        (fun _ => by rw [el]; simpa using row)
+        (fun _ => by rw [el]; simpa using row) (fun _ => paced_of_probe el (Nat.le_of_eq size) burst)
         (fun h => by cases h)
         (fun f m => by
           rw [← hfr] at m
@@ -2748,6 +3420,7 @@ theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
         encodable room (duty_le fit cidLen baseSmall) (fun e => absurd e ini)
         (fun _ => by rw [baseEl]; exact window' _ (duty_le fit cidLen baseSmall))
         (fun _ => by rw [baseEl]; simpa using row)
+        (fun _ => paced_of_probe baseEl (duty_le fit cidLen baseSmall) burst)
         appReady baseOk (by simp [base])
         (fun e => by rw [baseEl] at e; cases e)
         basePiggy baseDone
@@ -2757,9 +3430,13 @@ theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
 /-- RFC 9002 section 6.2.4: "When a PTO timer expires, a sender MUST send at
 least one ack-eliciting packet in the packet number space as a probe." An owed
 probe can be sent now (`ping_send`), unless the space's numbers are spent
-(then the send closes the connection silently, RFC 9000 section 12.3). -/
+(then the send closes the connection silently, RFC 9000 section 12.3). Its row
+is free in every reachable state (`reachable_probe_room`). It goes as a probe
+datagram (RFC 9002 section 7.5) while one is left; once both are spent on
+other packets, it needs the window and the burst limit like any packet. -/
 theorem probe_enabled (r : Reachable s) (due : Due s (.probe space)) (empty : s.datagram = [])
-    (can : Sendable s space)
+    (keys : s.writeKeys space = true ∧ ¬ KeysSpent s space ∧ ¬ Unusable s)
+    (window : 0 < s.probeBudget ∨ s.inFlight + 1200 ≤ s.window ∧ s.burst + 1200 ≤ BurstLimit s)
     (cid : ∃ c, ∀ acks, ProbeAcks s space acks → AckPath s c (ProbeBytes s space c acks))
     (path : s.pathTooSmall s.peerAddress = false)
     (version : s.role = .client → space ≠ .initial → s.versionKnown = true)
@@ -2779,8 +3456,11 @@ theorem probe_enabled (r : Reachable s) (due : Due s (.probe space)) (empty : s.
     rcases (reachable_probe_facts r).appProbe owedProbe with c | dead
     · exact c
     · exact absurd live dead
+  have row := reachable_probe_room r live owedProbe
   obtain ⟨number, bytes, header, frames, out, t, step, tx, el⟩ :=
-    ping_send r live empty can cid path version encodable first (by omega)
+    ping_send r live empty keys (window.elim .inr (fun w => .inl w.1))
+      (by simpa [owedProbe] using row) (window.elim .inl (fun w => .inr w.2))
+      cid path version encodable first (by omega)
       (fun app => .inl (by rw [confirmedApp app]; simp)) (fun _ _ _ => owedProbe)
   exact ⟨_, _, _, step, number, bytes, header, frames, rfl, tx, el⟩
 
@@ -2805,10 +3485,46 @@ theorem elicit_enabled (r : Reachable s) (due : Due s (.elicit space)) (empty : 
       (header := ⟨s.peerAddress, [], [], [], 8, 0, false, 1⟩) (frames := []) live spent
     exact .inr ⟨spent, _, _, _, _, _, _, sc.1, sc.2⟩
   left
+  obtain ⟨-, keys, fresh, usable, -, window, -, row, burst⟩ := can
   obtain ⟨number, bytes, header, frames, out, t, step, tx, el⟩ :=
-    ping_send r live empty can cid path version encodable first (by omega) appReady
+    ping_send r live empty ⟨keys, fresh, usable⟩ window (row_of_two row) (.inr burst)
+      cid path version encodable first (by omega) appReady
       (fun higher rank keys => by rw [noHigher higher rank] at keys; cases keys)
   exact ⟨_, _, _, step, number, bytes, header, frames, rfl, tx, el⟩
+
+/-- RFC 9002 sections 6.1 and 7.4: a packet that meets a loss threshold can be
+declared lost now. -/
+theorem loss_enabled (due : Due s (.loss space number)) : Enabled s (.loss space number) := by
+  obtain ⟨live, record, sent, allowed⟩ := due
+  exact ⟨_, _, _, .lost live sent allowed.1 allowed.2.1 (.inl ⟨allowed, rfl⟩), rfl⟩
+
+/-- A table that is not at most `n - 1` full holds a row. -/
+theorem held_of_full {s : Machine} {n : Nat} (full : ¬ AtMost (SentHeld s) (n - 1)) :
+    ∃ k, SentHeld s k :=
+  Classical.byContradiction fun none_ =>
+    full (AtMost.le (Nat.zero_le _) (AtMost.none fun k held => none_ ⟨k, held⟩))
+
+/-- RFC 9002 section 6.2.4: an expired PTO can be acted on, by a probe or, with
+the table full, by a loss. The one state with neither is a full table whose
+held rows the peer has all acknowledged, and there a verdict is due and enabled
+(`verdict_enabled`), so `Urgent` forbids a clock step. No hypothesis is the
+engine's: the keys come from `pto_at_keys`. -/
+theorem pto_enabled (r : Reachable s) (due : Due s (.pto space)) :
+    Enabled s (.pto space) ∨ ∃ sp n, Due s (.verdict sp n) := by
+  classical
+  have expired : PtoDue s space := due
+  obtain ⟨d, at_, -, -⟩ := id expired
+  have live : Live s.phase := at_.1
+  have keys := pto_at_keys r at_
+  by_cases room : AtMost (SentHeld s) (s.config.sentLimit - 1)
+  · exact .inl ⟨_, _, _, .probe live keys expired room, .inl rfl⟩
+  obtain ⟨⟨sp, n⟩, rec, e, unacked, unlost⟩ := held_of_full room
+  cases acked : s.peerAcked sp n with
+  | true => exact .inr ⟨sp, n, live, rec, e, acked, unacked⟩
+  | false =>
+    have loss : PtoLoss s sp n rec :=
+      ⟨unacked, unlost, sent_in_flight r e, acked, ⟨space, expired⟩, room⟩
+    exact .inl ⟨_, _, _, .lost live e unacked unlost (.inr ⟨loss, rfl⟩), .inr ⟨sp, n, rfl⟩⟩
 
 
 /-! ## Largest Acknowledged never goes down (RFC 9000 section 13.2.3) -/
@@ -3001,6 +3717,29 @@ theorem ack_largest_monotone (tr : Trace) {i j : Nat} (order : i ≤ j) (j_lt : 
   have := topMax L1 procJ
   omega
 
+/-! ## The congestion controller (RFC 9002 section 7.6.2) -/
+
+/-- RFC 9002 section 7.6.2: at state `n` the lost packets show persistent
+congestion, against the connection's own RTT estimate. -/
+def CongestionShown (tr : Trace) (n : Nat) : Prop :=
+  ∃ sample start finish, (tr.state sample).rtt.sampled = true ∧
+    PersistentCongestion (tr.state n) (tr.state n).rtt (tr.state sample).now
+      (peerMaxAckDelay (tr.state n)) start finish
+
+/-- RFC 9002 section 7.6.2: "When persistent congestion is declared, the
+sender's congestion window MUST be reduced to the minimum congestion window
+(kMinimumWindow)". Persistent congestion is declared on the loss notification
+that first makes it show, and the first window reported after it is the
+minimum, two maximum datagrams (section 7.2). The congestion controller's one
+obligation. -/
+structure CongestionContract (tr : Trace) : Prop where
+  persistent : ∀ n m window entering, n < m → m < tr.steps →
+    (∃ space number, tr.event n = .lost space number) →
+    ¬ CongestionShown tr n → CongestionShown tr (n + 1) →
+    (∀ k, n < k → k < m → ∀ w e, tr.event k ≠ .recovery w e) →
+    tr.event m = .recovery window entering →
+    PersistentWindow (tr.state m).maxDatagram window
+
 /-! ## Conformance entry points -/
 
 /-- RFC 9368 sections 2 to 4, 6 and 8; RFC 9369 section 4: complete
@@ -3026,7 +3765,7 @@ structure VersionNegotiatedExecution where
   challenges : ∀ run ∈ attempts, ChallengeDuty run
   endpoint : ∀ run ∈ attempts, EndpointDuty run
   boundary : ∀ run ∈ attempts, BoundaryContract run
-  recovery : ∀ run ∈ attempts, ∃ estimates, RecoveryContract run estimates
+  congestion : ∀ run ∈ attempts, ∀ tr : Trace, tr.Within run → CongestionContract tr
   tls : ∀ run ∈ attempts, TlsContract run
   linked : ∀ i previous next, attempts[i]? = some previous → attempts[i + 1]? = some next →
     ∃ n version offered, Effect.restartVersion version offered ∈ previous.output n ∧
@@ -3090,8 +3829,25 @@ end QuicConnSpec
 #print axioms QuicConnSpec.first_needs_crypto
 #print axioms QuicConnSpec.no_hello_no_initial
 #print axioms QuicConnSpec.ping_send
+#print axioms QuicConnSpec.reachable_window
+#print axioms QuicConnSpec.flight_zero
+#print axioms QuicConnSpec.first_room_window
+#print axioms QuicConnSpec.first_room_of
 #print axioms QuicConnSpec.elicit_enabled
 #print axioms QuicConnSpec.step_processed
 #print axioms QuicConnSpec.covers_le_top
 #print axioms QuicConnSpec.sent_frame_valid
 #print axioms QuicConnSpec.ack_largest_monotone
+#print axioms QuicConnSpec.step_probe_owed
+#print axioms QuicConnSpec.reachable_probe_room
+#print axioms QuicConnSpec.reachable_key_facts
+#print axioms QuicConnSpec.pto_at_keys
+#print axioms QuicConnSpec.loss_enabled
+#print axioms QuicConnSpec.pto_enabled
+#print axioms QuicConnSpec.probe_enabled
+#print axioms QuicConnSpec.elicit_enabled
+#print axioms QuicConnSpec.ping_send
+#print axioms QuicConnSpec.reachable_window
+#print axioms QuicConnSpec.flight_zero
+#print axioms QuicConnSpec.first_room_window
+#print axioms QuicConnSpec.first_room_of

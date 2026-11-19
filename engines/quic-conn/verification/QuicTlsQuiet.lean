@@ -147,7 +147,7 @@ The service is TLS's `handshakeService`: the client walk through both
 Finished messages. Its ClientHello is the 128-byte `exampleBytes`. -/
 
 open TlsEngine.QuicExample (handshakeService)
-open QuicConnSpec.TrackedWitness (pad flushed sendOut atMost_empty)
+open QuicConnSpec.TrackedWitness (pad flushed sendOut atMost_empty clocked initial_smoothed)
 
 theorem exampleBytes_len : exampleBytes.length = 128 := by decide +kernel
 
@@ -171,16 +171,16 @@ def helloFrames : List Frame := [.crypto 0 exampleBytes] ++ pad 1032
 def h1 : Machine := exampleWritten
 def h2 : Machine := recordSend h1 .initial 0 1200 helloHdr helloFrames
 def h3 : Machine := flushed h2 1200 exampleAddress
-def h4 : Machine := { expirePaths h3 (max h3.now 1) with now := max h3.now 1 }
+def h4 : Machine := clocked h3 1
 
 /-- The state after a clock step to 1 straight from the start. -/
-def u1 : Machine := { expirePaths exampleStart (max exampleStart.now 1) with
-  now := max exampleStart.now 1 }
+def u1 : Machine := clocked exampleStart 1
 
 set_option linter.unusedSimpArgs false in
 /-- Evaluates the premises of a step on this section's concrete states. -/
 macro "hsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
-  h1, h2, h3, h4, u1, exampleWritten, exampleStart, exampleConfig, exampleAddress, helloHdr,
+  h1, h2, h3, h4, u1, clocked, BurstLimit, initial_smoothed, peerMaxAckDelay,
+  exampleWritten, exampleStart, exampleConfig, exampleAddress, helloHdr,
   helloFrames, exampleBytes_len, exampleBytes_ne, initial,
   List.foldl_append, frames_bytes_append, FrameBytes,
   PacketBytes, TagBytes, SampleRoom, VarintBytes,
@@ -204,7 +204,7 @@ theorem helloSend : Step h1 (.send .initial 0 1200 helloHdr helloFrames)
     (sendOut h1 .initial 0 1200 helloHdr helloFrames) h2 := by
   refine .send (after := 1) ?_ ?_ (.next (by hsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by hsimp))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     (.inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> hsimp))
   all_goals hsimp
 
@@ -212,19 +212,12 @@ theorem helloFlush : Step h2 (.flush 1200) [.datagram 1200 exampleAddress] h3 :=
   refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals hsimp
 
-theorem helloClock : Step h3 (.clock 1) [] h4 := by
-  have out : (if (h3.recoveryDeadline.isSome && decide (h3.recoveryDeadline.getD 0 ≤ max h3.now 1))
-      then [Effect.recoveryTime] else []) = [] := by hsimp
-  rw [← out]
-  exact .clock (by hsimp) (by hsimp) (by simp only [IdleDue, EffectiveIdle]; hsimp)
+theorem helloClock : Step h3 (.clock 1) [] h4 :=
+  .clock (by hsimp) (by hsimp) (by simp only [IdleDue, EffectiveIdle]; hsimp)
 
 /-- Fable's open point: `Step.clock` takes `.clock 1` straight after `initial`. -/
-theorem unsentClock : Step exampleStart (.clock 1) [] u1 := by
-  have out : (if (exampleStart.recoveryDeadline.isSome &&
-      decide (exampleStart.recoveryDeadline.getD 0 ≤ max exampleStart.now 1))
-      then [Effect.recoveryTime] else []) = [] := by hsimp
-  rw [← out]
-  exact .clock (by hsimp) (by hsimp) (by simp only [IdleDue, EffectiveIdle]; hsimp)
+theorem unsentClock : Step exampleStart (.clock 1) [] u1 :=
+  .clock (by hsimp) (by hsimp) (by simp only [IdleDue, EffectiveIdle]; hsimp)
 
 theorem example_start_ok : ∃ role aead config localId original peer token address validatedToken,
     (InitialChoice role localId original peer ∧ LocalValid config ∧
