@@ -32,18 +32,15 @@ def send.Ip.dropped
   := do
   let i ← fictionet_core.deque.Deque.impl.len self.sent
   let held ← lift (UScalar.cast .U64 i)
-  let i1 ← held + count
-  let i2 ← lift (UScalar.cast .U64 H)
-  let removed ←
-    if history && (i1 > i2)
-    then do
-         let i3 ← lift (UScalar.cast .U64 H)
-         i1 - i3
-    else ok 0#u64
+  let i1 ← lift (UScalar.cast .U64 H)
+  let free ← i1 - held
+  let removed ← if history && (count > free)
+                  then count - free
+                  else ok 0#u64
   let old ← if removed < held
               then ok removed
               else ok held
-  let i3 ← removed - old
-  ok { old, new := i3 }
+  let i2 ← removed - old
+  ok { old, new := i2 }
 
 end fictionet_engine_ip
