@@ -594,7 +594,8 @@ the active OPEN with the pair's ISS. -/
 def openEngine (host : TcpSpec.Host) (pair : TcpSpec.SocketPair) (config : TcpSpec.Tcb)
     (src : TcpSpec.IssSource) (choice : TcpSpec.Choice) : TcpSpec.Engine :=
   let t := host.configured pair config
-  TcpSpec.enqueue { pair, tcb := t }
+  TcpSpec.enqueue { pair, tcb := t, ipCapacity := host.engineIpCapacity,
+      userCapacity := host.engineUserCapacity, batchReserve := host.engineBatchReserve }
     (TcpSpec.step t choice host.now (.activeOpen ((src.forPair pair).at host.now) false))
 
 /-- Outside quiet time, the engine of an active OPEN is in SYN-SENT and has
