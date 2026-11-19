@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
 public import FictionetCore.Groups.piece_Piece_buffer
@@ -37,52 +38,80 @@ def udp.IpTransport.datagram_send
   fictionet_engine_ip.buffer.Buffer B Clause0_Draft)
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip V)
   (o : fictionet_engine_udp.Outgoing (fictionet_core.piece.Piece B)) :
-  Result (Option (fictionet_engine_ip.engine.Send B))
+  Result (fictionet_engine_ip.engine.Send B)
   := do
-  let b := core.option.Option.is_some o.id
-  if b
-  then ok none
-  else
-    let payload ←
-      fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
-        fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-        o.payload
-    let s ← lift (Array.to_slice o.header)
-    let i := Slice.len s
-    let i1 := Slice.len payload
-    let length ← i + i1
-    let draft ← fictionet_engine_ipbufferBufferInst.draft length
-    let s1 ← lift (Array.to_slice o.header)
-    let draft1 ← fictionet_engine_ipbufferBufferInst.write draft 0#usize s1
-    let s2 ← lift (Array.to_slice o.header)
-    let i2 := Slice.len s2
-    let draft2 ← fictionet_engine_ipbufferBufferInst.write draft1 i2 payload
-    let bytes ← fictionet_engine_ipbufferBufferInst.«seal» draft2
-    let s3 ←
-      fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
-        fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-        o.options
-    let options := Slice.len s3
-    let start ←
-      fictionet_core.piece.Piece.impl.start
-        fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-        o.options
-    let tos ← match o.tos with
-                | none => ok 0#u8
-                | some tos1 => ok tos1
-    let a ← ip_address o.source
-    let a1 ← ip_address o.destination
-    let t ←
-      fictionet_core.piece.Piece.buffer
-        fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-        o.options
-    let i3 ← start + options
-    let h ←
-      held fictionet_engine_ipbufferBufferInst.corecloneCloneInst t start i3
-    let h1 ←
-      held fictionet_engine_ipbufferBufferInst.corecloneCloneInst bytes 0#usize
-        length
-    ok (some
+  let payload ←
+    fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+      fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+      o.payload
+  let s ← lift (Array.to_slice o.header)
+  let i := Slice.len s
+  let i1 := Slice.len payload
+  let length ← i + i1
+  let draft ← fictionet_engine_ipbufferBufferInst.draft length
+  let s1 ← lift (Array.to_slice o.header)
+  let draft1 ← fictionet_engine_ipbufferBufferInst.write draft 0#usize s1
+  let s2 ← lift (Array.to_slice o.header)
+  let i2 := Slice.len s2
+  let draft2 ← fictionet_engine_ipbufferBufferInst.write draft1 i2 payload
+  let bytes ← fictionet_engine_ipbufferBufferInst.«seal» draft2
+  let s3 ←
+    fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
+      fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+      o.options
+  let options := Slice.len s3
+  let start ←
+    fictionet_core.piece.Piece.impl.start
+      fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+      o.options
+  let tos ← match o.tos with
+              | none => ok 0#u8
+              | some tos1 => ok tos1
+  let a ← ip_address o.source
+  let a1 ← ip_address o.destination
+  let t ←
+    fictionet_core.piece.Piece.buffer
+      fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+      o.options
+  let i3 ← start + options
+  let h ←
+    held fictionet_engine_ipbufferBufferInst.corecloneCloneInst t start i3
+  let h1 ←
+    held fictionet_engine_ipbufferBufferInst.corecloneCloneInst bytes 0#usize
+      length
+  match o.source with
+  | fictionet_core.net.header.Address.V4 i4 =>
+    match i4 with
+    | 0#uscalar =>
+      ok
+        {
+          source := a,
+          destination := a1,
+          protocol := wire.UDP,
+          tos,
+          hop_limit := o.ttl,
+          dont_fragment := o.dont_fragment,
+          options := h,
+          payload := h1,
+          receiver_limit := none,
+          initializing := true
+        }
+    | _ =>
+      ok
+        {
+          source := a,
+          destination := a1,
+          protocol := wire.UDP,
+          tos,
+          hop_limit := o.ttl,
+          dont_fragment := o.dont_fragment,
+          options := h,
+          payload := h1,
+          receiver_limit := none,
+          initializing := false
+        }
+  | fictionet_core.net.header.Address.V6 _ =>
+    ok
       {
         source := a,
         destination := a1,
@@ -94,6 +123,6 @@ def udp.IpTransport.datagram_send
         payload := h1,
         receiver_limit := none,
         initializing := false
-      })
+      }
 
 end fictionet_engine_ip_transport
