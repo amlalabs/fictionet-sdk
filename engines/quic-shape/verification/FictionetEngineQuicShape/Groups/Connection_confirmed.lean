@@ -10,9 +10,7 @@ public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineQuicShape.Groups.LOSS_TIMER
 public import FictionetEngineQuicShape.Groups.IDLE_TIMER
 public import FictionetEngineQuicShape.Groups.State
-public import FictionetEngineQuicShape.Groups.Role
 public import FictionetEngineQuicShape.Groups.Aead
-public import FictionetEngineQuicShape.Groups.AckContext
 public import FictionetEngineQuicShape.Groups.PacketSpace_last_eliciting_sent_ms
 public import FictionetEngineQuicShape.Groups.Connection
 @[expose] public section
@@ -43,28 +41,6 @@ def Connection.confirmed
   | State.Closing => ok false
   | State.Draining => ok false
   | State.Closed => ok false
-
-/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::ack_context]:
-    Source: 'engines/quic-shape/src/lib.rs' -/
-def Connection.ack_context
-  {A : Type _} (AeadInst : Aead A) (self : Connection A)
-  (now : fictionet_core.Time) :
-  Result AckContext
-  := do
-  let (r, client) ←
-    match self.role with
-    | Role.Client => ok (Role.Client, true)
-    | Role.Server => ok (Role.Server, false)
-  let b ← Connection.confirmed AeadInst { self with role := r }
-  ok
-    {
-      now_ms := now,
-      ack_delay_exponent := self.peer_ack_delay_exponent,
-      max_ack_delay := self.max_ack_delay,
-      confirmed := b,
-      client,
-      peer_validated := b
-    }
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::pto]:
     Source: 'engines/quic-shape/src/lib.rs'
