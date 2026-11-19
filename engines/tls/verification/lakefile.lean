@@ -358,18 +358,14 @@ package tlsSpec where
 
 -- Decision 24, fork A's work in progress: the h3 walk over SHA-256, HMAC, HKDF
 -- and Ed25519 from CryptoSpec. The base, the signature, the values, the
--- credential and the states build. TlsQuicH3CryptoKnown does not yet: `state4`
--- does not reduce, for `rfl` or for `decide +kernel`. It and the three files
--- that import it are libraries but not default targets until it does.
+-- credential and the states build. TlsQuicH3CryptoKnown, Checks, Finished and
+-- TlsQuicH3Crypto do not (`state4` does not reduce, for `rfl` or for
+-- `decide +kernel`); they are kept at tag archive/wip/tls-h3-crypto-20261119.
 @[default_target] lean_lib TlsQuicH3CryptoBase
 @[default_target] lean_lib TlsQuicH3CryptoSignature
 @[default_target] lean_lib TlsQuicH3CryptoValues
 @[default_target] lean_lib TlsQuicH3CryptoCredential
 @[default_target] lean_lib TlsQuicH3CryptoStates
-lean_lib TlsQuicH3CryptoKnown
-lean_lib TlsQuicH3CryptoChecks
-lean_lib TlsQuicH3CryptoFinished
-lean_lib TlsQuicH3Crypto
 
 -- R6: quiet_client_position at a position of h3Service.
 @[default_target] lean_lib TlsQuietWalkWitness
