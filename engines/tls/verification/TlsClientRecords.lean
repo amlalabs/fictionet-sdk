@@ -374,6 +374,264 @@ theorem commit_earlyWrite {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s
     left; simp only [applyMessage, setTraffic] at h; split at h <;> exact h
   all_goals left; simp only [applyMessage] at h; (repeat' split at h) <;> exact h
 
+/-! ## Which messages lead where (RFC 8446 section 4, `nextPhase`) -/
+
+section Order
+
+variable {w : Codec} {c : State} {s : Side} {m : Body} {p : Phase}
+
+theorem nextPhase_stays_connected (order : nextPhase w c s m = some p) (h : c.phase = .connected) :
+    p = .connected := by
+  cases m <;> cases s <;> simp [nextPhase, h] at order <;> simp_all
+
+theorem nextPhase_client_finished {v : Bytes} (order : nextPhase w c .client (.finished v) = some p) :
+    p = .connected := by
+  cases hph : c.phase <;> simp [nextPhase, hph] at order <;>
+    (try obtain ⟨_, _, rfl⟩ := order) <;> rfl
+
+theorem nextPhase_clientHello_sender {ch : ClientHello}
+    (order : nextPhase w c s (.clientHello ch) = some p) : s = .client ∧ p = .answerHello := by
+  cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order <;> exact ⟨rfl, order.symm⟩
+
+theorem nextPhase_keyUpdate_client {r : UInt8} (order : nextPhase w c .client (.keyUpdate r) = some p) :
+    c.clientFinished = true ∧ p = c.phase := by
+  cases hph : c.phase <;> simp [nextPhase, hph] at order <;> exact ⟨order.1, by rw [← order.2.2]⟩
+
+/-- Into a handshake phase only from one, or by the ServerHello. -/
+theorem nextPhase_into_hs (order : nextPhase w c s m = some p) (hs : HsPhase p) :
+    HsPhase c.phase ∨ ∃ sh, m = .serverHello sh ∧ sh.random ≠ w.retryRandom := by
+  cases m <;> cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order <;>
+    (try obtain ⟨_, _, rfl⟩ := order) <;>
+    simp_all [HsPhase]
+  all_goals (split at hs <;> simp_all)
+
+/-- Into the phases after the EncryptedExtensions only from one, or by it. -/
+theorem nextPhase_into_afterEE (order : nextPhase w c s m = some p) (after : AfterEE p) :
+    AfterEE c.phase ∨ ∃ es, m = .encryptedExtensions es := by
+  cases m <;> cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order <;>
+    (try obtain ⟨_, _, rfl⟩ := order) <;>
+    simp_all [AfterEE]
+  all_goals (split at after <;> simp_all)
+
+/-- Into the phases with no early write key: from one, by a message that
+erases it, or by a client Certificate from `.clientStart` without early
+data. -/
+theorem nextPhase_into_late (order : nextPhase w c s m = some p)
+    (late : p = .start ∨ p = .retryHello ∨ LaterPhase p) :
+    (c.phase = .start ∨ c.phase = .retryHello ∨ LaterPhase c.phase) ∨
+    (∃ sh, m = .serverHello sh ∧ sh.random = w.retryRandom) ∨ m = .endOfEarlyData ∨
+    (∃ cert, m = .certificate cert ∧ c.phase = .clientStart ∧ c.earlyAccepted = false) ∨
+    (∃ v, m = .finished v ∧ s = .client ∧ c.phase ≠ .connected) := by
+  cases m <;> cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order <;>
+    (try obtain ⟨_, _, rfl⟩ := order) <;>
+    simp_all [LaterPhase]
+  all_goals (split at late <;> simp_all)
+
+end Order
+
+/-! ## The write fields after one committed message -/
+
+section CommitFields
+
+variable {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side} {m : Body} {p : Phase}
+
+theorem commit_suite_cases :
+    (commitMessage w k cfg c s m p).suite = c.suite ∨
+    ∃ sh, m = .serverHello sh ∧ (commitMessage w k cfg c s m p).suite = sh.cipherSuite := by
+  rw [commitMessage_proj State.suite (fun _ _ => rfl) (fun _ _ _ => rfl)]
+  cases m
+  case serverHello sh =>
+    simp only [applyMessage]
+    split
+    · left; rfl
+    · unfold installHandshake
+      split
+      · left; rfl
+      · right; exact ⟨sh, rfl, rfl⟩
+  case clientHello ch => left; simp only [applyMessage]; split <;> simp
+  case certificate cert => left; simp only [applyMessage]; (repeat' split) <;> simp
+  case finished v => left; simp only [applyMessage]; (repeat' split) <;> simp
+  case keyUpdate r => left; simp [applyMessage]
+  all_goals (left; simp only [applyMessage]; try ((repeat' split) <;> rfl))
+
+theorem commit_earlySuite_cases :
+    (commitMessage w k cfg c s m p).earlySuite = c.earlySuite ∨ ∃ ch, m = .clientHello ch := by
+  rw [commitMessage_proj State.earlySuite (fun _ _ => rfl) (fun _ _ _ => rfl)]
+  cases m
+  case clientHello ch => right; exact ⟨ch, rfl⟩
+  case serverHello sh => left; simp only [applyMessage]; split <;> simp
+  case certificate cert => left; simp only [applyMessage]; (repeat' split) <;> simp
+  case finished v => left; simp only [applyMessage]; (repeat' split) <;> simp
+  case keyUpdate r => left; simp [applyMessage]
+  all_goals (left; simp only [applyMessage]; try ((repeat' split) <;> rfl))
+
+/-- The messages that erase the early write key (RFC 8446 sections 4.1.4,
+4.5 and 7.1). -/
+theorem commit_earlyWrite_cleared
+    (cleared : (∃ sh, m = .serverHello sh ∧ sh.random = w.retryRandom) ∨ m = .endOfEarlyData ∨
+      (∃ v, m = .finished v ∧ s = .client ∧ c.phase ≠ .connected)) :
+    (commitMessage w k cfg c s m p).earlyWrite = none := by
+  rw [commitMessage_proj State.earlyWrite (fun _ _ => rfl) (fun _ _ _ => rfl)]
+  rcases cleared with ⟨sh, rfl, retry⟩ | rfl | ⟨v, rfl, rfl, ne⟩
+  · simp [applyMessage, retry]
+  · simp [applyMessage]
+  · simp [applyMessage, ne, setTraffic]
+    split <;> rfl
+
+theorem commit_earlyWrite_ee {es : List Extension} :
+    (commitMessage w k cfg c s (.encryptedExtensions es) p).earlyWrite.isSome = true →
+      Has es 42 := by
+  rw [commitMessage_proj State.earlyWrite (fun _ _ => rfl) (fun _ _ _ => rfl)]
+  intro h
+  by_contra no
+  simp [applyMessage, no] at h
+
+end CommitFields
+
+/-- What the checks and sender checks of one message give the shape. -/
+def ShapeFactsK (w : Codec) (k : Crypto) (cfg : Config) (c : State) (s : Side) (m : Body) : Prop :=
+  ShapeFacts w cfg c s m ∧ ∀ sh, m = .serverHello sh → (k.suite sh.cipherSuite).isSome
+
+theorem shapeFactsK_of_checks {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side}
+    {m : Body} (checked : Good (handshakeChecks w k cfg c s m))
+    (sender : s = cfg.side → SenderChecks w k cfg c.nowMs c s m) : ShapeFactsK w k cfg c s m :=
+  ⟨shapeFacts_of_checks checked sender, (commitFacts_of_checks checked).1⟩
+
+theorem ShapeFactsK.same {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {s : Side}
+    {m : Body} (same : SameButWrite c d) (facts : ShapeFactsK w k cfg c s m) :
+    ShapeFactsK w k cfg d s m := by
+  rw [same]
+  exact facts
+
+/-- One committed message keeps the shape. -/
+theorem RecordsShape.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side}
+    {m : Body} {p : Phase} (h : RecordsShape cfg c) (order : nextPhase w c s m = some p)
+    (facts : ShapeFactsK w k cfg c s m) : RecordsShape cfg (commitMessage w k cfg c s m p) := by
+  intro client
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h client
+  obtain ⟨⟨fSuite, fHello⟩, fKnown⟩ := facts
+  -- the early write key after the message: the one before, or a new one
+  have earlyKeys := fun t (ht : (commitMessage w k cfg c s m p).earlyWrite = some t) =>
+    commit_earlyWrite (k := k) ht
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro ch hch
+    rw [commit_hello] at hch
+    cases m
+    case clientHello ch' =>
+      obtain ⟨sc, _⟩ := nextPhase_clientHello_sender order
+      simp only [Option.some.injEq] at hch
+      subst hch
+      exact (fHello (sc.trans client.symm) ch' rfl).1
+    all_goals exact h1 ch hch
+  · intro hcf
+    rw [commitMessage_phase]
+    rw [commit_clientFinished] at hcf
+    cases m
+    case finished v =>
+      simp only at hcf
+      split at hcf
+      · exact nextPhase_stays_connected order ‹_›
+      · split at hcf
+        · rename_i ne _
+          exact absurd (h2 hcf) ne
+        · cases s
+          · exact nextPhase_client_finished order
+          · contradiction
+    all_goals exact nextPhase_stays_connected order (h2 hcf)
+  · rw [commitMessage_phase]
+    intro hs
+    rcases nextPhase_into_hs order hs with hsc | ⟨sh, rfl, retry⟩
+    · have notHello : ∀ sh, m ≠ .serverHello sh := by
+        rintro sh rfl
+        cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order; simp_all [HsPhase]
+      rcases commit_write_client (w := w) (k := k) (c := c) (s := s) (m := m) (p := p) client with
+        same | ⟨sh, _, eq, _⟩ | ⟨rfl, ⟨v, rfl⟩ | ⟨r, rfl⟩⟩
+      · rw [same]
+        obtain ⟨epoch, member⟩ := h3 hsc
+        refine ⟨epoch, ?_⟩
+        rcases commit_suite_cases (w := w) (k := k) (cfg := cfg) (c := c) (s := s) (m := m) (p := p)
+          with sameSuite | ⟨sh, eq, _⟩
+        · rw [sameSuite]; exact member
+        · exact absurd eq (notHello sh)
+      · exact absurd eq (notHello sh)
+      · have := nextPhase_client_finished order
+        subst this
+        simp [HsPhase] at hs
+      · obtain ⟨cf, rfl⟩ := nextPhase_keyUpdate_client order
+        have := h2 cf
+        rw [this] at hs
+        simp [HsPhase] at hs
+    · obtain ⟨info, hinfo⟩ := Option.isSome_iff_exists.mp (fKnown sh rfl)
+      rw [commitMessage_proj State.write (fun _ _ => rfl) (fun _ _ _ => rfl),
+        commitMessage_proj State.suite (fun _ _ => rfl) (fun _ _ _ => rfl)]
+      simp only [applyMessage, retry, ↓reduceIte]
+      unfold installHandshake
+      rw [hinfo]
+      refine ⟨rfl, ?_⟩
+      have member := fSuite sh rfl
+      cases hh : c.hello with
+      | none => simp [helloOf, hh] at member
+      | some ch =>
+        simp only [helloOf, hh, Option.getD_some] at member
+        exact h1 ch hh _ member
+  · intro t ht
+    rcases earlyKeys t ht with old | ⟨ch, q, rfl, known, has, epoch, _, suite⟩
+    · refine ⟨(h4 t old).1, ?_⟩
+      rcases commit_earlySuite_cases (w := w) (k := k) (cfg := cfg) (c := c) (s := s) (m := m)
+        (p := p) with same | ⟨ch, rfl⟩
+      · rw [same]; exact (h4 t old).2
+      · obtain ⟨_, rfl⟩ := nextPhase_clientHello_sender order
+        have : c.phase = .start ∨ c.phase = .retryHello := by
+          cases hph : c.phase <;> simp [nextPhase, hph] at order <;> simp
+        rw [h5 (by rcases this with h | h <;> simp [h])] at old
+        cases old
+    · obtain ⟨sc, _⟩ := nextPhase_clientHello_sender order
+      refine ⟨epoch, ?_⟩
+      rw [suite]
+      exact (fHello (sc.trans client.symm) ch rfl).2 has q known
+  · rw [commitMessage_phase]
+    intro late
+    rcases nextPhase_into_late order late with before | cleared | cleared | ⟨cert, rfl, start, refused⟩ |
+      cleared
+    · cases hw : (commitMessage w k cfg c s m p).earlyWrite with
+      | none => rfl
+      | some t =>
+        rcases earlyKeys t hw with old | ⟨ch, q, rfl, _⟩
+        · rw [h5 before] at old; cases old
+        · obtain ⟨_, rfl⟩ := nextPhase_clientHello_sender order
+          simp [LaterPhase] at late
+    · exact commit_earlyWrite_cleared (Or.inl cleared)
+    · exact commit_earlyWrite_cleared (Or.inr (Or.inl cleared))
+    · cases hw : (commitMessage w k cfg c s (.certificate cert) p).earlyWrite with
+      | none => rfl
+      | some t =>
+        rcases earlyKeys t hw with old | ⟨ch, q, eq, _⟩
+        · have := h6 (by simp [AfterEE, start]) (by simp [old])
+          rw [refused] at this; cases this
+        · cases eq
+    · exact commit_earlyWrite_cleared (Or.inr (Or.inr cleared))
+  · rw [commitMessage_phase]
+    intro after some_
+    rcases nextPhase_into_afterEE order after with before | ⟨es, rfl⟩
+    · obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp some_
+      rcases earlyKeys t ht with old | ⟨ch, q, rfl, _⟩
+      · have accepted := h6 before (by simp [old])
+        rw [commit_earlyAccepted]
+        cases m
+        case serverHello sh =>
+          cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order; simp_all [AfterEE]
+        case encryptedExtensions es =>
+          cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order; simp [AfterEE, hph] at before
+        all_goals exact accepted
+      · obtain ⟨_, rfl⟩ := nextPhase_clientHello_sender order
+        simp [AfterEE] at after
+    · rw [commit_earlyAccepted]
+      have has := commit_earlyWrite_ee (k := k) (cfg := cfg) (c := c) (s := s) (p := p) some_
+      simp [has]
+
+#print axioms RecordsShape.commit
+#print axioms SendChunks.counters
+
 end
 
 end TlsEngine
