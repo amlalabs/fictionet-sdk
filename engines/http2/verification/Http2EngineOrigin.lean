@@ -535,4 +535,216 @@ theorem put_chars_loop_spec (t : Usize) :
       rw [seg_nil s _ _ hge]
       exact ⟨[], ⟨out, s, rfl, by simp, wrote_nil s _ (by simp at hroom; omega)⟩, rfl⟩
 
+
+/-! ## `split_at`: the port separator of an authority (`originKey`'s `splitOn`) -/
+
+/-- The separator `originKey` splits at: "]:" after a bracketed host, ":" otherwise. -/
+def sepOf (bracket : Bool) : List U8 := if bracket then [93#u8, 58#u8] else [58#u8]
+
+theorem sepOf_ne (bracket : Bool) : sepOf bracket ≠ [] := by cases bracket <;> simp [sepOf]
+
+theorem splitL_ne_nil (sep l : List U8) : splitL sep l ≠ [] := by
+  cases l with
+  | nil => simp [splitL_nil]
+  | cons c cs =>
+    rw [splitL_cons]
+    split
+    · simp
+    · cases h : splitL sep cs <;> simp_all [splitL_ne_nil sep cs]
+termination_by l.length
+decreasing_by simp
+
+theorem modifyHead_length {α : Type} (l : List α) (f : α → α) :
+    (l.modifyHead f).length = l.length := by
+  cases l <;> rfl
+
+theorem dec_eq_beq (x y : U8) : decide (x = y) = (y == x) := by
+  rw [Bool.eq_iff_iff, decide_eq_true_eq, beq_iff_eq]; exact eq_comm
+
+theorem separator_at_colon (s : Slice U8) (a e : Usize) (he : e.val ≤ s.val.length)
+    (hw : a.val + 1 ≤ e.val) :
+    fictionet_engine_http2.fields.separator_at s a false =
+      ok ((sepOf false).isPrefixOf (seg s a.val e.val)) := by
+  unfold fictionet_engine_http2.fields.separator_at
+  rw [seg_cons s _ _ (by omega) he]
+  simp only [Bool.false_eq_true, ↓reduceIte, sindex_ok s a (by omega), bind_ok, sepOf,
+    List.isPrefixOf, Bool.and_true, dec_eq_beq]
+
+theorem separator_at_bracket (s : Slice U8) (a e : Usize) (he : e.val ≤ s.val.length)
+    (hw : a.val + 2 ≤ e.val) :
+    fictionet_engine_http2.fields.separator_at s a true =
+      ok ((sepOf true).isPrefixOf (seg s a.val e.val)) := by
+  have hs : s.val.length ≤ Usize.max := s.property
+  unfold fictionet_engine_http2.fields.separator_at
+  obtain ⟨a1, ha1, ha1v⟩ := usize_add a 1#usize (by simp; omega)
+  have ha1v' : a1.val = a.val + 1 := by simpa using ha1v
+  rw [seg_cons s _ _ (by omega) he, seg_cons s (a.val + 1) _ (by omega) he]
+  have hx : s.val[a1.val]'(by omega) = s.val[a.val + 1]'(by omega) := by simp only [ha1v']
+  by_cases h93 : s.val[a.val]'(by omega) = 93#u8
+  · simp only [↓reduceIte, sindex_ok s a (by omega), bind_ok, h93, bne_self_eq_false,
+      Bool.false_eq_true, ha1, sindex_ok s a1 (by omega), hx, sepOf, List.isPrefixOf,
+      Bool.and_true, beq_self_eq_true, Bool.true_and, dec_eq_beq]
+  · have hne : (s.val[a.val]'(by omega) != 93#u8) = true := by simpa using h93
+    have hne' : (93#u8 == s.val[a.val]'(by omega)) = false := by
+      rw [← dec_eq_beq]; simpa using h93
+    simp only [↓reduceIte, sindex_ok s a (by omega), bind_ok, hne, sepOf, List.isPrefixOf, hne',
+      Bool.false_and]
+
+
+theorem separator_at_spec (s : Slice U8) (a e : Usize) (bracket : Bool) (he : e.val ≤ s.val.length)
+    (hw : a.val + (sepOf bracket).length ≤ e.val) :
+    fictionet_engine_http2.fields.separator_at s a bracket =
+      ok ((sepOf bracket).isPrefixOf (seg s a.val e.val)) := by
+  cases bracket with
+  | false => exact separator_at_colon s a e he (by simpa [sepOf] using hw)
+  | true => exact separator_at_bracket s a e he (by simpa [sepOf] using hw)
+
+/-- What `split_at` returns about the split of `l = s[start..e]` at `sep`:
+`e` for one part, the separator's position for two, `e + 1` for more. -/
+def SplitIs (sep : List U8) (s : Slice U8) (start e r : Nat) : Prop :=
+  (r = e ∧ splitL sep (seg s start e) = [seg s start e]) ∨
+  (start ≤ r ∧ r + sep.length ≤ e ∧
+    splitL sep (seg s start e) = [seg s start r, seg s (r + sep.length) e]) ∨
+  (r = e + 1 ∧ 3 ≤ (splitL sep (seg s start e)).length)
+
+theorem splitL_hit (sep l : List U8) (h0 : sep ≠ []) (h : sep.isPrefixOf l = true) :
+    splitL sep l = [] :: splitL sep (l.drop sep.length) := by
+  cases l with
+  | nil => cases sep with
+    | nil => exact absurd rfl h0
+    | cons _ _ => simp [List.isPrefixOf] at h
+  | cons c cs =>
+    rw [splitL_cons]
+    simp only [ne_eq, h0, not_false_eq_true, h, and_self, ↓reduceIte]
+
+theorem splitL_miss (sep : List U8) (c : U8) (cs : List U8)
+    (h : sep.isPrefixOf (c :: cs) = false) :
+    splitL sep (c :: cs) = (splitL sep cs).modifyHead (c :: ·) := by
+  rw [splitL_cons]
+  simp only [h, Bool.false_eq_true, and_false, ↓reduceIte]
+
+theorem seg_join (s : Slice U8) (x y z : Nat) (hxy : x ≤ y) (hyz : y ≤ z) :
+    seg s x y ++ seg s y z = seg s x z := (seg_append_split s x y z hxy hyz).symm
+
+
+/-- The state of `split_at`'s scan at `a`: no separator yet (`found = e`), or
+one at `found`. -/
+def ScanIs (sep : List U8) (s : Slice U8) (start e found a : Nat) : Prop :=
+  (found = e ∧ splitL sep (seg s start e) = (splitL sep (seg s a e)).modifyHead (seg s start a ++ ·)) ∨
+  (start ≤ found ∧ found + sep.length ≤ a ∧ found < e ∧
+    splitL sep (seg s start e) =
+      seg s start found :: (splitL sep (seg s a e)).modifyHead (seg s (found + sep.length) a ++ ·))
+
+theorem split_at_loop_spec (s : Slice U8) (e : Usize) (bracket : Bool) (w : Usize) (start : Nat)
+    (hw : w.val = (sepOf bracket).length) (he : e.val ≤ s.val.length)
+    (he2 : e.val + 2 ≤ Usize.max) :
+    ∀ (n : Nat) (found a : Usize), e.val - a.val ≤ n → start ≤ a.val → a.val ≤ e.val →
+      ScanIs (sepOf bracket) s start e.val found.val a.val →
+      ∃ r, fictionet_engine_http2.fields.split_at_loop s e bracket w found a = ok r ∧
+        SplitIs (sepOf bracket) s start e.val r.val := by
+  have hw1 : 1 ≤ w.val ∧ w.val ≤ 2 := by rw [hw]; cases bracket <;> simp [sepOf]
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro found a hn hsa hae hscan
+    rw [fictionet_engine_http2.fields.split_at_loop]
+    obtain ⟨i, hi, hiv⟩ := usize_add a w (by omega)
+    simp only [hi, bind_ok]
+    by_cases hle : i ≤ e
+    · have hlev : a.val + w.val ≤ e.val := by
+        have := (UScalar.le_equiv _ _).mp hle; omega
+      rw [separator_at_spec s a e bracket he (by omega)]
+      simp only [hle, ↓reduceIte, bind_ok]
+      by_cases hhit : (sepOf bracket).isPrefixOf (seg s a.val e.val) = true
+      · have hsplit := splitL_hit _ _ (sepOf_ne bracket) hhit
+        have hdrop : (seg s a.val e.val).drop (sepOf bracket).length = seg s i.val e.val := by
+          rw [show i.val = a.val + (sepOf bracket).length by rw [hiv, hw]]
+          simp only [seg]; rw [List.drop_take, List.drop_drop, Nat.sub_sub]
+        rw [hdrop] at hsplit
+        simp only [hhit, ↓reduceIte]
+        by_cases hfe : found = e
+        · rw [hfe] at hscan ⊢
+          simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+          rcases hscan with ⟨_, hL⟩ | ⟨_, _, hlt, _⟩
+          · apply ih (e.val - i.val) (by omega) a i le_rfl (by omega) (by omega)
+            right
+            refine ⟨hsa, by omega, by omega, ?_⟩
+            rw [hL, hsplit, ← hw, ← hiv, seg_nil s i.val i.val le_rfl]
+            simp [modifyHead_id]
+          · omega
+        · have hne : (found != e) = true := by simpa using hfe
+          simp only [hne, ↓reduceIte]
+          obtain ⟨r, hr, hrv⟩ := usize_add e 1#usize (by simp; omega)
+          refine ⟨r, hr, Or.inr (Or.inr ⟨by simpa using hrv, ?_⟩)⟩
+          rcases hscan with ⟨hf, _⟩ | ⟨_, _, _, hL⟩
+          · exact absurd (UScalar.eq_of_val_eq hf) hfe
+          · rw [hL, hsplit]
+            have := splitL_ne_nil (sepOf bracket) (seg s i.val e.val)
+            cases hX : splitL (sepOf bracket) (seg s i.val e.val) with
+            | nil => exact absurd hX this
+            | cons x xs => simp
+      · simp only [Bool.not_eq_true] at hhit
+        simp only [hhit, Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨a1, ha1, ha1v⟩ := usize_add a 1#usize (by simp; omega)
+        have ha1v' : a1.val = a.val + 1 := by simpa using ha1v
+        simp only [ha1, bind_ok]
+        have hcons := seg_cons s a.val e.val (by omega) he
+        have hmiss : splitL (sepOf bracket) (seg s a.val e.val) =
+            (splitL (sepOf bracket) (seg s (a.val + 1) e.val)).modifyHead
+              ((s.val[a.val]'(by omega)) :: ·) := by
+          rw [hcons]; rw [hcons] at hhit; exact splitL_miss _ _ _ hhit
+        apply ih (e.val - a1.val) (by omega) found a1 le_rfl (by omega) (by omega)
+        rw [ha1v']
+        rcases hscan with ⟨hf, hL⟩ | ⟨h1, h2, h3, hL⟩
+        · left
+          refine ⟨hf, ?_⟩
+          rw [hL, hmiss, modifyHead_modifyHead, ← seg_join s start a.val (a.val + 1) hsa (by omega),
+            seg_cons s a.val (a.val + 1) (by omega) (by omega), seg_nil s _ _ le_rfl]
+          congr 1; funext x; simp
+        · right
+          refine ⟨h1, by omega, h3, ?_⟩
+          rw [hL, hmiss, modifyHead_modifyHead,
+            ← seg_join s (found.val + (sepOf bracket).length) a.val (a.val + 1) h2 (by omega),
+            seg_cons s a.val (a.val + 1) (by omega) (by omega), seg_nil s _ _ le_rfl]
+          congr 2; funext x; simp
+    · have hgt : e.val < a.val + w.val := by
+        have := (UScalar.le_equiv i e).not.mp hle; omega
+      simp only [hle, ↓reduceIte]
+      refine ⟨found, rfl, ?_⟩
+      have hshort : splitL (sepOf bracket) (seg s a.val e.val) = [seg s a.val e.val] :=
+        splitL_short _ _ (by rw [seg_length s _ _ he]; omega)
+      rcases hscan with ⟨hf, hL⟩ | ⟨h1, h2, h3, hL⟩
+      · left
+        refine ⟨hf, ?_⟩
+        rw [hL, hshort]
+        simp [seg_join s start a.val e.val hsa hae]
+      · right; left
+        refine ⟨h1, by omega, ?_⟩
+        rw [hL, hshort]
+        simp [seg_join s _ a.val e.val h2 hae]
+
+
+/-- RFC 3986 section 3.2 (`originKey`'s `splitOn "]:"` or `splitOn ":"`):
+`split_at` finds the only separator of `s[start..e]`, or reports none or
+more than one. -/
+theorem split_at_spec (s : Slice U8) (start e : Usize) (bracket : Bool) (hse : start.val ≤ e.val)
+    (he : e.val ≤ s.val.length) (he2 : e.val + 2 ≤ Usize.max) :
+    ∃ r, fictionet_engine_http2.fields.split_at s start e bracket = ok r ∧
+      SplitIs (sepOf bracket) s start.val e.val r.val := by
+  unfold fictionet_engine_http2.fields.split_at
+  have hscan : ScanIs (sepOf bracket) s start.val e.val e.val start.val := by
+    left; refine ⟨rfl, ?_⟩
+    rw [seg_nil s _ _ le_rfl]; simp [modifyHead_id]
+  cases bracket with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+    exact split_at_loop_spec s e false 1#usize start.val (by simp [sepOf]) he he2 _ e start le_rfl
+      le_rfl hse hscan
+  | true =>
+    simp only [↓reduceIte, bind_ok]
+    exact split_at_loop_spec s e true 2#usize start.val (by simp [sepOf]) he he2 _ e start le_rfl
+      le_rfl hse hscan
+
 end Http2EngineOrigin
+
+#print axioms Http2EngineOrigin.split_at_spec
