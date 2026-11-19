@@ -15,10 +15,11 @@ boundary"). It takes the place of
 
 The seam (`engines/ip-transport`, machine `IpTransport`) stands between IP
 and UDP. This file holds what its UDP face does to each item, as spec
-functions, and what those functions mean against the two specs. It does not
-hold the seam's machine (unit A1), so the theorems over `Machines.Spec`
-(fit as trace statements, `Free`, the handle rule over the seam's state)
-are not here.
+functions, and what those functions mean against the two specs. The seam's
+machine (unit A1, `specs/agreement/tcp-ip/TcpIpAgreement.lean`) is built on
+these functions, so this file does not import it. The theorems over the
+seam's state (the handle rule, the sends, `Free`) are in
+`specs/agreement/udp-ip-seam/UdpIpSeam.lean`.
 
 1. **Datagrams up** (`datagramOf`). `passed`: the datagram UDP takes is the
    delivery IP gave, octet for octet, with IP's reportable and broadcast
