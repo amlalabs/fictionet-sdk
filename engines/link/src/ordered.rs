@@ -89,14 +89,18 @@ impl<T, const N: usize> Rows<T, N> {
         if at >= self.len {
             return None;
         }
-        let result = self.rows[at].take();
+        if self.len > N {
+            return None;
+        }
+        let item = self.rows[at].take();
         let mut i = at;
         while i + 1 < self.len {
-            self.rows[i] = self.rows[i + 1].take();
+            let next = self.rows[i + 1].take();
+            self.rows[i] = next;
             i += 1;
         }
         self.len -= 1;
-        result
+        item
     }
 
     /// Move an existing row to the end, preserving other rows' order.
