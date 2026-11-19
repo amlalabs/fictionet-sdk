@@ -5,6 +5,7 @@ public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.config_Prefix6
 public import FictionetEngineIp.Groups.config_List
 public import FictionetEngineIp.Groups.config_Set256
+public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Config_local4_loop
 public import FictionetEngineIp.Groups.engine_Config_mask4_loop
 public import FictionetEngineIp.Groups.engine_Config_broadcast_to4
@@ -124,5 +125,13 @@ def engine.Config.on_local_net4
     self.error_rate self.error_burst self.probe_interval self.unreachable6
     self.discover4 self.discover6 self.pmtu_age self.state_budget self.id_seed
     g n 0#usize
+
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::config::Config}::redirect_gateway_on_net]:
+    Source: 'engines/ip/src/engine.rs' -/
+def engine.Config.redirect_gateway_on_net
+  (self : config.Config) (gateway : types.Address) : Result Bool := do
+  match gateway with
+  | types.Address.V4 g => engine.Config.on_local_net4 self g
+  | types.Address.V6 _ => ok true
 
 end fictionet_engine_ip
