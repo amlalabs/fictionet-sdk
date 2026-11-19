@@ -7,7 +7,13 @@ import TcpEngineRefines.Receive.Urgent
 import TcpEngineRefines.Send.Record
 import TcpEngineRefines.DecorateFlags
 import TcpEngineSpec.InnerKeep
+import TcpEngineSpec.Fresh
 import TcpEngineRefines.Receive.AckNeed
+import TcpEngineRefines.Receive.Data
+import TcpEngineRefines.Send.AckLeaves
+import TcpEngineRefines.Events.Recent
+import TcpEngineSpec.InnerMid
+import TcpEngineSpec.SendHandlers
 
 /-! # A segment in a synchronized state (unit T13, RFC 9293 section 3.10.7.4)
 
@@ -20,16 +26,23 @@ holds sequence space, other than SYN-SENT, against their contracts in
 - `return_to_listen_mid`: `return_to_listen` is `TcpSpec.returnToListen`,
   for a TCB whose retransmission queue carries no text. The engine keeps
   its retained text (the ranges) and unsent count, which the spec keeps as
-  `unsent`; the spec drops the queue's text with the queue. A
-  SYN-RECEIVED connection has sent no text (`sending` is false there), but
-  no invariant says so yet: the ledger's counterexample to
-  `ReturnToListenContract` (T13, 03:01) asks the spec service for it.
+  `unsent`; the spec drops the queue's text with the queue.
+- `return_to_listen_of`: `ReturnToListenContract`. A SYN-RECEIVED
+  connection has sent no text (`Tcb.SynText`, which `Inside` carries), so
+  `return_to_listen_mid` applies.
 - `receive_reset_of`: `receive_reset` is `TcpSpec.receiveReset`
   (`ReceiveResetContract`) over `ReturnToListenContract`, which only the
-  passive SYN-RECEIVED arm calls. Not counted until that contract is
-  discharged.
+  passive SYN-RECEIVED arm calls (`return_to_listen_of` discharges it).
 - `challenge_room`: `challenge_mid` with the room the contracts give (a
   rate-limited challenge stages nothing).
+- `finish_handshake_of`: `finish_handshake` is `TcpSpec.finishHandshake`
+  (`FinishHandshakeContract`), through `finish_handshake_mid`, which
+  reads nothing of `Inside`.
+- `complete_ack_of`: `complete_ack` is `TcpSpec.completeAck`
+  (`CompleteAckContract`) over `ReceiveAckContract`; `receive_data_of`
+  and `acknowledge_room` are used directly. The ACK keeps the retained SYN
+  (`receiveAck_rt`): when the handshake completes the started TCB is not
+  LAST-ACK. Not counted until `ReceiveAckContract` is discharged.
 - `receive_accepted_of`: `receive_accepted` is `TcpSpec.receiveAccepted`
   (`ReceiveAcceptedContract`) over `CompleteAckContract`. Not counted until
   that contract is discharged.
@@ -72,6 +85,68 @@ theorem syn_awaited_of (W : World B S) :
   unfold rules.Tcp.syn_awaited
   cases h : s.tcb.state <;> rw [h] at hst <;> simp only [state] at hst <;>
     simp [← hst, TcpSpec.synAwaited, eq]
+
+/-! ## `finish_handshake` -/
+
+/-- RFC 6298 rule 5.7 and RFC 5681 section 3.1 (`TcpSpec.finishHandshake`):
+after a lost SYN, data transmission begins with an RTO of at least three
+seconds and a congestion window of one segment, and the lost-SYN flag is
+cleared; otherwise nothing changes. The engine rebuilds the estimator's
+slot with `Tcp::new` only to move the old estimator out, then runs
+`begin_data` on it (`handshake_rel`). It reads nothing of `Inside`, so
+`complete_ack` runs it on the TCB in its new state. -/
+theorem finish_handshake_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx) :
+    ∃ s', rules.Tcp.finish_handshake W.asRef W.asMut W.clone W.services s = ok s' ∧
+      Mid W s' a (TcpSpec.finishHandshake t a.choice) [] fx := by
+  have r := mid.body.tcb
+  have hc : choice s.choice = a.choice := mid.frame.choice
+  unfold rules.Tcp.finish_handshake TcpSpec.finishHandshake
+  rw [r.synRetransmitted]
+  cases hs : t.synRetransmitted with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨s, rfl, mid⟩
+  | true =>
+    simp only [↓reduceIte]
+    have rel := r.rtt
+    rw [hs] at rel
+    have hh := handshake_rel (st' := t.state) rel
+    simp only [↓reduceIte] at hh
+    obtain ⟨r', hr, rel'⟩ := hh
+    obtain ⟨tn, htn, -⟩ := TableProofs.ok_of_spec (RttProofs.tcp_new_spec s.tcb.rtt_config rel.valid)
+    obtain ⟨i, hi, hiv, -⟩ := TableProofs.ok_of_spec
+      (pick_spec s.choice.one_segment 1#u64 s.tcb.congestion.mss)
+    let t' : TcpSpec.Tcb :=
+      { t with
+        rtt := { t.rtt with rto := max 3000 t.rtt.rto },
+        congestion := { t.congestion with
+          cwnd := TcpSpec.pick a.choice.oneSegment 1 t.congestion.mss },
+        synRetransmitted := false }
+    let tc : control.Tcb :=
+      { s.tcb with
+        congestion := { s.tcb.congestion with cwnd := i }
+        syn_retransmitted := false
+        rtt := r' }
+    have r'' : TcbRel tc t' :=
+      { r with
+        congestion := by
+          have hcg := r.congestion
+          show cong { s.tcb.congestion with cwnd := i } =
+            { t.congestion with cwnd := TcpSpec.pick a.choice.oneSegment 1 t.congestion.mss }
+          rw [← hcg, ← hc]
+          simp [cong, choice, hiv]
+        synRetransmitted := rfl
+        rtt := rel' }
+    have k : Keeps t t' := by constructor <;> rfl
+    refine ⟨_, ?_, mid_tcb mid r'' k (SendShape.keep k rfl)⟩
+    simp [htn, hr, hi, core.mem.replace, tc]
+
+/-- `finish_handshake` is `TcpSpec.finishHandshake` (`finish_handshake_mid`). -/
+theorem finish_handshake_of (W : World B S) :
+    FinishHandshakeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  fun _ _ _ _ _ mid _ => finish_handshake_mid W mid
 
 /-! ## `return_to_listen` -/
 
@@ -209,7 +284,7 @@ theorem return_to_listen_mid (W : World B S)
       unackedBytes := rfl
       unackedSegments := rfl
       timing := rfl
-      rtt := r.rtt.leave (by simp [TcpSpec.returnToListen])
+      rtt := r.rtt.leave
       tsRecent := rfl
       echoCe := rfl
       cwrPending := rfl
@@ -234,8 +309,10 @@ theorem return_to_listen_mid (W : World B S)
           deferredLen := by simp
           deferredFull := by simp
           deferred := by simp [taken, TcpSpec.returnToListen]
+          deferredExact := by simp [taken]
           retained := rfl
           retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits
@@ -248,6 +325,14 @@ theorem return_to_listen_mid (W : World B S)
       releasing := Or.inl idle
       released := by simp [releasedFx, taken, idle]
       owed := mid.owed }
+
+/-- `return_to_listen` is `TcpSpec.returnToListen` (`ReturnToListenContract`):
+a SYN-RECEIVED queue carries no text (`Tcb.SynText`, carried by `Inside`;
+RFC 9293 sections 3.10.7.2 and 3.10.7.3), which is `return_to_listen_mid`'s
+premise. -/
+theorem return_to_listen_of (W : World B S) :
+    ReturnToListenContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  fun _ _ _ _ _ mid hin hs => return_to_listen_mid W mid (hin.1.carried.synText.received hs)
 
 /-! ## `receive_reset` -/
 
@@ -541,6 +626,550 @@ theorem acknowledge_room (W : World B S)
           have k : Keeps t { t with ackDue := some (t.now + d.val) } := by constructor <;> rfl
           exact mid_tcb mid r' k (SendShape.keep k rfl)
 
+/-! ## `complete_ack` -/
+
+/-- A branch taken. -/
+theorem if_holds {α : Sort _} {c : Prop} [Decidable c] {x y : α} (h : c) :
+    (if c then x else y) = x := by
+  simp [h]
+
+/-- A branch not taken. -/
+theorem if_fails {α : Sort _} {c : Prop} [Decidable c] {x y : α} (h : ¬c) :
+    (if c then x else y) = y := by
+  simp [h]
+
+/-- Retransmitting the head of the queue keeps the retained SYN. -/
+theorem retransmitHead_rt (u : TcpSpec.Tcb) :
+    (TcpSpec.retransmitHead u).1.retainedSyn = u.retainedSyn := by
+  unfold TcpSpec.retransmitHead
+  split
+  · rfl
+  · dsimp only
+    split_ifs <;> rfl
+
+/-- Sending a FIN keeps the retained SYN. -/
+theorem sendFin_rt (u : TcpSpec.Tcb) : (TcpSpec.sendFin u).1.retainedSyn = u.retainedSyn := by
+  unfold TcpSpec.sendFin
+  split <;> rfl
+
+/-- Sending new data keeps the retained SYN. -/
+theorem dispatch_rt (u : TcpSpec.Tcb) (c : TcpSpec.Choice) (count : Nat) :
+    (TcpSpec.dispatch u c count).1.retainedSyn = u.retainedSyn := by
+  unfold TcpSpec.dispatch
+  dsimp only
+  split
+  · rw [sendFin_rt]
+  · rw [sendFin_rt]
+
+/-- Our FIN acknowledged keeps the retained SYN, except in LAST-ACK, where
+the connection is flushed (RFC 9293 section 3.10.7.4). -/
+theorem ackFin_rt (t : TcpSpec.Tcb) (ack : Int) (u : TcpSpec.Tcb) (h : t.state ≠ .lastAck) :
+    (TcpSpec.ackFin t ack u).retainedSyn = u.retainedSyn := by
+  unfold TcpSpec.ackFin
+  split
+  · split
+    all_goals first
+      | rfl
+      | (rename_i hs; exact absurd hs h)
+  · rfl
+
+/-- An acceptable ACK outside LAST-ACK keeps the retained SYN. -/
+theorem receiveAck_rt (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) (ack : Int)
+    (h : t.state ≠ .lastAck) : (TcpSpec.receiveAck t c p ack).1.retainedSyn = t.retainedSyn := by
+  have ha : (TcpSpec.reactEcn t (TcpSpec.ackAdvance t c p ack) p).retainedSyn = t.retainedSyn :=
+    (congrArg TcpSpec.SendReach.SV.retained
+      (TcpSpec.SendReach.reactEcn_view t (TcpSpec.ackAdvance t c p ack) p)).trans
+      (TcpSpec.SendReach.ackAdvance_rt t c p ack)
+  have hw := congrArg TcpSpec.SendReach.SV.retained
+    (TcpSpec.SendReach.ackWindow_view t p ack (TcpSpec.reactEcn t (TcpSpec.ackAdvance t c p ack) p))
+  have hu : (TcpSpec.ackFin t ack (TcpSpec.ackWindow t p ack
+      (TcpSpec.reactEcn t (TcpSpec.ackAdvance t c p ack) p))).retainedSyn = t.retainedSyn :=
+    (ackFin_rt _ _ _ h).trans (hw.trans ha)
+  unfold TcpSpec.receiveAck
+  extract_lets advanced u effects result
+  have hres : result.1.retainedSyn = t.retainedSyn := by
+    simp only [result]
+    split
+    · rw [retransmitHead_rt]; exact hu
+    · exact hu
+  split
+  · dsimp only
+    rw [dispatch_rt]
+    exact hres
+  · exact hres
+
+/-- The state the handshake's end gives: SYN-RECEIVED moves to ESTABLISHED,
+or to FIN-WAIT-1 when a CLOSE is queued (RFC 9293 section 3.10.7.4). -/
+theorem startedOf_state (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) (ack : Int) :
+    (TcpSpec.Work.startedOf t c p ack).state =
+      if t.state = .synReceived then (if t.closeQueued then .finWaitOne else .established)
+      else t.state := by
+  have hs : (TcpSpec.ackStart t c ack).state =
+      if t.state = .synReceived then (if t.closeQueued then .finWaitOne else .established)
+      else t.state := by
+    unfold TcpSpec.ackStart
+    dsimp only
+    by_cases hk : TcpSpec.completes t ack
+    · rw [if_holds hk, TcpSpec.SendReach.finishHandshake_state]
+      split_ifs <;> rfl
+    · rw [if_fails hk]
+      split_ifs <;> rfl
+  have e : (TcpSpec.Work.startedOf t c p ack).state = (TcpSpec.ackStart t c ack).state := by
+    unfold TcpSpec.Work.startedOf
+    split <;> rfl
+  rw [e]
+  exact hs
+
+/-- The handshake's end keeps the retained SYN and what `Fresh` reads. -/
+theorem startedOf_keeps (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) (ack : Int) :
+    (TcpSpec.Work.startedOf t c p ack).retainedSyn = t.retainedSyn ∧
+      (TcpSpec.Work.startedOf t c p ack).tsHistory = t.tsHistory ∧
+      (TcpSpec.Work.startedOf t c p ack).sndUna = t.sndUna ∧
+      (TcpSpec.Work.startedOf t c p ack).sndNext = t.sndNext := by
+  have hs : (TcpSpec.ackStart t c ack).retainedSyn = t.retainedSyn ∧
+      (TcpSpec.ackStart t c ack).tsHistory = t.tsHistory ∧
+      (TcpSpec.ackStart t c ack).sndUna = t.sndUna ∧
+      (TcpSpec.ackStart t c ack).sndNext = t.sndNext := by
+    unfold TcpSpec.ackStart TcpSpec.finishHandshake
+    dsimp only
+    split_ifs <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  unfold TcpSpec.Work.startedOf
+  split_ifs
+  · exact hs
+  · exact hs
+
+/-- `completeAck` with its started TCB named (`TcpSpec.Work.startedOf`). -/
+theorem completeAck_eq (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) (ack : Int) :
+    TcpSpec.completeAck t c p ack =
+      ((TcpSpec.acknowledge
+          (TcpSpec.receiveData
+            (TcpSpec.retainedData t ack (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1).1
+            p).1 c
+          ((TcpSpec.retainedData t ack
+              (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1).2.2.join
+            (TcpSpec.receiveData
+              (TcpSpec.retainedData t ack
+                (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1).1 p).2.2)).1,
+        (if TcpSpec.completes t ack then [TcpSpec.Effect.established] else []) ++
+          (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).2 ++
+          (TcpSpec.retainedData t ack
+            (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1).2.1 ++
+          (TcpSpec.receiveData
+            (TcpSpec.retainedData t ack
+              (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1).1 p).2.1 ++
+          (TcpSpec.acknowledge
+            (TcpSpec.receiveData
+              (TcpSpec.retainedData t ack
+                (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1).1 p).1 c
+            ((TcpSpec.retainedData t ack
+                (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1).2.2.join
+              (TcpSpec.receiveData
+                (TcpSpec.retainedData t ack
+                  (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1).1 p).2.2)).2,
+        decide (t.sndUna ≤ ack ∧ ack ≤ t.sndNext ∧
+          ((TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1.sndUna +
+              ((TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1.sndWindow : Int) <
+            (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1.sndNext ∨
+          (TcpSpec.receiveAck (TcpSpec.Work.startedOf t c p ack) c p ack).1.sndWindow = 0))) := rfl
+
+/-- A TCB with no retained SYN is its own clearing. -/
+theorem clear_retained_none (x : TcpSpec.Tcb) (h : x.retainedSyn = none) :
+    { x with retainedSyn := none } = x := by
+  cases x
+  simp only at h
+  simp [h]
+
+/-- The retained SYN taken out of the engine (`Option::take`): the spec's
+is cleared with it. -/
+theorem mid_clear_retained {W : World B S}
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) :
+    Mid W { s with retained_syn := none } a { t with retainedSyn := none } rel fx := by
+  have b := mid.body
+  have o := mid.outlets
+  have f := mid.frame
+  have w := b.window
+  have bd := b.board
+  obtain ⟨base, text, rv, sv, hu, hu2, htext, c⟩ := b.send
+  exact
+    { body :=
+        { tcb := { b.tcb with }
+          window := ⟨w.shape, w.runs, w.next, w.ready, w.held⟩
+          send := ⟨base, text, rv, sv, hu, hu2, htext, ⟨c.cursor, c.packed, c.fin, c.quiet⟩⟩
+          gather := b.gather
+          board := ⟨bd.words, bd.span, bd.una, bd.marked, bd.clear, bd.count⟩
+          deferredLen := b.deferredLen
+          deferredFull := b.deferredFull
+          deferred := b.deferred
+          deferredExact := b.deferredExact
+          retained := rfl
+          retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
+          options := b.options
+          sentCapacity := b.sentCapacity
+          clock := b.clock
+          recvFits := b.recvFits
+          sackFits := b.sackFits }
+      outlets := ⟨o.ip, o.user⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
+        f.recv, f.deferFits⟩
+      staged := mid.staged
+      releasing := mid.releasing
+      released := mid.released
+      owed := mid.owed }
+
+/-- RFC 9293 section 3.10.7.4: an acceptable ACK moves SYN-RECEIVED to
+ESTABLISHED, or to FIN-WAIT-1 when a CLOSE is queued. No field `Body`
+reads besides the state changes, and both states hold sequence space. -/
+theorem enter_opened_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
+    (hs : t.state = .synReceived) (st : types.State)
+    (hst : state st = if t.closeQueued then .finWaitOne else .established) :
+    Mid W { s with tcb := { s.tcb with state := st } } a
+      { t with state := if t.closeQueued then .finWaitOne else .established } [] fx := by
+  have r := mid.body.tcb
+  have r' : TcbRel { s.tcb with state := st }
+      { t with state := if t.closeQueued then .finWaitOne else .established } :=
+    { r with state := hst, rtt := RttRel.leave r.rtt }
+  have k : Keeps t { t with state := if t.closeQueued then .finWaitOne else .established } := by
+    constructor <;> rfl
+  refine mid_tcb mid r' k (SendShape.keep k ?_)
+  dsimp only
+  rw [hs]
+  split <;> rfl
+
+/-- RFC 9293 section 3.10.7.4: in SYN-RECEIVED the ACK that completes the
+handshake also sets the send window from the segment (SND.WND, SND.WL1,
+SND.WL2) and the largest window seen. No field `Body` reads besides
+`TcbRel` changes. -/
+theorem take_window_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
+    (offered sq ack mw : U64) (wnd mx : Nat) (wl1 : Int)
+    (ho : offered.val = wnd) (hm : mw.val = mx) (hq : rpos sq wl1) :
+    Mid W
+      { s with
+        tcb := { s.tcb with
+          snd_window := offered
+          snd_wl1 := sq
+          snd_wl2 := ack
+          max_window := mw } } a
+      { t with sndWindow := wnd, maxWindow := mx, sndWl1 := wl1, sndWl2 := (ack.val : Int) }
+      [] fx := by
+  have r := mid.body.tcb
+  have r' : TcbRel
+      { s.tcb with
+        snd_window := offered
+        snd_wl1 := sq
+        snd_wl2 := ack
+        max_window := mw }
+      { t with sndWindow := wnd, maxWindow := mx, sndWl1 := wl1, sndWl2 := (ack.val : Int) } :=
+    { r with sndWindow := ho, sndWl1 := hq, sndWl2 := rfl, maxWindow := hm }
+  have k : Keeps t
+      { t with sndWindow := wnd, maxWindow := mx, sndWl1 := wl1, sndWl2 := (ack.val : Int) } := by
+    constructor <;> rfl
+  exact mid_tcb mid r' k (SendShape.keep k rfl)
+
+/-- The handshake's end leaves the send scale, so the window a segment
+offers reads the same from it. -/
+theorem offeredWindow_ackStart (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (ack : Int)
+    (p : TcpSpec.Segment) :
+    TcpSpec.offeredWindow (TcpSpec.ackStart t c ack) p = TcpSpec.offeredWindow t p := by
+  have h : (TcpSpec.ackStart t c ack).sendScale = t.sendScale := by
+    unfold TcpSpec.ackStart TcpSpec.finishHandshake
+    dsimp only
+    split_ifs <;> rfl
+  unfold TcpSpec.offeredWindow
+  rw [h]
+
+/-- The handshake's end leaves SND.UNA, SND.NXT, the timestamp records and
+the retained SYN where they were, and enters no state but ESTABLISHED or
+FIN-WAIT-1 from SYN-RECEIVED. -/
+theorem startedOf_holds (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) (ack : Int)
+    (holds : TcpSpec.holdsSequence t.state = true) (notSent : t.state ≠ .synSent) :
+    TcpSpec.holdsSequence (TcpSpec.Work.startedOf t c p ack).state = true ∧
+      (TcpSpec.Work.startedOf t c p ack).state ≠ .synSent := by
+  rw [startedOf_state]
+  by_cases h : t.state = .synReceived
+  · rw [if_holds h]
+    split <;> exact ⟨rfl, by decide⟩
+  · rw [if_fails h]
+    exact ⟨holds, notSent⟩
+
+/-- RFC 9293 section 3.10.7.4, steps five to eight for an acceptable ACK
+(`TcpSpec.completeAck`): SYN-RECEIVED moves to ESTABLISHED or FIN-WAIT-1;
+the ACK of our SYN ends the handshake (`finish_handshake`) and tells the
+user; in SYN-RECEIVED the send window comes from the segment; then the ACK
+(`receive_ack`), the text of the retained SYN (`receive_data` on the SYN
+taken out), the segment's own text, and one acknowledgment for both
+(`acknowledge`). The Bool is the window probe's refresh (MUST-37). Over
+`ReceiveAckContract`; `receive_data_of` is used directly. -/
+theorem complete_ack_of (W : World B S)
+    (hRK : ReceiveAckContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    CompleteAckContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx p ack mid hin room4 holds notSent clip fresh room
+  have r := mid.body.tcb
+  have pos := hin.1.positions
+  have hc : choice s.choice = a.choice := mid.frame.choice
+  have hst := r.state
+  have hu : (s.tcb.snd_una.val : Int) = t.sndUna := r.sndUna
+  have hn : (s.tcb.snd_next.val : Int) = t.sndNext := r.sndNext
+  obtain ⟨b, hb, hbv⟩ := syn_awaited_of W s a n t fx mid hin
+  obtain ⟨sq, hsq, hsqv⟩ := rcv_lift_rpos_spec W s r ⟨pos.base, pos.rcvHigh⟩ p.seq
+  have hcomp : (b && decide (s.tcb.snd_una < ack)) = true ↔
+      TcpSpec.completes t (ack.val : Int) := by
+    rw [Bool.and_eq_true, hbv, decide_eq_true_iff]
+    have e : s.tcb.snd_una < ack ↔ s.tcb.snd_una.val < ack.val := Iff.rfl
+    rw [e]
+    constructor
+    · rintro ⟨h1, h2⟩; exact ⟨h1, by omega⟩
+    · rintro ⟨h1, h2⟩; exact ⟨h1, by omega⟩
+  have hsr : decide (state s.tcb.state = state .SynReceived) = decide (t.state = .synReceived) := by
+    rw [hst]; rfl
+  -- The TCB the handshake's end gives, and what it keeps.
+  have hkeep := startedOf_keeps t a.choice (segment W.view p) (ack.val : Int)
+  have ⟨holds1, notSent1⟩ := startedOf_holds t a.choice (segment W.view p) (ack.val : Int)
+    holds notSent
+  obtain ⟨S0, Y0, D0, side0⟩ := hin.2
+  have ins1 : Inside a.choice (n + 1) (TcpSpec.Work.startedOf t a.choice (segment W.view p) ack.val) :=
+    ⟨TcpSpec.startedOf_inner _ _ hin.1 (by omega) holds notSent,
+      S0, Y0, D0, TcpSpec.startedOf_side t a.choice _ _ side0⟩
+  have fresh1 : Fresh (TcpSpec.Work.startedOf t a.choice (segment W.view p) ack.val) := by
+    intro h hh hle
+    rw [hkeep.2.1] at hh
+    rw [hkeep.2.2.1] at hle ⊢
+    rw [hkeep.2.2.2]
+    exact fresh h hh hle
+  -- Stage one: the state, and the end of the handshake (`ackStart`).
+  obtain ⟨st, hst1, s1, hs1, m1⟩ : ∃ st,
+      (if decide (state s.tcb.state = state .SynReceived) then
+          (if s.tcb.close_queued then ok types.State.FinWaitOne else ok types.State.Established)
+        else ok s.tcb.state) = ok st ∧
+      ∃ s1, (if (b && decide (s.tcb.snd_una < ack)) then
+            rules.Tcp.finish_handshake W.asRef W.asMut W.clone W.services
+              { s with tcb := { s.tcb with state := st } }
+          else ok { s with tcb := { s.tcb with state := st } }) = ok s1 ∧
+        Mid W s1 a (TcpSpec.ackStart t a.choice ack.val) [] fx := by
+    -- The state SYN-RECEIVED leaves for, and the relation in it.
+    obtain ⟨st, hst1, m0⟩ : ∃ st,
+        (if decide (state s.tcb.state = state .SynReceived) then
+            (if s.tcb.close_queued then ok types.State.FinWaitOne else ok types.State.Established)
+          else ok s.tcb.state) = ok st ∧
+        Mid W { s with tcb := { s.tcb with state := st } } a
+          (if t.state = .synReceived then
+            { t with state := if t.closeQueued then .finWaitOne else .established } else t) [] fx := by
+      rw [hsr]
+      by_cases hs : t.state = .synReceived
+      · rw [if_holds (by simpa using hs), r.closeQueued, if_holds hs]
+        refine ⟨if t.closeQueued then types.State.FinWaitOne else types.State.Established,
+          by split <;> rfl, enter_opened_mid W mid hs _ (by split <;> rfl)⟩
+      · rw [if_fails (by simpa using hs), if_fails hs]
+        exact ⟨s.tcb.state, rfl, mid⟩
+    refine ⟨st, hst1, ?_⟩
+    unfold TcpSpec.ackStart
+    dsimp only
+    by_cases hk : TcpSpec.completes t (ack.val : Int)
+    · rw [if_holds (hcomp.mpr hk), if_holds hk]
+      obtain ⟨s1, h1, m1⟩ := finish_handshake_mid W m0
+      exact ⟨s1, h1, m1⟩
+    · rw [if_fails (mt hcomp.mp hk), if_fails hk]
+      exact ⟨_, rfl, m0⟩
+  -- Stage two: in SYN-RECEIVED the window from the segment.
+  obtain ⟨s2, hs2, m2⟩ : ∃ s2,
+      (if decide (state s.tcb.state = state .SynReceived) then
+          (do
+            let offered ← rules.Tcp.offered_window W.asRef W.asMut W.clone W.services s1 p
+            let i ← control.max64 s.tcb.max_window offered
+            ok
+              { s1 with
+                tcb := { s1.tcb with
+                  snd_window := offered
+                  snd_wl1 := sq
+                  snd_wl2 := ack
+                  max_window := i } })
+        else ok s1) = ok s2 ∧
+      Mid W s2 a (TcpSpec.Work.startedOf t a.choice (segment W.view p) ack.val) [] fx := by
+    rw [hsr]
+    unfold TcpSpec.Work.startedOf
+    by_cases hs : t.state = .synReceived
+    · rw [if_holds (by simpa using hs), if_holds hs]
+      obtain ⟨o, ho, hov⟩ := offered_window_spec W s1 m1.body.tcb p
+      obtain ⟨mw, hmw, hmwv⟩ := TableProofs.ok_of_spec (max64_spec s.tcb.max_window o)
+      refine ⟨_, by simp only [ho, hmw, bind_ok]; rfl, ?_⟩
+      exact take_window_mid W m1 o sq ack mw (TcpSpec.offeredWindow t (segment W.view p))
+        (max t.maxWindow (TcpSpec.offeredWindow t (segment W.view p))) _
+        (by rw [hov, offeredWindow_ackStart])
+        (by rw [hmwv, hov, offeredWindow_ackStart, r.maxWindow]) hsqv
+    · rw [if_fails (by simpa using hs), if_fails hs]
+      exact ⟨s1, rfl, m1⟩
+  -- Stage three: the user hears the connection is established.
+  have hroom := room
+  rw [completeAck_eq] at hroom
+  simp only [List.length_append] at hroom
+  obtain ⟨s3, hs3, m3⟩ : ∃ s3,
+      (if (b && decide (s.tcb.snd_una < ack)) then
+          rules.Tcp.tell W.asRef W.asMut W.clone W.services s2 types.Notice.Established
+        else ok s2) = ok s3 ∧
+      Mid W s3 a (TcpSpec.Work.startedOf t a.choice (segment W.view p) ack.val) []
+        (fx ++ if TcpSpec.completes t (ack.val : Int) then [TcpSpec.Effect.established] else []) := by
+    by_cases hk : TcpSpec.completes t (ack.val : Int)
+    · rw [if_holds (hcomp.mpr hk)]
+      rw [if_holds hk] at hroom ⊢
+      obtain ⟨s3, h3, -, m3⟩ := tell_mid W m2 types.Notice.Established
+        (by simp at hroom; omega)
+      exact ⟨s3, h3, by simpa [notice] using m3⟩
+    · rw [if_fails (mt hcomp.mp hk), if_fails hk]
+      exact ⟨s2, rfl, by simpa using m2⟩
+  -- Stage four: the ACK (`receive_ack`).
+  obtain ⟨s4, hs4, m4⟩ := hRK s3 a (n + 1) _ _ p ack m3 ins1 (by omega) clip.2.2 fresh1 holds1
+    notSent1 (by simp only [List.length_append] at hroom ⊢; omega)
+  have iu := TcpSpec.receiveAck_inner (segment W.view p) (ack.val : Int) ins1.1 (by omega)
+  have su := (TcpSpec.SendReach.receiveAck_side _ a.choice (segment W.view p) (ack.val : Int)
+    (TcpSpec.startedOf_side t a.choice (segment W.view p) (ack.val : Int) side0) holds1 notSent1).1
+  have r4 := m4.body.tcb
+  have hu4 : (s4.tcb.snd_una.val : Int) = _ := r4.sndUna
+  have hn4 : (s4.tcb.snd_next.val : Int) = _ := r4.sndNext
+  have hw4 : s4.tcb.snd_window.val = _ := r4.sndWindow
+  have sw4 := iu.positions.sendWindow
+  obtain ⟨i, hi, hiv⟩ := add_ok s4.tcb.snd_una s4.tcb.snd_window (by
+    have : ((s4.tcb.snd_una.val + s4.tcb.snd_window.val : Nat) : Int) < 2 ^ 64 := by
+      push_cast; rw [hu4, hw4]; exact sw4
+    exact_mod_cast this)
+  -- What the ACK leaves of the retained SYN: the started TCB is not LAST-ACK
+  -- when the handshake completes (our SYN is awaited only in SYN-RECEIVED,
+  -- FIN-WAIT-1 and CLOSING).
+  have hret : TcpSpec.completes t (ack.val : Int) →
+      (TcpSpec.receiveAck (TcpSpec.Work.startedOf t a.choice (segment W.view p) ack.val)
+        a.choice (segment W.view p) ack.val).1.retainedSyn = t.retainedSyn := by
+    intro hk
+    have hnl : (TcpSpec.Work.startedOf t a.choice (segment W.view p) ack.val).state ≠
+        .lastAck := by
+      rw [startedOf_state]
+      rcases hk.1 with h | ⟨h | h, -⟩
+      · rw [if_holds h]
+        split <;> decide
+      · rw [if_fails (by rw [h]; decide), h]
+        decide
+      · rw [if_fails (by rw [h]; decide), h]
+        decide
+    exact (receiveAck_rt _ _ _ _ hnl).trans hkeep.1
+  have hbr := m4.body.retained
+  -- Name the TCBs the spec passes along.
+  rw [completeAck_eq]
+  set U := TcpSpec.receiveAck (TcpSpec.Work.startedOf t a.choice (segment W.view p) ack.val)
+    a.choice (segment W.view p) ack.val with hU
+  set R := TcpSpec.retainedData t ack.val U.1 with hR
+  set V := TcpSpec.receiveData R.1 (segment W.view p) with hV
+  set E : List TcpSpec.Effect :=
+    if TcpSpec.completes t (ack.val : Int) then [TcpSpec.Effect.established] else [] with hE
+  have iR : TcpSpec.Inner a.choice (n + 3) R.1 := TcpSpec.retainedData_inner t _ iu (by omega)
+  have sR := (TcpSpec.SendReach.retainedData_side t ack.val U.1 su).1
+  -- The window probe's refresh (MUST-37).
+  have hbool : (decide (s.tcb.snd_una ≤ ack) && decide (ack ≤ s.tcb.snd_next) &&
+      (decide (i < s4.tcb.snd_next) || decide (s4.tcb.snd_window = 0#u64))) =
+      decide (t.sndUna ≤ (ack.val : Int) ∧ (ack.val : Int) ≤ t.sndNext ∧
+        (U.1.sndUna + (U.1.sndWindow : Int) < U.1.sndNext ∨ U.1.sndWindow = 0)) := by
+    have e1 : s.tcb.snd_una ≤ ack ↔ s.tcb.snd_una.val ≤ ack.val := Iff.rfl
+    have e2 : ack ≤ s.tcb.snd_next ↔ ack.val ≤ s.tcb.snd_next.val := Iff.rfl
+    have e3 : i < s4.tcb.snd_next ↔ i.val < s4.tcb.snd_next.val := Iff.rfl
+    have e4 : s4.tcb.snd_window = 0#u64 ↔ s4.tcb.snd_window.val = 0 :=
+      ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
+    rw [Bool.eq_iff_iff]
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_iff, e1, e2, e3, e4]
+    have hiv' : (i.val : Int) = s4.tcb.snd_una.val + s4.tcb.snd_window.val := by
+      exact_mod_cast hiv
+    constructor
+    · rintro ⟨⟨h1, h2⟩, h3⟩
+      refine ⟨by omega, by omega, ?_⟩
+      rcases h3 with h3 | h3
+      · left; omega
+      · right; omega
+    · rintro ⟨h1, h2, h3⟩
+      refine ⟨⟨by omega, by omega⟩, ?_⟩
+      rcases h3 with h3 | h3
+      · left; omega
+      · right; omega
+  -- The segment's own text and the one acknowledgment, after the retained
+  -- SYN's text (or nothing).
+  have tail : ∀ (s5 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+      (nd5 : rules.AckNeed), Mid W s5 a R.1 [] (fx ++ E ++ U.2 ++ R.2.1) →
+      ackNeed nd5 = R.2.2 →
+      ∃ cur s6 z s7,
+        rules.Tcp.receive_data W.asRef W.asMut W.clone W.services s5 p = ok (cur, s6) ∧
+        rules.join nd5 cur = ok z ∧
+        rules.Tcp.acknowledge W.asRef W.asMut W.clone W.services s6 z = ok s7 ∧
+        Mid W s7 a (TcpSpec.acknowledge V.1 a.choice (R.2.2.join V.2.2)).1 []
+          (fx ++ (E ++ U.2 ++ R.2.1 ++ V.2.1 ++
+            (TcpSpec.acknowledge V.1 a.choice (R.2.2.join V.2.2)).2)) := by
+    intro s5 nd5 m5 hnd5
+    obtain ⟨cur, s6, h6, hcur, m6⟩ := receive_data_of W s5 a (n + 3) R.1 _ p m5
+      ⟨iR, S0, Y0, D0, sR⟩ (by omega) clip (by rw [← hV]; simp only [List.length_append]; omega)
+    obtain ⟨z, hz, hzv⟩ := join_spec nd5 cur
+    have hch : choice s6.choice = a.choice := m6.frame.choice
+    have pos6 := (TcpSpec.receiveData_inner (segment W.view p) iR (by omega)).positions
+    have hzr : ackNeed z = R.2.2.join V.2.2 := by rw [hzv, hnd5, hcur]
+    obtain ⟨s7, h7, m7⟩ := acknowledge_room W m6 pos6 z
+      (by rw [hch, hzr, ← hV]; simp only [List.length_append]; omega)
+    rw [hch, hzr] at m7
+    exact ⟨cur, s6, z, s7, h6, hz, h7, by simpa only [List.append_assoc] using m7⟩
+  unfold rules.Tcp.complete_ack
+  simp only [hb, state_eq_spec, hsq, bind_ok, hst1, hs1, hs2, hs3, hs4, hi]
+  by_cases hk : TcpSpec.completes t (ack.val : Int)
+  · rw [if_holds (hcomp.mpr hk)]
+    have ht := hret hk
+    cases hrs : s4.retained_syn with
+    | none =>
+      have hun : U.1.retainedSyn = none := by rw [hbr, hrs]; rfl
+      have hRv : R = (U.1, [], TcpSpec.AckNeed.none) := by
+        rw [hR]
+        unfold TcpSpec.retainedData
+        rw [if_holds hk, ← ht, hun]
+      have m5 := mid_clear_retained m4
+      rw [clear_retained_none _ hun] at m5
+      obtain ⟨cur, s6, z, s7, h6, hz, h7, m7⟩ := tail { s4 with retained_syn := none } .None
+        (by rw [hRv]; simpa using m5) (by rw [hRv]; rfl)
+      refine ⟨s7, ?_, m7⟩
+      simp only [core.option.Option.take]
+      conv_lhs => arg 1; change ok ({ s4 with retained_syn := none }, rules.AckNeed.None)
+      rw [bind_pair_ok rfl, bind_pair_ok h6, hz, bind_ok, h7, bind_ok, hbool]
+    | some syn =>
+      have hts : t.retainedSyn = some (segment W.view syn) := by rw [← ht, hbr, hrs]; rfl
+      have hRv : R = TcpSpec.receiveData { U.1 with retainedSyn := none } (segment W.view syn) := by
+        rw [hR]
+        unfold TcpSpec.retainedData
+        rw [if_holds hk, hts]
+      have clipSyn : Clipped W.view syn :=
+        ⟨(m4.body.retainedFormed syn hrs).1, (m4.body.retainedFormed syn hrs).2,
+          m4.body.retainedExact syn hrs⟩
+      have hroom' := hroom
+      rw [hRv] at hroom'
+      dsimp only at hroom'
+      obtain ⟨nd, s5, h5, hnd, m5⟩ := receive_data_of W _ a (n + 2) _ _ syn
+        (mid_clear_retained m4)
+        ⟨TcpSpec.clearRetainedSyn_inner iu, S0, Y0, D0, TcpSpec.clearRetainedSyn_side su⟩
+        (by omega) clipSyn (by simp only [List.length_append]; omega)
+      obtain ⟨cur, s6, z, s7, h6, hz, h7, m7⟩ := tail s5 nd
+        (by rw [hRv]; simpa only [List.append_assoc] using m5) (by rw [hRv]; exact hnd)
+      refine ⟨s7, ?_, m7⟩
+      simp only [core.option.Option.take]
+      conv_lhs =>
+        arg 1
+        change (do
+          let (retained1, self6) ← rules.Tcp.receive_data W.asRef W.asMut W.clone W.services
+            { s4 with retained_syn := none } syn
+          ok (self6, retained1))
+      rw [bind_pair_ok h5, bind_pair_ok rfl, bind_pair_ok h6, hz, bind_ok, h7, bind_ok, hbool]
+  · rw [if_fails (mt hcomp.mp hk)]
+    have hRv : R = (U.1, [], TcpSpec.AckNeed.none) := by
+      rw [hR]
+      unfold TcpSpec.retainedData
+      rw [if_fails hk]
+    obtain ⟨cur, s6, z, s7, h6, hz, h7, m7⟩ := tail s4 rules.AckNeed.None
+      (by rw [hRv]; simpa using m4) (by rw [hRv]; rfl)
+    refine ⟨s7, ?_, m7⟩
+    rw [bind_pair_ok rfl, bind_pair_ok h6, hz, bind_ok, h7, bind_ok, hbool]
+
 /-! ## `receive_accepted` -/
 
 /-- Up to six cycles past the margin, SND.UNA is below `2^63`, so
@@ -564,7 +1193,7 @@ against SND.UNA. -/
 theorem receive_accepted_of (W : World B S)
     (hCA : CompleteAckContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ReceiveAcceptedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx p mid hin room4 holds notSent clip room
+  intro s a n t fx p mid hin room4 holds notSent clip fresh room
   have r := mid.body.tcb
   have pos := hin.1.positions
   have hAck : (segment W.view p).ack =
@@ -605,6 +1234,7 @@ theorem receive_accepted_of (W : World B S)
     | none => exact ⟨s, by simp only [ho, bind_ok], by simpa using mid⟩
     | some g =>
       obtain ⟨s1, h1, -, m1⟩ := emit_mid W mid g (by simp at room; omega)
+        (reset_reply_built W p g ho)
       exact ⟨s1, by simp only [ho, h1, bind_ok], by simpa [effect] using m1⟩
   · -- An acceptable ACK.
     simp only [action] at room ⊢
@@ -615,22 +1245,25 @@ theorem receive_accepted_of (W : World B S)
       (by omega) (by omega))
     have hv : ((ack.val : Nat) : Int) = TcpSpec.liftSeq t.sndUna (seq p.ack) := by
       rw [hackv, hu]
-    obtain ⟨s', h', m'⟩ := hCA s a n t fx p ack mid hin room4 holds notSent clip
+    obtain ⟨s', h', m'⟩ := hCA s a n t fx p ack mid hin room4 holds notSent clip fresh
       (by rw [hv]; exact room)
     rw [← hv]
     exact ⟨s', by simp only [hack, bind_ok]; exact h', m'⟩
 
 /-! ## `receive_synchronized` -/
 
-/-- A branch taken. -/
-theorem if_holds {α : Sort _} {c : Prop} [Decidable c] {x y : α} (h : c) :
-    (if c then x else y) = x := by
-  simp [h]
-
-/-- A branch not taken. -/
-theorem if_fails {α : Sort _} {c : Prop} [Decidable c] {x y : α} (h : ¬c) :
-    (if c then x else y) = y := by
-  simp [h]
+/-- RFC 7323 section 4.3: recording the peer's timestamp touches neither
+the timestamp history nor SND.UNA and SND.NXT. -/
+theorem fresh_updateRecent {t : TcpSpec.Tcb} (p : TcpSpec.Segment) (h : Fresh t) :
+    Fresh (TcpSpec.updateRecent t p) := by
+  unfold TcpSpec.updateRecent
+  split
+  · split
+    · exact h
+    · split
+      · exact h
+      · exact h
+  · exact h
 
 /-- RFC 5961 section 4: the engine's test for a SYN to challenge is the
 spec's. -/
@@ -650,7 +1283,7 @@ theorem receive_synchronized_of (W : World B S)
     (hRTL : ReturnToListenContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (hRA : ReceiveAcceptedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ReceiveSynchronizedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx p ce mid hin room4 holds notSent clip room
+  intro s a n t fx p ce mid hin room4 holds notSent clip fresh room
   have r := mid.body.tcb
   have pos := hin.1.positions
   have rb : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63 := ⟨pos.base, pos.rcvHigh⟩
@@ -893,13 +1526,16 @@ theorem receive_synchronized_of (W : World B S)
         constructor <;> rfl
       exact ⟨_, _, rfl, mid_tcb m1 r' k (SendShape.keep k rfl),
         ⟨⟨iu.wf, iu.allowed, iu.base, iu.capacity, iu.peerWindow, iu.within, iu.few, iu.clock,
-          iu.carried, iu.segments, iu.iss, iu.sack⟩, S', Y', D', su.of_view rfl⟩, rfl⟩
+          iu.carried⟩, S', Y', D', su.of_view rfl⟩, rfl⟩
     · rw [if_fails he, if_fails he]
       exact ⟨s1, _, rfl, m1, ⟨iu, S', Y', D', su⟩, rfl⟩
   have huS : u.state = t.state := by
     rw [hu2]; split
     · exact hus
     · exact hus
+  have freshU : Fresh u := by
+    rw [hu2]
+    split <;> exact TcpSpec.updateRecent_fresh t (segment W.view p) fresh
   rw [← hu2] at room ⊢
   simp only [h2, bind_ok]
   by_cases hsyn : p.flags.val.testBit 1 = true
@@ -910,18 +1546,20 @@ theorem receive_synchronized_of (W : World B S)
     rw [hk]
     rw [← hg] at room ⊢
     exact hRA s2 a n u fx g m2 iu' room4 (by rw [huS]; exact holds) (by rw [huS]; exact notSent)
-      hclip room
+      hclip freshU room
   · rw [if_fails hsyn]
     have ht : TcpSpec.trimSyn t (segment W.view p) = segment W.view p := by
       unfold TcpSpec.trimSyn; rw [hY]; simp [hsyn]
     rw [ht] at room ⊢
     exact hRA s2 a n u fx p m2 iu' room4 (by rw [huS]; exact holds) (by rw [huS]; exact notSent)
-      clip room
+      clip freshU room
 
 
 
 #print axioms syn_awaited_of
+#print axioms finish_handshake_of
 #print axioms return_to_listen_mid
+#print axioms return_to_listen_of
 #print axioms flush_fail_tell_mid
 #print axioms flush_tell_mid
 #print axioms challenge_room
@@ -929,9 +1567,26 @@ theorem receive_synchronized_of (W : World B S)
 #print axioms receive_reset_of
 #print axioms una_below
 #print axioms receive_accepted_of
+#print axioms fresh_updateRecent
 #print axioms if_holds
 #print axioms if_fails
 #print axioms syn_cond
 #print axioms receive_synchronized_of
+#print axioms finish_handshake_mid
+#print axioms retransmitHead_rt
+#print axioms sendFin_rt
+#print axioms dispatch_rt
+#print axioms ackFin_rt
+#print axioms receiveAck_rt
+#print axioms startedOf_state
+#print axioms startedOf_keeps
+#print axioms completeAck_eq
+#print axioms clear_retained_none
+#print axioms mid_clear_retained
+#print axioms enter_opened_mid
+#print axioms take_window_mid
+#print axioms offeredWindow_ackStart
+#print axioms startedOf_holds
+#print axioms complete_ack_of
 
 end TcpEngineRefines

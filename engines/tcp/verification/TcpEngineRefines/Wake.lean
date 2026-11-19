@@ -193,25 +193,6 @@ theorem rows_eq (tc : control.Tcb) (t : TcpSpec.Tcb) (r : TcbRel tc t) :
 
 /-! ## The front of the retransmission queue -/
 
-/-- `SentRing::front` is the first of the ring's entries. -/
-theorem front_spec {SENT : Usize} (q : send.SentRing SENT) (hh : q.head.val < SENT.val) :
-    send.SentRing.front q = ok (ringEntries q).head? := by
-  unfold send.SentRing.front
-  have len := q.entries.property
-  by_cases h : q.len.val = 0
-  · have : ¬ q.len > 0#usize := by scalar_tac
-    simp only [this, ↓reduceIte, ringEntries]
-    rw [h, List.take_zero]
-    rfl
-  · have : q.len > 0#usize := by scalar_tac
-    simp only [this, ↓reduceIte]
-    have hi : q.head.val < q.entries.length := by simp [len, hh]
-    obtain ⟨v, hv, hvv⟩ := TableProofs.ok_of_spec (Array.index_usize_spec q.entries q.head hi)
-    simp only [hv, bind_ok, ringEntries]
-    simp only [List.head?_take, h, ↓reduceIte]
-    rw [List.head?_rotate (by rw [len]; omega), hvv]
-    simp
-
 /-- RFC 9293 section 3.8.3: the translated `failure_ready` is the spec's
 `failureReady`, read from the front of the retransmission queue. It reads
 only `Body`, so it holds in the middle of an event (`poll`). -/
@@ -355,7 +336,7 @@ theorem work_room_spec (W : World B S)
     (rel : Rel W s a) :
     ∃ b, Tcp.work_room W.asRef W.asMut W.clone W.services s = ok b ∧
       (b = true ↔ a.engine.WorkRoom TcpSpec.engineReserve) := by
-  obtain ⟨b, hb, hiff⟩ := TableProofs.ok_of_spec (spent_spec s.tcb a.engine rel.body.tcb)
+  obtain ⟨b, hb, hiff⟩ := tcp_spent_spec W s a.engine rel.body
   obtain ⟨f, hf, hfv⟩ := TableProofs.ok_of_spec (free_spec W s a rel IP_WORK USER_WORK)
   refine ⟨(¬ b) && f, ?_, ?_⟩
   · unfold Tcp.work_room

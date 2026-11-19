@@ -24,23 +24,27 @@ theorem total_replace_add {m : Machine} {reference next : Stream} {f : Stream �
   unfold total
   simp_rw [pointwise]
   rw [Finset.sum_add_distrib]
-  simp [name]
+  simp [replace, name, Nat.add_comm, Nat.add_left_comm]
 
 /-- Reset final sizes can charge more than emitted STREAM data, never less. -/
 theorem emitted_le_claimed {m : Machine} (flow : FlowControl m) : emitted m ≤ claimed m := by
-  unfold emitted claimed total
-  apply Finset.sum_le_sum
-  intro i _
-  cases member : m.streams i with
-  | none => simp
-  | some reference =>
-    simp only [Option.map_some, Option.getD_some]
+  have per (s : Stream) (safe : StreamSafe s) : s.emitted ≤ charge s := by
     unfold charge
     split
     · rename_i reset
-      obtain ⟨size, final, bound⟩ := (flow.streams _ _ member).resetFinal reset
+      obtain ⟨size, final, bound⟩ := safe.resetFinal reset
       simpa only [final, Option.getD_some] using bound
     · exact Nat.le_refl _
+  unfold emitted claimed total
+  apply Nat.add_le_add
+  · apply Finset.sum_le_sum
+    intro i _
+    cases member : m.streams i with
+    | none => simp
+    | some s => exact per s (flow.streams _ _ member)
+  · obtain ⟨ss, safe, totals⟩ := flow.retired
+    rw [totals, totals]
+    exact List.sum_le_sum (fun s hs => per s (safe s hs))
 
 /-- A new payload starts exactly at the previous high offset. The stream
 transition advances both the emitted offset and its connection charge by

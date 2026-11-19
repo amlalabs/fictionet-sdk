@@ -150,7 +150,14 @@ fn stream_control_routes_credit_to_the_right_lanes() {
             LocalOpen::Blocked(1)
         ));
         assert!(control.transmit_streams_blocked(Direction::Bidi, 1));
-        assert!(control.transmit_max_streams(Direction::Bidi, 4));
+        // RFC 9000 section 4.6: the limit stays within what the application
+        // accepts and the rows free for the new names.
+        assert!(!control.transmit_max_streams(Direction::Bidi, 4, 0));
+        assert!(control.accept(Direction::Bidi, 5));
+        assert!(!control.transmit_max_streams(Direction::Bidi, 5, 0));
+        assert!(!control.transmit_max_streams(Direction::Bidi, 4, 1));
+        assert!(!control.transmit_max_streams(Direction::Bidi, 4, 5));
+        assert!(control.transmit_max_streams(Direction::Bidi, 4, 0));
         assert!(control.transmit_streams_blocked(Direction::Bidi, 1));
         assert!(matches!(
             control.receive_max_streams(Direction::Bidi, 2),
@@ -204,7 +211,8 @@ fn stream_control_does_not_take_invalid_local_actions() {
     assert!(!control.transmit_max_data(8195, 2));
     assert_eq!(control.max_data_cap(u64::MAX), (1 << 62) - 1);
     assert!(control.transmit_max_data((1 << 62) - 1, u64::MAX));
-    assert!(!control.transmit_max_streams(Direction::Uni, (1 << 60) + 1));
+    assert!(control.accept(Direction::Uni, u64::MAX));
+    assert!(!control.transmit_max_streams(Direction::Uni, (1 << 60) + 1, 0));
     assert!(matches!(
         control.open(Direction::Uni),
         LocalOpen::Blocked(0)
@@ -229,6 +237,7 @@ fn config(receive_window: u64) -> Config {
             segment: 16384,
             backing: 65536,
         },
+        live_capacity: [4; 4],
     }
 }
 
@@ -247,6 +256,23 @@ fn constructor_rejects_configuration_that_cannot_back_initial_credit() {
         connection_window: 4096,
         ..config(1023)
     }));
+    let rows = |live_capacity| {
+        Control::new(
+            false,
+            parameters(3, 2),
+            parameters(1, 0),
+            10,
+            Config {
+                live_capacity,
+                ..config(8192)
+            },
+        )
+        .is_some()
+    };
+    assert!(rows([3, 3, 2, 2]));
+    for short in [[2, 3, 2, 2], [3, 2, 2, 2], [3, 3, 1, 2], [3, 3, 2, 1]] {
+        assert!(!rows(short));
+    }
     for send in [
         SendLimits {
             slots: 0,

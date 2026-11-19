@@ -1,5 +1,8 @@
 import TcpEngineSpec.Promises
 import TcpEngineSpec.ShellBounds
+import TcpEngineSpec.StepMoves
+import TcpEngineSpec.DuplicateAcks
+import TcpEngineSpec.CarriedStep
 
 /-!
 The machine's invariant is kept by every part of a step (Fable's
@@ -11,6 +14,13 @@ keeps `Mid`: a poll, send or delivery with room for its own work
 (`work_fits`), an input with room for one input (`room_fits`,
 `takeBelow_fits`), and the end of a batch, which adds nothing
 (`finishBatch_bound`).
+
+The margin is also carried between these parts. Polls read the live test
+before each event. The first input reads it before the clock runs, so it
+starts within one cycle and ends within two. Later inputs read it again.
+Ending a batch moves no position, and the settle's own work reads the live
+test before each send or delivery. Three cycles therefore cover every
+intermediate state.
 -/
 
 namespace TcpSpec
@@ -157,6 +167,8 @@ structure Mid (P : SocketPair) (L : UInt64) (c : Choice) (e : Engine) : Prop whe
   up : ∀ u ∈ e.userQueue, u.Promised L
   batched : e.tcb.Batched
   carried : e.tcb.Carried
+  limits : PositionLimits e.tcb
+  within : e.tcb.Within 3
 
 theorem advance_wf {t : Tcb} (h : t.Wf) (time : Tick) : (advance t time).Wf :=
   h.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -175,11 +187,15 @@ theorem Mid.advance {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h :
   up := h.up
   batched := h.batched
   carried := advance_carried _ time h.carried
+  limits := ⟨h.limits.base, h.limits.peerWindow⟩
+  within := h.within
 
 /-- Queueing a step's result keeps `Mid` when it fits and leaves deferred
 segments only with a batch pending. -/
 theorem Mid.queue {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : Mid P L c e)
     (off : c.reopenTimeWait = false) (time : Tick) (ev : Event)
+    (cycle : ev.IssInCycle)
+    (near : ev = .finishBatch ∨ e.tcb.Within 2)
     (fits : (enqueue e (step e.tcb c time ev)).Fits)
     (batched : (step e.tcb c time ev).1.Batched) :
     Mid P L c (enqueue e (step e.tcb c time ev)) := by
@@ -189,7 +205,7 @@ theorem Mid.queue {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : M
   obtain ⟨pair, ip, user⟩ := enqueue_queues e (step e.tcb c time ev)
   have good := step_good e.tcb c time ev
   refine ⟨enqueue_wf e _ h.wf (step_wf e.tcb c time ev h.wf.1), fits, ?_, ?_,
-    enqueue_noReopen e c time ev h.clear off, pair.trans h.pair, ?_, ?_, ?_, ?_, ?_⟩
+    enqueue_noReopen e c time ev h.clear off, pair.trans h.pair, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨s1, s2⟩ := h.sized
     exact ⟨by rw [caps.1, caps.2.2]; exact s1, by rw [caps.2.1]; exact s2⟩
   · intro d hd
@@ -210,7 +226,14 @@ theorem Mid.queue {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : M
   · rw [tcb]
     exact batched
   · rw [tcb]
-    exact step_carried e.tcb c time ev h.wf.1 h.carried
+    exact step_carried e.tcb c time ev h.wf.1 h.carried cycle
+  · rw [tcb]
+    have m := step_moves c time h.wf.1 h.limits cycle
+    exact ⟨m.base, m.sndWindow⟩
+  · rw [tcb]
+    rcases near with rfl | near
+    · exact finishBatch_within c time h.within
+    · exact near.move (step_moves c time h.wf.1 h.limits cycle)
 
 /-- Ending a batch keeps `Mid` and clears the batch. -/
 theorem Mid.endBatch {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : Mid P L c e)
@@ -218,7 +241,7 @@ theorem Mid.endBatch {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h 
     Mid P L c (enqueue e (step e.tcb c e.tcb.now .finishBatch)) ∧
       (enqueue e (step e.tcb c e.tcb.now .finishBatch)).tcb.Clear := by
   have ended := step_finishBatch_clear e.tcb c e.tcb.now
-  refine ⟨h.queue off _ _ (finishBatch_fits e c h.fits) ended.batched, ?_⟩
+  refine ⟨h.queue off _ _ trivial (Or.inl rfl) (finishBatch_fits e c h.fits) ended.batched, ?_⟩
   rw [enqueue_tcb_clear _ _ h.clear]
   exact ended
 
@@ -233,7 +256,10 @@ theorem Mid.own {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : Mid
     intro a iss
     rcases own with rfl | ⟨n, rfl⟩ | rfl <;> intro h <;> cases h
   have after := step_other_clear e.tcb c time ev notBatch notSeg clear
-  refine ⟨h.queue off _ _ (work_fits e c time ev h.clear own room) after.batched, ?_⟩
+  have cycle : ev.IssInCycle := by
+    rcases own with rfl | ⟨n, rfl⟩ | rfl <;> trivial
+  refine ⟨h.queue off _ _ cycle (Or.inr ((Engine.within_of_live room.1).mono (by norm_num)))
+    (work_fits e c time ev h.clear own room) after.batched, ?_⟩
   rw [enqueue_tcb_clear _ _ h.clear]
   exact after
 
@@ -252,6 +278,43 @@ theorem Clock.mid {P : SocketPair} {L : UInt64} {c : Choice} {n : Nat} {e e' : E
     exact ih m c'
   | out => exact ⟨h, clear⟩
 
+/-- Every clock poll reads the margin again before doing its work. -/
+theorem Clock.within {P : SocketPair} {L : UInt64} {c : Choice} {n : Nat} {e e' : Engine}
+    {target : Tick} {did : Bool} (clock : Clock engineReserve c n e target did e')
+    (off : c.reopenTimeWait = false) (h : Mid P L c e) (clear : e.tcb.Clear) :
+    e.tcb.Within 1 → e'.tcb.Within 1 := by
+  induction clock with
+  | rest _ => exact fun near => near
+  | stall _ _ _ => exact id
+  | @service n s target d did s' _ _ room _ ih =>
+    obtain ⟨m, cl⟩ := h.own off clear target .poll (Or.inl rfl) room
+    have near := (Engine.within_of_live room.1).move
+      (step_moves (ev := .poll) c target h.wf.1 h.limits (by trivial))
+    rw [← enqueue_tcb_clear s (step s.tcb c target .poll) h.clear] at near
+    exact fun _ => ih m cl near
+  | out => exact id
+
+/-- Clock service can reset the duplicate ACK count and never increases it. -/
+theorem Clock.duplicateAcks {P : SocketPair} {L : UInt64} {c : Choice} {n : Nat}
+    {e e' : Engine} {target : Tick} {did : Bool}
+    (clock : Clock engineReserve c n e target did e') (off : c.reopenTimeWait = false)
+    (h : Mid P L c e) (clear : e.tcb.Clear) :
+    e'.tcb.congestion.duplicateAcks ≤ e.tcb.congestion.duplicateAcks := by
+  induction clock with
+  | rest _ => exact Nat.le_refl _
+  | stall _ _ _ => exact Nat.le_refl _
+  | @service n s target d did s' _ _ room _ ih =>
+    obtain ⟨m, cl⟩ := h.own off clear target .poll (Or.inl rfl) room
+    have count : (step s.tcb c target .poll).1.congestion.duplicateAcks ≤
+        s.tcb.congestion.duplicateAcks := by
+      unfold step
+      simp only [quietBlocked, Bool.false_eq_true, ↓reduceIte, stepCore, quiet,
+        finalize_duplicateAcks]
+      exact poll_duplicateAcks _ c
+    rw [← enqueue_tcb_clear s (step s.tcb c target .poll) h.clear] at count
+    exact (ih m cl).trans count
+  | out => exact Nat.le_refl _
+
 theorem Below.event_segment {iss : Int} {x : Below} (h : x.isSegment = false) :
     x.event iss ≠ .finishBatch ∧ ∀ a i, x.event iss ≠ .segment a i := by
   cases x <;> simp_all [Below.event, Below.isSegment]
@@ -263,21 +326,24 @@ theorem Command.event_other (iss : Int) (x : Command) :
 /-- An input from IP with room for one input keeps `Mid`. -/
 theorem TakeBelow.mid {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice}
     {a a' : Engine} {x : Below} (take : TakeBelow src c a x a') (off : c.reopenTimeWait = false)
-    (h : Mid P L c a) (room : a.Free engineReserve.ip engineReserve.user) : Mid P L c a' := by
+    (h : Mid P L c a) (near : a.tcb.Within 2)
+    (room : a.Free engineReserve.ip engineReserve.user) : Mid P L c a' := by
   have fits := takeBelow_fits src c a a' x h.clear off room take
-  obtain ⟨iss, -, rfl⟩ := take
+  obtain ⟨iss, -, cycle, rfl⟩ := take
   split
   · rename_i first
     simp only [first, ↓reduceIte] at fits
     simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at first
     obtain ⟨m, clear⟩ := h.endBatch off
     obtain ⟨notBatch, notSeg⟩ := Below.event_segment (iss := iss) first.2
-    refine m.queue off _ _ ?_ (step_other_clear _ c _ _ notBatch notSeg clear).batched
-    exact fits
+    have near' := finishBatch_within c a.tcb.now near
+    rw [← enqueue_tcb_clear a (step a.tcb c a.tcb.now .finishBatch) h.clear] at near'
+    exact m.queue off _ _ cycle (Or.inr near') fits
+      (step_other_clear _ c _ _ notBatch notSeg clear).batched
   · rename_i first
     have fits' : (enqueue a (step a.tcb c a.tcb.now (x.event iss))).Fits := by
       simpa [first] using fits
-    refine h.queue off _ _ fits' ?_
+    refine h.queue off _ _ cycle (Or.inr near) fits' ?_
     cases seg : x.isSegment with
     | true =>
       cases x with
@@ -294,12 +360,13 @@ theorem TakeBelow.mid {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choic
 /-- A command with room for one input keeps `Mid` and a clear batch. -/
 theorem TakeAbove.mid {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice}
     {a a' : Engine} {x : Command} (take : TakeAbove src c a x a') (off : c.reopenTimeWait = false)
-    (h : Mid P L c a) (clear : a.tcb.Clear) (room : a.Free engineReserve.ip engineReserve.user) :
+    (h : Mid P L c a) (clear : a.tcb.Clear) (near : a.tcb.Within 2)
+    (room : a.Free engineReserve.ip engineReserve.user) :
     Mid P L c a' ∧ a'.tcb.Clear := by
-  obtain ⟨iss, -, rfl⟩ := take
+  obtain ⟨iss, -, cycle, rfl⟩ := take
   obtain ⟨notBatch, notSeg⟩ := Command.event_other iss x
   have after := step_other_clear a.tcb c a.tcb.now _ notBatch notSeg clear
-  refine ⟨h.queue off _ _ (room_fits a c _ h.clear room) after.batched, ?_⟩
+  refine ⟨h.queue off _ _ cycle (Or.inr near) (room_fits a c _ h.clear room) after.batched, ?_⟩
   rw [enqueue_tcb_clear _ _ h.clear]
   exact after
 
@@ -308,7 +375,8 @@ theorem Takes.midBelow {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choi
     (off : c.reopenTimeWait = false) (h : Mid P L c a) : Mid P L c a' := by
   induction takes with
   | nil => exact h
-  | cons room take _ ih => exact ih (take.mid off h room.2.free)
+  | cons room take _ ih =>
+    exact ih (take.mid off h ((Engine.within_of_live room.1).mono (by norm_num)) room.2.free)
 
 theorem Takes.midAbove {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choice} {a a' : Engine}
     {ws : List Command} (takes : Takes engineReserve (TakeAbove src c) a ws a')
@@ -317,7 +385,8 @@ theorem Takes.midAbove {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choi
   induction takes with
   | nil => exact ⟨h, clear⟩
   | cons room take _ ih =>
-    obtain ⟨m, c'⟩ := take.mid off h clear room.2.free
+    obtain ⟨m, c'⟩ := take.mid off h clear
+      ((Engine.within_of_live room.1).mono (by norm_num)) room.2.free
     exact ih m c'
 
 theorem Sends.mid {P : SocketPair} {L : UInt64} {c : Choice} {e e' : Engine}

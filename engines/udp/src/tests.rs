@@ -7,6 +7,9 @@ const HERE: Address = Address::V4(0xc000_0201);
 const THERE: Address = Address::V4(0xc633_6402);
 
 impl Ip for Host {
+    fn directed_broadcast(&self, _: &Address) -> bool {
+        false
+    }
     fn is_local(&self, address: &Address) -> bool {
         address.same(&HERE)
     }
@@ -236,6 +239,9 @@ fn unbinding_empties_its_row_in_place_and_leaves_the_others() {
 struct Lease(Address);
 
 impl Ip for Lease {
+    fn directed_broadcast(&self, _: &Address) -> bool {
+        false
+    }
     fn is_local(&self, address: &Address) -> bool {
         address.same(&self.0)
     }

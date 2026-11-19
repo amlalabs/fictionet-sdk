@@ -54,7 +54,7 @@ theorem StepL.localChecked {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
   rcases step.peer_or_sends with peer | ⟨m, rfl, rfl⟩ | ⟨messages, planned, semantic, rfl, flight⟩
   · exact absurd mem (notPeer obs peer)
   · cases step with
-    | send _ _ _ _ running _ _ _ checked senderOk encodable chunks _ _ _ emit =>
+    | send _ _ _ _ running _ _ _ checked senderOk encodable chunks _ _ _ _ emit =>
       rw [committed_events, List.mem_singleton] at mem
       subst mem
       refine ⟨emit.failed.trans (by rw [commit_failed, chunks.sameView.failed, running]), rfl, c,
@@ -62,7 +62,7 @@ theorem StepL.localChecked {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort =>
       exact absurd mem (notPeer _ abort.fromPeer)
   · cases step with
-    | sendFlight _ _ _ _ _ _ running _ _ flight' _ _ _ _ emit =>
+    | sendFlight _ _ _ _ _ _ running _ _ flight' _ _ _ _ _ emit =>
       obtain ⟨isMsg, c', checked, senderOk, encodable⟩ := flight.checked mem
       refine ⟨emit.failed.trans ?_, isMsg, c', checked, senderOk, encodable⟩
       simp only [sentFlight]
@@ -166,7 +166,7 @@ theorem LabeledRun.newSessionTicketEventOk {w : Codec} {k : Crypto} {cfg : Confi
   have nodup : (extTypes t.extensions).Nodup := checked_of checked (a := 47)
     (by simp [messageChecks, extChecks])
   refine ⟨by simpa [Tls.Body.syn] using encodable.1, nodup, lifetime, by rw [takeEq]; exact fresh,
-    fun e he => ⟨(extBodyValid_nst (bodies e he)).2, fun _ => bodies e he⟩⟩
+    fun e he => Or.inl ⟨(extBodyValid_nst (bodies e he)).2, fun _ => bodies e he⟩⟩
 
 #print axioms LabeledRun.newSessionTicketEventOk
 

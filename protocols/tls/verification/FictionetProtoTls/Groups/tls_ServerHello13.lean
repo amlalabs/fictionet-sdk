@@ -41,6 +41,7 @@ public import FictionetCodec.Groups.parse_ReadArray
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
+public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_count_of
 public import FictionetCodec.Groups.parse_narrow
@@ -829,16 +830,30 @@ def
                       })
                   | some found =>
                     let i7 ←
-                      lift (core.num.Usize.saturating_add this.at 1#usize)
-                    ok (core.result.Result.Ok true,
-                      {
-                        this
-                          with
-                          «at» := i7,
-                          base := this.used,
-                          seen := { this.seen with extensions := found },
-                          parts := (u, (ra, (u1, (t, (u2, (u3, (re1, ())))))))
-                      })
+                      fictionet_codec.parse.Span.len found.entries.span
+                    if i7 >= 6#usize
+                    then
+                      let i8 ←
+                        lift (core.num.Usize.saturating_add this.at 1#usize)
+                      ok (core.result.Result.Ok true,
+                        {
+                          this
+                            with
+                            «at» := i8,
+                            base := this.used,
+                            seen := { this.seen with extensions := found },
+                            parts :=
+                              (u, (ra, (u1, (t, (u2, (u3, (re1, ())))))))
+                        })
+                    else
+                      ok (core.result.Result.Err tls.Error.Length,
+                        {
+                          this
+                            with
+                            seen := { this.seen with extensions := found },
+                            parts :=
+                              (u, (ra, (u1, (t, (u2, (u3, (re1, ())))))))
+                        })
                 | core.result.Result.Err error =>
                   ok (core.result.Result.Err error,
                     {
@@ -1129,12 +1144,16 @@ def
               | _ => ok false
             if b2
             then
-              let sh1 ←
-                tls.ServerHello13.Insts.Fictionet_codecLayoutWritesPairIntU16BePairArrayU832PairU8PairToEndPairIntU16BePairU8PairExtensionsTupleErrorSeenPartsPairU16PairArrayU832PairU8PairSpanPairU16PairU8PairExtensionsTuple.from_values
-                  (legacy_version, (random, (session_length,
-                  (legacy_session_id_echo, (cipher_suite,
-                  (legacy_compression_method, (extensions, ())))))))
-              ok (some (sh1, «end»))
+              let i3 ← fictionet_codec.parse.Span.len extensions.entries.span
+              if i3 >= 6#usize
+              then
+                let sh1 ←
+                  tls.ServerHello13.Insts.Fictionet_codecLayoutWritesPairIntU16BePairArrayU832PairU8PairToEndPairIntU16BePairU8PairExtensionsTupleErrorSeenPartsPairU16PairArrayU832PairU8PairSpanPairU16PairU8PairExtensionsTuple.from_values
+                    (legacy_version, (random, (session_length,
+                    (legacy_session_id_echo, (cipher_suite,
+                    (legacy_compression_method, (extensions, ())))))))
+                ok (some (sh1, «end»))
+              else ok none
             else ok none
           else ok none
         else ok none
@@ -1242,33 +1261,37 @@ def
           | _ => ok false
         if b2
         then
-          fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
-            tls.Error.Insts.CoreConvertFromFlaw
-            (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-            (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-            tls.Error.Insts.CoreConvertFromFlaw
-            (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
-            32#usize)
-            (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-            tls.Error.Insts.CoreConvertFromFlaw
-            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-            (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-            tls.Error.Insts.CoreConvertFromFlaw
-            fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
-            (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-            tls.Error.Insts.CoreConvertFromFlaw
-            (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-            (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-            tls.Error.Insts.CoreConvertFromFlaw
-            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-            (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
-            (core.convert.FromSame tls.Error)
-            tls.Extensions.Insts.Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError))))))
-            (legacy_version, (random, (length, (legacy_session_id_echo,
-            (cipher_suite, (legacy_compression_method, (extensions, ())))))))
-            bytes
+          let i4 ← fictionet_codec.parse.Span.len extensions.entries.span
+          if i4 >= 6#usize
+          then
+            fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+              tls.Error.Insts.CoreConvertFromFlaw
+              (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+              (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+              tls.Error.Insts.CoreConvertFromFlaw
+              (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+              32#usize)
+              (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+              tls.Error.Insts.CoreConvertFromFlaw
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+              tls.Error.Insts.CoreConvertFromFlaw
+              fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+              (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+              tls.Error.Insts.CoreConvertFromFlaw
+              (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+              (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+              tls.Error.Insts.CoreConvertFromFlaw
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+              (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+              (core.convert.FromSame tls.Error)
+              tls.Extensions.Insts.Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError))))))
+              (legacy_version, (random, (length, (legacy_session_id_echo,
+              (cipher_suite, (legacy_compression_method, (extensions, ())))))))
+              bytes
+          else ok (core.result.Result.Err tls.Error.Length)
         else ok (core.result.Result.Err tls.Error.Compression)
       else ok (core.result.Result.Err tls.Error.Length)
     else ok (core.result.Result.Err tls.Error.Version)

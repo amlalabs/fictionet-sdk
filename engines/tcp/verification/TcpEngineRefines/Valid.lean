@@ -42,6 +42,7 @@ def RetriesOk (c : Config) : Prop :=
 def SettingsOk (c : Config) : Prop :=
   100 ≤ c.override_timeout.val ∧ c.override_timeout.val ≤ 1000 ∧
     0 < c.challenge_limit.val ∧ 0 < c.challenge_interval.val ∧ c.offered_scale.val ≤ 14 ∧
+    c.diffserv.val < 64 ∧
     c.timer_slack.val < 500 ∧ 0 < c.delivery_limit.val ∧
     0 < c.keep_idle.val ∧ 0 < c.keep_interval.val ∧ 2 ≤ c.keep_limit.val ∧
     (∀ d, c.ack_delay = some d → 0 < d.val ∧ d.val + c.timer_slack.val < 500) ∧

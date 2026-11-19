@@ -1,5 +1,4 @@
 import TcpEngineSpec.Opened
-import TcpEngineSpec.StepMoves
 
 /-!
 The ISS of a connection that holds sequence space is in the engine's cycle
@@ -27,6 +26,11 @@ holds sequence space, where the engine's 64-bit sending positions are.
 namespace TcpSpec
 
 set_option pp.structureInstances false
+
+/-- The events whose core moves no position. -/
+def Event.Still : Event → Bool
+  | .activeOpen .. | .accept _ | .segment .. | .dispatch _ | .poll | .probePath _ | .close => false
+  | _ => true
 
 /-- While the connection holds sequence space, its ISS is in the engine's
 cycle and at or below SND.UNA. -/
