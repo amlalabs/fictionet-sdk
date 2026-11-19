@@ -111,6 +111,10 @@ package quicConnectionProofs where
 -- the wire, and acknowledgments counted when they arrive.
 @[default_target] lean_lib QuicConnWire
 
+-- RFC 9000 section 12.2, RFC 9002 section 6: `packet_settles_by` with the path
+-- premise at the wire; a built packet leaves before the clock moves.
+@[default_target] lean_lib QuicConnWireSettle
+
 -- RFC 9000 section 13.2.1, RFC 9002 section 6.2.4: a client's owed Initial ACK at
 -- the smallest table (review 1441 QUIC-H2).
 @[default_target] lean_lib QuicConnInitialAck
@@ -139,4 +143,7 @@ package quicConnectionProofs where
 -- The client handshake prefix at any table of at least two rows, and the owed
 -- Initial ACK sent and flushed before the clock moves.
 @[default_target] lean_lib QuicHandshakePrefix
+
+-- RFC 9002 sections 6.2.1 and 6.3: the PTO after an accepted Retry counts from
+-- the Retry, then from the first Initial sent after it.
 @[default_target] lean_lib QuicConnRetryTimer
