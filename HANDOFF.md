@@ -1,12 +1,173 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in; main had not moved by the end of round 15.
-The brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
-2026-11-18), with the header rules of
-`crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
-`crm/ideas/lane-decisions-20261118.md`. Round 15 ended at the commit that
-adds this text.
+(5a98eb194c) is merged in (9154d9466e). The brief is
+`crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable, 2026-11-18), with
+the header rules of `crm/ideas/rust-engines-review-fable-20261118.md` and
+the owner decisions in `crm/ideas/lane-decisions-20261118.md`. Round 16
+ended at the commit that adds this text.
+
+## Round 16
+
+Commits:
+- 9154d9466e: merge main 5a98eb194c (kept both sides of the
+  `protocols/qpack/verification` lakefile). The stale generated
+  `lake-manifest.json` files were moved to
+  `manifest-backups/engine-http3-<stamp>` (`engine-http3-target/move-manifests.sh`)
+  so Lake regenerated them. The engine keeps its own `[lints.rust]` table
+  (CONTRIBUTING.md: engines with a proof in progress).
+- e8f015d687: Fable's round-15 findings 2 and 3; four encoder difftests.
+- 0000f02e36: `encode` two-sided.
+- The commit that adds this text.
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (39): the 38 of round 15 and
+`encode`, restricted like `encoder` to the instructions with no octets
+(Set Dynamic Table Capacity; a Duplicate has no step while the encoder
+table is empty). Rust only: none. Neither (17): retirePush, dataChunk,
+pushId, sectionComplete, resume, request, headers, data, finishSending,
+promise, openPush, cancelPush, cancelReceivedPush, sendUnknown,
+openUnknown, expirePush, tunnelFailure. `step_representable` (`Covered`)
+covers the same 39 (`encode` through `OctetFree`).
+
+### Fable check of round 15: how each finding was handled
+
+1. `Unfilled.qpack` pins the decoder table empty (Duplicate and evicting
+   SetCapacity only on the empty table): open, statement-level, waits for
+   3d. The pin is exact for this engine (only the two inserts add entries,
+   and they have no Rust event), but no theorem covers a Duplicate that
+   succeeds or a resize that evicts. Until 3d, "encoder two-sided" (and now
+   "encode two-sided") covers the empty table only. The same holds for the
+   encoder table this round added: `Unfilled.qpack` keeps
+   `encoding := { capacity := … }`, so `encode`'s Duplicate never steps.
+   Closes in 3d: the inserts get Rust events, `Unfilled.qpack` loses both
+   empty tables, `receive_encoder_named` is restated over any table
+   (Duplicate by `nameReference` and `Table.insert`, SetCapacity by
+   `Table.resize` with eviction), and a witness of SetCapacity, Insert,
+   Duplicate taken, then a shrinking SetCapacity that evicts.
+   Octet storage for 3d: main now has `core::byte_stream::octets::Octets`
+   and `piece::Piece` (owned ranges of provider buffers, `OctetsProofs`),
+   enough for DATA. The fields arena is still `engines/http2/src/octets.rs`
+   (in main through 8q, not in core); per the brief, ask the HTTP/2 board
+   for it to move to core before using it.
+2. `encoderCap` equivalence in prose only: fixed in e8f015d687.
+   `Interface.encoder_limits_read` (`Http3EngineSpec/EncoderLimits.lean`):
+   with `s.streams id = some r`, `r.receivingOpen`, `r.kind = .encoder`,
+   `s.peerEncoder = some id`, the table setting below 2^64, and
+   `Memory.DecoderWithin c s` (added: the Duplicate case needs the table
+   to have fewer than 2^64 entries; every run keeps it,
+   `Memory.initial_run_decoderWithin`), an uncapped parse
+   (`a.encoderLimitsUncapped c` = `a.limits.withStringBudget …`) giving
+   `.ok (i, rest)` with `¬ EncoderInDomain i` makes `readNext` give
+   `.input (.malformed id ⟨.encoderStream, .connection⟩) []` and
+   `faultResult … escalate = receiveEncoder c s id i`. Helpers
+   `readIntCont_capped`, `readInt_capped`, `encoder_capped_fails`,
+   `applyEncoder_outside`. The `encoderCap` docstring names it.
+3. `prefix_run` took hypotheses its earlier conjuncts never used: fixed in
+   e8f015d687. `prefix_run` is back to its round-14 hypotheses and
+   conclusion plus `s3.config = cfg`. `too_large_run` takes `m`, `over`,
+   `low`, `room` and extends the run from `s3` (431 taken, row ended,
+   refusals at `cfg.field_max` and 31, the spec `Run` with
+   `.sectionTooLarge`). `example_prefix_run` and `example_too_large_run`.
+
+### Astra findings and owner notes on the board
+
+- HTTP3-H1 (1907, section reader): confirmed as design for step 5 (no
+  reader exists yet). The step 5 section reader saturates the line minimum
+  sum (`section_minimum`) and decides overflow before appending, keeping
+  the parse evidence; the 17:09 follow-up (the H3_MESSAGE_ERROR branch of
+  `oversizedHeaders` once request rows send) is open for 3c, as before.
+- CROSS-H1 (1907, benchmark boundaries): confirmed. `benches/engine.rs`
+  "data" (line 150) is unknown-stream data, not request DATA, and must not
+  be credited as such. Open, must-fix to measure: field-section admission
+  and 431 handling on populated stream tables, including drain, then h3 or
+  nghttp3 on the same wire input once step 5 exists.
+- CROSS-H2 (1907, `Pulls.append_runs`): for DHCP, TLS and HTTP/2 adapters;
+  not applicable here until a byte adapter exists.
+- DNS lane note (`layout!` costs ~145 instructions per fixed-field octet):
+  confirmed relevant: `protocols/http3/src/http3.rs` uses `layout!`, and the
+  step 5 byte adapter will read through it. Not on today's path (the
+  engine takes parsed events). Do not write a private parser; use the
+  `rebuild/codec-perf` fix when it lands.
+- Main moved / use main's shared pieces: merged; `Octets`/`Piece` noted
+  for DATA in 1 above.
+- Earlier verdicts stand: HTTP3-H2 (1709) open for 3d, HTTP3-H1 (1709)
+  for 3e, HTTP3-H1 (1441) for step 2.
+
+### encode (RFC 9204 sections 3.2.3 and 4.3)
+
+- Rust: `Event::Encode(EncoderInstruction)` (a world event),
+  `Lower::Encoder { stream, instruction }` (application command, charge 1,
+  one descriptor), `Http3.encoder_capacity` (reset by the restart),
+  `Transition::EncoderCapacity`. `prepare_encode`: no local encoder stream,
+  peer maximum 0, a capacity past it, or a Duplicate: none; otherwise the
+  capacity is kept and the instruction queued. Test `encode_set_capacity`;
+  the random test takes `Encode`.
+- Lean: `Core.encoderCapacity`; `Unfilled.qpack` keeps the encoder
+  capacity; `lower`, `EventRel`, `fromRust` cases; `cost_pos` and the
+  charge lemma in `Ops.lean` take `Lower::Encoder`; `Encode.lean`
+  (`encoding_empty`, `resize_empty`, `sized_core`, `encode_chargeOf`,
+  `encode_commit`, `live_encode`), the `Live` arm, `Covered`, the
+  `step_representable` case (source is `none` for Set Dynamic Table
+  Capacity; a Duplicate cannot step on the empty table).
+- Open: no witness run of `encode` yet. It needs a client whose local
+  encoder stream is open and whose peer maximum is nonzero (peer SETTINGS
+  with a table through 3a's frame path, or remembered settings with early
+  data). Next round: extend `encoder_run`'s client: `OpenQpack Encoder`,
+  `Opened` on 6, a peer SETTINGS with table 34, then `Encode (SetCapacity
+  34)` taken with `lower` ending in the instruction, `SetCapacity 35`
+  and `Duplicate 0` refused with the engine unchanged, spec `Run`.
+
+### Difftests
+
+Four scenarios run now (83 pass, 189 ignored): `h3spec_large_table_capacity`,
+`h3_qpack_decoder_test_dynamic_table_size_update`, and two quiche ones that
+are reference deviations (d): `close_qpack_stream_after_data` and
+`reset_qpack_stream_after_data` send octet 0x00, which is Duplicate 0 on an
+empty table; quiche does not decode encoder instructions, and RFC 9204
+sections 2.2.3 and 4.3.4 make it QPACK_ENCODER_STREAM_ERROR at once. Table
+rows updated in `engine-http3-target/sol/difftest-table.md` (round-15 copy
+kept as `difftest-table.r15.md`). The other encoder-ignored scenarios need
+the inserts (3d). No (a) or (b) row.
+
+### Gates
+
+`lake build --wfail` of the whole package passes at 0000f02e36 (6126
+jobs, axioms propext, Classical.choice, Quot.sound only); cargo test (37
+unit, 83 difftest), clippy -D warnings (`--no-deps`), fmt; `cargo xtask
+aeneas engine-http3` and `--check`. Main's gate `cargo xtask verify
+engines/http3/verification` passed at 0000f02e36: record
+`engine-http3-target/verify-runs/1795064458561053963.json` names this
+worktree and that commit.
+
+### Rule slips
+
+One `cat > /dev/null` at the start of a command waited on stdin; stopped
+by its task ID, nothing ran.
+
+### Next (round 16 update)
+
+In order:
+1. The `encode` witness run (above).
+2. Rest of step 2 (split `lib.rs`, constant-time lookup with the HTTP3-H1
+   (1441) shape for rows and pushes, the remaining `Rel` fields).
+3. Octet storage: DATA through core's `Octets`/`Piece`; ask the HTTP/2
+   board to move its arena to core for fields. Then 3b, 3c (with the
+   H3_MESSAGE_ERROR branch of `oversizedHeaders`), 3d (Fable round-15
+   finding 1, the one-insert witness, HTTP3-H2), 3e (HTTP3-H1 (1709)).
+   Octet-free and next: `pushId`, `expirePush`, `cancelReceivedPush` on a
+   client (need `Push.stream`, `Kind::Push`, `pushCount` in `Rel`).
+4. Step 4, step 5 (section reader per HTTP3-H1 (1907); encoder reader
+   with `encoderLimits`, now with `encoder_limits_read`).
+5. Drop `Config.decoder_required`.
+6. Perf: the CROSS-H1 (1907) field-section/431 benchmark on populated
+   tables now; against the references after step 5.
+
+Open, unchanged: `tableServerConfig` has no reserved setting;
+`PendingValid` for `.started`; correction 6 (`idempotent_empty`), round 5
+item 3, the stronger `supports`, no witness of a GOAWAY that rejects
+nothing.
 
 ## Round 15
 
