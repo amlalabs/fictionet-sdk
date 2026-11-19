@@ -362,7 +362,6 @@ package tlsSpec where
 @[default_target] lean_lib TlsExporterEnabled
 
 -- Decision 17: where the server twin of quiet_reachable fails as planned.
-@[default_target] lean_lib TlsQuietServer
 
 @[default_target] lean_lib TlsQuietServerWitness
 
