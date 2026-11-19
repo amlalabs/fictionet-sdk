@@ -63,7 +63,7 @@ set_option hygiene false in
 /-- Unfold `poll`, split its pair bind on the user deadline, and pass the
 engine itself on. With no user deadline the test is `false` and `hD` says
 the spec's is too; with one, the engine's test is rewritten to the spec's. -/
-local macro "poll_head" : tactic =>
+macro "poll_head" : tactic =>
   `(tactic| (unfold rules.Tcp.poll
              split
              case' h_1 hu =>
