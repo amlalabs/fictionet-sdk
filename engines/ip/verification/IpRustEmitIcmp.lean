@@ -31,19 +31,6 @@ section EmitIcmp
 
 variable {B : Type} (bytes : B → List U8)
 
-variable {bytes} in
-/-- `Within` under a limit holds under any stronger one. -/
-theorem Within.mono {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine}
-    {msg : IpSpec.Message} {r : Bool} {lim lim' : Prop} (w : Within bytes lim s m msg r s')
-    (le : lim' → lim) : Within bytes lim' s m msg r s' := by
-  obtain ⟨cfg, hs, out⟩ := w
-  refine ⟨cfg, hs, ?_⟩
-  cases r
-  · simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
-    exact ⟨out.1, fun l => out.2 (le l)⟩
-  · simp only [↓reduceIte] at out ⊢
-    exact out
-
 set_option linter.unusedSimpArgs false in
 /-- `emit_icmp` on an IPv4 message with a next hop that fits EMTU_S whole,
 past the stream's room for an Identification's draws: `fresh_id` finds
@@ -296,7 +283,6 @@ end EmitIcmp
 
 end IpRust
 
-#print axioms IpRust.Within.mono
 #print axioms IpRust.emit_icmp_whole4_past
 #print axioms IpRust.emit_icmp_frag4_past
 #print axioms IpRust.emit_icmp_refines_of

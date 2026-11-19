@@ -188,6 +188,18 @@ theorem LowerStep.within {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {m : IpS
   obtain ⟨cfg, hs, out⟩ := low
   exact ⟨cfg, hs, by simp only [↓reduceIte]; exact out⟩
 
+/-- `Within` under a limit holds under any stronger one. -/
+theorem Within.mono {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    {msg : IpSpec.Message} {r : Bool} {lim lim' : Prop} (w : Within bytes lim s m msg r s')
+    (le : lim' → lim) : Within bytes lim' s m msg r s' := by
+  obtain ⟨cfg, hs, out⟩ := w
+  refine ⟨cfg, hs, ?_⟩
+  cases r
+  · simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+    exact ⟨out.1, fun l => out.2 (le l)⟩
+  · simp only [↓reduceIte] at out ⊢
+    exact out
+
 variable (bytes)
 
 /-- The spec machine after a call: one the spec admits the message to and
