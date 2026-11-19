@@ -3,6 +3,7 @@
 
 use super::{COUNT_LIMIT, Direction, ID_LIMIT, LocalOpen, Names, Openings, PeerAdmission};
 
+#[derive(Clone, Copy)]
 pub struct Parameters {
     pub max_data: u64,
     pub bidi_local: u64,
@@ -49,6 +50,7 @@ impl SendLimits {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Config {
     pub receive_window: u64,
     pub connection_window: u64,
@@ -68,6 +70,7 @@ impl Direction {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Lane {
     names: Names,
     known: u64,
@@ -104,6 +107,7 @@ pub struct StreamLimits {
     pub window: u64,
 }
 
+#[derive(Clone, Copy)]
 pub struct Control {
     lanes: [Lane; 4],
     open_demand: [bool; 2],
@@ -211,6 +215,91 @@ impl Control {
 
     pub fn blocked_period_ms(&self) -> u64 {
         self.blocked_period_ms
+    }
+
+    /// RFC 9000 sections 4.1 and 19.9: the peer's MAX_DATA, the connection
+    /// credit for sending.
+    pub fn peer_max_data(&self) -> u64 {
+        self.peer_max_data
+    }
+
+    /// RFC 9000 sections 4.1 and 19.9: the MAX_DATA this endpoint advertised,
+    /// the connection credit for receiving.
+    pub fn local_max_data(&self) -> u64 {
+        self.receive_max_data
+    }
+
+    /// RFC 9000 section 4.6: the cumulative stream limit of a type: the
+    /// peer's for the streams this endpoint opens (`local`), this endpoint's
+    /// for the streams the peer opens.
+    pub fn name_limit(&self, dir: Direction, local: bool) -> u64 {
+        self.lanes[self.kind(&dir, local)].names.limit
+    }
+
+    /// RFC 9000 section 2.1: whether this endpoint initiates stream `id`.
+    pub fn local(&self, id: u64) -> bool {
+        (id % 2 == 1) == self.server
+    }
+
+    /// RFC 9000 section 4.6: the peer stream names this endpoint's limits
+    /// still allow, each of which may need a row.
+    pub fn peer_unused(&self) -> u64 {
+        let bidi = &self.lanes[self.kind(&Direction::Bidi, false)].names;
+        let uni = &self.lanes[self.kind(&Direction::Uni, false)].names;
+        let mut unused = 0;
+        if bidi.limit > bidi.next {
+            unused += bidi.limit - bidi.next;
+        }
+        if uni.limit > uni.next {
+            unused += uni.limit - uni.next;
+        }
+        unused
+    }
+
+    /// RFC 9000 sections 2.1, 3.2 and 4.6 (the stream spec's `prepare`): the
+    /// admission of a peer frame naming stream `id`, with `sending` true for
+    /// frames about this endpoint's sending part (STOP_SENDING,
+    /// MAX_STREAM_DATA). A new name is committed with `commit` once the
+    /// frame is accepted.
+    pub fn admit(&self, id: u64, sending: bool) -> PeerAdmission {
+        let kind = (id % 4) as usize;
+        self.lanes[kind].names.prepare(self.server, id, sending)
+    }
+
+    /// RFC 9000 sections 2.1 and 4.6: the names a local open of stream `id`
+    /// creates, every unused name of its type through `id`, or none when the
+    /// connection is closed, `id` is not this endpoint's or is already used,
+    /// or the peer's credit does not reach it. Committed with `commit`.
+    pub fn prepare_open(&self, id: u64) -> Option<Openings> {
+        if self.closed {
+            return None;
+        }
+        if id >= ID_LIMIT {
+            return None;
+        }
+        if (id % 2 == 1) != self.server {
+            return None;
+        }
+        let kind = id % 4;
+        let names = &self.lanes[kind as usize].names;
+        let number = id / 4;
+        if number < names.next {
+            return None;
+        }
+        if number >= names.limit {
+            return None;
+        }
+        Some(Openings {
+            next: 4 * names.next + kind,
+            last: id,
+        })
+    }
+
+    /// Commit names that `admit` or `prepare_open` prepared, on the lane of
+    /// their type (`Names::commit`).
+    pub fn commit(&mut self, opened: &Openings) -> bool {
+        let kind = (opened.last % 4) as usize;
+        self.lanes[kind].names.commit(opened)
     }
 
     /// A successful open returns the name of a new stream in its initial

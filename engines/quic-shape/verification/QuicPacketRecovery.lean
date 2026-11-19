@@ -340,29 +340,33 @@ theorem receive_with_recovery_spec {A R S : Type} (crypto : Aead A) (inst : Stre
 /-- Successful frame processing passes the draft directly to the next frame.
 The retirement at the end of the loop cannot run between these two calls. -/
 theorem frame_walk_continue (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (link : Link) (crypto : Array U8 4096#usize)
     (walk : Walk) (payload : Slice U8) (context : AckContext) (position next : Usize)
     (more : position < Slice.len payload)
-    (space' : PacketSpace) (streams' : Streams) (peer' : PeerIds) (walk' : Walk)
-    (decoded : read_frame space streams peer walk payload position context =
-      ok (.Ok next, space', streams', peer', walk')) :
-    read_frames_in_order_loop space streams peer walk payload context position =
-      read_frames_in_order_loop space' streams' peer' walk' payload context next := by
+    (space' : PacketSpace) (streams' : Streams) (peer' : PeerIds) (link' : Link)
+    (crypto' : Array U8 4096#usize) (walk' : Walk)
+    (decoded : read_frame space streams peer link crypto walk payload position context =
+      ok (.Ok next, space', streams', peer', link', crypto', walk')) :
+    read_frames_in_order_loop space streams peer link crypto walk payload context position =
+      read_frames_in_order_loop space' streams' peer' link' crypto' walk' payload context next := by
   rw [read_frames_in_order_loop.eq_1]
   simp [more, decoded]
 
 /-- Retirement happens after the last frame, and only if an ACK was read. -/
 theorem frame_walk_finish (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (link : Link) (crypto : Array U8 4096#usize)
     (walk : Walk) (payload : Slice U8) (context : AckContext) (position : Usize)
     (done : ¬ position < Slice.len payload) :
-    read_frames_in_order_loop space streams peer walk payload context position =
-      if walk.summary.ranges.val = 0 then ok (core.result.Result.Ok (), space, streams, peer, walk)
+    read_frames_in_order_loop space streams peer link crypto walk payload context position =
+      if walk.summary.ranges.val = 0
+      then ok (core.result.Result.Ok (), space, streams, peer, link, crypto, walk)
       else (do
         let delay ← rtt_loss_delay walk.recovery.rtt
         let (detected, ready, stats) ← space.detect_lost streams context.now_ms delay walk.summary
         let timer ← if stats.lost != walk.summary.lost then ok context.now_ms else ok walk.recovery.timer_set
         let retired ← detected.retire
-        ok (core.result.Result.Ok (), retired, ready, peer,
-          { recovery := { walk.recovery with timer_set := timer }, summary := stats })) := by
+        ok (core.result.Result.Ok (), retired, ready, peer, link, crypto,
+          { walk with recovery := { walk.recovery with timer_set := timer }, summary := stats })) := by
   rw [read_frames_in_order_loop.eq_1]
   simp [done]
 

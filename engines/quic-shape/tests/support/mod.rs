@@ -20,10 +20,18 @@ pub fn config(role: Role, local: u8, peer: u8) -> Config {
         active_cid_limit: 4,
         peer_bidi_limit: 4,
         peer_uni_limit: 4,
+        local_bidi_limit: 4,
+        local_uni_limit: 4,
         max_data_local: 1 << 20,
         max_data_peer: 1 << 20,
         max_stream_data_local: 1 << 16,
         max_stream_data_peer: 1 << 16,
+        send_limits: SendLimits {
+            slots: 16,
+            bytes: 65536,
+            segment: 16384,
+            backing: 65536,
+        },
         key_limit: 1 << 23,
         integrity_limit: 1 << 23,
     }
@@ -46,10 +54,20 @@ pub fn connection(config: &Config) -> Conn {
 }
 
 pub fn pair() -> (Conn, Conn) {
-    (
-        connection(&config(Role::Client, 1, 2)),
-        connection(&config(Role::Server, 2, 1)),
-    )
+    pair_with(|_| {}, |_| {})
+}
+
+/// A client and a server whose configurations `client` and `server` adjust
+/// before the connections start.
+pub fn pair_with(
+    client: impl FnOnce(&mut Config),
+    server: impl FnOnce(&mut Config),
+) -> (Conn, Conn) {
+    let mut client_config = config(Role::Client, 1, 2);
+    client(&mut client_config);
+    let mut server_config = config(Role::Server, 2, 1);
+    server(&mut server_config);
+    (connection(&client_config), connection(&server_config))
 }
 
 pub fn frame(kind: u64, fields: &[u64]) -> Vec<u8> {

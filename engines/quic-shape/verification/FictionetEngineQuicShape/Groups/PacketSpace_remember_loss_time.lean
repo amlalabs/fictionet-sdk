@@ -5,7 +5,7 @@ public import FictionetEngineQuicShape.Groups.SENT_SLOTS
 public import FictionetEngineQuicShape.Groups.RECOVERY_GROUP
 public import FictionetEngineQuicShape.Groups.Summary
 public import FictionetEngineQuicShape.Groups.PacketSpace
-public import FictionetEngineQuicShape.Groups.Streams
+public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 public import FictionetEngineQuicShape.Groups.Streams_lose_fin
 public import FictionetEngineQuicShape.Groups.PacketSpace_lost_by
 public import FictionetEngineQuicShape.Groups.PacketSpace_settled_loss_group

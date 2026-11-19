@@ -7,12 +7,12 @@ public import FictionetEngineQuicShape.Groups.STREAM_OVERHEAD
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.fits_window
 public import FictionetEngineQuicShape.Groups.ShortPacket
-public import FictionetEngineQuicShape.Groups.Streams_sendable
+public import FictionetEngineQuicShape.Groups.stream_control_Control_impl_peer_max_data
 public import FictionetEngineQuicShape.Groups.Streams_carries_fin
 public import FictionetEngineQuicShape.Groups.Streams_advance
 public import FictionetEngineQuicShape.Groups.SendRefusal
 public import FictionetEngineQuicShape.Groups.Connection
-public import FictionetEngineQuicShape.Groups.Connection_send_check
+public import FictionetEngineQuicShape.Groups.stream_control_Control_impl_local
 public import FictionetEngineQuicShape.Groups.Connection_write_key_refusal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -51,7 +51,12 @@ use fictionet_core::{Table, Time, TimerTable, serial};
 mod recovery;
 pub mod stream;
 
+use stream::control::{Config as StreamConfig, Control, Parameters as StreamParameters, Receive};
+use stream::{Direction, Openings, PeerAdmission};
+
 pub use recovery::{RepairSent, StreamRecovery, StreamRecoverySink, StreamVerdict};
+/// The send buffer limits `Config` names.
+pub use stream::control::SendLimits;
 
 /// RFC 9001 section 5.3: the tag of AES-GCM and ChaCha20-Poly1305.
 pub const TAG: usize = 16;
@@ -84,7 +89,8 @@ pub const TIMER_ROWS: usize = 3;
 pub const LOSS_TIMER: usize = 0;
 /// Timer row: an owed acknowledgment (RFC 9000 section 13.2.1).
 pub const ACK_TIMER: usize = 1;
-/// Timer row: the idle timeout (RFC 9000 section 10.1).
+/// Timer row: the idle timeout (RFC 9000 section 10.1), and in Draining
+/// the end of the drain period (section 10.2.2).
 pub const IDLE_TIMER: usize = 2;
 /// RFC 9000 section 12.3: packet numbers stay below 2^62.
 pub const PN_LIMIT: u64 = 4611686018427387904;
@@ -1187,10 +1193,9 @@ pub enum Error {
     FinalSize,
     ConnectionIdLimit,
     AeadLimitReached,
-    /// INTERNAL_ERROR (0x01): this endpoint failed to seal a packet.
+    /// INTERNAL_ERROR (0x01): this endpoint failed to seal a packet, or its
+    /// stream table broke the invariant that every created name has a row.
     Internal,
-    /// A frame type outside this experiment.
-    Unsupported,
 }
 
 /// Packets dropped without a connection error.
@@ -1205,6 +1210,10 @@ pub enum Discard {
     Authentication,
     Duplicate,
     Closed,
+    /// RFC 9000 sections 8.2.2 and 12.3: the packet's PATH_CHALLENGE frames
+    /// would owe more than `PATH_RESPONSES` PATH_RESPONSE frames (the
+    /// connection spec's `ReceiveFull`). Nothing in it is processed.
+    Responses,
 }
 
 pub enum ReceiveError {
@@ -1212,7 +1221,10 @@ pub enum ReceiveError {
     Close(Error),
 }
 
-/// RFC 9000 sections 2 to 4: the stream table and flow control.
+/// RFC 9000 sections 2 to 4: the stream table and flow control. Every
+/// stream name below its type's mark in `control` has a row: a frame or a
+/// local open that names a stream creates the rows of every lower name of
+/// its type too (sections 2.1 and 3.2), and rows are never retired.
 #[derive(Clone, Copy)]
 pub struct Streams {
     pub id: [u64; STREAMS],
@@ -1229,19 +1241,21 @@ pub struct Streams {
     pub recv_max: [u64; STREAMS],
     pub final_size: [u64; STREAMS],
     pub fin_known: [bool; STREAMS],
-    /// The peer's MAX_DATA and the sum of `send_high`.
-    pub max_data_peer: u64,
+    /// RFC 9000 sections 3.2 and 19.4: the peer reset the receiving part;
+    /// its final size is then `final_size`.
+    pub recv_reset: [bool; STREAMS],
+    /// RFC 9000 sections 3.5 and 19.5: a STOP_SENDING asked this endpoint to
+    /// reset the sending part; the row owes a RESET_STREAM with
+    /// `reset_code`, the code the STOP_SENDING carried.
+    pub reset_owed: [bool; STREAMS],
+    pub reset_code: [u64; STREAMS],
+    /// The sum of `send_high`, against `control.peer_max_data()`.
     pub data_sent: u64,
-    /// The MAX_DATA this endpoint advertised and the sum of `recv_high`.
-    pub max_data_local: u64,
+    /// The sum of `recv_high`, against `control.local_max_data()`.
     pub data_received: u64,
-    /// RFC 9000 section 4.6: the stream counts this endpoint allows the peer.
-    pub peer_bidi_limit: u64,
-    pub peer_uni_limit: u64,
-    /// The stream ID bit 0 of streams this endpoint opens.
-    pub local_bit: u64,
-    pub initial_recv_max: u64,
-    pub initial_send_max: u64,
+    /// RFC 9000 sections 4.1, 4.6 and 18.2: the connection credit, the stream
+    /// names of each type with their limits, and the initial stream limits.
+    pub control: Control,
     /// Once a FIN is sent, `send_high` is also the immutable final size.
     pub send_fin_known: [bool; STREAMS],
     pub send_fin_pending: [bool; STREAMS],
@@ -1273,68 +1287,113 @@ impl Streams {
         STREAMS
     }
 
-    fn open_row(&mut self, row: usize, id: u64, send_max: u64) {
+    fn free_rows(&self) -> u64 {
+        let mut count = 0;
+        let mut i = 0;
+        while i < STREAMS {
+            if !self.open[i] {
+                count += 1;
+            }
+            i += 1;
+        }
+        count
+    }
+
+    /// RFC 9000 section 18.2: a new stream starts with the initial limits
+    /// of its type and initiator (`Control::initial_limits`).
+    fn open_row(&mut self, row: usize, id: u64) {
+        let limits = self.control.initial_limits(id);
         self.id[row] = id;
         self.open[row] = true;
         self.send_next[row] = 0;
         self.send_high[row] = 0;
-        self.send_max[row] = send_max;
+        self.send_max[row] = limits.send;
         self.recv_high[row] = 0;
-        self.recv_max[row] = self.initial_recv_max;
+        self.recv_max[row] = limits.receive;
         self.final_size[row] = 0;
         self.fin_known[row] = false;
+        self.recv_reset[row] = false;
+        self.reset_owed[row] = false;
+        self.reset_code[row] = 0;
     }
 
-    /// RFC 9000 sections 2.1, 3.2 and 4.6: the row of the stream a STREAM
-    /// frame names. A peer stream at or past the advertised count is
-    /// STREAM_LIMIT_ERROR; a local stream not opened, or a local
-    /// unidirectional one, is STREAM_STATE_ERROR.
-    pub fn row_for_receive(&mut self, id: u64) -> Result<usize, Error> {
-        let row = self.find(id);
-        if row < STREAMS {
-            if id & 1 == self.local_bit {
-                if id & 2 != 0 {
-                    return Err(Error::StreamState);
+    /// RFC 9000 sections 2.1 and 3.2: commits the names of `opened` and
+    /// gives each a row, lowest first, if there are rows for all of them.
+    /// Returns the row of the last name, the one the frame or open named.
+    fn open_names(&mut self, opened: &Openings) -> Option<usize> {
+        let first = opened.first();
+        let last = opened.last();
+        if (last - first) / 4 + 1 > self.free_rows() {
+            return None;
+        }
+        if !self.control.commit(opened) {
+            return None;
+        }
+        let mut row = STREAMS;
+        let mut id = first;
+        while id <= last {
+            row = self.free_row();
+            self.open_row(row, id);
+            id += 4;
+        }
+        Some(row)
+    }
+
+    /// RFC 9000 sections 2.1, 3.2, 4.6, 19.4, 19.5, 19.8, 19.10 and 19.13
+    /// (the stream spec's `prepare`): the row of the stream a frame names,
+    /// creating it and every lower name of its type if it is new. `sending`
+    /// is true for frames about this endpoint's sending part. A peer stream
+    /// at or past the advertised count is STREAM_LIMIT_ERROR; a local stream
+    /// not opened, or the absent part of a unidirectional stream, is
+    /// STREAM_STATE_ERROR. A name below its type's mark always has a row,
+    /// and every peer name within the limits finds one (`open_local`), so
+    /// INTERNAL_ERROR stands only for a broken table.
+    fn row_for(&mut self, id: u64, sending: bool) -> Result<usize, Error> {
+        match self.control.admit(id, sending) {
+            PeerAdmission::Existing => {
+                let row = self.find(id);
+                if row < STREAMS {
+                    Ok(row)
+                } else {
+                    Err(Error::Internal)
                 }
             }
-            return Ok(row);
+            PeerAdmission::New(opened) => match self.open_names(&opened) {
+                Some(row) => Ok(row),
+                None => Err(Error::Internal),
+            },
+            PeerAdmission::Encoding => Err(Error::FrameEncoding),
+            PeerAdmission::StreamState => Err(Error::StreamState),
+            PeerAdmission::StreamLimit => Err(Error::StreamLimit),
         }
-        if id & 1 == self.local_bit {
-            return Err(Error::StreamState);
-        }
-        let uni = id & 2 != 0;
-        let limit = if uni {
-            self.peer_uni_limit
-        } else {
-            self.peer_bidi_limit
-        };
-        if id >> 2 >= limit {
-            return Err(Error::StreamLimit);
-        }
-        let free = self.free_row();
-        if free >= STREAMS {
-            return Err(Error::StreamLimit);
-        }
-        let send_max = if uni { 0 } else { self.initial_send_max };
-        self.open_row(free, id, send_max);
-        Ok(free)
     }
 
-    /// Opens a stream this endpoint initiates.
+    /// The row of a stream whose receiving part a frame is about (STREAM,
+    /// RESET_STREAM, STREAM_DATA_BLOCKED).
+    pub fn row_for_receive(&mut self, id: u64) -> Result<usize, Error> {
+        self.row_for(id, false)
+    }
+
+    /// The row of a stream whose sending part a frame is about
+    /// (STOP_SENDING, MAX_STREAM_DATA).
+    pub fn row_for_send(&mut self, id: u64) -> Result<usize, Error> {
+        self.row_for(id, true)
+    }
+
+    /// RFC 9000 sections 2.1 and 4.6: opens stream `id`, which this endpoint
+    /// initiates, and every unused lower name of its type, within the
+    /// peer's stream limit. The rows left over must still hold every peer
+    /// stream the peer may open under this endpoint's limits.
     pub fn open_local(&mut self, id: u64) -> Option<usize> {
-        if id & 1 != self.local_bit {
+        let opened = match self.control.prepare_open(id) {
+            Some(opened) => opened,
+            None => return None,
+        };
+        let needed = (opened.last() - opened.first()) / 4 + 1;
+        if needed + self.control.peer_unused() > self.free_rows() {
             return None;
         }
-        if self.find(id) < STREAMS {
-            return None;
-        }
-        let free = self.free_row();
-        if free >= STREAMS {
-            return None;
-        }
-        let send_max = self.initial_send_max;
-        self.open_row(free, id, send_max);
-        Some(free)
+        self.open_names(&opened)
     }
 
     /// RFC 9000 sections 4.5 and 19.8: a frame ending at `end` agrees with
@@ -1374,7 +1433,7 @@ impl Streams {
         }
         let high = self.recv_high[row];
         let fresh = if end > high { end - high } else { 0 };
-        if fresh > self.max_data_local - self.data_received {
+        if fresh > self.control.local_max_data() - self.data_received {
             return Err(Error::FlowControl);
         }
         self.recv_high[row] = high + fresh;
@@ -1390,6 +1449,7 @@ impl Streams {
     /// fit the stream limit, the connection limit for new octets, and
     /// `room`.
     pub fn sendable(&self, row: usize, available: u64, room: u64) -> u64 {
+        let credit = self.control.peer_max_data() - self.data_sent;
         let next = self.send_next[row];
         let mut end = next + available;
         if end > next + room {
@@ -1398,7 +1458,6 @@ impl Streams {
         if end > self.send_max[row] {
             end = self.send_max[row];
         }
-        let credit = self.max_data_peer - self.data_sent;
         let high = self.send_high[row];
         if end > high + credit {
             end = high + credit;
@@ -1444,20 +1503,42 @@ impl Streams {
         }
     }
 
-    /// RFC 9000 section 19.9: MAX_DATA only raises the limit.
-    pub fn raise_max_data(&mut self, maximum: u64) {
-        if maximum > self.max_data_peer {
-            self.max_data_peer = maximum;
+    /// RFC 9000 section 19.10: MAX_STREAM_DATA only raises the limit of the
+    /// stream in `row`, whose sending part `row_for_send` admitted.
+    pub fn raise_max_stream_data(&mut self, row: usize, maximum: u64) {
+        if maximum > self.send_max[row] {
+            self.send_max[row] = maximum;
         }
     }
 
-    /// RFC 9000 section 19.10: MAX_STREAM_DATA only raises the limit.
-    pub fn raise_max_stream_data(&mut self, id: u64, maximum: u64) {
-        let row = self.find(id);
-        if row < STREAMS {
-            if maximum > self.send_max[row] {
-                self.send_max[row] = maximum;
+    /// RFC 9000 sections 3.2, 4.5 and 19.4 (the stream spec's
+    /// `receiveReset`): a RESET_STREAM states the final size of the
+    /// receiving part in `row`. It is checked and charged as a STREAM frame
+    /// with FIN ending there: above the stream limit or the connection
+    /// credit is FLOW_CONTROL_ERROR, and a size that differs from a known
+    /// one or ends below received data is FINAL_SIZE_ERROR. A repeat with
+    /// the same size changes nothing.
+    pub fn receive_reset(&mut self, row: usize, final_size: u64) -> Result<(), Error> {
+        match self.receive_at(row, final_size, 0, true) {
+            Ok(_) => {
+                self.recv_reset[row] = true;
+                Ok(())
             }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// RFC 9000 section 3.5: a STOP_SENDING for the sending part in `row`
+    /// owes a RESET_STREAM, unless the peer already acknowledged the FIN
+    /// (Data Sent may defer the reset, Data Recvd needs none). The first
+    /// STOP_SENDING's code is kept.
+    pub fn stop_sending(&mut self, row: usize, code: u64) {
+        if self.send_fin_acknowledged[row] {
+            return;
+        }
+        if !self.reset_owed[row] {
+            self.reset_owed[row] = true;
+            self.reset_code[row] = code;
         }
     }
 }
@@ -1746,35 +1827,531 @@ fn read_new_connection_id(peer: &mut PeerIds, payload: &[u8], at: usize) -> Resu
     }
 }
 
+/// The transport error of a refused connection-wide stream frame
+/// (`Control`'s `receive_*`); a quiet outcome accepts it.
+fn control_outcome(outcome: Receive, at: usize) -> Result<usize, Error> {
+    match outcome {
+        Receive::Quiet => Ok(at),
+        Receive::Opened(_) => Ok(at),
+        Receive::EncodingError => Err(Error::FrameEncoding),
+        Receive::StreamStateError => Err(Error::StreamState),
+        Receive::StreamLimitError => Err(Error::StreamLimit),
+    }
+}
+
+/// RFC 9000 section 19.9: a MAX_DATA frame from `at` (after its type).
 fn read_max_data(streams: &mut Streams, payload: &[u8], at: usize) -> Result<usize, Error> {
     match read_varint(payload, at) {
-        Some((maximum, at)) => {
-            streams.raise_max_data(maximum);
-            Ok(at)
-        }
+        Some((maximum, at)) => control_outcome(streams.control.receive_max_data(maximum), at),
         None => Err(Error::FrameEncoding),
     }
 }
 
+/// RFC 9000 sections 3.5 and 19.10: a MAX_STREAM_DATA frame. A
+/// receive-only stream, or a local stream not yet opened, is
+/// STREAM_STATE_ERROR; a new peer bidirectional stream is created.
 fn read_max_stream_data(streams: &mut Streams, payload: &[u8], at: usize) -> Result<usize, Error> {
     let (id, at) = match read_varint(payload, at) {
         Some(v) => v,
         None => return Err(Error::FrameEncoding),
     };
+    let (maximum, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    let row = match streams.row_for_send(id) {
+        Ok(row) => row,
+        Err(e) => return Err(e),
+    };
+    streams.raise_max_stream_data(row, maximum);
+    Ok(at)
+}
+
+/// RFC 9000 sections 3.2, 4.5 and 19.4: a RESET_STREAM frame: stream ID,
+/// application error code and final size.
+fn read_reset_stream(streams: &mut Streams, payload: &[u8], at: usize) -> Result<usize, Error> {
+    let (id, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    let (_, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    let (final_size, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    let row = match streams.row_for_receive(id) {
+        Ok(row) => row,
+        Err(e) => return Err(e),
+    };
+    match streams.receive_reset(row, final_size) {
+        Ok(()) => Ok(at),
+        Err(e) => Err(e),
+    }
+}
+
+/// RFC 9000 sections 3.5 and 19.5: a STOP_SENDING frame: stream ID and
+/// application error code. A receive-only stream, or a local stream not
+/// yet opened, is STREAM_STATE_ERROR.
+fn read_stop_sending(streams: &mut Streams, payload: &[u8], at: usize) -> Result<usize, Error> {
+    let (id, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    let (code, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    let row = match streams.row_for_send(id) {
+        Ok(row) => row,
+        Err(e) => return Err(e),
+    };
+    streams.stop_sending(row, code);
+    Ok(at)
+}
+
+/// RFC 9000 sections 4.6 and 19.11: a MAX_STREAMS frame of `dir`.
+fn read_max_streams(
+    streams: &mut Streams,
+    payload: &[u8],
+    at: usize,
+    dir: Direction,
+) -> Result<usize, Error> {
     match read_varint(payload, at) {
         Some((maximum, at)) => {
-            streams.raise_max_stream_data(id, maximum);
-            Ok(at)
+            control_outcome(streams.control.receive_max_streams(dir, maximum), at)
         }
         None => Err(Error::FrameEncoding),
     }
 }
 
+/// RFC 9000 section 19.12: a DATA_BLOCKED frame changes no limit.
+fn read_data_blocked(streams: &mut Streams, payload: &[u8], at: usize) -> Result<usize, Error> {
+    match read_varint(payload, at) {
+        Some((maximum, at)) => control_outcome(streams.control.receive_data_blocked(maximum), at),
+        None => Err(Error::FrameEncoding),
+    }
+}
+
+/// RFC 9000 section 19.13: a STREAM_DATA_BLOCKED frame changes no limit,
+/// but names the stream: a send-only stream, or a local stream not yet
+/// opened, is STREAM_STATE_ERROR, and a new peer stream is created.
+fn read_stream_data_blocked(
+    streams: &mut Streams,
+    payload: &[u8],
+    at: usize,
+) -> Result<usize, Error> {
+    let (id, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    let (_, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    match streams.row_for_receive(id) {
+        Ok(_) => Ok(at),
+        Err(e) => Err(e),
+    }
+}
+
+/// RFC 9000 section 19.14: a STREAMS_BLOCKED frame changes no limit.
+fn read_streams_blocked(streams: &mut Streams, payload: &[u8], at: usize) -> Result<usize, Error> {
+    match read_varint(payload, at) {
+        Some((maximum, at)) => {
+            control_outcome(streams.control.receive_streams_blocked(maximum), at)
+        }
+        None => Err(Error::FrameEncoding),
+    }
+}
+
+/// RFC 9000 sections 8.2.2 and 19.17: PATH_RESPONSE frames owed, at most
+/// this many (the connection spec's `responseLimit`). A packet whose
+/// PATH_CHALLENGE frames would owe more is discarded (`ReceiveFull`).
+pub const PATH_RESPONSES: usize = 8;
+
+/// RFC 9000 section 7.5: the out-of-order CRYPTO bytes this endpoint
+/// buffers past what TLS has read, the section's minimum.
+pub const CRYPTO_BUFFER: usize = 4096;
+/// The words of the held-byte bitmap.
+const CRYPTO_WORDS: usize = CRYPTO_BUFFER / 64;
+
+/// RFC 9000 section 7.5: whether CRYPTO frames are still buffered.
+#[derive(Clone, Copy)]
+pub enum CryptoMode {
+    Buffer,
+    /// After the handshake, a frame the buffer could not hold was discarded,
+    /// and so is every later one.
+    Discard,
+}
+
+/// RFC 9000 sections 7.5 and 19.6, RFC 9001 section 4.1.3: the CRYPTO
+/// stream of the application space. Byte `offset` lives in slot
+/// `offset % CRYPTO_BUFFER` of the connection's `crypto_data`, which holds
+/// the window from `delivered` (what TLS has read) for `CRYPTO_BUFFER`
+/// octets; `held` marks the slots that hold received bytes.
+#[derive(Clone, Copy)]
+pub struct CryptoReceive {
+    pub delivered: u64,
+    pub held: [u64; CRYPTO_WORDS],
+    pub mode: CryptoMode,
+}
+
+impl CryptoReceive {
+    pub fn new() -> Self {
+        Self {
+            delivered: 0,
+            held: [0; CRYPTO_WORDS],
+            mode: CryptoMode::Buffer,
+        }
+    }
+
+    pub fn is_held(&self, slot: usize) -> bool {
+        self.held[slot / 64] & (1u64 << (slot % 64)) != 0
+    }
+
+    /// RFC 9000 sections 2.2, 7.5 and 19.6 (the connection spec's `Insert`):
+    /// the first copy of each byte is kept; bytes TLS has read are
+    /// duplicates. Only slots not yet held are written, so the bytes of
+    /// held slots never change. A frame that ends past the window is
+    /// discarded with every later frame, which section 7.5 permits once the
+    /// handshake is complete; this connection is confirmed.
+    fn insert(&mut self, data: &mut [u8; CRYPTO_BUFFER], offset: u64, bytes: &[u8]) {
+        if let CryptoMode::Discard = self.mode {
+            return;
+        }
+        let end = offset + bytes.len() as u64;
+        if end > self.delivered {
+            if end - self.delivered > CRYPTO_BUFFER as u64 {
+                self.mode = CryptoMode::Discard;
+                return;
+            }
+        }
+        let mut i = 0;
+        while i < bytes.len() {
+            let at = offset + i as u64;
+            if at >= self.delivered {
+                let slot = (at % CRYPTO_BUFFER as u64) as usize;
+                if !self.is_held(slot) {
+                    data[slot] = bytes[i];
+                    self.held[slot / 64] |= 1u64 << (slot % 64);
+                }
+            }
+            i += 1;
+        }
+    }
+
+    /// RFC 9001 section 4.1.3: TLS reads the bytes in order from
+    /// `delivered`, as many as are held without a gap and fit `out`.
+    pub fn read(&mut self, data: &[u8; CRYPTO_BUFFER], out: &mut [u8]) -> usize {
+        let mut n = 0;
+        while n < out.len() {
+            let slot = (self.delivered % CRYPTO_BUFFER as u64) as usize;
+            if !self.is_held(slot) {
+                return n;
+            }
+            out[n] = data[slot];
+            self.held[slot / 64] &= !(1u64 << (slot % 64));
+            self.delivered += 1;
+            n += 1;
+        }
+        n
+    }
+}
+
+impl Default for CryptoReceive {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// RFC 9000 section 19.19: which layer a CONNECTION_CLOSE came from.
+#[derive(Clone, Copy)]
+pub enum CloseLayer {
+    /// Type 0x1c: QUIC, with the type of the frame that caused it.
+    Transport(u64),
+    /// Type 0x1d: the application.
+    Application,
+}
+
+/// RFC 9000 sections 10.2.2 and 19.19: the CONNECTION_CLOSE the peer sent.
+#[derive(Clone, Copy)]
+pub struct PeerClose {
+    pub code: u64,
+    pub layer: CloseLayer,
+}
+
+/// The connection state the frame walk reads and writes besides the packet
+/// space, the stream table and the peer's connection IDs. Drafted with
+/// them, so it changes only when the whole packet is accepted.
+#[derive(Clone, Copy)]
+pub struct Link {
+    /// RFC 9000 section 8.2.2: the data of each PATH_CHALLENGE to echo in a
+    /// PATH_RESPONSE, each the eight octets read as one big-endian integer.
+    /// A ring: the oldest is in row `response_head`, and `responding` rows
+    /// follow it.
+    pub responses: [u64; PATH_RESPONSES],
+    pub response_head: usize,
+    pub responding: usize,
+    /// RFC 9000 sections 5.1.1 and 19.16: the sequence numbers below this
+    /// were issued to the peer. This endpoint issues only the connection ID
+    /// of the handshake, sequence 0.
+    pub local_issued: u64,
+    /// The sequence number of the connection ID packets reach this
+    /// endpoint with (`check_short_header` accepts only that one).
+    pub local_sequence: u64,
+    /// The length of that connection ID.
+    pub local_cid_len: usize,
+    /// RFC 9000 section 10.2.2: the peer's CONNECTION_CLOSE.
+    pub peer_close: Option<PeerClose>,
+    pub crypto: CryptoReceive,
+}
+
+impl Link {
+    fn new(local_cid_len: usize) -> Self {
+        Self {
+            responses: [0; PATH_RESPONSES],
+            response_head: 0,
+            responding: 0,
+            local_issued: 1,
+            local_sequence: 0,
+            local_cid_len,
+            peer_close: None,
+            crypto: CryptoReceive::new(),
+        }
+    }
+
+    /// The oldest owed PATH_RESPONSE data, removed from the queue.
+    fn take_response(&mut self) -> Option<u64> {
+        if self.responding == 0 {
+            return None;
+        }
+        let data = self.responses[self.response_head];
+        self.response_head = (self.response_head + 1) % PATH_RESPONSES;
+        self.responding -= 1;
+        Some(data)
+    }
+
+    /// Owes a PATH_RESPONSE with `data`, if the ring has room.
+    fn owe_response(&mut self, data: u64) -> Responses {
+        if self.responding >= PATH_RESPONSES {
+            return Responses::Overflow;
+        }
+        let row = (self.response_head + self.responding) % PATH_RESPONSES;
+        self.responses[row] = data;
+        self.responding += 1;
+        Responses::Fit
+    }
+}
+
+/// RFC 9000 sections 7.5 and 19.6: a CRYPTO frame: offset, length and data.
+/// The end stays below 2^62.
+fn read_crypto(
+    link: &mut Link,
+    data: &mut [u8; CRYPTO_BUFFER],
+    payload: &[u8],
+    at: usize,
+) -> Result<usize, Error> {
+    let (offset, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    let (length, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    if length > (payload.len() - at) as u64 {
+        return Err(Error::FrameEncoding);
+    }
+    if offset + length >= PN_LIMIT {
+        return Err(Error::FrameEncoding);
+    }
+    let end = at + length as usize;
+    link.crypto.insert(data, offset, &payload[at..end]);
+    Ok(end)
+}
+
+/// RFC 9000 section 19.7: a NEW_TOKEN frame. Only a server sends one, so a
+/// server that receives one has a PROTOCOL_VIOLATION (sections 12.4 and
+/// 12.5); an empty token is FRAME_ENCODING_ERROR. A client may keep the
+/// token for a future connection; this one drops it.
+fn read_new_token(payload: &[u8], at: usize, role: Role) -> Result<usize, Error> {
+    let (length, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    if length > (payload.len() - at) as u64 {
+        return Err(Error::FrameEncoding);
+    }
+    if let Role::Server = role {
+        return Err(Error::ProtocolViolation);
+    }
+    if length == 0 {
+        return Err(Error::FrameEncoding);
+    }
+    Ok(at + length as usize)
+}
+
+/// RFC 9000 sections 5.1.2 and 19.16: a RETIRE_CONNECTION_ID frame. A
+/// sequence number this endpoint never issued, the one of the connection ID
+/// the packet arrived with, or any when this endpoint uses a zero-length
+/// connection ID, is PROTOCOL_VIOLATION. Every other issued sequence number
+/// is retired; this endpoint issues no other.
+fn read_retire_connection_id(link: &Link, payload: &[u8], at: usize) -> Result<usize, Error> {
+    let (sequence, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    if link.local_cid_len == 0 {
+        return Err(Error::ProtocolViolation);
+    }
+    if sequence >= link.local_issued {
+        return Err(Error::ProtocolViolation);
+    }
+    if sequence == link.local_sequence {
+        return Err(Error::ProtocolViolation);
+    }
+    Ok(at)
+}
+
+/// The eight data octets of a PATH_CHALLENGE or PATH_RESPONSE frame, read
+/// as one big-endian integer.
+fn read_path_data(payload: &[u8], at: usize) -> Option<u64> {
+    if payload.len() - at < 8 {
+        return None;
+    }
+    let mut data = 0u64;
+    let mut i = 0;
+    while i < 8 {
+        data = (data << 8) | payload[at + i] as u64;
+        i += 1;
+    }
+    Some(data)
+}
+
+/// The eight octets of path data held as one big-endian integer.
+fn path_octets(data: u64) -> [u8; 8] {
+    let mut out = [0u8; 8];
+    let mut i = 0;
+    while i < 8 {
+        out[i] = (data >> (8 * (7 - i))) as u8;
+        i += 1;
+    }
+    out
+}
+
+/// RFC 9000 sections 8.2.2 and 19.17: a PATH_CHALLENGE owes a PATH_RESPONSE
+/// with the same data. When `PATH_RESPONSES` are already owed the packet is
+/// marked for discarding.
+fn read_path_challenge(
+    link: &mut Link,
+    walk: &mut Walk,
+    payload: &[u8],
+    at: usize,
+) -> Result<usize, Error> {
+    let data = match read_path_data(payload, at) {
+        Some(data) => data,
+        None => return Err(Error::FrameEncoding),
+    };
+    match link.owe_response(data) {
+        Responses::Fit => {}
+        Responses::Overflow => walk.responses = Responses::Overflow,
+    }
+    Ok(at + 8)
+}
+
+/// RFC 9000 sections 8.2.3 and 19.18: a PATH_RESPONSE validates the path of
+/// a PATH_CHALLENGE with the same data. This endpoint sends no challenge,
+/// so none matches; an unmatched response is ignored (`QuicPathEngineSpec`:
+/// only a matching one validates; section 19.18 makes the error a MAY).
+fn read_path_response(payload: &[u8], at: usize) -> Result<usize, Error> {
+    match read_path_data(payload, at) {
+        Some(_) => Ok(at + 8),
+        None => Err(Error::FrameEncoding),
+    }
+}
+
+/// RFC 9000 sections 10.2.2 and 19.19: a CONNECTION_CLOSE frame of type
+/// `kind`: error code, the triggering frame type for 0x1c, and the reason.
+/// The connection drains, and stream activity ends (section 3.4). The
+/// frames after it are not processed (the connection spec's
+/// `Frames.stop`), so the walk resumes at the end of the payload.
+fn read_connection_close(
+    streams: &mut Streams,
+    link: &mut Link,
+    payload: &[u8],
+    at: usize,
+    kind: u8,
+) -> Result<usize, Error> {
+    let (code, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    let (layer, at) = if kind == 0x1c {
+        match read_varint(payload, at) {
+            Some((frame, at)) => (CloseLayer::Transport(frame), at),
+            None => return Err(Error::FrameEncoding),
+        }
+    } else {
+        (CloseLayer::Application, at)
+    };
+    let (length, at) = match read_varint(payload, at) {
+        Some(v) => v,
+        None => return Err(Error::FrameEncoding),
+    };
+    if length > (payload.len() - at) as u64 {
+        return Err(Error::FrameEncoding);
+    }
+    link.peer_close = Some(PeerClose { code, layer });
+    let _ = streams.control.close();
+    Ok(payload.len())
+}
+
+/// RFC 9000 section 19.20: only a server sends HANDSHAKE_DONE, so a server
+/// that receives one has a PROTOCOL_VIOLATION. A client confirms the
+/// handshake (RFC 9001 section 4.1.2); this connection starts confirmed,
+/// so the frame and any repeat change nothing.
+fn read_handshake_done(at: usize, role: Role) -> Result<usize, Error> {
+    match role {
+        Role::Server => Err(Error::ProtocolViolation),
+        Role::Client => Ok(at),
+    }
+}
+
+/// RFC 9000 section 12.4: a frame type outside Table 3 is
+/// FRAME_ENCODING_ERROR. The type is a variable-length integer; a defined
+/// type in a longer encoding than necessary may be PROTOCOL_VIOLATION,
+/// which this endpoint reports.
+fn read_unknown_type(payload: &[u8], at: usize) -> Result<usize, Error> {
+    match read_varint(payload, at) {
+        Some((kind, _)) => {
+            if kind <= 0x1e {
+                Err(Error::ProtocolViolation)
+            } else {
+                Err(Error::FrameEncoding)
+            }
+        }
+        None => Err(Error::FrameEncoding),
+    }
+}
+
+/// Whether the PATH_RESPONSE frames a packet owes fit the connection's.
+#[derive(Clone, Copy)]
+enum Responses {
+    Fit,
+    /// The packet is discarded (the connection spec's `ReceiveFull`).
+    Overflow,
+}
+
 /// The state a packet's frame walk carries besides the tables: the staged
-/// recovery estimates and what the frames found so far.
+/// recovery estimates, what the frames found so far, and whether the
+/// PATH_RESPONSE frames the packet owes fit.
 struct Walk {
     recovery: Recovery,
     summary: Summary,
+    responses: Responses,
 }
 
 /// One ACK frame at `at` (after its type): mark what it covers, then apply
@@ -1805,11 +2382,15 @@ fn read_ack_step(
     Ok(read.end)
 }
 
-/// One frame at `at`. Returns the position after it.
+/// One frame at `at`, by its type (RFC 9000 section 12.4, Table 3).
+/// Returns the position after it. PADDING, ACK and CONNECTION_CLOSE are not
+/// ack-eliciting (section 13.2.1); every other frame is.
 fn read_frame(
     space: &mut PacketSpace,
     streams: &mut Streams,
     peer: &mut PeerIds,
+    link: &mut Link,
+    crypto: &mut [u8; CRYPTO_BUFFER],
     walk: &mut Walk,
     payload: &[u8],
     at: usize,
@@ -1826,6 +2407,12 @@ fn read_frame(
     if kind == 0x03 {
         return read_ack_step(space, streams, walk, payload, after, true, context);
     }
+    if kind == 0x1c {
+        return read_connection_close(streams, link, payload, after, kind);
+    }
+    if kind == 0x1d {
+        return read_connection_close(streams, link, payload, after, kind);
+    }
     walk.summary.eliciting = true;
     if kind == 0x01 {
         return Ok(after);
@@ -1835,28 +2422,75 @@ fn read_frame(
             return read_stream(streams, payload, after, kind, &mut walk.summary);
         }
     }
+    if kind == 0x04 {
+        return read_reset_stream(streams, payload, after);
+    }
+    if kind == 0x05 {
+        return read_stop_sending(streams, payload, after);
+    }
+    if kind == 0x06 {
+        return read_crypto(link, crypto, payload, after);
+    }
+    if kind == 0x07 {
+        return read_new_token(payload, after, context.role);
+    }
     if kind == 0x10 {
         return read_max_data(streams, payload, after);
     }
     if kind == 0x11 {
         return read_max_stream_data(streams, payload, after);
     }
+    if kind == 0x12 {
+        return read_max_streams(streams, payload, after, Direction::Bidi);
+    }
+    if kind == 0x13 {
+        return read_max_streams(streams, payload, after, Direction::Uni);
+    }
+    if kind == 0x14 {
+        return read_data_blocked(streams, payload, after);
+    }
+    if kind == 0x15 {
+        return read_stream_data_blocked(streams, payload, after);
+    }
+    if kind == 0x16 {
+        return read_streams_blocked(streams, payload, after);
+    }
+    if kind == 0x17 {
+        return read_streams_blocked(streams, payload, after);
+    }
     if kind == 0x18 {
         return read_new_connection_id(peer, payload, after);
     }
-    Err(Error::Unsupported)
+    if kind == 0x19 {
+        return read_retire_connection_id(link, payload, after);
+    }
+    if kind == 0x1a {
+        return read_path_challenge(link, walk, payload, after);
+    }
+    if kind == 0x1b {
+        return read_path_response(payload, after);
+    }
+    if kind == 0x1e {
+        return read_handshake_done(after, context.role);
+    }
+    read_unknown_type(payload, at)
 }
 
-/// RFC 9000 section 12.4: the frames of a payload, in order. The tables
-/// and `recovery` change only if every frame is accepted.
+/// RFC 9000 section 12.4: the frames of a payload, in order. The tables,
+/// `link` and `recovery` change only if every frame is accepted and the
+/// packet is not discarded. CRYPTO bytes are written straight into
+/// `crypto`, only into slots `link.crypto` does not hold, so the bytes it
+/// holds change only with it.
 pub fn read_frames(
     space: &mut PacketSpace,
     streams: &mut Streams,
     peer: &mut PeerIds,
+    link: &mut Link,
+    crypto: &mut [u8; CRYPTO_BUFFER],
     recovery: &mut Recovery,
     payload: &[u8],
     context: &AckContext,
-) -> Result<Summary, Error> {
+) -> Result<Summary, ReceiveError> {
     if !payload.is_empty() {
         let kind = payload[0];
         if kind >= 0x08 && kind <= 0x0f {
@@ -1864,7 +2498,7 @@ pub fn read_frames(
             let mut summary = Summary::new();
             let end = match read_stream(&mut stream_draft, payload, 1, kind, &mut summary) {
                 Ok(end) => end,
-                Err(error) => return Err(error),
+                Err(error) => return Err(ReceiveError::Close(error)),
             };
             if end == payload.len() {
                 summary.eliciting = true;
@@ -1876,26 +2510,34 @@ pub fn read_frames(
     let mut space_draft = *space;
     let mut stream_draft = *streams;
     let mut peer_draft = *peer;
+    let mut link_draft = *link;
     let mut walk = Walk {
         recovery: *recovery,
         summary: Summary::new(),
+        responses: Responses::Fit,
     };
     match read_frames_in_order(
         &mut space_draft,
         &mut stream_draft,
         &mut peer_draft,
+        &mut link_draft,
+        crypto,
         &mut walk,
         payload,
         context,
     ) {
-        Ok(()) => {
-            *space = space_draft;
-            *streams = stream_draft;
-            *peer = peer_draft;
-            *recovery = walk.recovery;
-            Ok(walk.summary)
-        }
-        Err(error) => Err(error),
+        Ok(()) => match walk.responses {
+            Responses::Fit => {
+                *space = space_draft;
+                *streams = stream_draft;
+                *peer = peer_draft;
+                *link = link_draft;
+                *recovery = walk.recovery;
+                Ok(walk.summary)
+            }
+            Responses::Overflow => Err(ReceiveError::Discard(Discard::Responses)),
+        },
+        Err(error) => Err(ReceiveError::Close(error)),
     }
 }
 
@@ -1903,13 +2545,17 @@ fn read_frames_in_order(
     space: &mut PacketSpace,
     streams: &mut Streams,
     peer: &mut PeerIds,
+    link: &mut Link,
+    crypto: &mut [u8; CRYPTO_BUFFER],
     walk: &mut Walk,
     payload: &[u8],
     context: &AckContext,
 ) -> Result<(), Error> {
     let mut at = 0;
     while at < payload.len() {
-        at = match read_frame(space, streams, peer, walk, payload, at, context) {
+        at = match read_frame(
+            space, streams, peer, link, crypto, walk, payload, at, context,
+        ) {
             Ok(next) => next,
             Err(e) => return Err(e),
         };
@@ -2033,6 +2679,9 @@ fn check_short_header(packet: &[u8], cid: &[u8; CID], cid_len: usize) -> Option<
 pub enum SendRefusal {
     Closed,
     UnknownStream,
+    /// RFC 9000 sections 3.3 and 3.5: the peer's STOP_SENDING owes a
+    /// RESET_STREAM, after which no STREAM frame may be sent.
+    Reset,
     Tracking,
     Unencodable,
     NoRoom,
@@ -2067,15 +2716,60 @@ pub struct Config {
     /// Negotiated idle timeout in milliseconds, or zero if disabled.
     pub idle_timeout: u64,
     pub active_cid_limit: usize,
+    /// RFC 9000 sections 4.6 and 18.2: the stream counts this endpoint
+    /// allows the peer (its initial_max_streams_bidi and _uni).
     pub peer_bidi_limit: u64,
     pub peer_uni_limit: u64,
+    /// The stream counts the peer allows this endpoint (the peer's
+    /// initial_max_streams_bidi and _uni).
+    pub local_bidi_limit: u64,
+    pub local_uni_limit: u64,
     pub max_data_local: u64,
     pub max_data_peer: u64,
     pub max_stream_data_local: u64,
     pub max_stream_data_peer: u64,
+    /// The storage limits of the send buffers the caller keeps per stream.
+    pub send_limits: SendLimits,
     pub key_limit: u64,
     /// Maximum failed opens across the connection's negotiated AEAD keys.
     pub integrity_limit: u64,
+}
+
+/// RFC 9000 section 4.1: the interval at which a blocked sender repeats
+/// DATA_BLOCKED; any positive one is permitted.
+const BLOCKED_PERIOD_MS: u64 = 1000;
+
+/// RFC 9000 sections 4.1, 4.6 and 18.2: the stream control of a
+/// connection with `config`'s transport parameters. One limit stands for
+/// the three initial_max_stream_data parameters of each side.
+fn stream_control(config: &Config) -> Option<Control> {
+    let server = match config.role {
+        Role::Client => false,
+        Role::Server => true,
+    };
+    let local = StreamParameters {
+        max_data: config.max_data_local,
+        bidi_local: config.max_stream_data_local,
+        bidi_remote: config.max_stream_data_local,
+        uni: config.max_stream_data_local,
+        streams_bidi: config.peer_bidi_limit,
+        streams_uni: config.peer_uni_limit,
+    };
+    let peer = StreamParameters {
+        max_data: config.max_data_peer,
+        bidi_local: config.max_stream_data_peer,
+        bidi_remote: config.max_stream_data_peer,
+        uni: config.max_stream_data_peer,
+        streams_bidi: config.local_bidi_limit,
+        streams_uni: config.local_uni_limit,
+    };
+    let rows = StreamConfig {
+        receive_window: config.max_stream_data_local,
+        connection_window: config.max_data_local,
+        send: config.send_limits,
+        live_capacity: [STREAMS as u64; 4],
+    };
+    Control::new(server, local, peer, BLOCKED_PERIOD_MS, rows)
 }
 
 /// The connection state of `QuicConnSpec.Machine` that the hot paths touch:
@@ -2115,6 +2809,11 @@ pub struct Connection<A> {
     pub peer_ack_delay_exponent: u8,
     pub idle_timeout: u64,
     pub idle_armed_by_send: bool,
+    /// The connection state the frame walk keeps besides the tables above.
+    pub link: Link,
+    /// RFC 9000 section 7.5: the application-level CRYPTO bytes, in the
+    /// slots `link.crypto` describes.
+    pub crypto: [u8; CRYPTO_BUFFER],
 }
 
 fn keys<A>(aead: A, iv: [u8; NONCE], limit: u64) -> Keys<A> {
@@ -2154,9 +2853,9 @@ impl<A: Aead> Connection<A> {
         if config.peer_bidi_limit.saturating_add(config.peer_uni_limit) > STREAMS as u64 {
             return None;
         }
-        let local_bit = match config.role {
-            Role::Client => 0,
-            Role::Server => 1,
+        let control = match stream_control(config) {
+            Some(control) => control,
+            None => return None,
         };
         let role = config.role;
         let streams = Streams {
@@ -2169,15 +2868,12 @@ impl<A: Aead> Connection<A> {
             recv_max: [0; STREAMS],
             final_size: [0; STREAMS],
             fin_known: [false; STREAMS],
-            max_data_peer: config.max_data_peer,
+            recv_reset: [false; STREAMS],
+            reset_owed: [false; STREAMS],
+            reset_code: [0; STREAMS],
             data_sent: 0,
-            max_data_local: config.max_data_local,
             data_received: 0,
-            peer_bidi_limit: config.peer_bidi_limit,
-            peer_uni_limit: config.peer_uni_limit,
-            local_bit,
-            initial_recv_max: config.max_stream_data_local,
-            initial_send_max: config.max_stream_data_peer,
+            control,
             send_fin_known: [false; STREAMS],
             send_fin_pending: [false; STREAMS],
             send_fin_acknowledged: [false; STREAMS],
@@ -2217,7 +2913,24 @@ impl<A: Aead> Connection<A> {
             peer_ack_delay_exponent: config.ack_delay_exponent,
             idle_timeout: config.idle_timeout,
             idle_armed_by_send: false,
+            link: Link::new(config.local_cid_len),
+            crypto: [0; CRYPTO_BUFFER],
         })
+    }
+
+    /// RFC 9001 section 4.1.3: TLS reads the application-level CRYPTO bytes
+    /// in order into `out`. Returns how many were read.
+    pub fn read_crypto(&mut self, out: &mut [u8]) -> usize {
+        self.link.crypto.read(&self.crypto, out)
+    }
+
+    /// RFC 9000 section 8.2.2: the data of the oldest PATH_CHALLENGE still
+    /// owed a PATH_RESPONSE, removed as the caller sends that response.
+    pub fn take_path_response(&mut self) -> Option<[u8; 8]> {
+        match self.link.take_response() {
+            Some(data) => Some(path_octets(data)),
+            None => None,
+        }
     }
 
     fn live(&self) -> bool {
@@ -2350,19 +3063,41 @@ impl<A: Aead> Connection<A> {
             &mut self.application,
             &mut self.streams,
             &mut self.peer_ids,
+            &mut self.link,
+            &mut self.crypto,
             &mut self.recovery,
             payload,
             &context,
         ) {
             Ok(s) => s,
-            Err(e) => return Err(self.close(e)),
+            Err(ReceiveError::Close(e)) => return Err(self.close(e)),
+            Err(ReceiveError::Discard(d)) => return Err(ReceiveError::Discard(d)),
         };
         self.after_receive(&summary, now, opened.number, congestion_experienced);
         self.application.record_received(opened.number);
+        match self.link.peer_close {
+            Some(_) => self.drain(now),
+            None => {}
+        }
         Ok(Received {
             number: opened.number,
             summary,
         })
+    }
+
+    /// RFC 9000 section 10.2.2: after the peer's CONNECTION_CLOSE the
+    /// connection drains: it sends nothing more, so no acknowledgment or
+    /// loss timer runs, and it ends three PTOs later (section 10.2), when
+    /// the idle row fires.
+    fn drain(&mut self, now: Time) {
+        let pto = self.pto();
+        self.phase = State::Draining;
+        self.timers.cancel(ACK_TIMER);
+        self.timers.cancel(LOSS_TIMER);
+        let period = pto.saturating_add(pto).saturating_add(pto);
+        let _ = self
+            .timers
+            .arm(IDLE_TIMER, Time(now.0.saturating_add(period)));
     }
 
     /// RFC 9000 sections 10.1 and 13.2.1; RFC 9002 section 6.2: an
@@ -2475,8 +3210,11 @@ impl<A: Aead> Connection<A> {
             return Some(SendRefusal::UnknownStream);
         }
         let id = self.streams.id[row];
-        if (id & 2 != 0) & (id & 1 != self.streams.local_bit) {
+        if (id & 2 != 0) & !self.streams.control.local(id) {
             return Some(SendRefusal::UnknownStream);
+        }
+        if self.streams.reset_owed[row] {
+            return Some(SendRefusal::Reset);
         }
         if !self.application.can_track() {
             return Some(SendRefusal::Tracking);

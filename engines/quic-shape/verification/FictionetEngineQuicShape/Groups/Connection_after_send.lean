@@ -42,7 +42,7 @@ def Connection.after_send
     then Streams.sent_fin self.streams row
     else ok self.streams
   let (r, s1, o, o1, ps2, o2, o3, o4, o5, o6, o7, b, a, i1, pi, s2, tt, r1, i2,
-    i3, o8, i4, i5, i6, i7, b1) ←
+    i3, o8, i4, i5, i6, i7, b1, l, a1) ←
     if self.idle_armed_by_send
     then
       ok (self.role, self.phase, self.initial, self.handshake, ps1,
@@ -53,7 +53,7 @@ def Connection.after_send
         self.auth_failures, self.integrity_limit, self.close_error,
         self.local_max_ack_delay, self.peer_max_ack_delay,
         self.peer_ack_delay_exponent, self.idle_timeout,
-        self.idle_armed_by_send)
+        self.idle_armed_by_send, self.link, self.crypto)
     else
       do
       let self1 ←
@@ -72,7 +72,8 @@ def Connection.after_send
         self1.local_cid_len, self1.peer_ids, self1.streams, self1.timers,
         self1.recovery, self1.auth_failures, self1.integrity_limit,
         self1.close_error, self1.local_max_ack_delay, self1.peer_max_ack_delay,
-        self1.peer_ack_delay_exponent, self1.idle_timeout, true)
+        self1.peer_ack_delay_exponent, self1.idle_timeout, true, self1.link,
+        self1.crypto)
   let self1 ←
     Connection.rearm_loss AeadInst
       {
@@ -101,7 +102,9 @@ def Connection.after_send
         peer_max_ack_delay := i5,
         peer_ack_delay_exponent := i6,
         idle_timeout := i7,
-        idle_armed_by_send := b1
+        idle_armed_by_send := b1,
+        link := l,
+        crypto := a1
       }
   ok (total, self1)
 

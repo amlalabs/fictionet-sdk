@@ -9,7 +9,7 @@ public import FictionetEngineQuicShape.Groups.Error
 public import FictionetEngineQuicShape.Groups.PacketSpace_is_duplicate_loop
 public import FictionetEngineQuicShape.Groups.PacketSpace_make_room
 public import FictionetEngineQuicShape.Groups.Discard
-public import FictionetEngineQuicShape.Groups.Walk
+public import FictionetEngineQuicShape.Groups.read_ack_step
 public import FictionetEngineQuicShape.Groups.Opened
 public import FictionetEngineQuicShape.Groups.check_short_header_loop
 public import FictionetEngineQuicShape.Groups.Received
@@ -17,6 +17,7 @@ public import FictionetEngineQuicShape.Groups.Connection
 public import FictionetEngineQuicShape.Groups.Connection_live
 public import FictionetEngineQuicShape.Groups.Connection_ack_context
 public import FictionetEngineQuicShape.Groups.Connection_arm_ack_before
+public import FictionetEngineQuicShape.Groups.Connection_drain
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,9 +75,9 @@ def Connection.accept
           core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) packet
             { start := opened.start, «end» := i }
-        let (r, ps, s, pi, r1) ←
-          read_frames self.application self.streams self.peer_ids self.recovery
-            payload context
+        let (r, ps, s, pi, l, a, r1) ←
+          read_frames self.application self.streams self.peer_ids self.link
+            self.crypto self.recovery payload context
         match r with
         | core.result.Result.Ok s1 =>
           let self1 ←
@@ -87,24 +88,50 @@ def Connection.accept
                   application := ps,
                   peer_ids := pi,
                   streams := s,
-                  recovery := r1
+                  recovery := r1,
+                  link := l,
+                  crypto := a
               } s1 now opened.number congestion_experienced
           let ps1 ←
             PacketSpace.record_received self1.application opened.number
-          ok (core.result.Result.Ok { number := opened.number, summary := s1 },
-            { self1 with application := ps1 })
-        | core.result.Result.Err e =>
-          let (re, self1) ←
-            Connection.close AeadInst
+          match self1.link.peer_close with
+          | none =>
+            ok (core.result.Result.Ok
+              { number := opened.number, summary := s1 },
+              { self1 with application := ps1 })
+          | some _ =>
+            let self2 ←
+              Connection.drain AeadInst { self1 with application := ps1 } now
+            ok (core.result.Result.Ok
+              { number := opened.number, summary := s1 }, self2)
+        | core.result.Result.Err re =>
+          match re with
+          | ReceiveError.Discard _ =>
+            ok (core.result.Result.Err re,
               {
                 self
                   with
                   application := ps,
                   peer_ids := pi,
                   streams := s,
-                  recovery := r1
-              } e
-          ok (core.result.Result.Err re, self1)
+                  recovery := r1,
+                  link := l,
+                  crypto := a
+              })
+          | ReceiveError.Close e =>
+            let (re1, self1) ←
+              Connection.close AeadInst
+                {
+                  self
+                    with
+                    application := ps,
+                    peer_ids := pi,
+                    streams := s,
+                    recovery := r1,
+                    link := l,
+                    crypto := a
+                } e
+            ok (core.result.Result.Err re1, self1)
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::discard]:
     Source: 'engines/quic-shape/src/lib.rs' -/
@@ -132,6 +159,7 @@ def Connection.discard
         { self with auth_failures := i })
   | Discard.Duplicate => ok (ReceiveError.Discard Discard.Duplicate, self)
   | Discard.Closed => ok (ReceiveError.Discard Discard.Closed, self)
+  | Discard.Responses => ok (ReceiveError.Discard Discard.Responses, self)
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::receive_with_ecn]:
     Source: 'engines/quic-shape/src/lib.rs'

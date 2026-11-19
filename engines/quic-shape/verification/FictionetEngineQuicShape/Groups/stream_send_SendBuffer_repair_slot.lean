@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.stream_send_Entry
-public import FictionetEngineQuicShape.Groups.stream_control_SendLimits
 public import FictionetEngineQuicShape.Groups.stream_send_FirstByte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -18,30 +18,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_quic_shape
-/-- [fictionet_engine_quic_shape::Streams]
+/-- [fictionet_engine_quic_shape::PATH_RESPONSES]
     Source: 'engines/quic-shape/src/lib.rs'
     Visibility: public -/
-structure Streams where
-  id : Array Std.U64 16#usize
-  «open» : Array Bool 16#usize
-  send_next : Array Std.U64 16#usize
-  send_high : Array Std.U64 16#usize
-  send_max : Array Std.U64 16#usize
-  recv_high : Array Std.U64 16#usize
-  recv_max : Array Std.U64 16#usize
-  final_size : Array Std.U64 16#usize
-  fin_known : Array Bool 16#usize
-  max_data_peer : Std.U64
-  data_sent : Std.U64
-  max_data_local : Std.U64
-  data_received : Std.U64
-  peer_bidi_limit : Std.U64
-  peer_uni_limit : Std.U64
-  local_bit : Std.U64
-  initial_recv_max : Std.U64
-  initial_send_max : Std.U64
-  send_fin_known : Array Bool 16#usize
-  send_fin_pending : Array Bool 16#usize
-  send_fin_acknowledged : Array Bool 16#usize
+@[global_simps, irreducible] def PATH_RESPONSES : Std.Usize := 8#usize
 
 end fictionet_engine_quic_shape

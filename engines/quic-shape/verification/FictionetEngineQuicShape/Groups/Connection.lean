@@ -7,9 +7,10 @@ public import FictionetEngineQuicShape.Groups.State
 public import FictionetEngineQuicShape.Groups.Keys
 public import FictionetEngineQuicShape.Groups.Recovery
 public import FictionetEngineQuicShape.Groups.PacketSpace
-public import FictionetEngineQuicShape.Groups.Streams
+public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 public import FictionetEngineQuicShape.Groups.Error
 public import FictionetEngineQuicShape.Groups.PeerIds
+public import FictionetEngineQuicShape.Groups.CloseLayer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,5 +58,7 @@ structure Connection (A : Type _) where
   peer_ack_delay_exponent : Std.U8
   idle_timeout : Std.U64
   idle_armed_by_send : Bool
+  link : Link
+  crypto : Array Std.U8 4096#usize
 
 end fictionet_engine_quic_shape

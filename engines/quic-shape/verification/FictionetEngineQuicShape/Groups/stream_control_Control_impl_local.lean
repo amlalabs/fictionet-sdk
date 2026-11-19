@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineQuicShape.Groups.STREAMS
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.PacketSpace
+public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 public import FictionetEngineQuicShape.Groups.SendRefusal
 public import FictionetEngineQuicShape.Groups.Connection
 public import FictionetEngineQuicShape.Groups.Connection_live
@@ -24,6 +25,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_quic_shape
+/-- [fictionet_engine_quic_shape::stream::control::{fictionet_engine_quic_shape::stream::control::Control}::local]:
+    Source: 'engines/quic-shape/src/stream/control.rs'
+    Visibility: public -/
+def stream.control.Control.impl.local
+  (self : stream.control.Control) (id : Std.U64) : Result Bool := do
+  let i ← id % 2#u64
+  ok ((i = 1#u64) = self.server)
+
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::send_check]:
     Source: 'engines/quic-shape/src/lib.rs' -/
 def Connection.send_check
@@ -41,14 +50,18 @@ def Connection.send_check
       then
         let id ← Array.index_usize self.streams.id row
         let i ← lift (id &&& 2#u64)
-        let i1 ← lift (id &&& 1#u64)
-        if (i != 0#u64) && (i1 != self.streams.local_bit)
+        let b2 ← stream.control.Control.impl.local self.streams.control id
+        if (i != 0#u64) && (¬ b2)
         then ok (some SendRefusal.UnknownStream)
         else
-          let b2 ← PacketSpace.can_track self.application
-          if b2
-          then ok none
-          else ok (some SendRefusal.Tracking)
+          let b3 ← Array.index_usize self.streams.reset_owed row
+          if b3
+          then ok (some SendRefusal.Reset)
+          else
+            let b4 ← PacketSpace.can_track self.application
+            if b4
+            then ok none
+            else ok (some SendRefusal.Tracking)
       else ok (some SendRefusal.UnknownStream)
   else ok (some SendRefusal.Closed)
 
