@@ -2,6 +2,8 @@
 
 ## Done
 
+- Merged TLS round 28 through `ba9b3a9eae`. `RecordsShape.commit` covers the shape of the write keys across a committed message. The engine transition definitions are identical to the preceding merge.
+
 - `PrepareShare` now uses core's `Generator` with one checked draw index and a table allocated from configured groups. Replacing a key preserves its physical slot and moves only its index to the end of the spec order. `Share.prepare_share_step` verifies the public call. A taken step updates the spec's private shares and increments the entropy index without an effect. A refusal returns the exact endpoint and excludes a spec step within `Share.Fits`. `Share.prepare_share_witness` starts the translated transport with an empty share table, runs the translated ChaCha20 generator on the default client's X25519 preparation, and observes the stored material and next index. The package passed 5,060 Lean jobs, 47 engine and 37 codec tests, crate Clippy, formatting and Aeneas generation and freshness.
 - Merged TLS history through `3d8981c4ea` in `3899fd8712`. The 3,762-job `TlsClientRecords` check covers the client record counters and write shape used by the future flight path. The engine transition definitions are identical to the preceding merge.
 - Merged TLS history through `7a9bccc032` in `e1d7cd37aa`. `client_messages_enabled` constructs the client messages, including a separate EndOfEarlyData when required, under the reachable client invariants and support laws. The proof and the translated control witnesses passed together in 5,006 jobs.
