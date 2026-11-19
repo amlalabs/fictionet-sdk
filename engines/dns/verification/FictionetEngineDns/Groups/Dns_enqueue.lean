@@ -11,12 +11,10 @@ public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.table_queue_any_loop
-public import FictionetEngineDns.Groups.table_OnTcp
-public import FictionetEngineDns.Groups.table_Uses
+public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
+public import FictionetEngineDns.Groups.wake_Dns_idle_ms
 public import FictionetEngineDns.Groups.table_KeyIs
 public import FictionetEngineDns.Groups.table_remove_loop
-public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,65 +55,26 @@ def tick.Dns.close_if_idle
   then ok (false, self)
   else
     let connection ← Array.index_usize self.connections «at»
-    let (o, c, idle) ←
-      if connection.client
-      then ok (self.server_idle, self.config, 0#u64)
-      else
-        match self.server_idle with
-        | none => ok (none, self.config, self.config.server_idle)
-        | some milliseconds => ok (self.server_idle, self.config, milliseconds)
+    let idle ← wake.Dns.idle_ms self connection.client
     if idle > self.now
-    then ok (false, { self with server_idle := o, config := c })
+    then ok (false, self)
     else
       let i ← self.now - idle
       if connection.activity > i
-      then ok (false, { self with server_idle := o, config := c })
+      then ok (false, self)
       else
-        let (b, q) ←
-          table.queue_any (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked
-            B) self.asked connection.key
+        let (b, self1) ← wake.Dns.outstanding self connection.key
         if b
-        then
-          ok (false, { self with server_idle := o, asked := q, config := c })
+        then ok (false, self1)
         else
-          let b1 ←
-            slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
-              (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S A)
-              self.lookups connection.key
-          if b1
-          then
-            ok (false, { self with server_idle := o, asked := q, config := c })
-          else
-            let (b2, q1) ←
-              table.queue_any
-                (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B)
-                self.output connection.key
-            if b2
-            then
-              ok (false,
-                {
-                  self
-                    with
-                    server_idle := o, output := q1, asked := q, config := c
-                })
-            else
-              let (i1, a) ←
-                table.remove Connection.Insts.CoreMarkerCopy
-                  table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection
-                  self.connections self.connection_count connection.key
-              let self1 ←
-                Dns.enqueue
-                  {
-                    self
-                      with
-                      connection_count := i1,
-                      server_idle := o,
-                      output := q1,
-                      asked := q,
-                      config := c,
-                      connections := a
-                  } (Queued.Close connection.key)
-              ok (true, self1)
+          let (i1, a) ←
+            table.remove Connection.Insts.CoreMarkerCopy
+              table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection
+              self1.connections self1.connection_count connection.key
+          let self2 ←
+            Dns.enqueue { self1 with connection_count := i1, connections := a }
+              (Queued.Close connection.key)
+          ok (true, self2)
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::close_idle]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/

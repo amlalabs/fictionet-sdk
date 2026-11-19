@@ -5,7 +5,7 @@
 //! Lookups are visited by list position `at`; their rows live in slot
 //! `self.lookups.slot(at)`.
 
-use crate::table::{self, ClientTo, Expired, KeyIs, OnTcp, OpeningTo, PortTaken};
+use crate::table::{self, ClientTo, Expired, KeyIs, OpeningTo, PortTaken};
 use crate::{Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, lookup};
 
 impl<
@@ -417,27 +417,14 @@ impl<
             return false;
         }
         let connection = self.connections[at];
-        let idle = if connection.client {
-            0
-        } else {
-            match self.server_idle {
-                Some(milliseconds) => milliseconds,
-                None => self.config.server_idle,
-            }
-        };
+        let idle = self.idle_ms(connection.client);
         if idle > self.now {
             return false;
         }
         if connection.activity > self.now - idle {
             return false;
         }
-        if table::queue_any(&mut self.asked, &table::Uses(connection.key)) {
-            return false;
-        }
-        if self.lookups.any(&OnTcp(connection.key)) {
-            return false;
-        }
-        if table::queue_any(&mut self.output, &table::Uses(connection.key)) {
+        if self.outstanding(connection.key) {
             return false;
         }
         self.connection_count = table::remove(

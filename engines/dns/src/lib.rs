@@ -47,6 +47,7 @@ mod server;
 mod slots;
 mod table;
 mod tick;
+mod wake;
 
 use message::Octets;
 pub use names::Name;

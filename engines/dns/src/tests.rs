@@ -1899,3 +1899,63 @@ fn a_query_to_a_listener_is_held_answered_at_once_or_refused_when_full() {
         _ => panic!("SERVFAIL"),
     }
 }
+
+/// `wake`: nothing to do is no wake; a queued output is now; a lookup
+/// wakes at its due time or deadline, a TCP lookup waiting for its open at
+/// the open's timeout; a held question is now; an idle server connection
+/// at its close time, saturating at `u64::MAX`; a busy one not at all.
+#[test]
+fn the_wake_is_the_earliest_time_work_is_due() {
+    let mut engine = two_sends();
+    assert_eq!(engine.wake(), None);
+    // A UDP lookup is due at once.
+    engine.step(Input::Lookup(request(1, 900)));
+    assert_eq!(engine.wake(), Some(0));
+    engine.step(Input::Entropy { id: 7, port: 40000 });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    // The query is queued: now.
+    assert_eq!(engine.wake(), Some(0));
+    drain(&mut engine);
+    // Sent: due again at the retry time, which is before the deadline.
+    let after_send = engine.wake().expect("a lookup is live");
+    assert!((after_send > 0) & (after_send <= 900));
+    let mut late = request(2, 50);
+    late.question.qtype = 28;
+    engine.step(Input::Lookup(late));
+    engine.step(Input::Tick { elapsed_ms: 1 });
+    drain(&mut engine);
+    // Lookup 2 had no draw at tick 1, so it is still due from its
+    // admission at time 0.
+    assert_eq!(engine.wake(), Some(0));
+
+    // A TCP lookup with its open pending wakes at the open's timeout.
+    let mut engine = two_sends();
+    let mut tcp = request(3, 100_000);
+    tcp.tcp_first = true;
+    tcp.server_count = 1;
+    engine.step(Input::Lookup(tcp));
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    drain(&mut engine);
+    assert_eq!(engine.opening(), 1);
+    assert_eq!(engine.wake(), Some(10000));
+
+    // An idle server connection wakes at activity plus its idle time; a
+    // held question on it keeps it from closing and wakes now.
+    let mut engine = Engine::new(config()).expect("valid config");
+    let served = Connection {
+        key: 4,
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+        client: false,
+        activity: 7,
+    };
+    engine.step(Input::Established(served));
+    assert_eq!(engine.wake(), Some(5007));
+    engine.step(Input::ServerIdlePolicy {
+        milliseconds: u64::MAX,
+    });
+    assert_eq!(engine.wake(), Some(u64::MAX));
+    hold(&mut engine, 0, Route::Tcp { key: 4 }, 50, 0xb0);
+    assert_eq!(engine.wake(), Some(0));
+    assert_eq!(engine.held(), 1);
+}
