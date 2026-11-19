@@ -26,6 +26,9 @@
 //! TCP implementations can choose different
 //! packetization, initial congestion windows, SACK and RTO behavior; the
 //! packet policy, buffers and clock schedule are shared, not packet counts.
+//! smoltcp's poll takes every waiting packet before it sends; Fictionet
+//! gets the same packets in one step, each but the last marked `more`,
+//! and is stepped again at once while `wake_at` says work waits now.
 //! Once the wire is empty, settling advances to the next timer deadline
 //! advertised by either endpoint; retransmission deadlines can differ.
 //! smoltcp's pinned feature set has its default no-congestion-controller
@@ -124,14 +127,28 @@ fn main() {
         CAPACITY,
         CAPACITY
     );
+    if let Ok(name) = std::env::var("FORK_P_TRACE") {
+        let case = CASES
+            .into_iter()
+            .find(|case| case.to_string() == name)
+            .expect("FORK_P_TRACE must name a paired case");
+        println!("trace {case}:");
+        let ours = trace::<Ours>("fictionet", case);
+        let smol = trace::<Smol>("smoltcp", case);
+        println!("trace packets: fictionet {ours}; smoltcp {smol}");
+    }
     fictionet_bench_support::main();
     for row in ROWS.lock().unwrap().iter() {
         println!("{row}");
     }
 }
 
+/// Packets on the shared link: each side allocates the packet and one
+/// shared handle for it, and decoding views the packet without a copy.
+type Packet = Rc<Vec<u8>>;
+
 #[derive(Clone)]
-struct Buf(Rc<[u8]>);
+struct Buf(Packet);
 impl AsRef<[u8]> for Buf {
     fn as_ref(&self) -> &[u8] {
         &self.0
@@ -139,7 +156,9 @@ impl AsRef<[u8]> for Buf {
 }
 impl AsMut<[u8]> for Buf {
     fn as_mut(&mut self) -> &mut [u8] {
-        Rc::get_mut(&mut self.0).expect("unique output buffer")
+        Rc::get_mut(&mut self.0)
+            .expect("unique output buffer")
+            .as_mut_slice()
     }
 }
 struct World(u32);
@@ -148,7 +167,7 @@ impl Services<Buf> for World {
         self.0
     }
     fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Rc::from(vec![0; len]))
+        Buf(Rc::new(vec![0; len]))
     }
     fn option_octets(&self, _: &Option<Route>) -> u32 {
         0
@@ -170,28 +189,33 @@ fn checksum(bytes: &[u8]) -> u16 {
     sum.value()
 }
 
+#[inline(never)]
 fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
-    let mut options = Vec::new();
+    // Options are written in place, as smoltcp does: no allocation.
+    let mut space = [0u8; 40];
+    let mut len = 0;
+    let mut put = |bytes: &[u8]| {
+        space[len..len + bytes.len()].copy_from_slice(bytes);
+        len += bytes.len();
+    };
     if let Some(mss) = p.options.mss {
-        options.extend_from_slice(&[2, 4]);
-        options.extend_from_slice(&mss.to_be_bytes());
+        put(&[2, 4]);
+        put(&mss.to_be_bytes());
     }
     if let Some(scale) = p.options.window_scale {
-        options.extend_from_slice(&[3, 3, scale]);
+        put(&[3, 3, scale]);
     }
     if p.options.sack_permitted {
-        options.extend_from_slice(&[4, 2]);
+        put(&[4, 2]);
     }
     if p.options.sack_len > 0 {
-        options.extend_from_slice(&[5, 2 + 8 * p.options.sack_len]);
+        put(&[5, 2 + 8 * p.options.sack_len]);
         for block in &p.options.sack[..p.options.sack_len as usize] {
-            options.extend_from_slice(&block.left.to_be_bytes());
-            options.extend_from_slice(&block.right.to_be_bytes());
+            put(&block.left.to_be_bytes());
+            put(&block.right.to_be_bytes());
         }
     }
-    while !options.len().is_multiple_of(4) {
-        options.push(0);
-    }
+    let options = &space[..len.next_multiple_of(4)];
     let tcp_len = 20 + options.len() + p.payload.len();
     let mut bytes = vec![0; 20 + tcp_len];
     let ip = Ipv4 {
@@ -225,7 +249,7 @@ fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
             end: options.len(),
         },
     };
-    let (header_len, done) = h.emitter(&options).unwrap().emit(&mut bytes[20..]);
+    let (header_len, done) = h.emitter(options).unwrap().emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
     let first = p.payload.first.bytes();
@@ -248,7 +272,8 @@ where
         .found()
 }
 
-fn decode(bytes: Vec<u8>) -> (Segment<Buf>, bool) {
+#[inline(never)]
+fn decode(bytes: Packet) -> (Segment<Buf>, bool) {
     let ip = parsed(ReadIpv4::new(), &bytes);
     assert_eq!(ip.protocol, 6);
     assert_eq!(checksum(&bytes[20..]), 0, "TCP checksum");
@@ -291,7 +316,7 @@ fn decode(bytes: Vec<u8>) -> (Segment<Buf>, bool) {
     let payload = if end == bytes.len() {
         Payload::empty()
     } else {
-        let octets = Octets::new(Buf(Rc::from(bytes))).part(end, ip.payload_length as usize + 20);
+        let octets = Octets::new(Buf(bytes)).part(end, ip.payload_length as usize + 20);
         Payload::one(octets)
     };
     (
@@ -310,12 +335,15 @@ fn decode(bytes: Vec<u8>) -> (Segment<Buf>, bool) {
 
 /// The packet policy is shared by the two implementations.
 struct Link {
-    ready: VecDeque<Vec<u8>>,
-    held: Vec<Vec<u8>>,
+    ready: VecDeque<Packet>,
+    held: Vec<Packet>,
     case: Option<Case>,
     originals: usize,
     high: Option<u32>,
     retransmissions: u64,
+    /// Every packet either side put on the link, outside counting.
+    packets: u64,
+    trace: Option<Vec<Vec<u8>>>,
     probes: u64,
     closed: bool,
     client_seq: u32,
@@ -331,6 +359,8 @@ impl Link {
             originals: 0,
             high: None,
             retransmissions: 0,
+            packets: 0,
+            trace: None,
             probes: 0,
             closed: false,
             client_seq: 0,
@@ -343,9 +373,14 @@ impl Link {
         self.originals = 0;
         self.high = None;
         self.retransmissions = 0;
+        self.packets = 0;
         self.probes = 0;
     }
     fn push(&mut self, bytes: Vec<u8>) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(bytes.clone());
+        }
+        self.packets += 1;
         let from_client = u16::from_be_bytes([bytes[20], bytes[21]]) == 49152;
         if bytes[33] & flags::SYN != 0 {
             let next = u32::from_be_bytes(bytes[24..28].try_into().unwrap()).wrapping_add(1);
@@ -398,23 +433,23 @@ impl Link {
                     return;
                 }
                 if self.case == Some(Case::Held) && matches!(self.originals, 1 | 3) {
-                    self.held.push(bytes);
+                    self.held.push(Rc::new(bytes));
                     return;
                 }
                 if matches!(self.case, Some(Case::SackNew | Case::SackDuplicate)) {
-                    self.held.push(bytes);
+                    self.held.push(Rc::new(bytes));
                     return;
                 }
             }
         }
-        self.ready.push_back(bytes);
+        self.ready.push_back(Rc::new(bytes));
     }
     fn release(&mut self) {
         self.ready.extend(self.held.drain(..));
     }
 }
 
-struct Receive(Vec<u8>);
+struct Receive(Packet);
 impl RxToken for Receive {
     fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
         f(&self.0)
@@ -463,26 +498,96 @@ trait Pair: Sized {
     fn check_prefill(&mut self);
 }
 
-struct Ours {
+struct Ours<const E: bool = false> {
     a: Box<Engine>,
     b: Box<Engine>,
     now: u64,
     link: Link,
     received: Vec<u8>,
+    /// The arrivals of one step, reused (allocated in setup).
+    batch: VecDeque<Up<Below<Buf>>>,
 }
-impl Ours {
+
+/// An arrival as the link hands it to the engine.
+fn arrival(segment: Segment<Buf>) -> Arrival<Buf> {
+    Arrival {
+        segment,
+        broadcast_destination: false,
+        source_valid: true,
+        more: false,
+        ce: false,
+        return_route: None,
+    }
+}
+
+/// The inputs of one step, taken in order.
+struct Drain<'a, T>(&'a mut VecDeque<T>);
+impl<T> Source<T> for Drain<'_, T> {
+    fn next(&mut self) -> Option<T> {
+        self.0.pop_front()
+    }
+}
+
+thread_local! {
+    /// Set only in the engine-only replay: counts the instructions spent
+    /// inside the engine's own calls, none of the codec or the link.
+    static ENGINE: std::cell::RefCell<Option<Counter>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs one engine call; in the engine-only replay (`E`), under its counter.
+/// The paired runs (`E` false) compile to the bare call.
+#[inline(always)]
+fn in_engine<const E: bool, R>(call: impl FnOnce() -> R) -> R {
+    if !E {
+        return call();
+    }
+    ENGINE.with_borrow(|counter| {
+        if let Some(c) = counter {
+            c.enable();
+        }
+        let out = call();
+        if let Some(c) = counter {
+            c.disable();
+        }
+        out
+    })
+}
+
+impl<const E: bool> Ours<E> {
     fn command(engine: &mut Engine, now: u64, command: Command<Buf>) {
         let mut feed = Feed(Some(Down(command)));
-        SM::<Down<Command<Buf>>>::step(engine, Time(now), &mut feed);
+        in_engine::<E, _>(|| SM::<Down<Command<Buf>>>::step(engine, Time(now), &mut feed));
         assert!(feed.0.is_none());
     }
+    /// Steps the engine again at once while it says work waits now
+    /// (`wake_at` is `Time(0)`), as a driver must: an ACK the batch held,
+    /// or a settle it owes.
+    fn service<const F: bool>(
+        engine: &mut Engine,
+        client: bool,
+        now: u64,
+        link: &mut Link,
+        received: &mut Vec<u8>,
+    ) {
+        let mut empty = Feed(None::<Up<Below<Buf>>>);
+        for _ in 0..64 {
+            if in_engine::<F, _>(|| engine.wake_at()) != Some(Time(0)) {
+                return;
+            }
+            in_engine::<F, _>(|| SM::<Up<Below<Buf>>>::step(engine, Time(now), &mut empty));
+            Self::outputs(engine, client, link, received);
+        }
+        panic!("the engine kept asking for a step now");
+    }
     fn outputs(engine: &mut Engine, client: bool, link: &mut Link, received: &mut Vec<u8>) {
-        while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(engine) {
+        while let Some(Down(output)) =
+            in_engine::<E, _>(|| Source::<Down<IpOutput<Buf>>>::next(engine))
+        {
             if let IpOutput::Send(p) = output {
                 link.push(encode(p.segment, client));
             }
         }
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(engine) {
+        while let Some(Up(notice)) = in_engine::<E, _>(|| Source::<Up<Notice<Buf>>>::next(engine)) {
             match notice {
                 Notice::Data(bytes) => {
                     assert!(!client);
@@ -494,7 +599,7 @@ impl Ours {
         }
     }
 }
-impl Pair for Ours {
+impl<const E: bool> Pair for Ours<E> {
     fn new(capacity: usize) -> Self {
         let config = Config {
             nagle: false,
@@ -511,6 +616,7 @@ impl Pair for Ours {
             now: 0,
             link: Link::new(),
             received: Vec::with_capacity(capacity),
+            batch: VecDeque::with_capacity(128),
         }
     }
     fn open(&mut self) {
@@ -531,7 +637,7 @@ impl Pair for Ours {
             &mut self.a,
             self.now,
             Command::Write {
-                data: Octets::new(Buf(Rc::from(bytes))),
+                data: Octets::new(Buf(Rc::new(bytes.to_vec()))),
                 urgent: false,
             },
         );
@@ -540,26 +646,46 @@ impl Pair for Ours {
         self.now += ms;
         let mut empty = Feed(None::<Up<Below<Buf>>>);
         for (engine, client) in [(&mut self.a, true), (&mut self.b, false)] {
-            SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut empty);
+            in_engine::<E, _>(|| {
+                SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut empty)
+            });
             Self::outputs(engine, client, &mut self.link, &mut self.received);
+            Self::service::<E>(engine, client, self.now, &mut self.link, &mut self.received);
         }
         for _ in 0..10000 {
             let Some(bytes) = self.link.ready.pop_front() else {
                 return;
             };
+            // Like smoltcp's poll, which takes every received packet before
+            // it sends: the packets waiting in a row for one endpoint go in
+            // one step, each but the last marked `more` (IP holds further
+            // arrivals for the connection now).
             let (segment, to_server) = decode(bytes);
+            self.batch.push_back(Up(Below::Segment(arrival(segment))));
+            while let Some(next) = self.link.ready.front() {
+                if (u16::from_be_bytes([next[22], next[23]]) == 1234) != to_server {
+                    break;
+                }
+                if let Some(Up(Below::Segment(last))) = self.batch.back_mut() {
+                    last.more = true;
+                }
+                let (segment, _) = decode(self.link.ready.pop_front().unwrap());
+                self.batch.push_back(Up(Below::Segment(arrival(segment))));
+            }
             let engine = if to_server { &mut self.b } else { &mut self.a };
-            let mut feed = Feed(Some(Up(Below::Segment(Arrival {
-                segment,
-                broadcast_destination: false,
-                source_valid: true,
-                more: false,
-                ce: false,
-                return_route: None,
-            }))));
-            SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut feed);
-            assert!(feed.0.is_none());
+            let mut feed = Drain(&mut self.batch);
+            in_engine::<E, _>(|| {
+                SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut feed)
+            });
+            assert!(self.batch.is_empty());
             Self::outputs(engine, !to_server, &mut self.link, &mut self.received);
+            Self::service::<E>(
+                engine,
+                !to_server,
+                self.now,
+                &mut self.link,
+                &mut self.received,
+            );
         }
         panic!("packet exchange did not quiesce");
     }
@@ -763,7 +889,7 @@ fn settle<P: Pair>(p: &mut P, read: bool) {
 struct Input<P: Pair> {
     pair: P,
     bytes: Vec<u8>,
-    packet: Option<Vec<u8>>,
+    packet: Option<Packet>,
 }
 
 impl<P: Pair> Drop for Input<P> {
@@ -790,6 +916,10 @@ impl<P: Pair> Drop for Input<P> {
     }
 }
 fn prepare<P: Pair>(case: Case) -> Input<P> {
+    prepare_with_trace(case, None)
+}
+
+fn prepare_with_trace<P: Pair>(case: Case, trace: Option<Vec<Vec<u8>>>) -> Input<P> {
     let mut p = P::new(if case == Case::Persist {
         CAPACITY
     } else {
@@ -805,6 +935,7 @@ fn prepare<P: Pair>(case: Case) -> Input<P> {
         p.check_prefill();
         assert!(p.link().closed, "prefill closes the advertised window");
     }
+    p.link().trace = trace;
     p.link().arm(case);
     let packet = if matches!(case, Case::SackNew | Case::SackDuplicate) {
         let mut bytes = vec![19; MSS];
@@ -831,6 +962,44 @@ fn prepare<P: Pair>(case: Case) -> Input<P> {
             .collect(),
         packet,
     }
+}
+
+fn trace<P: Pair>(side: &str, case: Case) -> u64 {
+    let mut input = prepare_with_trace::<P>(case, Some(Vec::new()));
+    exercise(&mut input, case);
+    let packets = input.pair.link().trace.take().unwrap();
+    let count = input.pair.link().packets;
+    assert_eq!(packets.len() as u64, count);
+    for bytes in packets {
+        let (packet, from_client) = decode(Rc::new(bytes));
+        let direction = if from_client { "C>S" } else { "S>C" };
+        let letters: String = [
+            (flags::SYN, 'S'),
+            (flags::ACK, 'A'),
+            (flags::FIN, 'F'),
+            (flags::RST, 'R'),
+            (flags::PSH, 'P'),
+            (flags::URG, 'U'),
+            (flags::ECE, 'E'),
+            (flags::CWR, 'C'),
+        ]
+        .into_iter()
+        .filter_map(|(flag, letter)| (packet.flags & flag != 0).then_some(letter))
+        .collect();
+        let sack: Vec<_> = packet.options.sack[..packet.options.sack_len as usize]
+            .iter()
+            .map(|block| format!("{}..{}", block.left, block.right))
+            .collect();
+        println!(
+            "{side} {direction} flags={letters} seq={} ack={} window={} payload={} sack=[{}]",
+            packet.seq,
+            packet.ack,
+            packet.window,
+            packet.payload.len(),
+            sack.join(", ")
+        );
+    }
+    count
 }
 
 #[inline(never)]
@@ -958,7 +1127,7 @@ fn control_step(engine: &mut Engine, arrival: Arrival<Buf>) {
 }
 
 fn prepare_control(case: Control) -> ControlInput {
-    let mut p = Ours::new(0);
+    let mut p = Ours::<false>::new(0);
     establish(&mut p);
     let mut packets = 0;
     for _ in 0..case.entries {
@@ -1069,6 +1238,7 @@ fn record<P: Pair>(name: &str, case: Case) {
     // counter. Setup, counter creation, recording and teardown are outside.
     let mut counts = Vec::new();
     let mut retransmissions = Vec::new();
+    let mut packets = Vec::new();
     for replay in 0..20 {
         let mut input = prepare::<P>(case);
         let Some(counter) = Counter::open() else {
@@ -1083,6 +1253,7 @@ fn record<P: Pair>(name: &str, case: Case) {
         counter.disable();
         counts.push(counter.read());
         retransmissions.push(input.pair.link().retransmissions);
+        packets.push(input.pair.link().packets);
     }
     counts.sort_unstable();
     retransmissions.sort_unstable();
@@ -1097,16 +1268,55 @@ fn record<P: Pair>(name: &str, case: Case) {
         )
     };
     ROWS.lock().unwrap().push(format!(
-        "replay {name} {case}: instructions {count}; counted {}/20; retransmissions {:?}..{:?}",
+        "replay {name} {case}: instructions {count}; counted {}/20; retransmissions {:?}..{:?}; packets {:?}..{:?}",
         counts.len(),
         retransmissions.first(),
-        retransmissions.last()
+        retransmissions.last(),
+        packets.iter().min(),
+        packets.iter().max()
+    ));
+}
+
+/// A third replay, on separate fresh pairs, that counts only the
+/// instructions inside Fictionet's engine calls (steps and output
+/// draining), leaving out the codec, the link and the adapter. The
+/// counter's own enable and disable cost a few instructions per call.
+fn record_engine(case: Case) {
+    if !std::env::args().any(|a| a == "--bench") {
+        return;
+    }
+    let mut counts = Vec::new();
+    for _ in 0..20 {
+        let mut input = prepare::<Ours<true>>(case);
+        let Some(counter) = Counter::open() else {
+            continue;
+        };
+        ENGINE.set(Some(counter));
+        exercise(&mut input, case);
+        let counter = ENGINE.take().expect("the engine counter");
+        counts.push(counter.read());
+    }
+    counts.sort_unstable();
+    let count = if counts.is_empty() {
+        "unavailable".to_owned()
+    } else {
+        format!(
+            "{} [{}..{}]",
+            (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
+            counts[0],
+            counts[counts.len() - 1]
+        )
+    };
+    ROWS.lock().unwrap().push(format!(
+        "replay fictionet-engine {case}: instructions {count}; counted {}/20",
+        counts.len()
     ));
 }
 
 #[divan::bench(args = CASES, sample_count = 100, sample_size = 1)]
 fn fictionet(bencher: Bencher, case: Case) {
     record::<Ours>("fictionet", case);
+    record_engine(case);
     bencher
         .counter(BytesCount::new(case.size()))
         .with_inputs(|| prepare::<Ours>(case))

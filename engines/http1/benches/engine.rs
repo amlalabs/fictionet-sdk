@@ -80,7 +80,7 @@ impl Shared {
                 },
             });
         }
-        Shared(Rc::new(Parts {
+        Self(Rc::new(Parts {
             octets,
             fields: lines,
             words: spans,
@@ -109,7 +109,7 @@ const PIECE: usize = 16384;
 type Engine = Http1<Buf, Shared, HEAD, LINES, 16, 32, 16, proto::Known, NoClock>;
 type Cmd = Command<Buf, Shared>;
 
-fn config() -> Config {
+const fn config() -> Config {
     Config {
         decoder: proto::Config {
             limits: Limits {
@@ -164,13 +164,19 @@ struct World {
     octets: u64,
 }
 
+fn new_engine(config: Config, server: bool) -> Box<Engine> {
+    Engine::new(config, server, proto::Known, NoClock)
+        .map(Box::new)
+        .expect("the engine configuration fits")
+}
+
 impl World {
     fn new(limit: usize) -> Self {
         let mut config = config();
         config.stream_segment = limit.min(65536);
-        World {
-            client: Box::new(Engine::new(config, false, proto::Known, NoClock).expect("a client")),
-            server: Box::new(Engine::new(config, true, proto::Known, NoClock).expect("a server")),
+        Self {
+            client: new_engine(config, false),
+            server: new_engine(config, true),
             pipe: Pipe::new(65536, config.stream_segment, config.stream_backing).expect("a pipe"),
             to_client: Commands(VecDeque::new()),
             to_server: Commands(VecDeque::new()),
@@ -293,7 +299,7 @@ fn get() -> Shared {
 /// One GET and its five-octet response at a time: with the pipe passing
 /// whole segments (`whole`), or one octet per segment (`octet`).
 #[divan::bench(args = ["whole", "octet"])]
-fn exchange(bencher: Bencher, segments: &str) {
+fn exchange(bencher: Bencher<'_, '_>, segments: &str) {
     let get = get();
     let mut world = World::new(if segments == "octet" { 1 } else { usize::MAX });
     let calls = Bench::new(bencher).case(segments).run(|| {
@@ -307,7 +313,7 @@ fn exchange(bencher: Bencher, segments: &str) {
 
 /// Eight GETs sent before the first response is read.
 #[divan::bench]
-fn pipeline(bencher: Bencher) {
+fn pipeline(bencher: Bencher<'_, '_>) {
     let get = get();
     let mut world = World::new(usize::MAX);
     let calls = Bench::new(bencher).items(8).run(|| {
@@ -324,7 +330,7 @@ fn pipeline(bencher: Bencher) {
 /// A PUT whose body is `pieces` pieces of 16 KiB: 64 is 1 MiB, 640 is
 /// 10 MiB. The cost per piece should be the same.
 #[divan::bench(args = [64, 640])]
-fn body(bencher: Bencher, pieces: u64) {
+fn body(bencher: Bencher<'_, '_>, pieces: u64) {
     let length = pieces * PIECE as u64;
     let text = length.to_string();
     let put = Shared::new(
@@ -335,7 +341,7 @@ fn body(bencher: Bencher, pieces: u64) {
     let mut world = World::new(usize::MAX);
     let calls = Bench::new(bencher)
         .case(pieces)
-        .bytes(length as usize)
+        .bytes(usize::try_from(length).expect("benchmark length fits usize"))
         .run(|| {
             world.ask(&put, BodyKind::Length(length));
             for _ in 0..pieces {

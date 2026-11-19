@@ -23,13 +23,17 @@ namespace fictionet_engine_http1
     Source: 'engines/http1/src/fields.rs' -/
 def fields.lower (byte : Std.U16) : Result Std.U16 := do
   let i ← lift (UScalar.cast .U16 65#u8)
-  let i1 ← lift (UScalar.cast .U16 90#u8)
-  if (byte >= i) && (byte <= i1)
-  then byte + 32#u16
+  if byte >= i
+  then
+    let i1 ← lift (UScalar.cast .U16 90#u8)
+    if byte <= i1
+    then byte + 32#u16
+    else ok byte
   else ok byte
 
 /-- [fictionet_engine_http1::fields::same]: loop 0:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.same_loop
   (a : Slice Std.U8) (b : Slice Std.U8) (i : Std.Usize) (equal : Bool) :
@@ -48,7 +52,8 @@ def fields.same_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::same]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 def fields.same (a : Slice Std.U8) (b : Slice Std.U8) : Result Bool := do
   let i := Slice.len a
   let i1 := Slice.len b

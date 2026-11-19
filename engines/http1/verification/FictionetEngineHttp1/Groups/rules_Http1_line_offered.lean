@@ -18,13 +18,16 @@ public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.RequestFacts
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Handoff
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Held
 public import FictionetEngineHttp1.Groups.Below
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.RecoveryHistory
+public import FictionetEngineHttp1.Groups.RequestControl
+public import FictionetEngineHttp1.Groups.ReadActivity
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.Http1_octets
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -99,77 +102,73 @@ def rules.Http1.selects_offered_loop
   (d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
   (e : fictionet_proto_http1.http1.encoder.Encoder K LINES) (r : Read)
   (w : Write) (t1 : fictionet_core.table.Table Std.U64 (Exchange H) PENDING)
-  (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U64) (b1 : Bool) (i3 : Std.U64)
-  (i4 : Std.Usize) (i5 : Std.Usize) (b2 : Bool) (o : Option Std.U64)
-  (b3 : Bool) (b4 : Bool) (b5 : Bool) (b6 : Bool) (b7 : Bool)
+  (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U64) (i3 : Std.U64)
+  (i4 : Std.Usize) (i5 : Std.Usize) (o : Option Std.U64) (b1 : Bool)
   (o1 : Option Handoff) (i6 : Std.U64) (i7 : Std.U64)
   (q : fictionet_core.queue.Queue (Wire B) WIRE) (o2 : Option (Wire B))
   (i8 : Std.Usize) (q1 : fictionet_core.queue.Queue (Event B) USER)
-  (i9 : Std.Usize) (i10 : Std.Usize) (o3 : Option Std.U64) (b8 : Bool)
-  (b9 : Bool) (o4 : Option (Held B)) (o5 : Option fictionet_codec.parse.Span)
-  (b10 : Bool) (b11 : Bool) (i11 : Std.Usize) (a : Array Std.Usize LINES)
-  (o6 : Option Std.Usize) (b12 : Below) (b13 : Bool) (b14 : Bool)
-  (count : Std.Usize) (all : Bool) (i12 : Std.Usize) :
+  (i9 : Std.Usize) (i10 : Std.Usize) (o3 : Option Std.U64)
+  (o4 : Option (Held B)) (o5 : Option fictionet_codec.parse.Span)
+  (i11 : Std.Usize) (a : Array Std.Usize LINES) (o6 : Option Std.Usize)
+  (b2 : Below) (b3 : Bool) (cs : ConnectionStatus) (ra : ReadActivity)
+  (rc : RequestControl) (rh : RecoveryHistory) (count : Std.Usize) (all : Bool)
+  (i12 : Std.Usize) :
   Result Bool
   := do
-  if all && (i12 < count)
+  if all
   then
-    let all1 ←
-      rules.Http1.line_offered coreconvertAsRefBSliceU8Inst
+    if i12 < count
+    then
+      let all1 ←
+        rules.Http1.line_offered coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst
+          {
+            config := c,
+            clock := t,
+            server := b,
+            decoder := d,
+            encoder := e,
+            read := r,
+            write := w,
+            exchanges := t1,
+            pending := i,
+            oldest := i1,
+            first := i2,
+            next_number := i3,
+            errors := i4,
+            unrepeatable := i5,
+            process_limit := o,
+            handed := b1,
+            pending_handoff := o1,
+            now := i6,
+            last_activity := i7,
+            wire := q,
+            front := o2,
+            wire_octets := i8,
+            user := q1,
+            user_octets := i9,
+            parked := i10,
+            abandoned := o3,
+            segment := o4,
+            carry := o5,
+            head_at := i11,
+            field_rows := a,
+            visible_fields := o6,
+            below := b2,
+            overrun := b3,
+            connection := cs,
+            reading := ra,
+            requests := rc,
+            history := rh
+          } i12
+      let i13 ← i12 + 1#usize
+      rules.Http1.selects_offered_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst
-        {
-          config := c,
-          clock := t,
-          server := b,
-          decoder := d,
-          encoder := e,
-          read := r,
-          write := w,
-          exchanges := t1,
-          pending := i,
-          oldest := i1,
-          first := i2,
-          recovery_gate := b1,
-          next_number := i3,
-          errors := i4,
-          unrepeatable := i5,
-          stop_requests := b2,
-          process_limit := o,
-          stop_processing := b3,
-          peer11 := b4,
-          peer_ended := b5,
-          live := b6,
-          handed := b7,
-          pending_handoff := o1,
-          now := i6,
-          last_activity := i7,
-          wire := q,
-          front := o2,
-          wire_octets := i8,
-          user := q1,
-          user_octets := i9,
-          parked := i10,
-          abandoned := o3,
-          last_complete_closed := b8,
-          pipelined := b9,
-          segment := o4,
-          carry := o5,
-          started := b10,
-          again := b11,
-          head_at := i11,
-          field_rows := a,
-          visible_fields := o6,
-          below := b12,
-          settled := b13,
-          overrun := b14
-        } i12
-    let i13 ← i12 + 1#usize
-    rules.Http1.selects_offered_loop coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w t1 i
-      i1 i2 b1 i3 i4 i5 b2 o b3 b4 b5 b6 b7 o1 i6 i7 q o2 i8 q1 i9 i10 o3 b8 b9
-      o4 o5 b10 b11 i11 a o6 b12 b13 b14 count all1 i13
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w t1
+        i i1 i2 i3 i4 i5 o b1 o1 i6 i7 q o2 i8 q1 i9 i10 o3 o4 o5 i11 a o6 b2
+        b3 cs ra rc rh count all1 i13
+    else ok all
   else ok all
 partial_fixpoint
 
@@ -192,14 +191,12 @@ def rules.Http1.selects_offered
     coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst self.config
     self.clock self.server self.decoder self.encoder self.read self.write
-    self.exchanges self.pending self.oldest self.first self.recovery_gate
-    self.next_number self.errors self.unrepeatable self.stop_requests
-    self.process_limit self.stop_processing self.peer11 self.peer_ended
-    self.live self.handed self.pending_handoff self.now self.last_activity
-    self.wire self.front self.wire_octets self.user self.user_octets
-    self.parked self.abandoned self.last_complete_closed self.pipelined
-    self.segment self.carry self.started self.again self.head_at
-    self.field_rows self.visible_fields self.below self.settled self.overrun
-    count true 0#usize
+    self.exchanges self.pending self.oldest self.first self.next_number
+    self.errors self.unrepeatable self.process_limit self.handed
+    self.pending_handoff self.now self.last_activity self.wire self.front
+    self.wire_octets self.user self.user_octets self.parked self.abandoned
+    self.segment self.carry self.head_at self.field_rows self.visible_fields
+    self.below self.overrun self.connection self.reading self.requests
+    self.history count true 0#usize
 
 end fictionet_engine_http1

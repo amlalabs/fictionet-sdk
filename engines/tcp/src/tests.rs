@@ -908,6 +908,54 @@ fn held_text_is_reported_in_sack_blocks() {
     assert_eq!(run.b.read, run.a.written);
 }
 
+/// RFC 2018 section 4 with fewer held runs than the option space: each ACK
+/// reports every run once, the run of the latest arrival first, then the
+/// run reported before it.
+#[test]
+fn every_held_run_is_reported_once_triggering_run_first() {
+    let config = Config {
+        timestamps_enabled: false,
+        local_mss: 1000,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 4);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(11);
+    run.a.to_write = data(&mut rng, 4000);
+    let now = run.now;
+    run.a.write_some(now, 4000);
+    let segments = run.a.outputs();
+    assert_eq!(segments.len(), 4);
+    let span = |i: usize| {
+        let s = &segments[i];
+        (s.seq, s.seq.wrapping_add(s.payload.len() as u32))
+    };
+    let blocks = |acks: &[Segment<Buf>]| -> Vec<(u32, u32)> {
+        let ack = acks.last().expect("an ACK of held text");
+        assert_eq!(
+            ack.ack, segments[0].seq,
+            "the cumulative ACK stays at the hole"
+        );
+        (0..ack.options.sack_len as usize)
+            .map(|i| (ack.options.sack[i].left, ack.options.sack[i].right))
+            .collect()
+    };
+    deliver_to(&mut run.b, run.now, vec![segments[3].clone()]);
+    assert_eq!(blocks(&run.b.outputs()), vec![span(3)]);
+    deliver_to(&mut run.b, run.now, vec![segments[1].clone()]);
+    assert_eq!(blocks(&run.b.outputs()), vec![span(1), span(3)]);
+    assert_eq!(run.b.tcp.window.runs(), 2);
+    check_window(&run.b.tcp.window);
+    deliver_to(
+        &mut run.b,
+        run.now,
+        vec![segments[0].clone(), segments[2].clone()],
+    );
+    assert!(run.until(200, 200, |r| r.b.read.len() == 4000));
+    assert_eq!(run.b.read, run.a.written);
+}
+
 /// One-octet writes with Nagle off fill a small retransmission queue; the
 /// engine still takes the ACKs that empty it, and every octet arrives.
 #[test]
