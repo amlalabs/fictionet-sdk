@@ -111,3 +111,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeFieldKnown
 
 @[default_target] lean_lib Http1BridgeEncoderHead
+
+@[default_target] lean_lib Http1BridgeSendProtocol
