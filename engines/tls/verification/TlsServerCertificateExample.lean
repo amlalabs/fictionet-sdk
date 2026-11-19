@@ -36,21 +36,12 @@ attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks
   selectedIndex selectedShare selectedPsk SelectedBinder recordChecks contentChecks
   boundaryMessage
 
-/-- The X.509 example's leaf certificate, DER encoded. -/
-def certLeaf : Bytes := X509Spec.Path.Examples.leaf.encode
-
 /-- It is an X.509 version 3 certificate (RFC 8446 section 4.4.2.2). -/
 theorem certLeaf_x509v3 : Tls.DerX509v3 certLeaf :=
   ⟨X509Spec.Path.Examples.leaf.cert, ⟨X509Spec.Path.Examples.leafSyntax, rfl⟩, rfl⟩
 
-/-- RFC 8446 sections 4.4.2 and 4.4.3: one X.509 credential, the leaf alone,
-signing with ed25519. -/
-def certCredential : Credential where
-  chain := [certLeaf]
-  signingKey := []
-  schemes := [0x0807]
-
-/-- The example server configuration with that credential. -/
+/-- The example server configuration with that credential (`serverConfig`
+already has it; this name stays for the files that use it). -/
 def certConfig : Config := { serverConfig with credentials := [certCredential] }
 
 theorem certSupported : Supported retryCodec crypto certConfig := by

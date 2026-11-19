@@ -73,7 +73,7 @@ theorem SentServerHello.badBinderReplyOk {w : Codec} {k : Crypto} {cfg : Config}
   have fresh : p.external = true ∨ (p.issuedAt ≤ c.nowMs ∧ c.nowMs - p.issuedAt ≤ p.lifetime * 1000) := by
     obtain ⟨_, _, part, _⟩ := sent
     simp only [notRetry, ↓reduceIte] at part
-    exact part.2.2 p (by simp [selectedPsk, selected, hsel, byId])
+    exact part.2.2.1 p (by simp [selectedPsk, selected, hsel, byId])
   have knownAt : knownPsk w cfg (helloOf c) i = some p := (knownPsk_of eo hid).trans byId
   refine ⟨by unfold Tls.Alert.IsError Tls.Alert.IsClosure; decide, .must, .badBinder i 51 (by simp [answerPolicy, selected, knownAt]) ?_⟩
   rintro ⟨o', h, offered', hashIs, hb'⟩
