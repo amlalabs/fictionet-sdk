@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Kind
-public import FictionetEngineHttp3.Groups.rows_Rows
+public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.rows_shift_up_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,23 +23,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http3
-/-- [fictionet_engine_http3::rows::{fictionet_engine_http3::rows::Rows<V, N>}::push]:
-    Source: 'engines/http3/src/rows.rs'
-    Visibility: public -/
-def rows.Rows.push
-  {V : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy V)
-  (self : rows.Rows V N) (id : Std.U64) (value : V) :
-  Result (Bool × (rows.Rows V N))
-  := do
-  if self.live >= N
-  then ok (false, self)
-  else
-    let slot ← Array.index_usize self.order self.live
-    let a ← Array.update self.ids slot id
-    let a1 ← Array.update self.values slot value
-    let i ← self.live + 1#usize
-    ok (true, { self with ids := a, values := a1, live := i })
-
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::peer_row]:
     Source: 'engines/http3/src/lib.rs' -/
 def Http3.peer_row
@@ -58,7 +43,9 @@ def Http3.peer_row
           peer_asked_rejected := false,
           receiving_abandoned := false,
           cancellation_notified := false,
-          decoding_abandoned := false
+          decoding_abandoned := false,
+          pending := Pending.Empty,
+          sending := Sending.Initial
         }
     let i ← self.peer_bidi + 1#u64
     ok { self with rows := r, peer_bidi := i }
@@ -74,7 +61,9 @@ def Http3.peer_row
           peer_asked_rejected := false,
           receiving_abandoned := false,
           cancellation_notified := false,
-          decoding_abandoned := false
+          decoding_abandoned := false,
+          pending := Pending.Empty,
+          sending := Sending.Initial
         }
     let i ← self.peer_uni + 1#u64
     ok { self with rows := r, peer_uni := i }

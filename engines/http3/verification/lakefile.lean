@@ -3,6 +3,7 @@ open Lake DSL
 
 require protoHttp3Spec from "../../../protocols/http3/verification/spec"
 require protoQpackSpec from "../../../protocols/qpack/verification/spec"
+require protoQpack from "../../../protocols/qpack/verification"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
@@ -35,7 +36,8 @@ package httpThreeSpec where
 @[default_target] lean_lib Http3EngineMessages where
   roots := #[`Http3EngineSpec.MessageSending]
 @[default_target] lean_lib Http3EngineSections where
-  roots := #[`Http3EngineSpec.SectionSize, `Http3EngineSpec.FieldDecode, `Http3EngineSpec.SectionPrefix, `Http3EngineSpec.Sections]
+  roots := #[`Http3EngineSpec.SectionSize, `Http3EngineSpec.FieldDecode, `Http3EngineSpec.SectionPrefix, `Http3EngineSpec.Sections,
+    `Http3EngineSpec.TooLargeSizes]
 
 @[default_target] lean_lib Http3EngineProgress where
   roots := #[`Http3EngineSpec.Draining, `Http3EngineSpec.DecodingTable, `Http3EngineSpec.Progress]
@@ -44,7 +46,8 @@ package httpThreeSpec where
   roots := #[`Http3EngineSpec.UnknownInput]
 
 @[default_target] lean_lib Http3EngineMemory where
-  roots := #[`Http3EngineSpec.Memory, `Http3EngineSpec.BlockedAdmission, `Http3EngineSpec.RowAdmission]
+  roots := #[`Http3EngineSpec.Memory, `Http3EngineSpec.BlockedAdmission, `Http3EngineSpec.RowAdmission,
+    `Http3EngineSpec.EncoderLimits]
 
 @[default_target] lean_lib Http3EngineRetirement where
   roots := #[`Http3EngineSpec.Retirement]

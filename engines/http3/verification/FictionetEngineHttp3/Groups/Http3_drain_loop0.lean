@@ -2,32 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
-public import FictionetEngineHttp3.Groups.CloseCause
-public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
-public import FictionetEngineHttp3.Groups.Rejection
-public import FictionetEngineHttp3.Groups.client
-public import FictionetEngineHttp3.Groups.is_fallback_code
 public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.Http3_clear_lower
-public import FictionetEngineHttp3.Groups.Http3_peer_parity
-public import FictionetEngineHttp3.Groups.rows_Rows_set
-public import FictionetEngineHttp3.Groups.Http3_charge_command
-public import FictionetEngineHttp3.Groups.Http3_notify
-public import FictionetEngineHttp3.Groups.Http3_flush_feedback
-public import FictionetEngineHttp3.Groups.Http3_abort
-public import FictionetEngineHttp3.Groups.Http3_cancel
-public import FictionetEngineHttp3.Groups.Http3_request_stop
-public import FictionetEngineHttp3.Groups.Http3_set_type
-public import FictionetEngineHttp3.Groups.rows_Rows_push
-public import FictionetEngineHttp3.Groups.Http3_complete_allocation
-public import FictionetEngineHttp3.Groups.Http3_clear_pending
-public import FictionetEngineHttp3.Groups.Http3_clear_available
-public import FictionetEngineHttp3.Groups.Http3_spend_ticket
-public import FictionetEngineHttp3.Groups.Http3_set_pending
-public import FictionetEngineHttp3.Groups.Http3_connection_error
-public import FictionetEngineHttp3.Groups.Http3_command_first
 public import FictionetEngineHttp3.Groups.Http3_drained_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -89,93 +66,5 @@ def Http3.drain
   let d ← Http3.drain_loop0 self.lower lower 0#usize
   let d1 ← Http3.drain_loop1 self.upper upper 0#usize
   ok { self with lower := d, upper := d1, charge := c }
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::commit]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.commit
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (transition : Transition) :
-  Result (Http3 ROWS LOWER UPPER)
-  := do
-  match transition with
-  | Transition.Nothing => ok self
-  | Transition.RequestCritical kind => Http3.request_critical self kind
-  | Transition.RequestStartup kind =>
-    let self1 ← Http3.request_critical self kind
-    Http3.flush_feedback self1
-  | Transition.Flush => Http3.flush_feedback self
-  | Transition.Allocate request =>
-    let self1 ← Http3.set_pending self request
-    let self2 ← Http3.spend_ticket self1
-    Http3.command self2 (Lower.RequestOpen request)
-  | Transition.Abandon direction stream =>
-    let self1 ← Http3.clear_available self direction
-    Http3.command self1 (Lower.Reset stream Error.NoError)
-  | Transition.Retire «at» => Http3.retire self «at»
-  | Transition.Startup critical stream =>
-    let self1 ← Http3.startup self critical stream
-    Http3.flush_feedback self1
-  | Transition.Allocated request stream =>
-    let self1 ← Http3.complete_allocation self request.direction stream
-    Http3.notify self1 (Upper.Allocated request stream)
-  | Transition.StartupFailed reason => Http3.startup_failed self reason
-  | Transition.AllocationFailed request reason =>
-    let self1 ← Http3.clear_pending self request.direction
-    Http3.notify self1 (Upper.AllocationFailed request reason)
-  | Transition.PeerRow stream bidi => Http3.peer_row self stream bidi
-  | Transition.ConnectionError error => Http3.connection_error self error
-  | Transition.Typed «at» stream kind stop =>
-    Http3.set_type self «at» stream kind stop
-  | Transition.CountUnknown length =>
-    let i ← self.unknown_bytes + length
-    ok { self with unknown_bytes := i }
-  | Transition.StopReceiving «at» => Http3.stop_receiving self «at»
-  | Transition.RequestStop «at» stream row reset code =>
-    Http3.request_stop self «at» stream row reset code
-  | Transition.Cancel «at» stream row reset notify abandon =>
-    Http3.cancel self «at» stream row reset notify abandon
-  | Transition.Abort «at» stream row abandon =>
-    Http3.abort self «at» stream row abandon
-  | Transition.Reject «at» stream row plan =>
-    Http3.reject self «at» stream row plan
-  | Transition.StopReading «at» stream row abandon =>
-    Http3.stop_reading self «at» stream row abandon
-  | Transition.Tick now => ok { self with now }
-  | Transition.Activity => ok { self with last_activity := self.now }
-  | Transition.EarlyAccepted =>
-    ok { self with early_pending := false, early_accepted := true }
-  | Transition.EarlyExhausted =>
-    let self1 ←
-      Http3.clear_lower { self with closed := true, early_pending := false }
-    let self2 ←
-      Http3.command self1 (Lower.Shutdown CloseCause.LocalExhaustion)
-    Http3.notify self2 (Upper.Closed CloseCause.LocalExhaustion)
-  | Transition.EarlyRejected =>
-    let next ← self.epoch + 1#u64
-    let self1 ←
-      Http3.clear_lower
-        { self with restart_pending := (some next), early_pending := false }
-    Http3.command self1 (Lower.DiscardEarly self1.epoch next)
-  | Transition.Restarted new => Http3.restart self new
-  | Transition.Keepalive => Http3.command self Lower.Keepalive
-  | Transition.IdleClose =>
-    let self1 ←
-      Http3.notify { self with closed := true } (Upper.Closed
-        CloseCause.IdleTimeout)
-    let b ← client self1.config.role
-    if b
-    then Http3.notify self1 Upper.NewConnection
-    else ok self1
-  | Transition.TransportClosed cause =>
-    let fallback ← asks_fallback self.config.role cause
-    let self1 ←
-      Http3.notify { self with closed := true } (Upper.Closed cause)
-    if fallback
-    then Http3.notify self1 Upper.Fallback
-    else ok self1
-  | Transition.OriginInvalid =>
-    Http3.notify { self with origin_usable := false } Upper.NewConnection
-  | Transition.Fallback => Http3.notify self Upper.Fallback
-  | Transition.Drain lower upper => Http3.drain self lower upper
 
 end fictionet_engine_http3

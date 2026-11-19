@@ -1,6 +1,14 @@
 import Http3EngineRefines.Drain
 import Http3EngineRefines.StopReading
-import Http3EngineRefines.CancelRequest
+import Http3EngineRefines.Goaway
+import Http3EngineRefines.LiveFrame
+import Http3EngineRefines.Decoder
+import Http3EngineRefines.Encoder
+import Http3EngineRefines.Encode
+import Http3EngineRefines.FeedbackOne
+import Http3EngineRefines.Sections
+import Http3EngineRefines.TooLarge
+import Http3EngineRefines.DataChunk
 
 /-! # Every live event
 
@@ -70,13 +78,15 @@ def Live : fictionet_engine_http3.Event → Prop
   | .Drain _ _ => False
   | _ => True
 
+set_option linter.unusedTactic false in
 theorem live_not_drain {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event} (he : EventRel ev e)
     (lv : Live ev) : ∀ l u, e ≠ .drain l u := by
   intro l u he'
   subst he'
   cases ev <;> simp only [EventRel, Live] at he lv
   all_goals first
-    | (obtain ⟨_, _, he⟩ := he; cases he)
+    | (obtain ⟨_, _, he⟩ := he; cases he; done)
+    | (obtain ⟨_, _, _, _, he⟩ := he; cases he; done)
     | cases he
 
 /-- Both sides of `prepare_live`, for every event but a drain, on a live
@@ -92,17 +102,69 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | RetireStream w => subst he; exact live_retire h closed w ready
   | Opened r w => subst he; exact live_opened h closed r w ready
   | OpenFailed r k => subst he; exact live_open_failed h closed r k ready
-  | PeerOpen w => subst he; exact live_peer_open h closed w ready
+  | PeerOpen w =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_peer_open h closed w ready
+    exact ⟨o, ho, hp⟩
   | Prefix w kd stop => subst he; exact live_prefix h closed w kd stop ready
   | UnknownData w n =>
     obtain ⟨bytes, hlen, he⟩ := he
     subst he; exact live_unknown h closed w n bytes hlen ready
+  | DataChunk w n =>
+    obtain ⟨bytes, hlen, he⟩ := he
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_data_chunk h closed w n bytes hlen ready
+    exact ⟨o, ho, hp⟩
   | Malformed w f => subst he; exact live_malformed h closed w f ready
+  | Decoder w i =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_decoder h closed w i ready
+    exact ⟨o, ho, hp⟩
+  | Encoder w i =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_encoder h closed w i ready
+    exact ⟨o, ho, hp⟩
   | Finish w => subst he; exact live_finish h closed w ready
   | Reset w err => subst he; exact live_reset h closed w err ready
   | Stop w err => subst he; exact live_stop h closed w err ready
   | StopReading w => subst he; exact live_stop_reading h closed w ready
   | CancelRequest w err => subst he; exact live_cancel_request h closed w err ready
+  | SendGoaway b =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_send_goaway h closed b ready
+    exact ⟨o, ho, hp⟩
+  | GracefulClose =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_graceful h closed ready
+    exact ⟨o, ho, hp⟩
+  | Feedback i =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_feedback h closed i ready
+    exact ⟨o, ho, hp⟩
+  | Encode i =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_encode h closed i ready
+    exact ⟨o, ho, hp⟩
+  | SectionRequired w push enc =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_section_required h closed w push enc ready
+    exact ⟨o, ho, hp⟩
+  | SectionPrefix w push p =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_section_prefix h closed w push p ready
+    exact ⟨o, ho, hp⟩
+  | SectionTooLarge w m =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_section_too_large h closed w m ready
+    exact ⟨o, ho, hp⟩
+  | IncreasePush push =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_increase_push h closed push ready
+    exact ⟨o, ho, hp⟩
+  | Frame w f d =>
+    obtain ⟨v, x, rp, hf, rfl⟩ := he
+    obtain ⟨o, ho, hp, _⟩ := live_frame h closed w f d hf ready
+    exact ⟨o, ho, hp⟩
   | Tick now => subst he; exact live_tick h closed now ready
   | TransportActivity => subst he; exact live_activity h closed ready
   | EarlyOutcome epoch accepted => subst he; exact live_early h closed epoch accepted ready
@@ -125,12 +187,12 @@ theorem input_ready_spec (h : Core c s a) {ev : fictionet_engine_http3.Event} {e
   rw [h.restart, h.early, h.config.role]
   cases hr : s.restart_pending with
   | some x =>
-    cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he) <;>
+    cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he | obtain ⟨_, _, _, _, rfl⟩ := he) <;>
       simp [fictionet_engine_http3.restart_input]
   | none =>
     simp only [Http3.is_server, client_spec, bind_ok, Option.map_none]
     cases hro : s.config.role <;>
-    cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he) <;>
+    cases ev <;> simp only [EventRel] at he <;> (first | subst he | obtain ⟨_, _, rfl⟩ := he | obtain ⟨_, _, _, _, rfl⟩ := he) <;>
       simp [fictionet_engine_http3.peer_input, role]
 
 /-- The gate `prepare` puts before every event but a drain. -/

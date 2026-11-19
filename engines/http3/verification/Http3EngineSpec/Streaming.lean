@@ -460,7 +460,7 @@ noncomputable def receiveFragment (state : Connection) : Event → Option Connec
 noncomputable def receiver (upperRoom : Nat) : Engine Connection where
   start := initial
   supports _ := True
-  capacity := fun _ => ⟨10, upperRoom, 0, 10⟩
+  capacity := fun _ => ⟨10, upperRoom, 0, 10, 10, upperRoom⟩
   prepare := fun state event => (receiveFragment state event).map fun next =>
     { lowerAdded := next.lower.drop state.lower.length,
       upperAdded := next.upper.drop state.upper.length }
@@ -487,7 +487,7 @@ example : (DataIngress.feed (receiver 2) cursor [11, 22, 33, 7]).rest = [22, 33,
       Http3Spec.Streaming.FrameReader.payloadState 0 2 := by
   simp only [DataIngress.feed, cursor, receiver, id_eq, body_ready, not_true_eq_false, ite_false]
   simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
-  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.upper,
+  simp [Output.reserve, Output.applicationItems, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.upper,
     Output.deferred, outstandingStorage, bodyState, putStream, Examples.fresh,
     initial, Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.payloadState,
     Http3Spec.Streaming.FrameReader.take, Http3Spec.Streaming.keepsPayload, Http3Spec.FrameType.data, emit]
@@ -498,7 +498,7 @@ theorem noRoom_retains : (DataIngress.feed (receiver 1) cursor [11, 22, 33]).sta
     (DataIngress.feed (receiver 1) cursor [11, 22, 33]).rest = [11, 22, 33] := by
   simp only [DataIngress.feed, cursor, receiver, id_eq, body_ready, not_true_eq_false, ite_false]
   simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
-  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.upper,
+  simp [Output.reserve, Output.applicationItems, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.upper,
     Output.deferred, outstandingStorage, bodyState, putStream, Examples.fresh,
     initial, Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.payloadState,
     Http3Spec.Streaming.keepsPayload, Http3Spec.FrameType.data, emit]
@@ -515,7 +515,7 @@ example : ((referenceDataReader (receiver 3)).feed intervening (cursor.withEngin
   simp [referenceDataReader, DataIngress.State.withEngine, DataIngress.feed, receiver,
     Engine.step, Engine.submit, receiveFragment, cursor, intervening, bodyState,
     bodyRow, DataReady, PushReady, putStream, receiveFrame, placementError, Frame.sec,
-    processFrame, messageData, LengthApplies, emit, Output.reserve, Output.upper,
+    processFrame, messageData, LengthApplies, emit, Output.reserve, Output.applicationItems, Output.upper,
     Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.deferred,
     outstandingStorage, Examples.fresh, initial,
     Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.payloadState,
@@ -547,7 +547,7 @@ example : (DataIngress.start (receiver 1) bodyState 0 1
     some (Http3Spec.Streaming.FrameReader.payloadState 0 3, [.data 0 []]) := by
   simp only [DataIngress.start, Http3Spec.Streaming.FrameReader.headerDone, receiver,
     id_eq, body_ready, Engine.step, Engine.submit, receiveFragment, body_chunk]
-  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.upper, Output.deferred, outstandingStorage,
+  simp [Output.reserve, Output.applicationItems, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.upper, Output.deferred, outstandingStorage,
     bodyState, putStream, Examples.fresh, initial, emit, Http3Spec.Streaming.FrameReader.take,
     Http3Spec.Streaming.FrameReader.payloadState]
 
@@ -561,7 +561,7 @@ example : (DataIngress.finish (receiver 4) receivedPrefix).map (fun state => sta
     not_true_eq_false, ite_false]
   simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
   simp [DataIngress.finish, Engine.step, Engine.submit,
-    Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, List.filter_cons, Output.lower, Output.upper, Output.deferred, outstandingStorage,
+    Output.reserve, Output.applicationItems, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, List.filter_cons, Output.lower, Output.upper, Output.deferred, outstandingStorage,
     bodyState, putStream, Examples.fresh, initial, Http3Spec.Streaming.FrameReader.feed,
     Http3Spec.Streaming.FrameReader.payloadState, Http3Spec.Streaming.FrameReader.take,
     Http3Spec.Streaming.FrameReader.finish, Http3Spec.Streaming.keepsPayload,
@@ -572,7 +572,7 @@ example : DataIngress.finish (receiver 2) receivedPrefix = none := by
     not_true_eq_false, ite_false]
   simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
   simp [DataIngress.finish, Engine.step, Engine.submit,
-    Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, List.filter_cons, Output.lower, Output.upper, Output.deferred, outstandingStorage,
+    Output.reserve, Output.applicationItems, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, List.filter_cons, Output.lower, Output.upper, Output.deferred, outstandingStorage,
     bodyState, putStream, Examples.fresh, initial, Http3Spec.Streaming.FrameReader.feed,
     Http3Spec.Streaming.FrameReader.payloadState, Http3Spec.Streaming.FrameReader.take,
     Http3Spec.Streaming.FrameReader.finish, Http3Spec.Streaming.keepsPayload,

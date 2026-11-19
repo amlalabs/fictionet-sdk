@@ -15,6 +15,11 @@ package protoQpack where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoQpack
+
+-- The translated prefix arithmetic against the spec (RFC 9204 section 4.5.1).
+@[default_target] lean_lib QpackProtoRefines where
+  globs := #[.andSubmodules `QpackProtoRefines]
+
 -- The translated decoder refines the QPACK decoding spec.
 @[default_target] lean_lib QpackRefines
 
