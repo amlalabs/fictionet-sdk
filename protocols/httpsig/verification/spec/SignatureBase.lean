@@ -490,13 +490,29 @@ def decodeFieldLine (decode : StructuredFields.Member → Except Error α) (line
   entries.reverse.mapM fun (label, member) => do
     return (String.ofList label, ← decode member)
 
-/-- Parse and pair the independently ordered field occurrences.
-    Both header and trailer occurrences can be supplied by the HTTP layer. -/
-def parseSignatureFields (inputs signatures : List (List UInt8)) :
+/-- Combine the occurrences of one field name within one HTTP section
+    before decoding its Dictionary. A present signature field has at least one member. -/
+def decodeFieldSection (decode : StructuredFields.Member → Except Error α)
+    (lines : List (List UInt8)) : Except Error (List (String × α)) := do
+  if lines.isEmpty then return []
+  let entries ← decodeFieldLine decode ([44, 32].intercalate (lines.map trimOWS))
+  if entries.isEmpty then throw .malformedField
+  return entries
+
+/-- Parse the header and trailer sections separately and enforce label
+    uniqueness and pairing across the whole message. -/
+def parseSignatureSections (headerInputs headerSignatures trailerInputs trailerSignatures : List (List UInt8)) :
     Except Error (List (String × Input × List UInt8)) := do
-  let inputs ← inputs.mapM (decodeFieldLine decodeInput)
-  let signatures ← signatures.mapM (decodeFieldLine decodeSignature)
-  pairFields inputs signatures
+  let inputs ← decodeFieldSection decodeInput headerInputs
+  let signatures ← decodeFieldSection decodeSignature headerSignatures
+  let trailingInputs ← decodeFieldSection decodeInput trailerInputs
+  let trailingSignatures ← decodeFieldSection decodeSignature trailerSignatures
+  pairFields [inputs, trailingInputs] [signatures, trailingSignatures]
+
+/-- Parse and pair signature fields supplied in one header section. -/
+def parseSignatureFields (inputs signatures : List (List UInt8)) :
+    Except Error (List (String × Input × List UInt8)) :=
+  parseSignatureSections inputs signatures [] []
 
 inductive AAuthEndpoint where
   | resource | permissionServer | authorizationServer | revocation
