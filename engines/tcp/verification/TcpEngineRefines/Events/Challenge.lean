@@ -70,7 +70,7 @@ theorem challenge_mid (W : World B S)
         { r with challengeStart := hn, challengeCount := by rw [honev]; rfl }
       have k : Keeps t { t with challengeStart := t.now, challengeCount := 0 + 1 } := by
         constructor <;> rfl
-      obtain ⟨s', h, -, m⟩ := emit_acknowledgment_mid W (mid_tcb mid r' k (SendCursor.keep k fun h => h)) scale room
+      obtain ⟨s', h, -, m⟩ := emit_acknowledgment_mid W (mid_tcb mid r' k (SendShape.keep k rfl)) scale room
       refine ⟨s', h, ?_⟩
       simp only [TcpSpec.challenge, hf, decide_true, ↓reduceIte, hlim]
       exact m
@@ -84,7 +84,7 @@ theorem challenge_mid (W : World B S)
         constructor <;> rfl
       refine ⟨_, rfl, ?_⟩
       simp only [TcpSpec.challenge, hf, decide_true, ↓reduceIte, hlim, List.append_nil]
-      exact mid_tcb mid r' k (SendCursor.keep k fun h => h)
+      exact mid_tcb mid r' k (SendShape.keep k rfl)
   · have hf' : (decide (s.tcb.challenge_start ≤ s.tcb.now) &&
         decide (s.tcb.challenge_interval ≤ i)) = false := by rw [fresh]; simpa using hf
     simp only [hf', Bool.false_eq_true, ↓reduceIte, bind_ok]
@@ -100,7 +100,7 @@ theorem challenge_mid (W : World B S)
       have k : Keeps t
           { t with challengeStart := t.challengeStart, challengeCount := t.challengeCount + 1 } := by
         constructor <;> rfl
-      obtain ⟨s', h, -, m⟩ := emit_acknowledgment_mid W (mid_tcb mid r' k (SendCursor.keep k fun h => h)) scale room
+      obtain ⟨s', h, -, m⟩ := emit_acknowledgment_mid W (mid_tcb mid r' k (SendShape.keep k rfl)) scale room
       refine ⟨s', h, ?_⟩
       simp only [TcpSpec.challenge, hf, decide_false, Bool.false_eq_true, ↓reduceIte, hlim]
       exact m
@@ -116,7 +116,7 @@ theorem challenge_mid (W : World B S)
       refine ⟨_, rfl, ?_⟩
       simp only [TcpSpec.challenge, hf, decide_false, Bool.false_eq_true, ↓reduceIte, hlim,
         List.append_nil]
-      exact mid_tcb mid r' k (SendCursor.keep k fun h => h)
+      exact mid_tcb mid r' k (SendShape.keep k rfl)
 
 #print axioms challenge_mid
 

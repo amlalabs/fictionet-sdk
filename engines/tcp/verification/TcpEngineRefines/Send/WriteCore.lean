@@ -84,7 +84,7 @@ theorem write_mid (W : World B S)
     (sv : SentView s.sent base text t.outstanding (liveStamps t))
     (hu : s.unsent.val = t.unsent.length)
     (htext : text = t.outstanding.flatMap (·.data) ++ t.unsent)
-    (cur : SendCursor base text t)
+    (cur : SendShape base text t) (opened : ¬ t.closeQueued = true)
     (r1 : send.Ranges B SLOTS) (bytes : List UInt8) (rv1 : RangesView W r1 base (text ++ bytes))
     (hglen : r1.gather.val.length = s.ranges.gather.val.length)
     (u : U64) (hu1 : u.val = s.unsent.val + bytes.length)
@@ -111,10 +111,14 @@ theorem write_mid (W : World B S)
               rw [hflat, List.drop_left],
             by show text ++ bytes = t.outstanding.flatMap (·.data) ++ (t.unsent ++ bytes)
                rw [htext, List.append_assoc],
-            fun holds => by
-              have c := cur holds
-              simp only [List.length_append, Nat.cast_add] at c ⊢
-              omega⟩
+            { cursor := fun holds => by
+                have c := cur.cursor holds
+                simp only [List.length_append, Nat.cast_add] at c ⊢
+                omega
+              packed := cur.packed
+              -- A SEND is taken only before a CLOSE, so no FIN has been sent.
+              fin := fun h => absurd (cur.fin h).1 opened
+              quiet := cur.quiet }⟩
           gather := by rw [hglen]; exact b.gather
           board := ⟨q.words, q.span, q.una, q.marked, q.clear, q.count⟩
           deferredLen := b.deferredLen
@@ -125,7 +129,7 @@ theorem write_mid (W : World B S)
           sentCapacity := b.sentCapacity
           clock := b.clock }
       outlets := ⟨ob.ip, ob.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv⟩
       staged := mid.staged
       releasing := mid.releasing
       released := mid.released
@@ -303,7 +307,7 @@ theorem write_core (W : World B S)
   rw [hstep]
   unfold writeTcb
   cases urgent
-  · have m := write_mid W mid base text sv hu htext cur r1 _ rv1 hglen i3 hi3' s.tcb.snd_up t.sndUp
+  · have m := write_mid W mid base text sv hu htext cur hspecw.2 r1 _ rv1 hglen i3 hi3' s.tcb.snd_up t.sndUp
       r.sndUp
     refine ⟨_, ?_, m⟩
     apply hcore
@@ -323,7 +327,7 @@ theorem write_core (W : World B S)
       rw [hx4v, hx3v, hcast, hlenv, hu]
       push_cast
       constructor <;> intro h <;> omega
-    have m := write_mid W mid base text sv hu htext cur r1 _ rv1 hglen i3 hi3' (some x4) _ hup
+    have m := write_mid W mid base text sv hu htext cur hspecw.2 r1 _ rv1 hglen i3 hi3' (some x4) _ hup
     refine ⟨_, ?_, m⟩
     apply hcore
     simp only [rules.Tcp.write, hL, hP, bind_ok, hb, hw, hcond, Bool.false_eq_true,

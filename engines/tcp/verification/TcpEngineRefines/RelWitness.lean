@@ -36,9 +36,10 @@ state has exactly `config`'s settings (`SameSettings`), meets `ValidConfig`,
 and meets the invariant `Inv` of the machine that begins at that start
 (`Wf`, `Fits`, `Sized engineReserve`, `Allowed`, the clock below the
 horizon, the start's pair and delivery limit). The state is still built by
-hand, not reached by a run:
-the timer table is empty while an entry is outstanding, and the window's
-positions start at 0, not at `2^32`. The reachable witness is `start_rel`
+hand, not reached by a run: the timer table is empty while an entry is
+outstanding. Its receive positions are the engine's at `RECEIVE_BASE`
+(the window reset to 2^32 as `Tcp::new` does; spec RCV.NXT 2, engine
+2^32 + 2). The reachable witness is `start_rel`
 (`StartWitness.lean`); a live connection reached by a run comes with the
 event cores (HANDOFF.md, the witness runs).
 -/
@@ -88,9 +89,10 @@ def choice0 : control.Choice :=
 /-- The engine TCB: ESTABLISHED, SND.UNA 100, SND.NXT 104, RCV.NXT at the
 window's next position, timestamps and SACK on. -/
 def tcb (tab : timers.TimerTable 8#usize 8#usize) : control.Tcb :=
-  { snd_una := 100#u64, snd_next := 104#u64, rcv_next := 2#u64, now := 10#u64,
-    snd_window := 1000#u64, rcv_window := 62#u64, max_rcv_right := 64#u64,
-    last_ack_sent := 2#u64, snd_wl1 := 2#u64, snd_wl2 := 100#u64, congestion := cong0,
+  { snd_una := 100#u64, snd_next := 104#u64, rcv_next := 4294967298#u64, now := 10#u64,
+    snd_window := 1000#u64, rcv_window := 62#u64, max_rcv_right := 4294967360#u64,
+    last_ack_sent := 4294967298#u64, snd_wl1 := 4294967298#u64, snd_wl2 := 100#u64,
+    congestion := cong0,
     state := .Established, passive := false, scaling := false, timestamps_active := true,
     sack_peer := true, ecn_active := false, batch_pending := false, peer_fin := false,
     end_sent := false, close_queued := false, syn_retransmitted := false, send_scale := 0#u8,
@@ -287,7 +289,7 @@ theorem heldFrom_fst (n : Nat) (l : List U64) (bytes : List U8) :
 
 set_option maxRecDepth 100000 in
 /-- The window holds positions 4 and 5 out of order. -/
-theorem held_keys : (heldFrom 64 [48#u64] [] 2 62).map Prod.fst = [4 - 2 ^ 32, 5 - 2 ^ 32] := by
+theorem held_keys : (heldFrom 64 [48#u64] [] 4294967298 62).map Prod.fst = [4, 5] := by
   decide
 
 end Witness
@@ -398,7 +400,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
     unfold TimersProofs.specDeadline
     rw [len0]
     simp
-  obtain ⟨w0, w1, w2, w3, t, -, -, -, -, -, -, -, -, ready3, -, sh3, re3, start3, held3⟩ :=
+  obtain ⟨w0, wr, w1, w2, w3, t, -, -, -, -, -, -, -, -, -, ready3, -, sh3, re3, start3, held3⟩ :=
     retain_retain_drain
   obtain ⟨ipq, -, hip⟩ := QueueProofs.new_spec (types.IpOutput (Slice U8)) 32#usize
   obtain ⟨userq, -, huser⟩ := QueueProofs.new_spec (types.Notice (Slice U8)) 32#usize
@@ -433,11 +435,14 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         { tcb := tcbRel_tcbOf _ ok
           window := by
             refine ⟨sh3, re3, ?_, rfl, List.Perm.refl _⟩
-            show nextPos w3 + (if false = true then 1 else 0) = rposOf 2#u64
+            show nextPos w3 + (if false = true then 1 else 0) = rposOf 4294967298#u64
             simp only [nextPos, rposOf, start3, ready3, Bool.false_eq_true, ↓reduceIte, add_zero]
             rfl
           send := ⟨100, gatherText ranges8, ranges8_view W, sent_view _ live, rfl,
-            by rw [gatherText8]; rfl, by rw [gatherText8]; rfl, fun _ => by rw [gatherText8]; rfl⟩
+            by rw [gatherText8]; rfl, by rw [gatherText8]; rfl,
+            ⟨fun _ => by rw [gatherText8]; rfl, by simp [Packed, shell, tcbOf, base, sentSpec],
+              by simp [shell, tcbOf, tcb],
+              by simp [shell, tcbOf, tcb, state, TcpSpec.holdsSequence]⟩⟩
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
           board := board_view _ rfl rfl rfl
           deferredLen := by show (0#usize : Usize).val ≤ (32#usize : Usize).val; decide
@@ -448,7 +453,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           sentCapacity := rfl
           clock := by simp [shell, tcbOf, tcb, TcpSpec.horizon] }
       outlets := ⟨⟨[], hip, rfl⟩, ⟨[], huser, rfl⟩⟩
-      frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩
+      frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial, by decide⟩
       idle := ⟨rfl, rfl⟩
       owed := rfl
       stale := by
@@ -457,11 +462,11 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         subst hh
         simp [shell, tcbOf, tcb] at le
       positions := by
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
           simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.honoredWindow] }
-  have keys : (heldList w3).map Prod.fst = [4 - 2 ^ 32, 5 - 2 ^ 32] := by
+  have keys : (heldList w3).map Prod.fst = [4, 5] := by
     simp only [heldList, start3, ready3, held3]
-    show (heldFrom 64 [48#u64] w3.bytes.val 2 62).map Prod.fst = _
+    show (heldFrom 64 [48#u64] w3.bytes.val 4294967298 62).map Prod.fst = _
     rw [heldFrom_fst]
     exact held_keys
   have readyLen : (readyList w3).length = 2 := by simp [readyList, ready3]
@@ -524,7 +529,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
     simp [readyList, ready3]
   · show heldList w3 ≠ []
     simp only [heldList, start3, ready3, held3]
-    show heldFrom 64 [48#u64] w3.bytes.val 2 (61 + 1) ≠ []
+    show heldFrom 64 [48#u64] w3.bytes.val 4294967298 (61 + 1) ≠ []
     rw [heldFrom_skip (by decide), show (61 : Nat) = 60 + 1 from rfl, heldFrom_skip (by decide),
       show (60 : Nat) = 59 + 1 from rfl]
     exact heldFrom_hit (by decide)

@@ -233,7 +233,8 @@ theorem flush_mid (W : World B S)
             by rw [rd']; rfl, by rw [hd']; exact List.Perm.refl _⟩
           send := ⟨0, [], rv, by simpa [liveStamps, TcpSpec.flush] using qv, rfl, rfl,
             by simp [TcpSpec.flush],
-            fun h => by simp [TcpSpec.flush, TcpSpec.holdsSequence] at h⟩
+            ⟨fun h => by simp [TcpSpec.flush, TcpSpec.holdsSequence] at h, trivial,
+              fun h => by simp [TcpSpec.flush] at h, fun _ => rfl⟩⟩
           gather := by rw [rgg]; exact b.gather
           board := board_clear_view pw pc pclear bd.span bd.una
             (by simp [TcpSpec.currentBoard, TcpSpec.flush])
@@ -245,7 +246,7 @@ theorem flush_mid (W : World B S)
           sentCapacity := b.sentCapacity
           clock := b.clock }
       outlets := ⟨o.ip, o.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv⟩
       staged := mid.staged
       releasing := Or.inl idle
       released := by simp [releasedFx, taken, idle]
@@ -272,7 +273,7 @@ theorem recover_core (W : World B S)
   have k : Keeps (TcpSpec.flush t)
       { TcpSpec.flush t with quietUntil := some (t.now + TcpSpec.seconds 120) } := by
     constructor <;> rfl
-  obtain ⟨s2, h2, -, m2⟩ := push_fx_mid W (mid_tcb m1 r' k (SendCursor.keep k fun h => h))
+  obtain ⟨s2, h2, -, m2⟩ := push_fx_mid W (mid_tcb m1 r' k (SendShape.keep k rfl))
     (.Notice .Reset) (by simp)
   refine ⟨s2, ?_, ?_⟩
   · simp only [rules.Tcp.command_core, rules.Tcp.recover, h1, hu, bind_ok, rules.Tcp.tell, h2,
