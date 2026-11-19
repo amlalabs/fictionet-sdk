@@ -1337,7 +1337,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if (mark > 0) & self.failed.is_full() {
             return false;
         }
-        if !self.fits(mark + octets) {
+        // The two charges are tested one after the other: their sum could
+        // pass `u64::MAX` on a host whose budget is near it.
+        if !self.fits(octets) {
+            return false;
+        }
+        if mark > self.config.state_budget - self.storage - octets {
             return false;
         }
         self.unfail(&g);

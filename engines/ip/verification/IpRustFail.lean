@@ -520,6 +520,233 @@ theorem unfail_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
   rw [hm, List.filter_map]
   congr 1
 
+/-! ## Refusing a gateway failure -/
+
+/-- The defaults of `g`'s family are as long as `g`: the hypothesis of the
+cost lemmas (`failedOver_cost`). -/
+theorem gateways_length {Q S F H : Usize} (c : config.Config) (g : types.Address) :
+    ∀ g' ∈ IpSpec.gateways (conf c Q S F H) (isV6 g), g'.length = (addr g).length := by
+  intro g' mem
+  rw [← gatewayList_addr c Q S F H] at mem
+  obtain ⟨a, am, rfl⟩ := List.mem_map.mp mem
+  rw [length_addr, length_addr, gatewayList_family c (isV6 g) a am]
+
+/-- Which entries move when `g` fails: none when no other default is known,
+else every entry of `g`'s family through `g`. -/
+theorem moves_filter (cfg : IpSpec.Config) (rs : List IpSpec.Route) (v : Bool) (a : List UInt8) :
+    rs.filter (IpSpec.moves cfg v a) =
+      if (IpSpec.gateways cfg v).any (· != a) then rs.filter (fun r => r.ipv6 == v && r.gateway == a)
+      else [] := by
+  split
+  · rename_i h
+    apply List.filter_congr
+    intro r _
+    simp [IpSpec.moves, h]
+  · rename_i h
+    rw [List.filter_eq_nil_iff]
+    intro r _
+    simp [IpSpec.moves, show (IpSpec.gateways cfg v).any (· != a) = false by simpa using h]
+
+/-- When no route choice for the failure of `g` fits, `gateway_failed`
+refuses and leaves the engine as it was. Each of its three checks is a part
+of `Machine.Fits` of the state the failure leaves, whatever the choice
+(`failedOver_cost`): the moved routes' notices against the upper queue, the
+new mark against the failed table, the mark and the notices against the
+budget. -/
+theorem gateway_failed_refused {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : types.Address)
+    (routes : List IpSpec.Route)
+    (moved : IpSpec.Moved (conf s.config Q S F H) m (isV6 g) (addr g) routes)
+    (full : ¬ (m.failedOver (isV6 g) (addr g) routes).Fits (conf s.config Q S F H)) :
+    engine.Ip.gateway_failed inst s g = ok (false, s) := by
+  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, -, -, -, c13⟩ :=
+    IpSpec.failedOver_cost _ m (isV6 g) (addr g) (gateways_length s.config g) routes moved
+  have mf := rel.fits
+  -- Fits of the state the failure leaves, as the three quantities the
+  -- engine checks.
+  have voidedLen : (IpSpec.voided (conf s.config Q S F H) (isV6 g) (addr g) m.routes
+      m.pathMtu).length = m.pathMtu.length := by simp [IpSpec.voided]
+  have pass : (m.failedOver (isV6 g) (addr g) routes).storage ≤ s.config.state_budget.val →
+      m.received.length +
+          (m.routes.filter (IpSpec.moves (conf s.config Q S F H) (isV6 g) (addr g))).length ≤
+        Q.val →
+      (m.failed.filter (· != (isV6 g, addr g))).length + 1 ≤ H.val →
+      (m.failedOver (isV6 g) (addr g) routes).Fits (conf s.config Q S F H) := by
+    intro st rv fl
+    obtain ⟨_, _, t, i, d, sl, rc, p, r, _⟩ := mf
+    refine ⟨st, by rw [c1]; exact rv, by rw [c5]; exact t, by rw [c6]; exact i,
+      by rw [c7]; exact d, by rw [c8]; exact sl, by rw [c9]; exact rc,
+      by rw [c3, voidedLen]; exact p, by rw [c2]; exact r, by rw [c4, List.length_append, List.length_singleton]; exact fl⟩
+  obtain ⟨xs, held, hm, -, -⟩ := rel.received
+  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.received xs held
+  have rows : m.received.length ≤ Q.val := mf.2.1
+  have nv : n.val = m.received.length := by rw [hnv, hm, List.length_map]
+  obtain ⟨c, hc, cv, cle⟩ := marks_spec bytes inst s m rel g
+  obtain ⟨fs, fheld, fm⟩ := rel.failed
+  have fsLen : fs.length = m.failed.length := by rw [fm, List.length_map]
+  -- The marks of `g`: 0 or 1, and their storage.
+  have markStorage : IpSpec.storageList (fun e => e.2.length)
+      (m.failed.filter (· == (isV6 g, addr g))) = c.val * (1 + (addr g).length) := by
+    have all : ∀ e ∈ m.failed.filter (· == (isV6 g, addr g)), e = (isV6 g, addr g) := by
+      intro e he; simpa using (List.mem_filter.mp he).2
+    rw [cv]
+    generalize m.failed.filter (· == (isV6 g, addr g)) = ys at all
+    induction ys with
+    | nil => simp [IpSpec.storageList_nil]
+    | cons y ys ih =>
+      rw [IpSpec.storageList_cons, ih (fun e he => all e (by simp [he])), all y (by simp)]
+      simp only [List.length_cons]
+      ring
+  have markRows : (m.failed.filter (· != (isV6 g, addr g))).length + c.val = m.failed.length := by
+    rw [cv]
+    clear * -
+    induction m.failed with
+    | nil => rfl
+    | cons x xs ih =>
+      by_cases h : x = (isV6 g, addr g)
+      · subst h; simp [List.filter_cons, ih]; omega
+      · simp [List.filter_cons, h]; omega
+  have st := rel.storage
+  have budget : s.storage.val ≤ s.config.state_budget.val := by
+    have := mf.1; rw [st] at this; exact this
+  have storageEq := c13
+  rw [markStorage, st] at storageEq
+  obtain ⟨o, ho, oiff, -⟩ := replacement_spec bytes inst s m rel g
+  rw [moves_filter] at pass storageEq
+  unfold engine.Ip.gateway_failed
+  cases o with
+  | none =>
+    have av : (0#u64).val = 0 := by simp
+    have bv : (0#u64).val = 0 := by simp
+    have noOther : (IpSpec.gateways (conf s.config Q S F H) (isV6 g)).any (· != addr g) =
+        false := by
+      by_contra c
+      obtain ⟨g', mem, ne⟩ : ∃ x ∈ IpSpec.gateways (conf s.config Q S F H) (isV6 g), ¬ x = addr g := by
+        simpa using c
+      exact absurd (oiff.mpr ⟨g', mem, by simpa using ne⟩) (by simp)
+    simp only [noOther, Bool.false_eq_true, ↓reduceIte, List.length_nil,
+      IpSpec.storageList_nil, Nat.add_zero] at pass storageEq
+    have aH : (0#u64).val ≤ H.val := by simp
+    have iv : (UScalar.cast .Usize (0#u64)).val = (0#u64).val :=
+      UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by have := H.hBounds; simp)
+    obtain ⟨q2, hq2, hq2v⟩ := ok_of_spec (Usize.sub_spec (x := Q) (y := n) (by omega))
+    simp only [is_v6_spec, ho, hn, hc, hq2, bind_ok, lift]
+    by_cases r1 : q2.val < (UScalar.cast .Usize (0#u64)).val
+    · simp at r1
+    have recv : m.received.length + (0#u64).val ≤ Q.val := by omega
+    have fH : m.failed.length ≤ H.val := mf.2.2.2.2.2.2.2.2.2
+    have fl := fheld.1
+    have notOver : ¬ s.storage > s.config.state_budget := fun e => by
+      have := (UScalar.lt_equiv _ _).mp e; omega
+    obtain ⟨room, hroom, hroomv⟩ := ok_of_spec (UScalar.sub_spec
+      (x := s.config.state_budget) (y := s.storage) (by omega))
+    by_cases c0 : c = 0#usize
+    · have c0v : c.val = 0 := by rw [c0]; rfl
+      obtain ⟨o8, ho8, ho8v⟩ := octets_addr g
+      have o16 : o8.val ≤ 16 := by have := length_addr g; rw [ho8v, this]; split <;> omega
+      obtain ⟨mk, hmk, hmkv⟩ := ok_of_spec (UScalar.add_spec (x := 1#u64) (y := o8)
+        (by have h1 := o16; clear * - h1; scalar_tac))
+      have mkv : mk.val = 1 + (addr g).length := by
+        have one : (1#u64).val = 1 := by simp
+        omega
+      by_cases r2 : H.val ≤ fs.length
+      · have hfull : s.failed.len ≥ H := (UScalar.le_equiv _ _).mpr (by omega)
+        simp [r1, c0, ho8, hmk, types.Rows.is_full, hfull, mkv]
+      have nfull : ¬ s.failed.len ≥ H := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
+      by_cases r3 : (0#u64).val ≤ room.val
+      · obtain ⟨room2, hroom2, hroom2v⟩ := ok_of_spec (UScalar.sub_spec (x := room) (y := 0#u64)
+          (by omega))
+        by_cases r4 : room2.val < mk.val
+        · simp [r1, c0, ho8, hmk, types.Rows.is_full, nfull, engine.Ip.fits, notOver, hroom,
+            r3, hroom2, r4]
+        · exfalso
+          rw [c0v, Nat.zero_mul, Nat.add_zero] at storageEq
+          apply full
+          apply pass
+          · omega
+          · omega
+          · omega
+      · simp at r3
+    · have c1v : c.val = 1 := by
+        have : c.val ≠ 0 := fun e => c0 (by scalar_tac)
+        omega
+      by_cases r3 : (0#u64).val ≤ room.val
+      · obtain ⟨room2, hroom2, hroom2v⟩ := ok_of_spec (UScalar.sub_spec (x := room) (y := 0#u64)
+          (by omega))
+        exfalso
+        rw [c1v, Nat.one_mul] at storageEq
+        apply full
+        apply pass
+        · omega
+        · omega
+        · omega
+      · simp at r3
+  | some x =>
+    obtain ⟨a, b, hab, av, bv⟩ := routes_through_spec bytes inst s m rel g
+    have other : (IpSpec.gateways (conf s.config Q S F H) (isV6 g)).any (· != addr g) = true := by
+      obtain ⟨g', mem, ne⟩ := oiff.mp rfl
+      exact List.any_eq_true.mpr ⟨g', mem, by simpa using ne⟩
+    simp only [other, ↓reduceIte] at pass storageEq
+    have aH : a.val ≤ H.val := by
+      rw [av]; exact (List.length_filter_le _ _).trans mf.2.2.2.2.2.2.2.2.1
+    have iv : (UScalar.cast .Usize a).val = a.val :=
+      UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by have := H.hBounds; omega)
+    have am : a.val % 2 ^ System.Platform.numBits = a.val := by
+      have h := iv
+      rw [UScalar.cast_val_eq] at h
+      exact h
+    obtain ⟨q2, hq2, hq2v⟩ := ok_of_spec (Usize.sub_spec (x := Q) (y := n) (by omega))
+    simp only [is_v6_spec, ho, hn, hc, hab, hq2, bind_ok, lift, iv]
+    by_cases r1 : q2.val < a.val
+    · simp [r1, am]
+    have recv : m.received.length + a.val ≤ Q.val := by omega
+    have fH : m.failed.length ≤ H.val := mf.2.2.2.2.2.2.2.2.2
+    have fl := fheld.1
+    have notOver : ¬ s.storage > s.config.state_budget := fun e => by
+      have := (UScalar.lt_equiv _ _).mp e; omega
+    obtain ⟨room, hroom, hroomv⟩ := ok_of_spec (UScalar.sub_spec
+      (x := s.config.state_budget) (y := s.storage) (by omega))
+    by_cases c0 : c = 0#usize
+    · have c0v : c.val = 0 := by rw [c0]; rfl
+      obtain ⟨o8, ho8, ho8v⟩ := octets_addr g
+      have o16 : o8.val ≤ 16 := by have := length_addr g; rw [ho8v, this]; split <;> omega
+      obtain ⟨mk, hmk, hmkv⟩ := ok_of_spec (UScalar.add_spec (x := 1#u64) (y := o8)
+        (by have h1 := o16; clear * - h1; scalar_tac))
+      have mkv : mk.val = 1 + (addr g).length := by
+        have one : (1#u64).val = 1 := by simp
+        omega
+      by_cases r2 : H.val ≤ fs.length
+      · have hfull : s.failed.len ≥ H := (UScalar.le_equiv _ _).mpr (by omega)
+        simp [r1, am, c0, ho8, hmk, types.Rows.is_full, hfull, mkv]
+      have nfull : ¬ s.failed.len ≥ H := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
+      by_cases r3 : b.val ≤ room.val
+      · obtain ⟨room2, hroom2, hroom2v⟩ := ok_of_spec (UScalar.sub_spec (x := room) (y := b)
+          (by omega))
+        by_cases r4 : room2.val < mk.val
+        · simp [r1, am, c0, ho8, hmk, types.Rows.is_full, nfull, engine.Ip.fits, notOver, hroom,
+            r3, hroom2, r4]
+        · exfalso
+          rw [c0v, Nat.zero_mul, Nat.add_zero] at storageEq
+          apply full
+          apply pass
+          · omega
+          · omega
+          · omega
+      · simp [r1, am, c0, ho8, hmk, types.Rows.is_full, nfull, engine.Ip.fits, notOver, hroom, r3]
+    · have c1v : c.val = 1 := by
+        have : c.val ≠ 0 := fun e => c0 (by scalar_tac)
+        omega
+      by_cases r3 : b.val ≤ room.val
+      · obtain ⟨room2, hroom2, hroom2v⟩ := ok_of_spec (UScalar.sub_spec (x := room) (y := b)
+          (by omega))
+        exfalso
+        rw [c1v, Nat.one_mul] at storageEq
+        apply full
+        apply pass
+        · omega
+        · omega
+        · omega
+      · simp [r1, am, c0, types.Rows.is_full, engine.Ip.fits, notOver, hroom, r3]
 end Fail
 
 end IpRust
@@ -528,3 +755,4 @@ end IpRust
 #print axioms IpRust.rows_remove_spec
 #print axioms IpRust.routes_through_spec
 #print axioms IpRust.unfail_spec
+#print axioms IpRust.gateway_failed_refused

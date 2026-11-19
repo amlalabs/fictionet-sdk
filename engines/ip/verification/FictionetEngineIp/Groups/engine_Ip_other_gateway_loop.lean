@@ -180,22 +180,26 @@ def engine.Ip.gateway_failed
     if (mark > 0#u64) && b
     then ok (false, self)
     else
-      let i4 ← mark + octets
-      let b1 ← engine.Ip.fits bufferBufferInst self i4
+      let b1 ← engine.Ip.fits bufferBufferInst self octets
       if b1
       then
-        let self1 ← engine.Ip.unfail bufferBufferInst self g
-        let (_, r) ← types.Rows.push self1.failed g
-        let i5 ← types.Address.octets g
-        let i6 ← 1#u64 + i5
-        let i7 ← self1.storage + i6
-        match next with
-        | none => ok (true, { self1 with storage := i7, failed := r })
-        | some n =>
-          let self2 ←
-            engine.Ip.reroute bufferBufferInst
-              { self1 with storage := i7, failed := r } g n
-          ok (true, self2)
+        let i4 ← self.config.state_budget - self.storage
+        let i5 ← i4 - octets
+        if mark > i5
+        then ok (false, self)
+        else
+          let self1 ← engine.Ip.unfail bufferBufferInst self g
+          let (_, r) ← types.Rows.push self1.failed g
+          let i6 ← types.Address.octets g
+          let i7 ← 1#u64 + i6
+          let i8 ← self1.storage + i7
+          match next with
+          | none => ok (true, { self1 with storage := i8, failed := r })
+          | some n =>
+            let self2 ←
+              engine.Ip.reroute bufferBufferInst
+                { self1 with storage := i8, failed := r } g n
+            ok (true, self2)
       else ok (false, self)
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::link_failure]:
