@@ -1727,8 +1727,23 @@ def shouldNak (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat) : 
         (bindingFor s (clientKey m)).any (fun b => b.address != a))
   | _, _ => false
 
-/-- RFC 2131 sections 4.3.1 and 4.4.5: a lease reply advertises coherent
-timers, selected parameters and an offered or requested address. -/
+/-- RFC 2131 section 3.1: the configuration parameters of a DHCPACK
+should not conflict with those of the DHCPOFFER the client accepts. `p`
+agrees with every held offer of `offers` the request selects (the offer
+for its client key, from the server it names, of the address it
+requests): no parameter of that offer has `p`'s code and another value.
+The selection alone can differ from the offer, since a DHCPREQUEST may
+carry another parameter request list or vendor class than its DISCOVER;
+a parameter that would contradict the offer is left out. -/
+def offerAgrees (offers : List Offer) (request : Message) (p : Parameter) : Bool :=
+  offers.all (fun o =>
+    !(request.serverId == o.message.serverId && request.requestedIp == some o.address &&
+      o.key == clientKey request) ||
+    o.message.parameters.all (fun prior => prior.code != p.code || prior.value == p.value))
+
+/-- RFC 2131 sections 3.1, 4.3.1 and 4.4.5: a lease reply advertises
+coherent timers, selected parameters that agree with the offer the request
+accepts, and an offered or requested address. -/
 def LeaseReply (c : ServerConfig) (s : ServerState) (r : Received) (pool : Nat)
     (address : IPv4) (kind : MessageType) (duration : Duration)
     (word : UInt32) (reply : Message) : Prop :=
@@ -1737,7 +1752,8 @@ def LeaseReply (c : ServerConfig) (s : ServerState) (r : Received) (pool : Nat)
       ((c.pools[pool]?).bind (·.rebindingTime)) word
     let base := { replyBase c r.message kind server with yiaddr := address, leaseTime := some duration, renewalTime := times.1, rebindingTime := times.2 }
     let existing := (bindingFor s (clientKey r.message)).map (·.parameters) |>.getD []
-    let wanted := selectParameters c existing r.message pool
+    let wanted := (selectParameters c existing r.message pool).filter
+      (offerAgrees s.offers r.message)
     Packed wanted r.message base reply ∧ (leaseFrom s.now reply).isSome = true
 
 /-- RFC 2131 sections 4.3.1 and 4.3.2: address requested by each state. -/
@@ -1809,6 +1825,27 @@ def ConsistentOffer (s : ServerState) (request reply : Message) : Prop :=
   ∀ o ∈ s.offers, o.key = clientKey request →
     request.serverId = o.message.serverId → request.requestedIp = some o.address →
     ∀ p ∈ reply.parameters, ∀ prior ∈ o.message.parameters,   p.code = prior.code → p.value = prior.value
+
+/-- Every lease reply is consistent with the offer its request accepts:
+its parameters come from the selection less those `offerAgrees` rejects.
+So an ACK the `acknowledge` rule allows always meets `ConsistentOffer`,
+and no consistent request is left without a rule. -/
+theorem leaseReply_consistent {c : ServerConfig} {s : ServerState} {r : Received} {pool : Nat}
+    {address : IPv4} {kind : MessageType} {duration : Duration} {word : UInt32}
+    {reply : Message} (h : LeaseReply c s r pool address kind duration word reply) :
+    ConsistentOffer s r.message reply := by
+  obtain ⟨_, _, packed, _⟩ := h
+  obtain ⟨raw, hsub, heq⟩ := packed.2.2.2.1
+  intro o ho hkey hserver hip p hp prior hprior hcode
+  rw [heq] at hp
+  have hraw := (optionOrder_perm raw).mem_iff.mp hp
+  have hagree := (List.mem_filter.mp (hsub.subset hraw)).2
+  have hall := List.all_eq_true.mp hagree o ho
+  simp only [hserver, hip, hkey, beq_self_eq_true, Bool.and_self, Bool.not_true,
+    Bool.false_or, List.all_eq_true] at hall
+  have := hall prior hprior
+  simp only [hcode, bne_self_eq_false, Bool.false_or, beq_iff_eq] at this
+  exact this.symm
 
 /-- RFC 2131 sections 4.2 through 4.3.5: every inbound message has one of
 these responses. DECLINE and RELEASE do not wait for another packet/ACK. -/

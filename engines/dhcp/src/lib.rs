@@ -647,18 +647,108 @@ pub struct Client<B, const OFFERS: usize, const OUT: usize> {
     scratch: Vec<u8>,
 }
 
-/// Whether `a` and `b` hold the same octets.
-fn same(a: &[u8], b: &[u8]) -> bool {
+/// Element equality for [`same`].
+trait Same {
+    fn same(&self, other: &Self) -> bool;
+}
+
+impl Same for u8 {
+    fn same(&self, other: &Self) -> bool {
+        *self == *other
+    }
+}
+
+impl Same for u16 {
+    fn same(&self, other: &Self) -> bool {
+        *self == *other
+    }
+}
+
+impl Same for u32 {
+    fn same(&self, other: &Self) -> bool {
+        *self == *other
+    }
+}
+
+impl Same for (u32, u32) {
+    fn same(&self, other: &Self) -> bool {
+        (self.0 == other.0) & (self.1 == other.1)
+    }
+}
+
+/// Whether `a` and `b` hold the same elements.
+fn same<T: Same>(a: &[T], b: &[T]) -> bool {
     if a.len() != b.len() {
         return false;
     }
     let mut equal = true;
     let mut i = 0;
     while i < a.len() {
-        equal &= a[i] == b[i];
+        equal &= a[i].same(&b[i]);
         i += 1;
     }
     equal
+}
+
+/// RFC 2132 section 8.7: the node type a NetBIOS node type octet means
+/// (`nodeType`: 2, 4 and 8 are P, M and H node, any other B node).
+fn node_class(n: u8) -> u8 {
+    if (n == 2) | (n == 4) | (n == 8) { n } else { 1 }
+}
+
+/// Whether two values are the same engine value (`Value` equality, as
+/// `offerAgrees` tests it).
+pub(crate) fn same_value(a: &Value, b: &Value) -> bool {
+    match a {
+        Value::Addr(x) => match b {
+            Value::Addr(y) => *x == *y,
+            _ => false,
+        },
+        Value::Addrs(x) => match b {
+            Value::Addrs(y) => same(x, y),
+            _ => false,
+        },
+        Value::AddrPairs(x) => match b {
+            Value::AddrPairs(y) => same(x, y),
+            _ => false,
+        },
+        Value::I32(x) => match b {
+            Value::I32(y) => *x == *y,
+            _ => false,
+        },
+        Value::U32(x) => match b {
+            Value::U32(y) => *x == *y,
+            _ => false,
+        },
+        Value::U16(x) => match b {
+            Value::U16(y) => *x == *y,
+            _ => false,
+        },
+        Value::U8(x) => match b {
+            Value::U8(y) => *x == *y,
+            _ => false,
+        },
+        Value::Flag(x) => match b {
+            Value::Flag(y) => *x == *y,
+            _ => false,
+        },
+        Value::Text(x) => match b {
+            Value::Text(y) => same(x, y),
+            _ => false,
+        },
+        Value::Opaque(x) => match b {
+            Value::Opaque(y) => same(x, y),
+            _ => false,
+        },
+        Value::U16s(x) => match b {
+            Value::U16s(y) => same(x, y),
+            _ => false,
+        },
+        Value::NodeType(x) => match b {
+            Value::NodeType(y) => node_class(*x) == node_class(*y),
+            _ => false,
+        },
+    }
 }
 
 /// `list.contains(x)` for addresses, stopping at the first match.
