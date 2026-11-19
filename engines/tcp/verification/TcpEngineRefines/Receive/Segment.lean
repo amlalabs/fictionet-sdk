@@ -84,34 +84,6 @@ theorem draw_iss_spec (W : World B S)
   · rw [hzv]; simp
   · rw [hzv, hc]; simp; omega
 
-/-! ## The LISTEN SYN (pending T0's answer of 03:12)
-
-Draft, to be replaced by T0's contract: `take_syn` then `start_syn(iss,
-true)` from LISTEN, from `Inside` of the LISTEN TCB. `StartSynContract`
-alone does not apply after `take_syn` in LISTEN (`Inside` of `synTaken` can
-fail, ledger 03:12). -/
-
-section
-
-variable (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
-
-local notation "Eng" => Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
-
-def ListenSynContract : Prop :=
-  ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
-    (p : types.Segment B) (iss : U64),
-    Mid W s a t [] fx → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
-    t.state = .listen → Clipped W.view p → (segment W.view p).syn = true →
-    2 ^ 32 ≤ iss.val → iss.val < 2 ^ 33 →
-    fx.length + (TcpSpec.startSyn (synTaken t a.choice (segment W.view p)) iss.val true).2.length
-      ≤ 24 →
-    ∃ s1 s', rules.Tcp.take_syn W.asRef W.asMut W.clone W.services s p = ok s1 ∧
-      rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s1 iss true = ok s' ∧
-      Mid W s' a (TcpSpec.startSyn (synTaken t a.choice (segment W.view p)) iss.val true).1 []
-        (fx ++ (TcpSpec.startSyn (synTaken t a.choice (segment W.view p)) iss.val true).2)
-
-end
-
 /-! ## `receive_segment` -/
 
 /-- The states `receive_synchronized` runs in. -/
@@ -159,7 +131,7 @@ theorem receive_segment_of (W : World B S)
     (sync : ReceiveSynchronizedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (listenSyn : ListenSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ReceiveSegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx p ce mid ins few clip room
+  intro s a n t fx p ce mid ins few clip fresh room
   have off : a.choice.reopenTimeWait = false := by rw [← mid.frame.choice]; rfl
   have hst := mid.body.tcb.state
   -- Every state but LISTEN.
@@ -182,7 +154,7 @@ theorem receive_segment_of (W : World B S)
   case SynSent =>
     rw [hs] at hst
     obtain ⟨s', h', m'⟩ := synSent s a n t fx p (drawnIss W t) ce mid ins (by omega)
-      (by rw [← hst]; rfl) clip room
+      (by rw [← hst]; rfl) clip fresh room
     exact ⟨s', by simp only [rules.Tcp.receive_segment, hs]; exact h', m'⟩
   case Listen =>
     rw [hs] at hst
@@ -256,7 +228,7 @@ theorem receive_segment_of (W : World B S)
     rw [hs] at hst
     rw [hst] at both
     rw [receiveSegment_synchronized t a.choice _ _ ce off both.1 both.2] at room ⊢
-    obtain ⟨s', h', m'⟩ := sync s a n t fx p ce mid ins (by omega) both.1 both.2 clip room
+    obtain ⟨s', h', m'⟩ := sync s a n t fx p ce mid ins (by omega) both.1 both.2 clip fresh room
     exact ⟨s', by simp only [rules.Tcp.receive_segment, hs]; exact h', m'⟩
 
 /-! ## `segment` -/
@@ -520,7 +492,7 @@ theorem segment_of (W : World B S)
     (recv : ReceiveSegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (hold : HoldAcksMoreContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     SegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t x mid ins few clip defer
+  intro s a n t x mid ins few clip fresh defer
   have r := mid.body.tcb
   have hq := quiet_spec W s r mid.body.clock
   by_cases hb : t.quietUntil.any (fun d => decide (t.now < d)) = true
@@ -604,7 +576,8 @@ theorem segment_of (W : World B S)
           (routed t (arrival W.view x)).pathMtu)) x.ce).length
     have h1' : (scaleLog (arrival W.view x)).length ≤ 1 := by unfold scaleLog; split <;> simp
     omega
-  obtain ⟨s3, h3, m3⟩ := recv s2 a n _ _ x.segment x.ce m2 ins2 few clip room
+  obtain ⟨s3, h3, m3⟩ := recv s2 a n _ _ x.segment x.ce m2 ins2 few clip
+    (by unfold routed TcpSpec.updatePath; split <;> exact fresh) room
   rw [hiss] at h3 m3
   -- The keep-alive reset.
   have hnow : (TcpSpec.receiveSegment (TcpSpec.updatePath (routed t (arrival W.view x))
@@ -699,7 +672,7 @@ theorem below_core_all (W : World B S)
     have defer' := defer (drawnIss W t)
     rw [mid.frame.ipCapacity] at defer'
     obtain ⟨s', fx, h', e', m'⟩ := seg s a 2 t { arr with segment := { arr.segment with payload := p' } }
-      mid ins (by decide) clip' (by
+      mid ins (by decide) clip' ready.stale (by
         rw [harr]
         exact defer'.trans mid.frame.deferFits)
     rw [harr] at h' e' m'
@@ -745,7 +718,7 @@ theorem syn_received_mid (W : World B S)
     { r with
       state := rfl
       passive := rfl
-      rtt := { r.rtt with synPending := fun h _ => r.rtt.synPending h (Or.inl sent) } }
+      rtt := r.rtt.leave }
     k (SendShape.keep k (by rw [sent]; rfl))
 
 /-- RFC 9293 section 3.10.7.3: an acceptable SYN,ACK in SYN-SENT. SND.UNA
@@ -808,9 +781,6 @@ theorem handshake_mid (W : World B S)
       (if v.closeQueued then TcpSpec.State.finWaitOne else .established) := by
     rw [r.closeQueued]
     cases v.closeQueued <;> rfl
-  have opened : ¬ ((if v.closeQueued then TcpSpec.State.finWaitOne else .established) = .synSent ∨
-      (if v.closeQueued then TcpSpec.State.finWaitOne else .established) = .synReceived) := by
-    cases v.closeQueued <;> simp
   have holds : TcpSpec.holdsSequence v.state = true := by rw [sent]; rfl
   have bd := b.board
   refine ⟨q', hq', ?_⟩
@@ -818,7 +788,7 @@ theorem handshake_mid (W : World B S)
     body := { b with tcb := ?_, send := ?_, board := ?_, window := { b.window with } }
     outlets := { mid.outlets with }
     frame := { mid.frame with } }
-  · exact { r with sndUna := rfl, sndWl2 := rfl, state := hst, rtt := r.rtt.leave opened }
+  · exact { r with sndUna := rfl, sndWl2 := rfl, state := hst, rtt := r.rtt.leave }
   · refine ⟨base, text, rv, ?_, hu, hu2, ?_, ?_⟩
     · rw [empty]
       exact sv'
