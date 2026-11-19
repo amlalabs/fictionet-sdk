@@ -532,6 +532,9 @@ theorem transition_held {cfg : Config} {s s' : Machine} {m : Message}
       refine unchanged (fun e mem _ => ?_) (by rw [clock]; simp [Machine.forgetDelivery])
       rw [slots] at mem
       simpa [Machine.forgetDelivery] using mem
+  | finishFull4 =>
+      exact unchanged (fun e mem _ => (mem_put mem).elim (·.1) (fun h => by cases h.2))
+        (Nat.le_refl _)
   | _ => exact unchanged (fun _ mem _ => mem) (Nat.le_refl _)
 
 /-- The initial state holds no reassembly. -/

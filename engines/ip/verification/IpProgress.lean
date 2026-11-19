@@ -544,10 +544,11 @@ theorem Obligations.reachable_ready {State : Type} {e : Engine State} (o : Oblig
     | congested => exact ih.2
 
 theorem Obligations.packet_input {State : Type} {e : Engine State} (o : Obligations e)
-    (cfg : Config) {s : State} (reachable : e.Reachable cfg s) (input : LinkInput) :
+    (cfg : Config) {s : State} (reachable : e.Reachable cfg s) (input : LinkInput)
+    (taken : e.takes s input.message) :
     ∃ after, e.input s input = some after := by
   obtain ⟨valid, ready⟩ := o.reachable_ready cfg reachable
-  apply o.lower_progress cfg reachable input
+  apply o.lower_progress cfg reachable input taken
   cases input with
   | ipv4 p b => exact packet4_total cfg valid (e.view s) ready p b
   | ipv6 p lm => exact packet6_total cfg valid (e.view s) ready p lm
