@@ -71,6 +71,7 @@ described below. A contract names what must be proved, not a completed proof.
 | 8200 4.1-4.4 | Hop-by-Hop is first; process options in order, recognize padding, follow unknown-option action bits; unknown routing types obey Segments Left | `walk`, `options`, `Receive6`, `problem6` |
 | 8200 4.5 | Whole upper header is in fragment zero; fragments align and fit, matching identity and coverage govern reassembly | `firstHeaderEnd`, `headersIncluded`, `Aligned`, `Fits6`, `Key.v6`, `Finished`, `Receive6`, `Fragments6` |
 | 8200 4.5 | Never create overlapping fragments; abandon a received overlap except optionally dropped exact duplicates | `Fragments6`, `Overlap`, `abandon`, `Receive6` |
+| 8200 4.5 | A source repeats the Per-Fragment headers (through the last Routing header, else Hop-by-Hop) before the Fragment header, the last one's Next Header 44 | `perFragment6`, `split6`, `Fragments6`, `fragmentPlan6`, `Planned6`, `Fragmentable6` |
 | 8200 4.5 | Abandon after sixty seconds from the first-arriving fragment; receipt of later fragments never restarts timer | `timeout`, `accumulate`, `due`, `Machine.tick` |
 | 8200 4.5; 6946 3 | Process atomic fragments in isolation from other fragments | `Receive6` atomic branch, `walk` |
 | 8200 4.7 | Stop at No Next Header and ignore trailing bytes | `walk`, `Receive6` |
@@ -94,7 +95,7 @@ described below. A contract names what must be proved, not a completed proof.
 | 4861 4.6, 6.1, 7.1, 8.1 | Hand unfragmented ND to the link service that owns its receive checks | `Dispatch6.neighbor` |
 | 4861 8.1 | Validate Redirect sender against current first hop; discard invalid Redirects | `RedirectValid`, `Transition.redirectBad` |
 | 4861 8.3 | Hosts never originate Redirects | `ErrorAction`, `errorMessage` (no Redirect originator) |
-| 6980 5 | Never fragment originated ND; discard received ND carrying any Fragment header, including atomic | `Transition.sendFragments6`, `Dispatch6.neighborBad` |
+| 6980 5 | Never fragment originated ND or Certification Path Solicitation, behind any extension headers; discard received ND carrying any Fragment header, including atomic | `neighborMessage6`, `Transition.sendFragments6`, `Dispatch6.neighborBad` |
 | 4302 2.4; 4303 2.1 | Select an SA using SPI/protocol/destination, optionally source; discard missing SA | `IpsecSa.matches`, `IpsecSelect`, `IpsecReceive` |
 | 4303 2.6 | Generate dummy packets with Next Header 59 and all mandatory ESP fields | `FictionetSpec.Ip.EspEncodes`, `FictionetSpec.Ip.EspPlaintextEncodes`, `IpsecServiceContract.sends_dummy`, `IpsecServiceContract.sends`, `IpsecSend` |
 | 8200 4.2; 4302 3.3.3.1, 3.3.3.1.1.1, 3.3.3.1.1.2, 3.3.3.1.2.1, 3.3.3.1.2.2, A1 | AH verification treats every field that may change in transit as zero: the mutable IPv4 and IPv6 base fields, whole mutable IPv4 options and the data of IPv6 options that may change en route | `IpsecServiceContract.ah_zeroes_mutable`, `Delivery.ahZeroMutable`, `FictionetSpec.Ip.ahZeroMutable` |
@@ -3173,48 +3174,102 @@ def Fragmentable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req ∧
   Plannable4 cfg s req
 
-/-- RFC 8200 4.5: the fewest fragments that carry `length` octets at EMTU_S
-`emtu`. A fragment that is not the last carries a multiple of eight octets
-after the IPv6 and Fragment headers, so at most `(emtu - 48) / 8 * 8`; the
-last carries at most `emtu - 48`. -/
-def fragmentCount6 (emtu length : Nat) : Nat :=
-  if length ≤ emtu - 48 then 1
-  else 1 + (length - (emtu - 48) + ((emtu - 48) / 8 * 8 - 1)) / ((emtu - 48) / 8 * 8)
+/-- RFC 8200 4.5 at the source: the Per-Fragment headers a request brings at
+the front of its payload, "all headers up to and including the Routing
+header if present, else the Hop-by-Hop Options header if present, else no
+extension headers". The walk from Next Header `nh` at payload offset `pos`
+passes Hop-by-Hop (at offset 0 only), Destination Options and Routing headers, each
+8 + 8 * Hdr Ext Len octets (4.3, 4.4, 4.6); `finish` is the offset after the
+last Routing or Hop-by-Hop header met and `field` the offset of that header,
+whose Next Header the fragments change to 44. `none` when a header runs past
+the payload or a Hop-by-Hop header is not first (4.1). -/
+def perFragment6 (p : List UInt8) : Nat → Nat → Nat → Nat → Nat → Option (Nat × Nat)
+  | 0, _, _, _, _ => none
+  | fuel + 1, nh, pos, finish, field =>
+    if nh = 0 ∧ pos ≠ 0 then none
+    else if ¬ (nh = 0 ∨ nh = 43 ∨ nh = 60) then some (finish, field)
+    else if p.length < pos + 2 then none
+    else if p.length < pos + (8 + 8 * byteAt p (pos + 1)) then none
+    else perFragment6 p fuel (byteAt p pos) (pos + (8 + 8 * byteAt p (pos + 1)))
+      (if nh = 60 then finish else pos + (8 + 8 * byteAt p (pos + 1)))
+      (if nh = 60 then field else pos)
+
+/-- The Per-Fragment headers of a request: their length and the offset of
+the last of them, both 0 when there are none. -/
+def split6 (req : Send) : Option (Nat × Nat) :=
+  perFragment6 req.payload (req.payload.length + 1) req.protocol 0 0 0
+
+/-- RFC 6980 5: "Nodes MUST NOT employ IPv6 fragmentation for sending" a
+Neighbor Solicitation, Neighbor Advertisement, Router Solicitation, Router
+Advertisement, Redirect (types 133 to 137) or Certification Path
+Solicitation (148), behind whatever extension headers the request brings. -/
+def neighborMessage6 (req : Send) : Bool :=
+  match quotedUpper (req.payload.length + 1) req.payload req.protocol 0 with
+  | some (nh, pos) =>
+    nh == 58 && ((133 ≤ byteAt req.payload pos && byteAt req.payload pos ≤ 137) ||
+      byteAt req.payload pos == 148)
+  | none => false
+
+/-- RFC 8200 4.5: the engine's fragments of the `length` octets after
+`headers` octets of Per-Fragment headers at EMTU_S `emtu`, as few as there
+can be, as (start, finish) of each. A fragment that is not the last carries
+the largest multiple of eight that fits after the IPv6 header, the
+Per-Fragment headers and the Fragment header; the last carries the rest, up
+to all that fits. -/
+def fragmentPlan6 (emtu headers length : Nat) : List (Nat × Nat) :=
+  let room := emtu - 48 - headers
+  let chunk := room / 8 * 8
+  let count := if length ≤ room then 1 else 1 + (length - room + (chunk - 1)) / chunk
+  (List.range count).map (fun i => (i * chunk, if i + 1 = count then length else (i + 1) * chunk))
 
 /-- A request the host can send in fragments (`Transition.sendFragments6`):
 IPv6, too large for EMTU_S whole, sendable but for its size (`Sendable6`
 with the path at 65,575 octets), no Neighbor Discovery message (RFC 6980 5),
 over 1,500 octets only when the receiver takes it (RFC 8200 5), no Jumbo
-option of its own and at most 65,535 octets (`Fragments6`), and fragments
-that can exist: some octets to send, a fragment that is not the last holds
-eight octets or more, the first fragment holds the upper-layer header, and
-the fewest fragments fit in the transmit queue's rows. Such a request is
-never refused (`Transition.refuse`): when its fragments do not fit, it
+option of its own, at most 65,535 octets and no Fragment header of its own
+(`Fragments6`), and the engine's plan exists: its Per-Fragment headers
+(`split6`), some octets after them, a fragment that is not the last holds
+eight octets or more, the first fragment holds every header through the
+upper-layer header (RFC 7112 5, the receiver's `firstHeaderEnd`), and the
+plan has no more fragments than the transmit queue has rows. Such a request
+is never refused (`Transition.refuse`): when its fragments do not fit, it
 waits. -/
 def Fragmentable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = true ∧
   emtuS6 cfg s req.source req.destination < 40 + req.payload.length ∧
   Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req ∧
-  (req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137)) ∧
+  neighborMessage6 req = false ∧
   (1500 < 40 + req.payload.length → 40 + req.payload.length ≤ req.receiverLimit.getD 1500) ∧
   (req.protocol = 0 → jumboFieldFrom req.payload req.payload.length 2
     (8 + 8 * byteAt req.payload 1) = none) ∧
-  0 < req.payload.length ∧ req.payload.length ≤ 65535 ∧
-  8 ≤ (emtuS6 cfg s req.source req.destination - 48) / 8 * 8 ∧
-  (if req.protocol = 6 then max (cfg.upperHeader 6) (4 * (byteAt req.payload 12 / 16))
-   else cfg.upperHeader req.protocol) ≤
-    (if req.payload.length ≤ emtuS6 cfg s req.source req.destination - 48 then req.payload.length
-     else (emtuS6 cfg s req.source req.destination - 48) / 8 * 8) ∧
-  fragmentCount6 (emtuS6 cfg s req.source req.destination) req.payload.length ≤
-    cfg.transmittedRows
+  req.payload.length ≤ 65535 ∧
+  FictionetSpec.Ip.chainHasFragment req.protocol req.payload = false ∧
+  ∃ k f, split6 req = some (k, f) ∧
+    48 + k < emtuS6 cfg s req.source req.destination ∧ k < req.payload.length ∧
+    8 ≤ (emtuS6 cfg s req.source req.destination - 48 - k) / 8 * 8 ∧
+    (firstHeaderEnd cfg req.payload
+      (k + ((fragmentPlan6 (emtuS6 cfg s req.source req.destination) k
+        (req.payload.length - k)).head?.map Prod.snd).getD 0)
+      (k + ((fragmentPlan6 (emtuS6 cfg s req.source req.destination) k
+        (req.payload.length - k)).head?.map Prod.snd).getD 0 + 1)
+      (if k = 0 then req.protocol else byteAt req.payload f) k).isSome ∧
+    (fragmentPlan6 (emtuS6 cfg s req.source req.destination) k
+      (req.payload.length - k)).length ≤ cfg.transmittedRows
 
-/-- The source fragmenter's semantic contract specialized to a packet without
-extension headers before its upper-layer message. The fragment bytes use the
-existing IP projections; offsets cover the complete original payload without
-overlap, all but the last have a multiple of eight octets, and the first holds
-the complete ICMP header. The same 32-bit identification cannot be reused for
-the same source and destination during the configured maximum lifetime
-(RFC 8200 4.5). This relation permits every legal choice of fragment sizes. -/
+/-- The source fragmenter's contract (RFC 8200 4.5). The request's
+Per-Fragment headers (`split6`, `k` octets, the last at `f`) repeat in every
+fragment after the IPv6 header, "with the Next Header field of the last
+header of the Per-Fragment headers changed to 44"; then the Fragment header,
+naming the header that followed them, with the offset, the M flag and the
+Identification; then the fragment's octets of what follows the Per-Fragment
+headers. Offsets cover those octets without overlap, all fragments but the
+last have a multiple of eight octets, every fragment fits EMTU_S, and the
+first holds every header through the upper-layer header (RFC 7112 5, the
+receiver's `headersIncluded`). The request has no Fragment header of its own.
+The same 32-bit Identification cannot be reused for the same source and
+destination during the configured maximum lifetime. This relation permits
+every legal choice of fragment sizes; the transitions name the engine's
+(`fragmentPlan6`). -/
 def Fragments6 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
     (packets : List (List UInt8)) : Prop :=
   req.payload.length ≤ 65535 ∧
@@ -3222,23 +3277,34 @@ def Fragments6 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
     (8 + 8 * byteAt req.payload 1) = none) ∧
   id < 2 ^ 32 ∧ packets ≠ [] ∧
   (∀ e ∈ s.recent, e.1 = Key.v6 req.source req.destination id → e.2 ≤ s.now) ∧
+  FictionetSpec.Ip.chainHasFragment req.protocol req.payload = false ∧
+  ∃ k f, split6 req = some (k, f) ∧
   (∀ p ∈ packets,
-    48 ≤ p.length ∧ p.length ≤ emtuS6 cfg s req.source req.destination ∧
+    48 + k ≤ p.length ∧ p.length ≤ emtuS6 cfg s req.source req.destination ∧
     byteAt p 0 / 16 = 6 ∧ byteAt p 0 % 16 * 16 + byteAt p 1 / 16 = req.tos ∧
     source6 p = req.source ∧ destination6 p = req.destination ∧
-    byteAt p 6 = 44 ∧ byteAt p 7 = req.hopLimit.getD s.hopLimit ∧
-    payloadLength6 p = p.length - 40 ∧ fragNext p 40 = req.protocol ∧
-    byteAt p 41 = 0 ∧ be16 p 42 % 8 / 2 = 0 ∧ fragId p 40 = id ∧
-    let f := piece6 p p.length 40
-    f.finish ≤ req.payload.length ∧ (f.more = true ↔ f.finish < req.payload.length) ∧
-    (f.more = true → f.bytes.length % 8 = 0) ∧ 0 < f.bytes.length ∧
-    (f.start = 0 →
-      (if req.protocol = 6 then max (cfg.upperHeader 6) (4 * (byteAt req.payload 12 / 16))
-       else cfg.upperHeader req.protocol) ≤ f.bytes.length)) ∧
+    byteAt p 6 = (if k = 0 then 44 else req.protocol) ∧
+    byteAt p 7 = req.hopLimit.getD s.hopLimit ∧
+    slice p 40 k = (req.payload.take k).set f 44 ∧
+    payloadLength6 p = p.length - 40 ∧
+    fragNext p (40 + k) = (if k = 0 then req.protocol else byteAt req.payload f) ∧
+    byteAt p (41 + k) = 0 ∧ be16 p (42 + k) % 8 / 2 = 0 ∧ fragId p (40 + k) = id ∧
+    let g := piece6 p p.length (40 + k)
+    g.finish ≤ req.payload.length - k ∧ (g.more = true ↔ g.finish < req.payload.length - k) ∧
+    (g.more = true → g.bytes.length % 8 = 0) ∧ 0 < g.bytes.length ∧
+    (g.start = 0 → headersIncluded cfg p p.length (40 + k) = true)) ∧
   packets.Pairwise (fun a b =>
-    (piece6 a a.length 40).finish ≤ (piece6 b b.length 40).start ∨
-    (piece6 b b.length 40).finish ≤ (piece6 a a.length 40).start) ∧
-  Reassembles (packets.map (fun p => piece6 p p.length 40)) req.payload.length req.payload
+    (piece6 a a.length (40 + k)).finish ≤ (piece6 b b.length (40 + k)).start ∨
+    (piece6 b b.length (40 + k)).finish ≤ (piece6 a a.length (40 + k)).start) ∧
+  Reassembles (packets.map (fun p => piece6 p p.length (40 + k))) (req.payload.length - k)
+    (req.payload.drop k)
+
+/-- The engine's choice among `Fragments6`: the fragments in `fragmentPlan6`'s
+order and sizes (RFC 8200 4.5 gives the procedure; one plan, no search). -/
+def Planned6 (cfg : Config) (s : Machine) (req : Send) (packets : List (List UInt8)) : Prop :=
+  ∀ k f, split6 req = some (k, f) →
+    packets.map (fun p => ((piece6 p p.length (40 + k)).start, (piece6 p p.length (40 + k)).finish)) =
+      fragmentPlan6 (emtuS6 cfg s req.source req.destination) k (req.payload.length - k)
 
 /-- PMTU probes are permitted choices. The mandatory lower bound is per
 destination for IPv4 and per path for IPv6. The additional configured interval
@@ -3445,6 +3511,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
       (large : emtuS6 cfg s o.source o.destination < 40 + payload.length)
       (fragments : Fragments6 cfg s (o.request payload) id packets)
+      (planned : Planned6 cfg s (o.request payload) packets)
       (route : IcmpRoute cfg s o hop routes) :
       Transition cfg s .emitIcmp
         { s with
@@ -3513,10 +3580,10 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | sendFragments6 (s req id packets hop routes) (family : req.ipv6 = true)
       (large : emtuS6 cfg s req.source req.destination < 40 + req.payload.length)
       (valid : Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req)
-      (nd : req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137))
+      (nd : neighborMessage6 req = false)
       (assured : 1500 < 40 + req.payload.length →
         40 + req.payload.length ≤ req.receiverLimit.getD 1500)
-      (fragments : Fragments6 cfg s req id packets)
+      (fragments : Fragments6 cfg s req id packets) (planned : Planned6 cfg s req packets)
       (route : NextHop cfg s true req.source req.destination req.tos hop routes) :
       Transition cfg s (.send req)
         { s with

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.walk6_byte_after
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,30 +20,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::walk6::passed_header]:
+/-- [fictionet_engine_ip::walk6::headers_included]:
     Source: 'engines/ip/src/walk6.rs' -/
-def walk6.passed_header
-  (area : Slice Std.U8) (nh : Std.U8) («at» : Std.Usize) :
-  Result Std.Usize
+def walk6.headers_included
+  (p : Slice Std.U8) (limit : Std.Usize) (fragment : Std.Usize) :
+  Result Bool
   := do
-  if nh = 44#u8
-  then ok 8#usize
+  if fragment > limit
+  then ok false
   else
-    if nh = 51#u8
-    then
-      let i ← «at» + 1#usize
-      let i1 ← wire.byte_at area i
-      let i2 ← lift (UScalar.cast .Usize i1)
-      let i3 ← i2 + 2#usize
-      4#usize * i3
+    let i ← limit - fragment
+    if i < 8#usize
+    then ok false
     else
-      if ((nh = 0#u8) || (nh = 43#u8)) || (nh = 60#u8)
-      then
-        let i ← «at» + 1#usize
-        let i1 ← wire.byte_at area i
-        let i2 ← lift (UScalar.cast .Usize i1)
-        let i3 ← i2 + 1#usize
-        8#usize * i3
-      else ok 0#usize
+      let i1 ← wire.byte_at p fragment
+      let i2 ← fragment + 8#usize
+      walk6.headers_end p limit i1 i2
 
 end fictionet_engine_ip

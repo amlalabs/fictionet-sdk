@@ -26,31 +26,27 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::send6::plan6]:
     Source: 'engines/ip/src/send6.rs' -/
 def send6.plan6
-  (emtu : Std.U64) (length : Std.U64) (needs : Std.U64) :
+  (emtu : Std.U64) («prefix» : Std.U64) (field : Std.U64) (length : Std.U64)
+  :
   Result (Option send6.Plan6)
   := do
-  if emtu <= send6.FRAGMENT_HEADERS
+  let i ← send6.FRAGMENT_HEADERS + «prefix»
+  if emtu <= i
   then ok none
   else
-    let last_room ← emtu - send6.FRAGMENT_HEADERS
-    let i ← last_room / 8#u64
-    let chunk ← i * 8#u64
+    let i1 ← emtu - send6.FRAGMENT_HEADERS
+    let last_room ← i1 - «prefix»
+    let i2 ← last_room / 8#u64
+    let chunk ← i2 * 8#u64
     if (chunk < 8#u64) || (length = 0#u64)
     then ok none
     else
-      let count ←
-        if length <= last_room
-        then ok 1#u64
-        else
-          do
-          let i1 ← length - last_room
-          let i2 ← core.num.U64.div_ceil i1 chunk
-          1#u64 + i2
-      let first_len ← if count = 1#u64
-                        then ok length
-                        else ok chunk
-      if first_len < needs
-      then ok none
-      else ok (some { length, chunk, count })
+      if length <= last_room
+      then ok (some { «prefix», field, length, chunk, count := 1#u64 })
+      else
+        let i3 ← length - last_room
+        let i4 ← core.num.U64.div_ceil i3 chunk
+        let count ← 1#u64 + i4
+        ok (some { «prefix», field, length, chunk, count })
 
 end fictionet_engine_ip
