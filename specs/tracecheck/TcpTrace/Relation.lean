@@ -28,6 +28,12 @@ def completeChecksum (net : Network) (b : Bytes) : Bytes :=
 def Packet.segmentBytes (p : Packet) (net : Network) : Bytes :=
   if p.checksumPartial then completeChecksum net p.bytes else p.bytes
 
+/-- The TCP segments of IPv4 packets tapped with checksum offload off: each
+packet's octets after its IHL*4 header octets. The flag (whether the host
+sent the packet) is for the IP checker; the TCP side is told by port. -/
+def ofIpv4 (packets : List (Bool × List UInt8)) : List Packet :=
+  packets.map fun (_, ip) => { bytes := ip.drop (4 * ((ip.headD 0).toNat % 16)) }
+
 structure History where
   client : List Event := []
   server : List Event := []
