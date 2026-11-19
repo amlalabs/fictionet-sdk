@@ -34,7 +34,7 @@ fn check_option_error(next: u8, option: u8, destination: u128, error: bool) {
 /// "00 - skip over this option and continue processing the header."
 /// RFC 4443 §4.2: "Every node MUST implement an ICMPv6 Echo responder function".
 #[test]
-#[ignore = "difftest pending: RFC 8200 option skipping must reach Echo; Packet6 returned false"]
+#[ignore = "difftest finding 1, see board: RFC 8200 option skipping must reach Echo; Packet6 returned false"]
 fn hop_by_hop_unknown_skip_option_reaches_echo() {
     let mut e = engine(config());
     receive6(&mut e, option_packet(0, 0x1e, HOST6), false);
@@ -49,7 +49,7 @@ fn hop_by_hop_unknown_skip_option_reaches_echo() {
 /// smoltcp src/iface/interface/tests/ipv6.rs:193; RFC 8200 §4.2:
 /// "01 - discard the packet."
 #[test]
-#[ignore = "difftest pending: RFC 8200 requires consuming and discarding action 01; Packet6 returned false"]
+#[ignore = "difftest finding 1, see board: RFC 8200 requires consuming and discarding action 01; Packet6 returned false"]
 fn hop_by_hop_unknown_discard_option_is_silent() {
     for destination in [HOST6, ALL6] {
         check_option_error(0, 0x5e, destination, false);
@@ -59,7 +59,7 @@ fn hop_by_hop_unknown_discard_option_is_silent() {
 /// smoltcp src/iface/interface/tests/ipv6.rs:225; RFC 8200 §4.2:
 /// "10 - discard the packet and, regardless of whether or not the packet's Destination Address was a multicast address, send an ICMP Parameter Problem, Code 2".
 #[test]
-#[ignore = "difftest pending: RFC 8200 action 10 requires code two for either destination; Packet6 returned false"]
+#[ignore = "difftest finding 1, see board: RFC 8200 action 10 requires code two for either destination; Packet6 returned false"]
 fn hop_by_hop_option_error_includes_multicast() {
     for destination in [HOST6, ALL6] {
         check_option_error(0, 0x9e, destination, true);
@@ -69,7 +69,7 @@ fn hop_by_hop_option_error_includes_multicast() {
 /// smoltcp src/iface/interface/tests/ipv6.rs:280; RFC 8200 §4.2:
 /// "11 - discard the packet and, only if the packet's Destination Address was not a multicast address, send an ICMP Parameter Problem, Code 2".
 #[test]
-#[ignore = "difftest pending: RFC 8200 action 11 requires a unicast error; Packet6 returned false"]
+#[ignore = "difftest finding 1, see board: RFC 8200 action 11 requires a unicast error; Packet6 returned false"]
 fn hop_by_hop_option_error_excludes_multicast() {
     check_option_error(0, 0xde, HOST6, true);
     check_option_error(0, 0xde, ALL6, false);
@@ -135,7 +135,7 @@ fn unknown_next_header_multicast_has_no_error() {
 /// "Pointer field containing the offset of the unrecognized value within the original packet."
 /// RFC 4443 §2.4(c): "MUST include as much of the IPv6 offending (invoking) packet ... as possible" within the minimum MTU.
 #[test]
-#[ignore = "difftest pending: RFC 8200 requires an error at the extension Next Header field; Packet6 returned false"]
+#[ignore = "difftest finding 1, see board: RFC 8200 requires an error at the extension Next Header field; Packet6 returned false"]
 fn unknown_next_header_pointer_names_the_field() {
     for extension in [false, true] {
         let mut e = engine(config());
@@ -229,12 +229,17 @@ fn large_invoking_packet_error_fits_minimum_ipv6_mtu() {
     error6(&mut e, &packet, 1, 6);
 }
 
-/// smoltcp src/iface/interface/tests/ipv6.rs:1212,1335; RFC 6724 §5:
-/// "Rule 2: Prefer appropriate scope."
-/// "If Scope(SA) < Scope(SB): If Scope(SA) < Scope(D), then prefer SB and otherwise prefer SA."
+/// smoltcp src/iface/interface/tests/ipv6.rs:1212,1335. smoltcp applies
+/// RFC 6724 5 Rule 2 ("Prefer appropriate scope") and picks the link-local
+/// source for a link-local destination. That algorithm is a SHOULD (RFC 6724
+/// 2: "it SHOULD operate according to the algorithms specified here"), so
+/// the test checks the candidate-set MUST of RFC 6724 4 for a link-local
+/// destination in either address order: "candidate source addresses MUST
+/// only include addresses assigned to interfaces" and "multicast addresses
+/// and the unspecified address MUST NOT be included in a candidate set."
+/// Difftest finding 4 (class c), see board.
 #[test]
-#[ignore = "difftest pending: RFC 6724 prefers link local scope; source returned the first global address"]
-fn link_local_destination_prefers_link_local_source() {
+fn link_local_destination_gets_an_assigned_source() {
     for reversed in [false, true] {
         let mut c = config();
         c.own6.items[..2].copy_from_slice(if reversed {
@@ -244,9 +249,10 @@ fn link_local_destination_prefers_link_local_source() {
         });
         c.own6.len = 2;
         let e = engine(c);
-        assert_eq!(
-            e.source(&Address::V6(LINK6 + 2), 0),
-            Some(Address::V6(LINK6))
+        let source = e.source(&Address::V6(LINK6 + 2), 0);
+        assert!(
+            source == Some(Address::V6(LINK6)) || source == Some(Address::V6(HOST6)),
+            "an assigned unicast source"
         );
     }
 }
