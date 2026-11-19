@@ -542,17 +542,25 @@ theorem LabeledRun.Reading.open_ {r : LabeledRun w k cfg} {n : Nat} (h : r.Readi
     · rw [up] at failed
       cases failed
 
+/-- The record inputs of the first `n` steps with the receive context the
+engine read each one in. -/
+def LabeledRun.inputReads (n : Nat) : List (Tls.RecordCtx × Bytes) :=
+  (List.range n).filterMap fun m => match r.inputs m with
+    | .record wire => some (r.readCtx m wire, wire)
+    | _ => none
+
 /-- While the run keeps reading, the frames are exactly its record inputs,
-one each, in order: nothing is dropped and nothing is added. -/
-theorem LabeledRun.frames_wires {n : Nat} (h : r.Reading n) :
-    (r.frames n).map (fun f => f.record.wire) = r.inputRecords n := by
+one each, in order, each with the context the engine read it in: nothing
+is dropped and nothing is added. -/
+theorem LabeledRun.frames_reads {n : Nat} (h : r.Reading n) :
+    (r.frames n).map (fun f => (f.record.ctx, f.record.wire)) = r.inputReads n := by
   induction n with
   | zero => rfl
   | succ n ih =>
     have before := h.mono (Nat.le_succ n)
-    have records : r.inputRecords (n + 1) = r.inputRecords n ++
-        (match r.inputs n with | .record wire => [wire] | _ => []) := by
-      unfold LabeledRun.inputRecords
+    have records : r.inputReads (n + 1) = r.inputReads n ++
+        (match r.inputs n with | .record wire => [(r.readCtx n wire, wire)] | _ => []) := by
+      unfold LabeledRun.inputReads
       rw [List.range_succ, List.filterMap_append]
       congr 1
       cases hn : r.inputs n <;> simp [hn]
@@ -569,8 +577,23 @@ theorem LabeledRun.frames_wires {n : Nat} (h : r.Reading n) :
       rw [(r.frames_succ n).2 (Or.inr (Or.inl (fun wire h' => by rw [input] at h'; cases h')))]
       simp
 
+/-- `frames_reads` on the wires alone. -/
+theorem LabeledRun.frames_wires {n : Nat} (h : r.Reading n) :
+    (r.frames n).map (fun f => f.record.wire) = r.inputRecords n := by
+  have reads := congrArg (List.map Prod.snd) (r.frames_reads h)
+  simp only [List.map_map] at reads
+  rw [show (Prod.snd ∘ fun f : Tls.ReceiveFrame => (f.record.ctx, f.record.wire)) =
+    fun f => f.record.wire from rfl] at reads
+  rw [reads]
+  unfold LabeledRun.inputReads LabeledRun.inputRecords
+  rw [List.map_filterMap]
+  congr 1
+  funext m
+  cases r.inputs m <;> rfl
+
 end Run
 
+#print axioms LabeledRun.frames_reads
 #print axioms LabeledRun.frames_wires
 #print axioms StepL.readOutcome
 #print axioms LabeledRun.frameRead_isSome_iff
