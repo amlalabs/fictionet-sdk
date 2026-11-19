@@ -366,12 +366,10 @@ fn port_unreachable6_takes_plain_and_jumbo_deliveries() {
 
 /// RFC 2675 3: a Jumbo Payload Length of at most 65,535 is a Parameter
 /// Problem code 0 at the length field, here with a length shorter than the
-/// Hop-by-Hop header that carries it. The engine spec's `walk` checks the
-/// header against the declared bound first and calls the packet truncated
-/// (silent discard), and the engine follows the spec. Posted to the
-/// supervisor as a spec finding (fork D, 2026-11-19).
+/// Hop-by-Hop header that carries it. The invalid length declares no bound,
+/// so the header is read from all that arrived and the error quotes the
+/// whole packet, the offending field included.
 #[test]
-#[ignore = "spec: IpSpec.walk truncates before the Jumbo option check; RFC 2675 3 wants code 0 at the length"]
 fn a_jumbo_length_shorter_than_its_header_is_a_parameter_problem() {
     let mut rng = Rng(0x6a75_6d62_0000_0007);
     for small in 0u32..8 {
@@ -382,7 +380,7 @@ fn a_jumbo_length_shorter_than_its_header_is_a_parameter_problem() {
         packet[4..6].fill(0);
         let mut e = engine();
         v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
-        v6_problem(&mut e, &packet[..40 + small as usize], 0, 44);
+        v6_problem(&mut e, &packet, 0, 44);
     }
 }
 
@@ -989,7 +987,8 @@ fn packet_too_big_lowers_only_validated_paths_and_reports_only_actual_decreases(
             let sent = frame_bytes(&e.take_transmitted().expect("no sent IPv6 packet"));
             assert_eq!(recount(&mut e), e.storage());
             assert!(e.take_received().is_none());
-            for scenario in 0..9 {
+            // Scenario 9 first, while the estimate is above 1280.
+            for scenario in [9, 0, 1, 2, 3, 4, 5, 6, 7, 8] {
                 let mut quote = sent.clone();
                 quote.truncate(48 + rng.below((quote.len() - 47) as u64) as usize);
                 let reported = match scenario {
@@ -997,6 +996,7 @@ fn packet_too_big_lowers_only_validated_paths_and_reports_only_actual_decreases(
                     1 => 1279,
                     2 => 1280 + rng.below(220) as u32,
                     3 => 1280 + rng.below((old - 1279) as u64) as u32,
+                    9 => 1280 + rng.below((old - 1279) as u64) as u32,
                     4 => old + 1 + rng.below(1000) as u32,
                     5 => old,
                     7 => rng.below(1280) as u32,
@@ -1015,11 +1015,21 @@ fn packet_too_big_lowers_only_validated_paths_and_reports_only_actual_decreases(
                 if scenario == 8 {
                     quote[39] ^= 2;
                 }
+                if scenario == 9 {
+                    // The Version is immutable (RFC 8201 4): a quote whose
+                    // version is not 6 names no sent packet.
+                    if !discover {
+                        continue;
+                    }
+                    let version = (6 + 1 + rng.below(15) as u8) % 16;
+                    quote[0] = (quote[0] & 15) | (version << 4);
+                }
                 let packet = v6_too_big(remote, reported, &quote);
                 let before = e.storage();
                 let old_paths = e.paths.len();
+                let old_entry = std::format!("{:?}", e.paths.get(0));
                 v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
-                let valid = reported >= 1280 && scenario != 2 && scenario != 8;
+                let valid = reported >= 1280 && scenario != 2 && scenario != 8 && scenario != 9;
                 if discover && valid {
                     let reduced = old.min(reported).max(1280);
                     if reduced < old {
@@ -1044,6 +1054,8 @@ fn packet_too_big_lowers_only_validated_paths_and_reports_only_actual_decreases(
                     if old_paths != 0 {
                         assert_eq!(e.paths.get(0).unwrap().mtu, old);
                     }
+                    // Estimate, last error, probe and increase are as they were.
+                    assert_eq!(std::format!("{:?}", e.paths.get(0)), old_entry);
                 } else {
                     v6_transport_error(&mut e, &packet, &quote);
                     assert!(e.paths.is_empty());

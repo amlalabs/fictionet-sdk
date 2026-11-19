@@ -1,6 +1,10 @@
 import IpRustHeld4
 import IpRustSlotOf
 import IpRustStarts
+import IpRustIcmpArms4b
+import IpRustIcmpArms4c
+import IpGood
+import IpRustEchoOptions4
 
 /-! # A whole IPv4 datagram through `whole4`
 
@@ -333,6 +337,9 @@ theorem packet4_whole {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
         rcases flush with rfl | ⟨dff, rfl⟩
         · exact absurd ⟨mid', after', d', drain', fit⟩ nofit
         · exact ⟨dff, mid', d', drain'⟩
+      | finishFull4 =>
+        exact absurd unfragmented ‹¬ (FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
+          FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0)›
     have dfcN : flags.val &&& 16384 = 0 ↔ (flags &&& 16384#u16) = 0#u16 := by
       constructor
       · intro h; exact UScalar.eq_of_val_eq (by simpa [UScalar.val_and] using h)
@@ -494,6 +501,233 @@ theorem packet4_refines_of {Draft : Type} {draft : Draft → List U8} {Q S F H :
       by_cases ne20 : ihl.val = 20 <;>
         simp [hsl, hw, hsrc, hdst, ha, hf, ne20, hfr, frnone, rop, isFragN, run, u_eq, lift]
 
+/-- What an ICMP arm of `dispatch4` gives, for the ICMP messages `kindOk`
+names, at every row `Frees` names: a checked ICMP message (valid for every
+specific destination, outside the group Echo case) whose octets `kindOk`
+accepts is `Dispatched` from that row's start state. -/
+def Icmp4Arm {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (kindOk : List UInt8 → Prop) : Prop :=
+  ∀ release m1, Frees s m release m1 →
+    ∀ (src dst : U32) (proto : U8) (header payload invoking : types.Held B)
+      (rep fragmented : Bool),
+    Input4 bytes src dst proto header payload invoking → proto.val = 1 →
+    ¬ ((IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) || IpSpec.multicast4 (a4 dst)) = true ∧
+      FictionetSpec.Ip.byteAt (held bytes payload) 0 = 8) →
+    (∀ spec, IpSpec.ValidIcmp (IpSpec.control4
+      (IpSpec.stampHeader4 m1.now spec (held bytes header)) (held bytes payload) fragmented spec)) →
+    kindOk (held bytes payload) →
+    ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        release = ok (r, s') ∧
+      Dispatched bytes s m1 (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) r s'
+
+/-- An IPv4 ICMP message's checks read only its octets: the stamped header
+and the specific destination do not enter them. -/
+theorem valid_icmp4_any {now now' : Nat} {h payload : List UInt8} {fragmented : Bool}
+    {spec spec' : Option (List UInt8)}
+    (v : IpSpec.ValidIcmp (IpSpec.control4 (IpSpec.stampHeader4 now spec h) payload fragmented spec)) :
+    IpSpec.ValidIcmp (IpSpec.control4 (IpSpec.stampHeader4 now' spec' h) payload fragmented spec') :=
+  v
+
+/-- The IPv4 ICMP types that pass the checks (RFC 1122 3.2.2; Source Quench
+is discarded, RFC 6633). -/
+theorem valid_icmp4_kinds {h payload : List UInt8} {fragmented : Bool} {spec : Option (List UInt8)}
+    (v : IpSpec.ValidIcmp (IpSpec.control4 h payload fragmented spec)) :
+    FictionetSpec.Ip.byteAt payload 0 = 0 ∨ FictionetSpec.Ip.byteAt payload 0 = 3 ∨
+      FictionetSpec.Ip.byteAt payload 0 = 5 ∨ FictionetSpec.Ip.byteAt payload 0 = 8 ∨
+      FictionetSpec.Ip.byteAt payload 0 = 11 ∨ FictionetSpec.Ip.byteAt payload 0 = 12 ∨
+      FictionetSpec.Ip.byteAt payload 0 = 13 ∨ FictionetSpec.Ip.byteAt payload 0 = 14 ∨
+      FictionetSpec.Ip.byteAt payload 0 = 17 ∨ FictionetSpec.Ip.byteAt payload 0 = 18 := by
+  obtain ⟨-, -, k⟩ := v
+  have hb : (IpSpec.control4 h payload fragmented spec).bytes = payload := rfl
+  have hv : (IpSpec.control4 h payload fragmented spec).ipv6 = false := rfl
+  simp only [hb, hv, Bool.false_eq_true, ↓reduceIte, IpSpec.icmpError4, Bool.or_eq_true,
+    beq_iff_eq] at k
+  omega
+
+/-- The Echo Request arm in the `Icmp4Arm` form (`dispatch4_echo4_frees`):
+outside the group Echo case an Echo Request is addressed to this host. -/
+theorem echo4_arm {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (opts : EchoOptions4Contract) :
+    Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 8) := by
+  intro release m1 fr src dst proto header payload invoking rep fragmented inp ic ge valid k8
+  have notGroup : (IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) ||
+      IpSpec.multicast4 (a4 dst)) = false := by
+    cases g : (IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) || IpSpec.multicast4 (a4 dst))
+    · rfl
+    · exact absurd ⟨g, k8⟩ ge
+  exact dispatch4_echo4_frees bytes laws s m rel release m1 fr inp fragmented rep ic k8 notGroup
+    valid opts
+
+/-- `Dispatch4Arms` from the arms: every whole IPv4 datagram's dispatch, at
+every row `Frees` names, is `Dispatched`. IPsec, a known transport (with a
+serial left to hand out, owner decision 1), an unknown protocol, the group
+Echo, an ICMP message failing its checks, Echo and Timestamp Replies, the
+silent ICMP types and the received errors are proved here; the Echo Request
+(`echo4`), the Redirect (`redirect4`) and Fragmentation Needed with
+discovery on (`tooBig4`) are taken in the `Icmp4Arm` form. -/
+theorem dispatch4_arms {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (serial : s.next_serial.val + 1 < 2 ^ 64)
+    (normal : ∀ e ∈ m.pathMtu, IpSpec.routeTos e.ipv6 e.tos = e.tos)
+    (echo4 : Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 8))
+    (redirect4 : Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 5))
+    (tooBig4 : Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 3 ∧
+      FictionetSpec.Ip.byteAt p 1 = 4 ∧ (conf s.config Q S F H).discover4 = true)) :
+    Dispatch4Arms bytes inst s m := by
+  intro release m1 fr src dst proto header payload invoking rep fragmented inp
+  by_cases sec : proto.val = 50 ∨ proto.val = 51
+  · exact dispatch4_ipsec_frees bytes laws s m rel release m1 fr inp fragmented rep sec
+  by_cases ic : proto.val = 1
+  · by_cases ge : (IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) ||
+        IpSpec.multicast4 (a4 dst)) = true ∧ FictionetSpec.Ip.byteAt (held bytes payload) 0 = 8
+    · exact dispatch4_echo_group_frees bytes laws s m rel release m1 fr inp fragmented rep ic
+        ge.1 ge.2
+    by_cases v : IpSpec.ValidIcmp (IpSpec.control4
+        (IpSpec.stampHeader4 m1.now none (held bytes header)) (held bytes payload) fragmented none)
+    · have valid : ∀ spec, IpSpec.ValidIcmp (IpSpec.control4
+          (IpSpec.stampHeader4 m1.now spec (held bytes header)) (held bytes payload)
+          fragmented spec) := fun _ => valid_icmp4_any v
+      rcases valid_icmp4_kinds v with k | k | k | k | k | k | k | k | k | k
+      · exact dispatch4_user4_frees bytes laws s m rel release m1 fr inp fragmented rep ic
+          (.inl k) valid
+      · by_cases big : FictionetSpec.Ip.byteAt (held bytes payload) 1 = 4 ∧
+            (conf s.config Q S F H).discover4 = true
+        · exact tooBig4 release m1 fr src dst proto header payload invoking rep fragmented inp ic
+            ge valid ⟨k, big⟩
+        · exact dispatch4_error4_frees bytes laws s m rel release m1 fr inp fragmented rep ic
+            (.inl ⟨k, big⟩) valid normal
+      · exact redirect4 release m1 fr src dst proto header payload invoking rep fragmented inp ic
+          ge valid k
+      · exact echo4 release m1 fr src dst proto header payload invoking rep fragmented inp ic
+          ge valid k
+      · exact dispatch4_error4_frees bytes laws s m rel release m1 fr inp fragmented rep ic
+          (.inr (.inl k)) valid normal
+      · exact dispatch4_error4_frees bytes laws s m rel release m1 fr inp fragmented rep ic
+          (.inr (.inr k)) valid normal
+      · exact dispatch4_icmp_silent_frees bytes laws s m rel release m1 fr inp fragmented rep ic
+          (.inl k) valid
+      · exact dispatch4_user4_frees bytes laws s m rel release m1 fr inp fragmented rep ic
+          (.inr k) valid
+      · exact dispatch4_icmp_silent_frees bytes laws s m rel release m1 fr inp fragmented rep ic
+          (.inr (.inl k)) valid
+      · exact dispatch4_icmp_silent_frees bytes laws s m rel release m1 fr inp fragmented rep ic
+          (.inr (.inr k)) valid
+    · exact dispatch4_icmp_bad_frees bytes laws s m rel release m1 fr inp fragmented rep ic ge
+        (fun _ h => v (valid_icmp4_any h))
+  · have np : proto.val ≠ 1 ∧ proto.val ≠ 50 ∧ proto.val ≠ 51 :=
+      ⟨ic, fun h => sec (.inl h), fun h => sec (.inr h)⟩
+    cases up : (conf s.config Q S F H).upper4 proto.val
+    · exact dispatch4_unknown_frees bytes laws s m rel release m1 fr inp fragmented rep np up
+    · exact dispatch4_upper_frees bytes laws s m rel release m1 fr inp fragmented rep np up serial
+
+/-- RFC 791 3.2, `Receive4`, with `dispatch4`'s arms assembled
+(`dispatch4_arms`): every received IPv4 datagram is the spec's `LowerStep`,
+given the three ICMP arms in the `Icmp4Arm` form (Echo Request, Redirect,
+Fragmentation Needed with discovery on), the fragment arm (`frag`, the
+`fragment4_refines` statement), a serial left to hand out (owner decision
+1) and Path MTU rows keyed as `routeTos` makes them (`normal`). -/
+theorem packet4_refines_of_arms {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (packet : B)
+    (link : types.LinkCast) (serial : s.next_serial.val + 1 < 2 ^ 64)
+    (normal : ∀ e ∈ m.pathMtu, IpSpec.routeTos e.ipv6 e.tos = e.tos)
+    (echo4 : Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 8))
+    (redirect4 : Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 5))
+    (tooBig4 : Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 3 ∧
+      FictionetSpec.Ip.byteAt p 1 = 4 ∧ (conf s.config Q S F H).discover4 = true))
+    (frag : ∀ (ihl total : Usize), IpSpec.WellFormed4 (octets (bytes packet)) →
+      IpSpec.Addressed4 (conf s.config Q S F H) (octets (bytes packet)) (linkCast link) →
+      IpSpec.Clean4 (octets (bytes packet)) →
+      ¬ (FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
+        FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0) →
+      ihl.val = FictionetSpec.Ip.v4Ihl (octets (bytes packet)) * 4 →
+      total.val = FictionetSpec.Ip.v4TotalLength (octets (bytes packet)) →
+      ∃ s', reassembly.Ip.fragment4 inst s packet ihl total link = ok (true, s') ∧
+        LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s') :
+    ∃ s', receive.Ip.packet4 inst s packet link = ok (true, s') ∧
+      LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s' :=
+  packet4_refines_of bytes laws s m rel packet link
+    (dispatch4_arms bytes laws s m rel serial normal echo4 redirect4 tooBig4) frag
+
+/-- The Redirect arm in the `Icmp4Arm` form (I4's `dispatch4_redirect4` at
+the row `Frees` names). -/
+theorem redirect4_arm {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
+    Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 5) := by
+  intro release m1 fr src dst proto header payload invoking rep fragmented inp ic _ valid k5
+  exact dispatch4_frees bytes inst s m rel release m1 fr src dst proto header payload invoking rep
+    fragmented fun s1 freed rel1 => by
+      obtain ⟨c, l, ch, f, v, -, -, -, rfl, -⟩ := freed
+      exact dispatch4_redirect4 bytes laws _ m1 rel1 inp fragmented rep ic k5 valid
+
+/-- RFC 791 3.2, `Receive4`, on a reachable machine (`Kept`, whose
+`pathNormal` the received errors use): every received IPv4 datagram is the
+spec's `LowerStep`, given a serial left to hand out (owner decision 1, I0
+02:54), the `echo_options4` contract, the Fragmentation Needed arm and the
+fragment arm. -/
+theorem packet4_refines_of_kept {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m) (packet : B)
+    (link : types.LinkCast) (serial : s.next_serial.val + 1 < 2 ^ 64)
+    (opts : EchoOptions4Contract)
+    (tooBig4 : Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 3 ∧
+      FictionetSpec.Ip.byteAt p 1 = 4 ∧ (conf s.config Q S F H).discover4 = true))
+    (frag : ∀ (ihl total : Usize), IpSpec.WellFormed4 (octets (bytes packet)) →
+      IpSpec.Addressed4 (conf s.config Q S F H) (octets (bytes packet)) (linkCast link) →
+      IpSpec.Clean4 (octets (bytes packet)) →
+      ¬ (FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
+        FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0) →
+      ihl.val = FictionetSpec.Ip.v4Ihl (octets (bytes packet)) * 4 →
+      total.val = FictionetSpec.Ip.v4TotalLength (octets (bytes packet)) →
+      ∃ s', reassembly.Ip.fragment4 inst s packet ihl total link = ok (true, s') ∧
+        LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s') :
+    ∃ s', receive.Ip.packet4 inst s packet link = ok (true, s') ∧
+      LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s' :=
+  packet4_refines_of_arms bytes laws s m rel packet link serial kept.pathNormal
+    (echo4_arm bytes laws s m rel opts) (redirect4_arm bytes laws s m rel) tooBig4 frag
+
+/-- The `echo_options4` contract, discharged (`echo_options4_spec`). -/
+theorem echo_options4_contract : EchoOptions4Contract :=
+  fun h sender me s c header now hdr src stamped long exact clean =>
+    echo_options4_spec h sender me s c header now hdr src stamped long exact clean
+
+/-- The Echo Request arm with its contract discharged. -/
+theorem echo4_arm_proved {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
+    Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 8) :=
+  echo4_arm bytes laws s m rel echo_options4_contract
+
+/-- `packet4_refines_of_kept` with the Echo Request arm proved: what is left
+open is the Fragmentation Needed arm (`tooBig4`, I4) and the fragment arm
+(`frag`, I5 and I6). -/
+theorem packet4_refines_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m) (packet : B)
+    (link : types.LinkCast) (serial : s.next_serial.val + 1 < 2 ^ 64)
+    (tooBig4 : Icmp4Arm bytes inst s m (fun p => FictionetSpec.Ip.byteAt p 0 = 3 ∧
+      FictionetSpec.Ip.byteAt p 1 = 4 ∧ (conf s.config Q S F H).discover4 = true))
+    (frag : ∀ (ihl total : Usize), IpSpec.WellFormed4 (octets (bytes packet)) →
+      IpSpec.Addressed4 (conf s.config Q S F H) (octets (bytes packet)) (linkCast link) →
+      IpSpec.Clean4 (octets (bytes packet)) →
+      ¬ (FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
+        FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0) →
+      ihl.val = FictionetSpec.Ip.v4Ihl (octets (bytes packet)) * 4 →
+      total.val = FictionetSpec.Ip.v4TotalLength (octets (bytes packet)) →
+      ∃ s', reassembly.Ip.fragment4 inst s packet ihl total link = ok (true, s') ∧
+        LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s') :
+    ∃ s', receive.Ip.packet4 inst s packet link = ok (true, s') ∧
+      LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s' :=
+  packet4_refines_of_kept bytes laws s m rel kept packet link serial echo_options4_contract
+    tooBig4 frag
+
 end Whole
 
 end IpRust
@@ -507,3 +741,13 @@ end IpRust
 #print axioms IpRust.put_absent
 #print axioms IpRust.packet4_whole
 #print axioms IpRust.packet4_refines_of
+#print axioms IpRust.valid_icmp4_any
+#print axioms IpRust.valid_icmp4_kinds
+#print axioms IpRust.dispatch4_arms
+#print axioms IpRust.packet4_refines_of_arms
+#print axioms IpRust.echo4_arm
+#print axioms IpRust.redirect4_arm
+#print axioms IpRust.packet4_refines_of_kept
+#print axioms IpRust.echo_options4_contract
+#print axioms IpRust.echo4_arm_proved
+#print axioms IpRust.packet4_refines_of_open

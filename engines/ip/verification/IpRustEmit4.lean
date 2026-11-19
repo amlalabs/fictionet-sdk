@@ -1,4 +1,5 @@
 import IpRustSend4Whole
+import IpGood
 import IpRustEncode
 import IpRustStep
 
@@ -15,9 +16,7 @@ octets and walks them as they stand (`strict_route4`); the spec reads
 `optionList 40` of the options as queued. The two agree on an area of at most
 40 octets whose padded form a sender may originate (`OptionsOk`): a fact of
 every message the spec queues (the reflected options of an Echo Reply, the
-empty options of an error), asked of `IpSpec.Kept` on the ledger (I11,
-02:25). Until it lands, the arms below take it as a hypothesis on the
-related spec state, and are not counted. -/
+empty options of an error): `Kept.icmpOptions4` (`Kept.optionsOk`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -45,6 +44,12 @@ def OptionsOk (o : IpSpec.IcmpOutgoing) : Prop :=
 same way. -/
 theorem padded_request (o : IpSpec.IcmpOutgoing) (payload : List UInt8) :
     IpSpec.paddedOptions4 (o.request payload) = padArea o.options := rfl
+
+/-- Every queued message satisfies `OptionsOk`: it is `Kept.icmpOptions4`
+(`IpSpec.optionArea4` is `padArea`). -/
+theorem Kept.optionsOk {cfg : IpSpec.Config} {m : IpSpec.Machine} (kept : IpSpec.Kept cfg m)
+    {o : IpSpec.IcmpOutgoing} (mem : o ∈ m.icmpTransmitted) : OptionsOk o :=
+  kept.icmpOptions4 o mem
 
 /-! ## The strict-route walk on an area as it stands
 
@@ -702,17 +707,18 @@ theorem head_view {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machin
 /-- `emit_icmp` when the oldest message has no next hop
 (`Transition.emitIcmpNoRoute`), two-sided: it goes back up refused, as the
 request whose payload is its one encoding, when the result fits; otherwise
-the engine is unchanged and the spec admits nothing. Over the spec-side
-fact `OptionsOk` of the head (not counted until `Kept` carries it). -/
+the engine is unchanged and the spec admits nothing. Under `Rel`,
+`BufferLaws` and `Kept` (its `icmpOptions4` field gives the head's `OptionsOk`). -/
 theorem emit_icmp_no_route {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
     (o : engine.IcmpOutgoing B) (xs : List (engine.IcmpOutgoing B))
-    (holds : DequeProofs.Holds s.icmp (o :: xs)) (optOk : OptionsOk (outgoing bytes o))
+    (holds : DequeProofs.Holds s.icmp (o :: xs)) (kept : IpSpec.Kept (conf s.config Q S F H) m)
     (missing : ¬ ∃ hop routes,
       IpSpec.IcmpRoute (conf s.config Q S F H) m (outgoing bytes o) hop routes) :
     ∃ r s', send.Ip.emit_icmp inst s = ok (r, s') ∧ UpperStep bytes s m .emitIcmp r s' := by
   obtain ⟨head, oin⟩ := head_view bytes rel holds
+  have optOk : OptionsOk (outgoing bytes o) := Kept.optionsOk kept (by rw [head]; simp)
   obtain ⟨b, hb, biff⟩ := icmp_routable_spec bytes inst laws s m rel o oin optOk
   have bf : b = false := by
     cases b
