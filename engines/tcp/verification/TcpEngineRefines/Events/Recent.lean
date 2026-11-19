@@ -4,7 +4,7 @@ import TcpEngineRefines.Lift
 /-! # TS.Recent (RFC 7323 sections 4.3 and 5.3)
 
 The reads `update_recent` makes, for its step theorem against the spec's
-`updateRecent` (not yet proved here):
+`updateRecent` (`update_recent_mid`, `Events/RecentMid.lean`):
 
 - `seq_eq_iff`: two wire numbers are equal exactly when their spec
   values are (the `==` of TS.Recent against SEG.TSval).

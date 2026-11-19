@@ -466,7 +466,9 @@ impl<
         self.ranges.reset(0);
         self.sent.clear();
         self.peer.clear();
-        let next = self.window.next();
+        // The window restarts at RCV.NXT, which counts a FIN the window's
+        // own cursor does not (peer_fin is cleared above).
+        let next = self.tcb.rcv_next;
         self.window.reset(next);
         self.retained_syn = None;
         self.clear_deferred();
@@ -875,7 +877,9 @@ impl<
     /// RFC 5961 section 7 (`TcpSpec.challenge`).
     fn challenge(&mut self) {
         let t = &mut self.tcb;
-        let fresh = t.challenge_start + t.challenge_interval <= t.now;
+        // start + interval <= now, without the sum: total for every word.
+        let fresh =
+            (t.challenge_start <= t.now) & (t.challenge_interval <= sub0(t.now, t.challenge_start));
         let start = if fresh { t.now } else { t.challenge_start };
         let count = if fresh { 0 } else { t.challenge_count };
         t.challenge_start = start;
@@ -1754,6 +1758,9 @@ impl<
         if short & spare {
             let tail = s.after(s.start + part.length());
             let _ = self.sent.push_front(tail);
+            // The old stamp's record is keyed by the entry's end, which the
+            // tail keeps; the prefix is stamped when it is emitted.
+            resent.ts = None;
         }
         resent.transmissions = s.transmissions + 1;
         resent.sent_at = now;
