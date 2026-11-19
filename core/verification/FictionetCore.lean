@@ -28,6 +28,7 @@ public import FictionetCore.Groups.piece_Piece_Insts_CoreCloneClone_clone
 public import FictionetCore.Groups.piece_Piece_new
 public import FictionetCore.Groups.byte_stream_octets_Octets_is_empty
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
+public import FictionetCore.Groups.piece_Piece_normalize_bounds
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_skip
 public import FictionetCore.Groups.piece_Piece_truncate
 public import FictionetCore.Groups.byte_stream_pipe_Way
