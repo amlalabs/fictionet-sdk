@@ -158,6 +158,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustWriteHead
 @[default_target] lean_lib IpSend4Cost
 @[default_target] lean_lib IpRustTransmit
+@[default_target] lean_lib IpRustCommit
 @[default_target] lean_lib IpRustTransmit4
 @[default_target] lean_lib IpRustSendLeaves
 @[default_target] lean_lib IpRustSend4

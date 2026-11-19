@@ -568,9 +568,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// remembering the packet and, for a non-atomic IPv4 datagram, its
     /// identification. `icmp` is the ICMP header written after the IP header.
     /// `freed` is the storage the caller releases in the same step when this
-    /// returns true (the ICMP message the frame replaces): room is checked
-    /// for the successor state. Changes nothing and refuses when there is no
-    /// next hop or no room.
+    /// returns true (the ICMP message the frame replaces): it is released
+    /// here, before the charge is added, and room is checked for the
+    /// successor state. Changes nothing and refuses when there is no next hop
+    /// or no room.
     pub(crate) fn transmit(
         &mut self,
         head: Head,
@@ -583,31 +584,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             None => return false,
         };
         let ipv6 = head.destination.is_v6();
-        let extra = match icmp {
-            Some(_) => 8usize,
-            None => 0,
-        };
-        let mut frame = Frame {
-            next_hop: hop.next,
-            head: [0u8; 72],
-            head_len: 0,
-            body,
-        };
-        let length = write_head(
-            &mut frame.head,
-            &head,
-            extra + frame.body.len() as usize,
-            self.now,
-        );
-        if let Some(header) = icmp {
-            let mut k = 0;
-            while k < 8 {
-                frame.head[length + k] = header[k];
-                k += 1;
-            }
-        }
-        frame.head_len = (length + extra) as u8;
-        let remember = !ipv6 & !head.dont_fragment;
+        let frame = frame_of(hop.next, &head, body, icmp, self.now);
+        let key = taken_key(&head);
         // `IpSpec.Machine.record`: with discovery on for the family, the
         // prefix of the packet a quote can cover, the oldest entry going
         // when the history is full.
@@ -628,51 +606,78 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         } else {
             0
         };
-        let charge = 1
-            + frame_storage(&frame)
-            + kept
-            + match hop.added {
-                Some(r) => 1 + r.destination.octets() + r.gateway.octets(),
-                None => 0,
-            }
-            + if remember { 1 + 8 } else { 0 };
-        if !self.fits_after(charge, evicted + freed) {
+        let charge = 1 + frame_storage(&frame) + kept + route_charge(&hop.added) + key_charge(&key);
+        let released = evicted + freed;
+        if !self.room_for(charge, released, 1, key.is_some(), hop.added.is_some()) {
             return false;
         }
-        if self.transmitted.len() >= Q {
-            return false;
-        }
-        if remember & self.recent_full() {
-            return false;
-        }
-        if let Some(r) = hop.added {
-            if self.routes.is_full() {
-                return false;
-            }
-            let _ = self.routes.push(r);
-        }
-        if remember {
-            if let (Address::V4(s), Address::V4(d)) = (head.source, head.destination) {
-                let _ = self.recent.push_back(Recent {
-                    key: Key::V4 {
-                        source: s,
-                        destination: d,
-                        protocol: head.protocol,
-                        id: head.id,
-                    },
-                    at: self.now,
-                });
-                self.skip_ids(head.draws);
-            }
-        }
+        self.add_route(hop.added);
+        self.take_id(key, head.draws);
         if history {
-            let p = sent_prefix(&frame, ipv6, self.now);
-            let _ = push_over(&mut self.sent, p);
-            self.release_storage(evicted);
+            self.keep_sent(&frame, ipv6);
         }
         let _ = self.transmitted.push(frame);
-        self.storage += charge;
+        self.account(released, charge);
         true
+    }
+
+    /// Whether a send that queues `frames` frames, adds `charge` and
+    /// releases `released` fits (`IpSpec.Machine.Fits` of its successor):
+    /// the storage budget, the transmit queue, the identification history
+    /// when it takes an Identification, and the route cache when it adds a
+    /// route.
+    pub(crate) fn room_for(
+        &self,
+        charge: u64,
+        released: u64,
+        frames: u64,
+        takes_id: bool,
+        adds_route: bool,
+    ) -> bool {
+        if !self.fits_after(charge, released) {
+            return false;
+        }
+        if frames > (Q - self.transmitted.len()) as u64 {
+            return false;
+        }
+        if takes_id & self.recent_full() {
+            return false;
+        }
+        !(adds_route & self.routes.is_full())
+    }
+
+    /// Adds the route a next hop chose, if any (`room_for` checked the room).
+    pub(crate) fn add_route(&mut self, added: Option<Route>) {
+        if let Some(r) = added {
+            let _ = self.routes.push(r);
+        }
+    }
+
+    /// Takes the Identification `key`, if any, for one MDL from now
+    /// (`IpSpec.remember`), and moves the identification stream on by the
+    /// `draws` draws `fresh_id` took for it.
+    pub(crate) fn take_id(&mut self, key: Option<Key>, draws: u32) {
+        if let Some(k) = key {
+            let _ = self.recent.push_back(Recent {
+                key: k,
+                at: self.now,
+            });
+            self.skip_ids(draws);
+        }
+    }
+
+    /// Keeps the prefix of `frame` a quote can cover in the sent history,
+    /// the oldest entry going when it is full (`IpSpec.Machine.record`).
+    pub(crate) fn keep_sent(&mut self, frame: &Frame<B>, ipv6: bool) {
+        let p = sent_prefix(frame, ipv6, self.now);
+        let _ = push_over(&mut self.sent, p);
+    }
+
+    /// The storage after a send: `released` octets go and `charge` come
+    /// (`room_for` checked that the result is within the budget).
+    pub(crate) fn account(&mut self, released: u64, charge: u64) {
+        self.release_storage(released);
+        self.storage += charge;
     }
 
     /// The storage of the oldest sent packet kept.
@@ -719,8 +724,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !sent {
             return false;
         }
+        // The transmit helpers released the message's storage (`freed`).
         let _ = self.icmp.pop_front();
-        self.release_storage(charge);
         if error6 {
             self.error_send_credit -= 1000;
         }
@@ -1542,8 +1547,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             let _ = self.transmitted.push(frame);
             k += 1;
         }
-        self.release_storage(evicted);
-        self.storage += charge;
+        self.account(evicted + freed, charge);
         Fragmented::Sent
     }
 }
@@ -1561,4 +1565,71 @@ fn kept_charge<B: AsRef<[u8]>>(frame: &Frame<B>, ipv6: bool) -> u64 {
         body_room
     };
     1 + head + kept
+}
+
+/// The Identification a datagram of `head` takes for one MDL (RFC 6864
+/// 4.3, `IpSpec.remember`): its tuple and Identification for a non-atomic
+/// IPv4 datagram; none for an atomic one (RFC 6864 4.1) or IPv6.
+pub(crate) fn taken_key(head: &Head) -> Option<Key> {
+    match (head.source, head.destination) {
+        (Address::V4(source), Address::V4(destination)) => {
+            if head.dont_fragment {
+                None
+            } else {
+                Some(Key::V4 {
+                    source,
+                    destination,
+                    protocol: head.protocol,
+                    id: head.id,
+                })
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The storage of the route a next hop adds, if any.
+pub(crate) fn route_charge(added: &Option<Route>) -> u64 {
+    match added {
+        Some(r) => 1 + r.destination.octets() + r.gateway.octets(),
+        None => 0,
+    }
+}
+
+/// The storage of the Identification row a send takes, if any.
+pub(crate) fn key_charge(key: &Option<Key>) -> u64 {
+    match key {
+        Some(k) => 1 + k.storage(),
+        None => 0,
+    }
+}
+
+/// The frame for `next` of the datagram of `head` at `now`: its headers
+/// (`write_head`), the eight octets `icmp` (if any) after them, then `body`.
+pub(crate) fn frame_of<B: AsRef<[u8]>>(
+    next: Address,
+    head: &Head,
+    body: Held<B>,
+    icmp: Option<[u8; 8]>,
+    now: u64,
+) -> Frame<B> {
+    let extra = match icmp {
+        Some(_) => 8usize,
+        None => 0,
+    };
+    let mut out = [0u8; 72];
+    let length = write_head(&mut out, head, extra + body.len() as usize, now);
+    if let Some(header) = icmp {
+        let mut k = 0;
+        while k < 8 {
+            out[length + k] = header[k];
+            k += 1;
+        }
+    }
+    Frame {
+        next_hop: next,
+        head: out,
+        head_len: (length + extra) as u8,
+        body,
+    }
 }

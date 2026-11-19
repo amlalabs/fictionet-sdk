@@ -14,19 +14,19 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_push_over
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Held_len
-public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.types_Rows_push
 public import FictionetEngineIp.Groups.send_Hop
 public import FictionetEngineIp.Groups.engine_copy_route
-public import FictionetEngineIp.Groups.types_Rows_is_full
-public import FictionetEngineIp.Groups.send_sent_prefix
-public import FictionetEngineIp.Groups.send_sent_storage
-public import FictionetEngineIp.Groups.send_Ip_recent_full
-public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
 public import FictionetEngineIp.Groups.wire_put16
 public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.options_fresh_here
+public import FictionetEngineIp.Groups.send_sent_storage
+public import FictionetEngineIp.Groups.send_Ip_account
+public import FictionetEngineIp.Groups.send_sent_prefix
+public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
+public import FictionetEngineIp.Groups.types_Rows_is_full
+public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_Ip_fragment_frame_loop
 public import FictionetEngineIp.Groups.send_Plan_new
@@ -323,10 +323,10 @@ def send.Ip.transmit_fragments
                         body icmp hop1.next first2 first_end later2 later_end
                         plan.length plan.first plan.later plan.count 
                         plan.count self.config.discover4 new_removed 0#u64
+                    let i11 ← evicted + freed
                     let self3 ←
-                      engine.Ip.release_storage bufferBufferInst self2 evicted
-                    let i11 ← self3.storage + charge2
-                    ok (send.Fragmented.Sent, { self3 with storage := i11 })
+                      send.Ip.account bufferBufferInst self2 i11 charge2
+                    ok (send.Fragmented.Sent, self3)
                   | some r =>
                     let b2 ← types.Rows.is_full self.routes
                     if b2
@@ -347,11 +347,10 @@ def send.Ip.transmit_fragments
                           body icmp hop1.next first2 first_end later2 later_end
                           plan.length plan.first plan.later plan.count
                           plan.count self.config.discover4 new_removed 0#u64
+                      let i11 ← evicted + freed
                       let self3 ←
-                        engine.Ip.release_storage bufferBufferInst self2
-                          evicted
-                      let i11 ← self3.storage + charge2
-                      ok (send.Fragmented.Sent, { self3 with storage := i11 })
+                        send.Ip.account bufferBufferInst self2 i11 charge2
+                      ok (send.Fragmented.Sent, self3)
               else ok (send.Fragmented.Busy, self)
     | types.Address.V6 _ => ok (send.Fragmented.Unplanned, self)
   | types.Address.V6 _ => ok (send.Fragmented.Unplanned, self)
