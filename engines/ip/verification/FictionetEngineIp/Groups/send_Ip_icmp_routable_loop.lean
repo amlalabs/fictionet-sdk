@@ -134,42 +134,50 @@ def send.Ip.emit_icmp
       | some encoded =>
         let (head, data, header, charge, error6, whole) := encoded
         let ipv6 ← types.Address.is_v6 head.destination
-        let (self1, sent) ←
-          if whole
-          then
-            do
-            let (sent1, self2) ←
-              send.Ip.transmit bufferBufferInst self head data (some header)
-                charge
-            ok (self2, sent1)
-          else
-            if ipv6
-            then
-              do
-              let (sent1, self2) ←
-                send6.Ip.transmit_fragments6 bufferBufferInst self head data
-                  (some header) charge
-              ok (self2, sent1)
-            else
-              do
-              let (f, self2) ←
-                send.Ip.transmit_fragments bufferBufferInst self head data
-                  (some header) charge
-              let b1 ←
-                match f with
-                | send.Fragmented.Sent => ok true
-                | send.Fragmented.Busy => ok false
-                | send.Fragmented.Unplanned => ok false
-              ok (self2, b1)
-        if sent
+        if whole
         then
-          let (_, d) ← fictionet_core.deque.Deque.pop_front self1.icmp
-          if error6
+          let (sent, self1) ←
+            send.Ip.transmit bufferBufferInst self head data (some header)
+              charge
+          if sent
           then
-            let i ← self1.error_send_credit - 1000#u64
-            ok (true, { self1 with error_send_credit := i, icmp := d })
-          else ok (true, { self1 with icmp := d })
-        else ok (false, self1)
+            let (_, d) ← fictionet_core.deque.Deque.pop_front self1.icmp
+            if error6
+            then
+              let i ← self1.error_send_credit - 1000#u64
+              ok (true, { self1 with error_send_credit := i, icmp := d })
+            else ok (true, { self1 with icmp := d })
+          else ok (false, self1)
+        else
+          if ipv6
+          then
+            let (sent, self1) ←
+              send6.Ip.transmit_fragments6 bufferBufferInst self head data
+                (some header) charge
+            if sent
+            then
+              let (_, d) ← fictionet_core.deque.Deque.pop_front self1.icmp
+              if error6
+              then
+                let i ← self1.error_send_credit - 1000#u64
+                ok (true, { self1 with error_send_credit := i, icmp := d })
+              else ok (true, { self1 with icmp := d })
+            else ok (false, self1)
+          else
+            let (f, self1) ←
+              send.Ip.transmit_fragments bufferBufferInst self head data (some
+                header) charge
+            match f with
+            | send.Fragmented.Sent =>
+              let (_, d) ← fictionet_core.deque.Deque.pop_front self1.icmp
+              if error6
+              then
+                let i ← self1.error_send_credit - 1000#u64
+                ok (true, { self1 with error_send_credit := i, icmp := d })
+              else ok (true, { self1 with icmp := d })
+            | send.Fragmented.Busy => ok (false, self1)
+            | send.Fragmented.Unplanned =>
+              send.Ip.refuse_first bufferBufferInst self1
     else send.Ip.refuse_first bufferBufferInst self
 
 end fictionet_engine_ip
