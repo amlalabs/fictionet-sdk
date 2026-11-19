@@ -50,14 +50,23 @@ counter by less than a cycle and at most double `probeInterval`. The
 receive position is the spec's plus `2^32`, as the Rust stores it. The
 clock is not here: it stops below `horizon`. The last clause is the head
 entry's transmission count: a retransmission needs no time, so no clock
-bounds it, and the machine stops it the same way (T0 03:40). The Rust
-`Tcp::spent`: `Tcb::spent` (the TCB's words, `Engine.WordsSpent`) or the
-head of the retransmission queue (`Engine.HeadSpent`). -/
+bounds it, and the machine stops it the same way (T0 03:40). The octets
+counted toward the next window increase (`bytesAcked`) grow with every ACK
+and need no time either, so they are tested too (T0 07:44, ruling 5 (a)).
+So are the threshold and the octets sent by limited transmit: no bound on
+them is kept by every step from a state with `Tcb.Wf` and `Tcb.Carried`
+(`WordsCounterexample.lean`), so the machine tests them the same way
+(ruling 5 (b)). The Rust `Tcp::spent`: `Tcb::spent` (the TCB's words,
+`Engine.WordsSpent`) or the head of the retransmission queue
+(`Engine.HeadSpent`). -/
 def Engine.Spent (e : Engine) : Prop :=
   ((horizon - 2 ^ 32 : Nat) : Int) ≤ e.tcb.sndNext ∨
     ((horizon - 2 ^ 32 : Nat) : Int) ≤ e.tcb.rcvNext + 2 ^ 32 ∨
     horizon - 2 ^ 32 ≤ e.tcb.delivered ∨ horizon - 2 ^ 32 ≤ e.tcb.congestion.cwnd ∨
-    horizon - 2 ^ 32 ≤ e.tcb.congestion.duplicateAcks ∨ horizon / 2 ≤ e.tcb.probeInterval ∨
+    horizon - 2 ^ 32 ≤ e.tcb.congestion.duplicateAcks ∨
+    horizon - 2 ^ 32 ≤ e.tcb.congestion.bytesAcked ∨
+    horizon - 2 ^ 32 ≤ e.tcb.congestion.ssthresh ∨
+    horizon - 2 ^ 32 ≤ e.tcb.congestion.limitedSent ∨ horizon / 2 ≤ e.tcb.probeInterval ∨
     e.tcb.outstanding.head?.any (fun s => decide (horizon - 2 ^ 32 ≤ s.transmissions)) = true
 
 /-- The TCB's words `Engine.Spent` tests: the Rust `Tcb::spent`. -/
@@ -65,7 +74,10 @@ def Engine.WordsSpent (e : Engine) : Prop :=
   ((horizon - 2 ^ 32 : Nat) : Int) ≤ e.tcb.sndNext ∨
     ((horizon - 2 ^ 32 : Nat) : Int) ≤ e.tcb.rcvNext + 2 ^ 32 ∨
     horizon - 2 ^ 32 ≤ e.tcb.delivered ∨ horizon - 2 ^ 32 ≤ e.tcb.congestion.cwnd ∨
-    horizon - 2 ^ 32 ≤ e.tcb.congestion.duplicateAcks ∨ horizon / 2 ≤ e.tcb.probeInterval
+    horizon - 2 ^ 32 ≤ e.tcb.congestion.duplicateAcks ∨
+    horizon - 2 ^ 32 ≤ e.tcb.congestion.bytesAcked ∨
+    horizon - 2 ^ 32 ≤ e.tcb.congestion.ssthresh ∨
+    horizon - 2 ^ 32 ≤ e.tcb.congestion.limitedSent ∨ horizon / 2 ≤ e.tcb.probeInterval
 
 /-- The head entry's transmission count `Engine.Spent` tests. -/
 def Engine.HeadSpent (e : Engine) : Prop :=

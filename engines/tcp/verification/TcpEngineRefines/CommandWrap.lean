@@ -43,7 +43,10 @@ theorem command_event_plain (W : World B S)
   obtain ⟨b, hb, base, text, -, -, before⟩ := before_spec W s a.engine.tcb rel.body
   obtain ⟨mid, quiet⟩ := rel.mid
   have ready := TcpSpec.Ready.of_mid inv stamp rel.positions rel.body.clock near (by norm_num)
-  obtain ⟨iss, fresh, cycle, s1, fx, hcore, split, mid1⟩ := core s a a.engine.tcb mid quiet ready
+  have inner := TcpSpec.Inner.of_mid inv rel.positions rel.body.clock near
+    (by simp [TcpSpec.innerSlack])
+  obtain ⟨iss, fresh, cycle, s1, fx, hcore, split, mid1⟩ :=
+    core s a a.engine.tcb mid quiet ready inner
   obtain ⟨none, plainAll⟩ := spec a.engine.tcb a.choice iss
   have plain : TcpSpec.Plain fx := by
     rw [split, none, List.nil_append] at plainAll
@@ -75,7 +78,7 @@ theorem passive_open_plain (W : World B S) : PlainCommand W (B := B) .PassiveOpe
 /-- The core of `.passiveOpen` meets the contract. -/
 theorem passive_open_contract (W : World B S) :
     CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .PassiveOpen := by
-  intro s a t mid _ _
+  intro s a t mid _ _ _
   refine ⟨0, trivial, trivial, ?_⟩
   obtain ⟨s', h, m⟩ := passive_open_core W a.choice mid
   exact ⟨s', (TcpSpec.stepCore t a.choice .passiveOpen).2.1, h,
@@ -103,7 +106,7 @@ theorem recover_plain (W : World B S) : PlainCommand W (B := B) .Recover := by
 receive bound `flush` reads. -/
 theorem recover_contract (W : World B S) :
     CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Recover := by
-  intro s a t mid _ ready
+  intro s a t mid _ ready _
   refine ⟨0, trivial, trivial, ?_⟩
   obtain ⟨s', h, m⟩ := recover_core W a.choice mid ready.positions.rcvHigh
   exact ⟨s', (TcpSpec.stepCore t a.choice .recover).2.1, h,

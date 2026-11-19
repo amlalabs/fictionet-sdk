@@ -158,7 +158,13 @@ theorem spent_spec (t : control.Tcb) (e : TcpSpec.Engine) (r : TcbRel t e.tcb) :
   have hc : (cong t.congestion).cwnd = e.tcb.congestion.cwnd := by rw [r.congestion]
   have hu : (cong t.congestion).duplicateAcks = e.tcb.congestion.duplicateAcks := by
     rw [r.congestion]
-  simp only [cong] at hc hu
+  have hb : (cong t.congestion).bytesAcked = e.tcb.congestion.bytesAcked := by
+    rw [r.congestion]
+  have hs : (cong t.congestion).ssthresh = e.tcb.congestion.ssthresh := by
+    rw [r.congestion]
+  have hl : (cong t.congestion).limitedSent = e.tcb.congestion.limitedSent := by
+    rw [r.congestion]
+  simp only [cong] at hc hu hb hs hl
   simp only [spos, rpos] at hn hr
   obtain ⟨h, eh, hv⟩ := TableProofs.ok_of_spec horizon_spec
   unfold control.Tcb.spent

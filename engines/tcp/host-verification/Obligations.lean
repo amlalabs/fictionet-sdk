@@ -48,7 +48,7 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
         match liveRow s m ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ with
         | some r => do
           let (accepted, s') ← host.TcpHost.below ip asRef asMut clone world
-            { s with located := cache } r now (some (.Segment (normalized i).arrival))
+            { s with located := cache } r now (.Segment (normalized i).arrival)
           if accepted then ok s' else host.TcpHost.drop ip asRef asMut clone world s' .Full
         | none =>
           match listener.filter (fun r => (listenerValue s r).any
@@ -74,7 +74,7 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
       s'.report = s.report ∨ ∃ out,
         s'.report = some (.Send
           ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ (.Send out)
-          0#u8 host.RECEIVER_DEFAULT) ∧
+          0#u8 (closedLimit i.destination)) ∧
         [TcpEngineRefines.effect env.view (.Segment out.segment)] =
           TcpSpec.resetReply (TcpEngineRefines.segment env.view i.arrival.segment)
   reset : ∀ {S : Type} (env : TcpEngineRefines.World B S) (i : host.Incoming B),

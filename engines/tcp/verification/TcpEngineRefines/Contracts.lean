@@ -3,6 +3,7 @@ import TcpEngineRefines.Trunk
 import TcpEngineRefines.Send.Record
 import TcpEngineRefines.Receive.ReceiveText
 import TcpEngineSpec.Inner
+import TcpEngineSpec.Words
 
 /-! # The contract of each translated function
 
@@ -38,6 +39,11 @@ What every contract may assume, and nothing else:
   `fx.length + (the spec effects).length ≤ 24`.
 - For a segment that arrived: `Clipped` (the core clip at the input points
   gives it; the retained SYN has it from the relation).
+- For a function that reads or adds to a counting word: `t.WordsFit`
+  (each word below `2^63`); for one that grows a word and then calls
+  another: `t.WordsNear` (each below `2^62 + 2^50`), passed down with a
+  frame or growth lemma (`TcpEngineSpec/Words.lean`). A contract takes one
+  only if its own proof, or a callee contract it is proved over, reads it.
 
 Proved functions have no contract here; their theorems are the contract:
 `sack_blocks_spec`, the ACK leaves of `Send/AckLeaves.lean` (unit T8: `take_ack_mid`,
@@ -150,6 +156,7 @@ def DispatchContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (count : U64),
     Mid W s a t [] fx → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
+    t.WordsFit →
     fx.length + (TcpSpec.dispatch t a.choice count.val).2.length ≤ 24 →
     ∃ s', rules.Tcp.dispatch W.asRef W.asMut W.clone W.services s count = ok s' ∧
       Mid W s' a (TcpSpec.dispatch t a.choice count.val).1 []
@@ -160,6 +167,7 @@ RFC 7323 section 2.4). -/
 def RetransmitHeadContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect),
     Mid W s a t [] fx → Inside a.choice n t →
+    t.WordsFit →
     fx.length + (TcpSpec.retransmitHead t).2.length ≤ 24 →
     ∃ s', rules.Tcp.retransmit_head W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.retransmitHead t).1 [] (fx ++ (TcpSpec.retransmitHead t).2)
@@ -170,6 +178,7 @@ def RetransmitHeadContract : Prop :=
 def TimeoutContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect),
     Mid W s a t [] fx → Inside a.choice n t →
+    t.WordsNear →
     ¬ (t.state = .pending ∧ TcpSpec.due t.now t.pendingUntil = true) →
     TcpSpec.due t.now t.applicationDeadline = false →
     ¬ (TcpSpec.failureReady t = true ∧ TcpSpec.due t.now t.userDeadline = true) →
@@ -187,6 +196,7 @@ def AckAdvanceContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (p : types.Segment B) (ack : U64),
     Mid W s a t [] fx → Inside a.choice n t → PayloadExact W.view p.payload →
+    t.WordsFit →
     Fresh t → TcpSpec.holdsSequence t.state = true →
     ∃ s', rules.Tcp.ack_advance W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
       Mid W s' a (TcpSpec.ackAdvance t a.choice (segment W.view p) ack.val) [] fx
@@ -197,6 +207,7 @@ def ReceiveAckContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (p : types.Segment B) (ack : U64),
     Mid W s a t [] fx → Inside a.choice n t → n + 2 ≤ TcpSpec.innerSlack →
+    t.WordsNear →
     PayloadExact W.view p.payload → Fresh t →
     TcpSpec.holdsSequence t.state = true → t.state ≠ .synSent →
     fx.length + (TcpSpec.receiveAck t a.choice (segment W.view p) ack.val).2.length ≤ 24 →
@@ -221,6 +232,7 @@ def ReceiveWindowContract : Prop :=
 def DeliverContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect),
     Mid W s a t [] fx → Inside a.choice n t →
+    t.WordsFit →
     fx.length + (TcpSpec.deliver t).2.length ≤ 24 →
     ∃ s', rules.Tcp.deliver W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.deliver t).1 [] (fx ++ (TcpSpec.deliver t).2)
@@ -385,6 +397,7 @@ def CompleteAckContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (p : types.Segment B) (ack : U64),
     Mid W s a t [] fx → Inside a.choice n t → n + 4 ≤ TcpSpec.innerSlack →
+    t.WordsNear →
     TcpSpec.holdsSequence t.state = true → t.state ≠ .synSent → Clipped W.view p →
     Fresh t →
     fx.length + (TcpSpec.completeAck t a.choice (segment W.view p) ack.val).2.1.length ≤ 24 →
@@ -399,6 +412,7 @@ def ReceiveAcceptedContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (p : types.Segment B),
     Mid W s a t [] fx → Inside a.choice n t → n + 4 ≤ TcpSpec.innerSlack →
+    t.WordsNear →
     TcpSpec.holdsSequence t.state = true → t.state ≠ .synSent → Clipped W.view p →
     Fresh t →
     fx.length + (TcpSpec.receiveAccepted t a.choice (segment W.view p)).2.1.length ≤ 24 →
@@ -413,6 +427,7 @@ def ReceiveSynchronizedContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (p : types.Segment B) (ce : Bool),
     Mid W s a t [] fx → Inside a.choice n t → n + 4 ≤ TcpSpec.innerSlack →
+    t.WordsNear →
     TcpSpec.holdsSequence t.state = true → t.state ≠ .synSent → Clipped W.view p →
     Fresh t →
     fx.length + (TcpSpec.receiveSynchronized t a.choice (segment W.view p) ce).2.1.length ≤ 24 →
@@ -429,6 +444,7 @@ def ReceiveSynSentContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (p : types.Segment B) (iss : Int) (ce : Bool),
     Mid W s a t [] fx → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
+    t.WordsNear →
     t.state = .synSent → Clipped W.view p → Fresh t →
     fx.length + (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.1.length ≤ 24 →
     ∃ s', rules.Tcp.receive_syn_sent W.asRef W.asMut W.clone W.services s p =
@@ -443,6 +459,7 @@ def ReceiveSegmentContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (p : types.Segment B) (ce : Bool),
     Mid W s a t [] fx → Inside a.choice n t → n + 4 ≤ TcpSpec.innerSlack →
+    t.WordsNear →
     Clipped W.view p → Fresh t →
     fx.length +
       (TcpSpec.receiveSegment t a.choice (segment W.view p) (drawnIss W t) ce).2.1.length ≤ 24 →
@@ -456,6 +473,7 @@ def ReceiveSegmentContract : Prop :=
 def SegmentContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (x : types.Arrival B),
     Mid W s a t [] [] → Inside a.choice n t → n + 4 ≤ TcpSpec.innerSlack →
+    t.WordsNear →
     Clipped W.view x.segment → Fresh t →
     (TcpSpec.guardedCore t a.choice
       (.segment (arrival W.view x) (drawnIss W t))).1.deferredSegments.length ≤ DEFER.val →
@@ -496,6 +514,7 @@ section 5): the ten arms joined. -/
 def PollContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb),
     Mid W s a t [] [] → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
+    t.WordsNear →
     ∃ s', rules.Tcp.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t a.choice).1 [] (TcpSpec.poll t a.choice).2
 
@@ -504,6 +523,7 @@ at a candidate MTU). -/
 def ProbePathContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (mtu : U64),
     Mid W s a t [] [] → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
+    t.WordsNear →
     mtu.val < 2 ^ 32 →
     ∃ s', rules.Tcp.probe_path W.asRef W.asMut W.clone W.services s mtu = ok s' ∧
       Mid W s' a (TcpSpec.stepCore t a.choice (.probePath mtu.val)).1 []

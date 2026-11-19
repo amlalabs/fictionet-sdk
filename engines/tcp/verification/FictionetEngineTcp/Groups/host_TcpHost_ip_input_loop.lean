@@ -64,8 +64,8 @@ def host.TcpHost.ip_input_loop
         let (b1, self2) ←
           host.TcpHost.below fictionet_coreendpointsIpInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst WorldInst self «at» now (some
-            (types.Below.PathMtu mtu))
+            corecloneCloneInst WorldInst self «at» now (types.Below.PathMtu
+            mtu)
         let th ←
           if b1
           then ok self2
@@ -118,8 +118,8 @@ def host.TcpHost.ip_input
       let (b, self2) ←
         host.TcpHost.below fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self1 «at» now (some (types.Below.Icmp
-          error))
+          corecloneCloneInst WorldInst self1 «at» now (types.Below.Icmp
+          error)
       if b
       then ok self2
       else

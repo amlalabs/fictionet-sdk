@@ -45,7 +45,7 @@ theorem command_event_still (W : World B S) (x : types.Command B) (e : TcpSpec.E
   · intro t c iss
     rw [hev, guarded, release]
     exact spec t c
-  · intro s a t mid _ _
+  · intro s a t mid _ _ _
     refine ⟨0, by rw [hev]; exact fresh _ _, by rw [hev]; exact cycle, ?_⟩
     obtain ⟨s', h, m⟩ := core s a t a.choice mid
     refine ⟨s', (TcpSpec.stepCore t a.choice e).2.1, ?_, ?_, ?_⟩

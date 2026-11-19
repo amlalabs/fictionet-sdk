@@ -2,30 +2,29 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.entropy_ChaCha20
+public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
+public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.entropy_Stream_position
 public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetCore.Groups.rtt_TcpConfig
-public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
+public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.control_bound_rto_wide
+public import FictionetEngineTcp.Groups.host_Socket
+public import FictionetEngineTcp.Groups.host_index_Hashed_empty_closure
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
 public import FictionetEngineTcp.Groups.Config
-public import FictionetEngineTcp.Groups.types_Outgoing
-public import FictionetEngineTcp.Groups.types_Error
+public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.host_Config
+public import FictionetEngineTcp.Groups.host_Listener
+public import FictionetEngineTcp.Groups.host_Row
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.host_Path
-public import FictionetEngineTcp.Groups.send_Scoreboard_new
-public import FictionetEngineTcp.Groups.send_SentRing_new
-public import FictionetEngineTcp.Groups.send_Ranges_new_closure
-public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
-public import FictionetEngineTcp.Groups.receive_Window_new
-public import FictionetEngineTcp.Groups.Tcp_new_closure_1
-public import FictionetEngineTcp.Groups.Tcp_new_closure
-public import FictionetEngineTcp.Groups.initial_tcb
-public import FictionetEngineTcp.Groups.Storage
+public import FictionetEngineTcp.Groups.host_QUIET
+public import FictionetEngineTcp.Groups.host_KEY_OCTETS
 public import FictionetEngineTcp.Groups.IP_RESERVE
-public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.valid_settings
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -99,35 +98,27 @@ def valid_retries (c : Config) : Result Bool := do
               else ok false
           else ok false
 
-/-- [fictionet_engine_tcp::valid]:
-    Source: 'engines/tcp/src/lib.rs' -/
-def valid (config : Config) (storage : Storage) : Result Bool := do
-  let b ← valid_retries config
-  let b1 ← valid_settings config
-  let b2 ← valid_segments config storage.option_octets
-  let b3 ← valid_storage config storage
-  ok (((b && b1) && b2) && b3)
-
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::admits]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
-def Tcp.new
+def Tcp.admits
   {B : Type _} {S : Type _} (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS
   : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize)
   (USERQ : Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B) (config : Config) (services : S)
-  :
-  Result (Option (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER))
+  B) (typesServicesInst : types.Services S B) (config : Config) :
+  Result Bool
   := do
-  let i ← typesServicesInst.option_octets services config.source_route
-  let i1 ← lift (UScalar.cast .U64 i)
-  let b ←
-    valid config
+  let estimator ←
+    fictionet_core.rtt.TcpConfig.new config.granularity config.initial_rto
+      1000#u64 config.ceiling
+  let b ← valid_retries config
+  let b1 ← valid_settings config
+  let b2 ←
+    valid_storage config
       {
-        option_octets := i1,
+        option_octets := 0#u64,
         slots := SLOTS,
         sent := SENT,
         sack_words := SACK_WORDS,
@@ -137,107 +128,114 @@ def Tcp.new
         userq := USERQ,
         defer := DEFER
       }
-  if b
-  then
-    let o ←
-      fictionet_core.rtt.TcpConfig.new config.granularity config.initial_rto
-        1000#u64 config.ceiling
-    match o with
-    | none => ok none
-    | some rtt_config =>
-      let tcb ← initial_tcb config rtt_config
-      let window ← receive.Window.new RECV RECV_WORDS
-      let i2 ← control.RECEIVE_BASE
-      let window1 ← receive.Window.reset window i2
-      let sr ← send.SentRing.new SENT
-      let i3 ← lift (UScalar.cast .Usize config.send_capacity)
-      let r ←
-        send.Ranges.new SLOTS coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst i3
-      let s ← send.Scoreboard.new SACK_WORDS
-      let q ← fictionet_core.queue.Queue.new (types.IpOutput B) IPQ
-      let q1 ← fictionet_core.queue.Queue.new (types.Notice B) USERQ
-      let a ←
-        core.array.from_fn 24#usize
-          (Tcp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx SLOTS
-          SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst typesServicesInst) ()
-      let a1 ←
-        core.array.from_fn DEFER
-          (Tcp.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment
-          SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst typesServicesInst) ()
-      ok (some
-        {
-          tcb,
-          unsent := 0#u64,
-          sent := sr,
-          ranges := r,
-          window := window1,
-          peer := s,
-          ip := q,
-          user := q1,
-          fx := a,
-          fx_len := 0#usize,
-          deferred := a1,
-          deferred_len := 0#usize,
-          releasing := 0#usize,
-          retained_syn := none,
-          services,
-          choice :=
-            {
-              ack_delay := config.ack_delay,
-              initial_window := none,
-              loss_threshold := none,
-              one_segment := none,
-              restart_window := none,
-              growth := none,
-              slow_start_at_threshold := false,
-              close_ok := false
-            },
-          batch_reserve := config.batch_reserve,
-          owed := false
-        })
-  else ok none
+  let b3 := core.option.Option.is_some estimator
+  ok (((b && b1) && b2) && b3)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::open]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.TcpHost.open
-  {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
-  Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
-  {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new]:
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+def host.TcpHost.new
+  {P : Type _} {B : Type _} {W : Type _} (N : Std.Usize) (M : Std.Usize) (H :
+  Std.Usize) (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS : Std.Usize)
+  (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize) (USERQ :
+  Std.Usize) (DEFER : Std.Usize) (fictionet_coreendpointsIpInst :
   fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B)
-  (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-  USERQ DEFER) (path : host.Path) (iss_offset : Std.U32) :
-  Result (Option (Tcp B (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS
-    IPQ USERQ DEFER))
+  B) (WorldInst : host.World W B) (config : host.Config) (ip : P)
+  (settings : host.Settings W)
+  (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
+  Result ((Option (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV
+    RECV_WORDS IPQ USERQ DEFER)) × (fictionet_core.entropy.Stream
+    fictionet_core.entropy.ChaCha20))
   := do
-  if path.mms_r < 21#u64
-  then ok none
+  if config.ephemeral_low < 1024#u16
+  then ok (none, entropy)
   else
-    let i ← path.mms_r - 20#u64
-    let i1 ←
-      if self.settings.config.local_mss > i
-      then ok i
-      else ok self.settings.config.local_mss
-    let t ← WorldInst.corecloneCloneInst.clone self.settings.world
-    Tcp.new SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
-      WorldInst)
-      {
-        self.settings.config
-          with
-          local_mss := i1,
-          mms_r := path.mms_r,
-          ipv6 := path.ipv6,
-          path_mtu := path.path_mtu
-      } { world := t, offset := iss_offset }
+    if config.ephemeral_low > config.ephemeral_high
+    then ok (none, entropy)
+    else
+      let b ←
+        Tcp.admits SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst
+          (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
+          settings.config
+      if b
+      then
+        let i ← host.KEY_OCTETS
+        let b1 ←
+          fictionet_core.entropy.Stream.can_draw
+            fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+            entropy i
+        if b1
+        then
+          let isn_key := Array.repeat 32#usize 0#u8
+          let (s, to_slice_mut_back) ← lift (Array.to_slice_mut isn_key)
+          let (entropy1, s1) ←
+            fictionet_core.entropy.Stream.fill
+              fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+              entropy s
+          let port_key := Array.repeat 32#usize 0#u8
+          let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut port_key)
+          let (entropy2, s3) ←
+            fictionet_core.entropy.Stream.fill
+              fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+              entropy1 s2
+          let (i1, entropy3) ←
+            fictionet_core.entropy.Stream.random_u64
+              fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+              entropy2
+          let (i2, entropy4) ←
+            fictionet_core.entropy.Stream.random_u64
+              fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+              entropy3
+          let o ← host.index.Hashed.empty H M i1 i2
+          match o with
+          | none => ok (none, entropy4)
+          | some index =>
+            let (next_ephemeral, entropy5) ←
+              fictionet_core.entropy.Stream.random_u32
+                fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+                entropy4
+            let e ← fictionet_core.endpoints.Endpoints.new host.Listener N
+            let t ←
+              fictionet_core.table.Table.new host.SocketPair (host.Row (Tcp B
+                (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+                DEFER) (types.Command B)) M
+            let isn_key1 := to_slice_mut_back s1
+            let port_key1 := to_slice_mut_back1 s3
+            let q ← fictionet_core.queue.Queue.new Std.Usize M
+            let o1 ←
+              if config.recovery
+              then ok (some host.QUIET)
+              else ok none
+            let a := Array.repeat 8#usize 0#u64
+            ok (some
+              {
+                ip,
+                config,
+                settings,
+                listeners := e,
+                connections := t,
+                index,
+                isn_key := isn_key1,
+                port_key := port_key1,
+                next_ephemeral,
+                answer := none,
+                report := none,
+                report_turn := false,
+                pending := none,
+                holding := 0#usize,
+                unbinding := none,
+                located := none,
+                sending := q,
+                earliest := none,
+                quiet_until := o1,
+                now := 0#u64,
+                drops := a
+              }, entropy5)
+        else ok (none, entropy)
+      else ok (none, entropy)
 
 end fictionet_engine_tcp

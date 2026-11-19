@@ -62,9 +62,9 @@ theorem restarted_carried {t : TcpSpec.Tcb} (ch : TcpSpec.Choice) (h : t.Carried
     (TcpSpec.restarted t ch).Carried := by
   have e := TcpSpec.idleRestart_allowanceWord t.congestion ch (t.now - t.lastSentAt) t.rtt.rto
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12,
-    ⟨⟨mss, peer⟩, text, high⟩, sep, allowance, amss, apeer⟩ := h
+    ⟨⟨mss, peer⟩, text, high⟩, sep, ⟨allowance, amss, apeer⟩, order⟩ := h
   refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12,
-    ⟨⟨?_, peer⟩, text, high⟩, sep, ?_, ?_, apeer⟩
+    ⟨⟨?_, peer⟩, text, high⟩, sep, ⟨?_, ?_, apeer⟩, order⟩
   · simp only [TcpSpec.restarted, e.2.2]; exact mss
   · simp only [TcpSpec.restarted, e.1, e.2.1]; exact allowance
   · simp only [TcpSpec.restarted, e.2.2]; exact amss
@@ -203,7 +203,7 @@ theorem own_finalize (W : World B S)
 
 /-- A delivery to the application (RFC 9293 sections 3.10.3 and 3.10.7.4),
 from the `deliver` core and the finalizer. -/
-theorem deliver_event (W : World B S)
+theorem deliver_event_of_core (W : World B S)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (core : DeliverContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     DeliverEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
@@ -212,6 +212,7 @@ theorem deliver_event (W : World B S)
   obtain ⟨b, hb, base, text, -, -, before⟩ := before_spec W s a.engine.tcb rel.body
   have ins := start_inside m st rel.positions rel.body.clock room.1
   obtain ⟨s1, hd, mid1⟩ := core s a 0 a.engine.tcb [] mid0 ins
+    (TcpSpec.Engine.near_of_live room.1 m.carried).fit
     (own_room a.engine.tcb a.choice .deliver (TcpSpec.deliver a.engine.tcb) rfl rfl)
   have settled : Settled (TcpSpec.deliver a.engine.tcb).1 :=
     Inside.settled (c := a.choice) (n := 0) ⟨TcpSpec.deliver_inner ins.1,
@@ -235,7 +236,7 @@ theorem deliver_event (W : World B S)
 3.10.4) with the engine's count, from the `dispatch` core and the
 finalizer. Out of quiet time (RFC 9293 section 3.4.3) the guarded core is
 the dispatch. -/
-theorem dispatch_event (W : World B S)
+theorem dispatch_event_of_core (W : World B S)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (core : DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     DispatchEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
@@ -244,6 +245,7 @@ theorem dispatch_event (W : World B S)
   obtain ⟨b, hb, base, text, -, -, before⟩ := before_spec W s a.engine.tcb rel.body
   have ins := start_inside m st rel.positions rel.body.clock room.1
   obtain ⟨s1, hd, mid1⟩ := core s a 0 a.engine.tcb [] count mid0 ins (by decide)
+    (TcpSpec.Engine.near_of_live room.1 m.carried).fit
     (own_room a.engine.tcb a.choice (.dispatch count.val)
       (TcpSpec.dispatch a.engine.tcb a.choice count.val) rfl rfl)
   have settled : Settled (TcpSpec.dispatch a.engine.tcb a.choice count.val).1 :=
@@ -272,7 +274,7 @@ theorem dispatch_event (W : World B S)
 /-- A poll at `target` (RFC 9293 sections 3.8.3 and 3.10.8, RFC 6298
 section 5), from the `poll` core: the clock moves to the target, then the
 event runs there, from the `poll` core and the finalizer. -/
-theorem poll_event (W : World B S)
+theorem poll_event_of_core (W : World B S)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (core : PollContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     PollEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
@@ -285,7 +287,7 @@ theorem poll_event (W : World B S)
     start_inside (e := { a.engine with tcb := TcpSpec.advance a.engine.tcb target.val })
       (m.advance target.val) (st.advance target.val) relA.positions relA.body.clock room.1
   obtain ⟨s1, hp, mid1⟩ := core { s with tcb := t' } a 0 (TcpSpec.advance a.engine.tcb target.val)
-    (Mid.shell mid0) ins (by decide)
+    (Mid.shell mid0) ins (by decide) (TcpSpec.Engine.near_of_live room.1 m.carried)
   have settled : Settled (TcpSpec.poll (TcpSpec.advance a.engine.tcb target.val) a.choice).1 :=
     Inside.settled (c := a.choice) (n := 1) ⟨TcpSpec.poll_inner ins.1 (by decide),
       let ⟨S, Y, D, side⟩ := ins.2; ⟨S, Y, D, (TcpSpec.SendReach.poll_side _ a.choice side).1⟩⟩
@@ -308,8 +310,8 @@ theorem poll_event (W : World B S)
 #print axioms own_restart_spec
 #print axioms would_read
 #print axioms own_finalize
-#print axioms deliver_event
-#print axioms dispatch_event
-#print axioms poll_event
+#print axioms deliver_event_of_core
+#print axioms dispatch_event_of_core
+#print axioms poll_event_of_core
 
 end TcpEngineRefines

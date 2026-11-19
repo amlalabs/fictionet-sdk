@@ -1182,3 +1182,201 @@ fn a_request_leaves_with_its_dscp_and_the_receiver_s_permission() {
         assert!(out.contains(&(1001, 0, 576)), "{out:?}");
     });
 }
+
+const B6: Address = Address::V6(0x2001_0db8_0000_0000_0000_0000_0000_0002);
+const A6: Address = Address::V6(0x2001_0db8_0000_0000_0000_0000_0000_0001);
+
+/// RFC 8200 section 5: an IPv6 receiver's permission is the IPv6 and TCP
+/// headers (60 octets) plus the MSS its SYN offered, 1280 when it offered
+/// none, and the same 1280 goes with a closed port's reset.
+#[test]
+fn an_ipv6_request_leaves_with_the_ipv6_receiver_s_permission() {
+    big(|| {
+        let mut b = host(&[B6], 27);
+        listen(&mut b, None, 80, 4);
+        let mut offered = peer(100, None, flags::SYN, &[]);
+        offered.options.mss = Some(1000);
+        deliver(
+            &mut b,
+            0,
+            std::vec![
+                from(A6, 1000, B6, 80, offered),
+                from(A6, 1001, B6, 80, peer(200, None, flags::SYN, &[])),
+                from(A6, 1002, B6, 81, peer(300, None, flags::SYN, &[])),
+            ],
+        );
+        let mut out = Vec::new();
+        while let Some(IpOutput::Send {
+            pair,
+            receiver_limit,
+            ..
+        }) = Source::<IpOutput<Buf>>::next(&mut *b)
+        {
+            out.push((pair.remote.port, receiver_limit));
+        }
+        out.sort();
+        out.dedup();
+        assert_eq!(out, std::vec![(1000, 1060), (1001, 1280), (1002, 1280)]);
+    });
+}
+
+/// A connection made by hand from remote port `port` to the listener on
+/// port 80, through to ESTABLISHED: its ISS.
+fn established(b: &mut Host, port: u16, now: u64) -> u32 {
+    deliver(
+        b,
+        now,
+        std::vec![from(A, port, B, 80, peer(100, None, flags::SYN, &[]))],
+    );
+    let iss = syn_ack_seq(&sent(b), port);
+    deliver(
+        b,
+        now,
+        std::vec![from(
+            A,
+            port,
+            B,
+            80,
+            peer(101, Some(iss.wrapping_add(1)), 0, &[])
+        )],
+    );
+    let _ = read_all(b, &pair_to(A, port));
+    assert_eq!(b.state(&pair_to(A, port)), Some(State::Established));
+    iss
+}
+
+/// OPEN, a SYN request and a recovery are the host's own commands, never
+/// calls on a connection (`TcpSpec.commandEvent`).
+#[test]
+fn open_and_recovery_are_not_calls_on_a_connection() {
+    big(|| {
+        let mut b = host(&[B], 28);
+        listen(&mut b, None, 80, 4);
+        let _ = established(&mut b, 1000, 0);
+        let pair = pair_to(A, 1000);
+        for c in [
+            Call::ActiveOpen {
+                broadcast_remote: false,
+            },
+            Call::PassiveOpen,
+            Call::Recover,
+        ] {
+            assert_eq!(call(&mut b, 1, pair, c), Err(CallError::NotACall));
+        }
+        assert_eq!(b.state(&pair), Some(State::Established));
+    });
+}
+
+/// Fills the send buffer of the connection from remote port `port` (the
+/// peer acknowledges nothing): the sequence number after the last octet
+/// sent.
+fn fill(b: &mut Host, port: u16, iss: u32, now: u64) -> u32 {
+    let pair = pair_to(A, port);
+    let full = std::vec![1u8; 8192];
+    assert_eq!(
+        call(
+            b,
+            now,
+            pair,
+            Call::Write {
+                data: octets(&full),
+                urgent: false,
+            }
+        ),
+        Ok(())
+    );
+    let mut end = 0u32;
+    for s in sent(b) {
+        if let Request::Send(o) = &s.output {
+            if s.pair.remote.port == port {
+                let past = o
+                    .segment
+                    .seq
+                    .wrapping_add(o.segment.payload.len() as u32)
+                    .wrapping_sub(iss);
+                end = end.max(past);
+            }
+        }
+    }
+    iss.wrapping_add(end)
+}
+
+/// Offers a write of `bytes` on `pair` and answers whether it was answered.
+fn offer(b: &mut Host, now: u64, pair: SocketPair, bytes: &[u8]) -> Option<Answer> {
+    let mut one = One(Some(Command::Call {
+        pair,
+        call: Call::Write {
+            data: octets(bytes),
+            urgent: false,
+        },
+    }));
+    let _ = SM::<Command<Buf>>::step(&mut *b, Time(now), &mut one);
+    assert!(one.0.is_none(), "the host took the command");
+    Source::<Answer>::next(&mut *b)
+}
+
+/// F0 07:25 (b), held in the row: a write refused only for send-buffer
+/// room waits in its connection's row, unanswered, until an acknowledgment
+/// frees the room. Other connections' calls are taken meanwhile; the held
+/// connection takes no other call.
+#[test]
+fn a_write_without_send_buffer_room_waits_in_its_row() {
+    big(|| {
+        let mut b = host(&[B], 29);
+        listen(&mut b, None, 80, 4);
+        let iss = established(&mut b, 1000, 0);
+        let _ = established(&mut b, 1001, 0);
+        let pair = pair_to(A, 1000);
+        let end = fill(&mut b, 1000, iss, 1);
+        assert!(offer(&mut b, 2, pair, b"more").is_none(), "held");
+        assert_eq!(
+            call(&mut b, 3, pair_to(A, 1001), Call::SetNagle(false)),
+            Ok(()),
+            "another connection is not held up"
+        );
+        assert_eq!(
+            call(&mut b, 4, pair, Call::SetNagle(false)),
+            Err(CallError::Busy)
+        );
+        deliver(
+            &mut b,
+            5,
+            std::vec![from(A, 1000, B, 80, peer(101, Some(end), 0, &[]))],
+        );
+        assert!(matches!(
+            Source::<Answer>::next(&mut *b),
+            Some(Answer::Called { result: Ok(()), .. })
+        ));
+    });
+}
+
+/// An abort is taken while its connection holds a write, and the held
+/// write goes with the connection.
+#[test]
+fn an_abort_replaces_a_held_write() {
+    big(|| {
+        let mut b = host(&[B], 30);
+        listen(&mut b, None, 80, 4);
+        let iss = established(&mut b, 1000, 0);
+        let pair = pair_to(A, 1000);
+        let _ = fill(&mut b, 1000, iss, 1);
+        assert!(offer(&mut b, 2, pair, b"more").is_none(), "held");
+        assert_eq!(call(&mut b, 3, pair, Call::Abort), Ok(()));
+        assert_ne!(b.state(&pair), Some(State::Established));
+    });
+}
+
+/// `TcpHost::new` refuses connection settings every connection engine
+/// would refuse, so the host never stands with no connection it can make.
+#[test]
+fn the_host_refuses_settings_its_connections_refuse() {
+    big(|| {
+        let mut entropy = Stream::new([31; 32]);
+        let net = Net {
+            local: std::vec![B],
+        };
+        let mut refused = settings();
+        refused.config.r1 = 0;
+        assert!(Host::new(config(), net, refused, &mut entropy).is_none());
+    });
+}
