@@ -943,7 +943,9 @@ theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
     (fresh : IpSpec.IdTaken m req h.id.val = false ∧
       (EntropyProofs.view s.ids).pos + 4 * h.draws.val ≤ EntropySpec.keystreamLength) :
     ∃ r s' P, send.Ip.transmit inst s h body (some hdr) freed = ok (r, s') ∧
-      s'.config = s.config ∧ HandlesStep s s' ∧ s'.icmp = s.icmp ∧ IpSpec.Emits4 m req P ∧
+      s'.config = s.config ∧ HandlesStep s s' ∧ s'.icmp = s.icmp ∧
+      (s'.delivered = s.delivered ∧ s'.delivered_chain = s.delivered_chain ∧
+        s'.serials = s.serials ∧ s'.next_serial = s.next_serial) ∧ IpSpec.Emits4 m req P ∧
       FictionetSpec.Ip.v4Identification P = h.id.val ∧
       if r = true then
         ∃ hop routes, IpSpec.NextHop (conf s.config Q S F H) m false req.source req.destination
@@ -1003,7 +1005,7 @@ theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
   rw [src', dst', v6, ← rtos] at hop
   rcases on with _ | ⟨next, added⟩
   · refine ⟨false, s, _, by unfold send.Ip.transmit; rw [ho, bind_ok], rfl, HandlesStep.refl s,
-      rfl, emits0, ident0, ?_⟩
+      rfl, ⟨rfl, rfl, rfl, rfl⟩, emits0, ident0, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
     exact ⟨trivial, fun _ _ _ _ nh => (hop (routable_of_nextHop nh)).elim⟩
   obtain ⟨nh, nfam, nadd⟩ := hop
@@ -1204,7 +1206,8 @@ theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
     replace hvv : v.val = s.storage.val - rel0.val + charge.val := hvv
     refine ⟨true, { s with routes := rts, recent := rcq, ids := ids', sent := D,
                            transmitted := qq, storage := v },
-      P, ?_, rfl, HandlesStep.of_same rfl rfl rfl rfl, rfl, emits, ident, ?_⟩
+      P, ?_, rfl, HandlesStep.of_same rfl rfl rfl rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩, emits, ident,
+      ?_⟩
     · unfold send.Ip.transmit
       simp only [ho, bind_ok, is_v6_spec, v6, hfr, hkey, Bool.false_eq_true, ↓reduceIte, hk, hi5,
         hevc, hn6, hi2, hi3, hrc, hi4, hkc, hch, hrel0, is_some_eq, hroom, hadd, htake,
@@ -1242,7 +1245,8 @@ theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
   · -- Refused.
     replace hroom : send.Ip.room_for inst s charge rel0 1#u64 kk.isSome added.isSome = ok false := by
       rw [hroom]; exact congrArg ok (decide_eq_false room)
-    refine ⟨false, s, P, ?_, rfl, HandlesStep.refl s, rfl, emits, ident, ?_⟩
+    refine ⟨false, s, P, ?_, rfl, HandlesStep.refl s, rfl, ⟨rfl, rfl, rfl, rfl⟩, emits, ident,
+      ?_⟩
     · unfold send.Ip.transmit
       simp only [ho, bind_ok, is_v6_spec, v6, hfr, hkey, Bool.false_eq_true, ↓reduceIte, hk, hi5,
         hevc, hn6, hi2, hi3, hrc, hi4, hkc, hch, hrel0, is_some_eq, hroom]
@@ -1250,6 +1254,359 @@ theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
       exact ⟨trivial, every P _ _ emits nh (fun f => room (fitsIff.mp f))⟩
 
 end Whole
+
+end IpRust
+
+namespace IpSpec
+
+/-- The host's one fragment of a whole ICMP message has the successor of
+`Machine.sentFragments4` from the state with the head taken out. -/
+theorem request_protocol4 {o : IcmpOutgoing} (v4 : o.ipv6 = false) (payload : List UInt8) :
+    (o.request payload).protocol = 1 := by
+  simp [IcmpOutgoing.request, v4]
+
+/-- With a next hop for the IPv4 head `o` of the ICMP queue and a message
+that fits EMTU_S whole, every admitted `emitIcmp` sends the whole datagram
+(`Transition.emitIcmp4`) or the host's one fragment of it
+(`Transition.emitIcmp4Fragments` on RFC 791 3.2's plan, `plan4_one`), with
+some encoding of the message as the payload. -/
+theorem admitted_emit4_whole {cfg : Config} {m m' : Machine} {o : IcmpOutgoing}
+    {rest : List IcmpOutgoing} (head : m.icmpTransmitted = o :: rest) (v4 : o.ipv6 = false)
+    (routable : ∃ hop rs, IcmpRoute cfg m o hop rs)
+    (opts : ∀ payload, (originOptions4 m (o.request payload)).length =
+      4 * ((o.options.length + 3) / 4))
+    (whole : ∀ payload, IcmpEncoded o payload →
+      20 + 4 * ((o.options.length + 3) / 4) + payload.length ≤
+        emtuS4 cfg m o.source o.destination o.tos)
+    (h : Admitted cfg m .emitIcmp m') :
+    ∃ payload, IcmpEncoded o payload ∧
+      ((∃ P hop rs, Emits4 m (o.request payload) P ∧ FreshId m (o.request payload) P ∧
+          NextHop cfg m false o.source o.destination o.tos hop rs ∧
+          m' = ({ m with icmpTransmitted := rest } : Machine).sent4 cfg (o.request payload) P
+            hop rs ∧ m'.Fits cfg) ∨
+        (∃ id p hop rs, Fragments4 cfg m (o.request payload) id [p] ∧
+          p.length = 20 + 4 * ((o.options.length + 3) / 4) + payload.length ∧
+          NextHop cfg m false o.source o.destination o.tos hop rs ∧
+          m' = ({ m with icmpTransmitted := rest } : Machine).sentFragments4 cfg
+            (o.request payload) id [p] hop rs ∧ m'.Fits cfg)) := by
+  cases h with
+  | accept t room =>
+    cases t with
+    | emitIcmp4 o2 rest2 payload P hop rs head2 _ encoded emits _ fresh route =>
+      rw [head] at head2
+      cases head2
+      have nh := route.1
+      rw [v4] at nh
+      exact ⟨payload, encoded, .inl ⟨P, hop, rs, emits, fresh, nh, rfl, room⟩⟩
+    | emitIcmp4Fragments o2 rest2 payload packets id hop rs head2 _ encoded _ fragments planned
+        route =>
+      rw [head] at head2
+      cases head2
+      have nh := route.1
+      rw [v4] at nh
+      have w := whole payload encoded
+      have fits : payload.length ≤ emtuS4 cfg m (o.request payload).source
+          (o.request payload).destination (o.request payload).tos -
+          (20 + (originOptions4 m (o.request payload)).length) := by
+        rw [opts]
+        change _ ≤ emtuS4 cfg m o.source o.destination o.tos - _
+        omega
+      rw [fragmentPlan4, plan4_one fits] at planned
+      obtain ⟨p, rfl⟩ : ∃ p, packets = [p] := by
+        cases packets with
+        | nil => simp at planned
+        | cons p rest =>
+          cases rest with
+          | nil => exact ⟨p, rfl⟩
+          | cons _ _ => simp at planned
+      simp only [List.map_cons, List.map_nil, List.cons.injEq, Prod.mk.injEq, and_true]
+        at planned
+      refine ⟨payload, encoded, .inr ⟨id, p, hop, rs, fragments,
+        fragment_one_length fragments planned.1 ⟨planned.2.1, planned.2.2⟩ (opts payload), nh,
+        ?_, room⟩⟩
+      simp only [Machine.sentFragments4, request_protocol4 v4]
+      rfl
+    | emitIcmp6 o2 rest2 _ _ hop rs head2 family =>
+      rw [head] at head2
+      cases head2
+      rw [v4] at family
+      cases family
+    | emitIcmp6Fragments o2 rest2 _ _ _ hop rs head2 family =>
+      rw [head] at head2
+      cases head2
+      rw [v4] at family
+      cases family
+    | emitIcmpTooMany o2 rest2 payload hop rs head2 _ encoded _ _ large _ =>
+      rw [head] at head2
+      cases head2
+      have := whole payload encoded
+      omega
+    | emitIcmpNoRoute o2 rest2 _ head2 _ missing =>
+      rw [head] at head2
+      cases head2
+      exact absurd routable missing
+  | congested lower => exact lower.elim
+
+/-- No `emitIcmp` of a whole IPv4 message is admitted when every
+Identification is taken for its tuple (RFC 6864 4.3): the whole datagram
+and its one fragment are both non-atomic. -/
+theorem emit4_all_taken {cfg : Config} {m : Machine} {o : IcmpOutgoing}
+    {rest : List IcmpOutgoing} (head : m.icmpTransmitted = o :: rest) (v4 : o.ipv6 = false)
+    (routable : ∃ hop rs, IcmpRoute cfg m o hop rs)
+    (opts : ∀ payload, (originOptions4 m (o.request payload)).length =
+      4 * ((o.options.length + 3) / 4))
+    (whole : ∀ payload, IcmpEncoded o payload →
+      20 + 4 * ((o.options.length + 3) / 4) + payload.length ≤
+        emtuS4 cfg m o.source o.destination o.tos)
+    (all : ∀ payload id, id < 65536 → IdTaken m (o.request payload) id = true) :
+    ¬ ∃ m', Admitted cfg m .emitIcmp m' := by
+  rintro ⟨m', adm⟩
+  obtain ⟨payload, -, cases⟩ := admitted_emit4_whole head v4 routable opts whole adm
+  have live : ∀ id, id < 65536 → ∃ e ∈ m.recent,
+      e.1 = Key.v4 (o.request payload).source (o.request payload).destination
+        (o.request payload).protocol id ∧ m.now < e.2 := by
+    intro id lt
+    have := all payload id lt
+    unfold IdTaken at this
+    obtain ⟨e, mem, he⟩ := List.any_eq_true.mp this
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at he
+    exact ⟨e, mem, he⟩
+  rcases cases with ⟨P, -, -, emits, fresh, -⟩ | ⟨id, p, -, -, frag, -⟩
+  · rcases fresh with atomic | unused
+    · rw [emits.2.2.2.2.2.1] at atomic; cases atomic
+    · obtain ⟨e, mem, key, now⟩ := live _ (IpRust.v4Identification_lt P)
+      have := unused e mem key; omega
+  · obtain ⟨lt, -, unused, -⟩ := frag
+    obtain ⟨e, mem, key, now⟩ := live id lt
+    have := unused e mem key; omega
+
+end IpSpec
+
+namespace IpRust
+
+section WholeArm
+
+variable {B : Type} (bytes : B → List U8)
+
+set_option linter.unusedSimpArgs false in
+set_option maxHeartbeats 2000000 in
+/-- `encode_icmp` on an IPv4 message with a next hop that goes out whole:
+the Identification the engine draws for its tuple (`fresh_id`), the ICMP
+header (`icmp_header`, an encoding the spec accepts), the options as queued,
+the data and the message's charge. -/
+theorem encode_icmp4_whole {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (o : engine.IcmpOutgoing B) (oin : OutgoingIn bytes o)
+    (o40 : (held bytes o.options).length ≤ 40)
+    (sa d : U32) (hs : o.source = .V4 sa) (hd : o.destination = .V4 d)
+    (clean : IpSpec.thisNetwork4 (a4 d) = false ∧ IpSpec.loopback4 (a4 d) = false)
+    (whole : 20 + 4 * (((held bytes o.options).length + 3) / 4) +
+      (8 + (held bytes o.message.data).length) ≤
+        IpSpec.emtuS4 (conf s.config Q S F H) m (a4 sa) (a4 d) o.tos.val)
+    (room : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength) :
+    ∃ c hdr body a len charge,
+      send.Ip.fresh_id inst s sa d 1#u8 = ok c ∧
+      IpSpec.IcmpEncoded (outgoing bytes o) (octets hdr.val ++ held bytes o.message.data) ∧
+      held bytes body = held bytes o.message.data ∧ HeldIn bytes body ∧
+      len.val ≤ 40 ∧ octets (a.val.take len.val) = held bytes o.options ∧
+      charge.val = 1 + (outgoing bytes o).storage ∧
+      send.Ip.encode_icmp inst s o = ok (c.map (fun dr =>
+        (({ source := o.source, destination := o.destination, protocol := 1#u8, tos := o.tos,
+            hop_limit := o.hop_limit, dont_fragment := false, id := dr.1, draws := dr.2,
+            options := a, options_len := len, ext6 := .None } : send.Head),
+          body, hdr, charge, false, true))) := by
+  obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.message.data oin.2.1
+  have ld : 8 + (held bytes o.message.data).length ≤ 40 + 65535 := oin.2.2.2.2.2
+  obtain ⟨size, hsize, hsizev⟩ := add_ok 8#u64 n (by
+    rw [show (8#u64).val = 8 from rfl, hnv]; omega)
+  have sizev : size.val = 8 + (held bytes o.message.data).length := by
+    rw [hsizev, hnv]; rfl
+  obtain ⟨i, hi, hiv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.options oin.1
+  obtain ⟨words, hw, hwv⟩ := ok_of_spec (UScalar.div_ceil.spec_bounds i 4#u64 (by simp))
+  have wordsv : words.val = ((held bytes o.options).length + 3) / 4 := by
+    have := hwv; rw [hiv] at this; simp at this; omega
+  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (U64.mul_spec (x := 4#u64) (y := words) (by scalar_tac))
+  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (U64.add_spec (x := 20#u64) (y := i1) (by scalar_tac))
+  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (U64.add_spec (x := i2) (y := size) (by scalar_tac))
+  have i3v : i3.val = 20 + 4 * (((held bytes o.options).length + 3) / 4) +
+      (8 + (held bytes o.message.data).length) := by
+    simp at hi1v hi2v hi3v; rw [hi3v, hi2v, hi1v, wordsv, sizev]
+  obtain ⟨e, he, hev⟩ := emtu_s4_spec inst bytes s m rel sa d o.tos
+  have goes : send.Ip.goes_whole inst s o size = ok true := by
+    unfold send.Ip.goes_whole
+    simp only [hs, hd, hi, bind_ok, core.num.U64.div_ceil, hw, hi1, hi2, hi3, he]
+    have le : i3 ≤ e := (UScalar.le_equiv _ _).mpr (by rw [i3v, hev]; exact whole)
+    simp [le]
+  obtain ⟨y, hy, hyv⟩ := shift24 d
+  have notBad : ¬ ((decide (y = 0#u32) || IpSpec.loopback4 (a4 d)) = true) := by
+    rw [this_zero d y hyv, clean.1, clean.2]; simp
+  obtain ⟨c, hc, -⟩ := fresh_id_spec inst bytes s m rel sa d 1#u8
+    ((outgoing bytes o).request []) (by simp [IpSpec.IcmpOutgoing.request, outgoing, hs, addr])
+    (by simp [IpSpec.IcmpOutgoing.request, outgoing, hd, addr])
+    (by simp [IpSpec.IcmpOutgoing.request, outgoing_ipv6, hd, isV6]) room
+  obtain ⟨hdr, hhdr, enc⟩ := icmp_header_spec bytes laws o oin
+  obtain ⟨sl, hsl, hslv⟩ := held_bytes bytes laws o.options oin.1
+  obtain ⟨a, len, ha, l40, hav⟩ := options_of_spec sl
+  have sll : sl.val.length = (held bytes o.options).length := by rw [← hslv, octets_length]
+  have aopts : octets (a.val.take len.val) = held bytes o.options := by
+    rw [← hslv]; simp only [octets, List.map_take, hav, List.take_of_length_le (by omega : sl.val.length ≤ 40)]
+  obtain ⟨body, hbody, hbv, hbin⟩ := held_clone bytes laws o.message.data
+  have la : (addr o.source).length ≤ 16 := by rw [length_addr]; split <;> omega
+  have lb : (addr o.destination).length ≤ 16 := by rw [length_addr]; split <;> omega
+  obtain ⟨oc, hoc, hocv⟩ := outgoing_charge bytes inst.coreconvertAsRefSelfSliceU8Inst o oin.1
+    oin.2.1 (by omega)
+  obtain ⟨charge, hch, hchv⟩ := add_ok 1#u64 oc (by rw [hocv, show (1#u64).val = 1 from rfl]; omega)
+  refine ⟨c, hdr, body, a, len, charge, hc, enc, hbv, hbin oin.2.1, l40, aopts, ?_, ?_⟩
+  · rw [hchv, hocv, outgoing_storage_eq bytes o oin]; rfl
+  unfold send.Ip.encode_icmp
+  simp only [hn, bind_ok, hsize, is_v6_spec, hd, hs, isV6, Bool.false_eq_true, ↓reduceIte, goes,
+    hy, loopback4_spec, this_zero d y hyv, clean.1, clean.2, Bool.or_self, Bool.not_true,
+    Bool.false_and, hc]
+  cases c with
+  | none => simp
+  | some dr =>
+    obtain ⟨id, draws⟩ := dr
+    simp [hhdr, hsl, ha, hbody, hoc, hch]
+
+set_option linter.unusedSimpArgs false in
+set_option maxHeartbeats 4000000 in
+/-- `emit_icmp` when the oldest message is IPv4, has a next hop and fits
+EMTU_S whole (`Transition.emitIcmp4`), two-sided: under `Rel`, the stream's
+room for eight draws, and `Kept` (the head's `OptionsOk`, `Kept.optionsOk`).
+The engine draws the Identification
+(`fresh_id`): none free for the tuple, it is busy and the spec admits
+nothing (RFC 6864 4.3); otherwise the message goes out whole when the
+result fits, and when it does not, the engine is unchanged and no
+successor of any choice fits, the host's one fragment of the same length
+included. -/
+theorem emit_icmp_whole4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (o : engine.IcmpOutgoing B) (xs : List (engine.IcmpOutgoing B))
+    (holds : DequeProofs.Holds s.icmp (o :: xs)) (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (sa d : U32) (hs : o.source = .V4 sa) (hd : o.destination = .V4 d)
+    (routable : ∃ hop routes,
+      IpSpec.IcmpRoute (conf s.config Q S F H) m (outgoing bytes o) hop routes)
+    (whole : 20 + 4 * (((held bytes o.options).length + 3) / 4) +
+      (8 + (held bytes o.message.data).length) ≤
+        IpSpec.emtuS4 (conf s.config Q S F H) m (a4 sa) (a4 d) o.tos.val)
+    (room : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength) :
+    ∃ r s', send.Ip.emit_icmp inst s = ok (r, s') ∧ UpperStep bytes s m .emitIcmp r s' := by
+  obtain ⟨head, oin⟩ := head_view bytes rel holds
+  have optOk : OptionsOk (outgoing bytes o) := Kept.optionsOk kept (by rw [head]; simp)
+  have v4 : (outgoing bytes o).ipv6 = false := by rw [outgoing_ipv6, hd]; rfl
+  have o40 : (held bytes o.options).length ≤ 40 := optOk.1
+  obtain ⟨valid, sec, size⟩ := optOk.2 v4
+  obtain ⟨b, hb, biff⟩ := icmp_routable_spec bytes inst laws s m rel o oin optOk
+  have bt : b = true := biff.mpr routable
+  subst bt
+  obtain ⟨hop0, rs0, route0⟩ := routable
+  have vd : (outgoing bytes o).destination = a4 d := by simp [outgoing, hd, addr]
+  have vs : (outgoing bytes o).source = a4 sa := by simp [outgoing, hs, addr]
+  have clean := route0.2.2 v4
+  rw [vd] at clean
+  obtain ⟨c, hdr, body, a, len, charge, hc, enc, hbv, hbin, l40, aopts, chargev, henc⟩ :=
+    encode_icmp4_whole bytes inst laws s m rel o oin o40 sa d hs hd clean whole room
+  have get0 : fictionet_core.deque.Deque.get s.icmp 0#usize = ok (some o) := by
+    rw [DequeProofs.get_spec s.icmp (o :: xs) holds]; rfl
+  have plen := encoded_length bytes laws o oin enc
+  have src4 : ∀ p, ((outgoing bytes o).request p).source.length = 4 := by
+    intro p; show (outgoing bytes o).source.length = 4; rw [vs]; exact length_a4 sa
+  have opts : ∀ p, (IpSpec.originOptions4 m ((outgoing bytes o).request p)).length =
+      4 * (((outgoing bytes o).options.length + 3) / 4) := fun p =>
+    ((IpSpec.sendOptions4_iff m _ (src4 p) o40).mpr ⟨valid, sec⟩).1
+  have wholeSpec : ∀ p, IpSpec.IcmpEncoded (outgoing bytes o) p →
+      20 + 4 * (((outgoing bytes o).options.length + 3) / 4) + p.length ≤
+        IpSpec.emtuS4 (conf s.config Q S F H) m (outgoing bytes o).source
+          (outgoing bytes o).destination (outgoing bytes o).tos := by
+    intro p e
+    have := encoded_length bytes laws o oin e
+    rw [vs, vd]
+    show 20 + 4 * (((held bytes o.options).length + 3) / 4) + p.length ≤
+      IpSpec.emtuS4 (conf s.config Q S F H) m (a4 sa) (a4 d) o.tos.val
+    omega
+  have routable' : ∃ hop rs, IpSpec.IcmpRoute (conf s.config Q S F H) m (outgoing bytes o) hop rs :=
+    ⟨hop0, rs0, route0⟩
+  have reqS : ∀ p, ((outgoing bytes o).request p).source = a4 sa := fun p => vs
+  have reqD : ∀ p, ((outgoing bytes o).request p).destination = a4 d := fun p => vd
+  have reqP : ∀ p, ((outgoing bytes o).request p).protocol = (1#u8).val := fun p => by
+    rw [IpSpec.request_protocol4 v4]; rfl
+  rcases c with _ | ⟨id, draws⟩
+  · -- No Identification is free.
+    have all : ∀ p id, id < 65536 →
+        IpSpec.IdTaken m ((outgoing bytes o).request p) id = true := fun p =>
+      fresh_id_none inst bytes s m rel sa d 1#u8 _ (reqS p) (reqD p) (reqP p) room hc
+    refine ⟨false, s, ?_, rfl, HandlesStep.refl s, ?_⟩
+    · unfold send.Ip.emit_icmp send.Ip.first_routable send.Ip.encode_first
+      simp [get0, hb, henc]
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨trivial, IpSpec.emit4_all_taken head v4 routable' opts wholeSpec all⟩
+  -- The Identification drawn.
+  set payload := octets hdr.val ++ held bytes o.message.data with hpay
+  obtain ⟨c', hc', choice⟩ := fresh_id_spec inst bytes s m rel sa d 1#u8
+    ((outgoing bytes o).request payload) (reqS payload) (reqD payload) (reqP payload) room
+  have e := hc'.symm.trans hc
+  simp only [ok.injEq] at e
+  subst e
+  have free : IpSpec.IdTaken m ((outgoing bytes o).request payload) id.val = false := by
+    simp only [Option.map_some] at choice
+    exact IpSpec.idChoice_free choice.symm
+  have drawsLe : draws.val ≤ 8 := by
+    simp only [Option.map_some] at choice
+    exact choiceOf_draws_le choice.symm
+  obtain ⟨t, s', P, run, cfgEq, handles, icmpEq, ⟨d1, d2, d3, d4⟩, emits, ident, out⟩ :=
+    transmit4_icmp_spec bytes inst laws s m rel o xs holds
+      { source := o.source, destination := o.destination, protocol := 1#u8, tos := o.tos,
+        hop_limit := o.hop_limit, dont_fragment := false, id := id, draws := draws,
+        options := a, options_len := len, ext6 := .None }
+      body hbin hdr sa d hs hd l40 ((outgoing bytes o).request payload) (reqS payload)
+      (reqD payload) rfl (reqP payload) rfl rfl rfl aopts.symm valid (by rw [hbv]; rfl) (size payload enc)
+      charge chargev ⟨free, by show _ + 4 * draws.val ≤ _; omega⟩
+  unfold send.Ip.emit_icmp send.Ip.first_routable send.Ip.encode_first
+  have v6d : isV6 o.destination = false := by rw [hd]; rfl
+  simp [get0, hb, henc, is_v6_spec, v6d, run]
+  cases t
+  · -- Not taken.
+    simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+    obtain ⟨same, none⟩ := out
+    refine .inl ⟨s', rfl, by rw [same], by rw [same]; exact HandlesStep.refl s, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    refine ⟨same, fun ⟨m', adm⟩ => ?_⟩
+    obtain ⟨p, encp, cases⟩ := IpSpec.admitted_emit4_whole head v4 routable' opts wholeSpec adm
+    have pe := IpSpec.Interface.icmpEncoded_unique (outgoing_queued bytes o oin) encp enc
+    subst pe
+    rcases cases with ⟨P', hop, rs', e', -, nh', rfl, fits⟩ |
+      ⟨id', q, hop, rs', -, qlen, nh', rfl, fits⟩
+    · exact none P' hop rs' e' nh' fits
+    · have e0 : IpSpec.Emits4 ({ m with icmpTransmitted := xs.map (outgoing bytes) } : IpSpec.Machine)
+          ((outgoing bytes o).request payload) P := emits
+      exact none P hop rs' emits nh' ((IpSpec.fragment_one_fits
+        (s := ({ m with icmpTransmitted := xs.map (outgoing bytes) } : IpSpec.Machine)) (id := id')
+        (hop := hop) (rs := rs') (p := q) rfl e0 qlen).mp fits)
+  · -- Taken.
+    simp only [↓reduceIte] at out ⊢
+    obtain ⟨hop, routes, nh, fits, relq, -⟩ := out
+    obtain ⟨dq, hpop, hdq⟩ := DequeProofs.pop_front_spec s.icmp (o :: xs) holds
+    rw [icmpEq, hpop]
+    simp only [bind_ok]
+    refine .inr ⟨{ s' with icmp := dq }, rfl, cfgEq, HandlesStep.of_same d1 d2 d3 d4, ?_⟩
+    simp only [↓reduceIte]
+    have fitsE : P.length ≤ IpSpec.emtuS4 (conf s.config Q S F H) m (outgoing bytes o).source
+        (outgoing bytes o).destination (outgoing bytes o).tos := by
+      have h1 : P.length = 20 + 4 * (((outgoing bytes o).options.length + 3) / 4) + payload.length :=
+        emits.1
+      have := wholeSpec payload enc
+      show P.length ≤ _
+      omega
+    have nhI : IpSpec.NextHop (conf s.config Q S F H) m (outgoing bytes o).ipv6
+        (outgoing bytes o).source (outgoing bytes o).destination (outgoing bytes o).tos hop
+        routes := by rw [v4]; exact nh
+    exact ⟨_, .accept (.emitIcmp4 m (outgoing bytes o) (xs.map (outgoing bytes)) payload P hop
+      routes head v4 enc emits fitsE (IpSpec.idTaken_false (by rw [ident]; exact free))
+      ⟨nhI, route0.2.1, route0.2.2⟩) fits, relq dq hdq⟩
+
+end WholeArm
 
 end IpRust
 
@@ -1265,3 +1622,7 @@ end IpRust
 #print axioms IpRust.frame_of4_icmp_spec
 #print axioms IpRust.pop_rel
 #print axioms IpRust.transmit4_icmp_spec
+#print axioms IpSpec.admitted_emit4_whole
+#print axioms IpSpec.emit4_all_taken
+#print axioms IpRust.encode_icmp4_whole
+#print axioms IpRust.emit_icmp_whole4
