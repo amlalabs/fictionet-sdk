@@ -243,10 +243,14 @@ verdict before this round:
   theorem is proved. A trial run counted 578 lint errors in the library,
   most of them Aeneas exceptions (`needless_bitwise_bool`) or docs.
 
-Checks: see the round's commit messages; `lake build --wfail` of the
-package, cargo test (43 unit + 8 RFC 7541), clippy `--all-targets --no-deps
--D warnings`, fmt, `cargo xtask aeneas --check`, and `specs/endtoend`'s H2
-libraries (the spec changed).
+Checks at `c54f1de6a4`: `lake build --wfail` of the package (4640 jobs; new
+theorems' axioms propext, Classical.choice, Quot.sound), cargo test (43
+unit + 8 RFC 7541), clippy `--all-targets --no-deps -D warnings`, fmt,
+`cargo xtask aeneas --check`, `specs/endtoend`'s H2 libraries (6706 jobs;
+the spec changed). Main's gate completed and passed for the first time
+here: record `verify-runs/1795063565114283680.json` (commit `c54f1de6a4`,
+this worktree): every translation, `engines/http2/verification`,
+`specs/agreement`, `specs/endtoend`, `specs/tracecheck` build.
 
 Rule slips this round, nothing in the repo: one `python3 -` with empty
 input, and one empty heredoc to `/dev/null`; neither ran anything.
