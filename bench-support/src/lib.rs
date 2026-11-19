@@ -28,6 +28,8 @@
 //!
 //! [`Counter`] is the counter itself, for a benchmark that counts parts of
 //! one call apart (each layer of a stack, say); it reads [`Counts`].
+//! [`Pooled`] is the buffer a benchmark's world hands its engines: it is
+//! recycled when its last handle goes, so a warm world allocates nothing.
 //!
 //! # Adding a benchmark
 //!
@@ -402,6 +404,181 @@ fn testing() -> bool {
     !bench
 }
 
+/// Buffers a benchmark's world hands its engines and its links, recycled
+/// as a world's allocator recycles them.
+///
+/// [`Pooled::take`] gives `len` zero octets: the storage of a buffer of
+/// that length whose last handle has gone, or new storage (one allocation)
+/// when none is free. When the last handle goes, its storage goes back to
+/// this thread's free list, so a world that keeps as many buffers live as
+/// it frees, of the lengths it takes, allocates nothing once warm.
+///
+/// A handle is the same shared slice as an `Rc<[u8]>`, so reading one
+/// costs what reading an `Rc<[u8]>` costs: the length is in the handle and
+/// the octets one pointer away.
+///
+/// The engines assume only the buffer laws: a taken buffer holds exactly
+/// `len` zero octets and is unshared, so its mutable view is all of it.
+pub mod pool {
+    use std::cell::RefCell;
+    use std::mem::ManuallyDrop;
+    use std::rc::Rc;
+
+    /// The most free buffers kept of one length. One more freed of that
+    /// length goes back to the system allocator.
+    const KEPT: usize = 256;
+
+    /// The most lengths kept. A new length past them takes the place of the
+    /// length used least lately, whose buffers go back to the system
+    /// allocator, so an earlier benchmark's lengths do not crowd out the
+    /// ones the running one takes.
+    const LENGTHS: usize = 64;
+
+    /// The free buffers of one length.
+    struct Length {
+        len: usize,
+        /// Storage whose last handle has gone. Its own storage is reserved
+        /// when the length is first freed, so a free allocates nothing.
+        free: Vec<Rc<[u8]>>,
+    }
+
+    thread_local! {
+        /// The free buffers by length, the lengths used most lately first.
+        static FREE: RefCell<Vec<Length>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Finds `len`'s list and moves it one place toward the front, so the
+    /// lengths a world takes and frees most are found first. Gives where
+    /// the list is now.
+    fn find(lengths: &mut [Length], len: usize) -> Option<usize> {
+        let at = lengths.iter().position(|length| length.len == len)?;
+        if at == 0 {
+            return Some(0);
+        }
+        lengths.swap(at, at - 1);
+        Some(at - 1)
+    }
+
+    /// Owned octets behind a shared handle, cheap to clone.
+    #[derive(Clone)]
+    pub struct Pooled {
+        /// Dropped only by [`Pooled`]'s own drop, which recycles it when it
+        /// is the last handle. No `Weak` of it is ever made.
+        bytes: ManuallyDrop<Rc<[u8]>>,
+    }
+
+    impl Pooled {
+        /// `len` zero octets, unshared.
+        ///
+        /// # Panics
+        ///
+        /// Never: the free lists hold only storage no handle shares.
+        #[must_use]
+        pub fn take(len: usize) -> Self {
+            let free = FREE.with_borrow_mut(|lengths| {
+                let at = find(lengths, len)?;
+                lengths[at].free.pop()
+            });
+            let bytes = free.map_or_else(
+                || std::iter::repeat_n(0u8, len).collect(),
+                |mut bytes| {
+                    Rc::get_mut(&mut bytes)
+                        .expect("free storage is unshared")
+                        .fill(0);
+                    bytes
+                },
+            );
+            Self {
+                bytes: ManuallyDrop::new(bytes),
+            }
+        }
+
+        /// A buffer holding a copy of `octets`: a packet the benchmark
+        /// builds, or an application's write.
+        #[must_use]
+        pub fn copy_of(octets: &[u8]) -> Self {
+            let mut taken = Self::take(octets.len());
+            taken.as_mut().copy_from_slice(octets);
+            taken
+        }
+    }
+
+    impl AsRef<[u8]> for Pooled {
+        fn as_ref(&self) -> &[u8] {
+            &self.bytes
+        }
+    }
+
+    impl std::ops::Deref for Pooled {
+        type Target = [u8];
+
+        fn deref(&self) -> &[u8] {
+            &self.bytes
+        }
+    }
+
+    impl AsMut<[u8]> for Pooled {
+        /// All the octets of an unshared buffer.
+        ///
+        /// # Panics
+        ///
+        /// If another handle shares the buffer.
+        fn as_mut(&mut self) -> &mut [u8] {
+            Rc::get_mut(&mut self.bytes).expect("a buffer written is unshared")
+        }
+    }
+
+    impl Drop for Pooled {
+        #[allow(
+            unsafe_code,
+            reason = "ManuallyDrop::take moves the handle's Rc out in its own drop"
+        )]
+        // Inline, so that dropping a handle that is not the last costs only
+        // the count's test beside the `Rc`'s own drop.
+        #[inline]
+        fn drop(&mut self) {
+            // SAFETY: this is the handle's drop, so `bytes` is never used
+            // again after it is taken.
+            let bytes = unsafe { ManuallyDrop::take(&mut self.bytes) };
+            if Rc::strong_count(&bytes) == 1 {
+                recycle(bytes);
+            }
+        }
+    }
+
+    /// Puts the storage of a last handle on its length's free list.
+    #[inline(never)]
+    fn recycle(bytes: Rc<[u8]>) {
+        let _ = FREE.try_with(|lengths| {
+            let Ok(mut lengths) = lengths.try_borrow_mut() else {
+                return;
+            };
+            let len = bytes.len();
+            let at = find(&mut lengths, len).unwrap_or_else(|| {
+                let length = Length {
+                    len,
+                    free: Vec::with_capacity(KEPT),
+                };
+                if lengths.capacity() == 0 {
+                    lengths.reserve_exact(LENGTHS);
+                }
+                if lengths.len() == LENGTHS {
+                    lengths[LENGTHS - 1] = length;
+                } else {
+                    lengths.push(length);
+                }
+                lengths.len() - 1
+            });
+            let free = &mut lengths[at].free;
+            if free.len() < KEPT {
+                free.push(bytes);
+            }
+        });
+    }
+}
+
+pub use pool::Pooled;
+
 pub use counts::{Counter, Counts};
 
 /// The allocations this thread has made so far, reallocations included:
@@ -481,6 +658,7 @@ mod allocations {
 mod tests {
     use std::hint::black_box;
 
+    use super::Pooled;
     use super::allocations::during;
 
     #[test]
@@ -508,6 +686,49 @@ mod tests {
         let made = during(|| bytes.extend_from_slice(black_box(&[0; 64])));
         assert_eq!(made, 0);
         assert_eq!(bytes.len(), 64, "the bytes went into the existing capacity");
+    }
+
+    #[test]
+    fn a_freed_buffer_comes_back_zeroed_without_allocating() {
+        let mut first = Pooled::take(64);
+        first.as_mut().fill(9);
+        let shared = first.clone();
+        drop(first);
+        assert_eq!(shared.as_ref(), [9; 64], "a shared buffer is not freed");
+        drop(shared);
+        let mut kept = None;
+        let again = during(|| kept = Some(Pooled::take(64)));
+        assert_eq!(again, 0, "the freed storage is reused");
+        assert_eq!(kept.expect("taken").as_ref(), [0; 64]);
+    }
+
+    #[test]
+    fn another_length_is_new_storage() {
+        drop(Pooled::copy_of(&[5; 16]));
+        let mut kept = None;
+        let made = during(|| kept = Some(Pooled::take(48)));
+        assert_eq!(made, 1, "one allocation, the handle's and the octets'");
+        assert_eq!(kept.expect("taken").as_ref(), [0; 48]);
+        let mut same = None;
+        let made = during(|| same = Some(Pooled::take(16)));
+        assert_eq!(made, 0, "the freed 16 octets are reused");
+        assert_eq!(same.expect("taken").as_ref(), [0; 16]);
+    }
+
+    #[test]
+    fn an_old_length_does_not_crowd_out_a_new_one() {
+        let old: Vec<Pooled> = (0..300).map(|_| Pooled::take(8)).collect();
+        drop(old);
+        drop(Pooled::take(40));
+        let mut kept = None;
+        let made = during(|| kept = Some(Pooled::take(40)));
+        assert_eq!(made, 0, "the new length has its own list");
+        assert_eq!(kept.expect("taken").as_ref(), [0; 40]);
+    }
+
+    #[test]
+    fn a_copy_holds_its_octets() {
+        assert_eq!(Pooled::copy_of(&[1, 2, 3]).as_ref(), [1, 2, 3]);
     }
 }
 

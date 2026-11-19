@@ -37,11 +37,10 @@
 
 use std::collections::VecDeque;
 use std::fmt;
-use std::rc::Rc;
 use std::sync::Mutex;
 
 use divan::{Bencher, counter::BytesCount};
-use fictionet_bench_support::{Counter, Counts};
+use fictionet_bench_support::{Counter, Counts, Pooled};
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
@@ -143,22 +142,26 @@ fn main() {
     }
 }
 
-/// Packets on the shared link: each side allocates the packet and one
-/// shared handle for it, and decoding views the packet without a copy.
-type Packet = Rc<Vec<u8>>;
+/// Packets on the shared link: each side takes the packet from the
+/// world's pool, as Fictionet's world does its buffers, and decoding views
+/// the packet without a copy. The storage goes back to the pool when the
+/// last handle goes, so neither side's link allocates once warm.
+type Packet = Pooled;
 
+/// Fictionet's buffers: the world's `Services::buffer` takes them from its
+/// pool, and their storage goes back to it when the last handle goes. A
+/// received segment's text is a view of its link packet; an application's
+/// write is a copy taken from the pool.
 #[derive(Clone)]
-struct Buf(Packet);
+struct Buf(Pooled);
 impl AsRef<[u8]> for Buf {
     fn as_ref(&self) -> &[u8] {
-        &self.0
+        self.0.as_ref()
     }
 }
 impl AsMut<[u8]> for Buf {
     fn as_mut(&mut self) -> &mut [u8] {
-        Rc::get_mut(&mut self.0)
-            .expect("unique output buffer")
-            .as_mut_slice()
+        self.0.as_mut()
     }
 }
 struct World(u32);
@@ -168,7 +171,7 @@ impl Services<Buf> for World {
     }
     fn buffer(&mut self, len: usize) -> Buf {
         BUFFERS.set(BUFFERS.get() + 1);
-        Buf(Rc::new(vec![0; len]))
+        Buf(Pooled::take(len))
     }
     fn option_octets(&self, _: &Option<Route>) -> u32 {
         0
@@ -191,7 +194,7 @@ fn checksum(bytes: &[u8]) -> u16 {
 }
 
 #[inline(never)]
-fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
+fn encode(p: Segment<Buf>, from_client: bool) -> Packet {
     // Options are written in place, as smoltcp does: no allocation.
     let mut space = [0u8; 40];
     let mut len = 0;
@@ -218,7 +221,8 @@ fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
     }
     let options = &space[..len.next_multiple_of(4)];
     let tcp_len = 20 + options.len() + p.payload.len();
-    let mut bytes = vec![0; 20 + tcp_len];
+    let mut packet = Pooled::take(20 + tcp_len);
+    let bytes = packet.as_mut();
     let ip = Ipv4 {
         traffic_class: 0,
         payload_length: tcp_len as u16,
@@ -258,7 +262,7 @@ fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
     bytes[at + first.len()..].copy_from_slice(p.payload.second.bytes());
     let check = checksum(&bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
-    bytes
+    packet
 }
 
 fn parsed<P: Parse>(mut parser: P, bytes: &[u8]) -> P::Out
@@ -377,9 +381,9 @@ impl Link {
         self.packets = 0;
         self.probes = 0;
     }
-    fn push(&mut self, bytes: Vec<u8>) {
+    fn push(&mut self, bytes: Packet) {
         if let Some(trace) = &mut self.trace {
-            trace.push(bytes.clone());
+            trace.push(bytes.to_vec());
         }
         self.packets += 1;
         let from_client = u16::from_be_bytes([bytes[20], bytes[21]]) == 49152;
@@ -434,16 +438,16 @@ impl Link {
                     return;
                 }
                 if self.case == Some(Case::Held) && matches!(self.originals, 1 | 3) {
-                    self.held.push(Rc::new(bytes));
+                    self.held.push(bytes);
                     return;
                 }
                 if matches!(self.case, Some(Case::SackNew | Case::SackDuplicate)) {
-                    self.held.push(Rc::new(bytes));
+                    self.held.push(bytes);
                     return;
                 }
             }
         }
-        self.ready.push_back(Rc::new(bytes));
+        self.ready.push_back(bytes);
     }
     fn release(&mut self) {
         self.ready.extend(self.held.drain(..));
@@ -460,9 +464,9 @@ struct Transmit<'a>(&'a mut Link);
 impl TxToken for Transmit<'_> {
     fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
         let a = fictionet_bench_support::allocations_made();
-        let mut bytes = vec![0; len];
+        let mut bytes = Pooled::take(len);
         let b = fictionet_bench_support::allocations_made();
-        let out = f(&mut bytes);
+        let out = f(bytes.as_mut());
         let c = fictionet_bench_support::allocations_made();
         self.0.push(bytes);
         let d = fictionet_bench_support::allocations_made();
@@ -680,7 +684,7 @@ impl<const E: bool> Pair for Ours<E> {
             &mut self.a,
             self.now,
             Command::Write {
-                data: Octets::new(Buf(Rc::new(bytes.to_vec()))),
+                data: Octets::new(Buf(Pooled::copy_of(bytes))),
                 urgent: false,
             },
         );
@@ -1017,7 +1021,7 @@ fn trace<P: Pair>(side: &str, case: Case) -> u64 {
     let count = input.pair.link().packets;
     assert_eq!(packets.len() as u64, count);
     for bytes in packets {
-        let (packet, from_client) = decode(Rc::new(bytes));
+        let (packet, from_client) = decode(Pooled::copy_of(&bytes));
         let direction = if from_client { "C>S" } else { "S>C" };
         let letters: String = [
             (flags::SYN, 'S'),
