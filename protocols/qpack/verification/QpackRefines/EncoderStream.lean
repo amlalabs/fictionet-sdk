@@ -31,7 +31,7 @@ theorem set_capacity_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : 
     ∃ r d', decoder.Decoder.set_capacity d c = ok (r, d') ∧ (d'.limits = d.limits ∧ d'.excess = d.excess) ∧
       match r with
       | .Ok () => c.val ≤ st.maxTableCapacity ∧ DecoderHolds d' (withTable st (st.table.setCapacity c.val))
-      | .Err _ => st.maxTableCapacity < c.val := by
+      | .Err _ => st.maxTableCapacity < c.val ∧ d' = d := by
   unfold decoder.Decoder.set_capacity
   have hmaxc : (UScalar.cast .U64 d.max_capacity).val = d.max_capacity.val := by
     simp only [UScalar.cast_val_eq]
@@ -44,7 +44,7 @@ theorem set_capacity_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : 
     refine ⟨_, _, rfl, ⟨rfl, rfl⟩, ?_⟩
     have := (UScalar.lt_equiv _ _).mp hgt
     rw [hmaxc, hd.max] at this
-    exact this
+    exact ⟨this, rfl⟩
   · simp only [hgt, ↓reduceIte]
     have hle : c.val ≤ d.max_capacity.val := by
       have : ¬ (UScalar.cast .U64 d.max_capacity).val < c.val :=
@@ -95,7 +95,7 @@ theorem insert_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decode
       match r with
       | .Ok () => e.size ≤ st.table.capacity ∧
           DecoderHolds d' (withTable st (st.table.insert e))
-      | .Err _ => st.table.capacity < e.size := by
+      | .Err _ => st.table.capacity < e.size ∧ d' = d := by
   obtain ⟨n, hn1, hn2⟩ := piece_length_spec hn
   obtain ⟨v, hv1, hv2⟩ := piece_length_spec hv
   have overhead : decoder.OVERHEAD.val = 32 := by unfold decoder.OVERHEAD; rfl
@@ -107,7 +107,7 @@ theorem insert_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decode
   · simp only [h1, ↓reduceIte]
     refine ⟨_, _, rfl, ⟨rfl, rfl⟩, ?_⟩
     have := (UScalar.lt_equiv _ _).mp h1
-    omega
+    exact ⟨by omega, rfl⟩
   · simp only [h1, ↓reduceIte]
     have h1' : 32 ≤ d.capacity.val := by
       have : ¬ d.capacity.val < 32 := fun x => h1 ((UScalar.lt_equiv _ _).mpr (by omega))
@@ -119,7 +119,7 @@ theorem insert_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decode
     · simp only [h2, ↓reduceIte]
       refine ⟨_, _, rfl, ⟨rfl, rfl⟩, ?_⟩
       have := (UScalar.lt_equiv _ _).mp h2
-      omega
+      exact ⟨by omega, rfl⟩
     · simp only [h2, ↓reduceIte]
       have h2' : n.val ≤ i.val := by
         have : ¬ i.val < n.val := fun x => h2 ((UScalar.lt_equiv _ _).mpr x)
@@ -130,7 +130,7 @@ theorem insert_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decode
       · simp only [h3, ↓reduceIte]
         refine ⟨_, _, rfl, ⟨rfl, rfl⟩, ?_⟩
         have := (UScalar.lt_equiv _ _).mp h3
-        omega
+        exact ⟨by omega, rfl⟩
       · simp only [h3, ↓reduceIte]
         have h3' : v.val ≤ i1.val := by
           have : ¬ i1.val < v.val := fun x => h3 ((UScalar.lt_equiv _ _).mpr x)
@@ -241,16 +241,16 @@ theorem ring_none (t : Qpack.DynTable) (r : Nat) (h : (ringOf t).length ≤ r) :
 /-- Sections 3.2.2, 3.2.3 and 4.3: one encoder instruction. Only an
 instruction that inserts needs room in the insert count: Set Dynamic Table
 Capacity inserts nothing (section 4.3.1). -/
-theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+theorem apply_read_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (bytes : Slice U8) (instr : decoder.Instruction) (spec : Qpack.EncoderInstr)
     (hi : InstrHolds bytes.val instr spec)
     (hlt : (∀ c, spec ≠ .setCapacity c) → st.table.insertCount + 1 < insertedMax) :
-    ∃ r d', decoder.Decoder.apply d bytes instr = ok (r, d') ∧ (d'.limits = d.limits ∧ d'.excess = d.excess) ∧
+    ∃ r d', decoder.Decoder.apply_read d bytes instr = ok (r, d') ∧ (d'.limits = d.limits ∧ d'.excess = d.excess) ∧
       match r with
       | .Ok () => ∃ t', Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = some t' ∧
           DecoderHolds d' (withTable st t')
-      | .Err _ => Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = none := by
-  unfold decoder.Decoder.apply
+      | .Err _ => Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = none ∧ d' = d := by
+  unfold decoder.Decoder.apply_read
   by_cases h0 : d.max_capacity = 0#usize
   · simp only [h0, ↓reduceIte]
     refine ⟨_, _, rfl, ⟨rfl, rfl⟩, ?_⟩
@@ -263,11 +263,11 @@ theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decoder
         (e : Qpack.Entry), Qpack.insertedEntry st.table spec = some e →
         (match r with
          | .Ok () => e.size ≤ st.table.capacity ∧ DecoderHolds d' (withTable st (st.table.insert e))
-         | .Err _ => st.table.capacity < e.size) →
+         | .Err _ => st.table.capacity < e.size ∧ d' = d) →
         (match r with
          | .Ok () => ∃ t', Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = some t' ∧
              DecoderHolds d' (withTable st t')
-         | .Err _ => Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = none) := by
+         | .Err _ => Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = none ∧ d' = d) := by
       intro r d' e hent hv
       have hnotcap : ∀ c, spec ≠ .setCapacity c := by
         intro c hc; rw [hc] at hent; simp [Qpack.insertedEntry] at hent
@@ -279,7 +279,7 @@ theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decoder
         | _ => simp only [hent]
       cases r with
       | Ok u => obtain ⟨hf, hh⟩ := hv; exact ⟨_, by rw [happ, ite_eq_left hf], hh⟩
-      | Err x => rw [happ, ite_eq_right (by omega)]
+      | Err x => obtain ⟨_, rfl⟩ := hv; exact ⟨by rw [happ, ite_eq_right (by omega)], rfl⟩
     cases instr with
     | SetCapacity c =>
       simp only [InstrHolds] at hi; subst hi
@@ -290,6 +290,8 @@ theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decoder
         obtain ⟨hle, hh⟩ := hv
         exact ⟨_, by simp only [Qpack.applyEncoderInstr, hmax0, ↓reduceIte, hle], hh⟩
       | Err x =>
+        obtain ⟨_, rfl⟩ := hv
+        refine ⟨?_, rfl⟩
         simp only [Qpack.applyEncoderInstr, hmax0, ↓reduceIte]
         rw [ite_eq_right (by omega)]
     | InsertNameRef nm value =>
@@ -343,6 +345,52 @@ theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decoder
         obtain ⟨r, d', hins, hl, hv⟩ := insert_spec d st hd bytes pr e0 hn hv0 (hlt fun _ h => nomatch h)
         refine ⟨r, d', hins, hl, hsome r d' _ ?_ hv⟩
         simp [Qpack.insertedEntry, hg]
+
+/-- What `read` gives with an instruction: its strings name the octets it
+was read from. Only `read` makes a `ParsedInstruction`. -/
+def ParsedHolds (p : decoder.ParsedInstruction) (spec : Qpack.EncoderInstr) : Prop :=
+  InstrHolds p.bytes.val p.instruction spec
+
+/-- Section 4.3: `read` is `Qpack.parseEncoderInstr` under the decoder's own
+limits, on the octets from `here`. -/
+theorem read_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+    (bytes : Slice U8) (hb : 2 * bytes.val.length ≤ Usize.max) (here : Usize) :
+    ∃ r, decoder.Decoder.read d bytes here = ok r ∧
+      match r with
+      | .Ok (p, next) => ∃ spec, Qpack.parseEncoderInstr (limitsOf d.limits)
+            (octs (bytes.val.drop here.val)) = .ok (spec, octs (bytes.val.drop next.val)) ∧
+          ParsedHolds p spec ∧ p.bytes = bytes ∧ here.val < next.val ∧ next.val ≤ bytes.val.length
+      | .Err f => Qpack.parseEncoderInstr (limitsOf d.limits) (octs (bytes.val.drop here.val)) =
+          .error (failOf f) := by
+  unfold decoder.Decoder.read
+  by_cases hge : here ≥ Slice.len bytes
+  · simp only [hge, ↓reduceIte]
+    refine ⟨_, rfl, ?_⟩
+    have hle : bytes.val.length ≤ here.val := by scalar_tac
+    simp [octs, List.drop_eq_nil_of_le hle, Qpack.parseEncoderInstr, failOf]
+  · simp only [hge, ↓reduceIte]
+    have hat : here.val < bytes.val.length := by scalar_tac
+    obtain ⟨r, hr, hrv⟩ := read_instruction_spec d.limits hd.limits bytes hb here hat
+    simp only [hr, bind_ok]
+    cases r with
+    | Ok q =>
+      obtain ⟨i, next⟩ := q
+      obtain ⟨spec, hparse, hi, hnext, hnle⟩ := hrv
+      exact ⟨_, rfl, spec, hparse, hi, rfl, hnext, hnle⟩
+    | Err f => exact ⟨_, rfl, hrv⟩
+
+/-- Sections 3.2.2, 3.2.3 and 4.3: one instruction `read` gave. On an error
+the decoder is unchanged. -/
+theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
+    (p : decoder.ParsedInstruction) (spec : Qpack.EncoderInstr) (hp : ParsedHolds p spec)
+    (hlt : (∀ c, spec ≠ .setCapacity c) → st.table.insertCount + 1 < insertedMax) :
+    ∃ r d', decoder.Decoder.apply d p = ok (r, d') ∧ (d'.limits = d.limits ∧ d'.excess = d.excess) ∧
+      match r with
+      | .Ok () => ∃ t', Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = some t' ∧
+          DecoderHolds d' (withTable st t')
+      | .Err _ => Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = none ∧ d' = d := by
+  unfold decoder.Decoder.apply
+  exact apply_read_spec d st hd p.bytes p.instruction spec hp hlt
 
 
 theorem process_go_cons (lim : Qpack.Limits) (M : Nat) (fuel : Nat) (t t' : Qpack.DynTable)
@@ -416,7 +464,7 @@ theorem encoder_stream_loop_spec (st0 : Qpack.DecoderState) (L : decoder.Limits)
     | Ok q =>
       obtain ⟨instr, next⟩ := q
       obtain ⟨spec, hparse, hi, hnext, hnle⟩ := hrv
-      obtain ⟨r1, d1, ha, hl1, hav⟩ := apply_spec d (withTable st0 t) hd bytes instr spec hi
+      obtain ⟨r1, d1, ha, hl1, hav⟩ := apply_read_spec d (withTable st0 t) hd bytes instr spec hi
         (fun _ => by simp only [withTable]; omega)
       simp only [uncurry_apply_pair, ha, bind_ok]
       simp only [withTable] at hav
@@ -433,7 +481,7 @@ theorem encoder_stream_loop_spec (st0 : Qpack.DecoderState) (L : decoder.Limits)
       | Err x =>
         refine ⟨_, _, rfl, by rw [hl1.1, hL], by rw [hl1.2, hX], ?_⟩
         rw [hproc, Qpack.processEncoderStream.go]
-        simp only [hempty, Bool.false_eq_true, ↓reduceIte, hparse, hav]
+        simp only [hempty, Bool.false_eq_true, ↓reduceIte, hparse, hav.1]
     | Err fl =>
       cases fl with
       | Truncated =>
