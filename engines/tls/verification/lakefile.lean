@@ -371,3 +371,12 @@ package tlsSpec where
 
 -- R3 witness: the sent records of earlyClientRun's frames, with their keys.
 @[default_target] lean_lib TlsReceiveFramesSentExample
+
+-- Fork B: read sequence numbers move only by reads (RFC 8446 section 5.3).
+@[default_target] lean_lib TlsReadSequence
+
+-- Fork B: Tls.ReadRunOk on the receive frames (RFC 8446 section 5.3).
+@[default_target] lean_lib TlsReadRunOk
+
+-- Fork B: Tls.ReadRunOk on earlyRun.
+@[default_target] lean_lib TlsReadRunOkExample
