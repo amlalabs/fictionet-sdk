@@ -1,4 +1,58 @@
-# TLS spec completion: handoff (round 27, 2026-11-18)
+# TLS spec completion: handoff (round 28, 2026-11-18)
+
+## Round 28 (stopped at the coordinator's request; TLS moves to a workflow)
+Branch tip: see `git log -1`; this round's commits are 845664d26e, 7a9bccc032,
+3d8981c4ea, 1ce3a686a3 and this handoff. Scripts, logs and commit messages
+are in `.fictionet-comp-work/tls-r28-scratch/` (`build.sh`, `show.sh` filters
+a build log to its errors). Local `lake build --wfail` of the three new
+modules is green, with no sorry, admit, axiom or native_decide; every new
+theorem uses only propext, Classical.choice and Quot.sound. No engine
+definition changed this round. Main is not merged.
+
+Gate: 481f1f592f's gate was still waiting for the Mac lock at the end of
+this round too (empty log, process started 17:44). No new gate was started,
+so the tip has not been gated.
+
+Done:
+- **845664d26e: `ClientMessagesInv`** (TlsClientMessages.lean).
+  `MessagesKept` holds of every reachable state (`Reachable.messagesKept`):
+  `earlyEnded → LaterPhase`, accepted and not ended `→ ¬ LaterPhase`, the
+  request's context is empty, the own certificate type is 0 or 2, and at
+  `.clientVerify` (client) `VerifyPromise` (the credential, leaf, request,
+  `sigs` list and scheme the sent Certificate promised).
+  `reachable_clientMessagesInv` gives Fable's `ClientMessagesInv` in the
+  window, with `.clientCertificate` dropped (unreachable).
+- **7a9bccc032: `client_messages_enabled`** (TlsClientEnabled.lean), Fable's
+  statement exactly, with `OwnMessages` as Fable defines it. Pieces:
+  `finished_own`, `endOfEarlyData_own`, `emptyCertificate_own` (section
+  4.4.2), `certificateVerify_own` (signed with the promised scheme;
+  `CredentialsOk` gives verify and the length bound).
+- **3d8981c4ea, 1ce3a686a3: the shape half of `ClientRecordsInv`**
+  (TlsClientRecords.lean). `CountersMove`, `SendRecord.counters`,
+  `SendChunks.counters` (what records keep of the write keys);
+  `RecordsShape` (own-hello suites configured; handshake phases write under
+  the handshake key of a configured suite; an early write key is early-epoch
+  with a configured suite; none at `.start`, `.retryHello` or a
+  `LaterPhase`; after the EncryptedExtensions an early write key means early
+  data was accepted) and `RecordsShape.commit` (one message), with the
+  `nextPhase_*` order lemmas, `commit_write_client`, `commit_earlyWrite`,
+  `commit_suite_cases`, `commit_earlySuite_cases`, `SentHello.earlySuite`.
+
+Statements changed against Fable's plan (not RFC weakenings; engine-side
+bookkeeping):
+- `ClientRecordsInv` budget: planned `seq + 1025 * owed ≤ 3 * 1025` with
+  owed 3/3/2/1; this round's `clientOwed` is 4/3/2/1 against `4 * 1025`
+  (`.clientStart` and the server phases 4). Reason: the budget is to be
+  proved without first proving that accepted early data has an early write
+  key, so EndOfEarlyData is counted as if it could use the handshake key.
+  Still below `handshakeRecords` (5 * 1025).
+- Early key clause: planned "accepted and not ended → `earlyWrite = some t`
+  with room"; the shape proves "an early write key, if any, is early-epoch
+  with a configured suite" plus "after the EncryptedExtensions, a key means
+  accepted". Existence of the key under accepted early data is not proved;
+  `client_flight_enabled` does not need it (EndOfEarlyData goes under
+  whatever `writeTraffic` is, and the flight after it under the handshake
+  key, since EndOfEarlyData erases the early key).
 
 ## Definitions commit dc4065f1f5 (round 27): for the Codex TLS lane and the QUIC lane
 Fable's `client_flight_enabled` decision, changes A, B and C, in one commit.
@@ -55,7 +109,62 @@ negative checks) once, at 17:47. Its log is
 `force-all/mac-gate-logs/481f1f592f8bd54d725574ba431f8e2ae487bdc4.log`; it
 was still waiting for the lock at the end of the round. It was not retried.
 
-## Next, in order
+## Next, in order (from round 28; supersedes the round 27 list below)
+1. Read the gate log of 481f1f592f (still empty at the end of round 28);
+   fix any failure; gate the tip once.
+2. **`ClientRecordsInv`, the rest** (TlsClientRecords.lean). Still to do:
+   - `RecordsShape` over every step: `consume`, `deliver`, `receiveRecord`
+     (use `RecordsShape.bumpRead`), `localFlight` (`RecordsShape.commit`
+     with `shapeFactsK_of_checks`), `Step.send` (`SendChunks.counters` then
+     `.move`, then `.commit` on `sent` with the facts moved by
+     `ShapeFactsK.same`), `Step.sendFlight` (shape of `planned`, then
+     `sentFlight` from `planned` and `CountersMove c sent`), the
+     `SendRecord` steps (`.move` with `SendRecord.counters`), `Reachable`.
+   - `RecordsBudget` (flags clear): `HsPhase → write.sequence + 1025 *
+     clientOwed phase ≤ 4 * 1025`, and an early write key below its
+     suite's record limit. Plan: `Step.send` from a state with an early key
+     is EndOfEarlyData (the shape's `AfterEE` clause and `nextPhase`), which
+     erases the key; otherwise `SendChunks.counters` gives the sequence
+     bound, with `effects.length ≤ 1025` (`encodable_records`) and `owed`
+     falling by one per message; flights by induction on `LocalFlight`
+     (owed falls by the flight's length, `flight_records`);
+     `earlyApplication` keeps `sequence + 1 < recordLimit`; `.close` and
+     `.cancel` set a flag; a received ServerHello resets the sequence to 0.
+   - `reachable_clientRecordsInv` in the window.
+3. **`client_flight_enabled` and `client_flight_enabled_with`**:
+   `client_messages_enabled` (done) gives the messages; turn each
+   `OwnMessages.cons` into a `Step.send` (EndOfEarlyData) and the flight
+   into one `Step.sendFlight` (needs a `LocalFlight` from `OwnMessages`,
+   non-boundary messages first), records from `SendChunks.exists_records`
+   with the budget, then `flush_path` (`send_any_limit` pattern) and
+   `Path.drain`. `ClientOwes` gives the flags.
+4. Witness 3 (`client_flight_enabled postSupported mHeld_reachable _`, and
+   at `mFinished_reachable`), `mainCertRun`, `earlyFlightRun`.
+5. `quiet_reachable` (client window, then the server twin and the hello
+   phases). The client window uses `client_messages_enabled` directly.
+6. The write half of key stability (`writeAt_stable`; watch `sentFlight`).
+7. The early-data runs: `keyedCrypto`, `earlyRun`, its refusal,
+   `earlyClientRun`.
+8. `r.frames n`, `AcceptedReceiveRunOk`, `EarlyTrafficBound`,
+   `connectionRunOk`.
+9. Byte bounds (check 1) and work bounds (check 5). Not started.
+
+## Needs Fable
+- **Finding 7: a canceled early-data client can run out of alert records.**
+  State: client, `earlyAccepted = true`, `earlyEnded = false`,
+  `writeCanceled = true`, `earlyWrite = some t` with `t.sequence =
+  info.recordLimit` for `k.suite c.earlySuite = some info`. It is reached by
+  `recordLimit - 1` early application records (`Step.earlyApplication` keeps
+  `sequence + 1 < recordLimit`, so the last one leaves `sequence =
+  recordLimit - 1`), then `.cancel`: alerts need only `sequence <
+  recordLimit`, and with early data accepted `recordTraffic cfg c 21` is the
+  early key, so the cancel alert takes the last record. Then `.close` has no
+  `SendRecord` (`sequence < recordLimit` fails) and no other step sends
+  close_notify. It needs over 5125 early records under the current
+  `Supported`, so no concrete run shows it. Not decided here: it belongs to
+  `Obligation`'s second clause.
+
+## Next, in order (round 27, kept for reference)
 1. Read the gate log of 481f1f592f. Gate the tip once it finishes.
 2. **`ClientMessagesInv` and `ClientRecordsInv`** (Fable's decision, "The
    client-window invariant"). Drop `.clientCertificate` from the phase list:
