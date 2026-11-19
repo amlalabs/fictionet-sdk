@@ -29,18 +29,4 @@ def checksum.byte_in
   | none => ok 0#u8
   | some byte => ok byte
 
-/-- [fictionet_codec::checksum::wide_word]:
-    Source: 'codec/src/checksum.rs' -/
-def checksum.wide_word (word : Slice Std.U8) : Result Std.U64 := do
-  let i ← checksum.byte_in word 0#usize
-  let i1 ← checksum.byte_in word 1#usize
-  let i2 ← checksum.byte_in word 2#usize
-  let i3 ← checksum.byte_in word 3#usize
-  let i4 ← checksum.byte_in word 4#usize
-  let i5 ← checksum.byte_in word 5#usize
-  let i6 ← checksum.byte_in word 6#usize
-  let i7 ← checksum.byte_in word 7#usize
-  ok (core.num.U64.from_be_bytes
-    (Array.make 8#usize [ i, i1, i2, i3, i4, i5, i6, i7 ]))
-
 end fictionet_codec

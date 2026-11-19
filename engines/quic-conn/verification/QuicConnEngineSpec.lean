@@ -747,6 +747,11 @@ def Frame.ackRanges : Frame → List (Nat × Nat)
   | .ack largest _ first ranges _ => AckIntervals largest first ranges
   | _ => []
 
+/-- RFC 9000 section 19.3: whether a frame is an ACK frame (type 0x02 or 0x03). -/
+def Frame.isAck : Frame → Bool
+  | .ack .. => true
+  | _ => false
+
 /-- RFC 9000 sections 13.2.1 and 19.3: whether this ACK covers a packet. -/
 def Frame.ackCovers (frame : Frame) (number : Nat) : Bool :=
   frame.ackRanges.any (fun r => decide (r.1 ≤ number ∧ number ≤ r.2))
@@ -886,9 +891,12 @@ structure Sent where
   address : Address
 
 /-- RFC 9000 sections 8.2.1, 8.2.2, 12.2 and 14.1: a packet placed in the UDP
-datagram being built, with the PATH_CHALLENGE data it carries. -/
+datagram being built, with its packet number (RFC 9000 sections 12.3 and 13.1:
+the number the peer acknowledges, so a flush says which packets reached the
+wire) and the PATH_CHALLENGE data it carries. -/
 structure Outgoing where
   space : Space
+  number : Nat
   bytes : Nat
   eliciting : Bool
   pathResponse : Bool
@@ -2026,7 +2034,7 @@ def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Head
     timerSet := if Tracked s frames then s.now else s.timerSet,
     burst := if Tracked s frames then s.burst + bytes else s.burst,
     datagram := s.datagram ++
-      [⟨space, bytes, eliciting, frames.any (fun f => match f with | .pathResponse _ => true | _ => false),
+      [⟨space, number, bytes, eliciting, frames.any (fun f => match f with | .pathResponse _ => true | _ => false),
         frames.filterMap (fun f => match f with | .pathChallenge data => some data | _ => none),
         header.destinationId, header.address⟩],
     datagramProbe := s.datagramProbe || (eliciting && decide (0 < s.probeBudget)) }
@@ -3017,6 +3025,7 @@ def Coalescable (s : Machine) : Prop :=
       (∃ owed deadline, s.ackOwed space owed = some deadline ∧
         (space, owed) ∉ s.pendingStreamPackets) →
       ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames) ∧
+    (frames.filter Frame.isAck).length ≤ 1 ∧
     (Retiring s.phase → ∃ f ∈ frames, CloseFrame space s.closeError s.closeReason f) ∧
     (Retiring s.phase → s.discarded .handshake = true → space = .application) ∧
     (s.pathTooSmall header.address = true →
@@ -3395,6 +3404,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
         (∃ owed deadline, s.ackOwed space owed = some deadline ∧
           (space, owed) ∉ s.pendingStreamPackets) →
         ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames)
+      -- Engine choice (RFC 9000 sections 13.2.3 and 19.3: one ACK frame carries
+      -- every range the sender reports, and no rule asks for a second one): at
+      -- most one ACK frame per packet. Section 14.1 expands a short Initial
+      -- datagram with PADDING or by coalescing, never with repeated ACK frames.
+      (oneAck : (frames.filter Frame.isAck).length ≤ 1)
       (closeContents : Retiring s.phase → ∃ f ∈ frames, CloseFrame space s.closeError s.closeReason f)
       (closeLevel : Retiring s.phase → s.discarded .handshake = true → space = .application)
       (pathUsable : s.pathTooSmall header.address = true →
@@ -3496,15 +3510,18 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   | dropDatagram (retained : s.phase ≠ .closed) (built : s.datagram ≠ [])
       (unsized : ¬ FlushOk s) (alone : ¬ Coalescable s) :
       Step s .dropDatagram [] { s with datagram := [], datagramProbe := false }
-  -- RFC 9000 sections 12.3 and 21.4, the same engine choice as `Step.send`'s
-  -- `skip`: a packet that fails to seal still spends its number, and skips at
-  -- most one, so failures cannot spend the encodable range (section 17.1) or
-  -- the number space in a few steps.
+  -- RFC 9001 section 5.3 gives sealing no failure outcome, so a failed seal is
+  -- a local fault: the connection closes with INTERNAL_ERROR (RFC 9000
+  -- sections 10.2 and 20.1: "The endpoint encountered an internal error and
+  -- cannot continue with the connection"), once. The packet still spends its
+  -- number, skipping at most one as `Step.send`'s `skip` does (sections 12.3
+  -- and 21.4), so the CONNECTION_CLOSE packet never reuses the nonce (RFC 9001
+  -- section 5.3).
   | sealFailure (live : Live s.phase) (keys : s.writeKeys space = true)
       (reserve : Reserve (s.next space) number after) (skip : number ≤ s.next space + 1)
-      (fresh : ¬ KeysSpent s space) :
-      Step s (.sealFailure space number) []
-        { s with next := setAt s.next space after }
+      (fresh : ¬ KeysSpent s space) (lasting : 3 * s.pto ≤ period) :
+      Step s (.sealFailure space number) [.closed .internal, .streamClosed]
+        (closing { s with next := setAt s.next space after } .internal [] period)
   -- RFC 9000 section 12.3: "If the packet number for sending reaches 2^62-1,
   -- the sender MUST close the connection without sending a CONNECTION_CLOSE frame".
   | exhaust (live : Live s.phase) (exhausted : 2^62 - 1 ≤ s.next space) :
@@ -3568,12 +3585,24 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9001 section 4.9.1: once a client has sent a Handshake packet it has
   -- discarded its Initial keys and ignores outstanding Initial packets, so a
   -- Retry can no longer bring Initial keys back (`initialKept`).
+  -- RFC 9002 section 6.3: "Clients that receive a Retry packet reset
+  -- congestion control and loss recovery state, including resetting any
+  -- pending timers. Other connection state, in particular cryptographic
+  -- handshake messages, is retained". So the congestion window, the recovery
+  -- credit, the owed probe and its datagram budget, and the burst count
+  -- (section 7.7, pacing) start again, and `.recoveryReset` reports it, as on
+  -- a path reset. The datagram being built holds packets sealed with the old
+  -- Initial keys and destination ID (RFC 9000 section 17.2.5.3: later Initial
+  -- packets use the Retry's connection ID and token), so it is dropped. The
+  -- packet numbers and the CRYPTO send offsets stay ("A client MUST NOT reset
+  -- the packet number for any packet number space after processing a Retry
+  -- packet").
   | retry (client : s.role = .client) (phase : s.phase = .handshaking)
       (first : s.retryId = none) (beforeServer : s.authenticated = false)
       (nonemptyToken : token ≠ []) (cid : peer.length ≤ 20) (distinct : peer ≠ s.originalId)
       (tokenFits : InitialTokenFits s.localId token)
       (initialKept : s.discarded .initial = false) :
-      Step s (.retry peer token) [.recoveryDiscard .initial]
+      Step s (.retry peer token) [.recoveryDiscard .initial, .recoveryReset]
         { s with
           peerId := peer, initialId := peer, retryId := some peer, token := token,
           readKeys := setAt s.readKeys .initial true, writeKeys := setAt s.writeKeys .initial true,
@@ -3582,7 +3611,10 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           initialFailures := setAt s.initialFailures s.config.startVersion 0,
           inFlight := s.inFlight - SpaceFlight s .initial,
           rtt := initialRtt, ptoCount := 0, timerSet := s.now,
-          lastEliciting := setAt s.lastEliciting .initial none }
+          lastEliciting := setAt s.lastEliciting .initial none,
+          datagram := [], datagramProbe := false,
+          probeOwed := none, probeBudget := 0,
+          window := InitialWindow s.maxDatagram, recoveryCredit := false, burst := 0 }
   -- RFC 9000 section 17.2.5.2: a Retry that fails any of these conditions is
   -- discarded.
   | noRetry (retained : s.phase ≠ .closed)
@@ -4002,7 +4034,7 @@ theorem step_numbers (h : Step s event out t) (space : Space) : s.next space ≤
     split <;> simp_all <;> omega
   case sealFailure =>
     have bound := reserve_strict ‹Reserve _ _ _›
-    simp only [setAt]
+    simp only [closing, setAt]
     split <;> simp_all <;> omega
   case acked =>
     change s.next space ≤ (acknowledge _ _ _).next space

@@ -223,7 +223,7 @@ theorem send_protected {s t : Machine} {space : Space} {number bytes : Nat} {hea
           unprotect open_ P c hpKey pt v s.generation head.length largestReceived wire =
             some (number, plain) := by
   cases step with
-  | send _ _ reserve _ _ _ _ _ version _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
+  | send _ _ reserve _ _ _ _ _ version _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
     have size : bytes = PacketBytes space header.destinationId header.sourceId header.token
         (header.bits / 8) (FramesBytes frames) := packetSize.2.2.1.1
     have room : SampleRoom (header.bits / 8) (FramesBytes frames) := packetSize.2.2.1.2
@@ -284,32 +284,84 @@ theorem ping_valid : ∀ f ∈ pingPadded, WellFormedFrame f := fun f m => by
   simp only [pingPadded, List.mem_cons, List.not_mem_nil, or_false] at m
   rcases m with rfl | rfl | rfl <;> simp [WellFormedFrame]
 
+theorem ping_padded_plain {wires : List QuicSpec.Frame} {plain : QuicSpec.Bytes}
+    (all : List.Forall₂ (fun f w => protocolFrame f = some w) pingPadded wires)
+    (enc : QuicSpec.FramesEnc wires plain) : plain = [0x01, 0x00, 0x00] := by
+  have byte {v : Nat} {bs : QuicSpec.Bytes} (small : v < 64)
+      (encoded : QuicSpec.VarintEnc v bs) (minimal : bs.length = QuicSpec.varintMinLen v) :
+      bs = [UInt8.ofNat v] := by
+    have len : bs.length = 1 := by
+      simpa [QuicSpec.varintMinLen, Wire.Varint.minWidth, Wire.Varint.minTag, small] using minimal
+    obtain ⟨⟨k, hk⟩, width, _, value⟩ := encoded
+    have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
+    have zero : k = 0 := by
+      rcases cases with rfl | rfl | rfl | rfl <;> norm_num at width ⊢ <;> omega
+    subst k
+    cases bs with
+    | nil => simp at len
+    | cons b rest =>
+      have empty : rest = [] := by simpa using len
+      subst rest
+      have val : b.toNat = v := by
+        simp [Wire.Varint.value, Wire.beNat] at value
+        exact value
+      have eq : b = UInt8.ofNat v := by
+        apply UInt8.toNat_inj.mp
+        simpa [Nat.mod_eq_of_lt (by omega : v < 256)] using val
+      simp [eq]
+  have frame {atEnd : Prop} {f : QuicSpec.Frame} {bs : QuicSpec.Bytes}
+      (kind : f = .ping ∨ f = .padding) (encoded : QuicSpec.FrameEnc atEnd f bs) :
+      bs = [if f = .ping then 0x01 else 0x00] := by
+    obtain ⟨t, tb, body, eq, varint, minimal, fields⟩ := encoded
+    rcases kind with rfl | rfl
+    all_goals
+      obtain ⟨rfl, rfl⟩ := fields
+      rw [byte (by decide) varint (minimal.mp rfl)] at eq
+      simpa using eq
+  cases all with | cons ping tail =>
+    cases tail with | cons pad tail =>
+      cases tail with | cons pad' tail =>
+        cases tail
+        simp only [protocolFrame, Option.some.injEq] at ping pad pad'
+        subst_vars
+        cases enc with | cons first tail =>
+          cases tail with | cons second tail =>
+            cases tail with | cons third tail =>
+              cases tail
+              rw [frame (Or.inl rfl) first, frame (Or.inr rfl) second,
+                frame (Or.inr rfl) third]
+              rfl
+
+#print axioms ping_padded_plain
+
 /-- RFC 9001 sections 5.3, 5.4 and 6: a 1-RTT PING (padded for the sample) after an odd number of key
 updates (generation 1, Key Phase 1), sealed with the associated data of its
 own image. The image's first byte, before header protection, is 0x44 (Fixed
 Bit and Key Phase), and the receiver gets back packet number 0 and the
 plaintext. -/
 theorem odd_phase_protected :
-    ∃ plain head : QuicSpec.Bytes,
+    ∃ head : QuicSpec.Bytes,
       let ad := head ++ QuicSpec.beBytes 1 0
-      let sealed := standInSeal .oneRtt .v1 1 ad 0 plain
+      let sealed := standInSeal .oneRtt .v1 1 ad 0 [0x01, 0x00, 0x00]
       QuicSpec.PacketImage 8 (.oneRtt false 0 true sealId 1 0 sealed) (ad ++ sealed) head.length ∧
         (ad ++ sealed).headD 0 = 0x44 ∧
         unprotect standInOpen standInHp .aes128 sealKey .oneRtt .v1 1 head.length none
-          (protect standInSeal standInHp .aes128 sealKey .oneRtt .v1 1 head 0 1 plain) =
-            some (0, plain) := by
-  obtain ⟨wires, plain, head, -, -, -, image, -, -, roundtrip⟩ :=
+          (protect standInSeal standInHp .aes128 sealKey .oneRtt .v1 1 head 0 1 [0x01, 0x00, 0x00]) =
+            some (0, [0x01, 0x00, 0x00]) := by
+  obtain ⟨wires, plain, head, all, enc, -, image, -, -, roundtrip⟩ :=
     image_protected (space := .application) (v := .v1) (dcid := sealId) (scid := []) (token := [])
       (pnLen := 1) (full := 0) (g := 1) (keyPhase := true) (spin := false) (frames := pingPadded)
       standInSeal standInOpen standIn_contract standInHp .aes128gcm sealKey (by decide)
       ⟨by simp [sealId], by simp⟩ ⟨by decide, by decide⟩ ping_valid (fun h => by cases h)
       (by simp [pingPadded, FramesBytes, FrameBytes, TagBytes])
       (by simp [pingPadded, SampleRoom, FramesBytes, FrameBytes])
+  have plaintext := ping_padded_plain all enc
+  subst plain
   have width : sealId.length = 8 := by simp [sealId]
   rw [width] at image
   have zero : (0 : Nat) % window 1 = 0 := by decide
   simp only [zero, protocolPacketType, ImagePacket, QuicSpec.hpCipherFor, QuicSpec.Aead.hpCipher] at image roundtrip
-  refine ⟨plain, head, image, ?_, roundtrip none none (by decide) (fun _ h => by cases h)
+  refine ⟨head, image, ?_, roundtrip none none (by decide) (fun _ h => by cases h)
     (fun _ h => by cases h) trivial⟩
   obtain ⟨-, -, -, -, -, -, -, -, e⟩ := image
   rw [e]
@@ -319,26 +371,28 @@ theorem odd_phase_protected :
 of version 2, sealed with the associated data of its own image (whose Version
 field holds 0x6b3343cf), and opened again. -/
 theorem v2_handshake_protected :
-    ∃ plain head : QuicSpec.Bytes,
+    ∃ head : QuicSpec.Bytes,
       let ad := head ++ QuicSpec.beBytes 1 0
-      let sealed := standInSeal .handshake .v2 0 ad 0 plain
+      let sealed := standInSeal .handshake .v2 0 ad 0 [0x01, 0x00, 0x00]
       QuicSpec.PacketImage 8 (.handshake .v2 0 sealId sealId 1 0 sealed) (ad ++ sealed) head.length ∧
         (∃ first rest, ad ++ sealed = first :: (QuicSpec.beBytes 4 0x6b3343cf ++ rest)) ∧
         unprotect standInOpen standInHp .aes128 sealKey .handshake .v2 0 head.length none
-          (protect standInSeal standInHp .aes128 sealKey .handshake .v2 0 head 0 1 plain) =
-            some (0, plain) := by
-  obtain ⟨wires, plain, head, -, -, -, image, -, -, roundtrip⟩ :=
+          (protect standInSeal standInHp .aes128 sealKey .handshake .v2 0 head 0 1 [0x01, 0x00, 0x00]) =
+            some (0, [0x01, 0x00, 0x00]) := by
+  obtain ⟨wires, plain, head, all, enc, -, image, -, -, roundtrip⟩ :=
     image_protected (space := .handshake) (v := .v2) (dcid := sealId) (scid := sealId) (token := [])
       (pnLen := 1) (full := 0) (g := 0) (keyPhase := false) (spin := false) (frames := pingPadded)
       standInSeal standInOpen standIn_contract standInHp .aes128gcm sealKey (by decide)
       ⟨by simp [sealId], by simp [sealId]⟩ ⟨by decide, by decide⟩ ping_valid (fun h => by cases h)
       (by simp [pingPadded, FramesBytes, FrameBytes, TagBytes])
       (by simp [pingPadded, SampleRoom, FramesBytes, FrameBytes])
+  have plaintext := ping_padded_plain all enc
+  subst plain
   have width : sealId.length = 8 := by simp [sealId]
   rw [width] at image
   have zero : (0 : Nat) % window 1 = 0 := by decide
   simp only [zero, protocolPacketType, ImagePacket, QuicSpec.hpCipherFor, QuicSpec.Aead.hpCipher] at image roundtrip
-  refine ⟨plain, head, image, ?_, roundtrip none none (by decide) (fun _ h => by cases h)
+  refine ⟨head, image, ?_, roundtrip none none (by decide) (fun _ h => by cases h)
     (fun _ h => by cases h) trivial⟩
   obtain ⟨-, -, -, -, -, -, -, lenEnc, -, -, e⟩ := image
   rw [e]

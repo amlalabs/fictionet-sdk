@@ -28,16 +28,17 @@ structure net.Due (P : Type _) where
   packet : P
   source : Std.Usize
   ordinal : Std.U64
-  due : Std.U128
+  deadline : Std.U128
 
 /-- [fictionet_core::net::{impl fictionet_core::heap::Before for fictionet_core::net::Due<P>}::before]:
-    Source: 'core/src/net.rs' -/
+    Source: 'core/src/net.rs'
+    Visibility: public -/
 def net.Due.Insts.Fictionet_coreHeapBefore.before
   {P : Type _} (self : net.Due P) (other : net.Due P) : Result Bool := do
-  if self.due < other.due
+  if self.deadline < other.deadline
   then ok true
   else
-    if other.due < self.due
+    if other.deadline < self.deadline
     then ok false
     else ok (self.ordinal < other.ordinal)
 

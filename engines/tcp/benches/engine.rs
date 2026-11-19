@@ -1,0 +1,540 @@
+//! What TCP costs through two engines connected back to back. One call is
+//! one exchange:
+//!
+//! - `segment`: the application writes 1460 octets on A; A sends one
+//!   segment; B takes it, delivers it and sends an ACK; A takes the ACK.
+//! - `stream`: the application writes 14600 octets on A; A sends ten
+//!   segments; B takes them as one batch, delivers them and acknowledges
+//!   every second one; A takes the ACKs.
+//! - `small_writes`: 200 one-octet writes on A with Nagle off, more than
+//!   the engine's 64 write-range slots, each sent as it is written; B takes
+//!   the 200 segments as one batch and A takes the ACK.
+//! - `held_runs`: A sends 61 segments of 100 octets. B first takes every
+//!   second one, from the second on, so it holds 30 runs of text above a
+//!   gap and reports them in SACK blocks (those ACKs are lost on the way);
+//!   then it takes the other 31 and delivers all 6100 octets.
+//!
+//! divan times each call and the shared table gives the instructions per
+//! call, driver included. A second table gives the engines' own
+//! instructions per call: the counter runs only inside the engines' steps
+//! and output reads, so the driver's buffers and moves are left out.
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::sync::Mutex;
+
+use divan::Bencher;
+use fictionet_bench_support::{Bench, Counter};
+use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::{Down, SM, Source, Time, Up};
+use fictionet_engine_tcp::{
+    Arrival, Below, Command, Config, IpOutput, Notice, Route, Segment, Services, State, Tcp,
+};
+
+fn main() {
+    println!(
+        "bytes: engine {}, segment {}, arrival {}, below {}, ip output {}, notice {}",
+        size_of::<Engine>(),
+        size_of::<Segment<Buf>>(),
+        size_of::<Arrival<Buf>>(),
+        size_of::<Below<Buf>>(),
+        size_of::<IpOutput<Buf>>(),
+        size_of::<Notice<Buf>>(),
+    );
+    fictionet_bench_support::main();
+    let rows = ENGINE_ROWS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // `cargo bench` passes `--bench`; `cargo test --benches` runs each
+    // benchmark once and counts nothing.
+    if rows.is_empty() || !std::env::args().any(|argument| argument == "--bench") {
+        return;
+    }
+    println!();
+    println!("Engine instructions per call, driver left out:");
+    for row in rows.iter() {
+        println!("  {row}");
+    }
+}
+
+static ENGINE_ROWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[derive(Clone)]
+struct Buf(Rc<[u8]>);
+
+impl AsRef<[u8]> for Buf {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl AsMut<[u8]> for Buf {
+    fn as_mut(&mut self) -> &mut [u8] {
+        match Rc::get_mut(&mut self.0) {
+            Some(bytes) => bytes,
+            None => &mut [],
+        }
+    }
+}
+
+/// Buffers the application has finished with, by length. The engine's
+/// buffers come from here, so steady state allocates little.
+type Pool = Rc<RefCell<Vec<Rc<[u8]>>>>;
+
+struct World {
+    iss: u32,
+    pool: Pool,
+}
+
+impl Services<Buf> for World {
+    fn iss(&mut self, now: u64) -> u32 {
+        self.iss.wrapping_add((now as u32).wrapping_mul(250))
+    }
+    fn buffer(&mut self, len: usize) -> Buf {
+        let mut pool = self.pool.borrow_mut();
+        let mut i = 0;
+        while i < pool.len() {
+            if pool[i].len() == len {
+                return Buf(pool.swap_remove(i));
+            }
+            i += 1;
+        }
+        Buf(Rc::from(vec![0u8; len]))
+    }
+    fn option_octets(&self, _route: &Option<Route>) -> u32 {
+        0
+    }
+}
+
+type Engine = Tcp<Buf, World, 64, 256, 1040, 65536, 1024, 128, 64, 128>;
+
+struct Feed<T>(VecDeque<T>);
+
+impl<T> Source<T> for Feed<T> {
+    fn next(&mut self) -> Option<T> {
+        self.0.pop_front()
+    }
+}
+
+/// Counts the instructions inside the engines alone: started before each
+/// engine call and stopped after it.
+struct Meter {
+    counter: Option<Counter>,
+    toggles: u64,
+}
+
+impl Meter {
+    fn new() -> Self {
+        Meter {
+            counter: Counter::open(),
+            toggles: 0,
+        }
+    }
+
+    fn engine<R>(&mut self, call: impl FnOnce() -> R) -> R {
+        match &self.counter {
+            Some(counter) => {
+                self.toggles += 1;
+                counter.enable();
+                let result = call();
+                counter.disable();
+                result
+            }
+            None => call(),
+        }
+    }
+
+    /// Starts the count again from zero.
+    fn reset(&mut self) {
+        if let Some(counter) = &self.counter {
+            counter.reset();
+        }
+        self.toggles = 0;
+    }
+
+    /// The engines' instructions so far, less the counter's own start and
+    /// stop around each engine call.
+    fn instructions(&self) -> Option<f64> {
+        let counted = self.counter.as_ref()?.read() as f64;
+        Some(counted - toggle_cost()? * self.toggles as f64)
+    }
+}
+
+/// The user-space instructions one start and stop of a counter counts.
+fn toggle_cost() -> Option<f64> {
+    let counter = Counter::open()?;
+    let times = 10_000;
+    for _ in 0..times {
+        counter.enable();
+        counter.disable();
+    }
+    Some(counter.read() as f64 / times as f64)
+}
+
+struct Pair {
+    a: Box<Engine>,
+    b: Box<Engine>,
+    now: u64,
+    ab: Feed<Up<Below<Buf>>>,
+    ba: Feed<Up<Below<Buf>>>,
+    commands: Feed<Down<Command<Buf>>>,
+    delivered: u64,
+    pool: Pool,
+    meter: Meter,
+}
+
+impl Pair {
+    fn new(a: Config, b: Config) -> Self {
+        let pool: Pool = Rc::new(RefCell::new(Vec::new()));
+        let world = |iss| World {
+            iss,
+            pool: pool.clone(),
+        };
+        let a = Box::new(Engine::new(a, world(1000)).expect("valid"));
+        let b = Box::new(Engine::new(b, world(2_000_000)).expect("valid"));
+        let mut pair = Pair {
+            a,
+            b,
+            now: 0,
+            ab: Feed(VecDeque::new()),
+            ba: Feed(VecDeque::new()),
+            commands: Feed(VecDeque::new()),
+            delivered: 0,
+            pool,
+            meter: Meter::new(),
+        };
+        pair.command_b(Command::PassiveOpen);
+        pair.command_a(Command::ActiveOpen {
+            broadcast_remote: false,
+        });
+        for _ in 0..4 {
+            pair.exchange();
+        }
+        assert_eq!(pair.a.state(), State::Established);
+        assert_eq!(pair.b.state(), State::Established);
+        pair
+    }
+
+    fn command_a(&mut self, command: Command<Buf>) {
+        self.commands.0.push_back(Down(command));
+        let (a, now, commands) = (&mut *self.a, Time(self.now), &mut self.commands);
+        self.meter
+            .engine(|| SM::<Down<Command<Buf>>>::step(a, now, commands));
+        assert!(self.commands.0.is_empty(), "A took the command");
+    }
+
+    fn command_b(&mut self, command: Command<Buf>) {
+        self.commands.0.push_back(Down(command));
+        let (b, now, commands) = (&mut *self.b, Time(self.now), &mut self.commands);
+        self.meter
+            .engine(|| SM::<Down<Command<Buf>>>::step(b, now, commands));
+        assert!(self.commands.0.is_empty(), "B took the command");
+    }
+
+    fn write_a(&mut self, data: Octets<Buf>) {
+        self.command_a(Command::Write {
+            data,
+            urgent: false,
+        });
+    }
+
+    /// Moves every segment one way: from `from`'s IP queue to the back of
+    /// `to`. Gives how many it moved.
+    fn carry(meter: &mut Meter, from: &mut Engine, to: &mut Feed<Up<Below<Buf>>>) -> usize {
+        let mut moved = 0;
+        while let Some(Down(output)) =
+            meter.engine(|| Source::<Down<IpOutput<Buf>>>::next(&mut *from))
+        {
+            if let IpOutput::Send(packet) = output {
+                to.0.push_back(Up(Below::Segment(arrival(packet.segment))));
+                moved += 1;
+            }
+        }
+        moved
+    }
+
+    /// Marks a batch: every arrival but the last says more follow.
+    fn batch(to: &mut Feed<Up<Below<Buf>>>) {
+        let count = to.0.len();
+        for (i, item) in to.0.iter_mut().enumerate() {
+            let Up(Below::Segment(a)) = item else {
+                continue;
+            };
+            a.more = i + 1 < count;
+        }
+    }
+
+    /// Reads the notices; each delivered buffer goes back to the pool once
+    /// read.
+    fn drain_notices(meter: &mut Meter, engine: &mut Engine, pool: &Pool) -> u64 {
+        let mut octets = 0;
+        while let Some(Up(notice)) = meter.engine(|| Source::<Up<Notice<Buf>>>::next(&mut *engine))
+        {
+            if let Notice::Data(Octets::Range(piece)) = notice {
+                octets += piece.len() as u64;
+                let buffer = piece.buffer().0.clone();
+                drop(piece);
+                pool.borrow_mut().push(buffer);
+            }
+        }
+        octets
+    }
+
+    /// B takes what is in its feed; its outputs go to A, or are lost.
+    fn step_b(&mut self, lose_outputs: bool) {
+        self.delivered += Self::take(
+            &mut self.meter,
+            &mut self.b,
+            Time(self.now),
+            &mut self.ab,
+            &mut self.ba,
+            &self.pool,
+        );
+        if lose_outputs {
+            self.ba.0.clear();
+        }
+    }
+
+    /// A takes what is in its feed; its outputs go to B's.
+    fn step_a(&mut self) {
+        Self::take(
+            &mut self.meter,
+            &mut self.a,
+            Time(self.now),
+            &mut self.ba,
+            &mut self.ab,
+            &self.pool,
+        );
+    }
+
+    /// `engine` takes every arrival in `feed` as one batch, its outputs
+    /// moved to `out` whenever it stops for room. Gives the octets it
+    /// delivered.
+    fn take(
+        meter: &mut Meter,
+        engine: &mut Engine,
+        now: Time,
+        feed: &mut Feed<Up<Below<Buf>>>,
+        out: &mut Feed<Up<Below<Buf>>>,
+        pool: &Pool,
+    ) -> u64 {
+        Self::batch(feed);
+        let mut delivered = 0;
+        loop {
+            let left = feed.0.len();
+            meter.engine(|| SM::<Up<Below<Buf>>>::step(&mut *engine, now, &mut *feed));
+            delivered += Self::drain_notices(meter, engine, pool);
+            Self::carry(meter, engine, out);
+            if feed.0.is_empty() {
+                return delivered;
+            }
+            assert!(feed.0.len() < left, "the engine takes arrivals");
+        }
+    }
+
+    fn exchange(&mut self) {
+        Self::carry(&mut self.meter, &mut self.a, &mut self.ab);
+        self.step_b(false);
+        self.step_a();
+        self.now += 1;
+    }
+
+    /// Exchanges, letting delayed ACKs fire, until every write is sent and
+    /// acknowledged.
+    fn settle(&mut self) {
+        for _ in 0..100 {
+            self.now += 200;
+            self.exchange();
+            if self.a.unsent() + self.a.in_flight() == 0 {
+                return;
+            }
+        }
+        panic!("every write is acknowledged");
+    }
+
+    /// Records the engines' instructions per call, over `calls` calls.
+    fn record(&self, name: &str, calls: u64) {
+        let line = match self.meter.instructions() {
+            Some(count) if calls > 0 => format!("{name:14}  {:>12.1}", count / calls as f64),
+            _ => format!("{name:14}  not counted"),
+        };
+        ENGINE_ROWS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(line);
+    }
+}
+
+fn arrival(segment: Segment<Buf>) -> Arrival<Buf> {
+    Arrival {
+        segment,
+        broadcast_destination: false,
+        source_valid: true,
+        more: false,
+        ce: false,
+        return_route: None,
+    }
+}
+
+/// How many segments in `feed` carry text.
+fn text_segments(feed: &Feed<Up<Below<Buf>>>) -> usize {
+    feed.0
+        .iter()
+        .filter(|item| matches!(item, Up(Below::Segment(a)) if !a.segment.payload.is_empty()))
+        .count()
+}
+
+/// One write of `size` octets, one exchange.
+fn write_and_exchange(bencher: Bencher, name: &str, config: Config, size: usize) {
+    let block: Rc<[u8]> = Rc::from(vec![7u8; size]);
+    let mut pair = Pair::new(config, config);
+    pair.meter.reset();
+    let mut calls = 0u64;
+    let ran = Bench::new(bencher).case(name).bytes(size).run(|| {
+        pair.write_a(Octets::new(Buf(block.clone())));
+        pair.exchange();
+        calls += 1;
+    });
+    pair.record(name, calls);
+    pair.settle();
+    assert_eq!(ran, calls);
+    assert_eq!(pair.delivered, calls * size as u64, "every octet delivered");
+}
+
+#[divan::bench]
+fn segment(bencher: Bencher) {
+    let config = Config {
+        timestamps_enabled: false,
+        ..Config::default()
+    };
+    write_and_exchange(bencher, "segment", config, 1460);
+}
+
+#[divan::bench]
+fn stream(bencher: Bencher) {
+    let config = Config {
+        ack_delay: Some(200),
+        ..Config::default()
+    };
+    write_and_exchange(bencher, "stream", config, 14600);
+}
+
+#[divan::bench]
+fn small_writes(bencher: Bencher) {
+    const WRITES: usize = 200;
+    let config = Config {
+        nagle: false,
+        ..Config::default()
+    };
+    let block: Rc<[u8]> = Rc::from(vec![7u8; 1]);
+    let mut pair = Pair::new(config, config);
+    pair.meter.reset();
+    let mut calls = 0u64;
+    let ran = Bench::new(bencher).items(WRITES).run(|| {
+        let mut sent = 0;
+        for _ in 0..WRITES {
+            pair.write_a(Octets::new(Buf(block.clone())));
+            sent += Pair::carry(&mut pair.meter, &mut pair.a, &mut pair.ab);
+        }
+        pair.step_b(false);
+        pair.step_a();
+        pair.now += 1;
+        calls += 1;
+        sent
+    });
+    pair.record("small_writes", calls);
+    pair.settle();
+    assert_eq!(ran, calls);
+    assert_eq!(
+        pair.delivered,
+        calls * WRITES as u64,
+        "every octet delivered"
+    );
+}
+
+#[divan::bench]
+fn held_runs(bencher: Bencher) {
+    const SEGMENTS: usize = 61;
+    const SIZE: usize = 100;
+    // No timestamps, so each segment carries exactly B's MSS of text.
+    let a = Config {
+        timestamps_enabled: false,
+        ..Config::default()
+    };
+    let b = Config {
+        local_mss: SIZE as u64,
+        ..Config::default()
+    };
+    let block: Rc<[u8]> = Rc::from(vec![7u8; SEGMENTS * SIZE]);
+    let mut pair = Pair::new(a, b);
+    // Grow A's congestion window until one write goes out whole, each
+    // write acknowledged before the next.
+    let mut whole = false;
+    for _ in 0..200 {
+        pair.write_a(Octets::new(Buf(block.clone())));
+        Pair::carry(&mut pair.meter, &mut pair.a, &mut pair.ab);
+        whole = text_segments(&pair.ab) == SEGMENTS;
+        for _ in 0..100 {
+            pair.exchange();
+            if pair.a.unsent() + pair.a.in_flight() == 0 {
+                break;
+            }
+        }
+        assert_eq!(pair.a.unsent() + pair.a.in_flight(), 0);
+        if whole {
+            break;
+        }
+    }
+    assert!(whole, "the congestion window opens to the whole write");
+    let base = pair.delivered;
+    pair.meter.reset();
+    let mut calls = 0u64;
+    let mut held = 0u64;
+    let ran = Bench::new(bencher).bytes(SEGMENTS * SIZE).run(|| {
+        pair.write_a(Octets::new(Buf(block.clone())));
+        Pair::carry(&mut pair.meter, &mut pair.a, &mut pair.ab);
+        // The text segments by their place, odd and even; any segment
+        // without text goes with the even ones.
+        let mut sent = 0;
+        let (mut odd, mut even) = (Vec::new(), Vec::new());
+        for item in pair.ab.0.drain(..) {
+            let Up(Below::Segment(a)) = &item else {
+                continue;
+            };
+            if a.segment.payload.is_empty() {
+                even.push(item);
+                continue;
+            }
+            if sent % 2 == 1 {
+                odd.push(item);
+            } else {
+                even.push(item);
+            }
+            sent += 1;
+        }
+        pair.ab.0.extend(odd);
+        pair.step_b(true);
+        held += u64::from(
+            (sent == SEGMENTS) && (pair.delivered == base + calls * (SEGMENTS * SIZE) as u64),
+        );
+        pair.ab.0.extend(even);
+        pair.step_b(false);
+        pair.step_a();
+        pair.now += 1;
+        calls += 1;
+        sent
+    });
+    pair.record("held_runs", calls);
+    pair.settle();
+    assert_eq!(ran, calls);
+    assert_eq!(
+        held, calls,
+        "each write goes out whole and nothing is delivered while the first segment is missing"
+    );
+    assert_eq!(
+        pair.delivered - base,
+        calls * (SEGMENTS * SIZE) as u64,
+        "every octet delivered"
+    );
+}

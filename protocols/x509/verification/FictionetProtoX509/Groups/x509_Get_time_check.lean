@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,17 +34,53 @@ def x509.Get.time_check
   if self.last != 90#u8
   then ok (core.result.Result.Err x509.Error.Value)
   else
-    let t ← fictionet_proto_asn1.asn1.Tag.UTC_TIME
     let b ←
-      fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq frame.tag t
-    if b && (self.length != 13#usize)
+      match frame.tag.class with
+      | fictionet_proto_asn1.asn1.Class.Universal =>
+        if frame.tag.constructed
+        then ok false
+        else
+          match frame.tag.number with
+          | 23#uscalar =>
+            if 0#usize <= self.length
+            then
+              if self.length <= 12#usize
+              then ok true
+              else if 14#usize <= self.length
+                   then ok true
+                   else ok false
+            else if 14#usize <= self.length
+                 then ok true
+                 else ok false
+          | 24#uscalar =>
+            if 0#usize <= self.length
+            then
+              if self.length <= 14#usize
+              then ok true
+              else
+                if 16#usize <= self.length
+                then ok true
+                else
+                  if 0#u32 <= self.year
+                  then if self.year <= 2049#u32
+                       then ok true
+                       else ok false
+                  else ok false
+            else
+              if 16#usize <= self.length
+              then ok true
+              else
+                if 0#u32 <= self.year
+                then if self.year <= 2049#u32
+                     then ok true
+                     else ok false
+                else ok false
+          | _ => ok false
+      | fictionet_proto_asn1.asn1.Class.Application => ok false
+      | fictionet_proto_asn1.asn1.Class.ContextSpecific => ok false
+      | fictionet_proto_asn1.asn1.Class.Private => ok false
+    if b
     then ok (core.result.Result.Err x509.Error.Value)
-    else
-      let t1 ← fictionet_proto_asn1.asn1.Tag.GENERALIZED_TIME
-      let b1 ←
-        fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq frame.tag t1
-      if b1 && ((self.length != 15#usize) || (self.year < 2050#u32))
-      then ok (core.result.Result.Err x509.Error.Value)
-      else ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Ok ())
 
 end fictionet_proto_x509

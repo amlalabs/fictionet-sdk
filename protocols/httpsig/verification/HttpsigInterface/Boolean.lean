@@ -98,6 +98,96 @@ theorem boolean_refines (reader : sf.Reader) (input : Slice U8)
     refine ⟨.Err .Syntax, { reader with «at» := digitPos }, rfl, rfl, ?_⟩
     simp [booleanDigit, noFalse, noTrue, digitPosVal]
 
+private theorem rfc_boolean_rejected (body : List Char)
+    (noZero : body.head? ≠ some '0') (noOne : body.head? ≠ some '1') :
+    StructuredFields.bare ('?' :: body) = none := by
+  rw [StructuredFields.bare.eq_7]
+  · rfl
+  · decide
+  · intros; contradiction
+  · decide
+  · intro rest _ shape
+    subst body
+    exact noZero rfl
+  · intro rest _ shape
+    subst body
+    exact noOne rfl
+  · decide
+
+private theorem boolean_digit_chars (c : U8) :
+    (charOf c = '0' ↔ c = 48#u8) ∧ (charOf c = '1' ↔ c = 49#u8) := by
+  let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
+  have checked : ∀ i : Fin 256,
+      (charOf (octet i) = '0' ↔ octet i = 48#u8) ∧
+      (charOf (octet i) = '1' ↔ octet i = 49#u8) := by decide +kernel
+  let i : Fin 256 := ⟨c.val, by scalar_tac⟩
+  have eq : octet i = c := by
+    apply UScalar.eq_imp
+    simp [octet, i]
+  simpa only [eq] using checked i
+
+/-- At an opening question mark, the translated reader agrees with the RFC
+    Boolean prefix and leaves the cursor in bounds even on syntax failure. -/
+theorem boolean_prefix_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
+    (opening : input.val.drop reader.at.val = 63#u8 :: body) :
+    ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
+      reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      match StructuredFields.bare ('?' :: body.map charOf) with
+      | some (.boolean value, tail) =>
+        result = .Ok (.Boolean (if value then .True else .False)) ∧
+          (input.val.drop next.at.val).map charOf = tail
+      | _ => result = .Err .Syntax := by
+  have first : input.val[reader.at.val]? = some 63#u8 := by
+    simpa [List.head?_eq_getElem?, List.getElem?_drop] using congrArg List.head? opening
+  have digit : input.val[reader.at.val + 1]? = body.head? := by
+    have dropDigit := congrArg (fun xs : List U8 => xs[1]?) opening
+    change (input.val.drop reader.at.val)[1]? = (63#u8 :: body)[1]? at dropDigit
+    rw [List.getElem?_drop] at dropDigit
+    simpa only [List.head?_eq_getElem?, List.getElem?_cons_succ] using dropDigit
+  have size := congrArg List.length opening
+  simp only [List.length_drop, List.length_cons] at size
+  obtain ⟨result, next, run, used, agrees⟩ := boolean_refines reader input first
+  rw [digit] at agrees
+  refine ⟨result, next, run, used, ?_⟩
+  have wrongDigit (badDigit : booleanDigit body.head? = none)
+      (rfc : StructuredFields.bare ('?' :: body.map charOf) = none) :
+      reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      match StructuredFields.bare ('?' :: body.map charOf) with
+      | some (.boolean value, tail) =>
+        result = .Ok (.Boolean (if value then .True else .False)) ∧
+          (input.val.drop next.at.val).map charOf = tail
+      | _ => result = .Err .Syntax := by
+    rw [badDigit] at agrees
+    obtain ⟨syntaxError, stop⟩ := agrees
+    rw [rfc]
+    exact ⟨by omega, by omega, syntaxError⟩
+  cases body with
+  | nil =>
+    exact wrongDigit rfl (rfc_boolean_rejected [] (by decide) (by decide))
+  | cons c rest =>
+    by_cases zero : c = 48#u8
+    · subst c
+      change result = .Ok (.Boolean .False) ∧ next.at.val = reader.at.val + 2 at agrees
+      obtain ⟨rfl, stop⟩ := agrees
+      have drop : input.val.drop next.at.val = rest := by
+        rw [stop, ← List.drop_drop, opening]
+        rfl
+      simp only [List.length_cons] at size
+      exact ⟨by omega, by omega, rfl, congrArg (List.map charOf) drop⟩
+    · by_cases one : c = 49#u8
+      · subst c
+        change result = .Ok (.Boolean .True) ∧ next.at.val = reader.at.val + 2 at agrees
+        obtain ⟨rfl, stop⟩ := agrees
+        have drop : input.val.drop next.at.val = rest := by
+          rw [stop, ← List.drop_drop, opening]
+          rfl
+        simp only [List.length_cons] at size
+        exact ⟨by omega, by omega, rfl, congrArg (List.map charOf) drop⟩
+      · have cls := boolean_digit_chars c
+        exact wrongDigit (by simp [booleanDigit, zero, one])
+          (rfc_boolean_rejected _ (by simpa using (show charOf c ≠ '0' from fun h => zero (cls.1.mp h)))
+            (by simpa using (show charOf c ≠ '1' from fun h => one (cls.2.mp h))))
+
 /-- Canonical encoding of a Boolean per RFC 9651 §4.1.9. -/
 def booleanOctets (truth : sf.Truth) : List U8 :=
   [63#u8, match truth with | .False => 48#u8 | .True => 49#u8]
