@@ -169,12 +169,21 @@ theorem report_count_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IP
     ∃ r, rules.Tcp.report_count asRef asMut clone services s with_data = ok r ∧
       r.val = if s.tcb.sack_peer then min budget.val (heldRuns s.window) else 0 := by
   unfold rules.Tcp.report_count
+  simp only [receive.Window.impl.runs, bind_ok]
   by_cases hs : s.tcb.sack_peer
-  · simp only [hs, ↓reduceIte, hb, bind_ok, receive.Window.impl.runs]
-    obtain ⟨r, hr, hrv⟩ := TableProofs.ok_of_spec (min64_spec budget s.window.runs)
-    exact ⟨r, hr, by rw [hrv, re]⟩
-  · simp only [hs, ↓reduceIte, Bool.false_eq_true]
-    exact ⟨0#u64, rfl, rfl⟩
+  · by_cases h0 : s.window.runs = 0#u64
+    · -- No held run: the count is 0 without the budget, as min budget 0 is.
+      have hz : heldRuns s.window = 0 := by
+        unfold RunsExact at re; rw [← re, h0]; rfl
+      refine ⟨0#u64, by simp [hs, h0], ?_⟩
+      simp [hs, hz]
+    · have hne : (decide ¬s.tcb.sack_peer = true || decide (s.window.runs = 0#u64)) = false := by
+        simp [hs, h0]
+      simp only [hne, Bool.false_eq_true, ↓reduceIte, hb, bind_ok]
+      obtain ⟨r, hr, hrv⟩ := TableProofs.ok_of_spec (min64_spec budget s.window.runs)
+      exact ⟨r, hr, by rw [hrv, re]; simp [hs]⟩
+  · simp only [hs, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨0#u64, by simp, rfl⟩
 
 #print axioms new_spec
 #print axioms clear_held_spec

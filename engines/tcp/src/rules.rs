@@ -315,10 +315,13 @@ impl<
     /// the held runs, so it is as many runs as fit. The window keeps the
     /// count of runs.
     fn report_count(&self, with_data: bool) -> u64 {
-        if !self.tcb.sack_peer {
+        // With no held run the count is zero whatever the budget, so the
+        // budget is worked out only when something is held.
+        let runs = self.window.runs();
+        if !self.tcb.sack_peer | (runs == 0) {
             return 0;
         }
-        min64(self.report_budget(with_data), self.window.runs())
+        min64(self.report_budget(with_data), runs)
     }
 
     /// RFC 2018 sections 4 and 8 (`TcpSpec.reportBlocks`): the triggering
