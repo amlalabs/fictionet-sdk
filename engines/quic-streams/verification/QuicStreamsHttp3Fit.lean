@@ -103,14 +103,26 @@ theorem receiveFrame_names {c : Choice} {m m' : Machine} {f : Frame} {e : List E
     (h : receiveFrame c m f = .ok (m', e)) : NamesBelow bound e := by
   cases f with
   | stream id offset bytes fin =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact namesBelow_nil _
+    by_cases invalid : offset + bytes.length ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h
     · rename_i p s events prepared
       rw [commit_events h]
       exact (prepare_names prepared).2
   | resetStream id error size =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact namesBelow_nil _
+    by_cases invalid : error ≥ bound ∨ size ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h; exact namesBelow_nil _
     · split at h
@@ -119,7 +131,12 @@ theorem receiveFrame_names {c : Choice} {m m' : Machine} {f : Frame} {e : List E
         rw [commit_events h]
         exact (prepare_names prepared).2
   | stopSending id error =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact namesBelow_nil _
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -140,7 +157,12 @@ theorem receiveFrame_names {c : Choice} {m m' : Machine} {f : Frame} {e : List E
           · cases h; exact stop
           · cases h; exact stop
   | maxStreamData id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact namesBelow_nil _
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -149,7 +171,10 @@ theorem receiveFrame_names {c : Choice} {m m' : Machine} {f : Frame} {e : List E
         cases h
         exact (prepare_names prepared).2
   | streamDataBlocked id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact namesBelow_nil _
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h

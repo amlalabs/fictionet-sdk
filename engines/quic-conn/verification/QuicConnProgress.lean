@@ -38,7 +38,11 @@ any transitions, whatever the peer, TLS, the application and recovery do. -/
 inductive Reachable : Machine → Prop where
   | start {role : Role} {aead : Aead} {config : Local} {localId original peer token : List UInt8}
       {address : Address} {validatedToken : Bool}
-      (valid : LocalValid config) (choice : InitialChoice role localId original peer) :
+      (valid : LocalValid config) (choice : InitialChoice role localId original peer)
+      -- Engine choice (RFC 9000 sections 8.1.2, 8.1.3 and 14.1): a client starts with
+      -- a token an Initial packet can carry; section 8.1.3 lets it leave a stored
+      -- token unused.
+      (fits : role = .client → InitialTokenFits localId token) :
       Reachable (initial role aead config localId original peer token address validatedToken)
   | step {s t : Machine} {ev : Event} {out : List Effect}
       (r : Reachable s) (h : Step s ev out t) : Reachable t
@@ -183,6 +187,33 @@ theorem peer_server {role : Role} (h : role.peer = .server) : role = .client := 
   · rfl
   · cases h
 
+/-- RFC 9002 section 5.3: the estimator takes any sample. -/
+theorem rtt_update_total (rtt : Rtt) (space : Space) (sample delay maxAckDelay : Nat)
+    (confirmed : Bool) : ∃ next, RttUpdate rtt space sample delay maxAckDelay confirmed next := by
+  cases sampled : rtt.sampled with
+  | false => exact ⟨_, .first sampled⟩
+  | true => exact ⟨_, .later (ignoreInitial := false) sampled (by simp) rfl⟩
+
+/-- RFC 9002 Appendix A.7: every ACK frame has a sender state after it. -/
+theorem ack_recovery_total (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (delay : Nat) :
+    ∃ rtt count armed, AckRecovery s space ranges delay rtt count armed := by
+  classical
+  have estimate : ∃ rtt, (∃ sample, RttSample s space ranges sample ∧
+        RttUpdate s.rtt space sample delay (peerMaxAckDelay s) (decide (s.phase = .confirmed)) rtt) ∨
+      ((¬ ∃ sample, RttSample s space ranges sample) ∧ rtt = s.rtt) := by
+    by_cases h : ∃ sample, RttSample s space ranges sample
+    · obtain ⟨sample, hs⟩ := h
+      obtain ⟨next, up⟩ := rtt_update_total s.rtt space sample delay (peerMaxAckDelay s)
+        (decide (s.phase = .confirmed))
+      exact ⟨next, .inl ⟨sample, hs, up⟩⟩
+    · exact ⟨s.rtt, .inr ⟨h, rfl⟩⟩
+  obtain ⟨rtt, est⟩ := estimate
+  by_cases newly : NewlyAcked s space ranges
+  · by_cases v : PeerValidated s ∨ space = .handshake
+    · exact ⟨rtt, 0, s.now, est, .inl ⟨newly, rfl, .inl ⟨v, rfl⟩⟩⟩
+    · exact ⟨rtt, s.ptoCount, s.now, est, .inl ⟨newly, rfl, .inr ⟨v, rfl⟩⟩⟩
+  · exact ⟨rtt, s.ptoCount, s.timerSet, est, .inr ⟨newly, rfl, rfl⟩⟩
+
 /-- A well-formed frame permitted in its packet's space either is processed
 or is a frame error. -/
 theorem frame_total (s : Machine) (p : Packet) (f : Frame) (live : Live s.phase)
@@ -204,7 +235,10 @@ theorem frame_total (s : Machine) (p : Packet) (f : Frame) (live : Live s.phase)
   | ack largest delay first ranges ecn =>
     obtain ⟨-, -, valid, -⟩ := encoded
     by_cases sent : ∀ n, Covers (AckIntervals largest first ranges) n → n < s.next p.space
-    · exact .inl ⟨_, _, .ack rfl valid sent⟩
+    · obtain ⟨rtt, count, armed, recovery⟩ := ack_recovery_total s p.space
+        (AckIntervals largest first ranges)
+        (delay * 2^((s.parameters.map (·.ackDelayExponent)).getD 3) / 1000)
+      exact .inl ⟨_, _, .ack rfl valid sent recovery⟩
     · refine .inr ⟨_, .ackUnsent rfl valid ?_⟩
       obtain ⟨n, missing⟩ := Classical.not_forall.mp sent
       obtain ⟨covered, absent⟩ := Classical.not_imp.mp missing
@@ -426,7 +460,7 @@ theorem retry_total (s : Machine) (peer token : List UInt8) (retained : s.phase 
   classical
   by_cases taken : s.role = .client ∧ s.phase = .handshaking ∧ s.retryId = none ∧
       s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId ∧
-      token.length ≤ s.config.maxUdpPayload ∧ s.discarded .initial = false
+      InitialTokenFits s.localId token ∧ s.discarded .initial = false
   · obtain ⟨client, phase, first, before, nonempty, cid, distinct, fits, kept⟩ := taken
     exact ⟨_, _, .retry client phase first before nonempty cid distinct fits kept⟩
   · exact ⟨_, _, .noRetry retained taken⟩

@@ -11,6 +11,9 @@ unsafe_code = "forbid"
 [dependencies]
 fictionet-core = { path = "../../core" }
 
+[dev-dependencies]
+fictionet-crypto = { path = "../../crypto" }
+
 [[bench]]
 name = "stream_names"
 harness = false

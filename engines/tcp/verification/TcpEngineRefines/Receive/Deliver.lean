@@ -197,7 +197,8 @@ theorem mid_services {W : World B S}
     { body :=
         { tcb := b.tcb, window := b.window, send := b.send, gather := b.gather, board := b.board,
           deferredLen := b.deferredLen, deferredFull := b.deferredFull, deferred := b.deferred,
-          retained := b.retained, retainedExact := b.retainedExact, options := b.options,
+          deferredExact := b.deferredExact, retained := b.retained,
+          retainedExact := b.retainedExact, retainedFormed := b.retainedFormed, options := b.options,
           sentCapacity := b.sentCapacity, clock := b.clock, recvFits := b.recvFits,
           sackFits := b.sackFits }
       outlets := ⟨o.ip, o.user⟩

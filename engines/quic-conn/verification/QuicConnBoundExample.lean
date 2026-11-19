@@ -40,7 +40,8 @@ theorem example_routable : Routable exampleServer examplePacket := by
 
 theorem example_room : ¬ ReceiveFull exampleServer examplePacket := by
   intro full
-  rcases full with ⟨n, _, owed⟩ | ⟨_, _, flight⟩ | ⟨carries, _⟩ | responses | ⟨unknown, _⟩
+  rcases full with ecn | ⟨n, _, owed⟩ | ⟨_, _, flight⟩ | ⟨carries, _⟩ | responses | ⟨unknown, _⟩
+  · simp [EcnFull, examplePacket] at ecn
   · exact owed (by simp [exampleServer, initial])
   · simp [exampleServer, initial, exampleConfig] at flight
   · simp [CarriesStreamFrame, examplePacket] at carries
@@ -51,7 +52,7 @@ theorem example_room : ¬ ReceiveFull exampleServer examplePacket := by
 theorem example_receive : ∃ out t, Step exampleServer (.packet examplePacket) out t ∧
     Reachable t ∧ Bounded t := by
   have start : Reachable exampleServer :=
-    .start example_valid (by simp [InitialChoice])
+    .start example_valid (by simp [InitialChoice]) (fun h => by cases h)
   have frames : Frames (applyGeneration exampleServer examplePacket) examplePacket
       examplePacket.frames (.ok [] (applyGeneration exampleServer examplePacket)) := by
     have live : Live (applyGeneration exampleServer examplePacket).phase := by
@@ -86,7 +87,7 @@ state for, which nothing has decrypted, is counted against that address
 theorem example_datagram_new :
     ∃ t, Step exampleServer (.datagram 1200 ⟨[127, 0, 0, 2], 443⟩) [] t ∧
       t.receivedBytes ⟨[127, 0, 0, 2], 443⟩ = 1200 ∧ Reachable t ∧ Bounded t := by
-  have start : Reachable exampleServer := .start example_valid (by simp [InitialChoice])
+  have start : Reachable exampleServer := .start example_valid (by simp [InitialChoice]) (fun h => by cases h)
   have unknown : ¬ Known exampleServer ⟨[127, 0, 0, 2], 443⟩ := by
     intro h
     have := example_known h

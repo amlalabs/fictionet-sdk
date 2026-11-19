@@ -490,35 +490,16 @@ def
         | none =>
           ok (core.result.Result.Ok false, { this with parts := (u, (u2, p)) })
         | some found =>
-          let (u3, b) ←
-            if 769#u16 <= found
-            then
-              do
-              let b1 ← if found <= 771#u16
-                         then ok true
-                         else ok false
-              ok (u2, b1)
-            else ok (u2, false)
-          if b
-          then
-            let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                this
-                  with
-                  «at» := i2,
-                  base := this.used,
-                  seen := { this.seen with legacy_version := found },
-                  parts := (u, (u3, p))
-              })
-          else
-            ok (core.result.Result.Err tls.Error.Version,
-              {
-                this
-                  with
-                  seen := { this.seen with legacy_version := found },
-                  parts := (u, (u3, p))
-              })
+          let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+          ok (core.result.Result.Ok true,
+            {
+              this
+                with
+                «at» := i2,
+                base := this.used,
+                seen := { this.seen with legacy_version := found },
+                parts := (u, (u2, p))
+            })
       | core.result.Result.Err error =>
         ok (core.result.Result.Err error, { this with parts := (u, (u2, p)) })
     else
@@ -899,37 +880,27 @@ def
         if b
         then
           let b1 ←
-            if 769#u16 <= legacy_version
-            then if legacy_version <= 771#u16
+            if 0#u16 <= length
+            then if length <= 16384#u16
                  then ok true
                  else ok false
             else ok false
           if b1
           then
-            let b2 ←
-              if 0#u16 <= length
-              then if length <= 16384#u16
-                   then ok true
-                   else ok false
-              else ok false
-            if b2
+            if length != 0#u16
             then
-              if length != 0#u16
+              let pr ←
+                tls.PlaintextRecord.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairToEndTupleErrorSeenPartsPairU8PairU16PairU16PairSpanTuple.from_values
+                  (content_type, (legacy_version, (length, (fragment, ()))))
+              ok (some (pr, «end»))
+            else
+              if content_type = 23#u8
               then
                 let pr ←
                   tls.PlaintextRecord.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairToEndTupleErrorSeenPartsPairU8PairU16PairU16PairSpanTuple.from_values
                     (content_type, (legacy_version, (length, (fragment, ()))))
                 ok (some (pr, «end»))
-              else
-                if content_type = 23#u8
-                then
-                  let pr ←
-                    tls.PlaintextRecord.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairToEndTupleErrorSeenPartsPairU8PairU16PairU16PairSpanTuple.from_values
-                      (content_type, (legacy_version, (length, (fragment,
-                      ()))))
-                  ok (some (pr, «end»))
-                else ok none
-            else ok none
+              else ok none
           else ok none
         else ok none
 
@@ -1012,22 +983,32 @@ def
     if b
     then
       let b1 ←
-        if 769#u16 <= legacy_version
-        then if legacy_version <= 771#u16
+        if 0#u16 <= length
+        then if length <= 16384#u16
              then ok true
              else ok false
         else ok false
       if b1
       then
-        let b2 ←
-          if 0#u16 <= length
-          then if length <= 16384#u16
-               then ok true
-               else ok false
-          else ok false
-        if b2
+        if length != 0#u16
         then
-          if length != 0#u16
+          fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+            tls.Error.Insts.CoreConvertFromFlaw
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+            (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+            tls.Error.Insts.CoreConvertFromFlaw
+            (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+            (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+            tls.Error.Insts.CoreConvertFromFlaw
+            (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+            (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+            tls.Error.Insts.CoreConvertFromFlaw
+            fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw)))
+            (content_type, (legacy_version, (length, (fragment, ())))) bytes
+        else
+          if content_type = 23#u8
           then
             fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
               tls.Error.Insts.CoreConvertFromFlaw
@@ -1044,28 +1025,8 @@ def
               tls.Error.Insts.CoreConvertFromFlaw
               fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw)))
               (content_type, (legacy_version, (length, (fragment, ())))) bytes
-          else
-            if content_type = 23#u8
-            then
-              fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
-                tls.Error.Insts.CoreConvertFromFlaw
-                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-                (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-                tls.Error.Insts.CoreConvertFromFlaw
-                (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-                (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-                tls.Error.Insts.CoreConvertFromFlaw
-                (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-                (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
-                tls.Error.Insts.CoreConvertFromFlaw
-                fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw)))
-                (content_type, (legacy_version, (length, (fragment, ()))))
-                bytes
-            else ok (core.result.Result.Err tls.Error.Length)
-        else ok (core.result.Result.Err tls.Error.Length)
-      else ok (core.result.Result.Err tls.Error.Version)
+          else ok (core.result.Result.Err tls.Error.Length)
+      else ok (core.result.Result.Err tls.Error.Length)
     else ok (core.result.Result.Err tls.Error.Value)
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PlaintextRecord}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PlaintextRecord, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PlaintextRecord, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PlaintextRecord}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PlaintextRecord}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PlaintextRecord}::parser]:

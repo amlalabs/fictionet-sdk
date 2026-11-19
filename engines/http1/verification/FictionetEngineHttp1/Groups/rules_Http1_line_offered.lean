@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
-public import FictionetCore.Groups.table_Table_get
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_field
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_fields
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck

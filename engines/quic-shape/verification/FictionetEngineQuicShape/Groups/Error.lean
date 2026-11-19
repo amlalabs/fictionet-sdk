@@ -31,6 +31,7 @@ inductive Error where
 | FinalSize : Error
 | ConnectionIdLimit : Error
 | AeadLimitReached : Error
+| Internal : Error
 | Unsupported : Error
 
 end fictionet_engine_quic_shape

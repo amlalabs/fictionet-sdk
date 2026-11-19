@@ -24,16 +24,33 @@ def digestSlice : exporter.Digest → Slice U8
   | .Sha256 v => v.to_slice
   | .Sha384 v => v.to_slice
 
-def exportSecret (key : exporter.ExportKey) : Tls.Bytes :=
-  (key.secret.map (fun d => bytes (digestSlice d))).getD []
+/-- The hash a digest is an output of (`Digest::hash`). -/
+def digestHash : exporter.Digest → exporter.Hash
+  | .Sha256 _ => .Sha256
+  | .Sha384 _ => .Sha384
+
+/-- An exporter slot holds the spec's secret, and the secret's hash is the
+hash of its digest, so a slot cannot pair a secret with another hash (review
+2107 item 5). An empty slot is the spec's empty secret (decision 14: no
+exporter before its secret is installed, RFC 8446 section 7.5). -/
+def ExportSlot (slot : Option exporter.Digest) (hash : Tls.HashAlg) (secret : Tls.Bytes) : Prop :=
+  match slot with
+  | none => secret = []
+  | some d => exportHash (digestHash d) = hash ∧ bytes (digestSlice d) = secret
 
 def ExportKeys (keys : exporter.Exporters) (state : TlsEngine.State) : Prop :=
-  exportHash keys.normal.hash = state.hash ∧ exportSecret keys.normal = state.exporterMaster ∧
-  exportHash keys.early.hash = state.earlyHash ∧ exportSecret keys.early = state.earlyExporterMaster ∧
-  (state.clientFinished = true → state.exporterMaster.length = state.hash.length) ∧
-  (state.earlyExporterMaster ≠ [] → state.earlyExporterMaster.length = state.earlyHash.length)
+  ExportSlot keys.normal state.hash state.exporterMaster ∧
+  ExportSlot keys.early state.earlyHash state.earlyExporterMaster
 
 def vecBytes (v : alloc.vec.Vec U8) : Tls.Bytes := v.val.map byte
+
+/-- `Progress.hello_reply` is `Owed` exactly while a server holds a
+ClientHello and has not sent its EncryptedExtensions or HelloRetryRequest
+(decision 18; RFC 8446 section 4.2.10). -/
+def HelloOwed (cfg : TlsEngine.Config) (reply : control.HelloReply) (state : TlsEngine.State) :
+    Prop :=
+  reply = .Owed ↔
+    cfg.side = .server ∧ (state.phase = .answerHello ∨ state.phase = .encryptedExtensions)
 
 def alertBytes : record.AlertRecord → Tls.Bytes
   | .Plaintext v => v.val.map byte
@@ -47,15 +64,28 @@ def Live (octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes)
   rust.state.progress.client_finished = state.clientFinished ∧
   rust.state.progress.server_finished = state.serverFinished ∧
   rust.state.progress.write_closed = state.writeClosed ∧
+  HelloOwed cfg rust.state.progress.hello_reply state ∧
   ExportKeys rust.state.exporters state ∧
   rest rust.state.state rust.tickets state
+
+/-- The application's own effects are notifications, never records on the
+wire: only the endpoint seals (RFC 8446 section 5.3). -/
+def Notifies (other : E → TlsEngine.Effect) : Prop :=
+  ∀ e, (other e).isWire = false
 
 def output (other : E → TlsEngine.Effect) : Output E → TlsEngine.Effect
   | .ChangeCipherSpec => .wire (CCS_RECORD.val.map byte)
   | .Exported bytes early => .exported (vecBytes bytes) early
   | .Alert alert => .wire (alertBytes alert)
+  | .Record record => .wire ((vecBytes record.buffer.bytes).take record.wire_bytes.val)
   | .Log code => .log (byte code)
   | .Protocol e => other e
+
+theorem output_sealed (notifies : Notifies other) (item : Output E) :
+    Output.Insts.Fictionet_engine_tlsTransportSealed.is_record item =
+      ok (output other item).isWire := by
+  cases item <;> try rfl
+  exact congrArg Result.ok (notifies _).symm
 
 def Related (octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes)
     (rest : S → tickets.Tickets P T → TlsEngine.State → Prop) (other : E → TlsEngine.Effect)
@@ -100,7 +130,8 @@ private theorem live_ccs (cfg : TlsEngine.Config)
   have hasHello : rust.state.progress.first_hello.isSome = state.firstHello.isSome := by
     simpa using congrArg Option.isSome first
   simp [Progress.ccs_allowed, local_finished cfg state _ side client server, hasHello, closed,
-    CcsAllowed, running, Bool.and_assoc]
+    CcsAllowed, running]
+  cases state.writeClosed <;> cases state.firstHello.isSome <;> rfl
 
 private theorem ccs_allowed (rep : Related octets rest other cfg rust spec) :
     TransportSessionConnectionPTOutputN.ccs_allowed rust =
@@ -214,9 +245,10 @@ theorem change_cipher_spec_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
       refine Or.inl ⟨next, ⟨c, pending ++ [.wire (w.recordBytes ⟨20, 0x0303, [1]⟩)]⟩, ?_, ?_, ?_⟩
       · simp [TransportSessionConnectionPTOutputN.change_cipher_spec, empty, noOutgoing, guard, allowed, ran,
           core.result.Result.is_ok]
-      · simpa [allowed.1] using
+      · simpa [TlsEngine.queueAfter, allowed.1] using
           (TlsEngine.Transition.input c c pending _ .changeCipherSpec
-            (.ccs c allowed.1 allowed.2.1 allowed.2.2 noOutgoing) (by simp [allowed.1]; omega) :
+            (.ccs c allowed.1 allowed.2.1 allowed.2.2 noOutgoing)
+            (by simp [TlsEngine.queueAfter, allowed.1]; omega) :
             TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input .changeCipherSpec) .silent _)
       · simpa [Related, TransportProofs.effect, output, wire] using related
     · have ran := safe.2 (Nat.le_of_not_lt room)
@@ -227,7 +259,7 @@ theorem change_cipher_spec_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         cases step with
         | input c d pending effects value move fits =>
           cases move with
-          | ccs active _ _ _ => simp [active] at fits; omega
+          | ccs active _ _ _ => simp [TlsEngine.queueAfter, active] at fits; omega
   · refine Or.inr ⟨?_, ?_⟩
     · simp [TransportSessionConnectionPTOutputN.change_cipher_spec, empty, noOutgoing, guard, allowed]
     · intro target step
@@ -237,20 +269,29 @@ theorem change_cipher_spec_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         | ccs active open_ window _ => exact allowed ⟨active, open_, window⟩
 
 private instance (cfg : TlsEngine.Config) (c : TlsEngine.State) :
+    Decidable (TlsEngine.OwesFlight cfg c) := by
+  unfold TlsEngine.OwesFlight
+  infer_instance
+
+private instance (cfg : TlsEngine.Config) (c : TlsEngine.State) :
     Decidable (TlsEngine.ReadsRecords cfg c) := by
   unfold TlsEngine.ReadsRecords
   infer_instance
 
-private theorem live_reads (cfg : TlsEngine.Config) (state : TlsEngine.State)
+/-- `Progress::owes_flight` decides `OwesFlight` (decisions 18 and 19). -/
+theorem live_owes (cfg : TlsEngine.Config) (state : TlsEngine.State)
     (p : Progress B) (side : Side.spec p.side = cfg.side)
     (client : p.client_finished = state.clientFinished)
-    (server : p.server_finished = state.serverFinished) :
-    Progress.reads_records p = ok (decide (TlsEngine.ReadsRecords cfg state)) := by
-  cases h : p.side
-  · simp only [h, Side.spec] at side
-    simp [Progress.reads_records, TlsEngine.ReadsRecords, h, ← side, client, server]
-  · simp only [h, Side.spec] at side
-    simp [Progress.reads_records, TlsEngine.ReadsRecords, h, ← side]
+    (server : p.server_finished = state.serverFinished)
+    (closed : p.write_closed = state.writeClosed)
+    (reply : HelloOwed cfg p.hello_reply state) :
+    Progress.owes_flight p = ok (decide (TlsEngine.OwesFlight cfg state)) := by
+  unfold HelloOwed at reply
+  cases hs : p.side <;> simp only [hs, Side.spec] at side <;>
+    cases hr : p.hello_reply <;> simp only [hr] at reply <;>
+    cases hw : p.write_closed <;>
+    simp_all [Progress.owes_flight, TlsEngine.OwesFlight]
+  simp_all [← side]
 
 private theorem record_blocked (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (c : TlsEngine.State) (pending : List TlsEngine.Effect) (bytes : Tls.Bytes)
@@ -287,22 +328,26 @@ theorem admit_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
   rcases spec with ⟨c, pending⟩
   have ignored (dead : c.failed = true ∨ c.readClosed = true) :
       TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input (.record bytes)) .silent ⟨c, pending⟩ := by
-    have same : (if c.failed && !c.failed then [] else pending ++ []) = pending := by
-      cases c.failed <;> simp
+    have same : TlsEngine.queueAfter c c pending [] = pending := by
+      cases c.failed <;> simp [TlsEngine.queueAfter]
     simpa only [same] using (TlsEngine.Transition.input c c pending [] (.record bytes)
       (.ignored c bytes dead) (by rw [same]; exact within) :
       TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input (.record bytes)) .silent _)
   cases h : rust.read with
   | Open s =>
     simp only [h] at read
-    obtain ⟨running, open_, side, _, client, server, _, _⟩ := read
-    have gate := live_reads cfg c s.state.progress side client server
+    obtain ⟨running, open_, side, _, client, server, closed, reply, _⟩ := read
+    have gate := live_owes cfg c s.state.progress side client server closed reply
+    obtain ⟨_, _, _, cursor⟩ := rep.2.2.2
+    have empty := TransportProofs.cursor_empty cursor
     by_cases reads : TlsEngine.ReadsRecords cfg c
     · exact ⟨.Read wire,
-        by simp [TransportSessionConnectionPTOutputN.admit_record, Transport.read_state, h, gate, reads],
+        by simpa [TransportSessionConnectionPTOutputN.admit_record, Transport.read_state, h,
+          gate, empty, TlsEngine.ReadsRecords] using reads,
         rfl, running, open_, reads⟩
     · exact ⟨.Blocked wire,
-        by simp [TransportSessionConnectionPTOutputN.admit_record, Transport.read_state, h, gate, reads],
+        by simpa [TransportSessionConnectionPTOutputN.admit_record, Transport.read_state, h,
+          gate, empty, TlsEngine.ReadsRecords] using reads,
         rfl, record_blocked w k c pending bytes running open_ reads⟩
   | Closed s =>
     simp only [h] at read
@@ -327,7 +372,8 @@ theorem frame_record_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     | .Ignored => TlsEngine.Transition w k cfg spec (.input (.record (bytes visible))) .silent spec
     | .Blocked returned => returned = wire ∧ ∀ target,
         ¬ TlsEngine.Transition w k cfg spec (.input (.record (bytes visible))) .silent target
-    | .Malformed alert => spec.connection.failed = false ∧ spec.connection.readClosed = false ∧
+    | .Malformed alert returned => returned = wire ∧
+        spec.connection.failed = false ∧ spec.connection.readClosed = false ∧
         TlsEngine.ReadsRecords cfg spec.connection ∧ TlsEngine.decodeRecord (bytes visible) = .error (byte alert)
     | .Complete header returned => returned = wire ∧ spec.connection.failed = false ∧
         spec.connection.readClosed = false ∧ TlsEngine.ReadsRecords cfg spec.connection ∧
@@ -349,11 +395,15 @@ theorem frame_record_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         rfl, running, readOpen, reads, exactLength header rfl, exactFrame.symm⟩
     | Err failure =>
       cases failure
-      · exact ⟨.Malformed 22#u8,
+      · exact ⟨.Malformed 22#u8 wire,
           by simp [TransportSessionConnectionPTOutputN.frame_record, run, view, decoded],
-          running, readOpen, reads, exactFrame.symm⟩
-      · exact ⟨.Malformed 50#u8,
+          rfl, running, readOpen, reads, exactFrame.symm⟩
+      · exact ⟨.Malformed 50#u8 wire,
           by simp [TransportSessionConnectionPTOutputN.frame_record, run, view, decoded],
-          running, readOpen, reads, exactFrame.symm⟩
+          rfl, running, readOpen, reads, exactFrame.symm⟩
 
 end TlsRust.Control
+
+#print axioms TlsRust.Control.live_owes
+#print axioms TlsRust.Control.output_sealed
+#print axioms TlsRust.Control.frame_record_agrees

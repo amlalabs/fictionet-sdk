@@ -2,12 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_AlertRecord
+public import FictionetEngineTls.Groups.control_Output_Insts_Fictionet_engine_tlsTransportSealed_is_record
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_ReadState
-public import FictionetEngineTls.Groups.exporter_Hkdf
-public import FictionetEngineTls.Groups.exporter_ExportKey_derive
+public import FictionetEngineTls.Groups.record_Aead
+public import FictionetEngineTls.Groups.read_ReadKey
+public import FictionetEngineTls.Groups.record_WriteKey
+public import FictionetEngineTls.Groups.transport_Transport_queued_records_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,51 +40,19 @@ def transport.Transport.output_room
   let i1 ← N - i
   ok (count <= i1)
 
-/-- [fictionet_engine_tls::exporter::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, S>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::export_value]:
-    Source: 'engines/tls-engine/src/exporter.rs' -/
-def exporter.TransportSessionConnectionPTOutputN.export_value
-  {B : Type _} {S : Type _} {P : Type _} {E : Type _} {C : Type _} {T :
-  Std.Usize} {N : Std.Usize} (HkdfInst : exporter.Hkdf C)
-  (self : transport.Transport (transport.Session (control.Connection B S) P T)
-  (control.Output E) N) (crypto : C) (early : Bool) (label : Slice Std.U8)
-  (context : Option (Slice Std.U8)) (len : Std.Usize) :
-  Result (Option (alloc.vec.Vec Std.U8))
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::room_for_any_outcome]:
+    Source: 'engines/tls-engine/src/read.rs' -/
+def read.TransportSessionConnectionBWriteAReadPTOutputN.room_for_any_outcome
+  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
+  Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
+  (self : transport.Transport (transport.Session (control.Connection B
+  (write.Write A (read.Read A S))) P T) (control.Output E) N) :
+  Result Bool
   := do
-  let b ← transport.Transport.output_room self 1#usize
-  if b
-  then
-    let rs ← transport.Transport.read_state self
-    match rs with
-    | transport.ReadState.Open session =>
-      exporter.Connection.export HkdfInst session.state crypto early label
-        context len
-    | transport.ReadState.Closed session =>
-      exporter.Connection.export HkdfInst session.state crypto early label
-        context len
-    | transport.ReadState.Failed => ok none
-  else ok none
-
-/-- [fictionet_engine_tls::exporter::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, S>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::export_keying_material]:
-    Source: 'engines/tls-engine/src/exporter.rs'
-    Visibility: public -/
-def exporter.TransportSessionConnectionPTOutputN.export_keying_material
-  {B : Type _} {S : Type _} {P : Type _} {E : Type _} {C : Type _} {T :
-  Std.Usize} {N : Std.Usize} (HkdfInst : exporter.Hkdf C)
-  (self : transport.Transport (transport.Session (control.Connection B S) P T)
-  (control.Output E) N) (crypto : C) (early : Bool) (label : Slice Std.U8)
-  (context : Option (Slice Std.U8)) (len : Std.Usize) :
-  Result (Bool × (transport.Transport (transport.Session (control.Connection B
-    S) P T) (control.Output E) N))
-  := do
-  let o ←
-    exporter.TransportSessionConnectionPTOutputN.export_value HkdfInst self
-      crypto early label context len
-  match o with
-  | none => ok (false, self)
-  | some bytes =>
-    let (r, self1) ←
-      transport.Transport.emit self (control.Output.Exported bytes early)
-    let b ← core.result.Result.is_ok r
-    ok (b, self1)
+  let b ← transport.Transport.output_room self 2#usize
+  let b1 ←
+    transport.Transport.alert_room
+      (control.Output.Insts.Fictionet_engine_tlsTransportSealed E) self
+  ok (b && b1)
 
 end fictionet_engine_tls

@@ -144,6 +144,7 @@ inductive Clock (k : Reserve) (c : Choice) : Nat → Engine → Tick → Bool �
 first ends a pending batch (the Rust `below_event`). -/
 def TakeBelow (src : IssSource) (c : Choice) (a : Engine) (x : Below) (a' : Engine) : Prop :=
   ∃ iss, (x.event iss).freshIss (src.forPair a.pair) a.tcb.now ∧
+    (x.event iss).IssInCycle ∧
     let a₁ := if a.tcb.batchPending && !x.isSegment
       then enqueue a (step a.tcb c a.tcb.now .finishBatch) else a
     a' = enqueue a₁ (step a₁.tcb c a₁.tcb.now (x.event iss))
@@ -151,6 +152,7 @@ def TakeBelow (src : IssSource) (c : Choice) (a : Engine) (x : Below) (a' : Engi
 /-- One command at the engine's clock (the Rust `command_event`). -/
 def TakeAbove (src : IssSource) (c : Choice) (a : Engine) (x : Command) (a' : Engine) : Prop :=
   ∃ iss, (x.event iss).freshIss (src.forPair a.pair) a.tcb.now ∧
+    (x.event iss).IssInCycle ∧
     a' = enqueue a (step a.tcb c a.tcb.now (x.event iss))
 
 /-- The congestion state a send starts from (`dispatch`'s idle restart). -/
@@ -325,7 +327,7 @@ holds no record at or below SND.UNA while data is in flight, and each
 record above it is an entry end. It is kept by every step
 (`StepWith.stamp`, `ShellStamps.lean`), and the engine's poll, which
 moves `Rel.stale` forward, needs it. Last come the invariants the cores
-read (`Tcb.Carried`: `Opened`, `Unacked` and a 16-bit local MSS), which
+read (`Tcb.Carried`, including segment counts, ISS range and SACK safety), which
 `Mid` carries through every part of a step. -/
 noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     Machines.Spec Shell Below Effect Command IpOutput where
@@ -342,7 +344,7 @@ noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     s.engine.tcb.deliveryLimit = start.engine.tcb.deliveryLimit ∧
     (∀ o ∈ s.engine.ipQueue ++ s.trace.down, o.Promised start.engine.pair) ∧
     (∀ u ∈ s.engine.userQueue ++ s.trace.up, u.Promised start.engine.tcb.deliveryLimit) ∧
-    EStamp s.engine ∧ s.engine.tcb.Carried
+    EStamp s.engine ∧ s.engine.tcb.Carried ∧ PositionLimits s.engine.tcb ∧ s.engine.tcb.Within 3
   takeBelow s now xs did s' :=
     ∃ s₁, StepWith k (fun s => ¬ s.engine.Spent ∧ s.engine.Room k) (TakeBelow src s.choice)
       s now xs did s₁ ∧ s' = { s₁ with trace := { s.trace with below := s.trace.below ++ xs } }

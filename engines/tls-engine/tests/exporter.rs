@@ -1,7 +1,9 @@
+//! TLS exporter derivation and refusal behavior.
+
 use fictionet_core::{Holds, Source};
 use fictionet_crypto::{Sha256, Sha384, tls13};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
-use fictionet_engine_tls::exporter::{Digest, ExportKey, Exporters, Hash};
+use fictionet_engine_tls::exporter::{Digest, Exporters};
 use fictionet_engine_tls::tickets::Tickets;
 use fictionet_engine_tls::transport::{Effect, Session, Transport};
 
@@ -13,22 +15,23 @@ use support::Crypto;
 type TestEndpoint = Transport<Session<Connection<&'static [u8], ()>, (), 4>, Output<()>, 6>;
 
 fn endpoint(finished: bool) -> TestEndpoint {
+    endpoint_with(
+        finished,
+        Exporters {
+            normal: Some(Digest::Sha384([27; 48])),
+            early: Some(Digest::Sha256([11; 32])),
+        },
+    )
+}
+
+fn endpoint_with(finished: bool, exporters: Exporters) -> TestEndpoint {
     let mut progress = Progress::new(Side::Client);
     progress.client_finished = finished;
     Transport::new(
         Session {
             state: Connection {
                 progress,
-                exporters: Exporters {
-                    normal: ExportKey {
-                        hash: Hash::Sha384,
-                        secret: Some(Digest::Sha384([27; 48])),
-                    },
-                    early: ExportKey {
-                        hash: Hash::Sha256,
-                        secret: Some(Digest::Sha256([11; 32])),
-                    },
-                },
+                exporters,
                 state: (),
             },
             tickets: Tickets::new(),
@@ -80,5 +83,14 @@ fn exporters_respect_label_limit_finished_and_queue_capacity() {
             Some(Effect::Protocol(Output::Exported { bytes, early: true })) if bytes.is_empty()
         ));
     }
+    assert!(!tls.holds());
+}
+
+#[test]
+fn an_exporter_without_its_secret_exports_nothing() {
+    // RFC 8446 section 7.5: no exporter before its secret is installed.
+    let mut tls = endpoint_with(true, Exporters::new());
+    assert!(!tls.export_keying_material(&Crypto, false, b"normal", None, 16));
+    assert!(!tls.export_keying_material(&Crypto, true, b"early", None, 16));
     assert!(!tls.holds());
 }

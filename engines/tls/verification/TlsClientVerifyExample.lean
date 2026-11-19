@@ -120,15 +120,18 @@ theorem certificateSent :
   · dsimp only
     rw [es]
     refine ⟨fun _ => requestFits, fun h => by simp at h, fun _ => requestFits,
-      fun _ x _ bp => by simp at bp, fun _ => ?_⟩
-    intro x _ bp
-    simp at bp
+      fun _ x _ bp => by simp at bp, fun _ x _ bp => by simp at bp, fun h => by simp at h,
+      fun h => by simp at h, fun entry mem e emem => ?_⟩
+    simp only [clientCertificate, List.mem_singleton] at mem
+    subst mem
+    cases emem
   · intro leaf rest _
     refine ⟨fun _ => rfl, fun _ _ names has => ?_, fun _ fs has => ?_⟩
     · rw [es] at has
       simp at has
     · rw [es] at has
-      simp at has
+      obtain ⟨d, found, _⟩ := has
+      simp [Tls.findExt, Tls.ExtType.oidFilters] at found
 
 theorem verifyChecked :
     Good (handshakeChecks postCodec crypto postConfig pCertified postConfig.side
@@ -206,7 +209,7 @@ theorem cvAnswerStep :
           encode (.finished finishedBytes)) []
         cvAnswerWire [] (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.sendFlight pRequested _ bumped _ [.wire cvAnswerWire] [] (by rfl) (by rfl)
-    (by rfl) flight chunk (by rfl) _ _ (Emit.all _ _)
+    (by rfl) flight chunk (chunk.one_record_of rfl) (by rfl) _ _ (Emit.all _ _)
   convert step using 1
   · rfl
   · rw [pVerifiedIs]
@@ -239,11 +242,12 @@ def cvRun : Run postCodec crypto postConfig where
 #print axioms cvRun
 
 /-- The protocol environment of `cvRun`: the example base with `certFacts`
-(the credential's chain as the one available chain), and the engine's hash
-functions and PSK knowledge. -/
+(the credential's chain as the one available chain), the credential's leaf
+as the endpoint's own certificate, and the engine's hash functions and PSK
+knowledge. -/
 def cvEnvironment : Tls.HandshakeEnvironment :=
   engineEnvironment postCodec crypto postConfig postSupported.records
-    { exampleBase with facts := certFacts }
+    { exampleBase with facts := certFacts, ownCertificates := fun _ => [certLeaf] }
 
 theorem cvEnvironment_agrees : EngineEnvironment postCodec crypto postConfig cvEnvironment :=
   engineEnvironment_agrees _ _ _ _ _

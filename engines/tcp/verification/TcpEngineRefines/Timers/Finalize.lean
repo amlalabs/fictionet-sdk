@@ -342,7 +342,8 @@ theorem body_tcb {W : World B S}
       by rw [k.sndUna, k.sndNext, hb]; exact bd.marked,
       by rw [k.sndUna, k.sndNext]; exact bd.clear, bd.count⟩,
     b.deferredLen, b.deferredFull, by rw [k.deferredSegments]; exact b.deferred,
-    by rw [k.retainedSyn]; exact b.retained, b.retainedExact,
+    b.deferredExact,
+    by rw [k.retainedSyn]; exact b.retained, b.retainedExact, b.retainedFormed,
     by rw [k.ipOptionOctets]; exact b.options,
     by rw [k.sentCapacity]; exact b.sentCapacity, by rw [k.now]; exact b.clock,
     by rw [k.receiveCapacity]; exact b.recvFits, by rw [k.sendCapacity]; exact b.sackFits⟩

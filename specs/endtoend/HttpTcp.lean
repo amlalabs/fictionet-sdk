@@ -34,11 +34,13 @@ def binding (side : Side) (clientPort : UInt16) : Binding :=
   | .server => ⟨some (.v4 (addr side)), 80, some ⟨.v4 (addr .agent), clientPort⟩⟩
 
 def openAt (side : Side) (id : Nat) (port : UInt16) (h : Host) :=
-  h.open id (binding side port) (side == .agent) settings (iss side) {}
+  h.open id (binding side port) (side == .agent) settings
+    (Http.openIss (iss side) h (binding side port)) {}
 
 theorem open_step (side : Side) (id : Nat) (port : UInt16) (h : Host) :
     HostStep (iss side) h (openAt side id port h) :=
-  .open _ _ _ _ _ _ valid_settings (by intro _ impossible; cases impossible)
+  .open _ _ _ _ _ _ _ valid_settings (by intro _ impossible; cases impossible)
+    (Http.openIss_fresh _ _ _ _) (fun _ => Http.openIss_cycle _ _ _)
 
 /-- Application calls on a connection. A write hands TCP an owned range;
 TCP delivers owned ranges without read grants. -/
@@ -56,14 +58,16 @@ def UserOp.event : UserOp → TcpSpec.Event
 
 theorem command_step (side : Side) (h : Host) (id : Nat) (op : UserOp)
     (ready : h.connections.all (fun c => !c.engine.tcb.batchPending) = true) :
-    HostStep (iss side) h (h.command id op.event (iss side) {}) := by
-  apply HostStep.command
+    HostStep (iss side) h (h.command id op.event (Http.commandIss (iss side) h id) {}) := by
+  refine .command h id op.event _ {} ?_ ?_ ?_ ?_ (Http.commandIss_fresh _ _ _ _) ?_
+    (fun _ _ _ _ => Http.commandIss_cycle _ _ _)
   · cases op <;> rfl
   · exact default_choice h
   · intro c mem eq
     cases op <;> trivial
   · intro c mem
     exact .inl (by simpa using List.all_eq_true.mp ready c mem)
+  · cases op <;> trivial
 
 def flagByte (f : Flags) : UInt8 :=
   UInt8.ofNat ([f.cwr,f.ece,f.urg,f.ack,f.psh,f.rst,f.syn,f.fin].foldl

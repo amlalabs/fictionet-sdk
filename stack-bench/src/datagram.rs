@@ -48,6 +48,9 @@ impl AsRef<[u8]> for Packet {
 pub struct HostIp(pub u32);
 
 impl Ip for HostIp {
+    fn directed_broadcast(&self, _: &Address) -> bool {
+        false
+    }
     fn is_local(&self, address: &Address) -> bool {
         address.same(&Address::V4(self.0))
     }
@@ -507,7 +510,7 @@ impl World {
             config.attach(link),
         ];
         for (address, port) in [(A, ports[0]), (B, ports[1]), (GUEST, ports[2])] {
-            let prefix = net::Prefix::new(net::Address::V4(address), 32).expect("a prefix");
+            let prefix = net::Prefix::new(Address::V4(address), 32).expect("a prefix");
             assert!(config.route(prefix, port));
         }
         assert!(config.mark_gateway(ports[2]));

@@ -305,8 +305,8 @@ layout! {
     pub struct RecordHeader else Error {
         /// Record content type as carried on the wire.
         content_type: u8 where (20..=24, else Error::Value),
-        /// Legacy version field from the wire.
-        legacy_version: u16 be where (0x0301..=0x0303, else Error::Version),
+        /// Legacy version field from the wire, ignored on receipt (RFC 8446 section 5.1).
+        legacy_version: u16 be,
         /// Declared byte length of the following data.
         length: u16 be where (0..=18432, else Error::Length)
             where { length != 0 || content_type == 23, else Error::Length },
@@ -314,12 +314,12 @@ layout! {
 }
 
 layout! {
-    /// A plaintext record. The initial ClientHello may use version 0301.
+    /// A plaintext record. Its version field is read but not checked.
     pub struct PlaintextRecord else Error {
         /// Record content type as carried on the wire.
         content_type: u8 where (20..=24, else Error::Value),
-        /// Legacy version field from the wire.
-        legacy_version: u16 be where (0x0301..=0x0303, else Error::Version),
+        /// Legacy version field from the wire, ignored on receipt (RFC 8446 section 5.1).
+        legacy_version: u16 be,
         /// Declared byte length of the following data.
         length: u16 be where (0..=16384, else Error::Length)
             where { length != 0 || content_type == 23, else Error::Length } covers {
@@ -853,7 +853,8 @@ layout! {
         /// Legacy compression method, which must be null.
         legacy_compression_method: u8 where (0, else Error::Compression),
         /// Extensions in the order sent by the peer.
-        extensions: Extensions,
+        extensions: Extensions
+            where { extensions.entries.span.len() >= 6, else Error::Length },
     }
 }
 
@@ -4264,16 +4265,25 @@ mod tests {
             0xb8, 0x91, 0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e, 0x07, 0x9e, 0x09, 0xe2,
             0xc8, 0xa8, 0x33, 0x9c,
         ];
+        let versions = extension(43, &[0x03, 0x04])?;
         let hello = ServerHello13 {
             legacy_version: 0x0303,
             random,
             legacy_session_id_echo: Span::EMPTY,
             cipher_suite: 0x1301,
             legacy_compression_method: 0,
-            extensions: Extensions::EMPTY,
+            extensions: Extensions {
+                entries: List::new(span(&versions), 1),
+            },
         };
-        let (_, decoded) = check::<ServerHello13, _, _>(hello, &[])?;
+        let (_, decoded) = check::<ServerHello13, _, _>(hello, &versions)?;
         assert!(decoded.is_retry());
+        let mut empty = write::<ServerHello13>(&hello, &versions, 4096)?;
+        let cut = empty.len() - versions.len();
+        empty.truncate(cut);
+        let length = empty.len() - 2;
+        empty[length..].copy_from_slice(&[0, 0]);
+        assert_eq!(one::<ServerHello13>(&empty), Err(Error::Length));
         for byte in 0..32 {
             for bit in 0..8 {
                 let mut changed = hello;
@@ -4281,6 +4291,14 @@ mod tests {
                 assert!(!changed.is_retry());
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn plaintext_receivers_ignore_the_legacy_record_version() -> Result<(), Error> {
+        let wire = [22, 0x7f, 0xff, 0, 1, 1];
+        assert_eq!(one::<RecordHeader>(&wire[..5])?.legacy_version, 0x7fff);
+        assert_eq!(one::<PlaintextRecord>(&wire)?.legacy_version, 0x7fff);
         Ok(())
     }
 

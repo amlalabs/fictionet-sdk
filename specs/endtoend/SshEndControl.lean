@@ -38,11 +38,13 @@ def binding (side : Side) (clientPort : UInt16) : Binding :=
   | .server => ⟨some (.v4 (addr side)), 22, some ⟨.v4 (addr .agent), clientPort⟩⟩
 
 def openAt (side : Side) (id : Nat) (port : UInt16) (h : Host) :=
-  h.open id (binding side port) (side == .agent) settings (iss side) {}
+  h.open id (binding side port) (side == .agent) settings
+    (Http.openIss (iss side) h (binding side port)) {}
 
 theorem open_step (side : Side) (id : Nat) (port : UInt16) (h : Host) :
     HostStep (iss side) h (openAt side id port h) :=
-  .open _ _ _ _ _ _ valid_settings (by intro _ impossible; cases impossible)
+  .open _ _ _ _ _ _ _ valid_settings (by intro _ impossible; cases impossible)
+    (Http.openIss_fresh _ _ _ _) (fun _ => Http.openIss_cycle _ _ _)
 
 /-! ## The trace -/
 
@@ -155,7 +157,7 @@ def atHost (ep : Side) (id : Nat) (port : UInt16) : Program Unit :=
     let h := w.hosts ep
     let t := openAt ep id port h
     w.tcp ep (.step h t) t ⟨rfl, rfl, open_step ep id port h⟩
-      (.inl ⟨id,binding ep port,ep == .agent,settings,{},rfl⟩)
+      (.inl ⟨id,binding ep port,ep == .agent,settings,_,{},rfl,open_step ep id port h⟩)
 
 def command (ep : Side) (id : Nat) (op : UserOp) : Program Unit := do
   let w ← get
@@ -163,9 +165,9 @@ def command (ep : Side) (id : Nat) (op : UserOp) : Program Unit := do
   if ready : h.connections.all (fun c => !c.engine.tcb.batchPending) = true then
     let admin (op : UserOp) (user : TcpSpec.commandEvent op.event = true)
         (localOnly : ∀ span urgent, op.event ≠ TcpSpec.Event.write span urgent) :=
-      let next := h.command id op.event (iss ep) {}
+      let next := h.command id op.event (Http.commandIss (iss ep) h id) {}
       w.tcp ep (.step h next) next ⟨rfl, rfl, command_step ep h id op ready⟩
-        (.inr (.inl ⟨id,op.event,{},user,localOnly,rfl⟩))
+        (.inr (.inl ⟨id,op.event,_,{},user,localOnly,rfl,command_step ep h id op ready⟩))
     match op with
     | .write span => set (w.tcp ep (.write id span {}) _ ⟨rfl, command_step ep h id (.write span) ready⟩)
     | .dispatch n => set (admin (.dispatch n) rfl (by simp [UserOp.event]))
@@ -176,8 +178,8 @@ def command (ep : Side) (id : Nat) (op : UserOp) : Program Unit := do
 def pull (ep : Side) : Program (Option (Nat × Effect)) := do
   let w ← get
   let h := w.hosts ep
-  set (w.tcp ep (.read h.userQueue.head?) { h with userQueue := h.userQueue.drop 1 } ⟨rfl,rfl⟩)
-  return h.userQueue.head?
+  set (w.tcp ep (.read (Http.nextUser h).1) (Http.nextUser h).2 rfl)
+  return (Http.nextUser h).1
 
 def readData (ep : Side) (id : Nat) : Nat → Program ByteStream.Service.Range
   | 0 => failure
@@ -194,8 +196,8 @@ def nextSend (ep : Side) : Nat → Program TcpSpec.IpOutput
   | n+1 => do
     let w ← get
     let h := w.hosts ep
-    let some o := h.ipQueue.head? | failure
-    set (w.tcp ep (.transmit h.ipQueue.head?) { h with ipQueue := h.ipQueue.drop 1 } ⟨rfl,rfl⟩)
+    let some o := (Http.nextIp h).1 | failure
+    set (w.tcp ep (.transmit (Http.nextIp h).1) (Http.nextIp h).2 rfl)
     match o with
     | .send _ => return o
     | .pathAck _ _ | .discoverPath _ => nextSend ep n
@@ -245,7 +247,7 @@ def cross (ep : Side) (ident : Nat) : Program SentFrame := do
   let i := incoming d f.segment
   let w ← get
   let rx := w.hosts dst
-  set (w.tcp dst (.receive i {}) (rx.receive i (iss dst) {}) ⟨default_choice rx,rfl⟩)
+  set (w.tcp dst (.receive i {}) (rx.receive i (Http.receiveIss (iss dst) rx i) {}) ⟨default_choice rx,rfl⟩)
   note (.ip dst (.releaseDelivery d) [] [])
   return f
 
@@ -299,7 +301,7 @@ def drainAcks (ep : Side) : Nat → Program Unit
   | 0 => failure
   | n+1 => do
     let w ← get
-    if (w.hosts ep).ipQueue.any (fun | .send _ => true | _ => false) then
+    if (w.hosts ep).queuedIp.any (fun | .send _ => true | _ => false) then
       let f ← cross ep 0
       guard (f.segment.data.isEmpty && f.segment.header.flags.ack &&
         !f.segment.header.flags.syn && !f.segment.header.flags.rst && !f.segment.header.flags.fin)

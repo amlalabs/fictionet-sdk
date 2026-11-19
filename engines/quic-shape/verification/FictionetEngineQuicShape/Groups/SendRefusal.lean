@@ -31,5 +31,6 @@ inductive SendRefusal where
 | Blocked : SendRefusal
 | NoKeys : SendRefusal
 | KeysSpent : SendRefusal
+| SealFailed : SendRefusal
 
 end fictionet_engine_quic_shape

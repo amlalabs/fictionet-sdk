@@ -200,6 +200,7 @@ fn sample<const N: usize>(ack: &Ack<'_, N>, acknowledged: &Acknowledged) -> Opti
 }
 
 /// One path's estimates, in milliseconds, and the shared PTO backoff.
+#[derive(Clone, Copy)]
 pub struct Quic {
     sampled: bool,
     latest: u64,

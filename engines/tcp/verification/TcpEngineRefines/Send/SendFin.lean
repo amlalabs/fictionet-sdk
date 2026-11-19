@@ -156,9 +156,6 @@ theorem send_fin_mid (W : World B S)
   have uHolds : TcpSpec.holdsSequence U.state = true := by
     show TcpSpec.holdsSequence (finState t.state) = true
     unfold finState; split_ifs <;> rfl
-  have uOpen : ¬ (U.state = .synSent ∨ U.state = .synReceived) := by
-    show ¬ (finState t.state = .synSent ∨ finState t.state = .synReceived)
-    unfold finState; split_ifs <;> simp
   have r' : TcbRel tc U :=
     { r with
       sndNext := by show (i.val : Int) = t.sndNext + 1; rw [hiv]; push_cast; rw [nxt]; rfl
@@ -169,7 +166,7 @@ theorem send_fin_mid (W : World B S)
         · intro h; cases h; exact ⟨_, rfl, nxt⟩
         · rintro ⟨x, hx, hp⟩; cases hx; rw [← hp, nxt]
       lastSentAt := r.now
-      rtt := r.rtt.leave uOpen }
+      rtt := r.rtt.leave }
   -- The text and the packed queue gain the FIN entry, which has no text.
   have flat : (t.outstanding ++ [sp]).flatMap (·.data) = t.outstanding.flatMap (·.data) := by
     simp [sp]
@@ -206,8 +203,10 @@ theorem send_fin_mid (W : World B S)
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
           deferred := b.deferred
+          deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           clock := b.clock
@@ -222,7 +221,9 @@ theorem send_fin_mid (W : World B S)
       owed := mid.owed }
   obtain ⟨seg, hseg, hsegv⟩ := render_empty_spec W { s with tcb := tc, sent := q' } r'
     scale erel (by simp [e, send.Sent.EMPTY]) (by simp [e, send.Sent.EMPTY])
-  obtain ⟨s', hemit, -, m2⟩ := emit_mid W m1 seg room
+  have built := render_empty_built W { s with tcb := tc, sent := q' } r' scale erel
+    (by simp [e, send.Sent.EMPTY]) (by simp [e, send.Sent.EMPTY]) hseg
+  obtain ⟨s', hemit, -, m2⟩ := emit_mid W m1 seg room built
   refine ⟨s', ?_, ?_⟩
   · have hpush' := hpush
     have hseg' := hseg

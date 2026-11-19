@@ -43,26 +43,29 @@ def Extension.dropUnmatchedSyn (ports : List UInt16) : Extension :=
     decide (a.localPort ∈ ports) && decide (a.matched = .nothing)⟩
 
 def Host.receiveWith (h : Host) (extension : Extension) (i : Incoming)
-    (src : IssSource) (choice : Choice) : Host :=
-  if extension.ignores (h.arriving i) then h else h.receive i src choice
+    (iss : Int) (choice : Choice) : Host :=
+  if extension.ignores (h.arriving i) then h else h.receive i iss choice
 
 /-- The exact extension policy is part of the relation's name/parameter.
 Every non-ignored arrival is the original host receive with an allowed choice.
 No callback may supply an arbitrary replacement TCP state. -/
 inductive FilteredReceive (extension : Extension) (src : IssSource) :
     Host → Incoming → Host → Prop where
-  | received (h i choice) (allowed : HostChoice h choice)
+  | received (h i iss choice) (allowed : HostChoice h choice)
+      (fresh : h.ReceiveFresh src i iss)
+      (cycle : (Event.segment i.arrival iss).IssInCycle)
       (kept : extension.ignores (h.arriving i) = false) :
-      FilteredReceive extension src h i (h.receive i src choice)
+      FilteredReceive extension src h i (h.receive i iss choice)
   | ignored (h i) (dropped : extension.ignores (h.arriving i) = true) :
       FilteredReceive extension src h i h
 
 theorem receiveWith_preserves (extension : Extension) (src : IssSource)
-    (h : Host) (i : Incoming) (choice : Choice) (allowed : HostChoice h choice) :
-    FilteredReceive extension src h i (h.receiveWith extension i src choice) := by
+    (h : Host) (i : Incoming) (iss : Int) (choice : Choice) (allowed : HostChoice h choice)
+    (fresh : h.ReceiveFresh src i iss) (cycle : (Event.segment i.arrival iss).IssInCycle) :
+    FilteredReceive extension src h i (h.receiveWith extension i iss choice) := by
   unfold Host.receiveWith
   cases e : extension.ignores (h.arriving i) with
-  | false => exact .received h i choice allowed e
+  | false => exact .received h i iss choice allowed fresh cycle e
   | true => exact .ignored h i e
 
 theorem filtered_effects {extension : Extension} {src : IssSource}
@@ -70,14 +73,16 @@ theorem filtered_effects {extension : Extension} {src : IssSource}
     (next = h ∧ extension.ignores (h.arriving i) = true) ∨
       (HostStep src h next ∧ extension.ignores (h.arriving i) = false) := by
   cases step with
-  | received choice allowed kept => exact Or.inr ⟨.receive _ _ choice allowed, kept⟩
+  | received iss choice allowed fresh cycle kept =>
+    exact Or.inr ⟨.receive _ _ iss choice allowed fresh cycle, kept⟩
   | ignored dropped => exact Or.inl ⟨rfl, dropped⟩
 
-theorem plain_receive (src : IssSource) (h : Host) (i : Incoming) (choice : Choice)
-    (allowed : HostChoice h choice) :
-    h.receiveWith .plain i src choice = h.receive i src choice ∧
-      HostStep src h (h.receiveWith .plain i src choice) :=
-  ⟨rfl, .receive h i choice allowed⟩
+theorem plain_receive (src : IssSource) (h : Host) (i : Incoming) (iss : Int) (choice : Choice)
+    (allowed : HostChoice h choice) (fresh : h.ReceiveFresh src i iss)
+    (cycle : (Event.segment i.arrival iss).IssInCycle) :
+    h.receiveWith .plain i iss choice = h.receive i iss choice ∧
+      HostStep src h (h.receiveWith .plain i iss choice) :=
+  ⟨rfl, .receive h i iss choice allowed fresh cycle⟩
 
 theorem plain_filtered_refines {src : IssSource} {h next : Host} {i : Incoming}
     (step : FilteredReceive .plain src h i next) : HostStep src h next := by
@@ -108,8 +113,8 @@ theorem dropped_syn_shape (ports : List UInt16) (h : Host) (i : Incoming)
 
 theorem matched_is_kept (ports : List UInt16) (h : Host) (i : Incoming)
     (found : h.matched i ≠ .nothing) :
-    h.receiveWith (Extension.dropUnmatchedSyn ports) i src choice =
-      h.receive i src choice := by
+    h.receiveWith (Extension.dropUnmatchedSyn ports) i iss choice =
+      h.receive i iss choice := by
   simp [Host.receiveWith, Extension.dropUnmatchedSyn, Host.arriving, found]
 
 #print axioms receiveWith_preserves
