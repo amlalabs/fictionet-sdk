@@ -123,7 +123,7 @@ theorem kuFlushed_refuses :
       (whole _ decoded) decoded
       (by simp [handshakeChecks, fault, nextPhase, kuRead, kuFlushed, kuHeld]) abort
   apply Step.receive _ _ _ (peerRecord (.encryptedExtensions encryptedExtensions)) _
-    failed readClosed ⟨by simp [done], by simp, outgoing⟩ (by decide +kernel)
+    failed readClosed ⟨by simp [OwesFlight, done], outgoing⟩ (by decide +kernel)
   apply ReceiveRecord.encrypted (info := info)
     (clear := inner 22 (encode (.encryptedExtensions encryptedExtensions)) 0)
     (content := encode (.encryptedExtensions encryptedExtensions)) (kind := 22)

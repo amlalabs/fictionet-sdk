@@ -181,7 +181,7 @@ theorem handshakeKeyed_abort {kind : UInt8} {content : Bytes}
     rw [plain] at sent
     exact sent
   refine ⟨_, _, Step.receive _ _ _ _ _ failed closed
-    (by simp [ReadsRecords, earlyConfig, pskConfig, serverConfig, eFinishedIs.2.2.2.2.2.2.2.1,
+    (by simp [ReadsRecords, OwesFlight, earlyConfig, pskConfig, serverConfig, eFinishedIs.2.2.2.2.2.2.2.1,
       eFinished_outgoing]) (decodeRecord_complete _ fragment)
     (ReceiveRecord.badMac _ _ _ earlyInfo _ ?_ rfl (by simp only [keyedCrypto, suite]; rfl)
       (by rw [traffic]; simp) ?_ (keyedOpen_other _ refusal_tags)

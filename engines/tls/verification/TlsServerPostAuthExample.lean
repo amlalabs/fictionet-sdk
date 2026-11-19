@@ -311,7 +311,7 @@ theorem spHelloStep :
     serverStart _ spRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [spRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes spRecord) spRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig, serverStart]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, OwesFlight, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem spReplyChecks :
     Good (handshakeChecks spCodec crypto pskConfig spHeard .server (.serverHello pskReply)) ∧
@@ -447,7 +447,7 @@ theorem spConnectedStep :
   exact spReceiveStep spFinished (.finished finishedBytes) clientFinishedRecord .connected
     ⟨failed, rclosed, rcanceled, fragment, by simp [epoch, early, serverConfig, config], suite,
       by simp [sequence, early, serverConfig, config]⟩
-    (by simp [ReadsRecords, serverConfig, config, phase, spFinished_outgoing])
+    (by simp [ReadsRecords, OwesFlight, serverConfig, config, phase, spFinished_outgoing])
     (by decide +kernel)
     (by simp +decide [epoch, early])
     (by simp [bumpRead, early, phase, request, serverConfig, config])
@@ -533,7 +533,7 @@ theorem spCertificateStep :
     .connected
     ⟨failed, rclosed, rcanceled, fragment, by simp [epoch, early, serverConfig, config], suite,
       by simp [sequence, early, serverConfig, config]⟩
-    (by simp [ReadsRecords, serverConfig, config, phase, spRequested_outgoing])
+    (by simp [ReadsRecords, OwesFlight, serverConfig, config, phase, spRequested_outgoing])
     (by decide +kernel)
     (by simp +decide [epoch, early])
     (by simp [bumpRead, early, phase, response])
@@ -580,7 +580,7 @@ theorem spDoneStep :
   exact spReceiveStep spCertified (.finished finishedBytes) spFinishedRecord .connected
     ⟨failed, rclosed, rcanceled, fragment, by simp [epoch, early, serverConfig, config], suite,
       by simp [sequence, early, serverConfig, config]⟩
-    (by simp [ReadsRecords, serverConfig, config, phase, spCertified_outgoing])
+    (by simp [ReadsRecords, OwesFlight, serverConfig, config, phase, spCertified_outgoing])
     (by decide +kernel)
     (by simp +decide [epoch, early])
     (by simpa [bumpRead, early, phase] using awaiting)

@@ -432,7 +432,7 @@ theorem postServerHelloStep :
     (by simpa [peerRecord] using deliver)
   have step := Step.receive pAfterHello _
     (recordBytes (peerRecord (.serverHello serverHello))) (peerRecord (.serverHello serverHello)) []
-    (by rfl) (by rfl) (by simp +decide [ReadsRecords]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) record
   simpa +decide [commitMessage, applyMessage, installHandshake, append] using step
 
 theorem postEncryptedSteps : ∀ n ∈ [3, 4, 5, 6],
@@ -443,24 +443,24 @@ theorem postEncryptedSteps : ∀ n ∈ [3, 4, 5, 6],
   rcases member with rfl | rfl | rfl | rfl
   · have step := postReceiveStep pAfterServerHello (.encryptedExtensions encryptedExtensions)
       (peerRecord (.encryptedExtensions encryptedExtensions)) .serverAuth
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := postReceiveStep pAfterExtensions (.certificate certificate)
       (peerRecord (.certificate certificate)) .serverVerify
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by
         simp +decide [peerRecord]
         decide +kernel)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := postReceiveStep pAfterCertificate (.certificateVerify verify)
       (peerRecord (.certificateVerify verify)) .serverFinished
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := postReceiveStep pAfterVerify (.finished finishedBytes)
       (peerRecord (.finished finishedBytes)) .clientStart
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     convert step using 1 <;>
       simp [commitMessage, applyMessage, installApplication, setTraffic, append, bumpRead, bump,
@@ -472,7 +472,7 @@ theorem requestStep :
     Step postCodec crypto postConfig pConnected (postInputs 8) pRequested (postEffects 8) := by
   have step := postReceiveStep pConnected (.certificateRequest postRequest) requestRecord
     .connected
-    (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel)
+    (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel)
     (by simp +decide)
     (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
   simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
