@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.rules_Before
-public import FictionetEngineTcp.Groups.send_SentRing_front
+public import FictionetEngineTcp.Groups.rules_Tcp_persisting
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_SentRing_slot

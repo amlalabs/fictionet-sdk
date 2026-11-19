@@ -2989,7 +2989,8 @@ impl<
         h.resent
     }
 
-    /// The timer bookkeeping of `finalize`.
+    /// The timer bookkeeping of `finalize`: each row is computed by its own
+    /// function from the connection after the event, then stored.
     fn timers(&mut self, before: &Before, refresh: bool, resent: bool, acked: bool) {
         let running = self.tcb.live();
         let advanced = !holds_sequence(before.state) | (before.snd_una < self.tcb.snd_una);
@@ -3004,8 +3005,21 @@ impl<
         } else {
             self.user_deadline_at(before, refresh, advanced, retransmit)
         };
-        self.probe_and_keep(before);
-        self.override_timer(before);
+        self.other_timers(before, acked);
+    }
+
+    /// The persist, keep-alive, override and delayed-ACK rows of `timers`
+    /// (RFC 9293 sections 3.8.6.1, 3.8.4, 3.8.6.2.1 and 3.8.6.3).
+    fn other_timers(&mut self, before: &Before, acked: bool) {
+        let rto = self.tcb.rto();
+        let probe = self.persist_deadline(rto);
+        let interval = self.persist_interval(before, rto);
+        self.tcb.set_deadline(PROBE, probe);
+        self.tcb.probe_interval = interval;
+        let keep = self.keep_deadline();
+        self.tcb.set_deadline(KEEP, keep);
+        let override_at = self.override_deadline(before);
+        self.tcb.set_deadline(OVERRIDE, override_at);
         if acked {
             self.tcb.set_deadline(ACK_DUE, None);
             self.tcb.unacked_bytes = 0;
@@ -3072,53 +3086,59 @@ impl<
         }
     }
 
-    /// RFC 9293 sections 3.8.6.1 and 3.8.4: the zero-window probe and the
-    /// keep-alive deadlines.
-    fn probe_and_keep(&mut self, before: &Before) {
-        let now = self.tcb.now;
-        let rto = self.tcb.rto();
-        let probe = if self.persisting() {
+    /// RFC 9293 section 3.8.6.1: the persist deadline, kept while the
+    /// timer runs, else one RTO from now; none when not persisting.
+    fn persist_deadline(&self, rto: u64) -> Option<u64> {
+        if self.persisting() {
             match self.tcb.deadline(PROBE) {
                 Some(at) => Some(at),
-                None => Some(later(now, rto)),
+                None => Some(later(self.tcb.now, rto)),
             }
         } else {
             None
-        };
-        self.tcb.set_deadline(PROBE, probe);
-        if before.probe_at.is_none() {
-            self.tcb.probe_interval = rto;
         }
-        let keep = if self.keep_alive_eligible() {
+    }
+
+    /// RFC 9293 section 3.8.6.1: the persist interval, restarted at the RTO
+    /// when the persist timer was not running before the event.
+    fn persist_interval(&self, before: &Before, rto: u64) -> u64 {
+        if before.probe_at.is_none() {
+            rto
+        } else {
+            self.tcb.probe_interval
+        }
+    }
+
+    /// RFC 9293 section 3.8.4: the keep-alive deadline, kept while it runs,
+    /// else the idle interval after the last segment received.
+    fn keep_deadline(&self) -> Option<u64> {
+        if self.keep_alive_eligible() {
             match self.tcb.deadline(KEEP) {
                 Some(at) => Some(at),
                 None => Some(later(self.tcb.last_received, self.tcb.keep_idle)),
             }
         } else {
             None
-        };
-        self.tcb.set_deadline(KEEP, keep);
+        }
     }
 
-    /// RFC 9293 section 3.8.6.2.1: the override timer, armed while text
-    /// waits and the window is open.
-    fn override_timer(&mut self, before: &Before) {
-        let now = self.tcb.now;
+    /// RFC 9293 section 3.8.6.2.1: the override deadline, armed while text
+    /// waits and the window is open, restarted when SND.NXT moved.
+    fn override_deadline(&self, before: &Before) -> Option<u64> {
         let stalled = (self.unsent == 0)
             | !self.tcb.sending()
             | (self.payload_limit() == 0)
             | (self.tcb.usable_right() <= self.tcb.snd_next);
-        let override_at = if stalled {
+        if stalled {
             None
         } else {
             let current = self.tcb.deadline(OVERRIDE);
             if current.is_none() | (before.snd_next < self.tcb.snd_next) {
-                Some(later(now, self.tcb.override_timeout))
+                Some(later(self.tcb.now, self.tcb.override_timeout))
             } else {
                 current
             }
-        };
-        self.tcb.set_deadline(OVERRIDE, override_at);
+        }
     }
 }
 
