@@ -14,6 +14,8 @@ package quicShapeProofs where
 @[default_target] lean_lib QuicShapeProofs
 @[default_target] lean_lib QuicPacketTransitions
 @[default_target] lean_lib QuicPacketRecovery
+@[default_target] lean_lib QuicPacketLoss
+@[default_target] lean_lib QuicPacketLossWitness
 @[default_target] lean_lib QuicPacketRepair
 @[default_target] lean_lib QuicPacketRetention
 @[default_target] lean_lib QuicPacketNumber
