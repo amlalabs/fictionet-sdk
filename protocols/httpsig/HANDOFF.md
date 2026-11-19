@@ -94,13 +94,13 @@ Branch `rebuild/proto-httpsig` started from SDK `main` at `5d3e2f106991551febc34
 
 ## Benchmarks
 
-Divan and `fictionet-bench-support` reuse caller buffers across iterations. The latest 100-sample run reported the following Linux measurements. Divan observed zero allocation activity in the measured calls. The SDK branch exposes `Bench::run`, which reports allocation telemetry.
+Divan and `fictionet-bench-support` reuse caller buffers across iterations. The Linux run used one thread and 100 samples of 32 calls each. The parser and serializer use the public signature API, including label, component, and metadata validation in the parse workload. Divan reported zero allocation activity in the measured calls. The SDK branch exposes `Bench::run` and its allocation telemetry.
 
 | Operation | Bytes | Median | Instructions per call |
 | --- | ---: | ---: | ---: |
-| Parse Signature-Input | 104 | 88.75 ns | 2,716 |
-| Serialize Signature-Input | 104 | 104.3 ns | 3,418 |
-| Write the AAuth signature base | 266 | 277.8 ns | 9,272 |
+| Parse Signature-Input | 104 | 152.0 ns | 5,124 |
+| Serialize Signature-Input | 104 | 100.9 ns | 3,415 |
+| Write the AAuth signature base | 266 | 274.7 ns | 9,272 |
 
 ## Continuation proofs
 
