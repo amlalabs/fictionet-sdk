@@ -3,7 +3,8 @@ import Http3EngineSpec.Instructions
 
 /-!
 The encoder-stream reader's cap at 2^64 - 1 (`Adapter.encoderLimits`) changes
-no outcome. RFC 9204 section 4.3.1 makes a Set Dynamic Table Capacity past the
+no outcome on octets that complete to an instruction, and one outcome
+otherwise (below). RFC 9204 section 4.3.1 makes a Set Dynamic Table Capacity past the
 advertised maximum a QPACK_ENCODER_STREAM_ERROR, and section 4.3.4 does the
 same for a Duplicate of an entry the table does not hold. An instruction whose
 integer is 2^64 or more is read as `.malformed id ⟨.encoderStream,
@@ -16,8 +17,16 @@ inside such an integer, the capped reader fails at once while the uncapped
 one asks for more; every completion is then outside the domain
 (`encoder_limits_truncated`), so the early fault is `receiveEncoder`'s for
 whichever instruction the octets complete to
-(`encoder_limits_truncated_read`). The examples at the end, with reader
-limits wider than 64 bits, show each set of hypotheses holds.
+(`encoder_limits_truncated_read`). `encoder_limits_truncated_cases` lists
+every outcome of the uncapped reader on those octets and any continuation:
+it waits, it reads the same encoder-stream error, or it delivers such an
+instruction. Where it waits and the stream then ends inside the integer, the
+uncapped reader's end is H3_CLOSED_CRITICAL_STREAM (`encoder_limits_end`)
+while the capped reader has already raised QPACK_ENCODER_STREAM_ERROR. That
+is the one accepted difference, which RFC 7541 section 5.1 permits (an
+integer past the decoder's limit is a decoding error). The examples at the
+end, with reader limits wider than 64 bits, show each set of hypotheses and
+each outcome holds.
 -/
 
 namespace Http3Engine.Interface
@@ -371,6 +380,88 @@ theorem encoder_limits_truncated_read {a : Adapter} {c : Config} {s : Connection
       (by omega) outside
     simp [faultResult, receiveEncoder, routed, refused]
 
+/-- What `readNext` makes of an encoder-stream parse. -/
+def encoderOutcome (id : Nat) : Except Qpack.Fail (EncoderInstr × Bytes) → Read
+  | .ok (i, rest) => .input (.encoder id i) rest
+  | .error .truncated => .more
+  | .error _ => .input (.malformed id ⟨.encoderStream, .connection⟩) []
+
+/-- The encoder-stream branch of `readNext`, over any reader limits. -/
+def encoderRead (lim : Qpack.Limits) (id : Nat) : Bytes → Read
+  | [] => .more
+  | b :: bs => encoderOutcome id (Qpack.parseEncoderInstr lim (b :: bs))
+
+/-- On an encoder stream still being read, `readNext` is `encoderRead` with
+the capped limits. -/
+theorem readNext_encoder {a : Adapter} {c : Config} {s : Connection} {id : Nat} {r : Stream}
+    (found : s.streams id = some r) (reading : r.receivingOpen = true) (typed : r.kind = .encoder)
+    (bytes : Bytes) : readNext a c s id bytes = encoderRead (a.encoderLimits c) id bytes := by
+  cases bytes with
+  | nil => simp [readNext, encoderRead, found, reading]
+  | cons b bs =>
+    simp only [readNext, encoderRead, found, reading, typed, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    cases h : Qpack.parseEncoderInstr (a.encoderLimits c) (b :: bs) with
+    | ok v => obtain ⟨i, rest⟩ := v; rfl
+    | error e => cases e <;> rfl
+
+/-- Every outcome of the uncapped reader on such octets and any continuation
+`more`, next to the capped reader's connection error on the octets alone:
+- the uncapped reader still waits (`.more`): the stream may stay open, or
+  end inside the integer (`encoder_limits_end`);
+- it reads the same `.malformed id ⟨.encoderStream, .connection⟩` input;
+- it delivers an instruction outside the machine domain, for which
+  `receiveEncoder` gives the capped reader's connection
+  (`encoder_limits_truncated_read`). -/
+theorem encoder_limits_truncated_cases {a : Adapter} {c : Config} {s : Connection} {id : Nat} {r : Stream}
+    (found : s.streams id = some r) (reading : r.receivingOpen = true) (typed : r.kind = .encoder)
+    (routed : s.peerEncoder = some id) (table : (settingsValues c.localSettings).table < 2 ^ 64)
+    (within : Memory.DecoderWithin c s) {bytes : Bytes}
+    (capped : Qpack.parseEncoderInstr (a.encoderLimits c) bytes = .error .overLimit)
+    (truncated : Qpack.parseEncoderInstr (a.encoderLimitsUncapped c) bytes = .error .truncated)
+    (escalate : Bool) (more : Bytes) :
+    readNext a c s id bytes = .input (.malformed id ⟨.encoderStream, .connection⟩) [] ∧
+      (encoderRead (a.encoderLimitsUncapped c) id (bytes ++ more) = .more ∨
+        encoderRead (a.encoderLimitsUncapped c) id (bytes ++ more) =
+          .input (.malformed id ⟨.encoderStream, .connection⟩) [] ∨
+        ∃ i rest, encoderRead (a.encoderLimitsUncapped c) id (bytes ++ more) = .input (.encoder id i) rest ∧
+          ¬ EncoderInDomain i ∧
+          faultResult c s id ⟨.encoderStream, .connection⟩ escalate = receiveEncoder c s id i) := by
+  obtain ⟨read, every⟩ :=
+    encoder_limits_truncated_read found reading typed routed table within capped truncated escalate
+  refine ⟨read, ?_⟩
+  cases bytes with
+  | nil => simp [Qpack.parseEncoderInstr] at capped
+  | cons b bs =>
+    have unfolded : encoderRead (a.encoderLimitsUncapped c) id ((b :: bs) ++ more) =
+        encoderOutcome id (Qpack.parseEncoderInstr (a.encoderLimitsUncapped c) ((b :: bs) ++ more)) := by
+      rw [List.cons_append]; rfl
+    rw [unfolded]
+    cases parsed : Qpack.parseEncoderInstr (a.encoderLimitsUncapped c) ((b :: bs) ++ more) with
+    | ok v =>
+      obtain ⟨i, rest⟩ := v
+      exact Or.inr (Or.inr ⟨i, rest, rfl, encoder_limits_truncated a c capped truncated parsed,
+        every more rest i parsed⟩)
+    | error e =>
+      cases e with
+      | truncated => exact Or.inl rfl
+      | overLimit => exact Or.inr (Or.inl rfl)
+      | badHuffman => exact Or.inr (Or.inl rfl)
+
+/-- The one accepted difference (RFC 7541 section 5.1 lets a decoder treat an
+integer past its limit as a decoding error, which RFC 9204 section 4.1.1 makes
+QPACK_ENCODER_STREAM_ERROR here). Where the uncapped reader would wait and the
+stream then ends inside the integer, the end goes to `receiveFinish` and is
+H3_CLOSED_CRITICAL_STREAM (RFC 9114 section 6.2.1); the capped reader has
+already closed the connection with QPACK_ENCODER_STREAM_ERROR
+(`encoder_limits_truncated_read`). Both are connection errors. -/
+theorem encoder_limits_end {c : Config} {s : Connection} {id : Nat} {r : Stream}
+    (found : s.streams id = some r) (reading : r.receivingOpen = true) (typed : r.kind = .encoder)
+    (idle : r.pending = []) (left : Bytes) :
+    finishInput s id left = .finish id ∧ receiveFinish c s id = connectionError s .closedCritical := by
+  refine ⟨?_, ?_⟩
+  · simp [finishInput, found, typed, Kind.framed]
+  · simp [receiveFinish, found, reading, idle, processFinish, typed]
+
 end Http3Engine.Interface
 
 namespace Http3Engine.Interface.Instructions.Examples
@@ -458,8 +549,44 @@ example : readNext wideAdapter Http3Engine.Examples.tableConfig connection 3 cap
     (by simp [connection, putStream]) rfl rfl (by simp [connection, putStream]) (by decide) connection_within
     capacity_open_capped capacity_open_truncated false
 
+/-- Each outcome of `encoder_limits_truncated_cases` happens on
+`capacityOpen`: with no more octets the uncapped reader waits, with `[0]` it
+delivers `setCapacity (2^64)`, and with four more continued octets it passes
+its own 12-octet limit and reads the same encoder-stream error. -/
+theorem encoderRead_of_parse {lim : Qpack.Limits} {bytes : Bytes} (nonempty : bytes ≠ [])
+    {result : Except Qpack.Fail (EncoderInstr × Bytes)} (parsed : Qpack.parseEncoderInstr lim bytes = result) :
+    encoderRead lim 3 bytes = encoderOutcome 3 result := by
+  cases bytes with
+  | nil => exact absurd rfl nonempty
+  | cons b bs => rw [← parsed]; rfl
+
+theorem capacity_open_waits :
+    encoderRead (wideAdapter.encoderLimitsUncapped Http3Engine.Examples.tableConfig) 3 (capacityOpen ++ []) =
+      .more :=
+  encoderRead_of_parse (by decide +kernel) (by decide +kernel : _ = .error .truncated)
+
+theorem capacity_open_completes :
+    encoderRead (wideAdapter.encoderLimitsUncapped Http3Engine.Examples.tableConfig) 3 (capacityOpen ++ [0]) =
+      .input (.encoder 3 (.setCapacity (2 ^ 64))) [] :=
+  encoderRead_of_parse (by decide +kernel) (by decide +kernel : _ = .ok (.setCapacity (2 ^ 64), []))
+
+theorem capacity_open_errs :
+    encoderRead (wideAdapter.encoderLimitsUncapped Http3Engine.Examples.tableConfig) 3
+        (capacityOpen ++ [0x80, 0x80, 0x80, 0x80]) =
+      .input (.malformed 3 ⟨.encoderStream, .connection⟩) [] :=
+  encoderRead_of_parse (by decide +kernel) (by decide +kernel : _ = .error .overLimit)
+
+/-- And when stream `3` ends there, the uncapped reader's end is
+H3_CLOSED_CRITICAL_STREAM. -/
+example : finishInput connection 3 capacityOpen = .finish 3 ∧
+    receiveFinish Http3Engine.Examples.tableConfig connection 3 = connectionError connection .closedCritical :=
+  encoder_limits_end (r := { kind := .encoder, isLocal := false, sendingOpen := false })
+    (by simp [connection, putStream]) rfl rfl rfl capacityOpen
+
 end Http3Engine.Interface.Instructions.Examples
 
 #print axioms Http3Engine.Interface.encoder_limits_read
 #print axioms Http3Engine.Interface.encoder_limits_truncated
 #print axioms Http3Engine.Interface.encoder_limits_truncated_read
+#print axioms Http3Engine.Interface.encoder_limits_truncated_cases
+#print axioms Http3Engine.Interface.encoder_limits_end

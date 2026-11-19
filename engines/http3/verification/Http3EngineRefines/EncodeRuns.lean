@@ -359,8 +359,12 @@ theorem encode_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
 
 /-- The encode run on the example client: Set Dynamic Table Capacity 34 is
 queued on stream `6`; 35 and Duplicate 0 are refused. -/
-theorem example_encode_run : ∃ (s s11 s12 : Engine 1030#usize 12#usize 16#usize),
+theorem example_encode_run : ∃ (s s6 s11 s12 : Engine 1030#usize 12#usize 16#usize),
     Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) ∧
+    Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 2#u64,
+        .Drain 2#u64 0#u64, .PeerOpen 3#u64, .Prefix 3#u64 0#u64 false] s6 ∧
+    Takes s6 [.Frame 3#u64 (.Settings tableSettings) true, .OpenQpack .Encoder, .Drain 1#u64 0#u64,
+        .Opened ⟨0#u64, 1#u64, .Uni⟩ 6#u64, .Drain 1#u64 0#u64] s11 ∧
     Rel Http3Engine.Examples.config s11 (encoderReady Http3Engine.Examples.config Http3Engine.Examples.negotiated) ∧
     Http3.handle s11 (.Encode (.SetCapacity 34#u64)) = ok (.Ok (), s12) ∧
     Rel Http3Engine.Examples.config s12 (encodeSized Http3Engine.Examples.config Http3Engine.Examples.negotiated) ∧
@@ -370,9 +374,9 @@ theorem example_encode_run : ∃ (s s11 s12 : Engine 1030#usize 12#usize 16#usiz
     Http3.handle s11 (.Encode (.SetCapacity 35#u64)) = ok (.Err .Invalid, s11) ∧
     Http3.handle s11 (.Encode (.Duplicate 0#u64)) = ok (.Err .Invalid, s11) := by
   obtain ⟨s, hs⟩ := example_new
-  obtain ⟨_, s11, s12, _, _, rel11, _, _, h12, rel12, l12, cap12, r35, r0, _⟩ := encode_run
+  obtain ⟨s6, s11, s12, t6, t11, rel11, _, _, h12, rel12, l12, cap12, r35, r0, _⟩ := encode_run
     exampleConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered rfl rfl rfl s hs
-  exact ⟨s, s11, s12, hs, rel11, h12, rel12, l12, cap12, r35, r0⟩
+  exact ⟨s, s6, s11, s12, hs, t6, t11, rel11, h12, rel12, l12, cap12, r35, r0⟩
 
 #print axioms encode_run
 #print axioms example_encode_run
