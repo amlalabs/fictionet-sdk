@@ -18,7 +18,16 @@ pick the first state at or before step `n` that holds a key of that name,
 and the run-level functions are the engine's own record functions at that
 state (`keyBytes`, `nonce`, `trafficSuite`, `expandLabel` with the "iv"
 label). Keys of a name nobody held get no decryption and an all-zero IV of
-a valid length. -/
+a valid length.
+
+Both directions use the key's own suite, `trafficSuite` (the PSK's suite
+for the early key, RFC 8446 sections 4.2.10 and 7.3). The engine's sender
+does too (`SendRecord.encrypted`). Its receiver opens every record with
+the connection suite `c.suite` (`ReceiveRecord.encrypted`); for early
+records the two agree only because accepting early data requires the
+selected suite to be the PSK's (`EarlyParameters`, `p.suite = c.suite`).
+The early key is installed at the ClientHello, before the server selects a
+suite, so a state-by-state `c.suite` would change under a held key. -/
 
 namespace TlsEngine
 
@@ -102,10 +111,10 @@ def LabeledRun.writeHolder (r : LabeledRun w k cfg) (n : Nat) (t : Tls.TrafficKe
     Option (State × Traffic) :=
   (r.writeStep n t).bind fun m => (r.writeAt m t).map fun tr => (r.states m, tr)
 
-/-- The suite information of the run's peer key `t`; the engine opens with
-the connection's suite (`ReceiveRecord.encrypted`). -/
+/-- The suite information of the run's peer key `t`: the key's own suite
+(`trafficSuite`, the PSK's suite for the early key, RFC 8446 section 4.2.10). -/
 def LabeledRun.readInfo (r : LabeledRun w k cfg) (n : Nat) (t : Tls.TrafficKey) : SuiteInfo :=
-  ((r.readHolder n t).map fun p => infoOf k p.1.suite).getD fallbackInfo
+  ((r.readHolder n t).map fun p => infoOf k (trafficSuite p.1 p.2)).getD fallbackInfo
 
 /-- The suite information of the run's own key `t`; the engine seals with
 `trafficSuite` (`SendRecord.encrypted`). -/
@@ -128,8 +137,8 @@ decrypts as the engine opens records at the first state holding `t`, under
 that key's write_iv. -/
 def LabeledRun.readCrypto (r : LabeledRun w k cfg) (n : Nat) : Tls.ReadCrypto where
   decrypt t nonce additional ciphertext :=
-    (r.readHolder n t).bind fun p => (k.suite p.1.suite).bind fun info =>
-      k.aeadOpen p.1.suite (keyBytes w k p.1 p.2 info) nonce additional ciphertext
+    (r.readHolder n t).bind fun p => (k.suite (trafficSuite p.1 p.2)).bind fun info =>
+      k.aeadOpen (trafficSuite p.1 p.2) (keyBytes w k p.1 p.2 info) nonce additional ciphertext
   iv t := match r.readHolder n t with
     | some p => trafficIv w k p.1 p.2 (r.readInfo n t)
     | none => List.replicate (Tls.ivLength (r.readInfo n t).nonceMin) 0
@@ -234,9 +243,9 @@ suite, key and nonce construction (`ReceiveRecord.encrypted`). -/
 theorem LabeledRun.readCrypto_holder (r : LabeledRun w k cfg) {n : Nat} {t : Tls.TrafficKey}
     {c : State} {tr : Traffic} (held : r.readHolder n t = some (c, tr)) :
     (∀ nonce additional ciphertext, (r.readCrypto n).decrypt t nonce additional ciphertext =
-      (k.suite c.suite).bind fun info =>
-        k.aeadOpen c.suite (keyBytes w k c tr info) nonce additional ciphertext) ∧
-    (∀ info, k.suite c.suite = some info → (r.readCrypto n).iv t = trafficIv w k c tr info) := by
+      (k.suite (trafficSuite c tr)).bind fun info =>
+        k.aeadOpen (trafficSuite c tr) (keyBytes w k c tr info) nonce additional ciphertext) ∧
+    (∀ info, k.suite (trafficSuite c tr) = some info → (r.readCrypto n).iv t = trafficIv w k c tr info) := by
   refine ⟨fun _ _ _ => by simp [LabeledRun.readCrypto, held], fun info suite => ?_⟩
   simp [LabeledRun.readCrypto, held, LabeledRun.readInfo, infoOf, suite]
 
