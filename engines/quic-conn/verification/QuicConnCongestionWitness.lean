@@ -34,7 +34,7 @@ def b15 : Machine :=
     ptoCount := b14.ptoCount + 1, timerSet := b14.now } recBefore
 
 macro "bsimp" loc:(Lean.Parser.Tactic.location)? : tactic =>
-  `(tactic| simp [-List.reduceReplicate, b15, b14, b13, recBefore, initial_unsampled,
+  `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons, b15, b14, b13, recBefore, initial_unsampled,
     c12, c11, c10, c9, c8, c7, c6, c5, c4, c3, c2, c1, c0,
     clocked, probed, BurstLimit, peerMaxAckDelay, initial_smoothed,
     rec0, rec1, initial, hdr, chFrames, chCore, pingFrames, hello, cfg, addr, cid, own,
@@ -184,7 +184,7 @@ noncomputable def a22 : Machine :=
     ptoCount := a21.ptoCount + 1, timerSet := a21.now } rowThree
 
 macro "csimp" loc:(Lean.Parser.Tactic.location)? : tactic =>
-  `(tactic| simp [-List.reduceReplicate, a22, a21, a20, a19, a18, a17, a16, a15, a14,
+  `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons, a22, a21, a20, a19, a18, a17, a16, a15, a14,
     a13, a12, a11, a10, a9, z1, z0, acknowledgeFrame, rowOne, rowTwo, rowThree,
     DutiesWitness.ackedZero, DutiesWitness.a1f, DutiesWitness.ackedTable, DutiesWitness.a1,
     DutiesWitness.qa, DutiesWitness.ackZero, firstSample, DutiesWitness.q1,

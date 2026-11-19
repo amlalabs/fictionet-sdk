@@ -747,6 +747,11 @@ def Frame.ackRanges : Frame → List (Nat × Nat)
   | .ack largest _ first ranges _ => AckIntervals largest first ranges
   | _ => []
 
+/-- RFC 9000 section 19.3: whether a frame is an ACK frame (type 0x02 or 0x03). -/
+def Frame.isAck : Frame → Bool
+  | .ack .. => true
+  | _ => false
+
 /-- RFC 9000 sections 13.2.1 and 19.3: whether this ACK covers a packet. -/
 def Frame.ackCovers (frame : Frame) (number : Nat) : Bool :=
   frame.ackRanges.any (fun r => decide (r.1 ≤ number ∧ number ≤ r.2))
@@ -3017,6 +3022,7 @@ def Coalescable (s : Machine) : Prop :=
       (∃ owed deadline, s.ackOwed space owed = some deadline ∧
         (space, owed) ∉ s.pendingStreamPackets) →
       ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames) ∧
+    (frames.filter Frame.isAck).length ≤ 1 ∧
     (Retiring s.phase → ∃ f ∈ frames, CloseFrame space s.closeError s.closeReason f) ∧
     (Retiring s.phase → s.discarded .handshake = true → space = .application) ∧
     (s.pathTooSmall header.address = true →
@@ -3395,6 +3401,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
         (∃ owed deadline, s.ackOwed space owed = some deadline ∧
           (space, owed) ∉ s.pendingStreamPackets) →
         ∃ largest delay first ranges ecn, Frame.ack largest delay first ranges ecn ∈ frames)
+      -- Engine choice (RFC 9000 sections 13.2.3 and 19.3: one ACK frame carries
+      -- every range the sender reports, and no rule asks for a second one): at
+      -- most one ACK frame per packet. Section 14.1 expands a short Initial
+      -- datagram with PADDING or by coalescing, never with repeated ACK frames.
+      (oneAck : (frames.filter Frame.isAck).length ≤ 1)
       (closeContents : Retiring s.phase → ∃ f ∈ frames, CloseFrame space s.closeError s.closeReason f)
       (closeLevel : Retiring s.phase → s.discarded .handshake = true → space = .application)
       (pathUsable : s.pathTooSmall header.address = true →
