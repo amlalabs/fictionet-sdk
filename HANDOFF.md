@@ -1419,6 +1419,21 @@ unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
 
+## Checks at the end of round 27
+
+No Rust changed. `cargo xtask aeneas --check engine-dns`: unchanged.
+Full package `lake build --wfail` (4967 jobs, no `sorryAx`), with the new
+`DnsZoneLoad` target; `#print axioms` on `wake_opening`,
+`decodeRData_reloads`, `decode_records_from`, `reloads_of_canon`,
+`wireValid_reloads`, `provisioned_onLoad_iff`: `propext`,
+`Classical.choice`, `Quot.sound` (some only the first and last). Gate
+(`gate.sh`, once, record `verify-runs/1795066921816533284.json`, this
+worktree, commit `8b58f0e08b`): translations passed, then the same
+infrastructure refusal as round 26 ("Lake did not complete its protocol"
+at Mathlib's post-update hooks during workspace startup,
+`lake-workspaces/c46cf623fa420f5e/startup.log`). No Lean error from this
+package. For infrastructure.
+
 ## Checks at the end of round 26
 
 Engine: cargo test (44 unit, `difftest` 31 pass and 1 ignored with its
