@@ -127,6 +127,9 @@ public import FictionetEngineDhcp.Groups.server_receive_pool_of_loop
 public import FictionetEngineDhcp.Groups.server_Activity
 public import FictionetEngineDhcp.Groups.server_ReplyType
 public import FictionetEngineDhcp.Groups.server_Unicast
+public import FictionetEngineDhcp.Groups.server_receive_binding_for_loop
+public import FictionetEngineDhcp.Groups.server_receive_configured_duration_loop
+public import FictionetEngineDhcp.Groups.server_receive_zero_seconds
 public import FictionetEngineDhcp.Groups.server_Storage
 public import FictionetEngineDhcp.Groups.server_Dest
 public import FictionetEngineDhcp.Groups.server_ClientKey_Insts_CoreCloneClone_clone

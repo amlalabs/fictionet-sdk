@@ -1,6 +1,7 @@
 //! The decisions of a received message, one function per spec function of
 //! `ServerReceive` in `engines/dhcp/verification/DhcpEngineSpec.lean`:
-//! the client key test, `registered`, `receivePool` and `available`.
+//! the client key test, `registered`, `receivePool`, `available`,
+//! `bindingFor` and `policyDuration`.
 //! `Server::receive` (the next step) calls them; until it exists they are
 //! used only by the tests and the proofs.
 #![allow(dead_code)]
@@ -8,8 +9,10 @@
 use fictionet_proto_dhcp::dhcp;
 
 use super::{
-    Activity, Binding, ClientKey, HeldOffer, Hold, PendingOffer, Pool, Server, ServerConfig,
+    Activity, Binding, ClientKey, HeldOffer, Hold, LeaseRequests, PendingOffer, Pool, Server,
+    ServerConfig,
 };
+use crate::Duration;
 
 /// `ClientKey` equality: the same kind of identity with the same octets.
 pub(super) fn same_key(a: &ClientKey, b: &ClientKey) -> bool {
@@ -187,6 +190,75 @@ pub(super) fn checked_elsewhere<B>(
         i += 1;
     }
     found
+}
+
+/// `bindingFor`: the row of the first binding of `key` (RFC 2131 section
+/// 4.2, exact key).
+pub(super) fn binding_for(bindings: &[Binding], key: &ClientKey) -> Option<usize> {
+    let mut i = 0;
+    while i < bindings.len() {
+        if same_key(&bindings[i].key, key) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The lease duration configured for `key`, from the first row naming it.
+pub(super) fn configured_duration(
+    table: &[(ClientKey, Duration)],
+    key: &ClientKey,
+) -> Option<Duration> {
+    let mut i = 0;
+    while i < table.len() {
+        if same_key(&table[i].0, key) {
+            return Some(table[i].1);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether `d` is zero seconds.
+fn zero_seconds(d: Duration) -> bool {
+    match d {
+        Duration::Seconds(n) => n == 0,
+        Duration::Infinity => false,
+    }
+}
+
+/// `policyDuration`: RFC 2131 sections 4.2 and 4.3.1, the client's
+/// configured duration; else the pool default when no lease is asked for,
+/// requests are ignored or zero is asked for; else the asked lease within
+/// the pool maximum.
+pub(super) fn policy_duration(
+    config: &ServerConfig,
+    key: &ClientKey,
+    lease_time: Option<Duration>,
+    pool: &Pool,
+) -> Duration {
+    match configured_duration(&config.client_lease_durations, key) {
+        Some(d) => return d,
+        None => {}
+    }
+    let wanted = match lease_time {
+        Some(w) => w,
+        None => return pool.default_lease,
+    };
+    let requests = config.lease_requests;
+    match requests {
+        LeaseRequests::Ignored => return pool.default_lease,
+        LeaseRequests::Honored => {}
+    }
+    if zero_seconds(wanted) {
+        return pool.default_lease;
+    }
+    if crate::dur_le(wanted, pool.maximum_lease) {
+        wanted
+    } else {
+        pool.maximum_lease
+    }
 }
 
 impl<B, const OUT: usize> Server<B, OUT> {
