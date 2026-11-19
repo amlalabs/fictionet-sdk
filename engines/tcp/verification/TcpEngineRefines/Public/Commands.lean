@@ -3,8 +3,9 @@ import TcpEngineRefines.Events.Abort
 import TcpEngineRefines.Events.Below
 import TcpEngineRefines.Events.Close
 import TcpEngineRefines.Send.WriteCore
+import TcpEngineRefines.Events.Request
 
-/-! # Four commands: cores and public step theorems (unit T3)
+/-! # Five commands: cores and public step theorems (unit T3)
 
 Each command's core (`Events/`, `Send/WriteCore.lean`) meets
 `CommandCore`, for every input. `command_event_of_core` (Trunk/Wrap.lean)
@@ -14,6 +15,8 @@ then gives the command's public step theorem `CommandEventAt`.
 - `reject_contract`: refusing a pending request (RFC 9293 section 3.10.2).
 - `close_contract`: CLOSE (RFC 9293 section 3.10.4).
 - `write_contract`: SEND (RFC 9293 section 3.10.2), through the clip.
+- `request_contract`: a pending connection request (RFC 9293 section
+  3.9.1.1), through the clip.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -74,6 +77,34 @@ theorem write_contract (W : World B S) (data : byte_stream.octets.Octets B) (urg
       rw [same]
       exact h)
 
+/-! ## `.request` -/
+
+/-- The core of a pending connection request meets the contract for every
+input (RFC 9293 section 3.9.1.1 with the PENDING state, and section 3.4.3's
+quiet time): `command_core` clips the SYN's payload first
+(`payload_normalize_spec`), which keeps its octets and leaves both pieces
+formed and exact, so `request_arm` runs on the clipped SYN and the arrival
+means the same. Quiet time may block the request; either way it releases
+no deferred segment. -/
+theorem request_contract (W : World B S) (syn : types.Arrival B) (wait : U64) :
+    CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Request syn wait) := by
+  intro s a t mid _ _
+  refine ⟨0, trivial, trivial, ?_⟩
+  simp only [command, TcpSpec.Command.event]
+  have none : TcpSpec.guardedRelease t a.choice (.request (arrival W.view syn) wait.val) = [] := by
+    unfold TcpSpec.guardedRelease
+    split <;> rfl
+  obtain ⟨p, hp, he, hf1, hf2, h1, h2⟩ := payload_normalize_spec W syn.segment.payload
+  have ha : arrival W.view { syn with segment := { syn.segment with payload := p } } =
+      arrival W.view syn := by
+    simp only [arrival, segment, he]
+  obtain ⟨s', h, m⟩ := request_arm W a.choice mid
+    { syn with segment := { syn.segment with payload := p } } wait ⟨h1, h2⟩ ⟨hf1, hf2⟩
+  simp only [ha] at h m
+  refine ⟨s', _, ?_, by rw [none, List.nil_append], m⟩
+  simp only [rules.Tcp.command_core, hp, bind_ok]
+  exact h
+
 /-! ## The public step theorems, over the finalizer's contract -/
 
 /-- RFC 9293 section 3.10.5: the translated ABORT is the machine's step
@@ -105,6 +136,16 @@ theorem write_event (W : World B S)
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Write data urgent) :=
   command_event_of_core W _ fin (write_contract W data urgent)
 
+/-- RFC 9293 section 3.9.1.1 with the PENDING state: the translated
+connection request is the machine's step for it, for every input. -/
+theorem request_event (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (syn : types.Arrival B) (wait : U64) :
+    CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Request syn wait) :=
+  command_event_of_core W _ fin (request_contract W syn wait)
+
+#print axioms request_contract
+#print axioms request_event
 #print axioms reset_event
 #print axioms reject_event
 #print axioms close_event
