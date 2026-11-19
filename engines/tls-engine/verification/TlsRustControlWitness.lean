@@ -1298,6 +1298,46 @@ theorem early_application_send_witness :
 
 #print axioms early_application_send_witness
 
+/-- A provisioned external PSK has no ticket field imposing a 32-bit byte
+bound. The raw spec can enable an early send that crosses the Rust counter's
+representable range, so raw refusal requires an explicit engine limit. -/
+theorem spec_early_application_at_counter_limit (sent : Nat) (next : sent + 1 = 2 ^ 64) :
+    let cfg : TlsEngine.Config :=
+      { config with psks := [{ TlsEngine.HandshakeExample.externalPsk with earlyLimit := sent + 1 }] }
+    let c := { earlySendState with earlySent := sent }
+    ∃ d, TlsEngine.Transition earlySendCodec crypto cfg ⟨c, []⟩
+      (.input (.earlyApplication [42])) .silent d ∧ d.connection.earlySent = 2 ^ 64 := by
+  dsimp only
+  let cfg : TlsEngine.Config :=
+    { config with psks := [{ TlsEngine.HandshakeExample.externalPsk with earlyLimit := sent + 1 }] }
+  let c := { earlySendState with earlySent := sent }
+  let wire : Tls.Bytes := [23, 3, 3, 0, 2, 42, 23]
+  have sealed : TlsEngine.SendRecord earlySendCodec crypto cfg c 23 [42]
+      (TlsEngine.bumpWrite cfg c 23) wire := by
+    refine .encrypted c 23 [42] 0 TlsEngine.HandshakeExample.info [42, 23] rfl ?_ (by decide)
+      ?_ ?_ ?_ (by decide) (by decide) rfl (by decide) (by simp [TlsEngine.SendContentOk])
+    · change TlsEngine.Epoch.early ≠ .plaintext
+      decide
+    · change 0 < (2 : Nat) ^ 64
+      decide
+    · change 0 < 16777216
+      decide
+    · intro _
+      change 1 < 16777216
+      decide
+  have permission : TlsEngine.earlyAllowed cfg c true := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have budget : c.earlySent + [42].length ≤ TlsEngine.earlyLimit earlySendCodec cfg c := by
+    exact Nat.le_refl (sent + 1)
+  let d := ApplicationSend.target cfg c .Early [42]
+  have legal : TlsEngine.Transition earlySendCodec crypto cfg ⟨c, []⟩
+      (.input (.earlyApplication [42])) .silent ⟨d, [.wire wire]⟩ := by
+    refine .input _ _ [] _ _ (.earlyApplication _ _ _ _ rfl rfl rfl permission budget sealed rfl) ?_
+    change 1 ≤ 16
+    decide
+  exact ⟨_, legal, next⟩
+
+#print axioms spec_early_application_at_counter_limit
+
 private def protectedCloseWire : Slice U8 :=
   Slice.from [23#u8, 3#u8, 3#u8, 0#u8, 4#u8, 1#u8, 0#u8, 21#u8, 0#u8] (by scalar_tac)
 
