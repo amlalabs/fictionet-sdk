@@ -250,11 +250,26 @@ theorem hashed_empty (H : Usize) (pow : ∃ k, H.val = 2 ^ k)
     ∃ s, host.index.Hashed.empty H rows k0 k1 = ok (some s) ∧ HashedRel H s [] := by
   obtain ⟨half, hd, hv⟩ := ok_of_spec (Usize.div_spec (x := H) (y := 2#usize) (by simp))
   have hn : ¬ half < rows := by rw [UScalar.lt_equiv]; simp at hv; omega
+  have init := core.array.from_fn.spec H
+    (host.index.Hashed.empty.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairSocketPairUsize H) ()
+    (fun _ _ => True) (fun _ (o : Option (host.SocketPair × Usize)) => o = none) trivial
+    (fun i g _ _ => by
+      simp [host.index.Hashed.empty.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairSocketPairUsize.call_mut])
+  obtain ⟨a, ha, hav⟩ := ok_of_spec init
+  have empty : a.val = List.replicate H.val none := by
+    apply List.ext_getElem
+    · simp [a.property]
+    · intro j hj _
+      simp [hav j hj]
+  have same : a = Array.repeat H none := by
+    rw [Array.eq_iff]
+    simpa [Array.repeat] using empty
+  rw [same] at ha
   let s : host.index.Hashed H := ⟨k0, k1, Array.repeat H none⟩
   refine ⟨s, ?_, ?_⟩
   · simp [host.index.Hashed.empty, core.num.Usize.is_power_of_two,
       UScalar.is_power_of_two, show H.val.isPowerOfTwo by simpa only [Nat.isPowerOfTwo] using pow,
-      hd, show ¬ half.val < rows.val by simpa only [UScalar.lt_equiv] using hn, s]
+      hd, show ¬ half.val < rows.val by simpa only [UScalar.lt_equiv] using hn, s, ha]
   · constructor
     · simp [held, s, Array.repeat]
     · simp [Map.pairs]
