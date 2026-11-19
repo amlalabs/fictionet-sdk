@@ -1012,6 +1012,145 @@ theorem refused_causes {cfg : Config} {addresses : List UdpSpec.Address}
     (Classical.not_not.mp hopt) (Nat.le_of_not_lt hsize)
     (fun on => Nat.le_of_not_lt fun lt => hdisc ⟨on, lt⟩) (Classical.not_not.mp hroute)
 
+theorem bytesOf_length16 (a : UdpSpec.Address) (v6 : a.isV4 = false) :
+    (bytesOf a).length = 16 := by
+  cases a with
+  | v4 o four => simp [UdpSpec.Address.isV4] at v6
+  | v6 o sixteen => simpa [bytesOf, UdpSpec.Address.octets] using sixteen
+
+theorem datagramFor_length (c : UdpSpec.Send) (a : UdpSpec.Address) :
+    (UdpSpec.datagramFor c a).length = c.payload.length + 8 := by
+  simp [UdpSpec.datagramFor, UdpSpec.octets]
+
+/-- What UDP and the view settle of IP's test of an IPv6 send
+(`IpSpec.Sendable6`). A datagram UDP gives from one of the node's own
+addresses, with a UDP Length that fits 16 bits, meets IP's family, width,
+own-source, multicast-source, Hop Limit, Traffic Class, protocol and jumbo
+tests. IP takes it whole once the five things neither UDP nor the view
+decides hold: the source is not the loopback address, the destination is one
+a node may send to, the send asks for no IPv4 options, the packet fits the
+path now, and a next hop exists. -/
+theorem sendable6_of {cfg : Config} (valid : cfg.Valid) {s : Machine} {o : UdpSpec.Outgoing}
+    {b : Bool} (v6 : o.source.isV4 = false) (dv6 : o.destination.isV4 = false)
+    (own : cfg.own6 (bytesOf o.source) = true)
+    (source : IpSpec.loopback6 (bytesOf o.source) = false)
+    (destination : IpSpec.loopback6 (bytesOf o.destination) = false ∧
+      IpSpec.unspecified6 (bytesOf o.destination) = false ∧
+      IpSpec.scopeZero6 (bytesOf o.destination) = false)
+    (opts : o.options = [])
+    (short : o.bytes.length ≤ 65535)
+    (size : 40 + o.bytes.length ≤
+      IpSpec.emtuS6 cfg s (bytesOf o.source) (bytesOf o.destination))
+    (routable : IpSpec.Routable cfg s true (bytesOf o.source) (bytesOf o.destination)
+      (ipSend o b).tos) :
+    IpSpec.Sendable6 cfg s (ipSend o b) := by
+  have l := valid.own6 _ own
+  have plen : (ipSend o b).payload.length = o.bytes.length := by
+    show (o.bytes.map UdpSpec.toU).length = _
+    exact List.length_map _
+  have spl : IpSpec.sendPayloadLength6 (ipSend o b) = o.bytes.length := by
+    unfold IpSpec.sendPayloadLength6
+    split
+    · rename_i h
+      omega
+    · omega
+  have jumbo : IpSpec.jumboOk6 (ipSend o b) = true := by
+    unfold IpSpec.jumboOk6
+    have h1 : decide (65535 < (ipSend o b).payload.length) = false :=
+      decide_eq_false (by omega)
+    have h2 : ((ipSend o b).protocol != 0) = true := rfl
+    rw [h1, h2]
+    rfl
+  refine ⟨?_, l.1, bytesOf_length16 _ dv6, ?_, ?_, source, destination.1, ?_, destination.2.1,
+    ?_, ?_, ?_, ?_, ?_, jumbo, ?_, routable, destination.2.2⟩
+  · show (!o.source.isV4) = true
+    rw [v6]
+    rfl
+  · show (cfg.own6 (bytesOf o.source) || _) = true
+    rw [own]
+    rfl
+  · show IpSpec.multicast6 (bytesOf o.source) = false
+    cases h : IpSpec.multicast6 (bytesOf o.source) with
+    | false => rfl
+    | true =>
+      unfold IpSpec.multicast6 at h
+      exact absurd (eq_of_beq h) l.2.1
+  · intro h
+    have h17 : (17 : Nat) = 58 := h
+    exact absurd h17 (by decide)
+  · intro x hx
+    have hx : o.ttl.map Fin.val = some x := hx
+    cases ht : o.ttl with
+    | none =>
+      rw [ht] at hx
+      cases hx
+    | some t =>
+      rw [ht] at hx
+      have e : t.val = x := Option.some.inj hx
+      have lt := t.isLt
+      omega
+  · show (o.tos.map Fin.val).getD 0 ≤ 255
+    cases o.tos with
+    | none => exact Nat.zero_le _
+    | some t => exact Nat.le_of_lt_succ t.isLt
+  · show (17 : Nat) ≤ 255
+    decide
+  · show o.options.map UdpSpec.toU = []
+    rw [opts]
+    rfl
+  · rw [spl]
+    omega
+  · rw [spl]
+    exact size
+
+/-- `refused_causes`, IPv6: for a datagram UDP admitted, under the view, not
+`Sendable6` has one of five causes: the source is the loopback address, a
+destination no node may send to (loopback, unspecified, or multicast of
+scope 0), IPv4 options on an IPv6 send, no next hop, or a packet over the
+path's size now. -/
+theorem refused_causes6 {cfg : Config} {addresses : List UdpSpec.Address}
+    {ip : UdpSpec.IpServices} (valid : cfg.Valid) (v : View cfg addresses ip)
+    {u : UdpSpec.State} (ha : u.addresses = addresses) (hi : u.ip = ip)
+    {c : UdpSpec.Send} {a : UdpSpec.Address} (allowed : UdpSpec.SendResult u c (.ok a))
+    (v6 : c.destination.isV4 = false) {s : Machine}
+    (refused : ¬ IpSpec.Sendable6 cfg s (ipSend (UdpSpec.outgoing c a) false)) :
+    IpSpec.loopback6 (bytesOf a) = true ∨
+    (IpSpec.loopback6 (bytesOf c.destination) = true ∨
+      IpSpec.unspecified6 (bytesOf c.destination) = true ∨
+      IpSpec.scopeZero6 (bytesOf c.destination) = true) ∨
+    c.options ≠ [] ∨
+    ¬ IpSpec.Routable cfg s true (bytesOf a) (bytesOf c.destination)
+      (ipSend (UdpSpec.outgoing c a) false).tos ∨
+    IpSpec.emtuS6 cfg s (bytesOf a) (bytesOf c.destination) <
+      40 + (c.payload.length + 8) := by
+  have below := view_below valid v
+  have src := UdpSpec.send_source_local u c a (by rw [ha, hi]; exact below.sourceSound) allowed
+  have av6 : a.isV4 = false := by
+    have f := src.2
+    unfold UdpSpec.sameFamily at f
+    rw [v6] at f
+    exact eq_of_beq f
+  have own : cfg.own6 (bytesOf a) = true := by
+    have m := (v.own a).mp (ha ▸ src.1)
+    rw [av6] at m
+    exact m
+  have fit := (UdpSpec.sent_fits u c a allowed).1
+  have short : (UdpSpec.datagramFor c a).length ≤ 65535 := by
+    rw [datagramFor_length]
+    unfold UdpSpec.lengthLimit at fit
+    rw [v6] at fit
+    simp only [Bool.false_eq_true, ↓reduceIte] at fit
+    omega
+  refine Classical.byContradiction fun hn => refused ?_
+  simp only [not_or] at hn
+  obtain ⟨hsrc, ⟨hloop, hzero, hscope⟩, hopt, hroute, hsize⟩ := hn
+  exact sendable6_of valid av6 v6 own (Bool.eq_false_iff.mpr hsrc)
+    ⟨Bool.eq_false_iff.mpr hloop, Bool.eq_false_iff.mpr hzero, Bool.eq_false_iff.mpr hscope⟩
+    (Classical.not_not.mp hopt) short
+    (by rw [show (UdpSpec.outgoing c a).bytes = UdpSpec.datagramFor c a from rfl,
+          datagramFor_length]; exact Nat.le_of_not_lt hsize)
+    (Classical.not_not.mp hroute)
+
 /-! ## The mismatches
 
 Each is a fact about the two specs as they stand. -/
@@ -1150,6 +1289,8 @@ end Mismatch
 #print axioms icmp_decoded
 #print axioms sendable4_of
 #print axioms refused_causes
+#print axioms sendable6_of
+#print axioms refused_causes6
 #print axioms Mismatch.no_verdict
 #print axioms Mismatch.specDest6_not_destination
 #print axioms Mismatch.addressless_not_passed
