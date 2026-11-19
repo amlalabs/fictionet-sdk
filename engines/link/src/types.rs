@@ -1,8 +1,8 @@
 //! Values of `LinkEngineSpec`, with bounded ordered runtime lists.
 
 pub use crate::neighbor::Nud;
-use crate::rows::Rows;
-use alloc::{boxed::Box, vec::Vec};
+use crate::ordered::Rows;
+use alloc::vec::Vec;
 
 /// An Ethernet address, in wire order.
 pub type Mac = [u8; 6];
@@ -69,21 +69,109 @@ pub enum NdOption {
     Mtu(u32),
 }
 
-/// `NdMessage`: fixed fields and options in received order, duplicates retained.
-/// The bounded option table is boxed so each output slot does not reserve an
-/// entire IPv6 packet's option burst. Its length and order remain those of Rows.
+/// Fixed fields and ordered options, retaining the original received buffer.
 #[derive(Clone, Debug)]
-pub struct NdMessage {
+pub struct NdMessage<B = Vec<u8>> {
     pub body: NdBody,
-    pub options: Box<Rows<NdOption, ND_OPTIONS>>,
+    pub options: NdOptions<B>,
 }
 
-impl NdMessage {
-    /// A message without options.
+/// Host messages need at most two link address options. Received options are
+/// decoded from their validated frame as they are consumed, without a table.
+#[derive(Debug)]
+pub enum NdOptions<B> {
+    Inline(Rows<NdOption, 2>),
+    Received {
+        frame: B,
+        start: usize,
+        end: usize,
+        body: NdBody,
+        configured_mtu: Option<u16>,
+    },
+}
+
+impl<B> NdMessage<B> {
+    /// A host message without options.
     pub fn new(body: NdBody) -> Self {
         Self {
             body,
-            options: Box::new(Rows::new()),
+            options: NdOptions::Inline(Rows::new()),
+        }
+    }
+}
+
+impl<B> NdOptions<B> {
+    /// Append an option to a host message.
+    pub fn push(&mut self, option: NdOption) -> Result<(), NdOption> {
+        match self {
+            Self::Inline(options) => options.push(option),
+            Self::Received { .. } => Err(option),
+        }
+    }
+
+    /// Replace an option in a host message.
+    pub fn set(&mut self, index: usize, option: NdOption) -> bool {
+        match self {
+            Self::Inline(options) => options.set(index, option),
+            Self::Received { .. } => false,
+        }
+    }
+}
+
+impl<B: AsRef<[u8]>> NdOptions<B> {
+    /// Consume the next recognized option. The cursor starts at zero and
+    /// advances in received order, including across ignored wire options.
+    pub fn next(&self, cursor: &mut usize) -> Option<NdOption> {
+        match self {
+            Self::Inline(options) => {
+                let at = *cursor;
+                *cursor += 1;
+                let Some(option) = options.get(at) else {
+                    return None;
+                };
+                Some(*option)
+            }
+            Self::Received {
+                frame,
+                start,
+                end,
+                body,
+                configured_mtu,
+            } => crate::layer::next_nd_option(
+                &frame.as_ref()[*start..*end],
+                *body,
+                *configured_mtu,
+                cursor,
+            ),
+        }
+    }
+
+    /// Number of recognized options, including duplicates.
+    pub fn len(&self) -> usize {
+        let mut cursor = 0;
+        let mut count = 0;
+        while self.next(&mut cursor).is_some() {
+            count += 1;
+        }
+        count
+    }
+
+    /// Whether the message has no recognized options.
+    pub fn is_empty(&self) -> bool {
+        let mut cursor = 0;
+        self.next(&mut cursor).is_none()
+    }
+
+    /// An option by its recognized index. Sequential consumers use a cursor.
+    pub fn get(&self, index: usize) -> Option<NdOption> {
+        let mut cursor = 0;
+        let mut at = 0;
+        loop {
+            let option = self.next(&mut cursor);
+            if at == index || option.is_none() {
+                return option;
+            }
+            at += 1;
         }
     }
 }
@@ -147,10 +235,10 @@ pub struct Packet4<B> {
 #[derive(Clone, Debug)]
 pub enum Content<B> {
     Data(Datagram<B>),
-    Nd(NdMessage),
+    Nd(NdMessage<B>),
 }
 /// `Packet6`: IPv6 source, destination, content and optional IP-selected hop.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Packet6<B> {
     pub source: Ip6,
     pub destination: Ip6,
@@ -159,7 +247,7 @@ pub struct Packet6<B> {
 }
 
 /// `Config`: RFC 1122 section 2.3.2.1, RFC 4861 section 6.3.2 and RFC 4862 section 5.1.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Config {
     pub mac: Mac,
     pub ipv4: Vec<Ip4>,
@@ -219,6 +307,36 @@ impl Default for Config {
 }
 
 impl Config {
+    /// Copies configuration while the caller retains its IPv4 addresses.
+    pub(crate) fn without_ipv4(&self) -> Self {
+        Self {
+            mac: self.mac,
+            ipv4: Vec::new(),
+            arp_timeout: self.arp_timeout,
+            arp_aging: self.arp_aging,
+            arp_request_interval: self.arp_request_interval,
+            arp_poll_interval: self.arp_poll_interval,
+            arp_queue_capacity: self.arp_queue_capacity,
+            arp_request_hardware: self.arp_request_hardware,
+            interface_id: self.interface_id,
+            hardware_derived_id: self.hardware_derived_id,
+            dup_addr_detect_transmits: self.dup_addr_detect_transmits,
+            multicast_loopback: self.multicast_loopback,
+            autoconfigure: self.autoconfigure,
+            default_hop_limit: self.default_hop_limit,
+            queue_capacity: self.queue_capacity,
+            rs_limit: self.rs_limit,
+            router_capacity: self.router_capacity,
+            prefix_capacity: self.prefix_capacity,
+            slaac_capacity: self.slaac_capacity,
+            work_capacity: self.work_capacity,
+            output_capacity: self.output_capacity,
+            manual_mtu: self.manual_mtu,
+            idle_retention: self.idle_retention,
+            seed: self.seed,
+        }
+    }
+
     /// `Config.Valid`: RFC 1122 section 2.3.2.1 and RFC 4861 section 5.3.
     pub fn valid(&self) -> bool {
         let arp_aging = self.arp_aging;
@@ -264,7 +382,7 @@ pub struct ArpEntry {
     pub polls: u64,
 }
 /// `Neighbor`: RFC 4861 section 5.1 shared cache row and its retained packets.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Neighbor<B, const Q: usize> {
     pub address: Ip6,
     pub mac: Option<Mac>,
@@ -453,7 +571,7 @@ pub enum Action<B> {
     Send4(Packet4<B>),
     Arp(ArpPacket),
     Send6(Packet6<B>),
-    Nd(IpFields, NdMessage, bool),
+    Nd(IpFields, NdMessage<B>, bool),
     Install(LocalAddress),
     Withdraw(Ip6),
     Progress(Ip6),
@@ -572,40 +690,44 @@ pub const fn router_modulus(r: usize) -> Option<u128> {
     Some(m)
 }
 
-/// Fixed-width representation of `routerCursor % lcm(1, ..., R)`.
-/// Every observed router count divides the modulus, so its remainders equal
-/// those of the Lean natural cursor. R u64 limbs suffice: the LCM is at most
-/// R!, which is strictly below 2^(64 R) on platforms with at most 64-bit usize.
-/// Limbs extend the scalar representation when a larger R needs over 128 bits.
+/// Scalar representation of `routerCursor % lcm(1, ..., R)`.
+/// Every observed router count divides the modulus, preserving its remainder.
 #[derive(Clone, Debug)]
 pub struct RouterCursor<const R: usize> {
-    words: [u64; R],
+    value: u64,
 }
 
 impl<const R: usize> RouterCursor<R> {
-    /// The initial cursor, zero.
-    pub const fn new() -> Self {
-        Self { words: [0; R] }
+    /// Whether the modulus fits the scalar representation.
+    pub const fn fits() -> bool {
+        match router_modulus(R) {
+            Some(modulus) => modulus <= u64::MAX as u128,
+            None => false,
+        }
     }
+
+    /// The initial cursor, zero, for a representable router capacity.
+    pub const fn new() -> Self {
+        assert!(Self::fits(), "router cursor modulus must fit u64");
+        Self { value: 0 }
+    }
+
     /// The exact remainder for a positive router count no larger than R.
     pub const fn remainder(&self, len: usize) -> usize {
         assert!(len > 0 && len <= R);
-        words_remainder(&self.words, len as u64) as usize
+        (self.value % len as u64) as usize
     }
+
     /// Increment once and reduce by the LCM, without an action-count bound.
     pub fn advance(&mut self) {
-        let mut at = 0;
-        let mut carry = true;
-        while at < R && carry {
-            let (word, next) = self.words[at].overflowing_add(1);
-            self.words[at] = word;
-            carry = next;
-            at += 1;
-        }
-        assert!(!carry);
-        let modulus = cursor_modulus::<R>();
-        if self.words == modulus {
-            self.words = [0; R];
+        let modulus = match router_modulus(R) {
+            Some(modulus) => modulus as u64,
+            None => panic!("router cursor modulus must fit u64"),
+        };
+        if self.value == modulus - 1 {
+            self.value = 0;
+        } else {
+            self.value += 1;
         }
     }
 }
@@ -616,55 +738,64 @@ impl<const R: usize> Default for RouterCursor<R> {
     }
 }
 
-/// LCM in fixed limbs, also when `router_modulus` exceeds a scalar u128.
-pub const fn cursor_modulus<const R: usize>() -> [u64; R] {
-    let mut words = [0; R];
-    if R == 0 {
-        return words;
-    }
-    words[0] = 1;
-    let mut n = 2;
-    while n <= R {
-        let divisor = gcd(words_remainder(&words, n as u64) as u128, n as u128) as u64;
-        divide_words(&mut words, divisor);
-        multiply_words(&mut words, n as u64);
-        n += 1;
-    }
-    words
-}
-
-const fn words_remainder<const R: usize>(words: &[u64; R], divisor: u64) -> u64 {
-    let mut rest = 0u128;
-    let mut at = R;
-    while at > 0 {
-        at -= 1;
-        // rest < divisor <= u64::MAX, hence concatenating a limb fits u128.
-        rest = ((rest << 64) | words[at] as u128) % divisor as u128;
-    }
-    rest as u64
-}
-
-const fn divide_words<const R: usize>(words: &mut [u64; R], divisor: u64) {
-    let mut rest = 0u128;
-    let mut at = R;
-    while at > 0 {
-        at -= 1;
-        // rest < divisor <= u64::MAX, so this concatenation is below 2^128.
-        let full = (rest << 64) | words[at] as u128;
-        words[at] = (full / divisor as u128) as u64;
-        rest = full % divisor as u128;
+/// Written out: the derived `Clone` uses `Option::clone`, an axiom in
+/// Aeneas's library.
+impl<B: Clone> Clone for Packet6<B> {
+    fn clone(&self) -> Self {
+        Self {
+            source: self.source,
+            destination: self.destination,
+            content: self.content.clone(),
+            next_hop: self.next_hop,
+        }
     }
 }
 
-const fn multiply_words<const R: usize>(words: &mut [u64; R], factor: u64) {
-    let mut carry = 0u128;
-    let mut at = 0;
-    while at < R {
-        // Two u64 factors plus carry < factor fit in u128.
-        let full = words[at] as u128 * factor as u128 + carry;
-        words[at] = full as u64;
-        carry = full >> 64;
-        at += 1;
+/// Written out: the derived `Clone` uses `Option::clone`.
+impl Clone for Config {
+    fn clone(&self) -> Self {
+        let mut copy = self.without_ipv4();
+        copy.ipv4 = self.ipv4.clone();
+        copy
     }
-    assert!(carry == 0);
+}
+
+/// Written out: the derived `Clone` uses `Option::clone`.
+impl<B: Clone, const Q: usize> Clone for Neighbor<B, Q> {
+    fn clone(&self) -> Self {
+        Self {
+            address: self.address,
+            mac: self.mac,
+            is_router: self.is_router,
+            nud: self.nud,
+            due: self.due,
+            probes: self.probes,
+            source: self.source,
+            queue: self.queue.clone(),
+            last_used: self.last_used,
+            confirmed_at: self.confirmed_at,
+        }
+    }
+}
+
+/// Written out: the derived `Clone` uses `Option::clone`.
+impl<B: Clone> Clone for NdOptions<B> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Inline(options) => Self::Inline(options.clone()),
+            Self::Received {
+                frame,
+                start,
+                end,
+                body,
+                configured_mtu,
+            } => Self::Received {
+                frame: frame.clone(),
+                start: *start,
+                end: *end,
+                body: *body,
+                configured_mtu: *configured_mtu,
+            },
+        }
+    }
 }

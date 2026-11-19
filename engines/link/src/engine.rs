@@ -1,7 +1,7 @@
 //! The runnable transitions of `LinkEngineSpec`.
 
-use crate::draw::{Draw, Draws, Sampled, reachable_sample};
-use crate::rows::Rows;
+use crate::draw::{Draw, Draws, Keyed, reachable_sample};
+use crate::ordered::Rows;
 use crate::types::*;
 use fictionet_core::Stream;
 
@@ -96,15 +96,52 @@ impl<
     const O: usize,
 > Link<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>
 {
+    /// Copies mutable state while the caller retains its IPv4 configuration.
+    fn snapshot(&self) -> Self {
+        Self {
+            config: self.config.without_ipv4(),
+            now: self.now,
+            ipv6_enabled: self.ipv6_enabled,
+            arp: self.arp.clone(),
+            arp_pending: self.arp_pending.clone(),
+            last_arp: self.last_arp.clone(),
+            neighbors: self.neighbors.clone(),
+            destinations: self.destinations.clone(),
+            prefixes: self.prefixes.clone(),
+            routers: self.routers.clone(),
+            router_cursor: self.router_cursor.clone(),
+            router_tried: self.router_tried.clone(),
+            addresses: self.addresses.clone(),
+            last_ns: self.last_ns.clone(),
+            last_na: self.last_na.clone(),
+            link_mtu: self.link_mtu,
+            cur_hop_limit: self.cur_hop_limit,
+            base_reachable_time: self.base_reachable_time,
+            reachable_time: self.reachable_time,
+            randomize_at: self.randomize_at,
+            retrans_timer: self.retrans_timer,
+            rs_sent: self.rs_sent,
+            rs_due: self.rs_due,
+            rs_stopped: self.rs_stopped,
+            saw_ra: self.saw_ra,
+            reported_no_routers: self.reported_no_routers,
+            delayed: self.delayed.clone(),
+            announcements: self.announcements.clone(),
+            out: self.out.clone(),
+            entropy: self.entropy.clone(),
+        }
+    }
+
     /// `initial` for valid configuration and sufficient speculative storage.
     /// RFC 4861 section 6.3.2 and RFC 4862 sections 5.3 and 5.4.
     pub fn new(config: Config) -> Option<Self> {
         if !Self::fits(&config) {
             return None;
         }
-        let mut draws = Sampled::new(Stream::new(config.seed));
+        let mut entropy = Stream::new(config.seed);
+        let mut draws = Keyed::draw(&mut entropy);
         let mut link = Self::initial(config, &mut draws);
-        link.entropy = draws.into_source();
+        link.entropy = entropy;
         Some(link)
     }
 
@@ -114,8 +151,7 @@ impl<
         if !Self::fits(&config) {
             return None;
         }
-        let mut c = Sampled::new(c);
-        Some(Self::initial(config, &mut c))
+        Some(Self::initial(config, c))
     }
 
     /// `Config.Valid` plus storage for each action's transient rows.
@@ -123,6 +159,7 @@ impl<
         let work = u128::from(c.work_capacity);
         let growth = output_growth(L, N, Q, Y, A, P, Z);
         c.valid()
+            && RouterCursor::<R>::fits()
             && A as u128 > work
             && P as u128 > work
             && H as u128 > work
@@ -181,7 +218,7 @@ impl<
     }
 
     fn install_link_local(&mut self, c: &mut impl Draws) {
-        let mut address = LocalAddress::new(self.link_local_address());
+        let mut address = LocalAddress::new(self.own_link_local());
         address.autoconfigured = true;
         address.hardware_derived = self.config.hardware_derived_id;
         address.prefix_length = 64;
@@ -189,7 +226,7 @@ impl<
     }
 
     /// `linkLocalAddress`: RFC 4862 section 5.3 and RFC 2464 section 5.
-    pub fn link_local_address(&self) -> Ip6 {
+    pub fn own_link_local(&self) -> Ip6 {
         crate::link_local_address(self.config.interface_id)
     }
 
@@ -203,7 +240,7 @@ impl<
         if let Content::Nd(m) = &mut p.content {
             let mut i = 0;
             while i < m.options.len() {
-                let option = *m.options.get(i).expect("live option");
+                let option = m.options.get(i).expect("live option");
                 match option {
                     NdOption::SourceLinkAddr(_) => {
                         m.options.set(i, NdOption::SourceLinkAddr(self.config.mac));
@@ -343,11 +380,11 @@ impl<
     }
 
     /// `expireCaches`: RFC 4861 sections 5.3 and 6.3.5, RFC 1122 section 2.3.2.1.
-    pub(crate) fn expire_caches(&mut self) {
+    pub(crate) fn expire_caches(&mut self, ipv4: &[Ip4]) {
         let old = self.arp.clone();
         let mut i = 0;
         while i < old.len() {
-            self.validate_arp_entry(old.get(i).expect("row").spa);
+            self.validate_arp_entry(old.get(i).expect("row").spa, ipv4);
             i += 1;
         }
         i = 0;
@@ -370,12 +407,12 @@ impl<
     }
 
     /// `tick`: RFC 4861 sections 6.3, 7.2 and 7.3; RFC 4862 section 5.4.
-    pub(crate) fn tick(&mut self, c: &mut impl Draws) {
+    pub(crate) fn tick(&mut self, c: &mut impl Draws, ipv4: &[Ip4]) {
         // The machine calls tick only when now < a caller's u64 time.
         assert!(self.now < u64::MAX);
         self.now += 1;
         self.expire_history();
-        self.expire_caches();
+        self.expire_caches(ipv4);
         let pending = self.arp_pending.clone();
         let mut i = 0;
         while i < pending.len() {
@@ -454,24 +491,7 @@ impl<
         let mut i = 0;
         while i < self.addresses.len() {
             let address = self.addresses.get(i).expect("row").address;
-            if self.assigned(address) {
-                let override_ = c.sample(Draw::Address(address, 4), 1) == 1;
-                let limit = c.sample(Draw::Address(address, 5), 3) as u8;
-                // now + a draw at most 1000 < 2^65.
-                let due =
-                    u128::from(self.now) + u128::from(c.sample(Draw::Address(address, 6), 1000));
-                assert!(
-                    self.announcements
-                        .push(Announcement {
-                            target: address,
-                            override_,
-                            sent: 0,
-                            limit,
-                            due
-                        })
-                        .is_ok()
-                );
-            }
+            self.announce_address(address, c);
             i += 1;
         }
         i = 0;
@@ -483,6 +503,27 @@ impl<
             }
             i += 1;
         }
+    }
+
+    fn announce_address(&mut self, address: Ip6, c: &mut impl Draws) {
+        if !self.assigned(address) {
+            return;
+        }
+        let override_ = c.sample(Draw::Address(address, 4), 1) == 1;
+        let limit = c.sample(Draw::Address(address, 5), 3) as u8;
+        // now + a draw at most 1000 < 2^65.
+        let due = u128::from(self.now) + u128::from(c.sample(Draw::Address(address, 6), 1000));
+        assert!(
+            self.announcements
+                .push(Announcement {
+                    target: address,
+                    override_,
+                    sent: 0,
+                    limit,
+                    due
+                })
+                .is_ok()
+        );
     }
 
     /// `reinitialize`: RFC 4861 sections 6.3.7 and 7.2.1; RFC 4862 sections 5.4 and 5.7.
@@ -508,12 +549,17 @@ impl<
         i = 0;
         while i < addresses.len() {
             let address = *addresses.get(i).expect("row");
-            if alive(self.now, address.valid_until) {
-                self.install_address(address, c, false, false);
-            }
+            self.reinstall_live_address(address, c);
             i += 1;
         }
         self.install_link_local(c);
+    }
+
+    fn reinstall_live_address(&mut self, address: LocalAddress, c: &mut impl Draws) {
+        if !alive(self.now, address.valid_until) {
+            return;
+        }
+        self.install_address(address, c, false, false);
     }
 
     fn reset_discovery(&mut self, c: &mut impl Draws) {
@@ -546,11 +592,16 @@ impl<
     }
 
     /// `rawEffects`: RFC 4861 sections 5 through 8 and RFC 4862 section 5.
-    pub(crate) fn raw_effects(&mut self, a: &Action<B>, c: &mut impl Draws) -> Option<Output<B>> {
+    pub(crate) fn raw_effects(
+        &mut self,
+        a: &Action<B>,
+        c: &mut impl Draws,
+        ipv4: &[Ip4],
+    ) -> Option<Output<B>> {
         match a {
-            Action::Tick => self.tick(c),
-            Action::Send4(p) => self.send4(p.clone()),
-            Action::Arp(p) => self.receive_arp(p),
+            Action::Tick => self.tick(c, ipv4),
+            Action::Send4(p) => self.send4(p.clone(), ipv4),
+            Action::Arp(p) => self.receive_arp(p, ipv4),
             Action::Send6(p) => self.send6(p.clone()),
             Action::Nd(ip, m, auth) => self.receive_nd(ip, m, *auth, c),
             Action::Install(address) => {
@@ -584,10 +635,16 @@ impl<
     }
 
     /// `collectFor`: RFC 4861 section 5.3 finite optional cache collection.
-    pub(crate) fn collect_for(&mut self, mut fuel: usize, a: &Action<B>, c: &mut impl Draws) {
+    pub(crate) fn collect_for(
+        &mut self,
+        mut fuel: usize,
+        a: &Action<B>,
+        c: &mut impl Draws,
+        ipv4: &[Ip4],
+    ) {
         while fuel > 0 {
-            let mut next = self.clone();
-            next.raw_effects(a, c);
+            let mut next = self.snapshot();
+            next.raw_effects(a, c, ipv4);
             if next.work_reserve() <= u128::from(next.config.work_capacity) {
                 return;
             }
@@ -597,91 +654,34 @@ impl<
     }
 
     /// `effects`: RFC 4861 section 5.3 collection before complete mandatory effects.
-    pub(crate) fn effects(&mut self, a: &Action<B>, c: &mut impl Draws) -> Option<Output<B>> {
+    pub(crate) fn effects(
+        &mut self,
+        a: &Action<B>,
+        c: &mut impl Draws,
+        ipv4: &[Ip4],
+    ) -> Option<Output<B>> {
         if matches!(
             a,
             Action::Arp(_) | Action::Nd(..) | Action::Send4(_) | Action::Send6(_)
         ) {
             let fuel = self.neighbors.len() + self.arp.len() + self.destinations.len();
-            self.collect_for(fuel, a, c);
+            self.collect_for(fuel, a, c, ipv4);
         }
-        self.raw_effects(a, c)
-    }
-
-    /// `roomOut`: complete output admission, RFC 4861 sections 5.3 and 7.2.
-    pub fn room_out(&self, a: &Action<B>, c: &mut impl Draws) -> bool {
-        let mut choices = Sampled::new(c);
-        let mut next = self.clone();
-        next.effects(a, &mut choices);
-        next.out.len() as u128 <= u128::from(next.config.output_capacity)
-    }
-
-    /// `roomRows`: complete retained-work admission, RFC 4861 section 5.3.
-    pub fn room_rows(&self, a: &Action<B>, c: &mut impl Draws) -> bool {
-        let mut choices = Sampled::new(c);
-        let mut next = self.clone();
-        next.effects(a, &mut choices);
-        next.work_reserve() <= u128::from(next.config.work_capacity)
-    }
-
-    /// `needsRow`: whether the raw action introduces a cache key (RFC 4861 section 5.3).
-    pub fn needs_row(&self, a: &Action<B>, c: &mut impl Draws) -> bool {
-        let mut choices = Sampled::new(c);
-        let mut next = self.clone();
-        next.raw_effects(a, &mut choices);
-        let mut i = 0;
-        while i < next.arp.len() {
-            let key = next.arp.get(i).expect("row").spa;
-            let mut j = 0;
-            let mut found = false;
-            while j < self.arp.len() {
-                found |= self.arp.get(j).expect("row").spa == key;
-                j += 1;
-            }
-            if !found {
-                return true;
-            }
-            i += 1;
-        }
-        i = 0;
-        while i < next.neighbors.len() {
-            if self
-                .neighbor(next.neighbors.get(i).expect("row").address)
-                .is_none()
-            {
-                return true;
-            }
-            i += 1;
-        }
-        i = 0;
-        while i < next.destinations.len() {
-            let key = next.destinations.get(i).expect("row").address;
-            let mut j = 0;
-            let mut found = false;
-            while j < self.destinations.len() {
-                found |= self.destinations.get(j).expect("row").address == key;
-                j += 1;
-            }
-            if !found {
-                return true;
-            }
-            i += 1;
-        }
-        false
+        self.raw_effects(a, c, ipv4)
     }
 
     /// `step`: atomic runtime and output admission (RFC 826; RFC 4861 sections 5 and 7).
     pub fn step_with(&mut self, a: Action<B>, c: &mut impl Draws) -> Option<Output<B>> {
-        let mut c = Sampled::new(c);
-        self.step_sampled(a, &mut c)
+        self.step_sampled(a, c)
     }
 
     fn step_sampled(&mut self, a: Action<B>, c: &mut impl Draws) -> Option<Output<B>> {
-        let mut next = self.clone();
-        let output = next.effects(&a, c);
+        let mut next = self.snapshot();
+        let output = next.effects(&a, c, &self.config.ipv4);
         let rows = next.work_reserve() <= u128::from(next.config.work_capacity);
         let out = next.out.len() as u128 <= u128::from(next.config.output_capacity);
         if matches!(a, Action::Drain) || rows && out {
+            core::mem::swap(&mut next.config.ipv4, &mut self.config.ipv4);
             *self = next;
             output
         } else {
@@ -695,12 +695,10 @@ impl<
         }
     }
 
-    /// `step` with a fresh memo of uniform ChaCha20 choices for the complete action.
+    /// `step` with the next action's `ChaCha20` choices (`Keyed`).
     pub fn step(&mut self, a: Action<B>) -> Option<Output<B>> {
-        let mut c = Sampled::new(self.entropy.clone());
-        let result = self.step_sampled(a, &mut c);
-        self.entropy = c.into_source();
-        result
+        let mut c = Keyed::draw(&mut self.entropy);
+        self.step_sampled(a, &mut c)
     }
 }
 

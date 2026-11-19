@@ -22,3 +22,7 @@ fictionet-bench-support = { path = "../../bench-support" }
 [[bench]]
 name = "neighbors"
 harness = false
+
+[[bench]]
+name = "layer"
+harness = false
