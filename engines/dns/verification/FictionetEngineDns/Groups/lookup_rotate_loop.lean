@@ -6,6 +6,7 @@ public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.names_Name_ROOT
 public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.lookup_round_place_loop
 public import FictionetEngineDns.Groups.tick_Dns_touch_loop
@@ -161,7 +162,9 @@ def tick.Dns.send
             client_credits := i, lookups := { self.lookups with rows := a }
         } route
     let i1 ← lift (UScalar.cast .U16 slot)
-    Dns.enqueue { self1 with draw := none } (Queued.Query route id i1 opt)
+    let question ← Dns.question { self1 with draw := none } i1
+    Dns.enqueue { self1 with draw := none } (Queued.Query route id question
+      opt)
   else ok self
 
 end fictionet_engine_dns

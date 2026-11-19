@@ -462,7 +462,7 @@ theorem wake_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
   have hclock := h.clock
   have hnow : sat s.now = st.now.val := by
     rw [h.now]; apply sat_of_lt; unfold clockLimit at hclock; omega
-  obtain ⟨xs, hx, hs, -⟩ := h.output
+  obtain ⟨xs, hx, hs⟩ := h.output
   rw [wake_eq]
   unfold wake.Dns.wake
   rw [QueueProofs.is_empty_spec st.output xs hx, bind_ok]

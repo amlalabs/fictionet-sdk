@@ -2,8 +2,8 @@ import DnsEngineRust.Reduce
 
 /-! # The retries a reply's header decides (step 4)
 
-* `restart_spec`: `retry::Dns::restart` drops the queued queries naming
-  the lookup's slot and empties its transmissions, due now.
+* `restart_spec`: `retry::Dns::restart` drops the queued queries of the
+  lookup's transmissions and empties them, due now.
 * `retry_classic_spec`: `retry::Dns::retry_classic` on a live lookup is
   the spec's `retryClassic` (RFC 6891 section 6.2.2: ask again without OPT,
   in a new round, for one unit of work).
@@ -24,14 +24,6 @@ namespace DnsEngineRust
 
 variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
-/-- The slot as the query tag `restart` drops by: the order entry. -/
-theorem cast_slot (slot : Usize) (o : U16) (ho : o.val = slot.val) : UScalar.cast .U16 slot = o := by
-  apply UScalar.eq_of_val_eq
-  rw [UScalar.cast_val_eq, ← ho]
-  apply Nat.mod_eq_of_lt
-  have : o.val < 2 ^ 16 := by scalar_tac
-  simpa [ho] using this
-
 /-- The engine with row `x` written into slot `slot`. -/
 def withRow (st : Dns B L S A C Q P X) (slot : Usize) (x : Pending S A) : Dns B L S A C Q P X :=
   { st with lookups := { st.lookups with rows := st.lookups.rows.set slot x } }
@@ -41,19 +33,18 @@ def restartRow (now : U64) (p : Pending S A) : Pending S A :=
   { p with attempt_count := 0#usize, next := now }
 
 /-- `retry::Dns::restart` on slot `slot`, holding row `p`: the queued
-queries naming the slot (`o`) leave the queue, and the row has no
+queries of its transmissions leave the queue, and the row has no
 transmission and is due now. -/
 theorem restart_spec (st : Dns B L S A C Q P X) (slot : Usize) (hslotL : slot.val < L.val)
     {p : Pending S A} (hpe : st.lookups.rows.val[slot.val]'(by rw [array_length]; exact hslotL) = p)
-    (o : U16) (ho : o.val = slot.val) (xs : List (Queued B))
-    (hx : QueueProofs.Holds st.output xs) :
+    (xs : List (Queued B)) (hx : QueueProofs.Holds st.output xs) :
     ∃ q', retry.Dns.restart st slot = ok (withRow { st with output := q' } slot (restartRow st.now p)) ∧
-      QueueProofs.Holds q' (xs.filter fun y => !queryFor o y) := by
-  obtain ⟨q', hdrop, hq'⟩ := drop_where_spec (table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued B)
-    o st.output (queryFor o) (queryFor_test o) xs hx
+      QueueProofs.Holds q' (xs.filter fun y => !queryOf p y) := by
+  obtain ⟨q', hdrop, hq'⟩ := drop_where_spec (Pending.Insts.Fictionet_engine_dnsTableTestQueued B S A)
+    p st.output (queryOf p) (queryOf_test p) xs hx
   refine ⟨q', ?_, hq'⟩
-  simp [retry.Dns.restart, lift, cast_slot slot o ho, hdrop, Array.index_mut_usize,
-    index_ok _ _ hslotL, hpe, withRow, restartRow]
+  simp [retry.Dns.restart, hdrop, Array.index_mut_usize, index_ok _ _ hslotL, hpe, withRow,
+    restartRow]
 
 /-- The row the spec's `retryClassic` writes. -/
 def classicRow (now : Nat) (p : DnsEngine.Pending) : DnsEngine.Pending :=
@@ -104,10 +95,8 @@ theorem retry_with {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
     exact pending_le_credits s.lookups _ (by rw [← hsp]; exact List.getElem_mem hlen)
   have hatN : at'.val < st.lookups.order.val.length := by
     rw [array_length]; have := hlo.count; omega
-  let o : U16 := st.lookups.order.val[at'.val]'hatN
-  have ho : o.val = slot.val := hslot.symm
-  obtain ⟨xs, hx, -, -⟩ := h.output
-  obtain ⟨q', hrestart, hq'⟩ := restart_spec st slot hslotL hpe o ho xs hx
+  obtain ⟨xs, hx, -⟩ := h.output
+  obtain ⟨q', hrestart, hq'⟩ := restart_spec st slot hslotL hpe xs hx
   let p1 : Pending S A := restartRow st.now p
   let st1 : Dns B L S A C Q P X := withRow { st with output := q' } slot p1
   have hpe1 : st1.lookups.rows.val[slot.val]'(by rw [array_length]; exact hslotL) = p1 := by
@@ -134,7 +123,7 @@ theorem retry_with {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
   have hrel := rel_clear_row h at' hat slot hslot hp p2 (by show (f p1).request = p.request; rw [hfq]; rfl)
     (by show (f p1).current = p.current; rw [hfc]; rfl)
     (by show (f p1).attempt_count.val = 0; rw [hfa]; rfl) hrow2 c'
-    (by simp only [DnsEngine.pendingCredits, pendView, p2]; omega) o ho q'
+    (by simp only [DnsEngine.pendingCredits, pendView, p2]; omega) q'
     (fun ys hys => by rw [QueueProofs.holds_unique st.output ys xs hys hx]; exact hq')
   refine ⟨r', _, ?_, hr2, hrel⟩
   rw [hcall st hslotL, hrestart]

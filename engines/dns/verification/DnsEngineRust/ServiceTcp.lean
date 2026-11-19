@@ -90,7 +90,7 @@ theorem start_open_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Re
     exact pending_le_credits s.lookups _ (by rw [← hsp]; exact List.getElem_mem hlen)
   have hcr : 3 ≤ st.client_credits.val := by
     unfold DnsEngine.pendingCredits at hpc; rw [hrem] at hpc; omega
-  obtain ⟨xs, hx, _, _⟩ := h.output
+  obtain ⟨xs, hx, _⟩ := h.output
   have hret := retained_eq h xs hx
   have hcapC := h.capC
   have hoc : st.opening_count.val < C.val := by omega
@@ -173,39 +173,7 @@ theorem start_open_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Re
         rw [Array.set_val_eq, hoc1, take_set_succ _ _ _ (by rw [array_length]; exact hoc),
           List.map_append, ← h.opening]
         simp only [List.map_cons, List.map_nil, openView, o, hdlv, h.now, hag.tcpWait]
-      output := by
-        obtain ⟨xs, hx, hs, hlv⟩ := h.output
-        have hsame : ∀ i ∈ liveSlots st.lookups,
-            ((st.lookups.rows.set slot p2).val[i.val]?).map currentView =
-              (st.lookups.rows.val[i.val]?).map currentView := by
-          intro i _
-          rw [Array.set_val_eq, List.getElem?_set]
-          by_cases hi : slot.val = i.val
-          · rw [← hi, hrowp]
-            simp [array_length, hslotL, currentView, p2]
-          · simp [hi]
-        refine ⟨xs, hx, ?_, ?_⟩
-        · show s.output = xs.map (outView cfg (st.lookups.rows.set slot p2))
-          rw [hs, outView_congr hsame xs hlv]
-        · intro q hq
-          have := hlv q hq
-          cases q with
-          | Query r' id' slot' opt' =>
-            obtain ⟨hin, q, hq, hk⟩ := this
-            refine ⟨hin, ?_⟩
-            show ∃ q', (st.lookups.rows.set slot p2).val[slot'.val]? = some q' ∧ _
-            rw [Array.set_val_eq, List.getElem?_set]
-            by_cases hi : slot.val = slot'.val
-            · rw [← hi] at hq
-              rw [hrowp] at hq
-              cases hq
-              refine ⟨p2, by simp [← hi, array_length, hslotL], ?_⟩
-              exact hk
-            · exact ⟨q, by simp [hi, hq], hk⟩
-          | Connect _ _ => trivial
-          | Close _ => trivial
-          | Failed _ _ => trivial
-          | Respond _ _ => trivial
+      output := h.output
       keys := by
         show (attemptKeys (s.lookups.set at'.val R)).Nodup
         rw [attemptKeys_set_same s.lookups at'.val hlen R hR]
@@ -217,7 +185,7 @@ theorem start_open_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Re
     subst this
     have := h.capQ
     omega
-  obtain ⟨q', runq, hq⟩ := enqueue_spec h1 (.Connect l e) trivial room
+  obtain ⟨q', runq, hq⟩ := enqueue_spec h1 (.Connect l e) room
   have hmap : s.lookups.map (fun x => if x.request.handle = (pendView p).request.handle then
       { x with remaining := x.remaining - 1 } else x) = s.lookups.set at'.val R := by
     have := map_handle_set_f s.lookups at'.val hlen h.handles

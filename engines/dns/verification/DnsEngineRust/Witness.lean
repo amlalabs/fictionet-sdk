@@ -517,7 +517,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st again ∧ Reach again �
       connections := by simp; rfl
       openingCount := by simp
       opening := by simp; rfl
-      output := ⟨[], h0, rfl, by simp⟩
+      output := ⟨[], h0, rfl⟩
       keys := by decide }
   · show [pendingA] = (live lookupSlots).map pendView
     rw [lookupSlots_live, List.map_singleton, rowA_view]

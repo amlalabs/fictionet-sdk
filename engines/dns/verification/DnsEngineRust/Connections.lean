@@ -232,8 +232,8 @@ theorem lose_all_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel 
   · exact live_congr f rfl hin'
 
 /-- `Queued::uses` is the spec's `Queued.uses` of the output's view. -/
-theorem uses_spec (rows : Array (Pending S A) L) (o : Queued B) (key : U64) :
-    Queued.uses o key = ok ((outView cfg rows o).uses key.val) := by
+theorem uses_spec (o : Queued B) (key : U64) :
+    Queued.uses o key = ok ((outView cfg o).uses key.val) := by
   cases o with
   | Query r id q opt =>
     cases r with
@@ -264,9 +264,9 @@ theorem uses_spec (rows : Array (Pending S A) L) (o : Queued B) (key : U64) :
         congr 1
         exact decide_eq_decide.mpr ⟨fun e => by rw [e], fun e => UScalar.eq_of_val_eq e⟩
 
-theorem uses_test (rows : Array (Pending S A) L) (key : U64) (o : Queued B) :
+theorem uses_test (key : U64) (o : Queued B) :
     (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B).test key o =
-      ok ((outView cfg rows o).uses key.val) := uses_spec rows o key
+      ok ((outView cfg o).uses key.val) := uses_spec o key
 
 /-- `Route::is_tcp` is the spec's comparison with connection `key`. -/
 theorem is_tcp_spec (r : Route) (key : U64) :
@@ -307,8 +307,8 @@ theorem askedBelow_filter {xs : List DnsEngine.Asked} {n : Nat} (h : ∀ a ∈ x
   fun a ha => h a (List.mem_of_mem_filter ha)
 
 /-- The spec's filter of the queued outputs, read through `outView`. -/
-theorem filter_outView (rows : Array (Pending S A) L) (xs : List (Queued B)) (p : DnsEngine.Output → Bool) :
-    (xs.map (outView cfg rows)).filter p = (xs.filter (fun o => p (outView cfg rows o))).map (outView cfg rows) := by
+theorem filter_outView (xs : List (Queued B)) (p : DnsEngine.Output → Bool) :
+    (xs.map (outView cfg)).filter p = (xs.filter (fun o => p (outView cfg o))).map (outView cfg) := by
   rw [List.filter_map]
   rfl
 
@@ -353,13 +353,13 @@ theorem loseView_keeps (key now : Nat) (p : DnsEngine.Pending) {r : DnsEngine.Ro
 
 theorem closed_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (key : U64) :
     ∃ st', Dns.lose_connection st key = ok st' ∧ Rel cfg st' (DnsEngine.loseConnection s key.val) := by
-  obtain ⟨xs, hx, hs, hlive⟩ := h.output
+  obtain ⟨xs, hx, hs⟩ := h.output
   obtain ⟨k, rows', runc, hk, htc⟩ := remove_spec Connection.Insts.CoreMarkerCopy
     table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key
     (fun row => decide (row.key = key)) (keyIs_test key) st.connections st.connection_count
     h.connectionCount
   obtain ⟨q', rund, hq⟩ := drop_where_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B) key
-    st.output (fun o => (outView cfg st.lookups.rows o).uses key.val) (uses_test st.lookups.rows key) xs hx
+    st.output (fun o => (outView cfg o).uses key.val) (uses_test key) xs hx
   obtain ⟨ys, hy, hask⟩ := h.asked
   obtain ⟨qa, runa, hqa⟩ := drop_where_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked B) key
     st.asked (fun a => (askedView a).route == .tcp key.val) (uses_asked_test key) ys hy
@@ -423,31 +423,9 @@ theorem closed_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
       · simp [e]
       · have hv : row.key.val ≠ key.val := fun v => e (UScalar.eq_of_val_eq v)
         simp [e, hv]
-    · refine ⟨_, hq, ?_, ?_⟩
-      · show s.output.filter (fun o => !o.uses key.val) = _
-        rw [hs, filter_outView]
-        simp only
-        refine (outView_congr (sl := st.lookups) ?_ _ ?_).symm
-        · intro i hi
-          rw [hrows' i hi, Option.map_map]
-          cases hr : st.lookups.rows.val[i.val]? with
-          | none => rfl
-          | some p =>
-            simp only [Option.map_some, Function.comp]
-            exact congrArg some ((hf p (mem_live_of_slot hi hr)).2.2.2.2)
-        · intro o ho; exact hlive o (List.mem_of_mem_filter ho)
-      · intro o ho
-        have hl := hlive o (List.mem_of_mem_filter ho)
-        have hu := (List.mem_filter.mp ho).2
-        cases o with
-        | Query r id slot opt =>
-          obtain ⟨hi, p, hp, ha⟩ := hl
-          refine ⟨by rw [hls']; exact hi, f p, by rw [hrows' slot hi, hp]; rfl, ?_⟩
-          rw [(hf p (mem_live_of_slot hi hp)).2.1]
-          refine loseView_keeps key.val _ _ ha ?_
-          intro e
-          simp [outView, DnsEngine.Output.uses, e] at hu
-        | _ => trivial
+    · refine ⟨_, hq, ?_⟩
+      show s.output.filter (fun o => !o.uses key.val) = _
+      rw [hs, filter_outView]
     · rw [loseConnection_lookups]
       exact h.keys.sublist (attemptKeys_lose _ _ _)
 

@@ -153,14 +153,12 @@ def slotQuestion (rows : Array (Pending S A) L) (slot : U16) : Dns.Question :=
   | some p => currentView p
   | none => ⟨[], 0, 0⟩
 
-/-- A queued query is the spec's `queryMessage` of its transmission, whose
-question is the current question of the lookup in its slot; the message
-does not depend on the send time. -/
-noncomputable def outView (cfg : DnsEngine.Config) (rows : Array (Pending S A) L) :
-    Queued B → DnsEngine.Output
-  | .Query r id slot opt =>
+/-- A queued query is the spec's `queryMessage` of its transmission, with
+the question it holds; the message does not depend on the send time. -/
+noncomputable def outView (cfg : DnsEngine.Config) : Queued B → DnsEngine.Output
+  | .Query r id q opt =>
     .query (routeView r)
-      (DnsEngine.queryMessage ⟨routeView r, fin16 id, slotQuestion rows slot, optView opt, 0⟩)
+      (DnsEngine.queryMessage ⟨routeView r, fin16 id, questionView q, optView opt, 0⟩)
   | .Connect l r => .connect (epView l) (epView r)
   | .Close k => .close k.val
   | .Failed h w => .result h.val (.failed (failureView w))
@@ -183,14 +181,6 @@ def attemptKey (a : DnsEngine.Attempt) : DnsEngine.Route × Fin (2^16) := (a.rou
 /-- The (route, ID) of every transmission of every lookup, in order. -/
 def attemptKeys (ps : List DnsEngine.Pending) : List (DnsEngine.Route × Fin (2^16)) :=
   ps.flatMap fun p => p.attempts.map attemptKey
-
-/-- A queued query names a live lookup's slot, and that lookup holds a
-transmission with the query's route and ID: the query is the message of
-one of its in-flight transmissions. -/
-def QueryLive (sl : slots.Slots (Pending S A) L) : Queued B → Prop
-  | .Query r id slot _ => slot ∈ liveSlots sl ∧ ∃ p, sl.rows.val[slot.val]? = some p ∧
-      (routeView r, fin16 id) ∈ (pendView p).attempts.map attemptKey
-  | _ => True
 
 def drawView (d : U16 × U16) : Fin (2^16) × Fin (2^16) := (fin16 d.1, fin16 d.2)
 
@@ -296,8 +286,7 @@ structure Rel (cfg : DnsEngine.Config) (st : Dns B L S A C Q P X) (s : DnsEngine
   connections : s.connections = (st.connections.val.take st.connection_count.val).map connView
   openingCount : st.opening_count.val ≤ C.val
   opening : s.opening = (st.opening.val.take st.opening_count.val).map openView
-  output : ∃ xs, QueueProofs.Holds st.output xs ∧ s.output = xs.map (outView cfg st.lookups.rows) ∧
-    ∀ o ∈ xs, QueryLive st.lookups o
+  output : ∃ xs, QueueProofs.Holds st.output xs ∧ s.output = xs.map (outView cfg)
   /-- Every in-flight transmission has its own (route, ID) (`FreshAttempt`).
   With the queries' attempts, a lookup's queued queries are exactly the
   queries `clearQueries` drops for it. -/
@@ -339,33 +328,12 @@ theorem Rel.lookups_length {cfg : DnsEngine.Config} {st : Dns B L S A C Q P X} {
     (h : Rel cfg st s) : st.lookups.count.val = s.lookups.length := by
   rw [h.lookups, List.length_map, h.lookupsOk.live_length]
 
-/-- Queued outputs read the same through rows that agree on every live
-slot. -/
-theorem outView_congr {cfg : DnsEngine.Config} {sl : slots.Slots (Pending S A) L}
-    {rows : Array (Pending S A) L}
-    (same : ∀ i ∈ liveSlots sl, (rows.val[i.val]?).map currentView =
-      (sl.rows.val[i.val]?).map currentView)
-    (xs : List (Queued B)) (live : ∀ o ∈ xs, QueryLive sl o) :
-    xs.map (outView cfg rows) = xs.map (outView cfg sl.rows) := by
-  apply List.map_congr_left
-  intro o ho
-  cases o with
-  | Query r id slot opt =>
-    have hs := same slot (live _ ho).1
-    simp only [outView, slotQuestion]
-    cases h1 : rows.val[slot.val]? <;> cases h2 : sl.rows.val[slot.val]? <;>
-      simp_all
-  | Connect l r => rfl
-  | Close k => rfl
-  | Failed h w => rfl
-  | Respond r o => rfl
-
 /-- The retained credit the engine counts is the spec's `retainedCredits`. -/
 theorem retained_eq {cfg : DnsEngine.Config} {st : Dns B L S A C Q P X} {s : DnsEngine.State}
     (h : Rel cfg st s) (xs : List (Queued B)) (hx : QueueProofs.Holds st.output xs) :
     DnsEngine.retainedCredits s = xs.length + s.asked.length + st.connection_count.val +
       st.opening_count.val + st.client_credits.val := by
-  obtain ⟨ys, hy, hs, _⟩ := h.output
+  obtain ⟨ys, hy, hs⟩ := h.output
   have := QueueProofs.holds_unique st.output xs ys hx hy
   subst this
   unfold DnsEngine.retainedCredits

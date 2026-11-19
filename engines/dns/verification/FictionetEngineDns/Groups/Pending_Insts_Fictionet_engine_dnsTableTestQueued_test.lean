@@ -2,7 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
+public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Queued
+public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.table_Transmission
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,30 +23,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::table::QueryFor]
+/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::Pending<S, A>}::test]:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-@[reducible]
-def table.QueryFor := Std.U16
-
-/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::table::QueryFor}::test]:
-    Source: 'engines/dns/src/table.rs'
-    Visibility: public -/
-def table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued.test
-  {B : Type _} (self : table.QueryFor) (row : Queued B) : Result Bool := do
+def Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
+  {B : Type _} {S : Std.Usize} {A : Std.Usize} (self : Pending S A)
+  (row : Queued B) :
+  Result Bool
+  := do
   match row with
-  | Queued.Query _ _ slot _ => ok (slot = self)
+  | Queued.Query route id _ _ =>
+    table.any table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt
+      self.attempts self.attempt_count { route, id }
   | Queued.Connect _ _ => ok false
   | Queued.Close _ => ok false
   | Queued.Failed _ _ => ok false
   | Queued.Respond _ _ => ok false
 
-/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::table::QueryFor}]
+/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::Pending<S, A>}]
     Source: 'engines/dns/src/table.rs' -/
 @[reducible]
-def table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued (B : Type _) :
-  table.Test table.QueryFor (Queued B) := {
-  test := table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued.test
+def Pending.Insts.Fictionet_engine_dnsTableTestQueued (B : Type _) (S :
+  Std.Usize) (A : Std.Usize) : table.Test (Pending S A) (Queued B) := {
+  test := Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
 }
 
 end fictionet_engine_dns

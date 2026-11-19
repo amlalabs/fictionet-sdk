@@ -241,13 +241,18 @@ impl<const S: usize, const A: usize> Test<Pending<S, A>> for OnTcp {
     }
 }
 
-/// A queued query of the lookup in slot `slot` (`clearQueries`).
-pub struct QueryFor(pub u16);
-
-impl<B> Test<Queued<B>> for QueryFor {
+/// A queued query of one of this lookup's transmissions in flight: the
+/// same route and ID (`clearQueries`).
+impl<B, const S: usize, const A: usize> Test<Queued<B>> for Pending<S, A> {
     fn test(&self, row: &Queued<B>) -> bool {
         match row {
-            Queued::Query { slot, .. } => *slot == self.0,
+            Queued::Query { route, id, .. } => {
+                let key = Transmission {
+                    route: *route,
+                    id: *id,
+                };
+                any(&self.attempts, self.attempt_count, &key)
+            }
             Queued::Connect { .. } => false,
             Queued::Close { .. } => false,
             Queued::Failed { .. } => false,

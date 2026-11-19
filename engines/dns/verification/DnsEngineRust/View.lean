@@ -64,14 +64,14 @@ noncomputable def viewOf (cfg : DnsEngine.Config) (st : Dns B L S A C Q P X) : D
     rtts := (live st.rtts).map rttView
     draws := (st.draw.map drawView).toList
     opening := (st.opening.val.take st.opening_count.val).map openView
-    output := (queueContents st.output).map (outView cfg st.lookups.rows)
+    output := (queueContents st.output).map (outView cfg)
     nextHandle := st.next_handle.val
     serverIdleOverride := st.server_idle.map (fun x => x.val) }
 
 /-- `Rel` is functional: the spec state is the one the engine shows. -/
 theorem Rel.view_eq {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     s = viewOf cfg st := by
-  obtain ⟨xs, hx, hout, -⟩ := h.output
+  obtain ⟨xs, hx, hout⟩ := h.output
   obtain ⟨ys, hy, hask⟩ := h.asked
   cases s
   simp only [viewOf, DnsEngine.State.mk.injEq]

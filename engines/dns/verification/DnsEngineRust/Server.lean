@@ -258,7 +258,7 @@ theorem malformed_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel
           have := h.capQ
           omega
         obtain ⟨q', henq, hrel2⟩ := enqueue_spec hrel1
-          (Queued.Respond reply (Origin.Malformed b opt)) trivial room1
+          (Queued.Respond reply (Origin.Malformed b opt)) room1
         refine ⟨_, _, ?_, ?_, hrel2⟩
         · simp [server.Dns.malformed, hlist, hl, hconn, hc, hb, hqh, hq, hrr, htouch, henq]
         · have hhead : (failView b opt).header = some (Dns.decodeHeader (bytesOf b)) := by

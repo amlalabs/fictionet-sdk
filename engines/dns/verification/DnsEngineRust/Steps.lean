@@ -60,8 +60,8 @@ theorem nameView_root : nameView names.Name.ROOT = [] := by
   simp
 
 /-- `Dns::question` reads the current question of the lookup in a slot:
-the question a queued query with that slot asks (`outView`). For every
-slot: past the table both sides give the root with type and class 0. -/
+the question a query it sends now asks. For every slot: past the table
+both sides give the root with type and class 0. -/
 theorem question_spec (st : Dns B L S A C Q P X) (slot : U16) :
     ∃ q, Dns.question st slot = ok q ∧ questionView q = slotQuestion st.lookups.rows slot := by
   have hcast := cast_u16_usize slot
@@ -79,42 +79,38 @@ theorem question_spec (st : Dns B L S A C Q P X) (slot : U16) :
     simp only [slotQuestion, hnone, questionView, nameView_root]
     rfl
 
-/-- `Dns::emit` copies the question of a queued query's slot into the
-output: the output read on its own is the queued output's view. -/
-theorem emit_spec (st : Dns B L S A C Q P X) (q : Queued B) :
-    ∃ o, Dns.emit st q = ok o ∧ (emitView cfg) o = outView cfg st.lookups.rows q := by
+/-- `Queued::emit` hands a queued output over as it is: the output read
+on its own is the queued output's view. -/
+theorem emit_spec (q : Queued B) :
+    ∃ o, Queued.emit q = ok o ∧ (emitView cfg) o = outView cfg q := by
   cases q with
-  | Query r id slot opt =>
-    obtain ⟨qn, hq, hqv⟩ := question_spec st slot
-    refine ⟨Output.Query r id qn opt, by simp only [Dns.emit, hq, bind_ok], ?_⟩
-    simp only [emitView, outView, hqv]
+  | Query r id qn opt => exact ⟨_, rfl, rfl⟩
   | Connect l r => exact ⟨_, rfl, rfl⟩
   | Close k => exact ⟨_, rfl, rfl⟩
   | Failed hd w => exact ⟨_, rfl, rfl⟩
   | Respond r o => exact ⟨_, rfl, rfl⟩
 
 /-- A drain pops the queue's head and hands it over complete: the output,
-read on its own (`emitView`), is the spec's drained output. A query's
-question is copied out of its lookup's slot at the drain, so it does not
-change when the slot is later reused. -/
+read on its own (`emitView`), is the spec's drained output. A query
+holds its own question, so a reused slot does not change it. -/
 theorem drain_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     ∃ o st' s', Dns.step ob st .Drain = ok (o, st') ∧
       DnsEngine.Transition cfg s .drain (o.map (emitView cfg)) s' ∧ Rel cfg st' s' ∧
       st'.lookups = st.lookups := by
-  obtain ⟨xs, hx, hs, hlive⟩ := h.output
+  obtain ⟨xs, hx, hs⟩ := h.output
   obtain ⟨q', hpop, hq'⟩ := QueueProofs.pop_spec st.output xs hx
   have hrel : Rel cfg { st with output := q' }
-      { s with output := xs.tail.map (outView cfg st.lookups.rows) } :=
-    { h with output := ⟨xs.tail, hq', rfl, fun o ho => hlive o (List.mem_of_mem_tail ho)⟩ }
+      { s with output := xs.tail.map (outView cfg) } :=
+    { h with output := ⟨xs.tail, hq', rfl⟩ }
   cases xs with
   | nil =>
-    have hsame : { s with output := ([] : List (Queued B)).tail.map (outView cfg st.lookups.rows) } = s := by
+    have hsame : { s with output := ([] : List (Queued B)).tail.map (outView cfg) } = s := by
       cases s; simp_all
     rw [hsame] at hrel
     refine ⟨none, { st with output := q' }, s, ?_, .drainEmpty s (by simpa using hs), hrel, rfl⟩
     simp [Dns.step, hpop]
   | cons x rest =>
-    obtain ⟨o, he, hv⟩ := emit_spec { st with output := q' } x
+    obtain ⟨o, he, hv⟩ := emit_spec (cfg := cfg) x
     refine ⟨some o, { st with output := q' }, _, ?_, ?_, hrel, rfl⟩
     · simp [Dns.step, hpop, he]
     · rw [Option.map_some, hv]
