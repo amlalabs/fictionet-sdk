@@ -7,6 +7,7 @@ import TcpEngineRefines.Receive.Urgent
 import TcpEngineRefines.Send.Record
 import TcpEngineRefines.DecorateFlags
 import TcpEngineSpec.InnerKeep
+import TcpEngineRefines.Receive.AckNeed
 
 /-! # A segment in a synchronized state (unit T13, RFC 9293 section 3.10.7.4)
 
@@ -433,6 +434,113 @@ theorem challenge_room (W : World B S)
         List.append_nil]
       exact mid_tcb mid r' k (SendShape.keep k rfl)
 
+/-! ## The acknowledgment with the room its contract gives -/
+
+/-- RFC 9293 section 3.8.6.3 (`TcpSpec.acknowledge`): `acknowledge_mid`
+(`Receive/AckNeed.lean`) with the room for the effect the spec stages, as
+the contracts state room. No need, or a delayed one, stages nothing and
+needs no room. -/
+theorem acknowledge_room (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
+    (pos : Positions t) (need : rules.AckNeed)
+    (room : fx.length + (TcpSpec.acknowledge t (choice s.choice) (ackNeed need)).2.length ≤ 24) :
+    ∃ s', rules.Tcp.acknowledge W.asRef W.asMut W.clone W.services s need = ok s' ∧
+      Mid W s' a (TcpSpec.acknowledge t (choice s.choice) (ackNeed need)).1 rel
+        (fx ++ (TcpSpec.acknowledge t (choice s.choice) (ackNeed need)).2) := by
+  by_cases h : fx.length < 24
+  · exact acknowledge_mid W mid pos h need
+  have r := mid.body.tcb
+  cases need with
+  | None =>
+    refine ⟨s, rfl, ?_⟩
+    simpa [ackNeed, TcpSpec.acknowledge] using mid
+  | Immediate =>
+    simp [ackNeed, TcpSpec.acknowledge] at room
+    omega
+  | Delayable =>
+    unfold rules.Tcp.acknowledge
+    cases hd : s.choice.ack_delay with
+    | none =>
+      have e : (choice s.choice).ackDelay = none := by simp [choice, hd]
+      simp [ackNeed, TcpSpec.acknowledge, e] at room
+      omega
+    | some d =>
+      have e : (choice s.choice).ackDelay = some d.val := by simp [choice, hd]
+      obtain ⟨cur, hcur, hcv⟩ := deadline_spec s.tcb control.ACK_DUE
+      have hrow : cur.map (·.val) = t.ackDue.map (min · far) := by
+        rw [hcv]; exact r.ackDue
+      simp only [hcur, bind_ok]
+      cases hc : cur with
+      | some x =>
+        have hs : ∃ y, t.ackDue = some y := by
+          rw [hc] at hrow
+          cases h : t.ackDue with
+          | none => rw [h] at hrow; cases hrow
+          | some y => exact ⟨y, rfl⟩
+        obtain ⟨y, hy⟩ := hs
+        refine ⟨s, by simp [core.option.Option.is_none], ?_⟩
+        have keep : t.ackDue.or (some (t.now + d.val)) = t.ackDue := by rw [hy]; rfl
+        simp only [ackNeed, TcpSpec.acknowledge, e, keep, List.append_nil]
+        exact mid
+      | none =>
+        have hn : t.ackDue = none := by
+          rw [hc] at hrow
+          cases h : t.ackDue with
+          | none => rfl
+          | some y => rw [h] at hrow; cases hrow
+        obtain ⟨u, hu, huv⟩ := later_spec s.tcb.now d
+        obtain ⟨tt, hset, inv, rows⟩ := set_deadline_spec s.tcb r.table control.ACK_DUE
+          (by rw [ack_due_val]; omega) (some u)
+        refine ⟨{ s with tcb := { s.tcb with timers := tt } }, ?_, ?_⟩
+        · simp [core.option.Option.is_none, hu, hset]
+        · have now : s.tcb.now.val = t.now := r.now
+          have r' : TcbRel { s.tcb with timers := tt } { t with ackDue := some (t.now + d.val) } :=
+            { r with
+              table := inv
+              pending := by
+                have h := r.pending
+                unfold storedRow row at h ⊢
+                rw [pending_val] at h ⊢
+                rw [rows, ack_due_val]; exact h
+              application := by
+                have h := r.application
+                unfold storedRow row at h ⊢
+                rw [application_val] at h ⊢
+                rw [rows, ack_due_val]; exact h
+              timeWait := by
+                have h := r.timeWait
+                unfold storedRow row at h ⊢
+                rw [time_wait_val] at h ⊢
+                rw [rows, ack_due_val]; exact h
+              retransmit := by
+                have h := r.retransmit
+                unfold storedRow row at h ⊢
+                rw [retransmit_val] at h ⊢
+                rw [rows, ack_due_val]; exact h
+              ackDue := by
+                unfold storedRow row
+                rw [rows]
+                simp [ack_due_val, huv, now]
+              probe := by
+                have h := r.probe
+                unfold storedRow row at h ⊢
+                rw [probe_val] at h ⊢
+                rw [rows, ack_due_val]; exact h
+              override := by
+                have h := r.override
+                unfold storedRow row at h ⊢
+                rw [override_val] at h ⊢
+                rw [rows, ack_due_val]; exact h
+              keep := by
+                have h := r.keep
+                unfold storedRow row at h ⊢
+                rw [keep_val] at h ⊢
+                rw [rows, ack_due_val]; exact h }
+          simp only [ackNeed, TcpSpec.acknowledge, e, hn, Option.none_or, List.append_nil]
+          have k : Keeps t { t with ackDue := some (t.now + d.val) } := by constructor <;> rfl
+          exact mid_tcb mid r' k (SendShape.keep k rfl)
+
 /-! ## `receive_accepted` -/
 
 /-- Up to six cycles past the margin, SND.UNA is below `2^63`, so
@@ -817,6 +925,7 @@ theorem receive_synchronized_of (W : World B S)
 #print axioms flush_fail_tell_mid
 #print axioms flush_tell_mid
 #print axioms challenge_room
+#print axioms acknowledge_room
 #print axioms receive_reset_of
 #print axioms una_below
 #print axioms receive_accepted_of
