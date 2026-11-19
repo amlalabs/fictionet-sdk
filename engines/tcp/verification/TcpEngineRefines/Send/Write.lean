@@ -41,7 +41,7 @@ theorem retained_le (W : World B S)
     (chain : TcpSpec.SendReach.Chain t.sndUna t.sndNext t.outstanding) :
     s.ranges.gathered.val ≤ s.ranges.bytes.val ∧
       s.ranges.bytes.val ≤ t.unsent.length + (t.sndNext - t.sndUna).toNat := by
-  obtain ⟨base, text, rv, -, -, -, htext⟩ := body.send
+  obtain ⟨base, text, rv, -, -, -, htext, -⟩ := body.send
   have hsum := TcpSpec.SendReach.chain_sum _ _ _ chain
   have hle := TcpSpec.SendReach.dataCells_le_seqCells t.outstanding
   have hb : s.ranges.bytes.val = text.length := rv.bytes

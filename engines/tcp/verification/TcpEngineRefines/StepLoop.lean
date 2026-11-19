@@ -80,7 +80,8 @@ theorem Rel.with_trace {W : World B S}
       rel.frame.batchReserve, rel.frame.choice, rel.frame.serves⟩
     idle := rel.idle
     owed := rel.owed
-    stale := rel.stale }
+    stale := rel.stale
+    positions := rel.positions }
 
 /-! ## The input loops -/
 
