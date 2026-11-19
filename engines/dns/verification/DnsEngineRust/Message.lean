@@ -1,4 +1,5 @@
 import DnsEngineRust.Views
+import DomainNameProofs
 
 /-! # A received message: the header as the decoder reads it (step 4 spike)
 
@@ -197,25 +198,17 @@ theorem foldNat_eq (x : UInt8) : foldNat x.toNat = (Dns.foldCase x).toNat := by
   · simp only [h, ite_false]
 
 /-- The core's ASCII case fold (`fictionet_core::domain_names::fold_case`),
-which the name comparison calls, is `foldNat`. -/
+which the name comparison calls, is `foldNat`: core's own theorem
+(`DomainNameProofs.fold_case_spec`, the fold is `DomainNames.foldCase`)
+and the numeric form of that fold. -/
 theorem fold_spec (b : U8) :
     ∃ v : U8, fictionet_core.domain_names.fold_case b = ok v ∧ v.val = foldNat b.val := by
-  unfold fictionet_core.domain_names.fold_case foldNat
+  refine ⟨_, DomainNameProofs.fold_case_spec b, ?_⟩
+  unfold DomainNames.foldCase foldNat
   by_cases h : 65 ≤ b.val ∧ b.val ≤ 90
-  · have h1 : ¬ b < 65#u8 := by scalar_tac
-    have h2 : ¬ b > 90#u8 := by scalar_tac
-    obtain ⟨v, hv, hvv⟩ := TableProofs.ok_of_spec (U8.add_spec (x := b) (y := 32#u8) (by scalar_tac))
-    refine ⟨v, by simp [h1, h2, hv], ?_⟩
-    simp only [h, and_self, ite_true]
-    simpa using hvv
-  · refine ⟨b, ?_, by simp [h]⟩
-    by_cases h1 : b < 65#u8
-    · simp [h1]
-    · have h2 : b > 90#u8 := by
-        have : ¬ b.val < 65 := by scalar_tac
-        have : 90 < b.val := by omega
-        scalar_tac
-      simp [h1, h2]
+  · simp only [h, and_self, ite_true, Wire.byte_val]
+    omega
+  · simp only [h, ite_false]
 
 /-- The engine's name octet at `i`, folded; 0 past the 255-octet wire. -/
 def ourOctet (wire : List U8) (i : Nat) : Nat :=
