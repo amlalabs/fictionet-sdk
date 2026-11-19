@@ -339,6 +339,26 @@ theorem envelope_spec {S : Type} (env : TcpEngineRefines.World B S) (i : host.In
       ok (TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival) :=
   TcpEngineRefines.valid_envelope_spec env (normalized i).arrival
 
+/-- An invalid local envelope changes only its drop counter, unless the host is quiet. -/
+theorem receive_invalid {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
+    (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
+    (isLocal : ip.is_local s.ip i.destination = ok true)
+    (invalid : TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = false) :
+    host.TcpHost.receive ip asRef asMut clone world s now i =
+      if h.protocol.quietUntil.any (fun deadline => decide (now.val < deadline)) then ok s
+      else host.TcpHost.drop ip asRef asMut clone world s .Invalid := by
+  have envelope := envelope_spec env i
+  rw [invalid] at envelope
+  rw [host.TcpHost.receive, quiet_spec ip asRef asMut clone world s env.view h rel now]
+  simp only [bind_ok]
+  split
+  · rfl
+  · simp only [isLocal, bind_ok, ↓reduceIte, EndpointsProofs.is_group_spec]
+    change (do
+      let b ← rules.valid_envelope (normalized i).arrival
+      if b then _ else host.TcpHost.drop ip asRef asMut clone world s .Invalid) = _
+    simp only [envelope, bind_tc_eq, bind_ok, Bool.false_eq_true, ↓reduceIte]
+
 /-- The host dispatches to the live pair's row, the listener with room, or CLOSED. -/
 theorem receive_route {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
     (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
@@ -506,6 +526,7 @@ theorem closed_ignores_reset {S : Type} (env : TcpEngineRefines.World B S) (i : 
 #print axioms quiet_spec
 #print axioms receive_nonlocal
 #print axioms envelope_spec
+#print axioms receive_invalid
 #print axioms receive_route
 #print axioms closed_report
 #print axioms path_total
