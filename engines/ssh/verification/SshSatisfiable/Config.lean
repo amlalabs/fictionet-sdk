@@ -148,6 +148,7 @@ noncomputable def codec : Codec where
   sendPayloadLimit _ := 32768
   receiveDataLimit := 32755
   boundPortData := encU32
+  boundPortData_length p := by simp [encU32]
   parseBoundPort := parseU32
   terminalModes b := match decodeModes b with
     | .ok (l, _) => l

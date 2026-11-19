@@ -309,6 +309,8 @@ structure Codec where
   sendPayloadLimit : Option Material → Nat
   receiveDataLimit : Nat
   boundPortData : UInt32 → Bytes
+  /-- RFC 4254 section 7.1: the response data is the uint32 port that was bound. -/
+  boundPortData_length : ∀ p, (boundPortData p).length = 4
   parseBoundPort : Bytes → Option UInt32
   terminalModes : Bytes → List (UInt8 × UInt32)
   /-- RFC 4254 section 8: each encoded mode is an opcode byte and a uint32

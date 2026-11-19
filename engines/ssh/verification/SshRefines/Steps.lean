@@ -154,7 +154,9 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accou
     n.val = min (c.codec.encodedSize (msg m x)) (2 ^ 64 - 1)
   payloadLimit : ∀ k, ∃ n : Std.U64, wi.send_payload_limit w k = ok n ∧
     n.val = c.codec.sendPayloadLimit (k.map m.material) ∧ n.val < 2 ^ 64 - 1
-  boundPortData : ∀ port, Fits (c.codec.boundPortData (u32 port)) → ∃ b,
+  -- RFC 4254 section 7.1: the bound port as response data (four octets,
+  -- `Codec.boundPortData_length`).
+  boundPortData : ∀ port, ∃ b,
     wi.bound_port_data w port = ok b ∧ m.bytes b = c.codec.boundPortData (u32 port)
   parseBoundPort : ∀ data, ∃ r, wi.parse_bound_port w data = ok r ∧
     r.map u32 = c.codec.parseBoundPort (m.bytes data)
