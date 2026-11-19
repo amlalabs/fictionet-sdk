@@ -32,8 +32,8 @@ inductive StringLoopStop (input : Slice U8) (limit start decoded : Usize) (prior
   | full (iteration : StringScalarIteration input start decoded next sum spelling) (exceeds : limit.val < sum.val) :
       StringLoopStop input limit start decoded prior (.Err .StringLimit)
 
-/-- One visit charges one call to the loop's dispatch byte reader.
-Every additional scalar decoder call occurs within a visited iteration. -/
+/-- One visit charges one dispatch in the reference loop. Each skipped
+plain byte in the optimized scanner corresponds to one reference visit. -/
 inductive StringLoopTrace (input : Slice U8) (limit : Usize) :
     Usize → Usize → Spelling → StringScanResult → Nat → Prop where
   | stopped (terminal : StringLoopStop input limit start decoded prior result) :
@@ -52,15 +52,16 @@ theorem StringLoopTrace.work {input : Slice U8} {limit start decoded : Usize} {p
     have charged := iteration.budgetProgress
     omega
 
-/-- The actual translated scanner's finite trace includes its terminal
-dispatch attempt even when the string is rejected. -/
+/-- The optimized scanner returns the result of a finite scalar trace,
+including its terminal dispatch attempt for rejected strings. -/
 theorem scan_string_loop_trace (input : Slice U8) (limit start decoded : Usize) (prior : Spelling)
     (decodedFits : decoded.val ≤ limit.val) (decodedConsumed : decoded.val ≤ start.val) :
     WP.spec (lex.scan_string_loop input limit start decoded prior) (fun result =>
       ∃ visits, StringLoopTrace input limit start decoded prior result visits) := by
+  rw [scan_string_loop_eq_reference]
   induction rank : input.length - start.val using Nat.strong_induction_on generalizing start decoded prior with
   | h remaining ih =>
-    rw [lex.scan_string_loop]
+    rw [lex.scan_string_reference_body_loop]
     by_cases inside : start.val < input.length
     · have head := lexerByteInBounds input start inside
       by_cases quote : input.val[start.val] = 34#u8
@@ -125,7 +126,7 @@ theorem StringScanTrace.work {input : Slice U8} {limit start : Usize}
     simp only [show (0#usize).val = 0 from rfl, Nat.sub_zero] at decodedRoom
     omega
 
-/-- The public string scanner visits at most the available source bytes
+/-- The public scanner's scalar trace charges at most the available source bytes
 plus one probe, or the decoded-byte limit plus two probes, in either outcome. -/
 theorem scan_string_trace (input : Slice U8) (limit start : Usize) :
     WP.spec (lex.scan_string input start limit) (fun result =>

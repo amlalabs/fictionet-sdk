@@ -2,10 +2,13 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Settings
+public import FictionetEngineHttp2.Groups.field_octets
+public import FictionetEngineHttp2.Groups.entry_count
 public import FictionetEngineHttp2.Groups.ring_Ring
 public import FictionetEngineHttp2.Groups.ring_Ring_pop
-public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.ring_Ring_push
+public import FictionetEngineHttp2.Groups.WireFields_release_loop
+public import FictionetEngineHttp2.Groups.octets_Arena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,6 +45,7 @@ def Http2.stamp_written
   | Transmission.Ping _ _ => ok self
   | Transmission.Goaway _ _ => ok self
   | Transmission.Data _ _ _ _ _ => ok self
+  | Transmission.Headers _ _ _ _ => ok self
   | Transmission.CloseTransport => ok self
 
 /-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::drain_wire]:
@@ -53,8 +57,11 @@ def Http2.drain_wire {B : Type _} (self : Http2 B) : Result (Http2 B) := do
   | some transmission =>
     let i ← Transmission.bytes transmission self.role
     let i1 ← self.queued_bytes - i
+    let (fields, carried) ← Transmission.carried transmission
+    let wf ← WireFields.release self.wire_fields fields carried
     let self1 ←
-      Http2.stamp_written { self with queued_bytes := i1, wire := r }
+      Http2.stamp_written
+        { self with queued_bytes := i1, wire := r, wire_fields := wf }
         transmission
     ok { self1 with preface_drained := true }
 

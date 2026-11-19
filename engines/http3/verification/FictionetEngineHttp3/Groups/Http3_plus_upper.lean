@@ -32,7 +32,8 @@ def Http3.plus_upper
   Result Charge
   := do
   let i ← self.charge.upper + count
-  ok { self.charge with upper := i }
+  let i1 ← self.charge.upper_items + count
+  ok { self.charge with upper := i, upper_items := i1 }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_closed]:
     Source: 'engines/http3/src/lib.rs' -/

@@ -6,6 +6,7 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineUdp.Groups.IpInput
 public import FictionetEngineUdp.Groups.Udp
+public import FictionetEngineUdp.Groups.Udp_ip_room
 public import FictionetEngineUdp.Groups.Udp_ip_input
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,19 +34,24 @@ def Udp.Insts.Fictionet_coreSMIpInput.step_loop
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (fictionet_coreSourceIIpInputInst : fictionet_core.Source I (IpInput B))
-  (inputs : I) (self : Udp P B N M) (took : Bool) :
+  (self : Udp P B N M) (inputs : I) (took : Bool) :
   Result ((Udp P B N M) × I × Bool)
   := do
-  let (o, inputs1) ← fictionet_coreSourceIIpInputInst.next inputs
-  match o with
-  | none => ok (self, inputs1, took)
-  | some input =>
-    let self1 ←
-      Udp.ip_input fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-        self input
-    Udp.Insts.Fictionet_coreSMIpInput.step_loop fictionet_coreendpointsIpInst
-      coreconvertAsRefBSliceU8Inst fictionet_coreSourceIIpInputInst inputs1
-      self1 true
+  let b ←
+    Udp.ip_room fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
+  if b
+  then
+    let (o, inputs1) ← fictionet_coreSourceIIpInputInst.next inputs
+    match o with
+    | none => ok (self, inputs1, took)
+    | some input =>
+      let self1 ←
+        Udp.ip_input fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+          self input
+      Udp.Insts.Fictionet_coreSMIpInput.step_loop fictionet_coreendpointsIpInst
+        coreconvertAsRefBSliceU8Inst fictionet_coreSourceIIpInputInst self1
+        inputs1 true
+  else ok (self, inputs, took)
 partial_fixpoint
 
 /-- [fictionet_engine_udp::{impl fictionet_core::SM<fictionet_engine_udp::IpInput<B>> for fictionet_engine_udp::Udp<P, B, N, M>}::step]:
@@ -61,7 +67,7 @@ def Udp.Insts.Fictionet_coreSMIpInput.step
   := do
   let (self1, inputs1, took) ←
     Udp.Insts.Fictionet_coreSMIpInput.step_loop fictionet_coreendpointsIpInst
-      coreconvertAsRefBSliceU8Inst fictionet_coreSourceIIpInputInst inputs self
+      coreconvertAsRefBSliceU8Inst fictionet_coreSourceIIpInputInst self inputs
       false
   if took
   then ok (some now, self1, inputs1)

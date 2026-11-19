@@ -30,5 +30,6 @@ inductive IpOutput (B : Type _) where
 | Send : Outgoing B → IpOutput B
 | Advise : fictionet_core.endpoints.Advice → IpOutput B
 | PortUnreachable : Datagram B → IpOutput B
+| Release : IpOutput B
 
 end fictionet_engine_udp

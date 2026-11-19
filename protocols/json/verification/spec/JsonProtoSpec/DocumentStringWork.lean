@@ -189,9 +189,9 @@ def DocumentStringWork {capacity : Usize} (input : Slice U8) (limits : fictionet
     parse.skip input finalCursor.position mode = ok (.Ok (Slice.len input)) ∧
     tokens = token :: rest ∧ visits = rootVisits + tailVisits
 
-/-- The aggregate counts scanner attempts at the quotes and within each
-successfully read name or string value. The scan spans are disjoint, so the
-total is at most the length of the original source. -/
+/-- The aggregate counts scalar reference visits at the quotes and within
+each successfully read name or string value. The scan spans are disjoint,
+so the total is at most the length of the original source. -/
 theorem document_string_work {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {document : fictionet_proto_json.Document capacity}
     (decoded : decode_with capacity input limits mode = ok (.Ok document)) :

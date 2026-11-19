@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineUdp.Groups.Request
+public import FictionetEngineUdp.Groups.Verdict
 public import FictionetEngineUdp.Groups.IpOutput
 public import FictionetEngineUdp.Groups.Udp
 @[expose] public section
@@ -30,25 +31,30 @@ def Udp.Insts.Fictionet_coreSourceIpOutput.next
   Result ((Option (IpOutput B)) × (Udp P B N M))
   := do
   let b := core.option.Option.is_none self.pending
-  if self.report_turn || b
+  if self.verdict_turn || b
   then
-    let (o, o1) := core.option.Option.take self.report
+    let (o, o1) := core.option.Option.take self.verdict
     match o with
     | none =>
       let (o2, o3) := core.option.Option.take self.pending
       match o2 with
-      | none => ok (none, { self with pending := o3, report := o1 })
+      | none => ok (none, { self with pending := o3, verdict := o1 })
       | some r =>
         match r with
         | Request.Send o4 =>
           ok (some (IpOutput.Send o4),
-            { self with pending := o3, report := o1, report_turn := true })
+            { self with pending := o3, verdict := o1, verdict_turn := true })
         | Request.Advise a =>
           ok (some (IpOutput.Advise a),
-            { self with pending := o3, report := o1, report_turn := true })
-    | some r =>
-      ok (some (IpOutput.PortUnreachable r),
-        { self with report := o1, report_turn := false })
+            { self with pending := o3, verdict := o1, verdict_turn := true })
+    | some v =>
+      match v with
+      | Verdict.PortUnreachable p =>
+        ok (some (IpOutput.PortUnreachable p),
+          { self with verdict := o1, verdict_turn := false })
+      | Verdict.Release =>
+        ok (some IpOutput.Release,
+          { self with verdict := o1, verdict_turn := false })
   else
     let (o, o1) := core.option.Option.take self.pending
     match o with
@@ -57,9 +63,9 @@ def Udp.Insts.Fictionet_coreSourceIpOutput.next
       match r with
       | Request.Send o2 =>
         ok (some (IpOutput.Send o2),
-          { self with pending := o1, report_turn := true })
+          { self with pending := o1, verdict_turn := true })
       | Request.Advise a =>
         ok (some (IpOutput.Advise a),
-          { self with pending := o1, report_turn := true })
+          { self with pending := o1, verdict_turn := true })
 
 end fictionet_engine_udp

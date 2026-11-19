@@ -61,7 +61,7 @@ theorem keys_filter_content (t : Table) (A : Chunks) (hs : Slots t) (r : Records
     (hhigh : ∀ s ∈ order t, idOf t s ≤ high) :
     (r.keys high).filter (fun k => P (r k)) =
       ((order t).filter (fun s => P ((octetsOf A (heldOf t s)).map octet))).map (idOf t) := by
-  obtain ⟨⟨m, rfl⟩, hget⟩ := hr
+  obtain ⟨⟨m, rfl, -⟩, hget⟩ := hr
   apply List.Pairwise.eq_of_mem_iff (r := (· < ·))
   · have hk : m.keys.Pairwise (· < ·) :=
       m.ordered_keys.imp (fun h => Nat.compare_eq_lt.mp h)
@@ -204,7 +204,7 @@ theorem output_work_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.
     (h : Represents bytes x a) :
     ∃ w, fictionet_engine_http2.Http2.output_work x = ok w ∧ w.val = outputWork a ∧
       w.val ≤ 3 * queueCapacity x := by
-  obtain ⟨ws, hws, haw, -⟩ := h.wire
+  obtain ⟨ws, wos, wfs, hws, -, -, haw, -⟩ := h.wire
   obtain ⟨es, os, fs, is, hes, -, -, -, hae, -⟩ := h.events
   obtain ⟨bs, hbs, hab⟩ := h.processFields
   have fw := hws.fits
@@ -220,7 +220,7 @@ theorem output_work_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.
   obtain ⟨i, hi, hiv⟩ := usize_add x.wire.len x.events.len (by rw [hws.len, hes.len]; omega)
   obtain ⟨j, hj, hjv⟩ := usize_add i x.blocks.len (by rw [hiv, hws.len, hes.len, hbs.len]; omega)
   refine ⟨j, by simp [fictionet_engine_http2.ring.Ring.impl.len, hi, hj], ?_, ?_⟩
-  · rw [hjv, hiv, hws.len, hes.len, hbs.len, outputWork, haw, hae, hab, noticesOf_length]
+  · rw [hjv, hiv, hws.len, hes.len, hbs.len, outputWork, haw, Http2EngineWire.length_transmissionsOf, hae, hab, noticesOf_length]
     simp
   · rw [hjv, hiv, hws.len, hes.len, hbs.len]
     unfold queueCapacity

@@ -2,6 +2,7 @@ module
 
 public import JsonProtoSpec.Base64Encode
 public import JsonProtoSpec.Base64Refines
+public import JsonProtoSpec.Base64SimdEncodePrefix
 import all JsonProtoSpec.Base64
 import all JsonProtoSpec.Base64Refines
 import all FictionetProtoJson.Groups.base64_encode_loop
@@ -43,6 +44,41 @@ private theorem encodeFullGroups_length (input : List U8) (output : List Nat)
   | zero => rfl
   | succ count ih =>
     simp [encodeFullGroups, ih, encodeGroup]
+
+/-- The vector start leaves the buffer the scalar loop would leave after
+the same complete blocks. Resuming the scalar loop where the vector start
+stopped therefore returns exactly what the scalar loop returns from the
+first group. -/
+theorem encode_start_continues (input output : Slice U8) (groups : Usize)
+    (groupsVal : groups.val = input.val.length / 3)
+    (outputRoom : groups.val * 4 ≤ output.val.length) :
+    base64.encode_start input output groups ⦃ (next : Usize) (initial : Slice U8) =>
+      next.val ≤ groups.val ∧ next.val % 4 = 0 ∧
+        base64.encode_loop input initial groups next =
+          base64.encode_loop input output groups 0#usize ⦄ := by
+  apply WP.spec_mono (encode_start_refines encode_block_refines input output groups groupsVal
+    outputRoom)
+  rintro ⟨next, initial⟩ ⟨_, nextBound, multiple, initialLength, prefixWrites⟩
+  have zero : (0#usize : Usize).val = 0 := rfl
+  rw [zero, Nat.sub_zero] at multiple prefixWrites
+  refine ⟨nextBound, multiple, ?_⟩
+  have inputRoom : groups.val * 3 ≤ input.val.length := by omega
+  have returned {α : Type} {call : Result α} {p : α → Prop}
+      (spec : WP.spec call p) : ∃ value, call = ok value ∧ p value := by
+    cases call <;> simp_all
+  obtain ⟨resumed, resumedRun, resumedBytes⟩ :=
+    returned (encode_groups_loop_refines input initial groups next inputRoom (by omega))
+  obtain ⟨scalar, scalarRun, scalarBytes⟩ :=
+    returned (encode_groups_loop_refines input output groups 0#usize inputRoom outputRoom)
+  rw [resumedRun, scalarRun]
+  have combine := encodeFullGroups_append input.val (output.val.map UScalar.val) 0 next.val
+    (groups.val - next.val)
+  rw [Nat.zero_add, Nat.add_sub_of_le nextBound] at combine
+  rw [prefixWrites, ← combine] at resumedBytes
+  rw [zero, Nat.sub_zero] at scalarBytes
+  have same : resumed.val.map UScalar.val = scalar.val.map UScalar.val :=
+    resumedBytes.trans scalarBytes.symm
+  rw [Slice.ext _ _ (List.map_injective_iff.mpr (fun _ _ equal => UScalar.eq_of_val_eq equal) same)]
 
 /-- The translated encoder checks capacity before writing, returns the exact
 encoded length, and changes only the bytes prescribed by the groups and tail. -/
@@ -95,12 +131,31 @@ theorem encode_buffer_refines (input output : Slice U8) :
       intro left hLeft
       have leftVal : left.val = output.val.length - full.val := hLeft.1
       rw [ite_eq_right (show ¬ tail > left by simp only [gt_iff_lt, UScalar.lt_equiv]; omega)]
-      apply WP.spec_bind (encode_groups_loop_refines input output groups 0#usize (by omega) (by omega))
+      apply WP.spec_bind (encode_start_refines encode_block_refines input output groups groupsVal
+        (by omega))
+      rintro ⟨group, initial⟩ initialSpec
+      unfold EncodePrefix at initialSpec
+      obtain ⟨_, groupBound, _, initialLength, initialWrites⟩ := initialSpec
+      have prefixWrites : initial.val.map UScalar.val =
+          encodeFullGroups input.val (output.val.map UScalar.val) 0 group.val := by
+        simpa using initialWrites
+      have combine :
+          encodeFullGroups input.val (output.val.map UScalar.val) 0 groups.val =
+            encodeFullGroups input.val (initial.val.map UScalar.val) group.val
+              (groups.val - group.val) := by
+        calc
+          _ = encodeFullGroups input.val (output.val.map UScalar.val) 0
+              (group.val + (groups.val - group.val)) := by congr 1; omega
+          _ = _ := by rw [encodeFullGroups_append, prefixWrites, Nat.zero_add]
+      apply WP.spec_bind (encode_groups_loop_refines input initial groups group (by omega) (by omega))
       intro current currentVal
       set groupBytes := encodeFullGroups input.val (output.val.map (fun (b : U8) => b.val))
         0 (input.val.length / 3) with groupBytesEq
       have currentBytes : current.val.map (fun (b : U8) => b.val) = groupBytes := by
-        simpa only [groupsVal, UScalar.ofNatCore_val_eq, Nat.sub_zero, groupBytesEq] using currentVal
+        change current.val.map UScalar.val =
+          encodeFullGroups input.val (output.val.map UScalar.val) 0 (input.val.length / 3)
+        rw [← groupsVal, combine]
+        exact currentVal
       have currentLength : current.val.length = output.val.length := by
         have sizes := congrArg List.length currentBytes
         simpa [groupBytesEq, encodeFullGroups_length] using sizes

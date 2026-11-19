@@ -4489,13 +4489,170 @@ structure Adapter where
   limits : Qpack.Limits
   policy : Policy
 
+/-- The encoder-stream reader's Set Dynamic Table Capacity and Duplicate
+integers stop at 2^64 - 1 (RFC 9204 sections 4.1.1 and 7.4, as for
+`Adapter.decoderLimits`). Neither loses an instruction an encoder may send:
+a capacity past the advertised maximum (below 2^62) and an index past the
+table's entries are QPACK_ENCODER_STREAM_ERROR either way (`applyEncoder`).
+`encoder_limits_read` (`Http3EngineSpec/EncoderLimits.lean`) states it: on
+the peer's encoder stream, the capped reader's fault gives the connection
+that `receiveEncoder` gives for the uncapped reader's instruction. On
+octets that end inside such an integer, where the capped reader already
+fails and the uncapped one asks for more, `encoder_limits_truncated_read`
+gives the same for every instruction the octets complete to, and
+`encoder_limits_truncated_cases` lists the uncapped reader's other outcomes.
+The one difference: where the stream ends inside such an integer, the
+uncapped reader would give H3_CLOSED_CRITICAL_STREAM (`encoder_limits_end`)
+and the capped one has already given QPACK_ENCODER_STREAM_ERROR (RFC 7541
+section 5.1 permits the earlier decoding error).
+String lengths and name indices keep the budget a fitting insertion needs. -/
+def encoderCap (m : Qpack.IntUse → Nat) : Qpack.IntUse → Nat
+  | .capacity => min (m .capacity) (2 ^ 64 - 1)
+  | .duplicateIndex => min (m .duplicateIndex) (2 ^ 64 - 1)
+  | use => m use
+
 /-- RFC 9204 sections 3.2.1, 3.2.2 and 4.1.2: the decoder must not reject a
 fitting table insertion because of a smaller private string limit. Include the
 proved Huffman allowance, and reserve this workspace before reading an element.
 The table still checks decoded entry size, including the thirty-two-byte cost.
 The former direct use of Adapter.limits contradicted our advertised capacity. -/
 def Adapter.encoderLimits (a : Adapter) (c : Config) : Qpack.Limits :=
-  a.limits.withStringBudget (30 * (settingsValues c.localSettings).table + 7)
+  let l := a.limits.withStringBudget (30 * (settingsValues c.localSettings).table + 7)
+  { l with
+    maxValue := encoderCap l.maxValue
+    value_floor := fun use => by
+      cases use <;> simp only [encoderCap] <;>
+        first | exact Nat.le_min.mpr ⟨l.value_floor _, by decide⟩ | exact l.value_floor _ }
+
+/-- The decoder-stream reader's integers stop at 2^64 - 1. RFC 9204 section
+4.1.1 requires decoding integers of up to 62 bits, and RFC 7541 section 5.1
+makes an integer beyond an implementation's limit a decoding error; on the
+decoder stream that error is QPACK_DECODER_STREAM_ERROR (RFC 9204 section
+6). So an instruction whose integer is 2^64 or more is read as
+`.malformed id ⟨.decoderStream, .connection⟩` (`readNext_inDomain`,
+`decoder_limits_read`), and every decoder instruction the reader delivers is
+in the machine domain (`InDomain`). -/
+def Adapter.decoderLimits (a : Adapter) : Qpack.Limits where
+  maxValue := fun use => min (a.limits.maxValue use) (2 ^ 64 - 1)
+  maxOctets := a.limits.maxOctets
+  maxStringLength := a.limits.maxStringLength
+  value_floor := fun use => Nat.le_min.mpr ⟨a.limits.value_floor use, by decide⟩
+  octets_floor := a.limits.octets_floor
+
+/-- A continued prefixed integer is at most its use's limit. -/
+theorem readIntCont_le (lim : Qpack.Limits) (u : Qpack.IntUse) :
+    ∀ (bs : Bytes) (acc m count v : Nat) (rest : Bytes),
+      Qpack.readIntCont lim u acc m count bs = .ok (v, rest) → v ≤ lim.maxValue u := by
+  intro bs
+  induction bs with
+  | nil => intro acc m count v rest h; simp [Qpack.readIntCont_nil] at h
+  | cons b bs ih =>
+    intro acc m count v rest h
+    rw [Qpack.readIntCont_cons] at h
+    dsimp only at h
+    split at h
+    · cases h
+    · rename_i within
+      split at h
+      · exact ih _ _ _ _ _ h
+      · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        omega
+
+/-- A prefixed integer with a prefix of at most eight bits is at most its
+use's limit. -/
+theorem readInt_le (lim : Qpack.Limits) (u : Qpack.IntUse) {n : Nat} (wide : n ≤ 8) (b0 : UInt8)
+    (rest : Bytes) {v : Nat} {r : Bytes} (h : Qpack.readInt lim u n b0 rest = .ok (v, r)) :
+    v ≤ lim.maxValue u := by
+  unfold Qpack.readInt at h
+  dsimp only at h
+  split at h
+  · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    have power : 2 ^ n ≤ 2 ^ 8 := Nat.pow_le_pow_right (by decide) wide
+    have floor := lim.value_floor u
+    omega
+  · exact readIntCont_le lim u _ _ _ _ _ _ h
+
+/-- The number a decoder instruction carries. -/
+def decoderValue : DecoderInstr → Nat
+  | .sectionAck s | .streamCancel s => s
+  | .insertCountIncrement k => k
+
+/-- Every decoder instruction read with `decoderLimits` carries an integer
+below 2^64. -/
+theorem decoder_limits_value (a : Adapter) {bytes rest : Bytes} {i : DecoderInstr}
+    (h : Qpack.parseDecoderInstr a.decoderLimits bytes = .ok (i, rest)) : decoderValue i < 2 ^ 64 := by
+  cases bytes with
+  | nil => simp [Qpack.parseDecoderInstr] at h
+  | cons b bs =>
+    unfold Qpack.parseDecoderInstr at h
+    dsimp only at h
+    have cap : ∀ u, a.decoderLimits.maxValue u ≤ 2 ^ 64 - 1 := fun u => Nat.min_le_right _ _
+    split at h
+    · split at h
+      · cases h
+      · rename_i v r hr
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h
+        have := readInt_le _ _ (by decide) _ _ hr
+        have := cap .streamId
+        simp only [decoderValue]; omega
+    · split at h
+      · split at h
+        · cases h
+        · rename_i v r hr
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          have := readInt_le _ _ (by decide) _ _ hr
+          have := cap .streamId
+          simp only [decoderValue]; omega
+      · split at h
+        · cases h
+        · rename_i v r hr
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          have := readInt_le _ _ (by decide) _ _ hr
+          have := cap .increment
+          simp only [decoderValue]; omega
+
+/-- The machine domain of an encoder-stream instruction: Set Dynamic Table
+Capacity and Duplicate carry an integer below 2^64. -/
+def EncoderInDomain : EncoderInstr → Prop
+  | .setCapacity n => n < 2 ^ 64
+  | .duplicate r => r < 2 ^ 64
+  | _ => True
+
+/-- Every encoder instruction read with `encoderLimits` is in the machine
+domain. -/
+theorem encoder_limits_value (a : Adapter) (c : Config) {bytes rest : Bytes} {i : EncoderInstr}
+    (h : Qpack.parseEncoderInstr (a.encoderLimits c) bytes = .ok (i, rest)) : EncoderInDomain i := by
+  cases bytes with
+  | nil => simp [Qpack.parseEncoderInstr] at h
+  | cons b bs =>
+    unfold Qpack.parseEncoderInstr at h
+    dsimp only at h
+    split at h
+    · repeat' split at h
+      all_goals first | (cases h; done) | (cases h; simp [EncoderInDomain])
+    · split at h
+      · repeat' split at h
+        all_goals first | (cases h; done) | (cases h; simp [EncoderInDomain])
+      · split at h
+        · split at h
+          · cases h
+          · rename_i v r hr
+            simp only [Except.ok.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, -⟩ := h
+            have := readInt_le _ _ (by decide) _ _ hr
+            have : (a.encoderLimits c).maxValue .capacity ≤ 2 ^ 64 - 1 := Nat.min_le_right _ _
+            simp only [EncoderInDomain]; omega
+        · split at h
+          · cases h
+          · rename_i v r hr
+            simp only [Except.ok.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, -⟩ := h
+            have := readInt_le _ _ (by decide) _ _ hr
+            have : (a.encoderLimits c).maxValue .duplicateIndex ≤ 2 ^ 64 - 1 := Nat.min_le_right _ _
+            simp only [EncoderInDomain]; omega
 
 /-- RFC 9204 section 7.4: a decoder sets a limit on string literal length,
 large enough for "the largest individual field the HTTP implementation can be
@@ -4681,7 +4838,7 @@ def readNext (a : Adapter) (c : Config) (s : Connection) (id : Nat) (bytes : Byt
         | .error .truncated => .more
         | .error _ => .input (.malformed id ⟨.encoderStream, .connection⟩) []
       | .decoder =>
-        match Qpack.parseDecoderInstr a.limits (b :: bs) with
+        match Qpack.parseDecoderInstr a.decoderLimits (b :: bs) with
         | .ok (i, rest) => .input (.decoder id i) rest
         | .error .truncated => .more
         | .error _ => .input (.malformed id ⟨.decoderStream, .connection⟩) []
@@ -5106,6 +5263,14 @@ theorem applicationCharge_append (left right : List Lower) :
     applicationCharge (left ++ right) = applicationCharge left + applicationCharge right :=
   Admission.charge_filter_append lower _ left right
 
+/-- The application commands a queue holds: descriptors, counted apart from
+the octets they name. -/
+def applicationItems (outs : List Lower) : Nat := (outs.filter fun out => !Mandatory out).length
+
+theorem applicationItems_append (left right : List Lower) :
+    applicationItems (left ++ right) = applicationItems left + applicationItems right := by
+  simp [applicationItems, List.filter_append]
+
 /-- Two lower budgets. World DATA held back by the peer's flow control fills
 only `lower`; it can never take the room that mandatory control frames and
 QPACK feedback need. With one shared budget (the old form), queued DATA that
@@ -5121,13 +5286,23 @@ structure Capacity where
   outstanding : Nat := 0
   /-- Mandatory lower commands and deferred control and decoder feedback. -/
   mandatory : Nat := 0
+  /-- Application commands the lower queue holds at once (owner decision 6,
+  2026-11-18). The charges above count descriptors with their octets; these
+  count descriptors alone, so a queue of descriptors is sized by them while
+  the octets live in buffers the descriptors name. Mandatory commands need
+  no count of their own: each charges at least one unit of `mandatory`. -/
+  lowerItems : Nat
+  /-- Notifications the upper queue holds at once (owner decision 6). -/
+  upperItems : Nat
   deriving DecidableEq, Repr
 
 def Bounded (capacity : Capacity) (state : Connection) : Prop :=
   applicationCharge state.lower ≤ capacity.lower ∧
   mandatoryCharge state.lower + deferred state ≤ capacity.mandatory ∧
   (state.upper.map upper).sum ≤ capacity.upper ∧
-  outstandingStorage state.qpack.outstanding ≤ capacity.outstanding
+  outstandingStorage state.qpack.outstanding ≤ capacity.outstanding ∧
+  applicationItems state.lower ≤ capacity.lowerItems ∧
+  state.upper.length ≤ capacity.upperItems
 
 /-- RFC 9114 sections 6.2.1 and 7.2.4.2 and RFC 9204 section 4.2: the most
 the startup duties queue at once: the three critical open requests, their
@@ -5140,33 +5315,60 @@ fit one upper delivery, including a possible CONNECT tunnel notification
 even when the world polled. This is local provisioning, not another peer cap. -/
 def receiveCharge (c : Config) : Nat := (settingsValues c.localSettings).fields.getD 0 + 2
 
+/-- The same delivery in descriptors: the field notification and the tunnel
+notification (owner decision 6). -/
+def receiveItems : Nat := 2
+
+/-- RFC 9114 sections 4.1 and 6.1: the least application command, one
+request stream open (`lower (.requestOpen _) = 1`), in charge and in
+descriptors. -/
+def openCharge : Nat := 1
+
 /-- The capacity lower bound. The mandatory budget holds the whole startup
-queue plus one owed decoder instruction, and the upper budget holds the
-advertised field delivery and a possible tunnel notification. Without it an engine with capacity
-⟨0, 0, 0, 0⟩ met every obligation while never opening its control stream,
+queue plus one owed decoder instruction, the upper budget holds the
+advertised field delivery and a possible tunnel notification, in charge and
+in descriptors, and the application budget holds one request stream open.
+Without it an engine with capacity
+⟨0, 0, 0, 0, 0, 0⟩ met every obligation while never opening its control stream,
 sending SETTINGS or acknowledging a section (RFC 9114 sections 6.2.1 and
-7.2.4.2; RFC 9204 section 2.2.2.1): every input was legally pending. -/
+7.2.4.2; RFC 9204 section 2.2.2.1): every input was legally pending. The
+startup duties are all mandatory, so they need no application descriptor.
+Without the application part an engine whose `lower` or `lowerItems` was 0
+met the floor while `allocate` was busy in every state, so it never opened
+a request stream (RFC 9114 section 4.1). -/
 def Floor (c : Config) (capacity : Capacity) : Prop :=
-  startupCharge c + 1 ≤ capacity.mandatory ∧ receiveCharge c ≤ capacity.upper
+  startupCharge c + 1 ≤ capacity.mandatory ∧ receiveCharge c ≤ capacity.upper ∧
+    receiveItems ≤ capacity.upperItems ∧ openCharge ≤ capacity.lower ∧
+    openCharge ≤ capacity.lowerItems
 
 /-- Raise a chosen capacity to the floor of a configuration. -/
 def Capacity.withFloor (capacity : Capacity) (c : Config) : Capacity :=
-  { capacity with mandatory := max capacity.mandatory (startupCharge c + 1), upper := max capacity.upper (receiveCharge c) }
+  { capacity with
+    lower := max capacity.lower openCharge
+    mandatory := max capacity.mandatory (startupCharge c + 1)
+    upper := max capacity.upper (receiveCharge c)
+    lowerItems := max capacity.lowerItems openCharge
+    upperItems := max capacity.upperItems receiveItems }
 
 theorem Capacity.withFloor_floor (capacity : Capacity) (c : Config) :
-    Floor c (capacity.withFloor c) := ⟨Nat.le_max_right _ _, Nat.le_max_right _ _⟩
+    Floor c (capacity.withFloor c) :=
+  ⟨Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _,
+    Nat.le_max_right _ _⟩
 
 theorem Capacity.withFloor_of_floor {capacity : Capacity} {c : Config} (floor : Floor c capacity) :
     capacity.withFloor c = capacity := by
   unfold withFloor
-  rw [Nat.max_eq_left floor.1, Nat.max_eq_left floor.2]
+  rw [Nat.max_eq_left floor.1, Nat.max_eq_left floor.2.1, Nat.max_eq_left floor.2.2.1,
+    Nat.max_eq_left floor.2.2.2.1, Nat.max_eq_left floor.2.2.2.2]
 
 /-- Raising setup provision never invalidates the existing, stronger bounds
 on a concrete execution's small queues. -/
 theorem Capacity.withFloor_bounded {capacity : Capacity} {state : Connection}
     (bounded : Bounded capacity state) (c : Config) : Bounded (capacity.withFloor c) state :=
-  ⟨bounded.1, bounded.2.1.trans (Nat.le_max_left _ _),
-    bounded.2.2.1.trans (Nat.le_max_left _ _), bounded.2.2.2⟩
+  ⟨bounded.1.trans (Nat.le_max_left _ _), bounded.2.1.trans (Nat.le_max_left _ _),
+    bounded.2.2.1.trans (Nat.le_max_left _ _), bounded.2.2.2.1,
+    bounded.2.2.2.2.1.trans (Nat.le_max_left _ _),
+    bounded.2.2.2.2.2.trans (Nat.le_max_left _ _)⟩
 
 /-- The preview records queue transfers, including all closure notifications.
 It borrows input and existing state; it does not consume a provider lease or
@@ -5214,7 +5416,9 @@ def reserve (capacity : Capacity) (state : Connection) (plan : Plan) : Bool :=
       (deferred state - plan.deferredReleased + plan.deferredAdded) ≤ capacity.mandatory ∧
     (state.upper.drop plan.upperTaken |>.map upper).sum +
       (plan.upperAdded.map upper).sum ≤ capacity.upper ∧
-    outstandingStorage state.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded ≤ capacity.outstanding)
+    outstandingStorage state.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded ≤ capacity.outstanding ∧
+    applicationItems (state.lower.drop plan.lowerTaken) + applicationItems plan.lowerAdded ≤ capacity.lowerItems ∧
+    (state.upper.drop plan.upperTaken).length + plan.upperAdded.length ≤ capacity.upperItems)
 
 /-- A plan's reservation is exactly the bound on the state it realizes.
 Readiness of an input is therefore decided by its actual successor alone. -/
@@ -5223,8 +5427,8 @@ theorem reserve_iff_bounded {capacity : Capacity} {before after : Connection} {p
     reserve capacity before plan = true ↔ Bounded capacity after := by
   rcases realizes with ⟨_, _, lo, up, _, sections, _, pending⟩
   simp only [reserve, decide_eq_true_eq, Bounded, lo, up, sections, pending, Plan.lowerQueue,
-    Plan.upperQueue, mandatoryCharge_append, applicationCharge_append, List.map_append,
-    List.sum_append, Nat.add_assoc]
+    Plan.upperQueue, mandatoryCharge_append, applicationCharge_append, applicationItems_append,
+    List.map_append, List.sum_append, List.length_append, Nat.add_assoc]
 
 theorem reserve_bounded {capacity : Capacity} {before after : Connection} {plan : Plan}
     (reserved : reserve capacity before plan = true) (realizes : plan.Realizes before after) :
@@ -5241,13 +5445,16 @@ theorem advertised_delivery_fits {c : Config} {capacity : Capacity} {state : Con
     (empty : state.upper = []) (id status : Nat) (fields : List FieldLine)
     (within : fieldSize fields ≤ maximum) :
     reserve capacity state { upperAdded := [.response id status fields, .tunnel id] } = true := by
-  have room := floor.2
+  have room := floor.2.1
+  have items := floor.2.2.1
   simp only [receiveCharge, advertised, Option.getD_some] at room
   have delivered : 1 + fieldSize fields + 1 ≤ capacity.upper := by omega
   simp only [reserve, List.drop_zero, applicationCharge, mandatoryCharge, Admission.charge,
     List.filter_nil, List.map_nil, List.sum_nil, Nat.add_zero, Nat.sub_zero,
-    empty, List.map_cons, List.sum_cons, upper, decide_eq_true_eq]
-  exact ⟨bounded.1, bounded.2.1, by omega, bounded.2.2.2⟩
+    empty, List.map_cons, List.sum_cons, upper, decide_eq_true_eq, List.length_nil,
+    List.length_cons, applicationItems, List.length_nil]
+  exact ⟨bounded.1, bounded.2.1, by omega, bounded.2.2.2.1, by simpa [applicationItems] using bounded.2.2.2.2.1,
+    by simp only [receiveItems] at items; omega⟩
 
 def feedbackTransfer (state : Connection) (id : Nat) : Plan :=
   { lowerAdded := state.qpack.feedback.map fun item => .decoder id item.1,
@@ -5269,22 +5476,23 @@ theorem feedbackTransfer_fits (capacity : Capacity) (state : Connection) (id : N
     reserve capacity state (feedbackTransfer state id) = true := by
   have count (items : List (DecoderInstr × Nat)) :
       mandatoryCharge (items.map fun item => Lower.decoder id item.1) = items.length ∧
-      applicationCharge (items.map fun item => Lower.decoder id item.1) = 0 := by
+      applicationCharge (items.map fun item => Lower.decoder id item.1) = 0 ∧
+      applicationItems (items.map fun item => Lower.decoder id item.1) = 0 := by
     induction items with
-    | nil => exact ⟨rfl, rfl⟩
+    | nil => exact ⟨rfl, rfl, rfl⟩
     | cons item rest ih =>
       have keep : Mandatory (Lower.decoder id item.1) = true := rfl
-      simp only [mandatoryCharge, applicationCharge, Admission.charge, List.map_cons, List.filter_cons, keep,
-        ite_true, Bool.not_true, Bool.false_eq_true, ite_false, List.sum_cons,
+      simp only [mandatoryCharge, applicationCharge, applicationItems, Admission.charge, List.map_cons,
+        List.filter_cons, keep, ite_true, Bool.not_true, Bool.false_eq_true, ite_false, List.sum_cons,
         List.length_cons] at ih ⊢
       simp only [lower]
       omega
-  rcases bounded with ⟨app, man, up, sections⟩
+  rcases bounded with ⟨app, man, up, sections, lowerItems, upperItems⟩
   simp only [reserve, feedbackTransfer, List.drop_zero, List.map_nil, List.sum_nil,
-    Nat.add_zero, Nat.sub_zero, decide_eq_true_eq]
-  rw [(count _).1, (count _).2]
+    Nat.add_zero, Nat.sub_zero, decide_eq_true_eq, List.length_nil]
+  rw [(count _).1, (count _).2.1, (count _).2.2]
   unfold deferred at *
-  exact ⟨by omega, by omega, up, sections⟩
+  exact ⟨by omega, by omega, up, sections, by omega, upperItems⟩
 
 /-- Only trusted-world submissions receive busy. Peer and provider events
 remain pending, with identical input ownership, until the reservation succeeds.
@@ -5305,24 +5513,31 @@ inductive Refusal where
 def refusal (event : Event) (plan : Option Plan) : Refusal :=
   if world event then if plan.isSome then .busy else .invalid else .pending
 
-example : reserve ⟨0, 0, 0, 0⟩ Examples.tableSized {} = true := by decide
-example : reserve ⟨0, 0, 0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
-example : reserve ⟨0, 2, 0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = true := by decide
+example : reserve ⟨0, 0, 0, 0, 1, 1⟩ Examples.tableSized {} = true := by decide
+example : reserve ⟨0, 0, 0, 0, 1, 1⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
+example : reserve ⟨0, 2, 0, 0, 1, 1⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = true := by decide
+/-- Charge room is not descriptor room: with no notification slot the DATA
+notice waits however many octets the budget has left. -/
+example : reserve ⟨0, 2, 0, 0, 1, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
 example : refusal (.encoder 3 (.insertLiteral [120] [121])) (some {}) = .pending := rfl
 example : refusal (.data 0 [1]) (some {}) = .busy := rfl
 example : refusal (.data 0 [1]) none = .invalid := rfl
-example : reserve ⟨0, 1, 0, 0⟩ { Examples.fresh with upper := [.complete 0] }
+example : reserve ⟨0, 1, 0, 0, 1, 1⟩ { Examples.fresh with upper := [.complete 0] }
     { upperTaken := 1, upperAdded := [.complete 4] } = true := by decide
-example : reserve ⟨0, 1, 0, 0⟩ { Examples.fresh with upper := [.complete 0] }
+/-- Two notification slots, so only the charge refuses the second notice;
+one more unit of charge takes it. -/
+example : reserve ⟨0, 1, 0, 0, 1, 2⟩ { Examples.fresh with upper := [.complete 0] }
     { upperAdded := [.complete 4] } = false := by decide
+example : reserve ⟨0, 2, 0, 0, 1, 2⟩ { Examples.fresh with upper := [.complete 0] }
+    { upperAdded := [.complete 4] } = true := by decide
 
 def awaitingAck : Connection := { Examples.fresh with
   qpack := { encoding := Examples.dynamicTable, outstanding := [⟨4, 2, [0, 1], false⟩] } }
 
-example : reserve { lower := 0, upper := 0, outstanding := 3 } awaitingAck
+example : reserve { lower := 0, upper := 0, outstanding := 3, lowerItems := 0, upperItems := 0 } awaitingAck
     { sectionsAdded := 1 } = false := by decide
 
-example : reserve { lower := 0, upper := 0, outstanding := 4 } awaitingAck
+example : reserve { lower := 0, upper := 0, outstanding := 4, lowerItems := 0, upperItems := 0 } awaitingAck
     { sectionsAdded := 1 } = true := by decide
 
 example : (applyDecoder awaitingAck.qpack (.streamCancel 4)).map
@@ -5346,13 +5561,13 @@ example : (flushFeedback feedbackFull).lower = [.decoder 10 (.sectionAck 4)] ∧
     (flushFeedback feedbackFull).qpack.feedback = [] ∧
     (flushFeedback feedbackFull).qpack.reportedReceived = 2 := by decide
 
-example : reserve ⟨0, 0, 0, 1⟩ feedbackFull (feedbackTransfer feedbackFull 10) = true := by decide
-example : reserve ⟨0, 0, 0, 1⟩ feedbackFull { deferredAdded := 1 } = false := by decide
+example : reserve ⟨0, 0, 0, 1, 1, 1⟩ feedbackFull (feedbackTransfer feedbackFull 10) = true := by decide
+example : reserve ⟨0, 0, 0, 1, 1, 1⟩ feedbackFull { deferredAdded := 1 } = false := by decide
 example : refusal (.frame 0 (.headers unread) false false false) (some {}) = .pending := rfl
 
-example : reserve ⟨0, 0, 0, 1⟩
+example : reserve ⟨0, 0, 0, 1, 1, 1⟩
     { Examples.fresh with deferredControl := [.goaway 0] } {} = false := by decide
-example : reserve ⟨0, 0, 0, 2⟩
+example : reserve ⟨0, 0, 0, 2, 1, 1⟩
     { Examples.fresh with deferredControl := [.goaway 0] } {} = true := by decide
 
 /-- World DATA the peer is not yet reading fills the application budget.
@@ -5360,9 +5575,17 @@ Further DATA is busy, yet the owed Section Acknowledgment still fits: the
 self-inflicted deadlock of a shared budget is gone. -/
 def dataQueued : Connection := { feedbackFull with lower := [.frame 0 (.data [1])] }
 
-example : reserve ⟨3, 0, 0, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = false := by
+example : reserve ⟨3, 0, 0, 1, 2, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = false := by
   decide
-example : reserve ⟨3, 0, 0, 1⟩ dataQueued (feedbackTransfer dataQueued 10) = true := by decide
+/-- Two application slots, so only the charge refused the second DATA above;
+with room for both DATA charges it is taken. -/
+example : reserve ⟨6, 0, 0, 1, 2, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = true := by
+  decide
+example : reserve ⟨3, 0, 0, 1, 1, 1⟩ dataQueued (feedbackTransfer dataQueued 10) = true := by decide
+/-- The same holds for descriptors: the one application slot holds the
+queued DATA, and the owed Section Acknowledgment needs none of it. -/
+example : reserve ⟨9, 0, 0, 1, 1, 1⟩ dataQueued { lowerAdded := [.frame 0 (.data [2])] } = false := by
+  decide
 
 /-- The old shared form: one budget of four covered the queued DATA and the
 owed ACK together, so with three DATA octets queued the ACK had no room. -/
@@ -5377,18 +5600,51 @@ theorem drained_feedback_fits {c : Config} {capacity : Capacity} {state : Connec
     reserve capacity state { deferredAdded := 1 } = true := by
   have floor := floor.1
   unfold startupCharge at floor
-  rcases bounded with ⟨app, _, up, sections⟩
+  rcases bounded with ⟨app, _, up, sections, lowerItems, upperItems⟩
   simp only [reserve, List.drop_zero, decide_eq_true_eq, Nat.sub_zero]
   refine ⟨by simpa [applicationCharge, Admission.charge] using app, by simp [mandatoryCharge, Admission.charge] at drained ⊢; omega,
-    by simpa using up, by simpa using sections⟩
+    by simpa using up, by simpa using sections, by simpa [applicationItems] using lowerItems,
+    by simpa using upperItems⟩
 
-/-- The example client needs eleven mandatory units and sixteen kilobytes
-plus two upper descriptors for its advertised field delivery. -/
-example : ¬ Floor Examples.config ⟨0, 0, 0, 0⟩ := by unfold Floor startupCharge; decide
-example : ¬ Floor Examples.config ⟨0, 16386, 0, 10⟩ := by unfold Floor startupCharge receiveCharge; decide
-example : ¬ Floor Examples.config ⟨0, 0, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
-example : ¬ Floor Examples.config ⟨0, 16385, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
-example : Floor Examples.config ⟨0, 16386, 0, 11⟩ := by unfold Floor startupCharge receiveCharge; decide
+/-- Once the application commands have drained, one request stream open
+always fits under the floor, whatever the mandatory and upper queues hold
+(RFC 9114 section 4.1): a supported engine is never busy for every
+allocation. -/
+theorem request_open_fits {c : Config} {capacity : Capacity} {state : Connection}
+    (floor : Floor c capacity) (bounded : Bounded capacity state)
+    (drained : state.lower.filter (fun out => !Mandatory out) = [])
+    (request : Http3Stream.OpenRequest) (application : 3 ≤ request.ticket) :
+    reserve capacity state { lowerAdded := [.requestOpen request] } = true := by
+  rcases floor with ⟨_, _, _, room, items⟩
+  rcases bounded with ⟨_, mand, up, sections, _, upperItems⟩
+  have m : Mandatory (.requestOpen request) = false := by
+    simp only [Mandatory, decide_eq_false_iff_not]; omega
+  simp only [openCharge] at room items
+  simp only [reserve, List.drop_zero, decide_eq_true_eq, Nat.sub_zero, applicationCharge,
+    mandatoryCharge, applicationItems, drained, List.filter_cons, m, Bool.not_false,
+    ↓reduceIte, List.filter_nil, Admission.charge, List.map_nil, List.map_cons,
+    List.sum_nil, List.sum_cons, lower, List.length_nil, List.length_cons]
+  exact ⟨by omega, by simpa [mandatoryCharge, Admission.charge] using mand, by simpa using up,
+    by simpa using sections, by omega, by simpa using upperItems⟩
+
+/-- The example client needs eleven mandatory units, sixteen kilobytes plus
+two of upper charge, two upper descriptors for its advertised field
+delivery, and one unit and one descriptor of application room for a request
+open. Sixteen kilobytes of descriptors are not needed. -/
+example : ¬ Floor Examples.config ⟨0, 0, 0, 0, 0, 0⟩ := by unfold Floor startupCharge; decide
+example : ¬ Floor Examples.config ⟨1, 16386, 0, 10, 1, 2⟩ := by
+  unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨1, 0, 0, 11, 1, 2⟩ := by unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨1, 16385, 0, 11, 1, 2⟩ := by
+  unfold Floor startupCharge receiveCharge; decide
+example : ¬ Floor Examples.config ⟨1, 16386, 0, 11, 1, 1⟩ := by
+  unfold Floor startupCharge receiveCharge receiveItems; decide
+example : ¬ Floor Examples.config ⟨0, 16386, 0, 11, 1, 2⟩ := by
+  unfold Floor startupCharge receiveCharge receiveItems openCharge; decide
+example : ¬ Floor Examples.config ⟨1, 16386, 0, 11, 0, 2⟩ := by
+  unfold Floor startupCharge receiveCharge receiveItems openCharge; decide
+example : Floor Examples.config ⟨1, 16386, 0, 11, 1, 2⟩ := by
+  unfold Floor startupCharge receiveCharge receiveItems openCharge; decide
 
 end Output
 
@@ -5406,9 +5662,10 @@ structure Engine (σ : Type) where
   view : σ → Connection
   /-- The configurations this implementation starts (owner decision 1,
   2026-11-18). Only real machine limits belong here: a build of fixed size
-  holds so many rows and queue items. The obligations are stated for the
-  configurations it supports; each implementation shows that its default
-  configuration is one of them. -/
+  holds so many rows and queue items. Reachable states start from a
+  supported configuration; `Obligations.supported` requires a valid one to
+  exist, and `start`, `startBounded` and `startFloor` hold for every
+  configuration, supported or not. -/
   supports : Config → Prop
 
 /-- The input domain (owner decision 1, 2026-11-18): only real machine
@@ -5416,10 +5673,186 @@ limits. A clock reading is below 2^64 milliseconds, about 584 million years
 of uptime. Every other natural number an input carries is already bounded by
 the protocol (a varint, RFC 9000 section 16) or by the state it names. The
 RFCs set no upper bound on time; this is an implementation limit, stated
-here and not in the protocol spec. -/
+here and not in the protocol spec. A QPACK decoder-stream instruction
+carries a prefixed integer with no protocol bound; RFC 9204 section 4.1.1
+requires decoding up to 62 bits, so a reader that stops at 64 bits loses
+nothing an encoder must be able to send. The encoded Required Insert Count
+of a field section prefix is such an integer too (RFC 9204 section
+4.5.1.1); a valid one is at most twice the table's entry count, far below
+2^64 (`sectionRequired_saturate`). The Delta Base after it (section
+4.5.1.2) is the same kind of prefixed integer. A reader whose limit is
+2^64 - 1 delivers only prefixes in the domain (`readPrefix_inDomain`), and
+refuses a larger one with the error RFC 9204 section 7.4 names for a value
+past an implementation's limit, an input in the domain with a core step
+(`sectionPrefix_overLimit`). The size an oversized section needs is a sum
+the reader keeps; one past 64 bits steps exactly as 2^64 - 1 does
+(`sectionTooLarge_saturate`), so a reader that saturates loses nothing. The
+integer of Set Dynamic Table Capacity and of Duplicate on the encoder stream
+(RFC 9204 sections 4.3.1 and 4.3.4) is such an integer too; the reader stops
+it at 2^64 - 1 (`Adapter.encoderLimits`, `encoder_limits_value`), and a
+larger one is QPACK_ENCODER_STREAM_ERROR either way. -/
 def InDomain : Event → Prop
   | .tick milliseconds => milliseconds < 2 ^ 64
+  | .decoder _ (.sectionAck stream) | .decoder _ (.streamCancel stream) => stream < 2 ^ 64
+  | .decoder _ (.insertCountIncrement increment) => increment < 2 ^ 64
+  | .sectionRequired _ _ encoded => encoded < 2 ^ 64
+  | .sectionPrefix _ _ pfx => pfx.delta < 2 ^ 64
+  | .sectionTooLarge _ minimum => minimum < 2 ^ 64
+  | .encoder _ i => EncoderInDomain i
   | _ => True
+
+theorem decoder_inDomain {id : Nat} {i : DecoderInstr} (h : decoderValue i < 2 ^ 64) :
+    InDomain (.decoder id i) := by
+  cases i <;> exact h
+
+/-- RFC 9204 section 4.5.1.1: a table of fewer than 2^62 octets holds fewer
+than 2^57 entries, so an encoded Required Insert Count of 2^58 or more is
+more than twice the entries, a value no encoder sends. -/
+theorem reconstructRequired_beyond {table inserts encoded : Nat} (small : table < 2 ^ 62)
+    (beyond : 2 ^ 58 ≤ encoded) : reconstructRequired table inserts encoded = none := by
+  have h0 : encoded ≠ 0 := by omega
+  have h1 : encoded > 2 * Qpack.maxEntries table := by unfold Qpack.maxEntries; omega
+  simp [reconstructRequired, Qpack.decodeRequiredInsertCount, h0, h1]
+
+/-- The reader's side of the `sectionRequired` clause of `InDomain`: an
+encoded Required Insert Count of 2^64 or more steps exactly as 2^64 - 1
+does, under a table capacity below 2^62. A reader whose prefixed integer
+does not fit in 64 bits delivers `.sectionRequired id push (2 ^ 64 - 1)`,
+which is in the domain, and loses nothing. -/
+theorem receiveSectionRequired_saturate (c : Config) (s : Connection) (id : Nat) (push : Option Nat)
+    {encoded : Nat} (small : (settingsValues c.localSettings).table < 2 ^ 62) (big : 2 ^ 64 ≤ encoded) :
+    receiveSectionRequired c s id push encoded = receiveSectionRequired c s id push (2 ^ 64 - 1) := by
+  unfold receiveSectionRequired
+  simp only [reconstructRequired_beyond small (by omega : 2 ^ 58 ≤ encoded),
+    reconstructRequired_beyond small (by omega : 2 ^ 58 ≤ 2 ^ 64 - 1)]
+
+theorem sectionRequired_saturate (c : Config) (s s' : Connection) (id : Nat) (push : Option Nat)
+    {encoded : Nat} (small : (settingsValues c.localSettings).table < 2 ^ 62) (big : 2 ^ 64 ≤ encoded) :
+    CoreStep c s (.sectionRequired id push encoded) s' ↔ CoreStep c s (.sectionRequired id push (2 ^ 64 - 1)) s' := by
+  constructor
+  · intro h
+    cases h with
+    | sectionRequired _ _ _ pushBound source ready =>
+      rw [receiveSectionRequired_saturate c s id push small big]
+      exact .sectionRequired _ _ _ _ pushBound source ready
+  · intro h
+    cases h with
+    | sectionRequired _ _ _ pushBound source ready =>
+      rw [← receiveSectionRequired_saturate c s id push small big]
+      exact .sectionRequired _ _ _ _ pushBound source ready
+
+theorem sectionRequired_saturate_inDomain (id : Nat) (push : Option Nat) :
+    InDomain (.sectionRequired id push (2 ^ 64 - 1)) := by
+  show 2 ^ 64 - 1 < 2 ^ 64
+  omega
+
+/-- The reader's side of the `sectionPrefix` clause of `InDomain`, first
+half: a field section prefix read with a Delta Base limit below 2^64 is in
+the domain. Both counts are at most their uses' limits. -/
+theorem readPrefix_le (lim : Qpack.Limits) {bytes rest : Bytes} {p : Qpack.Interface.Prefix}
+    (h : Qpack.Interface.readPrefix lim bytes = .ok (p, rest)) :
+    p.encodedRequired ≤ lim.maxValue .requiredInsertCount ∧ p.delta ≤ lim.maxValue .deltaBase := by
+  cases bytes with
+  | nil => simp [Qpack.Interface.readPrefix] at h
+  | cons b0 r0 =>
+    simp only [Qpack.Interface.readPrefix] at h
+    cases first : Qpack.readInt lim .requiredInsertCount 8 b0 r0 with
+    | error e => rw [first] at h; cases h
+    | ok v =>
+      obtain ⟨enc, r1⟩ := v
+      rw [first] at h
+      simp only at h
+      cases r1 with
+      | nil => cases h
+      | cons b1 r2 =>
+        simp only at h
+        cases second : Qpack.readInt lim .deltaBase 7 b1 r2 with
+        | error e => rw [second] at h; cases h
+        | ok w =>
+          obtain ⟨delta, r⟩ := w
+          rw [second] at h
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          exact ⟨readInt_le lim _ (by decide) b0 r0 first, readInt_le lim _ (by decide) b1 r2 second⟩
+
+theorem readPrefix_inDomain (lim : Qpack.Limits) (cap : lim.maxValue .deltaBase < 2 ^ 64)
+    {bytes rest : Bytes} {p : Qpack.Interface.Prefix}
+    (h : Qpack.Interface.readPrefix lim bytes = .ok (p, rest)) (id : Nat) (push : Option Nat) :
+    InDomain (.sectionPrefix id push p) := by
+  show p.delta < 2 ^ 64
+  have := (readPrefix_le lim h).2
+  omega
+
+/-- The reader's side of the `sectionPrefix` clause of `InDomain`, second
+half. A Delta Base of 2^64 or more is past a reader whose limit is
+2^64 - 1, which RFC 9204 section 4.1.1 permits (it requires 62 bits). RFC
+9204 section 7.4 makes such a value a stream error of type
+QPACK_DECOMPRESSION_FAILED, which RFC 9114 section 8 lets an endpoint treat
+as a connection error; the section reader delivers it as `Sections.fault`,
+`.malformed id ⟨.decompression, .connection⟩`, as `fieldInput` does for a
+section that does not read. Wherever the spec could take the prefix on a
+message row, that input is in the domain and has a core step, to the
+connection closed with QPACK_DECOMPRESSION_FAILED. -/
+theorem sectionPrefix_overLimit {c : Config} {s s' : Connection} {id : Nat} {push : Option Nat}
+    {pfx : Qpack.Interface.Prefix} (step : CoreStep c s (.sectionPrefix id push pfx) s')
+    (message : ∀ r, s.streams id = some r → r.kind = .request ∨ ∃ p, r.kind = .push p) :
+    InDomain (.malformed id ⟨.decompression, .connection⟩) ∧
+      CoreStep c s (.malformed id ⟨.decompression, .connection⟩) (connectionError s .decompression) := by
+  refine ⟨trivial, ?_⟩
+  cases step with
+  | sectionPrefix _ _ _ _ ready =>
+    obtain ⟨row, _, found, reading, _⟩ := ready
+    have core := CoreStep.malformed (c := c) s id ⟨.decompression, .connection⟩
+      ⟨row, found, Or.inr (Or.inr (Or.inr ⟨rfl, message row found⟩))⟩ false ⟨row, found, reading⟩
+    simpa [faultResult] using core
+
+theorem fieldInput_inDomain (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream)
+    (f : Frame) (bytes : Bytes) : InDomain (fieldInput a c s id r f bytes) := by
+  unfold fieldInput
+  split
+  · split <;> trivial
+  · trivial
+
+theorem frameInput_inDomain (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream)
+    (raw : Http3Spec.RawFrame) : InDomain (frameInput a c s id r raw) := by
+  unfold frameInput
+  split
+  · trivial
+  · split <;> first | trivial | exact fieldInput_inDomain _ _ _ _ _ _ _
+
+/-- The other side of `InDomain` for decoder instructions: every event the
+reference reader delivers is in the domain. A decoder-stream instruction whose
+integer is 2^64 or more is not delivered as an instruction: `decoderLimits`
+makes it a read failure, which `readNext` delivers as
+`.malformed id ⟨.decoderStream, .connection⟩` (`decoder_limits_read`). -/
+theorem readNext_inDomain {a : Adapter} {c : Config} {s : Connection} {id : Nat} {bytes rest : Bytes}
+    {e : Event} (h : readNext a c s id bytes = .input e rest) : InDomain e := by
+  unfold readNext at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · split at h
+      · cases h
+      · split at h
+        all_goals (repeat' split at h) <;> cases h
+        all_goals first
+          | trivial
+          | exact frameInput_inDomain _ _ _ _ _ _
+          | exact decoder_inDomain (decoder_limits_value a (by assumption))
+          | exact encoder_limits_value a c (by assumption)
+
+/-- A decoder-stream instruction is delivered only when its integer is below
+2^64; a complete instruction with a larger integer is a read failure, which
+`readNext` delivers as a connection error of type
+QPACK_DECODER_STREAM_ERROR. -/
+theorem decoder_limits_read {a : Adapter} {c : Config} {s : Connection} {id : Nat} {r : Stream}
+    (found : s.streams id = some r) (reading : r.receivingOpen = true) (typed : r.kind = .decoder)
+    {b : UInt8} {bs : Bytes} {failure : Qpack.Fail}
+    (failed : Qpack.parseDecoderInstr a.decoderLimits (b :: bs) = .error failure)
+    (complete : failure ≠ .truncated) :
+    readNext a c s id (b :: bs) = .input (.malformed id ⟨.decoderStream, .connection⟩) [] := by
+  cases failure <;> simp_all [readNext]
 
 inductive SetupRefusal where
   | unencodableSettings
@@ -5605,7 +6038,7 @@ noncomputable def admissionExample (capacity : Output.Capacity) : Engine Connect
   drive := fun _ _ _ => none
   view := id
 
-example : ((admissionExample ⟨3, 0, 0, 0⟩).step dataExample (.data 0 [1])).map
+example : ((admissionExample ⟨3, 0, 0, 0, 1, 0⟩).step dataExample (.data 0 [1])).map
     (fun state => state.lower) = some [.frame 0 (.data [1])] := by
   have shared := dataExample_sender [1] (by decide)
   simp [dataStream, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at shared
@@ -5613,9 +6046,9 @@ example : ((admissionExample ⟨3, 0, 0, 0⟩).step dataExample (.data 0 [1])).m
     Examples.fresh, initial, putStream, MaySendContent, SendingResponse,
     Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, Wire.Varint.max, emit, Output.reserve, Output.lower, Output.frame,
     Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory,
-    Output.deferred, outstandingStorage]
+    Output.deferred, outstandingStorage, Output.applicationItems]
 
-example : (admissionExample ⟨2, 0, 0, 0⟩).step dataExample (.data 0 [1]) = none := by
+example : (admissionExample ⟨2, 0, 0, 0, 1, 0⟩).step dataExample (.data 0 [1]) = none := by
   have shared := dataExample_sender [1] (by decide)
   simp [dataStream, Examples.config, Http3Spec.varintMax, Wire.Varint.max] at shared
   unfold Engine.step Engine.submit admissionExample
@@ -5624,7 +6057,7 @@ example : (admissionExample ⟨2, 0, 0, 0⟩).step dataExample (.data 0 [1]) = n
     Output.lower, Output.frame, Output.deferred, outstandingStorage, Output.applicationCharge,
     Output.mandatoryCharge, Output.Mandatory]
 
-example : ((admissionExample ⟨0, 0, 0, 0⟩).run Examples.tableSized
+example : ((admissionExample ⟨0, 0, 0, 0, 1, 0⟩).run Examples.tableSized
     [.encoder 3 (.insertLiteral [120] [121]), .encoder 3 (.insertLiteral [97] [98])]).map
     (fun state => (state.qpack.decoding.size, state.qpack.decoding.insertCount)) = some (34, 2) := by
   decide +kernel
@@ -5632,11 +6065,17 @@ example : ((admissionExample ⟨0, 0, 0, 0⟩).run Examples.tableSized
 /-- Transition obligations. StreamingObligations adds the actual incremental
 frame, payload, QPACK and DATA calls to this semantic kernel. -/
 structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop where
-  /-- With a valid, supported configuration and valid negotiated facts it
-  starts in `initial`. -/
+  /-- The supported domain is not empty: some valid configuration with
+  valid negotiated facts is supported (owner decision 1). Without this an
+  engine supporting nothing would have no reachable state and meet every
+  other field. The setup evidence is left out because it belongs to the
+  trust, not to the engine: these obligations are stated for every trust. -/
+  supported : ∃ config n, ConfigValid config ∧ NegotiatedValid config n ∧ impl.supports config
+  /-- With a valid configuration and valid negotiated facts it starts in
+  `initial`, whether or not the configuration is supported: an unsupported
+  start is a state that refuses every input. -/
   start : ∀ config n, ConfigValid config → NegotiatedValid config n →
-    SetupEvidence trust config n → impl.supports config →
-    impl.view (impl.start config n) = initial config n
+    SetupEvidence trust config n → impl.view (impl.start config n) = initial config n
   /-- Preview accounts for the actual complete effects, including closure
   fanout. This is an implementation proof about commit, not a caller-supplied
   post-state bound. Storage capacity cannot silently grow at commit. -/
@@ -5651,7 +6090,7 @@ structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop
   domain (`InDomain`). -/
   prepareComplete : ∀ config st event after, ConfigValid config → impl.Reachable trust config st →
     InDomain event → Step config (impl.view st) event after → (impl.prepare st event).isSome = true
-  startBounded : ∀ config n, impl.supports config → Output.Bounded (impl.capacity (impl.start config n))
+  startBounded : ∀ config n, Output.Bounded (impl.capacity (impl.start config n))
     (impl.view (impl.start config n))
   /-- The capacity holds the startup duties, an owed decoder instruction,
   and the field delivery size we advertised
@@ -5659,7 +6098,7 @@ structure Obligations {σ : Type} (trust : SetupTrust) (impl : Engine σ) : Prop
   `Output.drained_feedback_fits` show the consequence: the engine does open
   its control stream, and owed QPACK feedback always fits once the mandatory
   queue has drained. -/
-  startFloor : ∀ config n, ConfigValid config → impl.supports config →
+  startFloor : ∀ config n, ConfigValid config →
     Output.Floor config (impl.capacity (impl.start config n))
   /-- Every writer input either has an allowed encoding, is a no-byte
   transport operation, or is refused because no encoding exists. Field sections
@@ -5742,7 +6181,7 @@ theorem Obligations.reachableBounded {σ : Type} {trust : SetupTrust} {impl : En
     (ob : Obligations trust impl) (config : Config) (st : σ) (valid : ConfigValid config)
     (reachable : impl.Reachable trust config st) : Output.Bounded (impl.capacity st) (impl.view st) := by
   cases reachable with
-  | start n _ _ _ sup => exact ob.startBounded config n sup
+  | start n _ _ _ _ => exact ob.startBounded config n
   | step event reachable taken => exact ob.stepBounded config _ event _ valid reachable taken
 
 /-- Driver refinement and the reservation gate discharge a real offered turn.
@@ -5775,7 +6214,7 @@ theorem start_run {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     Run config (initial config n) events (impl.view final) := by
   have hr := run_refines (fun st event next hst hs => ob.stepSound config st event next hc hst hs)
     (Engine.Reachable.start n hc hn source sup) h
-  rwa [ob.start config n hc hn source sup] at hr
+  rwa [ob.start config n hc hn source] at hr
 
 /-- The first startup step from `initial` has exactly one result: the
 control-stream open request. No error alternative or wire choice applies. -/
@@ -5977,7 +6416,7 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     (sup : impl.supports config) :
     impl.ready (impl.start config n) .sendOpportunity = true := by
   have reach : impl.Reachable trust config (impl.start config n) := .start n hc hn source sup
-  have startView := ob.start config n hc hn source sup
+  have startView := ob.start config n hc hn source
   have legal : Step config (impl.view (impl.start config n)) .sendOpportunity
       (flushFeedback (requestStartup (initial config n))) := by
     rw [startView]
@@ -5993,13 +6432,13 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     rw [startView]
     apply (Output.reserve_iff_bounded realizes).2
     rw [startup_successor step]
-    have floor := (ob.startFloor config n hc sup).1
+    have floor := (ob.startFloor config n hc).1
     unfold Output.startupCharge at floor
-    have bounded := ob.startBounded config n sup
+    have bounded := ob.startBounded config n
     rw [startView] at bounded
-    rcases bounded with ⟨app, _, up, sections⟩
-    refine ⟨?_, ?_, ?_, ?_⟩ <;>
-      simp_all [Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.lower,
+    rcases bounded with ⟨app, _, up, sections, lowerItems, upperItems⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      simp_all [Output.applicationCharge, Output.applicationItems, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.lower,
         Output.deferred, flushFeedback, requestStartup, requestCritical, nextCritical, initial,
         criticalRequest, Critical.ticket, Lower.epochBarrier]
     omega
@@ -6015,6 +6454,7 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
 #print axioms retirePush_ready
 #print axioms Output.reserve_iff_bounded
 #print axioms Output.drained_feedback_fits
+#print axioms Output.request_open_fits
 #print axioms Output.advertised_delivery_fits
 #print axioms Output.Capacity.withFloor_bounded
 #print axioms admitted_headers_encodable
@@ -6023,6 +6463,10 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
 #print axioms admitted_settings_encodable
 #print axioms Engine.initialized_reachable
 #print axioms Obligations.settings_writer_encodes
+#print axioms Interface.readNext_inDomain
+#print axioms Interface.receiveSectionRequired_saturate
+#print axioms Interface.sectionRequired_saturate
+#print axioms Interface.decoder_limits_read
 
 end Interface
 

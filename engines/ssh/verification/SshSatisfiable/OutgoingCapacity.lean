@@ -366,6 +366,10 @@ theorem step_bound (c : Config) (s : State) (i : Input) (t : State)
     exact enqueue_global_bound c s reply request replyRoom
   case sendGeneric m live identified room kind valid fits =>
     simpa only [sendGeneric_count s m kind] using bounded
+  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ =>
+    simp only [pendingGlobalReplies, globalRequests, emit] at bounded ⊢
+    rw [head] at bounded
+    cases kind <;> simpa [dataMsg] using bounded
   all_goals try first
     | exact (receive_le c _ _).trans bounded
     | exact (process_le c _).trans bounded

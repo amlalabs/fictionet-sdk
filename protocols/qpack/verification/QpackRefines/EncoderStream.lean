@@ -238,10 +238,13 @@ theorem ring_none (t : Qpack.DynTable) (r : Nat) (h : (ringOf t).length ≤ r) :
   apply List.getElem?_eq_none
   rw [length_ring] at h; exact h
 
-/-- Sections 3.2.2, 3.2.3 and 4.3: one encoder instruction. -/
+/-- Sections 3.2.2, 3.2.3 and 4.3: one encoder instruction. Only an
+instruction that inserts needs room in the insert count: Set Dynamic Table
+Capacity inserts nothing (section 4.3.1). -/
 theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
     (bytes : Slice U8) (instr : decoder.Instruction) (spec : Qpack.EncoderInstr)
-    (hi : InstrHolds bytes.val instr spec) (hlt : st.table.insertCount + 1 < insertedMax) :
+    (hi : InstrHolds bytes.val instr spec)
+    (hlt : (∀ c, spec ≠ .setCapacity c) → st.table.insertCount + 1 < insertedMax) :
     ∃ r d', decoder.Decoder.apply d bytes instr = ok (r, d') ∧ (d'.limits = d.limits ∧ d'.excess = d.excess) ∧
       match r with
       | .Ok () => ∃ t', Qpack.applyEncoderInstr st.maxTableCapacity st.table spec = some t' ∧
@@ -302,7 +305,7 @@ theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decoder
         | some pr =>
           obtain ⟨e0, he, ns, nl, vs, vl, rfl, h1, h2, h3, h4⟩ := hrv
           obtain ⟨r, d', hins, hl, hv⟩ := insert_spec d st hd bytes ⟨.Fixed ns nl, .Wire value⟩
-            ⟨e0.name, v⟩ ⟨h1, h3⟩ hvt hlt
+            ⟨e0.name, v⟩ ⟨h1, h3⟩ hvt (hlt fun _ h => nomatch h)
           refine ⟨r, d', hins, hl, hsome r d' _ ?_ hv⟩
           simp [Qpack.insertedEntry, insRefOf, he]
       | Dynamic rel =>
@@ -317,13 +320,13 @@ theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decoder
           obtain ⟨e, he, hn, _⟩ := hrv
           obtain ⟨e0, hg, rfl⟩ := ring_get _ _ _ he
           obtain ⟨r, d', hins, hl, hv⟩ := insert_spec d st hd bytes ⟨pr.name, .Wire value⟩
-            ⟨e0.name, v⟩ hn hvt hlt
+            ⟨e0.name, v⟩ hn hvt (hlt fun _ h => nomatch h)
           refine ⟨r, d', hins, hl, hsome r d' _ ?_ hv⟩
           simp [Qpack.insertedEntry, insRefOf, hg]
     | InsertLiteral nm value =>
       obtain ⟨nn, v, hnt, hvt, rfl⟩ := hi
       obtain ⟨r, d', hins, hl, hv⟩ := insert_spec d st hd bytes ⟨.Wire nm, .Wire value⟩
-        ⟨nn, v⟩ hnt hvt hlt
+        ⟨nn, v⟩ hnt hvt (hlt fun _ h => nomatch h)
       refine ⟨r, d', hins, hl, hsome r d' _ ?_ hv⟩
       simp [Qpack.insertedEntry]
     | Duplicate rel =>
@@ -337,7 +340,7 @@ theorem apply_spec (d : decoder.Decoder) (st : Qpack.DecoderState) (hd : Decoder
       | some pr =>
         obtain ⟨e, he, hn, hv0⟩ := hrv
         obtain ⟨e0, hg, rfl⟩ := ring_get _ _ _ he
-        obtain ⟨r, d', hins, hl, hv⟩ := insert_spec d st hd bytes pr e0 hn hv0 hlt
+        obtain ⟨r, d', hins, hl, hv⟩ := insert_spec d st hd bytes pr e0 hn hv0 (hlt fun _ h => nomatch h)
         refine ⟨r, d', hins, hl, hsome r d' _ ?_ hv⟩
         simp [Qpack.insertedEntry, hg]
 
@@ -414,7 +417,7 @@ theorem encoder_stream_loop_spec (st0 : Qpack.DecoderState) (L : decoder.Limits)
       obtain ⟨instr, next⟩ := q
       obtain ⟨spec, hparse, hi, hnext, hnle⟩ := hrv
       obtain ⟨r1, d1, ha, hl1, hav⟩ := apply_spec d (withTable st0 t) hd bytes instr spec hi
-        (by simp only [withTable]; omega)
+        (fun _ => by simp only [withTable]; omega)
       simp only [uncurry_apply_pair, ha, bind_ok]
       simp only [withTable] at hav
       cases r1 with

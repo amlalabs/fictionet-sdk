@@ -3,9 +3,13 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Connection
+public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
+public import FictionetEngineDns.Groups.table_OnPort
+public import FictionetEngineDns.Groups.Asked
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
@@ -81,13 +85,13 @@ def lookup.empty (S : Std.Usize) (A : Std.Usize) : Result (Pending S A) := do
       preferred := none
     }
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::new]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::new]:
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 def Dns.new
-  (L : Std.Usize) (S : Std.Usize) (A : Std.Usize) (C : Std.Usize) (Q :
-  Std.Usize) {P : Std.Usize} {X : Std.Usize} (config : Config P X) :
-  Result (Option (Dns L S A C Q P X))
+  (B : Type _) (L : Std.Usize) (S : Std.Usize) (A : Std.Usize) (C : Std.Usize)
+  (Q : Std.Usize) {P : Std.Usize} {X : Std.Usize} (config : Config P X) :
+  Result (Option (Dns B L S A C Q P X))
   := do
   if ((config.work_limit = 0#u32) || (config.max_retained = 0#u64)) ||
     (config.udp_receive < 512#u16)
@@ -135,41 +139,55 @@ def Dns.new
                     if i11 >= HIGH_PORTS
                     then ok none
                     else
-                      let b ← Config.portless_source config
-                      if b
+                      if (config.listener_count > P) || (config.unicast_count >
+                        P)
                       then ok none
                       else
-                        let q ← fictionet_core.queue.Queue.new Queued Q
-                        let p ← lookup.empty S A
-                        let s ←
-                          slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A)
-                            p
-                        let s1 ←
-                          slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
-                            Rtt.ZERO
-                        let a := Array.repeat C Connection.ZERO
-                        let a1 := Array.repeat C Open.ZERO
-                        ok (some
-                          {
-                            now := 0#u64,
-                            connection_count := 0#usize,
-                            opening_count := 0#usize,
-                            client_credits := 0#u64,
-                            draw := none,
-                            server_idle := none,
-                            output := q,
-                            config,
-                            lookups := s,
-                            rtts := s1,
-                            connections := a,
-                            opening := a1
-                          })
+                        if ((config.server_hold_ms = 0#u64) ||
+                          (config.server_hold_ms >= CLOCK_LIMIT)) ||
+                          (config.held_max = 0#u32)
+                        then ok none
+                        else
+                          let b ← Config.tables_valid config
+                          if b
+                          then
+                            let q ←
+                              fictionet_core.queue.Queue.new (Queued B) Q
+                            let q1 ←
+                              fictionet_core.queue.Queue.new (Asked B) Q
+                            let p ← lookup.empty S A
+                            let s ←
+                              slots.Slots.new L (Pending.Insts.CoreMarkerCopy S
+                                A) p
+                            let s1 ←
+                              slots.Slots.new 1024#usize
+                                Rtt.Insts.CoreMarkerCopy Rtt.ZERO
+                            let a := Array.repeat C Connection.ZERO
+                            let a1 := Array.repeat C Open.ZERO
+                            ok (some
+                              {
+                                now := 0#u64,
+                                connection_count := 0#usize,
+                                opening_count := 0#usize,
+                                client_credits := 0#u64,
+                                draw := none,
+                                server_idle := none,
+                                output := q,
+                                asked := q1,
+                                next_handle := 0#u64,
+                                config,
+                                lookups := s,
+                                rtts := s1,
+                                connections := a,
+                                opening := a1
+                              })
+                          else ok none
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::question]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::question]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.question
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   (slot : Std.U16) :
   Result Question
   := do

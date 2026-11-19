@@ -26,7 +26,7 @@ theorem no_more_auth_methods : u32 engine.NO_MORE_AUTH_METHODS = 14 := by
 theorem tick_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (draw : DrawFits a)
+    (laws : Laws bi wi ai m c s.world) (draw : DrawFits a)
     (elapsed : Std.U64) (time : TickFits a elapsed.val) :
     StepRefines bi wi ai m c (.Tick elapsed) (.tick elapsed.val) s a := by
   have hv := r.view

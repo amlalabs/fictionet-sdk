@@ -2,6 +2,7 @@ import Lake
 open Lake DSL
 
 require jsonProtoTranslation from ".."
+require simdSpec from "../../../../simd/verification/spec"
 
 package jsonProtoSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

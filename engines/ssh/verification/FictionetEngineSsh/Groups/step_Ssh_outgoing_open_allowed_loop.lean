@@ -148,29 +148,9 @@ def step.Ssh.on_open_local
                     self.settings.receive_max_packet kind)
                 if b5
                 then
-                  let x11 ←
-                    match kind with
-                    | types.ChanType.Session => ok false
-                    | types.ChanType.X11 _ _ => ok true
-                    | types.ChanType.ForwardedTcpip _ _ _ _ => ok false
-                    | types.ChanType.DirectTcpip _ _ _ _ => ok false
-                    | types.ChanType.Other _ _ => ok false
                   let self1 ←
-                    if x11
-                    then
-                      do
-                      let pos ←
-                        connection.Ssh.x11_grant worldBytesInst worldWorldInst
-                          worldAccountsInst self false
-                      let (o1, channel_at_back) ←
-                        engine.Ssh.channel_at worldBytesInst worldWorldInst
-                          worldAccountsInst self pos
-                      match o1 with
-                      | none => ok (channel_at_back none)
-                      | some ch =>
-                        ok (channel_at_back (some
-                          { ch with x11_used := true }))
-                    else ok self
+                    connection.Ssh.spend_x11 worldBytesInst worldWorldInst
+                      worldAccountsInst self kind false
                   let i ← lift (UScalar.cast .Usize id)
                   let ct ←
                     types.ChanType.Insts.CoreCloneClone.clone

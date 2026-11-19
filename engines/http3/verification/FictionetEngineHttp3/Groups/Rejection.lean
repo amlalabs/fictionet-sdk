@@ -7,6 +7,9 @@ public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.Sending
+public import FictionetEngineHttp3.Groups.PeerSettings
+public import FictionetEngineHttp3.Groups.Capacity
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,6 +61,8 @@ def Rejection.Insts.CoreMarkerCopy : core.marker.Copy Rejection := {
 @[discriminant isize]
 inductive Transition where
 | Nothing : Transition
+| Capacity : Std.U64 → Transition
+| EncoderCapacity : Std.U64 → Std.U64 → Transition
 | RequestCritical : Critical → Transition
 | RequestStartup : Critical → Transition
 | Flush : Transition
@@ -69,6 +74,8 @@ inductive Transition where
 | StartupFailed : OpenFailure → Transition
 | AllocationFailed : OpenRequest → OpenFailure → Transition
 | PeerRow : Std.U64 → Bool → Transition
+| PeerRejected : Std.U64 → Transition
+| Goaway : Std.U64 → Std.U64 → Transition
 | ConnectionError : Error → Transition
 | Typed : Std.Usize → Std.U64 → Kind → Bool → Transition
 | CountUnknown : Std.U64 → Transition
@@ -84,6 +91,9 @@ inductive Transition where
   Transition
 | Abort : Std.Usize → Std.U64 → Row → Bool → Transition
 | Reject : Std.Usize → Std.U64 → Row → Rejection → Transition
+| Settings : Std.Usize → Row → PeerSettings → Transition
+| PeerGoaway : Std.U64 → Transition
+| PeerMaxPush : Std.U64 → Transition
 | StopReading : Std.Usize → Std.U64 → Row → Bool → Transition
 | Tick : Std.U64 → Transition
 | Activity : Transition
@@ -97,6 +107,13 @@ inductive Transition where
 | OriginInvalid : Transition
 | Fallback : Transition
 | Drain : Std.Usize → Std.Usize → Transition
+| Feedback : Std.Usize → Std.U64 → Std.U64 → Transition
+| IncreasePush : Std.U64 → Std.U64 → Transition
+| PushCancelled : Option Std.Usize → Std.U64 → Transition
+| SectionRequired : Std.Usize → Row → Transition
+| Truncated : Std.Usize → Row → Transition
+| SectionPrefix : Std.Usize → Row → Transition
+| TooLarge : Std.Usize → Std.U64 → Row → Bool → Transition
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Transition}::clone]:
     Source: 'engines/http3/src/lib.rs'

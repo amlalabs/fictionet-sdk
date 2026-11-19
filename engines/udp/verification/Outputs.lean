@@ -57,43 +57,38 @@ theorem ip_refines (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
   have ha : (UdpSpec.ipOutput a).2 =
       { a with
         pending := (UdpSpec.ipOutput a).2.pending
-        report := (UdpSpec.ipOutput a).2.report
+        verdict := (UdpSpec.ipOutput a).2.verdict
         ipTurn := (UdpSpec.ipOutput a).2.ipTurn } := by
-    cases hp : a.pending <;> cases hr : a.report <;> cases ht : a.ipTurn <;>
+    cases hp : a.pending <;> cases hr : a.verdict <;> cases ht : a.ipTurn <;>
       simp [UdpSpec.ipOutput, hp, hr, ht]
     all_goals rw [← hp, ← hr, ← ht]
   obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, _, hd, hrc, hrw⟩ := h
   rw [he, ha]
   exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, hip, hd, hrc, hrw⟩
 
-/-- A missing port either stores an allowed ICMP report or counts the
-specified drop. Broadcast, multicast and IP's refusal all suppress it. -/
+/-- A datagram for no binding: an allowed Port Unreachable request for it is
+the verdict, or the drop is counted and the verdict is a release.
+Broadcast, multicast and IP's refusal all suppress the request. -/
 theorem unreachable_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (a : UdpSpec.State) (h : Rel bytes s a) (p : Datagram B) :
-    ∃ s', Udp.unreachable ipI asRef s p = ok s' ∧
-      Rel bytes s' (UdpSpec.unreachable a (datagram bytes p)) ∧ s'.ip = s.ip := by
-  have hno := h.drop bytes ipI asRef .NoPort
-  have hwait := h.drop bytes ipI asRef .ReportWaiting
-  have hstore : Rel bytes { s with report := some p }
-      { a with report := some (datagram bytes p) } := by
-    obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans,
-      ⟨hp, _, ht⟩, hd, hrc, hrw⟩ := h
-    exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans,
-      ⟨hp, rfl, ht⟩, hd, hrc, hrw⟩
-  have hr : a.report.isNone = s.report.isNone := by rw [← h.ip.2.1]; simp
+    ∃ v s', Udp.unreachable ipI asRef s p = ok (v, s') ∧
+      Rel bytes { s' with verdict := some v } (UdpSpec.unreachable a (datagram bytes p)) ∧
+      s'.ip = s.ip := by
+  obtain ⟨vno, sno, hno, hrelno, hipno⟩ := h.release bytes ipI asRef .NoPort
+  have hstore := h.setVerdict bytes (.PortUnreachable p)
   unfold Udp.unreachable UdpSpec.unreachable
-  simp only [is_group_spec, bind_ok, h.report, datagram,
-    UdpSpec.broadcastOrMulticast, hr]
+  simp only [is_group_spec, bind_ok, h.report, datagram, UdpSpec.broadcastOrMulticast]
   cases hcfg : s.config.report_unreachable <;> cases hreply : p.reply_allowed <;>
     cases hgroup : UdpSpec.groupDestination (addr p.destination) <;>
-    cases hdir : p.directed_broadcast <;> cases hreport : s.report <;>
+    cases hdir : p.directed_broadcast <;>
     simp only [Bool.not_true, Bool.false_eq_true,
-      Bool.true_and, Bool.false_and, Bool.true_or, Bool.false_or, ↓reduceIte,
-      core.option.Option.is_some, Option.isSome_none, Option.isSome_some,
-      Option.isNone_none, Option.isNone_some]
-  all_goals simp only [h.report, hcfg, datagram, hreply, hdir] at hstore
-  all_goals first | exact hno | exact hwait | exact ⟨_, rfl, hstore, rfl⟩
+      Bool.true_and, Bool.false_and, Bool.true_or, Bool.false_or,
+      ↓reduceIte]
+  all_goals first
+    | exact ⟨vno, sno, hno, hrelno, hipno⟩
+    | exact ⟨_, s, rfl, by simpa [verdict, datagram, hdir, hreply, h.report, hcfg] using hstore,
+        rfl⟩
 
 #print axioms drops_exact
 #print axioms drops_refines

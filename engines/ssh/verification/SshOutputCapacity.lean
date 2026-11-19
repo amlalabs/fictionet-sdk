@@ -156,6 +156,10 @@ theorem step_output_bound {c : Config} {s t : State} {i : Input}
     apply quiet_bound (quiet_sent c _ m)
     simp only [emit_output, List.length_append, List.length_cons, List.length_nil]
     exact Nat.succ_le_of_lt room
+  case splitData peer bytes tail kind live room _ _ _ _ _ _ _ _ =>
+    apply quiet_bound (Or.inl rfl)
+    simp only [emit_output, List.length_append, List.length_cons, List.length_nil]
+    exact Nat.succ_le_of_lt room
   case flushService m tail live room _ _ head _ _ _ =>
     simp only [flushService, head]
     apply quiet_bound (quiet_sent c _ m)

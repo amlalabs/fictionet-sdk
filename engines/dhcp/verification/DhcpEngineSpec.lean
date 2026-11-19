@@ -1107,13 +1107,19 @@ inductive ClientRun (c : ClientConfig) (r : Entropy) :
 /-- RFC 2131 sections 4.1 and 4.4: a total implementation must take an
 allowed transition for every enabled action at every reachable state, for
 every entropy source. It cannot satisfy correctness by supplying an empty
-set of possible executions. Invalid commands need not be accepted. -/
+set of possible executions. An action with no allowed transition (an
+invalid command) is refused: it leaves the state unchanged. -/
 def ClientCorrect (c : ClientConfig)
     (step : Entropy → ClientState → ClientAction → ClientObservation × ClientState) : Prop :=
-  c.Sound ∧ ∀ r actions observations state,
+  c.Sound ∧
+  (∀ r actions observations state,
     ClientRun c r actions observations state →
     ∀ action, (∃ observation nextState, ClientTransition c r state action observation nextState) →
-      ClientTransition c r state action (step r state action).1 (step r state action).2
+      ClientTransition c r state action (step r state action).1 (step r state action).2) ∧
+  ∀ r actions observations state,
+    ClientRun c r actions observations state →
+    ∀ action, (¬ ∃ observation nextState, ClientTransition c r state action observation nextState) →
+      (step r state action).2 = state
 
 /-! ## Server allocation and persistent state -/
 
@@ -1506,11 +1512,17 @@ def serverIdentifiers (c : ServerConfig) (pool : Nat) (r : Received) : List IPv4
   if «as».contains r.interfaceAddress then [r.interfaceAddress] else «as»
 
 /-- RFC 2131 section 4.4.5: server timer defaults in seconds, with a small
-entropy-driven fuzz for sufficiently long finite leases, preserving order. -/
+entropy-driven fuzz for sufficiently long finite leases, preserving order.
+An infinite lease keeps the configured timers only when `leaseFrom`
+accepts them (both absent, or T1 before a finite T2), else carries none. -/
 def serverTimers (duration : Duration) (configuredT1 configuredT2 : Option Duration)
     (word : UInt32) : Option Duration × Option Duration :=
   match duration with
-  | .infinity => (configuredT1, configuredT2)
+  | .infinity =>
+    let a := relativeTimer .infinity configuredT1 1 2
+    let b := relativeTimer .infinity configuredT2 7 8
+    if (a.isNone && b.isNone) || (ltT a b && ltT b none) then (configuredT1, configuredT2)
+    else (none, none)
   | .seconds n =>
     let fuzz := if n < 16 then 0 else word.toNat % (max (n / 16) 1)
     if n < 3 then (none, none)
@@ -1933,15 +1945,21 @@ inductive ServerRun (c : ServerConfig) (entropy : Entropy) (now : Nat)
 
 /-- RFC 2131 section 4: an implementation responds to every enabled input
 at every reachable state, for every entropy source. It cannot satisfy the
-contract by selecting no traces or declining an enabled call. -/
+contract by selecting no traces or declining an enabled call. An action
+with no allowed transition (a storage completion with no write
+outstanding) is refused: it leaves the state unchanged. -/
 def ServerCorrect (c : ServerConfig) (now : Nat) (committed : List Binding)
     (unavailable : List IPv4)
     (step : Entropy → ServerState → ServerAction → ServerObservation × ServerState) : Prop :=
   c.Sound ∧ DatabaseSound now committed unavailable ∧
-  ∀ entropy actions observations s a,
+  (∀ entropy actions observations s a,
     ServerRun c entropy now committed unavailable actions observations s →
     (∃ o t, ServerTransition c entropy s a o t) →
-    ServerTransition c entropy s a (step entropy s a).1 (step entropy s a).2
+    ServerTransition c entropy s a (step entropy s a).1 (step entropy s a).2) ∧
+  ∀ entropy actions observations s a,
+    ServerRun c entropy now committed unavailable actions observations s →
+    (¬ ∃ o t, ServerTransition c entropy s a o t) →
+    (step entropy s a).2 = s
 
 /-! ## RFC examples and rejected executions
 
@@ -2410,94 +2428,372 @@ theorem Deliverable.of_conforms {b : Bytes} {w : Dhcp.Message} (h : Dhcp.Conform
   obtain ⟨rd, hd, hm, hdev⟩ := h
   exact ⟨rd, hd, hm, by rw [hdev]; exact List.not_mem_nil⟩
 
+/-! ### The supported domain (owner decision 1, 2026-11-18)
+
+An implementation runs on a machine: its clock and counters are machine
+integers and its inputs are values it can hold. The protocol spec above
+stays unbounded, as RFC 2131 states it. The Interface lets a client
+implementation name the configurations it takes (`Client.supports`) and
+the actions it takes from a state (`Client.admits`), and the obligations
+hold under them. Outside them the implementation refuses (fail closed),
+which its own step theorem states. Only machine and representation
+limits may be left out. `ClientObligations.supportsRealistic` makes every
+implementation take every sound configuration a machine can hold
+(`ClientConfig.Fits`), and `ClientObligations.admitsRealistic` every
+action of a realistic run whose data fits (`ClientRealistic`,
+`ClientAction.Fits`). The domain leaves out the clock and counters past
+the machine's, data larger than a machine holds, and a saved lease that
+was not made under the same configuration (`LeaseFits`). -/
+
+/-- The milliseconds a client action moves the clock. -/
+def tickOf : ClientAction → Nat
+  | .tick ms => ms
+  | _ => 0
+
+/-- The milliseconds a list of client actions moves the clock. -/
+def ticks (acts : List ClientAction) : Nat :=
+  (acts.map tickOf).sum
+
+/-- A run of realistic length (decision 1): at most 2^58 actions (about
+9100 years at one action per microsecond), and a clock that ends within
+2^61 milliseconds (about 73 million years). -/
+def ClientRealistic (acts : List ClientAction) : Prop :=
+  acts.length ≤ 2 ^ 58 ∧ ticks acts ≤ 2 ^ 61
+
+/-- A lease a client can hold (decision 1): its configuration is what an
+ACK it can receive configures under `c` (`configured`, RFC 2131 section
+4.4.1, RFC 2132), for some address, and its times are 64-bit millisecond
+values. A saved lease handed to `boot` (RFC 2131 sections 3.2 and 3.7)
+that was made under another configuration (other explicit defaults,
+host context or recognized vendors) is outside the domain: an
+implementation keeps a lease's configuration in the form it builds from
+an ACK, not as an arbitrary parameter list. -/
+def LeaseFits (c : ClientConfig) (l : Lease) : Prop :=
+  (∃ b w m a, Deliverable b w ∧ ofWire w = some m ∧
+    l.configuration = configured c { m with yiaddr := a }) ∧
+  l.origin < 2 ^ 64 ∧ (∀ t ∈ l.t1, t < 2 ^ 64) ∧ (∀ t ∈ l.t2, t < 2 ^ 64) ∧
+  (∀ t ∈ l.expires, t < 2 ^ 64)
+
+/-- An action's own data fits the machine (decision 1): a received message
+is the engine message of a deliverable payload's reading (a payload the
+protocol decodes is at most 65507 octets, `Dhcp.decode_length`), and a
+saved lease has `LeaseFits`. Every other action carries only an IPv4
+address, a probe result or nothing. -/
+def _root_.DhcpEngineSpec.ClientAction.Fits (c : ClientConfig) : ClientAction → Prop
+  | .receive m => ∃ b w, Deliverable b w ∧ ofWire w = some m
+  | .command (.boot (some l)) => LeaseFits c l
+  | _ => True
+
+/-- A list a machine count holds: fewer than 2^32 elements, so its
+length is a `usize` on every platform. -/
+def ListFits {α : Type} (l : List α) : Prop := l.length < 2 ^ 32
+
+/-- A configured option value a machine holds (decision 1): its lists fit
+and a 32-bit signed value (RFC 2132 section 3.4) is within 32 bits. -/
+def _root_.DhcpEngineSpec.Value.Fits : Value → Prop
+  | .addrs l => ListFits l
+  | .addrPairs l => ListFits l
+  | .i32 n => -2 ^ 31 ≤ n ∧ n < 2 ^ 31
+  | .text s => ListFits s
+  | .opaque s => ListFits s
+  | .u16s l => ListFits l
+  | _ => True
+
+/-- A configured duration a machine holds: seconds in 32 bits, the width
+of the wire field (RFC 2132 section 9.2). -/
+def DurationFits : Duration → Prop
+  | .seconds n => n < 2 ^ 32
+  | .infinity => True
+
+/-- A configuration a machine holds (decision 1). Every list and value
+fits (`ListFits`, `Value.Fits`, `DurationFits`), the explicit defaults
+leave room for the catalog's eight rows, the collection window is at
+most 2^62 ms (about 146 million years), the request attempts are a 64-bit
+count, and the capacities are 32-bit counts. The retransmission schedule
+is the recommended one (RFC 2131 section 4.1, `recommendedBackoff` from
+4 s): a schedule is a
+function, which an implementation holds as code, not as configuration
+data. -/
+def _root_.DhcpEngineSpec.ClientConfig.Fits (c : ClientConfig) : Prop :=
+  (∀ id ∈ c.clientId, ListFits id) ∧ (∀ l ∈ c.prl, ListFits l) ∧
+  (∀ v ∈ c.vendorClass, ListFits v) ∧ (∀ d ∈ c.requestedLease, DurationFits d) ∧
+  (∀ p ∈ c.defaults, p.value.Fits) ∧ c.defaults.length + 8 < 2 ^ 32 ∧
+  ListFits c.recognizedVendors ∧ (∀ v ∈ c.recognizedVendors, ListFits v) ∧
+  (∀ l ∈ c.acceptableServers, ListFits l) ∧ ListFits c.requiredOfferParameters ∧
+  DurationFits c.minimumOfferLease ∧ c.collectMilliseconds ≤ 2 ^ 62 ∧
+  c.requestAttempts < 2 ^ 64 ∧ c.initialRetryMilliseconds = 4000 ∧
+  c.retry = recommendedBackoff ∧ c.offerCapacity < 2 ^ 32 ∧ c.outputCapacity < 2 ^ 32
+
+/-! The server's domain is the same kind (decision 1): the clock and the
+entropy count past the machine's, and data larger than a machine holds,
+are left out; nothing else. A restart (`Server.restores`) takes a
+restored database whose clock is within the horizon of a realistic run,
+whose lists fit and whose times are 64-bit millisecond values. -/
+
+/-- The milliseconds a server action moves the clock. -/
+def serverTickOf : ServerAction → Nat
+  | .tick ms => ms
+  | _ => 0
+
+/-- The milliseconds a list of server actions moves the clock. -/
+def serverTicks (acts : List ServerAction) : Nat :=
+  (acts.map serverTickOf).sum
+
+/-- A server run of realistic length from a restart at `now` (decision
+1): at most 2^58 actions, and a clock that ends within 2^61 milliseconds.
+The restored clock counts: a restart keeps the persistent clock and its
+absolute expiration times (RFC 2131 section 3.3, `serverInitial`). -/
+def ServerRealistic (now : Nat) (acts : List ServerAction) : Prop :=
+  acts.length ≤ 2 ^ 58 ∧ now + serverTicks acts ≤ 2 ^ 61
+
+/-- A server action's own data fits the machine (decision 1): a received
+message is the engine message of a deliverable payload's reading, as for
+the client. A probe carries an IPv4 address and a result; the other
+actions carry a count of milliseconds or nothing. -/
+def _root_.DhcpEngineSpec.ServerAction.Fits : ServerAction → Prop
+  | .receive r => ∃ b w, Deliverable b w ∧ ofWire w = some r.message
+  | _ => True
+
+/-- A client key a machine holds: its octets fit. -/
+def _root_.DhcpEngineSpec.ClientKey.Fits : ClientKey → Prop
+  | .clientId id => ListFits id
+  | .hw _ address => ListFits address
+
+/-- Configuration parameters a machine holds: the list and every value fit. -/
+def ParametersFit (ps : List Parameter) : Prop :=
+  ListFits ps ∧ ∀ p ∈ ps, p.value.Fits
+
+/-- A committed binding a machine holds: its key and parameters fit, its
+times are 64-bit millisecond values, its timers 32-bit seconds. -/
+def _root_.DhcpEngineSpec.Binding.Fits (b : Binding) : Prop :=
+  b.key.Fits ∧ b.pool < 2 ^ 32 ∧ b.committedAt < 2 ^ 64 ∧ (∀ t ∈ b.expires, t < 2 ^ 64) ∧
+  (∀ d ∈ b.renewalTime, DurationFits d) ∧ (∀ d ∈ b.rebindingTime, DurationFits d) ∧
+  ParametersFit b.parameters
+
+/-- Every binding expires less than 2^32 seconds after `now`, so its whole
+seconds left (`remaining`) fit the 32-bit lease time field (RFC 2132
+section 9.2). A server's own bindings are of this kind: each expiry is a
+commit time plus a lease time of 32-bit seconds, and the clock only
+grows: every spec step keeps the bound and every database a run persists
+meets it (`ServerExpiries.transition_fit`, `ServerExpiries.run_fit_of_fits`). -/
+def ExpiriesFit (now : Nat) (bindings : List Binding) : Prop :=
+  ∀ b ∈ bindings, ∀ t ∈ b.expires, t < now + 2 ^ 32 * 1000
+
+/-- A restored database a machine holds (decision 1): the clock is within
+the realistic horizon (`ServerRealistic`), the lists fit, every binding
+fits, and every expiry is less than 2^32 seconds ahead (`ExpiriesFit`). -/
+def DatabaseFits (now : Nat) (committed : List Binding) (unavailable : List IPv4) : Prop :=
+  now ≤ 2 ^ 61 ∧ ListFits committed ∧ ListFits unavailable ∧ (∀ b ∈ committed, b.Fits) ∧
+    ExpiriesFit now committed
+
+/-- An address pool a machine holds. -/
+def _root_.DhcpEngineSpec.Pool.Fits (p : Pool) : Prop :=
+  ListFits p.addresses ∧ DurationFits p.defaultLease ∧ DurationFits p.maximumLease ∧
+  (∀ d ∈ p.renewalTime, DurationFits d) ∧ (∀ d ∈ p.rebindingTime, DurationFits d)
+
+/-- A server configuration a machine holds (decision 1). Every list,
+octet string, key, value and duration fits, and the pool indices are
+32-bit counts. The hold time is at most 2^62 ms and the capacities are
+32-bit counts. The recognition of Host Requirements parameters is a
+function of one octet, which an implementation holds as a 256-entry
+table. -/
+def _root_.DhcpEngineSpec.ServerConfig.Fits (c : ServerConfig) : Prop :=
+  ListFits c.addresses ∧ ListFits c.pools ∧ (∀ p ∈ c.pools, p.Fits) ∧
+  ListFits c.interfacePools ∧ ListFits c.relayPools ∧
+  ListFits c.reachableIdentifiers ∧
+  (∀ e ∈ c.reachableIdentifiers, e.1 < 2 ^ 32 ∧ ListFits e.2) ∧
+  (∀ l ∈ c.registeredClients, ListFits l ∧ ∀ k ∈ l, k.Fits) ∧
+  ListFits c.addressOverrides ∧ (∀ e ∈ c.addressOverrides, e.1.Fits) ∧
+  ListFits c.probesDisabled ∧ (∀ i ∈ c.probesDisabled, i < 2 ^ 32) ∧
+  ListFits c.renewalAuthority ∧ (∀ i ∈ c.renewalAuthority, i < 2 ^ 32) ∧
+  c.offerMilliseconds ≤ 2 ^ 62 ∧
+  ListFits c.clientLeaseDurations ∧
+  (∀ e ∈ c.clientLeaseDurations, e.1.Fits ∧ DurationFits e.2) ∧
+  ParametersFit c.explicitDefaults ∧
+  ListFits c.clientParameters ∧ (∀ e ∈ c.clientParameters, e.1.Fits ∧ ParametersFit e.2) ∧
+  ListFits c.classParameters ∧ (∀ e ∈ c.classParameters, ListFits e.1 ∧ ParametersFit e.2) ∧
+  ListFits c.subnetParameters ∧
+  (∀ e ∈ c.subnetParameters, e.1 < 2 ^ 32 ∧ ParametersFit e.2) ∧
+  ListFits c.serverName ∧ ListFits c.bootFile ∧
+  c.outputCapacity < 2 ^ 32 ∧ c.offerCapacity < 2 ^ 32
+
 /-- A client implementation over its own state `σ`. `view` is the spec
 state it stands for. Rust: the client engine with its `step` over the
 actions, and the adapter's `receive` (a UDP payload from port 68) and
-`send` (a drained send, as a datagram). -/
+`send` (a drained send, as a datagram). `supports` and `admits` are its
+supported domain (decision 1); a model over the spec state takes
+everything. A step's observation is `none` when the implementation
+refuses the action (fail closed); `ClientObligations.refuse` says when. -/
 structure Client (σ : Type) where
   start : σ
-  step : Entropy → σ → ClientAction → ClientObservation × σ
+  step : Entropy → σ → ClientAction → Option ClientObservation × σ
   view : σ → ClientState
   receive : Bytes → Option Message
   send : Send → Option Dhcp.Interface.Outgoing
+  /-- The configurations the implementation takes. -/
+  supports : ClientConfig → Prop := fun _ => True
+  /-- The actions the implementation takes from a state. -/
+  admits : ClientState → ClientAction → Prop := fun _ _ => True
 
-/-- The client states reached from `start` by enabled actions. -/
+/-- The client states reached from `start` by actions in the
+implementation's domain: enabled actions, and refused ones (no allowed
+transition), so a run goes on after a refusal. -/
 inductive Client.Reachable {σ : Type} (impl : Client σ) (c : ClientConfig) (r : Entropy) :
     σ → Prop where
   | start : Client.Reachable impl c r impl.start
   | step {st : σ} {a : ClientAction} : Client.Reachable impl c r st →
+      impl.admits (impl.view st) a →
       (∃ o t, ClientTransition c r (impl.view st) a o t) →
+      Client.Reachable impl c r (impl.step r st a).2
+  | refused {st : σ} {a : ClientAction} : Client.Reachable impl c r st →
+      impl.admits (impl.view st) a →
+      (¬ ∃ o t, ClientTransition c r (impl.view st) a o t) →
       Client.Reachable impl c r (impl.step r st a).2
 
 /-- A server implementation over its own state `σ`. `start` restarts from
 the persistent clock and the committed database. Rust: the server engine
 with its `step`, and the adapter's `receive` (a datagram from port 67) and
-`send` (a drained send, with the wire request it answers). -/
+`send` (a drained send, with the wire request it answers). `supports`,
+`restores` and `admits` are its supported domain (decision 1): the
+configurations, the restarts and the actions from a state it takes; a
+model over the spec state takes everything. A step's observation is
+`none` when the implementation refuses the action (fail closed);
+`ServerObligations.refuse` says when. A refusal is not `.blocked`: a
+blocked receive or probe is an allowed transition that hands the input
+back, a refused action has no allowed transition at all. -/
 structure Server (σ : Type) where
   start : (now : Nat) → (committed : List Binding) → (unavailable : List IPv4) → σ
-  step : Entropy → σ → ServerAction → ServerObservation × σ
+  step : Entropy → σ → ServerAction → Option ServerObservation × σ
   view : σ → ServerState
   receive : Inbound → Option Received
   send : Dhcp.Message → Send → Option Dhcp.Interface.Outgoing
+  /-- The configurations the implementation takes. -/
+  supports : ServerConfig → Prop := fun _ => True
+  /-- The restarts the implementation takes. -/
+  restores : Nat → List Binding → List IPv4 → Prop := fun _ _ _ => True
+  /-- The actions the implementation takes from a state. -/
+  admits : ServerState → ServerAction → Prop := fun _ _ => True
 
-/-- The server states reached from a restart by enabled actions. -/
+/-- The server states reached from a restart by actions in the
+implementation's domain: enabled actions, and refused ones (no allowed
+transition), so a run goes on after a refusal. -/
 inductive Server.Reachable {σ : Type} (impl : Server σ) (c : ServerConfig) (r : Entropy)
     (now : Nat) (committed : List Binding) (unavailable : List IPv4) : σ → Prop where
   | start : Server.Reachable impl c r now committed unavailable (impl.start now committed unavailable)
   | step {st : σ} {a : ServerAction} : Server.Reachable impl c r now committed unavailable st →
+      impl.admits (impl.view st) a →
       (∃ o t, ServerTransition c r (impl.view st) a o t) →
       Server.Reachable impl c r now committed unavailable (impl.step r st a).2
+  | refused {st : σ} {a : ServerAction} : Server.Reachable impl c r now committed unavailable st →
+      impl.admits (impl.view st) a →
+      (¬ ∃ o t, ServerTransition c r (impl.view st) a o t) →
+      Server.Reachable impl c r now committed unavailable (impl.step r st a).2
 
-/-- An implementation over the spec state that meets `ClientCorrect` meets
-the `start` and `step` obligations. -/
+/-- An implementation over the spec state whose step meets
+`ClientCorrect`, reported with an observation when the action is enabled
+and as a refusal (`none`) otherwise, its state always the given step's,
+meets the `start`, `step` and `refuse` obligations. The state after a
+refusal is the given step's own, so `refuse` rests on `ClientCorrect`. -/
 theorem ClientObligations.of_correct {c : ClientConfig}
     {step : Entropy → ClientState → ClientAction → ClientObservation × ClientState}
     (receive : Bytes → Option Message) (send : Send → Option Dhcp.Interface.Outgoing)
     (h : ClientCorrect c step) :
-    let impl : Client ClientState := ⟨{}, step, id, receive, send⟩
+    let impl : Client ClientState :=
+      { start := {}
+        step := fun r s a => open Classical in
+          (if ∃ o t, ClientTransition c r s a o t then some (step r s a).1 else none,
+            (step r s a).2)
+        view := id, receive, send }
     impl.view impl.start = {} ∧
-    ∀ r st a, impl.Reachable c r st →
+    (∀ r st a, impl.Reachable c r st →
       (∃ o t, ClientTransition c r (impl.view st) a o t) →
-      ClientTransition c r (impl.view st) a (impl.step r st a).1
-        (impl.view (impl.step r st a).2) := by
+      ∃ o, (impl.step r st a).1 = some o ∧
+        ClientTransition c r (impl.view st) a o (impl.view (impl.step r st a).2)) ∧
+    ∀ r st a, impl.Reachable c r st →
+      (¬ ∃ o t, ClientTransition c r (impl.view st) a o t) →
+      (impl.step r st a).1 = none ∧ impl.view (impl.step r st a).2 = impl.view st := by
   intro impl
+  have taken : ∀ r st a, (∃ o t, ClientTransition c r st a o t) →
+      impl.step r st a = (some (step r st a).1, (step r st a).2) := by
+    intro r st a en
+    simp only [impl, en, ↓reduceIte]
+  have refused : ∀ r st a, (¬ ∃ o t, ClientTransition c r st a o t) →
+      impl.step r st a = (none, (step r st a).2) := by
+    intro r st a dis
+    simp only [impl, dis, ↓reduceIte]
   have run : ∀ r st, impl.Reachable c r st → ∃ acts obs, ClientRun c r acts obs st := by
     intro r st hr
     induction hr with
     | start => exact ⟨[], [], .nil h.1⟩
-    | step _ en ih =>
+    | @step st a _ _ en ih =>
       obtain ⟨acts, obs, hrun⟩ := ih
-      exact ⟨_, _, .append hrun (h.2 r acts obs _ hrun _ en)⟩
-  refine ⟨rfl, fun r st a hr en => ?_⟩
-  obtain ⟨acts, obs, hrun⟩ := run r st hr
-  exact h.2 r acts obs st hrun a en
+      rw [taken r st a en]
+      exact ⟨_, _, .append hrun (h.2.1 r acts obs _ hrun _ en)⟩
+    | @refused st a _ _ dis ih =>
+      obtain ⟨acts, obs, hrun⟩ := ih
+      rw [refused r st a dis, h.2.2 r acts obs st hrun a dis]
+      exact ⟨acts, obs, hrun⟩
+  refine ⟨rfl, fun r st a hr en => ?_, fun r st a hr dis => ?_⟩
+  · obtain ⟨acts, obs, hrun⟩ := run r st hr
+    rw [taken r st a en]
+    exact ⟨_, rfl, h.2.1 r acts obs st hrun a en⟩
+  · obtain ⟨acts, obs, hrun⟩ := run r st hr
+    rw [refused r st a dis]
+    exact ⟨rfl, h.2.2 r acts obs st hrun a dis⟩
 
-/-- An implementation over the spec state that meets `ServerCorrect`
-meets the `start` and `step` obligations for that restart. -/
+/-- An implementation over the spec state whose step meets
+`ServerCorrect`, reported with an observation when the action is enabled
+and as a refusal (`none`) otherwise, its state always the given step's,
+meets the `start`, `step` and `refuse` obligations for that restart. -/
 theorem ServerObligations.of_correct {c : ServerConfig} {now : Nat}
     {committed : List Binding} {unavailable : List IPv4}
     {step : Entropy → ServerState → ServerAction → ServerObservation × ServerState}
     (receive : Inbound → Option Received)
     (send : Dhcp.Message → Send → Option Dhcp.Interface.Outgoing)
     (h : ServerCorrect c now committed unavailable step) :
-    let impl : Server ServerState := ⟨serverInitial, step, id, receive, send⟩
+    let impl : Server ServerState :=
+      { start := serverInitial
+        step := fun r s a => open Classical in
+          (if ∃ o t, ServerTransition c r s a o t then some (step r s a).1 else none,
+            (step r s a).2)
+        view := id, receive, send }
     impl.view (impl.start now committed unavailable) = serverInitial now committed unavailable ∧
-    ∀ r st a, impl.Reachable c r now committed unavailable st →
+    (∀ r st a, impl.Reachable c r now committed unavailable st →
       (∃ o t, ServerTransition c r (impl.view st) a o t) →
-      ServerTransition c r (impl.view st) a (impl.step r st a).1
-        (impl.view (impl.step r st a).2) := by
+      ∃ o, (impl.step r st a).1 = some o ∧
+        ServerTransition c r (impl.view st) a o (impl.view (impl.step r st a).2)) ∧
+    ∀ r st a, impl.Reachable c r now committed unavailable st →
+      (¬ ∃ o t, ServerTransition c r (impl.view st) a o t) →
+      (impl.step r st a).1 = none ∧ impl.view (impl.step r st a).2 = impl.view st := by
   intro impl
+  have taken : ∀ r st a, (∃ o t, ServerTransition c r st a o t) →
+      impl.step r st a = (some (step r st a).1, (step r st a).2) := by
+    intro r st a en
+    simp only [impl, en, ↓reduceIte]
+  have refused : ∀ r st a, (¬ ∃ o t, ServerTransition c r st a o t) →
+      impl.step r st a = (none, (step r st a).2) := by
+    intro r st a dis
+    simp only [impl, dis, ↓reduceIte]
   have run : ∀ r st, impl.Reachable c r now committed unavailable st →
       ∃ acts obs, ServerRun c r now committed unavailable acts obs st := by
     intro r st hr
     induction hr with
     | start => exact ⟨[], [], .nil h.1 h.2.1⟩
-    | step _ en ih =>
+    | @step st a _ _ en ih =>
       obtain ⟨acts, obs, hrun⟩ := ih
-      exact ⟨_, _, .append hrun (h.2.2 r acts obs _ _ hrun en)⟩
-  refine ⟨rfl, fun r st a hr en => ?_⟩
-  obtain ⟨acts, obs, hrun⟩ := run r st hr
-  exact h.2.2 r acts obs st a hrun en
+      rw [taken r st a en]
+      exact ⟨_, _, .append hrun (h.2.2.1 r acts obs _ _ hrun en)⟩
+    | @refused st a _ _ dis ih =>
+      obtain ⟨acts, obs, hrun⟩ := ih
+      rw [refused r st a dis, h.2.2.2 r acts obs st a hrun dis]
+      exact ⟨acts, obs, hrun⟩
+  refine ⟨rfl, fun r st a hr en => ?_, fun r st a hr dis => ?_⟩
+  · obtain ⟨acts, obs, hrun⟩ := run r st hr
+    rw [taken r st a en]
+    exact ⟨_, rfl, h.2.2.1 r acts obs st a hrun en⟩
+  · obtain ⟨acts, obs, hrun⟩ := run r st hr
+    rw [refused r st a dis]
+    exact ⟨rfl, h.2.2.2 r acts obs st a hrun dis⟩
 
 /-- The client adapter's receive: decode, then project. -/
 def receiveWith (dec : Dhcp.Interface.Decoder) (b : Bytes) : Option Message :=
@@ -2622,16 +2918,31 @@ example : ¬ Dhcp.Interface.TextNulFree nulMessageNak := by
 
 /-! ### Obligations -/
 
-/-- What a client implementation proves for the configuration `c`. -/
-structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : Prop where
+/-- What a client implementation proves for the configuration `c`, at
+whatever capacities it has: every obligation of `ClientObligations` but
+`supportsRealistic`. -/
+structure ClientLaws {σ : Type} (c : ClientConfig) (impl : Client σ) : Prop where
   /-- It starts in the initial state. -/
   start : impl.view impl.start = {}
-  /-- With a sound configuration, at every reachable state an enabled
-  action takes an allowed transition, for every entropy source. -/
-  step : c.Sound → ∀ r st a, impl.Reachable c r st →
+  /-- With a sound configuration the implementation supports, at every
+  reachable state an enabled action in its domain is taken (an
+  observation) with an allowed transition, for every entropy source. -/
+  step : c.Sound → impl.supports c → ∀ r st a, impl.Reachable c r st →
+    impl.admits (impl.view st) a →
     (∃ o t, ClientTransition c r (impl.view st) a o t) →
-    ClientTransition c r (impl.view st) a (impl.step r st a).1
-      (impl.view (impl.step r st a).2)
+    ∃ o, (impl.step r st a).1 = some o ∧
+      ClientTransition c r (impl.view st) a o (impl.view (impl.step r st a).2)
+  /-- With a sound configuration the implementation supports, at every
+  reachable state an action in its domain with no allowed transition is
+  refused (no observation), and the state it stands for is unchanged. -/
+  refuse : c.Sound → impl.supports c → ∀ r st a, impl.Reachable c r st →
+    impl.admits (impl.view st) a →
+    (¬ ∃ o t, ClientTransition c r (impl.view st) a o t) →
+    (impl.step r st a).1 = none ∧ impl.view (impl.step r st a).2 = impl.view st
+  /-- The domain leaves out only machine limits: after every spec run, an
+  action that keeps the run realistic and whose data fits is in it. -/
+  admitsRealistic : ∀ r acts os s a, ClientRun c r acts os s →
+    ClientRealistic (acts ++ [a]) → a.Fits c → impl.admits s a
   /-- A received message is the projection of a deliverable payload's
   reading: deviations the protocol lets a decoder accept may pass, an
   'op' that does not match the message type does not. -/
@@ -2645,19 +2956,64 @@ structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : 
   /-- A send that has a correct datagram is sent. -/
   sendComplete : ∀ x, (∃ o, ClientDatagram x.message x.dest o) → (impl.send x).isSome
 
-/-- What a server implementation proves for the configuration `c`. -/
-structure ServerObligations {σ : Type} (c : ServerConfig) (impl : Server σ) : Prop where
-  /-- A restart starts in `serverInitial`. -/
-  start : ∀ now committed unavailable,
+/-- What a client implementation proves for the configuration `c`: the
+laws, and every sound configuration a machine holds is supported. -/
+structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : Prop
+    extends ClientLaws c impl where
+  /-- The supported configurations leave out only machine and
+  representation limits: every sound configuration a machine holds is
+  supported. -/
+  supportsRealistic : c.Sound → c.Fits → impl.supports c
+
+/-- Under the laws, with a sound configuration the implementation
+supports, every reachable state stands for the end state of a spec run:
+an enabled step appends its transition, a refusal leaves the state it
+stands for unchanged. -/
+theorem ClientLaws.reachable_run {σ : Type} {c : ClientConfig} {impl : Client σ}
+    (laws : ClientLaws c impl) (sound : c.Sound) (supported : impl.supports c) {r : Entropy}
+    {st : σ} (reachable : impl.Reachable c r st) :
+    ∃ acts os, ClientRun c r acts os (impl.view st) := by
+  induction reachable with
+  | start => rw [laws.start]; exact ⟨[], [], .nil sound⟩
+  | @step st a hr admitted enabled ih =>
+    obtain ⟨acts, os, run⟩ := ih
+    obtain ⟨o, -, step⟩ := laws.step sound supported r st a hr admitted enabled
+    exact ⟨_, _, .append run step⟩
+  | @refused st a hr admitted disabled ih =>
+    rw [(laws.refuse sound supported r st a hr admitted disabled).2]
+    exact ih
+
+/-- What a server implementation proves for the configuration `c`, at
+whatever capacities it has: every obligation of `ServerObligations` but
+`supportsRealistic` and `restoresRealistic`. -/
+structure ServerLaws {σ : Type} (c : ServerConfig) (impl : Server σ) : Prop where
+  /-- A restart the implementation takes starts in `serverInitial`. -/
+  start : ∀ now committed unavailable, impl.restores now committed unavailable →
     impl.view (impl.start now committed unavailable) = serverInitial now committed unavailable
-  /-- With a sound configuration, at every state reachable from a restart
-  with a sound database, an enabled action takes an allowed transition,
-  for every entropy source. -/
-  step : c.Sound → ∀ r now committed unavailable st a, DatabaseSound now committed unavailable →
-    impl.Reachable c r now committed unavailable st →
+  /-- With a sound configuration the implementation supports, at every
+  state reachable from a restart it takes with a sound database, an
+  enabled action in its domain is taken (an observation) with an allowed
+  transition, for every entropy source. -/
+  step : c.Sound → impl.supports c → ∀ r now committed unavailable st a,
+    DatabaseSound now committed unavailable → impl.restores now committed unavailable →
+    impl.Reachable c r now committed unavailable st → impl.admits (impl.view st) a →
     (∃ o t, ServerTransition c r (impl.view st) a o t) →
-    ServerTransition c r (impl.view st) a (impl.step r st a).1
-      (impl.view (impl.step r st a).2)
+    ∃ o, (impl.step r st a).1 = some o ∧
+      ServerTransition c r (impl.view st) a o (impl.view (impl.step r st a).2)
+  /-- Under the same premises, an action in the domain with no allowed
+  transition is refused (no observation), and the state it stands for is
+  unchanged. -/
+  refuse : c.Sound → impl.supports c → ∀ r now committed unavailable st a,
+    DatabaseSound now committed unavailable → impl.restores now committed unavailable →
+    impl.Reachable c r now committed unavailable st → impl.admits (impl.view st) a →
+    (¬ ∃ o t, ServerTransition c r (impl.view st) a o t) →
+    (impl.step r st a).1 = none ∧ impl.view (impl.step r st a).2 = impl.view st
+  /-- The domain leaves out only machine limits: after every spec run from
+  a restart, an action that keeps the run realistic and whose data fits
+  is in it. -/
+  admitsRealistic : ∀ r now committed unavailable acts os s a,
+    ServerRun c r now committed unavailable acts os s →
+    ServerRealistic now (acts ++ [a]) → a.Fits → impl.admits s a
   /-- A received message is the projection of a deliverable payload's
   reading, with the lower layer's context: deviations the protocol lets a
   decoder accept may pass, an 'op' that does not match the message type
@@ -2674,6 +3030,43 @@ structure ServerObligations {σ : Type} (c : ServerConfig) (impl : Server σ) : 
   /-- A reply that has a correct datagram is sent. -/
   sendComplete : ∀ req x, (∃ o, ServerDatagram req x.message x.dest o) →
     (impl.send req x).isSome
+
+/-- What a server implementation proves for the configuration `c`: the
+laws, every sound configuration a machine holds is supported, and every
+sound restored database a machine holds is restored. -/
+structure ServerObligations {σ : Type} (c : ServerConfig) (impl : Server σ) : Prop
+    extends ServerLaws c impl where
+  /-- The supported configurations leave out only machine and
+  representation limits. -/
+  supportsRealistic : c.Sound → c.Fits → impl.supports c
+  /-- The restarts leave out only machine and representation limits. -/
+  restoresRealistic : ∀ now committed unavailable, DatabaseSound now committed unavailable →
+    DatabaseFits now committed unavailable → impl.restores now committed unavailable
+
+/-- Under the laws, with a sound configuration the implementation
+supports and a restart it takes, every reachable state stands for the end
+state of a spec run: an enabled step appends its transition, a refusal
+leaves the state it stands for unchanged. -/
+theorem ServerLaws.reachable_run {σ : Type} {c : ServerConfig} {impl : Server σ}
+    (laws : ServerLaws c impl) (sound : c.Sound) (supported : impl.supports c) {r : Entropy}
+    {now : Nat} {committed : List Binding} {unavailable : List IPv4}
+    (database : DatabaseSound now committed unavailable)
+    (restored : impl.restores now committed unavailable) {st : σ}
+    (reachable : impl.Reachable c r now committed unavailable st) :
+    ∃ acts os, ServerRun c r now committed unavailable acts os (impl.view st) := by
+  induction reachable with
+  | start =>
+    rw [laws.start now committed unavailable restored]
+    exact ⟨[], [], .nil sound database⟩
+  | @step st a hr admitted enabled ih =>
+    obtain ⟨acts, os, run⟩ := ih
+    obtain ⟨o, -, step⟩ := laws.step sound supported r now committed unavailable st a
+      database restored hr admitted enabled
+    exact ⟨_, _, .append run step⟩
+  | @refused st a hr admitted disabled ih =>
+    rw [(laws.refuse sound supported r now committed unavailable st a database restored hr
+      admitted disabled).2]
+    exact ih
 
 end Interface
 

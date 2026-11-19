@@ -7,9 +7,10 @@ public import FictionetCore.Groups.table_Table
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.Datagram
 public import FictionetEngineUdp.Groups.Delivery
+public import FictionetEngineUdp.Groups.Verdict
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Udp_drop
+public import FictionetEngineUdp.Groups.Udp_release
 public import FictionetEngineUdp.Groups.Udp_validate
 public import FictionetEngineUdp.Groups.Udp_unreachable
 @[expose] public section
@@ -36,7 +37,7 @@ def Udp.receive
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (self : Udp P B N M) (p : Datagram B) :
-  Result (Udp P B N M)
+  Result ((Verdict B) × (Udp P B N M))
   := do
   let r ←
     Udp.validate fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
@@ -54,13 +55,13 @@ def Udp.receive
       let length ← lift (core.convert.num.FromUsizeU16.from found.length)
       let o1 ← fictionet_core.endpoints.Endpoints.get self.bindings «at»
       match o1 with
-      | none => ok self
+      | none => ok (Verdict.Release, self)
       | some counts =>
         let i ← self.config.receive_buffer - counts.used
         if i < length
         then
-          Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-            self DropReason.Full
+          Udp.release fictionet_coreendpointsIpInst
+            coreconvertAsRefBSliceU8Inst self DropReason.Full
         else
           let (q, index_mut_back) ← Array.index_mut_usize self.inboxes «at»
           let (r1, q1) ←
@@ -89,18 +90,19 @@ def Udp.receive
             | none =>
               let e := get_mut_back none
               let a := index_mut_back q1
-              ok { self with bindings := e, inboxes := a }
+              ok (Verdict.Release, { self with bindings := e, inboxes := a })
             | some counts1 =>
               let i1 ← counts1.used + length
               let e := get_mut_back (some { counts1 with used := i1 })
               let a := index_mut_back q1
-              ok { self with bindings := e, inboxes := a }
+              ok (Verdict.Release, { self with bindings := e, inboxes := a })
           | core.result.Result.Err _ =>
             let a := index_mut_back q1
-            Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-              { self with inboxes := a } DropReason.Full
+            Udp.release fictionet_coreendpointsIpInst
+              coreconvertAsRefBSliceU8Inst { self with inboxes := a }
+              DropReason.Full
   | core.result.Result.Err reason =>
-    Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
+    Udp.release fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
       reason
 
 end fictionet_engine_udp

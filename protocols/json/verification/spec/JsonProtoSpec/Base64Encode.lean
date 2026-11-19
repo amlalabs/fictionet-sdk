@@ -1,10 +1,9 @@
 module
 
 public import JsonProtoSpec.Base64Alphabet
-public import JsonProtoSpec.Base64Refines
+public import JsonProtoSpec.Base64SimdStore
 public import FictionetProtoJson.Groups.base64_encode_loop
 import all JsonProtoSpec.Base64
-import all JsonProtoSpec.Base64Refines
 
 @[expose] public section
 
@@ -56,6 +55,19 @@ def encodeFullGroups (input : List U8) (output : List Nat) (group : Nat) : Nat â
       let updated := encodeGroup output (group * 4)
         input[read]!.val input[read + 1]!.val input[read + 2]!.val
       encodeFullGroups input updated (group + 1) count
+
+/-- A full-group prefix can be written before the remaining groups. -/
+theorem encodeFullGroups_append (input : List U8) (output : List Nat)
+    (group first rest : Nat) :
+    encodeFullGroups input output group (first + rest) =
+      encodeFullGroups input (encodeFullGroups input output group first) (group + first) rest := by
+  induction first generalizing output group with
+  | zero => simp [encodeFullGroups]
+  | succ first ih =>
+    simp only [Nat.succ_add, encodeFullGroups]
+    rw [ih]
+    congr 1
+    omega
 
 /-- The translated full-group loop terminates for bounded buffers and writes
 exactly the RFC symbols, preserving all bytes outside its output range. -/

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.Spelling
-public import FictionetProtoJson.Groups.lex_scan_string_loop
+public import FictionetProtoJson.Groups.lex_scan_plain_run_loop
 public import FictionetProtoJson.Groups.Limits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

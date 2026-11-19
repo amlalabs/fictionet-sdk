@@ -430,25 +430,26 @@ pub fn negotiate<B: Clone + AsRef<[u8]>>(c: &KexInit<B>, s: &KexInit<B>) -> Opti
     })
 }
 
-/// RFC 4253 section 7.1 (`SshSpec.wrongGuess`, for a negotiation that
-/// succeeded): the client guessed and its first kex or host key algorithm
-/// is not the one chosen.
-pub fn wrong_guess<B: AsRef<[u8]>>(c: &KexInit<B>, n: &Negotiated<B>) -> bool {
+/// RFC 4253 sections 7 and 7.1 (`SshSpec.wrongGuess`, for a negotiation
+/// that succeeded): the client `c` guessed, and its preferred kex or host
+/// key algorithm is not the server's (`s`) preferred one.
+pub fn wrong_guess<B: AsRef<[u8]>>(c: &KexInit<B>, s: &KexInit<B>) -> bool {
     if !c.first_kex_follows {
         return false;
     }
-    if !first_is(&c.kex, n.kex.as_ref()) {
+    if !same_first(&c.kex, &s.kex) {
         return true;
     }
-    !first_is(&c.host_key, n.host_key.as_ref())
+    !same_first(&c.host_key, &s.host_key)
 }
 
-/// Whether the list's first name is `name` (`list.head? = some name`).
-fn first_is<B: AsRef<[u8]>>(list: &[B], label: &[u8]) -> bool {
-    let Some(first) = list.get(0) else {
-        return false;
-    };
-    first.as_ref() == label
+/// Whether two name-lists start with the same name (`a.head? = b.head?`).
+fn same_first<B: AsRef<[u8]>>(a: &[B], b: &[B]) -> bool {
+    match (a.get(0), b.get(0)) {
+        (Some(x), Some(y)) => x.as_ref() == y.as_ref(),
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 /// RFC 4253 section 8 (`SshSpec.groupPrime`): group 1 for
@@ -679,8 +680,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     fn accept_kexinit(&mut self, k: Box<KexInit<B>>, payload: B, n: Negotiated<B>) {
-        let skip = wrong_guess(&k, &n);
         if let Some(x) = &mut self.exchange {
+            let skip = wrong_guess(&k, &x.own);
             x.peer = Some(k);
             x.peer_payload = payload;
             x.negotiated = Some(n);
@@ -864,22 +865,28 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Unimplemented { .. } => {}
             Msg::Debug { always, text, .. } => {
                 if always {
+                    let text = self.world.filter_display(&text);
                     let _ = self.notices.push(Notice::Display { text });
                 }
             }
             Msg::Kexinit(k) => self.receive_kexinit(k, payload),
             Msg::KexdhInit { e } => self.receive_dh(e),
             Msg::Newkeys => self.receive_newkeys(),
-            message => {
-                let service_allowed = self.may_receive_service();
-                let _ = self.inbox.push(crate::engine::Inbound {
-                    message,
-                    payload,
-                    sequence,
-                    service_allowed,
-                });
-            }
+            message => self.queue_inbound(message, payload, sequence),
         }
+    }
+
+    /// RFC 4253 sections 7.1, 7.3 (`SshSpec.receive`): a service message
+    /// waits in the inbox, marked with whether service traffic was allowed
+    /// when it arrived.
+    fn queue_inbound(&mut self, message: Msg<B, W::Num>, payload: B, sequence: u32) {
+        let service_allowed = self.may_receive_service();
+        let _ = self.inbox.push(crate::engine::Inbound {
+            message,
+            payload,
+            sequence,
+            service_allowed,
+        });
     }
 
     /// RFC 4253 section 7.3 and RFC 4252 section 5.3 (`SshSpec.sentEffects`):

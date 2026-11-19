@@ -32,15 +32,28 @@ noncomputable def server (c : ServerConfig) : Interface.Server ServerState :=
 
 theorem client_obligations (c : ClientConfig) : Interface.ClientObligations c (client c) where
   start := rfl
-  step := fun _ _ _ _ _ enabled => Satisfiable.clientStep_spec enabled
+  step := fun _ _ _ _ _ _ _ enabled => Satisfiable.clientReport_spec enabled
+  refuse := fun _ _ r st a _ _ disabled => by
+    show (Satisfiable.clientReport c r st a).1 = none ∧ (Satisfiable.clientReport c r st a).2 = st
+    rw [Satisfiable.clientReport_refused (s := st) disabled]
+    exact ⟨rfl, rfl⟩
+  supportsRealistic := fun _ _ => trivial
+  admitsRealistic := fun _ _ _ _ _ _ _ _ => trivial
   receiveSound := receive_obligations.1
   receiveConforming := receive_obligations.2
   sendSound := (Satisfiable.client_obligations c).sendSound
   sendComplete := (Satisfiable.client_obligations c).sendComplete
 
 theorem server_obligations (c : ServerConfig) : Interface.ServerObligations c (server c) where
-  start := fun _ _ _ => rfl
-  step := fun _ _ _ _ _ _ _ _ _ enabled => Satisfiable.serverStep_spec enabled
+  start := fun _ _ _ _ => rfl
+  step := fun _ _ _ _ _ _ _ _ _ _ _ _ enabled => Satisfiable.serverReport_spec enabled
+  refuse := fun _ _ r _ _ _ st a _ _ _ _ disabled => by
+    show (Satisfiable.serverReport c r st a).1 = none ∧ (Satisfiable.serverReport c r st a).2 = st
+    rw [Satisfiable.serverReport_refused (s := st) disabled]
+    exact ⟨rfl, rfl⟩
+  supportsRealistic := fun _ _ => trivial
+  restoresRealistic := fun _ _ _ _ _ => trivial
+  admitsRealistic := fun _ _ _ _ _ _ _ _ _ _ _ => trivial
   receiveSound := by
     intro i x accepted
     obtain ⟨m, projected, rfl⟩ := Option.map_eq_some_iff.1 accepted

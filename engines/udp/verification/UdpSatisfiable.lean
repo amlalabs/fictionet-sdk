@@ -347,7 +347,7 @@ def command (s : State) : Command → State
 /-- One step of the engine. -/
 def step (s : State) : Action → Observation × State
   | .ipStep none => (.stepped false, s)
-  | .ipStep (some i) => (.stepped true, ipInput s i)
+  | .ipStep (some i) => if ipRoom s then (.stepped true, ipInput s i) else (.stepped false, s)
   | .userStep none => (.stepped false, s)
   | .userStep (some c) => if userRoom s then (.stepped true, command s c) else (.stepped false, s)
   | .drainUser b => (.delivery b (userOutput s b).1, (userOutput s b).2)
@@ -360,7 +360,13 @@ theorem step_refines (s : State) (a : Action) : Transition s a (step s a).1 (ste
   | ipStep i =>
     cases i with
     | none => exact .ipEmpty s
-    | some i => exact .ipInput s i
+    | some i =>
+      simp only [step]
+      split
+      · rename_i room
+        exact .ipInput s i room
+      · rename_i busy
+        exact .ipFull s i (by simpa using busy)
   | userStep c =>
     cases c with
     | none => exact .userEmpty s
@@ -425,9 +431,7 @@ theorem ipInput_fixed (s : State) (i : IpInput) :
     · exact ⟨rfl, rfl, rfl⟩
     · split
       · split <;> exact ⟨rfl, rfl, rfl⟩
-      · simp only [unreachable]; split
-        · split <;> exact ⟨rfl, rfl, rfl⟩
-        · exact ⟨rfl, rfl, rfl⟩
+      · simp only [unreachable]; split <;> exact ⟨rfl, rfl, rfl⟩
   | icmp e =>
     simp only [ipInput, receiveIcmp]
     split
@@ -450,7 +454,11 @@ theorem step_fixed (s : State) (a : Action) (notHost : isSetHost a = false) :
   | ipStep i =>
     cases i with
     | none => exact ⟨rfl, rfl⟩
-    | some i => exact ⟨(ipInput_fixed s i).1, (ipInput_fixed s i).2.1⟩
+    | some i =>
+      simp only [step]
+      split
+      · exact ⟨(ipInput_fixed s i).1, (ipInput_fixed s i).2.1⟩
+      · exact ⟨rfl, rfl⟩
   | userStep c =>
     cases c with
     | none => exact ⟨rfl, rfl⟩
@@ -492,16 +500,9 @@ def PendingOnWire (s : State) : Prop := ∀ o, s.pending = some (.send o) → On
 
 theorem ipOutput_send (s : State) (o : Outgoing) (h : (ipOutput s).1 = some (.send o)) :
     s.pending = some (.send o) := by
-  cases hp : s.pending with
-  | none => cases hr : s.report <;> simp [ipOutput, hp, hr] at h
-  | some r =>
-    cases r with
-    | send o' =>
-      cases hr : s.report <;> cases ht : s.ipTurn <;>
-        simp_all [ipOutput, Request.output]
-    | advise a =>
-      cases hr : s.report <;> cases ht : s.ipTurn <;>
-        simp_all [ipOutput, Request.output]
+  rcases hp : s.pending with _ | q <;> rcases hr : s.verdict with _ | v <;>
+    cases ht : s.ipTurn <;> simp [ipOutput, hp, hr, ht] at h
+  all_goals ((try cases q) <;> (try cases v) <;> simp_all [Request.output, Verdict.output])
 
 theorem step_pendingOnWire (s : State) (a : Action) (sound : SourceSound s.ip s.addresses)
     (inv : PendingOnWire s) : PendingOnWire (step s a).2 := by
@@ -510,7 +511,11 @@ theorem step_pendingOnWire (s : State) (a : Action) (sound : SourceSound s.ip s.
   | ipStep i =>
     cases i with
     | none => exact inv o ho
-    | some i => exact inv o (by rw [← (ipInput_fixed s i).2.2]; exact ho)
+    | some i =>
+      simp only [step] at ho
+      split at ho
+      · exact inv o (by rw [← (ipInput_fixed s i).2.2]; exact ho)
+      · exact inv o ho
   | userStep c =>
     cases c with
     | none => exact inv o ho
@@ -578,7 +583,10 @@ theorem engine_sends_encode (c : Config) (addresses : List Address) (ip : IpServ
       | drainIp =>
         simp only [engine, step, Observation.ip.injEq] at here
         exact inv o (ipOutput_send st o here.symm)
-      | ipStep i => cases i <;> simp [engine, step] at here
+      | ipStep i =>
+        cases i with
+        | none => simp [engine, step] at here
+        | some i => simp only [engine, step] at here; split at here <;> cases here
       | userStep c =>
         cases c with
         | none => simp [engine, step] at here
@@ -602,6 +610,11 @@ theorem engine_delivers_accepted (st : State) (p : Datagram) (b : Binding) (r : 
       Udp.Receive (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses) (p.bytes.map toU)
         (.accept (UdpBridge.deliveredOf r addrs)) := by
   simp only [engine, step, ipInput] at queued
+  replace queued : (UdpSpec.receive st p).inbox b = st.inbox b ++ [.datagram r] := by
+    split at queued
+    · exact queued
+    · have := congrArg List.length queued
+      simp at this
   rcases receive_queues st p b with same | ⟨r', hacc, -, hq⟩
   · rw [same] at queued
     have := congrArg List.length queued
@@ -635,7 +648,7 @@ theorem udp_satisfiable :
 /-! ## Progress, capacity and closing on the engine
 
 The engine spec's liveness theorems hold for every run of the engine,
-through `run_refines`: a waiting send and a waiting Port Unreachable reach IP
+through `run_refines`: a waiting send and a waiting verdict reach IP
 within two `drainIp` steps, and a waiting delivery reaches its application
 within `i + 1` reads. -/
 
@@ -647,11 +660,12 @@ theorem engine_send_progress (st : State) (hr : engine.Reachable st) (out : Requ
   send_sent st _ acts _ out (engine_obligations.run_refines acts st hr (fun _ _ => trivial)) has
     kept drained
 
-theorem engine_report_progress (st : State) (hr : engine.Reachable st) (r : Datagram)
-    (has : st.report = some r) (acts : List Action)
-    (drained : (if st.ipTurn = .report then 1 else 2) ≤ acts.countP Action.isDrainIp) :
-    Observation.ip (some (.portUnreachable r)) ∈ (engine.run st acts).1 :=
-  report_sent st _ acts _ r (engine_obligations.run_refines acts st hr (fun _ _ => trivial)) has drained
+theorem engine_verdict_progress (st : State) (hr : engine.Reachable st) (v : Verdict)
+    (has : st.verdict = some v) (acts : List Action)
+    (drained : (if st.ipTurn = .verdict then 1 else 2) ≤ acts.countP Action.isDrainIp) :
+    Observation.ip (some v.output) ∈ (engine.run st acts).1 :=
+  verdict_sent st _ acts _ v (engine_obligations.run_refines acts st hr (fun _ _ => trivial)) has
+    drained
 
 theorem engine_delivery_progress (st : State) (hr : engine.Reachable st) (b : Binding) (i : Nat)
     (d : Delivery) (at_ : (st.inbox b)[i]? = some d) (acts : List Action)
@@ -725,11 +739,11 @@ def unreachableError : IcmpError :=
     quoted := datagramFor abc here }
 
 /-- What goes to IP for `abc`: the worked datagram with its RFC 768 checksum
-0x4A37, and IP's defaults for options, TTL, TOS, Id and DF. -/
+0x4A37, and IP's defaults for options, TTL, TOS and DF. -/
 def sent : Outgoing :=
   { source := here, destination := there,
     bytes := [0x04, 0xD2, 0x00, 0x35, 0x00, 0x0B, 0x4A, 0x37, 97, 98, 99],
-    options := [], ttl := none, tos := none, id := none, dontFragment := false }
+    options := [], ttl := none, tos := none, dontFragment := false }
 
 /-- The report the ICMP error becomes: the error whole, with the ports read
 from the quoted header. -/
@@ -750,43 +764,58 @@ theorem run_bind_send :
 def st1 : State := (engine.run st0 [.userStep (some (.bind none 1234)), .drainAnswer]).2
 
 /-- Delivery, the receive buffer, and ICMP errors (RFC 768, RFC 1122 4.1.3.3):
-the reply is delivered; a second copy does not fit the 16-octet buffer and is
-dropped as `full`; an ICMP error is still queued behind the full buffer
-(`icmp_not_blocked_by_data`); a second one exceeds the report bound and is
-dropped as `full`. Reading the binding gives the datagram, then the report,
-then nothing. -/
+the reply is delivered and released; a second copy does not fit the 16-octet
+buffer, is dropped as `full` and released; an ICMP error is still queued
+behind the full buffer (`icmp_not_blocked_by_data`); a second one exceeds the
+report bound and is dropped as `full`. Reading the binding gives the
+datagram, then the report, then nothing. -/
 theorem run_receive :
-    (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))),
-      .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))),
+    (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
+      .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.icmp unreachableError)), .ipStep (some (.icmp unreachableError)),
       .drainUser k, .drainUser k, .drainUser k]).1 =
-    [.stepped true, .stepped true, .stepped true, .stepped true,
+    [.stepped true, .ip (some .release), .stepped true, .ip (some .release),
+     .stepped true, .stepped true,
      .delivery k (some (.datagram replyReceived)),
      .delivery k (some (.icmpError unreachableReport)),
      .delivery k none] := by
   decide +kernel
 
 theorem run_receive_drops :
-    (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))),
-      .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))),
+    (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
+      .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.icmp unreachableError)), .ipStep (some (.icmp unreachableError))]).2.drops
       .full = 2 := by
   decide +kernel
 
 /-- A corrupted datagram is silently discarded (RFC 1122 4.1.3.4): nothing is
-delivered and it is counted as `badChecksum`. -/
+delivered, it is counted as `badChecksum`, and it is released. -/
 theorem run_bad_checksum :
-    (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x38]))), .drainUser k]).1 =
-      [.stepped true, .delivery k none] ∧
+    (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x38]))), .drainUser k,
+      .drainIp]).1 =
+      [.stepped true, .delivery k none, .ip (some .release)] ∧
     (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x38])))]).2.drops
       .badChecksum = 1 := by
   decide +kernel
 
 /-- Port Unreachable (RFC 1122 4.1.3.1): a datagram to unbound port 9 is
-reported to IP on the next `drainIp` (`report_sent`). -/
+reported to IP on the next `drainIp` (`verdict_sent`). -/
 theorem run_port_unreachable :
     (engine.run st1 [.ipStep (some (.datagram (reply 9 [0x4F, 0x00]))), .drainIp]).1 =
       [.stepped true, .ip (some (.portUnreachable (reply 9 [0x4F, 0x00])))] := by
+  decide +kernel
+
+/-- One verdict per datagram: while the verdict on the datagram to unbound
+port 9 waits, the next datagram stays with IP; once IP takes that Port
+Unreachable request, the next datagram is taken, delivered and released. -/
+theorem run_verdict_waits :
+    (engine.run st1 [.ipStep (some (.datagram (reply 9 [0x4F, 0x00]))),
+      .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
+      .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp, .drainUser k]).1 =
+    [.stepped true, .stepped false,
+     .ip (some (.portUnreachable (reply 9 [0x4F, 0x00]))),
+     .stepped true, .ip (some .release),
+     .delivery k (some (.datagram replyReceived))] := by
   decide +kernel
 
 /-- The socket table (capacity 2) and the one-command interface: port 0
@@ -803,10 +832,10 @@ theorem run_binds :
 /-- Closing (RFC 768 User Interface): after unbinding, what the binding held
 is gone, and a datagram to its port is answered with Port Unreachable. -/
 theorem run_unbind :
-    (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))),
+    (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .userStep (some (.unbind k)), .drainUser k,
       .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp]).1 =
-    [.stepped true, .stepped true, .delivery k none, .stepped true,
+    [.stepped true, .ip (some .release), .stepped true, .delivery k none, .stepped true,
      .ip (some (.portUnreachable (reply 1234 [0x4A, 0x37])))] := by
   decide +kernel
 
@@ -874,13 +903,14 @@ theorem codec_header :
 #print axioms engine_sends_encode
 #print axioms engine_delivers_accepted
 #print axioms engine_send_progress
-#print axioms engine_report_progress
+#print axioms engine_verdict_progress
 #print axioms engine_delivery_progress
 #print axioms run_bind_send
 #print axioms run_receive
 #print axioms run_receive_drops
 #print axioms run_bad_checksum
 #print axioms run_port_unreachable
+#print axioms run_verdict_waits
 #print axioms run_binds
 #print axioms run_unbind
 #print axioms run_ip_services

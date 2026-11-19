@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetProtoDns.Groups.dns_message_Stage
+public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_DataRule_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

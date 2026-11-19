@@ -201,8 +201,11 @@ theorem notices_delivered :
     scheduleObservations 56 = .notice (some (.eof 0)) ∧
     scheduleObservations 57 = .notice (some (.closed 0)) := ⟨rfl, rfl, rfl⟩
 
+/-- Work of class `w` runs at some step where it is enabled, and that step is
+taken, not refused (as `ConformingRun` requires). -/
 def Executed (w : Work) : Prop :=
-  ∃ n, workEnabled config (scheduleStates n) w ∧ workOf (scheduleInputs n) = some w
+  ∃ n, workEnabled config (scheduleStates n) w ∧ workOf (scheduleInputs n) = some w ∧
+    scheduleObservations n ≠ .refused
 
 theorem transition_work {s t : State} {i : Input} {o : Observation} {w : Work}
     (step : Transition config s i o t) (work : workOf i = some w) (accepted : o ≠ .refused) :
@@ -219,19 +222,24 @@ theorem executed_at (n : Nat) (within : n < 50) (w : Work)
     (initial : w = .initialExchange → (states.getD n Runs.st0).sessionId = none) : Executed w := by
   have step := (stepOf_spec (engine_steps n within)).1
   have enabled := transition_work step work (by intro h; cases h)
-  refine ⟨n, ?_, ?_⟩
+  refine ⟨n, ?_, ?_, ?_⟩
   · simp only [scheduleStates, ite_eq_left (show n ≤ 50 by omega)]
     obtain ⟨t, ht⟩ := enabled
     exact ⟨initial, _, t, work, ht⟩
   · simpa only [scheduleInputs, ite_eq_left within] using work
+  · simp only [scheduleObservations, scheduleStates, scheduleInputs,
+      ite_eq_left (show n ≤ 50 by omega), ite_eq_left within]
+    rw [observe_prefix n within]
+    intro h; cases h
 
 /-- Every mandatory class runs while enabled, including successful session
-work and the channel's retirement after both CLOSE messages. -/
+work, the application's read of the buffered data and the channel's
+retirement after both CLOSE messages. -/
 theorem mandatory_work_executed :
     Executed .identify ∧ Executed .initialExchange ∧ Executed .process ∧
     Executed .transport ∧ Executed .service ∧ Executed .global ∧
-    Executed (.openReply 0) ∧ Executed (.requestReply 0) ∧ Executed (.eof 0) ∧
-    Executed (.exitClose 0) ∧ Executed (.retire 0) := by
+    Executed (.openReply 0) ∧ Executed (.requestReply 0) ∧ Executed (.read 0) ∧
+    Executed (.eof 0) ∧ Executed (.exitClose 0) ∧ Executed (.retire 0) := by
   refine ⟨executed_at 0 (by decide) _ rfl (by intro h; cases h),
     executed_at 2 (by decide) _ rfl (by intro; rfl),
     executed_at 13 (by decide) _ rfl (by intro h; cases h),
@@ -240,6 +248,7 @@ theorem mandatory_work_executed :
     executed_at 22 (by decide) _ rfl (by intro h; cases h),
     executed_at 27 (by decide) _ rfl (by intro h; cases h),
     executed_at 32 (by decide) _ rfl (by intro h; cases h),
+    executed_at 37 (by decide) _ rfl (by intro h; cases h),
     executed_at 40 (by decide) _ rfl (by intro h; cases h),
     executed_at 44 (by decide) _ rfl (by intro h; cases h),
     executed_at 49 (by decide) _ rfl (by intro h; cases h)⟩
@@ -263,8 +272,8 @@ theorem session_contracts :
       some (scheduleObservations n, (config, scheduleStates (n + 1)))) ∧
     (Executed .identify ∧ Executed .initialExchange ∧ Executed .process ∧
       Executed .transport ∧ Executed .service ∧ Executed .global ∧
-      Executed (.openReply 0) ∧ Executed (.requestReply 0) ∧ Executed (.eof 0) ∧
-      Executed (.exitClose 0) ∧ Executed (.retire 0)) :=
+      Executed (.openReply 0) ∧ Executed (.requestReply 0) ∧ Executed (.read 0) ∧
+      Executed (.eof 0) ∧ Executed (.exitClose 0) ∧ Executed (.retire 0)) :=
   ⟨config_valid, obligations, codecObligations, retained_globals,
     conforming_session, schedule_engine_steps, mandatory_work_executed⟩
 

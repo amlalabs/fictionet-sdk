@@ -1,23 +1,22 @@
-import DnsEngineRust.Refines
+import DnsEngineRust.Held
 
 /-! # Tick, part 1: finishing a lookup
 
 `finish_spec`: `tick::Dns::finish` on list position `at` is the spec's
 `finish` of the lookup there with a failure. The engine drops the queued
-queries naming the lookup's slot; the spec drops the queued queries whose
-route and ID match one of the lookup's transmissions (`clearQueries`).
-They are the same queries: a queued query names a transmission of the
-lookup in its slot (`QueryLive`), and no two transmissions share a route
-and ID (`Rel.keys`). -/
+queries whose route and ID match one of the lookup's transmissions, as
+the spec's `clearQueries` does (`keep_iff`); a queued query holds its own
+question, so the queries a reply has orphaned (`consumeAttempt`) stay. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## Lists -/
 
@@ -110,16 +109,96 @@ theorem attemptKeys_filter (q : DnsEngine.Pending → Bool) (ps : List DnsEngine
     · simp only [List.flatMap_cons]; exact List.Sublist.append (List.Sublist.refl _) ih
     · exact ih.trans (List.sublist_append_right _ _)
 
+/-! ## Row tests -/
+
+theorem route_same_spec (x y : Route) :
+    Route.same x y = ok (decide (routeView x = routeView y)) := by
+  cases x with
+  | Udp l r =>
+    cases y with
+    | Udp l' r' =>
+      simp only [Route.same, same_spec, bind_ok, routeView, DnsEngine.Route.udp.injEq]
+      by_cases h : epView l = epView l' <;> simp [h]
+    | Tcp k => simp [Route.same, routeView]
+  | Tcp k =>
+    cases y with
+    | Udp l' r' => simp [Route.same, Route.is_tcp, routeView]
+    | Tcp k' =>
+      simp only [Route.same, Route.is_tcp, routeView, DnsEngine.Route.tcp.injEq]
+      congr 1
+      exact decide_eq_decide.mpr ⟨fun e => by rw [e], fun e => (UScalar.eq_of_val_eq e).symm⟩
+
+theorem transmission_test (r : Route) (id : U16) (a : Attempt) :
+    table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test { route := r, id } a =
+      ok (decide (fin16 a.id = fin16 id ∧ routeView a.route = routeView r)) := by
+  unfold table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
+  by_cases h : a.id = id
+  · have : fin16 a.id = fin16 id := by rw [h]
+    simp [h, this, route_same_spec]
+  · have : ¬ fin16 a.id = fin16 id := fun e => h (fin16_inj.mp e)
+    simp [h, this]
+
+/-- `table::any` for any count: past the table's end there is nothing. -/
+theorem any_loop_all {T K : Type} {N : Usize} (inst : table.Test K T) (test : K)
+    (p : T → Bool) (hp : ∀ x, inst.test test x = ok (p x)) (rows : Array T N) (count : Usize) :
+    ∀ (n : Nat) (at' : Usize), count.val - at'.val = n → at'.val ≤ count.val →
+      table.any_loop inst rows count test at' =
+        ok (((rows.val.take count.val).drop at'.val).any p) := by
+  intro n
+  induction n with
+  | zero =>
+    intro at' hn hle
+    have hnot : ¬ at' < count := by scalar_tac
+    rw [table.any_loop]
+    simp only [hnot, ↓reduceIte]
+    rw [List.drop_eq_nil_of_le (by simp; omega)]
+    rfl
+  | succ n ih =>
+    intro at' hn hle
+    have hlt : at' < count := by scalar_tac
+    obtain ⟨at1, hadd, hv⟩ := add_one_ok at' (by scalar_tac)
+    have hrest := ih at1 (by omega) (by omega)
+    rw [table.any_loop]
+    by_cases hN : at'.val < N.val
+    · have hN' : at' < N := by scalar_tac
+      have hlen : at'.val < (rows.val.take count.val).length := by
+        simp [array_length]; omega
+      rw [List.drop_eq_getElem_cons hlen, List.any_cons]
+      simp only [hlt, hN', ↓reduceIte, index_ok rows at' hN, bind_ok, hp]
+      have hget : (rows.val.take count.val)[at'.val]'hlen = rows.val[at'.val]'(by
+          rw [array_length]; exact hN) := by simp
+      rw [hget]
+      cases hx : p (rows.val[at'.val]'(by rw [array_length]; exact hN))
+      · simp only [Bool.false_eq_true, ↓reduceIte, hadd, bind_ok, hrest, hv, Bool.false_or]
+      · simp
+    · have hN' : ¬ at' < N := by scalar_tac
+      simp only [hlt, hN', ↓reduceIte, hadd, bind_ok, hrest]
+      rw [List.drop_eq_nil_of_le (by simp [array_length]; omega),
+        List.drop_eq_nil_of_le (by simp [array_length]; omega)]
+
+theorem any_all {T K : Type} {N : Usize} (inst : table.Test K T) (test : K)
+    (p : T → Bool) (hp : ∀ x, inst.test test x = ok (p x)) (rows : Array T N) (count : Usize) :
+    table.any inst rows count test = ok ((rows.val.take count.val).any p) := by
+  have := any_loop_all inst test p hp rows count (count.val - 0) 0#usize (by simp) (by simp)
+  simpa [table.any] using this
+
+/-- The transmissions of a row, as the engine holds them. -/
+def rowAttempts (q : Pending S A) : List Attempt := q.attempts.val.take q.attempt_count.val
+
+theorem pendView_attempts (q : Pending S A) :
+    (pendView q).attempts = (rowAttempts q).map (attemptView (currentView q)) := rfl
+
+/-- A lookup with a transmission on `r` with ID `id`. -/
+def holdsKey (r : Route) (id : U16) (q : Pending S A) : Bool :=
+  (rowAttempts q).any fun a => decide (fin16 a.id = fin16 id ∧ routeView a.route = routeView r)
+
+theorem transmission_pending_test (r : Route) (id : U16) (q : Pending S A) :
+    table.Transmission.Insts.Fictionet_engine_dnsTableTestPending.test { route := r, id } q =
+      ok (holdsKey r id q) := by
+  unfold table.Transmission.Insts.Fictionet_engine_dnsTableTestPending.test
+  exact any_all _ _ _ (transmission_test r id) _ _
+
 /-! ## The finished lookup's queries -/
-
-/-- The engine's test for a lookup's queued query (`QueryFor`). -/
-def queryFor (slot : U16) : Queued → Bool
-  | .Query _ _ x _ => decide (x = slot)
-  | _ => false
-
-theorem queryFor_test (slot : U16) (o : Queued) :
-    table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued.test slot o = ok (queryFor slot o) := by
-  cases o <;> rfl
 
 /-- What `clearQueries` keeps. -/
 def keepQuery (p : DnsEngine.Pending) : DnsEngine.Output → Bool
@@ -142,56 +221,50 @@ theorem keepQuery_query (p : DnsEngine.Pending) (r : DnsEngine.Route) (id : Fin 
     simp only [attemptKey, Prod.mk.injEq] at he
     exact ⟨a, ha, by simp [he.1, he.2]⟩
 
-/-- On the queued outputs, the engine's test and `clearQueries` agree for
-the lookup at list position `at`. -/
-theorem keep_iff {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
-    (at' : Nat) (hat : at' < st.lookups.count.val) {slot : U16}
-    (hslot : (liveSlots st.lookups)[at']? = some slot) {p : Pending S A}
-    (hp : st.lookups.rows.val[slot.val]? = some p) (o : Queued) (ho : QueryLive st.lookups o) :
-    keepQuery (pendView p) (outView st.lookups.rows o) = !queryFor slot o := by
+/-- The engine's test for a queued query of one of a lookup's
+transmissions (`Test<Queued>` for `Pending`): the same route and ID. -/
+def queryOf (p : Pending S A) : Queued B → Bool
+  | .Query r id _ _ => holdsKey r id p
+  | _ => false
+
+theorem queryOf_test (p : Pending S A) (o : Queued B) :
+    (Pending.Insts.Fictionet_engine_dnsTableTestQueued B S A).test p o = ok (queryOf p o) := by
   cases o with
-  | Query r id x opt =>
-    obtain ⟨hx, p', hp', hk⟩ := ho
-    simp only [outView]
-    rw [keepQuery_query _ (routeView r) (fin16 id) _ ⟨rfl, rfl⟩]
-    simp only [queryFor]
-    by_cases hxs : x = slot
-    · subst hxs
-      rw [hp] at hp'
-      cases hp'
-      simp [hk]
-    · simp only [hxs, decide_false, Bool.not_false, Bool.not_eq_eq_eq_not, Bool.not_true,
-        decide_eq_false_iff_not]
-      intro hin
-      -- `x` is at some other list position `j`; its lookup and the one at
-      -- `at'` are different entries of `s.lookups`.
-      have hl := h.lookupsOk
-      obtain ⟨j, hj, hjx⟩ := List.getElem_of_mem hx
-      have hjat : j ≠ at' := by
-        intro e; subst e
-        rw [List.getElem?_eq_getElem hj, hjx] at hslot
-        exact hxs (Option.some.inj hslot)
-      have hlen : (live st.lookups).length = (liveSlots st.lookups).length := by
-        rw [hl.live_length, hl.liveSlots_length]
-      have hj' : j < (live st.lookups).length := by rw [hlen]; exact hj
-      have hat' : at' < (live st.lookups).length := by rw [hl.live_length]; exact hat
-      have hlj : (live st.lookups)[j] = p' := by
-        have := live_getElem? hl j
-        rw [List.getElem?_eq_getElem hj', List.getElem?_eq_getElem hj, hjx] at this
-        simpa [hp'] using this
-      have hlat : (live st.lookups)[at'] = p := by
-        have := live_getElem? hl at'
-        rw [List.getElem?_eq_getElem hat', hslot] at this
-        simpa [hp] using this
-      have hkeys := h.keys
-      rw [h.lookups, attemptKeys, List.flatMap_map] at hkeys
-      have hdis := flatMap_disjoint (fun q => (pendView q).attempts.map attemptKey) (live st.lookups)
-        j at' hj' hat' hjat hkeys
-      rw [hlj, hlat] at hdis
-      exact hdis _ hk hin
+  | Query r id q opt =>
+    show Pending.Insts.Fictionet_engine_dnsTableTestQueued.test (B := B) p (.Query r id q opt) = _
+    unfold Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
+    exact any_all _ _ _ (transmission_test r id) _ _
   | Connect l r => rfl
   | Close k => rfl
   | Failed hd w => rfl
+  | Respond r o => rfl
+
+/-- The engine's test and `clearQueries` agree on every queued output, for
+every lookup: no invariant links a queued query to a lookup. -/
+theorem keep_iff (p : Pending S A) (o : Queued B) :
+    keepQuery (pendView p) (outView cfg o) = !queryOf p o := by
+  cases o with
+  | Query r id q opt =>
+    simp only [outView]
+    rw [keepQuery_query _ (routeView r) (fin16 id) _ ⟨rfl, rfl⟩]
+    simp only [queryOf]
+    congr 1
+    rw [Bool.eq_iff_iff, decide_eq_true_iff, pendView_attempts]
+    unfold holdsKey
+    rw [List.any_eq_true, List.mem_map]
+    constructor
+    · rintro ⟨x, hx, he⟩
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
+      simp only [attemptKey, attemptView, Prod.mk.injEq] at he
+      exact ⟨a, ha, by simp [he.1, he.2]⟩
+    · rintro ⟨a, ha, he⟩
+      simp only [decide_eq_true_eq] at he
+      exact ⟨attemptView (currentView p) a, List.mem_map_of_mem ha,
+        by simp [attemptKey, attemptView, he.1, he.2]⟩
+  | Connect l r => rfl
+  | Close k => rfl
+  | Failed hd w => rfl
+  | Respond r o => cases o <;> rfl
 
 /-! ## `finish` -/
 
@@ -231,7 +304,7 @@ theorem finish_eq (s : DnsEngine.State) (p : DnsEngine.Pending) (r : DnsEngine.R
 /-- `tick::Dns::finish`: the lookup at list position `at` ends with
 `why`. Its queued queries leave the queue, its row and credits are
 released, and its result is queued, as the spec's `finish` says. -/
-theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem finish_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (why : Failure) :
     ∃ p st', (live st.lookups)[at'.val]? = some p ∧ tick.Dns.finish st at' why = ok st' ∧
@@ -240,7 +313,7 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
       DnsEngine.retainedCredits (DnsEngine.finish s (pendView p) (.failed (failureView why))) ≤
         DnsEngine.retainedCredits s := by
   have hl := h.lookupsOk
-  obtain ⟨xs, hx, hs, hlive⟩ := h.output
+  obtain ⟨xs, hx, hs⟩ := h.output
   obtain ⟨i, hslot, hiv⟩ := slot_spec (Pending.Insts.CoreMarkerCopy S A) st.lookups hl at' hat
   have hatN : at'.val < st.lookups.order.val.length := by
     rw [array_length]; have := hl.count; omega
@@ -276,21 +349,14 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
   have hsub_ok : c.val ≤ st.client_credits.val := by omega
   obtain ⟨c', hsub, hc'v⟩ := TableProofs.ok_of_spec
     (U64.sub_spec (x := st.client_credits) (y := c) (by scalar_tac))
-  -- the slot as the query tag
-  have hcast : UScalar.cast .U16 i = o := by
-    apply UScalar.eq_of_val_eq
-    rw [UScalar.cast_val_eq, ← hov]
-    apply Nat.mod_eq_of_lt
-    have : o.val < 2 ^ 16 := by scalar_tac
-    simpa using this
-  obtain ⟨q', hdrop, hq'⟩ := drop_outputs_spec table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued
-    o st.output (queryFor o) (queryFor_test o) xs hx
+  obtain ⟨q', hdrop, hq'⟩ := drop_where_spec (Pending.Insts.Fictionet_engine_dnsTableTestQueued B S A)
+    p st.output (queryOf p) (queryOf_test p) xs hx
   obtain ⟨sl', hrem, hok', hrows', _, hls', hlive'⟩ :=
     remove_at_spec (Pending.Insts.CoreMarkerCopy S A) st.lookups hl at' hat
-  let st1 : Dns L S A C Q P X := { st with client_credits := c', output := q', lookups := sl' }
+  let st1 : Dns B L S A C Q P X := { st with client_credits := c', output := q', lookups := sl' }
   let s1 := released s (pendView p)
-  have hkeep : ∀ y ∈ xs, keepQuery (pendView p) (outView st.lookups.rows y) = !queryFor o y :=
-    fun y hy => keep_iff h at'.val hat hls hp y (hlive y hy)
+  have hkeep : ∀ y ∈ xs, keepQuery (pendView p) (outView cfg y) = !queryOf p y :=
+    fun y _ => keep_iff p y
   have hfl : s1.lookups = (live sl').map pendView := by
     show s.lookups.filter _ = _
     have := filter_key_eraseIdx (fun x : DnsEngine.Pending => x.request.handle) s.lookups at'.val
@@ -307,7 +373,7 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
       rows := ?_
       handles := ?_
       credits := ?_
-      output := ⟨xs.filter (fun y => !queryFor o y), hq', ?_, ?_⟩
+      output := ⟨xs.filter (fun y => !queryOf p y), hq', ?_⟩
       keys := ?_ }
     · intro q hq
       rw [hlive'] at hq
@@ -320,26 +386,9 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
       rw [this]
       omega
     · show s.output.filter (keepQuery (pendView p)) = _
-      rw [hs, filter_outView, hrows']
+      rw [hs, filter_outView]
       congr 1
       exact List.filter_congr fun y hy => hkeep y hy
-    · intro y hy
-      have hyl := hlive y (List.mem_of_mem_filter hy)
-      have hyq := (List.mem_filter.mp hy).2
-      cases y with
-      | Query r id x opt =>
-        obtain ⟨hx', p', hp', hk⟩ := hyl
-        have hxo : x ≠ o := by
-          intro e; simp [queryFor, e] at hyq
-        refine ⟨?_, p', by rw [hrows']; exact hp', hk⟩
-        rw [hls', List.mem_eraseIdx_iff_getElem?]
-        obtain ⟨j, hj, hjx⟩ := List.getElem_of_mem hx'
-        refine ⟨j, ?_, by rw [List.getElem?_eq_getElem hj, hjx]⟩
-        intro e
-        subst e
-        rw [List.getElem?_eq_getElem hj, hjx] at hls
-        exact hxo (Option.some.inj hls)
-      | _ => trivial
     · exact h.keys.sublist (attemptKeys_filter _ _)
   have hret1 : DnsEngine.retainedCredits s1 + 1 ≤ DnsEngine.retainedCredits s := by
     have hf := List.length_filter_le (keepQuery (pendView p)) s.output
@@ -356,12 +405,12 @@ theorem finish_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     have : 0 < c.val := by rw [hcv]; omega
     omega
   have hroom : DnsEngine.retainedCredits s1 < cfg.maxRetained := by omega
-  obtain ⟨q'', henq, hrel⟩ := enqueue_spec h1 (.Failed p.request.handle why) trivial
+  obtain ⟨q'', henq, hrel⟩ := enqueue_spec h1 (.Failed p.request.handle why)
     (output_room h1 hroom)
   refine ⟨p, { st1 with output := q'' }, hpl, ?_, ?_, hlive', ?_⟩
   · simp only [tick.Dns.finish, hslot, bind_ok, hiL', ↓reduceIte, index_ok _ _ hiL, lift, hm, hc,
-      hcast, hdrop, hrem, hsub]
-    simp only [show (st.lookups.rows.val[i.val]'hiR) = p from rfl, hm, hc, hsub, bind_ok]
+      hdrop, hrem, hsub]
+    simp only [show (st.lookups.rows.val[i.val]'hiR) = p from rfl, hm, hc, hsub, hdrop, bind_ok]
     exact henq
   · rw [finish_eq]
     exact hrel
@@ -386,7 +435,7 @@ theorem finishOne_now (s : DnsEngine.State) (p : DnsEngine.Pending) :
 
 /-- `tick::Dns::expire` at list position `at`: an expired lookup is
 finished (`finishOne`), any other is left alone. -/
-theorem expire_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem expire_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) :
     ∃ p, (live st.lookups)[at'.val]? = some p ∧
@@ -454,9 +503,10 @@ theorem expire_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
       exact he.2 (by show p.remaining.val = 0; rw [c]; rfl))]
 
 /-- Every field of the engine, as `advance`'s loop returns them. -/
-def parts (st : Dns L S A C Q P X) :=
+def parts (st : Dns B L S A C Q P X) :=
   (st.now, st.connection_count, st.opening_count, st.client_credits, st.draw, st.server_idle,
-    st.output, st.config, st.lookups.rows, st.lookups.order, st.lookups.count, st.rtts,
+    st.output, st.asked, st.next_handle, st.config, st.lookups.rows, st.lookups.order,
+    st.lookups.count, st.rtts,
     st.connections, st.opening)
 
 theorem take_eraseIdx_self {α : Type} (l : List α) (i : Nat) (hi : i < l.length) :
@@ -470,11 +520,11 @@ theorem drop_eraseIdx_self {α : Type} (l : List α) (i : Nat) (hi : i < l.lengt
 /-- `advance`'s loop from list position `at`: the lookups before `at` are
 not expired; each later expired lookup is finished in list order
 (`finishOne`), and the others stay. -/
-theorem advance_loop_spec : ∀ (n : Nat) (st : Dns L S A C Q P X) (s : DnsEngine.State) (at' : Usize),
+theorem advance_loop_spec : ∀ (n : Nat) (st : Dns B L S A C Q P X) (s : DnsEngine.State) (at' : Usize),
     st.lookups.count.val - at'.val = n → at'.val ≤ st.lookups.count.val → Rel cfg st s →
     DnsEngine.retainedCredits s ≤ cfg.maxRetained →
     (∀ q ∈ (live st.lookups).take at'.val, expired s.now (pendView q) = false) →
-    ∃ st' : Dns L S A C Q P X, tick.Dns.advance_loop st at' = ok (parts st') ∧
+    ∃ st' : Dns B L S A C Q P X, tick.Dns.advance_loop st at' = ok (parts st') ∧
       Rel cfg st' ((((live st.lookups).drop at'.val).map pendView).filter (expired s.now) |>.foldl
         finishOne s) ∧
       DnsEngine.retainedCredits ((((live st.lookups).drop at'.val).map pendView).filter
@@ -547,20 +597,13 @@ theorem foldl_finishOne_now (ps : List DnsEngine.Pending) (s : DnsEngine.State) 
   | nil => rfl
   | cons p ps ih => rw [List.foldl_cons, ih, finishOne_now]
 
-/-- With no held server question, `expireAsked` changes nothing. -/
+/-- Dropping opens keeps the retained credit within what it was. -/
 theorem retained_opening_filter (x : DnsEngine.State) (q : Dns.Endpoint × Dns.Endpoint × Nat → Bool) :
     DnsEngine.retainedCredits { x with opening := x.opening.filter q } ≤ DnsEngine.retainedCredits x := by
   unfold DnsEngine.retainedCredits
   have := List.length_filter_le q x.opening
   simp only
   omega
-
-theorem expireAsked_nil (c : DnsEngine.Config) (x : DnsEngine.State) (hx : x.asked = []) :
-    DnsEngine.expireAsked c x = x := by
-  unfold DnsEngine.expireAsked
-  rw [hx]
-  cases x
-  simp_all
 
 theorem expired_test (now : U64) (row : Open) :
     table.Expired.Insts.Fictionet_engine_dnsTableTestOpen.test now row =
@@ -569,10 +612,11 @@ theorem expired_test (now : U64) (row : Open) :
   congr 1
 
 /-- `tick::Dns::advance`: the clock moves on by `elapsed`, every expired
-lookup finishes in list order, and the opens past their deadline go, as
+lookup finishes in list order, the opens past their deadline go, and the
+held questions past theirs expire (`expire_asked_spec`), as
 the spec's `advance` says. The clock stays below `CLOCK_LIMIT`
 (`hclock`): it is the driver's, a trusted input. -/
-theorem advance_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem advance_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) (elapsed : U64)
     (hclock : st.now.val + elapsed.val < clockLimit) :
     ∃ st', tick.Dns.advance st elapsed = ok st' ∧
@@ -599,8 +643,9 @@ theorem advance_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
     table.Expired.Insts.Fictionet_engine_dnsTableTestOpen st'.now
     (fun row => decide (row.deadline.val ≤ st'.now.val)) (expired_test st'.now) st'.opening
     st'.opening_count h'.openingCount
-  have hadv : DnsEngine.advance cfg s elapsed.val =
-      { F with opening := F.opening.filter fun (_, _, deadline) => F.now < deadline } := by
+  -- `O` is the state after the opens past their deadline go.
+  let O : DnsEngine.State := { F with opening := F.opening.filter fun (_, _, deadline) => F.now < deadline }
+  have hadv : DnsEngine.advance cfg s elapsed.val = DnsEngine.expireAsked cfg O := by
     unfold DnsEngine.advance
     have hG : F = (timed.lookups.filter fun p => decide (p.request.deadline ≤ timed.now) ||
         p.remaining == 0).foldl (fun acc p => DnsEngine.finish acc p (.failed
@@ -609,11 +654,8 @@ theorem advance_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
       rw [hmap]
       rfl
     dsimp only
-    rw [← hG, expireAsked_nil _ _ (by show F.asked = []; exact h'.asked)]
-  refine ⟨{ st' with opening_count := k, opening := rows' }, ?_, ?_, ?_⟩
-  · simp only [tick.Dns.advance, hi, bind_ok, run, parts]
-    simp [runr]
-  · rw [hadv]
+    rw [← hG]
+  have hO : Rel cfg { st' with opening_count := k, opening := rows' } O := by
     refine { h' with
       openingCount := hk.trans h'.openingCount
       opening := ?_ }
@@ -626,8 +668,11 @@ theorem advance_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
     by_cases e : row.deadline.val ≤ st'.now.val
     · simp [e]
     · simp [e]; omega
-  · rw [hadv]
-    exact (retained_opening_filter _ _).trans hret'
+  obtain ⟨st'', rune, he, hrete⟩ := expire_asked_spec hO ((retained_opening_filter _ _).trans hret')
+  refine ⟨st'', ?_, by rw [hadv]; exact he, by rw [hadv]; exact hrete⟩
+  simp only [tick.Dns.advance, hi, bind_ok, run, parts]
+  simp [runr]
+  exact rune
 
 end DnsEngineRust
 

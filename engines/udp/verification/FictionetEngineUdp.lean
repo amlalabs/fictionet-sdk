@@ -25,6 +25,7 @@ public import FictionetEngineUdp.Groups.IcmpReport
 public import FictionetEngineUdp.Groups.Delivery
 public import FictionetEngineUdp.Groups.Outgoing
 public import FictionetEngineUdp.Groups.Request
+public import FictionetEngineUdp.Groups.Verdict
 public import FictionetEngineUdp.Groups.IpOutput
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.DropReason_Insts_CoreCloneClone_clone
@@ -63,8 +64,10 @@ public import FictionetEngineUdp.Groups.Udp_new_closure_Insts_CoreOpsFunctionFnM
 public import FictionetEngineUdp.Groups.Udp_new
 public import FictionetEngineUdp.Groups.Udp_impl_drops
 public import FictionetEngineUdp.Groups.Udp_drop
+public import FictionetEngineUdp.Groups.Udp_release
 public import FictionetEngineUdp.Groups.Udp_set_ip
 public import FictionetEngineUdp.Groups.Udp_user_room
+public import FictionetEngineUdp.Groups.Udp_ip_room
 public import FictionetEngineUdp.Groups.Udp_validate
 public import FictionetEngineUdp.Groups.Udp_unreachable
 public import FictionetEngineUdp.Groups.Udp_receive

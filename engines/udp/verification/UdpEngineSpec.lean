@@ -137,7 +137,15 @@ to IP, or lets either IP or UDP do.
   limit and the engine's storage is finite. Only a binding already holding
   `reportCapacity` unread reports drops a further one, counted as `full`.
 * Port Unreachable is a SHOULD (RFC 1122 4.1.3.1); `reportUnreachable` turns it
-  on. One report waits at a time; others while it waits are dropped and counted.
+  on.
+* One verdict per datagram (RFC 1122 3.4 leaves the interface's flow control
+  open). For each datagram IP hands up, UDP gives IP exactly one `Verdict`:
+  a Port Unreachable request for it, or a release, so IP knows when it may
+  free what it keeps for that datagram. UDP takes the next input from IP only
+  when IP has taken the last verdict (`ipRoom`).
+* Identification: RFC 1122 3.4 lets SEND pass an Id ("Passing an Id parameter
+  is optional"), and RFC 768 and RFC 1122 4.1.4 do not ask UDP to pass one,
+  so a send has none and IP chooses it (RFC 791 3.2).
 * Checksum control (RFC 1122 4.1.3.4 MAY): a sender may turn checksums off over
   IPv4 (on by default); a receiver may require them (`requireChecksum`).
 * Logging (RFC 8200 8.1 "should log the error"): every discard is counted under
@@ -415,9 +423,9 @@ process"), so ICMP errors about the datagram come back to it (RFC 1122
 under a wildcard binding the application may name it or leave it unspecified
 (`none`, RFC 1122 4.1.3.5). RFC 1122 3.4 SEND(src, dst, prot, TOS, TTL,
 BufPTR, len, Id, DF, opt) and 4.1.4: the application sets IP options, TTL,
-TOS, Id and DF, passed to IP as given (`none` leaves IP's default; "Passing an
-Id parameter is optional", RFC 1122 3.4 and 3.2.1.5). RFC 1122 4.1.3.4:
-checksumming defaults to on. -/
+TOS and DF, passed to IP as given (`none` leaves IP's default). "Passing an
+Id parameter is optional" (RFC 1122 3.4), and UDP passes none: IP chooses
+the Identification. RFC 1122 4.1.3.4: checksumming defaults to on. -/
 structure Send where
   binding : Binding
   source : Option Address := none
@@ -427,7 +435,6 @@ structure Send where
   options : List Octet := []
   ttl : Option Octet := none
   tos : Option Octet := none
-  id : Option Word := none
   dontFragment : Bool := false
   checksum : Bool := true
   deriving DecidableEq
@@ -535,7 +542,6 @@ structure Outgoing where
   options : List Octet
   ttl : Option Octet
   tos : Option Octet
-  id : Option Word
   dontFragment : Bool
   deriving DecidableEq
 
@@ -546,17 +552,33 @@ inductive Request where
   | advise (a : Advice)
   deriving DecidableEq
 
+/-- What UDP tells IP about the datagram it took last: exactly one per
+datagram. -/
+inductive Verdict where
+  /-- RFC 1122 4.1.3.1: ask IP to send ICMP Port Unreachable for this
+  datagram. -/
+  | portUnreachable (original : Datagram)
+  /-- UDP asks nothing more of IP about this datagram. -/
+  | release
+  deriving DecidableEq
+
 inductive IpOutput where
   | send (o : Outgoing)
   /-- RFC 1122 3.4 ADVISE_DELIVPROB, passed on as the application gave it. -/
   | advise (a : Advice)
   /-- RFC 1122 4.1.3.1: ask IP to send ICMP Port Unreachable for this datagram. -/
   | portUnreachable (original : Datagram)
+  /-- UDP is done with the datagram it took last and asks nothing more. -/
+  | release
   deriving DecidableEq
 
 def Request.output : Request → IpOutput
   | .send o => .send o
   | .advise a => .advise a
+
+def Verdict.output : Verdict → IpOutput
+  | .portUnreachable p => .portUnreachable p
+  | .release => .release
 
 /-- Why a datagram, ICMP error or report was discarded. -/
 inductive DropReason where
@@ -569,7 +591,6 @@ inductive DropReason where
   | badChecksum
   | full
   | noPort
-  | reportWaiting
   | icmpShort
   | icmpNoPort
   /-- RFC 6633 5: "UDP endpoints MUST silently discard received ICMP Source
@@ -622,7 +643,7 @@ def maxPayload (v4 : Bool) (messageSize : Nat) : Nat :=
 
 inductive IpTurn where
   | send
-  | report
+  | verdict
   deriving DecidableEq
 
 /-- A range of ephemeral ports inside 1024..65535 (RFC 6056 3.2: selection
@@ -655,7 +676,8 @@ structure State where
   requireChecksum : Bool
   answer : Option Answer
   pending : Option Request
-  report : Option Datagram
+  /-- The verdict on the datagram taken last, until IP takes it. -/
+  verdict : Option Verdict
   /-- Which kind of IP output goes first when both wait. -/
   ipTurn : IpTurn
   /-- Engine policy: diagnostic counts wrap modulo 2^64. They do not retain
@@ -670,7 +692,7 @@ def initial (addresses : List Address) (ip : IpServices) (receiveBuffer reportCa
     (socketCapacity : Nat := 65535) : State :=
   { addresses, ip, bound := [], inbox := fun _ => [], receiveBuffer, reportCapacity,
     ephemeralPorts, socketCapacity, reportUnreachable,
-    requireChecksum, answer := none, pending := none, report := none,
+    requireChecksum, answer := none, pending := none, verdict := none,
     ipTurn := .send, drops := fun _ => 0 }
 
 /-- A discard remains nonblocking when its diagnostic counter wraps. -/
@@ -700,6 +722,12 @@ def enqueue (s : State) (b : Binding) (d : Delivery) : State :=
   { s with inbox := fun x => if x = b then s.inbox x ++ [d] else s.inbox x }
 
 def userRoom (s : State) : Bool := s.pending.isNone && s.answer.isNone
+
+/-- An input from IP is taken only when no verdict waits for IP. -/
+def ipRoom (s : State) : Bool := s.verdict.isNone
+
+/-- The verdict that UDP asks nothing more of IP about the datagram. -/
+def release (s : State) : State := { s with verdict := some .release }
 
 /-- Receive-buffer accounting for unread datagrams. RFC 768 Fields includes
 the eight-octet UDP header, so even an empty datagram costs space. ICMP reports
@@ -760,24 +788,27 @@ def broadcastOrMulticast (p : Datagram) : Bool :=
   groupDestination p.destination || p.directedBroadcast
 
 /-- RFC 1122 4.1.3.1 SHOULD, under RFC 1122 3.2.2's MUST NOTs: no ICMP error for
-a datagram to a broadcast or multicast address, nor where IP forbids it. -/
+a datagram to a broadcast or multicast address, nor where IP forbids it. The
+verdict is the Port Unreachable request, or a release. -/
 def unreachable (s : State) (p : Datagram) : State :=
   if s.reportUnreachable && p.replyAllowed && !broadcastOrMulticast p then
-    if s.report.isNone then { s with report := some p } else drop s .reportWaiting
-  else drop s .noPort
+    { s with verdict := some (.portUnreachable p) }
+  else release (drop s .noPort)
 
 /-- RFC 768 Fields and RFC 1122 4.1.1: validate and deliver the datagram,
 subject to the engine's receive-buffer budget over unread datagrams; an exact
-fit is accepted and only exceeding the budget gives `full`. -/
+fit is accepted and only exceeding the budget gives `full`. Every datagram
+leaves one verdict: a datagram for no binding goes to `unreachable`, every
+other one is released. -/
 def receive (s : State) (p : Datagram) : State :=
   match validate s.requireChecksum p with
-  | .error r => drop s r
+  | .error r => release (drop s r)
   | .ok h =>
     let r := received p h
     match lookup s p.specificDestination h.dstPort with
     | some b =>
-      if s.receiveBuffer < used s b + r.payload.length + 8 then drop s .full
-      else enqueue s b (.datagram r)
+      if s.receiveBuffer < used s b + r.payload.length + 8 then release (drop s .full)
+      else release (enqueue s b (.datagram r))
     | none => unreachable s p
 
 /-- ICMPv4 Source Quench: type 4 (RFC 792) in a message IP received over
@@ -922,8 +953,7 @@ def datagramFor (c : Send) (source : Address) : List Octet :=
 
 def outgoing (c : Send) (source : Address) : Outgoing :=
   { source, destination := c.destination, bytes := datagramFor c source,
-    options := c.options, ttl := c.ttl, tos := c.tos, id := c.id,
-    dontFragment := c.dontFragment }
+    options := c.options, ttl := c.ttl, tos := c.tos, dontFragment := c.dontFragment }
 
 /-- RFC 2131 section 4.1: before the client has an address it sends from
 zero to limited broadcast, through a bound wildcard client port. Keep the
@@ -989,8 +1019,9 @@ def Request.withdrawn (v : HostView) : Request → Bool
 /-- The host's new view. A send still waiting for IP from an address the
 view no longer lists is discarded and counted (RFC 2131 4.4.5: the client
 "MUST immediately discontinue use of the previous IP address"). Bindings and
-their deliveries stay, the answer stays, and a waiting Port Unreachable
-report stays: that ICMP message is IP's to send. -/
+their deliveries stay, the answer stays, and a waiting verdict stays: a Port
+Unreachable request names a datagram IP handed up, and that ICMP message is
+IP's to send. -/
 def setHost (s : State) (v : HostView) : State :=
   let s' := { s with addresses := v.addresses, ip := v.services }
   match s.pending with
@@ -1008,7 +1039,7 @@ theorem setHost_keeps (s : State) (v : HostView) :
     (setHost s v).ephemeralPorts = s.ephemeralPorts ∧
     (setHost s v).reportUnreachable = s.reportUnreachable ∧
     (setHost s v).requireChecksum = s.requireChecksum ∧
-    (setHost s v).answer = s.answer ∧ (setHost s v).report = s.report ∧
+    (setHost s v).answer = s.answer ∧ (setHost s v).verdict = s.verdict ∧
     (setHost s v).ipTurn = s.ipTurn := by
   unfold setHost
   split
@@ -1028,15 +1059,15 @@ theorem setHost_pending (s : State) (v : HostView) :
 
 /-! ## Outputs -/
 
-/-- Pending sends and Port Unreachable reports take turns when both wait, so
-neither starves the other. -/
+/-- A command's request and a verdict take turns when both wait, so neither
+starves the other. -/
 def ipOutput (s : State) : Option IpOutput × State :=
-  match s.pending, s.report, s.ipTurn with
-  | some o, some _, .send => (some o.output, { s with pending := none, ipTurn := .report })
-  | some _, some r, .report =>
-      (some (.portUnreachable r), { s with report := none, ipTurn := .send })
-  | some o, none, _ => (some o.output, { s with pending := none, ipTurn := .report })
-  | none, some r, _ => (some (.portUnreachable r), { s with report := none, ipTurn := .send })
+  match s.pending, s.verdict, s.ipTurn with
+  | some o, some _, .send => (some o.output, { s with pending := none, ipTurn := .verdict })
+  | some _, some v, .verdict =>
+      (some v.output, { s with verdict := none, ipTurn := .send })
+  | some o, none, _ => (some o.output, { s with pending := none, ipTurn := .verdict })
+  | none, some v, _ => (some v.output, { s with verdict := none, ipTurn := .send })
   | none, none, _ => (none, s)
 
 /-- Each binding delivers in arrival order; bindings are read independently. -/
@@ -1067,7 +1098,9 @@ inductive Observation where
 
 inductive Transition : State → Action → Observation → State → Prop where
   | ipEmpty (s : State) : Transition s (.ipStep none) (.stepped false) s
-  | ipInput (s : State) (i : IpInput) :
+  | ipFull (s : State) (i : IpInput) (busy : ipRoom s = false) :
+      Transition s (.ipStep (some i)) (.stepped false) s
+  | ipInput (s : State) (i : IpInput) (room : ipRoom s = true) :
       Transition s (.ipStep (some i)) (.stepped true) (ipInput s i)
   | userEmpty (s : State) : Transition s (.userStep none) (.stepped false) s
   | userFull (s : State) (c : Command) (busy : userRoom s = false) :
@@ -1140,7 +1173,7 @@ theorem used_bounds_deliveries (s : State) (b : Binding) :
 
 theorem bad_checksum_silent (s : State) (p : Datagram)
     (bad : validate s.requireChecksum p = .error .badChecksum) :
-    receive s p = drop s .badChecksum := by
+    receive s p = release (drop s .badChecksum) := by
   simp [receive, bad]
 
 theorem ipv6_zero_checksum_dropped (s : State) (p : Datagram) (h : Header)
@@ -1148,7 +1181,7 @@ theorem ipv6_zero_checksum_dropped (s : State) (p : Datagram) (h : Header)
     (valid : invalidSource p.source = false) (parsed : header p.bytes = some h)
     (lengthOk : ¬(h.length < 8 ∨ p.bytes.length < h.length))
     (v6 : p.source.isV4 = false) (zero : h.checksum = 0) :
-    receive s p = drop s .ipv6ZeroChecksum := by
+    receive s p = release (drop s .ipv6ZeroChecksum) := by
   simp [receive, validate, family, valid, parsed, lengthOk, v6, zero]
 
 theorem ipv4_zero_checksum_accepted (r : Bool) (p : Datagram) (h : Header)
@@ -1199,23 +1232,23 @@ theorem bound_delivery (s : State) (p : Datagram) (h : Header) (b : Binding)
     (valid : validate s.requireChecksum p = .ok h)
     (found : lookup s p.specificDestination h.dstPort = some b)
     (room : ¬s.receiveBuffer < used s b + (received p h).payload.length + 8) :
-    receive s p = enqueue s b (.datagram (received p h)) := by
+    receive s p = release (enqueue s b (.datagram (received p h))) := by
   simp [receive, valid, found, room]
 
 theorem full_binding_drops (s : State) (p : Datagram) (h : Header) (b : Binding)
     (valid : validate s.requireChecksum p = .ok h)
     (found : lookup s p.specificDestination h.dstPort = some b)
     (full : s.receiveBuffer < used s b + (received p h).payload.length + 8) :
-    receive s p = drop s .full := by
+    receive s p = release (drop s .full) := by
   simp [receive, valid, found, full]
 
 theorem port_unreachable_stored (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
     (unbound : lookup s p.specificDestination h.dstPort = none)
     (reports : s.reportUnreachable = true) (allowed : p.replyAllowed = true)
-    (unicast : broadcastOrMulticast p = false) (free : s.report = none) :
-    receive s p = { s with report := some p } := by
-  simp [receive, valid, unbound, unreachable, reports, allowed, unicast, free]
+    (unicast : broadcastOrMulticast p = false) :
+    receive s p = { s with verdict := some (.portUnreachable p) } := by
+  simp [receive, valid, unbound, unreachable, reports, allowed, unicast]
 
 /-- RFC 1122 3.2.2: no ICMP error for a datagram sent to a broadcast or
 multicast address, directed broadcasts included. -/
@@ -1223,14 +1256,14 @@ theorem no_unreachable_for_group (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
     (unbound : lookup s p.specificDestination h.dstPort = none)
     (group : broadcastOrMulticast p = true) :
-    receive s p = drop s .noPort := by
+    receive s p = release (drop s .noPort) := by
   simp [receive, valid, unbound, unreachable, group]
 
 theorem no_unreachable_when_forbidden (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
     (unbound : lookup s p.specificDestination h.dstPort = none)
     (forbidden : p.replyAllowed = false) :
-    receive s p = drop s .noPort := by
+    receive s p = release (drop s .noPort) := by
   simp [receive, valid, unbound, unreachable, forbidden]
 
 /-- RFC 1122 4.1.3.5: the specific-destination address is passed up. -/
@@ -1289,9 +1322,7 @@ theorem receive_keeps_command_room (s : State) (i : IpInput) :
     · rfl
     · split
       · split <;> rfl
-      · simp only [unreachable]; split
-        · split <;> rfl
-        · rfl
+      · simp only [unreachable]; split <;> rfl
   | icmp e =>
     simp only [ipInput, receiveIcmp]
     split
@@ -1301,6 +1332,39 @@ theorem receive_keeps_command_room (s : State) (i : IpInput) :
         · split <;> rfl
         · rfl
       · rfl
+
+/-- Every datagram leaves exactly one verdict: a Port Unreachable request for
+that very datagram, or a release. -/
+theorem receive_verdict (s : State) (p : Datagram) :
+    (receive s p).verdict = some .release ∨
+      (receive s p).verdict = some (.portUnreachable p) := by
+  unfold receive
+  split
+  · exact Or.inl rfl
+  · dsimp only
+    split
+    · split <;> exact Or.inl rfl
+    · unfold unreachable
+      split
+      · exact Or.inr rfl
+      · exact Or.inl rfl
+
+/-- An ICMP error leaves the verdict slot as it was: it is not a datagram IP
+keeps anything for. -/
+theorem receiveIcmp_verdict (s : State) (e : IcmpError) :
+    (receiveIcmp s e).verdict = s.verdict := by
+  unfold receiveIcmp
+  split
+  · rfl
+  · split
+    · dsimp only
+      split
+      · split <;> rfl
+      · rfl
+    · rfl
+
+#print axioms receive_verdict
+#print axioms receiveIcmp_verdict
 
 /-! ## Theorems: commands -/
 
@@ -1538,35 +1602,36 @@ application that wants its data reads its binding (`drainUser`). These are the
 fairness assumptions, and they are the environment's choices: UDP cannot make
 IP send or an application read. Given them, nothing waits forever. -/
 
-theorem not_drainIp_keeps_report (s s' : State) (a : Action) (o : Observation) (r : Datagram)
-    (t : Transition s a o s') (notIp : a.isDrainIp = false) (has : s.report = some r) :
-    s'.report = some r ∧ s'.ipTurn = s.ipTurn := by
+/-- An input from IP leaves what waits from a command, and the turn, as they
+were. -/
+theorem ipInput_keeps_pending (s : State) (i : IpInput) :
+    (ipInput s i).pending = s.pending ∧ (ipInput s i).ipTurn = s.ipTurn := by
+  cases i with
+  | datagram p =>
+    simp only [ipInput, receive]
+    split
+    · exact ⟨rfl, rfl⟩
+    · split
+      · split <;> exact ⟨rfl, rfl⟩
+      · simp only [unreachable]
+        split <;> exact ⟨rfl, rfl⟩
+  | icmp e =>
+    simp only [ipInput, receiveIcmp]
+    split
+    · exact ⟨rfl, rfl⟩
+    · split
+      · split
+        · split <;> exact ⟨rfl, rfl⟩
+        · exact ⟨rfl, rfl⟩
+      · exact ⟨rfl, rfl⟩
+
+/-- Only a drain to IP takes a waiting verdict away: no input from IP is
+taken while it waits. -/
+theorem not_drainIp_keeps_verdict (s s' : State) (a : Action) (o : Observation) (v : Verdict)
+    (t : Transition s a o s') (notIp : a.isDrainIp = false) (has : s.verdict = some v) :
+    s'.verdict = some v ∧ s'.ipTurn = s.ipTurn := by
   cases t with
-  | ipInput i =>
-    cases i with
-    | datagram p =>
-      simp only [ipInput, receive]
-      split
-      · simp [drop, has]
-      · split
-        · split
-          · simp [drop, has]
-          · simp [enqueue, has]
-        · simp only [unreachable]
-          split
-          · split
-            · simp_all
-            · simp [drop, has]
-          · simp [drop, has]
-    | icmp e =>
-      simp only [ipInput, receiveIcmp]
-      split
-      · simp [drop, has]
-      · split
-        · split
-          · split <;> simp [drop, enqueue, has]
-          · simp [drop, has]
-        · simp [drop, has]
+  | ipInput i room => simp [ipRoom, has] at room
   | userBind => simp [bind, has]
   | userUnbind => simp [unbind, has]
   | userSend => simp [send, has]
@@ -1591,28 +1656,8 @@ theorem not_drainIp_keeps_pending (s s' : State) (a : Action) (o : Observation)
   have busy : userRoom s = false := by simp [userRoom, has]
   cases t with
   | ipInput i =>
-    cases i with
-    | datagram p =>
-      simp only [ipInput, receive]
-      split
-      · simp [drop, has]
-      · split
-        · split
-          · simp [drop, has]
-          · simp [enqueue, has]
-        · simp only [unreachable]
-          split
-          · split <;> simp [drop, has]
-          · simp [drop, has]
-    | icmp e =>
-      simp only [ipInput, receiveIcmp]
-      split
-      · simp [drop, has]
-      · split
-        · split
-          · split <;> simp [drop, enqueue, has]
-          · simp [drop, has]
-        · simp [drop, has]
+    obtain ⟨hp, ht⟩ := ipInput_keeps_pending s i
+    exact ⟨hp.trans has, ht⟩
   | userBind _ _ _ room => simp_all
   | userUnbind _ room => simp_all
   | userSend _ _ room => simp_all
@@ -1638,12 +1683,12 @@ theorem countP_cons_true {p : Action → Bool} {a : Action} {«as» : List Actio
     (h : p a = true) : (a :: «as»).countP p = «as».countP p + 1 := by
   simp [h]
 
-/-- A stored Port Unreachable report goes to IP within two `drainIp` steps,
-whatever else happens in between. -/
-theorem report_sent (s s' : State) (acts : List Action) (obs : List Observation)
-    (r : Datagram) (run : Run s acts obs s') (has : s.report = some r)
-    (drained : (if s.ipTurn = .report then 1 else 2) ≤ acts.countP Action.isDrainIp) :
-    Observation.ip (some (.portUnreachable r)) ∈ obs := by
+/-- A waiting verdict goes to IP within two `drainIp` steps, whatever else
+happens in between. -/
+theorem verdict_sent (s s' : State) (acts : List Action) (obs : List Observation)
+    (v : Verdict) (run : Run s acts obs s') (has : s.verdict = some v)
+    (drained : (if s.ipTurn = .verdict then 1 else 2) ≤ acts.countP Action.isDrainIp) :
+    Observation.ip (some v.output) ∈ obs := by
   induction run with
   | nil s₀ =>
     simp only [List.countP_nil] at drained
@@ -1651,7 +1696,7 @@ theorem report_sent (s s' : State) (acts : List Action) (obs : List Observation)
   | @cons s₀ s₁ s₂ a o «as» os t rest ih =>
     cases hA : a.isDrainIp with
     | false =>
-      have ⟨h1, h2⟩ := not_drainIp_keeps_report s₀ s₁ a o r t hA has
+      have ⟨h1, h2⟩ := not_drainIp_keeps_verdict s₀ s₁ a o v t hA has
       rw [countP_cons_false hA, ← h2] at drained
       exact List.mem_cons_of_mem _ (ih h1 drained)
     | true =>
@@ -1660,16 +1705,16 @@ theorem report_sent (s s' : State) (acts : List Action) (obs : List Observation)
       | drainIp =>
         cases hp : s₀.pending with
         | none =>
-          have e : (ipOutput s₀).1 = some (.portUnreachable r) := by simp [ipOutput, hp, has]
+          have e : (ipOutput s₀).1 = some v.output := by simp [ipOutput, hp, has]
           rw [e]; exact List.mem_cons_self
         | some out =>
           cases ht : s₀.ipTurn with
-          | report =>
-            have e : (ipOutput s₀).1 = some (.portUnreachable r) := by
+          | verdict =>
+            have e : (ipOutput s₀).1 = some v.output := by
               simp [ipOutput, hp, has, ht]
             rw [e]; exact List.mem_cons_self
           | send =>
-            have e : (ipOutput s₀).2.report = some r ∧ (ipOutput s₀).2.ipTurn = .report := by
+            have e : (ipOutput s₀).2.verdict = some v ∧ (ipOutput s₀).2.ipTurn = .verdict := by
               simp [ipOutput, hp, has, ht]
             refine List.mem_cons_of_mem _ (ih e.1 ?_)
             rw [e.2, ite_eq_left rfl]
@@ -1678,8 +1723,8 @@ theorem report_sent (s s' : State) (acts : List Action) (obs : List Observation)
       | _ => simp [Action.isDrainIp] at hA
 
 /-- An accepted send, or delivery advice, goes to IP within two `drainIp`
-steps, however many reports arrive, unless the host first gives up the
-address it sends from (RFC 2131 4.4.5). -/
+steps, however many verdicts come between, unless the host first gives up
+the address it sends from (RFC 2131 4.4.5). -/
 theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
     (out : Request) (run : Run s acts obs s') (has : s.pending = some out)
     (kept : ∀ a ∈ acts, a.withdraws out = false)
@@ -1701,7 +1746,7 @@ theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
       rw [countP_cons_true hA] at drained
       cases t with
       | drainIp =>
-        cases hr : s₀.report with
+        cases hr : s₀.verdict with
         | none =>
           have e : (ipOutput s₀).1 = some out.output := by simp [ipOutput, hr, has]
           rw [e]; exact List.mem_cons_self
@@ -1710,7 +1755,7 @@ theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
           | send =>
             have e : (ipOutput s₀).1 = some out.output := by simp [ipOutput, hr, has, ht]
             rw [e]; exact List.mem_cons_self
-          | report =>
+          | verdict =>
             have e : (ipOutput s₀).2.pending = some out ∧ (ipOutput s₀).2.ipTurn = .send := by
               simp [ipOutput, hr, has, ht]
             refine List.mem_cons_of_mem _
@@ -1731,22 +1776,22 @@ theorem grows_enqueue (s : State) (b k : Binding) (d : Delivery) : Grows s (enqu
   · exact ⟨[d], by simp [enqueue, e]⟩
   · exact ⟨[], by simp [enqueue, e]⟩
 
+theorem grows_release {s s' : State} {b : Binding} (h : Grows s s' b) : Grows s (release s') b := h
+
 theorem ipInput_grows (s : State) (i : IpInput) (b : Binding) : Grows s (ipInput s i) b := by
   cases i with
   | datagram p =>
     simp only [ipInput, receive]
     split
-    · exact grows_drop _ _ _
+    · exact grows_release (grows_drop _ _ _)
     · split
       · split
-        · exact grows_drop _ _ _
-        · exact grows_enqueue _ _ _ _
+        · exact grows_release (grows_drop _ _ _)
+        · exact grows_release (grows_enqueue _ _ _ _)
       · simp only [unreachable]
         split
-        · split
-          · exact ⟨[], by simp⟩
-          · exact grows_drop _ _ _
-        · exact grows_drop _ _ _
+        · exact ⟨[], by simp⟩
+        · exact grows_release (grows_drop _ _ _)
   | icmp e =>
     simp only [ipInput, receiveIcmp]
     split
@@ -1867,9 +1912,7 @@ theorem ipInput_bound (s : State) (i : IpInput) : (ipInput s i).bound = s.bound 
     · rfl
     · split
       · split <;> rfl
-      · simp only [unreachable]; split
-        · split <;> rfl
-        · rfl
+      · simp only [unreachable]; split <;> rfl
   | icmp e =>
     simp only [ipInput, receiveIcmp]
     split
@@ -2223,13 +2266,11 @@ theorem receive_queues (s : State) (p : Datagram) (b : Binding) :
       · exact Or.inl rfl
       · by_cases hb : b = k
         · subst hb
-          exact Or.inr ⟨_, ⟨h, hv, rfl⟩, hk, by simp [enqueue]⟩
-        · exact Or.inl (by simp [enqueue, hb])
+          exact Or.inr ⟨_, ⟨h, hv, rfl⟩, hk, by simp [release, enqueue]⟩
+        · exact Or.inl (by simp [release, enqueue, hb])
     · refine Or.inl ?_
       unfold unreachable
-      split
-      · split <;> rfl
-      · rfl
+      split <;> rfl
 
 /-- An ICMP error from IP adds at most one delivery: the error, whole, as a
 report at the binding `lookup` names for its original source address and
@@ -2293,7 +2334,10 @@ theorem transition_total (s : State) (a : Action) : ∃ o s', Transition s a o s
   | ipStep i =>
     cases i with
     | none => exact ⟨_, _, .ipEmpty s⟩
-    | some i => exact ⟨_, _, .ipInput s i⟩
+    | some i =>
+      cases hr : ipRoom s with
+      | false => exact ⟨_, _, .ipFull s i hr⟩
+      | true => exact ⟨_, _, .ipInput s i hr⟩
   | userStep c =>
     cases c with
     | none => exact ⟨_, _, .userEmpty s⟩

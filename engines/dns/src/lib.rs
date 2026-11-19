@@ -38,11 +38,19 @@ extern crate std;
 mod tests;
 
 mod lookup;
+pub mod message;
 mod names;
+mod reply;
+mod retry;
+mod rtt;
+mod server;
 mod slots;
 mod table;
 mod tick;
+mod wake;
+mod zones;
 
+use message::Octets;
 pub use names::Name;
 use slots::Slots;
 
@@ -98,6 +106,30 @@ impl Endpoint {
     /// construction).
     pub fn valid(&self) -> bool {
         self.port > 0
+    }
+}
+
+/// An IP address with no port: four octets (`wide` false) or sixteen.
+#[derive(Clone, Copy)]
+pub struct Address {
+    pub addr: [u8; 16],
+    pub wide: bool,
+}
+
+impl Address {
+    pub const ZERO: Address = Address {
+        addr: [0; 16],
+        wide: false,
+    };
+
+    /// Whether this is `endpoint`'s address: the same length and octets.
+    pub fn is_of(&self, endpoint: &Endpoint) -> bool {
+        let own = Endpoint {
+            addr: self.addr,
+            wide: self.wide,
+            port: 0,
+        };
+        own.same_addr(endpoint)
     }
 }
 
@@ -221,7 +253,8 @@ pub enum Failure {
 }
 
 /// The engine's configuration: the spec's `Config` fields the engine
-/// reads, with at most `P` source endpoints and `X` excluded ports.
+/// reads, with at most `P` source endpoints, `P` listeners, `P` unicast
+/// addresses and `X` excluded ports.
 #[derive(Clone, Copy)]
 pub struct Config<const P: usize, const X: usize> {
     /// Units of resolver work per lookup (`workLimit`, positive).
@@ -252,22 +285,87 @@ pub struct Config<const P: usize, const X: usize> {
     /// first `excluded_count`.
     pub excluded: [u16; X],
     pub excluded_count: usize,
+    /// The endpoints the server side listens on (`listeners`): the first
+    /// `listener_count`.
+    pub listeners: [Endpoint; P],
+    pub listener_count: usize,
+    /// IP's legal local unicast source addresses (`unicastAddresses`, RFC
+    /// 2181 section 4.1): the first `unicast_count`.
+    pub unicast: [Address; P],
+    pub unicast_count: usize,
+    /// How long the server holds a question for the application, in
+    /// milliseconds (`serverHold`, positive, below `CLOCK_LIMIT`).
+    pub server_hold_ms: u64,
+    /// The questions the server holds at once (`maxPending`, positive).
+    pub held_max: u32,
 }
 
 impl<const P: usize, const X: usize> Config<P, X> {
-    /// Whether a source row has port 0. A source is a bound endpoint
-    /// (`Config.Valid`, `Endpoint.Valid`), and no endpoint has port 0.
-    fn portless_source(&self) -> bool {
-        let mut source = 0;
-        while source < self.source_count {
-            if source < P {
-                if self.sources[source].port == 0 {
-                    return true;
+    /// `Config.Valid` and `ReplySources` on the tables (RFC 1035 section
+    /// 4.2, RFC 2181 section 4.1): every source is a bound endpoint (no
+    /// port 0) on one of the host's unicast addresses, no listener has
+    /// port 0, and when anything listens, one listener is on port 53 and
+    /// the host has a unicast address to answer from.
+    fn tables_valid(&self) -> bool {
+        if table::any(&self.sources, self.source_count, &table::OnPort(0)) {
+            return false;
+        }
+        let foreign = table::Foreign {
+            unicast: self.unicast,
+            count: self.unicast_count,
+        };
+        if table::any(&self.sources, self.source_count, &foreign) {
+            return false;
+        }
+        if table::any(&self.listeners, self.listener_count, &table::OnPort(0)) {
+            return false;
+        }
+        if self.listener_count == 0 {
+            return true;
+        }
+        if self.unicast_count == 0 {
+            return false;
+        }
+        table::any(&self.listeners, self.listener_count, &table::OnPort(53))
+    }
+
+    /// Whether `local` is a listener (`cfg.listeners`).
+    pub fn listens(&self, local: &Endpoint) -> bool {
+        table::any(
+            &self.listeners,
+            self.listener_count,
+            &table::SameEndpoint(*local),
+        )
+    }
+
+    /// Whether `endpoint`'s address is a unicast address of this host.
+    pub fn is_unicast(&self, endpoint: &Endpoint) -> bool {
+        table::any(
+            &self.unicast,
+            self.unicast_count,
+            &table::AddressOf(*endpoint),
+        )
+    }
+
+    /// A unicast address to answer `remote` from when the listener's own
+    /// address is not one (RFC 2181 section 4.1): the first of `remote`'s
+    /// family, so the reply can be sent, or else the first.
+    pub fn reply_address(&self, remote: &Endpoint) -> Option<Address> {
+        let mut at = 0;
+        while at < self.unicast_count {
+            if at < P {
+                let address = self.unicast[at];
+                if address.wide == remote.wide {
+                    return Some(address);
                 }
             }
-            source += 1;
+            at += 1;
         }
-        false
+        if (self.unicast_count > 0) & (0 < P) {
+            Some(self.unicast[0])
+        } else {
+            None
+        }
     }
 
     /// RFC 5452 section 9.2 (`UsablePort`): 53 or 1024 and above, and not
@@ -294,23 +392,98 @@ impl<const P: usize, const X: usize> Config<P, X> {
 }
 
 /// One input (`Input`), as the layers below and the caller hand it over.
-#[derive(Clone, Copy)]
-pub enum Input<const S: usize> {
+pub enum Input<B, const S: usize> {
     Lookup(Lookup<S>),
-    PartialRead { key: u64 },
+    PartialRead {
+        key: u64,
+    },
     Established(Connection),
-    Closed { key: u64 },
-    ConnectFailed { local: Endpoint, remote: Endpoint },
-    AbortConnection { key: u64 },
-    ServerIdlePolicy { milliseconds: u64 },
-    Entropy { id: u16, port: u16 },
+    Closed {
+        key: u64,
+    },
+    ConnectFailed {
+        local: Endpoint,
+        remote: Endpoint,
+    },
+    AbortConnection {
+        key: u64,
+    },
+    ServerIdlePolicy {
+        milliseconds: u64,
+    },
+    Entropy {
+        id: u16,
+        port: u16,
+    },
     Drain,
+    /// Time moves on by `elapsed_ms` milliseconds (`Transition.tick`). The
+    /// engine refuses, with no effect, a tick that would carry its clock to
+    /// `CLOCK_LIMIT` (owner decision 1: fail closed past the machine limit).
+    Tick {
+        elapsed_ms: u64,
+    },
+    /// The driver's EDNS size fallback (`Transition.reduceUdp`, RFC 6891
+    /// section 6.2.5): offer `size_bytes` for lookup `handle` from now on.
+    /// The driver gives it only where `ReduceAllowed` holds; elsewhere the
+    /// engine changes nothing.
+    ReduceUdp {
+        handle: u64,
+        size_bytes: u16,
+    },
+    /// A message on `route` the codec could not decode
+    /// (`Transition.malformed`, RFC 1035 section 4.1.1, RFC 6891 section
+    /// 7). `octets` holds what arrived; `opt_present` is the codec's
+    /// finding that it carried OPT (`DecodeFailure.optPresent`). The header,
+    /// the questions and the OPT record the codec recovered are read from
+    /// the octets, so they cannot disagree with them.
+    Malformed {
+        route: Route,
+        octets: B,
+        opt_present: bool,
+    },
+    /// The application answers the held question `handle`
+    /// (`Transition.answer`, RFC 1034 section 4.3.2); a handle that names
+    /// no live, connected question changes nothing (`staleAnswer`).
+    Answer {
+        handle: u64,
+    },
 }
+
+/// What a response answers (`Origin`). The octets are handed back with
+/// it, for the codec to build the reply from.
+pub enum Origin<B> {
+    /// A received message the codec could not decode: its octets and
+    /// whether it carried OPT. The reply is FORMERR (`malformedOutput`).
+    Malformed { octets: B, opt_present: bool },
+    /// A decoded query: its octets and the reply's RCODE, with no answer
+    /// or authority data and no additional addresses (`serverOutput` with
+    /// that plan and no zone).
+    Query { octets: B, rcode: u16 },
+}
+
+/// A query the server holds until it is answered (`Asked`, RFC 7766
+/// section 6.2.1.1): its handle, the route the reply goes back on, the
+/// query's octets and when it expires. The engine holds no zone yet, so
+/// the row's zone snapshot is empty.
+pub(crate) struct Asked<B> {
+    pub(crate) handle: u64,
+    pub(crate) route: Route,
+    pub(crate) query: B,
+    pub(crate) deadline: u64,
+}
+
+/// RFC 1035 section 4.1.1: RCODE 5, REFUSED. With no zone the server is
+/// authoritative for nothing, so every held question is refused
+/// (`primaryAuthorityPlan` of no zone).
+pub(crate) const REFUSED: u16 = 5;
+
+/// RFC 1035 section 4.1.1: RCODE 2, SERVFAIL, for a held question that
+/// expires (`expireAsked`).
+pub(crate) const SERVFAIL: u16 = 2;
 
 /// One output (`Output`), as `Dns::step` hands it over: complete, with
 /// nothing left to read from the engine.
-#[derive(Clone, Copy)]
-pub enum Output {
+pub enum Output<B> {
     /// A standard query (`queryMessage`): `id`, `question`, and an OPT
     /// offering `opt` octets when EDNS is on.
     Query {
@@ -330,18 +503,24 @@ pub enum Output {
         handle: u64,
         why: Failure,
     },
+    /// A response to send on `route` (`Output.respond`), with what it
+    /// answers.
+    Respond {
+        route: Route,
+        origin: Origin<B>,
+    },
 }
 
-/// One output in the queue. A query names the slot of its lookup instead
-/// of holding the question: a lookup's queued queries leave the queue
-/// before it finishes or changes its question, so the slot holds that
-/// lookup until the drain copies the question into the `Output`.
-#[derive(Clone, Copy)]
-pub(crate) enum Queued {
+/// One output in the queue. A query holds its own question, as the spec's
+/// queued message does: a reply can answer a transmission while its query
+/// is still queued (`consumeAttempt`), and that query then stays queued
+/// after its lookup finishes or its slot is reused (`clearQueries` drops by
+/// route and ID, `table`'s `Test<Queued>` for `Pending`).
+pub(crate) enum Queued<B> {
     Query {
         route: Route,
         id: u16,
-        slot: u16,
+        question: Question,
         opt: Option<u16>,
     },
     Connect {
@@ -355,9 +534,13 @@ pub(crate) enum Queued {
         handle: u64,
         why: Failure,
     },
+    Respond {
+        route: Route,
+        origin: Origin<B>,
+    },
 }
 
-impl Queued {
+impl<B> Queued<B> {
     /// RFC 7766 section 6.2.4: a write on connection `key` (`Output.uses`).
     pub(crate) fn uses(&self, key: u64) -> bool {
         match self {
@@ -365,6 +548,28 @@ impl Queued {
             Queued::Connect { .. } => false,
             Queued::Close { .. } => false,
             Queued::Failed { .. } => false,
+            Queued::Respond { route, .. } => route.is_tcp(key),
+        }
+    }
+
+    /// The output this queued one stands for.
+    fn emit(self) -> Output<B> {
+        match self {
+            Queued::Query {
+                route,
+                id,
+                question,
+                opt,
+            } => Output::Query {
+                route,
+                id,
+                question,
+                opt,
+            },
+            Queued::Connect { local, remote } => Output::Connect { local, remote },
+            Queued::Close { key } => Output::Close { key },
+            Queued::Failed { handle, why } => Output::Failed { handle, why },
+            Queued::Respond { route, origin } => Output::Respond { route, origin },
         }
     }
 }
@@ -465,6 +670,7 @@ pub const RTT_ROWS: usize = 1024;
 
 /// The engine. Hot fields first: the clock, the counts and the queues.
 pub struct Dns<
+    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -481,7 +687,12 @@ pub struct Dns<
     /// The one entropy draw not yet used (`draws`).
     draw: Option<(u16, u16)>,
     server_idle: Option<u64>,
-    output: Queue<Queued, Q>,
+    output: Queue<Queued<B>, Q>,
+    /// The held questions (`asked`), oldest first. Every one is counted in
+    /// `retainedCredits`, so they fit the `Q` rows the output queue has.
+    asked: Queue<Asked<B>, Q>,
+    /// The handle the next held question gets (`nextHandle`).
+    next_handle: u64,
     config: Config<P, X>,
     /// The outstanding lookups (`lookups`), in stable slots.
     lookups: Slots<Pending<S, A>, L>,
@@ -500,6 +711,7 @@ pub const CLOCK_LIMIT: u64 = 4_611_686_018_427_387_904;
 const HIGH_PORTS: u64 = 64512;
 
 impl<
+    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -507,7 +719,7 @@ impl<
     const Q: usize,
     const P: usize,
     const X: usize,
-> Dns<L, S, A, C, Q, P, X>
+> Dns<B, L, S, A, C, Q, P, X>
 {
     /// The engine in the spec's `Initial` state. None when the
     /// configuration is out of range or does not fit the tables: the
@@ -516,8 +728,11 @@ impl<
     /// `A` rows hold its `work_limit` sends, and the excluded ports and
     /// the source ports of `max_lookups * work_limit` in-flight
     /// transmissions fit the ports from 1024 up, so a usable port is always
-    /// free for a UDP send. Every source is a bound endpoint, so none has
-    /// port 0.
+    /// free for a UDP send. The listener and unicast tables hold their
+    /// counts, a question is held for a positive time below the clock
+    /// limit and at least one can be held, and the tables meet
+    /// `Config.Valid` and `ReplySources`
+    /// (`tables_valid`).
     pub fn new(config: Config<P, X>) -> Option<Self> {
         if (config.work_limit == 0) | (config.max_retained == 0) | (config.udp_receive < 512) {
             return None;
@@ -550,7 +765,16 @@ impl<
         if in_flight + config.excluded_count as u64 >= HIGH_PORTS {
             return None;
         }
-        if config.portless_source() {
+        if (config.listener_count > P) | (config.unicast_count > P) {
+            return None;
+        }
+        if (config.server_hold_ms == 0)
+            | (config.server_hold_ms >= CLOCK_LIMIT)
+            | (config.held_max == 0)
+        {
+            return None;
+        }
+        if !config.tables_valid() {
             return None;
         }
         Some(Dns {
@@ -561,6 +785,8 @@ impl<
             draw: None,
             server_idle: None,
             output: Queue::new(),
+            asked: Queue::new(),
+            next_handle: 0,
             config,
             lookups: Slots::new(lookup::empty()),
             rtts: Slots::new(Rtt::ZERO),
@@ -569,8 +795,8 @@ impl<
         })
     }
 
-    /// The current question of the lookup in slot `slot`: what a queued
-    /// `Queued::Query` with that slot asks.
+    /// The current question of the lookup in slot `slot`: what a query it
+    /// sends now asks.
     fn question(&self, slot: u16) -> Question {
         let at = slot as usize;
         if at >= L {
@@ -589,7 +815,10 @@ impl<
     }
 
     /// One input, at most one output (`Interface.Engine.step`).
-    pub fn step(&mut self, input: Input<S>) -> Option<Output> {
+    pub fn step(&mut self, input: Input<B, S>) -> Option<Output<B>>
+    where
+        B: Octets,
+    {
         match input {
             Input::Lookup(request) => self.lookup(request),
             Input::PartialRead { .. } => None,
@@ -617,31 +846,32 @@ impl<
                 self.entropy(id, port);
                 None
             }
+            Input::Tick { elapsed_ms } => {
+                if elapsed_ms < CLOCK_LIMIT - self.now {
+                    self.tick(elapsed_ms);
+                }
+                None
+            }
+            Input::ReduceUdp { handle, size_bytes } => {
+                self.reduce_udp(handle, size_bytes);
+                None
+            }
             Input::Drain => match self.output.pop() {
                 None => None,
-                Some(queued) => Some(self.emit(queued)),
+                Some(queued) => Some(queued.emit()),
             },
-        }
-    }
-
-    /// The output a queued one stands for: a query gets the question of
-    /// its lookup, copied now, while the slot still holds that lookup.
-    fn emit(&self, queued: Queued) -> Output {
-        match queued {
-            Queued::Query {
+            Input::Malformed {
                 route,
-                id,
-                slot,
-                opt,
-            } => Output::Query {
-                route,
-                id,
-                question: self.question(slot),
-                opt,
-            },
-            Queued::Connect { local, remote } => Output::Connect { local, remote },
-            Queued::Close { key } => Output::Close { key },
-            Queued::Failed { handle, why } => Output::Failed { handle, why },
+                octets,
+                opt_present,
+            } => {
+                self.malformed(route, octets, opt_present);
+                None
+            }
+            Input::Answer { handle } => {
+                self.answer(handle);
+                None
+            }
         }
     }
 
@@ -675,11 +905,16 @@ impl<
         self.opening_count
     }
 
-    /// `retainedCredits`: queued outputs, connections, opens and the
-    /// credits reserved by live lookups.
+    /// Held questions.
+    pub fn held(&self) -> usize {
+        self.asked.len()
+    }
+
+    /// `retainedCredits`: queued outputs, held questions, connections,
+    /// opens and the credits reserved by live lookups.
     pub fn retained(&self) -> u64 {
-        let fixed =
-            self.output.len() as u64 + self.connection_count as u64 + self.opening_count as u64;
+        let queues = self.output.len() as u64 + self.asked.len() as u64;
+        let fixed = queues + self.connection_count as u64 + self.opening_count as u64;
         fixed + self.client_credits
     }
 
@@ -712,7 +947,7 @@ impl<
 
     /// `enqueue`: a full queue cannot happen while credit is reserved, and
     /// then the output is dropped.
-    fn enqueue(&mut self, output: Queued) {
+    fn enqueue(&mut self, output: Queued<B>) {
         let _ = self.output.push(output);
     }
 
@@ -738,15 +973,17 @@ impl<
         }
     }
 
-    /// `loseConnection`: drop the connection, its unsent writes, and
-    /// reschedule the lookups that had a transmission on it.
+    /// `loseConnection`: drop the connection, the questions held on it,
+    /// its unsent writes, and reschedule the lookups that had a
+    /// transmission on it.
     fn lose_connection(&mut self, key: u64) {
         self.connection_count = table::remove(
             &mut self.connections,
             self.connection_count,
             &table::KeyIs(key),
         );
-        table::drop_outputs(&mut self.output, &table::Uses(key));
+        table::drop_where(&mut self.asked, &table::Uses(key));
+        table::drop_where(&mut self.output, &table::Uses(key));
         lookup::lose_all(&mut self.lookups, key, self.now);
     }
 
@@ -762,7 +999,7 @@ impl<
     /// `Transition.lookup` and its alternatives: a duplicate handle is
     /// ignored, no room answers busy at once, an invalid request fails,
     /// an expired one times out, and a valid one begins.
-    fn lookup(&mut self, request: Lookup<S>) -> Option<Output> {
+    fn lookup(&mut self, request: Lookup<S>) -> Option<Output<B>> {
         if self.handle_in_use(request.handle) {
             return None;
         }
@@ -807,6 +1044,33 @@ impl<
             self.lookups.take_free();
             self.client_credits += 2 * self.config.work_limit as u64 + 1;
         }
+    }
+
+    /// `Transition.reduceUdp`: the lookup `handle` offers `size` octets
+    /// from now on, for one unit of its work, where `ReduceAllowed` holds.
+    fn reduce_udp(&mut self, handle: u64, size: u16) {
+        let at = self.lookups.find(&table::HandleIs(handle));
+        if at < self.lookups.count {
+            let slot = self.lookups.slot(at);
+            if slot < L {
+                let allowed = lookup::reduce_allowed(
+                    &self.lookups.rows[slot],
+                    self.now,
+                    size,
+                    self.config.udp_receive,
+                );
+                if allowed {
+                    self.reduce_row(slot, size);
+                }
+            }
+        }
+    }
+
+    /// The row in slot `slot` offers `size` octets and has one unit of
+    /// work less, with its two credits (`pendingCredits`).
+    fn reduce_row(&mut self, slot: usize, size: u16) {
+        self.lookups.rows[slot].udp_size = size;
+        self.spend(slot);
     }
 
     /// Whether an outstanding lookup has handle `handle`.

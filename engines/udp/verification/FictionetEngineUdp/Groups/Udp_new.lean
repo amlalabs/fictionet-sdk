@@ -58,7 +58,7 @@ def Udp.new
                 (Udp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueueDeliveryM
                 N M fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst)
                 ()
-            let a1 := Array.repeat 14#usize 0#u64
+            let a1 := Array.repeat 13#usize 0#u64
             ok (some
               {
                 ip,
@@ -67,8 +67,8 @@ def Udp.new
                 inboxes := a,
                 answer := none,
                 pending := none,
-                report := none,
-                report_turn := false,
+                verdict := none,
+                verdict_turn := false,
                 drops := a1
               })
 

@@ -188,17 +188,22 @@ def datagram (d : Datagram B) : UdpSpec.Datagram :=
 def outgoing (o : Outgoing B) : UdpSpec.Outgoing :=
   { source := addr o.source, destination := addr o.destination,
     bytes := o.header.val.map octet ++ bytes o.payload, options := bytes o.options,
-    ttl := o.ttl.map octet, tos := o.tos.map octet, id := o.id.map port,
+    ttl := o.ttl.map octet, tos := o.tos.map octet,
     dontFragment := o.dont_fragment }
 
 def request : Request B → UdpSpec.Request
   | .Send o => .send (outgoing bytes o)
   | .Advise a => .advise (advice a)
 
+def verdict : Verdict B → UdpSpec.Verdict
+  | .PortUnreachable d => .portUnreachable (datagram bytes d)
+  | .Release => .release
+
 def ipOutput : IpOutput B → UdpSpec.IpOutput
   | .Send o => .send (outgoing bytes o)
   | .Advise a => .advise (advice a)
   | .PortUnreachable d => .portUnreachable (datagram bytes d)
+  | .Release => .release
 
 end Messages
 
@@ -210,35 +215,42 @@ theorem user_room_spec {P B : Type} {N M : Usize} (ip : Ip P)
   unfold Udp.user_room
   cases s.pending <;> cases s.answer <;> rfl
 
+theorem ip_room_spec {P B : Type} {N M : Usize} (ip : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M) :
+    Udp.ip_room ip asRef s = ok s.verdict.isNone := by
+  unfold Udp.ip_room
+  cases s.verdict <;> rfl
+
 /-- `drainAnswer`: the answer waiting is given, and none waits after. -/
 theorem answer_next_spec {P B : Type} {N M : Usize} (s : Udp P B N M) :
     Udp.Insts.Fictionet_coreSourceAnswer.next s = ok (s.answer, { s with answer := none }) := by
   rfl
 
 /-- What the engine has for IP, as the spec state holds it: the waiting
-request, the waiting Port Unreachable report, and whose turn it is. -/
+request, the waiting verdict, and whose turn it is. -/
 def IpRel {P B : Type} {N M : Usize} (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
     (a : UdpSpec.State) : Prop :=
-  s.pending.map (request bytes) = a.pending ∧ s.report.map (datagram bytes) = a.report ∧
-    s.report_turn = (a.ipTurn == .report)
+  s.pending.map (request bytes) = a.pending ∧ s.verdict.map (verdict bytes) = a.verdict ∧
+    s.verdict_turn = (a.ipTurn == .verdict)
 
 /-- `drainIp`, for every state: the engine gives IP what the spec's
 `ipOutput` gives, and is left as the spec is left. Only the waiting
-request, the waiting report and the turn change. -/
+request, the waiting verdict and the turn change. -/
 theorem ip_next_refines {P B : Type} {N M : Usize} (bytes : B → List UdpSpec.Octet)
     (s : Udp P B N M) (a : UdpSpec.State) (h : IpRel bytes s a) :
     ∃ o s', Udp.Insts.Fictionet_coreSourceIpOutput.next s = ok (o, s') ∧
       o.map (ipOutput bytes) = (UdpSpec.ipOutput a).1 ∧
       IpRel bytes s' (UdpSpec.ipOutput a).2 ∧
-      s' = { s with pending := s'.pending, report := s'.report, report_turn := s'.report_turn } := by
+      s' = { s with pending := s'.pending, verdict := s'.verdict,
+                    verdict_turn := s'.verdict_turn } := by
   obtain ⟨hp, hr, ht⟩ := h
-  rcases s with ⟨ip, config, bindings, inboxes, answer, pending, report, turn, drops⟩
+  rcases s with ⟨ip, config, bindings, inboxes, answer, pending, v, turn, drops⟩
   simp only at hp hr ht
-  rcases a with ⟨addresses, ips, bound, cap, inbox, rb, rcap, eph, ru, rc, ans, apending, areport, aturn,
-    adrops⟩
+  rcases a with ⟨addresses, ips, bound, cap, inbox, rb, rcap, eph, ru, rc, ans, apending, averdict,
+    aturn, adrops⟩
   simp only at hp hr ht
   subst hp hr
-  rcases pending with _ | (o | adv) <;> rcases report with _ | r <;> cases turn <;> cases aturn <;>
+  rcases pending with _ | (o | adv) <;> rcases v with _ | (r | _) <;> cases turn <;> cases aturn <;>
     simp at ht
   all_goals exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, rfl⟩
 

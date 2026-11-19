@@ -141,7 +141,7 @@ theorem charge_same (h : Core c s a) {a' : Http3Engine.Connection} (hl : a'.lowe
     (hu : a'.upper = a.upper) (hd : a'.deferredControl = a.deferredControl) (hq : a'.qpack = a.qpack) :
     ChargeOf s.charge a' := by
   rw [ChargeOf, hl, hu, deferred_eq hd hq]
-  exact ⟨h.application, h.mandatory, h.upperCharge, quiet_of h hd hq⟩
+  exact ⟨h.application, h.mandatory, h.upperCharge, quiet_of h hd hq, h.applicationItems, h.upperItems⟩
 
 theorem bounded_lt (h : Rel c s a) :
     s.charge.application.val < 2 ^ 62 ∧ s.charge.mandatory.val < 2 ^ 62 ∧ s.charge.upper.val < 2 ^ 62 := by
@@ -151,6 +151,16 @@ theorem bounded_lt (h : Rel c s a) :
   simp only at b
   rw [h.application, h.mandatory, h.upperCharge]
   have := Nat.le_add_right (Output.mandatoryCharge a.lower) (Output.deferred a)
+  omega
+
+/-- The item counts of a reachable state stay below 2^62. -/
+theorem items_lt (h : Rel c s a) :
+    s.charge.application_items.val < 2 ^ 62 ∧ s.charge.upper_items.val < 2 ^ 62 := by
+  have b := h.bounded
+  have := h.fits.lowerItems; have := h.fits.upperItems
+  unfold Output.Bounded capacity at b
+  simp only at b
+  rw [h.applicationItems, h.upperItems]
   omega
 
 /-- One command with the owed feedback: the mandatory charge of a queue
@@ -164,35 +174,56 @@ theorem one_plus_feedback (h : Rel c s a) :
   obtain ⟨m, hm', hmv⟩ := u64_add 1#u64 (UScalar.cast .U64 n) (by simp only [hnv]; simp; omega)
   exact ⟨n, m, hn, hm', by rw [hmv, hnv]; rfl⟩
 
+/-- The charge after `k` notifications of one unit each: `hU` gives both
+the charge and the item count. -/
 theorem plus_upper_spec (h : Rel c s a) (k : U64) (hk : k.val ≤ 2) :
-    ∃ ch, Http3.plus_upper s k = ok ch ∧ ch.application = s.charge.application ∧
-      ch.mandatory = s.charge.mandatory ∧ ch.upper.val = s.charge.upper.val + k.val := by
+    ∃ ch, Http3.plus_upper s k = ok ch ∧
+      (ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items) ∧
+      ch.mandatory = s.charge.mandatory ∧
+      (ch.upper.val = s.charge.upper.val + k.val ∧ ch.upper_items.val = s.charge.upper_items.val + k.val) := by
   have := bounded_lt h
+  have := items_lt h
   obtain ⟨z, hz, hzv⟩ := u64_add s.charge.upper k (by omega)
-  exact ⟨{ s.charge with upper := z }, by unfold Http3.plus_upper; rw [hz, bind_ok], rfl, rfl, hzv⟩
+  obtain ⟨y, hy, hyv⟩ := u64_add s.charge.upper_items k (by omega)
+  exact ⟨{ s.charge with upper := z, upper_items := y },
+    by unfold Http3.plus_upper; rw [hz, bind_ok, hy, bind_ok], ⟨rfl, rfl⟩, rfl, ⟨hzv, hyv⟩⟩
 
 theorem plus_mandatory_spec (h : Rel c s a) (k : U64) (hk : k.val < 2 ^ 63) :
-    ∃ ch, Http3.plus_mandatory s k = ok ch ∧ ch.application = s.charge.application ∧
-      ch.mandatory.val = s.charge.mandatory.val + k.val ∧ ch.upper = s.charge.upper := by
+    ∃ ch, Http3.plus_mandatory s k = ok ch ∧
+      (ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items) ∧
+      ch.mandatory.val = s.charge.mandatory.val + k.val ∧
+      (ch.upper = s.charge.upper ∧ ch.upper_items = s.charge.upper_items) := by
   have := bounded_lt h
   obtain ⟨z, hz, hzv⟩ := u64_add s.charge.mandatory k (by omega)
-  exact ⟨{ s.charge with mandatory := z }, by unfold Http3.plus_mandatory; rw [hz, bind_ok], rfl, hzv, rfl⟩
+  exact ⟨{ s.charge with mandatory := z }, by unfold Http3.plus_mandatory; rw [hz, bind_ok], ⟨rfl, rfl⟩, hzv,
+    ⟨rfl, rfl⟩⟩
 
+/-- The charge after `k` application commands of one unit each. -/
 theorem plus_application_spec (h : Rel c s a) (k : U64) (hk : k.val ≤ 1) :
-    ∃ ch, Http3.plus_application s k = ok ch ∧ ch.application.val = s.charge.application.val + k.val ∧
-      ch.mandatory = s.charge.mandatory ∧ ch.upper = s.charge.upper := by
+    ∃ ch, Http3.plus_application s k = ok ch ∧
+      (ch.application.val = s.charge.application.val + k.val ∧
+        ch.application_items.val = s.charge.application_items.val + k.val) ∧
+      ch.mandatory = s.charge.mandatory ∧ (ch.upper = s.charge.upper ∧ ch.upper_items = s.charge.upper_items) := by
   have := bounded_lt h
+  have := items_lt h
   obtain ⟨z, hz, hzv⟩ := u64_add s.charge.application k (by omega)
-  exact ⟨{ s.charge with application := z }, by unfold Http3.plus_application; rw [hz, bind_ok], hzv, rfl, rfl⟩
+  obtain ⟨y, hy, hyv⟩ := u64_add s.charge.application_items k (by omega)
+  exact ⟨{ s.charge with application := z, application_items := y },
+    by unfold Http3.plus_application; rw [hz, bind_ok, hy, bind_ok], ⟨hzv, hyv⟩, rfl, ⟨rfl, rfl⟩⟩
 
 theorem plus_error_spec (h : Rel c s a) :
-    ∃ ch, Http3.plus_error s = ok ch ∧ ch.application = s.charge.application ∧
-      ch.mandatory.val = s.charge.mandatory.val + 1 ∧ ch.upper.val = s.charge.upper.val + 1 := by
+    ∃ ch, Http3.plus_error s = ok ch ∧
+      (ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items) ∧
+      ch.mandatory.val = s.charge.mandatory.val + 1 ∧
+      (ch.upper.val = s.charge.upper.val + 1 ∧ ch.upper_items.val = s.charge.upper_items.val + 1) := by
   have := bounded_lt h
+  have := items_lt h
   obtain ⟨z, hz, hzv⟩ := u64_add s.charge.mandatory 1#u64 (by simp; omega)
   obtain ⟨y, hy, hyv⟩ := u64_add s.charge.upper 1#u64 (by simp; omega)
-  exact ⟨{ s.charge with mandatory := z, upper := y }, by unfold Http3.plus_error; rw [hz, bind_ok, hy, bind_ok],
-    rfl, by simpa using hzv, by simpa using hyv⟩
+  obtain ⟨x, hx, hxv⟩ := u64_add s.charge.upper_items 1#u64 (by simp; omega)
+  exact ⟨{ s.charge with mandatory := z, upper := y, upper_items := x },
+    by unfold Http3.plus_error; rw [hz, bind_ok, hy, bind_ok, hx, bind_ok],
+    ⟨rfl, rfl⟩, by simpa using hzv, ⟨by simpa using hyv, by simpa using hxv⟩⟩
 
 /-! ## Connection errors -/
 
@@ -204,10 +235,11 @@ theorem error_code_spec (e : fictionet_engine_http3.Error) :
 /-- The charge after a connection error: one close command and one
 notice. -/
 theorem error_charge (h : Core c s a) (e : fictionet_engine_http3.Error) (ch : fictionet_engine_http3.Charge)
-    (hA : ch.application = s.charge.application) (hM : ch.mandatory.val = s.charge.mandatory.val + 1)
-    (hU : ch.upper.val = s.charge.upper.val + 1) :
+    (hA : ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items)
+    (hM : ch.mandatory.val = s.charge.mandatory.val + 1)
+    (hU : ch.upper.val = s.charge.upper.val + 1 ∧ ch.upper_items.val = s.charge.upper_items.val + 1) :
     ChargeOf ch (Http3Engine.connectionError a (error e)) := by
-  refine ⟨?_, ?_, ?_, quiet_of h rfl rfl⟩
+  refine ⟨?_, ?_, ?_, quiet_of h rfl rfl, ?_, ?_⟩
   · simp only [Http3Engine.connectionError, Http3Engine.emit, app_snoc, hA, h.application]
     simp [Output.Mandatory]
   · have hd : Output.deferred (Http3Engine.connectionError a (error e)) = Output.deferred a :=
@@ -219,6 +251,10 @@ theorem error_charge (h : Core c s a) (e : fictionet_engine_http3.Error) (ch : f
   · simp only [Http3Engine.connectionError, Http3Engine.emit, hU, h.upperCharge, List.map_append,
       List.sum_append]
     simp [Output.upper]
+  · simp only [Http3Engine.connectionError, Http3Engine.emit, items_snoc, hA, h.applicationItems]
+    simp [Output.Mandatory]
+  · simp only [Http3Engine.connectionError, Http3Engine.emit, hU, List.length_append]
+    simp [h.upperItems]
 
 /-- RFC 9114 section 8: the connection error every closing path shares. -/
 theorem connection_error_core (h : Core c s a) (e : fictionet_engine_http3.Error)
@@ -226,11 +262,12 @@ theorem connection_error_core (h : Core c s a) (e : fictionet_engine_http3.Error
     ∃ s', Http3.connection_error s e = ok s' ∧ s'.config = s.config ∧ Core c s' (Http3Engine.connectionError a (error e)) := by
   have h1 : Core c { s with closed := true } { a with closed := true } :=
     { h with closed := rfl, unfilled := by unfilled_of h.unfilled }
-  obtain ⟨fA, fM, fU, _⟩ := fit
+  obtain ⟨fA, fM, fU, _, fAI, fUI⟩ := fit
   have fA' : Output.applicationCharge (a.lower ++ [lower c (.Close e)]) ≤ (capacity s.config).lower := fA
   have fM' : Output.mandatoryCharge (a.lower ++ [lower c (.Close e)]) + Output.deferred a ≤ (capacity s.config).mandatory :=
     fM
-  obtain ⟨s1, hs1, hc1, hr1⟩ := command_core h1 (.Close e) ⟨fA', fM'⟩ (fun _ => rfl)
+  have fAI' : Output.applicationItems (a.lower ++ [lower c (.Close e)]) ≤ (capacity s.config).lowerItems := fAI
+  obtain ⟨s1, hs1, hc1, hr1⟩ := command_core h1 (.Close e) ⟨fA', fM', fAI'⟩ (fun _ => rfl)
   obtain ⟨n, hn, hnv⟩ := error_code_spec e
   have fU' : (((Http3Engine.emit { a with closed := true } [lower c (.Close e)] []).upper ++
       [upper (.Closed (.Application n))]).map Output.upper).sum ≤
@@ -238,7 +275,12 @@ theorem connection_error_core (h : Core c s a) (e : fictionet_engine_http3.Error
     have := fU
     simp only [Http3Engine.connectionError, Http3Engine.emit] at this
     simpa [Http3Engine.emit, upper, cause, hnv] using this
-  obtain ⟨s2, hs2, hc2, hr2⟩ := notify_core hr1 (.Closed (.Application n)) (by rw [hc1]; exact fU')
+  have fUI' : ((Http3Engine.emit { a with closed := true } [lower c (.Close e)] []).upper ++
+      [upper (.Closed (.Application n))]).length ≤ (capacity s.config).upperItems := by
+    have := fUI
+    simp only [Http3Engine.connectionError, Http3Engine.emit] at this
+    simpa [Http3Engine.emit] using this
+  obtain ⟨s2, hs2, hc2, hr2⟩ := notify_core hr1 (.Closed (.Application n)) (by rw [hc1]; exact ⟨fU', fUI'⟩)
   have run : Http3.connection_error s e = ok s2 := by
     unfold Http3.connection_error
     rw [hs1, bind_ok, hn, bind_ok]

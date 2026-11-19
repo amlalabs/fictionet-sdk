@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.Sending
+public import FictionetEngineHttp3.Groups.Status
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.mandatory
 public import FictionetEngineHttp3.Groups.lower_charge
@@ -42,7 +43,14 @@ def Http3.charge_command
     ok { self with charge := { self.charge with mandatory := i } }
   else
     let i ← self.charge.application + cost
-    ok { self with charge := { self.charge with application := i } }
+    let i1 ← self.charge.application_items + 1#u64
+    ok
+      {
+        self
+          with
+          charge :=
+            { self.charge with application := i, application_items := i1 }
+      }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::command]:
     Source: 'engines/http3/src/lib.rs' -/
@@ -54,6 +62,23 @@ def Http3.command
   let self1 ← Http3.charge_command self out
   let (_, d) ← fictionet_core.deque.Deque.push_back self1.lower out
   ok { self1 with lower := d }
+
+/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::too_large]:
+    Source: 'engines/http3/src/lib.rs' -/
+def Http3.too_large
+  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
+  (self : Http3 ROWS LOWER UPPER) («at» : Std.Usize) (stream : Std.U64)
+  (row : Row) (abandon : Bool) :
+  Result (Http3 ROWS LOWER UPPER)
+  := do
+  let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
+  let self1 ←
+    if abandon
+    then Http3.owe_cancellation { self with rows := r } stream
+    else ok { self with rows := r }
+  let self2 ← Http3.command self1 (Lower.Status stream Status.FieldsTooLarge)
+  let self3 ← Http3.command self2 (Lower.Finish stream)
+  Http3.command self3 (Lower.Stop stream Error.NoError)
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::stop_reading]:
     Source: 'engines/http3/src/lib.rs' -/
