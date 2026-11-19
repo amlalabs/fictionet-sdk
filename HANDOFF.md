@@ -1,8 +1,43 @@
-# engine-ssh handoff (2026-11-18, end of round 22; "round 14" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 23; "round 15" of the 2026-11-18 chain)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
+
+## Done in round 23
+Axioms of every new theorem: propext, Classical.choice, Quot.sound.
+- 19637e25cc, Fable check of round 22 (two statement-level findings, both fixed by
+  strengthening) and Astra 19:07 SSH-H1:
+  1. `Codec.filterDisplay_length` removed (RFC 4251 9.2 lets the filter replace a control
+     character with a longer safe sequence). The bound is `World.Supported.displayFits` (a
+     text that fits in memory still fits once filtered), used by `laws_worldOf`; the example
+     configuration meets it. `Laws.filterDisplay` unchanged; world.rs doc corrected.
+  2. `Config.DataBounds`' cut half now asks only for `0 < n < bytes.length`; `cut_valid` and
+     `data_split` take the two premises, discharged in `step_data`, `data_head_moves` and
+     `flushService_refines` from `split_fits` (cut ≥ 32755) and `cut_lt`.
+  3. Astra 19:07 SSH-H1 (confirmed against RFC 4253 7: "server and client have different
+     preferred algorithm"): Rust `wrong_guess(c, s)` compares the first kex and host key names
+     of the two KEXINITs (`same_first`), called in `accept_kexinit` with the exchange's own
+     offer; `SshSpec.wrongGuess`'s success arm compares the two heads (failure arm kept).
+     `same_first_spec`, `wrong_guess_spec` (caller `receive_kexinit_spec` unchanged).
+     `wrongGuessW` charges two comparisons, no second negotiation (bound now
+     `kexinitNames c + 3`). Tests `a_guess_is_wrong_when_the_preferred_algorithms_differ`
+     (fails on the old code: the guessed NEWKEYS closed the connection) and
+     `a_guess_is_right_when_the_preferred_algorithms_match`.
+- 41854fc832, brief step 6 (process), SshRefines/Auth.lean: `method_eq_spec`,
+  `count_loop_spec`, `count_spec`, `remaining_count`, `remaining_isEmpty` (`SshSpec.remaining`
+  is multiset difference), `plan_done_spec`, `auth_complete_spec` (= `SshSpec.authComplete`),
+  `method_needed_spec` (= `SshSpec.methodNeeded`), `password_protected_spec`
+  (= `SshSpec.passwordProtected`). New machine-limit premises (owner decision 1, guards of
+  `Laws.plans` and `Laws.negotiated`): `PlansFit c user service` and `MaterialsFit (view m c s)`.
+  `MaterialsFit` should be derivable from `Rel` (the names come from the two KEXINITs); if not,
+  it joins the closing run hypothesis.
+- ae3bad27b8, merged main 5a98eb194c (605 commits; only conflict: HANDOFF.md, deleted in main,
+  kept here). Translation unchanged (`cargo xtask aeneas --check` passes); whole package
+  builds; specs/endtoend builds.
+- Lints: main now has rebuild/lints. Main's CONTRIBUTING.md ("Lints") exempts a crate under
+  engines/ whose refinement proof is in progress: it keeps its own `[lints.rust]` table until
+  its top theorem is proved. So the migration is not due yet; do it after step 7.
 
 ## Done in round 22
 Main did not move (64c137f81d, already merged). Review findings file: no section newer than the
@@ -329,7 +364,24 @@ Check of round 21 (before round 22), two findings, neither a weakened statement:
   `data_head_moves` already shows a data head that does not fit is always split, never stalled;
   the Rust test `data_that_no_longer_fits_is_sent_in_pieces` exercises the Rust path.
 
+Check of round 22 (before round 23), two statement-level findings, both FIXED by
+strengthening in 19637e25cc: (1) `Codec.filterDisplay_length` dropped, `Supported.displayFits`
+in its place; (2) `DataBounds`/`cut_valid`/`data_split` ask only for cuts strictly inside the
+data. No witness finding.
+
 ## Verdicts on review findings
+- SSH-H1 (hourly review 19:07, `wrong_guess` compares with the negotiated winner): confirmed
+  (RFC 4253 7: the guess is wrong when the two sides' preferred kex or host key algorithms
+  differ; counterexample: client [group1, group14], server [group14, group1]) and fixed in Rust,
+  spec and proof, 19637e25cc. The 17:09 follow-up's old-epoch report witness stays open with the
+  witness runs.
+- Main moved (19:30) and "use what main already has" (19:40): main merged (ae3bad27b8). This
+  round wrote no new data structure; the plan counting is over the engine's own `Methods`.
+  The SSH `Ring`/`Slab`/`Ordered` predate main's Queue/Deque/Table; replacing them would
+  change the translation under ~30 proved steps. Left for after the top theorem; to compare
+  with core/verification Queue/Deque/Table then.
+- Strict lints: main has rebuild/lints, but CONTRIBUTING.md exempts engines whose refinement
+  proof is in progress; not due until the top theorem.
 - SSH-H1 (hourly review 17:09, `ReportFits` unconditional in `transmitted_refines`):
   confirmed against engine.rs `on_transmitted`/`impl.transmitted` (the addition runs only for a
   live, pending, current-epoch report) and fixed by strengthening, d6c7bea594. Open: the
@@ -396,21 +448,17 @@ Check of round 21 (before round 22), two findings, neither a weakened statement:
   definition). The findings file's newest section is still the 17:09 hourly review; every
   finding has a verdict above.
 
-## Checks at fb107848fc (round 22)
-- cargo test (34 tests, one new), clippy -D warnings, fmt, `cargo xtask aeneas` and
-  `cargo xtask aeneas --check`: pass.
-- `lake build --wfail` of the whole package: 4384 jobs, pass. specs/endtoend after each spec
-  change (633188f7af, c81b7204ad): 7588 jobs, pass, no edit there. `#print axioms` of
-  `receive_refines`, `receive_spec`, `receive_message_spec`, `receive_kexinit_spec`,
-  `receive_newkeys_spec`, `negotiate_spec`, `wrong_guess_spec`, `flushService_refines`,
-  `reachable_data`, `data_head_moves`: propext, Classical.choice, Quot.sound only.
-- Gate (gate.sh, local, this worktree's private Aeneas, at fb107848fc): FAILED in infrastructure
-  before building, as in rounds 13 to 21: "Lake did not complete its protocol; Lake failed",
-  startup.log (1 byte) in engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc. Record
-  verify-runs/1795058769686023900.json names this worktree's private Aeneas
-  (engine-ssh/gate-aeneas). Needs the coordinator.
-- Benchmarks (instructions per message, measure.sh, R = 20000, 1460-octet data) at fb107848fc:
-  receive 967, flood 930, send 655 (unchanged).
+## Checks (round 23)
+- At 41854fc832 and again after the merge (ae3bad27b8): cargo test (36 tests, two new),
+  clippy -D warnings, fmt, `cargo xtask aeneas` and `cargo xtask aeneas --check`: pass.
+- `lake build --wfail` of the whole package: 4386 jobs, pass (before and after the merge).
+  specs/endtoend after the spec changes: 7529 jobs, pass. After the merge: 7665 jobs, pass (its git-ignored lake-manifest.json was stale against main's lakefile, "protoTcp not in manifest"; moved to manifest-backups/engine-ssh-r23 and regenerated by Lake).
+  `#print axioms` of `wrong_guess_spec`, `negotiate_spec`, `plan_done_spec`,
+  `auth_complete_spec`, `method_needed_spec`, `password_protected_spec`, `reachable_kex`,
+  `step_work`: propext, Classical.choice, Quot.sound only.
+- Gate (gate.sh, local, `cargo xtask verify engine-ssh engines/ssh/verification`, at ae3bad27b8): PASSED (engines/ssh/verification, specs/endtoend, specs/tracecheck build). Record verify-runs/1795065329304456505.json names this worktree and its private Aeneas. The Lake infrastructure failure of rounds 13 to 22 is gone after the merge.
+- Benchmarks: no change to the hot path (the guess test runs once per KEXINIT); the round 22
+  numbers stand (receive 967, flood 930, send 655 instructions per message).
 
 ## Spec inputs (33)
 - Rust and a two-sided step theorem (32): identify, preamble, peerIdentification,
@@ -418,38 +466,46 @@ Check of round 21 (before round 22), two findings, neither a weakened statement:
   sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow, sendData,
   deliverEof, read, programExit, closeChannel, closeAfterExit, retire, globalRequest,
   answerOpen, channelRequest, answerRequest, openLocal, answerGlobal, flushTransport,
-  flushService, receive (round 22).
-- Rust only (1): process.
+  flushService, receive. (`receive_refines` re-checked after the wrong-guess change.)
+- Rust only (1): process (Auth.lean started: plans, method counts, password protection).
 - Neither: none.
 
 ## Next, in the brief's order
-1. Process (brief step 6): one lemma per translated function of auth.rs and connection.rs
-   (service_request, authenticate with publickey/hostbased/password/password_change,
-   connection_message with receive_open, receive_confirmation, receive_open_failure,
-   receive_channel, receive_data, receive_close, receive_request_reply, queue_channel_request,
-   queue_global, receive_global_reply, forward_result), then `process_spec` and
-   `process_refines` with its three branches (guards hold; `excess_head` gives
-   `EngineStep.excessError`; neither gives no step, with `excess_head_spec`,
-   `buffer_full_spec`, `request_full_spec` as exact Boolean equalities). It needs `userFits`
-   for `normalize_user`. The `Laws.part` range at connection.rs:563 is discharged there.
-   Shared-layer leftovers it may need: `remote_port`, `drop_remote_forwards`, Ring
-   `push_front_spec` (only if a caller needs it).
-2. Witness runs (correction 4 leftovers; receive now exists, process still needed for the
-   channel and authentication runs): Fable round 12 finding 4 (run with peer input), the
-   rekey-due tick witness, the transmitted and banner witnesses, the SSH-H1 (17:09) old-epoch
-   report witness, the round 16 channel run, and Fable round 21 finding 1 (the splitData run
-   with a material-dependent payload limit and a second key exchange).
+1. Process (brief step 6). Done: `plan_done`, `auth_complete`, `method_needed`,
+   `password_protected` (SshRefines/Auth.lean). Remaining, one lemma per translated function:
+   - auth.rs: `Methods.has`/`add` and `can_continue` (= `SshSpec.canContinue`: the Rust adds
+     each plan's k-th occurrence of a method when k ≥ the completed count, which is
+     `remaining` with first occurrences erased; `add` keeps first occurrences, which is
+     `eraseDups`; "none" never occurs since plans name only the three methods, World.lean:99),
+     `auth_reply`, `auth_result` (both branches), `session`, `publickey_ok`, `hostbased_ok`,
+     `password`, `password_change`, `authenticate` (every method), `service_request`,
+     `userauth_started`, `process_message`, `process`;
+   - connection.rs: `connection_message` with `receive_open`, `receive_confirmation`,
+     `receive_open_failure`, `receive_channel`, `receive_data` (discharges the `Laws.part`
+     range at connection.rs:563), `receive_close`, `receive_request_reply`,
+     `queue_channel_request`, `queue_global`, `receive_global_reply`, `forward_result`;
+   - `process_spec`, then `process_refines` with three branches (guards hold; `excess_head`
+     gives `EngineStep.excessError`; neither gives no step, with `excess_head_spec`,
+     `buffer_full_spec`, `request_full_spec` as exact Boolean equalities). Needs `userFits`,
+     `PlansFit`, and `MaterialsFit` (try to derive it from `Rel` first).
+2. Witness runs (need process for the channel and authentication runs): Fable round 12
+   finding 4 (run with peer input), the rekey-due tick witness, the transmitted and banner
+   witnesses, the SSH-H1 (17:09) old-epoch report witness, the round 16 channel run, Fable
+   round 21 finding 1 (the splitData run), and a wrong-guess run (exactly one packet skipped,
+   as in the new Rust test).
 3. Closing (brief step 7): one run hypothesis gathering TickFits, ReportFits, DrawFits,
-   EpochFits, Dh.HeldFits, Dh.AnswerFits, cookieFits, userFits, forwardsFit, ServiceFits and
-   ReceiveFits, with the 64-bit horizon, the default configuration and witness runs meeting
-   it; `rust_reachable_rel` by induction over the plain run (CROSS-H1). Then the adapter (E2E-4,
-   owner decision 9: after the engine).
+   EpochFits, Dh.HeldFits, Dh.AnswerFits, cookieFits, userFits, forwardsFit, ServiceFits,
+   ReceiveFits, PlansFit and MaterialsFit (unless derived), with the 64-bit horizon, the
+   default configuration and witness runs meeting it; `rust_reachable_rel` by induction over
+   the plain run (CROSS-H1). Then the adapter (E2E-4, owner decision 9: after the engine).
 4. Open finding items: E2E-4, W-4, the rest of SSH-H1 (14:41: `read_most` from the Rust
    transition, the two-read witness).
 5. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1 credit part) only.
-6. For the specs/endtoend lane: composed connections need different `Config.connection`;
-   `Config.DataBounds` gained the cut-validity half and `Codec` gained `filterDisplay_length`.
-7. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 22).
+6. For the specs/endtoend lane: `Codec.filterDisplay_length` is gone and `Config.DataBounds`'
+   cut half has `0 < n < length` premises (endtoend needed no edit).
+7. After the top theorem: the workspace lints (CONTRIBUTING.md exemption ends), and a look
+   at main's Queue/Deque/Table for the engine's own rings and slab.
+8. The local gate passes again (round 23); nothing for the coordinator.
 
 ## Decisions and spec gaps
 - Spec limits for a channel's requestsOut and forwards: none, trusted growth (brief: leave).
@@ -465,8 +521,10 @@ only), userFits and forwardsFit (answerGlobal), Dh.HeldFits and EpochFits
 (flushTransport), Dh.AnswerFits (receive_dh_spec), `ServiceFits` (flushService:
 FailureFits, RemoteFits, RequestsOutFits, each only for the head of ready that uses it), and
 `ReceiveFits` (receive: draw, answer, epoch, each only where the Rust uses it). The closing
-step gathers them into one run hypothesis. The remaining guarded `Laws` fields (plans,
-normalizeUser, normalizePassword, changePrompt, fakeX11Cookie) are discharged the same way where
+step gathers them into one run hypothesis. Round 23 (Auth.lean, for process): `PlansFit`
+(the user's plans fit; guard of `Laws.plans`) and `MaterialsFit` (both keys' negotiated names
+fit; guard of `Laws.negotiated`; likely derivable from `Rel`). The remaining guarded `Laws`
+fields (normalizeUser, normalizePassword, changePrompt, fakeX11Cookie) are discharged the same way where
 a step proof calls them.
 
 ## Rules followed and tooling notes
