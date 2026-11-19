@@ -887,6 +887,19 @@ theorem transmit_fragments4_spec : TransmitFragments4 bytes := by
       exact fit (fitsIff.mp ((IpSpec.sentFragments4_fits_iff d4 rel.routeFamily defaults
         frag frag' planned planned' nh nh').mpr fit'))
 
+/-- `send` on any request from an IPv4 source to an IPv4 destination, clipped
+to its buffers as `step` does: the spec's `UpperStep` for `Message.send`,
+under `Rel` and the stream's room for the eight draws of an Identification.
+No contract is left: `transmit_fragments`' is `transmit_fragments4_spec`. -/
+theorem send4_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (r : engine.Send B) (src dst : U32) (hs : r.source = .V4 src) (hd : r.destination = .V4 dst)
+    (room : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength) :
+    ∃ r' b s', engine.Send.clipped inst.coreconvertAsRefSelfSliceU8Inst r = ok r' ∧
+      send.Ip.send inst s r' = ok (b, s') ∧ UpperStep bytes s m (.send (send bytes r)) b s' :=
+  send4_refines_of bytes (transmit_fragments4_spec bytes) inst laws s m rel r src dst hs hd room
+
 end Contract
 
 end IpRust
@@ -895,3 +908,4 @@ end IpRust
 #print axioms IpRust.fragment_room_spec
 #print axioms IpRust.fragments_storage
 #print axioms IpRust.transmit_fragments4_spec
+#print axioms IpRust.send4_refines
