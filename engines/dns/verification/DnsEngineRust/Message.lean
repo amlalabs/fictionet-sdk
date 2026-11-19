@@ -196,22 +196,26 @@ theorem foldNat_eq (x : UInt8) : foldNat x.toNat = (Dns.foldCase x).toNat := by
     omega
   · simp only [h, ite_false]
 
-theorem fold_spec (b : U8) : ∃ v : U8, message.fold b = ok v ∧ v.val = foldNat b.val := by
-  unfold message.fold foldNat
+/-- The core's ASCII case fold (`fictionet_core::domain_names::fold_case`),
+which the name comparison calls, is `foldNat`. -/
+theorem fold_spec (b : U8) :
+    ∃ v : U8, fictionet_core.domain_names.fold_case b = ok v ∧ v.val = foldNat b.val := by
+  unfold fictionet_core.domain_names.fold_case foldNat
   by_cases h : 65 ≤ b.val ∧ b.val ≤ 90
-  · have h1 : b ≥ 65#u8 := by scalar_tac
-    have h2 : b ≤ 90#u8 := by scalar_tac
+  · have h1 : ¬ b < 65#u8 := by scalar_tac
+    have h2 : ¬ b > 90#u8 := by scalar_tac
     obtain ⟨v, hv, hvv⟩ := TableProofs.ok_of_spec (U8.add_spec (x := b) (y := 32#u8) (by scalar_tac))
     refine ⟨v, by simp [h1, h2, hv], ?_⟩
     simp only [h, and_self, ite_true]
     simpa using hvv
-  · have hc : ¬ (b ≥ 65#u8 ∧ b ≤ 90#u8) := by
-      intro hc; exact h ⟨by scalar_tac, by scalar_tac⟩
-    refine ⟨b, ?_, by simp [h]⟩
-    by_cases h1 : b ≥ 65#u8
-    · have h2 : ¬ b ≤ 90#u8 := fun h2 => hc ⟨h1, h2⟩
-      simp [h1, h2]
+  · refine ⟨b, ?_, by simp [h]⟩
+    by_cases h1 : b < 65#u8
     · simp [h1]
+    · have h2 : b > 90#u8 := by
+        have : ¬ b.val < 65 := by scalar_tac
+        have : 90 < b.val := by omega
+        scalar_tac
+      simp [h1, h2]
 
 /-- The engine's name octet at `i`, folded; 0 past the 255-octet wire. -/
 def ourOctet (wire : List U8) (i : Nat) : Nat :=
@@ -258,7 +262,7 @@ theorem label_is_loop_spec (here mine : Usize) (a : Array U8 255#usize) (bytes :
     -- The engine's octet.
     obtain ⟨ou, hou, houv⟩ : ∃ ou : U8, (if i3 < 255#usize then do
         let i4 ← Array.index_usize a i3
-        message.fold i4 else ok 0#u8) = ok ou ∧ ou.val = ourOctet a.val (mine.val + k.val) := by
+        fictionet_core.domain_names.fold_case i4 else ok 0#u8) = ok ou ∧ ou.val = ourOctet a.val (mine.val + k.val) := by
       by_cases h3 : i3 < 255#usize
       · have h3' : i3.val < 255 := by scalar_tac
         obtain ⟨i4, hi4, hi4v⟩ := TableProofs.ok_of_spec

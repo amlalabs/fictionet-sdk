@@ -10,6 +10,7 @@
 //! decoded message and needs no law about the codec.
 
 use crate::names::Name;
+use fictionet_core::domain_names::fold_case;
 
 /// The octets of a received message. The handle is moved into the engine
 /// with the message and handed back with any result that names parts of it.
@@ -81,15 +82,6 @@ fn be16(bytes: &[u8], at: usize) -> u16 {
 /// QR clear: a query.
 pub fn query_header(bytes: &[u8]) -> bool {
     (bytes.len() >= 12) & (octet(bytes, 2) < 128)
-}
-
-/// RFC 1035 section 2.3.3: ASCII letters compare without case.
-fn fold(byte: u8) -> u8 {
-    if (byte >= 65) & (byte <= 90) {
-        byte + 32
-    } else {
-        byte
-    }
 }
 
 impl<B: Octets, const R: usize> Message<B, R> {
@@ -335,9 +327,9 @@ impl<B: Octets, const R: usize> Message<B, R> {
         }
         let mut k = 1;
         while k <= tag as usize {
-            let theirs = fold(octet(bytes, here + k));
+            let theirs = fold_case(octet(bytes, here + k));
             let ours = if mine + k < 255 {
-                fold(name.wire[mine + k])
+                fold_case(name.wire[mine + k])
             } else {
                 0
             };

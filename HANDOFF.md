@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 25, unchanged since
+Input count against the spec's 15 (end of round 26, unchanged since
 round 23): 13 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
@@ -56,6 +56,44 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 26 (main had not moved, `5a98eb194c`; Fable round-25 check: one
+finding, fixed first; Astra file: the 19:40 and 19:50 owner notes had no
+verdict, recorded below; the brief's next items still wait on the
+decisions in open items 1 and 4, so the round went to the must-fix
+performance item 8 and the 19:40 rule):
+
+- `a1b2fcbf98`, Fable round-25 finding 1 (the `wake` witnesses never
+  reached `lookupTime`'s open branch or `closeTime`): `tcp_run` now also
+  states `Rel creditConfig st3 { tcpOpened with output := [] }` (after
+  the `Connect` drain). `WakeRun.wake_opening`: through `wake_spec` on
+  that state, `w.map val = some 10000`, the open's timeout, with `0 <
+  10000 < tcpReq.deadline` (30000) and the lookup's `next` 0 not counted.
+  `WakeRun.wake_idle`: `idle_run` at 4999 ms (one server connection,
+  nothing outstanding), `w.map val = some 5000` = activity 0 + server
+  idle 5000, after the clock. A client connection cannot give the second
+  witness: the spec never sets `negotiatedIdle`, so a client idle timeout
+  is 0 and the tick that leaves the connection idle closes it.
+- `958ca07725`, Astra 19:07 DNS-H3 and the owner's 18:55 performance
+  rule, the DNS part of the codec cost (`protocols/dns`, this lane's
+  codec crate): `Chains::build` rebuilds a kept table writing only the
+  positions before the new end (`stop`: later positions read 0, as in a
+  new table); `Scratch` (chain table and the checking parser) is passed
+  to `Message::emitter` and `Name::emitter` as `&'a mut Scratch`, and
+  `WriteMessage`/`WriteName` borrow the table instead of owning a copy;
+  `ReadMessage`'s `Parse::reset` clears only history positions below the
+  last offset. Test `a_kept_scratch_and_reader_answer_as_new_ones` (fails
+  if reset skips the clearing). Translation regenerated (same 12
+  axioms), codec proofs unchanged and building. Instructions: encode
+  17198 -> 10842 (kept scratch), decode 5938 -> 5456 (kept reader);
+  hickory-proto 5578 and 1771. Ten-run table:
+  `engine-dns-target/msgs/dns-codec-perf-r26.md`; the bench project
+  (`difftest-refs/dns-bench`) now has kept and new variants and
+  `fictionet_header_only`.
+- The 19:40 rule (use main's shared code): the engine's private ASCII
+  case fold (`message::fold`) is replaced by core's
+  `domain_names::fold_case`; `Message.fold_spec` is restated for it
+  (same conclusion, `foldNat`). Commit below, with its checks.
 
 Round 25 (main moved to `5a98eb194c`, candidate 8r, merged at the end of
 the round in `57fb35da20`: only conflict `HANDOFF.md`, which main deletes
@@ -580,6 +618,47 @@ Round 11 (main had not moved, `64c137f81d`):
   `rel_iff : Rel cfg st s ↔ Inv cfg st ∧ s = viewOf st`.
 
 ## Verdicts
+
+Fable round-25 check (`WakeRun.lean`), handled in round 26:
+1. `wake_start` and `wake_held` never reach `lookupTime`'s open branch or
+   `closeTime`, and `wake_held` (0 at time 0) would pass a `wake` that
+   returned 0 whenever anything is pending: confirmed. Fixed in
+   `a1b2fcbf98` with two witnesses through `wake_spec`, each nonzero. The
+   finding's first state needed one correction: on `tcpOpened` itself the
+   output queue holds the `Connect`, so the spec's `wake` is `now` (0);
+   the witness uses the state after the drain, where it is the open's
+   timeout 10000. The second uses a server connection (`idle_run` at
+   4999 ms, wake 5000), because a client connection's idle timeout is
+   always 0 in the spec (`negotiatedIdle` is never set), so `tcpConnected`
+   has no state with nothing outstanding and a nonzero close time.
+
+Astra file, rechecked in round 26 (sections after 19:07 without a
+verdict: "Main moved" 19:30, "use what main already has" 19:40, "codec
+gap" 19:50):
+- 19:30 main moved: merged in round 25 (`57fb35da20`); main has not moved
+  since (`5a98eb194c`).
+- 19:40 use main's shared code: checked every engine module against
+  core. Confirmed one private copy: `message::fold` duplicated core's
+  `domain_names::fold_case` (and its proof); replaced (round 26). Not
+  copies: `table.rs` keeps the spec's ordered lists (order-preserving
+  removal, `List.filter`), where core's `Table` has vacant-or-full rows at
+  stable positions and no order; `slots.rs` is a list in stable slots
+  with an order array, which core does not have; `rtt.rs` is the RFC 1035
+  7.2 per-server RTT cache, not core's RFC 6298/9002 estimators;
+  `names.rs` is the engine's owned wire name, and core's domain-name
+  functions compare label lists, not names read through message pointers.
+  The engine already uses core's `Queue`.
+- 19:50 codec gap: confirmed in both places. DNS-specific part (the
+  per-message 32 KiB and 16 KiB tables and their moves) fixed in
+  `958ca07725`. Shared part: the `layout!` reader in `codec/src/layout.rs`
+  costs 1740 instructions for the 12-octet DNS header (145 per octet; one
+  `settle` per octet and no bulk `run` for fixed-width integer fields),
+  about hickory-proto's whole decode. Posted on every other board
+  (BOARDS.md) on 2026-11-18 with the profile, call site and planned fix.
+  The shared fix itself (branch `rebuild/codec-perf` from main,
+  re-proving `CodecMeaning` `Record.lean`, `RecordWork.lean`, `Uint.lean`)
+  is open: it is outside this lane's files, so it needs the coordinator
+  to start that branch (open item 8).
 
 Fable round-24 check (`Serve.lean`, `HeldRun.lean`), handled in round 25:
 1. One-sided at the handle limit: confirmed (`serve_query_spec` asked
@@ -1139,11 +1218,21 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    and the Machines lift (`core/verification/Machine.lean` takes `wake :
    A → Option U64`, which `wake_spec` gives through `sat`).
 8. Performance, must-fix (owner, 18:55): the codec (`protocols/dns`)
-   encode is 3.35 times and decode 4.14 times hickory-proto's
-   instructions on a 44-octet message (round-25 report). The profile
-   points at the 32 KiB compression-chain table and the 16 KiB suffix
-   history set up per message and the validating re-parse before
-   emission. Keep the validation; re-prove what changes. Also on the
+   encode was 3.1 times and decode 3.4 times hickory-proto's instructions
+   on a 44-octet message. Round 26 (`958ca07725`) removed the per-message
+   tables and moves: with kept storage encode is 10842 (1.9 times) and
+   decode 5456 (3.1 times). What is left: (a) the shared codec's
+   `layout!` reader, 1740 instructions for the 12-octet header (posted on
+   every board; the fix is a `rebuild/codec-perf` branch from main, not
+   this lane's files: a bulk `run` for fixed-width integer fields and a
+   settle that does not re-test every field per octet, with
+   `CodecMeaning` re-proved); once it lands, `ReadMessage::run` can hand
+   header octets to the header reader in bulk (tried in round 26: no
+   effect today, because the `u16` parsers' `run` takes nothing);
+   (b) encode's second pass, which re-parses the assembled message to
+   check it (kept, as the owner asked); a cheaper check would validate
+   while emitting, which changes when errors appear, so it needs a design
+   choice. Table: `engine-dns-target/msgs/dns-codec-perf-r26.md`. Also on the
    engine side: `outstanding` (used by `close_if_idle` and `wake`) scans
    the asked queue, every lookup's attempts and the output queue per
    connection; a per-connection count of outstanding work would make it
@@ -1234,6 +1323,20 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 26
+
+Engine: cargo test (44 unit, `difftest` 31 pass and 1 ignored with its
+verdict), clippy `-D warnings` (`--no-deps`, all targets), fmt; `cargo
+xtask aeneas engine-dns` (only `label_is_loop` changes, importing core's
+`fold_case`), no `^axiom`; full package `lake build --wfail` (4964 jobs,
+no `sorryAx`); layers package builds; `#print axioms` on `wake_opening`,
+`wake_idle`, `fold_spec`: `propext`, `Classical.choice`, `Quot.sound`.
+Codec (`fictionet-proto-dns`): cargo test (30), clippy, fmt; `cargo xtask
+aeneas proto-dns` then `--check` unchanged, the same 12 translation
+axioms as before; `protocols/dns/verification/proofs` `lake build
+--wfail` (4101 jobs, script `engine-dns-target/lake-proto.sh`);
+`cargo check -p fictionet --all-targets`. Gate: see the round's report.
 
 ## Checks at the end of round 25
 
