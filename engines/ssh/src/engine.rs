@@ -871,16 +871,21 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Kexinit(k) => self.receive_kexinit(k, payload),
             Msg::KexdhInit { e } => self.receive_dh(e),
             Msg::Newkeys => self.receive_newkeys(),
-            message => {
-                let service_allowed = self.may_receive_service();
-                let _ = self.inbox.push(crate::engine::Inbound {
-                    message,
-                    payload,
-                    sequence,
-                    service_allowed,
-                });
-            }
+            message => self.queue_inbound(message, payload, sequence),
         }
+    }
+
+    /// RFC 4253 sections 7.1, 7.3 (`SshSpec.receive`): a service message
+    /// waits in the inbox, marked with whether service traffic was allowed
+    /// when it arrived.
+    fn queue_inbound(&mut self, message: Msg<B, W::Num>, payload: B, sequence: u32) {
+        let service_allowed = self.may_receive_service();
+        let _ = self.inbox.push(crate::engine::Inbound {
+            message,
+            payload,
+            sequence,
+            service_allowed,
+        });
     }
 
     /// RFC 4253 section 7.3 and RFC 4252 section 5.3 (`SshSpec.sentEffects`):

@@ -129,7 +129,8 @@ theorem receive_newkeys_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (s : engine.Ssh B W A N M) (wf : Wf s) (laws : Laws bi wi ai m c s.world)
     (fitsOutput : (ringList s.output).length + 1 < s.output.slots.val.length)
     (fitsNotices : (ringList s.notices).length < s.notices.slots.val.length)
-    (epoch : (view m c s).receiveEpoch + 1 < 2 ^ 64) :
+    (epoch : ∀ x keys, (view m c s).exchange = some x → x.material = some keys →
+      x.receivedNewkeys = false → x.replySent = true → (view m c s).receiveEpoch + 1 < 2 ^ 64) :
     ∃ s', engine.Ssh.receive_newkeys bi wi ai s = ok s' ∧ Wf s' ∧ Keeps s s' ∧
       view m c s' = SshSpec.receiveNewkeys (view m c s) := by
   obtain ⟨s2, h2, w2, k2, v2⟩ := disconnect_spec bi wi ai m c s wf laws fitsOutput fitsNotices
@@ -180,7 +181,10 @@ theorem receive_newkeys_spec (bi : world.Bytes B) (wi : world.World W B N M)
           | none => simp at hzv
           | some z' => exact ⟨z', rfl⟩
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.receive_epoch) (y := 1#u64)
-          (by simp [view] at epoch; scalar_tac))
+          (by
+            have e := epoch (exchange m x) (m.material y) (by simp [view, hx]) (by simp [exchange, hm])
+              (by simp [exchange, hr]) (by simp [exchange, hs])
+            simp [view] at e; scalar_tac))
         let t : engine.Ssh B W A N M :=
           { s with receive_epoch := i, receive_material := some z',
                    exchange := some { x with received_newkeys := true } }
