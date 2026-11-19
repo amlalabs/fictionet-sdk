@@ -262,13 +262,14 @@ theorem finish_batch_within (W : World B S)
   have syn := TcpSpec.stepCore_synText t a.choice .finishBatch carried.synText
   have pending := TcpSpec.stepCore_pendingSyn t a.choice .finishBatch carried.pendingSyn
   have mtu := (TcpSpec.stepCore_more t a.choice .finishBatch carried.more).2
+  have sendf := TcpSpec.SendFacts.stepCore t a.choice .finishBatch trivial carried.sendFacts
   have sides := TcpSpec.SendReach.stepCore_side t a.choice .finishBatch side.1 trivial
-  rw [hstep] at wf opened unacked mss segments issBelow sack more scale syn pending mtu sides
+  rw [hstep] at wf opened unacked mss segments issBelow sack more scale syn pending mtu sendf sides
   have settled : Settled (TcpSpec.guardedCore t a.choice .finishBatch).1 := by
     rw [core]
     exact ⟨wf, rel.positions.congr wf rfl rfl rfl rfl rfl, rel.body.clock,
       ⟨opened, unacked, by rw [mss]; exact carried.2.2.1, segments, issBelow, sack, more,
-        scale, syn, pending, mtu⟩,
+        scale, syn, pending, mtu.1, mtu.2, sendf⟩,
       segments, issBelow, sack, near.mono few, _, _, _, sides.1⟩
   have ended := inv.endBatch off
   have stamped := TcpSpec.EStamp.queue (c := a.choice) (time := t.now) (ev := .finishBatch)
