@@ -215,14 +215,14 @@ inductive ReceiveRecordL (w : Codec) (k : Crypto) (cfg : Config) :
       AbortL w k cfg c a d effects obs → ReceiveRecordL w k cfg c r d effects obs
   | skip (c : State) (r : TLSPlaintext) :
       Skippable cfg c r → r.fragment.length ≤ 16640 →
-      (c.serverHello = none ∨ ∀ info, k.suite c.suite = some info →
+      (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
         k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
           (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none) →
       c.earlySkipped + r.fragment.length ≤ cfg.earlySkipLimit →
       ReceiveRecordL w k cfg c r { c with earlySkipped := c.earlySkipped + r.fragment.length } [] []
   | skipExceeded (c d : State) (r : TLSPlaintext) (effects : List Effect) (obs : List Obs) :
       Skippable cfg c r → r.fragment.length ≤ 16640 →
-      (c.serverHello = none ∨ ∀ info, k.suite c.suite = some info →
+      (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
         k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
           (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none) →
       cfg.earlySkipLimit < c.earlySkipped + r.fragment.length →

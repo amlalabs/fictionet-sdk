@@ -505,7 +505,7 @@ theorem LabeledRun.frame_deprotected {m N : Nat} {wire : Bytes} {x : Bool × Tls
       have rt : readTraffic cfg c = c.read := readTraffic_main (by simp [c, notAccepted])
       by_cases prot : (readTraffic cfg c).epoch = .plaintext
       · rw [plainName prot] at protected_; cases protected_
-      rcases fails with none_ | allFail
+      rcases fails with none_ | ⟨_, allFail⟩
       · rcases window with retry | some_
         · have early : EarlyPhase c.phase := Or.inr (Or.inr retry)
           exact prot (by rw [rt]; by_contra p; exact shape.2.2.2.2.2.2 p early)
