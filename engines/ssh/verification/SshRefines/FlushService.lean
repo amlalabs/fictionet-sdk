@@ -1,10 +1,22 @@
 import SshRefines.SentChannel
+import SshSatisfiable.OutgoingCapacity
 
 /-! # The service queue's flush (RFC 4253 sections 6.1, 7.1, 7.3; RFC 4254)
 
 `sent_service_spec`: the effects of sending any message the service queue
 holds are the spec's (`SshSpec.sentEffects`). The room and machine limits
-each arm needs are asked only for the messages that use them. -/
+each arm needs are asked only for the messages that use them.
+
+`send_prefix_spec` (owner decision 7): data the framing no longer carries
+whole is sent from its own slot, the `splitCut` prefix first.
+
+`flushService_refines`, both sides: `EngineStep.flushService` (a head sent
+whole, `flush_whole`), `splitData` (the cut prefix), `outputFailure` (a
+non-data head the codec cannot send), and no step otherwise (closed, empty,
+the send conditions `SendOpen` fail, or the cut prefix is not sendable). Its
+machine limits (`ServiceFits`, owner decision 1) are on the spec state and
+asked only for the head that uses them. The global reply room comes from the
+spec's pending-global accounting (`Outgoing.reachable_bound`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ssh
@@ -325,7 +337,318 @@ theorem send_prefix_spec (bi : world.Bytes B) (wi : world.World W B N M)
         congr 1
         simp [view, s0, ringList_of_holds hheld, hx', cutEq]
 
+/-! ## The flush of the service queue -/
+
+/-- RFC 4253 sections 7.1, 7.3 (`SshSpec.maySendService`). -/
+theorem may_send_service_spec (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
+    (s : engine.Ssh B W A N M) :
+    engine.Ssh.may_send_service bi wi ai s = ok (SshSpec.maySendService (view m c s)) := by
+  unfold engine.Ssh.may_send_service SshSpec.maySendService
+  cases hm : s.send_material with
+  | none => simp [view, hm, core.option.Option.is_none]
+  | some x =>
+    cases hx : s.exchange with
+    | none => simp [view, hm, hx, core.option.Option.is_none]
+    | some y =>
+      cases ho : y.own_sent <;> cases hn : y.sent_newkeys <;>
+        simp [view, hm, hx, ho, hn, exchange, core.option.Option.is_none]
+
+theorem is_data_of {m : Model B N M A} {x : types.Msg B N}
+    (h : ∃ peer kind bytes, msg m x = SshSpec.dataMsg peer kind bytes) : step.is_data x = ok true := by
+  obtain ⟨peer, kind, bytes, e⟩ := h
+  rcases dataMsg_of e with ⟨r, d, rfl, -⟩ | ⟨r, k, d, rfl, -⟩ <;> rfl
+
+theorem is_data_not {m : Model B N M A} {x : types.Msg B N}
+    (h : ¬ ∃ peer kind bytes, msg m x = SshSpec.dataMsg peer kind bytes) :
+    step.is_data x = ok false := by
+  cases x
+  case ChannelData r d => exact absurd ⟨u32 r, none, m.bytes d, rfl⟩ h
+  case ChannelExtendedData r k d => exact absurd ⟨u32 r, some (u32 k), m.bytes d, rfl⟩ h
+  all_goals rfl
+
+/-- The service queue's send conditions (`EngineStep.flushService` and
+`splitData`). -/
+def SendOpen (c : SshSpec.Config) (a : SshSpec.State) : Prop :=
+  SshSpec.outputRoom c a ∧ SshSpec.noticeRoom c a ∧ a.unaccounted = none ∧
+    SshSpec.maySendService a = true
+
+theorem send_service_shut (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
+    (s : engine.Ssh B W A N M) (wf : Wf s) (ag : Agrees s.settings c) (b : Bool)
+    (shut : ¬ SendOpen c (view m c s)) : step.Ssh.send_service bi wi ai s b = ok (none, s) := by
+  have ors := output_room_spec bi wi ai c s wf ag
+  have nrs := notice_room_spec bi wi ai c s wf ag
+  have mss := may_send_service_spec bi wi ai m c s
+  unfold SendOpen SshSpec.outputRoom SshSpec.noticeRoom at shut
+  simp only [view, List.length_map] at shut
+  unfold step.Ssh.send_service
+  by_cases ro : (ringList s.output).length < c.outputLimit
+  · by_cases rn : (ringList s.notices).length < c.noticeLimit
+    · by_cases ru : s.unaccounted = none
+      · have rm : SshSpec.maySendService (view m c s) = false := by
+          cases h : SshSpec.maySendService (view m c s)
+          · rfl
+          · exact absurd ⟨ro, rn, by simp [ru], by simpa [view] using h⟩ shut
+        simp [ors, ro, nrs, rn, ru, core.option.Option.is_some, mss, rm]
+      · have : s.unaccounted.isSome = true := by
+          cases h : s.unaccounted <;> simp_all
+        simp [ors, ro, nrs, rn, core.option.Option.is_some, this]
+    · simp [ors, ro, nrs, rn]
+  · simp [ors, ro]
+
+/-- The machine limits of owner decision 1 for sending the head of `ready`,
+on the spec state, each asked only for the head that uses it. -/
+structure ServiceFits (a : SshSpec.State) : Prop where
+  failure : ∀ names, a.ready.head? = some (.userauthFailure names false) → FailureFits a
+  remote : ∀ reply addr port,
+    a.ready.head? = some (.globalRequest reply (.tcpipForward addr port)) → RemoteFits a
+  requests : ∀ peer r, a.ready.head? = some (.channelRequest peer true r) → RequestsOutFits a peer
+
+/-- A head of `ready` that may be sent whole: `EngineStep.flushService`, or
+no step when the send conditions do not hold. -/
+theorem flush_whole (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
+    (s : engine.Ssh B W A N M) (r : Rel m c s (view m c s))
+    (laws : Laws bi wi ai m c s.world) (fitsA : ServiceFits (view m c s))
+    (x : types.Msg B N) (tail : List (types.Msg B N)) (hxs : ringList s.ready = x :: tail)
+    (head : (view m c s).ready = msg m x :: tail.map (msg m))
+    (live : (view m c s).closed = false)
+    (hok : (c.codec.messageSendValid (msg m x) &&
+        c.codec.sendFits (view m c s).sendMaterial (msg m x)) = true)
+    (hstep : step.Ssh.step bi wi ai s .FlushService = step.Ssh.send_service bi wi ai s true) :
+    StepRefines bi wi ai m c .FlushService .flushService s (view m c s) := by
+  have wf := r.wf
+  have ag := r.agrees
+  obtain ⟨valid', fits'⟩ := Bool.and_eq_true_iff.mp hok
+  by_cases go : SendOpen c (view m c s)
+  case neg =>
+    refine not_taken (by rw [hstep]; exact send_service_shut bi wi ai m c s wf ag true go) ?_
+    rintro ⟨t, st⟩
+    cases st with
+    | flushService _ _ _ room notices accounted _ allowed _ _ =>
+      exact go ⟨room, notices, accounted, allowed⟩
+    | splitData _ _ _ _ _ room notices accounted _ allowed _ _ _ _ =>
+      exact go ⟨room, notices, accounted, allowed⟩
+    | outputFailure m' tail' _ head' bad _ _ =>
+      rw [head] at head'
+      obtain ⟨rfl, -⟩ := List.cons.inj head'
+      rcases bad with b | b <;> simp_all
+  obtain ⟨room, notices, accounted, allowed⟩ := go
+  have ors := output_room_spec bi wi ai c s wf ag
+  have nrs := notice_room_spec bi wi ai c s wf ag
+  have mss := may_send_service_spec bi wi ai m c s
+  have ro : (ringList s.output).length < c.outputLimit := by
+    simpa [SshSpec.outputRoom, view] using room
+  have rn : (ringList s.notices).length < c.noticeLimit := by
+    simpa [SshSpec.noticeRoom, view] using notices
+  have hun : s.unaccounted = none := by simpa [view] using accounted
+  have kind : SshSpec.Memory.nonKex (msg m x) = true := by
+    have all := SshSpec.Memory.reachable_ready_nonKex r.reach
+    rw [head, List.all_cons, Bool.and_eq_true] at all
+    exact all.1
+  obtain ⟨r', hpop, hheld, hlen⟩ := pop_spec s.ready _ wf.ready
+  rw [hxs] at hpop hheld
+  let s0 : engine.Ssh B W A N M := { s with ready := r' }
+  have w0 : Wf s0 := { wf with ready := ringWf_of_holds hheld,
+                               caps := wf.caps.keep rfl rfl rfl rfl hlen rfl rfl rfl }
+  have co := wf.caps.output
+  have cn := wf.caps.notices
+  rw [← ag.outputLimit] at co
+  rw [← ag.noticeLimit] at cn
+  obtain ⟨s1, he, w1, k1, v1, n1, _, o1, l1⟩ := emit_spec bi wi ai m c s0 w0 laws
+    (by simp only [s0]; omega) x
+  have hv1 : view m c s1 =
+      SshSpec.emit { view m c s with ready := tail.map (msg m) } (msg m x) := by
+    rw [v1]
+    simp [view, s0, ringList_of_holds hheld]
+  have laws1 : Laws bi wi ai m c s1.world := by rw [k1.world]; exact laws
+  have globalLen : (ringList s1.global_out).length = (ringList s.global_out).length := by
+    have := congrArg (fun a => a.globalOut.length) hv1
+    simpa [view, SshSpec.emit] using this
+  have globalSlots : s1.global_out.slots.val.length = c.globalLimit := by
+    rw [w1.caps.globalOut, k1.settings, ag.globalLimit]
+  obtain ⟨sent, s2, hsent, hs2, w2, k2, v2⟩ := sent_service_spec bi wi ai m c s1 w1 laws1
+    (by rw [k1.settings]; exact ag) x kind
+    (by rw [o1, l1]; simp only [s0]; omega) (by rw [n1]; simp only [s0]; omega)
+    (by
+      intro names e
+      have := fitsA.failure names (by rw [head, e]; rfl)
+      unfold FailureFits at this ⊢
+      rw [hv1]
+      exact this)
+    (by
+      intro q e
+      subst e
+      have bound := SshSpec.Capacity.Outgoing.reachable_bound c _ r.reach
+      rw [SshSpec.pendingGlobalReplies, head] at bound
+      simp only [msg, SshSpec.globalRequests, List.filterMap_cons, List.length_cons] at bound
+      have gl : (view m c s).globalOut.length = (ringList s.global_out).length := by
+        simp [view]
+      rw [globalLen, globalSlots]
+      omega)
+    (by
+      intro reply q e tcp
+      subst e
+      obtain ⟨addr, port, rfl⟩ := tcp
+      have := fitsA.remote reply (m.bytes addr) (u32 port) (by rw [head]; rfl)
+      unfold RemoteFits at this ⊢
+      rw [hv1]
+      exact this)
+    (by
+      intro peer q e
+      subst e
+      have := fitsA.requests (u32 peer) (chanReq m q) (by rw [head]; rfl)
+      unfold RequestsOutFits at this ⊢
+      rw [hv1]
+      exact this)
+  refine taken (s' := s2) (obs := .None) r
+    (by
+      rw [hstep]
+      simp [step.Ssh.send_service, ors, ro, nrs, rn, hun, mss, allowed,
+        engine.Ssh.flush_service, hpop, hsent, s0] at he ⊢
+      simp [he, hs2])
+    w2 (k2.settings.trans k1.settings) (k2.world.trans k1.world) ?_
+  have st := SshSpec.Transition.step _ .flushService _ valid
+    (SshSpec.EngineStep.flushService (view m c s) (msg m x) (tail.map (msg m)) live room notices
+      accounted head allowed valid' fits')
+  have after : view m c s2 = SshSpec.flushService c (view m c s) := by
+    rw [v2, hv1]
+    simp only [SshSpec.flushService, head]
+  rw [after]
+  simpa [observation, SshSpec.observe] using st
+
+/-- RFC 4253 sections 6.1, 7.1, 7.3, 11.1, RFC 4254 section 5.2 (owner
+decision 7): the service queue's flush refines `EngineStep.flushService`,
+`splitData` and `outputFailure`, both ways. -/
+theorem flushService_refines (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
+    (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
+    (laws : Laws bi wi ai m c s.world) (fitsA : ServiceFits a) :
+    StepRefines bi wi ai m c .FlushService .flushService s a := by
+  have hv := r.view
+  subst hv
+  have wf := r.wf
+  have ag := r.agrees
+  by_cases hc : s.closed
+  · refine not_taken (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc]) ?_
+    rintro ⟨t, st⟩
+    cases st <;> simp_all [view]
+  have front := front_spec s.ready _ wf.ready
+  have live : (view m c s).closed = false := by simpa [view] using hc
+  cases hxs : ringList s.ready with
+  | nil =>
+    refine not_taken (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, hxs]) ?_
+    rintro ⟨t, st⟩
+    cases st <;> simp_all [view]
+  | cons x tail =>
+  have head : (view m c s).ready = msg m x :: tail.map (msg m) := by simp [view, hxs]
+  rw [hxs] at front
+  have sd := sendable_spec bi wi ai m c s laws x
+  have hcf : s.closed = false := by simpa using hc
+  by_cases hd : ∃ peer kind bytes, msg m x = SshSpec.dataMsg peer kind bytes
+  case neg =>
+    have isd := is_data_not hd
+    cases hok : (c.codec.messageSendValid (msg m x) &&
+        c.codec.sendFits (view m c s).sendMaterial (msg m x))
+    · -- RFC 4253 sections 6.1, 11.1: a service message the codec cannot send.
+      obtain ⟨s', h, w', k, v⟩ := disconnect_live bi wi ai r hcf laws engine.PROTOCOL_ERROR
+      refine taken (s' := s') (obs := .None) r
+        (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, hok, h])
+        w' k.settings k.world ?_
+      have bad : c.codec.messageSendValid (msg m x) = false ∨
+          c.codec.sendFits (view m c s).sendMaterial (msg m x) = false := by
+        cases h1 : c.codec.messageSendValid (msg m x) <;> simp_all
+      have st := SshSpec.Transition.step _ .flushService _ valid
+        (SshSpec.EngineStep.outputFailure (view m c s) (msg m x) (tail.map (msg m)) live head bad
+          (fun r d e => hd ⟨r, none, d, e⟩) (fun r k d e => hd ⟨r, some k, d, e⟩))
+      rw [v, protocol_error]
+      simpa [observation, SshSpec.observe] using st
+    · exact flush_whole bi wi ai m c valid s r laws fitsA x tail hxs head live hok
+        (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, hok])
+  case pos =>
+    have isd := is_data_of hd
+    cases hok : (c.codec.messageSendValid (msg m x) &&
+        c.codec.sendFits (view m c s).sendMaterial (msg m x))
+    · -- RFC 4254 section 5.2 (owner decision 7): data the framing no longer carries whole.
+      have hstep : step.Ssh.step bi wi ai s .FlushService = step.Ssh.send_service bi wi ai s false := by
+        simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, hok]
+      have whole : c.codec.messageSendValid (msg m x) = false ∨
+          c.codec.sendFits (view m c s).sendMaterial (msg m x) = false := by
+        cases h1 : c.codec.messageSendValid (msg m x) <;> simp_all
+      by_cases go : SendOpen c (view m c s)
+      case neg =>
+        refine not_taken (by rw [hstep]; exact send_service_shut bi wi ai m c s wf ag false go) ?_
+        rintro ⟨t, st⟩
+        cases st with
+        | flushService m' tail' _ room notices accounted head' allowed v f =>
+          rw [head] at head'
+          obtain ⟨rfl, -⟩ := List.cons.inj head'
+          rw [v, f] at hok
+          simp at hok
+        | splitData _ _ _ _ _ room notices accounted _ allowed _ _ _ _ =>
+          exact go ⟨room, notices, accounted, allowed⟩
+        | outputFailure m' tail' _ head' _ notData notExt =>
+          rw [head] at head'
+          obtain ⟨rfl, -⟩ := List.cons.inj head'
+          obtain ⟨peer, kind, bytes, e⟩ := hd
+          cases kind with
+          | none => exact notData peer bytes e
+          | some k => exact notExt peer k bytes e
+      obtain ⟨room, notices, accounted, allowed⟩ := go
+      have ors := output_room_spec bi wi ai c s wf ag
+      have nrs := notice_room_spec bi wi ai c s wf ag
+      have mss := may_send_service_spec bi wi ai m c s
+      have ro : (ringList s.output).length < c.outputLimit := by
+        simpa [SshSpec.outputRoom, view] using room
+      have rn : (ringList s.notices).length < c.noticeLimit := by
+        simpa [SshSpec.noticeRoom, view] using notices
+      have hun : s.unaccounted = none := by simpa [view] using accounted
+      have co := wf.caps.output
+      rw [← ag.outputLimit] at co
+      obtain ⟨b, s', hsp, hfalse, htrue⟩ := send_prefix_spec bi wi ai m c s wf laws x tail hxs
+        (by omega)
+      have hgate : step.Ssh.send_service bi wi ai s false =
+          (if b then ok (some step.Observation.None, s') else ok (none, s')) := by
+        simp [step.Ssh.send_service, ors, ro, nrs, rn, hun, mss, allowed, hsp]
+      cases b with
+      | false =>
+        obtain ⟨same, nos⟩ := hfalse rfl
+        subst same
+        refine not_taken (by rw [hstep, hgate]; rfl) ?_
+        rintro ⟨t, st⟩
+        cases st with
+        | flushService m' tail' _ _ _ _ head' _ v f =>
+          rw [head] at head'
+          obtain ⟨rfl, -⟩ := List.cons.inj head'
+          rw [v, f] at hok
+          simp at hok
+        | splitData peer bytes tail' kind _ _ _ _ head' _ _ cut v f =>
+          rw [head] at head'
+          obtain ⟨e, -⟩ := List.cons.inj head'
+          exact nos peer kind bytes e ⟨cut, v, f⟩
+        | outputFailure m' tail' _ head' _ notData notExt =>
+          rw [head] at head'
+          obtain ⟨rfl, -⟩ := List.cons.inj head'
+          obtain ⟨peer, kind, bytes, e⟩ := hd
+          cases kind with
+          | none => exact notData peer bytes e
+          | some k => exact notExt peer k bytes e
+      | true =>
+        obtain ⟨w', k', peer, kind, bytes, e, ⟨cut, v', f'⟩, hv'⟩ := htrue rfl
+        refine taken (s' := s') (obs := .None) r (by rw [hstep, hgate]; rfl) w' k'.settings
+          k'.world ?_
+        rw [e] at head whole
+        have st := SshSpec.Transition.step _ .flushService _ valid
+          (SshSpec.EngineStep.splitData (view m c s) peer bytes (tail.map (msg m)) kind live room
+            notices accounted head allowed whole cut v' f')
+        rw [hv']
+        simpa [observation, SshSpec.observe, afterSplit] using st
+    · exact flush_whole bi wi ai m c valid s r laws fitsA x tail hxs head live hok
+        (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, hok])
+
 end SshRefines
 
 #print axioms SshRefines.sent_service_spec
 #print axioms SshRefines.send_prefix_spec
+#print axioms SshRefines.flushService_refines
