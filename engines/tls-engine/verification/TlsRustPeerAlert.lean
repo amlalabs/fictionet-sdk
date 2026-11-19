@@ -62,9 +62,9 @@ theorem receive_canceled_application_step (w : Codec) (k : Crypto)
     (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
     (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
     (opened : rust.read = .Open session) (reading : ReadsRecords cfg spec.connection)
-    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
-    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
-      ok (.Ready ready, rust)) (payload : Slice U8) (peeked : ready.payload = ok payload)
+    (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
+    (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
+      ok (.Ready ready, rust)) (payload : Slice U8) (peeked : ready.payload reader = ok payload)
     (kind : ready.content.kind = 23#u8)
     (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
     (rustCanceled : session.state.state.state.state.read_canceled = true)
@@ -79,7 +79,7 @@ theorem receive_canceled_application_step (w : Codec) (k : Crypto)
     let target : TlsEngine.Endpoint := ⟨deliveryState cfg spec.connection ready.content.opened_with, spec.output⟩
     ∃ next,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
-        rust wire scratch = ok (.Taken ready.scratch, next) ∧
+        rust wire = ok (.Taken, next) ∧
       Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
       Control.Related octets rest (CloseReceive.effect view) cfg next target := by
   dsimp only
@@ -99,15 +99,15 @@ theorem receive_canceled_application_step (w : Codec) (k : Crypto)
   let updated := { session with state := { session.state with state := { session.state.state with state := advanced } } }
   let next := { rust with read := .Open updated }
   have finished : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery reader writer inst
-      rust ready .Discard = ok (.Taken ready.scratch, next) := by
+      rust ready .Discard = ok (.Taken, next) := by
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard,
-      Transport.live_mut, RecordPreview.impl.content, RecordPreview.defer, opened, committed, next, updated]
+      Transport.live_mut, ReadyRecord.impl.content, opened, committed, next, updated]
   refine ⟨next, ?_, ?_, ?_⟩
-  · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed,
+  · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, staged,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room, Transport.read_state,
-      opened, RecordPreview.impl.content, peeked, classified, delivery.Delivery.slots, room, finished]
+      opened, ReadyRecord.impl.content, peeked, classified, delivery.Delivery.slots, room, finished]
   · have taken := TlsEngine.Step.receive spec.connection prepared (bytes visible) raw [] live.1 live.2.1 reading decoded
       (receive _ _ (.canceledData _ _ _ specCanceled (by decide)))
     simpa [active] using (Transition.input _ _ spec.output _ _ taken (by simpa [active] using bounded))
@@ -177,12 +177,13 @@ theorem receive_peer_cancel_step (w : Codec) (k : Crypto)
     (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
     (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
     (opened : rust.read = .Open session) (reading : ReadsRecords cfg spec.connection)
-    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
-    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
-      ok (.Ready ready, rust)) (owner : ready.original = wire)
+    (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
+    (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
+      ok (.Ready ready, rust))
+      (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
     (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
     (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
-    (peeked : ready.payload = ok payload) (shape : payload.val = [level, 90#u8])
+    (peeked : ready.payload reader = ok payload) (shape : payload.val = [level, 90#u8])
     (kind : ready.content.kind = 21#u8)
     (receive : ∀ d out, ReceiveRecord w k cfg spec.connection raw d out ↔
       Deliver w k cfg (deliveryState cfg spec.connection ready.content.opened_with) 21 [byte level, 90] d out)
@@ -195,12 +196,12 @@ theorem receive_peer_cancel_step (w : Codec) (k : Crypto)
         session.tickets (canceled (deliveryState cfg spec.connection ready.content.opened_with))) :
     ∃ result next,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
-        rust wire scratch = ok (result, next) ∧
+        rust wire = ok (result, next) ∧
       match result with
-      | .Taken reuse => reuse = ready.scratch ∧ ∃ target,
+      | .Taken => ∃ target,
           Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
           Control.Related octets rest (CloseReceive.effect view) cfg next target
-      | .Blocked returned reuse => returned = wire ∧ reuse = ready.scratch ∧ next = rust ∧
+      | .Blocked returned => returned = wire ∧ next = rust ∧
           ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
       | .Handshake _ => False := by
   have live := rep.2.2.1.2
@@ -221,8 +222,8 @@ theorem receive_peer_cancel_step (w : Codec) (k : Crypto)
       omega
     obtain ⟨next, ran, stays, now, outgoing, held⟩ := Delivery.deliver_cancel (reader := reader) (writer := writer)
       ready session opened payload peeked classified advanced committed items pending room (by simpa [fits] using queueRoom)
-    refine ⟨.Taken ready.scratch, next, ?_, rfl, ⟨canceled c, spec.output ++ [.peerAlert 90]⟩, ?_, ?_⟩
-    · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed, ran]
+    refine ⟨.Taken, next, ?_, ⟨canceled c, spec.output ++ [.peerAlert 90]⟩, ?_, ?_⟩
+    · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, staged, ran]
     · have delivery : Deliver w k cfg c 21 [byte level, 90] (canceled c) [.peerAlert 90] :=
         .canceled _ _ ⟨byte level, 90⟩ (good_cancel w cfg _ _ emptyFragment) rfl rfl
       have step := TlsEngine.Step.receive spec.connection _ (bytes visible) raw _ live.1 live.2.1 reading
@@ -240,9 +241,9 @@ theorem receive_peer_cancel_step (w : Codec) (k : Crypto)
         · simpa only [canceled, readFields, Control.ExportKeys] using exports
       · simp [listed, TransportProofs.effect, Control.output, CloseReceive.effect, byte]
       · simpa only [canceled, readFields, outgoing] using cursor
-  · have ran := Delivery.receive_content_defers (writer := writer) wire scratch ready previewed owner session opened
+  · have ran := Delivery.receive_content_defers (writer := writer) wire ready staged deferred session opened
       payload peeked .Cancel classified 1#usize rfl (by decide) (by simpa [fits] using queueRoom)
-    exact ⟨.Blocked wire ready.scratch, rust, ran, rfl, rfl, rfl,
+    exact ⟨.Blocked wire, rust, ran, rfl, rfl,
       cancel_full w k cfg spec _ raw (byte level) c decoded (fun d out => (receive d out).mp)
         emptyFragment stillActive live.1 live.2.1 fits⟩
 
@@ -254,9 +255,9 @@ theorem receive_peer_fatal_step (w : Codec) (k : Crypto)
     (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
     (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
     (opened : rust.read = .Open session) (reading : ReadsRecords cfg spec.connection)
-    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
-    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
-      ok (.Ready ready, rust)) (payload : Slice U8) (peeked : ready.payload = ok payload)
+    (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
+    (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
+      ok (.Ready ready, rust)) (payload : Slice U8) (peeked : ready.payload reader = ok payload)
     (description : U8) (classified : Receive.classify session.state.state.state.state session.state.progress
       ready.content.opened_with ready.content.kind payload = ok (.PeerFatal description))
     (advanced : Read A (Receive S))
@@ -270,7 +271,7 @@ theorem receive_peer_fatal_step (w : Codec) (k : Crypto)
       ReceiveRecord w k cfg spec.connection raw state emitted) :
     ∃ next,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
-        rust wire scratch = ok (.Taken ready.scratch, next) ∧
+        rust wire = ok (.Taken, next) ∧
       Transition w k cfg spec (.input (.record (bytes visible))) .silent
         ⟨TlsEngine.erase spec.connection, effects description⟩ ∧
       Control.Related octets rest (CloseReceive.effect view) cfg next
@@ -292,19 +293,19 @@ theorem receive_peer_fatal_step (w : Codec) (k : Crypto)
   have finished : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.peer_failure reader writer inst
         afterCommit description = ok next := failed
   have committedAlert : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard
-      reader writer inst afterCommit ready (.PeerFatal description) = ok (ready.scratch, next) := by
+      reader writer inst afterCommit (.PeerFatal description) = ok next := by
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard,
-      finished, RecordPreview.defer]
+      finished]
   have delivered : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery reader writer inst
-      rust ready (.PeerFatal description) = ok (.Taken ready.scratch, next) := by
+      rust ready (.PeerFatal description) = ok (.Taken, next) := by
     dsimp only [afterCommit, updated] at committedAlert
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery,
-      Transport.live_mut, opened, RecordPreview.impl.content, committed, committedAlert]
+      Transport.live_mut, opened, ReadyRecord.impl.content, committed, committedAlert]
   refine ⟨next, ?_, ?_, ?_⟩
-  · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed,
+  · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, staged,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room, Transport.read_state,
-      opened, RecordPreview.impl.content, peeked, classified, delivery.Delivery.slots, room, delivered]
+      opened, ReadyRecord.impl.content, peeked, classified, delivery.Delivery.slots, room, delivered]
   · have received := receive _ _ meaning
     rw [erase_delivery] at received
     have moved := TlsEngine.Step.receive _ _ (bytes visible) raw (effects description)
