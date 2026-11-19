@@ -90,3 +90,7 @@ package quicConnectionProofs where
 -- RFC 9000 section 13.2.1, RFC 9002 section 6.2.4: a client's owed Initial ACK at
 -- the smallest table (review 1441 QUIC-H2).
 @[default_target] lean_lib QuicConnInitialAck
+
+-- RFC 9000 section 14.1: a 1200-byte Initial ACK with no PADDING (review 1441
+-- QUIC-H2).
+@[default_target] lean_lib QuicConnInitialAckWitness

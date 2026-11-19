@@ -6,10 +6,13 @@ import QuicConnSettle
 A client's later Initial ACK goes in a packet padded to 1200 bytes (RFC 9000
 section 14.1). PADDING counts in flight (RFC 9002 section 2), so the packet
 takes a row, and `Step.send`'s `room` keeps the last row for the PTO probe
-(RFC 9002 section 6.2.4). With `sentLimit = 2` and one row held the ACK cannot
-go at once (`later_owed_no_row`, QuicConnDutiesWitness). With Handshake keys
-installed RFC 9001 section 4.9 also forbids a PING in the Initial packet unless
-it is the probe (`OldLevelFrame`).
+(RFC 9002 section 6.2.4). With `sentLimit = 2` and one row held no in-flight
+packet can carry the ACK at once (`later_owed_no_row`, QuicConnDutiesWitness).
+With Handshake keys installed RFC 9001 section 4.9 also forbids a PING in the
+Initial packet unless it is the probe (`OldLevelFrame`). (Today the spec lets
+the client reach 1200 bytes with repeated ACK frames instead, a packet that is
+not in flight: `later_owed_enabled`, QuicConnInitialAckWitness. RFC 9000
+section 14.1 does not allow that, so the theorem below does not use it.)
 
 This file proves that the row is never what holds the ACK back for long. While
 the client handshakes with its Initial keys kept, every Initial packet it sends
