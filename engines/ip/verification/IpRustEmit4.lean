@@ -1606,6 +1606,133 @@ theorem emit_icmp_whole4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
       routes head v4 enc emits fitsE (IpSpec.idTaken_false (by rw [ident]; exact free))
       ⟨nhI, route0.2.1, route0.2.2⟩) fits, relq dq hdq⟩
 
+/-- `goes_whole` on an IPv4 message: whether the datagram of `size` ICMP
+octets with the padded options fits EMTU_S (`Transition.emitIcmp4`'s `fits`). -/
+theorem goes_whole4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (o : engine.IcmpOutgoing B) (oin : OutgoingIn bytes o)
+    (o40 : (held bytes o.options).length ≤ 40)
+    (sa d : U32) (hs : o.source = .V4 sa) (hd : o.destination = .V4 d)
+    (size : U64) (hsize : size.val ≤ 40 + 65535) :
+    send.Ip.goes_whole inst s o size = ok (decide (20 + 4 * (((held bytes o.options).length + 3) / 4) +
+      size.val ≤ IpSpec.emtuS4 (conf s.config Q S F H) m (a4 sa) (a4 d) o.tos.val)) := by
+  obtain ⟨i, hi, hiv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.options oin.1
+  obtain ⟨words, hw, hwv⟩ := ok_of_spec (UScalar.div_ceil.spec_bounds i 4#u64 (by simp))
+  have wordsv : words.val = ((held bytes o.options).length + 3) / 4 := by
+    have := hwv; rw [hiv] at this; simp at this; omega
+  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (U64.mul_spec (x := 4#u64) (y := words) (by scalar_tac))
+  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (U64.add_spec (x := 20#u64) (y := i1) (by scalar_tac))
+  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (U64.add_spec (x := i2) (y := size) (by scalar_tac))
+  have i3v : i3.val = 20 + 4 * (((held bytes o.options).length + 3) / 4) + size.val := by
+    simp at hi1v hi2v hi3v; rw [hi3v, hi2v, hi1v, wordsv]
+  obtain ⟨e, he, hev⟩ := emtu_s4_spec inst bytes s m rel sa d o.tos
+  unfold send.Ip.goes_whole
+  simp only [hs, hd, hi, bind_ok, core.num.U64.div_ceil, hw, hi1, hi2, hi3, he]
+  congr 1
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff, ← i3v, ← hev]
+  exact UScalar.le_equiv _ _
+
+
+/-- Spec side: a routable IPv4 head that does not fit EMTU_S whole and is
+not marked for fragmentation has no admitted `emitIcmp`: the whole datagram
+does not fit (`emitIcmp4`'s `fits`), and the fragment and too-many
+transitions need `fragment`. -/
+theorem admitted_emit4_big {cfg : IpSpec.Config} {m : IpSpec.Machine} {o : IpSpec.IcmpOutgoing}
+    {rest : List IpSpec.IcmpOutgoing} (head : m.icmpTransmitted = o :: rest)
+    (v4 : o.ipv6 = false) (routable : ∃ hop rs, IpSpec.IcmpRoute cfg m o hop rs)
+    (nofrag : o.fragment = false)
+    (big : ∀ payload, IpSpec.IcmpEncoded o payload →
+      IpSpec.emtuS4 cfg m o.source o.destination o.tos <
+        20 + 4 * ((o.options.length + 3) / 4) + payload.length) :
+    ¬ ∃ m', IpSpec.Admitted cfg m .emitIcmp m' := by
+  rintro ⟨m', adm⟩
+  cases adm with
+  | accept t _ =>
+    cases t with
+    | emitIcmp4 o2 rest2 payload P hop rs head2 _ encoded emits fits =>
+      rw [head] at head2
+      cases head2
+      have h1 : P.length = 20 + 4 * ((o.options.length + 3) / 4) + payload.length := emits.1
+      have := big payload encoded
+      omega
+    | emitIcmp4Fragments o2 rest2 _ _ _ hop rs head2 _ _ fragment =>
+      rw [head] at head2
+      cases head2
+      rw [nofrag] at fragment
+      cases fragment
+    | emitIcmp6 o2 rest2 _ _ hop rs head2 family =>
+      rw [head] at head2
+      cases head2
+      rw [v4] at family
+      cases family
+    | emitIcmp6Fragments o2 rest2 _ _ _ hop rs head2 family =>
+      rw [head] at head2
+      cases head2
+      rw [v4] at family
+      cases family
+    | emitIcmpTooMany o2 rest2 _ hop rs head2 _ _ fragment =>
+      rw [head] at head2
+      cases head2
+      rw [nofrag] at fragment
+      cases fragment
+    | emitIcmpNoRoute o2 rest2 _ head2 _ missing =>
+      rw [head] at head2
+      cases head2
+      exact missing routable
+  | congested lower => exact lower.elim
+
+set_option linter.unusedSimpArgs false in
+/-- `emit_icmp` when the oldest message is IPv4, has a next hop, does not
+fit EMTU_S whole and is not marked for fragmentation: nothing happens, and
+the spec admits nothing. Under `Rel`, `BufferLaws` and `Kept`. -/
+theorem emit_icmp_big4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (o : engine.IcmpOutgoing B) (xs : List (engine.IcmpOutgoing B))
+    (holds : DequeProofs.Holds s.icmp (o :: xs)) (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (sa d : U32) (hs : o.source = .V4 sa) (hd : o.destination = .V4 d)
+    (routable : ∃ hop routes,
+      IpSpec.IcmpRoute (conf s.config Q S F H) m (outgoing bytes o) hop routes)
+    (big : IpSpec.emtuS4 (conf s.config Q S F H) m (a4 sa) (a4 d) o.tos.val <
+      20 + 4 * (((held bytes o.options).length + 3) / 4) +
+        (8 + (held bytes o.message.data).length))
+    (nofrag : o.fragment = false) :
+    send.Ip.emit_icmp inst s = ok (false, s) ∧ UpperStep bytes s m .emitIcmp false s := by
+  obtain ⟨head, oin⟩ := head_view bytes rel holds
+  have optOk : OptionsOk (outgoing bytes o) := Kept.optionsOk kept (by rw [head]; simp)
+  have v4 : (outgoing bytes o).ipv6 = false := by rw [outgoing_ipv6, hd]; rfl
+  obtain ⟨b, hb, biff⟩ := icmp_routable_spec bytes inst laws s m rel o oin optOk
+  have bt : b = true := biff.mpr routable
+  subst bt
+  have get0 : fictionet_core.deque.Deque.get s.icmp 0#usize = ok (some o) := by
+    rw [DequeProofs.get_spec s.icmp (o :: xs) holds]; rfl
+  obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.message.data oin.2.1
+  have ld : 8 + (held bytes o.message.data).length ≤ 40 + 65535 := oin.2.2.2.2.2
+  obtain ⟨size, hsize, hsizev⟩ := add_ok 8#u64 n (by
+    rw [show (8#u64).val = 8 from rfl, hnv]; omega)
+  have sizev : size.val = 8 + (held bytes o.message.data).length := by
+    rw [hsizev, hnv]; rfl
+  have goes := goes_whole4_spec bytes inst s m rel o oin optOk.1 sa d hs hd size (by omega)
+  rw [sizev, decide_eq_false (by omega)] at goes
+  obtain ⟨y, hy, hyv⟩ := shift24 d
+  have v6d : isV6 o.destination = false := by rw [hd]; rfl
+  have enc : send.Ip.encode_icmp inst s o = ok none := by
+    unfold send.Ip.encode_icmp
+    simp [hn, hsize, is_v6_spec, v6d, goes, hs, hd, hy, nofrag, isV6, loopback4_spec]
+  refine ⟨?_, rfl, HandlesStep.refl s, ?_⟩
+  · unfold send.Ip.emit_icmp send.Ip.first_routable send.Ip.encode_first
+    simp [get0, hb, enc]
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    refine ⟨trivial, admitted_emit4_big head v4 routable (by simp [outgoing, nofrag]) ?_⟩
+    intro p e
+    have := encoded_length bytes laws o oin e
+    have vd : (outgoing bytes o).destination = a4 d := by simp [outgoing, hd, addr]
+    have vs : (outgoing bytes o).source = a4 sa := by simp [outgoing, hs, addr]
+    rw [vs, vd]
+    show IpSpec.emtuS4 (conf s.config Q S F H) m (a4 sa) (a4 d) o.tos.val <
+      20 + 4 * (((held bytes o.options).length + 3) / 4) + p.length
+    omega
+
 end WholeArm
 
 end IpRust
@@ -1626,3 +1753,6 @@ end IpRust
 #print axioms IpSpec.emit4_all_taken
 #print axioms IpRust.encode_icmp4_whole
 #print axioms IpRust.emit_icmp_whole4
+#print axioms IpRust.goes_whole4_spec
+#print axioms IpRust.admitted_emit4_big
+#print axioms IpRust.emit_icmp_big4
