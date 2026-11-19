@@ -1552,6 +1552,48 @@ fn a_failed_server_leaves_the_lookup_until_none_is_left() {
 }
 
 #[test]
+fn an_answered_transmission_leaves_the_lookup_and_its_queued_query_stays() {
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    let sent = engine.lookups.rows[slot].attempts[0];
+    // Another ID on the same route answers nothing.
+    engine.consume_attempt(slot, sent.route, sent.id ^ 1);
+    assert_eq!(engine.lookups.rows[slot].attempt_count, 1);
+    engine.consume_attempt(slot, sent.route, sent.id);
+    assert_eq!(engine.lookups.rows[slot].attempt_count, 0);
+    assert_eq!(engine.queued(), 1);
+    // The lookup fails; its query no longer names a transmission of it,
+    // so it stays queued (`clearQueries`) and still asks its question.
+    engine.remove_server(0, slot, 0);
+    engine.remove_server(0, slot, 1);
+    assert_eq!(engine.lookups(), 0);
+    let asked = request(1, 100_000).question;
+    match drain(&mut engine).as_slice() {
+        [
+            Output::Query {
+                route,
+                id,
+                question,
+                ..
+            },
+            Output::Failed {
+                handle: 1,
+                why: Failure::NoServers,
+            },
+        ] => {
+            assert!(route.same(&sent.route));
+            assert_eq!(*id, sent.id);
+            assert_eq!(question.name.bytes(), asked.name.bytes());
+            assert_eq!(
+                (question.qtype, question.qclass),
+                (asked.qtype, asked.qclass)
+            );
+        }
+        _ => panic!("expected the orphaned query, then noServers"),
+    }
+}
+
+#[test]
 fn leaving_the_round_keeps_the_other_entries_in_order() {
     let mut row = lookup::empty::<4, 4>();
     row.request.server_count = 4;

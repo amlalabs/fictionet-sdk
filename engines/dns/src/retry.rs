@@ -2,14 +2,16 @@
 //! (`retryClassic`, RFC 6891 section 6.2.2), a retry over TCP at the
 //! server that truncated (`retryTcp`, RFC 2181 section 9 and RFC 7766
 //! section 5), and the removal of a failed server (`removeServer`, RFC 1035
-//! section 7.2). Each takes one unit of the lookup's work (`spend`).
+//! section 7.2). Each takes one unit of the lookup's work (`spend`). After
+//! a server fault the answered transmission also leaves the lookup
+//! (`consumeAttempt`), which takes no work.
 //!
 //! Lookups are named by list position `at` and by their slot `slot`
 //! (`self.lookups.slot(at)`). The reply step (`Input::Message`, brief step
 //! 4) is the caller; until it lands only the tests call these.
 
 use crate::table;
-use crate::{Dns, Failure, lookup};
+use crate::{Dns, Failure, Route, lookup};
 
 impl<
     B,
@@ -86,5 +88,16 @@ impl<
         row.preferred = None;
         row.next = self.now;
         self.spend(slot);
+    }
+
+    /// `consumeAttempt`: the transmission a reply answered, on `route` with
+    /// ID `id`, leaves the lookup in slot `slot`, the others keep their
+    /// order. Its query stays queued if the reply came before the drain: it
+    /// holds its own question, and the spec keeps it too.
+    #[allow(dead_code)]
+    pub(crate) fn consume_attempt(&mut self, slot: usize, route: Route, id: u16) {
+        let row = &mut self.lookups.rows[slot];
+        let key = table::Transmission { route, id };
+        row.attempt_count = table::remove(&mut row.attempts, row.attempt_count, &key);
     }
 }

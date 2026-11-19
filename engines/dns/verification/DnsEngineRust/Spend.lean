@@ -5,9 +5,10 @@ import DnsEngineRust.ServiceTcp
 * `spend_spec`: `retry::Dns::spend` takes one unit of the row's work, with
   its two credits (`pendingCredits`); nothing at none.
 * `rel_set_row`: writing one live row keeps `Rel`, with the spec's lookups
-  rewritten at that position, when the row keeps its request, its current
-  name and its transmissions, keeps `RowOk`, and the credits follow its
-  work. The reduce and server-removal steps use it.
+  rewritten at that position, when the row keeps its request and its
+  current name, keeps some of its transmissions in order, keeps `RowOk`,
+  and the credits follow its work. The reduce, server-removal and
+  `consumeAttempt` steps use it.
 * `rel_clear_row`: the same for a row whose transmissions are all gone
   (the retries), with its queued queries dropped from the queue: the spec
   state is `clearQueries` of the old row. -/
@@ -61,6 +62,29 @@ theorem RowOk.noRound {p : Pending S A} (h : RowOk cfg p) :
     RowOk cfg { p with round_count := 0#usize } :=
   { h with roundCount := by simp, roundIndex := by simp, roundNodup := by simp }
 
+/-- Keeping some of one row's transmissions, in order, keeps the other
+keys, in order. -/
+theorem attemptKeys_set_sublist (l : List DnsEngine.Pending) (k : Nat) (hk : k < l.length)
+    (x : DnsEngine.Pending) (hx : x.attempts.Sublist l[k].attempts) :
+    (attemptKeys (l.set k x)).Sublist (attemptKeys l) := by
+  induction l generalizing k with
+  | nil => simp at hk
+  | cons y ys ih =>
+    cases k with
+    | zero =>
+      simp only [List.set_cons_zero, attemptKeys, List.flatMap_cons]
+      exact List.Sublist.append (hx.map _) (List.Sublist.refl _)
+    | succ k =>
+      have := ih k (by simpa using hk) (by simpa using hx)
+      simp only [List.set_cons_succ, attemptKeys, List.flatMap_cons] at this ⊢
+      exact List.Sublist.append (List.Sublist.refl _) this
+
+/-- Emptying one row's transmissions keeps the other keys, in order. -/
+theorem attemptKeys_set_nil (l : List DnsEngine.Pending) (k : Nat) (hk : k < l.length)
+    (x : DnsEngine.Pending) (hx : x.attempts = []) :
+    (attemptKeys (l.set k x)).Sublist (attemptKeys l) :=
+  attemptKeys_set_sublist l k hk x (by rw [hx]; exact List.nil_sublist _)
+
 /-- Writing a row that keeps its request, its current name and its
 transmissions, with `RowOk` and the credits following its work, keeps
 `Rel`; the spec's lookups change at its position only. -/
@@ -70,7 +94,7 @@ theorem rel_set_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
       rw [array_length]; have := h.lookupsOk.count; omega)).val)
     {p : Pending S A} (hp : (live st.lookups)[at'.val]? = some p)
     (p2 : Pending S A) (hreq : p2.request = p.request) (hcur : p2.current = p.current)
-    (hatt : (pendView p2).attempts = (pendView p).attempts) (hrow2 : RowOk cfg p2) (c' : U64)
+    (hatt : (pendView p2).attempts.Sublist (pendView p).attempts) (hrow2 : RowOk cfg p2) (c' : U64)
     (hc : c'.val + DnsEngine.pendingCredits (pendView p) =
       st.client_credits.val + DnsEngine.pendingCredits (pendView p2)) :
     Rel cfg { st with
@@ -86,7 +110,7 @@ theorem rel_set_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
       lookups := { st.lookups with rows := st.lookups.rows.set slot p2 } }
   have hlive1 : live st1.lookups = (live st.lookups).set at'.val p2 :=
     live_set_at hlo at'.val hat slot hslot p2
-  have hR : R.attempts = s.lookups[at'.val].attempts := by rw [hsp]; exact hatt
+  have hR : R.attempts.Sublist s.lookups[at'.val].attempts := by rw [hsp]; exact hatt
   have hcv : currentView p2 = currentView p := by simp [currentView, hreq, hcur]
   exact
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
@@ -129,25 +153,7 @@ theorem rel_set_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
       output := h.output
       keys := by
         show (attemptKeys (s.lookups.set at'.val R)).Nodup
-        rw [attemptKeys_set_same s.lookups at'.val hlen R hR]
-        exact h.keys }
-
-/-- Emptying one row's transmissions keeps the other keys, in order. -/
-theorem attemptKeys_set_nil (l : List DnsEngine.Pending) (k : Nat) (hk : k < l.length)
-    (x : DnsEngine.Pending) (hx : x.attempts = []) :
-    (attemptKeys (l.set k x)).Sublist (attemptKeys l) := by
-  induction l generalizing k with
-  | nil => simp at hk
-  | cons y ys ih =>
-    cases k with
-    | zero =>
-      simp only [List.set_cons_zero, attemptKeys, List.flatMap_cons, hx, List.map_nil,
-        List.nil_append]
-      exact List.sublist_append_right _ _
-    | succ k =>
-      have := ih k (by simpa using hk)
-      simp only [List.set_cons_succ, attemptKeys, List.flatMap_cons] at this ⊢
-      exact List.Sublist.append (List.Sublist.refl _) this
+        exact h.keys.sublist (attemptKeys_set_sublist s.lookups at'.val hlen R hR) }
 
 /-- Writing a row with no transmission, that keeps its request and its
 current name, with `RowOk` and the credits following its work, and

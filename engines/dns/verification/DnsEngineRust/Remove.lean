@@ -545,7 +545,7 @@ theorem remove_server_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
         udpSends := hrow.udpSends
         tcpSends := hrow.tcpSends
         preferredIndex := by simp [p2, p3] }
-    have hrel := rel_set_row h at' hat slot hslot hp p2 rfl rfl rfl hrow2 c'
+    have hrel := rel_set_row h at' hat slot hslot hp p2 rfl rfl (List.Sublist.refl _) hrow2 c'
       (by simp only [DnsEngine.pendingCredits, pendView, p2, p3]; omega)
     refine ⟨{ st with client_credits := c', lookups := { st.lookups with rows := st.lookups.rows.set slot p2 } }, ?_, ?_⟩
     · rw [hcall, hrun]
@@ -575,6 +575,67 @@ theorem remove_server_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
       rw [hsp] at hmap
       rw [hmap, ← hview]
       exact hrel
+
+/-! ## `consumeAttempt` -/
+
+/-- What `consumeAttempt` keeps of a lookup's transmissions: the ones
+another route or ID names. -/
+def unanswered (route : DnsEngine.Route) (id : Fin (2^16)) (a : DnsEngine.Attempt) : Bool :=
+  !(a.route == route && a.id == id)
+
+/-- `retry::Dns::consume_attempt` on the live lookup at position `at`
+(slot `slot`), for a reply on `r` whose ID is `id`: the spec's
+`consumeAttempt`. The lookup keeps its other transmissions in order;
+nothing else changes, the output queue included. -/
+theorem consume_attempt_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
+    (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
+      rw [array_length]; have := h.lookupsOk.count; omega)).val)
+    {p : Pending S A} (hp : (live st.lookups)[at'.val]? = some p)
+    (r : Route) (id : U16) (m : Dns.Message) (hid : m.header.id = fin16 id) :
+    ∃ st', retry.Dns.consume_attempt st slot r id = ok st' ∧
+      Rel cfg st' (DnsEngine.consumeAttempt s (pendView p) (routeView r) m) := by
+  obtain ⟨hslotL, hpe, hrowp, hlen, hsp⟩ := row_at h at' hat slot hslot hp
+  have hrow := h.rows p (List.mem_of_getElem? hp)
+  have hcA : p.attempt_count.val ≤ A.val := hrow.attemptsBound h.capA
+  obtain ⟨k, rows', hrun, hk, htake⟩ := remove_spec Attempt.Insts.CoreMarkerCopy
+    table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt { route := r, id }
+    (fun a => decide (fin16 a.id = fin16 id ∧ routeView a.route = routeView r))
+    (transmission_test r id) p.attempts p.attempt_count hcA
+  let p2 : Pending S A := { p with attempts := rows', attempt_count := k }
+  have hatt : (pendView p2).attempts =
+      (pendView p).attempts.filter (unanswered (routeView r) m.header.id) := by
+    rw [pendView_attempts, pendView_attempts]
+    show (rows'.val.take k.val).map (attemptView (currentView p)) = _
+    rw [htake, List.filter_map]
+    congr 1
+    apply List.filter_congr
+    intro a _
+    simp only [Function.comp, unanswered, attemptView, hid]
+    by_cases h1 : routeView a.route = routeView r <;> by_cases h2 : fin16 a.id = fin16 id <;>
+      simp [h1, h2]
+  have hatt2 : k.val ≤ p2.sent_count.val := by
+    have := hrow.attempts
+    show k.val ≤ p.sent_count.val
+    omega
+  have hrow2 : RowOk cfg p2 := { hrow with attempts := hatt2 }
+  have hrel := rel_set_row h at' hat slot hslot hp p2 rfl rfl
+    (by rw [hatt]; exact List.filter_sublist) hrow2 st.client_credits rfl
+  have hmap := map_handle_set_f s.lookups at'.val hlen h.handles
+    (fun x => { x with attempts := x.attempts.filter (unanswered (routeView r) m.header.id) })
+  rw [hsp] at hmap
+  have hview : pendView p2 =
+      { pendView p with attempts := (pendView p).attempts.filter (unanswered (routeView r) m.header.id) } := by
+    rw [← hatt]
+    rfl
+  have hspec : DnsEngine.consumeAttempt s (pendView p) (routeView r) m =
+      { s with lookups := s.lookups.set at'.val (pendView p2) } := by
+    unfold DnsEngine.consumeAttempt
+    rw [hview, ← hmap]
+    rfl
+  refine ⟨_, ?_, hspec ▸ hrel⟩
+  simp [retry.Dns.consume_attempt, Array.index_mut_usize, index_ok _ _ hslotL, hpe, hrun, p2]
+
 end DnsEngineRust
 
 #print axioms DnsEngineRust.others_live_rows
@@ -585,3 +646,4 @@ end DnsEngineRust
 #print axioms DnsEngineRust.leaveRound_view
 #print axioms DnsEngineRust.removedView_mark
 #print axioms DnsEngineRust.remove_server_spec
+#print axioms DnsEngineRust.consume_attempt_spec

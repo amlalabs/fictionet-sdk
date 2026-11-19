@@ -135,6 +135,7 @@ public import FictionetEngineDns.Groups.reply_HeaderAction
 public import FictionetEngineDns.Groups.reply_edns_refused
 public import FictionetEngineDns.Groups.retry_Dns_restart
 public import FictionetEngineDns.Groups.retry_Dns_remove_server
+public import FictionetEngineDns.Groups.retry_Dns_consume_attempt
 public import FictionetEngineDns.Groups.rtt_tally
 public import FictionetEngineDns.Groups.slots_Slots_remove_all_loop
 public import FictionetEngineDns.Groups.slots_shift_down_loop
