@@ -495,7 +495,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
   have inv : (TcpSpec.shell src TcpSpec.engineReserve start).Inv (shell W tab w3) := by
     have tcbEq : (shell W tab w3).engine.tcb = tcbOf (base W w3) (tcb tab) := rfl
     refine ⟨⟨?wf, (fun old h => by cases h)⟩, ?fits, ?sized, ?allowed, rfl, rfl, rfl, rfl, ?now,
-      rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3, ?carried⟩
+      rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3, ?carried,
+      ?limits, ?within⟩
+    case limits =>
+      constructor <;> simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.largestWindow]
+    case within =>
+      norm_num [TcpSpec.Tcb.Within, TcpSpec.horizon, shell, tcbOf, base, tcb, rposOf]
     case fits => simp [TcpSpec.Engine.Fits, shell, tcbOf, base, tcb]
     case sized => simp [TcpSpec.Engine.Sized, TcpSpec.engineReserve, shell]
     case allowed =>
@@ -509,7 +514,11 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         by simp [TcpSpec.Tcb.IssBelow, tcbOf, tcb, state, TcpSpec.holdsSequence],
         by simp [TcpSpec.Tcb.SackSafe, TcpSpec.Tcb.HistOk, TcpSpec.Tcb.DeferredNoSack,
           tcbOf, base, tcb],
-        by simp [TcpSpec.Tcb.DeferredMore, tcbOf, base, tcb]⟩
+        by simp [TcpSpec.Tcb.DeferredMore, tcbOf, base, tcb],
+        by simp [TcpSpec.Tcb.ScaleWord, tcbOf, base, tcb],
+        by simp [TcpSpec.Tcb.SynText, tcbOf, base, tcb, state],
+        by simp [TcpSpec.Tcb.PendingSyn, tcbOf, base, tcb, state],
+        by simp [tcbOf, base, tcb], by simp [tcbOf, base, tcb, sentSpec]⟩
     case wf =>
       rw [tcbEq]
       refine ⟨⟨(by simp [tcbOf, base]), (by simp [tcbOf, base])⟩,
