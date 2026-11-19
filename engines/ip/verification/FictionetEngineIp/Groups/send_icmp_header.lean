@@ -8,7 +8,7 @@ public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.wire_put32
+public import FictionetEngineIp.Groups.wire_put16
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

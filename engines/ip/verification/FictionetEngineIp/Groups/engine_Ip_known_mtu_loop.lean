@@ -6,8 +6,8 @@ public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_Config_same_net4
 public import FictionetEngineIp.Groups.types_Address_same
-public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.types_Rows_get
+public import FictionetEngineIp.Groups.types_Rows_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
