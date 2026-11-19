@@ -59,7 +59,7 @@ theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (rel : Rel bytes s m) (o : engine.Output B) (c : U64)
     (charge : engine.output_storage inst.coreconvertAsRefSelfSliceU8Inst o = ok c)
-    (cv : c.val = (output bytes o).storage) (small : c.val < 2 ^ 32)
+    (cv : c.val = (output bytes o).storage) (small : c.val + 1 < 2 ^ 64)
     (inside : OutputIn bytes o) (fresh : HandleFresh bytes s o) :
     ∃ r s', engine.Ip.emit inst s o = ok (r, s') ∧ s'.config = s.config ∧ HandlesStep s s' ∧
       if r = true then

@@ -205,11 +205,13 @@ theorem Rel.mid {W : World B S}
   have o := rel.outlets
   have f := rel.frame
   have staged : s.fx_len.val ≤ 24 ∧ (∀ o ∈ s.fx.val.take s.fx_len.val, o.isSome) ∧
-      ([] : List TcpSpec.Effect) = (taken s.fx s.fx_len).map (effect W.view) := by
-    refine ⟨by rw [rel.idle.1]; omega, fun o ho => ?_, ?_⟩
+      ([] : List TcpSpec.Effect) = (taken s.fx s.fx_len).map (effect W.view) ∧
+      ∀ p, rules.Fx.Segment p ∈ taken s.fx s.fx_len → Built W.view p := by
+    refine ⟨by rw [rel.idle.1]; omega, fun o ho => ?_, ?_, ?_⟩
     · rw [rel.idle.1, List.take_zero] at ho
       cases ho
     · rw [taken_zero_len _ rel.idle.1]; rfl
+    · simp [taken_zero_len _ rel.idle.1]
   have released : ([] : List TcpSpec.Effect) = releasedFx W s := by
     rw [releasedFx, taken_zero_len _ rel.idle.2]; rfl
   exact
@@ -282,10 +284,10 @@ theorem taken_set {α : Type} {N : Usize} (a : Array (Option α) N) (len l : Usi
 theorem push_fx_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) (x : rules.Fx B)
-    (room : fx.length < 24) :
+    (room : fx.length < 24) (built : ∀ p, x = rules.Fx.Segment p → Built W.view p) :
     ∃ s', rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s x = ok s' ∧
       s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [effect W.view x]) := by
-  obtain ⟨le, full, hfx⟩ := mid.staged
+  obtain ⟨le, full, hfx, exactFx⟩ := mid.staged
   have flen : fx.length = s.fx_len.val := by
     rw [hfx, List.length_map]; exact taken_length _ _ (by simpa using le) full
   obtain ⟨l, hl, hpush⟩ := push_fx_spec W s x (by omega)
@@ -296,11 +298,17 @@ theorem push_fx_mid (W : World B S)
   have f := mid.frame
   exact
     { body := ⟨b.tcb, b.window, b.send, b.gather, b.board, b.deferredLen, b.deferredFull,
-        b.deferred, b.retained, b.options, b.sentCapacity, b.clock, b.recvFits, b.sackFits⟩
+        b.deferred, b.deferredExact, b.retained, b.retainedExact, b.retainedFormed,
+        b.options, b.sentCapacity, b.clock, b.recvFits, b.sackFits⟩
       outlets := ⟨o.ip, o.user⟩
       frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
         f.recv, f.deferFits⟩
-      staged := ⟨by simp only; omega, hfull full, by rw [ht, hfx, List.map_append]; rfl⟩
+      staged := ⟨by simp only; omega, hfull full,
+        by rw [ht, hfx, List.map_append]; rfl, fun p hp => by
+          rw [ht, List.mem_append, List.mem_singleton] at hp
+          rcases hp with hp | hp
+          · exact exactFx p hp
+          · exact built p hp.symm⟩
       releasing := mid.releasing
       released := mid.released
       owed := mid.owed }
@@ -387,6 +395,7 @@ theorem advice_mid (W : World B S)
   by_cases ha : adviceOf t0 t = true
   · simp only [ha, ↓reduceIte]
     obtain ⟨s2, h2, t2, m2⟩ := push_fx_mid W mid rules.Fx.NegativeAdvice (by omega)
+      (by intro p h; cases h)
     rw [h2, bind_ok]
     have user : (decide (oc < s2.tcb.r1) && s2.tcb.report_delivery) =
         (decide (countOf t0 < t.r1) && t.reportDelivery) := by
@@ -397,6 +406,7 @@ theorem advice_mid (W : World B S)
     · simp only [hu, ↓reduceIte]
       obtain ⟨s3, h3, t3, m3⟩ := push_fx_mid W m2 (rules.Fx.Notice types.Notice.DeliveryProblem)
         (by simp only [List.length_append, List.length_singleton]; omega)
+        (by intro p h; cases h)
       refine ⟨s3, by unfold rules.Tcp.tell; exact h3, by rw [t3, t2], ?_⟩
       have e : adviceFx t0 t = [.negativeAdvice, .deliveryProblem] := by
         unfold adviceFx adviceIp adviceUser
@@ -490,7 +500,10 @@ theorem advise_spec (W : World B S)
             deferredLen := b1.deferredLen
             deferredFull := b1.deferredFull
             deferred := b1.deferred
+            deferredExact := b1.deferredExact
             retained := b1.retained
+            retainedExact := b1.retainedExact
+            retainedFormed := b1.retainedFormed
             options := b1.options
             sentCapacity := b1.sentCapacity
             recvFits := b1.recvFits

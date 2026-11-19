@@ -1,6 +1,7 @@
 import IpRustSendHead
 import IpRustReceive4
 import IpRustSizes
+import IpRustNextHop
 
 /-! # The options of a send are checked as the spec says
 
@@ -708,12 +709,13 @@ section Header
 variable {B : Type}
 
 /-- The options clauses of `Sendable4`: at most 40 octets, `SendOptions4`,
-a Strict Source Route only to a connected destination (RFC 1122
-3.2.1.8(c)), and no Stream Identifier (RFC 1122 3.2.1.8(b)). -/
+a Strict Source Route only to a directly reachable destination (`reachable4`:
+RFC 1122 3.2.1.8(c), RFC 791 3.1, RFC 3927 2.6.2), and no Stream Identifier
+(RFC 1122 3.2.1.8(b)). -/
 def HeaderOK4 (cfg : IpSpec.Config) (m : IpSpec.Machine) (r : IpSpec.Send) : Prop :=
   r.options.length ≤ 40 ∧ IpSpec.SendOptions4 m r ∧
   ((IpSpec.optionList 40 r.options).any (fun o => byteAt o 0 == 137) = true →
-    IpSpec.connected4 cfg r.source r.destination = true) ∧
+    IpSpec.reachable4 cfg r.source r.destination = true) ∧
   (IpSpec.optionList 40 r.options).all (fun o => byteAt o 0 != 136) = true
 
 theorem any_false_all {α : Type} (l : List α) (f : α → Bool) :
@@ -774,7 +776,7 @@ theorem header_end4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
         let b ← options.sendable_options4 out'.to_slice e
         if b then
           let b1 ← options.strict_route4 out'.to_slice e
-          let b2 ← engine.Config.connected4 s.config src dst
+          let b2 ← send.Ip.reachable4 inst s src dst
           if b1 && !b2 then ok none else ok (some e)
         else ok none) := by
     unfold send.Ip.header_end4
@@ -785,12 +787,12 @@ theorem header_end4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
   · obtain ⟨⟨valid, sec⟩, no136⟩ := hbv.mp bt
     have framed := hbf ⟨valid, sec⟩
     rw [walk 136 (by decide) (by decide) framed, any_false_all] at no136
-    rw [strict_route4_spec _ _ (by omega), connected4_spec s.config Q S F H,
+    rw [strict_route4_spec _ _ (by omega), reachable4_spec inst s src dst,
       walk 137 (by decide) (by decide) framed]
     simp only [bt, ↓reduceIte, bind_ok, ← hs, ← hd]
     have ok4 : IpSpec.SendOptions4 m r := opts.mpr ⟨valid, sec⟩
     by_cases strict : (IpSpec.optionList 40 r.options).any (fun o => byteAt o 0 == 137) = true
-    · by_cases conn : IpSpec.connected4 (conf s.config Q S F H) r.source r.destination = true
+    · by_cases conn : IpSpec.reachable4 (conf s.config Q S F H) r.source r.destination = true
       · refine ⟨some e, by simp [strict, conn], ?_, ?_⟩
         · simp only [Option.isSome_some, true_iff]
           exact ⟨by omega, ok4, fun _ => conn, by simpa using no136⟩

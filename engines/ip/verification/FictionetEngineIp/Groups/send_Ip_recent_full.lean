@@ -2,8 +2,27 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.queue_Queue_impl_len
+public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.types_Address_is_v6
+public import FictionetEngineIp.Groups.engine_frame_storage
+public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
+public import FictionetEngineIp.Groups.engine_copy_route
+public import FictionetEngineIp.Groups.send_Ext6
+public import FictionetEngineIp.Groups.send_frame_of_loop
+public import FictionetEngineIp.Groups.send_key_charge
+public import FictionetEngineIp.Groups.send_route_charge
+public import FictionetEngineIp.Groups.send_taken_key
+public import FictionetEngineIp.Groups.send_kept_charge
+public import FictionetEngineIp.Groups.send_sent_storage
+public import FictionetEngineIp.Groups.send_Ip_account
+public import FictionetEngineIp.Groups.send_sent_prefix
+public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
+public import FictionetEngineIp.Groups.send_Ip_add_route
+public import FictionetEngineIp.Groups.types_Rows_is_full
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,5 +50,94 @@ def send.Ip.recent_full
   := do
   let held ← fictionet_core.deque.Deque.impl.len self.recent
   ok ((held >= H) || (held >= 65536#usize))
+
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::room_for]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.room_for
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (charge : Std.U64) (released : Std.U64)
+  (frames : Std.U64) (takes_id : Bool) (adds_route : Bool) :
+  Result Bool
+  := do
+  let b ← reassembly.Ip.fits_after bufferBufferInst self charge released
+  if b
+  then
+    let i ← fictionet_core.queue.Queue.impl.len self.transmitted
+    let i1 ← Q - i
+    let i2 ← lift (UScalar.cast .U64 i1)
+    if frames > i2
+    then ok false
+    else
+      let b1 ← send.Ip.recent_full bufferBufferInst self
+      if takes_id && b1
+      then ok false
+      else let b2 ← types.Rows.is_full self.routes
+           ok (¬ (adds_route && b2))
+  else ok false
+
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::transmit]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.transmit
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (head : send.Head) (body : types.Held B)
+  (icmp : Option (Array Std.U8 8#usize)) (freed : Std.U64) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let o ←
+    send.Ip.next_hop bufferBufferInst self head.source head.destination
+      head.tos
+  match o with
+  | none => ok (false, self)
+  | some hop =>
+    let ipv6 ← types.Address.is_v6 head.destination
+    let frame ←
+      send.frame_of bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
+        hop.next head body icmp self.now
+    let key ← send.taken_key head
+    let history ←
+      if ipv6
+      then ok self.config.discover6
+      else ok self.config.discover4
+    let kept ←
+      if history
+      then
+        send.kept_charge bufferBufferInst.coreconvertAsRefSelfSliceU8Inst frame
+          ipv6
+      else ok 0#u64
+    let i ← fictionet_core.deque.Deque.impl.len self.sent
+    let evicted ←
+      if history && (i >= H)
+      then send.Ip.oldest_sent_charge bufferBufferInst self
+      else ok 0#u64
+    let i1 ←
+      engine.frame_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        frame
+    let i2 ← 1#u64 + i1
+    let i3 ← i2 + kept
+    let i4 ← send.route_charge hop.added
+    let i5 ← i3 + i4
+    let i6 ← send.key_charge key
+    let charge ← i5 + i6
+    let released ← evicted + freed
+    let b := core.option.Option.is_some key
+    let b1 := core.option.Option.is_some hop.added
+    let b2 ←
+      send.Ip.room_for bufferBufferInst self charge released 1#u64 b b1
+    if b2
+    then
+      let self1 ← send.Ip.add_route bufferBufferInst self hop.added
+      let self2 ← send.Ip.take_id bufferBufferInst self1 key head.draws
+      let self3 ←
+        if history
+        then send.Ip.keep_sent bufferBufferInst self2 frame ipv6
+        else ok self2
+      let (_, q) ← fictionet_core.queue.Queue.push self3.transmitted frame
+      let self4 ←
+        send.Ip.account bufferBufferInst { self3 with transmitted := q }
+          released charge
+      ok (true, self4)
+    else ok (false, self)
 
 end fictionet_engine_ip

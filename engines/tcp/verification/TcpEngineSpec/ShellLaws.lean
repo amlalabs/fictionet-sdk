@@ -308,14 +308,20 @@ a clear batch. -/
 theorem inv_mid {s : Shell} (inv : (shell src engineReserve start).Inv s) :
     Mid start.engine.pair start.engine.tcb.deliveryLimit s.choice s.engine ∧
       s.engine.tcb.Clear ∧ s.choice.reopenTimeWait = false := by
-  obtain ⟨wf, fits, sized, allowed, off, prev, batch, deferred, -, pair, limit, down, up, -⟩ := inv
+  obtain ⟨wf, fits, sized, allowed, off, prev, batch, deferred, -, pair, limit, down, up, -, carried⟩ :=
+    inv
   exact ⟨⟨wf, fits, sized, allowed, prev, pair, limit,
     fun o m => down o (List.mem_append_left _ m), fun u m => up u (List.mem_append_left _ m),
-    fun _ => deferred⟩, ⟨batch, deferred⟩, off⟩
+    fun _ => deferred, carried⟩, ⟨batch, deferred⟩, off⟩
 
 /-- The invariant gives E10 (`EStamp`). -/
 theorem inv_stamp {k : Reserve} {s : Shell} (inv : (shell src k start).Inv s) : EStamp s.engine :=
-  inv.2.2.2.2.2.2.2.2.2.2.2.2.2
+  inv.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+/-- The invariant gives the cores' invariants (`Tcb.Carried`). -/
+theorem inv_carried {k : Reserve} {s : Shell} (inv : (shell src k start).Inv s) :
+    s.engine.tcb.Carried :=
+  inv.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 /-- `Mid` after a step, with a clear batch, the same choice, the clock
 inside the domain and the traces toward the neighbors unchanged, gives the
@@ -328,7 +334,7 @@ theorem inv_of_mid {s s' : Shell} (inv : (shell src engineReserve start).Inv s)
     (shell src engineReserve start).Inv s' := by
   obtain ⟨-, -, -, -, off, -, -, -, -, -, -, downs, ups, -⟩ := inv
   refine ⟨mid.wf, mid.fits, mid.sized, by rw [choice]; exact mid.allowed, by rw [choice]; exact off,
-    mid.clear, clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_, stamp⟩
+    mid.clear, clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_, stamp, mid.carried⟩
   · intro o m
     rcases List.mem_append.mp m with m | m
     · exact mid.down o m
@@ -411,7 +417,7 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
       rw [tcb]
       exact initial_wf cfg recovery (tcb ▸ valid)
     refine ⟨⟨wf, fun old h => by rw [prev] at h; cases h⟩, ?_, sized, allowed, off, prev, ?_, ?_,
-      ?_, rfl, rfl, ?_, ?_, stamp⟩
+      ?_, rfl, rfl, ?_, ?_, stamp, ?_⟩
     · unfold Engine.Fits
       rw [ip, user, tcb]
       simp [initial]
@@ -425,6 +431,8 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
       simp
     · rw [user, trace]
       simp
+    · rw [tcb]
+      exact initial_carried cfg recovery (tcb ▸ valid)
   inv_takeBelow := by
     intro s now xs did s' inv h
     have bounded := shell_bounded inv h
@@ -454,9 +462,11 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
     exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl stamp
   inv_giveUp := by
     rintro ⟨e, c, owed, tr⟩ o s'
-      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp⟩
+      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp,
+        carried⟩
       ⟨rfl, rfl⟩
-    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, ?_, stamp⟩
+    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, ?_, stamp,
+      carried⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢
       simp only [List.length_drop] at fits ⊢
@@ -466,9 +476,11 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
       exact up u (mem_pull m)
   inv_giveDown := by
     rintro ⟨e, c, owed, tr⟩ o s'
-      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp⟩
+      ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp,
+        carried⟩
       ⟨rfl, rfl⟩
-    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, ?_, up, stamp⟩
+    refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, ?_, up, stamp,
+      carried⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢
       simp only [List.length_drop] at fits ⊢

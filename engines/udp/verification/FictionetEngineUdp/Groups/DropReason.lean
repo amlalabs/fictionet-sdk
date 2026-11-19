@@ -32,83 +32,9 @@ inductive DropReason where
 | BadChecksum : DropReason
 | Full : DropReason
 | NoPort : DropReason
-| ReportWaiting : DropReason
 | IcmpShort : DropReason
 | IcmpNoPort : DropReason
 | SourceQuench : DropReason
 | SourceWithdrawn : DropReason
-
-/-- [fictionet_engine_udp::{impl core::clone::Clone for fictionet_engine_udp::DropReason}::clone]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def DropReason.Insts.CoreCloneClone.clone
-  (self : DropReason) : Result DropReason := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::clone::Clone for fictionet_engine_udp::DropReason}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def DropReason.Insts.CoreCloneClone : core.clone.Clone DropReason := {
-  clone := DropReason.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::Copy for fictionet_engine_udp::DropReason}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def DropReason.Insts.CoreMarkerCopy : core.marker.Copy DropReason := {
-  cloneInst := DropReason.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::DropReason}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def DropReason.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq DropReason := {
-}
-
-/-- [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::DropReason> for fictionet_engine_udp::DropReason}::eq]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def DropReason.Insts.CoreCmpPartialEqDropReason.eq
-  (self : DropReason) (other : DropReason) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::DropReason> for fictionet_engine_udp::DropReason}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def DropReason.Insts.CoreCmpPartialEqDropReason : core.cmp.PartialEq DropReason
-  DropReason := {
-  eq := DropReason.Insts.CoreCmpPartialEqDropReason.eq
-}
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::DropReason}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-impl_def DropReason.Insts.CoreCmpEq : core.cmp.Eq DropReason := {
-  partialEqInst := DropReason.Insts.CoreCmpPartialEqDropReason
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    DropReason.Insts.CoreCmpEq
-}
-
-/-- [fictionet_engine_udp::{fictionet_engine_udp::DropReason}::index]:
-    Source: 'engines/udp/src/lib.rs' -/
-def DropReason.index (self : DropReason) : Result Std.Usize := do
-  match self with
-  | DropReason.FamilyMismatch => ok 0#usize
-  | DropReason.InvalidSource => ok 1#usize
-  | DropReason.Short => ok 2#usize
-  | DropReason.BadLength => ok 3#usize
-  | DropReason.Ipv6ZeroChecksum => ok 4#usize
-  | DropReason.NoChecksum => ok 5#usize
-  | DropReason.BadChecksum => ok 6#usize
-  | DropReason.Full => ok 7#usize
-  | DropReason.NoPort => ok 8#usize
-  | DropReason.ReportWaiting => ok 9#usize
-  | DropReason.IcmpShort => ok 10#usize
-  | DropReason.IcmpNoPort => ok 11#usize
-  | DropReason.SourceQuench => ok 12#usize
-  | DropReason.SourceWithdrawn => ok 13#usize
 
 end fictionet_engine_udp

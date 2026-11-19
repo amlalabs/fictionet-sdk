@@ -581,6 +581,22 @@ theorem remove_spec (l : types.Links T N) (c : types.Chain) (r : Usize) (x : T)
       nextN, prevN, hr, end_val, List.getElem?_set, hcl1v, hll1v, bv, av, bN, aN]
   all_goals (clear bv av ip ho; (try clear up); (try clear up' ipb); (try split_ifs) <;> (try omega) <;> (first | rfl | simp [Option.getD_some, end_val]))
 
+
+theorem links_get_some {T : Type} {N : Usize} (l : types.Links T N) (row : Usize)
+    (rq : row.val < N.val) (e : T) (h : l.items.val[row.val]? = some (some e)) :
+    types.Links.get l row = ok (some e) := by
+  unfold types.Links.get
+  have notN : ¬ row ≥ N := fun g => by have := (UScalar.le_equiv _ _).mp g; omega
+  obtain ⟨o, ho, hov⟩ := index_ok l.items row rq
+  rw [h] at hov
+  cases hov
+  simp [notN, ho]
+
+theorem links_get_end {T : Type} {N : Usize} (l : types.Links T N) (row : Usize)
+    (big : row ≥ N) : types.Links.get l row = ok none := by
+  unfold types.Links.get
+  simp [big]
+
 end Remove
 
 end IpRust

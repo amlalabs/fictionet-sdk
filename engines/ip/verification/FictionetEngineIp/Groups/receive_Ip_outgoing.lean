@@ -12,10 +12,12 @@ public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_multicast6
 public import FictionetEngineIp.Groups.engine_Config_anycast6
-public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.receive6_Released
+public import FictionetEngineIp.Groups.receive6_Ip_settle_loop
+public import FictionetEngineIp.Groups.receive6_Released_innermost
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,80 +64,98 @@ def receive.Ip.outgoing
       | core.result.Result.Err _ => ok (false, { self1 with icmp := d })
     else ok (false, self)
 
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::echo6]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.echo6
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::echo6]:
+    Source: 'engines/ip/src/receive6.rs' -/
+def receive6.Ip.echo6
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (c : engine.Control B) :
+  (self : engine.Ip B Q S F H) (c : engine.Control B)
+  (released : receive6.Released S) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  match c.source with
-  | types.Address.V4 _ => ok (true, self)
-  | types.Address.V6 a =>
-    if (a = 0#u128) || (a = config.LOOPBACK6)
-    then ok (true, self)
-    else
-      match c.destination with
-      | types.Address.V4 _ => ok (true, self)
-      | types.Address.V6 a1 =>
-        let b ← engine.multicast6 a1
-        let b1 ← engine.Config.anycast6 self.config a1
-        if b || b1
-        then
-          let o ← config.first_source6 self.config
-          match o with
-          | none => ok (true, self)
-          | some a2 =>
-            let bytes ←
-              types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-                c.bytes
-            let id_sequence ← wire.be32 bytes 4#usize
-            let start ← c.bytes.span.start + 8#usize
-            let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
-            let t1 ← bufferBufferInst.corecloneCloneInst.clone t
-            receive.Ip.outgoing bufferBufferInst self
-              {
-                source := (types.Address.V6 a2),
-                destination := c.source,
-                tos := 0#u8,
-                hop_limit := self.hop_limit,
-                options :=
-                  { buf := t1, span := { start := 0#usize, «end» := 0#usize }
-                  },
-                message :=
-                  {
-                    kind := 129#u8,
-                    code := 0#u8,
-                    rest := id_sequence,
-                    data := { buf := t, span := { c.bytes.span with start } }
-                  },
-                fragment := true
-              } types.END
-        else
-          let bytes ←
-            types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-              c.bytes
-          let id_sequence ← wire.be32 bytes 4#usize
-          let start ← c.bytes.span.start + 8#usize
-          let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
-          let t1 ← bufferBufferInst.corecloneCloneInst.clone t
-          receive.Ip.outgoing bufferBufferInst self
+  let sender ←
+    match c.source with
+    | types.Address.V4 _ => ok 0#u128
+    | types.Address.V6 a => ok a
+  let «to» ←
+    match c.destination with
+    | types.Address.V4 _ => ok 0#u128
+    | types.Address.V6 a => ok a
+  if (sender = 0#u128) || (sender = config.LOOPBACK6)
+  then
+    let self1 ← receive6.Ip.free_released bufferBufferInst self released
+    ok (true, self1)
+  else
+    let b ← engine.multicast6 «to»
+    let b1 ← engine.Config.anycast6 self.config «to»
+    if b || b1
+    then
+      let o ← config.first_source6 self.config
+      match o with
+      | none =>
+        let self1 ← receive6.Ip.free_released bufferBufferInst self released
+        ok (true, self1)
+      | some a =>
+        let s ←
+          types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            c.bytes
+        let id_sequence ← wire.be32 s 4#usize
+        let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
+        let i ← c.bytes.span.start + 8#usize
+        let (lent, self1) ← receive6.Ip.lend bufferBufferInst self released
+        let i1 ← receive6.Released.innermost released
+        let (taken, self2) ←
+          receive.Ip.outgoing bufferBufferInst self1
             {
-              source := c.destination,
-              destination := c.source,
+              source := (types.Address.V6 a),
+              destination := (types.Address.V6 sender),
               tos := 0#u8,
               hop_limit := self.hop_limit,
               options :=
-                { buf := t1, span := { start := 0#usize, «end» := 0#usize } },
+                { c.bytes with span := { start := 0#usize, «end» := 0#usize }
+                },
               message :=
                 {
                   kind := 129#u8,
                   code := 0#u8,
                   rest := id_sequence,
-                  data := { buf := t, span := { c.bytes.span with start } }
+                  data :=
+                    { buf := t, span := { c.bytes.span with start := i } }
                 },
               fragment := true
-            } types.END
+            } i1
+        let self3 ←
+          receive6.Ip.settle bufferBufferInst self2 taken lent released
+        ok (taken, self3)
+    else
+      let s ←
+        types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+          c.bytes
+      let id_sequence ← wire.be32 s 4#usize
+      let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
+      let i ← c.bytes.span.start + 8#usize
+      let (lent, self1) ← receive6.Ip.lend bufferBufferInst self released
+      let i1 ← receive6.Released.innermost released
+      let (taken, self2) ←
+        receive.Ip.outgoing bufferBufferInst self1
+          {
+            source := (types.Address.V6 «to»),
+            destination := (types.Address.V6 sender),
+            tos := 0#u8,
+            hop_limit := self.hop_limit,
+            options :=
+              { c.bytes with span := { start := 0#usize, «end» := 0#usize } },
+            message :=
+              {
+                kind := 129#u8,
+                code := 0#u8,
+                rest := id_sequence,
+                data := { buf := t, span := { c.bytes.span with start := i } }
+              },
+            fragment := true
+          } i1
+      let self3 ←
+        receive6.Ip.settle bufferBufferInst self2 taken lent released
+      ok (taken, self3)
 
 end fictionet_engine_ip

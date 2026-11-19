@@ -217,6 +217,12 @@ theorem hold_release_mid (W : World B S)
     · simp only [hjl, ↓reduceIte, hj0 j, Nat.zero_le, true_and]
     · simp only [hjl, ↓reduceIte, Option.map_none]
   have hsw2 : sw.val = min 65535 t.rcvWindow := by rw [hswv, b.tcb.rcvWindow]; rfl
+  have full : ∀ o ∈ a'.val.take s.deferred_len.val, o.isSome := by
+    intro o ho
+    rw [htake] at ho
+    obtain ⟨o0, h0, rfl⟩ := List.mem_map.mp ho
+    have := b.deferredFull quiet o0 h0
+    cases o0 <;> simp_all
   refine ⟨{ s with tcb := { s.tcb with batch_pending := false }, deferred := a', releasing := s.deferred_len },
       ?_, ?_, ack, sw, w, hseq, hsw2, hwv, htaken⟩
   · unfold rules.Tcp.hold_acks
@@ -233,17 +239,20 @@ theorem hold_release_mid (W : World B S)
           gather := b.gather
           board := ⟨q.words, q.span, q.una, q.marked, q.clear, q.count⟩
           deferredLen := b.deferredLen
-          deferredFull := by
-            intro o ho
-            rw [htake] at ho
-            obtain ⟨o0, h0, rfl⟩ := List.mem_map.mp ho
-            have := b.deferredFull o0 h0
-            cases o0 <;> simp_all
+          deferredFull := fun _ => full
           deferred := by
             by_cases h0 : s.deferred_len.val = 0
             · simp [h0, taken]
             · simp [h0]
+          deferredExact := by
+            intro p hp
+            change p ∈ taken a' s.deferred_len at hp
+            rw [htaken] at hp
+            obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+            exact b.deferredExact q hq
           retained := b.retained
+          retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits
@@ -254,7 +263,7 @@ theorem hold_release_mid (W : World B S)
         mid.frame.batchReserve, mid.frame.choice, mid.frame.serves,
         mid.frame.recv, mid.frame.deferFits⟩
       staged := mid.staged
-      releasing := Or.inr rfl
+      releasing := Or.inr ⟨rfl, full⟩
       released := by
         show TcpSpec.released t = (taken a' s.deferred_len).map _
         rw [htaken, TcpSpec.released, hd, List.map_map, List.map_map]

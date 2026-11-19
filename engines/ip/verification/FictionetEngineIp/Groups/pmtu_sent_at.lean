@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
+public import FictionetEngineIp.Groups.pmtu_sent_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,121 +37,44 @@ def pmtu.sent_at
     let i ← «at» - head
     wire.byte_at s i
 
-/-- [fictionet_engine_ip::pmtu::sent_be32]:
-    Source: 'engines/ip/src/pmtu.rs' -/
-def pmtu.sent_be32
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (p : engine.Sent B) («at» : Std.Usize) :
-  Result Std.U32
-  := do
-  let i ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p «at»
-  let i1 ← lift (UScalar.cast .U32 i)
-  let i2 ← i1 <<< 24#i32
-  let i3 ← «at» + 1#usize
-  let i4 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p i3
-  let i5 ← lift (UScalar.cast .U32 i4)
-  let i6 ← i5 <<< 16#i32
-  let i7 ← lift (i2 ||| i6)
-  let i8 ← «at» + 2#usize
-  let i9 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p i8
-  let i10 ← lift (UScalar.cast .U32 i9)
-  let i11 ← i10 <<< 8#i32
-  let i12 ← lift (i7 ||| i11)
-  let i13 ← «at» + 3#usize
-  let i14 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p i13
-  let i15 ← lift (UScalar.cast .U32 i14)
-  ok (i12 ||| i15)
-
-/-- [fictionet_engine_ip::pmtu::routed_via]: loop 1:
+/-- [fictionet_engine_ip::pmtu::fixed_match6]: loop 0:
     Source: 'engines/ip/src/pmtu.rs' -/
 @[rust_loop]
-def pmtu.routed_via_loop0_loop0
+def pmtu.fixed_match6_loop
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (p : engine.Sent B) (address : Std.U32) («at» : Std.Usize)
-  (found : Bool) (count : Std.Usize) (k : Std.Usize) :
+  Std.U8)) (q : Slice Std.U8) (p : engine.Sent B) (same : Bool) (k : Std.Usize)
+  :
   Result Bool
   := do
-  if k < count
+  if k < 40#usize
   then
-    let i ← «at» + 3#usize
-    let i1 ← 4#usize * k
-    let i2 ← i + i1
-    let i3 ← pmtu.sent_be32 coreconvertAsRefBSliceU8Inst p i2
+    let i ← Slice.index_usize q k
+    let i1 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p k
     let k1 ← k + 1#usize
-    pmtu.routed_via_loop0_loop0 coreconvertAsRefBSliceU8Inst p address «at»
-      (found || (i3 = address)) count k1
-  else ok found
+    pmtu.fixed_match6_loop coreconvertAsRefBSliceU8Inst q p (same && (i = i1))
+      k1
+  else ok same
 partial_fixpoint
 
-/-- [fictionet_engine_ip::pmtu::routed_via]: loop 0:
+/-- [fictionet_engine_ip::pmtu::fixed_match6]:
     Source: 'engines/ip/src/pmtu.rs' -/
-@[rust_loop]
-def pmtu.routed_via_loop0
+def pmtu.fixed_match6
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (p : engine.Sent B) (address : Std.U32) (ihl : Std.Usize)
-  («at» : Std.Usize) (found : Bool) :
+  Std.U8)) (q : Slice Std.U8) (p : engine.Sent B) :
   Result Bool
   := do
-  if «at» < ihl
-  then
-    let kind ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p «at»
-    if kind = 0#u8
-    then
-      pmtu.routed_via_loop0 coreconvertAsRefBSliceU8Inst p address ihl ihl
-        found
+  let i := Slice.len q
+  let i1 ← pmtu.sent_len coreconvertAsRefBSliceU8Inst p
+  if (i < 40#usize) || (i1 < 40#usize)
+  then ok false
+  else
+    let i2 ← Slice.index_usize q 0#usize
+    let i3 ← i2 >>> 4#i32
+    if i3 != 6#u8
+    then ok false
     else
-      if kind = 1#u8
-      then
-        let at1 ← «at» + 1#usize
-        pmtu.routed_via_loop0 coreconvertAsRefBSliceU8Inst p address ihl at1
-          found
-      else
-        let i ← «at» + 1#usize
-        let i1 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p i
-        let len ← lift (UScalar.cast .Usize i1)
-        if (kind = 131#u8) || (kind = 137#u8)
-        then
-          let count ←
-            if len >= 3#usize
-            then do
-                 let i2 ← len - 3#usize
-                 i2 / 4#usize
-            else ok 0#usize
-          let found1 ←
-            pmtu.routed_via_loop0_loop0 coreconvertAsRefBSliceU8Inst p address
-              «at» found count 0#usize
-          if len < 2#usize
-          then
-            pmtu.routed_via_loop0 coreconvertAsRefBSliceU8Inst p address ihl
-              ihl found1
-          else
-            let ihl1 ← «at» + len
-            pmtu.routed_via_loop0 coreconvertAsRefBSliceU8Inst p address ihl
-              ihl1 found1
-        else
-          if len < 2#usize
-          then
-            pmtu.routed_via_loop0 coreconvertAsRefBSliceU8Inst p address ihl
-              ihl found
-          else
-            let ihl1 ← «at» + len
-            pmtu.routed_via_loop0 coreconvertAsRefBSliceU8Inst p address ihl
-              ihl1 found
-  else ok found
-partial_fixpoint
-
-/-- [fictionet_engine_ip::pmtu::routed_via]:
-    Source: 'engines/ip/src/pmtu.rs' -/
-def pmtu.routed_via
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (p : engine.Sent B) (address : Std.U32) :
-  Result Bool
-  := do
-  let i ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 0#usize
-  let i1 ← lift (i &&& 15#u8)
-  let i2 ← lift (UScalar.cast .Usize i1)
-  let ihl ← i2 * 4#usize
-  pmtu.routed_via_loop0 coreconvertAsRefBSliceU8Inst p address ihl 20#usize
-    false
+      let i4 ← Slice.index_usize q 6#usize
+      let i5 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 6#usize
+      pmtu.fixed_match6_loop coreconvertAsRefBSliceU8Inst q p (i4 = i5) 8#usize
 
 end fictionet_engine_ip
