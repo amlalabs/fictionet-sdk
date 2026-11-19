@@ -408,6 +408,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         scaling: false,
         timestamps_active: false,
         sack_peer: false,
+        sack_reported: false,
         ecn_active: false,
         batch_pending: false,
         peer_fin: false,
@@ -685,7 +686,7 @@ impl<
             self.finish_batch_event();
         }
         let before = self.before();
-        let refresh = self.below_core(&below);
+        let refresh = self.below_core(below);
         self.finalize(&before, refresh);
     }
 
