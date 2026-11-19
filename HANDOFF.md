@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 16)
+# TCP engine lane: handoff (2026-11-18, round 17)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -1004,6 +1004,65 @@ so none was new):
    infrastructure failure as rounds 5 to 15, before any TCP file was
    checked. The coordinator needs to gate this tip.
 
+Round 17 (task text calls it round 15 of the chain; Fable check of round
+16 raised two findings; reviews-62b/findings/rebuild-engine-tcp.md
+holds TCP-1 and TCP-2 only, both with verdicts in item 5, so none was new):
+96. Fable finding 1 (PollEvent assumed a service branch that may be
+   false: it concluded `Rel`, whose `Body.stale` is not inductive, from
+   premises without E10). Confirmed by reading: `Rel`, `Mid` and the
+   machine's `Inv` carried no `EStamp`. Fixed by strengthening, not
+   weakening (4993370498):
+   - `TcpEngineSpec/EStamp.lean` (new): `eventSize`, `Side.widenY`,
+     `EStamp`, `EStamp.queue`, `EStamp.advance`, `EStamp.queues`, moved
+     from ShellStamps.lean.
+   - The machine's `Inv` (`TcpEngineSpec/Shell.lean`) ends with
+     `EStamp s.engine`. `shell_laws` keeps it: `inv_init` by
+     `init_estamp`, `inv_takeBelow`/`inv_takeAbove` by `StepWith.stamp`,
+     pulls by `EStamp` not reading the queues. `inv_stamp` projects it.
+     ShellStamps.lean now holds only the parts (imports ShellInv);
+     `shell_estamp`, `shell_stamped`, `shell_stamps` moved to the end of
+     ShellLaws.lean as corollaries of `Inv`.
+   - `PollEvent`, `time_loop_spec`, `time_spec` take
+     `TcpSpec.EStamp a.engine`; the loop carries it with
+     `EStamp.queue mid1.fits`.
+   - `established_rel` (RelWitness.lean) meets the new `Inv`:
+     `witness_estamp` proves `EStamp` of its hand-built state (record
+     (77, 5, 104) above SND.UNA = 100 is the end of entry [100, 104);
+     queue chains 100 to 104; SACK [102, 104) in the flight).
+   Still open from the finding: `poll_event_spec : PollEvent W ..` and a
+   closed `time_spec` with no hypothesis. They need the rest of the
+   trunk (step 5) and the poll core (Send fork); see "What remains".
+97. Fable finding 2 (BeforeRel.head chose `base`/`text` fresh, so the
+   SentRel text conjuncts were free). Fixed (4993370498): `BeforeRel`
+   takes `base text`; `before_spec` returns the `base` and `text` of the
+   engine's own send buffer and queue (`RangesView W s.ranges base text ∧
+   SentView s.sent base text t.outstanding (liveStamps t) ∧ BeforeRel
+   base text b t`).
+98. Rust (22b75a22f6, 2459215316; no behavior change): `finalize` is
+   `advise`, `finish_effects`, `timers`; `advise` reads `head_counts`
+   (returns the `HeadCounts` struct: Aeneas left an irreducible match on a
+   returned triple). Translation regenerated; fmt, clippy -D warnings,
+   cargo test (23), aeneas --check pass.
+99. Trunk.lean, step 5 (50713578d2, 2459215316):
+   - `finalize_split`: `TcpSpec.finalize before c refresh after effects =
+     finalizeRest before c refresh (finishEffects before (advised before
+     after) (effects ++ adviceFx before after))`, by unfolding and one
+     `append_assoc`. `finalizeRest` copies the rest of `finalize`; its
+     `resent` reads the queue after `finishEffects` (the spec rebinds
+     `after`), and `finishEffects_outstanding` proves `finishEffects`
+     leaves `outstanding` unchanged, so it equals the Rust flag.
+   - `push_fx_spec`, `taken_set`, `push_fx_mid`: staging an effect with
+     room keeps `Mid` with `fx ++ [effect x]` and the TCB unchanged.
+   - `head_counts_spec`: `head_counts` is `TcpSpec.resent t0 t` and the
+     two `countOf`s. `advice_mid`, `advise_spec`: from `Mid W s a t fx`
+     and `BeforeRel base text b t0`, with `fx.length + 2 ≤ 24`, `advise`
+     returns `TcpSpec.resent t0 t` and `Mid W s' a (advised t0 t) (fx ++
+     adviceFx t0 t)`. The room premise is discharged by `effects_bound`
+     for the core's effects when the wrappers are written.
+100. #print axioms of every new theorem: propext, Classical.choice,
+   Quot.sound. `lake build --wfail` of the whole package (5202 jobs)
+   passes at 2459215316. No sorry, admit or native_decide.
+
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
 
@@ -1146,24 +1205,49 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
 Round 1B (the machine spec): finished. Round 2 (the relation): written, in
 the build, inhabited at the machine's start by a run of the translated
 `Tcp::new` (`start_rel`) and at a hand-built live connection from an
-accepted configuration that meets that start's `Inv` (`established_rel`).
-Round 3A (plan step 4): finished in round 16. `starts_machine`, both
-HoldsRefines, both SourceRefines, both RoomRefines, `wake_spec`
-(WakeRefines), `next_deadline_spec` and Domain.lean are proved. Step 7's
-`time_spec` (the clock loop against `Clock`, TCP-S2) is proved over the
-hypothesis `PollEvent`. Next, in order:
+accepted configuration that meets that start's `Inv`, E10 included
+(`established_rel`). Round 3A (plan step 4): finished in round 16.
+`starts_machine`, both HoldsRefines, both SourceRefines, both
+RoomRefines, `wake_spec` (WakeRefines), `next_deadline_spec` and
+Domain.lean are proved. Step 7's `time_spec` (the clock loop against
+`Clock`, TCP-S2) is proved over the hypothesis `PollEvent`, which now
+takes E10 (`EStamp`, in the machine's `Inv`; Fable round-16 finding 1).
+Step 5 has `before_spec`, `finalize_split` and `advise_spec`. Next, in
+order:
 
-1. Step 5, the trunk (TcpEngineRefines/Trunk.lean; `before_spec` is done):
-   `finish_segment_spec` (is `decorate`), `queue_segment_spec` (one fold
-   step of `enqueue`), `finish_effects_spec` (is `finishEffects` then the
-   fold, under `room_fits`), `timers_spec` and `finalize_spec` (is
-   `TcpSpec.finalize` from `BeforeRel`, every deadline through `stored`),
-   then the wrappers `command_event_spec`, `below_event_spec`,
-   `poll_event_spec` (its conclusion is `PollEvent`'s), `dispatch_event_spec`,
-   `deliver_event_spec`, `finish_batch_event_spec`, each over a
-   `CommandCore`/`BelowCore`/own-event hypothesis that takes `Mid` to
-   `Mid` with `stepCore`'s result. Accept: the wrapper instantiated with
-   `passiveOpen` and `status` with no hypothesis left.
+1. Step 5, the trunk (TcpEngineRefines/Trunk.lean). `finalize` is
+   `advise` (done), `finish_effects`, `timers` (`finalize_split`):
+   - `finish_segment_spec` (is one segment of `finishEffects`'s fold:
+     `decorate` with the wire state, then the recorded fields);
+   - `queue_segment_spec` (one fold step of `enqueue`). It needs
+     `find_start` = the spec's `outstanding.find? (wireSeq start ==
+     seq)` and `probe_at` = its `any`. Rust searches head, last, then
+     the middle, so the two agree only when the queue's wire starts are
+     distinct: the starts chain upward from SND.UNA, so this holds when
+     the flight is below 2^32. `Side` bounds the flight by
+     `sendCapacity + 2`, and `valid` admits `send_capacity < 2^40`. The
+     flight is also below the largest peer window sent into (`Stamped`
+     keeps SND.WND < 2^30), but no invariant states that yet: prove a
+     flight < 2^31 invariant (new spec file) or bound `sendCapacity`
+     below 2^31 in `valid`/`Sized` (a spec change: ask the coordinator).
+   - `finish_effects_spec` (the Rust interleaves decorate and queue per
+     effect; the spec runs `finishEffects`, then `finalizeRest`, then the
+     `enqueue` fold. Show `timers` changes nothing `enqueue` reads:
+     `outstanding`, `ecnActive`, `pathMtu`, `diffserv`, `ttl`,
+     `sourceRoute`, `sndWindow`, `sndNext`), under `room_fits`;
+   - `timers_spec` (is `finalizeRest`, every deadline through `stored`;
+     its `resent` is the Rust flag by `finishEffects_outstanding`);
+   - then `finalize_spec` from the three, and the wrappers
+     `command_event_spec`, `below_event_spec`, `poll_event_spec` (its
+     conclusion is `PollEvent`'s), `dispatch_event_spec`,
+     `deliver_event_spec`, `finish_batch_event_spec`, each over a
+     `CommandCore`/`BelowCore`/own-event hypothesis that takes `Mid` to
+     `Mid` with `stepCore`'s result and an effect count within
+     `effects_bound` (which discharges `advise_spec`'s room premise).
+     Accept: the wrapper instantiated with `passiveOpen` and `status`
+     with no hypothesis left. Then prove `poll_event_spec : PollEvent W
+     ..` from the poll core and state `time_spec` closed (Fable
+     round-16 finding 1's remaining part).
 2. Step 7, the rest of the shell (TcpEngineRefines/Shell.lean):
    `settle_spec` (is `TcpSpec.Settle`; needs reads `dispatch_count` =
    `ownCount`, `dispatch_would` = `ownWould`, `deliverable` =
@@ -1175,7 +1259,8 @@ hypothesis `PollEvent`. Next, in order:
    `retry_below_spec`, so nothing on this side changes when it lands.
 4. The byte-stream promise (the text given up is the peer's in-order
    stream): needs the receive-stream invariant; not stated.
-5. E10 for the machine is `shell_stamps` (item 70): every core gets
+5. E10 for the machine is in `Inv` (item 96; `shell_stamps` its run
+   form, item 70): every core gets
    `Body.stale`'s spec half and `SentView.stamps`' left-to-right half for a
    reachable state from it.
 6. Round 3B: the three forks (Receive, Send, Board and RTT), each against
@@ -1195,7 +1280,7 @@ the same item: a live connection reached by a run from `start_rel`
 runs once the handshake and data cores exist; then delete or demote
 `established_rel`.
 
-Count at the end of round 16: parts of Machines.Refines proved 7 of 9 (up,
+Count at the end of round 17 (unchanged from round 16): parts of Machines.Refines proved 7 of 9 (up,
 down, roomBelow, roomAbove, holdsUp, holdsDown, wake), plus the constructor
 `Machines.Starts` (`starts_machine`); left: the two steps (below, above),
 which need the trunk, settle, the step loops and the cores. Event cores
