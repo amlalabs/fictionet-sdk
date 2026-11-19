@@ -135,6 +135,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustPutOptions
 @[default_target] lean_lib IpRustReport
 @[default_target] lean_lib IpRustReport6
+@[default_target] lean_lib IpRustPayload6
 @[default_target] lean_lib IpRustReceive4
 @[default_target] lean_lib IpRustValidIcmp4
 @[default_target] lean_lib IpRustOptionArms4
@@ -146,6 +147,7 @@ package ipSpec where
 @[default_target] lean_lib IpSendOptions4
 @[default_target] lean_lib IpRustTick
 @[default_target] lean_lib IpRustPortUnreachable
+@[default_target] lean_lib IpRustPortUnreachable6
 @[default_target] lean_lib IpRustExpiry
 @[default_target] lean_lib IpRustLinksRemove
 @[default_target] lean_lib IpRustFreeSlot
