@@ -1,6 +1,8 @@
 import IpEngineSpec
 import FictionetEngineIp
 import Queue
+import Deque
+import Entropy
 
 /-! # What the translated engine's state means in the spec
 
@@ -206,14 +208,6 @@ def RowsHolds {T : Type} {N : Usize} (r : types.Rows T N) (xs : List T) : Prop :
   r.len.val = xs.length ∧ xs.length ≤ N.val ∧
     ∀ k, k < N.val → r.rows.val[k]? = some (xs[k]?)
 
-/-- A ring holds `xs`, oldest first, laid out as core's `Queue`. -/
-def FifoHolds {T : Type} {N : Usize} (f : types.Fifo T N) (xs : List T) : Prop :=
-  f.len.val = xs.length ∧ xs.length ≤ N.val ∧
-    ((0 < N.val → f.head.val < N.val) ∧
-      ∀ k, xs.length ≤ k → k < N.val →
-        f.slots.val[QueueProofs.pos N.val f.head.val k]? = some none) ∧
-    ∀ k (hk : k < xs.length),
-      f.slots.val[QueueProofs.pos N.val f.head.val k]? = some (some xs[k])
 
 /-! ### Linked rows
 
@@ -347,8 +341,46 @@ def OutputIn : engine.Output B → Prop
 
 def FrameIn (f : engine.Frame B) : Prop := f.head_len.val ≤ 72 ∧ HeldIn bytes f.body
 
+/-- The largest draft the engine asks for: a reassembled IPv6 packet, its
+40-octet header and at most 65535 octets after it (RFC 8200 4.5). Every
+other draft is at most this: a reassembled IPv4 datagram (at most 65535), a
+refused ICMP message (its 8-octet header and its data, `OutgoingIn`), a
+kept sent prefix (at most 1232), a stamped header (at most 60). -/
+def maxDraft : Nat := 40 + 65535
+
+/-- The ICMP types the engine queues: for IPv4 Echo Reply (0), Destination
+Unreachable (3), Time Exceeded (11) and Parameter Problem (12) (RFC 792,
+RFC 1122 3.2.2); for IPv6 Destination Unreachable (1), Packet Too Big (2),
+Time Exceeded (3), Parameter Problem (4) and Echo Reply (129) (RFC 4443 3
+and 4). -/
+def QueuedKind (ipv6 : Bool) (kind : Nat) : Prop :=
+  if ipv6 then kind = 1 ∨ kind = 2 ∨ kind = 3 ∨ kind = 4 ∨ kind = 129
+  else kind = 0 ∨ kind = 3 ∨ kind = 11 ∨ kind = 12
+
+/-- The second word of a waiting message keeps the octets RFC 792 and
+RFC 4443 reserve at zero (`IpSpec.IcmpEncoded`): all four for an IPv4
+Destination Unreachable other than Fragmentation Needed (code 4, whose
+low 16 bits are the next-hop MTU, RFC 1191 4), a Time Exceeded, and an
+ICMPv6 Destination Unreachable or Time Exceeded; the last three of an IPv4
+Parameter Problem (its first is the pointer). An ICMPv6 Packet Too Big has
+code 0 (RFC 4443 3.2). -/
+def RestOk (ipv6 : Bool) (kind code rest : Nat) : Prop :=
+  if ipv6 then (kind = 2 → code = 0) ∧ (kind = 1 ∨ kind = 3 → rest = 0)
+  else (kind = 3 → if code = 4 then rest < 65536 else rest = 0) ∧ (kind = 11 → rest = 0) ∧
+    (kind = 12 → rest % 16777216 = 0)
+
+/-- A waiting ICMP message's ranges lie in their buffers; its type is one
+the engine queues (`QueuedKind`) and its second word keeps the reserved
+octets zero (`RestOk`); its source and destination are of one family; and
+its header and data fit a draft (`maxDraft`, the most the engine asks the
+buffer type for), so a refusal can hand the encoded message up. Every step
+that queues a message proves these. -/
 def OutgoingIn (o : engine.IcmpOutgoing B) : Prop :=
-  HeldIn bytes o.options ∧ HeldIn bytes o.message.data
+  HeldIn bytes o.options ∧ HeldIn bytes o.message.data ∧
+    QueuedKind (isV6 o.destination) o.message.kind.val ∧
+    RestOk (isV6 o.destination) o.message.kind.val o.message.code.val o.message.rest.val ∧
+    isV6 o.source = isV6 o.destination ∧
+    8 + (held bytes o.message.data).length ≤ maxDraft
 
 def FragmentIn (f : engine.Fragment B) : Prop := HeldIn bytes f.data
 
@@ -372,38 +404,70 @@ delivery chain and carries the handle's serial. -/
 def Names {Q S F H : Usize} (s : engine.Ip B Q S F H) (h : engine.Handle) (row : Nat) : Prop :=
   row ∈ rowsOf s.delivered s.delivered_chain ∧ row = h.row.val ∧ serialOf s row = h.serial.val
 
+/-- The row `row` of the delivery table holds a delivery that reads as `d`:
+the same addresses, protocol and verdict, and ranges holding the same
+octets. The engine keeps a clone of what it hands up (`receive.rs`,
+`deliver`), and a clone of a buffer is a buffer with the same octets
+(`BufferLaws.clone`), not the same value. -/
+def HoldsAs {Q S F H : Usize} (s : engine.Ip B Q S F H) (row : Nat) (d : engine.Delivery B) :
+    Prop :=
+  ∃ d', s.delivered.items.val[row]? = some (some d') ∧ delivery bytes d' = delivery bytes d
+
 /-- A handle in the upper queue is fresh: its serial is below the next one,
 so no later delivery gets it, and the row it names, if any, holds the
 delivery it came with (it names none once that delivery is released). -/
 def HandleFresh {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B → Prop
-  | .Deliver d h => h.serial.val < s.next_serial.val ∧
-      ∀ row, Names s h row → s.delivered.items.val[row]? = some (some d)
+  | .Deliver d h => h.serial.val < s.next_serial.val ∧ ∀ row, Names s h row → HoldsAs bytes s row d
+  | _ => True
+
+/-- A delivery at issue: the state right after the step that queues
+`Deliver d h` has the handle fresh and naming its own row, which then holds
+`d`. The step that queues a delivery states this of it. `Rel` carries only
+`HandleFresh` for the queue: the caller may release a delivery by its handle
+before it takes the `Deliver` (the handle is a row and a counted serial), and
+the queued output then names nothing. -/
+def HandleIssued {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B → Prop
+  | .Deliver d h => HandleFresh bytes s (.Deliver d h) ∧ Names s h h.row.val
   | _ => True
 
 /-- A step from `s` to `s'` keeps every handle issued before it, in both
 directions. The next serial never goes down. A handle with an earlier serial
 names after the step only a row it named before, holding the same delivery.
-And a row a handle names before the step it still names after, unless the
-step emptied that row (the only way a delivery leaves the table). So a
-handle, from the step that hands it up on, names its own delivery until the
-step that removes that delivery, and never a later delivery in the same row.
-This is a statement about one step: a later step may reuse the emptied row
-for a new delivery, which the handle does not name (its serial is earlier). -/
+And a handle with an earlier serial that names a row before the step names
+it still after, or names nothing at all after (the step emptied that row, the
+only way a delivery leaves the table). Both directions compose
+(`HandlesKept.trans`): once a handle names nothing, the backward direction
+keeps it naming nothing, so a later delivery in the same row is never
+named by it. -/
 def HandlesKept {Q S F H : Usize} (s s' : engine.Ip B Q S F H) : Prop :=
   s.next_serial.val ≤ s'.next_serial.val ∧
     (∀ h row, h.serial.val < s.next_serial.val → Names s' h row →
       Names s h row ∧ s'.delivered.items.val[row]? = s.delivered.items.val[row]?) ∧
-    ∀ h row, Names s h row → Names s' h row ∨ s'.delivered.items.val[row]? = some none
+    ∀ h row, h.serial.val < s.next_serial.val → Names s h row →
+      Names s' h row ∨ ∀ row', ¬ Names s' h row'
 
 theorem HandlesKept.refl {Q S F H : Usize} (s : engine.Ip B Q S F H) : HandlesKept s s :=
-  ⟨le_refl _, fun _ _ _ n => ⟨n, rfl⟩, fun _ _ n => .inl n⟩
+  ⟨le_refl _, fun _ _ _ n => ⟨n, rfl⟩, fun _ _ _ n => .inl n⟩
+
+/-- Handles kept over two runs are kept over both. -/
+theorem HandlesKept.trans {Q S F H : Usize} {s s1 s2 : engine.Ip B Q S F H}
+    (k1 : HandlesKept s s1) (k2 : HandlesKept s1 s2) : HandlesKept s s2 := by
+  obtain ⟨n1, b1, f1⟩ := k1
+  obtain ⟨n2, b2, f2⟩ := k2
+  refine ⟨le_trans n1 n2, fun h row lt n => ?_, fun h row lt n => ?_⟩
+  · obtain ⟨m1, e2⟩ := b2 h row (lt_of_lt_of_le lt n1) n
+    obtain ⟨m0, e1⟩ := b1 h row lt m1
+    exact ⟨m0, e2.trans e1⟩
+  · rcases f1 h row lt n with m1 | gone
+    · exact f2 h row (lt_of_lt_of_le lt n1) m1
+    · exact .inr fun row' n2 => gone row' (b2 h row' (lt_of_lt_of_le lt n1) n2).1
 
 /-- A step that leaves the delivery table, its chain, the serials and the
 next serial as they were keeps every handle. -/
 theorem HandlesKept.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
     (d : s'.delivered = s.delivered) (c : s'.delivered_chain = s.delivered_chain)
     (r : s'.serials = s.serials) (n : s'.next_serial = s.next_serial) : HandlesKept s s' := by
-  refine ⟨by rw [n], fun h row _ nm => ?_, fun h row nm => .inl ?_⟩
+  refine ⟨by rw [n], fun h row _ nm => ?_, fun h row _ nm => .inl ?_⟩
   · unfold Names serialOf at nm ⊢
     rw [d, c, r] at nm
     exact ⟨nm, by rw [d]⟩
@@ -414,12 +478,77 @@ theorem HandlesKept.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
 /-- A handle handed up with delivery `d` names, after any run of steps that
 keep handles, a row holding `d` or no row at all. -/
 theorem HandlesKept.names {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {d : engine.Delivery B}
-    {h : engine.Handle} (fresh : HandleFresh s (.Deliver d h)) (kept : HandlesKept s s')
-    (row : Nat) (n : Names s' h row) : s'.delivered.items.val[row]? = some (some d) := by
+    {h : engine.Handle} (fresh : HandleFresh bytes s (.Deliver d h)) (kept : HandlesKept s s')
+    (row : Nat) (n : Names s' h row) : HoldsAs bytes s' row d := by
   obtain ⟨lt, holds⟩ := fresh
   obtain ⟨n0, e⟩ := kept.2.1 h row lt n
+  unfold HoldsAs
   rw [e]
   exact holds row n0
+
+/-- A handle from its issue on, across any run of steps that keep handles:
+it names its own row, which holds the delivery it came with, or it names
+nothing (that delivery was released). -/
+theorem HandlesKept.issued {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
+    {d : engine.Delivery B} {h : engine.Handle} (issued : HandleIssued bytes s (.Deliver d h))
+    (kept : HandlesKept s s') :
+    (Names s' h h.row.val ∧ HoldsAs bytes s' h.row.val d) ∨ ∀ row, ¬ Names s' h row := by
+  obtain ⟨fresh, n⟩ := issued
+  rcases kept.2.2 h _ fresh.1 n with n' | gone
+  · exact .inl ⟨n', kept.names bytes fresh _ n'⟩
+  · exact .inr gone
+
+/-- How one step changes the delivery chain: it keeps the chain and may add
+rows after it (a delivery is queued), or it takes out exactly one row (a
+release or a Port Unreachable); every row the chain keeps holds the same
+item after. -/
+def ChainStep {Q S F H : Usize} (s s' : engine.Ip B Q S F H) : Prop :=
+  ((∃ new, rowsOf s'.delivered s'.delivered_chain = rowsOf s.delivered s.delivered_chain ++ new) ∨
+    ∃ k, k < (rowsOf s.delivered s.delivered_chain).length ∧
+      rowsOf s'.delivered s'.delivered_chain = (rowsOf s.delivered s.delivered_chain).eraseIdx k) ∧
+    ∀ y ∈ rowsOf s.delivered s.delivered_chain, y ∈ rowsOf s'.delivered s'.delivered_chain →
+      s'.delivered.items.val[y]? = s.delivered.items.val[y]?
+
+/-- One step keeps handles (`HandlesKept`); for every handle, whatever its
+serial, a row it names before the step it names still after, unless the step
+emptied that row (`items[row] = some none`, the only way a delivery leaves
+the table); and the delivery chain changes only as `ChainStep` allows. Every
+step theorem concludes this of its own step. Unlike the last clause of
+`HandlesKept`, the second clause does not compose (a later step may put a
+new delivery in the emptied row); runs compose through `CallRun`. -/
+def HandlesStep {Q S F H : Usize} (s s' : engine.Ip B Q S F H) : Prop :=
+  HandlesKept s s' ∧
+    (∀ h row, Names s h row → Names s' h row ∨ s'.delivered.items.val[row]? = some none) ∧
+    ChainStep s s'
+
+theorem ChainStep.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
+    (d : s'.delivered = s.delivered) (c : s'.delivered_chain = s.delivered_chain) :
+    ChainStep s s' := by
+  refine ⟨.inl ⟨[], ?_⟩, fun y _ _ => by rw [d]⟩
+  rw [d, c, List.append_nil]
+
+theorem HandlesStep.refl {Q S F H : Usize} (s : engine.Ip B Q S F H) : HandlesStep s s :=
+  ⟨HandlesKept.refl s, fun _ _ n => .inl n, ChainStep.of_same rfl rfl⟩
+
+/-- A step that leaves the delivery table, its chain, the serials and the
+next serial as they were is a handle step. -/
+theorem HandlesStep.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
+    (d : s'.delivered = s.delivered) (c : s'.delivered_chain = s.delivered_chain)
+    (r : s'.serials = s.serials) (n : s'.next_serial = s.next_serial) : HandlesStep s s' := by
+  refine ⟨HandlesKept.of_same d c r n, fun h row nm => .inl ?_, ChainStep.of_same d c⟩
+  unfold Names serialOf at nm ⊢
+  rw [d, c, r]
+  exact nm
+
+/-- A recent Identification as the spec holds it: its key and the time its
+lifetime `life` (one MDL) ends, in Nat. -/
+def recentRow (life : Nat) (e : engine.Recent) : IpSpec.Key × Nat :=
+  (key e.key, e.at.val + life)
+
+/-- A kept sent packet as the spec holds it: the octets kept and the time
+its lifetime `life` (two MDLs) ends, in Nat. -/
+def sentRow (bytes : B → List U8) (life : Nat) (p : engine.Sent B) : IpSpec.SentPacket :=
+  ⟨p.ipv6, sentBytes bytes p, p.at.val + life⟩
 
 /-- The translated state `s` is the spec state `m`. Besides the values, it
 carries what every step proof reads: each kept range lies inside its buffer;
@@ -427,8 +556,9 @@ the recent Identifications and the sent history expire in the order they
 are held (the engine expires from the front only); reassemblies have
 distinct keys; every delivery handle in the upper queue is fresh
 (`HandleFresh`); the route cache has at most one entry per family,
-destination and TOS, and the Path MTU table one per path; and the clock is
-below `engine.TIME_LIMIT`. -/
+destination and TOS, and the Path MTU table one per path. No bound on the
+clock: the engine never adds to a time (`engine.passed`), so every 64-bit
+clock is related. -/
 structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop where
   now : m.now = s.now.val
   ttl : m.ttl = s.ttl.val
@@ -438,10 +568,10 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- Every row number fits a handle and lies below `END`. -/
   sizes : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
   received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes) ∧
-    (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh s o
+    (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh bytes s o
   transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧
     m.transmitted = xs.map (frame bytes) ∧ ∀ f ∈ xs, FrameIn bytes f
-  icmp : ∃ xs, FifoHolds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes) ∧
+  icmp : ∃ xs, DequeProofs.Holds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes) ∧
     ∀ o ∈ xs, OutgoingIn bytes o
   delivered : LinksOk s.delivered [s.delivered_chain] ∧
     ∃ xs, ChainHolds s.delivered s.delivered_chain xs ∧ m.delivered = xs.map (delivery bytes) ∧
@@ -452,12 +582,19 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
       List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
         Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots ∧
       ∀ r ∈ xs, ReassemblyIn bytes r
-  recent : ∃ xs, FifoHolds s.recent xs ∧
-    m.recent = xs.map (fun e : engine.Recent => (key e.key, e.expires.val)) ∧
-    xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val)
-  sent : ∃ xs, FifoHolds s.sent xs ∧
-    m.sent = xs.map (fun p : engine.Sent B => ⟨p.ipv6, sentBytes bytes p, p.expires.val⟩) ∧
-    xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val) ∧ ∀ p ∈ xs, SentIn bytes p
+  /-- Each recent Identification keeps the time it was taken (`at`, at or
+  before the clock) and is the spec's row expiring one MDL later, in the
+  order taken. -/
+  recent : ∃ xs, DequeProofs.Holds s.recent xs ∧
+    m.recent = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
+    xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ ∀ e ∈ xs, e.at.val ≤ s.now.val
+  /-- Each kept sent packet keeps the time it was sent (at or before the
+  clock) and is the spec's packet expiring two MDLs later, in the order
+  sent. -/
+  sent : ∃ xs, DequeProofs.Holds s.sent xs ∧
+    m.sent = xs.map (sentRow bytes (2 * (conf s.config Q S F H).mdl)) ∧
+    xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ (∀ p ∈ xs, SentIn bytes p) ∧
+    ∀ p ∈ xs, p.at.val ≤ s.now.val
   paths : ∃ xs, RowsHolds s.paths xs ∧ m.pathMtu = xs.map path
   routes : ∃ xs, RowsHolds s.routes xs ∧ m.routes = xs.map route
   failed : ∃ xs, RowsHolds s.failed xs ∧ m.failed = xs.map (fun g => (isV6 g, addr g))
@@ -471,14 +608,38 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   oneRoute : (m.routes.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup
   /-- At most one Path MTU estimate per path. -/
   onePath : (m.pathMtu.map (fun e => (e.ipv6, e.source, e.destination, e.tos))).Nodup
-  /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
-  clock : m.now < 2 ^ 62
-
-/-- The largest draft the engine asks for: a reassembled IPv6 packet, its
-40-octet header and at most 65535 octets after it (RFC 8200 4.5). Every
-other draft is smaller: a reassembled IPv4 datagram (at most 65535), a kept
-sent prefix (at most 1232), a stamped header (at most 60). -/
-def maxDraft : Nat := 40 + 65535
+  /-- Every Path MTU estimate is for a path whose two addresses are of one
+  family (the engine's `path_on` reads the family from either). -/
+  pathFamily : ∀ e ∈ m.pathMtu, e.source.length = e.destination.length
+  /-- Every route cache entry's gateway is an address of the entry's family
+  (a default of that family, a Redirect's gateway, `RedirectValid`). The
+  engine marks a failed gateway with the gateway's own family, the spec
+  (`Machine.markFailed`) with the entry's. -/
+  routeFamily : ∀ r ∈ m.routes, r.gateway.length = if r.ipv6 then 16 else 4
+  /-- A gateway is marked failed at most once (`Machine.markFailed` drops
+  the old mark before adding the new one): the engine's room check for a
+  new mark counts one old mark at most. -/
+  oneFailed : m.failed.Nodup
+  /-- Every reassembly started at or before the clock and is not yet due
+  (`IpSpec.Fresh`; every transition keeps it, `transition_fresh`). -/
+  freshSlots : IpSpec.Fresh (conf s.config Q S F H) m
+  /-- Every kept offset-zero fragment holds its fixed header
+  (`IpSpec.ZeroHasHeader`): a reassembly's Time Exceeded can name its
+  source. -/
+  zeroHeaders : ∀ e ∈ m.slots, IpSpec.ZeroHasHeader e
+  /-- The configuration is valid: the constructor checks it
+  (`config::valid`, `checks_valid`) and no step changes it. -/
+  valid : (conf s.config Q S F H).Valid
+  /-- Every outstanding delivery carries a serial already handed out, below
+  the next one: a handle with a serial not yet issued names nothing. -/
+  issued : ∀ row ∈ rowsOf s.delivered s.delivered_chain, serialOf s row < s.next_serial.val
+  /-- The IPv4 Identification stream is the core ChaCha20 stream, well
+  formed (`EntropyProofs.Inv`), seeded with the configuration's `id_seed`.
+  Its spec view, `EntropyProofs.view s.ids`, is the stream `IpSpec.IdDrawn`
+  draws from (RFC 7739 5, `IpIdentification.lean`); `fresh_id_spec`
+  (`IpRustIds.lean`) proves `fresh_id` makes that choice. -/
+  ids : EntropyProofs.Inv EntropySpec.Generator.chacha20 () s.ids ∧
+    (EntropyProofs.view s.ids).seed = EntropyProofs.seedOf s.config.id_seed
 
 /-- The one hypothesis on the trusted world: the caller's buffer type
 (`src/buffer.rs`). `bytes` reads a buffer and `draft` a buffer being
@@ -498,6 +659,98 @@ structure BufferLaws {Draft : Type} (inst : buffer.Buffer B Draft)
       draft d' = (draft d).take at_.val ++ xs.val ++ (draft d).drop (at_.val + xs.length)
   finish : ∀ d, ∃ b, inst.«seal» d = ok b ∧ bytes b = draft d
 
+/-! ## Runs of engine calls
+
+The caller drives the engine through four entry points: `step` with a
+message, the two drains and `emit_icmp`. A run is a chain of calls the
+engine took, each related to an admitted spec step. A call the engine
+refuses leaves it as it was (every step theorem says so), so a run need not
+list it. -/
+
+/-- A call into the engine. -/
+inductive Call (B : Type) where
+  | step (message : engine.Message B)
+  | takeReceived
+  | takeTransmitted
+  | emitIcmp
+
+/-- The engine state after a call. -/
+def Call.next {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) : Call B → Result (engine.Ip B Q S F H)
+  | .step message => do let r ← engine.Ip.step inst s message; ok r.2
+  | .takeReceived => do let r ← engine.Ip.take_received inst s; ok r.2
+  | .takeTransmitted => do let r ← engine.Ip.take_transmitted inst s; ok r.2
+  | .emitIcmp => do let r ← send.Ip.emit_icmp inst s; ok r.2
+
+/-- One call the engine took from `a`, to `b`, and the spec step it makes:
+the spec admits `message` from `ma`, related to `a`, to `mb`, related to `b`;
+the configuration is kept and so is every handle. -/
+structure CallStep {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft) (call : Call B)
+    (message : IpSpec.Message) (a : engine.Ip B Q S F H) (ma : IpSpec.Machine)
+    (b : engine.Ip B Q S F H) (mb : IpSpec.Machine) : Prop where
+  runs : call.next inst a = ok b
+  config : b.config = a.config
+  before : Rel bytes a ma
+  after : Rel bytes b mb
+  admitted : IpSpec.Admitted (conf a.config Q S F H) ma message mb
+  handles : HandlesStep a b
+
+/-- A run of calls the engine took, each a `CallStep`. -/
+inductive CallRun {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft) :
+    engine.Ip B Q S F H → IpSpec.Machine → engine.Ip B Q S F H → IpSpec.Machine → Prop
+  | refl (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) : CallRun inst s m s m
+  | step {a ma b mb c mc} (call : Call B) (message : IpSpec.Message)
+      (now : CallStep bytes inst call message a ma b mb) (rest : CallRun inst b mb c mc) :
+      CallRun inst a ma c mc
+
+/-- A run keeps handles. -/
+theorem CallRun.kept {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s : engine.Ip B Q S F H} {m : IpSpec.Machine} {s' : engine.Ip B Q S F H} {m' : IpSpec.Machine}
+    (run : CallRun bytes inst s m s' m') : HandlesKept s s' := by
+  induction run with
+  | refl s _ _ => exact HandlesKept.refl s
+  | step _ _ now _ ih => exact now.handles.1.trans ih
+
+/-- Runs compose. -/
+theorem CallRun.trans {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s1 s2 : engine.Ip B Q S F H} {m m1 m2 : IpSpec.Machine}
+    (r1 : CallRun bytes inst s m s1 m1) (r2 : CallRun bytes inst s1 m1 s2 m2) :
+    CallRun bytes inst s m s2 m2 := by
+  induction r1 with
+  | refl _ _ _ => exact r2
+  | step call message now _ ih => exact .step call message now (ih r2)
+
+/-- The state a run ends in is related to the spec state it ends in. -/
+theorem CallRun.rel {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s s' : engine.Ip B Q S F H} {m m' : IpSpec.Machine}
+    (run : CallRun bytes inst s m s' m') : Rel bytes s' m' := by
+  induction run with
+  | refl _ _ rel => exact rel
+  | step _ _ _ _ ih => exact ih
+
+/-- A handle with an earlier serial that names its row, which holds `d`, at
+the start of a run and names nothing at its end: some call of the run
+emptied that row while the handle named it and it held `d`. -/
+theorem CallRun.emptied {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    {s0 s : engine.Ip B Q S F H} {m0 m : IpSpec.Machine}
+    {d : engine.Delivery B} {h : engine.Handle} (run : CallRun bytes inst s0 m0 s m)
+    (lt : h.serial.val < s0.next_serial.val) (n0 : Names s0 h h.row.val)
+    (item : s0.delivered.items.val[h.row.val]? = some (some d))
+    (gone : ∀ row, ¬ Names s h row) :
+    ∃ a ma b mb call message, CallRun bytes inst s0 m0 a ma ∧
+      CallStep bytes inst call message a ma b mb ∧ CallRun bytes inst b mb s m ∧
+      Names a h h.row.val ∧ a.delivered.items.val[h.row.val]? = some (some d) ∧
+      b.delivered.items.val[h.row.val]? = some none := by
+  induction run with
+  | refl s1 m1 rel => exact absurd n0 (gone _)
+  | @step s1 m1 s2 m2 s3 m3 call message now rest ih =>
+    rcases now.handles.2.1 h _ n0 with n2 | empty
+    · have back := now.handles.1.2.1 h _ lt n2
+      obtain ⟨a, ma, b, mb, c, msg, ra, sab, rb, na, ia, ib⟩ :=
+        ih (lt_of_lt_of_le lt now.handles.1.1) n2 (by rw [back.2]; exact item) gone
+      exact ⟨a, ma, b, mb, c, msg, .step call message now ra, sab, rb, na, ia, ib⟩
+    · exact ⟨s1, m1, s2, m2, call, message, .refl s1 m1 now.before, now, rest, n0, item, empty⟩
+
 /-! ## The two step shapes
 
 Every step theorem has one of these shapes (`IpRustStep.lean`). -/
@@ -507,7 +760,7 @@ a related state; not taken leaves the engine as it was, and the spec admits
 no step from the related state. Either way every handle is kept. -/
 def UpperStep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (message : IpSpec.Message) (r : Bool) (s' : engine.Ip B Q S F H) : Prop :=
-  s'.config = s.config ∧ HandlesKept s s' ∧
+  s'.config = s.config ∧ HandlesStep s s' ∧
     if r = true then
       ∃ m', IpSpec.Admitted (conf s.config Q S F H) m message m' ∧ Rel bytes s' m'
     else s' = s ∧ ¬ ∃ m', IpSpec.Admitted (conf s.config Q S F H) m message m'
@@ -517,7 +770,7 @@ transition, or as a congestion drop when no result fits) to a related
 state, and every handle is kept. -/
 def LowerStep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (message : IpSpec.Message) (s' : engine.Ip B Q S F H) : Prop :=
-  s'.config = s.config ∧ HandlesKept s s' ∧
+  s'.config = s.config ∧ HandlesStep s s' ∧
     ∃ m', IpSpec.Admitted (conf s.config Q S F H) m message m' ∧ Rel bytes s' m'
 
 theorem Rel.room {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}

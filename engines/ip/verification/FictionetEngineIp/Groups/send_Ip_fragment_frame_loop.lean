@@ -7,7 +7,7 @@ public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.send_Plan
-public import FictionetEngineIp.Groups.wire_put16
+public import FictionetEngineIp.Groups.send_place_fragment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

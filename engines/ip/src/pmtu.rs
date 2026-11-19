@@ -183,7 +183,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// The index of the path entry for the triple, or `H` when there is none.
-    fn path_index(&self, source: &Address, destination: &Address, tos: u8) -> usize {
+    pub(crate) fn path_index(&self, source: &Address, destination: &Address, tos: u8) -> usize {
         let mut i = 0;
         let mut found = H;
         while i < self.paths.len() {
