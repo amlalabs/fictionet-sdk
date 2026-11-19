@@ -25,8 +25,8 @@ A SYN the host has no room for (no free connection row, or the pair's last
 connection still holding what its application has not read) is not taken:
 to TCP it is a segment lost on the way, and no step at all.
 
-`HostEngineStep.refines`: every step of the host engine is one or two
-`HostStep`s of the spec host it carries.
+`HostEngineStep.refines`: every step of the host engine is a finite
+sequence of `HostStep`s of the spec host it carries.
 -/
 
 namespace TcpSpec
@@ -51,15 +51,130 @@ def Host.halfOpen (h : Host) (b : Binding) : Nat :=
   (h.connections.filter (fun c =>
     decide (c.listener = some b) && decide (c.engine.tcb.state = .synReceived))).length
 
-/-- Two spec host steps or fewer, in order. -/
+/-- A finite sequence of spec host steps, in order. -/
 inductive HostSteps (src : IssSource) : Host → Host → Prop where
   | refl (h : Host) : HostSteps src h h
   | step {h h₁ h₂ : Host} (first : HostStep src h h₁) (rest : HostSteps src h₁ h₂) :
       HostSteps src h h₂
 
+theorem HostSteps.trans {src : IssSource} {a b c : Host} (x : HostSteps src a b)
+    (y : HostSteps src b c) : HostSteps src a c := by
+  induction x with
+  | refl => exact y
+  | step first _ ih => exact .step first (ih y)
+
 /-- Whether the spec's receive kept a listener on `b`: no connection was
 made from it. -/
 def Host.listens (h : Host) (b : Binding) : Prop := ∃ l ∈ h.listeners, l.binding = b
+
+/-- Abort the listener's half-open children in their connection-list order. -/
+def Host.abortChildren (h : Host) (b : Binding) (src : IssSource) (choice : Choice) : Host :=
+  (h.connections.filter (fun c =>
+    decide (c.listener = some b) && decide (c.engine.tcb.state = .synReceived))).foldl
+      (fun next c => next.command c.name .reset src choice) h
+
+private theorem reset_closed (t : Tcb) (choice : Choice) (now : Tick) :
+    (step t choice now .reset).1.state = .closed := by
+  simp only [step, quietBlocked, Bool.false_eq_true, ↓reduceIte, stepCore, quiet]
+  rw [finalize_state]
+  cases state : t.state <;> simp [abort, reject, advance, state, flush]
+
+private theorem enqueue_closed (e : Engine) (result : Tcb × List Effect)
+    (closed : result.1.state = .closed) : (enqueue e result).tcb.state = .closed := by
+  unfold enqueue
+  simp only [closed, reduceCtorEq, and_false, ↓reduceIte]
+  apply foldl_keeps (fun out : Engine => out.tcb.state = .closed)
+  · intro out effect kept
+    cases effect <;> exact kept
+  · exact closed
+
+/-- ABORT removes records; it never returns a passive child to LISTEN. -/
+theorem Host.command_reset_records (h : Host) (n : Nat) (src : IssSource)
+    (choice : Choice) :
+    (∀ c ∈ (h.command n .reset src choice).connections, c ∈ h.connections) ∧
+    (∀ l ∈ (h.command n .reset src choice).listeners, l ∈ h.listeners) := by
+  unfold Host.command
+  split
+  next c found =>
+    have closed := enqueue_closed c.engine _ (reset_closed c.engine.tcb choice c.engine.tcb.now)
+    simp only [Host.collect, closed, reduceCtorEq, decide_true, decide_false,
+      Bool.true_or, ↓reduceIte]
+    unfold Host.pendIp Host.pendUser
+    repeat' split
+    all_goals exact ⟨fun _ member => (List.mem_filter.mp member).1, fun _ member => member⟩
+  next =>
+    split
+    · exact ⟨fun _ member => member, fun _ member => member⟩
+    next l found =>
+      simp only [reset_closed, ↓reduceIte, List.append_nil]
+      unfold Host.pendUser
+      split <;> exact ⟨fun _ member => member, fun _ member => (List.mem_filter.mp member).1⟩
+
+private theorem reset_keeps_connection (h : Host) (n : Nat) (src : IssSource)
+    (choice : Choice) (d : Connection) (member : d ∈ h.connections)
+    (different : d.name ≠ n) : d ∈ (h.command n .reset src choice).connections := by
+  unfold Host.command
+  split
+  next c found =>
+    have hit : c.name = n := by simpa using List.find?_some found
+    have closed := enqueue_closed c.engine _ (reset_closed c.engine.tcb choice c.engine.tcb.now)
+    simp only [Host.collect, closed, reduceCtorEq, decide_true, decide_false,
+      Bool.true_or, ↓reduceIte]
+    unfold Host.pendIp Host.pendUser
+    repeat' split
+    all_goals exact List.mem_filter.mpr ⟨member, by simpa [hit] using different⟩
+  next =>
+    split
+    · exact member
+    next l found =>
+      simp only [reset_closed, ↓reduceIte, List.append_nil]
+      unfold Host.pendUser
+      split <;> exact member
+
+/-- An unrelated connection remains exactly the same through every abort. -/
+theorem Host.abortChildren_keeps (h : Host) (binding : Binding) (src : IssSource)
+    (choice : Choice) (d : Connection) (member : d ∈ h.connections)
+    (unique : ∀ c ∈ h.connections, c.name = d.name → c = d)
+    (past : d.listener ≠ some binding ∨ d.engine.tcb.state ≠ .synReceived) :
+    d ∈ (h.abortChildren binding src choice).connections := by
+  have different : ∀ c ∈ h.connections.filter (fun c =>
+      decide (c.listener = some binding) && decide (c.engine.tcb.state = .synReceived)),
+      d.name ≠ c.name := by
+    intro c selected same
+    obtain ⟨inHost, selected⟩ := List.mem_filter.mp selected
+    have eq := unique c inHost same.symm
+    subst c
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at selected
+    exact past.elim (fun absent => absent selected.1) (fun absent => absent selected.2)
+  unfold Host.abortChildren
+  generalize h.connections.filter (fun c =>
+      decide (c.listener = some binding) && decide (c.engine.tcb.state = .synReceived)) = cs at *
+  clear unique past
+  induction cs generalizing h with
+  | nil => exact member
+  | cons c cs ih =>
+    exact ih _ (reset_keeps_connection h c.name src choice d member
+      (different c (by simp))) (fun x hx => different x (by simp [hx]))
+
+private theorem abortChildren_steps (src : IssSource) (choice : Choice)
+    (cs : List Connection) (h : Host) (allowed : HostChoice h choice)
+    (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false) :
+    HostSteps src h (cs.foldl (fun next c => next.command c.name .reset src choice) h) ∧
+    HostChoice (cs.foldl (fun next c => next.command c.name .reset src choice) h) choice ∧
+    (∀ c ∈ (cs.foldl (fun next c => next.command c.name .reset src choice) h).connections,
+      c.engine.tcb.batchPending = false) := by
+  induction cs generalizing h with
+  | nil => exact ⟨.refl _, allowed, batch⟩
+  | cons c cs ih =>
+    have subset := h.command_reset_records c.name src choice
+    have nextAllowed : HostChoice (h.command c.name .reset src choice) choice :=
+      ⟨fun d member => allowed.1 d (subset.1 d member),
+        fun l member => allowed.2 l (subset.2 l member)⟩
+    have nextBatch := fun d member => batch d (subset.1 d member)
+    obtain ⟨rest, lastAllowed, lastBatch⟩ := ih _ nextAllowed nextBatch
+    exact ⟨.step (.command _ c.name .reset choice rfl allowed
+      (by intros; trivial) (fun d member => Or.inl (batch d member))) rest,
+      lastAllowed, lastBatch⟩
 
 /-- The host engine's steps. -/
 inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop where
@@ -120,6 +235,23 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
   | adopt (e : HostEngine) (p : Parked) (member : p ∈ e.parked)
       (listens : e.host.listens p.binding) :
       HostEngineStep src e { e with parked := e.parked.filter (fun q => q.binding != p.binding) }
+  /-- ABORT each half-open child, then CLOSE the listening record and
+  forget the parked binding. -/
+  | unbind (e : HostEngine) (l : Listener) (choice : Choice)
+      (member : l ∈ e.host.listeners)
+      (allowed : HostChoice e.host choice)
+      (batch : ∀ c ∈ e.host.connections, c.engine.tcb.batchPending = false) :
+      HostEngineStep src e { e with
+        host := (e.host.abortChildren l.binding src choice).command l.name .close src choice,
+        parked := e.parked.filter (fun p => p.binding != l.binding) }
+  /-- At a parked endpoint there is no listening record left to close. -/
+  | unbindParked (e : HostEngine) (p : Parked) (choice : Choice)
+      (member : p ∈ e.parked) (absent : ¬ e.host.listens p.binding)
+      (allowed : HostChoice e.host choice)
+      (batch : ∀ c ∈ e.host.connections, c.engine.tcb.batchPending = false) :
+      HostEngineStep src e { e with
+        host := e.host.abortChildren p.binding src choice,
+        parked := e.parked.filter (fun q => q.binding != p.binding) }
   /-- Every other spec step, as the spec takes it: OPEN, commands, ICMP,
   path MTU, ticks, probes, recovery and draining. A recovery forgets the
   parked endpoints with the listeners. -/
@@ -127,8 +259,8 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
       (notReceive : ∀ i c, h' ≠ e.host.receive i src c) :
       HostEngineStep src e { e with host := h' }
 
-/-- Every host engine step is at most two spec host steps of the host it
-carries. -/
+/-- Every host engine step is a finite run of spec host steps of the
+host it carries. -/
 theorem HostEngineStep.refines {src : IssSource} {e e' : HostEngine}
     (s : HostEngineStep src e e') : HostSteps src e.host e'.host := by
   cases s with
@@ -149,6 +281,18 @@ theorem HostEngineStep.refines {src : IssSource} {e e' : HostEngine}
       exact Or.inl (batch c hc)
   | adopt p _ _ =>
     exact .refl _
+  | unbind l choice _ allowed batch =>
+    obtain ⟨aborts, lastAllowed, lastBatch⟩ := abortChildren_steps src choice
+      (e.host.connections.filter (fun c =>
+        decide (c.listener = some l.binding) && decide (c.engine.tcb.state = .synReceived)))
+      e.host allowed batch
+    have close : HostSteps src (e.host.abortChildren l.binding src choice)
+        ((e.host.abortChildren l.binding src choice).command l.name .close src choice) :=
+      .step (.command _ l.name .close choice rfl lastAllowed (by intros; trivial)
+        (fun c member => Or.inl (lastBatch c member))) (.refl _)
+    exact aborts.trans close
+  | unbindParked p choice _ _ allowed batch =>
+    exact (abortChildren_steps src choice _ e.host allowed batch).1
   | other h2 s _ =>
     exact .step s (.refl _)
 
@@ -158,17 +302,79 @@ inductive HostEngineRun (src : IssSource) : HostEngine → HostEngine → Prop w
   | step {e e₁ e₂ : HostEngine} (first : HostEngineStep src e e₁)
       (rest : HostEngineRun src e₁ e₂) : HostEngineRun src e e₂
 
-theorem HostSteps.trans {src : IssSource} {a b c : Host} (x : HostSteps src a b)
-    (y : HostSteps src b c) : HostSteps src a c := by
-  induction x with
-  | refl => exact y
-  | step first _ ih => exact .step first (ih y)
-
 theorem HostEngineRun.refines {src : IssSource} {e e' : HostEngine}
     (r : HostEngineRun src e e') : HostSteps src e.host e'.host := by
   induction r with
   | refl => exact .refl _
   | step first _ ih => exact first.refines.trans ih
+
+/-- The shell's clamped clock target has already been reached by the host. -/
+theorem shell_target_reached (clock now hostNow : Tick) (behind : clock ≤ hostNow)
+    (caller : now ≤ hostNow) : target clock now ≤ hostNow :=
+  (Nat.min_le_left _ _).trans (max_le behind caller)
+
+/-- Equal wire ISS values need not produce equal connection state. -/
+theorem startSyn_wire_collision (t : Tcb) (passive : Bool) :
+    wireSeq 0 = wireSeq 4294967296 ∧
+    (startSyn t 0 passive).1 ≠ (startSyn t 4294967296 passive).1 := by
+  constructor
+  · rfl
+  · intro same
+    have unequal : (0 : Int) = 4294967296 := congrArg Tcb.iss same
+    norm_num at unequal
+
+/-- A valid SYN in LISTEN exposes the distinction through the full step. -/
+theorem segment_wire_collision :
+    wireSeq 0 = wireSeq 4294967296 ∧
+    (step { state := .listen, passive := true } {} 0
+      (.segment { segment := message (syn := true) } 0)).1.sndNext = 1 ∧
+    (step { state := .listen, passive := true } {} 0
+      (.segment { segment := message (syn := true) } 4294967296)).1.sndNext = 4294967297 := by
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- CLOSED and LISTEN cannot dispatch text or a FIN. -/
+theorem Sends.inactive {k : Reserve} {choice : Choice} {e last : Engine}
+    (sends : Sends k choice e last)
+    (inactive : e.tcb.state = .closed ∨ e.tcb.state = .listen) : last = e := by
+  have idle : ¬ ownWould e.tcb choice := by
+    rcases inactive with state | state <;>
+      simp [ownWould, finReady, sending, restarted, state]
+  cases sends with
+  | stop => rfl
+  | grew _ would => exact (idle would).elim
+  | flat _ would => exact (idle would).elim
+
+/-- With no text or FIN to report, delivery leaves the engine unchanged. -/
+theorem Delivers.empty {k : Reserve} {choice : Choice} {e last : Engine}
+    (delivers : Delivers k choice e last) (ready : e.tcb.ready = [])
+    (fin : e.tcb.peerFin = false) : last = e := by
+  cases delivers with
+  | stop => rfl
+  | deliver deliverable => simp [Deliverable, ready, fin] at deliverable
+
+/-- After a flush to CLOSED or LISTEN, all of Settle is inert, including
+the queues and every TCB field retained by collect. -/
+theorem Settle.flushed_engine {k : Reserve} {s last : Shell} {t : Tcb} {state : State}
+    (settle : Settle k s last) (flushed : s.engine.tcb = flush t state)
+    (inactive : state = .closed ∨ state = .listen) : last.engine = s.engine := by
+  have clear : s.engine.tcb.batchPending = false := by simp [flushed, flush]
+  obtain ⟨middle, final, sends, delivers, engine, _⟩ := settle
+  simp only [clear, Bool.false_eq_true, ↓reduceIte] at sends
+  have same : middle = s.engine := by
+    split at sends
+    · exact sends
+    · exact sends.inactive (by simpa only [flushed, flush] using inactive)
+  subst middle
+  rw [engine, delivers.empty (by simp [flushed, flush]) (by simp [flushed, flush])]
+
+#print axioms shell_target_reached
+#print axioms startSyn_wire_collision
+#print axioms segment_wire_collision
+#print axioms Sends.inactive
+#print axioms Delivers.empty
+#print axioms Settle.flushed_engine
+#print axioms Host.command_reset_records
+#print axioms Host.abortChildren_keeps
 
 #print axioms HostEngineStep.refines
 #print axioms HostEngineRun.refines
