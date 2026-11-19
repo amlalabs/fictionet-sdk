@@ -87,8 +87,8 @@ theorem reachable_receive {m : Machine} (r : Reachable m) (f : Frame) :
 (`RetirementNeeded`), the step that delivers it is enabled. -/
 theorem retirement_enabled {m : Machine} {id : Nat} (need : RetirementNeeded id m) :
     ∃ m', MachineStep m (.retire id) [.deliver (.closed id)] m' := by
-  obtain ⟨live, s, member, send, receive, first⟩ := need
-  exact ⟨_, .retire live member send receive first⟩
+  obtain ⟨live, s, member, send, receive⟩ := need
+  exact ⟨_, .retire live member send receive⟩
 
 /-- RFC 9000 section 2.4: whenever the write-blocked notification is owed
 (`WriteBlockedNotificationNeeded`), the step that delivers it is enabled. -/
