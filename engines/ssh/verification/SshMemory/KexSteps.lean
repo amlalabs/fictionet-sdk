@@ -11,7 +11,7 @@ namespace SshSpec.Memory
 open Ssh SshSpec
 
 theorem svc_stop (s : State) (r : UInt32) : Svc s (stop s r) := by
-  refine ⟨rfl, ?_, ?_, ?_, fun _ => ?_⟩ <;> simp
+  refine ⟨rfl, ?_, ?_, ?_, fun _ => ?_, fun _ => ?_⟩ <;> simp
 
 section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
@@ -291,6 +291,9 @@ theorem svc_reportExit (s : State) (ch : Channel) (r : ChanReq) : Svc s (reportE
 theorem genericSend_nonKex {m : Message} (h : genericSend m = true) : nonKex m = true := by
   cases m <;> simp_all [genericSend, nonKex, isKex, isKexinit, isReply, isNewkeys]
 
+theorem genericSend_kind {m : Message} (h : genericSend m = true) : transportKind m = true := by
+  cases m <;> simp_all [genericSend, transportKind]
+
 /-- RFC 4253 sections 7.1, 7.3, 8: every engine step keeps the transport
 queue within what the active exchange owes. -/
 theorem step_kex {c : Config} {s t : State} {i : Input} (step : EngineStep c s i t)
@@ -307,7 +310,8 @@ theorem step_kex {c : Config} {s t : State} {i : Input} (step : EngineStep c s i
   case transmitted => exact kex_transmitted h _ _
   case tick => exact kex_tick h _
   case sendGeneric kind _ _ =>
-    exact Svc.kex (s := s) (svc_transport rfl rfl rfl (genericSend_nonKex kind)) h
+    exact Svc.kex (s := s) (svc_transport rfl rfl rfl (genericSend_nonKex kind)
+      (genericSend_kind kind)) h
   case answerOpen => exact (svc_answerOpen _ _ _ _ _).kex h
   case answerGlobal => exact (svc_answerGlobal _ _ _ _).kex h
   case answerRequest => exact (svc_answerRequest _ _ _ _).kex h
