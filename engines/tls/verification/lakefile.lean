@@ -345,3 +345,6 @@ package tlsSpec where
 
 -- Decision 14: the exporter step exists under its old premises on reachable states.
 @[default_target] lean_lib TlsExporterEnabled
+
+-- Decision 17: where the server twin of quiet_reachable fails as planned.
+@[default_target] lean_lib TlsQuietServer
