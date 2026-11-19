@@ -1,5 +1,32 @@
 # TLS spec completion: handoff (round 26, 2026-11-18)
 
+## Definitions commit dc4065f1f5 (round 27): for the Codex TLS lane and the QUIC lane
+Fable's `client_flight_enabled` decision, changes A, B and C, in one commit.
+Changed engine definitions (engines/tls/verification):
+- `Step.send` (TlsEngineSpec.lean): new premise after `SendChunks`,
+  `effects.length ≤ ((w.encode m).length + 16383) / 16384`.
+- `Step.sendFlight`: new premise after `SendChunks`,
+  `wireEffects.length ≤ ((messages.flatMap w.encode).length + 16383) / 16384`.
+- `StepL.send`, `StepL.sendFlight` (TlsRuntime.lean): the same two premises.
+- `handshakeRecords : Nat := 5 * 1025` (new).
+- `CredentialsOk k cfg` (new): every credential scheme is neither legacy nor
+  unallocated, and with a compatible leaf `k.verify s (k.certKey leaf)`
+  accepts `k.sign s cred.signingKey content`, which is under 2^16 octets.
+- `Supported`: `1 < info.recordLimit` became `handshakeRecords <
+  info.recordLimit`, and `CredentialsOk k cfg` is its new last conjunct
+  (`Supported.credentialsOk`, TlsHistory.lean).
+- `legacySignature`, `unallocatedSignature`: moved above `Supported`,
+  unchanged.
+- `HandshakeExample.info.recordLimit`: 1024 became 2 ^ 24.
+- `EventStep.sent_step` (TlsQuicInterface.lean, a theorem): gains the
+  fewest-records premise. `QuicTlsService` and the walk did not change.
+- engines/quic-conn/verification/QuicConnEngineSpec.lean did not change: it
+  imports only TlsProtoSpec, and the `Step.send` the grep found is QUIC's
+  own. No package outside engines/tls imports the TLS engine.
+The Rust send path must fragment handshake messages into the fewest
+records (`⌈n / 2^14⌉`) and refuse credentials that break `CredentialsOk`
+at setup.
+
 Branch rebuild/tls-complete-history. The full history is in the CRM note
 crm/ideas/tls-complete-opus-20261117.md. The brief is Fable's
 crm/ideas/lane-briefs-fable-20261118/tls.md, corrected for steps 4 and 5 by
