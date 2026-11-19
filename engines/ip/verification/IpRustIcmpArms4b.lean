@@ -530,6 +530,606 @@ theorem dispatch4_error4_frees {Draft : Type} {draft : Draft → List U8} {Q S F
       exact dispatch4_error4 bytes laws _ m1 rel1 inp fragmented rep icmp kind valid
         (by rw [frees_pathMtu fr]; exact normal)
 
+/-! ### Queueing an outgoing ICMP message -/
+
+/-- The machine with one more outgoing ICMP message queued. -/
+def queueOut (m : IpSpec.Machine) (o : IpSpec.IcmpOutgoing) : IpSpec.Machine :=
+  { m with icmpTransmitted := m.icmpTransmitted ++ [o] }
+
+theorem storage_queueOut (m : IpSpec.Machine) (o : IpSpec.IcmpOutgoing) :
+    (queueOut m o).storage = m.storage + (1 + o.storage) := by
+  simp only [queueOut, IpSpec.Machine.storage, IpSpec.storageList,
+    Admission.charge, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil]
+  omega
+
+/-- A queued message's spec storage is what `outgoing_storage` charges: its
+addresses, its options and its data (the types the engine queues carry their
+data after the eight-octet header). -/
+theorem outgoing_storage_view (o : engine.IcmpOutgoing B) (oin : OutgoingIn bytes o) :
+    (outgoing bytes o).storage = (addr o.source).length + (addr o.destination).length +
+      (held bytes o.options).length + (held bytes o.message.data).length := by
+  obtain ⟨-, -, kind, -, -, -⟩ := oin
+  have b0 : FictionetSpec.Ip.byteAt ([octet o.message.kind, octet o.message.code, 0, 0] ++
+      FictionetSpec.Ip.natBytes 4 o.message.rest.val ++ held bytes o.message.data) 0 =
+      o.message.kind.val := by
+    simp [FictionetSpec.Ip.byteAt, octet_toNat]
+  have len : ([octet o.message.kind, octet o.message.code, 0, 0] ++
+      FictionetSpec.Ip.natBytes 4 o.message.rest.val ++ held bytes o.message.data).length =
+      8 + (held bytes o.message.data).length := by
+    simp [FictionetSpec.Ip.natBytes]
+    omega
+  simp only [outgoing, IpSpec.IcmpOutgoing.storage, message_storage, b0, len]
+  unfold QueuedKind at kind
+  split_ifs at kind ⊢ <;> omega
+
+/-- `outgoing` with no reassembly to free (`END`): on success the spec queues
+the message's view from the related state and the result fits; otherwise
+nothing changed and the result does not fit (the outgoing queue is full or
+the budget is spent). -/
+theorem outgoing_end_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (o : engine.IcmpOutgoing B) (oin : OutgoingIn bytes o)
+    (small : (outgoing bytes o).storage < 2 ^ 32) :
+    ∃ r s', receive.Ip.outgoing inst s o types.END = ok (r, s') ∧ s'.config = s.config ∧
+      HandlesStep s s' ∧
+      if r = true then
+        (queueOut m (outgoing bytes o)).Fits (conf s.config Q S F H) ∧
+          Rel bytes s' (queueOut m (outgoing bytes o))
+      else s' = s ∧ ¬ (queueOut m (outgoing bytes o)).Fits (conf s.config Q S F H) := by
+  obtain ⟨xs, ring, hm, hout⟩ := rel.icmp
+  have sv := outgoing_storage_view bytes o oin
+  obtain ⟨n, hn, hnv⟩ := outgoing_charge bytes inst.coreconvertAsRefSelfSliceU8Inst o oin.1
+    oin.2.1 (by omega)
+  obtain ⟨charge, hc, hcv⟩ := add_ok 1#u64 n (by rw [show (1#u64).val = 1 from rfl]; omega)
+  have cv : charge.val = 1 + (outgoing bytes o).storage := by
+    rw [hcv, hnv, sv]; rfl
+  obtain ⟨len, hlen, hlenv⟩ := DequeProofs.len_spec s.icmp xs ring
+  have room := rel.room
+  unfold receive.Ip.outgoing
+  simp only [hn, hc, hlen, bind_ok]
+  have stor : (queueOut m (outgoing bytes o)).storage = s.storage.val + charge.val := by
+    rw [storage_queueOut, rel.storage, cv]
+  by_cases full : len ≥ Q
+  · simp only [full, ↓reduceIte]
+    refine ⟨false, s, rfl, rfl, HandlesStep.refl s, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte, true_and]
+    intro fit
+    have rows := fit.2.2.2.1
+    have nq : Q.val ≤ len.val := (UScalar.le_equiv _ _).mp full
+    simp only [queueOut, List.length_append, List.length_singleton, hm, List.length_map,
+      conf] at rows
+    omega
+  have open_row : xs.length < Q.val := by
+    have : ¬ Q.val ≤ len.val := fun h => full ((UScalar.le_equiv _ _).mpr h)
+    omega
+  simp only [full, ↓reduceIte, slot_charge_end bytes inst s m rel, bind_ok]
+  rw [fits_after_spec inst s charge 0#u64 (by simp) room]
+  by_cases fits : s.storage.val - (0#u64 : U64).val + charge.val ≤ s.config.state_budget.val
+  · simp only [fits, decide_true, ↓reduceIte, free_slot_end bytes inst s m rel, bind_ok]
+    obtain ⟨r, d, push, cases⟩ := DequeProofs.push_back_spec s.icmp xs ring o
+    rw [push]
+    rcases cases with ⟨_, rfl, ring'⟩ | ⟨long, -, -⟩
+    · have fz : s.storage.val + charge.val ≤ s.config.state_budget.val := by simpa using fits
+      obtain ⟨total, ht, htv⟩ := add_ok s.storage charge (by
+        have := s.config.state_budget.hBounds
+        simp only [UScalarTy.U64_numBits_eq] at this
+        omega)
+      simp only [ht, bind_ok]
+      refine ⟨true, _, rfl, rfl, HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
+      have fit : (queueOut m (outgoing bytes o)).Fits (conf s.config Q S F H) := by
+        have f := rel.fits
+        unfold IpSpec.Machine.Fits at f ⊢
+        simp only [queueOut, List.length_append, List.length_singleton] at f ⊢
+        refine ⟨?_, f.2.1, f.2.2.1, ?_, f.2.2.2.2⟩
+        · have := stor
+          simp only [queueOut] at this
+          rw [this]
+          simp only [conf]
+          omega
+        · simp only [hm, List.length_map, conf]
+          omega
+      simp only [↓reduceIte]
+      refine ⟨fit, ?_⟩
+      exact
+        { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
+          errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
+          sizes := rel.sizes, received := rel.received, transmitted := rel.transmitted
+          icmp := ⟨xs ++ [o], ring', by simp [queueOut, hm], by
+            intro y hy
+            rcases List.mem_append.mp hy with hy | hy
+            · exact hout y hy
+            · rw [List.mem_singleton.mp hy]; exact oin⟩
+          delivered := rel.delivered, slots := rel.slots, recent := rel.recent, sent := rel.sent
+          paths := rel.paths, routes := rel.routes, failed := rel.failed
+          controls := rel.controls, errors := rel.errors
+          storage := by rw [stor, htv]
+          fits := fit
+          distinct := rel.distinct, oneRoute := rel.oneRoute, onePath := rel.onePath
+          pathFamily := rel.pathFamily
+          routeFamily := rel.routeFamily, oneFailed := rel.oneFailed
+          freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders
+          valid := rel.valid, issued := rel.issued, ids := rel.ids }
+    · omega
+  · simp only [fits, decide_false, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    refine ⟨false, s, rfl, rfl, HandlesStep.refl s, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte, true_and]
+    intro fit
+    have budget := fit.1
+    rw [stor] at budget
+    simp only [conf] at budget
+    simp at fits
+    omega
+
+/-! ### Echo Request: `echo4` -/
+
+/-- The Echo Reply `IcmpAction.echo4` queues for an Echo Request control `c`
+answered from `src` (RFC 792, RFC 1122 3.2.2.6): its identifier, sequence
+number and data. -/
+def echoOut4 (cfg : IpSpec.Config) (m : IpSpec.Machine) (c : IpSpec.Control)
+    (src : List UInt8) : IpSpec.IcmpOutgoing :=
+  IpSpec.echoReply4 cfg m c src (BitVec.ofNat 16 (FictionetSpec.Ip.be16 c.bytes 4))
+    (BitVec.ofNat 16 (FictionetSpec.Ip.be16 c.bytes 6)) (c.bytes.drop 8)
+
+/-- From an idle machine given one Echo Request addressed to this host (not
+to a group), with specific destination `src`, the ICMP drain ends at the
+machine with the Echo Reply queued when the sender defines a single host
+(`IcmpAction.echo4`), else at the machine itself
+(`IcmpAction.echo4NoDestination`), and only there. -/
+theorem drain_echo4 {cfg : IpSpec.Config} {m after : IpSpec.Machine} {c : IpSpec.Control}
+    {src : List UInt8} (controls : m.controls = []) (errors : m.errors = [])
+    (family : c.ipv6 = false) (k8 : FictionetSpec.Ip.byteAt c.bytes 0 = 8)
+    (specific : c.specDest = some src)
+    (notGroup : (IpSpec.broadcastTo4 cfg c.destination || IpSpec.multicast4 c.destination) = false) :
+    IpSpec.IcmpDrain cfg { m with controls := [c] } after ↔
+      after = if IpSpec.singleHost4 cfg c.source = true then queueOut m (echoOut4 cfg m c src)
+        else m := by
+  have reply : (({ outgoing := [IpSpec.echoReply4 cfg { m with controls := [c] } c src
+      (BitVec.ofNat 16 (FictionetSpec.Ip.be16 c.bytes 4))
+      (BitVec.ofNat 16 (FictionetSpec.Ip.be16 c.bytes 6)) (c.bytes.drop 8)] } :
+        IpSpec.IcmpEffect).apply
+        { ({ m with controls := [c] } : IpSpec.Machine) with controls := [] }) =
+      queueOut m (echoOut4 cfg m c src) := by
+    cases m
+    simp only at controls
+    subst controls
+    simp only [IpSpec.IcmpEffect.apply, queueOut, List.append_nil, Option.getD_none]
+    rfl
+  have silent : ({} : IpSpec.IcmpEffect).apply
+      { ({ m with controls := [c] } : IpSpec.Machine) with controls := [] } = m := by
+    cases m
+    simp only at controls
+    subst controls
+    simp only [IpSpec.IcmpEffect.apply, List.append_nil, Option.getD_none]
+  have message : IpSpec.icmp4Message c.bytes = .echo (BitVec.ofNat 8 (FictionetSpec.Ip.byteAt c.bytes 1))
+      (BitVec.ofNat 16 (FictionetSpec.Ip.be16 c.bytes 4))
+      (BitVec.ofNat 16 (FictionetSpec.Ip.be16 c.bytes 6)) (c.bytes.drop 8) := by
+    simp only [IpSpec.icmp4Message, k8]
+  have queuedIdle : IpSpec.IcmpDrain cfg (queueOut m (echoOut4 cfg m c src))
+      (queueOut m (echoOut4 cfg m c src)) := .done _ controls errors
+  constructor
+  · intro drain
+    cases drain with
+    | done _ head => simp at head
+    | error _ _ _ _ _ head => simp [errors] at head
+    | control _ _ c' rest effect head action tail =>
+      simp only [List.cons.injEq] at head
+      obtain ⟨rfl, rfl⟩ := head
+      cases action with
+      | echo4 code id sq data source _ message' specific' replyable =>
+        rw [message] at message'
+        simp only [FictionetSpec.Ip.Icmp4Message.echo.injEq] at message'
+        obtain ⟨-, rfl, rfl, rfl⟩ := message'
+        rw [specific] at specific'
+        cases specific'
+        rw [reply] at tail
+        rw [drain_idle (show (queueOut m (echoOut4 cfg m c src)).controls = [] from controls)
+          (show (queueOut m (echoOut4 cfg m c src)).errors = [] from errors) tail, replyable]
+        rfl
+      | echo4Group _ _ _ _ _ _ group =>
+        rw [notGroup] at group
+        cases group
+      | echo4NoDestination _ _ _ _ _ _ invalid =>
+        rw [silent] at tail
+        rw [drain_idle controls errors tail, invalid]
+        rfl
+      | _ => simp_all [IpSpec.icmp4Message]
+  · intro e
+    subst e
+    cases single : IpSpec.singleHost4 cfg c.source
+    · refine .control _ _ c [] {} rfl
+        (.echo4NoDestination _ _ _ _ family message single) ?_
+      rw [silent]
+      exact .done _ controls errors
+    · refine .control _ _ c [] _ rfl (.echo4 _ _ _ _ src family message specific single) ?_
+      rw [reply]
+      exact queuedIdle
+
+/-- The Echo Reply frame `echo4` queues (type 0, code 0, the request's
+second word, the data) reads as an Echo Reply with the identifier and the
+sequence number of that word. -/
+theorem echo_reply_reads (rest : U32) (data : List UInt8) :
+    message false ([octet 0#u8, octet 0#u8, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data) =
+      .v4 (.echoReply 0 (BitVec.ofNat 16 (rest.val / 65536)) (BitVec.ofNat 16 (rest.val % 65536))
+        data) := by
+  obtain ⟨b0, b1, -, -, b6, d8⟩ := frame_reads 0#u8 0#u8 rest data
+  have hr : rest.val < 4294967296 := by scalar_tac
+  have b4 : FictionetSpec.Ip.be16 ([octet 0#u8, octet 0#u8, 0, 0] ++
+      FictionetSpec.Ip.natBytes 4 rest.val ++ data) 4 = rest.val / 65536 := by
+    simp [FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat, FictionetSpec.Ip.byteAt, List.range_succ,
+      FictionetSpec.Ip.natBytes]
+    omega
+  simp only [message, Bool.false_eq_true, ↓reduceIte, IpSpec.icmp4Message, b0, b1, b4, b6, d8]
+  rfl
+
+/-- The second word of an ICMP message is its identifier and its sequence
+number. -/
+theorem be32_split (p : List UInt8) (i : Nat) :
+    FictionetSpec.Ip.be32 p i = FictionetSpec.Ip.be16 p i * 65536 + FictionetSpec.Ip.be16 p (i + 2) := by
+  simp [FictionetSpec.Ip.be32, FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat, List.range_succ]
+  ring_nf
+
+/-- A 16-bit field is below 65536. -/
+theorem be16_lt (p : List UInt8) (i : Nat) : FictionetSpec.Ip.be16 p i < 65536 := by
+  have a := IpSpec.Interface.byteAt_lt p i
+  have b := IpSpec.Interface.byteAt_lt p (i + 1)
+  simp [FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat, List.range_succ]
+  omega
+
+/-- `echo_options4` against `IpSpec.echoOptions4` and `returnRoute4`, on the
+received header stamped on arrival (`IpRustEchoOptions4.echo_options4_spec`
+states it). -/
+def EchoOptions4Contract : Prop :=
+  ∀ (h : Slice U8) (sender me : U32) (s : IpSpec.Machine) (c : IpSpec.Control)
+    (header : List UInt8) (now : Nat), c.header = octets h.val → c.source = a4 sender →
+    octets h.val = IpSpec.stampHeader4 now (some (a4 me)) header → 20 ≤ header.length →
+    header.length = FictionetSpec.Ip.v4Ihl header * 4 → IpSpec.optionsFault4 header = none →
+    ∃ r d, options.echo_options4 h sender me = ok (r, d) ∧ r.len.val ≤ 40 ∧
+      octets (r.bytes.val.take r.len.val) = IpSpec.echoOptions4 s c (a4 me) ∧
+      a4 d = (IpSpec.returnRoute4 c).1
+
+/-- `echo4` from a single-host sender, with the specific destination `dst`:
+it builds the Echo Reply `echoOut4` makes (RFC 1122 3.2.2.6: identifier,
+sequence number and the data whole up to the 65535-octet datagram, the
+reflected options, to the first hop of the return route) and queues it with
+`outgoing`. -/
+theorem echo4_run {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (c : engine.Control B) (src dst : U32) (header : List UInt8)
+    (hsrc : c.source = .V4 src) (hspec : c.spec_dest = some (.V4 dst)) (cin : ControlIn bytes c)
+    (single : IpSpec.singleHost4 (conf s.config Q S F H) (a4 src) = true)
+    (stamped : held bytes c.header = IpSpec.stampHeader4 m.now (some (a4 dst)) header)
+    (long : 20 ≤ header.length) (exact : header.length = FictionetSpec.Ip.v4Ihl header * 4)
+    (clean : IpSpec.optionsFault4 header = none)
+    (long8 : 8 ≤ (held bytes c.bytes).length) (small : (held bytes c.bytes).length < 2 ^ 17)
+    (opts : EchoOptions4Contract) :
+    ∃ o, receive.Ip.echo4 inst s c types.END = receive.Ip.outgoing inst s o types.END ∧
+      OutgoingIn bytes o ∧ (outgoing bytes o).storage < 2 ^ 32 ∧
+      outgoing bytes o = echoOut4 (conf s.config Q S F H) m (control bytes c) (a4 dst) := by
+  obtain ⟨hdr, hhdr, hdrv⟩ := held_bytes bytes laws c.header cin.1
+  have csrc : (control bytes c).source = a4 src := by simp [control, hsrc, addr]
+  have chdr : (control bytes c).header = octets hdr.val := by simp [control, hdrv]
+  obtain ⟨area, destination, hopts, alen, aopts, adst⟩ := opts hdr src dst m (control bytes c)
+    header m.now chdr csrc (by rw [hdrv]; exact stamped) long exact clean
+  obtain ⟨i, hi, hiv⟩ : ∃ i : U64, lift (UScalar.cast .U64 area.len) = ok i ∧ i.val = area.len.val :=
+    ⟨_, rfl, by simp [UScalar.cast_val_eq]; omega⟩
+  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.div_ceil.spec i 4#u64 (by simp))
+  have i1v : i1.val = (area.len.val + 3) / 4 := by
+    rw [hi1v, Nat.ceilDiv_eq_add_pred_div, hiv]; rfl
+  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (U64.mul_spec (x := 4#u64) (y := i1) (by scalar_tac))
+  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (U64.add_spec (x := 28#u64) (y := i2) (by scalar_tac))
+  have i3v : i3.val = 28 + 4 * ((area.len.val + 3) / 4) := by
+    simp at hi3v hi2v; rw [hi3v, hi2v, i1v]
+  obtain ⟨room, hroom, hroomv⟩ := ok_of_spec (U64.sub_spec (x := 65535#u64) (y := i3) (by
+    simp; omega))
+  have roomv : room.val = 65535 - (28 + 4 * ((area.len.val + 3) / 4)) := by
+    simp at hroomv; omega
+  obtain ⟨sl, hsl, slv⟩ := held_bytes bytes laws c.bytes cin.2
+  have sllen : sl.val.length = (held bytes c.bytes).length := by rw [← slv, octets_length]
+  obtain ⟨idSeq, hidSeq, idSeqv⟩ := ok_of_spec (be32_val sl 4#usize (by simp))
+  have idSeqv' : idSeq.val = FictionetSpec.Ip.be32 (held bytes c.bytes) 4 := by
+    rw [idSeqv, ← slv]
+    simp [FictionetSpec.Ip.be32, FictionetSpec.Ip.beNat, List.range_succ]
+    ring
+  obtain ⟨length, hlength, lengthv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst c.bytes
+    cin.2
+  obtain ⟨avail, havail, availv⟩ : ∃ a : U64,
+      (if length > 8#u64 then length - 8#u64 else ok 0#u64) = ok a ∧
+        a.val = (held bytes c.bytes).length - 8 := by
+    by_cases g : length > 8#u64
+    · obtain ⟨a, ha, hav⟩ := ok_of_spec (U64.sub_spec (x := length) (y := 8#u64) (by
+        have := (UScalar.lt_equiv _ _).mp g; simp at this ⊢; omega))
+      refine ⟨a, by simp [g, ha], by simp at hav; omega⟩
+    · refine ⟨0#u64, by simp [g], ?_⟩
+      have : ¬ 8 < length.val := fun h => g ((UScalar.lt_equiv _ _).mpr h)
+      simp; omega
+  obtain ⟨taken, htaken, takenv⟩ : ∃ x : U64,
+      (if avail < room then ok avail else ok room) = ok x ∧ x.val = min avail.val room.val := by
+    by_cases g : avail < room
+    · exact ⟨avail, by simp [g], by have := (UScalar.lt_equiv _ _).mp g; omega⟩
+    · exact ⟨room, by simp [g], by
+        have : ¬ avail.val < room.val := fun h => g ((UScalar.lt_equiv _ _).mpr h); omega⟩
+  have hl := held_length bytes c.bytes cin.2
+  have endb := cin.2.2
+  obtain ⟨start, hstart, startv⟩ := ok_of_spec
+    (Usize.add_spec (x := c.bytes.span.start) (y := 8#usize) (by scalar_tac))
+  have startv' : start.val = c.bytes.span.start.val + 8 := by rw [startv]; rfl
+  obtain ⟨t, ht, htv⟩ := laws.clone c.bytes.buf
+  have takenSmall : taken.val ≤ (held bytes c.bytes).length - 8 := by omega
+  obtain ⟨i4, hi4, hi4v⟩ : ∃ x : Usize, lift (UScalar.cast .Usize taken) = ok x ∧
+      x.val = taken.val := ⟨_, rfl, by
+        simp only [UScalar.cast_val_eq]
+        apply Nat.mod_eq_of_lt
+        have : 2 ^ 16 ≤ 2 ^ UScalarTy.Usize.numBits := by
+          apply Nat.pow_le_pow_right (by norm_num)
+          simp only [UScalarTy.numBits]; cases System.Platform.numBits_eq <;> simp_all
+        omega⟩
+  obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (Usize.add_spec (x := start) (y := i4) (by scalar_tac))
+  obtain ⟨t1, i6, hti, optHeld, optIn⟩ : ∃ (t1 : B) (i6 : Usize),
+      (if area.len = 0#usize then ok (t, 0#usize) else do
+        let draft ← inst.draft area.len
+        let s1 ← core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := area.len }
+          area.bytes.to_slice
+        let draft1 ← inst.write draft 0#usize s1
+        let t2 ← inst.«seal» draft1
+        ok (t2, area.len)) = ok (t1, i6) ∧
+      held bytes ({ buf := t1, span := { start := 0#usize, «end» := i6 } } : types.Held B) =
+        octets (area.bytes.val.take area.len.val) ∧
+      HeldIn bytes ({ buf := t1, span := { start := 0#usize, «end» := i6 } } : types.Held B) := by
+    by_cases z : area.len = 0#usize
+    · refine ⟨t, 0#usize, by simp [z], by simp [held, octets, z], ⟨le_refl _, by simp⟩⟩
+    · obtain ⟨d, hd, dv⟩ := laws.fresh area.len (by unfold maxDraft; omega)
+      obtain ⟨s1, hs1, s1v⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := area.len }
+          area.bytes.to_slice (by simp; omega))
+      obtain ⟨d', hd', d'v⟩ := laws.write d 0#usize s1 (by
+        rw [dv]; have h2 := s1v.2; simp only [Slice.length] at h2; simp; omega)
+      obtain ⟨b, hb, bv⟩ := laws.finish d'
+      have bval : bytes b = area.bytes.val.take area.len.val := by
+        rw [bv, d'v, dv, s1v.1]
+        have h2 := s1v.2
+        simp only [Slice.length] at h2
+        simp [List.slice]
+        omega
+      refine ⟨b, area.len, ?_, ?_, ⟨by simp, ?_⟩⟩
+      · simp only [z, ↓reduceIte, hd, hs1, hd', hb,
+          bind_ok]
+      · simp [held, bval, octets]
+      · simp only [bval, List.length_take]
+        simp; omega
+  let o : engine.IcmpOutgoing B :=
+    { source := .V4 dst, destination := .V4 destination, tos := 0#u8, hop_limit := s.ttl,
+      options := { buf := t1, span := { start := 0#usize, «end» := i6 } },
+      message := ⟨0#u8, 0#u8, idSeq, ⟨t, ⟨start, i5⟩⟩⟩,
+      fragment := true }
+  have dataIn : HeldIn bytes o.message.data := by
+    refine ⟨by simp only [o]; omega, ?_⟩
+    simp only [o, htv]
+    omega
+  have dataHeld : held bytes o.message.data =
+      ((held bytes c.bytes).drop 8).take taken.val := by
+    simp only [o]
+    rw [held_sub bytes c.bytes t htv start i5 (by omega) (by omega), startv', hi5v, hi4v]
+    congr 2 <;> omega
+  have oin : OutgoingIn bytes o := by
+    refine ⟨optIn, dataIn, by simp [o, QueuedKind, isV6], by simp [o, RestOk, isV6], rfl, ?_⟩
+    rw [dataHeld]
+    simp only [List.length_take, List.length_drop]
+    unfold maxDraft
+    omega
+  refine ⟨o, ?_, oin, ?_, ?_⟩
+  · unfold receive.Ip.echo4
+    simp only [hspec, hsrc, single_host4_spec s.config Q S F H src, single, ↓reduceIte, hhdr,
+      bind_ok, hopts, hsl, hidSeq, hlength, havail, hstart, ht]
+    simp [hi, core.num.U64.div_ceil, hi1, hi2, hi3, hroom]
+    have hT : (if avail.val < room.val then ok avail else ok room) = (ok taken : Result U64) := by
+      split_ifs with g
+      · simpa [(UScalar.lt_equiv _ _).mpr g] using htaken
+      · simpa [show ¬ avail < room from fun h => g ((UScalar.lt_equiv _ _).mp h)] using htaken
+    rw [hT]
+    simp only [bind_ok, hi4, hi5, hti]
+    rfl
+  · rw [outgoing_storage_view bytes o oin]
+    have ol : (held bytes o.options).length ≤ 40 := by
+      simp only [o]
+      rw [optHeld, octets_length, List.length_take]
+      omega
+    have dl : (held bytes o.message.data).length ≤ (held bytes c.bytes).length := by
+      rw [dataHeld]
+      simp only [List.length_take, List.length_drop]
+      omega
+    simp only [o, addr, length_a4] at ol dl ⊢
+    omega
+  · have r16 := be32_split (held bytes c.bytes) 4
+    have cb : (control bytes c).bytes = held bytes c.bytes := rfl
+    simp only [outgoing, o, addr, isV6, echo_reply_reads, dataHeld, echoOut4, IpSpec.echoReply4]
+    rw [← adst, ← aopts, optHeld, rel.ttl, cb, idSeqv', r16]
+    have id16 : (FictionetSpec.Ip.be16 (held bytes c.bytes) 4 * 65536 +
+        FictionetSpec.Ip.be16 (held bytes c.bytes) 6) / 65536 =
+          FictionetSpec.Ip.be16 (held bytes c.bytes) 4 := by
+      have := be16_lt (held bytes c.bytes) 6
+      omega
+    have sq16 : (FictionetSpec.Ip.be16 (held bytes c.bytes) 4 * 65536 +
+        FictionetSpec.Ip.be16 (held bytes c.bytes) 6) % 65536 =
+          FictionetSpec.Ip.be16 (held bytes c.bytes) 6 := by
+      have := be16_lt (held bytes c.bytes) 6
+      omega
+    rw [id16, sq16]
+    have alen' : (octets (area.bytes.val.take area.len.val)).length = area.len.val := by
+      rw [octets_length, List.length_take]
+      simp; omega
+    rw [alen', takenv, availv, roomv]
+    congr 3
+    rw [← List.take_take, List.take_of_length_le (by simp [List.length_take])]
+    congr 1
+    omega
+
+/-- RFC 1122 3.2.1.3: a datagram for a single host's address has that
+address as its only specific destination. -/
+theorem specDest_single {cfg : IpSpec.Config} {d : List UInt8} {spec : Option (List UInt8)}
+    (notGroup : (IpSpec.broadcastTo4 cfg d || IpSpec.multicast4 d) = false)
+    (h : IpSpec.SpecDest cfg false d spec) : spec = some d := by
+  unfold IpSpec.SpecDest at h
+  simp only [Bool.false_eq_true, ↓reduceIte, notGroup] at h
+  exact h
+
+/-- RFC 792 and RFC 1122 3.2.2.6, `IcmpAction.echo4`: an Echo Request to
+this host's address from a sender that defines a single host is answered
+with an Echo Reply (its identifier, sequence number and data, the reflected
+options, to the first hop of the return route), queued when it fits; from
+any other sender it is discarded (`echo4NoDestination`). -/
+theorem dispatch4_echo4 {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    {src dst : U32} {proto : U8} {header payload invoking : types.Held B}
+    (inp : Input4 bytes src dst proto header payload invoking) (fragmented rep : Bool)
+    (icmp : proto.val = 1) (k8 : FictionetSpec.Ip.byteAt (held bytes payload) 0 = 8)
+    (notGroup : (IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) ||
+      IpSpec.multicast4 (a4 dst)) = false)
+    (valid : ∀ spec, IpSpec.ValidIcmp (IpSpec.control4
+      (IpSpec.stampHeader4 m.now spec (held bytes header)) (held bytes payload) fragmented spec))
+    (opts : EchoOptions4Contract) :
+    ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        types.END = ok (r, s') ∧
+      Dispatched bytes s m (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) r s' := by
+  obtain ⟨spec, h', hspec, hh', specific, v4, hin', hv', hl'⟩ :=
+    dispatch4_front bytes laws s m rel inp
+  rw [inp.destination] at specific
+  have sd := specDest_single notGroup specific
+  have specv : spec = some (.V4 dst) := by
+    cases spec with
+    | none => simp [optAddr] at sd
+    | some a =>
+      obtain ⟨x, rfl⟩ := v4 a rfl
+      simp only [optAddr, addr, Option.some.injEq] at sd
+      rw [a4_inj sd]
+  subst specv
+  obtain ⟨sl, hsl, slv⟩ := held_bytes bytes laws payload inp.payloadIn
+  obtain ⟨k, hk, kv⟩ := byte_at_spec sl 0#usize
+  obtain ⟨hdr, hhdr, hdrv⟩ := held_bytes bytes laws h' hin'
+  obtain ⟨ttl, httl, tv⟩ := byte_at_spec hdr 8#usize
+  let c : engine.Control B :=
+    { source := .V4 src, destination := .V4 dst, hop_limit := ttl,
+      fragment_header := fragmented, spec_dest := some (.V4 dst), header := h', bytes := payload }
+  set c4 := IpSpec.control4 (IpSpec.stampHeader4 m.now (some (a4 dst)) (held bytes header))
+    (held bytes payload) fragmented (some (a4 dst)) with hc4
+  have view : control bytes c = c4 :=
+    control_view4 bytes m inp (some (.V4 dst)) fragmented ttl (by simpa [hdrv] using tv) hv'
+  obtain ⟨checkedKind, checked, iff⟩ := valid_icmp4_spec c4 rfl sl (by rw [slv]; rfl)
+  have accepted : checkedKind = true := iff.mpr (valid (some (a4 dst)))
+  have pe : proto = 1#u8 := UScalar.eq_of_val_eq icmp
+  rw [slv] at kv
+  have ke : k = 8#u8 := UScalar.eq_of_val_eq (kv.trans k8)
+  have toEcho : receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+      types.END = receive.Ip.echo4 inst s c types.END := by
+    unfold receive.Ip.dispatch4
+    simp only [hspec, hh', bind_ok, pe, show (1#u8 = 50#u8) = False by decide,
+      show (1#u8 = 51#u8) = False by decide, decide_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, broadcast_to4_spec s.config Q S F H dst,
+      multicast4_spec, notGroup, Bool.false_and, hsl, hk, hhdr, httl, checked, accepted]
+    unfold receive.Ip.icmp4
+    simp only [hsl, hk, bind_ok, ke]
+    rfl
+  have stampAddr := IpSpec.Interface.stamp_addresses m.now (some (a4 dst)) (held bytes header)
+    inp.long
+  have c4src : c4.source = a4 src := by rw [hc4]; simp [IpSpec.control4, stampAddr.1, inp.source]
+  have c4dst : c4.destination = a4 dst := by
+    rw [hc4]; simp [IpSpec.control4, stampAddr.2, inp.destination]
+  have dr := fun after => drain_echo4 (cfg := conf s.config Q S F H) (m := m) (after := after)
+    (c := c4) (src := a4 dst) rel.controls rel.errors rfl k8 rfl (by rw [c4dst]; exact notGroup)
+  have mine : IpSpec.Dispatch4 (conf s.config Q S F H) (held bytes header) (held bytes payload)
+      fragmented rep (held bytes invoking) m { m with controls := [c4] } := by
+    simpa [rel.controls] using IpSpec.Dispatch4.icmp (cfg := conf s.config Q S F H)
+      (h := held bytes header) (payload := held bytes payload) (fragmented := fragmented)
+      (reportable := rep) (invoking := held bytes invoking) m (some (a4 dst))
+      (by rw [inp.protocol]; exact icmp) (by rw [inp.destination]; exact specific)
+      (valid (some (a4 dst)))
+  -- Every dispatch from `m` with a drain is this one.
+  have unique : ∀ mid after, IpSpec.Dispatch4 (conf s.config Q S F H) (held bytes header)
+      (held bytes payload) fragmented rep (held bytes invoking) m mid →
+      IpSpec.IcmpDrain (conf s.config Q S F H) mid after →
+      after = if IpSpec.singleHost4 (conf s.config Q S F H) c4.source = true then
+        queueOut m (echoOut4 (conf s.config Q S F H) m c4 (a4 dst)) else m := by
+    intro mid after step drain
+    have protocol : FictionetSpec.Ip.v4Protocol (held bytes header) = 1 := by
+      rw [inp.protocol]; exact icmp
+    cases step with
+    | ipsec _ security => omega
+    | upper _ protocol' => omega
+    | unknown protocol' => omega
+    | echoBroadcast _ echo group =>
+      rw [inp.destination, notGroup] at group
+      cases group
+    | icmpBad spec' _ _ bad => exact absurd (valid spec') bad
+    | icmp spec' _ specific' _ =>
+      rw [inp.destination] at specific'
+      have e := specDest_single notGroup specific'
+      subst e
+      exact (dr after).mp (by simpa [rel.controls] using drain)
+  cases single : IpSpec.singleHost4 (conf s.config Q S F H) (a4 src) with
+  | false =>
+    have run : receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        types.END = ok (true, s) := by
+      rw [toEcho]
+      unfold receive.Ip.echo4
+      simp only [c, single_host4_spec s.config Q S F H src, single, Bool.false_eq_true, ↓reduceIte,
+        bind_ok, free_slot_end bytes inst s m rel]
+    refine ⟨true, s, run, rfl, HandlesStep.refl s, ?_⟩
+    simp only [↓reduceIte]
+    refine ⟨_, m, mine, (dr m).mpr (by rw [c4src, single]; rfl), rel.fits, rel⟩
+  | true =>
+    obtain ⟨o, runE, oin, osmall, oview⟩ := echo4_run bytes laws s m rel c src dst
+      (held bytes header) rfl rfl ⟨hin', inp.payloadIn⟩ single hv' inp.long inp.exact inp.clean
+      (by have := (valid (some (a4 dst))).2.1; exact this)
+      (by have := inp.small; show (held bytes payload).length < 2 ^ 17; omega) opts
+    rw [view] at oview
+    obtain ⟨r, s', run, cfg', hs, out⟩ := outgoing_end_spec bytes inst s m rel o oin osmall
+    have runS : receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        types.END = ok (r, s') := by
+      rw [toEcho, runE]
+      exact run
+    have afterEq : queueOut m (outgoing bytes o) =
+        if IpSpec.singleHost4 (conf s.config Q S F H) c4.source = true then
+          queueOut m (echoOut4 (conf s.config Q S F H) m c4 (a4 dst)) else m := by
+      rw [c4src, single, oview]
+      rfl
+    refine ⟨r, s', runS, cfg', hs, ?_⟩
+    cases r with
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      exact ⟨_, _, mine, (dr _).mpr afterEq, out.1, out.2⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      obtain ⟨same, nofit⟩ := out
+      refine ⟨same, ⟨_, _, mine, (dr _).mpr afterEq⟩, ?_⟩
+      rintro ⟨mid, after, step, drain, fit⟩
+      rw [unique mid after step drain, ← afterEq] at fit
+      exact nofit fit
+
+/-- `dispatch4_echo4` with the held row `Frees` names. -/
+theorem dispatch4_echo4_frees {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (release : Usize)
+    (m1 : IpSpec.Machine) (fr : Frees s m release m1)
+    {src dst : U32} {proto : U8} {header payload invoking : types.Held B}
+    (inp : Input4 bytes src dst proto header payload invoking) (fragmented rep : Bool)
+    (icmp : proto.val = 1) (k8 : FictionetSpec.Ip.byteAt (held bytes payload) 0 = 8)
+    (notGroup : (IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) ||
+      IpSpec.multicast4 (a4 dst)) = false)
+    (valid : ∀ spec, IpSpec.ValidIcmp (IpSpec.control4
+      (IpSpec.stampHeader4 m1.now spec (held bytes header)) (held bytes payload) fragmented spec))
+    (opts : EchoOptions4Contract) :
+    ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        release = ok (r, s') ∧
+      Dispatched bytes s m1 (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) r s' :=
+  dispatch4_frees bytes inst s m rel release m1 fr src dst proto header payload invoking rep
+    fragmented fun s1 freed rel1 => by
+      obtain ⟨c, l, ch, f, v, -, -, -, rfl, -⟩ := freed
+      exact dispatch4_echo4 bytes laws _ m1 rel1 inp fragmented rep icmp k8 notGroup valid opts
+
 end Arms
 
 end IpRust
@@ -544,3 +1144,14 @@ end IpRust
 #print axioms IpRust.dispatch4_error4
 #print axioms IpRust.frees_pathMtu
 #print axioms IpRust.dispatch4_error4_frees
+#print axioms IpRust.storage_queueOut
+#print axioms IpRust.outgoing_storage_view
+#print axioms IpRust.outgoing_end_spec
+#print axioms IpRust.drain_echo4
+#print axioms IpRust.echo_reply_reads
+#print axioms IpRust.be32_split
+#print axioms IpRust.be16_lt
+#print axioms IpRust.echo4_run
+#print axioms IpRust.specDest_single
+#print axioms IpRust.dispatch4_echo4
+#print axioms IpRust.dispatch4_echo4_frees
