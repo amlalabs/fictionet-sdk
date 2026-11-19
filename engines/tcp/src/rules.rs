@@ -1037,7 +1037,10 @@ impl<
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
         let (blocks, count, fresh) = self.sack_blocks(p, una, next);
-        let using = (self.peer.count() > 0) | (count > 0);
+        // RFC 5681 section 3.2 step 1: a sender using SACK (our SYN offers
+        // it whenever SACK is enabled) sends new data on a duplicate ACK only
+        // with new SACK information.
+        let allow_limited = !self.tcb.sack_enabled | fresh;
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1051,7 +1054,7 @@ impl<
                 self.tcb.congestion,
                 &self.choice,
                 sub0(next, una),
-                !using | fresh,
+                allow_limited,
             )
         } else {
             self.tcb.congestion

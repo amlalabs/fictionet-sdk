@@ -615,3 +615,57 @@ fn equivalent_sack_coverage_does_not_allow_limited_transmit() {
     assert!(data(&c.host.sent()).is_empty());
     assert_eq!(c.host.tcp.unsent(), before);
 }
+
+/// A connection that offered SACK, with text queued behind a full flight.
+fn sack_flight() -> Connected {
+    let mut c = active(
+        Config {
+            sack_enabled: true,
+            nagle: false,
+            ..plain()
+        },
+        99,
+        5000,
+        Options {
+            mss: Some(1000),
+            sack_permitted: true,
+            ..Options::absent()
+        },
+    );
+    write(&mut c, &[7; 8000]);
+    assert!(c.host.tcp.unsent() > 0, "text waits behind cwnd");
+    c
+}
+
+/// Astra 21:07 must-fix 3: a sender using SACK (it offered SACK-permitted,
+/// so the peer may report blocks) MUST NOT send new data on a duplicate ACK
+/// that carries no new SACK information (RFC 5681 section 3.2 step 1),
+/// also when nothing has been reported yet and the ACK carries no block.
+#[test]
+fn sack_sender_sends_nothing_on_a_blockless_duplicate_ack() {
+    let mut c = sack_flight();
+    let before = c.host.tcp.unsent();
+    for _ in 0..2 {
+        assert!(data(&ack(&mut c, 100, 65535)).is_empty());
+        assert_eq!(c.host.tcp.unsent(), before);
+    }
+}
+
+/// The other side of the same rule: a duplicate ACK whose block is new
+/// SACK information lets limited transmit send one segment of new data
+/// (RFC 5681 section 3.2 step 1, RFC 3042).
+#[test]
+fn sack_sender_sends_new_data_on_fresh_sack_information() {
+    let mut c = sack_flight();
+    let before = c.host.tcp.unsent();
+    let mut p = segment(c.peer_next, 100, flags::ACK, 65535, &[]);
+    p.options.sack_len = 1;
+    p.options.sack[0] = SackBlock {
+        left: 1100,
+        right: 2100,
+    };
+    assert!(c.host.arrive(p));
+    let out = data(&c.host.sent());
+    assert!(!out.is_empty(), "limited transmit sends new data");
+    assert!(c.host.tcp.unsent() < before);
+}
