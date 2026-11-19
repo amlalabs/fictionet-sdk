@@ -8,7 +8,6 @@ public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_ReadState
 public import FictionetEngineTls.Groups.record_CIPHERTEXT_LIMIT
-public import FictionetEngineTls.Groups.read_RecordScratch
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.read_EarlyReception
 public import FictionetEngineTls.Groups.read_ReadKey
@@ -16,7 +15,7 @@ public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_RecordIntake
 public import FictionetEngineTls.Groups.record_PLAINTEXT_LIMIT
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
-public import FictionetEngineTls.Groups.read_PreviewResult
+public import FictionetEngineTls.Groups.read_RecordDelivery
 public import FictionetEngineTls.Groups.read_Read_skip_before_server_hello
 public import FictionetEngineTls.Groups.write_TransportSessionConnectionBWritePTOutputN_receive_envelope
 @[expose] public section
@@ -193,17 +192,19 @@ def
     read.TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello
       recordAeadInst self1 header wire1
 
-/-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::preview_record]:
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::receive_record_for_delivery]:
     Source: 'engines/tls-engine/src/read.rs'
     Visibility: public -/
-def read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record
+def
+  read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery
   {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
   Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (self : transport.Transport (transport.Session (control.Connection B
   (write.Write A (read.Read A S))) P T) (control.Output E) N)
-  (wire : fictionet_core.piece.Piece B) (scratch : read.RecordScratch) :
-  Result ((read.PreviewResult B) × (transport.Transport (transport.Session
+  (wire : fictionet_core.piece.Piece B) :
+  Result ((read.RecordDelivery B) × (transport.Transport (transport.Session
     (control.Connection B (write.Write A (read.Read A S))) P T) (control.Output
     E) N))
   := do
@@ -211,11 +212,12 @@ def read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record
     read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open
       recordAeadInst coreconvertAsRefBSliceU8Inst self wire
   match ri with
-  | write.RecordIntake.Taken => ok (read.PreviewResult.Taken scratch, self1)
+  | write.RecordIntake.Taken => ok (read.RecordDelivery.Taken, self1)
   | write.RecordIntake.Blocked wire1 =>
-    ok (read.PreviewResult.Blocked wire1 scratch, self1)
+    ok (read.RecordDelivery.Blocked wire1, self1)
   | write.RecordIntake.Body header wire1 =>
-    read.TransportSessionConnectionBWriteAReadPTOutputN.preview_checked_body
-      recordAeadInst coreconvertAsRefBSliceU8Inst self1 header wire1 scratch
+    read.TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body
+      recordAeadInst coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self1 header wire1
 
 end fictionet_engine_tls

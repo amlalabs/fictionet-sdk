@@ -1,4 +1,4 @@
-import TlsRustRecordPreview
+import TlsRustRecordIntake
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_tls control delivery read record
@@ -334,39 +334,46 @@ private abbrev LiveSession (B A S P : Type) (T : Usize) :=
   Session (Connection B (Write A (Read A (Receive S)))) P T
 
 /-- When exact room checking refuses an application or alert plan, the
-translated delivery leaves both the entire endpoint and the wire owner intact. -/
-theorem delivery_defers (ready : RecordPreview B) (session : LiveSession B A S P T)
+translated delivery reseals the record in place and returns the unchanged
+endpoint with the owner the deferral yields. -/
+theorem delivery_defers (ready : ReadyRecord B) (session : LiveSession B A S P T)
     (opened : rust.read = .Open session) (payload : Slice U8)
-    (peeked : ready.payload = ok payload) (plan : delivery.Delivery)
+    (peeked : ready.payload reader = ok payload) (plan : delivery.Delivery)
     (classified : Receive.classify session.state.state.state.state session.state.progress
       ready.content.opened_with ready.content.kind payload = ok plan)
-    (slots : Usize) (count : plan.slots = ok slots) (positive : 0 < slots.val) (noRoom : Transport.output_room rust slots = ok false) :
+    (slots : Usize) (count : plan.slots = ok slots) (positive : 0 < slots.val)
+    (noRoom : Transport.output_room rust slots = ok false) (original : Piece B)
+    (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready =
+      ok original) :
     TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver reader writer inst rust ready =
-      ok (.Blocked ready.original ready.scratch, rust) := by
+      ok (.Blocked original, rust) := by
   unfold TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver
-  simp only [Transport.read_state, opened, bind_ok, RecordPreview.impl.content, peeked, classified]
+  simp only [Transport.read_state, opened, bind_ok, ReadyRecord.impl.content, peeked, classified]
   cases plan <;> simp only [delivery.Delivery.slots, Result.ok.injEq] at count <;> subst slots
   all_goals simp at positive
   all_goals simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room,
-      delivery.Delivery.slots, noRoom, RecordPreview.defer]
+      delivery.Delivery.slots, noRoom, deferred]
 
-/-- The public receive entry returns the exact ciphertext and endpoint on
-room refusal after authenticating and classifying the record. -/
-theorem receive_content_defers (wire : Piece B) (scratch : RecordScratch) (ready : RecordPreview B)
-    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
-      ok (.Ready ready, rust)) (owner : ready.original = wire)
+/-- The public receive entry returns the exact received record and endpoint
+on room refusal after authenticating and classifying it: the record opened
+in place is resealed to the caller's bytes. -/
+theorem receive_content_defers (wire : Piece B) (ready : ReadyRecord B)
+    (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer
+      rust wire = ok (.Ready ready, rust))
+    (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready =
+      ok wire)
     (session : LiveSession B A S P T) (opened : rust.read = .Open session)
-    (payload : Slice U8) (peeked : ready.payload = ok payload)
+    (payload : Slice U8) (peeked : ready.payload reader = ok payload)
     (plan : delivery.Delivery)
     (classified : Receive.classify session.state.state.state.state session.state.progress
       ready.content.opened_with ready.content.kind payload = ok plan)
-    (slots : Usize) (count : plan.slots = ok slots) (positive : 0 < slots.val) (noRoom : Transport.output_room rust slots = ok false) :
+    (slots : Usize) (count : plan.slots = ok slots) (positive : 0 < slots.val)
+    (noRoom : Transport.output_room rust slots = ok false) :
     TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
-      reader writer inst rust wire scratch = ok (.Blocked wire ready.scratch, rust) := by
+      reader writer inst rust wire = ok (.Blocked wire, rust) := by
   have waits := delivery_defers (reader := reader) (writer := writer) (inst := inst)
-    ready session opened payload peeked plan classified slots count positive noRoom
-  simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content,
-    previewed, waits, owner]
+    ready session opened payload peeked plan classified slots count positive noRoom wire deferred
+  simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, staged, waits]
 
 private theorem queue_received (rx : Endpoint B A S P T N)
     (live : Transport.failed rx = ok false)
@@ -393,9 +400,9 @@ private def withReader (rx : Endpoint B A S P T N) (session : LiveSession B A S 
 /-- An authenticated close with two slots commits the selected read
 direction, preserves the write half and cursor, and appends exactly
 peerAlert and cleanEnd in that order. -/
-theorem deliver_close (ready : RecordPreview B) (session : LiveSession B A S P T)
+theorem deliver_close (ready : ReadyRecord B) (session : LiveSession B A S P T)
     (opened : rust.read = .Open session) (payload : Slice U8)
-    (peeked : ready.payload = ok payload)
+    (peeked : ready.payload reader = ok payload)
     (classified : Receive.classify session.state.state.state.state session.state.progress
       ready.content.opened_with ready.content.kind payload = ok .Close)
     (advanced : Read A (Receive S))
@@ -405,7 +412,7 @@ theorem deliver_close (ready : RecordPreview B) (session : LiveSession B A S P T
     (room : Transport.output_room rust 2#usize = ok true) :
     ∃ next,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver reader writer inst rust ready =
-        ok (.Taken ready.scratch, next) ∧
+        ok (.Taken, next) ∧
       next.read = .Closed { session with state := { session.state with state :=
         { session.state.state with state := advanced } } } ∧
       next.now_ms = rust.now_ms ∧ next.outgoing = rust.outgoing ∧
@@ -423,23 +430,23 @@ theorem deliver_close (ready : RecordPreview B) (session : LiveSession B A S P T
     { shut with output := q } (by rfl) _ pushed (by simp; omega) .CleanEnd
   refine ⟨{ shut with output := out }, ?_, rfl, rfl, rfl, by simpa using completed⟩
   have tail : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard
-      reader writer inst live ready .Close = ok (ready.scratch, { shut with output := out }) := by
+      reader writer inst live .Close = ok { shut with output := out } := by
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard,
-      close, pushes, completes, RecordPreview.defer]
+      close, pushes, completes]
   have commitRun : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery
-      reader writer inst rust ready .Close = ok (.Taken ready.scratch, { shut with output := out }) := by
+      reader writer inst rust ready .Close = ok (.Taken, { shut with output := out }) := by
     dsimp only [live, withReader] at tail
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery,
-      Transport.live_mut, opened, RecordPreview.impl.content, committed, tail]
+      Transport.live_mut, opened, ReadyRecord.impl.content, committed, tail]
   simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room, Transport.read_state,
-    opened, RecordPreview.impl.content, peeked, classified, delivery.Delivery.slots, room, commitRun]
+    opened, ReadyRecord.impl.content, peeked, classified, delivery.Delivery.slots, room, commitRun]
 
 /-- A committed user_canceled alert appends exactly one effect and keeps
 the read half open, with its cancellation flag set. -/
-theorem deliver_cancel (ready : RecordPreview B) (session : LiveSession B A S P T)
+theorem deliver_cancel (ready : ReadyRecord B) (session : LiveSession B A S P T)
     (opened : rust.read = .Open session) (payload : Slice U8)
-    (peeked : ready.payload = ok payload)
+    (peeked : ready.payload reader = ok payload)
     (classified : Receive.classify session.state.state.state.state session.state.progress
       ready.content.opened_with ready.content.kind payload = ok .Cancel)
     (advanced : Read A (Receive S))
@@ -450,7 +457,7 @@ theorem deliver_cancel (ready : RecordPreview B) (session : LiveSession B A S P 
     let canceled := { advanced with state := { advanced.state with read_canceled := true } }
     ∃ next,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver reader writer inst rust ready =
-        ok (.Taken ready.scratch, next) ∧
+        ok (.Taken, next) ∧
       next.read = .Open { session with state := { session.state with state :=
         { session.state.state with state := canceled } } } ∧
       next.now_ms = rust.now_ms ∧ next.outgoing = rust.outgoing ∧
@@ -462,18 +469,18 @@ theorem deliver_cancel (ready : RecordPreview B) (session : LiveSession B A S P 
     canceled (by rfl) items held space (.PeerAlert 90#u8)
   dsimp only [canceled, withReader] at pushed
   have alert : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard
-      reader writer inst live ready .Cancel = ok (ready.scratch, { canceled with output := q }) := by
+      reader writer inst live .Cancel = ok { canceled with output := q } := by
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_alert_or_discard,
-      Transport.live_mut, live, canceled, withReader, pushed, RecordPreview.defer]
+      Transport.live_mut, live, canceled, withReader, pushed]
   have commitRun : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery
-      reader writer inst rust ready .Cancel = ok (.Taken ready.scratch, { canceled with output := q }) := by
+      reader writer inst rust ready .Cancel = ok (.Taken, { canceled with output := q }) := by
     dsimp only [live, withReader] at alert
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery,
-      Transport.live_mut, opened, RecordPreview.impl.content, committed, alert]
+      Transport.live_mut, opened, ReadyRecord.impl.content, committed, alert]
   refine ⟨{ canceled with output := q }, ?_, rfl, rfl, rfl, exactQueue⟩
   simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room, Transport.read_state,
-    opened, RecordPreview.impl.content, peeked, classified, delivery.Delivery.slots, room, commitRun]
+    opened, ReadyRecord.impl.content, peeked, classified, delivery.Delivery.slots, room, commitRun]
 
 end Endpoint
 

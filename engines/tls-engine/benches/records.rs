@@ -11,9 +11,7 @@ use fictionet_engine_tls::control::{CCS_RECORD, Connection, Output, Progress, Si
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
 use fictionet_engine_tls::exporter::{Digest, ExportKey, Exporters, Hash};
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Reassembly, Receiver};
-use fictionet_engine_tls::read::{
-    EarlyReception, PreviewResult, Read, ReadKey, RecordDelivery, RecordScratch,
-};
+use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey, RecordDelivery};
 use fictionet_engine_tls::record::{
     Aead, HEADER, NONCE, SendBuffer, Traffic, UsageLimit, WriteKey,
 };
@@ -83,7 +81,7 @@ enum TicketAction {
 #[derive(Clone, Copy, Debug)]
 enum Reception {
     Delivery,
-    Preview,
+    Defer,
 }
 
 fn roundtrips<A: Aead>(
@@ -351,12 +349,9 @@ fn receive_body(bencher: Bencher<'_, '_>, content_bytes: usize, reception: Recep
     let mut record = vec![121; HEADER + fragment_bytes];
     record[..HEADER].copy_from_slice(&[23, 3, 3, high, low]);
     record[HEADER + content_bytes] = 23;
-    let mut scratch = if matches!(reception, Reception::Preview) {
+    if matches!(reception, Reception::Defer) {
         peer.seal(&nonce, &mut record, inner_bytes);
-        Some(RecordScratch::new())
-    } else {
-        None
-    };
+    }
     let mut wire = Some(Piece::new(&mut record[..]));
     Bench::new(bencher)
         .steady_state()
@@ -364,16 +359,15 @@ fn receive_body(bencher: Bencher<'_, '_>, content_bytes: usize, reception: Recep
         .bytes(content_bytes)
         .run(|| {
             let mut next = wire.take().unwrap();
-            if matches!(reception, Reception::Preview) {
-                let PreviewResult::Ready(preview) =
-                    black_box(&mut tls).preview_record(black_box(next), scratch.take().unwrap())
+            if matches!(reception, Reception::Defer) {
+                // Open in place, then reseal for a delivery that must wait.
+                let RecordDelivery::Ready(ready) =
+                    black_box(&mut tls).receive_record_for_delivery(black_box(next))
                 else {
                     panic!("the fixture ciphertext must authenticate");
                 };
-                black_box(preview.payload());
-                let (original, reusable) = preview.defer();
-                wire = Some(original);
-                scratch = Some(reusable);
+                black_box(ready.payload());
+                wire = Some(tls.defer_record(ready));
                 return;
             }
             // Restore the identical fixture ciphertext for the next uncommitted trial.
@@ -494,7 +488,6 @@ fn receive_application(bencher: Bencher<'_, '_>, content_bytes: usize) {
                 .is_ok()
         );
     }
-    let mut scratch = Some(RecordScratch::new());
     Bench::new(bencher)
         .steady_state()
         .case(content_bytes)
@@ -502,12 +495,11 @@ fn receive_application(bencher: Bencher<'_, '_>, content_bytes: usize) {
         .run(|| {
             let mut owned = borrow_record();
             sender.seal(23, owned.as_mut(), content_bytes, 0).unwrap();
-            let ContentStep::Taken(reuse) = black_box(&mut tls)
-                .receive_content(black_box(Piece::new(owned)), scratch.take().unwrap())
+            let ContentStep::Taken =
+                black_box(&mut tls).receive_content(black_box(Piece::new(owned)))
             else {
                 panic!("the authenticated application record fits the queue");
             };
-            scratch = Some(reuse);
             let Some(Effect::Protocol(Output::Protocol(Received::Application(payload)))) =
                 tls.next()
             else {
@@ -651,8 +643,8 @@ fn receive_body_owned(bencher: Bencher<'_, '_>, content_bytes: usize) {
 }
 
 #[divan::bench(args = [0, 1460, 16384])]
-fn receive_preview(bencher: Bencher<'_, '_>, content_bytes: usize) {
-    receive_body(bencher, content_bytes, Reception::Preview);
+fn receive_defer(bencher: Bencher<'_, '_>, content_bytes: usize) {
+    receive_body(bencher, content_bytes, Reception::Defer);
 }
 
 #[divan::bench]

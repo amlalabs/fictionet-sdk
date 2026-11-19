@@ -13,9 +13,9 @@ public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.read_ReadKey
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
-public import FictionetEngineTls.Groups.read_RecordPreview_payload
-public import FictionetEngineTls.Groups.read_RecordPreview_impl_content
-public import FictionetEngineTls.Groups.read_RecordPreview_defer
+public import FictionetEngineTls.Groups.read_ReadyRecord_payload
+public import FictionetEngineTls.Groups.read_ReadyRecord_impl_content
+public import FictionetEngineTls.Groups.delivery_TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN_reject_content
 public import FictionetEngineTls.Groups.handshake_Epoch_same
 public import FictionetEngineTls.Groups.handshake_HEADER
 public import FictionetEngineTls.Groups.handshake_Error
@@ -129,7 +129,7 @@ def
   (recordAeadInst : record.Aead A)
   (self : transport.Transport (transport.Session (control.Connection B
   (write.Write A (read.Read A (delivery.Receive S)))) P T) (control.Output
-  (delivery.Received B)) N) (ready : read.RecordPreview B) :
+  (delivery.Received B)) N) (ready : read.ReadyRecord B) :
   Result ((delivery.ContentStep B) × (transport.Transport (transport.Session
     (control.Connection B (write.Write A (read.Read A (delivery.Receive S)))) P
     T) (control.Output (delivery.Received B)) N))
@@ -138,8 +138,8 @@ def
   match o with
   | none => fail panic
   | some session =>
-    let content ← read.RecordPreview.impl.content ready
-    let s ← read.RecordPreview.payload ready
+    let content ← read.ReadyRecord.impl.content ready
+    let s ← read.ReadyRecord.payload coreconvertAsRefBSliceU8Inst ready
     let (b, r) ←
       handshake.Receiver.retain_pending
         session.state.state.state.state.receiver s content.epoch
@@ -152,7 +152,6 @@ def
               with
               state := { session.state.state.state.state with receiver := r }
           } content.opened_with
-      let (_, rs) ← read.RecordPreview.defer ready
       let self1 :=
         live_mut_back (some
           {
@@ -165,7 +164,7 @@ def
                     state := { session.state.state with state := rx }
                 }
           })
-      ok (delivery.ContentStep.Taken rs, self1)
+      ok (delivery.ContentStep.Taken, self1)
     else
       let b1 ← handshake.Receiver.accepts_epoch r content.epoch
       if b1
@@ -228,6 +227,6 @@ def
             })
         delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          recordAeadInst self1 ready 10#u8
+          recordAeadInst self1 10#u8
 
 end fictionet_engine_tls
