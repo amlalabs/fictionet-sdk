@@ -390,6 +390,7 @@ theorem RoomAll.deliver {c d : State} {kind : UInt8} {bytes : Bytes} {effects : 
   case handshake => exact h.consume supported ‹_›
   case fatal => exact RoomAll.erase c
   case rejected => exact RoomAll.abort ‹_›
+  case canceledRejected => exact RoomAll.abort ‹_›
   all_goals exact h
 
 theorem RoomAll.bumpRead {c : State} (h : RoomAll k cfg c) : RoomAll k cfg (TlsEngine.bumpRead cfg c) := by

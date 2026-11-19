@@ -119,6 +119,7 @@ theorem SecretsHeld.deliver (services : RecordServicesOk w k) {c d : State} {kin
     exact h.consume services shape consumed
   case fatal => exact SecretsHeld.erase c
   case rejected => exact SecretsHeld.abort (by assumption)
+  case canceledRejected => exact SecretsHeld.abort (by assumption)
   all_goals exact h
 
 theorem SecretsHeld.receiveRecord (services : RecordServicesOk w k) {c d : State}

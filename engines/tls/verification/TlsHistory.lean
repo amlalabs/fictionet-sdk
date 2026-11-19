@@ -1101,6 +1101,7 @@ theorem DeliverL.replays {c d : State} {kind : UInt8} {bytes : Bytes} {effects :
   | canceled => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | fatal => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => by simp [erase] at f))
   | rejected _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | canceledRejected _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
 
 theorem ReceiveRecordL.replays {c d : State} {r : TLSPlaintext} {effects : List Effect}
     {obs : List Obs} (received : ReceiveRecordL w k cfg c r d effects obs)

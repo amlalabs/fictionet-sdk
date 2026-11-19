@@ -164,6 +164,8 @@ theorem Deliver.length_le {w : Codec} {k : Crypto} {cfg : Config} {c d : State} 
     exact consumed.length_le
   case rejected =>
     exact Nat.le_trans (Abort.length_le (by assumption)) (Nat.le_add_left _ _)
+  case canceledRejected =>
+    exact Nat.le_trans (Abort.length_le (by assumption)) (Nat.le_add_left _ _)
   all_goals
     simp only [List.length_cons, List.length_nil]
     omega
@@ -284,7 +286,10 @@ theorem Deliver.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : CodecF
     · obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c a
       exact ⟨_, _, Deliver.rejected c _ 21 bytes a effects (Or.inr rfl) bad abort⟩
   · by_cases canceled : c.readCanceled = true
-    · exact ⟨_, _, Deliver.canceledData c kind bytes canceled alert⟩
+    · rcases fault_cases (shapeChecks c kind bytes) with good | ⟨a, bad⟩
+      · exact ⟨_, _, Deliver.canceledData c kind bytes canceled alert good⟩
+      · obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c a
+        exact ⟨_, _, Deliver.canceledRejected c _ kind bytes a effects canceled alert bad abort⟩
     have reading : c.readCanceled = false := by simpa using canceled
     rcases fault_cases (contentChecks w cfg c kind bytes) with good | ⟨a, bad⟩
     · have typed : kind = 21 ∨ kind = 22 ∨ kind = 23 :=

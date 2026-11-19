@@ -257,6 +257,7 @@ theorem DeliverL.seqOut {c d : State} {kind : UInt8} {bytes : Bytes} {effects : 
   case handshake => exact ConsumeL.seqOut ‹_› running inv
   case fatal => exact SeqOut.erase _ _ _
   case rejected => exact SeqOut.erased (AbortL.erased ‹_›)
+  case canceledRejected => exact SeqOut.erased (AbortL.erased ‹_›)
   case canceledData => exact SeqOut.slots rfl rfl rfl
   all_goals exact SeqOut.slots rfl rfl rfl
 

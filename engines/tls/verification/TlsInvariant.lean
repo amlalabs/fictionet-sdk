@@ -285,6 +285,7 @@ theorem Inv.deliver {w : Codec} {k : Crypto} {cfg : Config}
   case canceled => exact inv
   case fatal => exact Inv.erase k cfg c
   case rejected => exact Inv.abort (by assumption)
+  case canceledRejected => exact Inv.abort (by assumption)
 
 theorem Inv.bumpedRead {k : Crypto} {cfg : Config} {c : State} (inv : Inv k cfg c) :
     Inv k cfg { c with read := bump c.read } := by
@@ -480,6 +481,7 @@ theorem OutgoingKept.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact OutgoingKept.consume consumed
   case fatal => exact Or.inr rfl
   case rejected => exact OutgoingKept.abort (by assumption)
+  case canceledRejected => exact OutgoingKept.abort (by assumption)
   all_goals exact Or.inl rfl
 
 theorem bumpRead_outgoing (cfg : Config) (c : State) : (bumpRead cfg c).outgoing = c.outgoing := by

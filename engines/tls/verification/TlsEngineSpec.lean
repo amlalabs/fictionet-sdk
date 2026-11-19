@@ -2387,13 +2387,21 @@ def earlyAllowed (cfg : Config) (c : State) (sending : Bool) : Prop :=
 def earlyLimit (w : Codec) (cfg : Config) (c : State) : Nat :=
   ((earlyPsk w cfg (helloOf c)).map Psk.earlyLimit).getD 0
 
+/-- RFC 8446 sections 5.1 and 5.4: the record-layer rules on the content of
+a record: a defined content type, no empty Handshake or Alert content, and
+no other content inside a partly received handshake message. They hold
+after a closure alert too (section 6.1 ignores data, not the record
+layer). -/
+@[simp] def shapeChecks (c : State) (kind : UInt8) (bytes : Bytes) : Checks :=
+  [((kind = 21 ∨ kind = 22 ∨ kind = 23), 10),
+   ((kind = 22 ∨ kind = 21 → bytes ≠ []), 10),
+   ((kind ≠ 22 → c.incomingFragment = []), 10)]
+
 /-- RFC 8446 sections 4.4.4, 5.1 and 6. -/
 def contentChecks (w : Codec) (cfg : Config) (c : State)
     (kind : UInt8) (bytes : Bytes) : Checks :=
-  [((kind = 21 ∨ kind = 22 ∨ kind = 23), 10),
-   ((kind = 22 ∨ kind = 21 → bytes ≠ []), 10),
-   ((kind ≠ 22 → c.incomingFragment = []), 10),
-   ((kind = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10),
+  shapeChecks c kind bytes ++
+  [((kind = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10),
    ((kind = 23 → earlyAllowed cfg c false →
       c.earlyReceived + bytes.length ≤ earlyLimit w cfg c), 10),
    ((kind = 21 → (decodeAlert bytes).isSome), 50),
@@ -2413,8 +2421,17 @@ inductive Deliver (w : Codec) (k : Crypto) (cfg : Config) :
       Deliver w k cfg c 23 bytes
         { c with earlyReceived := if earlyAllowed cfg c false then c.earlyReceived + bytes.length else c.earlyReceived }
         [.application bytes (decide (earlyAllowed cfg c false))]
+  /-- Section 6.1: data after the peer's user_canceled is ignored, once it
+  passes the record-layer rules of sections 5.1 and 5.4. -/
   | canceledData (c : State) (kind : UInt8) (bytes : Bytes) :
-      c.readCanceled = true → kind ≠ 21 → Deliver w k cfg c kind bytes c []
+      c.readCanceled = true → kind ≠ 21 → Good (shapeChecks c kind bytes) →
+      Deliver w k cfg c kind bytes c []
+  /-- Sections 5.1 and 5.4: content after the peer's user_canceled that
+  breaks a record-layer rule ends the connection like any other. -/
+  | canceledRejected (c d : State) (kind : UInt8) (bytes : Bytes) (a : UInt8)
+      (effects : List Effect) :
+      c.readCanceled = true → kind ≠ 21 → fault (shapeChecks c kind bytes) = some a →
+      Abort w k cfg c a d effects → Deliver w k cfg c kind bytes d effects
   | closure (c : State) (bytes : Bytes) (a : AlertMsg) :
       Good (contentChecks w cfg c 21 bytes) → decodeAlert bytes = some a → a.description = 0 →
       Deliver w k cfg c 21 bytes { c with readClosed := true, incomingFragment := [] }

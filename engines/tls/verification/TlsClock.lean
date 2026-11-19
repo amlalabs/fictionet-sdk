@@ -69,6 +69,7 @@ theorem ClockHolds.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact h.consume consumed
   case fatal => exact h.erase
   case rejected => exact ClockHolds.abort (by assumption) h
+  case canceledRejected => exact ClockHolds.abort (by assumption) h
   all_goals exact h
 
 theorem ClockHolds.bumpRead {cfg : Config} {c : State} (h : ClockHolds P c) :

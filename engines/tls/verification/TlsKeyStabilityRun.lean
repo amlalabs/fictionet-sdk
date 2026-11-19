@@ -120,6 +120,7 @@ theorem DeliverL.readOut {c d : State} {kind : UInt8} {bytes : Bytes} {effects :
   case handshake => exact ConsumeL.readOut ‹_› running
   case fatal => exact Or.inl ⟨c, rfl⟩
   case rejected => exact AbortL.readOut ‹_› _
+  case canceledRejected => exact AbortL.readOut ‹_› _
   case canceledData => exact Or.inr ((ReadLike.refl c).move _)
   all_goals (refine Or.inr (ReadLike.move ?_ _); exact rl)
 

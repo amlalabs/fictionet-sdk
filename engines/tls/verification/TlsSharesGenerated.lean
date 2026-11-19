@@ -77,6 +77,7 @@ theorem Generated.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact g.consume consumed
   case fatal => exact Generated.erase k c
   case rejected => exact Generated.abort (by assumption)
+  case canceledRejected => exact Generated.abort (by assumption)
   all_goals exact g
 
 theorem Generated.bumpRead {k : Crypto} {cfg : Config} {c : State} (g : Generated k c) :

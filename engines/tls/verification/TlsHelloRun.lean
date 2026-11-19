@@ -74,6 +74,7 @@ theorem Later.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact h.consume consumed
   case fatal => exact h.erase
   case rejected => exact Later.abort (by assumption) h
+  case canceledRejected => exact Later.abort (by assumption) h
   all_goals exact h
 
 theorem Later.bumpRead {cfg : Config} {c : State} {t : Nat} (h : Later t c) :

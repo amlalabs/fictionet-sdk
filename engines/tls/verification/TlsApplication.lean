@@ -73,6 +73,8 @@ theorem Deliver.application_origin {w : Codec} {k : Crypto} {cfg : Config}
     exact (allowed rfl).resolve_right notEarly
   case rejected rejected =>
     exact False.elim (rejected.noApplication bytes early member)
+  case canceledRejected rejected =>
+    exact False.elim (rejected.noApplication bytes early member)
   all_goals simp at member
 
 theorem splitInner_length {wire content : Bytes} {kind : UInt8}

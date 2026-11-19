@@ -180,6 +180,7 @@ theorem DeliverL.writeOut {c d : State} {kind : UInt8} {bytes : Bytes} {effects 
   case handshake => exact ConsumeL.writeOut ‹_› running
   case fatal => exact Or.inl ⟨c, rfl⟩
   case rejected => exact AbortL.writeOut ‹_› _
+  case canceledRejected => exact AbortL.writeOut ‹_› _
   case canceledData => exact Or.inr ((WriteLike.refl c).move _)
   all_goals (refine Or.inr (WriteLike.move ?_ _); exact wl)
 

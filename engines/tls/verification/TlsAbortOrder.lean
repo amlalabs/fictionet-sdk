@@ -296,6 +296,7 @@ theorem Deliver.readFailure (supported : Supported w k cfg) {c d : State} {kind 
   | handshake => rename_i consumed; exact Or.inr (consumed.readFailure supported ready fails)
   | fatal => exact Or.inl ⟨_, by assumption, by assumption, rfl⟩
   | rejected => rename_i abort; exact ready.abort_failure supported abort
+  | canceledRejected => rename_i abort; exact ready.abort_failure supported abort
   | _ => simp [ready.2.1] at fails
 
 theorem ReceiveRecord.readFailure (supported : Supported w k cfg) {c d : State}

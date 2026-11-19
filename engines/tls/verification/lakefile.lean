@@ -380,3 +380,6 @@ package tlsSpec where
 
 -- Fork B: Tls.ReadRunOk on earlyRun.
 @[default_target] lean_lib TlsReadRunOkExample
+
+-- Fork B: decision 10, data after the peer user_canceled.
+@[default_target] lean_lib TlsCanceledData
