@@ -629,16 +629,21 @@ theorem Step.cancel_exclusive {c d d' : State} {effects effects' : List Effect}
     rcases second.cancel_cases with ⟨room', _, _, _, _, rfl⟩ | ⟨room', _, _, _, _, rfl⟩
   all_goals first | rfl | exact absurd room room' | exact absurd room' room
 
-/-- Section 6.2: a fatal alert from a reachable endpoint whose write side is
-open is sent on the wire; the key is never spent (`Abort.exhausted` is never
-taken). -/
+/-- Sections 5.3 and 6.2: a fatal alert from a reachable endpoint whose write
+side is open is sent on the wire when no sealed record is held, and is not
+sent when one is (decision 5); the key is never spent (`Abort.exhausted` is
+never taken). -/
 theorem reachable_abort_alert {e : Endpoint} (supported : Supported w k cfg)
     (reach : Reachable w k cfg e) (running : e.connection.failed = false)
     (open_ : e.connection.writeClosed = false) {a : UInt8} {d : State} {effects : List Effect}
     (abort : Abort w k cfg e.connection a d effects) :
-    ∃ wire, effects = [.wire wire, .log a, .failed a, .closeWrite] := by
+    (e.connection.outgoing.any Effect.isWire = false ∧
+      ∃ wire, effects = [.wire wire, .log a, .failed a, .closeWrite]) ∨
+    (e.connection.outgoing.any Effect.isWire = true ∧
+      effects = [.log a, .failed a, .closeWrite]) := by
   cases abort with
-  | alert _ _ wire _ _ => exact ⟨wire, rfl⟩
+  | alert _ _ wire _ nothing _ => exact Or.inl ⟨nothing, wire, rfl⟩
+  | held _ _ heldWire => exact Or.inr ⟨heldWire, rfl⟩
   | closed _ closed => rw [open_] at closed; cases closed
   | exhausted _ protected_ spent =>
     rcases reachable_alert_room supported reach running open_ with plain | ⟨info, found, room⟩
@@ -711,10 +716,8 @@ theorem input_drain_path {c d : State} {value : Input} {effects : List Effect}
     (step : Step w k cfg c value d effects) (fits : effects.length ≤ cfg.outputLimit) :
     ∃ observations, Path w k cfg ⟨c, []⟩
       (.input value :: List.replicate effects.length .drain) observations ⟨d, []⟩ := by
-  have t := Transition.input c d [] effects value step (by split <;> simpa using fits)
-  have pending : (if d.failed && !c.failed then effects else [] ++ effects) = effects := by
-    split <;> simp
-  rw [pending] at t
+  have t := Transition.input c d [] effects value step (by simpa using fits)
+  rw [queueAfter_nil] at t
   exact ⟨_, Path.cons t (Path.drain w k cfg d effects)⟩
 
 theorem Supported.six {w : Codec} {k : Crypto} {cfg : Config} (supported : Supported w k cfg) :

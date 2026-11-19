@@ -524,10 +524,8 @@ theorem reachable_takes_arrival {w : Codec} {k : Crypto} {cfg : Config}
     intro d effects step few
     refine ⟨_, Transition.input c d pending effects input step ?_⟩
     simp only at space
-    split
-    · omega
-    · simp only [List.length_append]
-      omega
+    have := queueAfter_length_le c d pending effects
+    omega
   cases arrives with
   | record wire =>
     obtain ⟨d, effects, step⟩ := Step.record_exists framing aead inv reads wire
@@ -592,18 +590,20 @@ theorem reachable_no_deadlock {w : Codec} {k : Crypto} {cfg : Config}
         ⟨erase c, effects⟩ := by
       have t := Transition.input c (erase c) [] effects .internalFailure
         (Step.internalFailure c (erase c) effects running abort)
-        (by simp only [TlsEngine.erase, running, Bool.not_false, Bool.and_true, ite_true]; omega)
-      simpa [TlsEngine.erase, running] using t
+        (by rw [queueAfter_nil]; omega)
+      simpa [queueAfter_nil] using t
     obtain ⟨wire, rfl⟩ : ∃ wire, input = .record wire := by
       cases input
       case record wire => exact ⟨wire, rfl⟩
       all_goals exact absurd trivial reads
     have taken : Transition w k cfg ⟨erase c, effects⟩ (.input (.record wire)) .silent
         ⟨erase c, effects⟩ := by
+      have notFresh : ((erase c).failed && !(erase c).failed) = false := by simp [TlsEngine.erase]
       have t := Transition.input (w := w) (k := k) (cfg := cfg) (erase c) (erase c) effects []
         (.record wire)
-        (Step.ignored (erase c) wire (Or.inl rfl)) (by simp [TlsEngine.erase]; omega)
-      simpa [TlsEngine.erase] using t
+        (Step.ignored (erase c) wire (Or.inl rfl))
+        (by rw [queueAfter_of_not_fresh _ _ notFresh]; simp; omega)
+      simpa [queueAfter_of_not_fresh _ _ notFresh] using t
     refine ⟨⟨erase c, effects⟩, ?_⟩
     simp only [owed, reads, ite_false, List.map_cons, List.map_nil]
     have tail := Path.cons failing (Path.cons taken (Path.nil _))
