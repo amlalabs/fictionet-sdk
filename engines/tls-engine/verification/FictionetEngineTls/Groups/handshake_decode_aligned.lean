@@ -107,15 +107,9 @@ def handshake.Receiver.next_message
   Result ((core.result.Result handshake.MessageFragment handshake.Error) ×
     handshake.Receiver)
   := do
-  let s ← handshake.Receiver.pending self
-  let b ← core.slice.Slice.is_empty s
+  let b ← handshake.Receiver.accepts_epoch self epoch
   if b
   then handshake.Receiver.frame_message self record start epoch
-  else
-    let b1 ← handshake.Epoch.same self.epoch epoch
-    if b1
-    then handshake.Receiver.frame_message self record start epoch
-    else
-      ok (core.result.Result.Ok (handshake.MessageFragment.Alert 10#u8), self)
+  else ok (core.result.Result.Ok (handshake.MessageFragment.Alert 10#u8), self)
 
 end fictionet_engine_tls
