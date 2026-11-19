@@ -11,7 +11,7 @@ public import FictionetEngineTcp.Groups.send_Ranges_slot
 public import FictionetEngineTcp.Groups.send_ring_index
 public import FictionetEngineTcp.Groups.send_Sent_after
 public import FictionetEngineTcp.Groups.rules_Tcp_sample_rtt
-public import FictionetEngineTcp.Groups.send_Scoreboard_remove
+public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

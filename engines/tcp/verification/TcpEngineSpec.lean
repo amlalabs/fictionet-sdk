@@ -1606,11 +1606,14 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   let sacks := peerSackBlocks t p
   let board := currentBoard t
   let freshSack := newSackInfo board sacks
-  let usingSack := !board.isEmpty || !sacks.isEmpty
+  -- RFC 5681 section 3.2 step 1: "a sender using SACK [RFC2018] MUST NOT send new data
+  -- unless the incoming duplicate acknowledgment contains new SACK information". Our SYN
+  -- offers SACK-permitted whenever `sackEnabled`, so the peer may report blocks for our data.
+  let allowLimited := !t.sackEnabled || freshSack
   let recorded := recordSacks board sacks
   let c := if advanced then newAck t.congestion choice t.byteCounting (ackedText t ack)
     else if isDuplicateAck t p ack then
-      duplicateAck t.congestion choice (t.sndNext - t.sndUna).toNat (!usingSack || freshSack)
+      duplicateAck t.congestion choice (t.sndNext - t.sndUna).toNat allowLimited
     else t.congestion
   if advanced then
     let sampled := takeTimestampSample t p ack
@@ -3425,12 +3428,23 @@ example : (receiveSynchronized
     (message (seq := 20) (ack := some 10) (fin := true))).2.1.any bareAck = true := by
   decide +kernel
 
-/-- RFC 5681 section 3.2: the first duplicate ACK actually sends eligible limited data. -/
+/-- RFC 5681 section 3.2: the first duplicate ACK actually sends eligible limited data
+    (a sender not using SACK). -/
 example : (receiveAck
     { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
-      outstanding := [{ start := 10, data := [1] }], unsent := [2],
+      outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := false,
       congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
     (message (ack := some 10) (window := 100)) 10).1.sndNext = 12 := by
+  decide +kernel
+
+/-- RFC 5681 section 3.2 step 1: "a sender using SACK [RFC2018] MUST NOT send new data
+    unless the incoming duplicate acknowledgment contains new SACK information": the
+    same duplicate ACK, with no SACK block, sends nothing when SACK was offered. -/
+example : (receiveAck
+    { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
+      outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := true,
+      congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
+    (message (ack := some 10) (window := 100)) 10).1.sndNext = 11 := by
   decide +kernel
 
 /-- RFC 9293 section 3.10.7.4: SYN completion replaces stale window-update variables. -/
