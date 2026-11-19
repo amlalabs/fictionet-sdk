@@ -3,6 +3,7 @@ import IpRustReport
 import IpRustOptionArms4
 import IpRustStamp4
 import IpStampRoutes
+import IpRustValidIcmp4
 
 /-! # A whole IPv4 datagram goes to its protocol
 
@@ -357,6 +358,234 @@ theorem dispatch4_upper {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
         refine (deliver_fits_iff ?_).mpr fit
         exact delivery4_choice rel.valid inp.long inp.exact inp.clean specific specific'
 
+/-- RFC 4301: a datagram for AH or ESP is queued for IPsec exactly when the output
+fits, independently of the choice of specific destination. -/
+theorem dispatch4_ipsec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    {src dst : U32} {proto : U8} {header payload invoking : types.Held B}
+    (inp : Input4 bytes src dst proto header payload invoking) (fragmented rep : Bool)
+    (security : proto.val = 50 ∨ proto.val = 51) :
+    ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        types.END = ok (r, s') ∧
+      Dispatched bytes s m (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) r s' := by
+  obtain ⟨spec, h', hspec, hh', specific, v4, hin', hv', hl'⟩ :=
+    dispatch4_front bytes laws s m rel inp
+  obtain ⟨inside, bound⟩ := delivery_bound4 bytes inp spec v4 rep hin' hl'
+  have view := delivery_view4 bytes m inp spec rep hv'
+  obtain ⟨charge, charged, cv⟩ := delivery_charge bytes inst.coreconvertAsRefSelfSliceU8Inst
+    (built4 src dst proto spec rep h' payload invoking) inside (by omega)
+  obtain ⟨r, s', run, cfg', hs, out⟩ := emit_spec bytes inst s m rel
+    (.Ipsec (built4 src dst proto spec rep h' payload invoking)) charge charged cv
+    (by omega) inside (by trivial)
+  have p50 : proto = 50#u8 ∨ proto = 51#u8 := by
+    rcases security with h | h
+    · exact .inl (UScalar.eq_of_val_eq h)
+    · exact .inr (UScalar.eq_of_val_eq h)
+  have securityH : FictionetSpec.Ip.v4Protocol (held bytes header) = 50 ∨
+      FictionetSpec.Ip.v4Protocol (held bytes header) = 51 := by
+    rw [inp.protocol]; exact security
+  refine ⟨r, s', ?_, cfg', hs, ?_⟩
+  · unfold receive.Ip.dispatch4
+    simp only [hspec, hh', bind_ok,
+      show ((proto = 50#u8) || (proto = 51#u8)) = true by simpa using p50, ↓reduceIte]
+    exact run
+  · simp only [output, view] at out
+    let mine := IpSpec.Dispatch4.ipsec (cfg := conf s.config Q S F H) (h := held bytes header)
+      (payload := held bytes payload) (fragmented := fragmented) (reportable := rep)
+      (invoking := held bytes invoking) m (optAddr spec) securityH specific
+    have idle : ∀ (x : IpSpec.Delivery), IpSpec.IcmpDrain (conf s.config Q S F H)
+        (m.emit (.ipsec x)) (m.emit (.ipsec x)) := fun x =>
+      .done _ (by simpa [IpSpec.Machine.emit] using rel.controls)
+        (by simpa [IpSpec.Machine.emit] using rel.errors)
+    cases r with
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      exact ⟨_, _, mine, idle _, out.1, out.2⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      obtain ⟨same, nofit⟩ := out
+      refine ⟨same, ⟨_, _, mine, idle _⟩, ?_⟩
+      rintro ⟨mid, after, step, drain, fit⟩
+      cases step with
+      | icmp _ protocol => omega
+      | echoBroadcast protocol => omega
+      | icmpBad _ protocol => omega
+      | upper _ protocol => omega
+      | unknown protocol => omega
+      | ipsec spec' _ specific' =>
+        have e := drain_idle (by simpa [IpSpec.Machine.emit] using rel.controls)
+          (by simpa [IpSpec.Machine.emit] using rel.errors) drain
+        rw [e] at fit
+        apply nofit
+        refine (emit_fits_iff ?_).mpr fit
+        exact delivery4_choice rel.valid inp.long inp.exact inp.clean specific specific'
+
+/-- RFC 1122 3.2.2.1: a host SHOULD generate Protocol Unreachable when the
+transport protocol is unsupported. When reporting is permitted, the report
+is submitted for draining; the datagram is taken exactly when a drain fits. -/
+theorem dispatch4_unknown {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    {src dst : U32} {proto : U8} {header payload invoking : types.Held B}
+    (inp : Input4 bytes src dst proto header payload invoking) (fragmented rep : Bool)
+    (np : proto.val ≠ 1 ∧ proto.val ≠ 50 ∧ proto.val ≠ 51)
+    (unknown : (conf s.config Q S F H).upper4 proto.val = false) :
+    ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        types.END = ok (r, s') ∧
+      Dispatched bytes s m (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) r s' := by
+  obtain ⟨spec, h', hspec, hh', specific, v4, hin', hv', hl'⟩ :=
+    dispatch4_front bytes laws s m rel inp
+  have p50 : ¬ (proto = 50#u8 ∨ proto = 51#u8) := by
+    rintro (e | e) <;> (subst e; simp at np)
+  have p1 : ¬ proto = 1#u8 := by intro e; subst e; simp at np
+  have npH : FictionetSpec.Ip.v4Protocol (held bytes header) ≠ 1 ∧
+      FictionetSpec.Ip.v4Protocol (held bytes header) ≠ 50 ∧
+      FictionetSpec.Ip.v4Protocol (held bytes header) ≠ 51 := by rw [inp.protocol]; exact np
+  have unknownH : (conf s.config Q S F H).upper4
+      (FictionetSpec.Ip.v4Protocol (held bytes header)) = false := by
+    rw [inp.protocol]; exact unknown
+  have hk : config.Set256.has s.config.upper4 proto = ok false := by
+    rw [set256_has_spec]; exact congrArg ok unknown
+  have front : receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+      types.END = if rep then receive.Ip.report inst s
+        { ipv6 := false, kind := 3#u8, code := 2#u8, pointer := 0#u32, invoking }
+        types.END else ok (true, s) := by
+    unfold receive.Ip.dispatch4
+    simp only [hspec, hh', bind_ok, p1, hk, ↓reduceIte,
+      show ((proto = 50#u8) || (proto = 51#u8)) = false by simpa using p50,
+      Bool.false_eq_true, free_slot_end bytes inst s m rel]
+  let mine := IpSpec.Dispatch4.unknown (cfg := conf s.config Q S F H) (h := held bytes header)
+    (payload := held bytes payload) (fragmented := fragmented) (reportable := rep)
+    (invoking := held bytes invoking) m npH unknownH
+  cases rep with
+  | false =>
+    refine ⟨true, s, by simpa using front, rfl, HandlesStep.refl s, ?_⟩
+    simp only [↓reduceIte]
+    exact ⟨m, m, mine, .done _ rel.controls rel.errors, rel.fits, rel⟩
+  | true =>
+    obtain ⟨r, s', run, cfg', hs, out⟩ := report_spec bytes laws s m rel
+      { ipv6 := false, kind := 3#u8, code := 2#u8, pointer := 0#u32, invoking }
+      rfl inp.invokingIn (by change 16 ≤ (held bytes invoking).length; have := inp.quoted; omega)
+    have reported : (m.report true (IpSpec.unreachable4 (held bytes invoking))).drop
+        .protocol (held bytes header ++ held bytes payload) =
+        { m with errors := [IpSpec.unreachable4 (held bytes invoking)] } := by
+      simp [IpSpec.Machine.report, IpSpec.Machine.drop, rel.errors]
+    change (if r then ∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+      { m with errors := [IpSpec.unreachable4 (held bytes invoking)] } after ∧
+      after.Fits (conf s.config Q S F H) ∧ Rel bytes s' after else _) at out
+    rw [reported] at mine
+    refine ⟨r, s', by simpa [front] using run, cfg', hs, ?_⟩
+    cases r with
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      obtain ⟨after, drain, fit, rel'⟩ := out
+      exact ⟨_, after, mine, drain, fit, rel'⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      obtain ⟨same, enabled, nofit⟩ := out
+      obtain ⟨after, drain⟩ := enabled
+      refine ⟨same, ⟨_, after, mine, drain⟩, ?_⟩
+      rintro ⟨mid, after, step, drain, fit⟩
+      cases step with
+      | ipsec _ security => omega
+      | icmp _ protocol => exact npH.1 protocol
+      | echoBroadcast protocol => exact npH.1 protocol
+      | icmpBad _ protocol => exact npH.1 protocol
+      | upper _ _ known => rw [unknownH] at known; cases known
+      | unknown =>
+        apply nofit
+        exact ⟨after, by
+          simpa [IpSpec.Machine.report, IpSpec.Machine.drop, rel.errors, reportView,
+            IpSpec.unreachable4] using drain, fit⟩
+
+/-- RFC 1122 3.2.2.6: an ICMP Echo Request addressed to a broadcast or
+multicast group MAY be silently discarded. -/
+theorem dispatch4_echo_group {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    {src dst : U32} {proto : U8} {header payload invoking : types.Held B}
+    (inp : Input4 bytes src dst proto header payload invoking) (fragmented rep : Bool)
+    (icmp : proto.val = 1)
+    (group : (IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) ||
+      IpSpec.multicast4 (a4 dst)) = true)
+    (echo : FictionetSpec.Ip.byteAt (held bytes payload) 0 = 8) :
+    receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented types.END =
+        ok (true, s) ∧
+      Dispatched bytes s m (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) true s := by
+  obtain ⟨spec, h', hspec, hh', specific, v4, hin', hv', hl'⟩ :=
+    dispatch4_front bytes laws s m rel inp
+  obtain ⟨sl, hsl, slv⟩ := held_bytes bytes laws payload inp.payloadIn
+  obtain ⟨kind, hkind, kv⟩ := byte_at_spec sl 0#usize
+  have pe : proto = 1#u8 := UScalar.eq_of_val_eq icmp
+  have ke : kind = 8#u8 := UScalar.eq_of_val_eq (by simpa [slv, echo] using kv)
+  refine ⟨?_, rfl, HandlesStep.refl s, ?_⟩
+  · unfold receive.Ip.dispatch4
+    simp only [hspec, hh', bind_ok, pe, show (1#u8 = 50#u8) = False by decide,
+      show (1#u8 = 51#u8) = False by decide, decide_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, broadcast_to4_spec s.config Q S F H dst,
+      multicast4_spec, hsl, hkind, ke, group, decide_true, Bool.and_self,
+      free_slot_end bytes inst s m rel]
+  · simp only [↓reduceIte]
+    refine ⟨m, m, ?_, .done _ rel.controls rel.errors, rel.fits, rel⟩
+    exact IpSpec.Dispatch4.echoBroadcast m (by rw [inp.protocol]; exact icmp)
+      echo (by rw [inp.destination]; exact group)
+
+/-- RFC 1122 3.2.2: an ICMP message outside the group Echo case is silently discarded
+when every permitted specific destination fails the ICMP checks. -/
+theorem dispatch4_icmp_bad {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    {src dst : U32} {proto : U8} {header payload invoking : types.Held B}
+    (inp : Input4 bytes src dst proto header payload invoking) (fragmented rep : Bool)
+    (icmp : proto.val = 1)
+    (notEcho : ¬ ((IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) ||
+      IpSpec.multicast4 (a4 dst)) = true ∧ FictionetSpec.Ip.byteAt (held bytes payload) 0 = 8))
+    (bad : ∀ spec, ¬ IpSpec.ValidIcmp (IpSpec.control4
+      (IpSpec.stampHeader4 m.now spec (held bytes header)) (held bytes payload) fragmented spec)) :
+    receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented types.END =
+        ok (true, s) ∧
+      Dispatched bytes s m (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) true s := by
+  obtain ⟨spec, h', hspec, hh', specific, v4, hin', hv', hl'⟩ :=
+    dispatch4_front bytes laws s m rel inp
+  obtain ⟨sl, hsl, slv⟩ := held_bytes bytes laws payload inp.payloadIn
+  obtain ⟨kind, hkind, kv⟩ := byte_at_spec sl 0#usize
+  obtain ⟨hdr, hhdr, hdrv⟩ := held_bytes bytes laws h' hin'
+  obtain ⟨ttl, httl, tv⟩ := byte_at_spec hdr 8#usize
+  obtain ⟨valid, checked, iff⟩ := valid_icmp4_spec
+    (IpSpec.control4 (IpSpec.stampHeader4 m.now (optAddr spec) (held bytes header))
+      (held bytes payload) fragmented (optAddr spec)) rfl sl slv
+  have invalid : valid = false := by
+    cases valid with
+    | false => rfl
+    | true => exact False.elim (bad (optAddr spec) (iff.mp rfl))
+  have pe : proto = 1#u8 := UScalar.eq_of_val_eq icmp
+  have noecho : ((IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) ||
+      IpSpec.multicast4 (a4 dst)) && (kind = 8#u8)) = false := by
+    apply Bool.eq_false_iff.mpr
+    intro h
+    simp only [Bool.and_eq_true] at h
+    obtain ⟨g, k⟩ := h
+    apply notEcho
+    refine ⟨g, ?_⟩
+    have k : kind = 8#u8 := by simpa using k
+    simpa [slv, k] using kv.symm
+  refine ⟨?_, rfl, HandlesStep.refl s, ?_⟩
+  · unfold receive.Ip.dispatch4
+    simp only [hspec, hh', bind_ok, pe, show (1#u8 = 50#u8) = False by decide,
+      show (1#u8 = 51#u8) = False by decide, decide_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, broadcast_to4_spec s.config Q S F H dst,
+      multicast4_spec, hsl, hkind, noecho, hhdr, httl, checked, invalid,
+      free_slot_end bytes inst s m rel]
+  · simp only [↓reduceIte]
+    refine ⟨m, m, ?_, .done _ rel.controls rel.errors, rel.fits, rel⟩
+    exact IpSpec.Dispatch4.icmpBad m (optAddr spec) (by rw [inp.protocol]; exact icmp)
+      specific (bad (optAddr spec))
+
 end Arms
 end IpRust
 
@@ -374,3 +603,7 @@ end IpRust
 #print axioms IpRust.delivery_view4
 #print axioms IpRust.delivery_bound4
 #print axioms IpRust.dispatch4_upper
+#print axioms IpRust.dispatch4_ipsec
+#print axioms IpRust.dispatch4_unknown
+#print axioms IpRust.dispatch4_echo_group
+#print axioms IpRust.dispatch4_icmp_bad
