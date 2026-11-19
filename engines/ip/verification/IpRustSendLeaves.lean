@@ -150,13 +150,13 @@ theorem head_of4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
   cases r.hop_limit with
   | none =>
     refine ⟨⟨r.source, .V4 dst, r.protocol, r.tos, s.ttl, r.dont_fragment,
-      id, draws, a, len⟩, ?_, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, bound, opts⟩
+      id, draws, a, len, .None⟩, ?_, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, bound, opts⟩
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
       rfl
     · simp only [Option.getD_none]
   | some v =>
     refine ⟨⟨r.source, .V4 dst, r.protocol, r.tos, v, r.dont_fragment,
-      id, draws, a, len⟩, ?_, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, bound, opts⟩
+      id, draws, a, len, .None⟩, ?_, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, bound, opts⟩
     · simp only [bind_ok]
       rfl
     · simp only [Option.getD_some]

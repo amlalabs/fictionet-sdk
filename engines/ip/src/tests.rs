@@ -50,6 +50,11 @@ impl Buffer for Buf {
 
 type Engine = Ip<Buf, 64, 8, 128, 256>;
 
+// The IPv6 receive properties (`receive6.rs`, `walk6.rs`, `reassembly6.rs`,
+// `too_big6`), with the helpers above.
+mod ipv6;
+mod ipv6_send;
+
 /// xorshift64*: the tests' random source, seeded per test.
 struct Rng(u64);
 
