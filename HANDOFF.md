@@ -1,59 +1,85 @@
 # IP engine lane: handoff
 
-## Split status (supervisor, iteration 1, 2026-11-18)
+## Split status (supervisor, iteration 2, 2026-11-18)
 
 The lane is split into three forks with a supervisor that merges, reviews
 and relays. The board is
-`/home/souvik/Projects/amlalabs/.fictionet-comp-work/ip-split/board.md`.
-This split replaces the fork assignment further down in this file (which
-gave probes to fork A): fork A has `send`, fork B has `packet4` and
-`packet6`, fork C has `tick`, `emitIcmp`, `probe`, `portUnreachable4` and
-`portUnreachable6`.
+`/home/souvik/Projects/amlalabs/.fictionet-comp-work/ip-split/board.md`;
+the decisions and each fork's next list are under "Supervisor, iteration 2".
+This split replaces the fork assignment further down in this file: fork A
+has `send`, fork B has `packet4` and `packet6`, fork C has `tick`,
+`emitIcmp`, `probe`, `portUnreachable4` and `portUnreachable6`.
 
-Merged in iteration 1: fork B (def29017c4), fork A (eb37ff670c), fork C
-(9229f4c0ea), then the translation regenerated once from the merged Rust.
-The merged tip with new proofs is 53941951d0. On it: cargo test (36),
-clippy `-D warnings`, fmt, `cargo xtask aeneas --check`, and
-`lake build --wfail` of `engines/ip/verification` (5700 jobs) all pass.
+Merged in iteration 2: fork B 1eb1334069 (it held fork C c6acb49f7a), fork
+A 9276f3c2cb, then main 5a98eb194c. The merged tip is 28605feb70. On it:
+cargo test (40), clippy `-D warnings`, fmt, `cargo xtask aeneas --check`,
+and `lake build --wfail` of `engines/ip/verification` (5748 jobs) all pass.
+Main changed the Internet checksum to the fast kernel;
+`IpRustReceive4.internet_spec` now follows from `CodecMeaning.internet_spec`
+with its statement unchanged.
 
-Coverage (19 spec inputs), unchanged by iteration 1:
+Coverage (19 spec inputs), the same 11 as before the split:
 
 - Rust and a two-sided step theorem (11): `setTtl`, `setHopLimit`,
   `takeReceived`, `takeTransmitted`, `releaseDelivery`, `sourceFor`,
   `probeSucceeded`, `maxSizes`, `advise`, `linkFailure`, `redirect`.
 - Rust only (8): `send`, `packet4`, `packet6`, `tick`, `emitIcmp`, `probe`,
-  `portUnreachable4`, `portUnreachable6`. `probe` is real Rust now
-  (a2379385bc), no longer a stub. `packet4` has two arms proved two-sided
-  (`packet4_malformed`, `packet4_misaddressed`).
+  `portUnreachable4`, `portUnreachable6`.
+- Parts proved under those eight: `packet4` has four arms two-sided
+  (`packet4_malformed`, `packet4_misaddressed`, `packet4_badOption`,
+  `packet4_routeFailed`); the IPv4 error report (`error_action_spec`,
+  `error_action4_run`, `report_spec`); for `tick`, both history expiry
+  loops, the aging count and notices, the due test, and progress at the
+  offered clock (`tick_now`, `tick_discards`); for `send` and `probe`, the
+  ingress clip (`send_clipped_spec`) and the strict-route and option-kind
+  walks (`strict_route4_spec`, `anyKind_optionList`).
 - The whole-engine refinement theorem is not proved.
 
-Open must-fix items (each fork re-confirms its own before fixing; the
-details are on the board under "Supervisor, iteration 1"):
+Closed in iteration 2: `Rel` bounds the `recent` and `sent` expiries
+(572ddedbdd) and has `freshSlots` (4f0cae5b9b); `Send` and `Probe` ranges
+are cut to their buffers at ingress (3d4ae40320); `tick` releases the
+histories before the fit check and the due slots before the notices
+(6f4ecc607e, e39b3e2552); `RedirectValid` asks for the sender's subnet
+(11add2ca7b); the end-to-end consumers follow the IP spec (main
+5a98eb194c).
 
-1. Fork A: `Rel` needs deadline bounds on `recent` and `sent`
-   (`recentDeadline`, `sentDeadline`). Without them a send from an
-   arbitrary related state cannot keep the expiry order.
-2. Fork A: `Held::clipped` at `Ip::step` for `Send` and `Probe`, so the
-   step theorems hold for every public input with no `SendIn` premise.
-3. Fork A: `header_end4_spec` for every input. The 136 and 137 clauses of
-   `Sendable4` read the options as asked and the Rust reads the padded
-   area; the proof must cover options that cross the asked end.
-4. Fork A, then fork C: a Jumbo send with a Hop-by-Hop header the caller
-   supplies (protocol 0) is refused by `sendable6` and by `probe_sendable`
-   where the spec takes it (RFC 2675 2 and 3).
-5. Fork C: `tick` decides whether the notices and reports fit before it
-   releases the expired Identifications and sent packets, so it can drop a
-   Path MTU aging notice that fits.
-6. Fork C: `Rel` needs `IpSpec.Fresh` for the reassemblies (`freshSlots`);
-   `slot_due` adds `r.first + timeout` in u64 with no bound on `first`.
-7. Fork B: `RedirectValid` takes an IPv4 gateway on any local subnet. RFC
-   1122 3.2.2.2 asks for the subnet the Redirect arrived through.
+Open must-fix items (each owner re-confirms first; details on the board):
 
-Gate: started on the Mac for 53941951d0 with `engines/ip/verification`,
+1. Fork C: the 2^62 clock guard. Owner decision 1 allows only the 64-bit
+   clock as a limit. No absolute time is added to in u64; rows keep the
+   time they were written and are due by elapsed time; `TIME_LIMIT` and
+   `Rel.clock` go.
+2. Fork C: `types::Fifo` is a private copy of core's `Deque` (owner rule,
+   19:40). Replace it and use core's lemmas.
+3. Fork C, then B: `zeroHeaders` in `Rel` (a kept zero fragment holds its
+   header), proved at slot creation by fork B.
+4. Fork B: two-state arguments become enums (`Quote`, `Reports`) in
+   `error_action`, `quote_length`, `error_goes`, `due_reports`, `expiry`,
+   `expire_slots`.
+5. Fork B: `error_action` encodes every kind (IPv4 type 3 code 4 and IPv6
+   type 2 write the MTU), so its theorems lose the `Raised4` premise.
+6. Fork B: the IPv4 Echo reply returns the whole payload and may be
+   fragmented (RFC 1122 3.2.2.6); today it is cut to the path MTU.
+7. Fork A: the 136 and 137 option clauses for every input
+   (`anyKind_optionList` still takes `framed`); `header_end4_spec`.
+8. Fork A: the IPv4 fragment plan follows RFC 791 3.2 (the last fragment
+   takes the full room), and the engine spec names that one partition; the
+   IPv6 fragment relation with extension headers (RFC 8200 4.5) is
+   proposed on the board before the spec changes.
+9. Fork A, then C: a Jumbo send with a caller-supplied Hop-by-Hop header
+   (RFC 2675 2 and 3).
+10. Fork B: `OutgoingIn` caps a queued ICMP body at 65,575 octets, below a
+    Jumbo Echo reply.
+11. All forks: benchmarks against smoltcp for each slice (owner, 18:55).
+    None measured yet.
+
+Gate: the iteration-1 gate for 53941951d0 exited 1. The four named packages
+built; `specs/endtoend` failed in `ControlRun.lean` and `HttpPhysical.lean`,
+which main has since fixed. A new gate for 28605feb70 was started at 20:25
+on Mac slot 2 with `engines/ip/verification`,
 `engines/link/ip-verification`, `engines/udp/verification` and
-`engines/dhcp/udp-verification`. It was waiting for Mac slot 2 when this
-was written. The log is
-`force-all/mac-gate-logs/53941951d090a7bc316e85d85fa849e147ef63c9.log`;
+`engines/dhcp/udp-verification`, against base 5a98eb194c. The log is
+`force-all/mac-gate-logs/28605feb70cbdbcda2a2a42a349c7c54a20192e7.log`;
 the next iteration reads it and records the result here.
 
 Branch `rebuild/engine-ip` in this worktree. The brief is
