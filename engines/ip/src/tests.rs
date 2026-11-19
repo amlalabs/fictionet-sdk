@@ -2063,6 +2063,54 @@ fn a_redirect_to_a_gateway_of_the_other_family_is_discarded() {
     assert_eq!(recount(&mut e), e.storage());
 }
 
+/// RFC 1122 3.2.2.2: a Redirect is discarded when its new gateway is not on
+/// the connected network it arrived through, which is its sender's. With
+/// two local networks on the one interface, a gateway on the other one is
+/// refused although it is on a local network; one on the sender's is taken.
+#[test]
+fn a_redirect_to_a_gateway_on_another_local_network_is_discarded() {
+    let mut cfg = config();
+    cfg.local4.items[1] = Local4 {
+        address: u32::from_be_bytes([198, 18, 0, 1]),
+        mask: 0xffff_ff00,
+    };
+    cfg.local4.len = 2;
+    let mut e = match Engine::new(cfg, 0) {
+        Some(e) => e,
+        None => panic!("a valid configuration is refused"),
+    };
+    let remote = [198, 51, 100, 7];
+    let destination = Address::V4(u32::from_be_bytes(remote));
+    let gateway = Address::V4(u32::from_be_bytes(GATEWAY4));
+    assert!(e.step(Message::Send(udp_send(remote, false, &[1]))));
+    let _ = e.take_transmitted();
+    let before = e.storage();
+    for elsewhere in [[198, 18, 0, 253], [203, 0, 113, 253]] {
+        assert!(e.step(Message::Redirect {
+            sender: gateway,
+            destination,
+            tos: None,
+            gateway: Address::V4(u32::from_be_bytes(elsewhere)),
+        }));
+        assert_eq!(e.route(&destination, 0), Some(gateway));
+        assert!(e.take_received().is_none());
+        assert_eq!(e.storage(), before);
+    }
+    let next = Address::V4(u32::from_be_bytes([192, 0, 2, 253]));
+    assert!(e.step(Message::Redirect {
+        sender: gateway,
+        destination,
+        tos: None,
+        gateway: next,
+    }));
+    assert_eq!(e.route(&destination, 0), Some(next));
+    assert!(matches!(
+        e.take_received(),
+        Some(Output::RouteChanged { gateway: g, .. }) if g == next
+    ));
+    assert_eq!(recount(&mut e), e.storage());
+}
+
 /// A Redirect from a gateway judged failed drops its mark
 /// (`IpSpec.Machine.redirect`), so the notice needs only the storage the
 /// mark does not free: 9 octets of notice less 5 of mark.
