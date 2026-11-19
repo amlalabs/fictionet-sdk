@@ -37,5 +37,6 @@ def mandatory (out : Lower) : Result Bool := do
   | Lower.MaxPushId _ _ => ok true
   | Lower.Status _ _ => ok false
   | Lower.Finish _ => ok false
+  | Lower.Encoder _ _ => ok false
 
 end fictionet_engine_http3

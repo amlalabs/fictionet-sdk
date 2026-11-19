@@ -143,6 +143,7 @@ public import FictionetEngineHttp3.Groups.Http3_goaway
 public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
 public import FictionetEngineHttp3.Groups.Http3_prepare_feedback
+public import FictionetEngineHttp3.Groups.Http3_prepare_encode
 public import FictionetEngineHttp3.Groups.Http3_prepare_encoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_decoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_unknown

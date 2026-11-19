@@ -98,7 +98,8 @@ def Http3.restart
         sent_goaway := none,
         sent_maximum_push := none,
         insert_count := 0#u64,
-        decoder_capacity := 0#u64
+        decoder_capacity := 0#u64,
+        encoder_capacity := 0#u64
     }
 
 end fictionet_engine_http3

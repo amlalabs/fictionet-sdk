@@ -1,5 +1,6 @@
 import Http3EngineRefines.Instance
 import Http3EngineRefines.FrameNamed
+import Http3EngineRefines.Encode
 
 /-! # Which spec inputs the Rust `Event` names
 
@@ -49,6 +50,8 @@ def Covered : Http3Engine.Event → Prop
   /- An encoder-stream instruction with no octets: Set Dynamic Table
   Capacity and Duplicate. The two inserts come with octet storage (3d). -/
   | .encoder _ i => OctetFree i
+  /- An application encoder instruction with no octets (the same two). -/
+  | .encode i _ => OctetFree i
   | _ => False
 
 theorem varint_lt {n : Nat} (h : Http3Engine.VarInt n) : n < 2 ^ 64 := by
@@ -415,6 +418,27 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
       cases cs with
       | goaway _ valid =>
         exact ⟨.SendGoaway (u64Of bound (varint_lt valid.2.1)), by simp [EventRel, u64Of_val]⟩
+    · rename_i i source
+      cases cs with
+      | encode _ _ next valid =>
+        obtain ⟨_, happ, _, hsrc⟩ := valid
+        have he := encoding_empty h.toCore
+        cases i <;> simp only [OctetFree] at cov
+        · rename_i n
+          have hsn : source = none := by
+            cases source with
+            | none => rfl
+            | some f => exact ((hsrc f rfl).2).elim
+          subst hsn
+          have hle : n ≤ a.peerSettings.table := by
+            by_contra hc
+            simp [Http3Engine.applyEncoder, hc] at happ
+          have htab : a.peerSettings.table < 2 ^ 64 := by
+            rw [h.peerSettings]; exact s.peer_settings.table.hBounds
+          exact ⟨.Encode (.SetCapacity (u64Of n (by omega))), by simp [EventRel, encoderInstr, u64Of_val]⟩
+        · exfalso
+          rw [he] at happ
+          simp [Http3Engine.applyEncoder, Http3Engine.nameReference] at happ
     · rename_i i
       cases cs with
       | feedbackOne _ _ valid =>

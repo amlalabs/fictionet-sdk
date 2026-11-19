@@ -287,6 +287,7 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .SendGoaway bound => some (.sendGoaway bound.val)
   | .GracefulClose => some .gracefulClose
   | .Feedback i => some (.feedback (decoderInstr i))
+  | .Encode i => some (.encode (encoderInstr i) none)
   | .IncreasePush push => some (.increasePush push.val)
   | .Drain l u => some (.drain l.val u.val)
 

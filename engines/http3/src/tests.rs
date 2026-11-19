@@ -411,7 +411,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(32) {
+        match self.below(33) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -522,6 +522,11 @@ impl Events {
                     EncoderInstruction::Duplicate(self.below(3))
                 },
             },
+            31 => Event::Encode(if self.below(2) == 0 {
+                EncoderInstruction::SetCapacity(self.below(5000))
+            } else {
+                EncoderInstruction::Duplicate(self.below(3))
+            }),
             _ => Event::ServiceUnavailable,
         }
     }
@@ -1412,6 +1417,68 @@ fn decoder_instructions() {
 /// QPACK_ENCODER_STREAM_ERROR; on a stream that is not an encoder stream
 /// the instruction has no step. With no dynamic table advertised every
 /// instruction closes.
+/// `encode` (RFC 9204 sections 3.2.3 and 4.3): with the local encoder
+/// stream open, Set Dynamic Table Capacity up to the peer's maximum goes out
+/// on that stream as an application command. Past the maximum, a Duplicate
+/// (the table holds no entry), no encoder stream, or a peer maximum of zero
+/// have no step: invalid, nothing changes.
+#[test]
+fn encode_set_capacity() {
+    let open = |table: u64| {
+        let setup = Setup {
+            early_attempted: true,
+            early_accepted: false,
+            remembered: PeerSettings {
+                fields: None,
+                table,
+                blocked: 0,
+            },
+        };
+        let mut engine = Engine::new(config(Role::Client), setup).unwrap();
+        assert_eq!(
+            engine.handle(Event::Encode(EncoderInstruction::SetCapacity(0))),
+            Err(Refusal::Invalid)
+        );
+        assert!(engine.take(Event::SendOpportunity));
+        let request = request_in(&lower_all(&mut engine));
+        assert!(engine.take(Event::Opened { request, stream: 2 }));
+        assert!(engine.take(Event::OpenQpack(Critical::Encoder)));
+        let request = request_in(&lower_all(&mut engine));
+        assert!(engine.take(Event::Opened { request, stream: 6 }));
+        lower_all(&mut engine);
+        engine
+    };
+    let mut engine = open(100);
+    for capacity in [100, 0, 64] {
+        assert!(engine.take(Event::Encode(EncoderInstruction::SetCapacity(capacity))));
+        let out = lower_all(&mut engine);
+        assert_eq!(out.len(), 1);
+        assert!(matches!(
+            out[0],
+            Lower::Encoder {
+                stream: 6,
+                instruction: EncoderInstruction::SetCapacity(c),
+            } if c == capacity
+        ));
+    }
+    for instruction in [
+        EncoderInstruction::SetCapacity(101),
+        EncoderInstruction::Duplicate(0),
+    ] {
+        let before = show(&mut engine);
+        assert_eq!(
+            engine.handle(Event::Encode(instruction)),
+            Err(Refusal::Invalid)
+        );
+        assert_eq!(before, show(&mut engine));
+    }
+    let mut engine = open(0);
+    assert_eq!(
+        engine.handle(Event::Encode(EncoderInstruction::SetCapacity(0))),
+        Err(Refusal::Invalid)
+    );
+}
+
 #[test]
 fn encoder_instructions() {
     let typed = |table: u64| {

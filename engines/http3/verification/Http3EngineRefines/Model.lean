@@ -246,6 +246,7 @@ def lower (c : Http3Engine.Config) : fictionet_engine_http3.Lower → Http3Engin
   | .MaxPushId stream push => .frame stream.val (.maxPushId push.val)
   | .Status stream status => .frame stream.val (.headers (Http3Engine.literalSection (Http3Engine.statusFields (statusCode status))))
   | .Finish stream => .finish stream.val
+  | .Encoder stream i => .encoder stream.val (encoderInstr i)
 
 def upper : fictionet_engine_http3.Upper → Http3Engine.Upper
   | .Allocated r stream => .allocated (request r) stream.val
@@ -322,6 +323,7 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .SendGoaway bound, e => e = .sendGoaway bound.val
   | .GracefulClose, e => e = .gracefulClose
   | .Feedback i, e => e = .feedback (decoderInstr i)
+  | .Encode i, e => e = .encode (encoderInstr i) none
   | .IncreasePush push, e => e = .increasePush push.val
   | .Tick now, e => e = .tick now.val
   | .TransportActivity, e => e = .transportActivity
@@ -435,9 +437,12 @@ structure Unfilled (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop 
   the decoder's insert count (`Core.insertCount`). The engine owes no
   Insert Count Increment: every insert is reported (RFC 9204 section
   4.4.3). The decoder's table holds no entry: the engine reads no insert
-  (brief step 3d); its capacity is `Core.decoderCapacity`. -/
+  (brief step 3d); its capacity is `Core.decoderCapacity`. The encoder's
+  table holds no entry either (the engine sends no insert); its capacity is
+  `Core.encoderCapacity`. -/
   qpack : a.qpack =
     { feedback := a.qpack.feedback
+      encoding := { capacity := a.qpack.encoding.capacity }
       decoding := { insertCount := a.qpack.decoding.insertCount, capacity := a.qpack.decoding.capacity }
       reportedReceived := a.qpack.decoding.insertCount }
   pushCount : a.pushCount = 0
@@ -539,6 +544,9 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   /-- The decoder's dynamic table capacity the peer's encoder set (RFC 9204
   section 3.2.3), on both sides. -/
   decoderCapacity : a.qpack.decoding.capacity = s.decoder_capacity.val
+  /-- The encoder's dynamic table capacity this endpoint set (RFC 9204
+  section 3.2.3, `encode`), on both sides. -/
+  encoderCapacity : a.qpack.encoding.capacity = s.encoder_capacity.val
   /-- The engine's bound on its insert count: reconstructing a Required
   Insert Count against it cannot pass 64 bits (the QPACK crate's
   `required_insert_count`). A counter limit of the machine (owner
