@@ -15,6 +15,8 @@ package ipSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib IpEngineSpec
+@[default_target] lean_lib IpKeptSlots
+@[default_target] lean_lib IpKeptDelivered6
 @[default_target] lean_lib IpGood
 
 @[default_target] lean_lib IpAdapterPreservation
@@ -184,3 +186,4 @@ package ipSpec where
 -- imports it.
 @[default_target] lean_lib IpHistoryEquivalence
 @[default_target] lean_lib IpRustEmit4
+@[default_target] lean_lib IpRustProbe4
