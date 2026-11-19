@@ -86,3 +86,8 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeSendValue
 
 @[default_target] lean_lib Http1BridgeSendMedia
+@[default_target] lean_lib Http1BridgeTargetWord
+
+@[default_target] lean_lib Http1BridgeTargetWord2
+
+@[default_target] lean_lib Http1BridgeTargetWord3
