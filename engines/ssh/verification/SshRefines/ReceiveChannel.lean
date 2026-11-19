@@ -39,7 +39,7 @@ theorem receive_channel_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (batch : (ringList s.ready).length + (c.requestLimit + 1) ≤ c.readyLimit)
     {pos : Usize} {ch : engine.Channel B} (held : s.channels.slots.val[pos.val]? = some (some ch))
     (x : types.Msg B N)
-    (room : ∀ data, dataOf x = some data → ch.received_eof = false →
+    (room : ∀ data, dataOf x = some data → ch.confirmed = true → ch.received_eof = false →
       ch.received_close = false → (m.bytes data).length ≤ ch.own_max.val →
       (m.bytes data).take ch.receive_window.val ≠ [] →
       (ringList ch.buffered).length < ch.buffered.slots.val.length) :
@@ -71,11 +71,11 @@ theorem receive_channel_spec (bi : world.Bytes B) (wi : world.World W B N M)
   cases x
   case ChannelData r data =>
     obtain ⟨s', h', w', k', v'⟩ := receive_data_spec bi wi ai m c s wf laws out (by omega) held none
-      data (room data rfl)
+      data (room data rfl cf)
     exact ⟨s', by simp [hget, rcF, cf, same]; exact h', w', k', by rw [v']; rfl⟩
   case ChannelExtendedData r code data =>
     obtain ⟨s', h', w', k', v'⟩ := receive_data_spec bi wi ai m c s wf laws out (by omega) held
-      (some code) data (room data rfl)
+      (some code) data (room data rfl cf)
     exact ⟨s', by simp [hget, rcF, cf, same]; exact h', w', k', by rw [v']; rfl⟩
   case ChannelClose r =>
     obtain ⟨s', h', w', k', v'⟩ := receive_close_spec bi wi ai m c s wf ag held batch

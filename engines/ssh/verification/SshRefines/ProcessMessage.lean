@@ -83,11 +83,18 @@ def processArm (c : SshSpec.Config) (s : SshSpec.State) (p : SshSpec.Inbound) : 
 /-- Room for one processed packet, each part asked only where the Rust uses
 it: output and notices for a disconnect, a notice and a transport entry,
 ready room for SERVICE_ACCEPT and the connection layer, the connection
-layer's own room, and the authentication limits of a USERAUTH_REQUEST that
-is authenticated. -/
+layer's segment and remote-forwarding room only for a packet that reaches
+it (service allowed, connection service active), and the authentication
+limits of a USERAUTH_REQUEST that is authenticated. -/
 structure ProcessRoom (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M)
     (p : engine.Inbound B N) : Prop where
-  connection : ConnectionRoom m c s p.message
+  out : (ringList s.output).length + 1 < s.output.slots.val.length
+  notices : (ringList s.notices).length + 1 < s.notices.slots.val.length
+  batch : (ringList s.ready).length + (c.requestLimit + 1) ≤ c.readyLimit
+  data : p.service_allowed = true → SshSpec.connectionActive (view m c s) = true →
+    DataRoom m s p.message
+  remote : p.service_allowed = true → SshSpec.connectionActive (view m c s) = true →
+    RemoteRoom m c s p.message
   transport : (ringList s.transport_ready).length < s.transport_ready.slots.val.length
   auth : ∀ r, p.message = .UserauthRequest r → p.service_allowed = true →
     (view m c s).service = some (SshSpec.«name» "ssh-userauth") → AuthFits m c s r
@@ -101,11 +108,12 @@ theorem process_message_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (hn : n.val = SshSpec.Message.number (msg m p.message)) (room : ProcessRoom m c s p) :
     ∃ s', auth.Ssh.process_message bi wi ai s p n = ok s' ∧ Wf s' ∧ Keeps s s' ∧
       view m c s' = processArm c (view m c s) (inbound m p) := by
-  have out := room.connection.out
-  have notices := room.connection.notices
+  have out := room.out
+  have notices := room.notices
+  have batch := room.batch
   have nfits : (ringList s.notices).length < s.notices.slots.val.length := by omega
   have rfits : (ringList s.ready).length < s.ready.slots.val.length := by
-    have := wf.caps.ready; rw [← ag.readyLimit] at this; have := room.connection.batch; omega
+    have := wf.caps.ready; rw [← ag.readyLimit] at this; omega
   obtain ⟨dis, hdis, wdis, kdis, vdis⟩ := disconnect_spec bi wi ai m c s wf laws out nfits
     engine.PROTOCOL_ERROR
   rw [protocol_error] at vdis
@@ -132,10 +140,11 @@ theorem process_message_spec (bi : world.Bytes B) (wi : world.World W B N M)
     rw [ringList_of_holds hht]
     simp only [List.map_append, List.map_cons, List.map_nil]
     rfl
-  have connRoom := room.connection
+  have dataRoom := room.data
+  have remoteRoom := room.remote
   have authRoom := room.auth
   obtain ⟨x, payload, seq, allowed⟩ := p
-  simp only at hn connRoom authRoom hp1 hpt vN vT
+  simp only at hn dataRoom remoteRoom authRoom hp1 hpt vN vT
   unfold auth.Ssh.process_message processArm
   simp only [inbound]
   cases x
@@ -190,7 +199,8 @@ theorem process_message_spec (bi : world.Bytes B) (wi : world.World W B N M)
       exact ⟨dis, by simp [hdis], wdis, kdis, by rw [vdis]; simp [msg]⟩
     cases hca : SshSpec.connectionActive (view m c s)
     case true =>
-      obtain ⟨s', h', w', k', v'⟩ := connection_message_spec bi wi ai m c s wf ag lim laws _ connRoom
+      obtain ⟨s', h', w', k', v'⟩ := connection_message_spec bi wi ai m c s wf ag lim laws _
+        ⟨out, notices, batch, dataRoom rfl hca, remoteRoom rfl hca⟩
       exact ⟨s', by simp [act, hca]; exact h', w', k', by rw [v']; simp [msg]⟩
     by_cases big : 80 ≤ n.val
     · refine ⟨_, by simp [act, hca, big, ho, hp1], wfN, ⟨rfl, rfl⟩, ?_⟩
