@@ -726,6 +726,25 @@ mod tests {
     }
 
     #[test]
+    fn subnet_mask_goes_before_the_router() {
+        // RFC 2132 section 3.3: with a router option, the subnet mask
+        // comes first; the others keep their order.
+        let p = |code| Parameter {
+            code,
+            value: Value::U32(0),
+        };
+        let mut ps = vec![p(6), p(3), p(15), p(1), p(42)];
+        reply::option_order(&mut ps);
+        assert!(codes(&ps) == [1, 6, 3, 15, 42]);
+        let mut ps = vec![p(6), p(15), p(1)];
+        reply::option_order(&mut ps);
+        assert!(codes(&ps) == [6, 15, 1]);
+        let mut ps = vec![p(6), p(3)];
+        reply::option_order(&mut ps);
+        assert!(codes(&ps) == [6, 3]);
+    }
+
+    #[test]
     fn room_counts_the_waiting_reply() {
         let mut s: Server<[u8; 4], 2> = Server::new(config(), 0, vec![], vec![]).unwrap();
         assert!(s.room());

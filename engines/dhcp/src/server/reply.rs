@@ -2,7 +2,7 @@
 //! `selectParameters` in `engines/dhcp/verification/DhcpEngineSpec.lean`:
 //! the Host Requirements defaults the server recognizes
 //! (`ServerConfig.hostDefaults`), by code, the administrative tables
-//! (`lookupParameters`), and the selection itself.
+//! (`lookupParameters`), the selection itself, and `optionOrder`.
 //! `Server::receive` calls them; until it exists they are used only by the
 //! tests and the proofs.
 #![allow(dead_code)]
@@ -277,4 +277,50 @@ pub(super) fn select_parameters(
     let subnet = subnet_parameters(&config.subnet_parameters, pool);
     let (out, _) = take_first(config, pool, Defaults::Kept, subnet, out, taken);
     out
+}
+
+/// `optionOrder` (RFC 2132 sections 3.3 and 9.8): with a router option
+/// present, the subnet mask moves to the front; the others keep their
+/// order. The selection's codes are distinct, so there is at most one
+/// subnet mask.
+pub(super) fn option_order(ps: &mut [Parameter]) {
+    if !has_code(ps, 3) {
+        return;
+    }
+    if let Some(i) = position(ps, 1) {
+        to_front(ps, i);
+    }
+}
+
+/// Whether a parameter has `code`.
+fn has_code(ps: &[Parameter], code: u8) -> bool {
+    let mut i = 0;
+    while i < ps.len() {
+        if ps[i].code == code {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// The index of the first parameter with `code`.
+fn position(ps: &[Parameter], code: u8) -> Option<usize> {
+    let mut i = 0;
+    while i < ps.len() {
+        if ps[i].code == code {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Moves `ps[i]` to the front, the ones before it one place on.
+fn to_front(ps: &mut [Parameter], i: usize) {
+    let mut j = i;
+    while j > 0 {
+        ps.swap(j - 1, j);
+        j -= 1;
+    }
 }

@@ -23,7 +23,12 @@ vendor class and client key of the message, `select_parameters` returns
 exactly `selectParameters c (existing) m pool` (no other premise; the
 `push` bound comes from the selection's codes being distinct, at most
 256). Test `selection_keeps_rule_order_and_requested_absences` (the
-spec's own example, rule order, duplicates, control options). Fable
+spec's own example, rule order, duplicates, control options). Second
+commit: `optionOrder` (RFC 2132 sections 3.3 and 9.8): `option_order`
+moves the subnet mask to the front in place when a router option is
+present; `select_nodup` (a selection's codes are distinct) and
+`option_order_spec` (`option_order` is `optionOrder` on a list with
+distinct codes); test `subnet_mask_goes_before_the_router`. Fable
 check of round 26: no findings. Astra board: the DNS lane's `layout!`
 note verdicted below. Rule slips, round 27, recorded below.
 
@@ -1649,7 +1654,11 @@ several. What remains is outside the client:
       `Option<&[u8]>` (option 60) and the message's client key; the
       theorem takes those three views as equations on `m`, so
       `Server::receive` discharges them from its `Index` reading.
-      Then the rest, in order: `optionOrder`,
+      Also done in round 27: `optionOrder` (`option_order` in place:
+      `has_code`, `position`, `to_front` by adjacent swaps;
+      `option_order_spec` under distinct codes, which `select_nodup`
+      gives for every `selectParameters` result).
+      Then the rest, in order:
       `replyBase`, `serverDestination` (and `ReplyRoute`'s
       broadcast fallback when unicast is impossible), the packing
       (`Packed`: the requested parameters smallest first, then the
