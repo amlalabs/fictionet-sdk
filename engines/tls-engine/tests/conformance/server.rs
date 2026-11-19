@@ -127,6 +127,89 @@ enum Phase {
 struct Retry {
     group: u16,
     suite: Suite,
+    /// The first `ClientHello`, with its header.
+    first: Vec<u8>,
+}
+
+/// Extension types a second `ClientHello` may add, drop or change freely
+/// (RFC 8446 section 4.1.2): padding and cookie.
+const RETRY_FREE: [u16; 2] = [21, 44];
+
+/// RFC 8446 section 4.1.2: the second `ClientHello` is the first "without
+/// modification, except as follows": the same legacy fields; extensions
+/// other than `key_share`, `early_data`, cookie, `pre_shared_key` and padding
+/// keep their bytes and order; `key_share` holds one share of the requested
+/// group; `pre_shared_key` keeps a subsequence of the identities. The
+/// protocol spec's `RetryHelloOk` (`ClientHelloFault.badRetry`).
+fn retry_ok(first: &[u8], second: &[u8], group: u16) -> Result<(), u8> {
+    let (Ok(Body::ClientHello(one)), Ok(Body::ClientHello(two))) = (
+        fictionet_proto_tls::body::decode(1, &first[4..]),
+        fictionet_proto_tls::body::decode(1, &second[4..]),
+    ) else {
+        return Err(47);
+    };
+    let (a, b) = (&first[4..], &second[4..]);
+    let fields = |hello: &ClientHello, body: &[u8]| {
+        (
+            hello.legacy_version,
+            hello.random.of(body).map(<[u8]>::to_vec),
+            hello.session.of(body).map(<[u8]>::to_vec),
+            hello.suites.of(body).map(<[u8]>::to_vec),
+            hello.compression.of(body).map(<[u8]>::to_vec),
+        )
+    };
+    let same = fields(&one, a) == fields(&two, b);
+
+    let (Some(block_one), Some(block_two)) = (one.extensions, two.extensions) else {
+        return Err(47);
+    };
+    let ones = entries(a, block_one)?;
+    let twos = entries(b, block_two)?;
+    let dropped_psk = find(&twos, 41).is_none();
+    let kept_one: Vec<&(u16, Vec<u8>)> = ones
+        .iter()
+        .filter(|(kind, _)| {
+            !RETRY_FREE.contains(kind) && *kind != 42 && !(dropped_psk && *kind == 41)
+        })
+        .collect();
+    let kept_two: Vec<&(u16, Vec<u8>)> = twos
+        .iter()
+        .filter(|(kind, _)| !RETRY_FREE.contains(kind))
+        .collect();
+    if !same || kept_one.len() != kept_two.len() {
+        return Err(47);
+    }
+    for ((kind, data), (other, changed)) in kept_one.into_iter().zip(kept_two) {
+        let ok = kind == other
+            && match kind {
+                51 => parse::<KeyShares>(changed).is_ok_and(|list| {
+                    list.shares.count == 1
+                        && list.shares.items(changed).all(|share| share.group == group)
+                }),
+                41 => psk_identities(changed).is_some_and(|kept| {
+                    let mut offered = psk_identities(data).unwrap_or_default().into_iter();
+                    kept.iter()
+                        .all(|identity| offered.any(|first| &first == identity))
+                }),
+                _ => data == changed,
+            };
+        if !ok {
+            return Err(47);
+        }
+    }
+    Ok(())
+}
+
+/// The identities of a `pre_shared_key` extension, in order.
+fn psk_identities(data: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let offered = parse::<OfferedPsks>(data).ok()?;
+    Some(
+        offered
+            .identities
+            .items(data)
+            .map(|identity| identity.identity.of(data).unwrap().to_vec())
+            .collect(),
+    )
 }
 
 /// A selected PSK: its index in the offer, its key, and whether it is
@@ -315,6 +398,10 @@ impl Server<'_> {
 
     fn client_hello(&mut self, wire: &[u8], hello: &ClientHello) -> Result<(), u8> {
         let body = &wire[4..];
+        // Appendix D.5: a hello with legacy_version 0x0300 is refused.
+        if hello.legacy_version == 0x0300 {
+            return Err(70);
+        }
         // No extensions: a TLS 1.2 or older hello (section 4.2.1).
         let Some(block) = hello.extensions else {
             self.outcome.legacy = true;
@@ -328,6 +415,9 @@ impl Server<'_> {
         // Section 4.1.2: exactly the null compression method.
         if hello.compression.of(body) != Some(&[0][..]) {
             return Err(47);
+        }
+        if let Some(retry) = &self.retry {
+            retry_ok(&retry.first, wire, retry.group)?;
         }
         let choice = self.negotiate(wire, hello, &entries)?;
         if choice.early && self.retry.is_some() {
@@ -551,7 +641,11 @@ impl Server<'_> {
         let retry = server_hello(&RETRY_RANDOM, session, suite.id, &extensions);
         transcript.extend_from_slice(&retry);
         self.transcript = transcript;
-        self.retry = Some(Retry { group, suite });
+        self.retry = Some(Retry {
+            group,
+            suite,
+            first: wire.to_vec(),
+        });
         self.phase = Phase::RetriedHello;
         self.outcome
             .log
