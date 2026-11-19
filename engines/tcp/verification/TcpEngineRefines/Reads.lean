@@ -133,6 +133,7 @@ theorem spent_spec (t : control.Tcb) (e : TcpSpec.Engine) (r : TcbRel t e.tcb) :
   have hr := r.rcvNext
   have hd := r.delivered
   have hp := r.probeInterval
+  unfold far at hp
   have hc : (cong t.congestion).cwnd = e.tcb.congestion.cwnd := by rw [r.congestion]
   have hu : (cong t.congestion).duplicateAcks = e.tcb.congestion.duplicateAcks := by
     rw [r.congestion]

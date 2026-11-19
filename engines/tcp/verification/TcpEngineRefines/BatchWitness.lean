@@ -213,6 +213,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         · simp [tcbB, tcb] at h
       rttInitial := rfl
       sackHistoryLen := by simp [tcbB, tcb]
+      probeInterval := by simp [tcbB, tcb, far]
       sendFraction := by simp [tcbB, tcb]
       receiveFraction := by simp [tcbB, tcb] }
   have live : liveStamps (shellB W tab w3).engine.tcb = [(seq 77#u32, 5, 104)] := by
@@ -243,6 +244,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
             show [segment id seg] = _
             simp [engineB, engine, deferred1, taken, hview]
           retained := rfl
+          retainedExact := fun _ h => by cases h
           options := rfl
           sentCapacity := rfl
           recvFits := by simp [shellB, tcbOf, tcbB, tcb]
@@ -258,8 +260,9 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         subst hh
         simp [shellB, tcbOf, tcbB, tcb] at le
       positions := by
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-          simp [shellB, tcbOf, baseB, base, tcbB, tcb, rposOf, TcpSpec.honoredWindow] }
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          simp [shellB, tcbOf, baseB, base, tcbB, tcb, rposOf, TcpSpec.honoredWindow,
+            TcpSpec.largestWindow] }
   -- The part of `Inv` that holds between two inputs.
   have keys : (heldList w3).map Prod.fst = [4, 5] := by
     simp only [heldList, start3, ready3, held3]
