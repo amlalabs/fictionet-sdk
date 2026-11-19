@@ -61,7 +61,7 @@ def rules.Tcp.send_keep_alive
     let t ←
       control.Tcb.set_deadline { self.tcb with keep_probes := i } control.KEEP
         (some «at»)
-    let i1 ← t.snd_next - 1#u64
+    let i1 ← lift (core.num.U64.wrapping_sub t.snd_next 1#u64)
     let i2 ← control.wire i1
     let i3 ← control.wire t.rcv_next
     let i4 ← control.Tcb.advertised t

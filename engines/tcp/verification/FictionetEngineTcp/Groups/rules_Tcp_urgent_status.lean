@@ -37,17 +37,19 @@ def rules.Tcp.urgent_status
   Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
     DEFER))
   := do
-  let fin ← if self.tcb.peer_fin
-              then ok 1#u64
-              else ok 0#u64
-  let (o, up) ←
+  let (o, left) ←
     match self.tcb.rcv_up with
-    | none => ok (none, self.tcb.rcv_next)
-    | some up1 => ok (self.tcb.rcv_up, up1)
-  let i ← self.tcb.rcv_next - fin
-  let i1 ← receive.Window.impl.ready self.window
-  let consumed ← i - i1
-  let left ← control.sub0 up consumed
+    | none => ok (none, 0#u64)
+    | some up =>
+      do
+      let fin ← if self.tcb.peer_fin
+                  then ok 1#u64
+                  else ok 0#u64
+      let i ← self.tcb.rcv_next - fin
+      let i1 ← receive.Window.impl.ready self.window
+      let i2 ← i - i1
+      let left1 ← control.sub0 up i2
+      ok (self.tcb.rcv_up, left1)
   let self1 ←
     rules.Tcp.tell coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst

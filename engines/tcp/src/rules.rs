@@ -10,10 +10,10 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 use crate::Tcp;
 use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PENDING, PROBE,
-    RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, chosen_threshold, congestion_timeout, duplicate_ack,
-    effective_mss, holds_sequence, idle_restart, in_window, initial_window, later, lift_seq, max64,
-    min64, new_ack, older_timestamp, pick, readable, retry_below, sub0, synchronized, wire,
-    writable,
+    RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout,
+    duplicate_ack, effective_mss, holds_sequence, idle_restart, in_window, initial_window, later,
+    lift_seq, max64, min64, new_ack, older_timestamp, pick, readable, retry_below, sub0,
+    synchronized, wire, writable,
 };
 use crate::send::Sent;
 use crate::types::{
@@ -1037,7 +1037,10 @@ impl<
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
         let (blocks, count, fresh) = self.sack_blocks(p, una, next);
-        let using = (self.peer.count() > 0) | (count > 0);
+        // RFC 5681 section 3.2 step 1: a sender using SACK (our SYN offers
+        // it whenever SACK is enabled) sends new data on a duplicate ACK only
+        // with new SACK information.
+        let allow_limited = !self.tcb.sack_enabled | fresh;
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1051,7 +1054,7 @@ impl<
                 self.tcb.congestion,
                 &self.choice,
                 sub0(next, una),
-                !using | fresh,
+                allow_limited,
             )
         } else {
             self.tcb.congestion
@@ -1790,7 +1793,8 @@ impl<
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
             let probe = message(
-                wire(t.snd_next - 1),
+                // SEG.SEQ = SND.NXT - 1 modulo 2^32 (RFC 9293 3.8.4, 3.8.6.1).
+                wire(t.snd_next.wrapping_sub(1)),
                 Some(wire(t.rcv_next)),
                 0,
                 None,
@@ -1850,7 +1854,7 @@ impl<
         let at = later(t.now, t.keep_interval);
         t.set_deadline(KEEP, Some(at));
         let probe = message(
-            wire(t.snd_next - 1),
+            wire(t.snd_next.wrapping_sub(1)),
             Some(wire(t.rcv_next)),
             0,
             None,
@@ -2449,13 +2453,15 @@ impl<
 
     fn urgent_status(&mut self) -> bool {
         let t = &self.tcb;
-        let fin = if t.peer_fin { 1 } else { 0 };
-        let up = match t.rcv_up {
-            Some(up) => up,
-            None => t.rcv_next,
+        // RFC 9293 section 3.8.5: with no urgent pointer there is no urgent
+        // data; RCV.NXT counts the FIN, so it is not a pointer.
+        let left = match t.rcv_up {
+            Some(up) => {
+                let fin = if t.peer_fin { 1 } else { 0 };
+                sub0(up, t.rcv_next - fin - self.window.ready())
+            }
+            None => 0,
         };
-        let consumed = t.rcv_next - fin - self.window.ready();
-        let left = sub0(up, consumed);
         self.tell(Notice::Urgent(left));
         false
     }
@@ -2637,7 +2643,7 @@ impl<
             & !has(p.flags, flags::RST)
             & !p.payload.is_empty()
             & (before.snd_window > 0)
-            & (before.snd_next <= lift_seq(before.snd_next, p.seq))
+            & at_or_after(before.snd_next, p.seq)
             & !self.sent.probe_at(p.seq)
     }
 
@@ -2727,7 +2733,7 @@ impl<
         let up = if syn | rst {
             None
         } else {
-            self.tcb.urgent_field(lift_seq(self.tcb.snd_next, p.seq))
+            self.tcb.urgent_at(p.seq)
         };
         p.flags &= !(flags::ECE | flags::CWR | flags::URG);
         if ece {

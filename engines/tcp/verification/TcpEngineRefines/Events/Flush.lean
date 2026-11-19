@@ -85,9 +85,10 @@ the spec's `flush`. -/
 theorem flush_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
-    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (recv : RECV.val < 2 ^ 32) :
+    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
     ∃ s', rules.Tcp.flush W.asRef W.asMut W.clone W.services s .Closed = ok s' ∧
       Mid W s' a (TcpSpec.flush t) [] fx := by
+  have recv := mid.frame.recv
   have idle := mid.releasing_zero
   have b := mid.body
   have r := b.tcb
@@ -233,7 +234,8 @@ theorem flush_mid (W : World B S)
             by rw [rd']; rfl, by rw [hd']; exact List.Perm.refl _⟩
           send := ⟨0, [], rv, by simpa [liveStamps, TcpSpec.flush] using qv, rfl, rfl,
             by simp [TcpSpec.flush],
-            fun h => by simp [TcpSpec.flush, TcpSpec.holdsSequence] at h⟩
+            ⟨fun h => by simp [TcpSpec.flush, TcpSpec.holdsSequence] at h, trivial,
+              fun h => by simp [TcpSpec.flush] at h, fun _ => rfl⟩⟩
           gather := by rw [rgg]; exact b.gather
           board := board_clear_view pw pc pclear bd.span bd.una
             (by simp [TcpSpec.currentBoard, TcpSpec.flush])
@@ -243,9 +245,12 @@ theorem flush_mid (W : World B S)
           retained := rfl
           options := b.options
           sentCapacity := b.sentCapacity
+          recvFits := b.recvFits
+          sackFits := b.sackFits
           clock := b.clock }
       outlets := ⟨o.ip, o.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
+        f.recv, f.deferFits⟩
       staged := mid.staged
       releasing := Or.inl idle
       released := by simp [releasedFx, taken, idle]
@@ -257,12 +262,12 @@ section 3.4.2); the user is told the connection was reset. -/
 theorem recover_core (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
-    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (recv : RECV.val < 2 ^ 32) :
+    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
     ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Recover =
         ok ((TcpSpec.stepCore t c .recover).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .recover).1 (TcpSpec.releasedBy t c .recover)
         (TcpSpec.stepCore t c .recover).2.1 := by
-  obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound recv
+  obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
   obtain ⟨u, hu, huv⟩ := later_spec s.tcb.now 120000#u64
   have r1 := m1.body.tcb
   have now : s.tcb.now.val = t.now := mid.body.tcb.now
@@ -272,7 +277,7 @@ theorem recover_core (W : World B S)
   have k : Keeps (TcpSpec.flush t)
       { TcpSpec.flush t with quietUntil := some (t.now + TcpSpec.seconds 120) } := by
     constructor <;> rfl
-  obtain ⟨s2, h2, -, m2⟩ := push_fx_mid W (mid_tcb m1 r' k (SendCursor.keep k fun h => h))
+  obtain ⟨s2, h2, -, m2⟩ := push_fx_mid W (mid_tcb m1 r' k (SendShape.keep k rfl))
     (.Notice .Reset) (by simp)
   refine ⟨s2, ?_, ?_⟩
   · simp only [rules.Tcp.command_core, rules.Tcp.recover, h1, hu, bind_ok, rules.Tcp.tell, h2,

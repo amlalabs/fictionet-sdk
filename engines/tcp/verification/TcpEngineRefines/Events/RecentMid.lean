@@ -41,7 +41,7 @@ theorem older_timestamp_eq :
 theorem decide_eq_seq (a b : U32) : decide (a = b) = (seq a == seq b) := by
   by_cases e : a = b
   · simp [e]
-  · have : ¬ seq a = seq b := fun h => e ((seq_eq_iff _ _).mp h)
+  · have : ¬ seq a = seq b := fun h => e ((seq_eq _ _).mp h)
     simp [e, this]
 
 /-- The inner tuple of `update_recent`: the timestamp, TS.Recent as it is,
@@ -133,7 +133,7 @@ theorem update_recent_mid (W : World B S)
           simp only [newerSpec] at hc'
           simp only [hc', ↓reduceIte]
           exact mid_tcb mid { r with tsRecent := by simp [r.now], lastPeerTimestamp := rfl }
-            (by constructor <;> rfl) (SendCursor.keep (by constructor <;> rfl) fun h => h)
+            (by constructor <;> rfl) (SendShape.keep (by constructor <;> rfl) rfl)
       · refine ⟨kept, ?_, ?_⟩
         · refine (congrArg (fun z => z >>= _) (recent_newer s.tcb r ts)).trans ?_
           simp only [bind_tc_ok]
@@ -147,7 +147,7 @@ theorem update_recent_mid (W : World B S)
             simpa [newerSpec] using hc
           simp only [hc', Bool.false_eq_true, ↓reduceIte]
           exact mid_tcb mid { r with lastPeerTimestamp := rfl } (by constructor <;> rfl)
-            (SendCursor.keep (by constructor <;> rfl) fun h => h)
+            (SendShape.keep (by constructor <;> rfl) rfl)
     · have live_s :
           (s.tcb.timestamps_active && decide ¬(p.flags.val.testBit 2 = true)) = false := by
         rw [hA]; cases h : p.flags.val.testBit 2 <;> simp_all
