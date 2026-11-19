@@ -352,6 +352,231 @@ theorem ip_gave {cfg : Config} {s s' : Machine} {m : IpSpec.Message}
   | accept action => exact transition_gave action held
   | congested => exact held
 
+/-! ### What IP gives up -/
+
+/-- Every delivery waiting in IP's upward queue is one it gave by its
+rules. -/
+def Queued (cfg : Config) (s : Machine) : Prop :=
+  ∀ d, IpSpec.Output.deliver d ∈ s.received → Gave cfg d
+
+/-- A step puts in IP's upward queue only deliveries it gave by its rules. -/
+def Adds (cfg : Config) (s s' : Machine) : Prop :=
+  ∀ d, IpSpec.Output.deliver d ∈ s'.received →
+    IpSpec.Output.deliver d ∈ s.received ∨ Gave cfg d
+
+theorem adds_same {cfg : Config} {s s' : Machine} (h : s'.received = s.received) :
+    Adds cfg s s' := fun _ mem => .inl (h ▸ mem)
+
+theorem adds_trans {cfg : Config} {s s1 s2 : Machine} (a : Adds cfg s s1) (b : Adds cfg s1 s2) :
+    Adds cfg s s2 := fun d mem => (b d mem).elim (a d) .inr
+
+theorem adds_append {cfg : Config} {s s' : Machine} (out : List IpSpec.Output)
+    (h : s'.received = s.received ++ out) (other : ∀ d, IpSpec.Output.deliver d ∉ out) :
+    Adds cfg s s' := by
+  intro d mem
+  rw [h] at mem
+  rcases List.mem_append.mp mem with m | m
+  · exact .inl m
+  · exact absurd m (other d)
+
+theorem no_delivery_map {α : Type} (f : α → IpSpec.Output) (xs : List α)
+    (h : ∀ x d, f x ≠ .deliver d) : ∀ d, IpSpec.Output.deliver d ∉ xs.map f := by
+  intro d mem
+  obtain ⟨x, -, e⟩ := List.mem_map.mp mem
+  exact h x d e
+
+theorem no_delivery_filterMap {α : Type} (f : α → Option IpSpec.Output) (xs : List α)
+    (h : ∀ x d, f x ≠ some (.deliver d)) : ∀ d, IpSpec.Output.deliver d ∉ xs.filterMap f := by
+  intro d mem
+  obtain ⟨x, -, e⟩ := List.mem_filterMap.mp mem
+  exact h x d e
+
+theorem report_received (s : Machine) (a : Bool) (r : IpSpec.Report) :
+    (s.report a r).received = s.received := by
+  unfold IpSpec.Machine.report
+  split <;> rfl
+
+theorem reportReceived_output (cfg : Config) (s : Machine) (c : IpSpec.Control) (d : Delivery) :
+    IpSpec.Output.deliver d ∉ (IpSpec.reportReceived cfg s c).output := by
+  intro mem
+  unfold IpSpec.reportReceived at mem
+  dsimp only at mem
+  split at mem
+  · cases mem
+  · rcases List.mem_append.mp mem with m | m
+    · exact no_delivery_map _ _ (fun _ _ h => by cases h) d m
+    · split at m
+      · cases m
+      · have e := List.mem_singleton.mp m
+        cases e
+
+theorem icmpAction_output {cfg : Config} {s : Machine} {c : IpSpec.Control}
+    {e : IpSpec.IcmpEffect} (a : IpSpec.IcmpAction cfg s c e) (d : Delivery)
+    (mem : IpSpec.Output.deliver d ∈ e.output) : IpSpec.Output.deliver d ∈ s.received := by
+  cases a with
+  | error4 => exact absurd mem (reportReceived_output cfg s c d)
+  | error6 => exact absurd mem (reportReceived_output cfg s c d)
+  | redirect4 =>
+    have m := List.mem_of_mem_drop mem
+    rcases List.mem_append.mp m with m | m
+    · exact m
+    · exact absurd m (no_delivery_map _ _ (fun _ _ h => by cases h) d)
+  | _ => simp at mem
+
+theorem errorAction_output {cfg : Config} {s : Machine} {r : IpSpec.Report}
+    {e : IpSpec.IcmpEffect} (a : IpSpec.ErrorAction cfg s r e) : e.output = [] := by
+  cases a <;> rfl
+
+theorem icmpDrain_adds {cfg : Config} {s after : Machine} (h : IpSpec.IcmpDrain cfg s after) :
+    Adds cfg s after := by
+  induction h with
+  | done => exact fun _ mem => .inl mem
+  | control s after c rest effect head action drain ih =>
+    refine adds_trans (fun d mem => ?_) ih
+    have mem' : IpSpec.Output.deliver d ∈ s.received ++ effect.output := mem
+    rcases List.mem_append.mp mem' with m | m
+    · exact .inl m
+    · exact .inl (icmpAction_output action d m)
+  | error s after r rest effect head action drain ih =>
+    refine adds_trans (fun d mem => ?_) ih
+    have mem' : IpSpec.Output.deliver d ∈ s.received ++ effect.output := mem
+    rw [errorAction_output action, List.append_nil] at mem'
+    exact .inl mem'
+
+theorem dispatch4_adds {cfg h payload fragmented reportable invoking} {s s' : Machine}
+    (d : IpSpec.Dispatch4 cfg h payload fragmented reportable invoking s s') : Adds cfg s s' := by
+  cases d with
+  | upper spec _ _ chosen =>
+    intro x mem
+    have mem' : IpSpec.Output.deliver x ∈ s.received ++ [.deliver (IpSpec.delivery4
+        (IpSpec.stampHeader4 s.now spec h) payload invoking reportable spec)] := mem
+    rcases List.mem_append.mp mem' with m | m
+    · exact .inl m
+    · have e := List.mem_singleton.mp m
+      cases e
+      right
+      show IpSpec.SpecDest cfg false (IpSpec.destination4 (IpSpec.stampHeader4 _ _ _)) _
+      rw [destination4_stamp]
+      exact chosen
+  | ipsec => exact adds_append _ rfl (fun _ m => nomatch List.mem_singleton.mp m)
+  | _ =>
+    first
+      | exact adds_same rfl
+      | exact adds_same (report_received _ _ _)
+
+theorem dispatch6_adds {cfg p limit protocol position fragmented linkGroup} {s s' : Machine}
+    (d : IpSpec.Dispatch6 cfg p limit protocol position fragmented linkGroup s s') :
+    Adds cfg s s' := by
+  cases d with
+  | upper spec _ chosen =>
+    intro x mem
+    have mem' : IpSpec.Output.deliver x ∈ s.received ++ [.deliver (IpSpec.delivery6 cfg p limit
+        protocol position linkGroup spec)] := mem
+    rcases List.mem_append.mp mem' with m | m
+    · exact .inl m
+    · have e := List.mem_singleton.mp m
+      cases e
+      exact .inr chosen
+  | ipsec => exact adds_append _ rfl (fun _ m => nomatch List.mem_singleton.mp m)
+  | neighbor => exact adds_append _ rfl (fun _ m => nomatch List.mem_singleton.mp m)
+  | _ => exact adds_same rfl
+
+theorem receive4_adds {cfg : Config} {s s' : Machine} {p : List UInt8}
+    {b : StackBoundary.LinkCast} (h : IpSpec.Receive4 cfg s p b s') : Adds cfg s s' := by
+  cases h with
+  | whole s1 _ _ _ _ _ _ _ flush dispatch =>
+    rcases flush with e | ⟨_, e⟩ <;> subst e
+    · exact dispatch4_adds dispatch
+    · refine adds_trans ?_ (dispatch4_adds dispatch)
+      exact adds_same rfl
+  | finish =>
+    rename_i dispatch
+    refine adds_trans ?_ (dispatch4_adds dispatch)
+    exact adds_same rfl
+  | _ =>
+    first
+      | exact adds_same rfl
+      | exact adds_same (report_received _ _ _)
+
+theorem receive6_adds {cfg : Config} {s s' : Machine} {p : List UInt8}
+    {limit nh position field : Nat} {first lm fragmented : Bool}
+    (h : IpSpec.Receive6 cfg s p limit nh position field first lm fragmented s') :
+    Adds cfg s s' := by
+  induction h with
+  | upper => rename_i dispatch; exact dispatch6_adds dispatch
+  | atomic => rename_i ih; exact ih
+  | finish =>
+    rename_i ih
+    refine adds_trans ?_ ih
+    exact adds_same rfl
+  | _ =>
+    first
+      | exact adds_same rfl
+      | exact adds_same (report_received _ _ _)
+
+theorem transition_adds {cfg : Config} {s s' : Machine} {m : IpSpec.Message}
+    (h : IpSpec.Transition cfg s m s') : Adds cfg s s' := by
+  cases h with
+  | packet4 =>
+    rename_i receive handled
+    exact adds_trans (receive4_adds receive) (icmpDrain_adds handled)
+  | packet6 =>
+    rename_i receive handled
+    exact adds_trans (receive6_adds receive) (icmpDrain_adds handled)
+  | tick =>
+    rename_i handled
+    refine adds_trans ?_ (icmpDrain_adds handled)
+    exact adds_append _ rfl (no_delivery_map _ _ (fun _ _ h => by cases h))
+  | portUnreachable4 | portUnreachable6 =>
+    rename_i handled
+    refine adds_trans ?_ (icmpDrain_adds handled)
+    exact adds_same (report_received _ _ _)
+  | maxSizes =>
+    intro d mem
+    left
+    rcases List.mem_append.mp mem with m | m
+    · exact m
+    · exfalso
+      have e := List.mem_singleton.mp m
+      unfold IpSpec.maxSizes at e
+      split at e <;> cases e
+  | adviseNegative | linkFailureCurrent =>
+    exact adds_append _ rfl
+      (no_delivery_filterMap _ _ (fun _ _ h => by split at h <;> cases h))
+  | redirect =>
+    exact adds_append _ rfl (no_delivery_map _ _ (fun _ _ h => by cases h))
+  | receive =>
+    rename_i head
+    intro d mem
+    left
+    rw [head]
+    exact List.mem_cons_of_mem _ mem
+  | _ =>
+    first
+      | exact adds_same rfl
+      | exact adds_append _ rfl (fun _ m => nomatch List.mem_singleton.mp m)
+
+theorem start_queued (cfg : Config) (now : Nat) : Queued cfg (IpSpec.Interface.start cfg now) := by
+  intro d mem
+  cases mem
+
+/-- `ip_queued`: every step IP admits keeps `Queued`. -/
+theorem ip_queued {cfg : Config} {s s' : Machine} {m : IpSpec.Message}
+    (h : IpSpec.Admitted cfg s m s') (queued : Queued cfg s) : Queued cfg s' := by
+  cases h with
+  | accept action => exact fun d mem => (transition_adds action d mem).elim (queued d) id
+  | congested => exact queued
+
+/-- `given_gave`: what IP guarantees upward of a delivery. Every delivery
+the layer above takes from IP (`IpSpec.Interface.ProducesUpper`) is one IP
+gave by its rules: its specific destination is the one RFC 1122 3.2.1.3
+names for its header's destination. -/
+theorem given_gave {cfg : Config} {before after : Machine} {d : Delivery}
+    (queued : Queued cfg before)
+    (h : IpSpec.Interface.ProducesUpper before (.deliver d) after) : Gave cfg d := by
+  obtain ⟨rest, head, -⟩ := h
+  exact queued d (by rw [head]; exact List.mem_cons.mpr (.inl rfl))
+
 /-! ## The view -/
 
 /-- The view of IP that UDP reads (`UdpSpec.State.addresses` and
@@ -727,6 +952,17 @@ theorem passed_fromIp {cfg : Config} {addresses : List UdpSpec.Address}
         cases m <;> cases l <;> cases z <;> cases b <;> simp
       · rw [e] at hp
         exact Option.some.inj (hp.symm.trans hd)
+
+/-- Fit upward, IP to UDP through the seam, for datagrams: every delivery the
+seam takes from IP (`IpSpec.Interface.ProducesUpper`), in any state IP
+reaches (`ip_queued`), becomes a datagram that meets what UDP assumes of IP
+(`UdpSpec.FromIp`). -/
+theorem taken_fromIp {cfg : Config} {addresses : List UdpSpec.Address}
+    {ip : UdpSpec.IpServices} {before after : Machine} {d : Delivery} {p : UdpSpec.Datagram}
+    (v : View cfg addresses ip) (queued : Queued cfg before)
+    (taken : IpSpec.Interface.ProducesUpper before (.deliver d) after)
+    (h : datagramOf cfg d = some p) : UdpSpec.FromIp addresses p :=
+  passed_fromIp v (given_gave queued taken) h
 
 /-! ## Port Unreachable down -/
 
@@ -1279,11 +1515,14 @@ end Mismatch
 #print axioms passed
 #print axioms datagramOf_some
 #print axioms ip_gave
+#print axioms ip_queued
+#print axioms given_gave
 #print axioms view_below
 #print axioms view_source
 #print axioms view_sizes
 #print axioms view_exists
 #print axioms passed_fromIp
+#print axioms taken_fromIp
 #print axioms unreachable4_unicast
 #print axioms unreachable6_any
 #print axioms icmp_decoded
