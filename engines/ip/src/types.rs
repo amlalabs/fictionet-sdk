@@ -80,6 +80,24 @@ impl<B: AsRef<[u8]>> Held<B> {
     pub fn is_empty(&self) -> bool {
         self.span.end <= self.span.start
     }
+
+    /// The same range cut to the buffer: an end past the buffer moves to the
+    /// buffer's end, then a start past the end moves to the end. A range
+    /// inside the buffer is unchanged; any range names the same octets after
+    /// as before (the ones of the buffer it reaches).
+    pub(crate) fn clipped(self) -> Self {
+        let n = self.buf.as_ref().len();
+        let end = if self.span.end > n { n } else { self.span.end };
+        let start = if self.span.start > end {
+            end
+        } else {
+            self.span.start
+        };
+        Held {
+            buf: self.buf,
+            span: Span { start, end },
+        }
+    }
 }
 
 /// At most `N` items in the order they were added. Removing an item keeps
