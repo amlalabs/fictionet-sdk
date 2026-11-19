@@ -1,5 +1,7 @@
 import Std
 import DnsProtoSpec
+import Admission
+import TimersSpec.Dns
 
 /-!
 # DNS endpoint engines
@@ -28,7 +30,7 @@ an interface contract is not a proof about an implementation.
 | 1035 4.2.2; 7766 8 | TCP two-octet framing, body and prefix together | `Output.query`, `Output.respond` transport boundary; `Dns.TcpEncodes`, `Dns.deframe`, `Interface.Obligations.read` |
 | 1035 7.1 | Multiplex requests and bound work, including CNAME cycles | `Pending`, `State`, `Config.workLimit`, `ServiceOne`, `canonicalState`, `advance` |
 | 1035 7.1 | QCLASS ANY cannot produce an authoritative answer | `authorityPlan` |
-| 1035 7.2 | Handle addresses without RTT history; identify the sampled transmission | `Config.noHistory`, `RetryDelay`, `Attempt`, `recordRtt` |
+| 1035 7.2 | Handle addresses without RTT history; identify the sampled transmission | `Config.noHistory`, `RetryDelay` (`TimersSpec.Dns.TimeoutOk`), `Attempt`, `recordRtt` |
 | 1035 7.3 | Delayed responses from previous transmissions can satisfy outstanding work | `Pending.attempts`, `ReplyMatches`, `Receive` |
 | 1035 3.3, 3.4, 4.1.3; 3596 2 | Provisioned records agree with their TYPE/CLASS and the concrete name and RDATA grammar | `Dns.RR.WireValid`, `Provisioned`, `Host.provision`, `Obligations.provision` |
 | 2181 4.1, 4.2 | Reverse UDP endpoint/port pair, except legal unicast source for group destinations | `ServerRoute`, `Matches`, `Config.unicastAddresses`; host boundary `Sends`, `Obligations.reply_route` |
@@ -654,6 +656,14 @@ the DNS engine does not parse IP packets. -/
 def Endpoint.Valid (e : Endpoint) : Prop :=
   (e.addr.length = 4 ∨ e.addr.length = 16) ∧ 0 < e.port.val
 
+/-- RFC 791 section 3.1 and RFC 8200 section 3: one IP header carries the
+source and destination addresses, both of its own version, so a query
+goes from a local address of the server's family. -/
+def SameFamily (l r : Endpoint) : Prop := l.addr.length = r.addr.length
+
+instance (l r : Endpoint) : Decidable (SameFamily l r) :=
+  inferInstanceAs (Decidable (l.addr.length = r.addr.length))
+
 /-- RFC 2181 section 4: exact endpoints for UDP, connection identity for TCP.
 Connection names are never recycled while an old notification is possible. -/
 inductive Route where
@@ -769,6 +779,13 @@ structure Config where
   serverHoldPositive : 0 < serverHold := by decide
   maxPending : Nat := 1024
   maxPendingPositive : 0 < maxPending := by decide
+  /-- Outstanding lookups held at once (RFC 1035 section 7.1: the resolver
+  bounds the work it takes on). Each holds up to `workLimit` in-flight
+  transmissions, and concurrent UDP lookups need different source ports
+  (RFC 5452 section 9.2), so the default keeps
+  `maxLookups * workLimit` = 32768 within the 64513 usable ports. -/
+  maxLookups : Nat := 256
+  maxLookupsPositive : 0 < maxLookups := by decide
   /-- Reserved response slots, including questions retained until service.
   TCP bytes stay with the provider until a slot is available (RFC 7766
   section 6.2.1.1). UDP remains in the provider's receive buffer. -/
@@ -824,13 +841,15 @@ def PortExclusionsUnavailable (cfg : Config) (unavailable : Fin (2^16) → Prop)
   ∀ port ∈ cfg.excludedPorts, unavailable port
 
 /-- RFC 1035 section 7.2: timeout 50-100% above predicted RTT, no less than
-the recommended minimum. Integer milliseconds round the lower bound up. -/
+the recommended minimum. Integer milliseconds round the lower bound up.
+The inequality is the shared `TimersSpec.Dns.TimeoutOk`; the prediction is
+this engine's own: the endpoint pair's remembered value (`recordRtt`), or
+`Config.noHistory` for a pair without history. -/
 def RetryDelay (cfg : Config) (history : List (Endpoint × Endpoint × Nat))
     (localEndpoint remote : Endpoint) (delay : Nat) : Prop :=
   let prediction := (history.findSome? fun (l, r, value) =>
     if l.addr = localEndpoint.addr ∧ r = remote then some value else none).getD cfg.noHistory
-  max cfg.udpMinimum ((3 * prediction + 1) / 2) ≤ delay ∧
-    delay ≤ max cfg.udpMinimum (2 * prediction)
+  TimersSpec.Dns.TimeoutOk cfg.udpMinimum prediction delay
 
 /-- Malformed wire input is owned by the codec. If a header survived, it
 provides a safe partial message for FORMERR. optPresent is the codec's
@@ -900,7 +919,7 @@ def enqueue (s : State) (o : Output) : State := { s with output := s.output ++ [
 operations per remaining unit of resolver work. -/
 def pendingCredits (p : Pending) : Nat := 2 * p.remaining + 1
 
-def clientCredits (ps : List Pending) : Nat := (ps.map pendingCredits).sum
+def clientCredits (ps : List Pending) : Nat := Admission.charge pendingCredits ps
 
 /-- Retained work queues and connection metadata plus future outputs
 reserved by live lookups. The fixed entropy slot and RTT cache are counted
@@ -915,13 +934,16 @@ instance (cfg : Config) (s : State) : Decidable (CreditRoom cfg s) :=
   inferInstanceAs (Decidable (retainedCredits s < cfg.maxRetained))
 
 /-- The caller reserves all future client operations up front. If these
-credits are unavailable, lookup returns API busy without retaining it.
-The separate fixed entropy slot remains usable even at a full work budget. -/
+credits are unavailable, or `maxLookups` lookups are already outstanding,
+lookup returns API busy without retaining it. The separate fixed entropy
+slot remains usable even at a full work budget. -/
 def LookupRoom (cfg : Config) (s : State) : Prop :=
-  retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained
+  s.lookups.length < cfg.maxLookups ∧
+    retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained
 
 instance (cfg : Config) (s : State) : Decidable (LookupRoom cfg s) :=
-  inferInstanceAs (Decidable (retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained))
+  inferInstanceAs (Decidable (s.lookups.length < cfg.maxLookups ∧
+    retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained))
 
 /-- A response queued for the host consumes the same reservation as the
 question held before it. This count covers the server response workload. -/
@@ -991,11 +1013,13 @@ instance (cfg : Config) (p : Pending) (e : Endpoint) : Decidable (NextServer cfg
   infer_instance
 
 /-- RFC 1035 sections 4.2.1 and 7.2: a completed round starts again; an
-exhausted server cannot prevent use of the remaining eligible addresses. -/
+exhausted server cannot prevent use of the remaining eligible addresses.
+The server sent to moves to the front of the round: a preferred (TC)
+server may already be in it, and the round names each server once. -/
 def nextRound (cfg : Config) (p : Pending) (e : Endpoint) : List Endpoint :=
   let live := eligibleServers cfg p
   let old := if live.all (fun r => r ∈ p.round) then [] else p.round
-  let tried := e :: old
+  let tried := e :: old.erase e
   if live.all (fun r => r ∈ tried) then [] else tried
 
 /-- RFC 6891 sections 6.1.1, 6.1.4 and 6.2.3: fresh OPT per transaction,
@@ -1030,7 +1054,7 @@ def SendShape (cfg : Config) (s : State) (p : Pending) (e : Endpoint)
   a.question = p.current ∧ a.opt = queryOpt p.udpSize p.edns ∧ FreshAttempt s p a ∧
   match a.route with
   | .udp l r => p.tcp = false ∧ r = e ∧ (∃ src ∈ cfg.sources, src.addr = l.addr) ∧
-      UsablePort cfg l.port ∧ RetryDelay cfg s.rtts l r delay
+      SameFamily l r ∧ UsablePort cfg l.port ∧ RetryDelay cfg s.rtts l r delay
   | .tcp key => p.tcp = true ∧ delay = cfg.tcpWait ∧
       ∃ c ∈ s.connections, c.key = key ∧ c.client = true ∧ c.remote = e
 
@@ -1089,10 +1113,16 @@ def ReplyMatches (s : State) (route : Route) (m : Message) (p : Pending) (size :
   ∃ a ∈ p.attempts, Matches a route m ∧
     (match route with | .udp _ _ => size ≤ (a.opt.map Dns.Opt.payloadSize).getD 512 | .tcp _ => size ≤ 65535)
 
+/-- The key of a row of the RTT prediction cache: the local address and the
+remote endpoint (RFC 1035 section 7.2). -/
+def rttKey (row : Endpoint × Endpoint × Nat) : Bytes × Endpoint := (row.1.addr, row.2.1)
+
 /-- RFC 1035 sections 7.2 and 7.3: no RTT sample is guessed when a response
 could refer to a retransmission. The average weights the previous estimate
 and new sample equally; the RFC prescribes no particular smoothing formula.
-This optional prediction cache keeps the most recent 1024 endpoint pairs. -/
+This optional prediction cache keeps the most recent 1024 endpoint pairs:
+the pair's old row is erased by key with core's `Admission.eraseKey`, the new
+row goes first, and at most 1023 older rows stay. -/
 def recordRtt (s : State) (p : Pending) (route : Route) : State :=
   match route with
   | .tcp _ => s
@@ -1103,8 +1133,7 @@ def recordRtt (s : State) (p : Pending) (route : Route) : State :=
       let old := s.rtts.findSome? fun (a, b, v) =>
         if a.addr = l.addr ∧ b = r then some v else none
       let mean := match old with | none => sample | some value => (value + sample) / 2
-      { s with rtts := (l, r, mean) ::
-          (s.rtts.filter (fun (a, b, _) => a.addr != l.addr || b != r)).take 1023 }
+      { s with rtts := (l, r, mean) :: (Admission.eraseKey rttKey (l.addr, r) s.rtts).take 1023 }
     | _ => s
 
 /-- RFC 1034 section 3.6.2: complete data, a continuation, loop or work limit. -/
@@ -1524,17 +1553,19 @@ inductive ServiceOne (cfg : Config) (p : Pending) : State → State → Prop
       ServiceOne cfg p s { s with draws := rest }
   | open (s : State) (l e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
-      l ∈ cfg.sources → hasConnection s e = false → hasOpening s e = false →
-      ServiceOne cfg p s (startOpen cfg s p l e)
+      l ∈ cfg.sources → SameFamily l e → hasConnection s e = false →
+      hasOpening s e = false → ServiceOne cfg p s (startOpen cfg s p l e)
   | waitingOpen (s : State) (e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
       hasConnection s e = false → hasOpening s e = true → ServiceOne cfg p s s
   | exhaustedServers (s : State) : p ∈ s.lookups → p.next ≤ s.now →
       (¬ ∃ e, NextServer cfg p e) →
       ServiceOne cfg p s (finish s p (.failed .noServers))
+  /-- Nothing can be sent, and for TCP no next server has a source
+  address of its family to open from. -/
   | resourceFailure (s : State) : p ∈ s.lookups → p.next ≤ s.now →
       (¬ ∃ e a d, SendShape cfg s p e a d) →
-      (p.tcp = false ∨ cfg.sources = []) →
+      (p.tcp = false ∨ ¬ ∃ e l, NextServer cfg p e ∧ l ∈ cfg.sources ∧ SameFamily l e) →
       ServiceOne cfg p s (finish s p (.failed .exhausted))
   | busyConnection (s : State) (e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
@@ -2572,11 +2603,8 @@ def Engine.AllBelow {σ : Type} (impl : Engine σ) (cfg : Config) : σ → List 
   | st, i :: is => InputBelow cfg (impl.view st) i ∧ impl.AllBelow cfg (impl.step st i).2 is
 
 /-- A spec run: one `Transition` per input. -/
-inductive Run (cfg : Config) : State → List Input → List (Option Output) → State → Prop
-  | nil (s : State) : Run cfg s [] [] s
-  | cons (s mid final : State) (i : Input) (o : Option Output) (is : List Input)
-      (os : List (Option Output)) :
-      Transition cfg s i o mid → Run cfg mid is os final → Run cfg s (i :: is) (o :: os) final
+abbrev Run (cfg : Config) : State → List Input → List (Option Output) → State → Prop :=
+  Admission.Run (Transition cfg)
 
 /-- The host: the codec; the reader that turns one received message (a UDP
 payload, or the body of one TCP frame) into an input; the TCP stream reader
@@ -3157,21 +3185,18 @@ theorem serviceOne_total (cfg : Config) (p : Pending) (s : State) :
     | cons d rest => exact ⟨_, .discardDraw s d rest hd hshape hsend⟩
   by_cases hnext : ¬ ∃ e, NextServer cfg p e
   · exact ⟨_, .exhaustedServers s hp hn' hnext⟩
-  have hnext := Classical.not_not.mp hnext
-  obtain ⟨e, he⟩ := hnext
-  by_cases hres : p.tcp = false ∨ cfg.sources = []
+  by_cases hres : p.tcp = false ∨
+      ¬ ∃ e l, NextServer cfg p e ∧ l ∈ cfg.sources ∧ SameFamily l e
   · exact ⟨_, .resourceFailure s hp hn' hshape hres⟩
   have htcp : p.tcp = true := by
     cases h : p.tcp
     · exact absurd (Or.inl h) hres
     · rfl
-  obtain ⟨l, hl⟩ : ∃ l, l ∈ cfg.sources := by
-    cases h : cfg.sources with
-    | nil => exact absurd (Or.inr h) hres
-    | cons l _ => exact ⟨l, List.mem_cons_self⟩
+  obtain ⟨e, l, he, hl, hfam⟩ : ∃ e l, NextServer cfg p e ∧ l ∈ cfg.sources ∧ SameFamily l e :=
+    Classical.not_not.mp (fun h => hres (Or.inr h))
   cases hc : hasConnection s e
   · cases ho : hasOpening s e
-    · exact ⟨_, ServiceOne.«open» s l e hp hn' htcp he hl hc ho⟩
+    · exact ⟨_, ServiceOne.«open» s l e hp hn' htcp he hl hfam hc ho⟩
     · exact ⟨_, .waitingOpen s e hp hn' htcp he hc ho⟩
   · exact ⟨_, .busyConnection s e hp hn' htcp he hc (fun ⟨a, d, h⟩ => hshape ⟨e, a, d, h⟩)⟩
 
@@ -3462,10 +3487,9 @@ theorem transition_total {cfg : Config} (hc : Admitted cfg) {s : State} (hs : As
 /-- Every state reached by the spec keeps held questions connected. -/
 theorem Run.askedConnected {cfg : Config} {s t : State} {is : List Input}
     {os : List (Option Output)} (h : Run cfg s is os t) (hs : AskedConnected s) :
-    AskedConnected t := by
-  induction h with
-  | nil => exact hs
-  | cons _ _ _ _ _ _ _ step _ ih => exact ih (transition_askedConnected step hs)
+    AskedConnected t :=
+  Admission.Run.invariant AskedConnected (fun _ _ _ _ hs step => transition_askedConnected step hs)
+    h hs
 
 /-- Totality from every state reachable from the initial state, without
 assuming the held-question invariant of the caller. -/
@@ -3554,12 +3578,12 @@ theorem Obligations.run_refines {σ : Type} {impl : Engine σ} {host : Host}
     (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) :
     ∀ (is : List Input) (st : σ), impl.Reachable cfg st → impl.AllBelow cfg st is →
       Run cfg (impl.view st) is (impl.run st is).1 (impl.view (impl.run st is).2)
-  | [], st, _, _ => Run.nil _
+  | [], st, _, _ => Admission.Run.nil _
   | i :: is, st, hr, ⟨hb, hrest⟩ => by
     have step := h.refines cfg hc st i hr hb
     have rest := Obligations.run_refines h hc is (impl.step st i).2
       (Engine.Reachable.step st i hr hb) hrest
-    exact Run.cons _ _ _ i _ is _ step rest
+    exact Admission.Run.cons step rest
 
 /-- From the start, every run is a spec run from the initial state. -/
 theorem Obligations.start_run {σ : Type} {impl : Engine σ} {host : Host}

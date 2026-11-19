@@ -39,11 +39,11 @@ theorem Run.reachable {cfg : Config} {s t : State} {is : List Input}
       InputBelow cfg mid i) : Reachable cfg t := by
   induction h with
   | nil => exact hs
-  | cons s mid final i o is os step _ ih =>
-    have hi : InputBelow cfg s i := hb [] i is s [] rfl (Run.nil s)
+  | @cons s mid final i is o os step _ ih =>
+    have hi : InputBelow cfg s i := hb [] i is s [] rfl (Admission.Run.nil s)
     refine ih (Reachable.step hs hi step) ?_
     intro pre j post m pos he hr
-    exact hb (i :: pre) j post m (o :: pos) (by rw [he]; rfl) (Run.cons _ _ _ _ _ _ _ step hr)
+    exact hb (i :: pre) j post m (o :: pos) (by rw [he]; rfl) (Admission.Run.cons step hr)
 
 /-- Every state of an implementation that meets the obligations shows a
 reachable spec state. -/
@@ -139,8 +139,11 @@ structure MemoryBounded (cfg : Config) (s : State) : Prop where
   results : ResultsBounded cfg s
   /-- One lookup per handle. -/
   unique : UniqueHandles s.lookups
+  /-- Outstanding lookups (RFC 5452 section 9.2). -/
+  lookups : s.lookups.length ≤ cfg.maxLookups
 
 theorem memoryBounded_start (cfg : Config) : MemoryBounded cfg {} where
+  lookups := Nat.zero_le _
   retained := Nat.zero_le _
   server := Nat.zero_le _
   asked := ⟨Nat.zero_le _, fun _ ha => by cases ha⟩
@@ -164,6 +167,7 @@ theorem transition_memoryBounded {cfg : Config} {s t : State} {i : Input} {o : O
   removed := transition_removedBound h hs.removed
   results := transition_resultsBounded h hi hs.results hs.aliases
   unique := transition_uniqueHandles h hs.unique
+  lookups := transition_lookupsBounded h hs.lookups
 
 /-- Memory bound: every reachable state of the engine spec is bounded, for
 every configuration and every input sequence the layers below can supply. -/
@@ -173,7 +177,14 @@ theorem reachable_memory {cfg : Config} {s : State} (h : Reachable cfg s) :
   | start => exact memoryBounded_start cfg
   | step _ hi ht ih => exact transition_memoryBounded ht hi ih
 
-/-- The bound field by field. Top level: lookups, held questions,
+/-- RFC 5452 section 9.2: a reachable state holds at most `maxLookups`
+outstanding lookups. -/
+theorem reachable_lookups {cfg : Config} {s : State} (h : Reachable cfg s) :
+    s.lookups.length ≤ cfg.maxLookups :=
+  (reachable_memory h).lookups
+
+/-- The bound field by field. Top level: lookups within `maxLookups`;
+lookups, held questions,
 connections, pending opens and queued outputs within `maxRetained`; held
 questions within `maxPending`; held questions plus queued replies within
 `maxQueued`; one entropy draw; 1024 RTT entries. Per lookup: attempts,
@@ -183,6 +194,7 @@ the caller's server list; CNAME records and visited names within
 most 65535 octets. Per queued result: its records within
 `receivedRecordLimit` and its alias chain within the lookup's bound. -/
 theorem MemoryBounded.fields {cfg : Config} {s : State} (h : MemoryBounded cfg s) :
+    s.lookups.length ≤ cfg.maxLookups ∧
     s.lookups.length ≤ cfg.maxRetained ∧
     s.asked.length ≤ cfg.maxPending ∧
     s.asked.length + (s.output.filter Output.isResponse).length ≤ cfg.maxQueued ∧
@@ -200,7 +212,7 @@ theorem MemoryBounded.fields {cfg : Config} {s : State} (h : MemoryBounded cfg s
     (∀ a ∈ s.asked, ∃ size, MessageBelow a.query size) ∧
     (∀ o ∈ s.output, OutputResultSize cfg o) := by
   obtain ⟨ho, ha, hc, hop, hl⟩ := retained_lists_bound h.retained
-  refine ⟨hl, h.asked.1, h.server, hc, hop, ho, h.histories.1, h.histories.2, ?_, h.asked.2,
+  refine ⟨h.lookups, hl, h.asked.1, h.server, hc, hop, ho, h.histories.1, h.histories.2, ?_, h.asked.2,
     h.results⟩
   intro p hp
   obtain ⟨hat, hst, hrd⟩ := h.traces p hp
@@ -223,6 +235,7 @@ theorem Obligations.memory_bound {σ : Type} {impl : Engine σ} {host : Host}
   reachable_memory (h.reachable hc hr)
 
 #print axioms reachable_memory
+#print axioms reachable_lookups
 #print axioms MemoryBounded.fields
 #print axioms run_memory_bound
 #print axioms Obligations.memory_bound

@@ -1,0 +1,16 @@
+[package]
+name = "fictionet-engine-quic-shape"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+
+[[bench]]
+name = "stream_names"
+harness = false

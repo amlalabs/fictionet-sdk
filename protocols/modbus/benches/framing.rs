@@ -1,128 +1,63 @@
+//! Modbus TCP framing, request and response readers and encoders on
+//! normal, maximal and refused inputs, and request reading against
+//! rmodbus. One call reads or writes one frame, request or response.
+
+use divan::Bencher;
+use fictionet_bench_support::Bench;
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
-    EmptyRequest, MultipleWriteFunction, ReadFunction, ReadRange, SingleWriteFunction, encode_adu,
-    encode_exception, encode_mask_write, encode_read, frame, read_diagnostic_request,
-    read_empty_request, read_fifo_request, read_file_request, read_mask_write, read_mei_request,
-    read_multiple_write, read_read_write, read_request, read_response, read_single_write,
+    EmptyRequest, Frame, MaskWrite, MultipleWriteFunction, ReadFunction, ReadRange,
+    SingleWriteFunction, encode_adu, encode_exception, encode_mask_write, encode_read, frame,
+    read_diagnostic_request, read_empty_request, read_fifo_request, read_file_request,
+    read_mask_write, read_mei_request, read_multiple_write, read_read_write, read_request,
+    read_response, read_single_write,
 };
+use std::fmt;
 use std::hint::black_box;
 
-// Linux reports the running thread's scheduled CPU time in nanoseconds.
-// Reading outside the timed loop excludes time spent descheduled under load.
-fn cpu_ns() -> u64 {
-    std::fs::read_to_string("/proc/thread-self/schedstat")
-        .expect("Linux thread CPU accounting")
-        .split_whitespace()
-        .next()
-        .expect("CPU time field")
-        .parse()
-        .expect("nanosecond count")
+fn main() {
+    fictionet_bench_support::main();
 }
 
-fn measure<T>(name: &str, length: usize, mut call: impl FnMut() -> T) {
-    let iterations = 5_000_000;
-    for _ in 0..10_000 {
-        black_box(call());
+/// One input: its name, what the reader or encoder takes besides the
+/// bytes, the bytes, and whether it is accepted.
+struct Case<P = ()> {
+    name: &'static str,
+    param: P,
+    input: fn() -> Vec<u8>,
+    ok: bool,
+}
+
+impl<P> fmt::Display for Case<P> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name)
     }
-    let start = cpu_ns();
-    for _ in 0..iterations {
-        black_box(call());
+}
+
+/// A read holding registers request, one register at address 4.
+const READ: [u8; 12] = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 4, 0, 1];
+
+/// The largest ADU: a 254-octet length.
+fn maximum() -> Vec<u8> {
+    let mut bytes = vec![255; 260];
+    bytes[..7].copy_from_slice(&[0x15, 1, 0, 0, 0, 254, 255]);
+    bytes
+}
+
+/// The read request at the front of a 64 KiB receive buffer.
+fn trailing() -> Vec<u8> {
+    let mut bytes = vec![255; 65_536];
+    bytes[..READ.len()].copy_from_slice(&READ);
+    bytes
+}
+
+/// The largest file record request: 35 sub-requests.
+fn file_maximum() -> Vec<u8> {
+    let mut bytes = vec![245];
+    for _ in 0..35 {
+        bytes.extend_from_slice(&[6, 0, 1, 0, 0, 0, 2]);
     }
-    let elapsed = cpu_ns() - start;
-    println!(
-        "{name}: {iterations} calls, {elapsed} CPU ns, {:.3} CPU ns/call, {} input bytes",
-        elapsed as f64 / iterations as f64,
-        length
-    );
-}
-
-fn frame_cost(name: &str, bytes: &[u8]) {
-    measure(name, bytes.len(), || frame(black_box(bytes)));
-}
-
-fn adu_cost(name: &str, pdu: &[u8]) {
-    let mut room = [0; 260];
-    measure(name, pdu.len(), || {
-        let written = match encode_adu(
-            black_box(0x1501),
-            black_box(0),
-            black_box(255),
-            black_box(pdu),
-        ) {
-            Some(mut emitter) => emitter.emit(black_box(&mut room)),
-            None => (0, true),
-        };
-        black_box(&room);
-        written
-    });
-}
-
-fn exception_cost(name: &str, function: u8, code: u8) {
-    let mut room = [0; 2];
-    measure(name, 2, || {
-        let written = match encode_exception(black_box(function), black_box(code)) {
-            Some(mut emitter) => emitter.emit(black_box(&mut room)),
-            None => (0, true),
-        };
-        black_box(&room);
-        written
-    });
-}
-
-fn read_cost(name: &str, function: ReadFunction, bytes: &[u8]) {
-    measure(name, bytes.len(), || {
-        read_request(black_box(function), black_box(bytes))
-    });
-}
-
-fn read_emit_cost(name: &str, function: ReadFunction, range: ReadRange) {
-    let mut room = [0; 5];
-    measure(name, 5, || {
-        let written = match encode_read(black_box(function), black_box(range)) {
-            Some(mut emitter) => emitter.emit(black_box(&mut room)),
-            None => (0, true),
-        };
-        black_box(&room);
-        written
-    });
-}
-
-fn response_cost(name: &str, function: ReadFunction, range: ReadRange, bytes: &[u8]) {
-    measure(name, bytes.len(), || {
-        read_response(black_box(function), black_box(range), black_box(bytes))
-    });
-}
-
-fn single_write_cost(name: &str, function: SingleWriteFunction, bytes: &[u8]) {
-    measure(name, bytes.len(), || {
-        read_single_write(black_box(function), black_box(bytes))
-    });
-}
-
-fn empty_request_cost(name: &str, request: EmptyRequest, bytes: &[u8]) {
-    measure(name, bytes.len(), || {
-        read_empty_request(black_box(request), black_box(bytes))
-    });
-}
-
-fn fifo_cost(name: &str, bytes: &[u8]) {
-    measure(name, bytes.len(), || read_fifo_request(black_box(bytes)));
-}
-
-fn mei_cost(name: &str, bytes: &[u8]) {
-    measure(name, bytes.len(), || read_mei_request(black_box(bytes)));
-}
-
-fn diagnostic_cost(name: &str, bytes: &[u8]) {
-    measure(name, bytes.len(), || {
-        read_diagnostic_request(black_box(bytes))
-    });
-}
-
-fn multiple_write_cost(name: &str, function: MultipleWriteFunction, bytes: &[u8]) {
-    measure(name, bytes.len(), || {
-        read_multiple_write(black_box(function), black_box(bytes))
-    });
+    bytes
 }
 
 fn multiple_body(quantity: u16, count: u8, values: usize) -> Vec<u8> {
@@ -143,302 +78,765 @@ fn read_write_body(read_quantity: u16, write_quantity: u16, count: u8, words: us
     bytes
 }
 
-fn read_write_cost(name: &str, bytes: &[u8]) {
-    measure(name, bytes.len(), || read_read_write(black_box(bytes)));
+/// Benchmarks a reader that gives a `Result`: checks once that it accepts
+/// or refuses the case as named, then that every call agrees.
+macro_rules! reads {
+    ($bencher:expr, $case:expr, |$param:ident, $bytes:ident| $call:expr) => {{
+        let case = $case;
+        let input = (case.input)();
+        let read = |$param, $bytes: &[u8]| $call;
+        assert_eq!(read(case.param, &input).is_ok(), case.ok, "{}", case.name);
+        let mut agreed = 0u64;
+        let calls = Bench::new($bencher)
+            .steady_state()
+            .case(case.name)
+            .bytes(input.len())
+            .run(|| {
+                if black_box(read(black_box(case.param), black_box(&input))).is_ok() == case.ok {
+                    agreed += 1;
+                }
+            });
+        assert_eq!(agreed, calls, "every call gave the same answer");
+    }};
 }
 
-fn compare_read_request(name: &str, bytes: &[u8]) {
-    measure(&format!("Fictionet {name}"), bytes.len(), || {
-        let found = frame(black_box(bytes));
-        let request = match found {
-            fictionet_proto_modbus::modbus::Frame::Adu { pdu, .. } => {
-                let pdu = &bytes[pdu.start..pdu.end];
-                let function = match pdu[0] {
-                    1 => ReadFunction::Coils,
-                    2 => ReadFunction::DiscreteInputs,
-                    3 => ReadFunction::HoldingRegisters,
-                    4 => ReadFunction::InputRegisters,
-                    _ => return (found, None),
-                };
-                Some(read_request(function, &pdu[1..]))
+/// Benchmarks an encoder that gives `Option<impl Emit>`: checks once that
+/// it encodes or refuses the case as named, then that every call wrote as
+/// much as the first.
+macro_rules! emits {
+    ($bencher:expr, $case:expr, $room:expr, $counted:expr, $encode:expr) => {{
+        let case = $case;
+        let input = (case.input)();
+        let mut room = $room;
+        let encode = $encode;
+        let expected = match encode(case.param, &input) {
+            Some(mut emitter) => {
+                let (written, done) = emitter.emit(&mut room);
+                assert!(done && written > 0, "{} is written whole", case.name);
+                written
             }
-            _ => None,
+            None => 0,
         };
-        (found, request)
-    });
+        assert_eq!(expected > 0, case.ok, "{}", case.name);
+        let mut written = 0usize;
+        let calls = Bench::new($bencher)
+            .steady_state()
+            .case(case.name)
+            .bytes($counted(&input))
+            .run(|| {
+                if let Some(mut emitter) = encode(black_box(case.param), black_box(&input)) {
+                    written += emitter.emit(black_box(&mut room)).0;
+                }
+                black_box(&room);
+            });
+        assert_eq!(
+            written,
+            calls as usize * expected,
+            "every call wrote the same"
+        );
+    }};
+}
+
+const REQUESTS: &[Case] = &[
+    Case {
+        name: "holding request",
+        param: (),
+        input: || READ.to_vec(),
+        ok: true,
+    },
+    Case {
+        name: "maximum coil request",
+        param: (),
+        input: || vec![0x15, 1, 0, 0, 0, 6, 255, 1, 248, 48, 7, 208],
+        ok: true,
+    },
+    Case {
+        name: "invalid quantity",
+        param: (),
+        input: || vec![0x15, 1, 0, 0, 0, 6, 255, 3, 0, 0, 255, 255],
+        ok: false,
+    },
+    Case {
+        name: "partial header",
+        param: (),
+        input: || READ[..6].to_vec(),
+        ok: false,
+    },
+    Case {
+        name: "oversized length",
+        param: (),
+        input: || vec![0, 1, 0, 0, 255, 255, 255],
+        ok: false,
+    },
+    Case {
+        name: "coalesced buffer",
+        param: (),
+        input: trailing,
+        ok: true,
+    },
+];
+
+/// Frames a request and reads it as a primary-table read: whether both
+/// succeed.
+fn frame_and_read(bytes: &[u8]) -> bool {
+    let Frame::Adu { pdu, .. } = frame(bytes) else {
+        return false;
+    };
+    let pdu = &bytes[pdu.start..pdu.end];
+    let function = match pdu[0] {
+        1 => ReadFunction::Coils,
+        2 => ReadFunction::DiscreteInputs,
+        3 => ReadFunction::HoldingRegisters,
+        4 => ReadFunction::InputRegisters,
+        _ => return false,
+    };
+    read_request(function, &pdu[1..]).is_ok()
+}
+
+#[divan::bench(args = REQUESTS)]
+fn request(bencher: Bencher, case: &Case) {
+    let bytes = (case.input)();
+    assert_eq!(frame_and_read(&bytes), case.ok, "{}", case.name);
+    let mut agreed = 0u64;
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(case.name)
+        .bytes(bytes.len())
+        .run(|| {
+            if black_box(frame_and_read(black_box(&bytes))) == case.ok {
+                agreed += 1;
+            }
+        });
+    assert_eq!(agreed, calls, "every call gave the same answer");
+}
+
+/// rmodbus 0.13 on the same requests. Its answer is its own: each call
+/// must give the answer of the first.
+#[divan::bench(args = REQUESTS)]
+fn request_rmodbus(bencher: Bencher, case: &Case) {
+    let bytes = (case.input)();
     let mut response = Vec::<u8>::with_capacity(260);
-    measure(&format!("rmodbus 0.13.0 {name}"), bytes.len(), || {
+    let mut parse = |bytes: &[u8]| {
         let mut reference = rmodbus::server::ModbusFrame::new(
             255,
-            black_box(bytes),
+            bytes,
             rmodbus::ModbusProto::TcpUdp,
             &mut response,
         )
         .with_broadcast_units(&[]);
         let result = reference.parse();
         black_box(&reference);
-        result
+        result.is_ok()
+    };
+    let first = parse(&bytes);
+    if case.ok {
+        assert!(first, "rmodbus reads {}", case.name);
+    }
+    let mut agreed = 0u64;
+    let calls = Bench::new(bencher)
+        .case(case.name)
+        .bytes(bytes.len())
+        .run(|| {
+            if parse(black_box(&bytes)) == first {
+                agreed += 1;
+            }
+        });
+    assert_eq!(agreed, calls, "every call gave the same answer");
+}
+
+const FRAMES: &[Case] = &[
+    Case {
+        name: "read request",
+        param: (),
+        input: || READ.to_vec(),
+        ok: true,
+    },
+    Case {
+        name: "maximum frame",
+        param: (),
+        input: maximum,
+        ok: true,
+    },
+    Case {
+        name: "large trailing buffer",
+        param: (),
+        input: trailing,
+        ok: true,
+    },
+    Case {
+        name: "partial header",
+        param: (),
+        input: || READ[..6].to_vec(),
+        ok: false,
+    },
+    Case {
+        name: "partial payload",
+        param: (),
+        input: || maximum()[..259].to_vec(),
+        ok: false,
+    },
+    Case {
+        name: "length zero",
+        param: (),
+        input: || vec![0, 1, 0, 0, 0, 0, 255],
+        ok: false,
+    },
+    Case {
+        name: "length one",
+        param: (),
+        input: || vec![0, 1, 0, 0, 0, 1, 255],
+        ok: false,
+    },
+    Case {
+        name: "length maximum integer",
+        param: (),
+        input: || vec![0, 1, 0, 0, 255, 255, 255],
+        ok: false,
+    },
+    Case {
+        name: "nonzero protocol",
+        param: (),
+        input: || vec![0, 1, 255, 255, 0, 2, 255, 3],
+        ok: true,
+    },
+];
+
+/// Framing alone: `ok` means a whole ADU.
+#[divan::bench(args = FRAMES)]
+fn framing(bencher: Bencher, case: &Case) {
+    let bytes = (case.input)();
+    let whole = |bytes: &[u8]| matches!(frame(bytes), Frame::Adu { .. });
+    assert_eq!(whole(&bytes), case.ok, "{}", case.name);
+    let mut agreed = 0u64;
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(case.name)
+        .bytes(bytes.len())
+        .run(|| {
+            if whole(black_box(&bytes)) == case.ok {
+                agreed += 1;
+            }
+        });
+    assert_eq!(agreed, calls, "every call gave the same answer");
+}
+
+const FILE_REQUESTS: &[Case] = &[
+    Case {
+        name: "read one file sub-request",
+        param: (),
+        input: || vec![7, 6, 0, 1, 0, 0, 0, 1],
+        ok: true,
+    },
+    Case {
+        name: "read maximum file request",
+        param: (),
+        input: file_maximum,
+        ok: true,
+    },
+    Case {
+        name: "refuse file response size",
+        param: (),
+        input: || {
+            let mut bytes = file_maximum();
+            bytes[7] = 255;
+            bytes
+        },
+        ok: false,
+    },
+    Case {
+        name: "refuse file request count",
+        param: (),
+        input: || vec![8; 9],
+        ok: false,
+    },
+    Case {
+        name: "refuse file request oversized",
+        param: (),
+        input: trailing,
+        ok: false,
+    },
+];
+
+#[divan::bench(args = FILE_REQUESTS)]
+fn file_request(bencher: Bencher, case: &Case) {
+    reads!(bencher, case, |_p, bytes| read_file_request(bytes));
+}
+
+const READ_WRITES: &[Case] = &[
+    Case {
+        name: "read small read/write",
+        param: (),
+        input: || read_write_body(6, 3, 6, 6),
+        ok: true,
+    },
+    Case {
+        name: "read maximum read/write",
+        param: (),
+        input: || read_write_body(125, 121, 242, 242),
+        ok: true,
+    },
+    Case {
+        name: "refuse read/write count",
+        param: (),
+        input: || read_write_body(125, 121, 240, 240),
+        ok: false,
+    },
+    Case {
+        name: "refuse read/write quantity",
+        param: (),
+        input: || read_write_body(u16::MAX, 1, 2, 2),
+        ok: false,
+    },
+    Case {
+        name: "refuse read/write oversized",
+        param: (),
+        input: || vec![0xFF; 65_536],
+        ok: false,
+    },
+];
+
+#[divan::bench(args = READ_WRITES)]
+fn read_write(bencher: Bencher, case: &Case) {
+    reads!(bencher, case, |_p, bytes| read_read_write(bytes));
+}
+
+const MULTIPLE_WRITES: &[Case<MultipleWriteFunction>] = &[
+    Case {
+        name: "read two register write",
+        param: MultipleWriteFunction::Registers,
+        input: || multiple_body(2, 4, 4),
+        ok: true,
+    },
+    Case {
+        name: "read maximum register write",
+        param: MultipleWriteFunction::Registers,
+        input: || multiple_body(123, 246, 246),
+        ok: true,
+    },
+    Case {
+        name: "read maximum coil write",
+        param: MultipleWriteFunction::Coils,
+        input: || multiple_body(1968, 246, 246),
+        ok: true,
+    },
+    Case {
+        name: "refuse register write byte count",
+        param: MultipleWriteFunction::Registers,
+        input: || multiple_body(123, 245, 245),
+        ok: false,
+    },
+    Case {
+        name: "refuse coil write quantity",
+        param: MultipleWriteFunction::Coils,
+        input: || multiple_body(u16::MAX, 0, 0),
+        ok: false,
+    },
+    Case {
+        name: "refuse multiple write oversized",
+        param: MultipleWriteFunction::Registers,
+        input: || vec![0xFF; 65_536],
+        ok: false,
+    },
+];
+
+#[divan::bench(args = MULTIPLE_WRITES)]
+fn multiple_write(bencher: Bencher, case: &Case<MultipleWriteFunction>) {
+    reads!(bencher, case, |function, bytes| read_multiple_write(
+        function, bytes
+    ));
+}
+
+const MASK_WRITES: &[Case] = &[
+    Case {
+        name: "read mask write",
+        param: (),
+        input: || vec![0, 4, 0, 0xF2, 0, 0x25],
+        ok: true,
+    },
+    Case {
+        name: "refuse mask write short",
+        param: (),
+        input: || vec![0xFF; 5],
+        ok: false,
+    },
+    Case {
+        name: "refuse mask write oversized",
+        param: (),
+        input: || vec![0xFF; 65_536],
+        ok: false,
+    },
+];
+
+#[divan::bench(args = MASK_WRITES)]
+fn mask_write(bencher: Bencher, case: &Case) {
+    reads!(bencher, case, |_p, bytes| read_mask_write(bytes));
+}
+
+const DIAGNOSTICS: &[Case] = &[
+    Case {
+        name: "read query diagnostic",
+        param: (),
+        input: || vec![0, 0, 0xAB, 0xCD],
+        ok: true,
+    },
+    Case {
+        name: "read counter diagnostic",
+        param: (),
+        input: || vec![0, 0x0B, 0, 0],
+        ok: true,
+    },
+    Case {
+        name: "refuse reserved diagnostic",
+        param: (),
+        input: || vec![0, 5, 0, 0],
+        ok: false,
+    },
+];
+
+#[divan::bench(args = DIAGNOSTICS)]
+fn diagnostic(bencher: Bencher, case: &Case) {
+    reads!(bencher, case, |_p, bytes| read_diagnostic_request(bytes));
+}
+
+const MEIS: &[Case] = &[
+    Case {
+        name: "read CANopen MEI",
+        param: (),
+        input: || vec![0x0D, 0x12, 0x34],
+        ok: true,
+    },
+    Case {
+        name: "read device identification",
+        param: (),
+        input: || vec![0x0E, 0x01, 0x00],
+        ok: true,
+    },
+    Case {
+        name: "refuse device identification length",
+        param: (),
+        input: || vec![0x0E, 0x01],
+        ok: false,
+    },
+];
+
+#[divan::bench(args = MEIS)]
+fn mei(bencher: Bencher, case: &Case) {
+    reads!(bencher, case, |_p, bytes| read_mei_request(bytes));
+}
+
+const FIFOS: &[Case] = &[
+    Case {
+        name: "read FIFO pointer",
+        param: (),
+        input: || vec![0x04, 0xDE],
+        ok: true,
+    },
+    Case {
+        name: "refuse short FIFO pointer",
+        param: (),
+        input: || vec![0x04],
+        ok: false,
+    },
+];
+
+#[divan::bench(args = FIFOS)]
+fn fifo(bencher: Bencher, case: &Case) {
+    reads!(bencher, case, |_p, bytes| read_fifo_request(bytes));
+}
+
+const EMPTY_REQUESTS: &[Case<EmptyRequest>] = &[
+    Case {
+        name: "read exception status request",
+        param: EmptyRequest::ReadExceptionStatus,
+        input: Vec::new,
+        ok: true,
+    },
+    Case {
+        name: "refuse nonempty request",
+        param: EmptyRequest::ReportServerId,
+        input: || vec![0],
+        ok: false,
+    },
+];
+
+#[divan::bench(args = EMPTY_REQUESTS)]
+fn empty_request(bencher: Bencher, case: &Case<EmptyRequest>) {
+    reads!(bencher, case, |request, bytes| read_empty_request(
+        request, bytes
+    ));
+}
+
+const SINGLE_WRITES: &[Case<SingleWriteFunction>] = &[
+    Case {
+        name: "write coil on",
+        param: SingleWriteFunction::Coil,
+        input: || vec![0x12, 0x34, 0xFF, 0],
+        ok: true,
+    },
+    Case {
+        name: "refuse coil value",
+        param: SingleWriteFunction::Coil,
+        input: || vec![0x12, 0x34, 0, 1],
+        ok: false,
+    },
+    Case {
+        name: "write register",
+        param: SingleWriteFunction::Register,
+        input: || vec![0x12, 0x34, 0x56, 0x78],
+        ok: true,
+    },
+];
+
+#[divan::bench(args = SINGLE_WRITES)]
+fn single_write(bencher: Bencher, case: &Case<SingleWriteFunction>) {
+    reads!(bencher, case, |function, bytes| read_single_write(
+        function, bytes
+    ));
+}
+
+const ONE: ReadRange = ReadRange {
+    start: 0,
+    quantity: 1,
+};
+
+const RESPONSES: &[Case<ReadFunction>] = &[
+    Case {
+        name: "read normal register reply",
+        param: ReadFunction::HoldingRegisters,
+        input: || vec![3, 2, 18, 52],
+        ok: true,
+    },
+    Case {
+        name: "read normal coil reply",
+        param: ReadFunction::Coils,
+        input: || vec![1, 1, 1],
+        ok: true,
+    },
+    Case {
+        name: "refuse coil reply padding",
+        param: ReadFunction::Coils,
+        input: || vec![1, 1, 255],
+        ok: false,
+    },
+    Case {
+        name: "read busy exception reply",
+        param: ReadFunction::HoldingRegisters,
+        input: || vec![131, 6],
+        ok: true,
+    },
+    Case {
+        name: "refuse file-only exception reply",
+        param: ReadFunction::HoldingRegisters,
+        input: || vec![131, 8],
+        ok: false,
+    },
+    Case {
+        name: "refuse empty reply",
+        param: ReadFunction::HoldingRegisters,
+        input: Vec::new,
+        ok: false,
+    },
+    Case {
+        name: "refuse oversized reply",
+        param: ReadFunction::HoldingRegisters,
+        input: || vec![255; 65_536],
+        ok: false,
+    },
+];
+
+/// Replies to a read of one item at address 0.
+#[divan::bench(args = RESPONSES)]
+fn response(bencher: Bencher, case: &Case<ReadFunction>) {
+    reads!(bencher, case, |function, bytes| read_response(
+        function, ONE, bytes
+    ));
+}
+
+const READ_REQUESTS: &[Case<ReadFunction>] = &[
+    Case {
+        name: "read holding registers",
+        param: ReadFunction::HoldingRegisters,
+        input: || vec![0, 4, 0, 1],
+        ok: true,
+    },
+    Case {
+        name: "read maximum coils",
+        param: ReadFunction::Coils,
+        input: || vec![248, 48, 7, 208],
+        ok: true,
+    },
+    Case {
+        name: "read invalid quantity",
+        param: ReadFunction::Coils,
+        input: || vec![255, 255, 255, 255],
+        ok: false,
+    },
+    Case {
+        name: "read overflowing address span",
+        param: ReadFunction::Coils,
+        input: || vec![255, 255, 0, 2],
+        ok: false,
+    },
+    Case {
+        name: "read short body",
+        param: ReadFunction::HoldingRegisters,
+        input: || vec![0, 4, 0],
+        ok: false,
+    },
+    Case {
+        name: "read oversized body",
+        param: ReadFunction::HoldingRegisters,
+        input: trailing,
+        ok: false,
+    },
+];
+
+#[divan::bench(args = READ_REQUESTS)]
+fn read(bencher: Bencher, case: &Case<ReadFunction>) {
+    reads!(bencher, case, |function, bytes| read_request(
+        function, bytes
+    ));
+}
+
+const ADUS: &[Case] = &[
+    Case {
+        name: "emit read ADU",
+        param: (),
+        input: || READ[7..].to_vec(),
+        ok: true,
+    },
+    Case {
+        name: "emit maximum ADU",
+        param: (),
+        input: || maximum()[7..].to_vec(),
+        ok: true,
+    },
+    Case {
+        name: "refuse empty ADU",
+        param: (),
+        input: Vec::new,
+        ok: false,
+    },
+    Case {
+        name: "refuse oversized ADU",
+        param: (),
+        input: trailing,
+        ok: false,
+    },
+];
+
+/// An MBAP header around `pdu`.
+fn adu_of((): (), pdu: &[u8]) -> Option<impl Emit + '_> {
+    encode_adu(black_box(0x1501), black_box(0), black_box(255), pdu)
+}
+
+#[divan::bench(args = ADUS)]
+fn adu(bencher: Bencher, case: &Case) {
+    emits!(bencher, case, [0; 260], |pdu: &[u8]| pdu.len(), adu_of);
+}
+
+const EXCEPTIONS: &[Case<(u8, u8)>] = &[
+    Case {
+        name: "emit busy exception",
+        param: (0x83, 6),
+        input: Vec::new,
+        ok: true,
+    },
+    Case {
+        name: "emit high function exception",
+        param: (255, 255),
+        input: Vec::new,
+        ok: true,
+    },
+    Case {
+        name: "refuse low exception function",
+        param: (127, 6),
+        input: Vec::new,
+        ok: false,
+    },
+];
+
+#[divan::bench(args = EXCEPTIONS)]
+fn exception(bencher: Bencher, case: &Case<(u8, u8)>) {
+    emits!(bencher, case, [0; 2], |_: &[u8]| 2, |pair, _: &[u8]| {
+        let (function, code): (u8, u8) = pair;
+        encode_exception(function, code)
     });
 }
 
-fn main() {
-    let normal = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 4, 0, 1];
-    let maximum_coils = [0x15, 1, 0, 0, 0, 6, 255, 1, 248, 48, 7, 208];
-    let invalid_quantity = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 0, 255, 255];
-    let mut coalesced = vec![255; 65536];
-    coalesced[..normal.len()].copy_from_slice(&normal);
-    compare_read_request("holding request", &normal);
-    compare_read_request("maximum coil request", &maximum_coils);
-    compare_read_request("invalid quantity", &invalid_quantity);
-    compare_read_request("partial header", &normal[..6]);
-    compare_read_request("oversized length", &[0, 1, 0, 0, 255, 255, 255]);
-    compare_read_request("coalesced buffer", &coalesced);
-    measure("read one file sub-request", 8, || {
-        read_file_request(black_box(&[7, 6, 0, 1, 0, 0, 0, 1]))
+const READ_EMITS: &[Case<(ReadFunction, ReadRange)>] = &[
+    Case {
+        name: "emit read holding registers",
+        param: (
+            ReadFunction::HoldingRegisters,
+            ReadRange {
+                start: 4,
+                quantity: 1,
+            },
+        ),
+        input: Vec::new,
+        ok: true,
+    },
+    Case {
+        name: "emit maximum coil read",
+        param: (
+            ReadFunction::Coils,
+            ReadRange {
+                start: 63536,
+                quantity: 2000,
+            },
+        ),
+        input: Vec::new,
+        ok: true,
+    },
+    Case {
+        name: "refuse read quantity",
+        param: (
+            ReadFunction::HoldingRegisters,
+            ReadRange {
+                start: 0,
+                quantity: u16::MAX,
+            },
+        ),
+        input: Vec::new,
+        ok: false,
+    },
+    Case {
+        name: "refuse read address span",
+        param: (
+            ReadFunction::Coils,
+            ReadRange {
+                start: u16::MAX,
+                quantity: 2,
+            },
+        ),
+        input: Vec::new,
+        ok: false,
+    },
+];
+
+#[divan::bench(args = READ_EMITS)]
+fn read_emit(bencher: Bencher, case: &Case<(ReadFunction, ReadRange)>) {
+    emits!(bencher, case, [0; 5], |_: &[u8]| 5, |pair, _: &[u8]| {
+        let (function, range): (ReadFunction, ReadRange) = pair;
+        encode_read(function, range)
     });
-    let mut file_maximum = vec![245];
-    for _ in 0..35 {
-        file_maximum.extend_from_slice(&[6, 0, 1, 0, 0, 0, 2]);
-    }
-    measure("read maximum file request", file_maximum.len(), || {
-        read_file_request(black_box(&file_maximum))
+}
+
+const MASK_EMITS: &[Case<MaskWrite>] = &[Case {
+    name: "emit mask write",
+    param: MaskWrite {
+        address: 4,
+        and_mask: 0xF2,
+        or_mask: 0x25,
+    },
+    input: Vec::new,
+    ok: true,
+}];
+
+#[divan::bench(args = MASK_EMITS)]
+fn mask_emit(bencher: Bencher, case: &Case<MaskWrite>) {
+    emits!(bencher, case, [0; 7], |_: &[u8]| 7, |write, _: &[u8]| {
+        encode_mask_write(write)
     });
-    file_maximum[7] = 255;
-    measure("refuse file response size", file_maximum.len(), || {
-        read_file_request(black_box(&file_maximum))
-    });
-    measure("refuse file request count", 9, || {
-        read_file_request(black_box(&[8; 9]))
-    });
-    measure("refuse file request oversized", coalesced.len(), || {
-        read_file_request(black_box(&coalesced))
-    });
-    let mut mask_room = [0; 7];
-    measure("emit mask write", 7, || {
-        let mut emitter = encode_mask_write(black_box(fictionet_proto_modbus::modbus::MaskWrite {
-            address: 4,
-            and_mask: 0xF2,
-            or_mask: 0x25,
-        }))
-        .unwrap();
-        let result = emitter.emit(black_box(&mut mask_room));
-        black_box(&mask_room);
-        result
-    });
-    read_write_cost("read small read/write", &read_write_body(6, 3, 6, 6));
-    read_write_cost(
-        "read maximum read/write",
-        &read_write_body(125, 121, 242, 242),
-    );
-    read_write_cost(
-        "refuse read/write count",
-        &read_write_body(125, 121, 240, 240),
-    );
-    read_write_cost(
-        "refuse read/write quantity",
-        &read_write_body(u16::MAX, 1, 2, 2),
-    );
-    read_write_cost("refuse read/write oversized", &[0xFF; 65536]);
-    multiple_write_cost(
-        "read two register write",
-        MultipleWriteFunction::Registers,
-        &multiple_body(2, 4, 4),
-    );
-    multiple_write_cost(
-        "read maximum register write",
-        MultipleWriteFunction::Registers,
-        &multiple_body(123, 246, 246),
-    );
-    multiple_write_cost(
-        "read maximum coil write",
-        MultipleWriteFunction::Coils,
-        &multiple_body(1968, 246, 246),
-    );
-    multiple_write_cost(
-        "refuse register write byte count",
-        MultipleWriteFunction::Registers,
-        &multiple_body(123, 245, 245),
-    );
-    multiple_write_cost(
-        "refuse coil write quantity",
-        MultipleWriteFunction::Coils,
-        &multiple_body(u16::MAX, 0, 0),
-    );
-    multiple_write_cost(
-        "refuse multiple write oversized",
-        MultipleWriteFunction::Registers,
-        &[0xFF; 65536],
-    );
-    measure("read mask write", 6, || {
-        read_mask_write(black_box(&[0, 4, 0, 0xF2, 0, 0x25]))
-    });
-    measure("refuse mask write short", 5, || {
-        read_mask_write(black_box(&[0xFF; 5]))
-    });
-    let oversized_mask = [0xFF; 65536];
-    measure("refuse mask write oversized", oversized_mask.len(), || {
-        read_mask_write(black_box(&oversized_mask))
-    });
-    diagnostic_cost("read query diagnostic", &[0, 0, 0xAB, 0xCD]);
-    diagnostic_cost("read counter diagnostic", &[0, 0x0B, 0, 0]);
-    diagnostic_cost("refuse reserved diagnostic", &[0, 5, 0, 0]);
-    mei_cost("read CANopen MEI", &[0x0D, 0x12, 0x34]);
-    mei_cost("read device identification", &[0x0E, 0x01, 0x00]);
-    mei_cost("refuse device identification length", &[0x0E, 0x01]);
-    fifo_cost("read FIFO pointer", &[0x04, 0xDE]);
-    fifo_cost("refuse short FIFO pointer", &[0x04]);
-    empty_request_cost(
-        "read exception status request",
-        EmptyRequest::ReadExceptionStatus,
-        &[],
-    );
-    empty_request_cost(
-        "refuse nonempty request",
-        EmptyRequest::ReportServerId,
-        &[0],
-    );
-    single_write_cost(
-        "write coil on",
-        SingleWriteFunction::Coil,
-        &[0x12, 0x34, 0xFF, 0],
-    );
-    single_write_cost(
-        "refuse coil value",
-        SingleWriteFunction::Coil,
-        &[0x12, 0x34, 0, 1],
-    );
-    single_write_cost(
-        "write register",
-        SingleWriteFunction::Register,
-        &[0x12, 0x34, 0x56, 0x78],
-    );
-    let one = ReadRange {
-        start: 0,
-        quantity: 1,
-    };
-    response_cost(
-        "read normal register reply",
-        ReadFunction::HoldingRegisters,
-        one,
-        &[3, 2, 18, 52],
-    );
-    response_cost(
-        "read normal coil reply",
-        ReadFunction::Coils,
-        one,
-        &[1, 1, 1],
-    );
-    response_cost(
-        "refuse coil reply padding",
-        ReadFunction::Coils,
-        one,
-        &[1, 1, 255],
-    );
-    response_cost(
-        "read busy exception reply",
-        ReadFunction::HoldingRegisters,
-        one,
-        &[131, 6],
-    );
-    response_cost(
-        "refuse file-only exception reply",
-        ReadFunction::HoldingRegisters,
-        one,
-        &[131, 8],
-    );
-    response_cost(
-        "refuse empty reply",
-        ReadFunction::HoldingRegisters,
-        one,
-        &[],
-    );
-    response_cost(
-        "refuse oversized reply",
-        ReadFunction::HoldingRegisters,
-        one,
-        &[255; 65536],
-    );
-    let read = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 4, 0, 1];
-    let mut maximum = [255; 260];
-    maximum[..7].copy_from_slice(&[0x15, 1, 0, 0, 0, 254, 255]);
-    let mut trailing = vec![255; 65_536];
-    trailing[..read.len()].copy_from_slice(&read);
-    frame_cost("read request", &read);
-    frame_cost("maximum frame", &maximum);
-    frame_cost("large trailing buffer", &trailing);
-    frame_cost("partial header", &read[..6]);
-    frame_cost("partial payload", &maximum[..259]);
-    frame_cost("length zero", &[0, 1, 0, 0, 0, 0, 255]);
-    frame_cost("length one", &[0, 1, 0, 0, 0, 1, 255]);
-    frame_cost("length maximum integer", &[0, 1, 0, 0, 255, 255, 255]);
-    frame_cost("nonzero protocol", &[0, 1, 255, 255, 0, 2, 255, 3]);
-    adu_cost("emit read ADU", &read[7..]);
-    adu_cost("emit maximum ADU", &maximum[7..]);
-    adu_cost("refuse empty ADU", &[]);
-    adu_cost("refuse oversized ADU", &trailing);
-    exception_cost("emit busy exception", 0x83, 6);
-    exception_cost("emit high function exception", 255, 255);
-    exception_cost("refuse low exception function", 127, 6);
-    read_cost(
-        "read holding registers",
-        ReadFunction::HoldingRegisters,
-        &[0, 4, 0, 1],
-    );
-    read_cost(
-        "read maximum coils",
-        ReadFunction::Coils,
-        &[248, 48, 7, 208],
-    );
-    read_cost(
-        "read invalid quantity",
-        ReadFunction::Coils,
-        &[255, 255, 255, 255],
-    );
-    read_cost(
-        "read overflowing address span",
-        ReadFunction::Coils,
-        &[255, 255, 0, 2],
-    );
-    read_cost(
-        "read short body",
-        ReadFunction::HoldingRegisters,
-        &[0, 4, 0],
-    );
-    read_cost(
-        "read oversized body",
-        ReadFunction::HoldingRegisters,
-        &trailing,
-    );
-    read_emit_cost(
-        "emit read holding registers",
-        ReadFunction::HoldingRegisters,
-        ReadRange {
-            start: 4,
-            quantity: 1,
-        },
-    );
-    read_emit_cost(
-        "emit maximum coil read",
-        ReadFunction::Coils,
-        ReadRange {
-            start: 63536,
-            quantity: 2000,
-        },
-    );
-    read_emit_cost(
-        "refuse read quantity",
-        ReadFunction::HoldingRegisters,
-        ReadRange {
-            start: 0,
-            quantity: u16::MAX,
-        },
-    );
-    read_emit_cost(
-        "refuse read address span",
-        ReadFunction::Coils,
-        ReadRange {
-            start: u16::MAX,
-            quantity: 2,
-        },
-    );
 }

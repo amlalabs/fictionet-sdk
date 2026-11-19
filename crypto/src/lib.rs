@@ -1,3 +1,9 @@
+//! Cryptography for Fictionet's protocols.
+//!
+//! Traits for hashes, AEAD ciphers, key exchanges and signatures, each
+//! implemented with published crates (`sha2`, `aes-gcm`, `p256`,
+//! `x25519-dalek`, `libcrux-ml-kem` and others), and the TLS 1.2, TLS 1.3
+//! and QUIC key schedules built on them.
 #![no_std]
 
 mod aead;

@@ -6,18 +6,12 @@ theorem PushContext.retireStream {c : Config} {state : Connection} (valid : Push
     (id : Nat) : PushContext c (Http3Engine.retireStream state id) := by
   constructor
   · intro sid row found
-    simp only [Http3Engine.retireStream] at found
-    split at found
-    · cases found
-    · exact valid.row found
+    exact valid.row (Admission.of_clearAt_eq_some found).2
   · intro client push promise found sid linked
     have reference := valid.reference client found linked
     refine ⟨reference.1, ?_⟩
     intro row located
-    simp only [Http3Engine.retireStream] at located
-    split at located
-    · cases located
-    · exact reference.2 row located
+    exact reference.2 row (Admission.of_clearAt_eq_some located).2
 
 theorem PushContext.retirePush {c : Config} {state : Connection} (valid : PushContext c state)
     (push : Nat) (retirable : PushRetirable c state push) :
@@ -41,10 +35,7 @@ theorem PushContext.retirePush {c : Config} {state : Connection} (valid : PushCo
       cases located
     · exact ⟨promise, by simpa [Http3Engine.retirePush, equal] using found, linked, fields⟩
   · intro client other promise found id linked
-    simp only [Http3Engine.retirePush] at found
-    split at found
-    · cases found
-    · exact valid.reference client found linked
+    exact valid.reference client (Admission.of_clearAt_eq_some found).2 linked
 
 theorem PushContext.afterSendSection {c : Config} {state : Connection} (valid : PushContext c state)
     (id : Nat) (sec : Section) : PushContext c (Http3Engine.afterSendSection c state id sec) := by

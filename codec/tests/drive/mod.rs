@@ -1,4 +1,7 @@
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test crate that includes this module uses part of it"
+)]
 use core::fmt::Debug;
 use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::Span;
@@ -149,6 +152,10 @@ impl Tree {
         path
     }
 
+    #[allow(
+        clippy::suspicious_operation_groupings,
+        reason = "a line either starts after the one before or is the same span"
+    )]
     fn inside(&mut self, name: Name, span: Span) {
         assert!(span.start <= span.end, "{name:?} ends before it starts");
         if let Some((group, within, before)) = self.open.last_mut() {
@@ -280,16 +287,35 @@ impl View for Tree {
 pub struct Varied(pub u64);
 
 impl Varied {
-    pub fn next(&mut self) -> u64 {
+    pub const fn next(&mut self) -> u64 {
         self.0 = self
             .0
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         self.0 ^ self.0 >> 29
     }
 
+    /// The low byte of the next number.
+    pub const fn next_u8(&mut self) -> u8 {
+        self.next().to_le_bytes()[0]
+    }
+
+    /// The low two bytes of the next number.
+    pub const fn next_u16(&mut self) -> u16 {
+        let [a, b, ..] = self.next().to_le_bytes();
+        u16::from_le_bytes([a, b])
+    }
+
+    /// The low four bytes of the next number.
+    pub const fn next_u32(&mut self) -> u32 {
+        let [a, b, c, d, ..] = self.next().to_le_bytes();
+        u32::from_le_bytes([a, b, c, d])
+    }
+
     pub fn bytes(&mut self, len: usize) -> Vec<u8> {
-        (0..len).map(|_| (self.next() >> 24) as u8).collect()
+        (0..len)
+            .map(|_| (self.next() >> 24).to_le_bytes()[0])
+            .collect()
     }
 }
 
@@ -313,9 +339,9 @@ where
 pub fn property<'wire, L>(value: &L::Value, source: &'wire [u8]) -> Result<Vec<u8>, L::Error>
 where
     L: Layout<'wire>,
-    L::Value: core::fmt::Debug + PartialEq,
-    L::Error: core::fmt::Debug,
-    <L::Parser as Parse>::Error: core::fmt::Debug + PartialEq,
+    L::Value: Debug + PartialEq,
+    L::Error: Debug,
+    <L::Parser as Parse>::Error: Debug + PartialEq,
 {
     let wire = emit_in(L::emitter(value, source)?, 4096);
     for size in [1, 2, 7] {
@@ -325,16 +351,16 @@ where
             "emission is independent of output room"
         );
     }
-    let whole = run(L::parser(), &[&wire]).map_err(|error| Into::into(error))?;
+    let whole = run(L::parser(), &[&wire]).map_err(Into::into)?;
     assert_eq!(
         whole,
         [Fed::Last(*value)],
         "encoding preserves message values and positions"
     );
     for cut in 0..=wire.len() {
-        let (first, second) = wire.split_at(cut);
+        let halves = <[&[u8]; 2]>::from(wire.split_at(cut));
         assert_eq!(
-            run(L::parser(), &[first, second]),
+            run(L::parser(), &halves),
             Ok(whole.clone()),
             "parsing is independent of input boundaries"
         );
@@ -342,8 +368,7 @@ where
     let chunks: Vec<&[u8]> = wire.chunks(1).collect();
     assert_eq!(run(L::parser(), &chunks), Ok(whole));
     let mut tree = Tree::default();
-    fictionet_codec::view::read(&mut L::parser(), &wire, 0, &mut tree)
-        .map_err(|error| Into::into(error))?;
+    fictionet_codec::view::read(&mut L::parser(), &wire, 0, &mut tree).map_err(Into::into)?;
     tree.closed();
     assert!(
         tree.leaves

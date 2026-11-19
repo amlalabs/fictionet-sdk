@@ -296,17 +296,21 @@ theorem local_parameters_valid {s t : QuicConnSpec.Machine} {ev : QuicConnSpec.E
 
 /-- Spec done check 3, connection to streams: the two parameter sets the
 connection emits start a streams machine (`Initial`), which is then bounded
-and never refuses an input (`reachable_bounded`, `reachable_progress`). -/
+and never refuses an input (`reachable_bounded`, `reachable_progress`), with a
+configuration they fit (`Configured`: the local limits within the receive
+windows, valid send limits). -/
 theorem parameters_start_streams {s t s' t' : QuicConnSpec.Machine} {ev ev' : QuicConnSpec.Event}
     {out out' : List QuicConnSpec.Effect} (peerStep : QuicConnSpec.Step s ev out t)
     (localStep : QuicConnSpec.Step s' ev' out' t') (pp lp : QuicConnSpec.Parameters)
     (peer : QuicConnSpec.Effect.streamParameters pp ∈ out)
     (own : QuicConnSpec.Effect.tlsParameters lp ∈ out') (server : Bool)
-    (window : UInt64 := 65536) :
-    Reachable (init server (streamParameters lp) (streamParameters pp) 1000 window) :=
-  .start ⟨server, streamParameters lp, streamParameters pp, 1000, window,
-    local_parameters_valid localStep lp own, peer_parameters_valid peerStep pp peer,
-    by decide, rfl⟩
+    (window connectionWindow : UInt64) (sendLimits : Limits)
+    (configured : Configured (streamParameters lp) window connectionWindow sendLimits) :
+    Reachable (init server (streamParameters lp) (streamParameters pp) 1000 window connectionWindow
+      sendLimits) :=
+  .start ⟨server, streamParameters lp, streamParameters pp, 1000, window, connectionWindow,
+    sendLimits, local_parameters_valid localStep lp own, peer_parameters_valid peerStep pp peer,
+    by decide, configured, rfl⟩
 
 /-- The connection's close report (`Effect.streamClosed`) is an input the
 streams engine takes in every state; afterwards the streams machine is closed

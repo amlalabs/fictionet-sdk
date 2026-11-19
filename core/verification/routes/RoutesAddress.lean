@@ -347,6 +347,9 @@ theorem decode_body_extra {S : Type} (inst : Source S U8) (ipv6 : Bool) (wanted 
   rw [hnext]
   simp [hcw]
 
+/-- `u128::from` on a `u8` is the zero-extending cast `as u128`. -/
+theorem from_u8 (x : U8) : core.convert.num.FromU128U8.from x = UScalar.cast .U128 x := rfl
+
 set_option maxRecDepth 8192 in
 /-- A byte of the address: shifted into the value. -/
 theorem decode_body_byte {S : Type} (inst : Source S U8) (ipv6 : Bool) (wanted : U32)
@@ -369,7 +372,7 @@ theorem decode_body_byte {S : Type} (inst : Source S U8) (ipv6 : Bool) (wanted :
   refine ⟨v1, c1, ?_, by rw [ha2, hm2, hb2, e256], by rw [hc2, e1]⟩
   unfold routes.decode_loop.body
   rw [hnext]
-  simp [hcw, hm1, hb1, ha1, hc1']
+  simp [hcw, hm1, from_u8, hb1, ha1, hc1']
 
 theorem decode_loop_spec {S : Type} (inst : Source S U8) (view : S → List U8)
     (hlaw : Lawful inst view) (ipv6 : Bool) (wanted : U32)

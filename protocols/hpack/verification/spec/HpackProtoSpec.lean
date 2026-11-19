@@ -1,11 +1,16 @@
-import HuffmanProtoSpec
+module
+
+public import HuffmanProtoSpec
+public import Admission
+
+@[expose] public section
 
 /-!
 # HPACK (RFC 7541): the wire format and its rules
 
 ## MUST and MUST NOT coverage
-
-State and processing rules, including the RFC checks, live in the engine
+State and processing rules, including the RFC checks, live in
+`HpackDecodeSpec`; the table below names them.
 module `Http2EngineSpec.Hpack`; their `Hpack` names are preserved below.
 
 | RFC section | Requirement | Definition |
@@ -71,8 +76,8 @@ allowed choices rather than one answer.
   value validity (lowercase names, no CR/LF): these are HTTP/2 rules
   (RFC 9113 §6.5.2, §8.2). HPACK treats names and values as opaque octets
   (§1.3), so this spec accepts any octets, including empty names.
-Appendix C worked examples are checked in the engine module
-`Http2EngineSpec.Hpack`.
+Appendix C worked examples are checked in `HpackDecodeSpec` and, on the
+translated decoder, in `HpackRefines.Witnesses`.
 
 ## One error
 
@@ -173,7 +178,7 @@ octets, plus 32, measured without Huffman encoding. -/
 def entrySize (f : Field) : Nat := f.name.length + f.value.length + 32
 
 /-- §4.1: the size of the dynamic table is the sum of its entries' sizes. -/
-def tableSize (t : List Field) : Nat := (t.map entrySize).sum
+def tableSize (t : List Field) : Nat := Admission.charge entrySize t
 
 /-! ## §5.1 Integer representation
 
@@ -186,42 +191,47 @@ octet, least significant group first. -/
 abbrev contValue := PrefixInt.contValue
 
 /-- The shape of the continuation octets (§5.1): one or more octets, the most
-significant bit set on every octet except the last, clear on the last. -/
-def ContShape : Bytes → Prop
-  | [] => False
-  | [c] => c.toNat < 128
-  | c :: d :: cs => 128 ≤ c.toNat ∧ ContShape (d :: cs)
+significant bit set on every octet except the last, clear on the last. This
+is the prefix-int continuation list (`PrefixInt.isContList`). -/
+abbrev ContShape (bs : Bytes) : Prop := PrefixInt.isContList bs = true
 
 /-- §5.1: `bs` is a representation of the integer `v` with an `n`-bit prefix
-(`1 ≤ n ≤ 8`), where the high `8 - n` bits of the first octet are `hi`.
+(`1 ≤ n ≤ 8`), where the high `8 - n` bits of the first octet are `hi`: an
+encoding the prefix-int encoder rule allows (`PrefixInt.EncoderMay`) for the
+value with those flag bits.
 
 If `v < 2^n - 1`, it is the prefix itself and nothing follows. Otherwise the
-prefix is all ones and the continuation octets encode `v - (2^n - 1)`.
-The continuation octets may end in groups of zero bits (the RFC notes an
-encoder can send "a large number of zero values"); these are valid encodings
-of the same value, and only an implementation limit can reject them. -/
-def IntWire (n hi v : Nat) : Bytes → Prop
-  | [] => False
-  | b :: rest =>
-    b.toNat / 2 ^ n = hi ∧
-    if v < 2 ^ n - 1 then b.toNat % 2 ^ n = v ∧ rest = []
-    else b.toNat % 2 ^ n = 2 ^ n - 1 ∧ ContShape rest ∧
-      contValue rest = v - (2 ^ n - 1)
+prefix is all ones and the continuation octets encode `v - (2^n - 1)`
+(`intWire_cons_iff`). The continuation octets may end in groups of zero bits
+(the RFC notes an encoder can send "a large number of zero values"); these
+are valid encodings of the same value, and only an implementation limit can
+reject them. -/
+def IntWire (n hi v : Nat) (bs : Bytes) : Prop := PrefixInt.EncoderMayAt n hi v bs
 
-instance decContShape : (bs : Bytes) → Decidable (ContShape bs)
-  | [] => isFalse id
-  | [c] => inferInstanceAs (Decidable (c.toNat < 128))
-  | c :: d :: cs =>
-    have := decContShape (d :: cs)
-    inferInstanceAs (Decidable (128 ≤ c.toNat ∧ ContShape (d :: cs)))
+instance decContShape (bs : Bytes) : Decidable (ContShape bs) :=
+  inferInstanceAs (Decidable (PrefixInt.isContList bs = true))
 
-instance decIntWire (n hi v : Nat) : (bs : Bytes) → Decidable (IntWire n hi v bs)
-  | [] => isFalse id
-  | b :: rest =>
-    inferInstanceAs (Decidable (b.toNat / 2 ^ n = hi ∧
+instance decIntWire (n hi v : Nat) (bs : Bytes) : Decidable (IntWire n hi v bs) :=
+  inferInstanceAs (Decidable (PrefixInt.EncoderMayAt n hi v bs))
+
+/-- No integer representation is empty. -/
+theorem intWire_nil {n hi v : Nat} : ¬ IntWire n hi v [] :=
+  fun ⟨_, _, _, _, he, _⟩ => List.cons_ne_nil _ _ he.symm
+
+/-- An integer representation names a prefix size the RFC defines. -/
+theorem intWire_valid {n hi v : Nat} {bs : Bytes} (h : IntWire n hi v bs) : 1 ≤ n ∧ n ≤ 8 :=
+  h.1
+
+/-- §5.1, the representation octet by octet: the first octet keeps `hi` above
+the prefix; a value below `2^n - 1` is the prefix alone; otherwise the prefix
+is all ones and the continuation octets carry `v - (2^n - 1)`. -/
+theorem intWire_cons_iff {n : Nat} (hn : 1 ≤ n ∧ n ≤ 8) (hi v : Nat) (b : UInt8) (rest : Bytes) :
+    IntWire n hi v (b :: rest) ↔
+      b.toNat / 2 ^ n = hi ∧
       if v < 2 ^ n - 1 then b.toNat % 2 ^ n = v ∧ rest = []
       else b.toNat % 2 ^ n = 2 ^ n - 1 ∧ ContShape rest ∧
-        contValue rest = v - (2 ^ n - 1)))
+        contValue rest = v - (2 ^ n - 1) :=
+  PrefixInt.encoderMayAt_cons_iff hn hi v b rest
 
 /-- The uses of integers (§5.1, and erratum 5094 adding the table size). An
 implementation may set a different limit for each use (§5.1). -/

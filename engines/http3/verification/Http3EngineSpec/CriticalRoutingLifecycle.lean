@@ -5,10 +5,7 @@ namespace Http3Engine.Refinement
 theorem CriticalRouting.retireStream {state : Connection} (valid : CriticalRouting state)
     (id : Nat) : CriticalRouting (Http3Engine.retireStream state id) := by
   intro other row found
-  simp only [Http3Engine.retireStream] at found
-  split at found
-  · cases found
-  · exact valid other row found
+  exact valid other row (Admission.of_clearAt_eq_some found).2
 
 theorem CriticalRouting.retirePush {state : Connection} (valid : CriticalRouting state)
     (push : Nat) : CriticalRouting (Http3Engine.retirePush state push) := valid

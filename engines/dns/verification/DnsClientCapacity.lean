@@ -44,23 +44,13 @@ private theorem uniqueHandles_append {ps : List Pending} (h : UniqueHandles ps)
 private theorem clientCredits_map_le (ps : List Pending) (f : Pending → Pending)
     (h : ∀ p ∈ ps, pendingCredits (f p) ≤ pendingCredits p) :
     clientCredits (ps.map f) ≤ clientCredits ps := by
-  induction ps with
-  | nil => exact Nat.le_refl _
-  | cons p ps ih =>
-    exact Nat.add_le_add (h p List.mem_cons_self)
-      (ih fun q hq => h q (List.mem_cons_of_mem _ hq))
+  unfold clientCredits
+  rw [Admission.charge_map]
+  exact Admission.charge_le_charge _ h
 
 private theorem clientCredits_filter_le (ps : List Pending) (f : Pending → Bool) :
-    clientCredits (ps.filter f) ≤ clientCredits ps := by
-  induction ps with
-  | nil => exact Nat.le_refl _
-  | cons p ps ih =>
-    cases hf : f p
-    · simp only [List.filter_cons, hf, Bool.false_eq_true, ↓reduceIte]
-      change clientCredits (ps.filter f) ≤ pendingCredits p + clientCredits ps
-      omega
-    · simp only [List.filter_cons, hf, ↓reduceIte]
-      exact Nat.add_le_add_left ih _
+    clientCredits (ps.filter f) ≤ clientCredits ps :=
+  Admission.charge_filter_le _ f ps
 
 private theorem clientCredits_replace (ps : List Pending) (p p' : Pending) (cost : Nat)
     (hu : UniqueHandles ps) (hp : p ∈ ps)
@@ -81,7 +71,7 @@ private theorem clientCredits_replace (ps : List Pending) (p p' : Pending) (cost
             rw [hyEq]
             omega
           · exact Nat.le_refl _)
-      simp only [clientCredits, List.map_cons, hx, ↓reduceIte, List.sum_cons]
+      simp only [clientCredits, List.map_cons, hx, ↓reduceIte, Admission.charge_cons]
       change pendingCredits p' + clientCredits
         (xs.map fun x => if x.request.handle = p.request.handle then p' else x) + cost ≤ _
       change pendingCredits x + clientCredits xs ≥ _
@@ -94,7 +84,7 @@ private theorem clientCredits_replace (ps : List Pending) (p p' : Pending) (cost
       have hb := ih
         (fun a ha b hb hk => hu a (List.mem_cons_of_mem x ha) b (List.mem_cons_of_mem x hb) hk)
         hpmem
-      simpa only [clientCredits, List.map_cons, hx, ↓reduceIte, List.sum_cons, Nat.add_assoc] using
+      simpa only [clientCredits, List.map_cons, hx, ↓reduceIte, Admission.charge_cons, Nat.add_assoc] using
         Nat.add_le_add_left hb (pendingCredits x)
 
 private theorem uniqueHandles_clear {s : State} (hu : UniqueHandles s.lookups) (p : Pending) :
@@ -228,6 +218,127 @@ theorem transition_uniqueHandles {cfg : Config} {s t : State} {i : Input}
         (uniqueHandles_service hservice (uniqueHandles_advance cfg s elapsed hu)))
   | _ => exact hu
 
+/-! RFC 1035 section 7.1 and RFC 5452 section 9.2: `beginLookup` is the only
+change that adds a lookup, and it runs only under `LookupRoom`. Every other
+change maps the list in place or filters it, so the count of outstanding
+lookups never passes `maxLookups`. -/
+
+private theorem fewer_finish (s : State) (p : Pending) (r : Result) :
+    (finish s p r).lookups.length ≤ s.lookups.length := by
+  simpa only [finish, enqueue, clearQueries] using List.length_filter_le _ _
+
+private theorem same_recordRtt (s : State) (p : Pending) (r : Route) :
+    (recordRtt s p r).lookups.length = s.lookups.length := by
+  unfold recordRtt
+  split
+  · rfl
+  · split <;> rfl
+
+private theorem same_touch (s : State) (r : Route) :
+    (touch s r).lookups.length = s.lookups.length := by
+  cases r <;> rfl
+
+private theorem same_sent {cfg : Config} (s : State) (p : Pending) (a : Attempt)
+    (e : Dns.Endpoint) (d : Nat) :
+    (sentState cfg s p a e d).lookups.length = s.lookups.length := by
+  cases hroute : a.route <;> simp only [sentState, enqueue, touch, hroute, List.length_map]
+
+private theorem same_open (cfg : Config) (s : State) (p : Pending) (l e : Dns.Endpoint) :
+    (startOpen cfg s p l e).lookups.length = s.lookups.length := by
+  simp only [startOpen, enqueue, List.length_map]
+
+private theorem fewer_removeServer (s : State) (p : Pending) (e : Dns.Endpoint)
+    (immediate : Bool) : (removeServer s p e immediate).lookups.length ≤ s.lookups.length := by
+  by_cases he : ((liveServers p).filter (· != e)).isEmpty = true
+  · simp only [removeServer, he]
+    exact fewer_finish _ _ _
+  · simp only [removeServer, he, Bool.false_eq_true, ↓reduceIte, List.length_map,
+      Nat.le_refl]
+
+private theorem fewer_serviceOne {cfg : Config} {p : Pending} {s t : State}
+    (h : ServiceOne cfg p s t) : t.lookups.length ≤ s.lookups.length := by
+  cases h <;> first
+    | exact Nat.le_refl _
+    | exact Nat.le_of_eq (same_sent _ _ _ _ _)
+    | exact Nat.le_of_eq (same_open _ _ _ _ _)
+    | exact fewer_finish _ _ _
+
+private theorem fewer_service {cfg : Config} {ps : List Pending} {s t : State}
+    (h : Service cfg ps s t) : t.lookups.length ≤ s.lookups.length := by
+  induction h with
+  | nil => exact Nat.le_refl _
+  | cons _ _ _ _ _ h _ ih => exact Nat.le_trans ih (fewer_serviceOne h)
+
+private theorem fewer_advance (cfg : Config) (s : State) (elapsed : Nat) :
+    (advance cfg s elapsed).lookups.length ≤ s.lookups.length := by
+  unfold advance
+  exact foldl_inv (fun t : State => t.lookups.length ≤ s.lookups.length)
+    (fun acc p => finish acc p
+      (.failed (if p.request.deadline ≤ acc.now then .timeout else .exhausted)))
+    (fun _ _ h => Nat.le_trans (fewer_finish _ _ _) h) _ _ (Nat.le_refl _)
+
+private theorem same_lose (s : State) (key : Nat) :
+    (loseConnection s key).lookups.length = s.lookups.length := by
+  simp only [loseConnection, List.length_map]
+
+private theorem same_answer {cfg : Config} {s t : State} (h : AnswerAll cfg s t) :
+    t.lookups.length = s.lookups.length := by
+  induction h with
+  | done => rfl
+  | answer _ _ a _ _ _ _ ih =>
+    rw [ih]
+    cases a.route <;> rfl
+
+private theorem same_closeIdle (cfg : Config) (s : State) :
+    (closeIdle cfg s).lookups.length = s.lookups.length :=
+  foldl_inv (fun t : State => t.lookups.length = s.lookups.length)
+    (fun acc (c : Connection) => enqueue (loseConnection acc c.key) (.close c.key))
+    (fun _ _ h => (same_lose _ _).trans h) _ _ rfl
+
+private theorem fewer_receive {cfg : Config} {r : Route} {m : Dns.Message} {size : Nat}
+    {s t : State} (h : Receive cfg r m size s t) : t.lookups.length ≤ s.lookups.length := by
+  cases h with
+  | finish p => exact Nat.le_trans (fewer_finish _ _ _) (Nat.le_of_eq (same_recordRtt _ _ _))
+  | ednsFail p => exact Nat.le_trans (fewer_finish _ _ _) (Nat.le_of_eq (same_recordRtt _ _ _))
+  | canonical p =>
+    simp only [canonicalState, clearQueries, List.length_map]
+    exact Nat.le_of_eq (same_recordRtt _ _ _)
+  | truncated p =>
+    simp only [retryTcp, List.length_map]
+    exact Nat.le_of_eq (same_recordRtt _ _ _)
+  | ednsFallback p =>
+    simp only [retryClassic, List.length_map]
+    exact Nat.le_of_eq (same_recordRtt _ _ _)
+  | serverFault p e imm =>
+    simp only [consumeAttempt, List.length_map]
+    exact Nat.le_trans (fewer_removeServer _ _ _ _) (Nat.le_of_eq (same_recordRtt _ _ _))
+  | error => exact Nat.le_refl _
+  | busy => exact Nat.le_refl _
+  | question => exact Nat.le_refl _
+  | _ => exact Nat.le_refl _
+
+/-- Every transition keeps the outstanding lookups within `maxLookups`. -/
+theorem transition_lookupsBounded {cfg : Config} {s t : State} {i : Input}
+    {o : Option Output} (h : Transition cfg s i o t) (hb : s.lookups.length ≤ cfg.maxLookups) :
+    t.lookups.length ≤ cfg.maxLookups := by
+  cases h with
+  | lookup l _ _ hroom =>
+    simp only [beginLookup, List.length_append, List.length_cons, List.length_nil]
+    exact hroom.1
+  | receive _ r _ _ _ hr => exact Nat.le_trans (fewer_receive hr) (by rw [same_touch]; exact hb)
+  | malformed r => simpa only [enqueue, same_touch] using hb
+  | closed key => rwa [same_lose]
+  | abortConnection key =>
+    split
+    · simpa only [enqueue, same_lose] using hb
+    · exact hb
+  | answer a => simpa only [same_touch, answerQuestion, enqueue] using hb
+  | reduceUdp => simpa only [List.length_map] using hb
+  | tick mid final elapsed hservice hanswer =>
+    rw [same_closeIdle, same_answer hanswer]
+    exact Nat.le_trans (fewer_service hservice) (Nat.le_trans (fewer_advance cfg s elapsed) hb)
+  | _ => exact hb
+
 theorem Obligations.uniqueHandles {σ : Type} {impl : Engine σ} {host : Host}
     (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
     (hr : impl.Reachable cfg st) : UniqueHandles (impl.view st).lookups := by
@@ -238,21 +349,12 @@ theorem Obligations.uniqueHandles {σ : Type} {impl : Engine σ} {host : Host}
     cases hp
   | step st i hr hi ih => exact transition_uniqueHandles (h.refines cfg hc st i hr hi) ih
 
-private theorem clientCredits_ge_length (ps : List Pending) : ps.length ≤ clientCredits ps := by
-  induction ps with
-  | nil => exact Nat.le_refl _
-  | cons p ps ih =>
-    change ps.length + 1 ≤ pendingCredits p + clientCredits ps
-    unfold pendingCredits
-    omega
+private theorem clientCredits_ge_length (ps : List Pending) : ps.length ≤ clientCredits ps :=
+  Admission.length_le_charge _ (fun p _ => by unfold pendingCredits; omega)
 
 private theorem clientCredits_partition (ps : List Pending) (f : Pending → Bool) :
-    clientCredits (ps.filter f) + clientCredits (ps.filter fun p => !f p) = clientCredits ps := by
-  induction ps with
-  | nil => rfl
-  | cons p ps ih =>
-    cases h : f p <;> simp only [List.filter_cons, h, Bool.not_false, Bool.not_true,
-      Bool.false_eq_true, ↓reduceIte, clientCredits, List.map_cons, List.sum_cons] at * <;> omega
+    clientCredits (ps.filter f) + clientCredits (ps.filter fun p => !f p) = clientCredits ps :=
+  Admission.charge_filter_add_filter_not _ f ps
 
 private theorem clientCredits_filter_mono (ps : List Pending) (f g : Pending → Bool)
     (h : ∀ p ∈ ps, f p = true → g p = true) :
@@ -271,7 +373,7 @@ private theorem clientCredits_filter_mono (ps : List Pending) (f g : Pending →
         omega
     | true =>
       have hg := h p List.mem_cons_self hf
-      simpa only [List.filter_cons, hf, hg, ↓reduceIte, clientCredits, List.map_cons, List.sum_cons]
+      simpa only [List.filter_cons, hf, hg, ↓reduceIte, clientCredits, Admission.charge_cons]
         using Nat.add_le_add_left ht (pendingCredits p)
 
 private def finishExpired (s : State) (p : Pending) : State :=
@@ -351,11 +453,9 @@ private theorem retainedCredits_touch (s : State) (r : Route) :
 private theorem clientCredits_map_eq (ps : List Pending) (f : Pending → Pending)
     (h : ∀ p ∈ ps, (f p).remaining = p.remaining) :
     clientCredits (ps.map f) = clientCredits ps := by
-  simp only [clientCredits, List.map_map]
-  congr 1
-  apply List.map_congr_left
-  intro p hp
-  simp only [Function.comp_apply, pendingCredits, h p hp]
+  unfold clientCredits
+  rw [Admission.charge_map]
+  exact Admission.charge_congr _ (fun p hp => by simp only [pendingCredits, h p hp])
 
 private theorem retainedCredits_clear (s : State) (p : Pending) :
     retainedCredits (clearQueries s p) ≤ retainedCredits s := by
@@ -756,7 +856,8 @@ private theorem nextRound_length (cfg : Config) (p : Pending) (e : Dns.Endpoint)
   have hold : old.length ≤ p.round.length := by
     unfold old
     split <;> simp
-  change (if live.all (fun r => r ∈ e :: old) then [] else e :: old).length ≤ _
+  have herase : (old.erase e).length ≤ old.length := List.length_erase_le
+  change (if live.all (fun r => r ∈ e :: old.erase e) then [] else e :: old.erase e).length ≤ _
   split <;> simp only [List.length_nil, List.length_cons] <;> omega
 
 private theorem traceBound_remaining {cfg : Config} {p : Pending} (hp : TraceBound cfg p)
@@ -970,8 +1071,8 @@ theorem Obligations.traces_bound {σ : Type} {impl : Engine σ} {host : Host}
 
 private theorem retainedCredits_begin (cfg : Config) (s : State) (l : Lookup) :
     retainedCredits (beginLookup cfg s l) = retainedCredits s + (2 * cfg.workLimit + 1) := by
-  simp only [beginLookup, retainedCredits, clientCredits, List.map_append, List.map_cons,
-    List.map_nil, List.sum_append, List.sum_cons, List.sum_nil, pendingCredits]
+  simp only [beginLookup, retainedCredits, clientCredits, Admission.charge_append,
+    Admission.charge_singleton, pendingCredits]
   omega
 
 private theorem retainedCredits_established (s : State) (c : Connection) :
@@ -1095,7 +1196,7 @@ private theorem histories_recordRtt {s : State} (hs : HistoriesBounded s) (p : P
     split
     · refine ⟨hs.1, ?_⟩
       have ht := List.length_take_le 1023
-        (s.rtts.filter fun (a, b, _) => a.addr != l.addr || b != r)
+        (Admission.eraseKey rttKey (l.addr, r) s.rtts)
       exact Nat.add_le_add_right ht 1
     · exact hs
 

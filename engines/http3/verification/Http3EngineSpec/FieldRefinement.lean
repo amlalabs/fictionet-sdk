@@ -13,7 +13,8 @@ def referencedField (pair : Qpack.Entry × Option Nat) : FieldLine × Option Nat
 theorem dynamic_field_protocol (table : Table) (absolute : Nat) :
     table.dynamicField absolute =
       ((tableView table).getAbs absolute).map (fun entry => ⟨entry.name, entry.value, false⟩) := by
-  simp only [Table.dynamicField, Qpack.DynTable.getAbs, tableView, List.getElem?_map]
+  rw [Qpack.DynTable.getAbs_eq_entry]
+  simp only [Table.dynamicField, tableView, List.getElem?_map]
   split
   · simp only [Option.map_map]
     rfl

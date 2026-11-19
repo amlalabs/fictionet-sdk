@@ -27,7 +27,7 @@ theorem receive4_ttl {cfg s packet link after} (h : Receive4 cfg s packet link a
     rcases ‹_ = _ ∨ (_ ∧ _ = _)› with same | ⟨_, same⟩ <;> subst same <;> rfl
   | finish =>
     rename_i dispatch
-    simpa only [Machine.put] using dispatch4_ttl dispatch
+    simpa only [Machine.put_eq] using dispatch4_ttl dispatch
   | _ => first | rfl | simp [Machine.drop, report_ttl]
 
 theorem receive6_ttl {cfg s packet limit next position field first multicast fragmented after}
@@ -36,7 +36,7 @@ theorem receive6_ttl {cfg s packet limit next position field first multicast fra
   induction h with
   | upper => rename_i dispatch; exact dispatch6_ttl dispatch
   | atomic => rename_i ih; exact ih
-  | finish => rename_i ih; simpa only [Machine.put] using ih
+  | finish => rename_i ih; simpa only [Machine.put_eq] using ih
   | _ => first | rfl | simp [Machine.drop, report_ttl]
 
 theorem drain_ttl {cfg s after} (h : IcmpDrain cfg s after) : after.ttl = s.ttl := by
@@ -63,7 +63,7 @@ theorem transition_valid {cfg s message after} (h : Transition cfg s message aft
   | tick =>
     rename_i later drain
     have same := drain_ttl drain
-    simpa only [Valid, same, Machine.tick] using before
+    simpa only [Valid, same, Machine.tick_eq] using before
   | portUnreachable4 =>
     rename_i handled
     have same := drain_ttl handled

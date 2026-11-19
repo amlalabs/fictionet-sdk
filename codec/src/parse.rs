@@ -8,20 +8,25 @@ use fictionet_core::{SM, Source, Time};
 /// What a parser gives: part of a value, or the last part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fed<T> {
+    /// A part of the value; more parts follow.
     More(T),
+    /// The last part of the value, or all of it.
     Last(T),
 }
 
 impl<T> Fed<T> {
+    /// Applies `with` to the part, keeping whether it is the last.
     pub fn map<U>(self, with: impl FnOnce(T) -> U) -> Fed<U> {
         match self {
             Self::More(value) => Fed::More(with(value)),
             Self::Last(value) => Fed::Last(with(value)),
         }
     }
+    /// Whether this is the last part.
     pub const fn is_last(&self) -> bool {
         matches!(self, Self::Last(_))
     }
+    /// The part, whether it is the last or not.
     pub fn found(self) -> T {
         match self {
             Self::More(value) | Self::Last(value) => value,
@@ -31,9 +36,20 @@ impl<T> Fed<T> {
 
 /// A byte machine whose outputs hold values and positions, never input buffers.
 pub trait Parse: SM<u8> + Source<Result<Fed<Self::Out>, Self::Error>> {
+    /// What the parser gives for each part of a value.
     type Out;
+    /// Each way the input can fail to be a value.
     type Error;
+    /// Tells the parser the input has ended. Some parsers give their last
+    /// output, or report a cut input, from `next` after this.
+    ///
+    /// # Errors
+    ///
+    /// Returns the parser's error when the input ended inside a value.
+    /// Input that ends before the first byte of a value is not an error.
     fn end(&mut self) -> Result<(), Self::Error>;
+    /// Puts the parser back at the start of a value, with the same
+    /// settings.
     fn reset(&mut self);
     /// Shows a value using bytes supplied by their owner.
     fn show<V: View>(&self, found: &Self::Out, place: Place<'_>, output: &mut V);
@@ -83,22 +99,33 @@ pub fn pull<P: Bytewise, I: Source<u8>>(parser: &mut P, now: Time, inputs: &mut 
 /// Positions counted from the first byte of a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
+    /// The position of the first byte.
     pub start: usize,
+    /// The position just after the last byte.
     pub end: usize,
 }
 
 impl Span {
+    /// No bytes, at position zero.
     pub const EMPTY: Self = Self { start: 0, end: 0 };
+    /// The count of bytes in the span, or zero if `end` is before `start`.
+    #[must_use]
     pub const fn len(&self) -> usize {
         self.end.saturating_sub(self.start)
     }
+    /// Whether the span holds no bytes.
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.end <= self.start
     }
+    /// The bytes of `bytes` at this span, if the span is inside them.
+    #[must_use]
     pub fn of<'a>(&self, bytes: &'a [u8]) -> Option<&'a [u8]> {
         bytes.get(self.start..self.end)
     }
-    pub fn shifted(self, by: usize) -> Option<Self> {
+    /// The span moved `by` bytes later, if both ends still fit a `usize`.
+    #[must_use]
+    pub const fn shifted(self, by: usize) -> Option<Self> {
         match (self.start.checked_add(by), self.end.checked_add(by)) {
             (Some(start), Some(end)) => Some(Self { start, end }),
             _ => None,
@@ -107,6 +134,7 @@ impl Span {
 }
 
 /// The bytes after the first `used`.
+#[must_use]
 pub fn rest(input: &[u8], used: usize) -> &[u8] {
     match input.get(used..) {
         Some(bytes) => bytes,
@@ -116,6 +144,7 @@ pub fn rest(input: &[u8], used: usize) -> &[u8] {
 
 /// The byte at `at`, if there is one.
 #[inline]
+#[must_use]
 pub fn byte_at(bytes: &[u8], at: usize) -> Option<u8> {
     match bytes.get(at) {
         Some(&byte) => Some(byte),
@@ -125,6 +154,7 @@ pub fn byte_at(bytes: &[u8], at: usize) -> Option<u8> {
 
 /// The last byte, if there is one.
 #[inline]
+#[must_use]
 pub fn last_byte(bytes: &[u8]) -> Option<u8> {
     match bytes.len().checked_sub(1) {
         Some(at) => byte_at(bytes, at),
@@ -163,7 +193,7 @@ pub struct Be;
 pub struct Le;
 
 /// The byte of `value` that has `bytes` bytes below it.
-fn shifted_down(value: u64, bytes: u32) -> u8 {
+const fn shifted_down(value: u64, bytes: u32) -> u8 {
     if bytes < 8 {
         (value >> (bytes * 8)) as u8
     } else {
@@ -222,7 +252,7 @@ macro_rules! numbers {
 
             #[inline]
             fn wide(self) -> u64 {
-                self as u64
+                u64::from(self)
             }
         }
     )*};
@@ -231,6 +261,7 @@ numbers!(u8, u16, u32, u64);
 
 /// `value` as a `T`, if a `T` holds it.
 #[inline]
+#[must_use]
 pub fn narrow<T: Number>(value: u64) -> Option<T> {
     if value <= T::MAX {
         Some(T::narrow(value))
@@ -241,7 +272,8 @@ pub fn narrow<T: Number>(value: u64) -> Option<T> {
 
 /// `value` as a count, if a `usize` holds it.
 #[inline]
-pub fn count_of(value: u64) -> Option<usize> {
+#[must_use]
+pub const fn count_of(value: u64) -> Option<usize> {
     if value <= usize::MAX as u64 {
         Some(value as usize)
     } else {
@@ -252,7 +284,10 @@ pub fn count_of(value: u64) -> Option<usize> {
 /// Why a fixed-width number cannot be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UintError {
+    /// The number does not fit the value type, or the width is not one to
+    /// eight bytes.
     Large,
+    /// The input ended inside the number.
     Cut,
 }
 
@@ -278,6 +313,8 @@ impl<const N: usize, E, T: Copy> Clone for Uint<N, E, T> {
 impl<const N: usize, E, T: Copy> Copy for Uint<N, E, T> {}
 
 impl<const N: usize, E, T> Uint<N, E, T> {
+    /// A parser at the start of a number.
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             so_far: 0,
@@ -356,6 +393,8 @@ pub struct ReadArray<const N: usize> {
     out: Option<Result<Fed<[u8; N]>, Cut>>,
 }
 impl<const N: usize> ReadArray<N> {
+    /// A parser at the start of the field.
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             held: [0; N],
@@ -379,19 +418,16 @@ impl<const N: usize> Bytewise for ReadArray<N> {
         if self.full() {
             return;
         }
-        match self.held.get_mut(self.have) {
-            Some(slot) => {
-                *slot = byte;
-                self.have = self.have.saturating_add(1);
-                if self.have >= N {
-                    self.out = Some(Ok(Fed::Last(self.held)));
-                    self.given = true;
-                }
-            }
-            None => {
-                self.out = Some(Err(Cut));
+        if let Some(slot) = self.held.get_mut(self.have) {
+            *slot = byte;
+            self.have = self.have.saturating_add(1);
+            if self.have >= N {
+                self.out = Some(Ok(Fed::Last(self.held)));
                 self.given = true;
             }
+        } else {
+            self.out = Some(Err(Cut));
+            self.given = true;
         }
     }
 }
@@ -430,7 +466,9 @@ impl<const N: usize> Parse for ReadArray<N> {
 /// Why a delimited line cannot be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineError {
+    /// The line is too long for its length to fit a `usize`.
     Long,
+    /// The input ended before the delimiter.
     Cut,
 }
 
@@ -442,6 +480,8 @@ pub struct Until<const DELIM: u8> {
     out: Option<Result<Fed<Span>, LineError>>,
 }
 impl<const DELIM: u8> Until<DELIM> {
+    /// A parser at the start of a line.
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             len: 0,
@@ -478,14 +518,11 @@ impl<const DELIM: u8> Bytewise for Until<DELIM> {
                 end: self.len,
             })));
             self.given = true;
+        } else if let Some(len) = self.len.checked_add(1) {
+            self.len = len;
         } else {
-            match self.len.checked_add(1) {
-                Some(len) => self.len = len,
-                None => {
-                    self.out = Some(Err(LineError::Long));
-                    self.given = true;
-                }
-            }
+            self.out = Some(Err(LineError::Long));
+            self.given = true;
         }
     }
 
@@ -531,15 +568,22 @@ impl<const DELIM: u8> Parse for Until<DELIM> {
     }
 }
 
+/// What a [`Seq`] found: a part from its first parser or from its second.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part<X, Y> {
+    /// A part of the first value.
     First(X),
+    /// A part of the second value.
     Second(Y),
 }
+/// Why a [`Seq`] cannot read its input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeqError<A, B> {
+    /// The first parser failed.
     First(A),
+    /// The second parser failed.
     Second(B),
+    /// The input ended before the second parser gave its last part.
     Cut,
 }
 
@@ -553,6 +597,7 @@ pub struct Seq<A, B> {
     ended: bool,
 }
 impl<A, B> Seq<A, B> {
+    /// `first`, and then `second` once `first` is done.
     pub const fn new(first: A, second: B) -> Self {
         Self {
             first,
@@ -562,9 +607,11 @@ impl<A, B> Seq<A, B> {
             ended: false,
         }
     }
+    /// The first parser or emitter.
     pub const fn first(&self) -> &A {
         &self.first
     }
+    /// The second parser or emitter.
     pub const fn second(&self) -> &B {
         &self.second
     }
@@ -604,11 +651,11 @@ impl<A: Parse, B: Parse> Source<Result<Fed<Part<A::Out, B::Out>>, SeqError<A::Er
             return None;
         }
         if self.on_second {
-            if self.ended {
-                if let Err(error) = self.second.end() {
-                    self.given = true;
-                    return Some(Err(SeqError::Second(error)));
-                }
+            if self.ended
+                && let Err(error) = self.second.end()
+            {
+                self.given = true;
+                return Some(Err(SeqError::Second(error)));
             }
             let out = match self.second.next() {
                 Some(out) => out,
@@ -676,12 +723,17 @@ impl<A: Parse + Bytewise, B: Parse + Bytewise> Parse for Seq<A, B> {
 /// What a [`Repeat`] found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item<X> {
+    /// A part of the value at this place, counted from zero.
     Nth(usize, X),
+    /// All the values have been read.
     End,
 }
+/// Why a [`Repeat`] cannot read its input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RepeatError<E> {
+    /// The parser of a value failed.
     Item(E),
+    /// The input ended after some of the values but before all of them.
     Cut,
 }
 
@@ -694,6 +746,7 @@ pub struct Repeat<P> {
     given: bool,
 }
 impl<P> Repeat<P> {
+    /// `count` values, each read by `part`.
     pub const fn new(part: P, count: usize) -> Self {
         Self {
             part,
@@ -702,6 +755,7 @@ impl<P> Repeat<P> {
             given: false,
         }
     }
+    /// The parser each value is read by.
     pub const fn part(&self) -> &P {
         &self.part
     }

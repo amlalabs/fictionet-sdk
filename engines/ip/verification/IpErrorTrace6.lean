@@ -41,7 +41,7 @@ theorem reports6_tick_of_saved {cfg : Config} {s : Machine} (old : Reports6 cfg 
       ∀ z, r.zero = some z → ReportCause6 cfg (timeExceeded (.v6 source destination ident) z))
     (now : Nat) : Reports6 cfg (s.tick cfg now) := by
   intro report member family
-  simp only [Machine.tick, List.mem_append] at member
+  simp only [Machine.tick_eq, List.mem_append] at member
   rcases member with prior | new
   · exact old report prior family
   · obtain ⟨e, among, made⟩ := List.mem_filterMap.mp new
@@ -121,14 +121,14 @@ theorem transition_causes6_of_reports {cfg : Config} {s after : Machine} {messag
     exact outgoing o member
   | tick after now later handled =>
     exact drain_causes6 handled (expired now) outgoing
-  | portUnreachable4 after p b d wf context handled =>
+  | portUnreachable4 after p b d i wf context handled =>
     apply drain_causes6 handled
-      (reports6_report (s := s.forgetDelivery d) reports d.reportable
+      (reports6_report (s := s.forgetDelivery i) reports d.reportable
         ⟨false, 3, 3, 0, d.invoking⟩ (fun impossible => by cases impossible))
     simpa only [OutgoingCauses6, Machine.forgetDelivery, report_icmpTransmitted] using outgoing
-  | portUnreachable6 after p lm d wf context handled =>
+  | portUnreachable6 after p lm d i wf context handled =>
     apply drain_causes6 handled
-      (reports6_report (s := s.forgetDelivery d) reports d.reportable
+      (reports6_report (s := s.forgetDelivery i) reports d.reportable
         ⟨true, 1, 4, 0, d.invoking⟩ (fun _ => reportCause6_port cfg d.invoking))
     simpa only [OutgoingCauses6, Machine.forgetDelivery, report_icmpTransmitted] using outgoing
   | _ =>
@@ -157,10 +157,10 @@ theorem transition_slotPrefixes6_of_arrival {cfg : Config} {s after : Machine} {
     exact slotPrefixes6_of_slots (Reassembly6.icmpDrain_slots handled)
       (slotPrefixes6_tick now saved)
   | tickFull => exact slotPrefixes6_expire _ saved
-  | portUnreachable4 after p b d wf context handled =>
+  | portUnreachable4 after p b d i wf context handled =>
     apply slotPrefixes6_of_slots (Reassembly6.icmpDrain_slots handled)
     exact slotPrefixes6_report _ _ saved
-  | portUnreachable6 after p lm d wf context handled =>
+  | portUnreachable6 after p lm d i wf context handled =>
     apply slotPrefixes6_of_slots (Reassembly6.icmpDrain_slots handled)
     exact slotPrefixes6_report _ _ saved
   | _ => exact saved

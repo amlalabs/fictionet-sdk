@@ -11,14 +11,8 @@ def TableOrder (table : Table) : Prop :=
       List.range' (table.insertCount - table.entries.length) table.entries.length
 
 theorem fit_entries_suffix (capacity : Nat) (entries : List Entry) :
-    fitEntries capacity entries <:+ entries := by
-  induction entries with
-  | nil => exact ⟨[], rfl⟩
-  | cons entry rest ih =>
-      unfold fitEntries
-      split
-      · exact ⟨[], rfl⟩
-      · exact ih.trans ⟨[entry], rfl⟩
+    fitEntries capacity entries <:+ entries :=
+  Admission.trimOldest_suffix Entry.size capacity entries
 
 theorem ordered_suffix {count : Nat} {entries suffix : List Entry}
     (bounded : entries.length ≤ count)

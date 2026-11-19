@@ -27,6 +27,10 @@ inductive Item where
   | outgoing (o : TcpSpec.Outgoing)
   | delivery (d : IpSpec.Delivery)
   | octet (b : UInt8)
+  /-- TCP reported the peer's FIN after the octets before it (RFC 9293 §3.10.7.4). -/
+  | finished
+  /-- TCP reported the connection reset or failed (RFC 9293 §3.10.7.3, §3.10.8). -/
+  | failed
 
 abbrev Queues := Lane → List Item
 def emptyQueues : Queues := fun _ => []
@@ -103,9 +107,28 @@ def refusedWrite (id : Nat) (before after : TcpSpec.Host) : Bool :=
     | (n, .error _) => n == id
     | _ => false
 
+/-! ## The ends of a byte stream -/
+
+/-- RFC 9293 §3.10.7.4 and §3.10.7.3: what the stream receives on a TCP
+socket, as items of the socket's ordered queue. Octets are the octets TCP
+delivered. A clean end is TCP's report that the peer's FIN arrived after all
+those octets. A failure is TCP's report that the connection
+was reset or failed; it fails the reading side, the writing side, or
+both. TCP has no truncated end: that is a TLS notion (RFC 8446 §6.1), so on
+this stack it has no TCP origin and no items. -/
+def arrivalItems : ByteStream.Service.Arrival → Option (List Item)
+  | .data r => some (r.bytes.map Item.octet)
+  | .ended .normal => some [.finished]
+  | .ended .truncated => none
+  | .readFailed _ | .writeFailed _ | .failed _ => some [.failed]
+
 /-- Passing a write transfers the offered range only when TCP took it. A
     refusal retains that range, including when it is offered again.
-    Agent-originated frames may also be supplied by its raw capture boundary. -/
+    Agent-originated frames may also be supplied by its raw capture boundary.
+    TCP's reports of the peer's FIN and of a reset go into the same queue as
+    the octets it delivered, and every stream arrival takes its own items from
+    that queue, so an end or a failure has a TCP origin and follows the octets
+    before it. -/
 def transfers (iss : Side → TcpSpec.IssSource) (before after : Side → TcpSpec.Host) : Call → List Transfer
   | .ingress frames => [.put .captured ((frames.filterMap (ipv4Envelope .server)).map Item.packet)]
   | .network ⟨.step _ port bs, .stepped out⟩ =>
@@ -123,12 +146,16 @@ def transfers (iss : Side → TcpSpec.IssSource) (before after : Side → TcpSpe
   | .tcp ep (.transmit (some (.send o))) => [.put (.transmitted ep) [.outgoing o]]
   | .tcp ep (.receive i _) => [.offer (.toTcp ep) [.incoming i] []]
   | .tcp ep (.read (some (id,.data r))) => [.put (.toStream ep id) (r.bytes.map Item.octet)]
+  | .tcp ep (.read (some (id,.endOfStream))) => [.put (.toStream ep id) [.finished]]
+  | .tcp ep (.read (some (id,.reset))) => [.put (.toStream ep id) [.failed]]
   | .tcp ep (.write id span _) =>
     let refused := refusedWrite id (before ep) (after ep)
     [.offer (.toSocket ep id) (span.bytes.map Item.octet)
       (if refused then span.bytes.map Item.octet else [])]
-  | .stream ep id (.receive (.data r)) (.received accepted) =>
-    [.offer (.toStream ep id) (r.bytes.map Item.octet) (if accepted then [] else r.bytes.map Item.octet)]
+  | .stream ep id (.receive a) (.received accepted) =>
+    match arrivalItems a with
+    | none => [.check False]
+    | some items => [.offer (.toStream ep id) items (if accepted then [] else items)]
   | .stream ep id .transmit (.wire (some (.data r))) => [.put (.toSocket ep id) (r.bytes.map Item.octet)]
   | .ip ep i outputs sent => ipInput ep i ++ outputs.flatMap (ipOutput ep) ++
       [.put (.fromIp ep) (sent.map fun f => Item.packet f.bytes)]
@@ -137,6 +164,78 @@ def transfers (iss : Side → TcpSpec.IssSource) (before after : Side → TcpSpe
     (match ep, out with | .server, some (.ipv4 _ q) => [.put (.fromLink .server) [.packet q.bytes]] | _, _ => [])
   | .link .server _ (some (.ipv4 _ p)) => [.put (.fromLink .server) [.packet p.bytes]]
   | _ => []
+
+/-- An end or a failure reaches a stream only as the next item TCP reported
+for that socket: no such item, no arrival, and no octet TCP delivered before
+it can be overtaken. -/
+theorem arrival_needs_report {iss : Side → TcpSpec.IssSource} {before after : Side → TcpSpec.Host}
+    {ep : Side} {id : Nat} {a : ByteStream.Service.Arrival} {x : Item} {accepted : Bool} {q t : Queues}
+    (single : arrivalItems a = some [x])
+    (valid : ValidTransfers q (transfers iss before after
+      (.stream ep id (.receive a) (.received accepted))) t) :
+    ∃ rest, q (.toStream ep id) = x :: rest := by
+  simp only [transfers, single, ValidTransfers, Transfer.allowed] at valid
+  obtain ⟨⟨⟨rest, eq⟩, -⟩, -⟩ := valid
+  exact ⟨rest, eq.symm⟩
+
+/-- A clean end needs TCP's report of the peer's FIN at the head of the queue. -/
+theorem end_needs_fin {iss : Side → TcpSpec.IssSource} {before after : Side → TcpSpec.Host}
+    {ep : Side} {id : Nat} {accepted : Bool} {q t : Queues}
+    (valid : ValidTransfers q (transfers iss before after
+      (.stream ep id (.receive (.ended .normal)) (.received accepted))) t) :
+    ∃ rest, q (.toStream ep id) = .finished :: rest :=
+  arrival_needs_report rfl valid
+
+/-- With nothing from TCP, a clean end has no origin. -/
+theorem end_without_fin {iss : Side → TcpSpec.IssSource} {before after : Side → TcpSpec.Host}
+    {ep : Side} {id : Nat} {accepted : Bool} {t : Queues} :
+    ¬ ValidTransfers emptyQueues (transfers iss before after
+      (.stream ep id (.receive (.ended .normal)) (.received accepted))) t := by
+  intro valid
+  obtain ⟨rest, eq⟩ := end_needs_fin valid
+  cases eq
+
+/-- A clean end cannot overtake an octet TCP delivered before the FIN. -/
+theorem end_after_octets {iss : Side → TcpSpec.IssSource} {before after : Side → TcpSpec.Host}
+    {ep : Side} {id : Nat} {accepted : Bool} {q t : Queues} {b : UInt8} {more : List Item}
+    (queued : q (.toStream ep id) = .octet b :: more) :
+    ¬ ValidTransfers q (transfers iss before after
+      (.stream ep id (.receive (.ended .normal)) (.received accepted))) t := by
+  intro valid
+  obtain ⟨rest, eq⟩ := end_needs_fin valid
+  rw [queued] at eq
+  cases eq
+
+/-- A failure needs TCP's report that the connection was reset. -/
+theorem failure_needs_reset {iss : Side → TcpSpec.IssSource} {before after : Side → TcpSpec.Host}
+    {ep : Side} {id : Nat} {why : ByteStream.Service.Failure} {accepted : Bool} {q t : Queues}
+    (valid : ValidTransfers q (transfers iss before after
+      (.stream ep id (.receive (.failed why)) (.received accepted))) t) :
+    ∃ rest, q (.toStream ep id) = .failed :: rest :=
+  arrival_needs_report rfl valid
+
+/-- TCP has no truncated end, so a stream on it never receives one. -/
+theorem truncated_refused {iss : Side → TcpSpec.IssSource} {before after : Side → TcpSpec.Host}
+    {ep : Side} {id : Nat} {accepted : Bool} {q t : Queues} :
+    ¬ ValidTransfers q (transfers iss before after
+      (.stream ep id (.receive (.ended .truncated)) (.received accepted))) t := by
+  intro valid
+  simp only [transfers, arrivalItems, ValidTransfers, Transfer.allowed] at valid
+  exact valid.1
+
+/-- TCP's report of the peer's FIN, then the stream's clean end, is a valid
+sequence from empty queues. -/
+theorem fin_then_end {iss : Side → TcpSpec.IssSource} {before after : Side → TcpSpec.Host}
+    {ep : Side} {id : Nat} :
+    ∃ m t, ValidTransfers emptyQueues
+        (transfers iss before after (.tcp ep (.read (some (id, .endOfStream))))) m ∧
+      ValidTransfers m (transfers iss before after
+        (.stream ep id (.receive (.ended .normal)) (.received true))) t := by
+  refine ⟨Function.update emptyQueues (.toStream ep id) [.finished],
+    Function.update (Function.update emptyQueues (.toStream ep id) [.finished]) (.toStream ep id) [],
+    ?_, ?_⟩
+  · simp [transfers, ValidTransfers, Transfer.allowed, Transfer.apply, emptyQueues]
+  · simp [transfers, arrivalItems, ValidTransfers, Transfer.allowed, Transfer.apply]
 
 open Http1Spec.Ref (refDec refEnc EncState)
 

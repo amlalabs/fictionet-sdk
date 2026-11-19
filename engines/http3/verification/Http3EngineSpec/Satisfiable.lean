@@ -202,6 +202,7 @@ mandatory floor. The concrete runs below retain their original smaller queue
 bounds; monotonicity transports those proofs to this setup provision. -/
 def model (capacity : Output.Capacity) : Engine State where
   start config n := (config, initial config n)
+  supports _ := True
   capacity st := capacity.withFloor st.1
   prepare := prepareModel
   commit st event := (st.1, successor st.1 st.2 event)
@@ -254,13 +255,13 @@ theorem reachable_config {capacity : Output.Capacity} {trust : SetupTrust} {conf
 theorem initial_bounded (capacity : Output.Capacity) (c : Config) (n : Negotiated) :
     Output.Bounded capacity (initial c n) := by
   simp [Output.Bounded, initial, Output.deferred, outstandingStorage, Output.applicationCharge,
-    Output.mandatoryCharge]
+    Output.mandatoryCharge, Admission.charge]
 
 /-- The model meets every field of the engine's obligation structure, for
 every setup authority and every storage capacity raised to the configuration's floor. -/
 theorem model_meets (trust : SetupTrust) (capacity : Output.Capacity) :
     Obligations trust (model capacity) where
-  start _ _ _ _ _ := rfl
+  start _ _ _ _ _ _ := rfl
   prepareSound config st event plan _ reach h := by
     classical
     have hc := reachable_config reach
@@ -270,13 +271,13 @@ theorem model_meets (trust : SetupTrust) (capacity : Output.Capacity) :
       cases h
       exact ⟨by rw [← hc]; exact successor_step e, fullPlan_realizes _ _, trivial⟩
     · cases h
-  prepareComplete config st event after _ reach h := by
+  prepareComplete config st event after _ reach _ h := by
     classical
     have hc := reachable_config reach
     have e : ∃ after, Step st.1 st.2 event after := ⟨after, by simpa [model, hc] using h⟩
     simp [model, prepareModel, e]
-  startBounded config n := initial_bounded _ config n
-  startFloor config _ _ := Output.Capacity.withFloor_floor capacity config
+  startBounded config n _ := initial_bounded _ config n
+  startFloor config _ _ _ := Output.Capacity.withFloor_floor capacity config
   write _ st out _ _ := Classical.choose_spec (writeAllowed_total st.2.peerSettings.table out)
   drive _ _ _ _ _ := rfl
 

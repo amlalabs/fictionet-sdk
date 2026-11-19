@@ -5,10 +5,7 @@ namespace Http3Engine.Refinement
 theorem PushDirection.retireStream {c : Config} {state : Connection} (valid : PushDirection c state)
     (id : Nat) : PushDirection c (Http3Engine.retireStream state id) := by
   intro other row found
-  simp only [Http3Engine.retireStream] at found
-  split at found
-  · cases found
-  · exact valid other row found
+  exact valid other row (Admission.of_clearAt_eq_some found).2
 
 theorem PushDirection.afterSendSection {c : Config} {state : Connection} (valid : PushDirection c state)
     (id : Nat) (sec : Section) : PushDirection c (Http3Engine.afterSendSection c state id sec) := by

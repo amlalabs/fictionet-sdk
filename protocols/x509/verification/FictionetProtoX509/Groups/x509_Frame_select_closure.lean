@@ -11,23 +11,16 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_Event
-public import FictionetProtoAsn1.Groups.asn1_MAX_INPUT
 public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_coreSourceResultFedEventError_next
 public import FictionetProtoX509.Groups.core_iter_sources_once_Once
 public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
 public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoX509.Groups.core_result_Result_is_err
-public import FictionetProtoX509.Groups.x509_MAX_RDNS
-public import FictionetProtoX509.Groups.x509_MAX_RDN_ATTRIBUTES
-public import FictionetProtoX509.Groups.x509_MAX_EXTENSIONS
-public import FictionetProtoX509.Groups.x509_MAX_GENERAL_NAMES
-public import FictionetProtoX509.Groups.x509_MAX_KEY_PURPOSES
-public import FictionetProtoX509.Groups.x509_MAX_DISTRIBUTION_POINTS
-public import FictionetProtoX509.Groups.x509_MAX_ACCESS_DESCRIPTIONS
-public import FictionetProtoX509.Groups.x509_MAX_REVOKED
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_BitStringContents
+public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_kind_and_slot
 public import FictionetProtoX509.Groups.x509_Get_advance_byte_closure
 public import FictionetProtoX509.Groups.x509_Kind_name
@@ -37,8 +30,12 @@ public import FictionetProtoX509.Groups.x509_Get_open_extensions_closure
 public import FictionetProtoX509.Groups.x509_Get_check_issuer_name
 public import FictionetProtoX509.Groups.x509_is_time
 public import FictionetProtoX509.Groups.x509_Frame_Insts_Fictionet_coreSourceResultPairKindUsizeError_next
-public import FictionetProtoX509.Groups.x509_Frame_item_closure
-public import FictionetProtoX509.Groups.x509_Frame_select_closure_1
+public import FictionetProtoX509.Groups.x509_Frame_select_field_closure
+public import FictionetProtoX509.Groups.x509_Frame_select_ordered_context
+public import FictionetProtoX509.Groups.x509_Frame_select_tbs_cert_list_closure
+public import FictionetProtoX509.Groups.x509_Frame_select_tbs_certificate_closure
+public import FictionetProtoX509.Groups.x509_Frame_item
+public import FictionetProtoX509.Groups.x509_Frame_select_signed_record_field
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -81,438 +78,22 @@ def x509.Frame.select
   := do
   let seq ← fictionet_proto_asn1.asn1.Tag.SEQUENCE
   match self.kind with
-  | x509.Kind.Certificate =>
-    match self.next.val with
-    | 0 =>
-      let b ←
-        x509.Kind.Insts.CoreCmpPartialEqKind.eq x509.Kind.Certificate
-          x509.Kind.Certificate
-      let k ←
-        if b
-        then ok x509.Kind.TbsCertificate
-        else ok x509.Kind.TbsCertList
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, k, some seq)
-    | 1 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (1#usize, x509.Kind.AlgorithmIdentifier, some seq)
-    | 2 =>
-      let t ← fictionet_proto_asn1.asn1.Tag.BIT_STRING
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (2#usize, x509.Kind.Bits, some t)
-    | _ => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.TbsCertificate =>
-    match self.next.val with
-    | 0 =>
-      let t ←
-        x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call ()
-          0#u32
-      let b ←
-        fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
-      if b
-      then
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (0#usize, x509.Kind.ExplicitVersion, some t)
-      else
-        let t1 ← fictionet_proto_asn1.asn1.Tag.INTEGER
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (1#usize, x509.Kind.Integer, some t1)
-    | 1 =>
-      let t ← fictionet_proto_asn1.asn1.Tag.INTEGER
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (1#usize, x509.Kind.Integer, some t)
-    | 2 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (2#usize, x509.Kind.AlgorithmIdentifier, some seq)
-    | 3 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (3#usize, x509.Kind.Name, some seq)
-    | 4 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (4#usize, x509.Kind.Validity, some seq)
-    | 5 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (5#usize, x509.Kind.Name, some seq)
-    | 6 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (6#usize, x509.Kind.PublicKeyInfo, some seq)
-    | 7 =>
-      let t ← fictionet_proto_asn1.asn1.Tag.context 1#u32
-      let b ←
-        fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
-      if b
-      then
-        let i ← lift (self.flags &&& 3#u8)
-        if i != 0#u8
-        then
-          x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-            tag (7#usize, x509.Kind.Bits, some tag)
-        else
-          let t1 ← fictionet_proto_asn1.asn1.Tag.context 2#u32
-          let b1 ←
-            fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
-          if b1
-          then
-            let i1 ← lift (self.flags &&& 3#u8)
-            if i1 != 0#u8
-            then
-              x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                tag (8#usize, x509.Kind.Bits, some tag)
-            else
-              if 7#usize <= self.next
-              then
-                if self.next <= 9#usize
-                then
-                  let t2 ←
-                    x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-                      () 3#u32
-                  let b2 ←
-                    fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq
-                      tag t2
-                  if b2
-                  then
-                    let i2 ← lift (self.flags &&& 3#u8)
-                    if i2 = 2#u8
-                    then
-                      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                        tag (9#usize, x509.Kind.CertificateExtensions, some
-                        tag)
-                    else ok (core.result.Result.Err x509.Error.Version)
-                  else ok (core.result.Result.Err x509.Error.Version)
-                else ok (core.result.Result.Err x509.Error.Version)
-              else ok (core.result.Result.Err x509.Error.Version)
-          else
-            if 7#usize <= self.next
-            then
-              if self.next <= 9#usize
-              then
-                let t2 ←
-                  x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-                    () 3#u32
-                let b2 ←
-                  fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq
-                    tag t2
-                if b2
-                then
-                  let i1 ← lift (self.flags &&& 3#u8)
-                  if i1 = 2#u8
-                  then
-                    x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                      tag (9#usize, x509.Kind.CertificateExtensions, some tag)
-                  else ok (core.result.Result.Err x509.Error.Version)
-                else ok (core.result.Result.Err x509.Error.Version)
-              else ok (core.result.Result.Err x509.Error.Version)
-            else ok (core.result.Result.Err x509.Error.Version)
-      else
-        let t1 ← fictionet_proto_asn1.asn1.Tag.context 2#u32
-        let b1 ←
-          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
-        if b1
-        then
-          let i ← lift (self.flags &&& 3#u8)
-          if i != 0#u8
-          then
-            x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-              tag (8#usize, x509.Kind.Bits, some tag)
-          else
-            if 7#usize <= self.next
-            then
-              if self.next <= 9#usize
-              then
-                let t2 ←
-                  x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-                    () 3#u32
-                let b2 ←
-                  fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq
-                    tag t2
-                if b2
-                then
-                  let i1 ← lift (self.flags &&& 3#u8)
-                  if i1 = 2#u8
-                  then
-                    x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                      tag (9#usize, x509.Kind.CertificateExtensions, some tag)
-                  else ok (core.result.Result.Err x509.Error.Version)
-                else ok (core.result.Result.Err x509.Error.Version)
-              else ok (core.result.Result.Err x509.Error.Version)
-            else ok (core.result.Result.Err x509.Error.Version)
-        else
-          if 7#usize <= self.next
-          then
-            if self.next <= 9#usize
-            then
-              let t2 ←
-                x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-                  () 3#u32
-              let b2 ←
-                fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag
-                  t2
-              if b2
-              then
-                let i ← lift (self.flags &&& 3#u8)
-                if i = 2#u8
-                then
-                  x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                    tag (9#usize, x509.Kind.CertificateExtensions, some tag)
-                else ok (core.result.Result.Err x509.Error.Version)
-              else ok (core.result.Result.Err x509.Error.Version)
-            else ok (core.result.Result.Err x509.Error.Version)
-          else ok (core.result.Result.Err x509.Error.Version)
-    | 8 =>
-      let t ← fictionet_proto_asn1.asn1.Tag.context 2#u32
-      let b ←
-        fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
-      if b
-      then
-        let i ← lift (self.flags &&& 3#u8)
-        if i != 0#u8
-        then
-          x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-            tag (8#usize, x509.Kind.Bits, some tag)
-        else
-          if 7#usize <= self.next
-          then
-            if self.next <= 9#usize
-            then
-              let t1 ←
-                x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-                  () 3#u32
-              let b1 ←
-                fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag
-                  t1
-              if b1
-              then
-                let i1 ← lift (self.flags &&& 3#u8)
-                if i1 = 2#u8
-                then
-                  x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                    tag (9#usize, x509.Kind.CertificateExtensions, some tag)
-                else ok (core.result.Result.Err x509.Error.Version)
-              else ok (core.result.Result.Err x509.Error.Version)
-            else ok (core.result.Result.Err x509.Error.Version)
-          else ok (core.result.Result.Err x509.Error.Version)
-      else
-        if 7#usize <= self.next
-        then
-          if self.next <= 9#usize
-          then
-            let t1 ←
-              x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-                () 3#u32
-            let b1 ←
-              fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
-            if b1
-            then
-              let i ← lift (self.flags &&& 3#u8)
-              if i = 2#u8
-              then
-                x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                  tag (9#usize, x509.Kind.CertificateExtensions, some tag)
-              else ok (core.result.Result.Err x509.Error.Version)
-            else ok (core.result.Result.Err x509.Error.Version)
-          else ok (core.result.Result.Err x509.Error.Version)
-        else ok (core.result.Result.Err x509.Error.Version)
-    | _ =>
-      if 7#usize <= self.next
-      then
-        if self.next <= 9#usize
-        then
-          let t ←
-            x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-              () 3#u32
-          let b ←
-            fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
-          if b
-          then
-            let i ← lift (self.flags &&& 3#u8)
-            if i = 2#u8
-            then
-              x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                tag (9#usize, x509.Kind.CertificateExtensions, some tag)
-            else ok (core.result.Result.Err x509.Error.Version)
-          else ok (core.result.Result.Err x509.Error.Version)
-        else ok (core.result.Result.Err x509.Error.Version)
-      else ok (core.result.Result.Err x509.Error.Version)
-  | x509.Kind.Crl =>
-    match self.next.val with
-    | 0 =>
-      let b ←
-        x509.Kind.Insts.CoreCmpPartialEqKind.eq x509.Kind.Crl
-          x509.Kind.Certificate
-      let k ←
-        if b
-        then ok x509.Kind.TbsCertificate
-        else ok x509.Kind.TbsCertList
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, k, some seq)
-    | 1 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (1#usize, x509.Kind.AlgorithmIdentifier, some seq)
-    | 2 =>
-      let t ← fictionet_proto_asn1.asn1.Tag.BIT_STRING
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (2#usize, x509.Kind.Bits, some t)
-    | _ => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.TbsCertList =>
-    match self.next.val with
-    | 0 =>
-      let t ← fictionet_proto_asn1.asn1.Tag.INTEGER
-      let b ←
-        fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
-      if b
-      then
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (0#usize, x509.Kind.Version, some tag)
-      else
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (1#usize, x509.Kind.AlgorithmIdentifier, some seq)
-    | 1 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (1#usize, x509.Kind.AlgorithmIdentifier, some seq)
-    | 2 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (2#usize, x509.Kind.Name, some seq)
-    | 3 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (3#usize, x509.Kind.Time, none)
-    | 4 =>
-      let b ← x509.is_time tag
-      if b
-      then
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (4#usize, x509.Kind.Time, none)
-      else
-        let b1 ←
-          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag seq
-        if b1
-        then
-          x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-            tag (5#usize, x509.Kind.Revoked, some seq)
-        else
-          if 4#usize <= self.next
-          then
-            if self.next <= 6#usize
-            then
-              let t ←
-                x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-                  () 0#u32
-              let b2 ←
-                fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag
-                  t
-              if b2
-              then
-                let i ← lift (self.flags &&& 3#u8)
-                if i = 1#u8
-                then
-                  x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                    tag (6#usize, x509.Kind.CrlExtensions, some tag)
-                else ok (core.result.Result.Err x509.Error.Version)
-              else ok (core.result.Result.Err x509.Error.Version)
-            else ok (core.result.Result.Err x509.Error.Version)
-          else ok (core.result.Result.Err x509.Error.Version)
-    | 5 =>
-      let b ←
-        fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag seq
-      if b
-      then
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (5#usize, x509.Kind.Revoked, some seq)
-      else
-        if 4#usize <= self.next
-        then
-          if self.next <= 6#usize
-          then
-            let t ←
-              x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-                () 0#u32
-            let b1 ←
-              fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
-            if b1
-            then
-              let i ← lift (self.flags &&& 3#u8)
-              if i = 1#u8
-              then
-                x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                  tag (6#usize, x509.Kind.CrlExtensions, some tag)
-              else ok (core.result.Result.Err x509.Error.Version)
-            else ok (core.result.Result.Err x509.Error.Version)
-          else ok (core.result.Result.Err x509.Error.Version)
-        else ok (core.result.Result.Err x509.Error.Version)
-    | _ =>
-      if 4#usize <= self.next
-      then
-        if self.next <= 6#usize
-        then
-          let t ←
-            x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call
-              () 0#u32
-          let b ←
-            fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
-          if b
-          then
-            let i ← lift (self.flags &&& 3#u8)
-            if i = 1#u8
-            then
-              x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-                tag (6#usize, x509.Kind.CrlExtensions, some tag)
-            else ok (core.result.Result.Err x509.Error.Version)
-          else ok (core.result.Result.Err x509.Error.Version)
-        else ok (core.result.Result.Err x509.Error.Version)
-      else ok (core.result.Result.Err x509.Error.Version)
+  | x509.Kind.Certificate => x509.Frame.select_signed_record_field self tag
+  | x509.Kind.TbsCertificate => x509.Frame.select_tbs_certificate self tag
+  | x509.Kind.Crl => x509.Frame.select_signed_record_field self tag
+  | x509.Kind.TbsCertList => x509.Frame.select_tbs_cert_list self tag
   | x509.Kind.RevokedCertificate =>
-    match self.next.val with
-    | 0 =>
-      let t ← fictionet_proto_asn1.asn1.Tag.INTEGER
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.Integer, some t)
-    | 1 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (1#usize, x509.Kind.Time, none)
-    | 2 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (2#usize, x509.Kind.Extensions, some seq)
-    | _ => ok (core.result.Result.Err x509.Error.Shape)
+    x509.Frame.select_signed_record_field self tag
   | x509.Kind.AlgorithmIdentifier =>
-    match self.next.val with
-    | 0 =>
-      let t ← fictionet_proto_asn1.asn1.Tag.OID
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.Oid, some t)
-    | 1 =>
-      if self.flags = 0#u8
-      then
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (1#usize, x509.Kind.Raw, none)
-      else
-        if self.flags = 2#u8
-        then
-          let t ← fictionet_proto_asn1.asn1.Tag.OID
-          x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-            tag (1#usize, x509.Kind.Oid, some t)
-        else ok (core.result.Result.Err x509.Error.Value)
-    | _ => ok (core.result.Result.Err x509.Error.Value)
-  | x509.Kind.PublicKeyInfo =>
-    match self.next.val with
-    | 0 =>
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.AlgorithmIdentifier, some seq)
-    | 1 =>
-      let t ← fictionet_proto_asn1.asn1.Tag.BIT_STRING
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (1#usize, x509.Kind.Bits, some t)
-    | _ => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Name =>
-    let t ← fictionet_proto_asn1.asn1.Tag.SET
-    x509.Frame.item self tag x509.Kind.Rdn (some t) x509.MAX_RDNS
-  | x509.Kind.Rdn =>
-    x509.Frame.item self tag x509.Kind.Attribute (some seq)
-      x509.MAX_RDN_ATTRIBUTES
+    x509.Frame.select_signed_record_field self tag
+  | x509.Kind.PublicKeyInfo => x509.Frame.select_signed_record_field self tag
+  | x509.Kind.Name => x509.Frame.select_item self tag
+  | x509.Kind.Rdn => x509.Frame.select_item self tag
   | x509.Kind.Attribute =>
     match self.next.val with
     | 0 =>
       let t ← fictionet_proto_asn1.asn1.Tag.OID
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.Oid, some t)
+      x509.Frame.select_field tag 0#usize x509.Kind.Oid (some t)
     | 1 =>
       let b ←
         x509.Kind.Insts.CoreCmpPartialEqKind.eq x509.Kind.Attribute
@@ -520,44 +101,33 @@ def x509.Frame.select
       let k ← if b
                 then ok x509.Kind.Value
                 else ok x509.Kind.GeneralName
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (1#usize, k, none)
+      x509.Frame.select_field tag 1#usize k none
     | _ => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Value =>
-    let i ← fictionet_proto_asn1.asn1.MAX_INPUT
-    x509.Frame.item self tag x509.Kind.Raw none i
-  | x509.Kind.Time => ok (core.result.Result.Err x509.Error.Shape)
+  | x509.Kind.Value => x509.Frame.select_item self tag
+  | x509.Kind.Time => x509.Frame.select_item self tag
   | x509.Kind.Validity =>
     if self.next < 2#usize
-    then
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (self.next, x509.Kind.Time, none)
-    else ok (core.result.Result.Err x509.Error.Shape)
+    then x509.Frame.select_field tag self.next x509.Kind.Time none
+    else x509.Frame.select_item self tag
   | x509.Kind.Extension =>
     match self.next.val with
     | 0 =>
       let t ← fictionet_proto_asn1.asn1.Tag.OID
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.Oid, some t)
+      x509.Frame.select_field tag 0#usize x509.Kind.Oid (some t)
     | 1 =>
       let t ← fictionet_proto_asn1.asn1.Tag.BOOLEAN
       let b ←
         fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
       if b
-      then
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (1#usize, x509.Kind.Boolean, some tag)
+      then x509.Frame.select_field tag 1#usize x509.Kind.Boolean (some tag)
       else
         let t1 ← fictionet_proto_asn1.asn1.Tag.OCTET_STRING
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (2#usize, x509.Kind.Octets, some t1)
+        x509.Frame.select_field tag 2#usize x509.Kind.Octets (some t1)
     | 2 =>
       let t ← fictionet_proto_asn1.asn1.Tag.OCTET_STRING
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (2#usize, x509.Kind.Octets, some t)
+      x509.Frame.select_field tag 2#usize x509.Kind.Octets (some t)
     | _ => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Extensions =>
-    x509.Frame.item self tag x509.Kind.Extension (some seq) x509.MAX_EXTENSIONS
+  | x509.Kind.Extensions => x509.Frame.select_item self tag
   | x509.Kind.BasicConstraints =>
     match self.next.val with
     | 0 =>
@@ -565,31 +135,25 @@ def x509.Frame.select
       let b ←
         fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
       if b
-      then
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (0#usize, x509.Kind.Boolean, some tag)
+      then x509.Frame.select_field tag 0#usize x509.Kind.Boolean (some tag)
       else
         let i ← lift (self.flags &&& 1#u8)
         if i != 0#u8
         then
           let t1 ← fictionet_proto_asn1.asn1.Tag.INTEGER
-          x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-            tag (1#usize, x509.Kind.Integer, some t1)
+          x509.Frame.select_field tag 1#usize x509.Kind.Integer (some t1)
         else ok (core.result.Result.Err x509.Error.Value)
     | 1 =>
       let i ← lift (self.flags &&& 1#u8)
       if i != 0#u8
       then
         let t ← fictionet_proto_asn1.asn1.Tag.INTEGER
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (1#usize, x509.Kind.Integer, some t)
+        x509.Frame.select_field tag 1#usize x509.Kind.Integer (some t)
       else ok (core.result.Result.Err x509.Error.Value)
     | _ => ok (core.result.Result.Err x509.Error.Value)
-  | x509.Kind.KeyUsage => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.ReasonFlags => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.ExtendedKeyUsage =>
-    let t ← fictionet_proto_asn1.asn1.Tag.OID
-    x509.Frame.item self tag x509.Kind.Oid (some t) x509.MAX_KEY_PURPOSES
+  | x509.Kind.KeyUsage => x509.Frame.select_item self tag
+  | x509.Kind.ReasonFlags => x509.Frame.select_item self tag
+  | x509.Kind.ExtendedKeyUsage => x509.Frame.select_item self tag
   | x509.Kind.GeneralName =>
     let t ←
       x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call ()
@@ -601,11 +165,8 @@ def x509.Frame.select
       match self.next.val with
       | 0 =>
         let t1 ← fictionet_proto_asn1.asn1.Tag.OID
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (0#usize, x509.Kind.Oid, some t1)
-      | 1 =>
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (1#usize, x509.Kind.OtherValue, some t)
+        x509.Frame.select_field tag 0#usize x509.Kind.Oid (some t1)
+      | 1 => x509.Frame.select_field tag 1#usize x509.Kind.OtherValue (some t)
       | _ => ok (core.result.Result.Err x509.Error.Shape)
     else
       let t1 ←
@@ -616,109 +177,15 @@ def x509.Frame.select
       if b1
       then
         if self.next = 0#usize
-        then
-          x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-            tag (0#usize, x509.Kind.Name, some seq)
-        else
-          let b2 ←
-            match self.tag.number with
-            | 3#uscalar => ok true
-            | 5#uscalar => ok true
-            | _ => ok false
-          if b2
-          then
-            let i ← fictionet_proto_asn1.asn1.MAX_INPUT
-            x509.Frame.item self tag x509.Kind.Raw none i
-          else ok (core.result.Result.Err x509.Error.Shape)
-      else
-        let b2 ←
-          match self.tag.number with
-          | 3#uscalar => ok true
-          | 5#uscalar => ok true
-          | _ => ok false
-        if b2
-        then
-          let i ← fictionet_proto_asn1.asn1.MAX_INPUT
-          x509.Frame.item self tag x509.Kind.Raw none i
-        else ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.SubjectAltName =>
-    x509.Frame.item self tag x509.Kind.GeneralName none x509.MAX_GENERAL_NAMES
-  | x509.Kind.IssuerAltName =>
-    x509.Frame.item self tag x509.Kind.GeneralName none x509.MAX_GENERAL_NAMES
-  | x509.Kind.SubjectKeyIdentifier =>
-    ok (core.result.Result.Err x509.Error.Shape)
+        then x509.Frame.select_field tag 0#usize x509.Kind.Name (some seq)
+        else x509.Frame.select_item self tag
+      else x509.Frame.select_item self tag
+  | x509.Kind.SubjectAltName => x509.Frame.select_item self tag
+  | x509.Kind.IssuerAltName => x509.Frame.select_item self tag
+  | x509.Kind.SubjectKeyIdentifier => x509.Frame.select_item self tag
   | x509.Kind.AuthorityKeyIdentifier =>
-    let t ← fictionet_proto_asn1.asn1.Tag.context 0#u32
-    let b ← fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
-    if b
-    then
-      if 0#usize < self.next
-      then ok (core.result.Result.Err x509.Error.Shape)
-      else
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (0#usize, x509.Kind.Octets, some tag)
-    else
-      let t1 ←
-        x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call ()
-          1#u32
-      let b1 ←
-        fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
-      if b1
-      then
-        if 1#usize < self.next
-        then ok (core.result.Result.Err x509.Error.Shape)
-        else
-          x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-            tag (1#usize, x509.Kind.GeneralNames, some tag)
-      else
-        let t2 ← fictionet_proto_asn1.asn1.Tag.context 2#u32
-        let b2 ←
-          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t2
-        if b2
-        then
-          if 2#usize < self.next
-          then ok (core.result.Result.Err x509.Error.Shape)
-          else
-            x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-              tag (2#usize, x509.Kind.Integer, some tag)
-        else ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.DistributionPoint =>
-    let t ←
-      x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call ()
-        0#u32
-    let b ← fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
-    if b
-    then
-      if 0#usize < self.next
-      then ok (core.result.Result.Err x509.Error.Shape)
-      else
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (0#usize, x509.Kind.DistributionPointName, some tag)
-    else
-      let t1 ← fictionet_proto_asn1.asn1.Tag.context 1#u32
-      let b1 ←
-        fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
-      if b1
-      then
-        if 1#usize < self.next
-        then ok (core.result.Result.Err x509.Error.Shape)
-        else
-          x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-            tag (1#usize, x509.Kind.ReasonFlags, some tag)
-      else
-        let t2 ←
-          x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call ()
-            2#u32
-        let b2 ←
-          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t2
-        if b2
-        then
-          if 2#usize < self.next
-          then ok (core.result.Result.Err x509.Error.Shape)
-          else
-            x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-              tag (2#usize, x509.Kind.GeneralNames, some tag)
-        else ok (core.result.Result.Err x509.Error.Shape)
+    x509.Frame.select_ordered_context self tag
+  | x509.Kind.DistributionPoint => x509.Frame.select_ordered_context self tag
   | x509.Kind.DistributionPointName =>
     if self.next = 0#usize
     then
@@ -729,8 +196,7 @@ def x509.Frame.select
         fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t
       if b
       then
-        x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-          tag (0#usize, x509.Kind.GeneralNames, some tag)
+        x509.Frame.select_field tag 0#usize x509.Kind.GeneralNames (some tag)
       else
         let t1 ←
           x509.Frame.select.closure.Insts.CoreOpsFunctionFnTupleU32Tag.call ()
@@ -739,19 +205,15 @@ def x509.Frame.select
           fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
         if b1
         then
-          x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-            tag (0#usize, x509.Kind.RelativeName, some tag)
+          x509.Frame.select_field tag 0#usize x509.Kind.RelativeName (some tag)
         else ok (core.result.Result.Err x509.Error.Shape)
-    else ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.CrlDistributionPoints =>
-    x509.Frame.item self tag x509.Kind.DistributionPoint (some seq)
-      x509.MAX_DISTRIBUTION_POINTS
+    else x509.Frame.select_item self tag
+  | x509.Kind.CrlDistributionPoints => x509.Frame.select_item self tag
   | x509.Kind.AccessDescription =>
     match self.next.val with
     | 0 =>
       let t ← fictionet_proto_asn1.asn1.Tag.OID
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.Oid, some t)
+      x509.Frame.select_field tag 0#usize x509.Kind.Oid (some t)
     | 1 =>
       let b ←
         x509.Kind.Insts.CoreCmpPartialEqKind.eq x509.Kind.AccessDescription
@@ -759,56 +221,39 @@ def x509.Frame.select
       let k ← if b
                 then ok x509.Kind.Value
                 else ok x509.Kind.GeneralName
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (1#usize, k, none)
+      x509.Frame.select_field tag 1#usize k none
     | _ => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.AuthorityInfoAccess =>
-    x509.Frame.item self tag x509.Kind.AccessDescription (some seq)
-      x509.MAX_ACCESS_DESCRIPTIONS
-  | x509.Kind.CrlNumber => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.CrlReason => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Oid => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Integer => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Bits => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Boolean => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Octets => ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Version => ok (core.result.Result.Err x509.Error.Shape)
+  | x509.Kind.AuthorityInfoAccess => x509.Frame.select_item self tag
+  | x509.Kind.CrlNumber => x509.Frame.select_item self tag
+  | x509.Kind.CrlReason => x509.Frame.select_item self tag
+  | x509.Kind.Oid => x509.Frame.select_item self tag
+  | x509.Kind.Integer => x509.Frame.select_item self tag
+  | x509.Kind.Bits => x509.Frame.select_item self tag
+  | x509.Kind.Boolean => x509.Frame.select_item self tag
+  | x509.Kind.Octets => x509.Frame.select_item self tag
+  | x509.Kind.Version => x509.Frame.select_item self tag
   | x509.Kind.ExplicitVersion =>
     if self.next = 0#usize
     then
       let t ← fictionet_proto_asn1.asn1.Tag.INTEGER
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.Version, some t)
-    else ok (core.result.Result.Err x509.Error.Shape)
+      x509.Frame.select_field tag 0#usize x509.Kind.Version (some t)
+    else x509.Frame.select_item self tag
   | x509.Kind.CertificateExtensions =>
     if self.next = 0#usize
-    then
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.Extensions, some seq)
-    else ok (core.result.Result.Err x509.Error.Shape)
+    then x509.Frame.select_field tag 0#usize x509.Kind.Extensions (some seq)
+    else x509.Frame.select_item self tag
   | x509.Kind.CrlExtensions =>
     if self.next = 0#usize
-    then
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.Extensions, some seq)
-    else ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Revoked =>
-    x509.Frame.item self tag x509.Kind.RevokedCertificate (some seq)
-      x509.MAX_REVOKED
-  | x509.Kind.GeneralNames =>
-    x509.Frame.item self tag x509.Kind.GeneralName none x509.MAX_GENERAL_NAMES
-  | x509.Kind.RelativeName =>
-    x509.Frame.item self tag x509.Kind.Attribute (some seq)
-      x509.MAX_RDN_ATTRIBUTES
+    then x509.Frame.select_field tag 0#usize x509.Kind.Extensions (some seq)
+    else x509.Frame.select_item self tag
+  | x509.Kind.Revoked => x509.Frame.select_item self tag
+  | x509.Kind.GeneralNames => x509.Frame.select_item self tag
+  | x509.Kind.RelativeName => x509.Frame.select_item self tag
   | x509.Kind.OtherValue =>
     if self.next = 0#usize
-    then
-      x509.Frame.select.closure_1.Insts.CoreOpsFunctionFnTupleUsizeKindOptionTagResultPairKindUsizeError.call
-        tag (0#usize, x509.Kind.Value, none)
-    else ok (core.result.Result.Err x509.Error.Shape)
-  | x509.Kind.Raw =>
-    let i ← fictionet_proto_asn1.asn1.MAX_INPUT
-    x509.Frame.item self tag x509.Kind.Raw none i
+    then x509.Frame.select_field tag 0#usize x509.Kind.Value none
+    else x509.Frame.select_item self tag
+  | x509.Kind.Raw => x509.Frame.select_item self tag
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Frame}::field]:
     Source: 'protocols/x509/src/x509.rs' -/
@@ -1009,8 +454,7 @@ def x509.Get.open
                               number := (some 0#u128),
                               oid_arc := 0#u128,
                               oid_continued := false,
-                              nonzero := false,
-                              bits_past_limit := false,
+                              bit_string := x509.BitStringContents.EMPTY,
                               ascii := true,
                               uri := 0#u8,
                               year := 0#u32
@@ -1080,9 +524,8 @@ def x509.Get.event
   match e with
   | fictionet_proto_asn1.asn1.Event.Header header span depth =>
     let (r, self1) ←
-      x509.Get.open
-        { self with compare_ids := false, compare_algorithms := false } header
-        span depth
+      x509.Get.open { self with pending_checks := x509.PendingChecks.NONE }
+        header span depth
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue p =>
@@ -1109,7 +552,7 @@ def x509.Get.event
     | core.ops.control_flow.ControlFlow.Continue val =>
       let (r1, self1) ←
         x509.Get.advance_byte
-          { self with compare_ids := false, compare_algorithms := false } val
+          { self with pending_checks := x509.PendingChecks.NONE } val
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -1131,11 +574,11 @@ def x509.Get.event
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (fictionet_codec.parse.Fed x509.Event) (core.convert.FromSame
           x509.Error) residual
-      ok (r1, { self with compare_ids := false, compare_algorithms := false })
+      ok (r1, { self with pending_checks := x509.PendingChecks.NONE })
   | fictionet_proto_asn1.asn1.Event.End _ span depth =>
     let (r, self1) ←
-      x509.Get.close
-        { self with compare_ids := false, compare_algorithms := false } depth
+      x509.Get.close { self with pending_checks := x509.PendingChecks.NONE }
+        depth
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>

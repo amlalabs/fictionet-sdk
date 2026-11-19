@@ -1,3 +1,9 @@
+module
+
+public import HuffmanProtoSpec
+
+@[expose] public section
+
 /-
 QPACK (RFC 9204), written from the RFC text alone.
 
@@ -54,10 +60,16 @@ what each one means; which inputs a decoder must reject and with which error;
 and what an encoder is allowed to send. It imports no translation and no
 implementation.
 
-QPACK reuses two primitives from HPACK (RFC 7541), and they are stated here in
-full: prefixed integers (RFC 7541 Section 5.1) and string literals with the
-optional Huffman code (RFC 7541 Section 5.2 and Appendix B). The static table
-is RFC 9204 Appendix A, entry for entry.
+QPACK reuses two primitives from HPACK (RFC 7541): prefixed integers (RFC 7541
+Section 5.1) and string literals with the optional Huffman code (RFC 7541
+Section 5.2 and Appendix B). Their meaning comes from the shared specs, which
+import no implementation either: the integer continuation encoder and reader
+from the prefix-int spec (`PrefixIntProtoSpec`), and the Huffman code, its
+encoder and its acceptance relation from the Huffman spec
+(`HuffmanProtoSpec`). What is QPACK's own is stated here: the per-use integer
+limits with the 62-bit floor, where each pattern's bits sit above a prefix,
+the N-bit prefix string literal, and how each failure maps to a QPACK error.
+The static table is RFC 9204 Appendix A, entry for entry.
 
 Scope: the mandatory QPACK wire and state rules inside an HTTP/3 stack.
 
@@ -236,7 +248,7 @@ structure Entry where
 length of its value plus 32, without Huffman encoding. -/
 def Entry.size (e : Entry) : Nat := e.name.length + e.value.length + 32
 
-private def se (n v : String) : Entry := ⟨ascii n, ascii v⟩
+def se (n v : String) : Entry := ⟨ascii n, ascii v⟩
 
 /-- Appendix A, indexed from 0 (Section 3.1). -/
 def staticTable : List Entry := [
@@ -347,203 +359,172 @@ theorem staticTable_length : staticTable.length = 99 := by decide +kernel
 /-- Section 3.1: a static index is valid exactly when it names an entry. -/
 def staticEntry (i : Nat) : Option Entry := staticTable[i]?
 
-/-! ## Huffman code (RFC 7541 Section 5.2 and Appendix B) -/
+/-! ## Huffman code (RFC 7541 Section 5.2 and Appendix B)
+
+RFC 9204 Section 4.1.2 uses the HPACK Huffman code unchanged. The code table,
+the bits of each code, the packing into octets, the encoder and the
+acceptance relation are the Huffman spec's (`Fictionet.Spec.Huffman`); the
+names below are QPACK's handles on them. QPACK keeps its own reference
+decoder (`huffmanDecode`, whose work `QpackWork` charges) and proves that it
+decides the shared relation (`huffmanDecode_iff`). -/
 
 /-- RFC 7541 Appendix B: for each symbol 0..256, its code (as a number, most
-significant bit first) and its length in bits. Symbol 256 is EOS. -/
-def huffmanCode : List (Nat × Nat) := [
-  (0x1ff8, 13), (0x7fffd8, 23), (0xfffffe2, 28), (0xfffffe3, 28), (0xfffffe4, 28), (0xfffffe5, 28),
-  (0xfffffe6, 28), (0xfffffe7, 28), (0xfffffe8, 28), (0xffffea, 24), (0x3ffffffc, 30), (0xfffffe9, 28),
-  (0xfffffea, 28), (0x3ffffffd, 30), (0xfffffeb, 28), (0xfffffec, 28), (0xfffffed, 28), (0xfffffee, 28),
-  (0xfffffef, 28), (0xffffff0, 28), (0xffffff1, 28), (0xffffff2, 28), (0x3ffffffe, 30), (0xffffff3, 28),
-  (0xffffff4, 28), (0xffffff5, 28), (0xffffff6, 28), (0xffffff7, 28), (0xffffff8, 28), (0xffffff9, 28),
-  (0xffffffa, 28), (0xffffffb, 28), (0x14, 6), (0x3f8, 10), (0x3f9, 10), (0xffa, 12),
-  (0x1ff9, 13), (0x15, 6), (0xf8, 8), (0x7fa, 11), (0x3fa, 10), (0x3fb, 10),
-  (0xf9, 8), (0x7fb, 11), (0xfa, 8), (0x16, 6), (0x17, 6), (0x18, 6),
-  (0x0, 5), (0x1, 5), (0x2, 5), (0x19, 6), (0x1a, 6), (0x1b, 6),
-  (0x1c, 6), (0x1d, 6), (0x1e, 6), (0x1f, 6), (0x5c, 7), (0xfb, 8),
-  (0x7ffc, 15), (0x20, 6), (0xffb, 12), (0x3fc, 10), (0x1ffa, 13), (0x21, 6),
-  (0x5d, 7), (0x5e, 7), (0x5f, 7), (0x60, 7), (0x61, 7), (0x62, 7),
-  (0x63, 7), (0x64, 7), (0x65, 7), (0x66, 7), (0x67, 7), (0x68, 7),
-  (0x69, 7), (0x6a, 7), (0x6b, 7), (0x6c, 7), (0x6d, 7), (0x6e, 7),
-  (0x6f, 7), (0x70, 7), (0x71, 7), (0x72, 7), (0xfc, 8), (0x73, 7),
-  (0xfd, 8), (0x1ffb, 13), (0x7fff0, 19), (0x1ffc, 13), (0x3ffc, 14), (0x22, 6),
-  (0x7ffd, 15), (0x3, 5), (0x23, 6), (0x4, 5), (0x24, 6), (0x5, 5),
-  (0x25, 6), (0x26, 6), (0x27, 6), (0x6, 5), (0x74, 7), (0x75, 7),
-  (0x28, 6), (0x29, 6), (0x2a, 6), (0x7, 5), (0x2b, 6), (0x76, 7),
-  (0x2c, 6), (0x8, 5), (0x9, 5), (0x2d, 6), (0x77, 7), (0x78, 7),
-  (0x79, 7), (0x7a, 7), (0x7b, 7), (0x7ffe, 15), (0x7fc, 11), (0x3ffd, 14),
-  (0x1ffd, 13), (0xffffffc, 28), (0xfffe6, 20), (0x3fffd2, 22), (0xfffe7, 20), (0xfffe8, 20),
-  (0x3fffd3, 22), (0x3fffd4, 22), (0x3fffd5, 22), (0x7fffd9, 23), (0x3fffd6, 22), (0x7fffda, 23),
-  (0x7fffdb, 23), (0x7fffdc, 23), (0x7fffdd, 23), (0x7fffde, 23), (0xffffeb, 24), (0x7fffdf, 23),
-  (0xffffec, 24), (0xffffed, 24), (0x3fffd7, 22), (0x7fffe0, 23), (0xffffee, 24), (0x7fffe1, 23),
-  (0x7fffe2, 23), (0x7fffe3, 23), (0x7fffe4, 23), (0x1fffdc, 21), (0x3fffd8, 22), (0x7fffe5, 23),
-  (0x3fffd9, 22), (0x7fffe6, 23), (0x7fffe7, 23), (0xffffef, 24), (0x3fffda, 22), (0x1fffdd, 21),
-  (0xfffe9, 20), (0x3fffdb, 22), (0x3fffdc, 22), (0x7fffe8, 23), (0x7fffe9, 23), (0x1fffde, 21),
-  (0x7fffea, 23), (0x3fffdd, 22), (0x3fffde, 22), (0xfffff0, 24), (0x1fffdf, 21), (0x3fffdf, 22),
-  (0x7fffeb, 23), (0x7fffec, 23), (0x1fffe0, 21), (0x1fffe1, 21), (0x3fffe0, 22), (0x1fffe2, 21),
-  (0x7fffed, 23), (0x3fffe1, 22), (0x7fffee, 23), (0x7fffef, 23), (0xfffea, 20), (0x3fffe2, 22),
-  (0x3fffe3, 22), (0x3fffe4, 22), (0x7ffff0, 23), (0x3fffe5, 22), (0x3fffe6, 22), (0x7ffff1, 23),
-  (0x3ffffe0, 26), (0x3ffffe1, 26), (0xfffeb, 20), (0x7fff1, 19), (0x3fffe7, 22), (0x7ffff2, 23),
-  (0x3fffe8, 22), (0x1ffffec, 25), (0x3ffffe2, 26), (0x3ffffe3, 26), (0x3ffffe4, 26), (0x7ffffde, 27),
-  (0x7ffffdf, 27), (0x3ffffe5, 26), (0xfffff1, 24), (0x1ffffed, 25), (0x7fff2, 19), (0x1fffe3, 21),
-  (0x3ffffe6, 26), (0x7ffffe0, 27), (0x7ffffe1, 27), (0x3ffffe7, 26), (0x7ffffe2, 27), (0xfffff2, 24),
-  (0x1fffe4, 21), (0x1fffe5, 21), (0x3ffffe8, 26), (0x3ffffe9, 26), (0xffffffd, 28), (0x7ffffe3, 27),
-  (0x7ffffe4, 27), (0x7ffffe5, 27), (0xfffec, 20), (0xfffff3, 24), (0xfffed, 20), (0x1fffe6, 21),
-  (0x3fffe9, 22), (0x1fffe7, 21), (0x1fffe8, 21), (0x7ffff3, 23), (0x3fffea, 22), (0x3fffeb, 22),
-  (0x1ffffee, 25), (0x1ffffef, 25), (0xfffff4, 24), (0xfffff5, 24), (0x3ffffea, 26), (0x7ffff4, 23),
-  (0x3ffffeb, 26), (0x7ffffe6, 27), (0x3ffffec, 26), (0x3ffffed, 26), (0x7ffffe7, 27), (0x7ffffe8, 27),
-  (0x7ffffe9, 27), (0x7ffffea, 27), (0x7ffffeb, 27), (0xffffffe, 28), (0x7ffffec, 27), (0x7ffffed, 27),
-  (0x7ffffee, 27), (0x7ffffef, 27), (0x7fffff0, 27), (0x3ffffee, 26), (0x3fffffff, 30)]
+significant bit first) and its length in bits. Symbol 256 is EOS. The Huffman
+spec's table. -/
+abbrev huffmanCode : List (Nat × Nat) := Fictionet.Spec.Huffman.codeTable
 
-theorem huffmanCode_length : huffmanCode.length = 257 := by decide +kernel
+theorem huffmanCode_length : huffmanCode.length = 257 := Fictionet.Spec.Huffman.codeTable_length
 
 /-- The `len` bits of `code`, most significant first. -/
-def codeBits (code len : Nat) : List Bool :=
-  (List.range len).map (fun i => (code / 2 ^ (len - 1 - i)) % 2 == 1)
+abbrev codeBits (code len : Nat) : List Bool := Fictionet.Spec.Huffman.bitsOf code len
 
 /-- The code of one octet (symbols 0..255; EOS is never the code of an octet). -/
 def symbolBits (b : UInt8) : List Bool :=
-  match huffmanCode[b.toNat]? with
-  | some (c, l) => codeBits c l
-  | none => []
+  Fictionet.Spec.Huffman.symBits (Fictionet.Spec.Huffman.octetSym b)
 
 /-- The bits of the EOS code (symbol 256): thirty ones. -/
-def eosBits : List Bool := codeBits 0x3fffffff 30
-
-/-- Eight bits, most significant first, as an octet. -/
-def bitsToByte (bs : List Bool) : UInt8 :=
-  (bs.foldl (fun (acc : Nat) (b : Bool) => 2 * acc + (if b = true then 1 else 0)) 0).toUInt8
+def eosBits : List Bool := Fictionet.Spec.Huffman.symBits Fictionet.Spec.Huffman.eos
 
 /-- Groups of eight bits as octets (the input length is a multiple of 8). -/
-def packBits (bs : List Bool) : Bytes := go bs.length bs
-where
-  go : Nat → List Bool → Bytes
-    | 0, _ => []
-    | _ + 1, [] => []
-    | f + 1, bs => bitsToByte (bs.take 8) :: go f (bs.drop 8)
+abbrev packBits (bs : List Bool) : Bytes := Fictionet.Spec.Huffman.bitsToOctets bs
 
 /-- RFC 7541 Section 5.2: the Huffman encoding of a string is the bitwise
 concatenation of the codes of its octets, padded up to the next octet
 boundary with the most significant bits of the EOS code (so fewer than eight
-bits of padding, all ones). -/
-def huffmanEncode (s : Bytes) : Bytes :=
-  let bits := s.flatMap symbolBits
-  let pad := (8 - bits.length % 8) % 8
-  packBits (bits ++ eosBits.take pad)
+bits of padding, all ones). The Huffman spec's reference encoder. -/
+abbrev huffmanEncode (s : Bytes) : Bytes := Fictionet.Spec.Huffman.encodeHuffman s
 
 /-- RFC 7541 Appendix B, used by RFC 9204 section 4.1.2: every character
 code has at most thirty bits. This bound derives parser storage from advertised
 decoded capacity, rather than imposing an unrelated string limit on the peer. -/
 theorem symbolBits_bound (byte : UInt8) : (symbolBits byte).length ≤ 30 := by
-  have table : ∀ entry ∈ huffmanCode, entry.2 ≤ 30 := by decide +kernel
-  unfold symbolBits
-  cases found : huffmanCode[byte.toNat]? with
-  | none => simp
-  | some entry =>
-    have bound := table entry (List.mem_of_getElem? found)
-    simpa [codeBits] using bound
+  have table : (List.finRange 257).all
+      (fun s => decide ((Fictionet.Spec.Huffman.code s).2 ≤ 30)) = true := by
+    decide +kernel
+  simp only [List.all_eq_true, List.mem_finRange, true_implies, decide_eq_true_eq] at table
+  simp only [symbolBits, Fictionet.Spec.Huffman.symBits, Fictionet.Spec.Huffman.length_bitsOf]
+  exact table _
 
-theorem packBits_bound (bits : List Bool) : (packBits bits).length ≤ bits.length := by
-  have go (fuel : Nat) (input : List Bool) : (packBits.go fuel input).length ≤ input.length := by
-    induction fuel generalizing input with
-    | zero => simp [packBits.go]
-    | succ fuel ih =>
-      cases input with
-      | nil => simp [packBits.go]
-      | cons bit rest =>
-        have tail := ih ((bit :: rest).drop 8)
-        simp only [List.length_drop, List.length_cons] at tail
-        simp only [packBits.go, List.length_cons]
-        omega
-  exact go bits.length bits
+private theorem bitsToOctets_length : ∀ bits : List Bool,
+    (Fictionet.Spec.Huffman.bitsToOctets bits).length ≤ bits.length
+  | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest => by
+    have tail := bitsToOctets_length rest
+    simp only [Fictionet.Spec.Huffman.bitsToOctets, List.length_cons] at tail ⊢
+    omega
+  | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] | [_, _, _, _, _, _]
+  | [_, _, _, _, _, _, _] => by simp [Fictionet.Spec.Huffman.bitsToOctets]
+
+theorem packBits_bound (bits : List Bool) : (packBits bits).length ≤ bits.length :=
+  bitsToOctets_length bits
 
 /-- A conservative byte bound, sufficient for capacity-compatible parsing.
 The proof deliberately includes padding and works for the empty string. No
 compression ratio or shortest encoding is assumed. -/
 theorem huffmanEncode_bound (bytes : Bytes) :
     (huffmanEncode bytes).length ≤ 30 * bytes.length + 7 := by
-  have symbols : (bytes.flatMap symbolBits).length ≤ 30 * bytes.length := by
+  have symbols : (Fictionet.Spec.Huffman.huffBits bytes).length ≤ 30 * bytes.length := by
     induction bytes with
-    | nil => simp
+    | nil => simp [Fictionet.Spec.Huffman.huffBits, Fictionet.Spec.Huffman.symsBits]
     | cons byte rest ih =>
       have one := symbolBits_bound byte
-      simp only [List.flatMap_cons, List.length_append, List.length_cons]
+      simp only [symbolBits] at one
+      simp only [Fictionet.Spec.Huffman.huffBits, Fictionet.Spec.Huffman.symsBits, List.map_cons,
+        List.flatMap_cons, List.length_append, List.length_cons] at ih ⊢
       omega
-  have padding := Nat.mod_lt (8 - (bytes.flatMap symbolBits).length % 8) (by decide : 0 < 8)
-  unfold huffmanEncode
+  have padding := Nat.mod_lt (8 - (Fictionet.Spec.Huffman.huffBits bytes).length % 8)
+    (by decide : 0 < 8)
+  unfold huffmanEncode Fictionet.Spec.Huffman.encodeHuffman
   apply Nat.le_trans (packBits_bound _)
-  simp only [List.length_append, List.length_take]
+  simp only [List.length_append, List.length_take, Fictionet.Spec.Huffman.padLen]
   omega
 
-/-- RFC 7541 Section 5.2, decoding side. Huffman-encoded data `d` decodes to
-`s` exactly when `d` is the Huffman encoding of `s`. This is the whole
-acceptance rule: the three decoding errors of Section 5.2 (padding longer than
-7 bits, padding that is not a prefix of EOS, a string containing EOS) are the
-inputs that are the encoding of no octet string. -/
-def HuffmanDecodes (d s : Bytes) : Prop := huffmanEncode s = d
+/-- RFC 7541 Section 5.2, decoding side: Huffman-encoded data `d` decodes to
+`s`, the Huffman spec's relation. The data is the codes of the octets of `s`
+followed by at most seven bits of padding that are a prefix of EOS; the three
+decoding errors of Section 5.2 (padding longer than 7 bits, padding that is
+not a prefix of EOS, a string containing EOS) are the data that decodes to no
+octet string. Exactly the data the encoder writes for `s`
+(`Fictionet.Spec.Huffman.huffmanDecodesTo_iff_encodeHuffman`). -/
+abbrev HuffmanDecodes (d s : Bytes) : Prop := Fictionet.Spec.Huffman.HuffmanDecodesTo d s
 
 /-- The bits of an octet string, most significant first. -/
-def bytesBits (d : Bytes) : List Bool := d.flatMap (fun b => codeBits b.toNat 8)
+abbrev bytesBits (d : Bytes) : List Bool := Fictionet.Spec.Huffman.octetsBits d
 
-/-- One step of reading codes: the octet whose code starts `bits`. -/
-def matchSymbol (bits : List Bool) : Option (UInt8 × List Bool) :=
-  (List.range 256).findSome? fun s =>
-    match huffmanCode[s]? with
-    | some (c, l) =>
-      let cb := codeBits c l
-      if cb.isPrefixOf bits then some (s.toUInt8, bits.drop l) else none
-    | none => none
+/-- One step of reading codes: the octet whose code starts `bits` (the
+Huffman spec's `matchOctet`). -/
+abbrev matchSymbol (bits : List Bool) : Option (UInt8 × List Bool) :=
+  Fictionet.Spec.Huffman.matchOctet bits
 
-/-- Reads codes from the front of `bits` for as long as one matches. -/
-def readSymbols : Nat → List Bool → Bytes
-  | 0, _ => []
-  | f + 1, bits =>
-    match matchSymbol bits with
-    | some (b, rest) => b :: readSymbols f rest
-    | none => []
+/-- Reads codes from the front of `bits` for as long as one matches (the
+Huffman spec's `readOctets`). -/
+abbrev readSymbols (fuel : Nat) (bits : List Bool) : Bytes :=
+  Fictionet.Spec.Huffman.readOctets fuel bits
 
-/-- Huffman decoding. The candidate is read code by code; it is accepted only
-if its encoding is exactly `d`, so `huffmanDecode d = some s` implies
-`huffmanEncode s = d` (see `huffmanDecode_sound`). -/
-def huffmanDecode (d : Bytes) : Option Bytes :=
-  let bits := bytesBits d
-  let s := readSymbols bits.length bits
-  if huffmanEncode s = d then some s else none
+/-- Huffman decoding, the Huffman spec's reference decoder. The candidate is
+read code by code; it is accepted only if its encoding is exactly `d`, so
+`huffmanDecode d = some s` implies `huffmanEncode s = d`
+(see `huffmanDecode_sound`). -/
+abbrev huffmanDecode (d : Bytes) : Option Bytes := Fictionet.Spec.Huffman.huffmanDecode d
 
 theorem huffmanDecode_sound (d s : Bytes) (h : huffmanDecode d = some s) :
-    huffmanEncode s = d := by
-  unfold huffmanDecode at h
-  simp only at h
-  split at h
-  · rename_i hc
-    cases h
-    exact hc
-  · cases h
+    huffmanEncode s = d :=
+  Fictionet.Spec.Huffman.huffmanDecode_sound d s h
 
-/-! ## Prefixed integers (Section 4.1.1, RFC 7541 Section 5.1) -/
+/-! ### The reference decoder decides the shared relation
 
-/-- Base-128 digits, least significant first, at least one digit. -/
-def base128 (v : Nat) : List Nat := go (v + 1) v
-where
-  go : Nat → Nat → List Nat
-    | 0, _ => []
-    | f + 1, v => if v < 128 then [v] else v % 128 :: go f (v / 128)
+`huffmanDecode` reads codes greedily and accepts the candidate only if the
+shared encoder writes exactly the data back. Because the code is prefix-free
+and no octet's code is a prefix of valid padding, the greedy reading finds
+the decoded string whenever there is one, so the decoder accepts exactly the
+data the Huffman spec's relation allows (RFC 7541 Section 5.2). The proofs
+are the Huffman spec's. -/
 
-/-- Continuation octets: the top bit is set on every octet but the last. -/
-def contBytes : List Nat → Bytes
-  | [] => []
-  | [d] => [d.toUInt8]
-  | d :: rest => (d + 128).toUInt8 :: contBytes rest
+/-- An octet's code followed by any bits reads as that octet. -/
+theorem matchSymbol_code (b : UInt8) (rest : List Bool) :
+    matchSymbol (symbolBits b ++ rest) = some (b, rest) :=
+  Fictionet.Spec.Huffman.matchOctet_code b rest
+
+/-- Valid padding starts with no octet's code. -/
+theorem matchSymbol_padding {p : List Bool} (hp : Fictionet.Spec.Huffman.ValidPadding p) :
+    matchSymbol p = none :=
+  Fictionet.Spec.Huffman.matchOctet_padding hp
+
+/-- The codes of an octet string followed by valid padding read back as the
+string. -/
+theorem readSymbols_huffBits (s : Bytes) (p : List Bool) (fuel : Nat)
+    (hp : Fictionet.Spec.Huffman.ValidPadding p) (hs : s.length ≤ fuel) :
+    readSymbols fuel (Fictionet.Spec.Huffman.huffBits s ++ p) = s :=
+  Fictionet.Spec.Huffman.readOctets_huffBits s p fuel hp hs
+
+/-- RFC 7541 Section 5.2: the reference decoder accepts exactly the data the
+shared relation allows, and returns its decoded octets. -/
+theorem huffmanDecode_iff (d s : Bytes) : huffmanDecode d = some s ↔ HuffmanDecodes d s :=
+  Fictionet.Spec.Huffman.huffmanDecode_iff d s
+
+/-! ## Prefixed integers (Section 4.1.1, RFC 7541 Section 5.1)
+
+The representation is the prefix-int spec's. QPACK writes each instruction's
+pattern as a byte mask already in place above the prefix (`hi`, for example
+`0xC0`), where the prefix-int encoder takes the flag bits as a number to
+shift; `intEncode_rfcEncode` is that conversion. QPACK's per-use limits and
+their 62-bit floor are stated below. -/
 
 /-- RFC 7541 Section 5.1, the encoding pseudocode: integer `v` with an `n`-bit
 prefix, where `hi` holds the bits of the first octet above the prefix. If
 `v < 2^n - 1` it fits in the prefix; otherwise the prefix is all ones and
-`v - (2^n - 1)` follows in base-128 continuation octets. This supplies a
-shortest encoding; Section 5.1 also permits zero extension. -/
+`v - (2^n - 1)` follows in the prefix-int continuation octets
+(`PrefixInt.contEncode`). This supplies a shortest encoding; Section 5.1 also
+permits zero extension. -/
 def intEncode (n hi v : Nat) : Bytes :=
   if v < 2 ^ n - 1 then [(hi + v).toUInt8]
-  else (hi + (2 ^ n - 1)).toUInt8 :: contBytes (base128 (v - (2 ^ n - 1)))
+  else (hi + (2 ^ n - 1)).toUInt8 :: PrefixInt.contEncode (v - (2 ^ n - 1))
+
+/-- With `hi` above the prefix, `intEncode` is the prefix-int RFC encoder
+with flag bits `hi / 2^n`. -/
+theorem intEncode_rfcEncode (N : PrefixInt.PrefixSize) (hi v : Nat) (aligned : hi % 2 ^ N.n = 0) :
+    intEncode N.n hi v = PrefixInt.rfcEncode N (hi / 2 ^ N.n) v := by
+  unfold intEncode PrefixInt.rfcEncode PrefixInt.PrefixSize.maxPrefix
+  rw [Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero aligned)]
 
 /-- Every place QPACK carries an integer. RFC 7541 Section 5.1: "Different
 limits can be set for each of the different uses of integers." -/
@@ -606,18 +587,58 @@ inductive Fail where
 
 deriving instance DecidableEq for Except
 
-/-- RFC 7541 Section 5.1, the decoding pseudocode, continuation octets: adds
-`(B & 127) * 2^M` per octet while the top bit is set. A count of continuation
-octets or a value past the limits fails at once, since later octets can only
-keep or raise both. -/
-def readIntCont (lim : Limits) (u : IntUse) (acc m count : Nat) : Bytes → Except Fail (Nat × Bytes)
-  | [] => .error .truncated
-  | b :: bs =>
-    let count := count + 1
-    let acc := acc + (b.toNat % 128) * 2 ^ m
-    if count > lim.maxOctets u ∨ acc > lim.maxValue u then .error .overLimit
-    else if b.toNat ≥ 128 then readIntCont lim u acc (m + 7) count bs
-    else .ok (acc, bs)
+/-- The prefix-int limits of one integer use. QPACK's `maxOctets` counts
+continuation octets only; the prefix-int limit counts the prefix octet too, so
+it is one more. -/
+def Limits.forUse (lim : Limits) (u : IntUse) : PrefixInt.Limits :=
+  ⟨lim.maxValue u, lim.maxOctets u + 1⟩
+
+/-- RFC 7541 Section 5.1, the decoding pseudocode, continuation octets: the
+prefix-int reference reader (`PrefixInt.readCont`) under this use's limits,
+with `count` continuation octets read so far. It adds `(B & 127) * 2^M` per
+octet while the top bit is set. A count of continuation octets or a value past
+the limits fails at once (`overLimit`), since later octets can only keep or
+raise both; input that ends first is `truncated`. -/
+def readIntCont (lim : Limits) (u : IntUse) (acc m count : Nat) (bs : Bytes) :
+    Except Fail (Nat × Bytes) :=
+  match PrefixInt.readCont (lim.forUse u) acc m (count + 1) bs with
+  | .value v rest => .ok (v, rest)
+  | .needMore => .error .truncated
+  | .decodingError => .error .overLimit
+
+theorem readIntCont_nil (lim : Limits) (u : IntUse) (acc m count : Nat) :
+    readIntCont lim u acc m count [] = .error .truncated := rfl
+
+/-- One continuation octet, as the RFC 7541 Section 5.1 pseudocode reads it. -/
+theorem readIntCont_cons (lim : Limits) (u : IntUse) (acc m count : Nat) (b : UInt8) (bs : Bytes) :
+    readIntCont lim u acc m count (b :: bs) =
+      let count := count + 1
+      let acc := acc + (b.toNat % 128) * 2 ^ m
+      if count > lim.maxOctets u ∨ acc > lim.maxValue u then .error .overLimit
+      else if b.toNat ≥ 128 then readIntCont lim u acc (m + 7) count bs
+      else .ok (acc, bs) := by
+  rw [readIntCont, PrefixInt.readCont_cons]
+  dsimp only
+  by_cases over : lim.maxOctets u + 1 < count + 1 + 1 ∨
+      lim.maxValue u < acc + b.toNat % 128 * 2 ^ m
+  · have shared : (lim.forUse u).maxOctets < count + 1 + 1 ∨
+        (lim.forUse u).maxValue < acc + PrefixInt.contBits b * 2 ^ m := over
+    have here : count + 1 > lim.maxOctets u ∨ acc + b.toNat % 128 * 2 ^ m > lim.maxValue u := by
+      omega
+    rw [ite_eq_left shared, ite_eq_left here]
+  · have shared : ¬ ((lim.forUse u).maxOctets < count + 1 + 1 ∨
+        (lim.forUse u).maxValue < acc + PrefixInt.contBits b * 2 ^ m) := over
+    have here : ¬ (count + 1 > lim.maxOctets u ∨
+        acc + b.toNat % 128 * 2 ^ m > lim.maxValue u) := by
+      omega
+    rw [ite_eq_right shared, ite_eq_right here]
+    by_cases flag : b.toNat ≥ 128
+    · have flag' : PrefixInt.contFlag b = true := by simpa [PrefixInt.contFlag] using flag
+      rw [ite_eq_left flag', ite_eq_left flag]
+      rfl
+    · have flag' : ¬ PrefixInt.contFlag b = true := by simpa [PrefixInt.contFlag] using flag
+      rw [ite_eq_right flag', ite_eq_right flag]
+      rfl
 
 /-- RFC 7541 Section 5.1: an integer with an `n`-bit prefix in the low bits of
 `b0`, continuation octets taken from `rest`. -/
@@ -795,7 +816,7 @@ inductive Rep where
   | literal (never : Bool) (name value : Bytes)
   deriving DecidableEq, Repr
 
-private def bit (b : Bool) (w : Nat) : Nat := if b then w else 0
+def bit (b : Bool) (w : Nat) : Nat := if b then w else 0
 
 /-- Sections 4.1 and 4.5: a representation with shortest integers and either
 Huffman choice. `RepOctets` describes every permitted form. -/
@@ -1405,7 +1426,7 @@ theorem stepByte_meaning (lim : Limits) (state : State) (byte : UInt8) (rest : B
   | done value => cases active
   | failed error => cases active
   | integer use value shift count next =>
-      simp only [resume, readIntCont, stepByte]
+      simp only [resume, readIntCont_cons, stepByte]
       split
       · rfl
       · split
@@ -1523,9 +1544,9 @@ theorem read_representation (lim : Limits) (bytes : Bytes) :
 private theorem symbols_length (fuel : Nat) (bits : List Bool) :
     (readSymbols fuel bits).length ≤ fuel := by
   induction fuel generalizing bits with
-  | zero => simp [readSymbols]
+  | zero => simp [readSymbols, Fictionet.Spec.Huffman.readOctets]
   | succ fuel ih =>
-      simp only [readSymbols]
+      simp only [readSymbols, Fictionet.Spec.Huffman.readOctets]
       split
       · simp only [List.length_cons]
         exact Nat.succ_le_succ (ih _)
@@ -1533,13 +1554,13 @@ private theorem symbols_length (fuel : Nat) (bits : List Bool) :
 
 theorem huffman_length {encoded decoded : Bytes} (decodedAs : huffmanDecode encoded = some decoded) :
     decoded.length ≤ 8 * encoded.length := by
-  unfold huffmanDecode at decodedAs
+  unfold huffmanDecode Fictionet.Spec.Huffman.huffmanDecode at decodedAs
   simp only at decodedAs
   split at decodedAs
   · cases decodedAs
     have bound := symbols_length (bytesBits encoded).length (bytesBits encoded)
     have length : (bytesBits encoded).length = 8 * encoded.length := by
-      simp [bytesBits, codeBits, List.map_const', List.sum_replicate_nat, Nat.mul_comm]
+      exact Fictionet.Spec.Huffman.length_octetsBits encoded
     simpa [length] using bound
   · cases decodedAs
 
@@ -2854,7 +2875,7 @@ example : ¬ (emit [0x3f, 0xbd, 0x01] 1).1 = [0x3f, 0xbd] := by decide
 example : Encoding (.encoder (.setCapacity 220)) [0x3f, 0xbd, 0x01] :=
   ⟨floorLimits, by decide⟩
 
-private def smallStrings : Limits := { floorLimits with maxStringLength := 3 }
+def smallStrings : Limits := { floorLimits with maxStringLength := 3 }
 
 /-- RFC 9204 Appendix B.2 starts with capacity 220, encoded as 3f bd 01.
 The second input contains the start of the next instruction, retained exactly. -/

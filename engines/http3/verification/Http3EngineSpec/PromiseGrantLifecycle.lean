@@ -8,10 +8,7 @@ theorem PromiseGrant.retireStream {c : Config} {state : Connection} (valid : Pro
 theorem PromiseGrant.retirePush {c : Config} {state : Connection} (valid : PromiseGrant c state)
     (push : Nat) : PromiseGrant c (Http3Engine.retirePush state push) := by
   intro other previous found
-  simp only [Http3Engine.retirePush] at found
-  split at found
-  · cases found
-  · exact valid other previous found
+  exact valid other previous (Admission.of_clearAt_eq_some found).2
 
 theorem PromiseGrant.afterSendSection {c : Config} {state : Connection} (valid : PromiseGrant c state)
     (id : Nat) (sec : Section) : PromiseGrant c (Http3Engine.afterSendSection c state id sec) := by
