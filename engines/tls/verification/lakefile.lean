@@ -276,3 +276,6 @@ package tlsSpec where
 
 -- earlyRun: a server that accepts early data, over keyedCrypto.
 @[default_target] lean_lib TlsEarlyRunExample
+
+-- The refusal on earlyRun: a handshake-key record while early data is read.
+@[default_target] lean_lib TlsEarlyRefusalExample
