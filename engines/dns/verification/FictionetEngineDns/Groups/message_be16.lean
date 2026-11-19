@@ -31,4 +31,16 @@ def message.be16
   let i5 ← lift (UScalar.cast .U16 i4)
   ok (i2 ||| i5)
 
+/-- [fictionet_engine_dns::message::be32]:
+    Source: 'engines/dns/src/message.rs' -/
+def message.be32
+  (bytes : Slice Std.U8) («at» : Std.Usize) : Result Std.U32 := do
+  let i ← message.be16 bytes «at»
+  let i1 ← lift (UScalar.cast .U32 i)
+  let i2 ← i1 <<< 16#i32
+  let i3 ← «at» + 2#usize
+  let i4 ← message.be16 bytes i3
+  let i5 ← lift (UScalar.cast .U32 i4)
+  ok (i2 ||| i5)
+
 end fictionet_engine_dns

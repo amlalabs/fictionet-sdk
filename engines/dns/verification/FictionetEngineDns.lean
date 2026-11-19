@@ -151,3 +151,4 @@ public import FictionetEngineDns.Groups.zones_name_end_loop
 public import FictionetEngineDns.Groups.zones_skip_loop
 public import FictionetEngineDns.Groups.zones_labels_loop
 public import FictionetEngineDns.Groups.zones_same_label_loop
+public import FictionetEngineDns.Groups.zones_record_end
