@@ -230,6 +230,37 @@ theorem flight_records {w : Codec} {messages : List Body}
   have := flatMap_encode_length_le w messages encodable
   omega
 
+/-! ## The words of the statement (Fable's decision, "The statement") -/
+
+/-- RFC 8446 section 4.4.4: the client holds the server's Finished and has
+not sent its own. Section 6.1: the application has not closed or canceled
+the write side. -/
+def ClientOwes (cfg : Config) (c : State) : Prop :=
+  cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false ∧
+  c.failed = false ∧ c.writeClosed = false ∧ c.writeCanceled = false
+
+/-- What an endpoint does with no arrival: hand out a queued effect,
+release a held one, send. No close, no cancel, no failure. -/
+inductive Own : Action → Prop
+  | drain : Own .drain
+  | flush : Own (.input .flush)
+  | send (m : Body) : Own (.input (.send m))
+  | sendFlight (ms : List Body) : Own (.input (.sendFlight ms))
+
+/-- The message inputs of a path, in order. -/
+def sends : List Action → List Input :=
+  List.filterMap fun
+    | .input (.send m) => some (.send m)
+    | .input (.sendFlight ms) => some (.sendFlight ms)
+    | _ => none
+
+/-- RFC 8446 section 2, Figure 1: {Certificate*} {CertificateVerify*} {Finished}. -/
+def ClientFlight : List Body → Prop
+  | [.finished _] | [.certificate _, .finished _]
+  | [.certificateVerify _, .finished _]
+  | [.certificate _, .certificateVerify _, .finished _] => True
+  | _ => False
+
 #print axioms FlagsHold.step
 #print axioms Step.writeClosed
 #print axioms Step.writeCanceled
