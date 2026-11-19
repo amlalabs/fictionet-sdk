@@ -962,6 +962,7 @@ dependencies = [
  "fictionet-core",
  "fictionet-proto-hpack",
  "fictionet-proto-huffman",
+ "serde_json",
 ]
 
 [[package]]

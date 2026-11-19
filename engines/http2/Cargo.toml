@@ -18,6 +18,7 @@ fictionet-proto-huffman = { path = "../../protocols/huffman" }
 
 [dev-dependencies]
 divan = "0.1"
+serde_json = "1"
 fictionet-bench-support = { path = "../../bench-support" }
 
 [[bench]]
