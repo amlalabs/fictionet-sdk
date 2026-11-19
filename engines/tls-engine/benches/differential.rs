@@ -1,7 +1,10 @@
 //! Record processing with the same AES-128-GCM provider and inputs on both sides.
 //! rustls allocates each sealed record; our caller reuses its record buffer.
 //! Opening gets a fresh copy of identical ciphertext outside the measured call.
-//! The ring adapter includes the backup needed by our failed-open contract.
+//! The ring adapter opens in place without a failed-open backup buffer.
+//! Endpoint rows include application copying and output consumption. rustls
+//! establishes real TLS connections before timing. Our output FIFO pressure
+//! has no equivalent slot-based rustls operation and is measured alone.
 //! Hello rows have different scope: ours reads syntax and spans, while rustls
 //! also parses typed extensions. Their ratio is not a like-for-like speedup.
 use std::hint::black_box;
@@ -25,6 +28,8 @@ use rustls::{ClientConnection, ContentType, ProtocolVersion, ServerConnection};
 
 #[path = "support/aead.rs"]
 mod aead;
+#[path = "support/endpoint.rs"]
+mod endpoint;
 #[path = "../../../protocols/tls/tests/support/mod.rs"]
 mod vectors;
 
@@ -55,8 +60,9 @@ fn main() {
         size_of::<Traffic<aead::RustCrypto>>()
     );
     println!(
-        "Descriptors exclude pointees: each installed ring adapter reserves 16640 bytes for failed-open preservation; record and handshake buffers are caller owned. rustls connection descriptors also exclude heap buffers, keys and shared configuration."
+        "Descriptors exclude pointees: ring opens in place without a backup buffer; record and handshake buffers are caller owned. rustls connection descriptors also exclude heap buffers, keys and shared configuration. Endpoint receive rows preseal outside timing, copy application bytes to reusable storage, and consume each output. FIFO pressure rows include drain, retry when full, and queue restoration; rustls has no equivalent slot FIFO pressure."
     );
+    endpoint::describe();
     fictionet_bench_support::main();
 }
 
@@ -79,10 +85,12 @@ fn traffic<A: Aead>(cipher: A) -> Traffic<A> {
 }
 
 fn plaintext(size: usize) -> Vec<u8> {
-    (0..size).map(|i| (i as u8).wrapping_mul(17)).collect()
+    (0..size)
+        .map(|i| i.to_le_bytes()[0].wrapping_mul(17))
+        .collect()
 }
 
-fn message(payload: &[u8]) -> OutboundPlainMessage<'_> {
+const fn message(payload: &[u8]) -> OutboundPlainMessage<'_> {
     OutboundPlainMessage {
         typ: ContentType::ApplicationData,
         version: ProtocolVersion::TLSv1_3,
@@ -99,7 +107,7 @@ fn incoming(wire: &mut [u8]) -> InboundOpaqueMessage<'_> {
 }
 
 #[divan::bench(types = [aead::Ring, aead::RustCrypto], args = SIZES)]
-fn ours_seal<A: Cipher>(bencher: Bencher, size: usize) {
+fn ours_seal<A: Cipher>(bencher: Bencher<'_, '_>, size: usize) {
     let payload = plaintext(size);
     let mut tx = traffic(A::keyed());
     let mut wire = vec![0; HEADER + size + 17];
@@ -118,7 +126,7 @@ fn ours_seal<A: Cipher>(bencher: Bencher, size: usize) {
 }
 
 #[divan::bench(args = SIZES)]
-fn rustls_seal(bencher: Bencher, size: usize) {
+fn rustls_seal(bencher: Bencher<'_, '_>, size: usize) {
     let payload = plaintext(size);
     let (mut tx, _) = peer_keys();
     let mut wire = tx.encrypt(message(&payload), 0).unwrap().encode();
@@ -150,7 +158,7 @@ impl<A: Aead> Aead for Borrowed<'_, A> {
 }
 
 #[divan::bench(types = [aead::Ring, aead::RustCrypto], args = SIZES)]
-fn ours_open<A: Cipher>(bencher: Bencher, size: usize) {
+fn ours_open<A: Cipher>(bencher: Bencher<'_, '_>, size: usize) {
     let payload = plaintext(size);
     let cipher = A::keyed();
     let (mut tx, _) = peer_keys();
@@ -170,7 +178,7 @@ fn ours_open<A: Cipher>(bencher: Bencher, size: usize) {
 }
 
 #[divan::bench(args = SIZES)]
-fn rustls_open(bencher: Bencher, size: usize) {
+fn rustls_open(bencher: Bencher<'_, '_>, size: usize) {
     let payload = plaintext(size);
     let (mut tx, mut rx) = peer_keys();
     let wire = tx.encrypt(message(&payload), 0).unwrap().encode();
@@ -193,7 +201,7 @@ fn rustls_open(bencher: Bencher, size: usize) {
 }
 
 #[divan::bench(types = [aead::Ring, aead::RustCrypto], args = SIZES)]
-fn ours_bulk<A: Cipher>(bencher: Bencher, size: usize) {
+fn ours_bulk<A: Cipher>(bencher: Bencher<'_, '_>, size: usize) {
     let payload = plaintext(size);
     let mut wire = vec![0; HEADER + size + 17];
     let mut tx = traffic(A::keyed());
@@ -215,7 +223,7 @@ fn ours_bulk<A: Cipher>(bencher: Bencher, size: usize) {
 }
 
 #[divan::bench(args = SIZES)]
-fn rustls_bulk(bencher: Bencher, size: usize) {
+fn rustls_bulk(bencher: Bencher<'_, '_>, size: usize) {
     let payload = plaintext(size);
     let (mut tx, mut rx) = peer_keys();
     let mut sequence = 0;
@@ -245,7 +253,7 @@ fn rustls_bulk(bencher: Bencher, size: usize) {
 }
 
 #[divan::bench(args = [1, 2])]
-fn ours_handshake(bencher: Bencher, kind: u8) {
+fn ours_handshake(bencher: Bencher<'_, '_>, kind: u8) {
     let wire = vectors::hex(if kind == 1 {
         vectors::CLIENT_HELLO
     } else {
@@ -263,7 +271,7 @@ fn ours_handshake(bencher: Bencher, kind: u8) {
 }
 
 #[divan::bench(args = [1, 2])]
-fn rustls_handshake(bencher: Bencher, kind: u8) {
+fn rustls_handshake(bencher: Bencher<'_, '_>, kind: u8) {
     let wire = vectors::hex(if kind == 1 {
         vectors::CLIENT_HELLO
     } else {

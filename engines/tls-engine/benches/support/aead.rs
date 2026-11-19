@@ -1,7 +1,5 @@
-use std::cell::RefCell;
-
 use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
-use fictionet_engine_tls::record::{Aead, HEADER, INNER_LIMIT, NONCE};
+use fictionet_engine_tls::record::{Aead, HEADER, NONCE};
 use ring::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 
 pub const KEY: [u8; 16] = [
@@ -66,14 +64,12 @@ impl Aead for RustCrypto {
 
 pub struct Ring {
     key: LessSafeKey,
-    backup: RefCell<Vec<u8>>,
 }
 
 impl Ring {
     pub fn new(key: &[u8; 16]) -> Self {
         Self {
             key: LessSafeKey::new(UnboundKey::new(&AES_128_GCM, key).unwrap()),
-            backup: RefCell::new(Vec::with_capacity(INNER_LIMIT + 255)),
         }
     }
 }
@@ -96,12 +92,7 @@ impl Aead for Ring {
     fn open(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize) -> bool {
         let (aad, body) = wire.split_at_mut(HEADER);
         let (data, tag) = body.split_at_mut(inner);
-        // ring may overwrite unauthenticated input. Preserve it for key fallback.
-        let mut backup = self.backup.borrow_mut();
-        backup.clear();
-        backup.extend_from_slice(data);
-        let opened = self
-            .key
+        self.key
             .open_in_place_separate_tag(
                 Nonce::assume_unique_for_key(*nonce),
                 Aad::from(aad),
@@ -109,10 +100,6 @@ impl Aead for Ring {
                 data,
                 0..,
             )
-            .is_ok();
-        if !opened {
-            data.copy_from_slice(&backup);
-        }
-        opened
+            .is_ok()
     }
 }
