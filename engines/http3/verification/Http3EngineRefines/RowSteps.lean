@@ -173,7 +173,7 @@ theorem core_rows (h : Core c s a) (r' : fictionet_engine_http3.rows.Rows fictio
     (hlocal : Http3Engine.localRowSlots c { a with streams := st, streamIds := ids } = 3)
     (hcr : ∀ id r, st id = some r → r.kind = .request → c.role = .server)
     (hro : ∀ id r, st id = some r → r.kind = .request →
-      id % 4 < 2 ∧ Http3Engine.localStreamId c id = false ∧ (r.receivingOpen = true → r.receiving = {}))
+      id % 4 < 2 ∧ Http3Engine.localStreamId c id = false ∧ (r.receivingOpen = true → r.receiving = {} ∧ r.sending = {}))
     (hlc : ∀ id r, st id = some r → Http3Engine.localStreamId c id = true →
       r.kind = .control ∨ r.kind = .encoder ∨ r.kind = .decoder)
     (hbound : Http3Engine.peerRowCount c { a with streams := st, streamIds := ids } true ≤ c.maxBidirectional ∧
@@ -219,7 +219,8 @@ theorem set_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows r
     (hst : ∀ id, a.streams id = lookup rs id) (k : Usize) (hk : k.val < rs.length)
     (v : fictionet_engine_http3.Row)
     (hkind : (kind v.kind == .request) = (kind rs[k.val].2.kind == .request))
-    (hopen : kind v.kind = .request → v.receiving_open = true → v.receiving_abandoned = false)
+    (hopen : kind v.kind = .request → v.receiving_open = true →
+      v.receiving_abandoned = false ∧ v.sending = .Initial)
     (hloc : Http3Engine.localStreamId c rs[k.val].1.val = true →
       kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder)
     (hpend : pendingOf v.pending ≠ [] → kind v.kind = .request ∧ v.receiving_open = true)
@@ -268,7 +269,7 @@ theorem set_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows r
         refine ⟨hb, hl, fun ho => ?_⟩
         have hv : kind v.kind = .request := by simpa [row] using hk'
         have := hopen hv (by simpa [row] using ho)
-        simp [row, this]
+        simp [row, this.1, this.2, sendingOf]
       · simp only [hx, ↓reduceIte] at hs; exact h.requestsOpen id r hs hk')
     (fun id r hs hl => by
       by_cases hx : id = rs[k.val].1.val

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Rejection
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

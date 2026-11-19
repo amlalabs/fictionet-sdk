@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.mandatory

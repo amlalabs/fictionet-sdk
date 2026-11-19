@@ -41,5 +41,7 @@ def names_request
     | Lower.StreamCancel _ _ => ok false
     | Lower.Goaway _ _ => ok false
     | Lower.MaxPushId _ _ => ok false
+    | Lower.Status _ _ => ok false
+    | Lower.Finish _ => ok false
 
 end fictionet_engine_http3

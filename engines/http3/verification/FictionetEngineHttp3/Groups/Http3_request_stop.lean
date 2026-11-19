@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_set

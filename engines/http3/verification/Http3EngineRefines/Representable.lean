@@ -28,7 +28,8 @@ variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LO
 def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
-  | .peerOpen _ | .prefix _ _ _ | .sectionPrefix _ _ _ | .sectionRequired _ _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _
+  | .peerOpen _ | .prefix _ _ _ | .sectionPrefix _ _ _ | .sectionRequired _ _ _ | .sectionTooLarge _ _
+  | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _
   | .stop _ _
   | .unknownData _ _
   | .increasePush _ | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .feedback _ | .gracefulClose
@@ -310,6 +311,13 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
           have hp : p < 2 ^ 64 := varint_lt (pb p rfl)
           exact ⟨.SectionRequired (u64Of id (stream_lt h.toCore hs)) (some (u64Of p hp)) (u64Of enc henc),
             by simp [EventRel, u64Of_val]⟩
+    · rename_i id m
+      cases cs with
+      | sectionTooLarge _ _ _ lines _ _ ready =>
+        obtain ⟨_, r, _, hs, _⟩ := ready
+        have hm : (lines.map Http3Engine.representationMinimum).sum < 2 ^ 64 := by
+          simpa [Http3Engine.Interface.InDomain] using dom
+        exact ⟨.SectionTooLarge (u64Of id (stream_lt h.toCore hs)) (u64Of _ hm), by simp [EventRel, u64Of_val]⟩
     · rename_i id i
       cases cs with
       | decoder _ _ source =>

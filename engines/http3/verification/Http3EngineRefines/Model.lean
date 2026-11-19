@@ -150,11 +150,22 @@ theorem pendingValid_started (c : Http3Engine.Config) (h : Http3Engine.StartedSe
   | .Required r => [.required (requiredSection r)]
   | .Started h => [.started (startedSection h)]
 
+/-- What a row's sending half has sent. -/
+def sendingOf : fictionet_engine_http3.Sending → Http3Engine.Message
+  | .Initial => {}
+  | .Finished => { phase := .finished, complete := true }
+
+@[simp] theorem sendingOf_initial : sendingOf .Initial = {} := rfl
+
+theorem sendingOf_inj {x y : fictionet_engine_http3.Sending} (h : sendingOf x = sendingOf y) : x = y := by
+  cases x <;> cases y <;> first | rfl | simp [sendingOf] at h
+
 /-- A row: the fields the engine keeps, every other field initial. -/
 def row (r : fictionet_engine_http3.Row) : Http3Engine.Stream :=
   { kind := kind r.kind, isLocal := r.«local», receivingOpen := r.receiving_open,
     sendingOpen := r.sending_open, settingsSeen := r.settings_seen,
     peerAskedRejected := r.peer_asked_rejected,
+    sending := sendingOf r.sending,
     receiving := if r.receiving_abandoned then { phase := .abandoned } else {},
     cancellationNotified := r.cancellation_notified, decodingAbandoned := r.decoding_abandoned,
     pending := pendingOf r.pending }
@@ -200,14 +211,19 @@ theorem pendingOf_inj {p q : fictionet_engine_http3.Pending} (h : pendingOf p = 
 
 /-- The spec row names the engine row. -/
 theorem row_inj {v v' : fictionet_engine_http3.Row} (h : row v = row v') : v = v' := by
-  obtain ⟨k, l, ro, so, ss, par, ra, cn, da, pe⟩ := v
-  obtain ⟨k', l', ro', so', ss', par', ra', cn', da', pe'⟩ := v'
+  obtain ⟨k, l, ro, so, ss, par, ra, cn, da, pe, se⟩ := v
+  obtain ⟨k', l', ro', so', ss', par', ra', cn', da', pe', se'⟩ := v'
   have hk := kind_inj (congrArg Http3Engine.Stream.kind h)
   have hph := congrArg (fun r => r.receiving.phase) h
   have hpe := pendingOf_inj (congrArg Http3Engine.Stream.pending h)
+  have hse := sendingOf_inj (congrArg Http3Engine.Stream.sending h)
   simp only [row, Http3Engine.Stream.mk.injEq] at h
-  subst hk hpe
+  subst hk hpe hse
   cases ra <;> cases ra' <;> simp_all
+
+/-- The status a `Status` command sends. -/
+def statusCode : fictionet_engine_http3.Status → Nat
+  | .FieldsTooLarge => 431
 
 def lower (c : Http3Engine.Config) : fictionet_engine_http3.Lower → Http3Engine.Lower
   | .RequestOpen r => .requestOpen (request r)
@@ -222,6 +238,8 @@ def lower (c : Http3Engine.Config) : fictionet_engine_http3.Lower → Http3Engin
   | .StreamCancel decoder stream => .decoder decoder.val (.streamCancel stream.val)
   | .Goaway stream bound => .frame stream.val (.goaway bound.val)
   | .MaxPushId stream push => .frame stream.val (.maxPushId push.val)
+  | .Status stream status => .frame stream.val (.headers (Http3Engine.literalSection (Http3Engine.statusFields (statusCode status))))
+  | .Finish stream => .finish stream.val
 
 def upper : fictionet_engine_http3.Upper → Http3Engine.Upper
   | .Allocated r stream => .allocated (request r) stream.val
@@ -288,6 +306,7 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
       e = .sectionRequired stream.val (push.map (·.val)) encoded.val
   | .SectionPrefix stream push p, e =>
       e = .sectionPrefix stream.val (push.map (·.val)) (prefixOf p)
+  | .SectionTooLarge stream minimum, e => e = .sectionTooLarge stream.val minimum.val
   | .Finish stream, e => e = .finish stream.val
   | .Reset stream err, e => e = .reset stream.val (error err)
   | .Stop stream err, e => e = .stop stream.val (error err)
@@ -490,9 +509,9 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   pendingTicket : ∀ r, a.applicationBidi = some r ∨ a.applicationUni = some r → 3 ≤ r.ticket
   clientRequests : ∀ id r, a.streams id = some r → r.kind = .request → c.role = .server
   /-- A request row is a peer's bidirectional stream, and while it still
-  receives it has taken nothing (receiving phase `initial`). -/
+  receives it has taken nothing and sent nothing (phases `initial`). -/
   requestsOpen : ∀ id r, a.streams id = some r → r.kind = .request →
-    id % 4 < 2 ∧ Http3Engine.localStreamId c id = false ∧ (r.receivingOpen = true → r.receiving = {})
+    id % 4 < 2 ∧ Http3Engine.localStreamId c id = false ∧ (r.receivingOpen = true → r.receiving = {} ∧ r.sending = {})
   /-- Peer rows stay within the stream credit granted (`PeerOpenCredit`). -/
   peerBound : Http3Engine.peerRowCount c a true ≤ c.maxBidirectional ∧
     Http3Engine.peerRowCount c a false ≤ c.maxUnidirectional

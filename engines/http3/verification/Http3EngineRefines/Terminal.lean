@@ -175,7 +175,7 @@ theorem live_finish (h : Rel c s a) (closed : a.closed = false) (w : U64)
           have hnc : ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
               kind rs[k.val].2.kind = .decoder) := by simp [hr]
           obtain ⟨server, hab⟩ := request_row_facts h.toCore hs hr hro
-          have hfeq := finish_request_eq server hs hr hro hab hpe s.config.idempotent_empty h.config.idempotent
+          have hfeq := finish_request_eq server hs hr hro hab.1 hpe s.config.idempotent_empty h.config.idempotent
           rw [← h.config.decoder] at hfeq
           rw [← hfin, hfeq] at cstep
           obtain ⟨ch, hp, hA, hM, hU⟩ := prepare_cancel_spec h k w rs[k.val].2
@@ -298,7 +298,7 @@ theorem live_reset (h : Rel c s a) (closed : a.closed = false) (w : U64)
               fun _ => ⟨s, rfl, rfl, h.toCore⟩⟩
         | true =>
           obtain ⟨server, hab⟩ := request_row_facts h.toCore hs hr hro
-          have hreq := reset_request_eq server hs hr hro hab (error err)
+          have hreq := reset_request_eq server hs hr hro hab.1 (error err)
           rw [← h.config.decoder] at hreq
           rw [hreq] at cstep
           obtain ⟨ch, hp, hA, hM, hU⟩ := prepare_abort_spec h k w rs[k.val].2

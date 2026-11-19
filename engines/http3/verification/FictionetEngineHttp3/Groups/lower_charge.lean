@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Lower
+public import FictionetEngineHttp3.Groups.STATUS_CHARGE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,5 +36,7 @@ def lower_charge (out : Lower) (settings : Std.U64) : Result Std.U64 := do
   | Lower.StreamCancel _ _ => ok 1#u64
   | Lower.Goaway _ _ => ok 2#u64
   | Lower.MaxPushId _ _ => ok 2#u64
+  | Lower.Status _ _ => ok STATUS_CHARGE
+  | Lower.Finish _ => ok 1#u64
 
 end fictionet_engine_http3

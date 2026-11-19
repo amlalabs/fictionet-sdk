@@ -78,6 +78,14 @@ theorem upper_sum (us : List fictionet_engine_http3.Upper) :
 /-- The storage charge of one command. -/
 def cost (c : Http3Engine.Config) (o : fictionet_engine_http3.Lower) : Nat := Output.lower (lower c o)
 
+/-- The 431 response's charge: the command, the HEADERS frame, its section,
+and the literal line `:status` `431` (RFC 9114 section 4.3.2). -/
+theorem status_cost (c : Http3Engine.Config) (w : U64) :
+    cost c (.Status w .FieldsTooLarge) = 14 := by
+  simp [cost, lower, statusCode, Output.lower, Output.frame, Output.sectionStorage, Output.representation,
+    Http3Engine.literalSection, Http3Engine.statusFields, Http3Engine.ascii]
+  decide +kernel
+
 theorem cost_pos (c : Http3Engine.Config) (o : fictionet_engine_http3.Lower) : 1 ≤ cost c o := by
   cases o <;> simp [cost, Output.lower, lower, Output.frame]
 
@@ -150,6 +158,10 @@ theorem lower_charge_spec (hc : ConfigRel cfg c) (hs : cfg.settings_count.val < 
     simp; omega
   | Goaway w bound => exact ⟨2#u64, rfl, rfl⟩
   | MaxPushId w push => exact ⟨2#u64, rfl, rfl⟩
+  | Status w st =>
+    cases st
+    exact ⟨14#u64, by simp [fictionet_engine_http3.lower_charge, fictionet_engine_http3.STATUS_CHARGE],
+      (status_cost c w).symm⟩
   | _ => exact ⟨1#u64, rfl, rfl⟩
 
 theorem mandatory_spec (c : Http3Engine.Config) (o : fictionet_engine_http3.Lower) :
