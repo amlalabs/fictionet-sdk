@@ -1044,10 +1044,12 @@ impl<
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
         let (blocks, count, fresh) = self.sack_blocks(p, una, next);
-        // RFC 5681 section 3.2 step 1: a sender using SACK (our SYN offers
-        // it whenever SACK is enabled) sends new data on a duplicate ACK only
-        // with new SACK information.
-        let allow_limited = !self.tcb.sack_enabled | fresh;
+        // RFC 5681 section 3.2 step 1: a sender using SACK sends new data on
+        // a duplicate ACK only with new SACK information. A peer without
+        // SACK-permitted may still report blocks (RFC 2018 section 4: our
+        // SYN offers it whenever SACK is enabled); only its blockless
+        // duplicate ACKs are treated as from a peer without SACK.
+        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & (count == 0));
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
