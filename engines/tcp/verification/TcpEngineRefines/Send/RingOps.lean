@@ -386,28 +386,26 @@ theorem stampOf_nodup (e : send.Sent) : ((stampOf e).map fun h => h.2.2).Nodup :
   | none => simp
   | some p => simp
 
-/-- The records of a queue whose oldest entry `e` leaves: every record but
-`e`'s. -/
-theorem sent_pop_front_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
+/-- The view of a ring whose oldest entry `e` has left (by `pop_front`, or
+by `acknowledge` covering it): the queue less its first entry, and every
+record but `e`'s. -/
+theorem view_pop (q q' : send.SentRing SENT) (base : Int) (text : List UInt8)
     (s : TcpSpec.Sent) (out : List TcpSpec.Sent) (live : List (UInt32 × TcpSpec.Tick × Int))
-    (view : SentView q base text (s :: out) live) (nd : ((ringEntries q).map sentEnd).Nodup) :
-    ∃ e q', send.SentRing.pop_front q = ok (some e, q') ∧ SentRel base text e s ∧
-      SentView q' base text out (live.filter fun h => decide (h.2.2 ≠ (sentEnd e : Int))) ∧
-      q'.entries = q.entries := by
-  obtain ⟨o, q', hpop, ho, hent, hh', hl', hring, ht'⟩ :=
-    sent_pop_front_ring q view.head view.len view.texts
+    (view : SentView q base text (s :: out) live) (nd : ((ringEntries q).map sentEnd).Nodup)
+    (hh' : q'.head.val < SENT.val) (hl' : q'.len.val ≤ SENT.val)
+    (hring : ringEntries q' = (ringEntries q).tail) (ht' : q'.text.val = textCount (ringEntries q')) :
+    ∃ e, (ringEntries q).head? = some e ∧ SentRel base text e s ∧
+      SentView q' base text out (live.filter fun h => decide (h.2.2 ≠ (sentEnd e : Int))) := by
   have hrel := view.entries
   cases hq : ringEntries q with
   | nil => rw [hq] at hrel; cases hrel
   | cons e rest =>
-    rw [hq] at hrel ho hring nd
+    rw [hq] at hrel hring nd
     cases hrel with
     | cons hr hrest =>
-    simp only [List.head?_cons] at ho
-    subst ho
     simp only [List.tail_cons] at hring
     have hnd : (sentEnd e) ∉ rest.map sentEnd := (List.nodup_cons.mp nd).1
-    refine ⟨e, q', hpop, hr, ?_, hent⟩
+    refine ⟨e, rfl, hr, ?_⟩
     refine
       { head := hh'
         len := hl'
@@ -430,6 +428,20 @@ theorem sent_pop_front_spec (q : send.SentRing SENT) (base : Int) (text : List U
       have : sentEnd x = sentEnd e := by exact_mod_cast h'
       rw [← this]
       exact List.mem_map_of_mem hx
+
+/-- `pop_front` against the view: the oldest entry leaves with its record. -/
+theorem sent_pop_front_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
+    (s : TcpSpec.Sent) (out : List TcpSpec.Sent) (live : List (UInt32 × TcpSpec.Tick × Int))
+    (view : SentView q base text (s :: out) live) (nd : ((ringEntries q).map sentEnd).Nodup) :
+    ∃ e q', send.SentRing.pop_front q = ok (some e, q') ∧ SentRel base text e s ∧
+      SentView q' base text out (live.filter fun h => decide (h.2.2 ≠ (sentEnd e : Int))) ∧
+      q'.entries = q.entries := by
+  obtain ⟨o, q', hpop, ho, hent, hh', hl', hring, ht'⟩ :=
+    sent_pop_front_ring q view.head view.len view.texts
+  obtain ⟨e, he, hr, hv⟩ := view_pop q q' base text s out live view nd hh' hl' hring ht'
+  rw [he] at ho
+  subst ho
+  exact ⟨e, q', hpop, hr, hv, hent⟩
 
 /-- `push_front`, both sides, against the view: with a free place the
 queue holds `s :: out` and the entry's record, if it carries one, joins
@@ -555,6 +567,7 @@ theorem sent_set_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
 #print axioms sent_pop_front_ring
 #print axioms sent_push_front_ring
 #print axioms sent_set_ring
+#print axioms view_pop
 #print axioms sent_pop_front_spec
 #print axioms sent_push_front_spec
 #print axioms sent_set_spec
