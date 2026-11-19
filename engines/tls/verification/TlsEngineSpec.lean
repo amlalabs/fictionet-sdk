@@ -868,11 +868,43 @@ def GreaseFree (cfg : Config) : Prop :=
   (∀ cred ∈ cfg.credentials, ∀ s ∈ cred.schemes, ¬ Tls.IsGrease s) ∧
   (∀ n ∈ cfg.alpn, ¬ Tls.IsGreaseAlpn n)
 
-/-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 5.3, 5.5, 7.1, 7.4 and 9.1, and
-RFC 8701 (`GreaseFree`). The `outputLimit` clause gives the effect queue
-room for everything one peer record can produce: a ticket effect for each
-ticket still storable, the two handshake completion effects, and the four
-effects of a fatal alert. -/
+/-- RFC 8446 sections 4.2.3 and 4.4.3. -/
+def legacySignature (s : UInt16) : Bool :=
+  [0x0201, 0x0203, 0x0401, 0x0501, 0x0601].contains s
+/-- RFC 8446 sections 4.2.3. -/
+def unallocatedSignature (s : UInt16) : Bool :=
+  s.toNat / 256 ≤ 6 && s.toNat % 256 ≤ 3 &&
+  !([0x0201, 0x0203, 0x0401, 0x0403, 0x0501, 0x0503, 0x0601, 0x0603] :
+    List UInt16).contains s
+
+/-- Engine limit. RFC 8446 section 4.6.3 updates only application keys, so
+every protected handshake message of one side goes under one key. A server
+sends at most five (EncryptedExtensions, CertificateRequest, Certificate,
+CertificateVerify, Finished), a client three. A message is under 2^24 + 4
+octets (section 4), which is 1025 records of 2^14 octets (section 5.1).
+Section 5.5's limits for the defined suites are far above this
+(AES-GCM: 2^24.5 records). -/
+def handshakeRecords : Nat := 5 * 1025
+
+/-- RFC 8446 sections 4.2.3 and 4.4.3: a credential's schemes are
+CertificateVerify schemes (RSASSA-PKCS1-v1_5 and SHA-1 "refer solely to
+signatures which appear in certificates"), its private key is the key of
+its leaf certificate, and a signature fits `opaque signature<0..2^16-1>`. -/
+def CredentialsOk (k : Crypto) (cfg : Config) : Prop :=
+  ∀ cred ∈ cfg.credentials, ∀ s ∈ cred.schemes,
+    legacySignature s = false ∧ unallocatedSignature s = false ∧
+    ∀ leaf rest, cred.chain = leaf :: rest → k.keyCompatible leaf s = true → ∀ content,
+      k.verify s (k.certKey leaf) content (k.sign s cred.signingKey content) = true ∧
+      (k.sign s cred.signingKey content).length < 2 ^ 16
+
+/-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 4.4.3, 4.6.3, 5.3, 5.5, 7.1, 7.4
+and 9.1, and RFC 8701 (`GreaseFree`). The `outputLimit` clause gives the
+effect queue room for everything one peer record can produce: a ticket
+effect for each ticket still storable, the two handshake completion effects,
+and the four effects of a fatal alert. Every suite's record limit leaves
+room for a full handshake flight under one key and one more record for a
+fatal alert (`handshakeRecords`), and every credential signs
+(`CredentialsOk`). -/
 def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   0x1301 ∈ cfg.suites ∧ 0x1302 ∈ cfg.suites ∧ 0x1303 ∈ cfg.suites ∧
   23 ∈ cfg.groups ∧ 29 ∈ cfg.groups ∧
@@ -881,14 +913,14 @@ def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   0x0403 ∈ cfg.certificateAlgorithms ∧
   (∀ s ∈ cfg.suites, ∃ info, k.suite s = some info ∧
     8 ≤ info.nonceMax ∧ max 8 info.nonceMin ≤ info.nonceMax ∧
-    info.expansion ≤ 255 ∧ 1 < info.recordLimit ∧ info.recordLimit ≤ 2 ^ 64 ∧
+    info.expansion ≤ 255 ∧ handshakeRecords < info.recordLimit ∧ info.recordLimit ≤ 2 ^ 64 ∧
     ((s = 0x1301 ∨ s = 0x1302) → info.recordLimit * info.recordLimit < 2 ^ 49)) ∧
   w.retryRandom.length = 32 ∧ 0 < cfg.ticketMaterialLifetime ∧
   GroupServicesOk k cfg.groups ∧ CertificateServicesOk k cfg ∧
   w.retryRandom = Tls.helloRetryRequestRandom ∧
   (∀ label context length, w.label label context length = HkdfLabelEncoding label context length) ∧
   CodecFraming w ∧ AeadServicesOk k ∧ cfg.ticketLimit + 6 ≤ cfg.outputLimit ∧
-  RecordServicesOk w k ∧ CodecExtensions w ∧ GreaseFree cfg
+  RecordServicesOk w k ∧ CodecExtensions w ∧ GreaseFree cfg ∧ CredentialsOk k cfg
 
 /-- RFC 8446 sections 4. -/
 inductive Phase where
@@ -1048,14 +1080,6 @@ def nameOf (w : Codec) (ch : ClientHello) : Bytes :=
   | some (.names ns) => ((ns.find? fun n => n.nameType == 0).map Tls.ServerName.name).getD []
   | _ => []
 
-/-- RFC 8446 sections 4.2.3 and 4.4.3. -/
-def legacySignature (s : UInt16) : Bool :=
-  [0x0201, 0x0203, 0x0401, 0x0501, 0x0601].contains s
-/-- RFC 8446 sections 4.2.3. -/
-def unallocatedSignature (s : UInt16) : Bool :=
-  s.toNat / 256 ≤ 6 && s.toNat % 256 ≤ 3 &&
-  !([0x0201, 0x0203, 0x0401, 0x0403, 0x0501, 0x0503, 0x0601, 0x0603] :
-    List UInt16).contains s
 /-- RFC 8446 sections 4.2.3. -/
 def sha1 (s : UInt16) : Bool := s == 0x0201 || s == 0x0203
 
@@ -2128,6 +2152,25 @@ inductive SendChunks (w : Codec) (k : Crypto) (cfg : Config) :
       SendChunks w k cfg d rest e effects →
       SendChunks w k cfg c (chunk ++ rest) e (.wire wire :: effects)
 
+/-- A send in one record uses the fewest records: its bytes are nonempty. -/
+theorem SendChunks.one_record {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {bytes : Bytes} {e : Effect} (sent : SendChunks w k cfg c bytes d [e]) :
+    [e].length ≤ (bytes.length + 16383) / 16384 := by
+  cases sent with
+  | more _ _ _ chunk rest _ _ ne _ _ =>
+    have : 0 < chunk.length := List.length_pos_iff.mpr ne
+    simp only [List.length_append, List.length_singleton]
+    omega
+
+/-- `one_record`, stated for bytes equal to the sent ones (such as
+`w.encode m` or `messages.flatMap w.encode`), so that checking it never
+evaluates a closed length. -/
+theorem SendChunks.one_record_of {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {bytes target : Bytes} {e : Effect} (sent : SendChunks w k cfg c bytes d [e])
+    (same : bytes = target) :
+    [e].length ≤ (target.length + 16383) / 16384 :=
+  same ▸ sent.one_record
+
 /-- RFC 8446 section 5.1: a send's effects need not all leave in its own
 step. The records are sealed at send time, with the keys and sequence
 numbers then current, so a message that ends a key epoch cannot put its tail
@@ -2494,7 +2537,11 @@ def ReadsRecords (cfg : Config) (c : State) : Prop :=
 
 /-- The public engine relation. Every accepted receive originates in exactly
 one decoded record and every handshake send emits the exact transcript bytes.
-There are no unchecked peer-authentication booleans in the input interface. -/
+There are no unchecked peer-authentication booleans in the input interface.
+A handshake send uses the fewest records its bytes need, `⌈n / 2^14⌉`
+(engine choice: section 5.1 lets a sender fragment as it likes, and
+sections 4.6.3 and 5.5 give the handshake key a fixed budget with no
+update). -/
 inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
     State → Input → State → List Effect → Prop where
   | receive (c d : State) (wire : Bytes) (r : TLSPlaintext) (effects : List Effect) :
@@ -2512,7 +2559,8 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       Good (handshakeChecks w k cfg c cfg.side m) →
       SenderChecks w k cfg c.nowMs c cfg.side m →
       w.encodable m →
-      SendChunks w k cfg c (w.encode m) sent effects → c.outgoing = [] →
+      SendChunks w k cfg c (w.encode m) sent effects →
+      effects.length ≤ ((w.encode m).length + 16383) / 16384 → c.outgoing = [] →
       ∀ (d : State) (emitted : List Effect),
       Emit (commitMessage w k cfg sent cfg.side m phase)
         (effects ++ compatibilityEffects w cfg c [m] ++ messageEffects w k cfg c cfg.side m)
@@ -2522,7 +2570,9 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       (wireEffects semanticEffects : List Effect) :
       c.failed = false → c.writeClosed = false → c.writeCanceled = false →
       LocalFlight w k cfg c messages planned semanticEffects →
-      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects → c.outgoing = [] →
+      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects →
+      wireEffects.length ≤ ((messages.flatMap w.encode).length + 16383) / 16384 →
+      c.outgoing = [] →
       ∀ (d : State) (emitted : List Effect),
       Emit (sentFlight c planned sent)
         (wireEffects ++ compatibilityEffects w cfg c messages ++ semanticEffects) d emitted →
@@ -2825,7 +2875,7 @@ def codec : Codec where
   label := HkdfLabelEncoding
   retryRandom := Tls.helloRetryRequestRandom
 
-def info : SuiteInfo := ⟨.sha256, 16, 12, 12, 0, 1024⟩
+def info : SuiteInfo := ⟨.sha256, 16, 12, 12, 0, 2 ^ 24⟩
 
 def x509Matching : X509Spec.NameMatching where
   comparesLegacy _ := false
@@ -2996,12 +3046,20 @@ theorem codec_extensions : CodecExtensions codec := by
     | (subst bytes; rfl)
   all_goals decide +kernel
 
+/-- The example crypto signs every content with `[1]` and accepts `[1]`, so
+its credentials sign whenever their schemes are CertificateVerify schemes. -/
+theorem credentialsOk_crypto (cfg : Config)
+    (schemes : ∀ cred ∈ cfg.credentials, ∀ s ∈ cred.schemes,
+      legacySignature s = false ∧ unallocatedSignature s = false) :
+    CredentialsOk crypto cfg := fun cred hc s hs =>
+  ⟨(schemes cred hc s hs).1, (schemes cred hc s hs).2, fun _ _ _ _ _ => by simp [crypto]⟩
+
 theorem supported : Supported codec crypto config := by
   simp only [Supported, config, List.mem_cons, List.not_mem_nil, or_false]
   refine ⟨by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, ?_,
     by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_, codec_extensions,
-    by unfold GreaseFree; decide +kernel⟩
+    by unfold GreaseFree; decide +kernel, by intro _ h; simp at h⟩
   · intro s _
     rename_i member
     rcases member with rfl | rfl | rfl
@@ -3341,7 +3399,7 @@ theorem helloStep : Step codec crypto config shared (inputs 1) afterHello (effec
     (by
       dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
-      simp +decide) chunk rfl _ _ (Emit.all _ _)
+      simp +decide) chunk chunk.one_record rfl _ _ (Emit.all _ _)
   simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem finishedStep :
@@ -3359,7 +3417,7 @@ theorem finishedStep :
         (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.send afterFinished bumped (.finished finishedBytes) .connected [.wire wire]
     (by rfl) (by rfl) (by rfl) (by simp) sendChecks.2.2 (by trivial)
-    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk rfl _ _ (Emit.all _ _)
+    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk chunk.one_record rfl _ _ (Emit.all _ _)
   convert step using 1 <;>
     simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump, List.append_assoc]
 

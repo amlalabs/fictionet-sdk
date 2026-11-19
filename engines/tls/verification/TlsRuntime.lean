@@ -259,7 +259,8 @@ inductive StepL (w : Codec) (k : Crypto) (cfg : Config) :
       Good (handshakeChecks w k cfg c cfg.side m) →
       SenderChecks w k cfg c.nowMs c cfg.side m →
       w.encodable m →
-      SendChunks w k cfg c (w.encode m) sent effects → c.outgoing = [] →
+      SendChunks w k cfg c (w.encode m) sent effects →
+      effects.length ≤ ((w.encode m).length + 16383) / 16384 → c.outgoing = [] →
       ∀ (d : State) (emitted : List Effect),
       Emit (commitMessage w k cfg sent cfg.side m phase)
         (effects ++ compatibilityEffects w cfg c [m] ++ messageEffects w k cfg c cfg.side m)
@@ -270,7 +271,9 @@ inductive StepL (w : Codec) (k : Crypto) (cfg : Config) :
       (wireEffects semanticEffects : List Effect) (obs : List Obs) :
       c.failed = false → c.writeClosed = false → c.writeCanceled = false →
       LocalFlightL w k cfg c messages planned semanticEffects obs →
-      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects → c.outgoing = [] →
+      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects →
+      wireEffects.length ≤ ((messages.flatMap w.encode).length + 16383) / 16384 →
+      c.outgoing = [] →
       ∀ (d : State) (emitted : List Effect),
       Emit (sentFlight c planned sent)
         (wireEffects ++ compatibilityEffects w cfg c messages ++ semanticEffects) d emitted →
@@ -3608,14 +3611,14 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
   | malformedRecord d wire alert effects obs running _ _ decoded abort =>
     exact abort.agreeAt agree running (decodeRecord_code decoded) (failed_secrets_of_abort abort)
   | ignored => exact agree
-  | send sent m phase effects running open_ _ order checked sender _ chunks _ _ _ emit =>
+  | send sent m phase effects running open_ _ order checked sender _ chunks _ _ _ _ emit =>
     refine emit.preserve (fun s => Agree w k cfg s (pushAll (secretsOf s) tr _)) (fun _ l h => h.held l) ?_
     have a := agree.commit running ext order checked (fun _ => ⟨sender, open_⟩)
       (fun h => absurd rfl h) (secretsOf (commitMessage w k cfg sent cfg.side m phase))
     refine a.sameView (commit_sameView cfg.side m phase chunks.same) (fun f => ?_)
     rw [commit_failed, (chunks.sameView).failed, running] at f
     cases f
-  | sendFlight planned sent messages wireEffects semanticEffects obs running open_ _ flight _ _ _ _
+  | sendFlight planned sent messages wireEffects semanticEffects obs running open_ _ flight _ _ _ _ _
       emit =>
     refine emit.preserve (fun s => Agree w k cfg s (pushAll (secretsOf s) tr _)) (fun _ l h => h.held l) ?_
     have a := flight.agree (snap := secretsOf (sentFlight c planned sent)) agree running open_ ext
