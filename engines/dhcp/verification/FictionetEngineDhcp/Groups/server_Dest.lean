@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.deadline
 public import FictionetEngineDhcp.Groups.Diagnostic
 public import FictionetEngineDhcp.Groups.contains_loop
 public import FictionetEngineDhcp.Groups.server_ClientKey
@@ -468,6 +469,26 @@ def server.receive.Server.should_nak
         server.receive.Server.reboot_nak self key kind index a
       | server.receive.RequestKind.Extending a =>
         server.receive.Server.extend_nak self key index a
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::ack_expiry]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.ack_expiry
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (index : Std.Usize) (key : server.ClientKey)
+  (kind : Option server.receive.RequestKind) (committed : Duration) :
+  Result (Option Std.U64)
+  := do
+  let b ← server.receive.keeps_expiry self.config index kind
+  if b
+  then
+    let s := alloc.vec.Vec.deref self.bindings
+    let o ← server.receive.binding_for s key
+    match o with
+    | none => deadline self.now committed
+    | some j =>
+      let (_, expires) ← server.receive.Server.binding_life self j
+      ok expires
+  else deadline self.now committed
 
 /-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::offer_duration]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
