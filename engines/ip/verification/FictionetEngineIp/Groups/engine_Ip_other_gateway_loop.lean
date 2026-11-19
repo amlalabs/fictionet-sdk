@@ -35,7 +35,7 @@ public import FictionetEngineIp.Groups.engine_Ip_route_loop
 public import FictionetEngineIp.Groups.engine_Ip_reroute_loop
 public import FictionetEngineIp.Groups.engine_Ip_routes_through_loop
 public import FictionetEngineIp.Groups.engine_Ip_marks_loop
-public import FictionetEngineIp.Groups.engine_Ip_all_failed_loop
+public import FictionetEngineIp.Groups.engine_Ip_others_failed_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -143,7 +143,7 @@ def engine.Ip.replacement
   let o ← engine.Ip.other_gateway bufferBufferInst self ipv6 g true
   match o with
   | none =>
-    let b ← engine.Ip.all_failed bufferBufferInst self ipv6
+    let b ← engine.Ip.others_failed bufferBufferInst self ipv6 g
     if b
     then engine.Ip.other_gateway bufferBufferInst self ipv6 g false
     else ok none
@@ -158,7 +158,11 @@ def engine.Ip.gateway_failed
   Result (Bool × (engine.Ip B Q S F H))
   := do
   let ipv6 ← types.Address.is_v6 g
-  let (moved, octets) ← engine.Ip.routes_through bufferBufferInst self g
+  let next ← engine.Ip.replacement bufferBufferInst self ipv6 g
+  let (moved, octets) ←
+    match next with
+    | none => ok (0#u64, 0#u64)
+    | some _ => engine.Ip.routes_through bufferBufferInst self g
   let i ← lift (UScalar.cast .Usize moved)
   let i1 ← fictionet_core.queue.Queue.impl.len self.received
   let i2 ← Q - i1
@@ -185,9 +189,6 @@ def engine.Ip.gateway_failed
         let i5 ← types.Address.octets g
         let i6 ← 1#u64 + i5
         let i7 ← self1.storage + i6
-        let next ←
-          engine.Ip.replacement bufferBufferInst
-            { self1 with storage := i7, failed := r } ipv6 g
         match next with
         | none => ok (true, { self1 with storage := i7, failed := r })
         | some n =>

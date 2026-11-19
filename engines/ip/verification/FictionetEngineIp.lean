@@ -212,7 +212,7 @@ public import FictionetEngineIp.Groups.engine_Ip_raise_paths_loop
 public import FictionetEngineIp.Groups.engine_Ip_reroute_loop
 public import FictionetEngineIp.Groups.engine_Ip_routes_through_loop
 public import FictionetEngineIp.Groups.engine_Ip_marks_loop
-public import FictionetEngineIp.Groups.engine_Ip_all_failed_loop
+public import FictionetEngineIp.Groups.engine_Ip_others_failed_loop
 public import FictionetEngineIp.Groups.engine_Ip_other_gateway_loop
 public import FictionetEngineIp.Groups.engine_Ip_release
 public import FictionetEngineIp.Groups.engine_first_assignable6_loop
