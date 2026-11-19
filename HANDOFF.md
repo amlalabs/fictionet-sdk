@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 21, unchanged since round
+Input count against the spec's 15 (end of round 22, unchanged since round
 19): 12 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
@@ -52,6 +52,36 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 22 (main had not moved, `64c137f81d`; no Fable finding, no Astra
+finding without a verdict), step 4's `qr = false` side, every piece that
+needs no held-question (`Asked`) table:
+
+- `f2eb3c23f0`: Rust `Message::immediate_error` (the spec's order: two
+  OPT rows, several questions in a standard query, an EDNS version other
+  than 0, another opcode, no question, QTYPE 251/252), through
+  `opts_up_to_two`, `other_version`, `last_question_type`;
+  `Dns::server_size_ok`. Lean: `RecordAt` for OPT also pins the version
+  octet (`decodeRecord_reads`), `additional_row` and `OptTtl` carry it.
+  `ServerRead.lean`: `opts_up_to_two_spec` (`min 2 (Dns.optCount
+  dm.additional)`), `other_version_spec`, `last_question_type_spec`,
+  `immediate_error_spec` (`= DnsEngine.immediateError dm`),
+  `server_size_ok_spec` (`= DnsEngine.serverSizeOk cfg (routeView r) dm
+  size`). Rust tests `a_query_gets_an_immediate_error_in_the_spec_order`,
+  `a_udp_query_fits_512_octets_or_the_receive_size_with_opt`.
+- `97adc1e31c`: Rust `server::ServerAction` (`Drop`, `Respond { rcode }`,
+  `Keep`) and `Dns::server_action(route, msg, size, full)`.
+  `ServerAction.lean`: `specAct` (the decision as a function of the spec's
+  `listening`, `serverSizeOk`, `immediateError`), `server_action_spec`
+  (the Rust decision is `specAct` of the related state), and the spec side
+  of each value: `specAct_drop` (`notForServer`, `serverOversize`,
+  `busyUdpDrop`), `specAct_respond` (`error`, `busy`, queuing
+  `serverOutput cfg reply dm ⟨false, c, [], []⟩ []` for any `ServerRoute`
+  reply), `specAct_keep` (`question`, `keepQuestion`). Full means
+  `maxPending ≤ asked.length`; the engine drops a UDP query and refuses a
+  TCP one (`busy`) then. The test of the UDP size one is extended with the
+  decisions (no listener, kept, full over UDP and TCP, AXFR refused, too
+  large).
 
 Round 21 (main had not moved, `64c137f81d`; no Fable finding, no Astra
 finding without a verdict), open item 4 below, the reply-side row
@@ -390,6 +420,12 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Fable round-21 check: no findings.
+
+Astra (`reviews-62b/findings/rebuild-engine-dns.md`): rechecked in round
+22, no finding without a verdict (unchanged since round 19). `rebuild/lints`
+is still not in main.
+
 Fable round-20 check: no findings.
 
 Astra (`reviews-62b/findings/rebuild-engine-dns.md`): rechecked in round
@@ -693,7 +729,47 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    area, and `R = RECORDS` on the engine type. The server side's
    `listening_spec`, `reply_route_spec` and `connected_spec` are what the
    `qr = false` `Receive` constructors need besides `immediateError`,
-   `serverSizeOk` and `keepQuestion`.
+   `serverSizeOk` and `keepQuestion`. Since round 22 `immediateError`,
+   `serverSizeOk` and the whole `qr = false` decision are done both sides
+   (`ServerRead.lean`, `ServerAction.lean`: `server_action_spec` with
+   `specAct_drop`/`_respond`/`_keep`). What is left of the server side is
+   the state it writes, the held-question part of the design commit. It
+   does not widen the lookup row, so it does not wait on the cleanup.
+   Design for the next round (not yet spiked):
+   - `Origin::Query { octets: B, rcode: u16 }`; its `respondView` is
+     `serverOutput cfg r (msgOf b) ⟨false, rcode, [], []⟩ []`, with
+     `msgOf b` the ok value of `Dns.decodeWith receiverProfile (bytesOf
+     b)` (the engine never decodes; `MessageFits` gives the decode). This
+     serves `error`, `busy`, answering, and `expireAsked` (rcode 2).
+   - The Rust `Asked` row: handle (`u64`), reply route, the query's octets
+     `B`, deadline. Its view's `query` is `msgOf`, `zones` is `[]`. A row
+     need not keep the record table: answering reads only the question,
+     and the codec builds the reply from the octets.
+   - Capacity: `question` needs `asked.length < cfg.maxPending` (1024 by
+     default), so the table needs `maxPending` rows. Either a new const
+     generic `K` (`Dns B L S A C Q P X K`; every signature in the proofs
+     gains it, mechanically) with `max_pending ≤ K` in `Accepts`, or reuse
+     `Q` if `retainedCredits` counts every held question (check
+     `DnsCapacity.lean`). `K` keeps the engine smaller. `Agrees` gains
+     `max_pending` and `server_hold`.
+   - Zones stay `[]` exactly: no Rust input changes them until step 5
+     (`replaceZones`), and correction 6 allows the pin while that holds.
+     With no zone, `primaryAuthorityPlan [] fuel q = ⟨false, 5, [], []⟩`
+     for every question (no best zone; class ANY has no classes; `fuel =
+     workLimit > 0`), and `availableAddresses [] = []`. So answering a
+     held question is REFUSED with no data, and `AnswerAll`,
+     `Transition.answer` and `expireAsked` can be proved over real rows
+     before step 5. Step 5 then replaces only the plan.
+   - The same commit makes `Rel.asked` and `Rel.nextHandle` real views
+     and re-proves what used `asked = []`: `advance_spec` (`expireAsked`
+     over the rows: SERVFAIL on a still connected route, dropped
+     otherwise), `tick_step`'s `AnswerAll` (each live, connected row
+     answered, then `touch` of its route), `idleDue_view` (`outstanding`
+     counts a held question on the connection), and the retained-credit
+     sums. Then `Input::Answer { handle }` (the spec's `answer` and
+     `staleAnswer`) can be the 13th input, and `message_step`'s `qr =
+     false` branch is `connected`, `touch`, `server_action`, `reply_route`
+     and the write each `specAct_*` lemma names.
    Then the rest of the design commit after the cleanup. The closing shape
    is in place: when `message`
    lands, add its Rust input, its `encode` case and `InputFits` clause
@@ -835,6 +911,25 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 22
+
+cargo test (39 pass), clippy `-D warnings` (`--no-deps`, all targets),
+fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
+`^axiom` in the translation, full `lake build --wfail` of the package
+(4892 jobs, no `sorryAx`), `#print axioms` on `opts_up_to_two_spec`,
+`other_version_spec`, `last_question_type_spec`, `immediate_error_spec`,
+`server_size_ok_spec`, `server_action_spec`, `specAct_drop`,
+`specAct_respond`, `specAct_keep`: `propext`, `Classical.choice`,
+`Quot.sound`. Gate (`gate.sh`, once, record
+`verify-runs/1795047875376424797.json`, path of this worktree, commit
+`f2eb3c23f0`, translations unchanged): the same pin-check refusal as
+rounds 12 to 21 (`expected the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure.
+
+Process note: one command this round ran `python3 -I /dev/null` by
+mistake (it ran nothing). Nothing in the repository was affected.
 
 ## Checks at the end of round 21
 
