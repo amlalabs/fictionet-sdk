@@ -7,6 +7,5 @@ description = "Character repertoires and string preparation for Fictionet: the t
 license = "MIT OR Apache-2.0"
 publish = false
 
-[lints.rust]
-unsafe_code = "deny"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+[lints]
+workspace = true

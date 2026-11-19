@@ -24,8 +24,6 @@ namespace fictionet_core
 /-- [fictionet_core::rtt::subtract]:
     Source: 'core/src/rtt.rs' -/
 def rtt.subtract (a : Std.U128) (b : Std.U128) : Result Std.U128 := do
-  if a < b
-  then ok 0#u128
-  else a - b
+  ok (core.num.U128.saturating_sub a b)
 
 end fictionet_core

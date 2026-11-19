@@ -1,13 +1,20 @@
+//! The QUIC key schedule and packet protection steps (RFC 9001), for QUIC
+//! version 1 and version 2 (RFC 9369).
+
 use crate::{Aead, Aes128Gcm, Error, Hash, Sha256, tls13};
 
+/// A QUIC version. The versions differ in their Initial salt, their key
+/// labels and their Retry key and nonce.
 #[derive(Clone, Copy)]
 pub enum Version {
+    /// QUIC version 1 (RFC 9000).
     V1,
+    /// QUIC version 2 (RFC 9369).
     V2,
 }
 
 impl Version {
-    fn initial_salt(self) -> [u8; 20] {
+    const fn initial_salt(self) -> [u8; 20] {
         // RFC 9001 section 5.2 and RFC 9369 section 3.3.1.
         match self {
             Self::V1 => [
@@ -21,7 +28,7 @@ impl Version {
         }
     }
 
-    fn labels(self) -> [&'static [u8]; 4] {
+    const fn labels(self) -> [&'static [u8]; 4] {
         // RFC 9001 sections 5.1, 5.4, 6.1 and RFC 9369 section 3.3.2.
         match self {
             Self::V1 => [b"quic key", b"quic iv", b"quic hp", b"quic ku"],
@@ -29,7 +36,7 @@ impl Version {
         }
     }
 
-    fn retry_parameters(self) -> ([u8; 16], [u8; 12]) {
+    const fn retry_parameters(self) -> ([u8; 16], [u8; 12]) {
         // RFC 9001 section 5.8 and RFC 9369 section 3.3.3.
         match self {
             Self::V1 => (
@@ -54,6 +61,12 @@ impl Version {
     }
 }
 
+/// Returns the client and server Initial secrets, in that order, derived
+/// from the client's first Destination Connection ID (RFC 9001 section 5.2).
+///
+/// # Errors
+///
+/// [`Error::Length`] when `destination_id` is longer than 20 bytes.
 pub fn initial_secrets(
     version: Version,
     destination_id: &[u8],
@@ -71,6 +84,12 @@ pub fn initial_secrets(
 
 type PacketKeys<const KEY: usize> = ([u8; KEY], [u8; 12], [u8; KEY]);
 
+/// Returns the packet protection key, IV and header protection key, in that
+/// order, derived from a traffic `secret` (RFC 9001 section 5.1).
+///
+/// # Errors
+///
+/// [`Error::Length`] when `KEY` is longer than HKDF can expand, 255 digests.
 pub fn packet_keys<H: Hash, const KEY: usize>(
     version: Version,
     secret: &H::Out,
@@ -85,6 +104,12 @@ pub fn packet_keys<H: Hash, const KEY: usize>(
     Ok((key, iv, hp))
 }
 
+/// Returns the traffic secret for the next key phase (RFC 9001 section 6.1).
+///
+/// # Errors
+///
+/// [`Error::Length`] from the HKDF length checks. It does not happen: the
+/// secret and the output are each one digest long.
 pub fn next_secret<H: Hash>(version: Version, secret: &H::Out) -> Result<H::Out, Error> {
     let [_, _, _, label] = version.labels();
     let mut out = H::ZERO;
@@ -92,6 +117,9 @@ pub fn next_secret<H: Hash>(version: Version, secret: &H::Out) -> Result<H::Out,
     Ok(out)
 }
 
+/// Returns the AEAD nonce for a packet: the IV XOR the packet number,
+/// left-padded to 12 bytes (RFC 9001 section 5.3).
+#[must_use]
 pub fn nonce(iv: &[u8; 12], packet_number: u64) -> [u8; 12] {
     // RFC 9001 section 5.3: left-pad the packet number to the 12-byte IV.
     let mut out = *iv;
@@ -101,6 +129,17 @@ pub fn nonce(iv: &[u8; 12], packet_number: u64) -> [u8; 12] {
     out
 }
 
+/// Applies header protection (RFC 9001 section 5.4.1) to `packet`.
+///
+/// The packet number starts at `pn_offset`, and `mask` comes from
+/// [`Aead::header_mask`]. It masks the low four bits of a long header's
+/// first byte or five of a short one's, and the packet number bytes, whose
+/// count it reads from the first byte before masking it.
+///
+/// # Errors
+///
+/// [`Error::Length`] when `pn_offset` is 0, or `packet` ends before
+/// `pn_offset + 20`, the end of the sample.
 pub fn protect_header(mask: &[u8; 5], packet: &mut [u8], pn_offset: usize) -> Result<(), Error> {
     // RFC 9001 section 5.4.2: sample the 16 bytes at pn_offset + 4.
     let offset = pn_offset.checked_sub(1).ok_or(Error::Length)?;
@@ -117,6 +156,15 @@ pub fn protect_header(mask: &[u8; 5], packet: &mut [u8], pn_offset: usize) -> Re
     Ok(())
 }
 
+/// Removes header protection from `packet`, the reverse of
+/// [`protect_header`]: it unmasks the first byte, reads the packet number
+/// length from it, unmasks that many packet number bytes and returns the
+/// length.
+///
+/// # Errors
+///
+/// [`Error::Length`] when `pn_offset` is 0, or `packet` ends before
+/// `pn_offset + 20`, the end of the sample.
 pub fn unprotect_header(
     mask: &[u8; 5],
     packet: &mut [u8],
@@ -137,6 +185,13 @@ pub fn unprotect_header(
     Ok(length)
 }
 
+/// Returns the Retry Integrity Tag over the Retry pseudo-packet
+/// (RFC 9001 section 5.8).
+///
+/// # Errors
+///
+/// Passes on an error from the AES-128-GCM key setup or seal. It does not
+/// happen: the key is a fixed 16 bytes and there is no plaintext.
 pub fn retry_tag(version: Version, pseudo_packet: &[u8]) -> Result<[u8; 16], Error> {
     let (key, nonce) = version.retry_parameters();
     let mut tag = [0; 16];
@@ -144,6 +199,12 @@ pub fn retry_tag(version: Version, pseudo_packet: &[u8]) -> Result<[u8; 16], Err
     Ok(tag)
 }
 
+/// Checks a Retry Integrity Tag against the Retry pseudo-packet
+/// (RFC 9001 section 5.8).
+///
+/// # Errors
+///
+/// [`Error::Tag`] when the tag does not match.
 pub fn verify_retry_tag(
     version: Version,
     pseudo_packet: &[u8],

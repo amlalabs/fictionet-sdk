@@ -207,7 +207,8 @@ theorem token_refines (reader : sf.Reader) (input : Slice U8) :
     input reader.used (fun c => (word_classifiers c).2.2.2) (by decide)
     (fun pos => by rw [sf.Reader.token_loop]) suffix reader.at eq
 
-private theorem word_parts (start rest : Char → Bool) {input value suffix : List Char}
+/-- A successfully recognized word and its suffix reconstruct the original input. -/
+theorem word_parts (start rest : Char → Bool) {input value suffix : List Char}
     (read : StructuredFields.word start rest input = some (value, suffix)) :
     input = value ++ suffix := by
   cases input with

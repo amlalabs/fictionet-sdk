@@ -24,8 +24,6 @@ public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_EMPTY
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_emitter
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_size
-public import FictionetProtoHttp3.Groups.core_option_Option_as_ref
-public import FictionetProtoHttp3.Groups.core_option_Option_map_or
 public import FictionetProtoHttp3.Groups.core_option_OptionResult_transpose
 public import FictionetProtoHttp3.Groups.core_option_Option_Insts_CoreDefaultDefault_default
 public import FictionetProtoHttp3.Groups.core_option_IntoIter
@@ -334,46 +332,20 @@ def http3.ReadStreamHeader.Insts.Fictionet_coreSourceResultFedStreamHeaderFlaw
     (fictionet_codec.parse.Fed http3.StreamHeader) fictionet_codec.error.Flaw)
 }
 
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::wire_size::{closure}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.StreamHeader.wire_size.closure := Unit
-
-/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::wire_size::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_quic::quic::varint::VarInt,), usize> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::wire_size::{closure}<'_0>}::call_once]:
-    Source: 'protocols/http3/src/http3.rs' -/
-def
-  http3.StreamHeader.wire_size.closure.Insts.CoreOpsFunctionFnOnceTupleShared0VarIntUsize.call_once
-  (c : http3.StreamHeader.wire_size.closure)
-  (tupled_args : fictionet_proto_quic.quic.varint.VarInt) :
-  Result Std.Usize
-  := do
-  fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
-    tupled_args
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::wire_size::{impl core::ops::function::FnOnce<(&'_0 fictionet_proto_quic::quic::varint::VarInt,), usize> for fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::wire_size::{closure}<'_0>}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def
-  http3.StreamHeader.wire_size.closure.Insts.CoreOpsFunctionFnOnceTupleShared0VarIntUsize
-  : core.ops.function.FnOnce http3.StreamHeader.wire_size.closure
-  fictionet_proto_quic.quic.varint.VarInt Std.Usize := {
-  call_once :=
-    http3.StreamHeader.wire_size.closure.Insts.CoreOpsFunctionFnOnceTupleShared0VarIntUsize.call_once
-}
-
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::wire_size]:
     Source: 'protocols/http3/src/http3.rs' -/
 def http3.StreamHeader.wire_size
   (value : http3.StreamHeader) : Result Std.Usize := do
-  let i ←
+  let size ←
     fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
       value.kind
-  let o ← core.option.Option.as_ref value.push_id
-  let i1 ←
-    core.option.Option.map_or
-      http3.StreamHeader.wire_size.closure.Insts.CoreOpsFunctionFnOnceTupleShared0VarIntUsize
-      o 0#usize ()
-  ok (core.num.Usize.saturating_add i i1)
+  match value.push_id with
+  | none => ok size
+  | some id =>
+    let i ←
+      fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.size
+        id
+    ok (core.num.Usize.saturating_add size i)
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::StreamHeader}::show_fields]:
     Source: 'protocols/http3/src/http3.rs' -/

@@ -164,8 +164,10 @@ theorem groupPrimeW_work (method : Bytes) : (groupPrimeW method).2 ≤ 27 := by
   simp only [groupPrimeW]
   omega
 
-/-- The exchange: the transcript fields are eight codec values, then one
-call each for the exponent, the two modular exponentiations, the hash and
+/-- The exchange: the peer's e is checked first (RFC 4253 section 8), then the
+exponent and f, each one call, and f is checked. The transcript fields are eight codec
+values, then one
+call each for K (the second modular exponentiation), the hash and
 the signature, then key derivation and two appends. -/
 def receiveDhW (c : Config) (s : State) (e : Int) : State × Nat :=
   match s.exchange with
@@ -179,23 +181,25 @@ def receiveDhW (c : Config) (s : State) (e : Int) : State × Nat :=
       else
         let g := groupPrimeW n.kex
         let p := g.1
-        let q := (p - 1) / 2
-        let y := c.crypto.exponent s.randomIndex q
-        let f := (2 ^ y % p : Nat)
-        let k := (e.toNat ^ y % p : Nat)
-        if e < 1 || (p : Int) ≤ e || f < 1 || p ≤ f then (disconnect s 3, g.2 + 13)
+        if e < 1 || (p : Int) ≤ e then (disconnect s 3, g.2 + 10)
         else
-          let host := c.hostKey s.sendEpoch n.hostKey
-          let h := c.crypto.sha1 (exchangeFields c s x host e f k)
-          let sid := s.sessionId.getD h
-          let dm := deriveMaterialW c.crypto n k h sid
-          ({ s with
-              sessionId := some sid
-              randomIndex := s.randomIndex + 1
-              exchange := some { x with material := some dm.1 }
-              transportReady := s.transportReady ++
-                [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] },
-            g.2 + dm.2 + 24)
+          let q := (p - 1) / 2
+          let y := c.crypto.exponent c.connection s.randomIndex q
+          let f := c.crypto.modPow 2 y p
+          if f < 1 || p ≤ f then (disconnect s 3, g.2 + 12)
+          else
+            let k := c.crypto.modPow e.toNat y p
+            let host := c.hostKey s.sendEpoch n.hostKey
+            let h := c.crypto.sha1 (exchangeFields c s x host e f k)
+            let sid := s.sessionId.getD h
+            let dm := deriveMaterialW c.crypto n k h sid
+            ({ s with
+                sessionId := some sid
+                randomIndex := s.randomIndex + 1
+                exchange := some { x with material := some dm.1 }
+                transportReady := s.transportReady ++
+                  [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] },
+              g.2 + dm.2 + 24)
 
 theorem receiveDhW_value (c : Config) (s : State) (e : Int) :
     (receiveDhW c s e).1 = receiveDh c s e := by

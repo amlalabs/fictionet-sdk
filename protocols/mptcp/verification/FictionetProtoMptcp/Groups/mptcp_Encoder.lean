@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_of
-public import FictionetProtoMptcp.Groups.U8_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoMptcp.Groups.mptcp_KIND
 public import FictionetProtoMptcp.Groups.mptcp_MAX_LEN
 public import FictionetProtoMptcp.Groups.mptcp_algorithm_ALL
@@ -19,7 +18,6 @@ public import FictionetProtoMptcp.Groups.mptcp_Keys
 public import FictionetProtoMptcp.Groups.mptcp_Join
 public import FictionetProtoMptcp.Groups.mptcp_Sequence
 public import FictionetProtoMptcp.Groups.mptcp_Address
-public import FictionetProtoMptcp.Groups.mptcp_Encoder_put_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -73,24 +71,10 @@ def mptcp.Encoder.put
     | some target =>
       let target1 ←
         core.slice.Slice.copy_from_slice core.marker.CopyU8 target bytes
-      let r1 ← U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from val
-      let r2 ←
-        core.result.Result.map_err
-          mptcp.Encoder.put.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-          r1 ()
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let s1 := get_mut_back (some target1)
-        let a := to_slice_mut_back s1
-        ok (core.result.Result.Ok (), { self with bytes := a, length := val1 })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame mptcp.Error) residual
-        let s1 := get_mut_back (some target1)
-        let a := to_slice_mut_back s1
-        ok (r3, { self with bytes := a })
+      let i1 ← lift (UScalar.cast .U8 val)
+      let s1 := get_mut_back (some target1)
+      let a := to_slice_mut_back s1
+      ok (core.result.Result.Ok (), { self with bytes := a, length := i1 })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -477,156 +461,9 @@ def mptcp.MptcpOption.emitter
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             mptcp.Encoder (core.convert.FromSame mptcp.Error) residual
     | mptcp.MptcpOption.Dss d =>
-      if d.data_fin
+      let b ← mptcp.Dss.valid_fin d
+      if b
       then
-        let b := core.option.Option.is_none d.mapping
-        if b
-        then ok (core.result.Result.Err mptcp.Error.Value)
-        else
-          let flags ← if d.data_fin
-                        then ok mptcp.DSS_DATA_FIN
-                        else ok 0#u8
-          let (o, flags1) ←
-            match d.data_ack with
-            | none => ok (none, flags)
-            | some ack =>
-              do
-              let flags2 ← lift (flags ||| mptcp.DSS_ACK)
-              let i ← mptcp.Sequence.width ack
-              let i1 ←
-                if i = 8#u8
-                then ok (flags2 ||| mptcp.DSS_LONG_ACK)
-                else ok flags2
-              ok (d.data_ack, i1)
-          let (o1, flags2) ←
-            match d.mapping with
-            | none => ok (none, flags1)
-            | some mapping =>
-              do
-              let flags3 ← lift (flags1 ||| mptcp.DSS_MAPPING)
-              let i ← mptcp.Sequence.width mapping.data_sequence_number
-              let i1 ←
-                if i = 8#u8
-                then ok (flags3 ||| mptcp.DSS_LONG_DSN)
-                else ok flags3
-              ok (d.mapping, i1)
-          let s1 ←
-            lift (Array.to_slice (Array.make 2#usize [ 32#u8, flags2 ]))
-          let (r1, out1) ← mptcp.Encoder.put out s1
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            match o with
-            | none =>
-              match o1 with
-              | none => mptcp.Encoder.finish out1
-              | some m =>
-                let (r2, out2) ←
-                  mptcp.Encoder.sequence out1 m.data_sequence_number
-                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                match cf2 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let a1 ←
-                    lift (core.num.U32.to_be_bytes m.subflow_sequence_number)
-                  let s2 ← lift (Array.to_slice a1)
-                  let (r3, out3) ← mptcp.Encoder.put out2 s2
-                  let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                  match cf3 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let a2 ←
-                      lift (core.num.U16.to_be_bytes m.data_level_length)
-                    let s3 ← lift (Array.to_slice a2)
-                    let (r4, out4) ← mptcp.Encoder.put out3 s3
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      match m.checksum with
-                      | none => mptcp.Encoder.finish out4
-                      | some sum =>
-                        let a3 ← lift (core.num.U16.to_be_bytes sum)
-                        let s4 ← lift (Array.to_slice a3)
-                        let (r5, out5) ← mptcp.Encoder.put out4 s4
-                        let cf5 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r5
-                        match cf5 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          mptcp.Encoder.finish out5
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                            residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    mptcp.Encoder (core.convert.FromSame mptcp.Error) residual
-            | some ack =>
-              let (r2, out2) ← mptcp.Encoder.sequence out1 ack
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                match o1 with
-                | none => mptcp.Encoder.finish out2
-                | some m =>
-                  let (r3, out3) ←
-                    mptcp.Encoder.sequence out2 m.data_sequence_number
-                  let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                  match cf3 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let a1 ←
-                      lift (core.num.U32.to_be_bytes m.subflow_sequence_number)
-                    let s2 ← lift (Array.to_slice a1)
-                    let (r4, out4) ← mptcp.Encoder.put out3 s2
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let a2 ←
-                        lift (core.num.U16.to_be_bytes m.data_level_length)
-                      let s3 ← lift (Array.to_slice a2)
-                      let (r5, out5) ← mptcp.Encoder.put out4 s3
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        match m.checksum with
-                        | none => mptcp.Encoder.finish out5
-                        | some sum =>
-                          let a3 ← lift (core.num.U16.to_be_bytes sum)
-                          let s4 ← lift (Array.to_slice a3)
-                          let (r6, out6) ← mptcp.Encoder.put out5 s4
-                          let cf6 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r6
-                          match cf6 with
-                          | core.ops.control_flow.ControlFlow.Continue _ =>
-                            mptcp.Encoder.finish out6
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                              residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      mptcp.Encoder (core.convert.FromSame mptcp.Error)
-                      residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  mptcp.Encoder (core.convert.FromSame mptcp.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              mptcp.Encoder (core.convert.FromSame mptcp.Error) residual
-      else
         let flags ← if d.data_fin
                       then ok mptcp.DSS_DATA_FIN
                       else ok 0#u8
@@ -766,6 +603,7 @@ def mptcp.MptcpOption.emitter
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             mptcp.Encoder (core.convert.FromSame mptcp.Error) residual
+      else ok (core.result.Result.Err mptcp.Error.Value)
     | mptcp.MptcpOption.AddAddr a1 =>
       let b := core.option.Option.is_none a1.hmac
       let i ← lift (core.convert.num.FromU8Bool.from b)

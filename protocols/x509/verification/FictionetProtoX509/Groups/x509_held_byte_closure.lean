@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoX509.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
 public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
-public import FictionetProtoX509.Groups.x509_Put_new_closure_2
+public import FictionetProtoX509.Groups.x509_Put_new_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -127,67 +127,65 @@ def x509.held_byte
         Std.U8 residual
   | some _ => ok o
 
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}::call]:
+/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}::call]:
     Source: 'protocols/x509/src/x509.rs' -/
-def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
-  (c : x509.Put.new.closure_2) (tupled_args : Std.Usize) :
+def x509.Put.new.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
+  (c : x509.Put.new.closure) (tupled_args : Std.Usize) :
   Result (Option Std.U8)
   := do
   let (s, s1, a, i) := c
   let s2 ← lift (Array.to_slice a)
   x509.held_byte s s1 s2 i tupled_args
 
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}::call_mut]:
+/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}::call_mut]:
     Source: 'protocols/x509/src/x509.rs' -/
-def
-  x509.Put.new.closure_2.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
-  (state : x509.Put.new.closure_2) (args : Std.Usize) :
-  Result ((Option Std.U8) × x509.Put.new.closure_2)
+def x509.Put.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
+  (state : x509.Put.new.closure) (args : Std.Usize) :
+  Result ((Option Std.U8) × x509.Put.new.closure)
   := do
   let o ←
-    x509.Put.new.closure_2.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call state
+    x509.Put.new.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call state
       args
   ok (o, state)
 
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}::call_once]:
+/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}::call_once]:
     Source: 'protocols/x509/src/x509.rs' -/
 def
-  x509.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
-  (c : x509.Put.new.closure_2) (i : Std.Usize) : Result (Option Std.U8) := do
+  x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
+  (c : x509.Put.new.closure) (i : Std.Usize) : Result (Option Std.U8) := do
   let (o, _) ←
-    x509.Put.new.closure_2.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
+    x509.Put.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
       c i
   ok o
 
-/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}]
+/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}]
     Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
-def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8 :
-  core.ops.function.FnOnce x509.Put.new.closure_2 Std.Usize (Option Std.U8)
-  := {
+def x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8 :
+  core.ops.function.FnOnce x509.Put.new.closure Std.Usize (Option Std.U8) := {
   call_once :=
-    x509.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
+    x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
 }
 
-/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}]
+/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}]
     Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
-def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 :
-  core.ops.function.FnMut x509.Put.new.closure_2 Std.Usize (Option Std.U8) := {
+def x509.Put.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8 :
+  core.ops.function.FnMut x509.Put.new.closure Std.Usize (Option Std.U8) := {
   FnOnceInst :=
-    x509.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
+    x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
   call_mut :=
-    x509.Put.new.closure_2.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
+    x509.Put.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8.call_mut
 }
 
-/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#2}<'a, '_1, '_2, '_3>}]
+/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::Fn<(usize,), core::option::Option<u8>> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}]
     Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
-def x509.Put.new.closure_2.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 :
-  core.ops.function.Fn x509.Put.new.closure_2 Std.Usize (Option Std.U8) := {
+def x509.Put.new.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8 :
+  core.ops.function.Fn x509.Put.new.closure Std.Usize (Option Std.U8) := {
   FnMutInst :=
-    x509.Put.new.closure_2.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8
-  call := x509.Put.new.closure_2.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
+    x509.Put.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionU8
+  call := x509.Put.new.closure.Insts.CoreOpsFunctionFnTupleUsizeOptionU8.call
 }
 
 end fictionet_proto_x509

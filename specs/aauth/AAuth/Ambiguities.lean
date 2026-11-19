@@ -5,7 +5,7 @@ public import Std
 @[expose] public section
 
 /-! Separating examples for the pinned drafts. Each predicate isolates the
-decision in question. Other checks are held fixed and assumed to pass. -/
+    decision in question. Checks outside the example are held fixed. -/
 
 namespace AAuth.Ambiguities
 
@@ -60,6 +60,18 @@ theorem per_token_validation_and_first_token_pinning :
   unfold expiryInFuture acceptWithPinnedFirst
   decide
 
+def unusedResourceToken (now : Nat) (redeemed : List (String × String)) (token : Token) : Prop :=
+  expiryInFuture now token.expiry ∧ tokenKey token ∉ redeemed
+
+/-- Protocol §11.3.4.2 makes a resource-token replay cache optional. All
+    verification checks other than expiry and the previous use are fixed. -/
+theorem resource_token_redemption_with_and_without_consumption :
+    let token : Token := ⟨"resource.example", "challenge", 200, "challenge-token"⟩
+    unusedResourceToken 110 [] token ∧ expiryInFuture 120 token.expiry ∧
+      ¬ unusedResourceToken 120 [tokenKey token] token := by
+  unfold unusedResourceToken expiryInFuture
+  decide
+
 def eligibleAfterRevocation (now : Nat) (token : Token) (recordUntil : Option Nat) : Prop :=
   now < token.expiry ∧
     match recordUntil with
@@ -81,6 +93,27 @@ theorem claimed_and_conservative_revocation_expiry :
   by
     unfold eligibleAfterRevocation
     decide
+
+theorem conservative_revocation_covers_older_issuance
+    (claimedExpiry receipt issuedAt expiry maxLifetime tolerance : Nat)
+    (issuedByReceipt : issuedAt ≤ receipt + tolerance)
+    (lifetime : expiry ≤ issuedAt + maxLifetime) :
+    expiry ≤ conservativeRevocationEnd claimedExpiry receipt maxLifetime tolerance := by
+  have horizon := Nat.le_max_right claimedExpiry (receipt + maxLifetime)
+  unfold conservativeRevocationEnd
+  omega
+
+theorem conservative_revocation_can_lapse_with_future_issuance :
+    let receipt := 120
+    let issuedAt := 170
+    let lifetime := 90
+    let tolerance := 2
+    let token := {firstToken with expiry := 260}
+    token.expiry ≤ issuedAt + lifetime ∧
+      ¬ withIssueTimeBound receipt issuedAt token.expiry tolerance ∧
+      eligibleAfterRevocation 220 token (some (conservativeRevocationEnd 130 receipt lifetime tolerance)) := by
+  unfold withIssueTimeBound expiryInFuture eligibleAfterRevocation
+  decide
 
 structure Request where
   method : String
@@ -162,19 +195,33 @@ def firstMember (name : String) (members : List (String × Nat)) : Option Nat :=
 def lastMember (name : String) (members : List (String × Nat)) : Option Nat :=
   firstMember name members.reverse
 
-def uniqueNames (members : List (String × Nat)) : Prop := (members.map Prod.fst).Nodup
+abbrev uniqueNames (members : List (String × Nat)) : Prop := (members.map Prod.fst).Nodup
+
+def uniqueMember (name : String) (members : List (String × Nat)) : Option Nat :=
+  if uniqueNames members then firstMember name members else none
 
 theorem r3_duplicate_json_members :
-    let members := [("copies", 1), ("copies", 2)]
-    firstMember "copies" members = some 1 ∧ lastMember "copies" members = some 2 ∧
-      ¬ uniqueNames members := by
-  unfold uniqueNames
+    let approved := [("copies", 1)]
+    let retry := [("copies", 1), ("copies", 2)]
+    firstMember "copies" retry = firstMember "copies" approved ∧
+      lastMember "copies" retry ≠ lastMember "copies" approved ∧
+      uniqueMember "copies" approved = some 1 ∧ uniqueMember "copies" retry = none := by
+  unfold uniqueMember uniqueNames
   decide
 
 def digestMatch {Digest : Type} (digest : String → Digest) (expected : Digest) (bytes : String) : Prop :=
   digest bytes = expected
 
 def storedDocumentMatch (stored supplied : String) : Prop := stored = supplied
+
+def hasExactStoredDocument (stored : Option String) (supplied : String) : Prop :=
+  stored = some supplied
+
+/-- A first fetch can have authentic digest evidence before the recipient has any stored bytes. -/
+theorem r3_verified_fetch_without_stored_copy {Digest : Type} (digest : String → Digest) :
+    let bytes := "{\"vocabulary\":\"urn:aauth:vocabulary:mcp\",\"operations\":[{\"tool\":\"send\"}]}"
+    digestMatch digest (digest bytes) bytes ∧ ¬ hasExactStoredDocument none bytes :=
+  ⟨rfl, by simp [hasExactStoredDocument]⟩
 
 theorem r3_digest_and_document_separate_of_equal_digest {Digest : Type}
     (digest : String → Digest) {stored supplied : String}
@@ -191,6 +238,7 @@ theorem r3_digest_match_without_document_identity :
 
 def unpaddedBase64Length (bytes : Nat) : Nat := (bytes * 8 + 5) / 6
 
+-- The resource-token and auth-token examples print the same literal.
 theorem r3_example_hash_length :
     "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcd".length = 40 ∧
     unpaddedBase64Length 32 = 43 ∧
@@ -203,14 +251,33 @@ inductive RetryResponse where
 
 /-- A repeat presentation of an already consumed token. Its consumption marker persists. -/
 def retryFromResult (now retainUntil : Nat) (body : String) : RetryResponse :=
-  if now < retainUntil then .retained body else .refused
+  if now ≤ retainUntil then .retained body else .refused
+
+def retryAfterCredentialCheck (now expiry retainUntil : Nat) (body : String) : RetryResponse :=
+  if now < expiry then retryFromResult now retainUntil body else .refused
+
+def retryWithExpiryRetention (now expiry retainUntil : Nat) (body : String) : RetryResponse :=
+  retryAfterCredentialCheck now expiry (max expiry retainUntil) body
 
 def refuseConsumed : RetryResponse := .refused
 
+/-- The same 401 retry is presented while the consumed token still verifies. -/
 theorem r3_repeat_retention_and_refusal :
-    retryFromResult 120 130 "saved" = .retained "saved" ∧
-    retryFromResult 120 110 "saved" = .refused ∧
-    retryFromResult 120 130 "saved" ≠ refuseConsumed := by decide
+    retryWithExpiryRetention 120 125 110 "saved" = .retained "saved" ∧
+    retryAfterCredentialCheck 120 125 110 "saved" = .refused ∧
+    retryAfterCredentialCheck 120 125 130 "saved" ≠ refuseConsumed := by decide
+
+def resultKeyMatches (original presented : Token) : Prop :=
+  tokenKey original = tokenKey presented
+
+def sameTokenForResult (original presented : Token) : Prop :=
+  resultKeyMatches original presented ∧ original.signedBytes = presented.signedBytes
+
+/-- R3 §10.2 describes both same-token retrieval and a lookup keyed by jti. -/
+theorem r3_result_key_and_token_identity :
+    resultKeyMatches firstToken secondToken ∧ ¬ sameTokenForResult firstToken secondToken := by
+  simp only [sameTokenForResult, resultKeyMatches]
+  decide
 
 def acceptIssuingPersonServer (verifiedPersonIssuer authIssuer : String) : Prop :=
   verifiedPersonIssuer = authIssuer
@@ -292,9 +359,6 @@ def challengeFirst (granted perCall : List String) (operation : String) : Operat
 theorem r3_grant_overlap_precedence :
     grantFirst ["send"] ["send"] "send" = .serve ∧
       challengeFirst ["send"] ["send"] "send" = .challenge := by decide
-
-def retryAfterCredentialCheck (now expiry retainUntil : Nat) (body : String) : RetryResponse :=
-  if now < expiry then retryFromResult now retainUntil body else .refused
 
 /-- Strict JWT expiry in AAuth §11.5.2 can precede the end of retention in
     AAuth §§6.5.1 and 13.2. The poll carries the same previously accepted token. -/
