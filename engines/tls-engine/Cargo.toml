@@ -12,6 +12,8 @@ fictionet-core = { path = "../../core" }
 fictionet-proto-tls = { path = "../../protocols/tls" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
 fictionet-crypto = { path = "../../crypto" }
 
 [[bench]]
