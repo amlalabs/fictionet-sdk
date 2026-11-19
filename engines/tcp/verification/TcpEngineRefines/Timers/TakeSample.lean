@@ -40,7 +40,7 @@ theorem mid_timing_none {W : World B S}
   have r' : TcbRel { s.tcb with timing := none } { t with timing := none } :=
     { r with timing := rfl }
   have k : Keeps t { t with timing := none } := by constructor <;> rfl
-  exact mid_tcb mid r' k (SendCursor.keep k fun h => h)
+  exact mid_tcb mid r' k (SendShape.keep k rfl)
 
 /-- The settle of `take_sample` on a timed transmission `m`: a covered one
 gives `now - sentAt` to the estimator and clears the timing. -/
