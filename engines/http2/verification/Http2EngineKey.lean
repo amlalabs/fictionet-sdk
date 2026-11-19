@@ -10,6 +10,12 @@ the spec's `keyB` (`Http2EngineOriginSpec`) makes it.
   literal as its eight decimal words between "[" and "]" (`ipv6_words_spec`,
   `put_host_words_spec`), anything else as the UTF-8 of its octets
   (`put_chars`), "]" after it when the split at "]:" took it from the host.
+- `origin_key_spec`: `fields::origin_key` writes the normalized authority
+  (`normOf`, originKey's `lower (percentNormalize a)`) and then its key,
+  `keyB` of the scheme and the authority, and returns where the key starts
+  and ends. The scheme tests are `lower scheme == ascii "http"` and
+  `... "https"` (`same_http`, `same_https`, through the shared `sameName`);
+  the three port arms follow `port_kind_spec`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -346,5 +352,337 @@ theorem put_host_spec (s : Slice U8) (a e at0 : Usize) (bracket : Bool) (hae : a
     rw [hpc]
     cases bracket <;> simpa using hr2
 
+/-! ## `origin_key` against `keyB` -/
+
+/-- `origin_key` with its two pair arguments taken apart. -/
+theorem origin_key_eq (o : Slice U8) (s0 s1 v0 v1 : Usize) (s : Slice U8) (at0 : Usize) :
+    fictionet_engine_http2.fields.origin_key o (s0, s1) (v0, v1) s at0 = (do
+      let («end», scratch1) ← fictionet_engine_http2.fields.normalize o v0 v1 s at0
+      let bracket ←
+        if at0 < «end» then do
+            let i2 ← scratch1.index_usize at0
+            ok (decide (i2 = 91#u8))
+          else ok false
+      let split ← fictionet_engine_http2.fields.split_at scratch1 at0 «end» bracket
+      if split ≥ «end» then do
+          let (key_end, scratch2) ← fictionet_engine_http2.fields.put_host scratch1 at0 «end» false «end»
+          ok ((«end», key_end), scratch2)
+        else do
+          let port ← if bracket = true then split + 2#usize else split + 1#usize
+          let http ← fictionet_engine_http2.fields.same o s0 s1 fictionet_engine_http2.fields.Word.Http
+          let https ← fictionet_engine_http2.fields.same o s0 s1 fictionet_engine_http2.fields.Word.Https
+          let p ← fictionet_engine_http2.fields.port_kind scratch1 port «end» http https
+          match p with
+            | fictionet_engine_http2.fields.Port.Default => do
+              let (i4, scratch2) ← fictionet_engine_http2.fields.put_host scratch1 at0 split bracket «end»
+              ok ((«end», i4), scratch2)
+            | fictionet_engine_http2.fields.Port.Number «from» => do
+              let (host_end, scratch2) ← fictionet_engine_http2.fields.put_host scratch1 at0 split bracket «end»
+              let (out, scratch3) ← fictionet_engine_http2.fields.put scratch2 host_end 58#u8
+              let (scratch4, out1) ←
+                if «from» = «end» then do
+                    let (out2, scratch5) ← fictionet_engine_http2.fields.put scratch3 out 48#u8
+                    ok (scratch5, out2)
+                  else ok (scratch3, out)
+              let (i4, scratch5) ← fictionet_engine_http2.fields.put_copy scratch4 «from» «end» out1
+              ok ((«end», i4), scratch5)
+            | fictionet_engine_http2.fields.Port.Other => do
+              let (i4, scratch2) ← fictionet_engine_http2.fields.put_copy scratch1 at0 «end» «end»
+              ok ((«end», i4), scratch2)) := rfl
+
+/-- `origin_key` past `normalize`. -/
+theorem origin_key_norm (o : Slice U8) (s0 s1 v0 v1 : Usize) (s : Slice U8) (at0 e : Usize)
+    (s1' : Slice U8) (hpn : fictionet_engine_http2.fields.normalize o v0 v1 s at0 = ok (e, s1')) :
+    fictionet_engine_http2.fields.origin_key o (s0, s1) (v0, v1) s at0 = (do
+      let bracket ←
+        if at0 < e then do
+            let i2 ← s1'.index_usize at0
+            ok (decide (i2 = 91#u8))
+          else ok false
+      let split ← fictionet_engine_http2.fields.split_at s1' at0 e bracket
+      if split ≥ e then do
+          let (key_end, scratch2) ← fictionet_engine_http2.fields.put_host s1' at0 e false e
+          ok ((e, key_end), scratch2)
+        else do
+          let port ← if bracket = true then split + 2#usize else split + 1#usize
+          let http ← fictionet_engine_http2.fields.same o s0 s1 fictionet_engine_http2.fields.Word.Http
+          let https ← fictionet_engine_http2.fields.same o s0 s1 fictionet_engine_http2.fields.Word.Https
+          let p ← fictionet_engine_http2.fields.port_kind s1' port e http https
+          match p with
+            | fictionet_engine_http2.fields.Port.Default => do
+              let (i4, scratch2) ← fictionet_engine_http2.fields.put_host s1' at0 split bracket e
+              ok ((e, i4), scratch2)
+            | fictionet_engine_http2.fields.Port.Number «from» => do
+              let (host_end, scratch2) ← fictionet_engine_http2.fields.put_host s1' at0 split bracket e
+              let (out, scratch3) ← fictionet_engine_http2.fields.put scratch2 host_end 58#u8
+              let (scratch4, out1) ←
+                if «from» = e then do
+                    let (out2, scratch5) ← fictionet_engine_http2.fields.put scratch3 out 48#u8
+                    ok (scratch5, out2)
+                  else ok (scratch3, out)
+              let (i4, scratch5) ← fictionet_engine_http2.fields.put_copy scratch4 «from» e out1
+              ok ((e, i4), scratch5)
+            | fictionet_engine_http2.fields.Port.Other => do
+              let (i4, scratch2) ← fictionet_engine_http2.fields.put_copy s1' at0 e e
+              ok ((e, i4), scratch2)) := by
+  rw [origin_key_eq, hpn]
+  simp only [bind_ok]
+  rfl
+
+theorem map_octet_beq (x y : List U8) : (x.map octet == y.map octet) = (x == y) := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
+  exact (List.map_injective_iff.mpr octet_injective).eq_iff
+
+theorem lower_octets (l : List U8) :
+    Http2Spec.Interface.lower (l.map octet) = (HttpSemantics.lower l).map octet := by
+  rw [lower_map, List.map_map, HttpSemantics.lower, List.map_map]
+  congr 1
+  funext x
+  exact (lowerByte_octet x).symm
+
+/-- The shared `sameName` of a scheme with a lowercase word is `originKey`'s
+`lower scheme == ascii word`. -/
+theorem sameName_scheme (l : List U8) (t : String)
+    (hl : HttpSemantics.lower (HttpSemantics.ascii t) = HttpSemantics.ascii t)
+    (ha : (HttpSemantics.ascii t).map octet = Http2Spec.Interface.ascii t) :
+    HttpSemantics.sameName l (HttpSemantics.ascii t) =
+      (Http2Spec.Interface.lower (l.map octet) == Http2Spec.Interface.ascii t) := by
+  unfold HttpSemantics.sameName
+  rw [hl, lower_octets, ← ha, map_octet_beq]
+
+theorem same_http (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length) :
+    fictionet_engine_http2.fields.same o a b .Http =
+      ok (Http2Spec.Interface.lower ((seg o a.val b.val).map octet) ==
+        Http2Spec.Interface.ascii "http") := by
+  rw [same_spec o a b _ hab hb, show wordText .Http = "http" from rfl,
+    sameName_scheme _ _ (by decide +kernel) (by decide +kernel)]
+
+theorem same_https (o : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ o.val.length) :
+    fictionet_engine_http2.fields.same o a b .Https =
+      ok (Http2Spec.Interface.lower ((seg o a.val b.val).map octet) ==
+        Http2Spec.Interface.ascii "https") := by
+  rw [same_spec o a b _ hab hb, show wordText .Https = "https" from rfl,
+    sameName_scheme _ _ (by decide +kernel) (by decide +kernel)]
+
+theorem sep_octets (br : Bool) :
+    (if br then [93, 58] else [58] : List UInt8) = (sepOf br).map octet := by
+  cases br <;> rfl
+
+/-- RFC 3986 sections 3.2 and 6.2.3 (`originKey`): `origin_key` writes the
+normalized authority `octets[v0..v1]` and then its key under the scheme
+`octets[s0..s1]`, as `keyB` makes it, and returns where the key starts and
+ends. -/
+theorem origin_key_spec (o : Slice U8) (s0 s1 v0 v1 : Usize) (s : Slice U8) (at0 : Usize)
+    (hs01 : s0.val ≤ s1.val) (hs1 : s1.val ≤ o.val.length)
+    (hv01 : v0.val ≤ v1.val) (hv1 : v1.val ≤ o.val.length)
+    (hmax : s.val.length + 2 ≤ Usize.max)
+    (hroom : at0.val + (normOf (seg o v0.val v1.val)).length +
+      (keyB ((seg o s0.val s1.val).map octet) ((seg o v0.val v1.val).map octet)).length ≤
+        s.val.length) :
+    ∃ (k1 k2 : Usize) (s' : Slice U8) (wn wk : List U8),
+      fictionet_engine_http2.fields.origin_key o (s0, s1) (v0, v1) s at0 = ok ((k1, k2), s') ∧
+      k1.val = at0.val + wn.length ∧ k2.val = k1.val + wk.length ∧
+      Wrote s s' at0.val (wn ++ wk) ∧
+      wn.map octet = normOf (seg o v0.val v1.val) ∧
+      wk.map octet = keyB ((seg o s0.val s1.val).map octet) ((seg o v0.val v1.val).map octet) := by
+  obtain ⟨wn, ⟨e, s1', hpn, hen, wrn⟩, hwn⟩ :=
+    normalize_loop_spec o v1 hv1 _ v0 at0 s le_rfl hv01 (by omega)
+  have hln : wn.length = (normOf (seg o v0.val v1.val)).length := by
+    rw [← hwn, List.length_map]
+  have hseg : seg s1' at0.val e.val = wn := by rw [hen]; exact wrn.2.2.1
+  have hl1 : s1'.val.length = s.val.length := wrn.1
+  obtain ⟨br, hbr, hbrs⟩ : ∃ br : Bool,
+      (if at0 < e then do
+          let i2 ← s1'.index_usize at0
+          ok (decide (i2 = 91#u8))
+        else ok false) = ok br ∧ ((wn.map octet).head? == some 91) = br := by
+    by_cases h : at0 < e
+    · have hv : at0.val < e.val := (UScalar.lt_equiv _ _).mp h
+      refine ⟨decide (s1'.val[at0.val]'(by omega) = 91#u8), ?_, ?_⟩
+      · simp only [h, ↓reduceIte, sindex_ok s1' at0 (by omega), bind_ok]
+      · have hcons := seg_cons s1' at0.val e.val hv (by omega)
+        rw [hseg] at hcons
+        simp only [hcons, List.map_cons, List.head?_cons]
+        exact beq_octet _ 91#u8 91 rfl
+    · have hv : e.val = at0.val := by have := (UScalar.lt_equiv at0 e).not.mp h; omega
+      refine ⟨false, by simp only [h, ↓reduceIte], ?_⟩
+      have : wn = [] := by rw [← hseg, seg_nil s1' _ _ (by omega)]
+      rw [this]; rfl
+  obtain ⟨r, hr, hsplit⟩ := split_at_spec s1' at0 e br (by omega) (by omega) (by omega)
+  rw [origin_key_norm o s0 s1 v0 v1 s at0 e s1' hpn, hbr]
+  simp only [bind_ok]
+  rw [hr]
+  simp only [bind_ok]
+  -- the spec's key, by the split
+  have hkey : keyB ((seg o s0.val s1.val).map octet) ((seg o v0.val v1.val).map octet) =
+      match (splitL (sepOf br) (seg s1' at0.val e.val)).map (List.map octet) with
+      | [h, p] =>
+        if defaultPort (Http2Spec.Interface.lower ((seg o s0.val s1.val).map octet) ==
+            Http2Spec.Interface.ascii "http")
+          (Http2Spec.Interface.lower ((seg o s0.val s1.val).map octet) ==
+            Http2Spec.Interface.ascii "https") p then hostB (if br then h ++ [93] else h)
+        else match Http2Spec.Interface.decimal p with
+          | some k => hostB (if br then h ++ [93] else h) ++ Http2Spec.Interface.ascii ":" ++
+              Http2Spec.Interface.ascii (toString k)
+          | none => wn.map octet
+      | _ => hostB (wn.map octet) := by
+    have hn : Http2Spec.Interface.lower (Http2Spec.Interface.percentNormalize
+        ((seg o v0.val v1.val).map octet)) = wn.map octet := hwn.symm
+    unfold keyB
+    simp only [hn, hbrs, sep_octets, hseg]
+    rw [splitL_map octet octet_injective _ _ _ (Nat.lt_succ_self _)]
+    rfl
+  have hroomK : e.val + (keyB ((seg o s0.val s1.val).map octet)
+      ((seg o v0.val v1.val).map octet)).length ≤ s1'.val.length := by
+    rw [hl1, hen, hln]; omega
+  have hsep1 : 1 ≤ (sepOf br).length := by cases br <;> simp [sepOf]
+  by_cases hge : r ≥ e
+  · have hgev : e.val ≤ r.val := (UScalar.le_equiv _ _).mp hge
+    -- one part, or more than two: the key is the host of the whole authority
+    have hK : keyB ((seg o s0.val s1.val).map octet) ((seg o v0.val v1.val).map octet) =
+        hostB (wn.map octet) := by
+      rw [hkey]
+      rcases hsplit with ⟨_, h1⟩ | ⟨_, h2, _⟩ | ⟨_, h3⟩
+      · rw [h1]; rfl
+      · omega
+      · rcases hX : splitL (sepOf br) (seg s1' at0.val e.val) with _ | ⟨x, _ | ⟨y, _ | ⟨z, l⟩⟩⟩
+        · rw [hX] at h3; simp at h3
+        · rw [hX] at h3; simp at h3
+        · rw [hX] at h3; simp at h3
+        · rfl
+    have hin : hostIn s1' at0.val e.val false = wn.map octet := by
+      unfold hostIn; rw [hseg]; rfl
+    obtain ⟨w2, ⟨n2, s2, hp2, hn2, wr2⟩, hw2⟩ := put_host_spec s1' at0 e e false (by omega)
+      (by omega) le_rfl (by omega) (by rw [hin, ← hK]; omega)
+    simp only [hge, ↓reduceIte]
+    refine ⟨e, n2, s2, wn, w2, by simp [hp2], hen, hn2,
+      wrote_trans s s1' s2 at0.val wn w2 wrn (by rw [← hen]; exact wr2), hwn, ?_⟩
+    rw [hw2, hin, hK]
+  · have hltv : r.val < e.val := by have := (UScalar.le_equiv e r).not.mp hge; omega
+    obtain ⟨har, hre, h2⟩ : at0.val ≤ r.val ∧ r.val + (sepOf br).length ≤ e.val ∧
+        splitL (sepOf br) (seg s1' at0.val e.val) =
+          [seg s1' at0.val r.val, seg s1' (r.val + (sepOf br).length) e.val] := by
+      rcases hsplit with ⟨h, _⟩ | h | ⟨h, _⟩
+      · omega
+      · exact h
+      · omega
+    simp only [hge, ↓reduceIte]
+    obtain ⟨port, hport, hportv⟩ : ∃ port : Usize,
+        (if br = true then r + 2#usize else r + 1#usize) = ok port ∧
+          port.val = r.val + (sepOf br).length := by
+      cases br with
+      | true =>
+        obtain ⟨p, hp, hpv⟩ := usize_add r 2#usize (by simp; omega)
+        exact ⟨p, by simpa using hp, by simpa [sepOf] using hpv⟩
+      | false =>
+        obtain ⟨p, hp, hpv⟩ := usize_add r 1#usize (by simp; omega)
+        exact ⟨p, by simpa using hp, by simpa [sepOf] using hpv⟩
+    rw [hport]
+    simp only [bind_ok, same_http o s0 s1 hs01 hs1, same_https o s0 s1 hs01 hs1]
+    obtain ⟨k, hk, hpk⟩ := port_kind_spec s1' port e
+      (Http2Spec.Interface.lower ((seg o s0.val s1.val).map octet) == Http2Spec.Interface.ascii "http")
+      (Http2Spec.Interface.lower ((seg o s0.val s1.val).map octet) == Http2Spec.Interface.ascii "https")
+      (by omega) (by omega)
+    rw [hk]
+    simp only [bind_ok]
+    rw [hkey, h2] at hroomK ⊢
+    simp only [List.map_cons, List.map_nil] at hroomK ⊢
+    rw [← hportv] at hroomK ⊢
+    have hhost : (if br = true then (seg s1' at0.val r.val).map octet ++ [93]
+        else (seg s1' at0.val r.val).map octet) = hostIn s1' at0.val r.val br := rfl
+    rw [hhost] at hroomK ⊢
+    cases k with
+    | Default =>
+      simp only [PortIs] at hpk
+      simp only [hpk, ↓reduceIte] at hroomK ⊢
+      obtain ⟨w2, ⟨n2, s2, hp2, hn2, wr2⟩, hw2⟩ := put_host_spec s1' at0 r e br har
+        (by omega) (by omega) (by omega) hroomK
+      refine ⟨e, n2, s2, wn, w2, by simp [hp2], hen, hn2,
+        wrote_trans s s1' s2 at0.val wn w2 wrn (by rw [← hen]; exact wr2), hwn, hw2⟩
+    | Other =>
+      simp only [PortIs] at hpk
+      obtain ⟨hdp, hdec⟩ := hpk
+      simp only [hdp, hdec, Bool.false_eq_true, ↓reduceIte] at hroomK ⊢
+      have hlw : wn.length = e.val - at0.val := by omega
+      have hpc := put_copy_spec s1' at0 e e (by omega) le_rfl (by
+        rw [List.length_map] at hroomK; omega)
+      obtain ⟨n2, s2, hp2, hn2, wr2⟩ := hpc
+      rw [hseg] at hn2 wr2
+      refine ⟨e, n2, s2, wn, wn, by simp [hp2], hen, hn2,
+        wrote_trans s s1' s2 at0.val wn wn wrn (by rw [← hen]; exact wr2), hwn, rfl⟩
+    | Number f =>
+      simp only [PortIs] at hpk
+      obtain ⟨hdp, hpf, hfe, hdec, hdig, hnl⟩ := hpk
+      have hq := toString_num (seg s1' f.val e.val) hdig hnl
+      simp only [hdp, hdec, Bool.false_eq_true, ↓reduceIte, hq, ascii_colon,
+        List.length_append, List.length_singleton] at hroomK ⊢
+      have hqe : (seg s1' f.val e.val = []) ↔ f.val = e.val := by
+        constructor
+        · intro h
+          by_contra hne
+          have := seg_ne_nil s1' f.val e.val (by omega) (by omega)
+          rw [h] at this; simp at this
+        · intro h; exact seg_nil s1' _ _ (by omega)
+      have hlq : (if seg s1' f.val e.val = [] then [(48 : UInt8)]
+          else (seg s1' f.val e.val).map octet).length =
+          (if f.val = e.val then 1 else e.val - f.val) := by
+        by_cases h : f.val = e.val
+        · rw [ite_yes (hqe.mpr h), ite_yes h]; rfl
+        · have : seg s1' f.val e.val ≠ [] := fun h' => h (hqe.mp h')
+          rw [ite_no this, ite_no h, List.length_map, seg_length s1' _ _ (by omega)]
+      rw [hlq] at hroomK
+      obtain ⟨w2, ⟨n2, s2, hp2, hn2, wr2⟩, hw2⟩ := put_host_spec s1' at0 r e br har
+        (by omega) (by omega) (by omega) (by omega)
+      have hl2 : w2.length = (hostB (hostIn s1' at0.val r.val br)).length := by
+        rw [← hw2, List.length_map]
+      obtain ⟨n3, s3, hp3, hn3, wr3⟩ := put_spec s2 n2 58#u8 (by rw [wr2.1, hn2, hl2]; omega)
+      simp only [List.length_singleton] at hn3
+      -- the "0" of a port of zeros, then the significant digits
+      obtain ⟨n4, s4, w4, hp4, hn4, wr4, hw4⟩ : ∃ (n4 : Usize) (s4 : Slice U8) (w4 : List U8),
+          (if f = e then do
+              let (out2, scratch5) ← fictionet_engine_http2.fields.put s3 n3 48#u8
+              ok (scratch5, out2)
+            else ok (s3, n3)) = ok (s4, n4) ∧ n4.val = n3.val + w4.length ∧
+          Wrote s3 s4 n3.val w4 ∧ w4 = (if f.val = e.val then [48#u8] else []) := by
+        by_cases hfe' : f = e
+        · have hfv : f.val = e.val := by rw [hfe']
+          obtain ⟨n4, s4, hp4, hn4, wr4⟩ := put_spec s3 n3 48#u8 (by
+            rw [wr3.1, wr2.1, hn3, hn2, hl2]; simp only [hfv, ↓reduceIte] at hroomK; omega)
+          refine ⟨n4, s4, [48#u8], by simp [hfe', hp4], hn4, wr4, by simp [hfv]⟩
+        · have hfv : f.val ≠ e.val := fun h => hfe' (UScalar.eq_of_val_eq h)
+          refine ⟨n3, s3, [], by simp [hfe'], by simp, wrote_nil s3 _ (by
+            rw [wr3.1, wr2.1, hn3, hn2, hl2]; omega), by simp [hfv]⟩
+      have hseg4 : seg s4 f.val e.val = seg s1' f.val e.val := by
+        rw [seg_wrote s3 s4 n3.val w4 wr4 _ _ (by rw [hn3, hn2]; omega),
+          seg_wrote s2 s3 n2.val [58#u8] wr3 _ _ (by rw [hn2]; omega),
+          seg_wrote s1' s2 e.val w2 wr2 _ _ le_rfl]
+      have hl4 : w4.length = (if f.val = e.val then 1 else 0) := by
+        rw [hw4]; split <;> rfl
+      obtain ⟨n5, s5, hp5, hn5, wr5⟩ := put_copy_spec s4 f e n4 hfe (by
+        rw [hn4, hn3, hn2]; omega) (by
+          rw [wr4.1, wr3.1, wr2.1, hn4, hn3, hn2, hl2, hl4]
+          split <;> rename_i h <;> simp only [h, ↓reduceIte] at hroomK <;> omega)
+      rw [hseg4] at hn5 wr5
+      refine ⟨e, n5, s5, wn, w2 ++ [58#u8] ++ w4 ++ seg s1' f.val e.val, ?_, hen, ?_, ?_, hwn, ?_⟩
+      · simp [hp2, hp3, hp4, hp5]
+      · rw [hn5, hn4, hn3, hn2]; simp; omega
+      · have w23 := wrote_trans s1' s2 s3 e.val w2 [58#u8] wr2 (by rw [← hn2]; exact wr3)
+        have w234 := wrote_trans s1' s3 s4 e.val _ w4 w23 (by
+          rw [show e.val + (w2 ++ [58#u8]).length = n3.val by rw [hn3, hn2]; simp; omega]; exact wr4)
+        have w2345 := wrote_trans s1' s4 s5 e.val _ _ w234 (by
+          rw [show e.val + (w2 ++ [58#u8] ++ w4).length = n4.val by rw [hn4, hn3, hn2]; simp; omega]; exact wr5)
+        exact wrote_trans s s1' s5 at0.val wn _ wrn (by rw [← hen]; exact w2345)
+      · rw [List.map_append, List.map_append, List.map_append, hw2, hw4]
+        by_cases h : f.val = e.val
+        · have : seg s1' f.val e.val = [] := hqe.mpr h
+          rw [ite_yes h, this, ite_yes rfl]
+          simp only [List.map_cons, List.map_nil, List.append_nil]
+          rfl
+        · have : seg s1' f.val e.val ≠ [] := fun h' => h (hqe.mp h')
+          rw [ite_no h, ite_no this]
+          simp only [List.map_cons, List.map_nil, List.append_nil]
+          rfl
+
 end Http2EngineKey
 #print axioms Http2EngineKey.put_host_spec
+#print axioms Http2EngineKey.origin_key_spec
