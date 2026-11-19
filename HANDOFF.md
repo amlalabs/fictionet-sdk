@@ -57,7 +57,14 @@ advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
 
-Round 25 (main had not moved, `64c137f81d`; Fable round-24 check: three
+Round 25 (main moved to `5a98eb194c`, candidate 8r, merged at the end of
+the round in `57fb35da20`: only conflict `HANDOFF.md`, which main deletes
+and the lane keeps; cargo test, `aeneas --check`, the package's `lake
+build --wfail` (4966 jobs) and the layers package pass on the merge.
+`rebuild/lints` is in main now, but `CONTRIBUTING.md` "Lints" exempts an
+engine crate whose refinement proof is in progress: it keeps its own
+`[lints.rust]` until its top theorem is proved, so the switch to
+`[lints] workspace = true` waits for step 6. Fable round-24 check: three
 findings, 1 and 2 fixed first, 3 recorded open, verdicts below; the Astra
 file's new sections, the owner's differential-test and performance
 requests, and the 19:07 hourly review (two must-fix, both fixed) have
