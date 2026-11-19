@@ -177,7 +177,8 @@ theorem ranges_new_view (W : World B S) (SLOTS : Usize) (hs : 0 < SLOTS.val) (ca
     (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8 cap rfl)
   unfold send.Ranges.new
   simp only [ha, hv, bind_ok]
-  refine ⟨_, rfl, ⟨by simpa using hs, by simp, by simp [liveSlots], Or.inl rfl, Or.inr rfl,
+  refine ⟨_, rfl, ⟨by simpa using hs, by simp, by simp [liveSlots], by simp [liveSlots],
+    Or.inl rfl, by simp,
     by simp, by simp, by simp, by simp [rangesText, liveSlots, gatherText]⟩, by simp [hvv]⟩
 
 /-- An empty retransmission queue holds the spec's empty queue and no
@@ -337,7 +338,8 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
       (fun i g _ _ => by
         simp [Tcp.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment.call_mut]))
     simp only [bind_ok, ↓reduceIte, hrc, ht, hw, hrb, hw', hq, hr, hbd, hipq, huserq, hfx, hdf]
-    refine ⟨_, rfl, ⟨⟨trel, wview, ⟨0, [], rview, qview, rfl, rfl⟩, ?_, bview, by simp,
+    refine ⟨_, rfl, ⟨⟨trel, wview,
+      ⟨0, [], rview, qview, rfl, rfl, by simp [startOf, TcpSpec.initial]⟩, ?_, bview, by simp,
       by simp, by simp [taken, startOf, TcpSpec.initial], rfl, rfl, rfl,
       by simp [startOf, TcpSpec.initial, TcpSpec.horizon]⟩,
       ⟨⟨[], ipv, rfl⟩, ⟨[], userv, rfl⟩⟩,

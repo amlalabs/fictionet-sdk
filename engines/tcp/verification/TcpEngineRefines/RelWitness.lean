@@ -173,7 +173,8 @@ theorem ranges8_view {S : Type} (W : World (Slice U8) S) :
   len := by decide
   present := by simp [liveSlots, ranges8]
   skip := Or.inl rfl
-  gatherHead := Or.inl (by decide)
+  formed := by simp [liveSlots, ranges8]
+  gatherHead := by decide
   gathered := by decide
   base := rfl
   bytes := by rw [gatherText8]; rfl
@@ -436,7 +437,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
             simp only [nextPos, rposOf, start3, ready3]
             rfl
           send := ⟨100, gatherText ranges8, ranges8_view W, sent_view _ live, rfl,
-            by rw [gatherText8]; rfl⟩
+            by rw [gatherText8]; rfl, by rw [gatherText8]; rfl⟩
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
           board := board_view _ rfl rfl rfl
           deferredLen := by show (0#usize : Usize).val ≤ (32#usize : Usize).val; decide
