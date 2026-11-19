@@ -4489,13 +4489,29 @@ structure Adapter where
   limits : Qpack.Limits
   policy : Policy
 
+/-- The encoder-stream reader's Set Dynamic Table Capacity and Duplicate
+integers stop at 2^64 - 1 (RFC 9204 sections 4.1.1 and 7.4, as for
+`Adapter.decoderLimits`). Neither loses an instruction an encoder may send:
+a capacity past the advertised maximum (below 2^62) and an index past the
+table's entries are QPACK_ENCODER_STREAM_ERROR either way (`applyEncoder`).
+String lengths and name indices keep the budget a fitting insertion needs. -/
+def encoderCap (m : Qpack.IntUse → Nat) : Qpack.IntUse → Nat
+  | .capacity => min (m .capacity) (2 ^ 64 - 1)
+  | .duplicateIndex => min (m .duplicateIndex) (2 ^ 64 - 1)
+  | use => m use
+
 /-- RFC 9204 sections 3.2.1, 3.2.2 and 4.1.2: the decoder must not reject a
 fitting table insertion because of a smaller private string limit. Include the
 proved Huffman allowance, and reserve this workspace before reading an element.
 The table still checks decoded entry size, including the thirty-two-byte cost.
 The former direct use of Adapter.limits contradicted our advertised capacity. -/
 def Adapter.encoderLimits (a : Adapter) (c : Config) : Qpack.Limits :=
-  a.limits.withStringBudget (30 * (settingsValues c.localSettings).table + 7)
+  let l := a.limits.withStringBudget (30 * (settingsValues c.localSettings).table + 7)
+  { l with
+    maxValue := encoderCap l.maxValue
+    value_floor := fun use => by
+      cases use <;> simp only [encoderCap] <;>
+        first | exact Nat.le_min.mpr ⟨l.value_floor _, by decide⟩ | exact l.value_floor _ }
 
 /-- The decoder-stream reader's integers stop at 2^64 - 1. RFC 9204 section
 4.1.1 requires decoding integers of up to 62 bits, and RFC 7541 section 5.1
@@ -4586,6 +4602,46 @@ theorem decoder_limits_value (a : Adapter) {bytes rest : Bytes} {i : DecoderInst
           have := readInt_le _ _ (by decide) _ _ hr
           have := cap .increment
           simp only [decoderValue]; omega
+
+/-- The machine domain of an encoder-stream instruction: Set Dynamic Table
+Capacity and Duplicate carry an integer below 2^64. -/
+def EncoderInDomain : EncoderInstr → Prop
+  | .setCapacity n => n < 2 ^ 64
+  | .duplicate r => r < 2 ^ 64
+  | _ => True
+
+/-- Every encoder instruction read with `encoderLimits` is in the machine
+domain. -/
+theorem encoder_limits_value (a : Adapter) (c : Config) {bytes rest : Bytes} {i : EncoderInstr}
+    (h : Qpack.parseEncoderInstr (a.encoderLimits c) bytes = .ok (i, rest)) : EncoderInDomain i := by
+  cases bytes with
+  | nil => simp [Qpack.parseEncoderInstr] at h
+  | cons b bs =>
+    unfold Qpack.parseEncoderInstr at h
+    dsimp only at h
+    split at h
+    · repeat' split at h
+      all_goals first | (cases h; done) | (cases h; simp [EncoderInDomain])
+    · split at h
+      · repeat' split at h
+        all_goals first | (cases h; done) | (cases h; simp [EncoderInDomain])
+      · split at h
+        · split at h
+          · cases h
+          · rename_i v r hr
+            simp only [Except.ok.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, -⟩ := h
+            have := readInt_le _ _ (by decide) _ _ hr
+            have : (a.encoderLimits c).maxValue .capacity ≤ 2 ^ 64 - 1 := Nat.min_le_right _ _
+            simp only [EncoderInDomain]; omega
+        · split at h
+          · cases h
+          · rename_i v r hr
+            simp only [Except.ok.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, -⟩ := h
+            have := readInt_le _ _ (by decide) _ _ hr
+            have : (a.encoderLimits c).maxValue .duplicateIndex ≤ 2 ^ 64 - 1 := Nat.min_le_right _ _
+            simp only [EncoderInDomain]; omega
 
 /-- RFC 9204 section 7.4: a decoder sets a limit on string literal length,
 large enough for "the largest individual field the HTTP implementation can be
@@ -5619,7 +5675,11 @@ refuses a larger one with the error RFC 9204 section 7.4 names for a value
 past an implementation's limit, an input in the domain with a core step
 (`sectionPrefix_overLimit`). The size an oversized section needs is a sum
 the reader keeps; one past 64 bits steps exactly as 2^64 - 1 does
-(`sectionTooLarge_saturate`), so a reader that saturates loses nothing. -/
+(`sectionTooLarge_saturate`), so a reader that saturates loses nothing. The
+integer of Set Dynamic Table Capacity and of Duplicate on the encoder stream
+(RFC 9204 sections 4.3.1 and 4.3.4) is such an integer too; the reader stops
+it at 2^64 - 1 (`Adapter.encoderLimits`, `encoder_limits_value`), and a
+larger one is QPACK_ENCODER_STREAM_ERROR either way. -/
 def InDomain : Event → Prop
   | .tick milliseconds => milliseconds < 2 ^ 64
   | .decoder _ (.sectionAck stream) | .decoder _ (.streamCancel stream) => stream < 2 ^ 64
@@ -5627,6 +5687,7 @@ def InDomain : Event → Prop
   | .sectionRequired _ _ encoded => encoded < 2 ^ 64
   | .sectionPrefix _ _ pfx => pfx.delta < 2 ^ 64
   | .sectionTooLarge _ minimum => minimum < 2 ^ 64
+  | .encoder _ i => EncoderInDomain i
   | _ => True
 
 theorem decoder_inDomain {id : Nat} {i : DecoderInstr} (h : decoderValue i < 2 ^ 64) :
@@ -5768,6 +5829,7 @@ theorem readNext_inDomain {a : Adapter} {c : Config} {s : Connection} {id : Nat}
           | trivial
           | exact frameInput_inDomain _ _ _ _ _ _
           | exact decoder_inDomain (decoder_limits_value a (by assumption))
+          | exact encoder_limits_value a c (by assumption)
 
 /-- A decoder-stream instruction is delivered only when its integer is below
 2^64; a complete instruction with a larger integer is a read failure, which

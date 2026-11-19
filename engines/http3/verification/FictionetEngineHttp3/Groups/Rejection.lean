@@ -9,6 +9,7 @@ public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.PeerSettings
+public import FictionetEngineHttp3.Groups.Capacity
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,6 +61,7 @@ def Rejection.Insts.CoreMarkerCopy : core.marker.Copy Rejection := {
 @[discriminant isize]
 inductive Transition where
 | Nothing : Transition
+| Capacity : Std.U64 → Transition
 | RequestCritical : Critical → Transition
 | RequestStartup : Critical → Transition
 | Flush : Transition

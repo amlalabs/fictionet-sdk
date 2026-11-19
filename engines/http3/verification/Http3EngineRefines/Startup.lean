@@ -216,7 +216,7 @@ theorem live_send (h : Rel c s a) (closed : a.closed = false)
         simp [o1, o2, ← hov]
       have core := Http3Engine.CoreStep.startup (c := c) a
       rw [e] at core
-      have hq : (Http3Engine.requestCritical a (critical k)).qpack = { feedback := a.qpack.feedback, decoding := { insertCount := a.qpack.decoding.insertCount }, reportedReceived := a.qpack.decoding.insertCount } := by
+      have hq : (Http3Engine.requestCritical a (critical k)).qpack = { feedback := a.qpack.feedback, decoding := { insertCount := a.qpack.decoding.insertCount, capacity := a.qpack.decoding.capacity }, reportedReceived := a.qpack.decoding.insertCount } := by
         simp only [Http3Engine.requestCritical]; exact h.unfilled.qpack
       obtain ⟨ch, hch, hcharge⟩ := request_critical_charge h hn k
       obtain ⟨_, _, _, _, fC, _⟩ := flush_charges _ _ hq

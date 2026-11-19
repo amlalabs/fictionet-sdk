@@ -36,6 +36,7 @@ def restart_input (event : Event) : Result Bool := do
   | Event.Malformed _ _ => ok false
   | Event.Frame _ _ _ => ok false
   | Event.Decoder _ _ => ok false
+  | Event.Encoder _ _ => ok false
   | Event.SectionRequired _ _ _ => ok false
   | Event.SectionPrefix _ _ _ => ok false
   | Event.SectionTooLarge _ _ => ok false

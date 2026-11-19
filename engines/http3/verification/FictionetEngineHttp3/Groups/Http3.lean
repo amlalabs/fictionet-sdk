@@ -73,5 +73,6 @@ structure Http3 (ROWS : Std.Usize) (LOWER : Std.Usize) (UPPER : Std.Usize)
   sent_goaway : Option Std.U64
   sent_maximum_push : Option Std.U64
   insert_count : Std.U64
+  decoder_capacity : Std.U64
 
 end fictionet_engine_http3

@@ -29,6 +29,7 @@ public import FictionetEngineHttp3.Groups.Http3_truncated
 public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
 public import FictionetEngineHttp3.Groups.Http3_prepare_feedback
+public import FictionetEngineHttp3.Groups.Http3_prepare_encoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_decoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
 public import FictionetEngineHttp3.Groups.Http3_typed
@@ -99,6 +100,8 @@ def Http3.prepare_live
     Http3.prepare_frame self stream frame reject_duplicates
   | Event.Decoder stream instruction =>
     Http3.prepare_decoder self stream instruction
+  | Event.Encoder stream instruction =>
+    Http3.prepare_encoder self stream instruction
   | Event.SectionRequired stream push encoded =>
     Http3.prepare_section_required self stream push encoded
   | Event.SectionPrefix stream push «prefix» =>

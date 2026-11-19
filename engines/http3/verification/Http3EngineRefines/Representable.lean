@@ -24,6 +24,11 @@ namespace Http3EngineRefines
 variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER}
   {a : Http3Engine.Connection}
 
+/-- The encoder-stream instructions that carry no octets. -/
+def OctetFree : Http3Engine.EncoderInstr → Prop
+  | .setCapacity _ | .duplicate _ => True
+  | _ => False
+
 /-- The spec constructors `step_representable` covers. -/
 def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
@@ -41,6 +46,9 @@ def Covered : Http3Engine.Event → Prop
   MAX_PUSH_ID, CANCEL_PUSH, and unknown or reserved types. DATA and the
   field-section frames come with the request receive path (brief 3b). -/
   | .frame _ v _ _ _ => v.sec = none ∧ ∀ b, v ≠ .data b
+  /- An encoder-stream instruction with no octets: Set Dynamic Table
+  Capacity and Duplicate. The two inserts come with octet storage (3d). -/
+  | .encoder _ i => OctetFree i
   | _ => False
 
 theorem varint_lt {n : Nat} (h : Http3Engine.VarInt n) : n < 2 ^ 64 := by
@@ -318,6 +326,18 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
         have hm : (lines.map Http3Engine.representationMinimum).sum < 2 ^ 64 := by
           simpa [Http3Engine.Interface.InDomain] using dom
         exact ⟨.SectionTooLarge (u64Of id (stream_lt h.toCore hs)) (u64Of _ hm), by simp [EventRel, u64Of_val]⟩
+    · rename_i id i
+      cases cs with
+      | encoder _ _ source =>
+        obtain ⟨r, hs, _⟩ := source
+        have hid := stream_lt h.toCore hs
+        cases i <;> simp only [OctetFree] at cov
+        · rename_i n
+          have hn : n < 2 ^ 64 := by simpa [InDomain, Http3Engine.Interface.EncoderInDomain] using dom
+          exact ⟨.Encoder (u64Of id hid) (.SetCapacity (u64Of n hn)), by simp [EventRel, encoderInstr, u64Of_val]⟩
+        · rename_i n
+          have hn : n < 2 ^ 64 := by simpa [InDomain, Http3Engine.Interface.EncoderInDomain] using dom
+          exact ⟨.Encoder (u64Of id hid) (.Duplicate (u64Of n hn)), by simp [EventRel, encoderInstr, u64Of_val]⟩
     · rename_i id i
       cases cs with
       | decoder _ _ source =>

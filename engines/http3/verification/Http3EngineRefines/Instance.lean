@@ -69,6 +69,10 @@ theorem decoderInstr_iff (i i' : fictionet_engine_http3.DecoderInstruction) :
     decoderInstr i = decoderInstr i' ↔ i = i' := by
   cases i <;> cases i' <;> simp [decoderInstr, scalar_val_iff]
 
+theorem encoderInstr_iff (i i' : fictionet_engine_http3.EncoderInstruction) :
+    encoderInstr i = encoderInstr i' ↔ i = i' := by
+  cases i <;> cases i' <;> simp [encoderInstr, scalar_val_iff]
+
 theorem fault_iff (f f' : fictionet_engine_http3.Fault) : fault f = fault f' ↔ f = f' := by
   obtain ⟨e, sc⟩ := f
   obtain ⟨e', sc'⟩ := f'
@@ -103,7 +107,7 @@ theorem eventRel_unique {ev ev' : fictionet_engine_http3.Event} {e : Http3Engine
     cases ev' <;> (try exact absurd ⟨_, _, _, rfl⟩ hfr') <;> simp only [EventRel] at h' <;>
     (first | (obtain ⟨b', hb', h'⟩ := h') | skip) <;>
     simp_all [scalar_val_iff, critical_iff, direction_iff, failure_iff, request_iff, cause_iff, error_iff,
-      fault_iff, decoderInstr_iff, push_map_iff, prefixOf_iff]
+      fault_iff, decoderInstr_iff, encoderInstr_iff, push_map_iff, prefixOf_iff]
 
 
 /-- The Rust event a spec input is, when the Rust `Event` can name it. -/
@@ -259,6 +263,7 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .UnknownData _ _ => none
   | .Malformed stream f => some (.malformed stream.val (fault f))
   | .Decoder stream i => some (.decoder stream.val (decoderInstr i))
+  | .Encoder stream i => some (.encoder stream.val (encoderInstr i))
   | .SectionRequired stream push enc => some (.sectionRequired stream.val (push.map (·.val)) enc.val)
   | .SectionPrefix stream push p => some (.sectionPrefix stream.val (push.map (·.val)) (prefixOf p))
   | .SectionTooLarge stream minimum => some (.sectionTooLarge stream.val minimum.val)

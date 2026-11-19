@@ -9,6 +9,7 @@ public import FictionetEngineHttp3.Groups.OpenFailure
 public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Scope
 public import FictionetEngineHttp3.Groups.DecoderInstruction
+public import FictionetEngineHttp3.Groups.EncoderInstruction
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Kind
@@ -142,6 +143,7 @@ public import FictionetEngineHttp3.Groups.Http3_goaway
 public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
 public import FictionetEngineHttp3.Groups.Http3_prepare_feedback
+public import FictionetEngineHttp3.Groups.Http3_prepare_encoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_decoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
 public import FictionetEngineHttp3.Groups.Http3_typed
