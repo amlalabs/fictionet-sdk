@@ -100,6 +100,9 @@ package quicConnectionProofs where
 -- nothing closes at its idle timeout (`silentRun`, `fullRun`).
 @[default_target] lean_lib QuicConnSilentWitness
 
+-- RFC 9000 section 10.2: closing ends at the deadline the clock reaches.
+@[default_target] lean_lib QuicConnRetirement
+
 -- RFC 9000 section 13.2.1, RFC 9002 section 6.2.4: a client's owed Initial ACK at
 -- the smallest table (review 1441 QUIC-H2).
 @[default_target] lean_lib QuicConnInitialAck
