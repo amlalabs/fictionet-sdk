@@ -729,6 +729,119 @@ theorem below_core_all (W : World B S)
   | IllegalOptions =>
     exact below_unblocked W _ _ rfl (illegal_options_core W a.choice mid.frame.choice mid) rfl
 
+/-! ## SYN-SENT: the engine's edits between two callees -/
+
+/-- RFC 9293 section 3.10.7.3: a SYN without an ACK in SYN-SENT moves to
+SYN-RECEIVED, as an active open. -/
+theorem syn_received_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {u : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a u rel fx)
+    (sent : u.state = .synSent) :
+    Mid W { s with tcb := { s.tcb with state := .SynReceived, passive := false } } a
+      { u with state := .synReceived, passive := false } rel fx := by
+  have r := mid.body.tcb
+  have k : Keeps u { u with state := .synReceived, passive := false } := by constructor <;> rfl
+  exact mid_tcb mid
+    { r with
+      state := rfl
+      passive := rfl
+      rtt := { r.rtt with synPending := fun h _ => r.rtt.synPending h (Or.inl sent) } }
+    k (SendShape.keep k (by rw [sent]; rfl))
+
+/-- RFC 9293 section 3.10.7.3: an acceptable SYN,ACK in SYN-SENT. SND.UNA
+and SND.WL2 move to the ACK, the queue drops what it covers (all of it:
+SND.NXT is SND.UNA + 1 and the ACK reaches it), and the state is
+ESTABLISHED, or FIN-WAIT-1 with a CLOSE queued. The queue's entries carry
+no text (`nodata`), so the retained text stays. -/
+theorem handshake_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {v : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a v [] fx)
+    (sent : v.state = .synSent)
+    (chain : TcpSpec.SendReach.Chain v.sndUna v.sndNext v.outstanding) (hhi : v.sndNext < 2 ^ 64)
+    (sacks : v.peerSacks = []) (nodata : v.outstanding.flatMap (·.data) = [])
+    (ack : U64) (lo : v.sndUna < ack.val) (ha : (ack.val : Int) = v.sndNext) :
+    ∃ sr, send.SentRing.acknowledge s.sent ack = ok sr ∧
+      Mid W
+        { s with
+          tcb :=
+            { s.tcb with
+              snd_una := ack
+              snd_wl2 := ack
+              state := (if s.tcb.close_queued then .FinWaitOne else .Established) }
+          sent := sr }
+        a
+        { v with
+          state := (if v.closeQueued then .finWaitOne else .established)
+          sndUna := ack.val
+          sndWl2 := ack.val
+          outstanding :=
+            v.outstanding.filter (fun x => decide ((ack.val : Int) < x.start + x.length)) }
+        [] fx := by
+  have b := mid.body
+  have r := b.tcb
+  obtain ⟨base, text, rv, sv, hu, hu2, htext, shape⟩ := b.send
+  obtain ⟨q', hq', sv'⟩ := sent_acknowledge_spec s.sent base text v.outstanding (liveStamps v) sv
+    chain hhi ack
+  have stops := TcpSpec.SendReach.chain_stop _ _ _ chain
+  have empty : v.outstanding.filter (fun x => decide ((ack.val : Int) < x.start + x.length)) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro x hx
+    have := stops x hx
+    simp only [decide_eq_true_eq]
+    omega
+  have hcut : TcpSpec.SendReach.cut (ack.val : Int) v.outstanding = [] := by
+    unfold TcpSpec.SendReach.cut
+    rw [empty]
+    rfl
+  rw [hcut] at sv'
+  have hlive : (liveStamps v).filter (fun h => decide ((ack.val : Int) < h.2.2)) =
+      v.tsHistory.filter (fun h => decide ((ack.val : Int) < h.2.2)) := by
+    unfold liveStamps
+    rw [List.filter_filter]
+    apply List.filter_congr
+    intro h _
+    by_cases h1 : (ack.val : Int) < h.2.2
+    · simp [h1, show v.sndUna < h.2.2 by omega]
+    · simp [h1]
+  rw [hlive] at sv'
+  have hst : state (if s.tcb.close_queued then types.State.FinWaitOne else .Established) =
+      (if v.closeQueued then TcpSpec.State.finWaitOne else .established) := by
+    rw [r.closeQueued]
+    cases v.closeQueued <;> rfl
+  have opened : ¬ ((if v.closeQueued then TcpSpec.State.finWaitOne else .established) = .synSent ∨
+      (if v.closeQueued then TcpSpec.State.finWaitOne else .established) = .synReceived) := by
+    cases v.closeQueued <;> simp
+  have holds : TcpSpec.holdsSequence v.state = true := by rw [sent]; rfl
+  have bd := b.board
+  refine ⟨q', hq', ?_⟩
+  refine { mid with
+    body := { b with tcb := ?_, send := ?_, board := ?_, window := { b.window with } }
+    outlets := { mid.outlets with }
+    frame := { mid.frame with } }
+  · exact { r with sndUna := rfl, sndWl2 := rfl, state := hst, rtt := r.rtt.leave opened }
+  · refine ⟨base, text, rv, ?_, hu, hu2, ?_, ?_⟩
+    · rw [empty]
+      exact sv'
+    · rw [htext, nodata, empty]
+      rfl
+    · refine ⟨fun _ => shape.cursor holds, ?_, shape.fin, fun h => ?_⟩
+      · rw [empty]
+        trivial
+      · cases hc : v.closeQueued <;> simp [hc, TcpSpec.holdsSequence] at h
+  · refine ⟨bd.words, by simp only; omega, by simp only; omega, ?_, ?_, bd.count⟩
+    · intro p h1 h2
+      simp only at h1 h2
+      omega
+    · intro i hi hb
+      obtain ⟨p, p1, p2, p3⟩ := bd.clear i hi hb
+      have hm := (bd.marked p p1 p2).mp (by unfold boardBit; rw [p3]; exact hb)
+      obtain ⟨x, hx, -⟩ := hm
+      unfold TcpSpec.currentBoard at hx
+      rw [sacks] at hx
+      simp at hx
+
+#print axioms syn_received_mid
+#print axioms handshake_mid
 #print axioms below_core_all
 #print axioms draw_iss_spec
 #print axioms mid_services
