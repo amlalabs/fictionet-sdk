@@ -503,12 +503,18 @@ fn h3spec_zero_insert_count_increment() {
 // Source: h3spec HTTP3Error.hs; MUST send H3_FRAME_UNEXPECTED if DATA is received before HEADERS [HTTP/3 4.1].
 // RFC 9114 section 4.1.
 #[test]
-#[ignore = "needs DATA frame: add request content input"]
 fn h3spec_request_illegal_data() {
     let mut engine = engine(Role::Server);
     request(&mut engine, 0);
     assert!(!engine.is_closed());
-    // Deliver DATA before any HEADERS and require H3_FRAME_UNEXPECTED.
+    take(
+        &mut engine,
+        Event::DataChunk {
+            stream: 0,
+            length: 4,
+        },
+    );
+    closed(&mut engine, Error::FrameUnexpected);
 }
 
 // Source: h3spec HTTP3Error.hs; MUST send H3_MESSAGE_ERROR if a pseudo-header is duplicated [HTTP/3 4.3.1].
@@ -574,11 +580,17 @@ fn h3spec_te_trailers() {
 // Source: h3spec HTTP3Error.hs; MUST send H3_FRAME_UNEXPECTED if a DATA frame is received on a control stream [HTTP/3 7.2.1].
 // RFC 9114 section 7.2.1.
 #[test]
-#[ignore = "needs DATA frame: add frame placement input"]
 fn h3spec_control_data() {
-    let (engine, _control) = controlled(Role::Server);
+    let (mut engine, control) = controlled(Role::Server);
     assert!(!engine.is_closed());
-    // Deliver DATA on the control stream and require H3_FRAME_UNEXPECTED.
+    take(
+        &mut engine,
+        Event::DataChunk {
+            stream: control,
+            length: 4,
+        },
+    );
+    closed(&mut engine, Error::FrameUnexpected);
 }
 
 // Source: h3spec HTTP3Error.hs; MUST send H3_FRAME_ERROR if a SETTINGS frame stops mid-parameter [HTTP/3 7.1].

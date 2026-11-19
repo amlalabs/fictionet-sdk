@@ -8,6 +8,7 @@ import Http3EngineRefines.Encode
 import Http3EngineRefines.FeedbackOne
 import Http3EngineRefines.Sections
 import Http3EngineRefines.TooLarge
+import Http3EngineRefines.DataChunk
 
 /-! # Every live event
 
@@ -109,6 +110,11 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | UnknownData w n =>
     obtain ⟨bytes, hlen, he⟩ := he
     subst he; exact live_unknown h closed w n bytes hlen ready
+  | DataChunk w n =>
+    obtain ⟨bytes, hlen, he⟩ := he
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_data_chunk h closed w n bytes hlen ready
+    exact ⟨o, ho, hp⟩
   | Malformed w f => subst he; exact live_malformed h closed w f ready
   | Decoder w i =>
     subst he

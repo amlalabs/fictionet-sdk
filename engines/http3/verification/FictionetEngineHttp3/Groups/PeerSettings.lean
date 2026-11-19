@@ -131,6 +131,7 @@ inductive Event where
 | PeerOpen : Std.U64 → Event
 | Prefix : Std.U64 → Std.U64 → Bool → Event
 | UnknownData : Std.U64 → Std.U64 → Event
+| DataChunk : Std.U64 → Std.U64 → Event
 | Malformed : Std.U64 → Fault → Event
 | Frame : Std.U64 → PeerFrame → Bool → Event
 | Decoder : Std.U64 → DecoderInstruction → Event

@@ -33,6 +33,7 @@ def restart_input (event : Event) : Result Bool := do
   | Event.PeerOpen _ => ok false
   | Event.Prefix _ _ _ => ok false
   | Event.UnknownData _ _ => ok false
+  | Event.DataChunk _ _ => ok false
   | Event.Malformed _ _ => ok false
   | Event.Frame _ _ _ => ok false
   | Event.Decoder _ _ => ok false

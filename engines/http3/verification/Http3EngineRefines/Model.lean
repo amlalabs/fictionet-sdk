@@ -291,8 +291,11 @@ def FrameRel : fictionet_engine_http3.PeerFrame → Http3Engine.Frame → Prop
 /-- An owed Stream Cancellation, as the spec's feedback list holds it. -/
 def owed (stream : U64) : Http3Engine.DecoderInstr × Nat := (.streamCancel stream.val, 0)
 
-/-- A translated event is a spec event. Unknown stream octets are named by
-their count: any spec octets of that length. -/
+/-- A translated event is a spec event. Unknown stream octets and DATA
+payload are named by their count: any spec octets of that length. No row
+this engine keeps reads DATA payload (a request row has taken no HEADERS),
+so the octets never matter yet; `DataChunk` carries them once request rows
+take HEADERS (brief step 3b). -/
 def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .SendOpportunity, e => e = .sendOpportunity
   | .OpenQpack k, e => e = .openQpack (critical k)
@@ -305,6 +308,8 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .Prefix stream k stop, e => e = .prefix stream.val k.val stop
   | .UnknownData stream length, e =>
       ∃ bytes : Http3Engine.Bytes, bytes.length = length.val ∧ e = .unknownData stream.val bytes
+  | .DataChunk stream length, e =>
+      ∃ bytes : Http3Engine.Bytes, bytes.length = length.val ∧ e = .dataChunk stream.val bytes
   | .Malformed stream f, e => e = .malformed stream.val (fault f)
   | .Frame stream f duplicates, e =>
       ∃ v excess repair, FrameRel f v ∧ e = .frame stream.val v duplicates excess repair
