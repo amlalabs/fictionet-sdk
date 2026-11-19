@@ -7,6 +7,7 @@ import TcpEngineRefines.Receive.ReceiveFin
 import TcpEngineRefines.Events.Acknowledgment
 import TcpEngineRefines.Events.Abort
 import TcpEngineRefines.Send.Ranges
+import TcpEngineRefines.Contracts
 
 /-! # Delivery and the receive window (RFC 9293 sections 3.8.6.2.2 and 3.10.3)
 
@@ -295,7 +296,9 @@ theorem urgent_mid (W : World B S)
         obtain ⟨i5, hi5, hi5v, -⟩ := TableProofs.ok_of_spec (U64.sub_spec (x := up) (y := passed)
           (by omega))
         obtain ⟨s', hs', ht, m⟩ := tell_mid W mid (.Urgent i5)
-          (room (by rw [hup, hu, ← r.reportErrors, he]; simp [urgentFx, hs]))
+          (room (by
+            have e : ((2 : Int) ^ 32) = 4294967296 := by norm_num
+            rw [hup, hu, ← r.reportErrors, he]; rw [e] at hs; simp [urgentFx, hs]))
         refine ⟨s', by simp only [h1, ↓reduceIte, hi5, bind_ok, hs'], ht, ?_⟩
         simp only [hs, ↓reduceIte]
         have : i5.val = ((up.val : Int) - 2 ^ 32 - P).toNat := by omega
@@ -307,7 +310,9 @@ theorem urgent_mid (W : World B S)
         · have h2' : before.val < up.val := h2
           have hs2 : Bf < (up.val : Int) - 2 ^ 32 := by omega
           obtain ⟨s', hs', ht, m⟩ := tell_mid W mid (.Urgent 0#u64)
-            (room (by rw [hup, hu, ← r.reportErrors, he]; simp [urgentFx, hs, hs2]))
+            (room (by
+              have e : ((2 : Int) ^ 32) = 4294967296 := by norm_num
+              rw [hup, hu, ← r.reportErrors, he]; rw [e] at hs hs2; simp [urgentFx, hs, hs2]))
           refine ⟨s', by simp only [h2, ↓reduceIte, hs'], ht, ?_⟩
           simp only [hs2, ↓reduceIte]
           have z0 : (0#u64 : U64).val = 0 := rfl
@@ -672,5 +677,29 @@ theorem hold_window_core (W : World B S)
 #print axioms deliver_mid
 #print axioms hold_window_mid
 #print axioms hold_window_core
+
+/-! ## The contracts (`Contracts.lean`, unit T10) -/
+
+/-- RFC 9293 section 3.10.7.4: every held position lies above RCV.NXT
+(`Tcb.HeldWf`). -/
+theorem held_above {t : TcpSpec.Tcb} (wf : t.Wf) : ∀ e ∈ t.held, t.rcvNext < e.1 := by
+  obtain ⟨-, -, ⟨-, -, -, -, hin, -⟩, -⟩ := wf
+  exact fun e he => (hin e he).1
+
+theorem receive_window_of :
+    ReceiveWindowContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx ready rest mid ins hr _
+  exact receive_window_spec W mid ins.1.positions (held_above ins.1.wf) ready rest hr
+
+theorem hold_window_of :
+    HoldWindowContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t on mid ins
+  obtain ⟨s', hs', m⟩ := hold_window_mid W a.choice mid ins.1.positions (held_above ins.1.wf)
+    (by simp) on
+  exact ⟨s', hs', by simpa only [List.nil_append] using m⟩
+
+#print axioms held_above
+#print axioms receive_window_of
+#print axioms hold_window_of
 
 end TcpEngineRefines
