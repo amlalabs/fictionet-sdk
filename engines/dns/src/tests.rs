@@ -1960,3 +1960,73 @@ fn the_wake_is_the_earliest_time_work_is_due() {
     assert_eq!(engine.wake(), Some(0));
     assert_eq!(engine.held(), 1);
 }
+
+/// Two names placed at the given offsets of one buffer, with filler
+/// octets around them, so the reads start away from 0.
+fn placed(first: &Name, second: &Name) -> (std::vec::Vec<u8>, usize, usize) {
+    let mut octets = std::vec![0xee, 0x41];
+    let a = octets.len();
+    octets.extend_from_slice(first.bytes());
+    octets.push(0x5a);
+    let b = octets.len();
+    octets.extend_from_slice(second.bytes());
+    octets.push(0x07);
+    (octets, a, b)
+}
+
+#[test]
+fn flat_names_compare_without_case_label_by_label() {
+    let www = name(&[b"www", b"Example", b"COM"]);
+    let cases = [
+        (name(&[b"WWW", b"example", b"com"]), true),
+        (name(&[b"www", b"example", b"con"]), false),
+        (name(&[b"www", b"example"]), false),
+        (name(&[b"www", b"example", b"com", b"x"]), false),
+        (name(&[b"wwwexample", b"com"]), false),
+        (name(&[b"www@", b"example", b"com"]), false),
+        (Name::ROOT, false),
+    ];
+    for (other, same) in cases {
+        let (octets, a, b) = placed(&www, &other);
+        assert_eq!(zones::same_name(&octets, a, &octets, b), same);
+        assert_eq!(zones::same_name(&octets, b, &octets, a), same);
+        assert_eq!(zones::same_name(www.bytes(), 0, other.bytes(), 0), same);
+    }
+    // '@' (0x40) and '`' (0x60) are not letters: they fold to themselves.
+    let at = name(&[b"a@"]);
+    let tick = name(&[b"a`"]);
+    assert!(!zones::same_name(at.bytes(), 0, tick.bytes(), 0));
+    assert!(zones::same_name(
+        Name::ROOT.bytes(),
+        0,
+        Name::ROOT.bytes(),
+        0
+    ));
+}
+
+#[test]
+fn a_flat_name_is_below_its_ancestors_only() {
+    let www = name(&[b"www", b"Example", b"com"]);
+    let cases = [
+        (Name::ROOT, true),
+        (name(&[b"COM"]), true),
+        (name(&[b"example", b"com"]), true),
+        (name(&[b"WWW", b"example", b"com"]), true),
+        (name(&[b"xample", b"com"]), false),
+        (name(&[b"ample", b"com"]), false),
+        (name(&[b"example", b"org"]), false),
+        (name(&[b"a", b"www", b"example", b"com"]), false),
+    ];
+    for (parent, is_below) in cases {
+        let (octets, a, b) = placed(&www, &parent);
+        assert_eq!(zones::below(&octets, a, &octets, b), is_below);
+        assert_eq!(zones::below(www.bytes(), 0, parent.bytes(), 0), is_below);
+    }
+    assert!(zones::below(Name::ROOT.bytes(), 0, Name::ROOT.bytes(), 0));
+    assert!(!zones::below(
+        Name::ROOT.bytes(),
+        0,
+        name(&[b"com"]).bytes(),
+        0
+    ));
+}
