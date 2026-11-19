@@ -64,19 +64,16 @@ def step.Ssh.on_grant_window
             let s := get_mut_back o1
             ok (step.Observation.Refused, { self with channels := s })
           else
-            let i ← lift (UScalar.cast .U64 ch.receive_window)
-            let i1 ← lift (UScalar.cast .U64 bytes)
-            let grown ← i + i1
-            if grown > connection.WINDOW_LIMIT
-            then
+            let o2 ← connection.grant_window ch.receive_window bytes
+            match o2 with
+            | none =>
               let s := get_mut_back o1
               ok (step.Observation.Refused, { self with channels := s })
-            else
-              let i2 ← lift (UScalar.cast .U32 grown)
+            | some next =>
               let (_, r) ←
                 ring.Ring.push self.ready (types.Msg.ChannelWindowAdjust
                   ch.peer bytes)
-              let s := get_mut_back (some { ch with receive_window := i2 })
+              let s := get_mut_back (some { ch with receive_window := next })
               ok (step.Observation.None,
                 { self with ready := r, channels := s })
     else ok (step.Observation.Refused, self)

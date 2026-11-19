@@ -1173,11 +1173,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 if ch.received_close {
                     return Observation::Refused;
                 }
-                let grown = ch.receive_window as u64 + bytes as u64;
-                if grown > crate::connection::WINDOW_LIMIT {
-                    return Observation::Refused;
+                match crate::connection::grant_window(ch.receive_window, bytes) {
+                    Some(next) => ch.receive_window = next,
+                    None => return Observation::Refused,
                 }
-                ch.receive_window = grown as u32;
                 ch.peer
             }
             None => return Observation::Refused,
