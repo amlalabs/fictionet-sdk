@@ -1012,6 +1012,47 @@ fn an_unsplit_retransmission_keeps_its_timestamp() {
     );
 }
 
+/// A retransmission shorter than its timestamped entry, with a free place
+/// in the queue, splits the entry. The old timestamp record is keyed by the
+/// entry's end, which the tail keeps, so only the tail carries it; the
+/// prefix gets its own stamp when the segment is emitted (RFC 7323 section
+/// 4; `TcpSpec.retransmitHead` leaves `tsHistory` alone).
+#[test]
+fn a_split_retransmission_leaves_the_old_stamp_on_the_tail_only() {
+    let config = Config {
+        nagle: false,
+        timestamps_enabled: true,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 47);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(53);
+    run.a.to_write = data(&mut rng, 100);
+    let now = run.now;
+    run.a.write_some(now, 100);
+    // The first transmission is lost.
+    assert_eq!(run.a.outputs().len(), 1);
+    let old = run.a.tcp.sent.front().expect("the entry");
+    let stamp = old.ts.expect("the entry is stamped");
+    // The path shrinks, so the retransmission carries less than the entry.
+    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(100))]));
+    SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    assert!(feed.0.is_empty());
+    let due = run.a.tcp.tcb.deadline(control::RETRANSMIT).expect("armed");
+    run.a.tcp.tcb.advance(due);
+    // The poll's core, before finalization stamps the emitted prefix.
+    run.a.tcp.poll();
+    assert_eq!(run.a.tcp.sent.len(), 2, "the entry splits");
+    let prefix = run.a.tcp.sent.get(0);
+    let tail = run.a.tcp.sent.get(1);
+    assert!(prefix.len < old.len);
+    assert_eq!(prefix.start + prefix.len, tail.start);
+    assert_eq!(tail.end(), old.end());
+    assert_eq!(tail.ts, Some(stamp), "the tail keeps the old record");
+    assert_eq!(prefix.ts, None, "no record is keyed by the prefix's end");
+}
+
 // ---- The machine shell against core's laws (`Machines.Spec.Progress` and
 // the last clause of `StepRefines`).
 

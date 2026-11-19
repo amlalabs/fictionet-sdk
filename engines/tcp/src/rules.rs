@@ -1743,6 +1743,9 @@ impl<
         if short & spare {
             let tail = s.after(s.start + part.length());
             let _ = self.sent.push_front(tail);
+            // The old stamp's record is keyed by the entry's end, which the
+            // tail keeps; the prefix is stamped when it is emitted.
+            resent.ts = None;
         }
         resent.transmissions = s.transmissions + 1;
         resent.sent_at = now;
