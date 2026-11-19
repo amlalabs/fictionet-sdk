@@ -10,7 +10,7 @@
 //! until it lands only the tests call it.
 
 use crate::message::{be16, be32, octet};
-use fictionet_core::domain_names::fold_case;
+use fictionet_core::domain_names::case_equal;
 
 /// The name at `a` is valid (RFC 1035 sections 2.3.4 and 3.1, RFC 2181
 /// section 11): every label 1 to 63 octets, the whole name, length octets
@@ -135,7 +135,7 @@ pub(crate) fn same_name(x: &[u8], a: usize, y: &[u8], b: usize) -> bool {
     let mut there = b;
     while here < x.len() {
         let tag = x[here];
-        if octet(y, there) != tag {
+        if there >= y.len() || y[there] != tag {
             return false;
         }
         if tag == 0 {
@@ -151,17 +151,19 @@ pub(crate) fn same_name(x: &[u8], a: usize, y: &[u8], b: usize) -> bool {
 }
 
 /// The label at `here` in `x` and the one at `there` in `y`, both of the
-/// length `x[here]`, have the same octets after ASCII case folding.
+/// length `x[here]`, have the same octets after ASCII case folding. A
+/// label that runs past the end of its octets matches nothing.
 fn same_label(x: &[u8], here: usize, y: &[u8], there: usize) -> bool {
-    let tag = octet(x, here) as usize;
-    let mut k = 1;
-    while k <= tag {
-        if fold_case(octet(x, here + k)) != fold_case(octet(y, there + k)) {
-            return false;
-        }
-        k += 1;
+    if here >= x.len() || there >= y.len() {
+        return false;
     }
-    true
+    let n = x[here] as usize;
+    let a = here + 1;
+    let b = there + 1;
+    if n > x.len() - a || n > y.len() - b {
+        return false;
+    }
+    case_equal(&x[a..a + n], &y[b..b + n])
 }
 
 /// How many labels the name at `a` has before the root.

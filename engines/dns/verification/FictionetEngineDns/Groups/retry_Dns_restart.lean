@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.table_drop_where_loop
 public import FictionetEngineDns.Groups.Pending_Insts_Fictionet_engine_dnsTableTestQueued_test
 public import FictionetEngineDns.Groups.retry_Dns_spend
 @[expose] public section
@@ -30,14 +29,11 @@ def retry.Dns.restart
   (slot : Std.Usize) :
   Result (Dns B L S A C Q P X)
   := do
-  let p ← Array.index_usize self.lookups.rows slot
-  let q ←
-    table.drop_where (Pending.Insts.Fictionet_engine_dnsTableTestQueued B S A)
-      self.output p
-  let (row, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
+  let self1 ← tick.Dns.clear_queries self slot
+  let (row, index_mut_back) ← Array.index_mut_usize self1.lookups.rows slot
   let a :=
-    index_mut_back { row with attempt_count := 0#usize, next := self.now }
-  ok { self with output := q, lookups := { self.lookups with rows := a } }
+    index_mut_back { row with attempt_count := 0#usize, next := self1.now }
+  ok { self1 with lookups := { self1.lookups with rows := a } }
 
 /-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::retry_classic]:
     Source: 'engines/dns/src/retry.rs' -/

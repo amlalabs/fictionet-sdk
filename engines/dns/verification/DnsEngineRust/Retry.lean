@@ -40,8 +40,7 @@ theorem restart_spec (st : Dns B L S A C Q P X) (slot : Usize) (hslotL : slot.va
     (xs : List (Queued B)) (hx : QueueProofs.Holds st.output xs) :
     ∃ q', retry.Dns.restart st slot = ok (withRow { st with output := q' } slot (restartRow st.now p)) ∧
       QueueProofs.Holds q' (xs.filter fun y => !queryOf p y) := by
-  obtain ⟨q', hdrop, hq'⟩ := drop_where_spec (Pending.Insts.Fictionet_engine_dnsTableTestQueued B S A)
-    p st.output (queryOf p) (queryOf_test p) xs hx
+  obtain ⟨q', hdrop, hq'⟩ := clear_queries_spec st slot hslotL hpe xs hx
   refine ⟨q', ?_, hq'⟩
   simp [retry.Dns.restart, hdrop, Array.index_mut_usize, index_ok _ _ hslotL, hpe, withRow,
     restartRow]

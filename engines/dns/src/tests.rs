@@ -2047,6 +2047,67 @@ fn flat_names_compare_without_case_label_by_label() {
 }
 
 #[test]
+fn a_flat_name_cut_short_matches_nothing() {
+    // The right side ends where its root would be.
+    assert!(!zones::same_name(&[0], 0, &[], 0));
+    assert!(!zones::same_name(&[1, b'a', 0], 0, &[1, b'A'], 0));
+    // The right side's label body is cut short; past the end is not 0.
+    assert!(!zones::same_name(&[1, 0, 0], 0, &[1], 0));
+    assert!(!zones::same_name(&[2, b'a', 0, 0], 0, &[2, b'a'], 0));
+    // The left side's label body is cut short.
+    assert!(!zones::same_name(&[2, b'a'], 0, &[2, b'a', 0, 0], 0));
+    // Mixed case on whole names still matches.
+    assert!(zones::same_name(&[1, b'a', 0], 0, &[1, b'A', 0], 0));
+}
+
+#[test]
+fn a_server_fault_consumes_the_reply_only_while_the_lookup_lives() {
+    // Another server is live: server 0 leaves, the answered transmission
+    // leaves the lookup, and its query stays queued.
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    let sent = engine.lookups.rows[slot].attempts[0];
+    engine.server_fault(0, slot, 0, sent.route, sent.id);
+    let row = &engine.lookups.rows[slot];
+    assert_eq!(engine.lookups(), 1);
+    assert_eq!(row.removed, 1);
+    assert_eq!(row.attempt_count, 0);
+    assert_eq!(engine.queued(), 1);
+    // The last live server faults: the lookup fails, and the query of its
+    // remaining transmissions (none now) is not cleared.
+    engine.server_fault(0, slot, 1, sent.route, sent.id);
+    assert_eq!(engine.lookups(), 0);
+    match drain(&mut engine).as_slice() {
+        [
+            Output::Query { id, .. },
+            Output::Failed {
+                handle: 1,
+                why: Failure::NoServers,
+            },
+        ] => assert_eq!(*id, sent.id),
+        _ => panic!("expected the orphaned query, then noServers"),
+    }
+    // A fault from the only live server while the query is still queued:
+    // the lookup fails and its queued query leaves with it.
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    let sent = engine.lookups.rows[slot].attempts[0];
+    engine.remove_server(0, slot, 1);
+    assert_eq!(engine.queued(), 1);
+    engine.server_fault(0, slot, 0, sent.route, sent.id);
+    assert_eq!(engine.lookups(), 0);
+    match drain(&mut engine).as_slice() {
+        [
+            Output::Failed {
+                handle: 1,
+                why: Failure::NoServers,
+            },
+        ] => {}
+        _ => panic!("expected noServers alone"),
+    }
+}
+
+#[test]
 fn a_flat_name_is_valid_with_short_labels_and_255_octets_at_most() {
     let mut long = std::vec![0xee];
     long.push(64);

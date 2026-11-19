@@ -239,6 +239,42 @@ theorem queryOf_test (p : Pending S A) (o : Queued B) :
   | Failed hd w => rfl
   | Respond r o => rfl
 
+/-- A row with no transmission names no queued query. -/
+theorem queryOf_none (p : Pending S A) (hz : p.attempt_count.val = 0) (o : Queued B) :
+    queryOf p o = false := by
+  cases o with
+  | Query r id q opt => simp [queryOf, holdsKey, rowAttempts, hz]
+  | _ => rfl
+
+/-- `tick::Dns::clear_queries` on slot `slot`, holding row `p`: the queued
+queries of its transmissions leave the queue, the rest keep their order.
+With no transmission the queue is not walked, and the filter keeps all. -/
+theorem clear_queries_spec (st : Dns B L S A C Q P X) (slot : Usize) (hslotL : slot.val < L.val)
+    {p : Pending S A} (hpe : st.lookups.rows.val[slot.val]'(by rw [array_length]; exact hslotL) = p)
+    (xs : List (Queued B)) (hx : QueueProofs.Holds st.output xs) :
+    ∃ q', tick.Dns.clear_queries st slot = ok { st with output := q' } ∧
+      QueueProofs.Holds q' (xs.filter fun y => !queryOf p y) := by
+  by_cases hz : p.attempt_count.val = 0
+  · refine ⟨st.output, ?_, ?_⟩
+    · have hc : ¬ (p.attempt_count != 0#usize) = true := by
+        simp only [bne_iff_ne, ne_eq, not_not]
+        exact UScalar.eq_of_val_eq (by simpa using hz)
+      simp only [tick.Dns.clear_queries, index_ok _ _ hslotL, hpe, bind_ok]
+      simp only [Bool.not_eq_true] at hc
+      simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    · have hf : xs.filter (fun y => !queryOf p y) = xs :=
+        List.filter_eq_self.mpr fun y _ => by simp [queryOf_none p hz y]
+      rw [hf]
+      exact hx
+  · obtain ⟨q', hdrop, hq'⟩ := drop_where_spec (Pending.Insts.Fictionet_engine_dnsTableTestQueued B S A)
+      p st.output (queryOf p) (queryOf_test p) xs hx
+    have hc : (p.attempt_count != 0#usize) = true := by
+      simp only [bne_iff_ne, ne_eq]
+      intro he
+      exact hz (by rw [he]; rfl)
+    refine ⟨q', ?_, hq'⟩
+    simp only [tick.Dns.clear_queries, index_ok _ _ hslotL, hpe, bind_ok, hc, ↓reduceIte, hdrop]
+
 /-- The engine's test and `clearQueries` agree on every queued output, for
 every lookup: no invariant links a queued query to a lookup. -/
 theorem keep_iff (p : Pending S A) (o : Queued B) :
@@ -349,8 +385,7 @@ theorem finish_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
   have hsub_ok : c.val ≤ st.client_credits.val := by omega
   obtain ⟨c', hsub, hc'v⟩ := TableProofs.ok_of_spec
     (U64.sub_spec (x := st.client_credits) (y := c) (by scalar_tac))
-  obtain ⟨q', hdrop, hq'⟩ := drop_where_spec (Pending.Insts.Fictionet_engine_dnsTableTestQueued B S A)
-    p st.output (queryOf p) (queryOf_test p) xs hx
+  obtain ⟨q', hdrop, hq'⟩ := clear_queries_spec st i hiL rfl xs hx
   obtain ⟨sl', hrem, hok', hrows', _, hls', hlive'⟩ :=
     remove_at_spec (Pending.Insts.CoreMarkerCopy S A) st.lookups hl at' hat
   let st1 : Dns B L S A C Q P X := { st with client_credits := c', output := q', lookups := sl' }

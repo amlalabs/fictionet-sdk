@@ -25,29 +25,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::zones::same_label]: loop 0:
-    Source: 'engines/dns/src/zones.rs' -/
-@[rust_loop]
-def zones.same_label_loop
-  (x : Slice Std.U8) (here : Std.Usize) (y : Slice Std.U8) (there : Std.Usize)
-  (tag : Std.Usize) (k : Std.Usize) :
-  Result Bool
-  := do
-  if k <= tag
-  then
-    let i ← here + k
-    let i1 ← message.octet x i
-    let i2 ← fictionet_core.domain_names.fold_case i1
-    let i3 ← there + k
-    let i4 ← message.octet y i3
-    let i5 ← fictionet_core.domain_names.fold_case i4
-    if i2 != i5
-    then ok false
-    else let k1 ← k + 1#usize
-         zones.same_label_loop x here y there tag k1
-  else ok true
-partial_fixpoint
-
 /-- [fictionet_engine_dns::zones::same_label]:
     Source: 'engines/dns/src/zones.rs' -/
 def zones.same_label
@@ -55,9 +32,39 @@ def zones.same_label
   :
   Result Bool
   := do
-  let i ← message.octet x here
-  let tag ← lift (UScalar.cast .Usize i)
-  zones.same_label_loop x here y there tag 1#usize
+  let i := Slice.len x
+  if here >= i
+  then ok false
+  else
+    let i1 := Slice.len y
+    if there >= i1
+    then ok false
+    else
+      let i2 ← Slice.index_usize x here
+      let n ← lift (UScalar.cast .Usize i2)
+      let a ← here + 1#usize
+      let b ← there + 1#usize
+      let i3 := Slice.len x
+      let i4 ← i3 - a
+      if n > i4
+      then ok false
+      else
+        let i5 := Slice.len y
+        let i6 ← i5 - b
+        if n > i6
+        then ok false
+        else
+          let i7 ← a + n
+          let s ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) x
+              { start := a, «end» := i7 }
+          let i8 ← b + n
+          let s1 ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) y
+              { start := b, «end» := i8 }
+          fictionet_core.domain_names.case_equal s s1
 
 /-- [fictionet_engine_dns::zones::same_name]: loop 0:
     Source: 'engines/dns/src/zones.rs' -/
@@ -71,24 +78,28 @@ def zones.same_name_loop
   if here < i
   then
     let tag ← Slice.index_usize x here
-    let i1 ← message.octet y there
-    if i1 != tag
+    let i1 := Slice.len y
+    if there >= i1
     then ok false
     else
-      if tag = 0#u8
-      then ok true
+      let i2 ← Slice.index_usize y there
+      if i2 != tag
+      then ok false
       else
-        let b ← zones.same_label x here y there
-        if b
-        then
-          let i2 ← lift (UScalar.cast .Usize tag)
-          let i3 ← i2 + 1#usize
-          let here1 ← here + i3
-          let i4 ← lift (UScalar.cast .Usize tag)
-          let i5 ← i4 + 1#usize
-          let there1 ← there + i5
-          zones.same_name_loop x y here1 there1
-        else ok false
+        if tag = 0#u8
+        then ok true
+        else
+          let b ← zones.same_label x here y there
+          if b
+          then
+            let i3 ← lift (UScalar.cast .Usize tag)
+            let i4 ← i3 + 1#usize
+            let here1 ← here + i4
+            let i5 ← lift (UScalar.cast .Usize tag)
+            let i6 ← i5 + 1#usize
+            let there1 ← there + i6
+            zones.same_name_loop x y here1 there1
+          else ok false
   else ok false
 partial_fixpoint
 

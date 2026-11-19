@@ -194,6 +194,35 @@ fn query_cycle(bencher: Bencher) {
     assert_eq!(engine.queued(), 0);
 }
 
+/// A lookup that never sent (no entropy draw, so no transmission) times
+/// out behind `queued` failures waiting in the output queue: its
+/// `clearQueries` has nothing to drop, so the queue is not walked. Each
+/// call adds one failure and drains one, so the queue stays at `queued`.
+#[divan::bench(args = [0, 1, 48])]
+fn expire_unsent(bencher: Bencher, queued: usize) {
+    let mut engine = engine(4);
+    for handle in 0..queued {
+        engine.step(Input::Lookup(lookup(handle as u64, 0)));
+    }
+    assert_eq!(engine.queued(), queued);
+    let mut handle = queued as u64;
+    let mut timed_out = 0;
+    let calls = Bench::new(bencher).run(|| {
+        let mut request = lookup(handle, 1);
+        request.deadline = engine.now() + 1;
+        handle += 1;
+        black_box(engine.step(Input::Lookup(black_box(request))));
+        black_box(engine.step(Input::Tick { elapsed_ms: 1 }));
+        if let Some(Output::Failed { .. }) = engine.step(Input::Drain) {
+            timed_out += 1;
+        }
+        timed_out
+    });
+    assert_eq!(timed_out, calls);
+    assert_eq!(engine.lookups(), 0);
+    assert_eq!(engine.queued(), queued);
+}
+
 fn main() {
     fictionet_bench_support::main();
 }

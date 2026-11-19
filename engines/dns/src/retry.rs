@@ -38,7 +38,7 @@ impl<
     /// queries leave the queue (`clearQueries`), it has no transmission in
     /// flight, and it is due now.
     fn restart(&mut self, slot: usize) {
-        table::drop_where(&mut self.output, &self.lookups.rows[slot]);
+        self.clear_queries(slot);
         let row = &mut self.lookups.rows[slot];
         row.attempt_count = 0;
         row.next = self.now;
@@ -88,6 +88,29 @@ impl<
         row.preferred = None;
         row.next = self.now;
         self.spend(slot);
+    }
+
+    /// A server fault (the spec's `serverFault` with the immediate
+    /// choice): `removeServer` for server `server` of the lookup at
+    /// position `at` in slot `slot`, then `consumeAttempt` for the reply on
+    /// `route` with ID `id`. When the removal finished the lookup (no other
+    /// live server), the lookup is gone with its queued queries and there
+    /// is nothing left to consume; the slot is then free, so it is not
+    /// touched.
+    #[allow(dead_code)]
+    pub(crate) fn server_fault(
+        &mut self,
+        at: usize,
+        slot: usize,
+        server: usize,
+        route: Route,
+        id: u16,
+    ) {
+        let before = self.lookups.count;
+        self.remove_server(at, slot, server);
+        if self.lookups.count == before {
+            self.consume_attempt(slot, route, id);
+        }
     }
 
     /// `consumeAttempt`: the transmission a reply answered, on `route` with
