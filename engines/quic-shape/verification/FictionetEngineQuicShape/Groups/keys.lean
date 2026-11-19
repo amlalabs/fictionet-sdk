@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_quic_Config
 public import FictionetCore.Groups.rtt_quic_Quic_new
-public import FictionetCore.Groups.rtt_quic_Role
 public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineQuicShape.Groups.CID
 public import FictionetEngineQuicShape.Groups.STREAMS
@@ -13,7 +12,9 @@ public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.Keys
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.PeerIds
+public import FictionetEngineQuicShape.Groups.CloseLayer
 public import FictionetEngineQuicShape.Groups.Config
+public import FictionetEngineQuicShape.Groups.stream_control_Parameters_valid
 public import FictionetEngineQuicShape.Groups.Connection
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -71,85 +72,87 @@ def Connection.new
             if i > i1
             then ok none
             else
-              let (role, local_bit) ←
-                match config.role with
-                | fictionet_core.rtt.quic.Role.Client =>
-                  ok (fictionet_core.rtt.quic.Role.Client, 0#u64)
-                | fictionet_core.rtt.quic.Role.Server =>
-                  ok (fictionet_core.rtt.quic.Role.Server, 1#u64)
-              let a := Array.repeat 16#usize 0#u64
-              let a1 := Array.repeat 16#usize false
-              let a2 := Array.repeat 16#usize 0#u64
-              let a3 := Array.repeat 16#usize 0#u64
-              let a4 := Array.repeat 16#usize 0#u64
-              let a5 := Array.repeat 16#usize 0#u64
-              let a6 := Array.repeat 16#usize 0#u64
-              let a7 := Array.repeat 16#usize 0#u64
-              let a8 := Array.repeat 16#usize false
-              let a9 := Array.repeat 16#usize false
-              let a10 := Array.repeat 16#usize false
-              let a11 := Array.repeat 16#usize false
-              let ps ← PacketSpace.new
-              let k ← keys read read_iv config.key_limit
-              let k1 ← keys write write_iv config.key_limit
-              let pi ←
-                PeerIds.with_initial config.active_cid_limit config.peer_cid
-                  config.peer_cid_len
-              let tt ← fictionet_core.timers.TimerTable.new 3#usize 3#usize
-              let c ←
-                fictionet_core.rtt.quic.Config.Insts.CoreDefaultDefault.default
-              let q ← fictionet_core.rtt.quic.Quic.new c
-              ok (some
-                {
-                  role,
-                  phase := State.Confirmed,
-                  initial := none,
-                  handshake := none,
-                  application := ps,
-                  initial_read := none,
-                  initial_write := none,
-                  handshake_read := none,
-                  handshake_write := none,
-                  application_read := (some k),
-                  application_write := (some k1),
-                  key_phase := false,
-                  local_cid := config.local_cid,
-                  local_cid_len := config.local_cid_len,
-                  peer_ids := pi,
-                  streams :=
-                    {
-                      id := a,
-                      «open» := a1,
-                      send_next := a2,
-                      send_high := a3,
-                      send_max := a4,
-                      recv_high := a5,
-                      recv_max := a6,
-                      final_size := a7,
-                      fin_known := a8,
-                      max_data_peer := config.max_data_peer,
-                      data_sent := 0#u64,
-                      max_data_local := config.max_data_local,
-                      data_received := 0#u64,
-                      peer_bidi_limit := config.peer_bidi_limit,
-                      peer_uni_limit := config.peer_uni_limit,
-                      local_bit,
-                      initial_recv_max := config.max_stream_data_local,
-                      initial_send_max := config.max_stream_data_peer,
-                      send_fin_known := a9,
-                      send_fin_pending := a10,
-                      send_fin_acknowledged := a11
-                    },
-                  timers := tt,
-                  recovery := { rtt := q, timer_set := 0#u64 },
-                  auth_failures := 0#u64,
-                  integrity_limit := config.integrity_limit,
-                  close_error := none,
-                  local_max_ack_delay := config.local_max_ack_delay,
-                  peer_max_ack_delay := config.peer_max_ack_delay,
-                  peer_ack_delay_exponent := config.ack_delay_exponent,
-                  idle_timeout := config.idle_timeout,
-                  idle_armed_by_send := false
-                })
+              let o ← stream_control config
+              match o with
+              | none => ok none
+              | some control =>
+                let a := Array.repeat 16#usize 0#u64
+                let a1 := Array.repeat 16#usize false
+                let a2 := Array.repeat 16#usize 0#u64
+                let a3 := Array.repeat 16#usize 0#u64
+                let a4 := Array.repeat 16#usize 0#u64
+                let a5 := Array.repeat 16#usize 0#u64
+                let a6 := Array.repeat 16#usize 0#u64
+                let a7 := Array.repeat 16#usize 0#u64
+                let a8 := Array.repeat 16#usize false
+                let a9 := Array.repeat 16#usize false
+                let a10 := Array.repeat 16#usize false
+                let a11 := Array.repeat 16#usize 0#u64
+                let a12 := Array.repeat 16#usize false
+                let a13 := Array.repeat 16#usize false
+                let a14 := Array.repeat 16#usize false
+                let ps ← PacketSpace.new
+                let k ← keys read read_iv config.key_limit
+                let k1 ← keys write write_iv config.key_limit
+                let pi ←
+                  PeerIds.with_initial config.active_cid_limit config.peer_cid
+                    config.peer_cid_len
+                let tt ← fictionet_core.timers.TimerTable.new 3#usize 3#usize
+                let c ←
+                  fictionet_core.rtt.quic.Config.Insts.CoreDefaultDefault.default
+                let q ← fictionet_core.rtt.quic.Quic.new c
+                let l ← Link.new config.local_cid_len
+                let a15 := Array.repeat 4096#usize 0#u8
+                ok (some
+                  {
+                    role := config.role,
+                    phase := State.Confirmed,
+                    initial := none,
+                    handshake := none,
+                    application := ps,
+                    initial_read := none,
+                    initial_write := none,
+                    handshake_read := none,
+                    handshake_write := none,
+                    application_read := (some k),
+                    application_write := (some k1),
+                    key_phase := false,
+                    local_cid := config.local_cid,
+                    local_cid_len := config.local_cid_len,
+                    peer_ids := pi,
+                    streams :=
+                      {
+                        id := a,
+                        «open» := a1,
+                        send_next := a2,
+                        send_high := a3,
+                        send_max := a4,
+                        recv_high := a5,
+                        recv_max := a6,
+                        final_size := a7,
+                        fin_known := a8,
+                        recv_reset := a9,
+                        reset_owed := a10,
+                        reset_code := a11,
+                        data_sent := 0#u64,
+                        data_received := 0#u64,
+                        control,
+                        send_fin_known := a12,
+                        send_fin_pending := a13,
+                        send_fin_acknowledged := a14
+                      },
+                    timers := tt,
+                    recovery := { rtt := q, timer_set := 0#u64 },
+                    auth_failures := 0#u64,
+                    integrity_limit := config.integrity_limit,
+                    close_error := none,
+                    local_max_ack_delay := config.local_max_ack_delay,
+                    peer_max_ack_delay := config.peer_max_ack_delay,
+                    peer_ack_delay_exponent := config.ack_delay_exponent,
+                    idle_timeout := config.idle_timeout,
+                    idle_armed_by_send := false,
+                    link := l,
+                    crypto := a15
+                  })
 
 end fictionet_engine_quic_shape

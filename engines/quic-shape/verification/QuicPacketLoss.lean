@@ -504,11 +504,15 @@ theorem read_ack_spec (space : PacketSpace) (streams : Streams)
 #print axioms read_ack_spec
 
 /-- A payload containing just one successful ACK commits the resulting
-draft, retires acknowledged prefix rows, and carries the peer CID table through. -/
+draft, retires acknowledged prefix rows, and carries the peer CID table,
+the connection-level state and the CRYPTO bytes through. `walk` is the
+walk after the ACK frame, which owes no PATH_RESPONSE. -/
 theorem read_frames_ack_only (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (link : Link) (crypto : Array U8 4096#usize)
     (recovery : Recovery) (payload : Slice U8) (ecn : Bool) (context : AckContext)
     (marked : PacketSpace) (ackStreams : Streams) (walk : Walk) (read : AckRead) (delay : U64)
     (after : PacketSpace) (ready : Streams) (stats : Summary)
+    (fit : walk.responses = Responses.Fit)
     (inside : 0 < payload.length)
     (tag : payload.index_usize 0#usize = ok (if ecn then 3#u8 else 2#u8))
     (decoded : space.read_ack_frame streams payload 1#usize ecn
@@ -520,10 +524,13 @@ theorem read_frames_ack_only (space : PacketSpace) (streams : Streams) (peer : P
     (lossRead : marked.detect_lost ackStreams context.now_ms delay walk.summary = ok (after, ready, stats))
     (rangeCount : walk.summary.ranges ≠ 0#u64) (ring : Ring after)
     (fins : QuicPacketRetention.FinCount after) :
-    ∃ retained, read_frames space streams peer recovery payload context =
-      ok (.Ok stats, retained, ready, peer,
+    ∃ retained, read_frames space streams peer link crypto recovery payload context =
+      ok (.Ok stats, retained, ready, peer, link, crypto,
         { walk.recovery with timer_set := if stats.lost != walk.summary.lost then context.now_ms else walk.recovery.timer_set }) ∧
       QuicPacketRetention.Pruned after retained := by
+  obtain ⟨walkRecovery, walkSummary, walkResponses⟩ := walk
+  subst fit
+  dsimp only at *
   have entered : (0#usize : Usize) < Slice.len payload := by
     rw [UScalar.lt_equiv, Slice.len_val]
     exact inside
@@ -531,22 +538,25 @@ theorem read_frames_ack_only (space : PacketSpace) (streams : Streams) (peer : P
     (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
   have nextExact : (0#usize : Usize) + 1#usize = ok 1#usize :=
     (UScalar.eq_of_val_eq advanced : next = 1#usize) ▸ added
-  let initialWalk : Walk := ⟨recovery, ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩⟩
-  let finished : Walk := ⟨{ walk.recovery with
-    timer_set := if stats.lost != walk.summary.lost then context.now_ms else walk.recovery.timer_set }, stats⟩
-  have frame := read_frame_ack space streams peer initialWalk payload 0#usize 1#usize ecn
+  let initialWalk : Walk :=
+    ⟨recovery, ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩, Responses.Fit⟩
+  let walk : Walk := ⟨walkRecovery, walkSummary, Responses.Fit⟩
+  let finished : Walk := ⟨{ walkRecovery with
+    timer_set := if stats.lost != walkSummary.lost then context.now_ms else walkRecovery.timer_set },
+    stats, Responses.Fit⟩
+  have frame := read_frame_ack space streams peer link crypto initialWalk payload 0#usize 1#usize ecn
     context tag nextExact
   simp (config := { autoUnfold := true }) only [read_ack_step, initialWalk, decoded, bind_ok, recovered] at frame
-  change read_frame space streams peer initialWalk payload 0#usize context =
-    ok (core.result.Result.Ok (Slice.len payload), marked, ackStreams, peer, walk) at frame
+  change read_frame space streams peer link crypto initialWalk payload 0#usize context =
+    ok (core.result.Result.Ok (Slice.len payload), marked, ackStreams, peer, link, crypto, walk) at frame
   obtain ⟨retained, retired, pruned⟩ := ok_of_spec (QuicPacketRetention.retire_spec after ring fins)
-  have last : read_frames_in_order_loop marked ackStreams peer walk payload context (Slice.len payload) =
-      ok (.Ok (), retained, ready, peer, finished) := by
+  have last : read_frames_in_order_loop marked ackStreams peer link crypto walk payload context
+      (Slice.len payload) = ok (.Ok (), retained, ready, peer, link, crypto, finished) := by
     rw [read_frames_in_order_loop.eq_1, ite_eq_right (lt_irrefl _)]
-    simp [rangeCount, delayRead, lossRead, retired, finished]
+    simp [walk, rangeCount, delayRead, lossRead, retired, finished]
     split <;> simp_all
-  have ordered : read_frames_in_order space streams peer initialWalk payload context =
-      ok (.Ok (), retained, ready, peer, finished) := by
+  have ordered : read_frames_in_order space streams peer link crypto initialWalk payload context =
+      ok (.Ok (), retained, ready, peer, link, crypto, finished) := by
     unfold read_frames_in_order
     rw [read_frames_in_order_loop.eq_1, ite_eq_left entered, frame, bind_ok]
     exact last

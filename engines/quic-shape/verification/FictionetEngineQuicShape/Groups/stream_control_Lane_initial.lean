@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.stream_Names
-public import FictionetEngineQuicShape.Groups.stream_Openings
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,26 +19,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_quic_shape
-/-- [fictionet_engine_quic_shape::stream::{fictionet_engine_quic_shape::stream::Names}::commit]:
-    Source: 'engines/quic-shape/src/stream.rs'
-    Visibility: public -/
-def stream.Names.commit
-  (self : stream.Names) (opened : stream.Openings) :
-  Result (Bool × stream.Names)
-  := do
-  let last ← opened.last / 4#u64
-  if last < self.next
-  then ok (false, self)
-  else
-    if last >= self.limit
-    then ok (false, self)
-    else
-      let i ← 4#u64 * self.next
-      let i1 ← opened.last % 4#u64
-      let i2 ← i + i1
-      if opened.next != i2
-      then ok (false, self)
-      else let i3 ← last + 1#u64
-           ok (true, { self with next := i3 })
+/-- [fictionet_engine_quic_shape::stream::control::{fictionet_engine_quic_shape::stream::control::Lane}::initial]:
+    Source: 'engines/quic-shape/src/stream/control.rs' -/
+def stream.control.Lane.initial
+  (limit : Std.U64) : Result stream.control.Lane := do
+  ok { names := { next := 0#u64, limit }, known := limit, accept := limit }
 
 end fictionet_engine_quic_shape

@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.read_varint_loop
-public import FictionetEngineQuicShape.Groups.Streams
+public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 public import FictionetEngineQuicShape.Groups.Error
+public import FictionetEngineQuicShape.Groups.stream_ID_LIMIT
 public import FictionetEngineQuicShape.Groups.Streams_raise_max_stream_data
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,9 +37,13 @@ def read_max_stream_data
     let o1 ← read_varint payload at1
     match o1 with
     | none => ok (core.result.Result.Err Error.FrameEncoding, streams)
-    | some p =>
-      let (maximum, at2) := p
-      let streams1 ← Streams.raise_max_stream_data streams id maximum
-      ok (core.result.Result.Ok at2, streams1)
+    | some v1 =>
+      let (maximum, at2) := v1
+      let (r, streams1) ← Streams.row_for_send streams id
+      match r with
+      | core.result.Result.Ok row =>
+        let streams2 ← Streams.raise_max_stream_data streams1 row maximum
+        ok (core.result.Result.Ok at2, streams2)
+      | core.result.Result.Err _ => ok (r, streams1)
 
 end fictionet_engine_quic_shape

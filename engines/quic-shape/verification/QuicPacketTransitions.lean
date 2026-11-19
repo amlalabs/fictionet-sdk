@@ -43,31 +43,45 @@ theorem closing_receive_spec {A : Type} (crypto : Aead A) (s : Connection A)
     Connection.receive crypto s packet now = ok (.Err (.Discard .Closed), s, packet) := by
   simp [Connection.receive, Connection.receive_with_ecn, Connection.live, closed]
 
-/-- A decoded frame error discards the entire packet draft, including ACK
-and stream operations from preceding frames. -/
+/-- A decoded frame error, or a packet discarded for owing too many
+PATH_RESPONSE frames, discards the entire packet draft, including ACK,
+stream and connection-level operations from preceding frames. -/
 theorem frame_error_rollback (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (link : Link) (crypto : Array U8 4096#usize)
     (recovery : Recovery) (payload : Slice U8) (context : AckContext)
-    (err : fictionet_engine_quic_shape.Error)
-    (s' : PacketSpace) (st' : Streams) (p' : PeerIds) (r' : Recovery)
-    (run : read_frames space streams peer recovery payload context = ok (.Err err, s', st', p', r')) :
-    s' = space ∧ st' = streams ∧ p' = peer ∧ r' = recovery := by
+    (err : ReceiveError)
+    (s' : PacketSpace) (st' : Streams) (p' : PeerIds) (l' : Link) (c' : Array U8 4096#usize)
+    (r' : Recovery)
+    (run : read_frames space streams peer link crypto recovery payload context =
+      ok (.Err err, s', st', p', l', c', r')) :
+    s' = space ∧ st' = streams ∧ p' = peer ∧ l' = link ∧ r' = recovery := by
   unfold read_frames at run
   simp only [Summary.new, bind_ok] at run
-  generalize read_frames_in_order space streams peer
-    { recovery, summary := ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ }
+  generalize read_frames_in_order space streams peer link crypto
+    { recovery, summary := ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩,
+      responses := Responses.Fit }
     payload context = draft at run
   have rollbackDraft (h :
       (do
-        let (result, nextSpace, nextStreams, nextPeer, walk) ← draft
+        let (result, nextSpace, nextStreams, nextPeer, nextLink, nextCrypto, walk) ← draft
         match result with
-        | .Ok _ => ok (core.result.Result.Ok walk.summary, nextSpace, nextStreams, nextPeer, walk.recovery)
-        | .Err error => ok (core.result.Result.Err error, space, streams, peer, recovery)) =
-          ok (core.result.Result.Err err, s', st', p', r')) :
-      s' = space ∧ st' = streams ∧ p' = peer ∧ r' = recovery := by
+        | .Ok _ =>
+          match walk.responses with
+          | .Fit => ok (core.result.Result.Ok walk.summary, nextSpace, nextStreams, nextPeer,
+              nextLink, nextCrypto, walk.recovery)
+          | .Overflow => ok (core.result.Result.Err (ReceiveError.Discard Discard.Responses),
+              space, streams, peer, link, nextCrypto, recovery)
+        | .Err error => ok (core.result.Result.Err (ReceiveError.Close error), space, streams,
+            peer, link, nextCrypto, recovery)) =
+          ok (core.result.Result.Err err, s', st', p', l', c', r')) :
+      s' = space ∧ st' = streams ∧ p' = peer ∧ l' = link ∧ r' = recovery := by
     cases draft <;> simp at h
     rename_i result
-    rcases result with ⟨outcome, _, _, _, _⟩
-    cases outcome <;> simp_all
+    rcases result with ⟨outcome, _, _, _, _, _, walk⟩
+    cases outcome
+    · rcases walk with ⟨_, _, responses⟩
+      cases responses <;> simp_all
+    · simp_all
   simp at run
   split at run
   · exact rollbackDraft run
@@ -82,7 +96,9 @@ theorem frame_error_rollback (space : PacketSpace) (streams : Streams) (peer : P
         rename_i result
         rcases result with ⟨outcome, _, _⟩
         cases outcome with
-        | Err _ => simp_all
+        | Err _ =>
+          clear rollbackDraft
+          simp_all
         | Ok _ =>
           simp at run
           split at run
@@ -150,10 +166,13 @@ def config : Config where
   active_cid_limit := 2#usize
   peer_bidi_limit := 0#u64
   peer_uni_limit := 0#u64
+  local_bidi_limit := 0#u64
+  local_uni_limit := 0#u64
   max_data_local := 0#u64
   max_data_peer := 0#u64
   max_stream_data_local := 0#u64
   max_stream_data_peer := 0#u64
+  send_limits := ⟨16#usize, 65536#usize, 16384#usize, 65536#usize⟩
   key_limit := 8388608#u64
   integrity_limit := 1#u64
 
@@ -182,6 +201,15 @@ theorem initial_rtt_run :
   exact exactEstimates ▸ rtt
 
 set_option maxHeartbeats 1000000 in
+/-- The configuration's transport parameters are valid and its send
+limits well formed, so its stream control starts. -/
+theorem config_control_run : ∃ control, stream_control config = ok (some control) := by
+  simp (config := { decide := true }) [stream_control, config, stream.control.Control.new,
+    stream.control.Parameters.valid, stream.control.Parameters.fits,
+    stream.control.SendLimits.valid, stream.control.Lane.initial, stream.ID_LIMIT,
+    BLOCKED_PERIOD_MS, STREAMS, lift, Array.index_usize, Array.repeat]
+
+set_option maxHeartbeats 1000000 in
 /-- The constructor starts a confirmed connection with an empty application space and FIN ledger. -/
 theorem confirmed_constructor_run :
     ∃ initial, Connection.new crypto config key iv key iv = ok (some initial) ∧
@@ -190,6 +218,8 @@ theorem confirmed_constructor_run :
       initial.streams.send_fin_acknowledged.val.getD 0 false = false ∧
       initial.recovery = ⟨⟨false, 0#u64, 0#u64, 333#u64, 167#u64, 0#u8⟩, 0#u64⟩ := by
   unfold Connection.new
+  obtain ⟨control, started⟩ := config_control_run
+  rw [started]
   simp only [config, CID, CIDS, STREAMS]
   rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
     ite_eq_right (by decide), ite_eq_right (by decide)]
@@ -206,7 +236,8 @@ theorem confirmed_constructor_run :
     step*
   obtain ⟨_, ids, _⟩ := TableProofs.ok_of_spec configuredIds
   simp [PacketSpace.new, keys, ids, rtt, fictionet_core.timers.TimerTable.new,
-    fictionet_core.rtt.quic.Config.Insts.CoreDefaultDefault.default]
+    fictionet_core.rtt.quic.Config.Insts.CoreDefaultDefault.default, Link.new,
+    CryptoReceive.new]
 
 set_option maxHeartbeats 1000000 in
 /-- Exercise the translated constructor and the failure path at the last
@@ -258,4 +289,5 @@ end QuicPacketTransitions
 #print axioms QuicPacketTransitions.write_key_refusal_spec
 #print axioms QuicPacketTransitions.protected_write_key_refuses
 #print axioms QuicPacketTransitions.authentication_failure_run
+#print axioms QuicPacketTransitions.config_control_run
 #print axioms QuicPacketTransitions.confirmed_constructor_run

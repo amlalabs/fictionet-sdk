@@ -34,6 +34,7 @@ inductive Discard where
 | Authentication : Discard
 | Duplicate : Discard
 | Closed : Discard
+| Responses : Discard
 
 /-- [fictionet_engine_quic_shape::ReceiveError]
     Source: 'engines/quic-shape/src/lib.rs'

@@ -280,14 +280,15 @@ private def ecnFields : Prefix missingCe 1#usize where
 /-- The translated ECN preflight stops before a following PING. With
 the CE count missing, the public frame walk refuses an ACK of a real
 outstanding packet and preserves the initial flight charge. -/
-public theorem ack_ecn_validation_run (streams : Streams) (peer : PeerIds) (recovery : Recovery) :
+public theorem ack_ecn_validation_run (streams : Streams) (peer : PeerIds) (link : Link)
+    (crypto : Array U8 4096#usize) (recovery : Recovery) :
     skip_ecn countsThenPing 0#usize true = ok (some 3#usize) ∧
     ∃ fresh sent,
       PacketSpace.new = ok fresh ∧
       fresh.record_sent 1#u64 32#u64 core.num.U64.MAX 0#u64 = ok (some 0#u64, sent) ∧
       sent.in_flight.val = 32 ∧
-      read_frames sent streams peer recovery missingCe timing =
-        ok (.Err .FrameEncoding, sent, streams, peer, recovery) := by
+      read_frames sent streams peer link crypto recovery missingCe timing =
+        ok (.Err (.Close .FrameEncoding), sent, streams, peer, link, crypto, recovery) := by
   constructor
   · obtain ⟨_, ran, tail, _⟩ := TableProofs.ok_of_spec
       (skip_ecn_spec countsThenPing 0#usize true (by decide))
@@ -313,7 +314,7 @@ public theorem ack_ecn_validation_run (streams : Streams) (peer : PeerIds) (reco
       simp [EcnTail, read0, read1, absent]
     have refused := read_ack_rejects_bad_ecn sent streams missingCe 1#usize summary
       ecnFields 5#usize (by decide) rfl invalid
-    exact read_frames_first_ack_refusal sent streams peer recovery missingCe true timing
+    exact read_frames_first_ack_refusal sent streams peer link crypto recovery missingCe true timing
       (by decide) rfl .FrameEncoding refused
 
 end QuicAckSyntax.Witness

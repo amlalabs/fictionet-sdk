@@ -164,8 +164,8 @@ theorem ack_recovery_run (streams : Streams) (timer : U64) :
     first.record_packet 20#u64 32#u64 data = ok (1#u64, second) ∧
     ∃ initial final,
       fictionet_core.rtt.quic.Quic.new ⟨333#u64, 1#u64⟩ = ok initial ∧
-      read_ack_step second streams ⟨⟨initial, timer⟩, tally⟩ ack 1#usize false context =
-        ok (.Ok 5#usize, noted, streams, ⟨final, markedSummary⟩) ∧
+      read_ack_step second streams ⟨⟨initial, timer⟩, tally, Responses.Fit⟩ ack 1#usize false context =
+        ok (.Ok 5#usize, noted, streams, ⟨final, markedSummary, Responses.Fit⟩) ∧
       final.rtt.sampled = true ∧
       final.rtt.latest.val = 90 ∧ final.rtt.smoothed.val = 90 ∧
       final.rtt.variation.val = 45 ∧ final.timer_set.val = 100 := by
@@ -222,8 +222,10 @@ theorem read_frames_run :
       initial.phase = .Confirmed ∧
       initial.application.record_packet 10#u64 32#u64 data = ok (0#u64, first) ∧
       first.record_packet 20#u64 32#u64 data = ok (1#u64, second) ∧
-      read_frames second initial.streams initial.peer_ids initial.recovery ack context =
-        ok (.Ok markedSummary, after, initial.streams, initial.peer_ids, final) ∧
+      read_frames second initial.streams initial.peer_ids initial.link initial.crypto
+        initial.recovery ack context =
+        ok (.Ok markedSummary, after, initial.streams, initial.peer_ids, initial.link,
+          initial.crypto, final) ∧
       final.rtt.sampled = true ∧ final.rtt.latest.val = 90 ∧
       final.rtt.smoothed.val = 90 ∧ final.rtt.variation.val = 45 ∧
       final.timer_set = 100#u64 := by
@@ -250,9 +252,9 @@ theorem read_frames_run :
     change (do
       let result ← ack_recovery initial.recovery noted read tally markedSummary context
       ok (core.result.Result.Ok 5#usize, noted, initial.streams,
-        ({ recovery := result, summary := markedSummary } : Walk))) =
+        ({ recovery := result, summary := markedSummary, responses := Responses.Fit } : Walk))) =
       ok (core.result.Result.Ok 5#usize, noted, initial.streams,
-        { recovery := final, summary := markedSummary }) at stepped
+        { recovery := final, summary := markedSummary, responses := Responses.Fit }) at stepped
     generalize ack_recovery initial.recovery noted read tally markedSummary context = result at stepped ⊢
     cases result <;> simp_all
   have delay : rtt_loss_delay final.rtt = ok 101#u64 := by
@@ -278,8 +280,10 @@ theorem read_frames_run :
     unfold QuicPacketRetention.FinCount QuicPacketRetention.finFlags
     decide
   obtain ⟨after, walked, _⟩ := QuicPacketLoss.read_frames_ack_only
-    second initial.streams initial.peer_ids initial.recovery ack false context
-    noted initial.streams ⟨final, markedSummary⟩ read 101#u64 noted initial.streams markedSummary
+    second initial.streams initial.peer_ids initial.link initial.crypto initial.recovery ack false
+    context
+    noted initial.streams ⟨final, markedSummary, Responses.Fit⟩ read 101#u64 noted initial.streams
+    markedSummary rfl
     (by decide) rfl (decoded initial.streams) recovered delay noLoss
     (by change (1#u64 : U64) ≠ 0#u64; decide) notedRing fins
   refine ⟨initial, after, final, constructed, confirmed, ?_, sentSecond, ?_,

@@ -19,10 +19,18 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         active_cid_limit: 4,
         peer_bidi_limit: 4,
         peer_uni_limit: 4,
+        local_bidi_limit: 4,
+        local_uni_limit: 4,
         max_data_local: 1 << 20,
         max_data_peer: 1 << 20,
         max_stream_data_local: 1 << 16,
         max_stream_data_peer: 1 << 16,
+        send_limits: SendLimits {
+            slots: 16,
+            bytes: 65536,
+            segment: 16384,
+            backing: 65536,
+        },
         key_limit: 1 << 23,
         integrity_limit: 1 << 23,
     }
@@ -30,8 +38,15 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
 
 /// A client and a server whose 1-RTT keys match.
 fn pair() -> (Conn, Conn) {
+    pair_with_client(|_| {})
+}
+
+/// `pair`, with the client's configuration adjusted before it starts.
+fn pair_with_client(adjust: impl FnOnce(&mut Config)) -> (Conn, Conn) {
+    let mut client_config = config(Role::Client, 1, 2);
+    adjust(&mut client_config);
     let client = Conn::new(
-        &config(Role::Client, 1, 2),
+        &client_config,
         Mask { key: [5; 16] },
         [9; NONCE],
         Mask { key: [3; 16] },
@@ -423,7 +438,7 @@ fn protected_ack_in_rejected_packet_does_not_reach_send_owners() {
     let mut packet = protected_frames(&mut server, 0, &frames);
     assert!(matches!(
         client.receive_with_recovery(&mut packet, Time(20), &mut recovery),
-        Err(ReceiveError::Close(Error::Unsupported))
+        Err(ReceiveError::Close(Error::FrameEncoding))
     ));
     assert!(recovery.verdicts.is_empty());
     // The ACK frame's RTT sample and timer reset are not kept either.
@@ -435,9 +450,11 @@ fn protected_ack_in_rejected_packet_does_not_reach_send_owners() {
 
 #[test]
 fn protected_repair_resumes_after_the_packet_budget_and_keeps_the_final_offset() {
-    let (mut client, mut server) = pair();
-    let row = client.streams.open_local(0).unwrap();
     let bytes = b"abcdefghijkl";
+    // The peer's MAX_DATA allows exactly these bytes, so a repair can use
+    // no new credit.
+    let (mut client, mut server) = pair_with_client(|c| c.max_data_peer = bytes.len() as u64);
+    let row = client.streams.open_local(0).unwrap();
     let mut recovery = OwnedRecovery::new(row, bytes);
     let mut packet = [0_u8; 1452];
     assert!(
@@ -449,7 +466,6 @@ fn protected_repair_resumes_after_the_packet_budget_and_keeps_the_final_offset()
         client.application.record_sent(900, 30, NO_STREAM, 0),
         Some(1)
     );
-    client.streams.max_data_peer = client.streams.data_sent;
 
     let mut ack = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
     assert!(
@@ -698,10 +714,9 @@ fn stream_data_reaches_the_peer_once() {
 #[test]
 fn empty_fin_and_fin_after_data_use_no_flow_control_credit() {
     for bytes in [b"".as_slice(), b"data".as_slice()] {
-        let (mut client, mut server) = pair();
-        let row = client.streams.open_local(0).unwrap();
         let final_size = bytes.len() as u64;
-        client.streams.max_data_peer = final_size;
+        let (mut client, mut server) = pair_with_client(|c| c.max_data_peer = final_size);
+        let row = client.streams.open_local(0).unwrap();
         client.streams.send_max[row] = final_size;
         if !bytes.is_empty() {
             let mut data = send(&mut client, row, bytes);
@@ -726,8 +741,8 @@ fn empty_fin_and_fin_after_data_use_no_flow_control_credit() {
         assert_eq!(client.streams.data_sent, final_size);
         assert!(client.streams.send_fin_known[row]);
 
-        client.streams.raise_max_data(final_size + 1);
-        client.streams.raise_max_stream_data(0, final_size + 1);
+        client.streams.control.receive_max_data(final_size + 1);
+        client.streams.raise_max_stream_data(row, final_size + 1);
         assert!(matches!(
             client.send_stream(&mut packet, row, b"x", false, Time(14)),
             Err(SendRefusal::Blocked)
@@ -935,7 +950,7 @@ fn frame_error_rolls_back_the_packet_and_enters_closing() {
         assert!(client.application.sent_outstanding[0]);
         assert!(!client.application.acked_any);
         assert_eq!(client.application.ranges, 0);
-        assert_eq!(client.streams.max_data_peer, 1 << 20);
+        assert_eq!(client.streams.control.peer_max_data(), 1 << 20);
         assert_eq!(client.streams.find(1), STREAMS);
         assert!(matches!(
             client.send_stream(&mut [0; 128], row, b"data", false, Time(21)),

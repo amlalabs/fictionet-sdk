@@ -10,7 +10,7 @@ public import FictionetEngineQuicShape.Groups.Connection_short_packet
 public import FictionetEngineQuicShape.Groups.recovery_StreamVerdict
 public import FictionetEngineQuicShape.Groups.recovery_RepairSent
 public import FictionetEngineQuicShape.Groups.recovery_Streams_repair_window
-public import FictionetEngineQuicShape.Groups.stream_control_SendLimits
+public import FictionetEngineQuicShape.Groups.stream_send_Entry
 public import FictionetEngineQuicShape.Groups.stream_send_FirstByte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
