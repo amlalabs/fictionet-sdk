@@ -17,6 +17,7 @@ members = [
     "engines/mptcp",
     "engines/modbus",
     "engines/http1",
+    "engines/http1-host",
     "engines/tcp",
     "engines/ip",
     "engines/http2",
