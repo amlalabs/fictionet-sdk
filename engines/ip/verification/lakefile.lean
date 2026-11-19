@@ -127,7 +127,9 @@ package ipSpec where
 @[default_target] lean_lib IpRustRedirectStep
 @[default_target] lean_lib IpRustNextHop
 @[default_target] lean_lib IpRustPutOptions
+@[default_target] lean_lib IpRustReport
 @[default_target] lean_lib IpRustReceive4
+@[default_target] lean_lib IpRustOptionArms4
 @[default_target] lean_lib IpSendOptions4
 @[default_target] lean_lib IpRustTick
 
