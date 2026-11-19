@@ -1,5 +1,6 @@
 //! Record validation and authenticated content staging.
 
+use alloc::vec::Vec;
 use fictionet_core::{Piece, Source};
 
 use crate::control::{Connection, Output};
@@ -86,15 +87,23 @@ pub struct RecordContent {
 }
 
 /// A ready record kept over its complete original buffer range until delivery.
+///
+/// When output room was short at opening, `saved` holds the record as
+/// received, so a delivery that cannot take place returns it unchanged.
 pub struct ReadyRecord<B> {
     content: RecordContent,
     wire: Piece<B>,
+    saved: Option<Vec<u8>>,
 }
 
 impl<B> ReadyRecord<B> {
     /// The type, length and key of the staged content.
     pub const fn content(&self) -> &RecordContent {
         &self.content
+    }
+
+    pub(crate) fn into_saved(self) -> (Piece<B>, Option<Vec<u8>>) {
+        (self.wire, self.saved)
     }
 
     /// Recover the entire range of the opened buffer, including its header.
@@ -225,22 +234,6 @@ impl<A: Aead, S> Read<A, S> {
         }
     }
 
-    /// Restore the received ciphertext of a record this direction opened and
-    /// has not committed, so the caller can submit it again unchanged.
-    pub(crate) fn reseal(&self, opened_with: &OpenedWith, wire: &mut [u8]) {
-        match opened_with {
-            OpenedWith::Plaintext => (),
-            OpenedWith::Regular => match &self.key {
-                ReadKey::Protected { traffic, .. } => traffic.reseal(wire),
-                ReadKey::Plaintext => unreachable!("the record opened under the regular key"),
-            },
-            OpenedWith::Early => match &self.early_key {
-                Some(traffic) => traffic.reseal(wire),
-                None => unreachable!("the record opened under the early key"),
-            },
-        }
-    }
-
     fn inspect_early(key: &Traffic<A>, ciphertext_bytes: usize, wire: &mut [u8]) -> BodyCheck {
         match key.inspect_ciphertext(wire, ciphertext_bytes) {
             Ok(opened) => BodyCheck::Ready(RecordContent {
@@ -308,7 +301,7 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         if self.abort(description) {
             RecordIntake::Taken
         } else {
-            unreachable!("only a live endpoint can admit a framed record")
+            RecordIntake::Blocked(wire)
         }
     }
 
@@ -343,15 +336,14 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
                 if self.abort(10) {
                     RecordIntake::Taken
                 } else {
-                    unreachable!("a checked header belongs to a live endpoint")
+                    RecordIntake::Blocked(wire)
                 }
             }
         }
     }
 
     /// Stage checked plaintext or authenticate and open a protected record in
-    /// place. Successful opening leaves the sequence unchanged for delivery;
-    /// a delivery that must wait reseals the record with [`Self::defer_record`].
+    /// place. Successful opening leaves the sequence unchanged for delivery.
     pub fn receive_record_for_delivery(&mut self, wire: Piece<B>) -> RecordDelivery<B>
     where
         B: AsRef<[u8]> + AsMut<[u8]>,
@@ -363,28 +355,23 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         }
     }
 
-    /// Return a ready record to its received wire image, unchanged endpoint
-    /// included, for a delivery that cannot take place yet.
-    pub fn defer_record(&self, ready: ReadyRecord<B>) -> Piece<B>
-    where
-        B: AsRef<[u8]> + AsMut<[u8]>,
-    {
-        let ReadyRecord { content, mut wire } = ready;
-        match self.read_state() {
-            ReadState::Open(session) => session
-                .state
-                .state
-                .state
-                .reseal(&content.opened_with, wire.as_mut()),
-            _ => unreachable!("only an open read direction stages a record"),
-        }
-        wire
+    /// Whether every outcome of a record fits: a delivery needs at most two
+    /// slots, and a fatal alert needs room behind the queued records.
+    fn room_for_any_outcome(&self) -> bool {
+        self.output_room(2) & self.alert_room()
     }
 
     fn receive_checked_body(&mut self, header: Header, mut wire: Piece<B>) -> RecordDelivery<B>
     where
         B: AsRef<[u8]> + AsMut<[u8]>,
     {
+        // Opening is in place. Without room for every outcome the record may
+        // have to wait, so it is copied first and restored on refusal.
+        let saved = if self.room_for_any_outcome() {
+            None
+        } else {
+            Some(wire.as_ref().to_vec())
+        };
         let verdict = match self.read_state() {
             ReadState::Open(session) => session
                 .state
@@ -394,19 +381,38 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
             _ => unreachable!("only an open read direction can admit a checked body"),
         };
         match verdict {
-            BodyCheck::Ready(content) => RecordDelivery::Ready(ReadyRecord { content, wire }),
-            BodyCheck::RejectedEarly => {
-                self.skip_after_server_hello(header.length);
-                RecordDelivery::Taken
-            }
-            BodyCheck::Fatal(alert) => {
-                self.reject_checked_body(alert);
-                RecordDelivery::Taken
-            }
+            BodyCheck::Ready(content) => RecordDelivery::Ready(ReadyRecord {
+                content,
+                wire,
+                saved,
+            }),
+            BodyCheck::RejectedEarly => self.skip_after_server_hello(header.length, wire, saved),
+            BodyCheck::Fatal(alert) => self.reject_checked_body(alert, wire, saved),
         }
     }
 
-    fn skip_after_server_hello(&mut self, ciphertext_bytes: usize) {
+    /// The record as received, after a refused outcome. A refusal happens
+    /// only without room for every outcome, when the record was copied.
+    pub(crate) fn restore(mut wire: Piece<B>, saved: Option<Vec<u8>>) -> Piece<B>
+    where
+        B: AsRef<[u8]> + AsMut<[u8]>,
+    {
+        match saved {
+            Some(saved) => wire.as_mut().copy_from_slice(&saved),
+            None => unreachable!("a record that can be refused was copied"),
+        }
+        wire
+    }
+
+    fn skip_after_server_hello(
+        &mut self,
+        ciphertext_bytes: usize,
+        wire: Piece<B>,
+        saved: Option<Vec<u8>>,
+    ) -> RecordDelivery<B>
+    where
+        B: AsRef<[u8]> + AsMut<[u8]>,
+    {
         let result = match self.live_mut() {
             Some(session) => session
                 .state
@@ -416,16 +422,25 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
             None => unreachable!("a checked body belongs to a live endpoint"),
         };
         match result {
-            EarlyRecord::Skipped => (),
-            EarlyRecord::LimitExceeded => self.reject_checked_body(10),
+            EarlyRecord::Skipped => RecordDelivery::Taken,
+            EarlyRecord::LimitExceeded => self.reject_checked_body(10, wire, saved),
             EarlyRecord::ForDelivery => unreachable!("trial decryption rejected the record"),
         }
     }
 
-    fn reject_checked_body(&mut self, alert: u8) {
+    fn reject_checked_body(
+        &mut self,
+        alert: u8,
+        wire: Piece<B>,
+        saved: Option<Vec<u8>>,
+    ) -> RecordDelivery<B>
+    where
+        B: AsRef<[u8]> + AsMut<[u8]>,
+    {
         if self.abort(alert) {
-            return;
+            RecordDelivery::Taken
+        } else {
+            RecordDelivery::Blocked(Self::restore(wire, saved))
         }
-        unreachable!("a checked body belongs to a live endpoint")
     }
 }

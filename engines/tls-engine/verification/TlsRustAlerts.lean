@@ -246,50 +246,68 @@ private def fatalEffects (code : U8) (alert : FatalAlert) : List (Effect (Output
   first alert ++ [.Protocol (.Log code), .Failed code] ++
     if closeAfter alert then [.CloseWrite] else []
 
-/-- A fatal alert replaces the FIFO and erases the live connection even
-when the FIFO was full. A closed write half needs no second close marker. -/
+private def retained (items : List (Effect (Output E))) (other : E → TlsEngine.Effect)
+    (alert : FatalAlert) : List (Effect (Output E)) :=
+  match alert with
+  | .Wire _ => items.filter (fun item => (TransportProofs.effect (Control.output other) item).isWire)
+  | _ => []
+
 private theorem finish_abort (inst : Aead A) (rust : Endpoint B A S P E T N)
-    (space : 6 ≤ N.val) (code : U8) (alert : FatalAlert) :
+    (other : E → TlsEngine.Effect) (notifies : Control.Notifies other)
+    (items : List (Effect (Output E))) (queued : QueueProofs.Holds rust.output items)
+    (code : U8) (alert : FatalAlert)
+    (space : (retained items other alert ++ fatalEffects code alert).length ≤ N.val) :
     ∃ next, TransportSessionConnectionBWritePTOutputN.finish_abort inst rust code alert = ok next ∧
       next.read = .Failed ∧ next.now_ms = rust.now_ms ∧
       next.outgoing = ⟨alloc.vec.Vec.new _, 0#usize⟩ ∧
-      QueueProofs.Holds next.output (fatalEffects code alert) := by
+      QueueProofs.Holds next.output (retained items other alert ++ fatalEffects code alert) := by
   obtain ⟨empty, created, emptyQueue⟩ := QueueProofs.new_spec (Effect (Output E)) N
-  let initialEffects : Result (_ × Bool) := match alert with
-    | .Closed => ok (empty, false)
-    | .Exhausted => ok (empty, true)
+  let initialEffects : Result (_ × _ × Bool) := match alert with
+    | .Closed => ok (rust, empty, false)
+    | .Held | .Exhausted => ok (rust, empty, true)
     | .Wire wire => do
-      let q ← Transport.push_terminal rust empty (.Protocol (.Alert wire))
-      ok (q, true)
-  have begin_ : ∃ q, initialEffects = ok (q, closeAfter alert) ∧ QueueProofs.Holds q (first alert) := by
+      let (q, base) ← Transport.take_records
+        (Output.Insts.Fictionet_engine_tlsTransportSealed E) rust
+      let q ← Transport.push_terminal base q (.Protocol (.Alert wire))
+      ok (base, q, true)
+  have begin_ : ∃ base q, initialEffects = ok (base, q, closeAfter alert) ∧
+      base.now_ms = rust.now_ms ∧
+      QueueProofs.Holds q (retained items other alert ++ first alert) := by
     cases alert with
-    | Closed => exact ⟨empty, rfl, emptyQueue⟩
-    | Exhausted => exact ⟨empty, rfl, emptyQueue⟩
+    | Closed => exact ⟨rust, empty, rfl, rfl, emptyQueue⟩
+    | Held | Exhausted => exact ⟨rust, empty, rfl, rfl, emptyQueue⟩
     | Wire wire =>
-      obtain ⟨q, ran, held⟩ := TransportProofs.push_terminal rust empty [] emptyQueue
-        (.Protocol (.Alert wire)) (by simp; omega)
-      exact ⟨q, by simp [initialEffects, ran, closeAfter], by simpa [first] using held⟩
-  obtain ⟨q, began, held⟩ := begin_
-  have bound : (first (E := E) alert).length ≤ 1 := by cases alert <;> simp [first]
-  obtain ⟨q₁, logged, logHeld⟩ := TransportProofs.push_terminal rust q _ held
-    (.Protocol (.Log code)) (by omega)
+      obtain ⟨kept, output, taken, held, _⟩ := TransportProofs.take_records_spec
+        (Output.Insts.Fictionet_engine_tlsTransportSealed E) (Control.output other)
+        (Control.output_sealed notifies) queued
+      obtain ⟨q, ran, held⟩ := TransportProofs.push_terminal { rust with output := output } kept _ held
+        (.Protocol (.Alert wire)) (by simp [retained, fatalEffects, first, closeAfter] at space; omega)
+      exact ⟨{ rust with output := output }, q,
+        by simp [initialEffects, taken, ran, closeAfter], rfl, by simpa [retained, first] using held⟩
+  obtain ⟨base, q, began, time, held⟩ := begin_
+  have bound : (retained items other alert ++ first alert).length + 2 +
+      (if closeAfter alert then 1 else 0) ≤ N.val := by
+    cases close : closeAfter alert <;> simp [fatalEffects, close, List.length_append] at space ⊢ <;> omega
+  simp only [List.length_append] at bound
+  obtain ⟨q₁, logged, logHeld⟩ := TransportProofs.push_terminal base q _ held
+    (.Protocol (.Log code)) (by simp only [List.length_append]; omega)
   obtain ⟨q₂, failed, failHeld⟩ := TransportProofs.push_terminal rust q₁ _ logHeld
-    (.Failed code) (by simp; omega)
+    (.Failed code) (by simp only [List.length_append, List.length_singleton] at *; omega)
   by_cases close : closeAfter alert = true
   · obtain ⟨q₃, closed, closeHeld⟩ := TransportProofs.push_terminal rust q₂ _ failHeld
-      .CloseWrite (by simp; omega)
-    refine ⟨{ rust with read := .Failed, output := q₃, outgoing := ⟨alloc.vec.Vec.new _, 0#usize⟩ },
-      ?_, rfl, rfl, rfl, ?_⟩
+      .CloseWrite (by simp only [List.length_append, List.length_singleton] at *; simp [close] at bound; omega)
+    refine ⟨{ base with read := .Failed, output := q₃, outgoing := ⟨alloc.vec.Vec.new _, 0#usize⟩ },
+      ?_, rfl, time, rfl, ?_⟩
     · unfold TransportSessionConnectionBWritePTOutputN.finish_abort
-      rw [created, bind_ok]
+      simp only [created, bind_ok]
       change (initialEffects >>= _) = _
       simp [began, logged, failed, close, closed, SendCursor.new]
     · simpa [fatalEffects, close, List.append_assoc] using closeHeld
   · have noClose : closeAfter alert = false := by simpa using close
-    refine ⟨{ rust with read := .Failed, output := q₂, outgoing := ⟨alloc.vec.Vec.new _, 0#usize⟩ },
-      ?_, rfl, rfl, rfl, ?_⟩
+    refine ⟨{ base with read := .Failed, output := q₂, outgoing := ⟨alloc.vec.Vec.new _, 0#usize⟩ },
+      ?_, rfl, time, rfl, ?_⟩
     · unfold TransportSessionConnectionBWritePTOutputN.finish_abort
-      rw [created, bind_ok]
+      simp only [created, bind_ok]
       change (initialEffects >>= _) = _
       simp [began, logged, failed, noClose, SendCursor.new]
     · simpa [fatalEffects, noClose, List.append_assoc] using failHeld
@@ -308,23 +326,114 @@ def PlainOrClosed (cfg : TlsEngine.Config) (rust : Endpoint B A S P E T N)
     alertKey s.state.state = .Plaintext ∧ (TlsEngine.recordTraffic cfg c 21).epoch = .plaintext
   | .Failed => True
 
+private theorem alert_available_agrees (inst : Aead A) (rust : Write A S)
+    (key : WriteKeyRep w k inst cfg rust c) :
+    ∃ available, Write.alert_available inst rust = ok available ∧
+      (available = true ↔ ¬ alertBudgetClosed k cfg c) := by
+  have selected : Write.alert_available inst rust =
+      match alertKey rust with
+      | .Plaintext => ok true
+      | .Protected dir => Traffic.write_available inst dir 21#u8 := by
+    cases early : rust.early <;> cases selected : rust.key <;>
+      simp [Write.alert_available, alertKey, early, selected]
+  rw [selected]
+  cases route : alertKey rust with
+  | Plaintext =>
+    have plain : (TlsEngine.recordTraffic cfg c 21).epoch = .plaintext := by
+      simpa [WriteKeyRep, route, DirectionRep] using key
+    exact ⟨true, rfl, by simp [alertBudgetClosed, plain]⟩
+  | Protected dir =>
+    obtain ⟨info, epoch, suite, seq, lim, _⟩ : DirectionRep w k inst (.Protected dir) c
+        (TlsEngine.recordTraffic cfg c 21) := by simpa [WriteKeyRep, route] using key
+    obtain ⟨allowed, ran, agrees⟩ := ok_of_spec (Sequence.write_available_agrees inst dir 21#u8)
+    refine ⟨allowed, ran, agrees.trans ?_⟩
+    constructor
+    · intro permit blocked
+      exact blocked.2.elim (fun spent => Nat.not_lt_of_ge spent (seq ▸ alert_limit permit))
+        (fun spent => Nat.not_lt_of_ge (spent info suite) (by simpa [seq, lim] using permit.1))
+    · intro available
+      by_contra denied
+      apply available
+      refine ⟨epoch, Or.inr ?_⟩
+      intro other same
+      have equal : other = info := Option.some.inj (same.symm.trans suite)
+      subst other
+      simpa [Sequence.permits, seq, lim, byte] using denied
+
+private def AbortAgreement (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (cfg : TlsEngine.Config) (inst : Aead A) (other : E → TlsEngine.Effect)
+    (s : Connection B (Write A S)) (c : TlsEngine.State) (code : U8)
+    (held room : Bool) : Prop :=
+  (∃ alert next, ConnectionBWrite.fatal_alert inst s code held room = ok (some alert, next) ∧
+    TlsEngine.Abort w k cfg c (byte code) (TlsEngine.erase c)
+      ((fatalEffects (E := E) code alert).map (TransportProofs.effect (Control.output other))) ∧
+    (∀ wire, alert = .Wire wire → room = true)) ∨
+  (ConnectionBWrite.fatal_alert inst s code held room = ok (none, s) ∧ room = false ∧
+    ∀ description d effects, TlsEngine.Abort w k cfg c description d effects →
+      effects.any TlsEngine.Effect.isWire = true ∧ effects.length = 4)
+
+private theorem fatal_selected (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (inst : Aead A) (code : U8) (s : Connection B (Write A S)) (c : TlsEngine.State)
+    (writeClosed : s.progress.write_closed = c.writeClosed)
+    (held room available : Bool) (heldEq : held = c.outgoing.any TlsEngine.Effect.isWire)
+    (availability : Write.alert_available inst s.state = ok available)
+    (budget : available = true ↔ ¬ alertBudgetClosed k cfg c)
+    (send : (∃ wire next d, Write.alert inst s.state 2#u8 code = ok (some wire, next) ∧
+        TlsEngine.SendRecord w k cfg { c with outgoing := [] } 21 (alertContent 2#u8 code) d
+          (Control.alertBytes wire)) ∨
+      (Write.alert inst s.state 2#u8 code = ok (none, s.state) ∧ alertBudgetClosed k cfg c)) :
+    AbortAgreement w k cfg inst other s c code held room := by
+  cases closed : c.writeClosed with
+  | true => exact .inl ⟨.Closed, s, by simp [ConnectionBWrite.fatal_alert, writeClosed, closed],
+      .closed c (byte code) closed, by intro wire equal; cases equal⟩
+  | false =>
+    cases holding : held with
+    | true => exact .inl ⟨.Held, s,
+        by simp [ConnectionBWrite.fatal_alert, writeClosed, closed],
+        .held c (byte code) closed (holding ▸ heldEq).symm, by intro wire equal; cases equal⟩
+    | false =>
+      have noHeld : c.outgoing.any TlsEngine.Effect.isWire = false := heldEq.symm.trans holding
+      by_cases refusal : room = false ∧ available = true
+      · refine .inr ⟨by simp [ConnectionBWrite.fatal_alert, writeClosed, closed,
+          availability, refusal.1, refusal.2], refusal.1, ?_⟩
+        intro description d effects aborting
+        cases aborting with
+        | alert => exact ⟨rfl, rfl⟩
+        | held _ _ h => simp [noHeld] at h
+        | closed _ h => simp [closed] at h
+        | exhausted _ _ epoch spent => exact (budget.mp refusal.2 ⟨epoch, spent⟩).elim
+      · rcases send with ⟨wire, next, d, ran, sent⟩ | ⟨ran, blocked⟩
+        · have enabled : available = true := by
+            by_contra disabled
+            have blocked : alertBudgetClosed k cfg c := by
+              by_contra unblocked
+              exact disabled (budget.mpr unblocked)
+            exact alert_exhausted_no_send (c := { c with outgoing := [] }) cfg blocked 2#u8 code _ _ sent
+          have roomTrue : room = true := by cases room <;> simp_all
+          exact .inl ⟨.Wire wire, { s with state := next },
+            by simp [ConnectionBWrite.fatal_alert, writeClosed, closed, availability, roomTrue, ran],
+            .alert c _ (byte code) _ closed noHeld sent,
+            by intro _ _; exact roomTrue⟩
+        · have disabled : available = false := by cases available <;> simp_all
+          exact .inl ⟨.Exhausted, s,
+            by simp [ConnectionBWrite.fatal_alert, writeClosed, closed, availability, disabled, ran],
+            .exhausted c (byte code) closed blocked.1 blocked.2, by intro _ equal; cases equal⟩
+
 private theorem fatal_plain_or_closed (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (inst : Aead A) (code : U8)
     (s : Connection B (Write A S)) (c : TlsEngine.State)
     (writeClosed : s.progress.write_closed = c.writeClosed)
+    (held room : Bool) (heldEq : held = c.outgoing.any TlsEngine.Effect.isWire)
     (plain : c.writeClosed = false → alertKey s.state = .Plaintext ∧
       (TlsEngine.recordTraffic cfg c 21).epoch = .plaintext) :
-    ∃ alert, ConnectionBWrite.fatal_alert inst s code = ok (alert, s) ∧
-      TlsEngine.Abort w k cfg c (byte code) (TlsEngine.erase c)
-        ((fatalEffects (E := E) code alert).map (TransportProofs.effect (Control.output other))) := by
+    AbortAgreement w k cfg inst other s c code held room := by
   cases closed : c.writeClosed with
   | true =>
-    refine ⟨.Closed, by simp [ConnectionBWrite.fatal_alert, writeClosed, closed], ?_⟩
-    exact TlsEngine.Abort.closed c (byte code) closed
+    exact .inl ⟨.Closed, s, by simp [ConnectionBWrite.fatal_alert, writeClosed, closed],
+      .closed c (byte code) closed, by intro wire equal; cases equal⟩
   | false =>
     obtain ⟨key, epoch⟩ := plain closed
-    refine ⟨.Wire (plaintextAlert 2#u8 code), ?_, ?_⟩
-    · have sealed : Write.alert inst s.state 2#u8 code =
+    have sealed : Write.alert inst s.state 2#u8 code =
           ok (some (plaintextAlert 2#u8 code), s.state) := by
         cases s with
         | mk progress exporters state =>
@@ -332,65 +441,66 @@ private theorem fatal_plain_or_closed (w : TlsEngine.Codec) (k : TlsEngine.Crypt
           | mk keyValue canceled state early =>
             cases early <;> cases keyValue <;> simp [alertKey] at key <;>
               simp [Write.alert, WriteKey.alert, plaintextAlert]
-      simp [ConnectionBWrite.fatal_alert, writeClosed, closed, sealed]
-    · rw [show (fatalEffects (E := E) code (.Wire (plaintextAlert 2#u8 code))).map
-          (TransportProofs.effect (Control.output other)) =
-          [.wire (Control.alertBytes (plaintextAlert 2#u8 code)), .log (byte code),
-            .failed (byte code), .closeWrite] by rfl, plaintext_wire w k services]
-      apply TlsEngine.Abort.alert c { c with outgoing := [] } _ _ closed
-      apply TlsEngine.SendRecord.plain _ _ _ 0x0303
-      · exact epoch
-      · decide
-      · simp [Tls.alertG]
-      · exact Or.inl rfl
-      · simp [TlsEngine.SendContentOk, Tls.alertG]
+    have available : Write.alert_available inst s.state = ok true := by
+      cases early : s.state.early <;> cases selected : s.state.key <;>
+        simp [alertKey, early, selected] at key <;> simp [Write.alert_available, early, selected]
+    apply fatal_selected w k inst code s c writeClosed held room true heldEq available
+      (by simp [alertBudgetClosed, epoch])
+    refine .inl ⟨plaintextAlert 2#u8 code, s.state, { c with outgoing := [] }, sealed, ?_⟩
+    rw [plaintext_wire w k services]
+    apply TlsEngine.SendRecord.plain _ _ _ 0x0303
+    · exact epoch
+    · decide
+    · simp [alertContent, Tls.alertG]
+    · exact Or.inl rfl
+    · simp [TlsEngine.SendContentOk, alertContent, Tls.alertG]
 
 private theorem fatal_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (code : U8) (s : Connection B (Write A S)) (c : TlsEngine.State)
     (writeClosed : s.progress.write_closed = c.writeClosed)
-    (key : WriteKeyRep w k inst cfg s.state c) :
-    ∃ alert next, ConnectionBWrite.fatal_alert inst s code = ok (alert, next) ∧
-      TlsEngine.Abort w k cfg c (byte code) (TlsEngine.erase c)
-        ((fatalEffects (E := E) code alert).map (TransportProofs.effect (Control.output other))) := by
-  cases closed : c.writeClosed with
-  | true =>
-    refine ⟨.Closed, s, by simp [ConnectionBWrite.fatal_alert, writeClosed, closed], ?_⟩
-    exact .closed c (byte code) closed
-  | false =>
-    let source := { c with outgoing := [] }
-    have key' : WriteKeyRep w k inst cfg s.state source := by
-      cases selected : alertKey s.state <;>
-        simp only [WriteKeyRep, selected, DirectionRep] at key ⊢ <;> exact key
-    rcases alert_send w k services aead inst cfg s.state source key' 2#u8 code with
-      ⟨wire, next, _, ran, send, _⟩ | ⟨ran, blocked⟩
-    · refine ⟨.Wire wire, { s with state := next }, ?_, ?_⟩
-      · simp [ConnectionBWrite.fatal_alert, writeClosed, closed, ran]
-      · exact .alert c _ (byte code) (Control.alertBytes wire) closed send
-    · refine ⟨.Exhausted, { s with state := s.state }, ?_, ?_⟩
-      · simp [ConnectionBWrite.fatal_alert, writeClosed, closed, ran]
-      · exact .exhausted c (byte code) blocked.1 blocked.2
-
-private def AbortAgreement (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
-    (cfg : TlsEngine.Config) (inst : Aead A) (other : E → TlsEngine.Effect)
-    (s : Connection B (Write A S)) (c : TlsEngine.State) (code : U8) : Prop :=
-  ∃ alert next, ConnectionBWrite.fatal_alert inst s code = ok (alert, next) ∧
-    TlsEngine.Abort w k cfg c (byte code) (TlsEngine.erase c)
-      ((fatalEffects (E := E) code alert).map (TransportProofs.effect (Control.output other)))
+    (key : WriteKeyRep w k inst cfg s.state c)
+    (held room : Bool) (heldEq : held = c.outgoing.any TlsEngine.Effect.isWire) :
+    AbortAgreement w k cfg inst other s c code held room := by
+  obtain ⟨available, availability, budget⟩ := alert_available_agrees inst s.state key
+  apply fatal_selected w k inst code s c writeClosed held room available heldEq availability budget
+  let source := { c with outgoing := [] }
+  have key' : WriteKeyRep w k inst cfg s.state source := by
+    cases selected : alertKey s.state <;>
+      simp only [WriteKeyRep, selected, DirectionRep] at key ⊢ <;> exact key
+  rcases alert_send w k services aead inst cfg s.state source key' 2#u8 code with
+    ⟨wire, next, d, ran, sent, _⟩ | ⟨ran, blocked⟩
+  · exact .inl ⟨wire, next, d, ran, sent⟩
+  · exact .inr ⟨ran, blocked⟩
 
 private theorem abort_running (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (inst : Aead A) (code : U8)
+    (notifies : Control.Notifies other)
     (rep : Control.Related octets rest other cfg rust spec)
     (active : spec.connection.failed = false)
     (abortAgreement : match rust.read with
       | .Open s | .Closed s => AbortAgreement w k cfg inst other s.state spec.connection code
+          (spec.connection.outgoing.any TlsEngine.Effect.isWire)
+          (decide ((spec.output.filter TlsEngine.Effect.isWire).length + 4 ≤ cfg.outputLimit))
       | .Failed => True) :
-    ∃ next effects, TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (true, next) ∧
+    (∃ next effects, TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (true, next) ∧
       TlsEngine.Abort w k cfg spec.connection (byte code) (TlsEngine.erase spec.connection) effects ∧
-      Control.Related octets rest other cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
+      (TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects).length
+        ≤ cfg.outputLimit ∧
+      Control.Related octets rest other cfg next ⟨TlsEngine.erase spec.connection,
+        TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects⟩) ∨
+    (TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (false, rust) ∧
+      ∀ description d effects, TlsEngine.Abort w k cfg spec.connection description d effects →
+        cfg.outputLimit < (TlsEngine.queueAfter spec.connection d spec.output effects).length) := by
+  have heldCall := TransportProofs.holds_record_spec
+    (Output.Insts.Fictionet_engine_tlsTransportSealed E) (Control.output other)
+    (Control.output_sealed notifies) rep.2.2.2.choose_spec.2.2
+  have roomCall := TransportProofs.alert_room_spec
+    (Output.Insts.Fictionet_engine_tlsTransportSealed E) (Control.output_sealed notifies) rep
   obtain ⟨cap, space, read, queue⟩ := rep
   obtain ⟨clock, live⟩ := read
   rcases spec with ⟨c, pending⟩
+  change c.failed = false at active
   cases h : rust.read with
   | Failed =>
     have erased : c = TlsEngine.erase c := by simpa [h] using live
@@ -401,113 +511,253 @@ private theorem abort_running (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
   | Open s | Closed s =>
     all_goals
       simp only [h] at live
-      have agrees : AbortAgreement w k cfg inst other s.state c code := by
+      have agrees : AbortAgreement w k cfg inst other s.state c code
+          (c.outgoing.any TlsEngine.Effect.isWire)
+          (decide ((pending.filter TlsEngine.Effect.isWire).length + 4 ≤ cfg.outputLimit)) := by
         simpa only [h] using abortAgreement
-      obtain ⟨alert, changed, selected, aborting⟩ := agrees
-      obtain ⟨next, terminated, dead, time, outgoing, held⟩ := finish_abort inst rust space code alert
-      refine ⟨next, _, ?_, aborting, ?_⟩
-      · simp only [TransportSessionConnectionBWritePTOutputN.abort, Transport.live_mut, h, bind_ok]
-        have same (status : ReadState (Session (Connection B (Write A S)) P T)) :
-            TransportSessionConnectionBWritePTOutputN.finish_abort inst { rust with read := status }
-              code alert = TransportSessionConnectionBWritePTOutputN.finish_abort inst rust code alert := by
+      rcases agrees with ⟨alert, changed, selected, aborting, allowed⟩ | ⟨selected, noRoom, allWire⟩
+      · obtain ⟨items, queued, exactQueue, _⟩ := queue
+        change pending = items.map (TransportProofs.effect (Control.output other)) at exactQueue
+        let effects := (fatalEffects (E := E) code alert).map (TransportProofs.effect (Control.output other))
+        have fits : (TlsEngine.queueAfter c (TlsEngine.erase c) pending effects).length ≤ cfg.outputLimit := by
+          cases alert with
+          | Wire wire =>
+            have enough := of_decide_eq_true (allowed wire rfl)
+            simpa [effects, fatalEffects, first, closeAfter, TlsEngine.queueAfter, TlsEngine.erase,
+              TransportProofs.effect, Control.output, TlsEngine.Effect.isWire, active]
+              using enough
+          | Closed | Held | Exhausted =>
+            simp [effects, fatalEffects, first, closeAfter, TlsEngine.queueAfter, TlsEngine.erase,
+              TransportProofs.effect, Control.output, TlsEngine.Effect.isWire, active]
+            omega
+        have filterEq : (items.filter (fun e => (TransportProofs.effect (Control.output other) e).isWire)).map
+            (TransportProofs.effect (Control.output other)) =
+            (items.map (TransportProofs.effect (Control.output other))).filter TlsEngine.Effect.isWire := by
+          clear queued exactQueue
+          induction items with
+          | nil => rfl
+          | cons item tail ih =>
+            cases wire : (TransportProofs.effect (Control.output other) item).isWire <;>
+              simp only [List.filter_cons, List.map_cons, wire, Bool.false_eq_true, ↓reduceIte, ih]
+        have queueEq : (retained items other alert ++ fatalEffects code alert).map
+            (TransportProofs.effect (Control.output other)) =
+            TlsEngine.queueAfter c (TlsEngine.erase c) pending effects := by
+          cases alert <;> simp [retained, effects, fatalEffects, first, closeAfter, TlsEngine.queueAfter,
+            TlsEngine.erase, TransportProofs.effect, Control.output, TlsEngine.Effect.isWire,
+            active, exactQueue, List.map_append]
+          exact filterEq
+        let current := { rust with read :=
+          match rust.read with | .Closed _ => .Closed { s with state := changed }
+                               | _ => .Open { s with state := changed } }
+        obtain ⟨next, terminated, dead, time, outgoing, held⟩ :=
+          finish_abort inst current other notifies items queued code alert
+            (by simpa [← queueEq, cap] using fits)
+        refine .inl ⟨next, effects, ?_, aborting, fits, ?_⟩
+        · simp [TransportSessionConnectionBWritePTOutputN.abort, heldCall, roomCall,
+            Transport.live_mut, h, selected, current] at terminated ⊢
+          simp [terminated]
+        · refine ⟨cap, space, ⟨by simpa [TlsEngine.erase, time, current] using clock,
+              by simp [dead, TlsEngine.erase]⟩,
+            retained items other alert ++ fatalEffects code alert, held, queueEq.symm, ?_⟩
+          rw [outgoing]
+          exact TransportProofs.cursor_starts (Control.output other)
+      · refine .inr ⟨?_, ?_⟩
+        · simp [TransportSessionConnectionBWritePTOutputN.abort, heldCall, roomCall,
+            Transport.live_mut, h, selected]
           cases rust
-          rfl
-        simp [selected, same, terminated]
-      · refine ⟨cap, space, ⟨by simpa [TlsEngine.erase, time] using clock, by simp [dead, TlsEngine.erase]⟩,
-          fatalEffects code alert, held, rfl, ?_⟩
-        rw [outgoing]
-        exact TransportProofs.cursor_starts (Control.output other)
+          simp_all
+        · intro description d effects aborting
+          obtain ⟨wire, count⟩ := allWire description d effects aborting
+          have erased := aborting.erased
+          have insufficient : cfg.outputLimit < (pending.filter TlsEngine.Effect.isWire).length + 4 := by
+            simpa using noRoom
+          simpa [erased, TlsEngine.queueAfter, TlsEngine.erase, active, wire, count] using insufficient
 
-/-- Termination with any protocol alert agrees with the spec's abort, including
-its effect order and exact erasure. The endpoint was live when it selected the alert. -/
+/-- Termination agrees with the spec's abort, including retained record order
+and exact erasure. Refusal preserves the endpoint and excludes every fitting abort. -/
 theorem abort_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (code : U8) (rep : Control.Related octets rest other cfg rust spec)
+    (notifies : Control.Notifies other)
     (active : spec.connection.failed = false)
     (keys : match rust.read with
       | .Open s | .Closed s => WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True) :
+    (∃ next effects, TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (true, next) ∧
+      TlsEngine.Abort w k cfg spec.connection (byte code) (TlsEngine.erase spec.connection) effects ∧
+      (TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects).length
+        ≤ cfg.outputLimit ∧
+      Control.Related octets rest other cfg next ⟨TlsEngine.erase spec.connection,
+        TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects⟩) ∨
+    (TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (false, rust) ∧
+      ∀ d effects, TlsEngine.Abort w k cfg spec.connection (byte code) d effects →
+        cfg.outputLimit < (TlsEngine.queueAfter spec.connection d spec.output effects).length) := by
+  have agreement : match rust.read with
+      | .Open s | .Closed s => AbortAgreement w k cfg inst other s.state spec.connection code
+          (spec.connection.outgoing.any TlsEngine.Effect.isWire)
+          (decide ((spec.output.filter TlsEngine.Effect.isWire).length + 4 ≤ cfg.outputLimit))
+      | .Failed => True := by
+    have held := rep.2.2.1.2
+    cases h : rust.read with
+    | Failed => trivial
+    | Open s | Closed s =>
+      all_goals
+        simp only [h] at held keys
+        exact fatal_agrees w k services aead inst code s.state spec.connection held.2.2.2.2.2.2.1 keys _ _ rfl
+  rcases abort_running w k inst code notifies rep active agreement with taken | ⟨refused, impossible⟩
+  · exact .inl taken
+  · exact .inr ⟨refused, impossible (byte code)⟩
+
+theorem abort_with_room (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (inst : Aead A) (code : U8) (rep : Control.Related octets rest other cfg rust spec)
+    (notifies : Control.Notifies other) (active : spec.connection.failed = false)
+    (keys : match rust.read with
+      | .Open s | .Closed s => WriteKeyRep w k inst cfg s.state.state spec.connection
+      | .Failed => True)
+    (room : (spec.output.filter TlsEngine.Effect.isWire).length + 4 ≤ cfg.outputLimit) :
     ∃ next effects, TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (true, next) ∧
       TlsEngine.Abort w k cfg spec.connection (byte code) (TlsEngine.erase spec.connection) effects ∧
-      Control.Related octets rest other cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
-  apply abort_running w k inst code rep active
-  have held := rep.2.2.1.2
-  cases h : rust.read with
-  | Failed => trivial
-  | Open s | Closed s =>
-    all_goals
-      simp only [h] at held keys
-      exact fatal_agrees w k services aead inst code s.state spec.connection held.2.2.2.2.2.2.1 keys
+      (TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects).length
+        ≤ cfg.outputLimit ∧
+      Control.Related octets rest other cfg next ⟨TlsEngine.erase spec.connection,
+        TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects⟩ := by
+  have witness : ∃ effects,
+      TlsEngine.Abort w k cfg spec.connection (byte code) (TlsEngine.erase spec.connection) effects := by
+    have live := rep.2.2.1.2
+    cases status : rust.read with
+    | Failed =>
+      simp only [status] at live
+      have dead : spec.connection.failed = true := congrArg TlsEngine.State.failed live
+      simp [active] at dead
+    | Open s | Closed s =>
+      all_goals
+        simp only [status] at live keys
+        rcases fatal_agrees (other := other) w k services aead inst code s.state spec.connection
+          live.2.2.2.2.2.2.1 keys (spec.connection.outgoing.any TlsEngine.Effect.isWire) true rfl with
+          ⟨alert, changed, ran, aborted, _⟩ | ⟨_, impossible, _⟩
+        · exact ⟨_, aborted⟩
+        · cases impossible
+  obtain ⟨effects, aborted⟩ := witness
+  have fits : (TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection)
+      spec.output effects).length ≤ cfg.outputLimit := by
+    cases aborted <;>
+      simp [TlsEngine.queueAfter, TlsEngine.erase, active, TlsEngine.Effect.isWire] <;> omega
+  rcases abort_agrees w k services aead inst code rep notifies active keys with
+    taken | ⟨_, excluded⟩
+  · exact taken
+  · exact (Nat.not_lt_of_ge fits (excluded _ _ aborted)).elim
+
+theorem abort_refusal_excludes (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (inst : Aead A) (code : U8) (rep : Control.Related octets rest other cfg rust spec)
+    (notifies : Control.Notifies other) (active : spec.connection.failed = false)
+    (keys : match rust.read with
+      | .Open s | .Closed s => WriteKeyRep w k inst cfg s.state.state spec.connection
+      | .Failed => True)
+    (refused : TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (false, rust)) :
+    ∀ description d effects, TlsEngine.Abort w k cfg spec.connection description d effects →
+      cfg.outputLimit < (TlsEngine.queueAfter spec.connection d spec.output effects).length := by
+  have agreement : match rust.read with
+      | .Open s | .Closed s => AbortAgreement w k cfg inst other s.state spec.connection code
+          (spec.connection.outgoing.any TlsEngine.Effect.isWire)
+          (decide ((spec.output.filter TlsEngine.Effect.isWire).length + 4 ≤ cfg.outputLimit))
+      | .Failed => True := by
+    have held := rep.2.2.1.2
+    cases h : rust.read with
+    | Failed => trivial
+    | Open s | Closed s =>
+      all_goals
+        simp only [h] at held keys
+        exact fatal_agrees w k services aead inst code s.state spec.connection held.2.2.2.2.2.2.1 keys _ _ rfl
+  rcases abort_running w k inst code notifies rep active agreement with
+    ⟨next, effects, taken, _⟩ | ⟨_, impossible⟩
+  · simp [refused] at taken
+  · exact impossible
 
 private theorem internal_failure_from_alert (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (inst : Aead A)
     (rep : Control.Related octets rest other cfg rust spec)
+    (notifies : Control.Notifies other)
     (abortAgreement : match rust.read with
       | .Open s | .Closed s => AbortAgreement w k cfg inst other s.state spec.connection 80#u8
+          (spec.connection.outgoing.any TlsEngine.Effect.isWire)
+          (decide ((spec.output.filter TlsEngine.Effect.isWire).length + 4 ≤ cfg.outputLimit))
       | .Failed => True) :
     Control.InputResult (Control.Related octets rest other cfg) w k cfg rust spec .internalFailure
       (TransportSessionConnectionBWritePTOutputN.internal_failure inst rust) := by
   rcases spec with ⟨c, pending⟩
   cases active : c.failed with
   | true =>
+    obtain ⟨items, _, _, cursor⟩ := rep.2.2.2
+    have heldCall := TransportProofs.holds_record_spec
+      (Output.Insts.Fictionet_engine_tlsTransportSealed E) (Control.output other)
+      (Control.output_sealed notifies) cursor
+    have roomCall := TransportProofs.alert_room_spec
+      (Output.Insts.Fictionet_engine_tlsTransportSealed E) (Control.output_sealed notifies) rep
     have read : rust.read = .Failed := by
       have live := rep.2.2.1.2
       cases h : rust.read <;> simp_all
     refine Or.inr ⟨?_, ?_⟩
     · simp [TransportSessionConnectionBWritePTOutputN.internal_failure,
-        TransportSessionConnectionBWritePTOutputN.abort, Transport.live_mut, read]
+        TransportSessionConnectionBWritePTOutputN.abort, heldCall, roomCall, Transport.live_mut, read]
     · intro target move
       cases move with
       | input c d _ _ _ step _ => cases step with
         | internalFailure _ _ running _ => simp [active] at running
   | false =>
-    obtain ⟨next, effects, ran, aborting, related⟩ :=
-      abort_running w k inst 80#u8 rep active abortAgreement
-    have fits := Control.pending_bound related
-    refine Or.inl ⟨next, ⟨TlsEngine.erase c, effects⟩, ran, ?_, related⟩
-    simpa [TlsEngine.erase, active] using (TlsEngine.Transition.input c (TlsEngine.erase c)
-        pending effects .internalFailure (.internalFailure c _ _ active aborting)
-        (by simpa [TlsEngine.erase, active] using fits) :
-      TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input .internalFailure) .silent _)
+    rcases abort_running w k inst 80#u8 notifies rep active abortAgreement with
+      ⟨next, effects, ran, aborting, fits, related⟩ | ⟨ran, impossible⟩
+    · exact Or.inl ⟨next, _, ran,
+        TlsEngine.Transition.input c (TlsEngine.erase c) pending effects .internalFailure
+          (.internalFailure c _ _ active aborting) fits, related⟩
+    · refine .inr ⟨ran, ?_⟩
+      intro target move
+      cases move with
+      | input _ _ _ _ _ step fits =>
+        cases step with
+        | internalFailure _ _ _ aborting => exact Nat.not_le_of_lt (impossible _ _ _ aborting) fits
 
 /-- Fatal termination is two-sided in closed or plaintext-write states.
 An erased connection refuses with the exact state and FIFO unchanged. -/
 theorem internal_failure_step_plain_or_closed (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (inst : Aead A)
     (rep : Control.Related octets rest other cfg rust spec)
+    (notifies : Control.Notifies other)
     (plain : PlainOrClosed cfg rust spec.connection) :
     Control.InputResult (Control.Related octets rest other cfg) w k cfg rust spec .internalFailure
       (TransportSessionConnectionBWritePTOutputN.internal_failure inst rust) := by
-  apply internal_failure_from_alert w k inst rep
+  apply internal_failure_from_alert w k inst rep notifies
   have held := rep.2.2.1.2
   cases h : rust.read with
   | Failed => trivial
   | Open s | Closed s =>
     all_goals
       simp only [h] at held
-      obtain ⟨alert, ran, aborting⟩ := fatal_plain_or_closed (other := other)
+      exact fatal_plain_or_closed (other := other)
         w k services inst 80#u8 s.state spec.connection held.2.2.2.2.2.2.1
+          _ _ rfl
           (by simpa [PlainOrClosed, h] using plain)
-      exact ⟨alert, s.state, ran, aborting⟩
 
-/-- Full fatal termination for plaintext, protected, exhausted and
-write-closed connections, including replacement of a full effect queue. -/
+/-- Fatal termination retains queued records before a sealed alert.
+Refusal preserves the endpoint when those records leave insufficient room. -/
 theorem internal_failure_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k) (inst : Aead A)
     (rep : Control.Related octets rest other cfg rust spec)
+    (notifies : Control.Notifies other)
     (keys : match rust.read with
       | .Open s | .Closed s => WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True) :
     Control.InputResult (Control.Related octets rest other cfg) w k cfg rust spec .internalFailure
       (TransportSessionConnectionBWritePTOutputN.internal_failure inst rust) := by
-  apply internal_failure_from_alert w k inst rep
+  apply internal_failure_from_alert w k inst rep notifies
   have held := rep.2.2.1.2
   cases h : rust.read with
   | Failed => trivial
   | Open s | Closed s =>
     all_goals
       simp only [h] at held keys
-      exact fatal_agrees w k services aead inst 80#u8 s.state spec.connection held.2.2.2.2.2.2.1 keys
+      exact fatal_agrees w k services aead inst 80#u8 s.state spec.connection held.2.2.2.2.2.2.1 keys _ _ rfl
 
 private inductive Warning where
   | close
@@ -626,7 +876,7 @@ private theorem warning_connection (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
       Control.Live octets (WriteRep w k inst cfg others) cfg { session with state := next } d) ∨
     (ConnectionBWrite.warning_alert inst session.state cmd.outcome = ok (none, session.state) ∧
       ∀ d effects, ¬ TlsEngine.Step w k cfg c cmd.input d effects) := by
-  obtain ⟨side, hello, client, server, closed, exporters, key, canceled, remainder⟩ := rep
+  obtain ⟨side, hello, client, server, closed, owed, exporters, key, canceled, remainder⟩ := rep
   have noStep (blocked : c.writeClosed = true ∨ alertBudgetClosed k cfg c) (d : TlsEngine.State)
       (effects : List TlsEngine.Effect) : ¬ TlsEngine.Step w k cfg c cmd.input d effects := by
     intro sent
@@ -663,6 +913,10 @@ private theorem warning_connection (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     rcases alert_send w k services aead inst cfg session.state.state c key 1#u8 cmd.code with
       ⟨wire, sealed, d, ran, sent, keyRep, stateSame, canceledSame⟩ | ⟨ran, blocked⟩
     · have same := sent.frame
+      have owes : Control.HelloOwed cfg session.state.progress.hello_reply (cmd.apply d) := by
+        rcases same with rfl | rfl
+        · cases cmd <;> exact owed
+        · cases cmd <;> unfold TlsEngine.bumpWrite <;> split <;> exact owed
       have keep : otherWriteFields (cmd.apply d) = otherWriteFields c := by
         rcases same with rfl | rfl
         · cases cmd <;> rfl
@@ -682,7 +936,7 @@ private theorem warning_connection (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         let next := { session.state with progress := { session.state.progress with write_closed := true }, state := sealed }
         refine .inl ⟨wire, next, Warning.close.apply d, ?_, ?_, isLive, readSame, timeSame, cursorSame,
           side, by simpa only [next, Warning.apply, helloSame] using hello,
-          client.trans clientSame.symm, server.trans serverSame.symm, rfl, exports, keyRep,
+          client.trans clientSame.symm, server.trans serverSame.symm, rfl, owes, exports, keyRep,
           canceledSame.trans (canceled.trans cancelSame.symm), ?_⟩
         · change Write.alert inst session.state.state 1#u8 0#u8 = _ at ran
           simp [ConnectionBWrite.warning_alert, closed, writeClosed, Warning.outcome, ran, next]
@@ -693,7 +947,7 @@ private theorem warning_connection (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         refine .inl ⟨wire, next, Warning.cancel.apply d, ?_, ?_, isLive, readSame, timeSame, cursorSame,
           side, by simpa only [next, Warning.apply, helloSame] using hello,
           client.trans clientSame.symm, server.trans serverSame.symm, closed.trans writeSame.symm,
-          exports, keyRep, rfl, ?_⟩
+          owes, exports, keyRep, rfl, ?_⟩
         · change Write.alert inst session.state.state 1#u8 90#u8 = _ at ran
           simp [ConnectionBWrite.warning_alert, closed, writeClosed, Warning.outcome, canceled,
             uncanceled.resolve_left (by intro h; cases h), ran, next]
@@ -707,7 +961,7 @@ private theorem warning_connection (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         refine .inl ⟨wire, next, Warning.cancelClose.apply d, ?_, ?_, isLive, readSame, timeSame, cursorSame,
           side, by simpa only [next, Warning.apply, helloSame] using hello,
           client.trans clientSame.symm, server.trans serverSame.symm, rfl,
-          exports, keyRep, rfl, ?_⟩
+          owes, exports, keyRep, rfl, ?_⟩
         · change Write.alert inst session.state.state 1#u8 0#u8 = _ at ran
           simp [ConnectionBWrite.warning_alert, closed, writeClosed, Warning.outcome, canceled,
             uncanceled.resolve_left (by intro h; cases h), ran, next]
@@ -816,8 +1070,8 @@ private theorem warning_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           · rw [warning_transport]
             simp only [empty', room', bind_ok, reduceIte, Transport.live_mut, h]
             simpa [ran, current, rest, h] using pushed
-          · simpa [running] using (TlsEngine.Transition.input c d pending effects cmd.input move
-              (by simpa [running, effects, Warning.effect_count] using fits) :
+          · simpa [TlsEngine.queueAfter, running] using (TlsEngine.Transition.input c d pending effects cmd.input move
+              (by simpa [TlsEngine.queueAfter, running, effects, Warning.effect_count] using fits) :
                 TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input cmd.input) .silent _)
           · exact ⟨cap, space, ⟨by simpa [time, timeSame, current] using clock, by
                 simpa [readSame, current, h, closed, read.2.1, running, rest] using live⟩,
@@ -838,19 +1092,19 @@ private theorem warning_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
       cases cmd
       · cases move with
         | close _ _ alive _ sent _ =>
-          simp [send_keeps_failed sent, alive] at enough
+          simp [TlsEngine.queueAfter, send_keeps_failed sent, alive] at enough
           simp only [Warning.slots, UScalar.ofNatCore_val_eq] at fits
           omega
       · cases move with
         | cancel _ _ alive _ _ room sent _ =>
-          simp [send_keeps_failed sent, alive] at enough
+          simp [TlsEngine.queueAfter, send_keeps_failed sent, alive] at enough
           simp only [Warning.slots, UScalar.ofNatCore_val_eq] at fits
           omega
         | cancelClose _ _ alive _ _ room _ _ => exact (room (budget alive)).elim
       · cases move with
         | cancel _ _ alive _ _ room _ _ => exact ((budget alive) room).elim
         | cancelClose _ _ alive _ _ room sent _ =>
-          simp [send_keeps_failed sent, alive] at enough
+          simp [TlsEngine.queueAfter, send_keeps_failed sent, alive] at enough
           simp only [Warning.slots, UScalar.ofNatCore_val_eq] at fits
           omega
 
@@ -935,7 +1189,7 @@ theorem cancel_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
   | Open session | Closed session =>
     all_goals
       simp only [h] at phase
-      obtain ⟨cmd, input, budget, selected⟩ := cancel_alert_agrees inst session.state.state phase.2.2.2.2.2.2.2.2.1
+      obtain ⟨cmd, input, budget, selected⟩ := cancel_alert_agrees inst session.state.state phase.2.2.2.2.2.2.2.2.2.1
       have result := warning_step w k services aead inst cmd rep (fun _ => budget)
       rw [input] at result
       have same : TransportSessionConnectionBWritePTOutputN.cancel inst rust =
@@ -952,6 +1206,7 @@ framed body still needs record protection and content processing. -/
 theorem receive_envelope_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (rep : Control.Related octets rest other cfg rust spec)
+    (notifies : Control.Notifies other)
     (keys : match rust.read with
       | .Open s | .Closed s => WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
@@ -980,20 +1235,37 @@ theorem receive_envelope_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
   | Complete header returned =>
     exact ⟨.Body header returned, rust, by simp [TransportSessionConnectionBWritePTOutputN.receive_envelope, ran],
       checked.1, rfl, checked.2⟩
-  | Malformed code =>
-    obtain ⟨running, readOpen, reads, error⟩ := checked
-    obtain ⟨next, effects, abort, aborted, related⟩ := abort_agrees w k services aead inst code rep running keys
-    have fits := Control.pending_bound related
-    refine ⟨.Taken, next, ?_, ⟨TlsEngine.erase spec.connection, effects⟩, ?_, related⟩
-    · simp [TransportSessionConnectionBWritePTOutputN.receive_envelope, ran, abort]
-    · rcases spec with ⟨c, pending⟩
-      change c.failed = false at running
-      simpa [TlsEngine.erase, running] using (TlsEngine.Transition.input c (TlsEngine.erase c)
-          pending effects (.record (bytes visible)) (.malformedRecord c _ _ _ _ running readOpen reads error aborted)
-          (by simpa [TlsEngine.erase, running] using fits) :
-        TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input (.record (bytes visible))) .silent _)
+  | Malformed code returned =>
+    obtain ⟨returnedEq, running, readOpen, reads, error⟩ := checked
+    rcases spec with ⟨c, pending⟩
+    change c.failed = false at running
+    change c.readClosed = false at readOpen
+    rcases abort_agrees w k services aead inst code rep notifies running keys with
+      ⟨next, effects, abort, aborted, fits, related⟩ | ⟨abort, impossible⟩
+    · refine ⟨.Taken, next, ?_, _, ?_, related⟩
+      · simp [TransportSessionConnectionBWritePTOutputN.receive_envelope, ran, abort]
+      · exact TlsEngine.Transition.input _ _ _ _ _
+          (.malformedRecord _ _ _ _ _ running readOpen reads error aborted) fits
+    · refine ⟨.Blocked returned, rust,
+        by simp [TransportSessionConnectionBWritePTOutputN.receive_envelope, ran, abort],
+        returnedEq, rfl, ?_⟩
+      intro target move
+      cases move with
+      | input _ _ _ _ _ step fits =>
+        cases step with
+        | ignored _ dead => simp [running, readOpen] at dead
+        | receive _ _ _ _ _ _ _ decoded _ => simp [error] at decoded
+        | malformedRecord _ _ other _ _ _ _ otherError aborted =>
+          have same : other = byte code := by simpa [error] using otherError.symm
+          subst other
+          exact Nat.not_le_of_lt (impossible _ _ aborted) fits
 
 #print axioms close_step
 #print axioms cancel_step
+#print axioms abort_agrees
+#print axioms abort_with_room
+#print axioms abort_refusal_excludes
+#print axioms internal_failure_step
+#print axioms receive_envelope_step
 
 end TlsRust.Alerts

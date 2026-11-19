@@ -2,7 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
+public import FictionetEngineTls.Groups.exporter_Digest
+public import FictionetEngineTls.Groups.record_AlertRecord
+public import FictionetEngineTls.Groups.control_Output_Insts_Fictionet_engine_tlsTransportSealed_is_record
+public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_ReadState
+public import FictionetEngineTls.Groups.record_Aead
+public import FictionetEngineTls.Groups.read_ReadKey
+public import FictionetEngineTls.Groups.record_WriteKey
+public import FictionetEngineTls.Groups.transport_Transport_queued_records_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,5 +39,20 @@ def transport.Transport.output_room
   let i ← fictionet_core.queue.Queue.impl.len self.output
   let i1 ← N - i
   ok (count <= i1)
+
+/-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::room_for_any_outcome]:
+    Source: 'engines/tls-engine/src/read.rs' -/
+def read.TransportSessionConnectionBWriteAReadPTOutputN.room_for_any_outcome
+  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
+  Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
+  (self : transport.Transport (transport.Session (control.Connection B
+  (write.Write A (read.Read A S))) P T) (control.Output E) N) :
+  Result Bool
+  := do
+  let b ← transport.Transport.output_room self 2#usize
+  let b1 ←
+    transport.Transport.alert_room
+      (control.Output.Insts.Fictionet_engine_tlsTransportSealed E) self
+  ok (b && b1)
 
 end fictionet_engine_tls

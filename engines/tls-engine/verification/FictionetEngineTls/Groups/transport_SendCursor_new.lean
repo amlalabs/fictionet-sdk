@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_new_closure
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_AlertRecord
+public import FictionetEngineTls.Groups.control_Output_Insts_Fictionet_engine_tlsTransportSealed_is_record
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
@@ -11,6 +12,7 @@ public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_FatalAlert
 public import FictionetEngineTls.Groups.transport_push_terminal
+public import FictionetEngineTls.Groups.transport_Effect_Insts_Fictionet_engine_tlsTransportSealed_is_record
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,33 +51,47 @@ def write.TransportSessionConnectionBWritePTOutputN.finish_abort
   Result (transport.Transport (transport.Session (control.Connection B
     (write.Write A S)) P T) (control.Output E) N)
   := do
-  let output ←
-    fictionet_core.queue.Queue.new (transport.Effect (control.Output E)) N
-  let (output1, close) ←
+  let (self1, output, close) ←
     match alert with
-    | write.FatalAlert.Closed => ok (output, false)
-    | write.FatalAlert.Exhausted => ok (output, true)
+    | write.FatalAlert.Closed =>
+      do
+      let q ←
+        fictionet_core.queue.Queue.new (transport.Effect (control.Output E)) N
+      ok (self, q, false)
+    | write.FatalAlert.Held =>
+      do
+      let q ←
+        fictionet_core.queue.Queue.new (transport.Effect (control.Output E)) N
+      ok (self, q, true)
+    | write.FatalAlert.Exhausted =>
+      do
+      let q ←
+        fictionet_core.queue.Queue.new (transport.Effect (control.Output E)) N
+      ok (self, q, true)
     | write.FatalAlert.Wire alert1 =>
       do
+      let (output1, self2) ←
+        transport.Transport.take_records
+          (control.Output.Insts.Fictionet_engine_tlsTransportSealed E) self
       let output2 ←
-        transport.push_terminal output (transport.Effect.Protocol
+        transport.push_terminal output1 (transport.Effect.Protocol
           (control.Output.Alert alert1))
-      ok (output2, true)
-  let output2 ←
-    transport.push_terminal output1 (transport.Effect.Protocol
+      ok (self2, output2, true)
+  let output1 ←
+    transport.push_terminal output (transport.Effect.Protocol
       (control.Output.Log description))
+  let output2 ←
+    transport.push_terminal output1 (transport.Effect.Failed description)
   let output3 ←
-    transport.push_terminal output2 (transport.Effect.Failed description)
-  let output4 ←
     if close
-    then transport.push_terminal output3 transport.Effect.CloseWrite
-    else ok output3
+    then transport.push_terminal output2 transport.Effect.CloseWrite
+    else ok output2
   let sc ← transport.SendCursor.new (control.Output E)
   ok
     {
-      self
+      self1
         with
-        read := transport.ReadState.Failed, output := output4, outgoing := sc
+        read := transport.ReadState.Failed, output := output3, outgoing := sc
     }
 
 end fictionet_engine_tls

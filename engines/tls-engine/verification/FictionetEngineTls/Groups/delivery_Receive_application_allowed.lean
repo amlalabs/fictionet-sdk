@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.control_Side
+public import FictionetEngineTls.Groups.control_HelloReply
 public import FictionetEngineTls.Groups.handshake_Reassembly
 public import FictionetEngineTls.Groups.read_OpenedWith
 public import FictionetEngineTls.Groups.delivery_Delivery
@@ -32,7 +33,8 @@ def delivery.Receive.application_allowed
   Result Bool
   := do
   match progress.side with
-  | control.Side.Client => ok progress.server_finished
+  | control.Side.Client =>
+    ok (progress.server_finished && progress.client_finished)
   | control.Side.Server =>
     if self.auth_response_pending
     then ok false

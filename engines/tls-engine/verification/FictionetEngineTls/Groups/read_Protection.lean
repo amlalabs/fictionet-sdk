@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.tickets_Tickets
@@ -14,8 +14,9 @@ public import FictionetEngineTls.Groups.read_ReadKey
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_RecordIntake
 public import FictionetEngineTls.Groups.record_PLAINTEXT_LIMIT
-public import FictionetEngineTls.Groups.transport_Transport_live_mut
+public import FictionetEngineTls.Groups.transport_SendCursor_holds_record_loop
 public import FictionetEngineTls.Groups.read_RecordDelivery
+public import FictionetEngineTls.Groups.read_BodyCheck
 public import FictionetEngineTls.Groups.read_Read_skip_before_server_hello
 public import FictionetEngineTls.Groups.write_TransportSessionConnectionBWritePTOutputN_receive_envelope
 @[expose] public section
@@ -140,8 +141,9 @@ def read.TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header
     let (b, self1) ←
       write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst self
         description
-    massert b
-    ok (write.RecordIntake.Taken, self1)
+    if b
+    then ok (write.RecordIntake.Taken, self1)
+    else ok (write.RecordIntake.Blocked wire, self1)
 
 /-- [fictionet_engine_tls::read::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, S>>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::receive_record_header]:
     Source: 'engines/tls-engine/src/read.rs'

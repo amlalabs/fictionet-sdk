@@ -123,7 +123,9 @@ impl<S> Receive<S> {
 
     const fn application_allowed<B>(&self, progress: &Progress<B>) -> bool {
         match progress.side {
-            Side::Client => progress.server_finished,
+            // Both Finished messages (RFC 8446 section 4.4.4): a client that
+            // closed before its own Finished refuses 0.5-RTT data.
+            Side::Client => progress.server_finished & progress.client_finished,
             Side::Server => {
                 if self.auth_response_pending {
                     return false;
@@ -190,7 +192,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
 {
     /// Authenticate and commit application, alert and incomplete handshake
     /// records after reserving their effects. The record is opened in place;
-    /// one that must wait for output room is resealed and returned unchanged.
+    /// one that must wait for output room is returned as received.
     /// Handshake content requiring further processing stays opened in place.
     pub fn receive_content(&mut self, wire: Piece<B>) -> ContentStep<B> {
         match self.receive_record_for_delivery(wire) {
@@ -215,14 +217,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
         };
         match plan {
             Delivery::Handshake => self.retain_handshake_fragment(ready),
-            Delivery::Reject(description) => self.reject_content(description),
+            Delivery::Reject(description) => self.reject_content(ready, description),
             _ => self.deliver_with_room(ready, plan),
         }
     }
 
     fn deliver_with_room(&mut self, ready: ReadyRecord<B>, plan: Delivery) -> ContentStep<B> {
         if !self.output_room(plan.slots()) {
-            return ContentStep::Blocked(self.defer_record(ready));
+            return ContentStep::Blocked(Self::received(ready));
         }
         self.commit_delivery(ready, plan)
     }
@@ -241,18 +243,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
             if rx.state.receiver.accepts_epoch(content.epoch) {
                 return ContentStep::Handshake(ready);
             }
-            return self.reject_content(10);
+            return self.reject_content(ready, 10);
         }
         rx.commit(&content.opened_with);
         ContentStep::Taken
     }
 
-    fn reject_content(&mut self, description: u8) -> ContentStep<B> {
-        assert!(
-            self.abort(description),
-            "the rejected record belongs to a live endpoint"
-        );
-        ContentStep::Taken
+    fn reject_content(&mut self, ready: ReadyRecord<B>, description: u8) -> ContentStep<B> {
+        if self.abort(description) {
+            ContentStep::Taken
+        } else {
+            ContentStep::Blocked(Self::received(ready))
+        }
+    }
+
+    fn received(ready: ReadyRecord<B>) -> Piece<B> {
+        let (wire, saved) = ready.into_saved();
+        Self::restore(wire, saved)
     }
 
     fn commit_delivery(&mut self, ready: ReadyRecord<B>, plan: Delivery) -> ContentStep<B> {

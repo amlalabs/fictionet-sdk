@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.control_Side
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.control_HelloReply
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.handshake_Reassembly
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.read_ReadKey
