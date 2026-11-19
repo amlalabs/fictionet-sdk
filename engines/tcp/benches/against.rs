@@ -127,6 +127,16 @@ fn main() {
         CAPACITY,
         CAPACITY
     );
+    if let Ok(name) = std::env::var("FORK_P_TRACE") {
+        let case = CASES
+            .into_iter()
+            .find(|case| case.to_string() == name)
+            .expect("FORK_P_TRACE must name a paired case");
+        println!("trace {case}:");
+        let ours = trace::<Ours>("fictionet", case);
+        let smol = trace::<Smol>("smoltcp", case);
+        println!("trace packets: fictionet {ours}; smoltcp {smol}");
+    }
     fictionet_bench_support::main();
     for row in ROWS.lock().unwrap().iter() {
         println!("{row}");
@@ -333,6 +343,7 @@ struct Link {
     retransmissions: u64,
     /// Every packet either side put on the link, outside counting.
     packets: u64,
+    trace: Option<Vec<Vec<u8>>>,
     probes: u64,
     closed: bool,
     client_seq: u32,
@@ -349,6 +360,7 @@ impl Link {
             high: None,
             retransmissions: 0,
             packets: 0,
+            trace: None,
             probes: 0,
             closed: false,
             client_seq: 0,
@@ -365,6 +377,9 @@ impl Link {
         self.probes = 0;
     }
     fn push(&mut self, bytes: Vec<u8>) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(bytes.clone());
+        }
         self.packets += 1;
         let from_client = u16::from_be_bytes([bytes[20], bytes[21]]) == 49152;
         if bytes[33] & flags::SYN != 0 {
@@ -901,6 +916,10 @@ impl<P: Pair> Drop for Input<P> {
     }
 }
 fn prepare<P: Pair>(case: Case) -> Input<P> {
+    prepare_with_trace(case, None)
+}
+
+fn prepare_with_trace<P: Pair>(case: Case, trace: Option<Vec<Vec<u8>>>) -> Input<P> {
     let mut p = P::new(if case == Case::Persist {
         CAPACITY
     } else {
@@ -916,6 +935,7 @@ fn prepare<P: Pair>(case: Case) -> Input<P> {
         p.check_prefill();
         assert!(p.link().closed, "prefill closes the advertised window");
     }
+    p.link().trace = trace;
     p.link().arm(case);
     let packet = if matches!(case, Case::SackNew | Case::SackDuplicate) {
         let mut bytes = vec![19; MSS];
@@ -942,6 +962,44 @@ fn prepare<P: Pair>(case: Case) -> Input<P> {
             .collect(),
         packet,
     }
+}
+
+fn trace<P: Pair>(side: &str, case: Case) -> u64 {
+    let mut input = prepare_with_trace::<P>(case, Some(Vec::new()));
+    exercise(&mut input, case);
+    let packets = input.pair.link().trace.take().unwrap();
+    let count = input.pair.link().packets;
+    assert_eq!(packets.len() as u64, count);
+    for bytes in packets {
+        let (packet, from_client) = decode(Rc::new(bytes));
+        let direction = if from_client { "C>S" } else { "S>C" };
+        let letters: String = [
+            (flags::SYN, 'S'),
+            (flags::ACK, 'A'),
+            (flags::FIN, 'F'),
+            (flags::RST, 'R'),
+            (flags::PSH, 'P'),
+            (flags::URG, 'U'),
+            (flags::ECE, 'E'),
+            (flags::CWR, 'C'),
+        ]
+        .into_iter()
+        .filter_map(|(flag, letter)| (packet.flags & flag != 0).then_some(letter))
+        .collect();
+        let sack: Vec<_> = packet.options.sack[..packet.options.sack_len as usize]
+            .iter()
+            .map(|block| format!("{}..{}", block.left, block.right))
+            .collect();
+        println!(
+            "{side} {direction} flags={letters} seq={} ack={} window={} payload={} sack=[{}]",
+            packet.seq,
+            packet.ack,
+            packet.window,
+            packet.payload.len(),
+            sack.join(", ")
+        );
+    }
+    count
 }
 
 #[inline(never)]
