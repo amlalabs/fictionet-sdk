@@ -32,10 +32,81 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 
 /-- The congestion counters inside the words `new_ack` and `duplicate_ack`
-compute with (`new_ack_spec`, `duplicate_ack_spec`). -/
+compute with: the MSS below `2^32` (its square fits a word), the counters
+below `2^63` (a counter plus an MSS fits a word). Inner's margin puts cwnd
+and the duplicate count below `2^62 + 2^32` at six cycles. -/
 def CongestionFits (c : TcpSpec.Congestion) : Prop :=
-  c.mss < 2 ^ 31 ∧ c.cwnd < 2 ^ 62 ∧ c.bytesAcked < 2 ^ 62 ∧ c.duplicateAcks < 2 ^ 62 ∧
-    c.limitedAllowance < 2 ^ 62
+  c.mss < 2 ^ 32 ∧ c.cwnd < 2 ^ 63 ∧ c.bytesAcked < 2 ^ 63 ∧ c.duplicateAcks < 2 ^ 63 ∧
+    c.limitedAllowance < 2 ^ 63
+
+open Aeneas.Std.WP in
+/-- RFC 5681 sections 3.1 and 3.2 (`TcpSpec.newAck`), `new_ack_spec` with
+every bound a word allows. -/
+theorem new_ack_wide (c : control.Congestion) (ch : control.Choice) (bc : Bool) (bytes : U64)
+    (mss : c.mss.val < 2 ^ 32) (cwnd : c.cwnd.val < 2 ^ 63)
+    (acked : c.bytes_acked.val < 2 ^ 63) (fresh : bytes.val < 2 ^ 63) :
+    control.new_ack c ch bc bytes ⦃ r => cong r = TcpSpec.newAck (cong c) (choice ch) bc bytes.val ⦄ := by
+  unfold control.new_ack
+  by_cases zero : bytes.val = 0
+  · have : bytes = 0#u64 := by scalar_tac
+    simp [this, TcpSpec.newAck, cong]
+  · have nonzero : ¬ bytes = 0#u64 := by intro h; apply zero; scalar_tac
+    simp only [nonzero, ↓reduceIte]
+    cases fr : c.fast_recovery
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      by_cases slow : c.cwnd.val < c.ssthresh.val ∨
+          (c.cwnd.val = c.ssthresh.val ∧ ch.slow_start_at_threshold = true)
+      · have cond : ((c.cwnd < c.ssthresh) || ((c.cwnd = c.ssthresh) && ch.slow_start_at_threshold)) = true := by
+          rcases slow with h | ⟨h, s⟩
+          · simp [show c.cwnd < c.ssthresh by scalar_tac]
+          · simp [show c.cwnd = c.ssthresh by scalar_tac, s]
+        simp only [cond, ↓reduceIte]
+        step* by scalar_tac
+        simp_all [cong, TcpSpec.newAck, choice]
+      · have cond : ((c.cwnd < c.ssthresh) || ((c.cwnd = c.ssthresh) && ch.slow_start_at_threshold)) = false := by
+          simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, Bool.and_eq_false_iff]
+          constructor
+          · intro h; exact slow (Or.inl (by scalar_tac))
+          · by_cases e : c.cwnd = c.ssthresh
+            · right; cases s : ch.slow_start_at_threshold
+              · rfl
+              · exact absurd (Or.inr ⟨by scalar_tac, s⟩) slow
+            · left; simpa using e
+        simp only [cond, Bool.false_eq_true, ↓reduceIte]
+        cases bc
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          by_cases cz : c.cwnd.val = 0
+          · have : c.cwnd = 0#u64 := by scalar_tac
+            simp only [this, ↓reduceIte]
+            step* by scalar_tac
+            simp_all [cong, TcpSpec.newAck, choice]
+          · have : ¬ c.cwnd = 0#u64 := by intro h; apply cz; scalar_tac
+            simp only [this, ↓reduceIte]
+            step* by scalar_tac
+            simp_all [cong, TcpSpec.newAck, choice]
+        · simp only [↓reduceIte]
+          step* by scalar_tac
+          all_goals simp_all [cong, TcpSpec.newAck, choice]
+          have notSlow : ¬(c.cwnd.val < c.ssthresh.val ∨
+              c.cwnd.val = c.ssthresh.val ∧ ch.slow_start_at_threshold = true) := by
+            rintro (h | ⟨h, s⟩)
+            · omega
+            · have := slow.2 h; simp_all
+          have notStep : ¬ c.cwnd.val ≤ c.bytes_acked.val + bytes.val := by omega
+          simp only [notSlow, notStep, ↓reduceIte]
+    · simp [cong, TcpSpec.newAck, zero, fr]
+
+open Aeneas.Std.WP in
+/-- RFC 5681 section 3.2 (`TcpSpec.duplicateAck`), `duplicate_ack_spec`
+with every bound a word allows. -/
+theorem duplicate_ack_wide (c : control.Congestion) (ch : control.Choice) (flight : U64)
+    (allow : Bool) (mss : c.mss.val < 2 ^ 32) (cwnd : c.cwnd.val < 2 ^ 63)
+    (count : c.duplicate_acks.val < 2 ^ 63) (limited : c.limited_allowance.val < 2 ^ 63) :
+    control.duplicate_ack c ch flight allow ⦃ r =>
+      cong r = TcpSpec.duplicateAck (cong c) (choice ch) flight.val allow ⦄ := by
+  unfold control.duplicate_ack
+  step* by scalar_tac
+  all_goals simp_all [cong, TcpSpec.duplicateAck, choice, TcpSpec.chosenThreshold]
 
 /-- The relation in the middle of an event moves to a scoreboard `sb` that
 views the spec TCB with reported ranges `x`. -/
@@ -125,15 +196,15 @@ theorem ack_advance_mid (W : World B S)
   have next0 : (s.tcb.snd_next.val : Int) = t.sndNext := r.sndNext
   have hc := r.congestion
   have hch : choice s.choice = a.choice := mid.frame.choice
-  have fmss : s.tcb.congestion.mss.val < 2 ^ 31 := by
+  have fmss : s.tcb.congestion.mss.val < 2 ^ 32 := by
     have := fits.1; rw [← hc] at this; exact this
-  have fcwnd : s.tcb.congestion.cwnd.val < 2 ^ 62 := by
+  have fcwnd : s.tcb.congestion.cwnd.val < 2 ^ 63 := by
     have := fits.2.1; rw [← hc] at this; exact this
-  have facked : s.tcb.congestion.bytes_acked.val < 2 ^ 62 := by
+  have facked : s.tcb.congestion.bytes_acked.val < 2 ^ 63 := by
     have := fits.2.2.1; rw [← hc] at this; exact this
-  have fdup : s.tcb.congestion.duplicate_acks.val < 2 ^ 62 := by
+  have fdup : s.tcb.congestion.duplicate_acks.val < 2 ^ 63 := by
     have := fits.2.2.2.1; rw [← hc] at this; exact this
-  have flim : s.tcb.congestion.limited_allowance.val < 2 ^ 62 := by
+  have flim : s.tcb.congestion.limited_allowance.val < 2 ^ 63 := by
     have := fits.2.2.2.2; rw [← hc] at this; exact this
   -- The reported blocks, the duplicate test and the recorded scoreboard.
   obtain ⟨blocks, count, fresh, hsb, hcount, hbl, hfr⟩ :=
@@ -149,7 +220,7 @@ theorem ack_advance_mid (W : World B S)
   · -- The ACK advances SND.UNA.
     have adv' : s.tcb.snd_una.val < ack.val ∧ ack.val ≤ s.tcb.snd_next.val := by omega
     obtain ⟨i, hi, hiv⟩ := acked_text_spec W s r (by omega) ack
-    have ibound : i.val < 2 ^ 62 := by
+    have ibound : i.val < 2 ^ 63 := by
       have e : (i.val : Int) = ((min (ack.val : Int) (t.finSeq.getD ack.val) -
           max t.sndUna (t.iss + 1)).toNat : Int) := by rw [hiv]; rfl
       have m1 : min (ack.val : Int) (t.finSeq.getD ack.val) ≤ ack.val := min_le_left _ _
@@ -157,7 +228,7 @@ theorem ack_advance_mid (W : World B S)
       have := flight
       omega
     obtain ⟨c, hcn, hcv⟩ := TableProofs.ok_of_spec
-      (new_ack_spec s.tcb.congestion s.choice s.tcb.byte_counting i fmss fcwnd facked ibound)
+      (new_ack_wide s.tcb.congestion s.choice s.tcb.byte_counting i fmss fcwnd facked ibound)
     obtain ⟨s2, h2, mid2⟩ := take_ack_mid W mid1 chain holds
       (show t.sndNext < 2 ^ 64 by omega) stale p ack adv.1 adv.2
     have h2' : rules.Tcp.take_ack W.asRef W.asMut W.clone W.services { s with peer := sb' } p
@@ -219,7 +290,7 @@ theorem ack_advance_mid (W : World B S)
       by_cases d : TcpSpec.isDuplicateAck t (segment W.view p) ack.val = true
       · obtain ⟨i, hi, hiv⟩ := TableProofs.ok_of_spec (sub0_spec s.tcb.snd_next s.tcb.snd_una)
         obtain ⟨c, hcn, hcv⟩ := TableProofs.ok_of_spec
-          (duplicate_ack_spec s.tcb.congestion s.choice i (!s.tcb.sack_enabled || fresh ||
+          (duplicate_ack_wide s.tcb.congestion s.choice i (!s.tcb.sack_enabled || fresh ||
               !s.tcb.sack_peer && (!s.tcb.sack_reported && decide (p.options.sack_len.val = 0)))
             fmss fcwnd fdup flim)
         refine ⟨c, by simp only [d, ↓reduceIte, hi, hcn, bind_ok], ?_⟩
@@ -581,6 +652,8 @@ theorem receive_ack_mid (W : World B S)
     · rw [hR, ite_of_neg _ _ hS]
       exact mid7
 
+#print axioms new_ack_wide
+#print axioms duplicate_ack_wide
 #print axioms mid_peer
 #print axioms ackAdvance_stays
 #print axioms sack_len_ne
