@@ -56,6 +56,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineOriginSpec
 -- `fields::origin_key` against `originKey`: what each step writes into scratch.
 @[default_target] lean_lib Http2EngineOrigin
+-- The port of an origin key (`port_kind`) and decimal numbers in scratch (`put_decimal`).
+@[default_target] lean_lib Http2EnginePort
 -- `fields::classify` against the spec's `classify`, by site.
 @[default_target] lean_lib Http2EngineClassifySpec
 -- The HPACK integer limits of the translated prefix-integer reader.
