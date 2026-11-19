@@ -249,7 +249,7 @@ theorem window_writeTraffic {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoin
   · rename_i h
     obtain ⟨_, _, _, ended, some_⟩ := h
     rcases phase with start | verify | fin
-    · exact absurd ⟨s6 (by simp [AfterEE, start]) some_, ended⟩ done
+    · exact absurd ⟨s6 (by simp [AfterEE, EarlyWindow, start]) some_, ended⟩ done
     · rw [s5 (Or.inr (Or.inr (by simp [LaterPhase, verify])))] at some_; cases some_
     · rw [s5 (Or.inr (Or.inr (by simp [LaterPhase, fin])))] at some_; cases some_
   · rfl
