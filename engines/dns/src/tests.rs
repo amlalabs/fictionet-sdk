@@ -1435,3 +1435,108 @@ fn a_malformed_query_to_a_listener_gets_formerr_and_nothing_else_does() {
         assert!(drain(&mut engine).is_empty());
     }
 }
+
+/// `two_sends` with lookup 1 sent once to its first server, at 1000 ms,
+/// its query still queued. Returns the lookup's slot.
+fn sent_once(engine: &mut Engine) -> usize {
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    engine.step(Input::Tick { elapsed_ms: 1000 });
+    assert_eq!(engine.queued(), 1);
+    engine.lookups.slot(0)
+}
+
+#[test]
+fn a_classic_retry_drops_the_queued_query_and_starts_a_round_without_opt() {
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    let before = engine.retained();
+    engine.retry_classic(slot);
+    let row = &engine.lookups.rows[slot];
+    assert_eq!(engine.queued(), 0);
+    assert_eq!(row.attempt_count, 0);
+    assert!(!row.edns);
+    assert_eq!(row.round_count, 0);
+    assert!(row.preferred.is_none());
+    assert_eq!(row.next, 1000);
+    // The query and one unit of work (two credits) are released.
+    assert_eq!(row.remaining, 0);
+    assert_eq!(engine.retained(), before - 3);
+    // With no work left the next retry spends nothing.
+    engine.retry_classic(slot);
+    assert_eq!(engine.retained(), before - 3);
+}
+
+#[test]
+fn a_tcp_retry_goes_to_the_server_that_truncated() {
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    let round = engine.lookups.rows[slot].round_count;
+    engine.retry_tcp(slot, 0);
+    let row = &engine.lookups.rows[slot];
+    assert_eq!(engine.queued(), 0);
+    assert!(row.tcp);
+    assert_eq!(row.preferred, Some(0));
+    assert_eq!(row.attempt_count, 0);
+    assert_eq!(row.round_count, round);
+    assert!(row.edns);
+    assert_eq!(row.next, 1000);
+    assert_eq!(row.remaining, 0);
+}
+
+#[test]
+fn a_failed_server_leaves_the_lookup_until_none_is_left() {
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    assert_eq!(engine.lookups.rows[slot].round_count, 1);
+    // Server 1 is still live: server 0 is removed and leaves the round,
+    // the queued query stays, and the lookup is due now.
+    engine.remove_server(0, slot, 0);
+    let row = &engine.lookups.rows[slot];
+    assert_eq!(row.removed, 1);
+    assert_eq!(row.round_count, 0);
+    assert_eq!(row.attempt_count, 1);
+    assert_eq!(row.next, 1000);
+    assert_eq!(row.remaining, 0);
+    assert_eq!(engine.queued(), 1);
+    // Removing the last live server fails the lookup.
+    engine.remove_server(0, slot, 1);
+    assert_eq!(engine.lookups(), 0);
+    match drain(&mut engine).as_slice() {
+        [
+            Output::Failed {
+                handle: 1,
+                why: Failure::NoServers,
+            },
+        ] => {}
+        _ => panic!("expected noServers alone"),
+    }
+}
+
+#[test]
+fn leaving_the_round_keeps_the_other_entries_in_order() {
+    let mut row = lookup::empty::<4, 4>();
+    row.request.server_count = 4;
+    row.round = [3, 1, 2, 0];
+    row.round_count = 3;
+    lookup::leave_round(&mut row, 1);
+    assert_eq!(row.round_count, 2);
+    assert_eq!(&row.round[..2], &[3, 2]);
+    // A server not in the round leaves it as it was.
+    lookup::leave_round(&mut row, 0);
+    assert_eq!(row.round_count, 2);
+    assert_eq!(&row.round[..2], &[3, 2]);
+    // Every other live server was tried: 2 and 3 are in the round, 0 is
+    // removed.
+    row.removed = 1;
+    assert!(lookup::others_tried(&row, 1));
+    assert!(!lookup::others_tried(&row, 3));
+    assert!(lookup::others_live(&row, 1));
+    row.removed = 0b1101;
+    assert!(!lookup::others_live(&row, 1));
+    assert!(lookup::others_live(&row, 0));
+}

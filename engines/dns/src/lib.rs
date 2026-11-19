@@ -41,6 +41,7 @@ mod lookup;
 pub mod message;
 mod names;
 mod reply;
+mod retry;
 mod rtt;
 mod server;
 mod slots;
@@ -1005,12 +1006,8 @@ impl<
     /// The row in slot `slot` offers `size` octets and has one unit of
     /// work less, with its two credits (`pendingCredits`).
     fn reduce_row(&mut self, slot: usize, size: u16) {
-        let row = &mut self.lookups.rows[slot];
-        row.udp_size = size;
-        if row.remaining > 0 {
-            row.remaining -= 1;
-            self.client_credits -= 2;
-        }
+        self.lookups.rows[slot].udp_size = size;
+        self.spend(slot);
     }
 
     /// Whether an outstanding lookup has handle `handle`.

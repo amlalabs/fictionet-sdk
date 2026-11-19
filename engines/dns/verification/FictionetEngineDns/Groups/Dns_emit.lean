@@ -9,7 +9,7 @@ public import FictionetEngineDns.Groups.CLOCK_LIMIT
 public import FictionetEngineDns.Groups.names_Name_ROOT
 public import FictionetEngineDns.Groups.tick_Dns_advance_loop
 public import FictionetEngineDns.Groups.message_Octets
-public import FictionetEngineDns.Groups.Dns_reduce_row
+public import FictionetEngineDns.Groups.retry_Dns_spend
 public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_Between
 public import FictionetEngineDns.Groups.lookup_lose

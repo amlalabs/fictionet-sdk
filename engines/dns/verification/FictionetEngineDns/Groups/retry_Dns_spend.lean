@@ -24,6 +24,30 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
+/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::spend]:
+    Source: 'engines/dns/src/retry.rs' -/
+def retry.Dns.spend
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  (slot : Std.Usize) :
+  Result (Dns B L S A C Q P X)
+  := do
+  let (row, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
+  if row.remaining > 0#u32
+  then
+    let i ← row.remaining - 1#u32
+    let i1 ← self.client_credits - 2#u64
+    let a := index_mut_back { row with remaining := i }
+    ok
+      {
+        self
+          with
+          client_credits := i1, lookups := { self.lookups with rows := a }
+      }
+  else
+    let a := index_mut_back row
+    ok { self with lookups := { self.lookups with rows := a } }
+
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::reduce_row]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.reduce_row
@@ -32,21 +56,9 @@ def Dns.reduce_row
   (slot : Std.Usize) (size : Std.U16) :
   Result (Dns B L S A C Q P X)
   := do
-  let (row, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
-  if row.remaining > 0#u32
-  then
-    let i ← row.remaining - 1#u32
-    let i1 ← self.client_credits - 2#u64
-    let a := index_mut_back { row with remaining := i, udp_size := size }
-    ok
-      {
-        self
-          with
-          client_credits := i1, lookups := { self.lookups with rows := a }
-      }
-  else
-    let a := index_mut_back { row with udp_size := size }
-    ok { self with lookups := { self.lookups with rows := a } }
+  let (p, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
+  let a := index_mut_back { p with udp_size := size }
+  retry.Dns.spend { self with lookups := { self.lookups with rows := a } } slot
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::reduce_udp]:
     Source: 'engines/dns/src/lib.rs' -/

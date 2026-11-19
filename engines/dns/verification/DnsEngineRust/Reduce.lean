@@ -1,4 +1,4 @@
-import DnsEngineRust.ServiceTcp
+import DnsEngineRust.Spend
 
 /-! # The EDNS size fallback: `Input::ReduceUdp`
 
@@ -108,132 +108,31 @@ theorem reduce_row_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Re
     {p : Pending S A} (hp : (live st.lookups)[at'.val]? = some p) (size : U16) :
     ∃ st', Dns.reduce_row st slot size = ok st' ∧
       Rel cfg st' { s with lookups := s.lookups.set at'.val (reducedRow (pendView p) (fin16 size)) } := by
-  have hlo := h.lookupsOk
-  have hplive : p ∈ live st.lookups := List.mem_of_getElem? hp
-  have hrow := h.rows p hplive
   obtain ⟨hslotL, hpe, hrowp, hlen, hsp⟩ := row_at h at' hat slot hslot hp
-  have hrem : (pendView p).remaining = p.remaining.val := rfl
+  have hrow := h.rows p (List.mem_of_getElem? hp)
   have hpc : DnsEngine.pendingCredits (pendView p) ≤ st.client_credits.val := by
     rw [h.credits]
     exact pending_le_credits s.lookups _ (by rw [← hsp]; exact List.getElem_mem hlen)
-  let R := reducedRow (pendView p) (fin16 size)
-  -- The new remaining work and credits, in both branches.
-  obtain ⟨r', c', hrun, hr', hc'⟩ : ∃ (r' : U32) (c' : U64),
-      Dns.reduce_row st slot size = ok { st with
-        client_credits := c'
-        lookups := { st.lookups with
-          rows := st.lookups.rows.set slot { p with udp_size := size, remaining := r' } } } ∧
-      r'.val = p.remaining.val - 1 ∧
-      c'.val + DnsEngine.pendingCredits (pendView p) =
-        st.client_credits.val + DnsEngine.pendingCredits R := by
-    by_cases hpos : 0 < p.remaining.val
-    · obtain ⟨r', hr', hr'v⟩ := TableProofs.ok_of_spec (U32.sub_spec (x := p.remaining)
-        (y := 1#u32) (by scalar_tac))
-      have hcr : 3 ≤ st.client_credits.val := by
-        unfold DnsEngine.pendingCredits at hpc; rw [hrem] at hpc; omega
-      obtain ⟨c', hc', hc'v⟩ := TableProofs.ok_of_spec (U64.sub_spec (x := st.client_credits)
-        (y := 2#u64) (by scalar_tac))
-      have hr'v' : r'.val = p.remaining.val - 1 := by simp at hr'v; omega
-      have hc'v' : c'.val = st.client_credits.val - 2 := by simp at hc'v; omega
-      have hgt : p.remaining > 0#u32 := by scalar_tac
-      refine ⟨r', c', ?_, hr'v', ?_⟩
-      · unfold Dns.reduce_row
-        have hne0 : p.remaining.val ≠ 0 := by omega
-        simp [Array.index_mut_usize, index_ok _ _ hslotL, hpe, hgt, hr', hc', hne0]
-      · simp only [R, reducedRow, DnsEngine.pendingCredits, hrem]
-        omega
-    · have hz : p.remaining.val = 0 := by omega
-      have hng : ¬ p.remaining > 0#u32 := by scalar_tac
-      refine ⟨p.remaining, st.client_credits, ?_, by omega, ?_⟩
-      · unfold Dns.reduce_row
-        simp [Array.index_mut_usize, index_ok _ _ hslotL, hpe, hng, hz]
-      · simp only [R, reducedRow, DnsEngine.pendingCredits, hrem, hz]
+  let p1 : Pending S A := { p with udp_size := size }
+  let st0 : Dns B L S A C Q P X :=
+    { st with lookups := { st.lookups with rows := st.lookups.rows.set slot p1 } }
+  have hpe1 : st0.lookups.rows.val[slot.val]'(by rw [array_length]; exact hslotL) = p1 := by
+    simp [st0, Array.set_val_eq]
+  obtain ⟨r', c', hrun, hr', hc'⟩ := spend_spec st0 slot hslotL hpe1 (by
+    unfold DnsEngine.pendingCredits at hpc; exact hpc)
+  have hr2 : r'.val = p.remaining.val - 1 := hr'
+  have hc2 : c'.val + (2 * p.remaining.val + 1) = st.client_credits.val + (2 * r'.val + 1) := hc'
   let p2 : Pending S A := { p with udp_size := size, remaining := r' }
   have hrow2 : RowOk cfg p2 := { hrow with work := by have := hrow.work; simp only [p2]; omega }
-  have hview2 : pendView p2 = R := by
-    simp only [p2, R, reducedRow, pendView, hr']
+  have hview2 : pendView p2 = reducedRow (pendView p) (fin16 size) := by
+    simp only [p2, reducedRow, pendView, hr']
     rfl
-  let st1 : Dns B L S A C Q P X :=
-    { st with
-      client_credits := c'
-      lookups := { st.lookups with rows := st.lookups.rows.set slot p2 } }
-  have hlive1 : live st1.lookups = (live st.lookups).set at'.val p2 :=
-    live_set_at hlo at'.val hat slot hslot p2
-  have hR : R.attempts = s.lookups[at'.val].attempts := by rw [hsp]; rfl
-  refine ⟨st1, hrun, ?_⟩
-  exact
-    { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
-      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, replies := h.replies, now := h.now,
-      zones := h.zones, asked := h.asked, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
-      rtts := h.rtts, rttValues := h.rttValues, idle := h.idle, draws := h.draws,
-      lookupsOk := ⟨hlo.count, hlo.nodup, hlo.bound⟩
-      lookups := by
-        show s.lookups.set at'.val R = (live st1.lookups).map pendView
-        rw [hlive1, List.map_set, ← h.lookups, hview2]
-      lookupCount := by
-        show (s.lookups.set at'.val R).length ≤ _
-        rw [List.length_set]; exact h.lookupCount
-      rows := by
-        intro q hq
-        rw [hlive1] at hq
-        rcases List.mem_or_eq_of_mem_set hq with hq | rfl
-        · exact h.rows q hq
-        · exact hrow2
-      handles := by
-        show ((s.lookups.set at'.val R).map (·.request.handle)).Nodup
-        have : (s.lookups.set at'.val R).map (·.request.handle) =
-            s.lookups.map (·.request.handle) := by
-          rw [List.map_set]
-          have hh : R.request.handle = (s.lookups.map (·.request.handle))[at'.val]'(by
-              simpa using hlen) := by
-            rw [List.getElem_map, hsp]; rfl
-          rw [hh, List.set_getElem_self]
-        rw [this]; exact h.handles
-      credits := by
-        show c'.val = DnsEngine.clientCredits (s.lookups.set at'.val R)
-        have hs := credits_set s.lookups at'.val hlen R
-        rw [hsp] at hs
-        rw [h.credits] at hc'
-        omega
-      connectionCount := h.connectionCount, connections := h.connections,
-      openingCount := h.openingCount, opening := h.opening
-      output := by
-        obtain ⟨xs, hx, hs, hlv⟩ := h.output
-        have hsame : ∀ i ∈ liveSlots st.lookups,
-            ((st.lookups.rows.set slot p2).val[i.val]?).map currentView =
-              (st.lookups.rows.val[i.val]?).map currentView := by
-          intro i _
-          rw [Array.set_val_eq, List.getElem?_set]
-          by_cases hi : slot.val = i.val
-          · rw [← hi, hrowp]
-            simp [array_length, hslotL, currentView, p2]
-          · simp [hi]
-        refine ⟨xs, hx, ?_, ?_⟩
-        · show s.output = xs.map (outView cfg (st.lookups.rows.set slot p2))
-          rw [hs, outView_congr hsame xs hlv]
-        · intro q hq
-          have := hlv q hq
-          cases q with
-          | Query r' id' slot' opt' =>
-            obtain ⟨hin, q, hq, hk⟩ := this
-            refine ⟨hin, ?_⟩
-            show ∃ q', (st.lookups.rows.set slot p2).val[slot'.val]? = some q' ∧ _
-            rw [Array.set_val_eq, List.getElem?_set]
-            by_cases hi : slot.val = slot'.val
-            · rw [← hi] at hq
-              rw [hrowp] at hq
-              cases hq
-              refine ⟨p2, by simp [← hi, array_length, hslotL], ?_⟩
-              exact hk
-            · exact ⟨q, by simp [hi, hq], hk⟩
-          | Connect _ _ => trivial
-          | Close _ => trivial
-          | Failed _ _ => trivial
-          | Respond _ _ => trivial
-      keys := by
-        show (attemptKeys (s.lookups.set at'.val R)).Nodup
-        rw [attemptKeys_set_same s.lookups at'.val hlen R hR]
-        exact h.keys }
+  refine ⟨_, ?_, hview2 ▸ rel_set_row h at' hat slot hslot hp p2 rfl rfl rfl hrow2 c' (by
+    simp only [DnsEngine.pendingCredits, pendView, p2]; omega)⟩
+  have hcall : Dns.reduce_row st slot size = retry.Dns.spend st0 slot := by
+    simp [Dns.reduce_row, Array.index_mut_usize, index_ok _ _ hslotL, hpe, st0, p1]
+  rw [hcall, hrun]
+  simp only [st0, set_set_same, p1, p2]
 
 /-- The live row with handle `handle`, when there is one: `find` gives its
 position. -/

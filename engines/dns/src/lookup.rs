@@ -193,6 +193,58 @@ pub fn all_in_round<const S: usize, const A: usize>(
     true
 }
 
+/// Whether a server other than `server` is not removed: the live servers
+/// `removeServer` keeps are not all gone.
+pub fn others_live<const S: usize, const A: usize>(pending: &Pending<S, A>, server: usize) -> bool {
+    let count = server_count(&pending.request);
+    let mut other = 0;
+    while other < count {
+        if other != server {
+            if !removed(pending, other) {
+                return true;
+            }
+        }
+        other += 1;
+    }
+    false
+}
+
+/// Whether every server other than `server` that is not removed was
+/// tried in this round (`removeServer`'s test for a new round).
+pub fn others_tried<const S: usize, const A: usize>(
+    pending: &Pending<S, A>,
+    server: usize,
+) -> bool {
+    let count = server_count(&pending.request);
+    let mut other = 0;
+    while other < count {
+        if other != server {
+            if !removed(pending, other) {
+                if !in_round(pending, other) {
+                    return false;
+                }
+            }
+        }
+        other += 1;
+    }
+    true
+}
+
+/// The round without server `server` (`removeServer`'s `tried`): its
+/// entry, when it has one, is taken out and the later ones move down.
+pub fn leave_round<const S: usize, const A: usize>(pending: &mut Pending<S, A>, server: usize) {
+    let place = round_place(pending, server);
+    let count = pending.round_count;
+    if place < count {
+        let mut at = place;
+        while at + 1 < count {
+            pending.round[at] = pending.round[at + 1];
+            at += 1;
+        }
+        pending.round_count = count - 1;
+    }
+}
+
 /// RFC 1035 sections 4.2.1 and 7.2 (`NextServer`): an eligible server,
 /// the one that sent TC when there is one, otherwise one not tried in this
 /// round unless every eligible server was (`all_in`).

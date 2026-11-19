@@ -65,7 +65,7 @@ impl<
     /// `finish` with a failure: drop the lookup's queued queries
     /// (`clearQueries`: they are the queries naming its slot), release it
     /// and its credits, and queue its result.
-    fn finish(&mut self, at: usize, why: Failure) {
+    pub(crate) fn finish(&mut self, at: usize, why: Failure) {
         let slot = self.lookups.slot(at);
         if slot < L {
             let handle = self.lookups.rows[slot].request.handle;
