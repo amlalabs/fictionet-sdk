@@ -1,4 +1,5 @@
 import IpRustIcmpArms4b
+import IpRustProbe4
 import IpGood
 import IpRustSendOptions
 
@@ -440,82 +441,6 @@ section Paths
 
 variable {B : Type}
 
-/-- Once a row is found, `path_index_loop` keeps it. -/
-theorem path_index_loop_found {Q S F H : Usize} (s : engine.Ip B Q S F H)
-    (src dst : types.Address) (tos : U8) (found : Usize) (ne : found ≠ H) :
-    ∀ n (i : Usize), s.paths.len.val - i.val = n →
-      pmtu.Ip.path_index_loop s src dst tos i found = ok found
-  | n, i, hn => by
-    rw [pmtu.Ip.path_index_loop]
-    by_cases lt : i < s.paths.len
-    · have lt' : i.val < s.paths.len.val := (UScalar.lt_equiv _ _).mp lt
-      obtain ⟨i2, hi2, hv⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
-        (by scalar_tac))
-      simp at hv
-      have := path_index_loop_found s src dst tos found ne (n - 1) i2 (by omega)
-      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, ne, hi2, this]
-    · simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
-  termination_by n => n
-  decreasing_by omega
-
-/-- `path_index_loop` from row `i` with nothing found yet: the first row
-from `i` on whose view is on the path, or `H` when none is. -/
-theorem path_index_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
-    {xs : List engine.PathMtu} (h : RowsHolds s.paths xs)
-    (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination)
-    (src dst : types.Address) (tos : U8) :
-    ∀ n (i : Usize), xs.length - i.val = n → i.val ≤ xs.length →
-      ∃ at_, pmtu.Ip.path_index_loop s src dst tos i H = ok at_ ∧
-        ((i.val ≤ at_.val ∧ ∃ lt : at_.val < xs.length,
-            (path xs[at_.val]).on (isV6 dst) (addr src) (addr dst) tos.val = true ∧
-            ∀ k (hk : k < at_.val), i.val ≤ k →
-              (path (xs[k]'(by omega))).on (isV6 dst) (addr src) (addr dst) tos.val = false) ∨
-          (at_ = H ∧ ∀ k (hk : k < xs.length), i.val ≤ k →
-              (path xs[k]).on (isV6 dst) (addr src) (addr dst) tos.val = false))
-  | n, i, hn, hi => by
-    rw [pmtu.Ip.path_index_loop]
-    have hl := h.1
-    have hN := h.2.1
-    by_cases lt : i < s.paths.len
-    · have lt' : i.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
-      have get := rows_get_spec h i
-      rw [List.getElem?_eq_getElem lt'] at get
-      have fe := fam xs[i.val] (List.getElem_mem lt')
-      obtain ⟨i2, hi2, hv⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
-        (by scalar_tac))
-      simp at hv
-      by_cases hit : (path xs[i.val]).on (isV6 dst) (addr src) (addr dst) tos.val = true
-      · have neH : i ≠ H := fun e => by
-          have : i.val = H.val := by rw [e]
-          omega
-        have keep := path_index_loop_found s src dst tos i neH (s.paths.len.val - i2.val) i2 rfl
-        refine ⟨i, ?_, .inl ⟨le_refl _, lt', hit, fun k hk hik => by omega⟩⟩
-        simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, get, path_on_spec _ fe, hit,
-          hi2, keep]
-      · have miss : (path xs[i.val]).on (isV6 dst) (addr src) (addr dst) tos.val = false := by
-          simpa using hit
-        obtain ⟨at_, run, out⟩ := path_index_loop_spec s h fam src dst tos (n - 1) i2
-          (by omega) (by omega)
-        refine ⟨at_, ?_, ?_⟩
-        · simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, get, path_on_spec _ fe, miss,
-            Bool.false_eq_true, hi2, run]
-        · rcases out with ⟨le, lt2, on, before⟩ | ⟨eq, none⟩
-          · refine .inl ⟨by omega, lt2, on, fun k hk hik => ?_⟩
-            by_cases e : k = i.val
-            · subst e; exact miss
-            · exact before k hk (by omega)
-          · refine .inr ⟨eq, fun k hk hik => ?_⟩
-            by_cases e : k = i.val
-            · subst e; exact miss
-            · exact none k hk (by omega)
-    · have ge : xs.length ≤ i.val := by
-        have : ¬ s.paths.len.val > i.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
-        omega
-      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
-      exact ⟨H, rfl, .inr ⟨rfl, fun k hk hik => by omega⟩⟩
-  termination_by n => n
-  decreasing_by omega
-
 /-- RFC 1191 6.2: the IPv4 path a Too Big names, looked up as `too_big4`
 does (`path_index`, then `path_entry`): the row held for it, whose view is
 `Machine.pathEntry`'s, or none and a new entry at the first-hop MTU. -/
@@ -533,16 +458,40 @@ theorem path_lookup4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
           (path e).mtu = (conf s.config Q S F H).mtu4)) := by
   obtain ⟨xs, h, hm⟩ := rel.paths
   have fam := paths_family rel hm
-  obtain ⟨at_, run, out⟩ := path_index_loop_spec s h fam (.V4 src) (.V4 dst) tos _ 0#usize rfl
+  obtain ⟨at_, run, atv⟩ := path_index_loop_spec s h fam (.V4 src) (.V4 dst) tos _ 0#usize H rfl
     (by simp)
+  rw [ite_yes rfl] at atv
+  simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, Nat.add_zero,
+    Option.map_id'] at atv
+  have out : (∃ lt : at_.val < xs.length,
+        (path xs[at_.val]).on (isV6 (.V4 dst)) (addr (.V4 src)) (addr (.V4 dst)) tos.val = true ∧
+        ∀ k (hk : k < at_.val),
+          (path (xs[k]'(by omega))).on (isV6 (.V4 dst)) (addr (.V4 src)) (addr (.V4 dst))
+            tos.val = false) ∨
+      (at_ = H ∧ ∀ k (hk : k < xs.length),
+        (path xs[k]).on (isV6 (.V4 dst)) (addr (.V4 src)) (addr (.V4 dst)) tos.val = false) := by
+    cases hf : xs.findIdx? (onPath (.V4 src) (.V4 dst) tos) with
+    | some j =>
+      rw [hf] at atv
+      obtain ⟨lt, on, before⟩ := List.findIdx?_eq_some_iff_getElem.mp hf
+      have aj : at_.val = j := by simpa using atv
+      refine .inl ⟨by omega, ?_, fun k hk => ?_⟩
+      · simpa [onPath, aj] using on
+      · simpa [onPath] using before k (by omega)
+    | none =>
+      rw [hf] at atv
+      have aH : at_ = H := UScalar.eq_of_val_eq (by simpa using atv)
+      refine .inr ⟨aH, fun k hk => ?_⟩
+      have := List.findIdx?_eq_none_iff.mp hf xs[k] (List.getElem_mem hk)
+      simpa [onPath] using this
   have get := rows_get_spec h at_
-  rcases out with ⟨-, lt, on, before⟩ | ⟨eq, miss⟩
+  rcases out with ⟨lt, on, before⟩ | ⟨eq, miss⟩
   · rw [List.getElem?_eq_getElem lt] at get
     have found : m.pathMtu.find? (·.on false (a4 src) (a4 dst) tos.val) =
         some (path xs[at_.val]) := by
       rw [hm, List.find?_eq_some_iff_getElem]
       refine ⟨on, at_.val, by simpa using lt, by simp, fun j hj => ?_⟩
-      simpa [isV6, addr] using before j (by omega) (by simp)
+      simpa [isV6, addr] using before j (by omega)
     have fe := fam xs[at_.val] (List.getElem_mem lt)
     have dv : isV6 xs[at_.val].destination = false := by
       have := (path_on_spec xs[at_.val] fe (.V4 src) (.V4 dst) tos)
@@ -561,7 +510,7 @@ theorem path_lookup4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
       intro p hp
       obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
       obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
-      simpa [isV6, addr] using miss k hk (by simp)
+      simpa [isV6, addr] using miss k hk
     let fresh : engine.PathMtu :=
       { source := .V4 src, destination := .V4 dst, tos := tos, mtu := s.config.mtu4,
         last_error := none, last_increase := none, last_probe := none, probe_mtu := none }
@@ -2111,6 +2060,410 @@ theorem quote_matches4_loop1_spec {Draft : Type} {draft : Draft → List U8}
   termination_by n => n
   decreasing_by omega
 
+theorem byteAt_lt256 (b : List UInt8) (i : Nat) : FictionetSpec.Ip.byteAt b i < 256 := by
+  simp only [FictionetSpec.Ip.byteAt]
+  cases b[i]? with
+  | none => simp
+  | some x => simpa using x.toNat_lt
+
+theorem be32_lt (b : List UInt8) (off : Nat) : FictionetSpec.Ip.be32 b off < 2 ^ 32 := by
+  rw [IpSpec.Interface.be32_eq]
+  have := byteAt_lt256 b off; have := byteAt_lt256 b (off + 1)
+  have := byteAt_lt256 b (off + 2); have := byteAt_lt256 b (off + 3)
+  omega
+
+/-- Four octets at `off` of two lists agree exactly when they read alike. -/
+theorem slice_eq_iff_be32 (x y : List UInt8) (off : Nat) (hx : off + 4 ≤ x.length)
+    (hy : off + 4 ≤ y.length) :
+    FictionetSpec.Ip.slice x off 4 = FictionetSpec.Ip.slice y off 4 ↔
+      FictionetSpec.Ip.be32 x off = FictionetSpec.Ip.be32 y off := by
+  have sx := (slice_natBytes_iff x off _ hx (be32_lt x off)).mpr rfl
+  rw [sx, eq_comm, slice_natBytes_iff y off _ hy (be32_lt x off), eq_comm]
+
+/-- The octets a kept sent packet holds, as `sent_len` counts them. -/
+theorem sent_len_spec {Draft : Type} {inst : buffer.Buffer B Draft}
+    (p : engine.Sent B) (pin : SentIn bytes p)
+    (short : (sentBytes bytes p).length < 2 ^ 32) :
+    ∃ n, pmtu.sent_len inst.coreconvertAsRefSelfSliceU8Inst p = ok n ∧
+      n.val = (sentBytes bytes p).length := by
+  have head72 : p.head.val.length = 72 := by simp
+  have tl : (octets (p.head.val.take p.head_len.val)).length = p.head_len.val := by
+    rw [octets_length, List.length_take, head72]; have := pin.1; omega
+  have total : (sentBytes bytes p).length = p.head_len.val + (held bytes p.body).length := by
+    simp only [sentBytes, List.length_append, tl]
+  obtain ⟨b, hb, bv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst p.body pin.2
+  have hl : (UScalar.cast .Usize p.head_len).val = p.head_len.val := by simp
+  have bl : (UScalar.cast .Usize b).val = b.val := by
+    rw [UScalar.cast_val_eq]; apply Nat.mod_eq_of_lt
+    have e := p.body.span.end.hBounds
+    rw [bv, held_length bytes p.body pin.2]
+    simp only [UScalarTy.numBits] at e ⊢
+    omega
+  obtain ⟨n, hn, nv⟩ := ok_of_spec (Usize.add_spec (x := UScalar.cast .Usize p.head_len)
+    (y := UScalar.cast .Usize b) (by rw [hl, bl, bv]; scalar_tac))
+  refine ⟨n, by simp [pmtu.sent_len, lift, hb, hn], ?_⟩
+  rw [nv, hl, bl, bv, total]
+
+/-- The data clause of `quoteMatches false`: the quoted data `Q.drop a`
+equals the sent packet's data from `c` to `t` octets on as far as the quote
+goes, exactly when the quote is no longer than what the packet holds there
+and every quoted octet is the packet's. -/
+theorem payload_clause (Q P : List UInt8) (a c t : Nat) (ha : a ≤ Q.length) :
+    (Q.drop a == ((P.drop c).take t).take (Q.length - a)) =
+      (decide (Q.length - a ≤ min (c + t) P.length - c) &&
+        (List.range' 0 (Q.length - a)).all (fun j =>
+          FictionetSpec.Ip.byteAt Q (a + j) == FictionetSpec.Ip.byteAt P (c + j))) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range'_1,
+    Nat.zero_add]
+  constructor
+  · intro e
+    have len := congrArg List.length e
+    simp only [List.length_drop, List.length_take] at len
+    refine ⟨by omega, fun j ⟨_, hj⟩ => ?_⟩
+    have := congrArg (fun l => l[j]?) e
+    simp only [List.getElem?_drop, List.getElem?_take, show j < Q.length - a by omega, ↓reduceIte] at this
+    have hj2 : j < t := by omega
+    simp only [hj2, ↓reduceIte] at this
+    simp [FictionetSpec.Ip.byteAt, this]
+  · rintro ⟨room, same⟩
+    apply List.ext_getElem?
+    intro j
+    simp only [List.getElem?_drop, List.getElem?_take]
+    by_cases hj : j < Q.length - a
+    · have hj2 : j < t := by omega
+      simp only [hj, hj2, ↓reduceIte]
+      have s := same j ⟨by omega, by omega⟩
+      have i1 : a + j < Q.length := by omega
+      have i2 : c + j < P.length := by omega
+      simp only [FictionetSpec.Ip.byteAt, List.getElem?_eq_getElem i1, List.getElem?_eq_getElem i2,
+        Option.map_some, Option.getD_some] at s
+      rw [List.getElem?_eq_getElem i1, List.getElem?_eq_getElem i2]
+      congr 1
+      exact UInt8.toNat_inj.mp s
+    · simp only [hj, ↓reduceIte]
+      exact List.getElem?_eq_none (by omega)
+
+/-- `routed_via` walks the kept packet's options from octet 20 to its IHL. -/
+theorem routed_via_spec {Draft : Type} {draft : Draft → List U8}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft) (p : engine.Sent B)
+    (pin : SentIn bytes p) (address : U32) :
+    pmtu.routed_via inst.coreconvertAsRefSelfSliceU8Inst p address =
+      ok (routedFrom (sentBytes bytes p) (FictionetSpec.Ip.v4Ihl (sentBytes bytes p) * 4)
+        address.val 20) := by
+  obtain ⟨b0, hb0, b0v⟩ := sent_at_spec bytes laws p pin 0#usize
+  have c15 : (UScalar.cast .Usize (b0 &&& 15#u8)).val = b0.val % 16 := by
+    rw [U8.cast_Usize_val_eq, UScalar.val_and, show (15#u8).val = 2 ^ 4 - 1 from rfl,
+      Nat.and_two_pow_sub_one_eq_mod]
+  obtain ⟨ihl, hihl, ihlv⟩ := ok_of_spec (Usize.mul_spec
+    (x := UScalar.cast .Usize (b0 &&& 15#u8)) (y := 4#usize) (by scalar_tac))
+  have ihl' : ihl.val = FictionetSpec.Ip.v4Ihl (sentBytes bytes p) * 4 := by
+    rw [ihlv, c15, b0v]; rfl
+  unfold pmtu.routed_via
+  simp only [hb0, lift, bind_ok, hihl]
+  rw [routed_via_walk bytes laws p pin address ihl
+    (by rw [ihl']; unfold FictionetSpec.Ip.v4Ihl; omega) _ 20#usize false rfl (by simp)]
+  simp [ihl']
+
+/-- RFC 1191 6.3 and RFC 8201 4 (`IpSpec.quoteMatches false`):
+`quote_matches4` names a kept sent packet exactly as the spec does, for a
+packet of at most `quoteRoom false` octets whose header walk frames. -/
+theorem quote_matches4_spec {Draft : Type} {draft : Draft → List U8}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft) (p : engine.Sent B)
+    (pin : SentIn bytes p) (quote : Slice U8) (life : Nat)
+    (short : p.ipv6 = false → (sentBytes bytes p).length ≤ 548)
+    (framed : p.ipv6 = false →
+      20 ≤ FictionetSpec.Ip.v4Ihl (sentBytes bytes p) * 4 ∧
+      FictionetSpec.Ip.v4Ihl (sentBytes bytes p) * 4 ≤ (sentBytes bytes p).length ∧
+      framedFrom (sentBytes bytes p) (FictionetSpec.Ip.v4Ihl (sentBytes bytes p) * 4) 20) :
+    pmtu.quote_matches4 inst.coreconvertAsRefSelfSliceU8Inst quote p =
+      ok (IpSpec.quoteMatches false (octets quote.val) (sentRow bytes life p)) := by
+  unfold pmtu.quote_matches4
+  by_cases v6 : p.ipv6 = true
+  · simp [v6, IpSpec.quoteMatches, sentRow]
+  have v4 : p.ipv6 = false := by simpa using v6
+  obtain ⟨ih20, ihLen, fr⟩ := framed v4
+  have short := short v4
+  simp only [v4, Bool.false_eq_true, ↓reduceIte]
+  -- The quote, cut to the room the history keeps.
+  obtain ⟨q, hq, qv⟩ : ∃ q, (if Slice.len quote > pmtu.QUOTE_ROOM4 then
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) quote
+        { «end» := pmtu.QUOTE_ROOM4 }
+    else ok quote) = ok q ∧ q.val = quote.val.take 548 := by
+    have room : pmtu.QUOTE_ROOM4.val = 548 := by unfold pmtu.QUOTE_ROOM4; rfl
+    by_cases big : Slice.len quote > pmtu.QUOTE_ROOM4
+    · have big' : 548 < quote.val.length := by
+        have := (UScalar.lt_equiv _ _).mp big; simpa [room] using this
+      obtain ⟨r, hr, rv⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+          { «end» := pmtu.QUOTE_ROOM4 } quote (by simp [Slice.length, room]; omega))
+      refine ⟨r, by simp [big, hr], ?_⟩
+      rw [rv.1, room]; simp [List.slice]
+    · have small : quote.val.length ≤ 548 := by
+        have := (UScalar.lt_equiv _ _).not.mp big; simp [room] at this; omega
+      exact ⟨quote, by simp [big], (List.take_of_length_le small).symm⟩
+  simp only [hq, bind_ok]
+  have Qv : octets q.val = (octets quote.val).take 548 := by
+    rw [qv]; simp [octets, List.map_take]
+  -- The spec, on the quote as cut.
+  have spec : IpSpec.quoteMatches false (octets quote.val) (sentRow bytes life p) =
+      (decide (20 ≤ (octets q.val).length) && decide (5 ≤ FictionetSpec.Ip.v4Ihl (octets q.val)) &&
+        decide (FictionetSpec.Ip.v4Ihl (octets q.val) * 4 ≤ (octets q.val).length) &&
+        (FictionetSpec.Ip.byteAt (octets q.val) 0 / 16 == 4) &&
+        (IpSpec.source4 (octets q.val) == IpSpec.source4 (sentBytes bytes p)) &&
+        (IpSpec.destination4 (octets q.val) == IpSpec.destination4 (sentBytes bytes p) ||
+          ((IpSpec.options4 (sentBytes bytes p)).filter IpSpec.sourceRoute).any (fun o =>
+            (IpSpec.routeAddresses o).contains (IpSpec.destination4 (octets q.val)))) &&
+        (FictionetSpec.Ip.v4Protocol (octets q.val) ==
+          FictionetSpec.Ip.v4Protocol (sentBytes bytes p)) &&
+        (FictionetSpec.Ip.v4DF (sentBytes bytes p) ||
+          FictionetSpec.Ip.v4Identification (octets q.val) ==
+            FictionetSpec.Ip.v4Identification (sentBytes bytes p)) &&
+        ((octets q.val).drop (FictionetSpec.Ip.v4Ihl (octets q.val) * 4) ==
+          (IpSpec.payload4 (sentBytes bytes p)).take
+            ((octets q.val).length - FictionetSpec.Ip.v4Ihl (octets q.val) * 4))) := by
+    rw [Qv]
+    simp only [IpSpec.quoteMatches, sentRow, v4, IpSpec.quoteRoom, Bool.false_eq_true,
+      ↓reduceIte, beq_self_eq_true, Bool.true_and]
+  rw [spec]
+  -- The values the run reads.
+  set Q := octets q.val with hQ
+  set P := sentBytes bytes p with hP
+  have qlen : (Slice.len q).val = Q.length := by simp [hQ, Slice.len, octets_length]
+  obtain ⟨k0, hk0, k0v⟩ := byte_at_spec q 0#usize
+  have k0v' : k0.val = FictionetSpec.Ip.byteAt Q 0 := by simpa using k0v
+  have c15 : (UScalar.cast .Usize (k0 &&& 15#u8)).val = k0.val % 16 := by
+    rw [U8.cast_Usize_val_eq, UScalar.val_and, show (15#u8).val = 2 ^ 4 - 1 from rfl,
+      Nat.and_two_pow_sub_one_eq_mod]
+  obtain ⟨ihl, hihl, ihlv⟩ := ok_of_spec (Usize.mul_spec
+    (x := UScalar.cast .Usize (k0 &&& 15#u8)) (y := 4#usize) (by scalar_tac))
+  have ihl' : ihl.val = FictionetSpec.Ip.v4Ihl Q * 4 := by
+    rw [ihlv, c15, k0v']; rfl
+  obtain ⟨ver, hver, verv, -⟩ := ok_of_spec (U8.ShiftRight_IScalar_spec k0 4#i32
+    (by simp) (by simp))
+  have ver' : ver.val = FictionetSpec.Ip.byteAt Q 0 / 16 := by
+    rw [verv, Nat.shiftRight_eq_div_pow, k0v']; rfl
+  simp only [hk0, lift, bind_ok, hihl, hver]
+  -- the header checks
+  have c1eq : (decide (Slice.len q < 20#usize) || decide (ihl < 20#usize) ||
+      decide (ihl > Slice.len q)) = !(decide (20 ≤ Q.length ∧ 5 ≤ FictionetSpec.Ip.v4Ihl Q ∧
+        FictionetSpec.Ip.v4Ihl Q * 4 ≤ Q.length)) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not,
+      UScalar.lt_equiv, gt_iff_lt, qlen, ihl']
+    simp only [UScalar.ofNatCore_val_eq]
+    omega
+  rw [c1eq]
+  by_cases h1 : 20 ≤ Q.length ∧ 5 ≤ FictionetSpec.Ip.v4Ihl Q ∧
+      FictionetSpec.Ip.v4Ihl Q * 4 ≤ Q.length
+  swap
+  · simp only [h1, decide_false, Bool.not_false, ↓reduceIte]
+    have : (decide (20 ≤ Q.length) && decide (5 ≤ FictionetSpec.Ip.v4Ihl Q) &&
+        decide (FictionetSpec.Ip.v4Ihl Q * 4 ≤ Q.length)) = false := by
+      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      omega
+    simp [this]
+  simp only [h1, decide_true]
+  by_cases c2 : (ver != 4#u8) = true
+  · simp only [c2, ↓reduceIte]
+    have : FictionetSpec.Ip.byteAt Q 0 / 16 ≠ 4 := by
+      intro e; simp only [bne_iff_ne, ne_eq] at c2
+      exact c2 (UScalar.eq_of_val_eq (by rw [ver', e]; rfl))
+    simp [this]
+  have h2 : FictionetSpec.Ip.byteAt Q 0 / 16 = 4 := by
+    simp only [bne_iff_ne, ne_eq, not_not] at c2
+    rw [← ver', c2]; rfl
+  simp only [c2, Bool.false_eq_true, ↓reduceIte, h2, beq_self_eq_true, Bool.true_and]
+  -- Every other value the run reads.
+  have P20 : 20 ≤ P.length := by omega
+  have toBe32 : ∀ (l : List UInt8) (i : Nat), FictionetSpec.Ip.byteAt l i * 16777216 +
+      FictionetSpec.Ip.byteAt l (i + 1) * 65536 + FictionetSpec.Ip.byteAt l (i + 2) * 256 +
+      FictionetSpec.Ip.byteAt l (i + 3) = FictionetSpec.Ip.be32 l i := by
+    intro l i; rw [IpSpec.Interface.be32_eq]; ring
+  obtain ⟨i7, hi7, i7v⟩ := ok_of_spec (be32_val q 12#usize (by simp))
+  obtain ⟨i8, hi8, i8v⟩ := sent_be32_spec bytes laws p pin 12#usize (by simp)
+  obtain ⟨dst, hdst, dstv⟩ := ok_of_spec (be32_val q 16#usize (by simp))
+  obtain ⟨i9, hi9, i9v⟩ := sent_be32_spec bytes laws p pin 16#usize (by simp)
+  replace i7v : i7.val = FictionetSpec.Ip.be32 Q 12 := by rw [i7v, ← toBe32]; simp [hQ]
+  replace i8v : i8.val = FictionetSpec.Ip.be32 P 12 := by rw [i8v, ← toBe32]; simp [hP]
+  replace dstv : dst.val = FictionetSpec.Ip.be32 Q 16 := by rw [dstv, ← toBe32]; simp [hQ]
+  replace i9v : i9.val = FictionetSpec.Ip.be32 P 16 := by rw [i9v, ← toBe32]; simp [hP]
+  have eSrc : (IpSpec.source4 Q == IpSpec.source4 P) = decide (i7 = i8) := by
+    have := slice_eq_iff_be32 Q P 12 (by omega) (by omega)
+    by_cases e : i7 = i8
+    · have : IpSpec.source4 Q = IpSpec.source4 P := this.mpr (by
+        simpa [i7v, i8v] using congrArg UScalar.val e)
+      simp [e, this]
+    · have : IpSpec.source4 Q ≠ IpSpec.source4 P := fun h =>
+        e (UScalar.eq_of_val_eq (by have := this.mp h; simpa [i7v, i8v] using this))
+      simp [e, this]
+  have eDst : (IpSpec.destination4 Q == IpSpec.destination4 P) = decide (dst = i9) := by
+    have := slice_eq_iff_be32 Q P 16 (by omega) (by omega)
+    by_cases e : dst = i9
+    · have : IpSpec.destination4 Q = IpSpec.destination4 P := this.mpr (by
+        simpa [dstv, i9v] using congrArg UScalar.val e)
+      simp [e, this]
+    · have : IpSpec.destination4 Q ≠ IpSpec.destination4 P := fun h =>
+        e (UScalar.eq_of_val_eq (by have := this.mp h; simpa [dstv, i9v] using this))
+      simp [e, this]
+  have eR : ((IpSpec.options4 P).filter IpSpec.sourceRoute).any (fun o =>
+      (IpSpec.routeAddresses o).contains (IpSpec.destination4 Q)) =
+      routedFrom P (FictionetSpec.Ip.v4Ihl P * 4) dst.val 20 := by
+    have da : IpSpec.destination4 Q = FictionetSpec.Ip.natBytes 4 dst.val :=
+      slice_a4 Q 16 dst (by omega) (by omega) (by rw [dstv, ← toBe32])
+    have := routedFrom_optionList P (FictionetSpec.Ip.v4Ihl P * 4) dst.val
+      (by have := dst.hBounds; simpa using this) ih20 ihLen
+      _ 0 (FictionetSpec.Ip.v4Ihl P * 4) rfl
+      (by simp) (by simpa using fr)
+    rw [this, da]
+    simp [IpSpec.options4, IpSpec.header4]
+  obtain ⟨b9q, hb9q, b9qv⟩ := byte_at_spec q 9#usize
+  obtain ⟨b9p, hb9p, b9pv⟩ := sent_at_spec bytes laws p pin 9#usize
+  replace b9qv : b9q.val = FictionetSpec.Ip.byteAt Q 9 := by simpa [hQ] using b9qv
+  replace b9pv : b9p.val = FictionetSpec.Ip.byteAt P 9 := by simpa [hP] using b9pv
+  have eProto : (FictionetSpec.Ip.v4Protocol Q == FictionetSpec.Ip.v4Protocol P) =
+      decide (b9q = b9p) := by
+    unfold FictionetSpec.Ip.v4Protocol
+    rw [← b9qv, ← b9pv]
+    by_cases e : b9q = b9p
+    · simp [e]
+    · have : b9q.val ≠ b9p.val := fun h => e (UScalar.eq_of_val_eq h)
+      simp [e, this]
+  obtain ⟨b6, hb6, b6v⟩ := sent_at_spec bytes laws p pin 6#usize
+  obtain ⟨b4q, hb4q, b4qv⟩ := byte_at_spec q 4#usize
+  obtain ⟨b4p, hb4p, b4pv⟩ := sent_at_spec bytes laws p pin 4#usize
+  obtain ⟨b5q, hb5q, b5qv⟩ := byte_at_spec q 5#usize
+  obtain ⟨b5p, hb5p, b5pv⟩ := sent_at_spec bytes laws p pin 5#usize
+  replace b6v : b6.val = FictionetSpec.Ip.byteAt P 6 := by simpa [hP] using b6v
+  replace b4qv : b4q.val = FictionetSpec.Ip.byteAt Q 4 := by simpa [hQ] using b4qv
+  replace b4pv : b4p.val = FictionetSpec.Ip.byteAt P 4 := by simpa [hP] using b4pv
+  replace b5qv : b5q.val = FictionetSpec.Ip.byteAt Q 5 := by simpa [hQ] using b5qv
+  replace b5pv : b5p.val = FictionetSpec.Ip.byteAt P 5 := by simpa [hP] using b5pv
+  have bit : ∀ x : Nat, x < 256 → ((x &&& 64 ≠ 0) ↔ (x / 64) % 2 = 1) := by
+    intro x _
+    rw [show (64 : Nat) = 2 ^ 6 from rfl, Nat.and_two_pow, Nat.testBit_eq_decide_div_mod_eq]
+    by_cases h : x / 2 ^ 6 % 2 = 1 <;> simp
+  have eDF : (FictionetSpec.Ip.v4DF P || FictionetSpec.Ip.v4Identification Q ==
+      FictionetSpec.Ip.v4Identification P) =
+      !(decide ¬((b6 &&& 64#u8) != 0#u8) = true && (b4q != b4p || b5q != b5p)) := by
+    have b6b := b6.hBounds; simp at b6b
+    have df : FictionetSpec.Ip.v4DF P = ((b6 &&& 64#u8) != 0#u8) := by
+      have hv : (b6 &&& 64#u8).val = b6.val &&& 64 := by rw [UScalar.val_and]; rfl
+      unfold FictionetSpec.Ip.v4DF
+      rw [← b6v]
+      by_cases z : (b6 &&& 64#u8) = 0#u8
+      · have : ¬ (b6.val / 64) % 2 = 1 := by
+          rw [← (bit b6.val b6b)]; intro h; apply h; rw [← hv, z]; rfl
+        simp [z, this]
+      · have : (b6.val / 64) % 2 = 1 := by
+          rw [← (bit b6.val b6b)]; intro h; apply z; apply UScalar.eq_of_val_eq; rw [hv, h]; rfl
+        simp [z, this]
+    have id : (FictionetSpec.Ip.v4Identification Q == FictionetSpec.Ip.v4Identification P) =
+        !(b4q != b4p || b5q != b5p) := by
+      have l4 := byteAt_lt256 Q 4; have l5 := byteAt_lt256 Q 5
+      have m4 := byteAt_lt256 P 4; have m5 := byteAt_lt256 P 5
+      simp only [FictionetSpec.Ip.v4Identification, IpSpec.Interface.be16_eq, Nat.reduceAdd]
+      apply Bool.eq_iff_iff.mpr
+      simp only [beq_iff_eq, Bool.not_eq_true', Bool.or_eq_false_iff, bne_eq_false_iff_eq]
+      constructor
+      · intro h
+        exact ⟨UScalar.eq_of_val_eq (by rw [b4qv, b4pv]; omega),
+          UScalar.eq_of_val_eq (by rw [b5qv, b5pv]; omega)⟩
+      · rintro ⟨e4, e5⟩
+        have v4' := congrArg UScalar.val e4; have v5' := congrArg UScalar.val e5
+        rw [b4qv, b4pv] at v4'; rw [b5qv, b5pv] at v5'
+        omega
+    rw [df, id]
+    cases ((b6 &&& 64#u8) != 0#u8) <;> simp
+  -- The data.
+  obtain ⟨s0, hs0, s0v⟩ := sent_at_spec bytes laws p pin 0#usize
+  replace s0v : s0.val = FictionetSpec.Ip.byteAt P 0 := by simpa [hP] using s0v
+  have s15 : (UScalar.cast .Usize (s0 &&& 15#u8)).val = s0.val % 16 := by
+    rw [U8.cast_Usize_val_eq, UScalar.val_and, show (15#u8).val = 2 ^ 4 - 1 from rfl,
+      Nat.and_two_pow_sub_one_eq_mod]
+  obtain ⟨sihl, hsihl, sihlv⟩ := ok_of_spec (Usize.mul_spec
+    (x := UScalar.cast .Usize (s0 &&& 15#u8)) (y := 4#usize) (by scalar_tac))
+  have sihl' : sihl.val = FictionetSpec.Ip.v4Ihl P * 4 := by
+    rw [sihlv, s15, s0v]; rfl
+  obtain ⟨s2, hs2, s2v⟩ := sent_at_spec bytes laws p pin 2#usize
+  obtain ⟨s3, hs3, s3v⟩ := sent_at_spec bytes laws p pin 3#usize
+  replace s2v : s2.val = FictionetSpec.Ip.byteAt P 2 := by simpa [hP] using s2v
+  replace s3v : s3.val = FictionetSpec.Ip.byteAt P 3 := by simpa [hP] using s3v
+  have s2b := s2.hBounds; have s3b := s3.hBounds
+  simp at s2b s3b
+  have usz : 2 ^ 32 ≤ Usize.size := by
+    simp only [Usize.size, Usize.numBits]
+    rcases System.Platform.numBits_eq with e | e <;> simp [e]
+  obtain ⟨sh, hsh, shv, -⟩ := ok_of_spec (UScalar.ShiftLeft_IScalar_spec
+    (UScalar.cast .Usize s2) (8#i32) Usize.size (by decide)
+    (by simp; rcases System.Platform.numBits_eq with e | e <;> simp [e])
+    (by simp [Usize.size]))
+  have shv' : sh.val = s2.val * 256 := by
+    rw [shv, show (8#i32).toNat = 8 from rfl, U8.cast_Usize_val_eq, Nat.shiftLeft_eq]
+    apply Nat.mod_eq_of_lt
+    omega
+  have totalV : (sh ||| UScalar.cast .Usize s3).val = FictionetSpec.Ip.v4TotalLength P := by
+    rw [UScalar.val_or, shv', U8.cast_Usize_val_eq,
+      show s2.val * 256 = s2.val <<< 8 by rw [Nat.shiftLeft_eq],
+      shift_or _ _ _ (by omega : s3.val < 2 ^ 8), FictionetSpec.Ip.v4TotalLength,
+      IpSpec.Interface.be16_eq, s2v, s3v]
+    norm_num
+  obtain ⟨held, hheld, heldv⟩ := sent_len_spec bytes (inst := inst) p pin (by rw [← hP]; omega)
+  obtain ⟨en, hen, env⟩ : ∃ en : Usize, (if (sh ||| UScalar.cast .Usize s3) < held then
+      ok (sh ||| UScalar.cast .Usize s3) else ok held : Result Usize) = ok en ∧
+      en.val = min (FictionetSpec.Ip.v4TotalLength P) P.length := by
+    by_cases lt : (sh ||| UScalar.cast .Usize s3) < held
+    · have := (UScalar.lt_equiv _ _).mp lt
+      rw [totalV, heldv] at this
+      exact ⟨sh ||| UScalar.cast .Usize s3, by simp [lt], by rw [totalV]; rw [← hP] at this; omega⟩
+    · have := (UScalar.lt_equiv _ _).not.mp lt
+      rw [totalV, heldv] at this
+      exact ⟨held, by simp [lt], by rw [heldv, ← hP]; rw [← hP] at this; omega⟩
+  obtain ⟨av, hav, avv⟩ : ∃ av : Usize, (if en > sihl then en - sihl else ok 0#usize) = ok av ∧
+      av.val = min (FictionetSpec.Ip.v4TotalLength P) P.length -
+        FictionetSpec.Ip.v4Ihl P * 4 := by
+    by_cases gt : en > sihl
+    · have g := (UScalar.lt_equiv _ _).mp gt
+      obtain ⟨d, hd, dv⟩ := ok_of_spec (Usize.sub_spec (x := en) (y := sihl) (by omega))
+      exact ⟨d, by simp [gt, hd], by rw [dv.1, env, sihl']⟩
+    · have g := (UScalar.lt_equiv _ _).not.mp gt
+      rw [env, sihl'] at g
+      exact ⟨0#usize, by simp [gt], by simp; omega⟩
+  obtain ⟨quoted, hquoted, quotedv⟩ := ok_of_spec (Usize.sub_spec (x := Slice.len q) (y := ihl)
+    (by rw [qlen, ihl']; omega))
+  have quoted' : quoted.val = Q.length - FictionetSpec.Ip.v4Ihl Q * 4 := by
+    rw [quotedv.1, qlen, ihl']
+  have qlen' : q.val.length = Q.length := by simp [hQ, octets_length]
+  have qle : Q.length ≤ 548 := by rw [← qlen', qv]; simp
+  have l0 := quote_matches4_loop0_spec bytes laws p pin q ihl sihl quoted
+    (by rw [ihl', quoted', qlen']; omega) (by rw [sihl', quoted']; have := short; omega) _ 0#usize true rfl
+    (by simp)
+  have l1 := quote_matches4_loop1_spec bytes laws p pin q ihl sihl quoted
+    (by rw [ihl', quoted', qlen']; omega) (by rw [sihl', quoted']; have := short; omega) _ 0#usize true rfl
+    (by simp)
+  rw [v4] at l0 l1
+  have ePay : ((Q.drop (FictionetSpec.Ip.v4Ihl Q * 4)) ==
+      (IpSpec.payload4 P).take (Q.length - FictionetSpec.Ip.v4Ihl Q * 4)) =
+      (decide ¬(quoted > av) && (List.range' (0#usize).val (quoted.val - (0#usize).val)).all
+        (fun j => FictionetSpec.Ip.byteAt (octets q.val) (ihl.val + j) ==
+          FictionetSpec.Ip.byteAt (sentBytes bytes p) (sihl.val + j))) := by
+    unfold IpSpec.payload4 FictionetSpec.Ip.slice
+    rw [payload_clause Q P _ _ _ (by omega)]
+    congr 1
+    · apply Bool.eq_iff_iff.mpr
+      simp only [decide_eq_true_eq, UScalar.lt_equiv, not_lt, quoted', avv]
+      omega
+    · simp [← hQ, ← hP, ihl', sihl', quoted']
+  simp only [hi7, hi8, bind_ok, hdst, hi9, routed_via_spec bytes laws p pin, hb9q, hb9p, hb6,
+    hb4q, hb4p, hb5q, hb5p, hs0, hsihl, hs2, hs3, hsh, hheld, hen, hav, hquoted, l0, l1,
+    Bool.true_and]
+  rw [eSrc, eDst, eR, eProto, eDF, ePay]
+  simp only [decide_true, and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ← hP]
+  generalize routedFrom P (FictionetSpec.Ip.v4Ihl P * 4) dst.val 20 = R
+  generalize (decide ¬((b6 &&& 64#u8) != 0#u8) = true && (b4q != b4p || b5q != b5p)) = X
+  cases R <;> cases X <;>
+  by_cases a : i7 = i8 <;> by_cases b : dst = i9 <;> by_cases c : b9q = b9p <;>
+  by_cases d : quoted > av <;> simp [a, b, c, d]
 end Quote
 
 end IpRust
@@ -2120,8 +2473,6 @@ end IpRust
 #print axioms IpRust.quote_after8
 #print axioms IpRust.redirect4_end
 #print axioms IpRust.dispatch4_redirect4
-#print axioms IpRust.path_index_loop_found
-#print axioms IpRust.path_index_loop_spec
 #print axioms IpRust.path_lookup4
 #print axioms IpRust.legacy_mtu_loop_spec
 #print axioms IpRust.legacy_mtu_spec
@@ -2149,3 +2500,10 @@ end IpRust
 #print axioms IpRust.routedFrom_optionList
 #print axioms IpRust.quote_matches4_loop0_spec
 #print axioms IpRust.quote_matches4_loop1_spec
+#print axioms IpRust.byteAt_lt256
+#print axioms IpRust.be32_lt
+#print axioms IpRust.slice_eq_iff_be32
+#print axioms IpRust.sent_len_spec
+#print axioms IpRust.payload_clause
+#print axioms IpRust.routed_via_spec
+#print axioms IpRust.quote_matches4_spec
