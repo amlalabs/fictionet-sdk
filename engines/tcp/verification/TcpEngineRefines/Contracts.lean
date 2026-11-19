@@ -38,11 +38,13 @@ What every contract may assume, and nothing else:
   gives it; the retained SYN has it from the relation).
 
 Proved functions have no contract here; their theorems are the contract:
-`sack_blocks_spec`, `take_ack_mid`, `send_fin_mid`, `receive_text_mid`,
+`sack_blocks_spec`, the ACK leaves of `Send/AckLeaves.lean` (unit T8: `take_ack_mid`,
+`offered_window_spec`, `is_duplicate_ack_spec`, `acked_text_spec`, `ack_before_spec`,
+`ack_window_mid`, `react_ecn_mid`, `ack_fin_mid`), `send_fin_mid`, `receive_text_mid`,
 `receive_fin_mid`, `receive_urgent_mid`, `acknowledge_mid`,
 `challenge_mid`, `update_recent_mid`, `update_path_mid`,
 `enter_time_wait_mid`, `flush_mid`, `hold_release_mid` (`hold_acks(false)`),
-`record_segment_spec`, `decorate_ack_spec`, `decorate_sack_spec`,
+`record_segment_spec`, `finish_segment_spec`, `decorate_ack_spec`, `decorate_sack_spec`,
 `decorate_flags_spec`, `queue_segment_spec`, `timers_spec`, the poll arms
 of `Timers/Poll.lean` and `Timers/PollKeep.lean`, and the command cores of
 `Events/`.
@@ -151,76 +153,6 @@ def TimeoutContract : Prop :=
     fx.length + (TcpSpec.poll t a.choice).2.length ≤ 24 →
     ∃ s', rules.Tcp.timeout W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t a.choice).1 [] (fx ++ (TcpSpec.poll t a.choice).2)
-
-/-! ## The ACK leaves (unit T8) -/
-
-/-- `offered_window` is `TcpSpec.offeredWindow` (RFC 7323 section 2.3). -/
-def OfferedWindowContract : Prop :=
-  ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
-    (p : types.Segment B),
-    Mid W s a t [] fx → Inside a.choice n t →
-    ∃ w, rules.Tcp.offered_window W.asRef W.asMut W.clone W.services s p = ok w ∧
-      w.val = TcpSpec.offeredWindow t (segment W.view p)
-
-/-- `is_duplicate_ack` is `TcpSpec.isDuplicateAck` (RFC 5681 section 2). -/
-def IsDuplicateAckContract : Prop :=
-  ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
-    (p : types.Segment B) (ack : U64),
-    Mid W s a t [] fx → Inside a.choice n t → PayloadExact W.view p.payload →
-    rules.Tcp.is_duplicate_ack W.asRef W.asMut W.clone W.services s p ack =
-      ok (TcpSpec.isDuplicateAck t (segment W.view p) ack.val)
-
-/-- `acked_text` is `TcpSpec.ackedText` (RFC 9293 section 3.10.7.4). -/
-def AckedTextContract : Prop :=
-  ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
-    (ack : U64),
-    Mid W s a t [] fx → Inside a.choice n t →
-    ∃ r, rules.Tcp.acked_text W.asRef W.asMut W.clone W.services s ack = ok r ∧
-      r.val = TcpSpec.ackedText t ack.val
-
-/-- `b` is what `ack_before` read from an engine at the spec TCB `t`: the
-state `receive_ack` keeps from before `ack_advance`. -/
-def AckBeforeOf (b : rules.AckBefore) (t : TcpSpec.Tcb) : Prop :=
-  ∃ (s0 : Eng) (a : TcpSpec.Shell) (fx : List TcpSpec.Effect),
-    Mid W s0 a t [] fx ∧ (∃ n, Inside a.choice n t) ∧
-      rules.Tcp.ack_before W.asRef W.asMut W.clone W.services s0 = ok b
-
-/-- `ack_before` returns. -/
-def AckBeforeContract : Prop :=
-  ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect),
-    Mid W s a t [] fx → Inside a.choice n t →
-    ∃ b, rules.Tcp.ack_before W.asRef W.asMut W.clone W.services s = ok b
-
-/-- `react_ecn` is `TcpSpec.reactEcn` (RFC 3168 section 6.1.2), with `t`
-the TCB before `ackAdvance` and `u` the TCB so far. -/
-def ReactEcnContract : Prop :=
-  ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t u : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
-    (p : types.Segment B) (b : rules.AckBefore),
-    Mid W s a u [] fx → Inside a.choice n u →
-    AckBeforeOf W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER b t →
-    ∃ s', rules.Tcp.react_ecn W.asRef W.asMut W.clone W.services s p b = ok s' ∧
-      Mid W s' a (TcpSpec.reactEcn t u (segment W.view p)) [] fx
-
-/-- `ack_window` is `TcpSpec.ackWindow` (RFC 9293 section 3.10.7.4, the
-window update), the same way. -/
-def AckWindowContract : Prop :=
-  ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t u : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
-    (p : types.Segment B) (ack : U64) (b : rules.AckBefore),
-    Mid W s a u [] fx → Inside a.choice n u →
-    AckBeforeOf W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER b t →
-    ∃ s', rules.Tcp.ack_window W.asRef W.asMut W.clone W.services s p ack b = ok s' ∧
-      Mid W s' a (TcpSpec.ackWindow t (segment W.view p) ack.val u) [] fx
-
-/-- `ack_fin` is `TcpSpec.ackFin` (RFC 9293 section 3.10.7.4, the FIN's
-acknowledgment), the same way. -/
-def AckFinContract : Prop :=
-  ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t u : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
-    (ack : U64)
-    (b : rules.AckBefore),
-    Mid W s a u [] fx → Inside a.choice n u →
-    AckBeforeOf W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER b t →
-    ∃ s', rules.Tcp.ack_fin W.asRef W.asMut W.clone W.services s ack b = ok s' ∧
-      Mid W s' a (TcpSpec.ackFin t ack.val u) [] fx
 
 /-! ## The acknowledgment (unit T9) -/
 
@@ -527,24 +459,12 @@ def ProbePathContract : Prop :=
       Mid W s' a (TcpSpec.stepCore t a.choice (.probePath mtu.val)).1 []
         (TcpSpec.stepCore t a.choice (.probePath mtu.val)).2.1
 
-/-! ## The finalizer (units T1, T2) -/
+/-! ## The finalizer (unit T2)
 
-/-- One segment of `finishEffects`'s fold (`TcpSpec.finishStep`):
-`finish_segment` decorates it and records what it announces. It writes the
-TCB and the retransmission queue and nothing else. `t` is the fold's TCB
-so far, `before` the TCB the event started from. -/
-def FinishSegmentContract : Prop :=
-  ∀ (s : Eng) (b : rules.Before) (before t : TcpSpec.Tcb) (c : TcpSpec.Choice) (n : Nat)
-    (base : Int) (text : List UInt8) (p : types.Segment B),
-    Body W s t → W.Serves s.services → BeforeRel base text b before → Inside c n t →
-    PayloadExact W.view p.payload → Raw p →
-    ∃ tc sr p', rules.Tcp.finish_segment W.asRef W.asMut W.clone W.services s b p =
-        ok ({ s with tcb := tc, sent := sr }, p') ∧
-      Body W { s with tcb := tc, sent := sr }
-        (TcpSpec.finishStep before (t, []) (.segment (segment W.view p))).1 ∧
-      (TcpSpec.finishStep before (t, []) (.segment (segment W.view p))).2 =
-        [.segment (segment W.view p')] ∧
-      PayloadExact W.view p'.payload
+One segment of the fold is proved: `finish_segment_spec`
+(`Trunk/FinishSegment.lean`, unit T1). Its two premises about the segment
+(`short`, `sent`) are facts about the spec effect; the spec service proves
+them for every effect of `guardedCore` and every deferred segment. -/
 
 /-- The finalizer, for any event at any clock (`time` is the engine's
 clock, or the poll's target). `t0` is the TCB the event starts from, after
