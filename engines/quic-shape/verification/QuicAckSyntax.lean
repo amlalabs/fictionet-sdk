@@ -10,6 +10,220 @@ open fictionet_engine_quic_shape
 
 namespace QuicAckSyntax
 
+/-- Recording the largest observed ACK changes only the observation fields. -/
+theorem note_largest_acked_spec (space : PacketSpace) (largest : U64) :
+    space.note_largest_acked largest ⦃ after =>
+      after = { space with acked_any := true, largest_acked :=
+        if space.acked_any && decide (largest ≤ space.largest_acked) then space.largest_acked
+        else largest } ⦄ := by
+  unfold PacketSpace.note_largest_acked
+  split
+  · rename_i acked
+    split
+    · rename_i higher
+      simp [acked, not_le_of_gt higher]
+    · rename_i lower
+      simp [acked, le_of_not_gt lower]
+      cases space
+      simp_all
+  · rename_i fresh
+    simp [Bool.eq_false_iff.mpr fresh]
+
+/-- A FIN-bearing sent record refers to a valid stream slot. -/
+def FinRowsFit (space : PacketSpace) : Prop :=
+  ∀ pos, pos < space.len.val →
+    let row := (space.head.val + pos) % 128
+    space.sent_fin.val.getD row false = true →
+    (space.sent_stream.val.getD row 0#u64).val < 16
+
+/-- A retained packet at this position acknowledges the stream's FIN. -/
+def FinAt (space : PacketSpace) (pos stream : Nat) : Prop :=
+  let row := (space.head.val + pos) % 128
+  space.sent_fin.val.getD row false = true ∧
+    space.sent_acknowledged.val.getD row false = true ∧
+    stream = (space.sent_stream.val.getD row 0#u64).val
+
+structure FinsSettled (after before : Streams) (settled : Nat → Prop) : Prop where
+  frame : after = { before with
+    send_fin_pending := after.send_fin_pending,
+    send_fin_acknowledged := after.send_fin_acknowledged }
+  acknowledged : ∀ i, i < 16 →
+    (after.send_fin_acknowledged.val.getD i false = true ↔
+      before.send_fin_acknowledged.val.getD i false = true ∨ settled i)
+  pending : ∀ i, i < 16 →
+    (after.send_fin_pending.val.getD i false = true ↔
+      before.send_fin_pending.val.getD i false = true ∧ ¬ settled i)
+
+private theorem FinsSettled.empty (streams : Streams) {settled : Nat → Prop}
+    (absent : ∀ i, ¬ settled i) : FinsSettled streams streams settled := by
+  refine ⟨by cases streams; rfl, ?_, ?_⟩ <;> intro i _ <;> simp [absent i]
+
+private theorem FinsSettled.join {a b c : Streams} {p q r : Nat → Prop}
+    (recent : FinsSettled a b q) (earlier : FinsSettled b c p)
+    (exactTargets : ∀ i, (p i ∨ q i) ↔ r i) : FinsSettled a c r := by
+  refine ⟨?_, ?_, ?_⟩
+  · have same := recent.frame
+    rw [earlier.frame] at same
+    exact same
+  · intro i hi
+    rw [recent.acknowledged i hi, earlier.acknowledged i hi, or_assoc, exactTargets]
+  · intro i hi
+    rw [recent.pending i hi, earlier.pending i hi, ← exactTargets, not_or, and_assoc]
+
+private theorem acknowledge_fin_spec (streams : Streams) (row : Usize) (inside : row.val < 16) :
+    streams.acknowledge_fin row ⦃ after => FinsSettled after streams (· = row.val) ⦄ := by
+  unfold Streams.acknowledge_fin
+  step as ⟨acked, eqAck⟩
+  step as ⟨pending, eqPending⟩
+  refine ⟨rfl, ?_, ?_⟩
+  · intro i hi
+    rw [eqAck, QuicShapeProofs.array_getD_set _ _ _ hi]
+    by_cases selected : i = row.val <;> simp [selected]
+  · intro i hi
+    rw [eqPending, QuicShapeProofs.array_getD_set _ _ _ hi]
+    by_cases selected : i = row.val <;> simp [selected]
+
+private theorem read_sent_row {T : Type} (a : Array T 128#usize) (row : Usize) (fallback : T)
+    (inside : row.val < 128) :
+    a.index_usize row ⦃ value => value = a.val.getD row.val fallback ⦄ := by
+  step as ⟨value, exactValue⟩
+  rw [List.getD, List.getElem?_eq_getElem (by simpa using inside), ← exactValue]
+  rfl
+
+/-- The translated loss guard tests the packet and time thresholds exactly.
+The loss walk checks flight and order before calling it. -/
+theorem lost_by_spec (space : PacketSpace) (row : Usize) (number now delay : U64)
+    (inside : row.val < 128) (numberFits : number.val < 2 ^ 62) :
+    space.lost_by row number now delay ⦃ lost => lost = true ↔
+      number.val + 3 ≤ space.largest_acked.val ∨
+        (space.sent_time.val.getD row.val 0#u64).val + delay.val ≤ now.val ⦄ := by
+  unfold PacketSpace.lost_by
+  step as ⟨following, numbered⟩
+  split
+  · rename_i later
+    have threshold : number.val + 3 ≤ space.largest_acked.val := by scalar_tac
+    simp [threshold]
+  · rename_i notLater
+    have threshold : ¬ number.val + 3 ≤ space.largest_acked.val := by scalar_tac
+    split
+    · rename_i tooSoon
+      have early : now.val < delay.val := by scalar_tac
+      simp [threshold]
+      omega
+    · rename_i enough
+      step with read_sent_row space.sent_time row 0#u64 inside as ⟨time, read⟩
+      step as ⟨sentBy, subtracted⟩
+      simp only [decide_eq_true_eq, threshold, false_or, ← read]
+      scalar_tac
+
+private theorem acknowledge_fins_loop_spec (space : PacketSpace) (streams : Streams)
+    (summary : Summary) (pos : Usize) (ring : QuicShapeProofs.Ring space) (rows : FinRowsFit space)
+    (inside : pos.val ≤ space.len.val) (budget : summary.visited.val + space.len.val - pos.val ≤ U64.max) :
+    PacketSpace.acknowledge_fins_loop space.head space.len space.sent_stream space.sent_fin
+      space.sent_acknowledged streams summary pos ⦃ r =>
+      FinsSettled r.1 streams (fun stream => ∃ i, pos.val ≤ i ∧ i < space.len.val ∧ FinAt space i stream) ∧
+      r.2 = { summary with visited := r.2.visited } ∧
+      r.2.visited.val = summary.visited.val + (space.len.val - pos.val) ⦄ := by
+  generalize hfuel : space.len.val - pos.val = fuel
+  induction fuel using Nat.strong_induction_on generalizing streams summary pos with
+  | _ fuel ih =>
+    unfold PacketSpace.acknowledge_fins_loop
+    by_cases more : pos < space.len
+    · rw [ite_eq_left more]
+      have current : pos.val < space.len.val := by scalar_tac
+      have cap := ring.1
+      have head := ring.2.1
+      step as ⟨index, indexEq⟩
+      rw [SENT_SLOTS]
+      step as ⟨row, rowEq⟩
+      have rowAt : row.val = (space.head.val + pos.val) % 128 := by scalar_tac
+      have rowFits : row.val < 128 := by omega
+      step with read_sent_row space.sent_fin row false rowFits as ⟨fin, isFin⟩
+      step with read_sent_row space.sent_acknowledged row false rowFits as ⟨ack, isAck⟩
+      rw [rowAt] at isFin isAck
+      have update : (if fin && ack then do
+          let stream ← space.sent_stream.index_usize row
+          let slot ← lift (UScalar.cast .Usize stream)
+          streams.acknowledge_fin slot
+        else ok streams) ⦃ after => FinsSettled after streams (FinAt space pos.val) ⦄ := by
+        change _ ⦃ after => FinsSettled after streams (fun stream => FinAt space pos.val stream) ⦄
+        simp only [FinAt, ← isFin, ← isAck]
+        split
+        · rename_i hasFin
+          obtain ⟨finTrue, ackTrue⟩ := Bool.and_eq_true_iff.mp hasFin
+          step with read_sent_row space.sent_stream row 0#u64 rowFits as ⟨stream, streamId⟩
+          rw [rowAt] at streamId
+          have limit := rows pos.val current (isFin ▸ finTrue)
+          rw [← streamId] at limit
+          have cast : (UScalar.cast .Usize stream).val = stream.val := by
+            simp only [UScalar.cast_val_eq]
+            apply Nat.mod_eq_of_lt
+            rcases System.Platform.numBits_eq with width | width <;>
+              simp only [UScalarTy.numBits, width] <;> omega
+          simp only [lift, bind_ok]
+          apply WP.spec_mono (acknowledge_fin_spec streams (UScalar.cast .Usize stream) (by omega))
+          intro after settled
+          rw [cast] at settled
+          simpa only [finTrue, ackTrue, ← streamId, true_and] using settled
+        · rename_i unchanged
+          simp only [WP.spec_ok]
+          apply FinsSettled.empty
+          intro i claim
+          exact unchanged (Bool.and_eq_true_iff.mpr ⟨claim.1, claim.2.1⟩)
+      step with update as ⟨streams', marked⟩
+      have visitFits : summary.visited.val + (1#u64 : U64).val ≤ U64.max := by
+        change summary.visited.val + 1 ≤ U64.max
+        omega
+      step with U64.add_spec visitFits as ⟨visits, counted⟩
+      step as ⟨next, nextEq⟩
+      apply WP.spec_mono (ih (space.len.val - next.val) (by omega) streams'
+        { summary with visited := visits } next (by omega) (by simp; omega) rfl)
+      intro r ⟨rest, framed, visited⟩
+      refine ⟨rest.join marked ?_, framed, ?_⟩
+      · intro i
+        constructor
+        · rintro (this | ⟨j, fromNext, bound, hit⟩)
+          · exact ⟨pos.val, le_rfl, current, this⟩
+          · exact ⟨j, by omega, bound, hit⟩
+        · rintro ⟨j, fromHere, bound, hit⟩
+          by_cases same : j = pos.val
+          · exact Or.inl (same ▸ hit)
+          · exact Or.inr ⟨j, by omega, bound, hit⟩
+      · change r.2.visited.val = visits.val + (space.len.val - next.val) at visited
+        omega
+    · rw [ite_eq_right more]
+      have atEnd : pos.val = space.len.val := by scalar_tac
+      simp only [WP.spec_ok]
+      refine ⟨FinsSettled.empty streams ?_, trivial, by omega⟩
+      rintro i ⟨j, start, bound, _⟩
+      omega
+
+/-- The translated FIN pass clears pending and sets acknowledged for each
+stream whose retained FIN was acknowledged. It touches no other stream fields
+and counts exactly the inspected rows. The caller supplies ring invariants. -/
+theorem acknowledge_fins_spec (space : PacketSpace) (streams : Streams) (summary : Summary)
+    (ring : QuicShapeProofs.Ring space) (rows : FinRowsFit space)
+    (counted : space.fin_packets = 0#usize → ∀ i, i < space.len.val → ∀ stream, ¬ FinAt space i stream)
+    (budget : summary.visited.val + space.len.val ≤ U64.max) :
+    space.acknowledge_fins streams summary ⦃ r =>
+      FinsSettled r.1 streams (fun stream => ∃ i, i < space.len.val ∧ FinAt space i stream) ∧
+      r.2 = { summary with visited := r.2.visited } ∧
+      r.2.visited.val = summary.visited.val + (if space.fin_packets = 0#usize then 0 else space.len.val) ⦄ := by
+  unfold PacketSpace.acknowledge_fins
+  split
+  · rename_i noFin
+    simp only [WP.spec_ok, Nat.add_zero]
+    refine ⟨FinsSettled.empty streams ?_, trivial, trivial⟩
+    rintro stream ⟨i, within, hit⟩
+    exact counted noFin i within stream hit
+  · rename_i hasFin
+    apply WP.spec_mono (acknowledge_fins_loop_spec space streams summary 0#usize ring rows
+      (by simp) (by simpa using budget))
+    intro r ⟨settled, framed, visited⟩
+    have zero : (0#usize : Usize).val = 0 := rfl
+    exact ⟨by simpa only [zero, Nat.zero_le, true_and] using settled, framed,
+      by simpa [hasFin] using visited⟩
+
 private theorem uniqueField {a b : U64} {x y : Usize}
     (equal : ok (some (a, x)) = ok (some (b, y))) : a = b ∧ x = y := by
   simpa only [Result.ok.injEq, Option.some.injEq, Prod.mk.injEq] using equal
@@ -429,6 +643,9 @@ theorem read_frames_first_ack_refusal (space : PacketSpace) (streams : Streams) 
   cases ecn <;> simp (config := { autoUnfold := true, decide := true }) only [tagRead, bind_ok, draft, ↓reduceIte]
 
 #print axioms validate_ack_ranges_spec
+#print axioms note_largest_acked_spec
+#print axioms acknowledge_fins_spec
+#print axioms lost_by_spec
 #print axioms skip_ecn_spec
 #print axioms read_ack_rejects_incomplete_prefix
 #print axioms read_ack_rejects_first_underflow
