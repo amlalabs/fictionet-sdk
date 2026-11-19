@@ -99,7 +99,9 @@ pub enum IpInput<B> {
     Icmp(IcmpError<B>),
 }
 
-/// A send (RFC 768 User Interface, RFC 1122 3.4 SEND and 4.1.4).
+/// A send (RFC 768 User Interface, RFC 1122 3.4 SEND and 4.1.4). It carries
+/// no IP Identification: "Passing an Id parameter is optional" (RFC 1122
+/// 3.4), and IP chooses it.
 pub struct Send<B> {
     /// The local endpoint on whose behalf to send.
     pub binding: Binding,
@@ -117,8 +119,6 @@ pub struct Send<B> {
     pub ttl: Option<u8>,
     /// Requested type of service, if specified.
     pub tos: Option<u8>,
-    /// Requested IP identification, if specified.
-    pub id: Option<u16>,
     /// Whether IP should prohibit fragmentation.
     pub dont_fragment: bool,
     /// Whether to compute the UDP checksum.
@@ -277,8 +277,6 @@ pub struct Outgoing<B> {
     pub ttl: Option<u8>,
     /// Requested type of service, if specified.
     pub tos: Option<u8>,
-    /// Requested IP identification, if specified.
-    pub id: Option<u16>,
     /// Whether IP should prohibit fragmentation.
     pub dont_fragment: bool,
 }
@@ -288,6 +286,13 @@ enum Request<B> {
     Advise(Advice),
 }
 
+/// What the engine tells IP about the datagram it took last: exactly one
+/// per datagram.
+enum Verdict<B> {
+    PortUnreachable(Datagram<B>),
+    Release,
+}
+
 /// A request the UDP engine passes down to IP.
 pub enum IpOutput<B> {
     /// Send this UDP datagram.
@@ -295,8 +300,11 @@ pub enum IpOutput<B> {
     /// Update IP with this delivery problem indication.
     Advise(Advice),
     /// RFC 1122 4.1.3.1: ask IP to send ICMP Port Unreachable for this
-    /// datagram.
+    /// datagram, the one the engine took last.
     PortUnreachable(Datagram<B>),
+    /// The engine is done with the datagram it took last and asks nothing
+    /// more of IP about it.
+    Release,
 }
 
 /// Reason the engine discarded a datagram, ICMP error, or report.
@@ -320,8 +328,6 @@ pub enum DropReason {
     Full,
     /// No endpoint accepted the datagram and the engine did not request a report.
     NoPort,
-    /// An earlier Port Unreachable request is still pending.
-    ReportWaiting,
     /// The ICMP quote does not include both UDP ports.
     IcmpShort,
     /// No endpoint matches the quoted UDP source.
@@ -347,11 +353,10 @@ impl DropReason {
             Self::BadChecksum => 6,
             Self::Full => 7,
             Self::NoPort => 8,
-            Self::ReportWaiting => 9,
-            Self::IcmpShort => 10,
-            Self::IcmpNoPort => 11,
-            Self::SourceQuench => 12,
-            Self::SourceWithdrawn => 13,
+            Self::IcmpShort => 9,
+            Self::IcmpNoPort => 10,
+            Self::SourceQuench => 11,
+            Self::SourceWithdrawn => 12,
         }
     }
 }
@@ -394,10 +399,11 @@ pub struct Udp<P, B, const N: usize, const M: usize> {
     inboxes: [Queue<Delivery<B>, M>; N],
     answer: Option<Answer>,
     pending: Option<Request<B>>,
-    report: Option<Datagram<B>>,
-    /// The Port Unreachable report goes before a waiting request.
-    report_turn: bool,
-    drops: [u64; 14],
+    /// The verdict on the datagram taken last, until IP takes it.
+    verdict: Option<Verdict<B>>,
+    /// The verdict goes before a waiting request.
+    verdict_turn: bool,
+    drops: [u64; 13],
 }
 
 /// The 16-bit words of an address, in the order of the pseudo-header.
@@ -512,9 +518,9 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             inboxes: core::array::from_fn(|_| Queue::new()),
             answer: None,
             pending: None,
-            report: None,
-            report_turn: false,
-            drops: [0; 14],
+            verdict: None,
+            verdict_turn: false,
+            drops: [0; 13],
         })
     }
 
@@ -526,6 +532,12 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     const fn drop(&mut self, reason: DropReason) {
         let at = reason.index();
         self.drops[at] = self.drops[at].wrapping_add(1);
+    }
+
+    /// Counts a discarded datagram; its verdict is a release.
+    const fn release(&mut self, reason: DropReason) -> Verdict<B> {
+        self.drop(reason);
+        Verdict::Release
     }
 
     /// Updates the engine's view of IP.
@@ -557,6 +569,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             return false;
         }
         self.answer.is_none()
+    }
+
+    /// Whether an input from IP can be taken: no verdict waits.
+    const fn ip_room(&self) -> bool {
+        self.verdict.is_none()
     }
 
     /// Validation of a datagram from IP, with the first failing reason.
@@ -601,30 +618,30 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
 
     /// RFC 1122 4.1.3.1 SHOULD, under RFC 1122 3.2.2's MUST NOTs: no Port
     /// Unreachable for a datagram to a broadcast or multicast address, nor
-    /// where IP forbids it.
-    fn unreachable(&mut self, p: Datagram<B>) {
+    /// where IP forbids it. The verdict is the Port Unreachable request, or
+    /// a release.
+    fn unreachable(&mut self, p: Datagram<B>) -> Verdict<B> {
         if !self.config.report_unreachable {
-            return self.drop(DropReason::NoPort);
+            return self.release(DropReason::NoPort);
         }
         if !p.reply_allowed {
-            return self.drop(DropReason::NoPort);
+            return self.release(DropReason::NoPort);
         }
         if p.destination.is_group() {
-            return self.drop(DropReason::NoPort);
+            return self.release(DropReason::NoPort);
         }
         if p.directed_broadcast {
-            return self.drop(DropReason::NoPort);
+            return self.release(DropReason::NoPort);
         }
-        if self.report.is_some() {
-            return self.drop(DropReason::ReportWaiting);
-        }
-        self.report = Some(p);
+        Verdict::PortUnreachable(p)
     }
 
-    fn receive(&mut self, p: Datagram<B>) {
+    /// Validates and delivers a datagram. Every datagram has one verdict:
+    /// one for no binding goes to `unreachable`, every other is released.
+    fn receive(&mut self, p: Datagram<B>) -> Verdict<B> {
         let found = match self.validate(&p) {
             Ok(found) => found,
-            Err(reason) => return self.drop(reason),
+            Err(reason) => return self.release(reason),
         };
         let Some(at) = self
             .bindings
@@ -635,11 +652,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         let length = usize::from(found.length);
         let receive_buffer = self.config.receive_buffer;
         let Some(counts) = self.bindings.get(at) else {
-            return;
+            return Verdict::Release;
         };
         let used = counts.used;
         if receive_buffer - used < length {
-            return self.drop(DropReason::Full);
+            return self.release(DropReason::Full);
         }
         let received = Received {
             source: p.source,
@@ -661,8 +678,9 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
                 if let Some(counts) = self.bindings.get_mut(at) {
                     counts.used += length;
                 }
+                Verdict::Release
             }
-            Err(_) => self.drop(DropReason::Full),
+            Err(_) => self.release(DropReason::Full),
         }
     }
 
@@ -705,9 +723,13 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
     }
 
+    /// A datagram leaves its verdict for IP; an ICMP error leaves none.
     fn ip_input(&mut self, input: IpInput<B>) {
         match input {
-            IpInput::Datagram(p) => self.receive(p),
+            IpInput::Datagram(p) => {
+                let verdict = self.receive(p);
+                self.verdict = Some(verdict);
+            }
             IpInput::Icmp(e) => self.receive_icmp(e),
         }
     }
@@ -892,7 +914,6 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
                 options: c.options,
                 ttl: c.ttl,
                 tos: c.tos,
-                id: c.id,
                 dont_fragment: c.dont_fragment,
             }));
         }
@@ -959,14 +980,20 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     }
 }
 
-/// Datagrams and ICMP errors from IP. A datagram engine takes every input:
-/// what it cannot keep it drops and counts.
+/// Datagrams and ICMP errors from IP, in order, while no verdict waits: each
+/// datagram leaves one, so a step takes at most one datagram, after any
+/// number of ICMP errors. What the engine cannot keep it drops and counts.
 impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> SM<IpInput<B>> for Udp<P, B, N, M> {
     fn step<I: Source<IpInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut took = false;
-        while let Some(input) = inputs.next() {
-            self.ip_input(input);
-            took = true;
+        while self.ip_room() {
+            match inputs.next() {
+                Some(input) => {
+                    self.ip_input(input);
+                    took = true;
+                }
+                None => break,
+            }
         }
         if took { Some(now) } else { None }
     }
@@ -996,22 +1023,25 @@ impl<P, B, const N: usize, const M: usize> Source<Answer> for Udp<P, B, N, M> {
     }
 }
 
-/// What goes to IP. A waiting request and a Port Unreachable report take
-/// turns, so neither starves the other.
+/// What goes to IP. A command's request and a verdict take turns, so
+/// neither starves the other.
 impl<P, B, const N: usize, const M: usize> Source<IpOutput<B>> for Udp<P, B, N, M> {
     fn next(&mut self) -> Option<IpOutput<B>> {
-        let report_first = self.report_turn | self.pending.is_none();
-        if report_first && let Some(r) = self.report.take() {
-            self.report_turn = false;
-            return Some(IpOutput::PortUnreachable(r));
+        let verdict_first = self.verdict_turn | self.pending.is_none();
+        if verdict_first && let Some(v) = self.verdict.take() {
+            self.verdict_turn = false;
+            return match v {
+                Verdict::PortUnreachable(p) => Some(IpOutput::PortUnreachable(p)),
+                Verdict::Release => Some(IpOutput::Release),
+            };
         }
         match self.pending.take() {
             Some(Request::Send(o)) => {
-                self.report_turn = true;
+                self.verdict_turn = true;
                 Some(IpOutput::Send(o))
             }
             Some(Request::Advise(a)) => {
-                self.report_turn = true;
+                self.verdict_turn = true;
                 Some(IpOutput::Advise(a))
             }
             None => None,

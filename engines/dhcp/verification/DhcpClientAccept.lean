@@ -20,41 +20,85 @@ namespace DhcpClient
 theorem dur_le_spec (a b : Duration) : dur_le a b = ok (Dhcp.durLe (dur a) (dur b)) := by
   cases a <;> cases b <;> simp [dur_le, dur, Dhcp.durLe, UScalar.le_equiv]
 
-/-- The loop of `contains` from row `i`. -/
+/-- A loop over the rows of `l` from `i` that returns `true` at the first
+row where `p` holds and `false` past the end is `any p` of those rows.
+Every early-exit search loop of the engine has this shape. -/
+theorem scan_spec {α : Type} (l : Slice α) (P : α → Result Bool) (p : α → Bool)
+    (hP : ∀ y, P y = ok (p y)) (f : Usize → Result Bool)
+    (hf : ∀ i, f i = if i < Slice.len l then (do
+        let y ← Slice.index_usize l i
+        let b ← P y
+        if b then ok true else do
+          let i2 ← i + 1#usize
+          f i2) else ok false) :
+    ∀ i : Usize, i.val ≤ l.val.length → f i = ok ((l.val.drop i.val).any p) := by
+  have hlen : (Slice.len l).val = l.val.length := by simp
+  suffices H : ∀ (n : Nat) (i : Usize), l.val.length - i.val ≤ n → i.val ≤ l.val.length →
+      f i = ok ((l.val.drop i.val).any p) from fun i hi => H _ i (Nat.le_refl _) hi
+  intro n
+  induction n with
+  | zero =>
+    intro i hk hle
+    have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
+    rw [hf]; simp only [hge, ↓reduceIte]
+    have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
+    simp [this]
+  | succ n ih =>
+    intro i hk hle
+    by_cases hi : i.val < l.val.length
+    · have hlt : i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; exact hi
+      obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec l i hi)
+      have hdrop : l.val.drop i.val = y :: l.val.drop (i.val + 1) := by
+        rw [List.drop_eq_getElem_cons hi, ← hyv]
+      rw [hf]
+      simp only [hlt, ↓reduceIte, hy, bind_ok, hP]
+      rw [hdrop, List.any_cons]
+      cases hp : p y
+      · obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+          (by scalar_tac))
+        have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
+        simp only [Bool.false_eq_true, ↓reduceIte, hi2, bind_ok, Bool.false_or]
+        rw [ih i2 (by omega) (by omega), hi2']
+      · simp
+    · have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
+      rw [hf]; simp only [hge, ↓reduceIte]
+      have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
+      simp [this]
+
+/-- The loop of `contains` from row `i`: it stops at the first match. -/
 theorem contains_loop_spec (l : Slice U32) (x : U32) :
-    ∀ (k : Nat) (found : Bool) (i : Usize), l.val.length - i.val ≤ k → i.val ≤ l.val.length →
-      contains_loop l x found i =
-        ok (found || ((l.val.drop i.val).map w32).contains (w32 x)) := by
+    ∀ (k : Nat) (i : Usize), l.val.length - i.val ≤ k → i.val ≤ l.val.length →
+      contains_loop l x i = ok (((l.val.drop i.val).map w32).contains (w32 x)) := by
   have hlen : (Slice.len l).val = l.val.length := by simp
   intro k
   induction k with
   | zero =>
-    intro found i hk hle
+    intro i hk hle
     have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
     rw [contains_loop]
     simp only [hge, ↓reduceIte]
     have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
     simp [this]
   | succ k ih =>
-    intro found i hk hle
+    intro i hk hle
     by_cases hi : i.val < l.val.length
     · have hlt : i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; exact hi
       obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec l i hi)
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
-        (by scalar_tac))
-      have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
       have hdrop : l.val.drop i.val = y :: l.val.drop (i.val + 1) := by
         rw [List.drop_eq_getElem_cons hi, ← hyv]
       rw [contains_loop]
-      simp only [hlt, ↓reduceIte, hy, bind_ok, hi2]
-      rw [ih _ i2 (by omega) (by omega), hdrop, hi2', List.map_cons, List.contains_cons,
-        Bool.or_assoc]
-      have he : decide (y = x) = (w32 x == w32 y) := by
-        by_cases e : y = x
-        · subst e; simp
-        · have : w32 x ≠ w32 y := fun h => e ((w32_eq_iff _ _).mp h).symm
-          simp [e, this]
-      rw [he]
+      simp only [hlt, ↓reduceIte, hy, bind_ok]
+      rw [hdrop, List.map_cons, List.contains_cons]
+      by_cases e : y = x
+      · subst e; simp
+      · have hne : (w32 x == w32 y) = false := by
+          simp only [beq_eq_false_iff_ne, ne_eq]
+          exact fun h => e ((w32_eq_iff _ _).mp h).symm
+        obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+          (by scalar_tac))
+        have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
+        simp only [e, ↓reduceIte, hi2, bind_ok, hne, Bool.false_or]
+        rw [ih i2 (by omega) (by omega), hi2']
     · have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
       rw [contains_loop]
       simp only [hge, ↓reduceIte]
@@ -64,7 +108,7 @@ theorem contains_loop_spec (l : Slice U32) (x : U32) :
 theorem contains_spec (l : Slice U32) (x : U32) :
     contains l x = ok ((l.val.map w32).contains (w32 x)) := by
   unfold contains
-  rw [contains_loop_spec l x l.val.length false 0#usize (by simp) (by simp)]
+  rw [contains_loop_spec l x l.val.length 0#usize (by simp) (by simp)]
   simp
 
 section Client

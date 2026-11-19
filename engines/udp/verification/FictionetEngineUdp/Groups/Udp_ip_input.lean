@@ -34,8 +34,10 @@ def Udp.ip_input
   := do
   match input with
   | IpInput.Datagram p =>
-    Udp.receive fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
-      p
+    let (verdict, self1) ←
+      Udp.receive fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+        self p
+    ok { self1 with verdict := (some verdict) }
   | IpInput.Icmp e =>
     Udp.receive_icmp fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
       self e

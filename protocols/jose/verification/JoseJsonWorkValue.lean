@@ -104,6 +104,54 @@ inductive ValueRounds (input : Slice U8) (start depth : Usize) (limits : Limits)
          | .Err error => .Err error
          | .Ok endPos => .Ok { Node.EMPTY with kind := token, span := ⟨start, endPos⟩ }) count
 
+/-- The node the translated value reader builds from the parts it reads. -/
+def partsNode : core.result.Result (Kind × Span) fictionet_proto_json.Error →
+    core.result.Result Node fictionet_proto_json.Error
+  | .Err error => .Err error
+  | .Ok (kind, span) => .Ok { Node.EMPTY with kind, span }
+
+/-- The translated part reader dispatches on the first byte and runs the
+selected lexer. Its rounds are those of the node built from its parts. -/
+theorem value_parts_rounds (input : Slice U8) (start depth : Usize) (limits : Limits)
+    (mode : Spelling) :
+    WP.spec (parse.value_parts input start depth limits mode) (fun parts =>
+      ∃ count, ValueRounds input start depth limits mode (partsNode parts) count ∧
+      count ≤ input.length - start.val + 754 ∧
+      ∀ node, partsNode parts = .Ok node → count ≤ node.span.end.val - start.val + 754) := by
+  unfold parse.value_parts
+  obtain ⟨byte, read, source⟩ := ok_value (parser_byte_spec input start)
+  rw [read, bind_ok]
+  by_cases inside : start.val < input.length
+  · clear source
+    have ends (kind : Kind) := value_end_rounds input start depth kind limits mode inside
+    split
+    case' h_8 =>
+      split
+      case' isTrue => split
+    all_goals
+      try (rw [WP.spec_ok]; exact ⟨0, .invalid read (by simp_all [valueKind]), by omega, by simp [partsNode]⟩)
+    all_goals
+      obtain ⟨outcome, evaluated, count, trace, bound, localBound⟩ := ok_value (ends _)
+      rw [evaluated, bind_ok]
+      cases outcome with
+      | Err error =>
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, partsNode]
+        exact ⟨count, .lexed read (by simp_all [valueKind]) evaluated trace, bound⟩
+      | Ok ending =>
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
+        refine ⟨count, .lexed read (by simp_all [valueKind]) evaluated trace, bound, ?_⟩
+        intro node matching
+        have same := core.result.Result.Ok.inj matching
+        rw [← same]
+        exact localBound ending rfl
+  · have absent : input.val[start.val]? = none := List.getElem?_eq_none (Nat.le_of_not_gt inside)
+    have zero : byte = 0#u8 := by simpa [absent] using source
+    rw [zero] at read ⊢
+    change WP.spec (ok (core.result.Result.Err (T := Kind × Span) fictionet_proto_json.Error.Syntax)) _
+    rw [WP.spec_ok]
+    exact ⟨0, .invalid read (by decide), by omega, by simp [partsNode]⟩
+
 theorem value_rounds (input : Slice U8) (start depth : Usize) (limits : Limits) (mode : Spelling) :
     ∃ outcome count, parse.value input start depth limits mode = ok outcome ∧
       ValueRounds input start depth limits mode outcome count ∧
@@ -116,37 +164,19 @@ theorem value_rounds (input : Slice U8) (start depth : Usize) (limits : Limits) 
     obtain ⟨outcome, eval, count, rest⟩ := ok_value verified
     exact ⟨outcome, count, eval, rest⟩
   unfold parse.value
-  obtain ⟨byte, read, source⟩ := ok_value (parser_byte_spec input start)
-  rw [read, bind_ok]
-  by_cases inside : start.val < input.length
-  · clear source
-    have ends (kind : Kind) := value_end_rounds input start depth kind limits mode inside
-    split
-    case' h_8 =>
-      split
-      case' isTrue => split
-    all_goals
-      try (rw [WP.spec_ok]; exact ⟨0, .invalid read (by simp_all [valueKind]), by omega, by simp⟩)
-    all_goals
-      obtain ⟨outcome, evaluated, count, trace, bound, localBound⟩ := ok_value (ends _)
-      rw [evaluated, bind_ok]
-      cases outcome with
-      | Err error =>
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-        exact ⟨count, .lexed read (by simp_all [valueKind]) evaluated trace, bound⟩
-      | Ok ending =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
-        refine ⟨count, .lexed read (by simp_all [valueKind]) evaluated trace, bound, ?_⟩
-        intro node matching
-        have same := core.result.Result.Ok.inj matching
-        rw [← same]
-        exact localBound ending rfl
-  · have absent : input.val[start.val]? = none := List.getElem?_eq_none (Nat.le_of_not_gt inside)
-    have zero : byte = 0#u8 := by simpa [absent] using source
-    rw [zero] at read ⊢
-    change WP.spec (ok (core.result.Result.Err (T := Node) fictionet_proto_json.Error.Syntax)) _
-    rw [WP.spec_ok]
-    exact ⟨0, .invalid read (by decide), by omega, by simp⟩
+  apply WP.spec_bind (value_parts_rounds input start depth limits mode)
+  intro parts rounds
+  cases parts with
+  | Err error =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from]
+    change WP.spec (Std.bind (ok error) (fun value => ok (core.result.Result.Err (T := Node) value))) _
+    rw [bind_ok, WP.spec_ok]
+    exact rounds
+  | Ok parts =>
+    obtain ⟨kind, span⟩ := parts
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    exact (WP.spec_ok _).mpr rounds
 
 end JoseCodec.JsonChains

@@ -92,7 +92,8 @@ private theorem raw_transition :
     (.done _ cDrained_quiet)
 
 theorem actual_engine_discards :
-    (client exampleClient).step exampleEntropy cDrained (.receive message) = (.consumed, cDrained) := by
+    (client exampleClient).step exampleEntropy cDrained (.receive message) = (some .consumed, cDrained) := by
+  apply clientReport_of_step raw_transition
   apply clientStep_eq raw_transition
   intro observation next transition
   cases transition with

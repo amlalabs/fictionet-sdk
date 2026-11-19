@@ -3,8 +3,12 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
+public import FictionetEngineDns.Groups.Failure
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.Dns_enqueue
+public import FictionetEngineDns.Groups.lookup_servers_valid_loop
 public import FictionetEngineDns.Groups.slots_Slots_take_free
 public import FictionetEngineDns.Groups.slots_Slots_free
 @[expose] public section
@@ -60,13 +64,13 @@ def lookup.begin
         preferred := none
     }
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::begin]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::begin]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.begin
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   (request : Lookup S) :
-  Result (Dns L S A C Q P X)
+  Result (Dns B L S A C Q P X)
   := do
   let slot ← slots.Slots.free (Pending.Insts.CoreMarkerCopy S A) self.lookups
   if slot < L
@@ -85,5 +89,21 @@ def Dns.begin
     let i3 ← self.client_credits + i2
     ok { self with client_credits := i3, lookups := s }
   else ok self
+
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::admit]:
+    Source: 'engines/dns/src/lib.rs' -/
+def Dns.admit
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  (request : Lookup S) :
+  Result (Dns B L S A C Q P X)
+  := do
+  let b ← lookup.valid request
+  if b
+  then
+    if request.deadline <= self.now
+    then Dns.enqueue self (Queued.Failed request.handle Failure.Timeout)
+    else Dns.begin self request
+  else Dns.enqueue self (Queued.Failed request.handle Failure.BadRequest)
 
 end fictionet_engine_dns

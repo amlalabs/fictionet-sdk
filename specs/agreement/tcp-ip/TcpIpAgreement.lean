@@ -181,14 +181,6 @@ def SendOf (o : TcpSpec.Outgoing) (r : IpSpec.Send) : Prop :=
 
 /-! ## UDP's face -/
 
-/-- UDP's verdict on a datagram it took, beside its other requests: a
-Port Unreachable request (`UdpSpec.IpOutput.portUnreachable`) or a release.
-The release is the output U1 adds to the UDP engine (A1's decision (U-a));
-when it lands, `UdpDown` is `UdpSpec.IpOutput`. -/
-inductive UdpDown where
-  | out (o : UdpSpec.IpOutput)
-  | release
-
 /-- RFC 2131 4.1 and RFC 1122 3.2.1.3: a UDP send from the IPv4 zero
 address is a host initializing its address. UDP gives that source only
 through `UdpSpec.sendInitialization` (the DHCP client's broadcast); an
@@ -229,7 +221,7 @@ structure State where
   tcpUp : List Up
   tcpAbove : List TcpSpec.IpOutput
   udpUp : List UdpSpec.IpInput
-  udpAbove : List UdpDown
+  udpAbove : List UdpSpec.IpOutput
   tcpUps : List Up
   udpUps : List UdpSpec.IpInput
   downs : List IpSpec.Message
@@ -326,23 +318,22 @@ def verdictOn (a : State) (m : Delivery → IpSpec.Message) : State :=
   | d :: rest => { a with downs := a.downs ++ [m d], freed := a.freed ++ [d], held := rest }
   | [] => a
 
-/-- UDP's datagram as IP's send (`UdpIpAgreement.ipSend`, total: the
-Identification UDP may name has no field in IP's send, decision (U-b)). -/
+/-- UDP's datagram as IP's send (`UdpIpAgreement.ipSend`). -/
 def udpSend (a : State) (o : UdpSpec.Outgoing) : State :=
   { a with downs := a.downs ++ [.send (UdpIpAgreement.ipSend o (initializingOf o))] }
 
-def respond (a : State) : UdpDown → State
-  | .out (.send o) => udpSend a o
-  | .out (.advise adv) => { a with downs := a.downs ++ [udpAdvice adv] }
-  | .out (.portUnreachable _) => verdictOn a portUnreachable
+def respond (a : State) : UdpSpec.IpOutput → State
+  | .send o => udpSend a o
+  | .advise adv => { a with downs := a.downs ++ [udpAdvice adv] }
+  | .portUnreachable _ => verdictOn a portUnreachable
   | .release => verdictOn a .releaseDelivery
 
 /-- A step on one of UDP's requests. -/
-def fromUdp (a : State) (w : UdpDown) : State :=
+def fromUdp (a : State) (w : UdpSpec.IpOutput) : State :=
   respond { a with udpAbove := a.udpAbove ++ [w] } w
 
 /-- Every input of the seam: from IP, from the TCP host, from UDP. -/
-abbrev Input := IpSpec.Output ⊕ (TcpSpec.IpOutput ⊕ UdpDown)
+abbrev Input := IpSpec.Output ⊕ (TcpSpec.IpOutput ⊕ UdpSpec.IpOutput)
 
 /-- The seam's transitions, for IP's configuration and UDP's addresses (the
 view both are built from); replies stay in its queues. -/
@@ -630,29 +621,27 @@ theorem inv_verdictOn {a : State} (m : Delivery → IpSpec.Message) (fm : ∀ d,
     · rw [List.filterMap_cons_none t]
       exact .nil
 
-theorem inv_respond {a : State} (w : UdpDown) (i : Inv a) : Inv (respond a w) := by
+theorem inv_respond {a : State} (w : UdpSpec.IpOutput) (i : Inv a) : Inv (respond a w) := by
   cases w with
   | release => exact inv_verdictOn IpSpec.Message.releaseDelivery (fun _ => .inl rfl) i
-  | out o =>
-    cases o with
-    | portUnreachable p => exact inv_verdictOn portUnreachable (fun _ => .inr rfl) i
-    | advise adv =>
-      show Inv { a with downs := a.downs ++ [udpAdvice adv] }
-      exact inv_of i (bs := []) (ds := []) (fs := []) (ms := [udpAdvice adv]) (ts := []) (os := [])
-        (by simp) rfl (by simp) (by simp) (by simp [State.allDown]) .nil (fun _ hx => .inl hx)
-        (by simp [State.allTcpUp]) rfl (by simp) .nil (by simp [udpAdvice, DownKind])
-    | send o =>
-      let r := UdpIpAgreement.ipSend o (initializingOf o)
-      show Inv { a with downs := a.downs ++ [.send r] }
-      have p17 : r.protocol = 17 := udp_send_protocol o _
-      have t : [IpSpec.Message.send r].filterMap tcpSendOf = [] := by simp [tcpSendOf, p17]
-      refine inv_of i (bs := []) (ds := []) (fs := []) (ms := [.send r]) (ts := []) (os := [])
-        (by simp) rfl (by simp) (by simp) (by simp [State.allDown]) .nil (fun _ hx => .inl hx)
-        (by simp [State.allTcpUp]) rfl (by simp) ?_ (by simp [DownKind, p17])
-      rw [t]
-      exact .nil
+  | portUnreachable p => exact inv_verdictOn portUnreachable (fun _ => .inr rfl) i
+  | advise adv =>
+    show Inv { a with downs := a.downs ++ [udpAdvice adv] }
+    exact inv_of i (bs := []) (ds := []) (fs := []) (ms := [udpAdvice adv]) (ts := []) (os := [])
+      (by simp) rfl (by simp) (by simp) (by simp [State.allDown]) .nil (fun _ hx => .inl hx)
+      (by simp [State.allTcpUp]) rfl (by simp) .nil (by simp [udpAdvice, DownKind])
+  | send o =>
+    let r := UdpIpAgreement.ipSend o (initializingOf o)
+    show Inv { a with downs := a.downs ++ [.send r] }
+    have p17 : r.protocol = 17 := udp_send_protocol o _
+    have t : [IpSpec.Message.send r].filterMap tcpSendOf = [] := by simp [tcpSendOf, p17]
+    refine inv_of i (bs := []) (ds := []) (fs := []) (ms := [.send r]) (ts := []) (os := [])
+      (by simp) rfl (by simp) (by simp) (by simp [State.allDown]) .nil (fun _ hx => .inl hx)
+      (by simp [State.allTcpUp]) rfl (by simp) ?_ (by simp [DownKind, p17])
+    rw [t]
+    exact .nil
 
-theorem inv_fromUdp {a : State} (w : UdpDown) (i : Inv a) : Inv (fromUdp a w) :=
+theorem inv_fromUdp {a : State} (w : UdpSpec.IpOutput) (i : Inv a) : Inv (fromUdp a w) :=
   inv_respond w (show Inv { a with udpAbove := a.udpAbove ++ [w] } from i)
 
 theorem inv_transition (cfg : IpSpec.Config) (addresses : List UdpSpec.Address) {a a' : State} {x : Input} {out : List Unit}
@@ -702,7 +691,7 @@ transport's outlet and IP's are empty, and from above only when IP's is. -/
 def tcpTrace (a : State) : Trace IpSpec.Output Up TcpSpec.IpOutput IpSpec.Message :=
   ⟨a.below, a.tcpUp, a.tcpAbove, a.down⟩
 
-def udpTrace (a : State) : Trace IpSpec.Output UdpSpec.IpInput UdpDown IpSpec.Message :=
+def udpTrace (a : State) : Trace IpSpec.Output UdpSpec.IpInput UdpSpec.IpOutput IpSpec.Message :=
   ⟨a.below, a.udpUp, a.udpAbove, a.down⟩
 
 /-- UDP's face: what the seam gave UDP and holds for it is, in order, what
@@ -724,7 +713,7 @@ def tcpSpec (cfg : IpSpec.Config) (addresses : List UdpSpec.Address) :
 /-- UDP's face. It assumes of IP what A3's `up_fit` needs: every delivery is
 one IP gave by its rules (`UdpIpAgreement.IpGives`). -/
 def udpSpec (cfg : IpSpec.Config) (addresses : List UdpSpec.Address) :
-    Spec State IpSpec.Output UdpSpec.IpInput UdpDown IpSpec.Message :=
+    Spec State IpSpec.Output UdpSpec.IpInput UdpSpec.IpOutput IpSpec.Message :=
   Spec.ofTransitions (transition cfg addresses) (fun _ => Sum.inl) (fun _ w => .inr (.inr w)) tick
     (· = empty) (SpecInv cfg addresses) (fun a => a.udpUps = [] ∧ a.downs = [])
     (fun a => a.downs = []) (fun _ => none) (fun _ => False) udpOut downOut udpTrace
@@ -761,19 +750,17 @@ theorem verdictOn_fields (b : State) (m : Delivery → IpSpec.Message) :
   unfold verdictOn
   cases b.held <;> exact ⟨rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl⟩
 
-theorem respond_fields (b : State) (w : UdpDown) :
+theorem respond_fields (b : State) (w : UdpSpec.IpOutput) :
     (respond b w).below = b.below ∧ Keeps (respond b w) b ∧
     (respond b w).tcpAbove = b.tcpAbove ∧ (respond b w).udpAbove = b.udpAbove := by
   cases w with
   | release => exact verdictOn_fields b _
-  | out o =>
-    cases o with
-    | portUnreachable _ => exact verdictOn_fields b _
-    | advise _ => exact ⟨rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl⟩
-    | send o =>
-      exact ⟨rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+  | portUnreachable _ => exact verdictOn_fields b _
+  | advise _ => exact ⟨rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+  | send o =>
+    exact ⟨rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl⟩
 
-theorem udp_trace (a : State) (w : UdpDown) :
+theorem udp_trace (a : State) (w : UdpSpec.IpOutput) :
     (fromUdp a w).below = a.below ∧ Keeps (fromUdp a w) a ∧
     (fromUdp a w).tcpAbove = a.tcpAbove ∧ (fromUdp a w).udpAbove = a.udpAbove ++ [w] :=
   respond_fields { a with udpAbove := a.udpAbove ++ [w] } w
@@ -807,7 +794,7 @@ theorem takeTcp_fields (cfg : IpSpec.Config) (addresses : List UdpSpec.Address) 
       by rw [ta', ta]; simp, by rw [ua', ua]⟩
 
 theorem takeUdp_fields (cfg : IpSpec.Config) (addresses : List UdpSpec.Address) {room : State → Prop} {now : U64} {a a' : State}
-    {ws : List UdpDown} {did : Bool}
+    {ws : List UdpSpec.IpOutput} {did : Bool}
     (h : Spec.Takes (transition cfg addresses) (fun _ w => .inr (.inr w)) room tick now a ws did a') :
     a'.below = a.below ∧ Keeps a' a ∧ a'.tcpAbove = a.tcpAbove ∧
     a'.udpAbove = a.udpAbove ++ ws := by
@@ -864,23 +851,21 @@ theorem udpUp_fromTcp {cfg : IpSpec.Config} {addresses : List UdpSpec.Address} {
     UdpUp cfg addresses a' := by
   cases step <;> exact h
 
-theorem udpUps_respond (b : State) (w : UdpDown) : (respond b w).udpUps = b.udpUps := by
+theorem udpUps_respond (b : State) (w : UdpSpec.IpOutput) : (respond b w).udpUps = b.udpUps := by
   cases w with
   | release =>
     show (verdictOn b _).udpUps = _
     unfold verdictOn
     cases b.held <;> rfl
-  | out o =>
-    cases o with
-    | portUnreachable _ =>
-      show (verdictOn b _).udpUps = _
-      unfold verdictOn
-      cases b.held <;> rfl
-    | advise _ => rfl
-    | send _ => rfl
+  | portUnreachable _ =>
+    show (verdictOn b _).udpUps = _
+    unfold verdictOn
+    cases b.held <;> rfl
+  | advise _ => rfl
+  | send _ => rfl
 
 theorem udpUp_fromUdp {cfg : IpSpec.Config} {addresses : List UdpSpec.Address} {a : State}
-    (w : UdpDown) (h : UdpUp cfg addresses a) : UdpUp cfg addresses (fromUdp a w) := by
+    (w : UdpSpec.IpOutput) (h : UdpUp cfg addresses a) : UdpUp cfg addresses (fromUdp a w) := by
   obtain ⟨b, ⟨-, -, uu⟩, -, -⟩ := udp_trace a w
   unfold UdpUp at *
   rw [b, uu, show (fromUdp a w).udpUps = a.udpUps from udpUps_respond _ w]

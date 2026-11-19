@@ -66,23 +66,32 @@ theorem offers_length {s : Client B OFFERS OUT} (rows : OfferRows s) :
 
 /-- `ClientOutputRoom`. -/
 theorem output_room_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
-    (h : Related msg c s a) (hOUT : OUT.val + 6 ≤ Usize.max) :
+    (h : Related msg c s a) :
     Client.output_room inst cl s = ok (decide (DhcpEngineSpec.ClientOutputRoom c a)) := by
   obtain ⟨xs, hq, rfl⟩ := h.queue
   obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.outputs xs hq
-  have hle := hq.2.1
-  obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.add_spec (x := n) (y := 6#usize) (by scalar_tac))
-  simp only [Client.output_room, hn, hm, bind_ok, DhcpEngineSpec.ClientOutputRoom, view,
-    List.length_map, h.fixed.config.outputCapacity, ← hnv, ok.injEq]
-  apply decide_eq_decide.mpr
-  rw [UScalar.le_equiv, hmv]
-  rfl
+  by_cases h6 : 6 ≤ OUT.val
+  · have hge : OUT ≥ 6#usize := by scalar_tac
+    obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.sub_spec (x := OUT) (y := 6#usize) (by scalar_tac))
+    simp only [Client.output_room, hge, ↓reduceIte, hn, hm, bind_ok,
+      DhcpEngineSpec.ClientOutputRoom, view, List.length_map, h.fixed.config.outputCapacity,
+      ok.injEq]
+    apply decide_eq_decide.mpr
+    have h6' : (6#usize).val = 6 := by scalar_tac
+    rw [UScalar.le_equiv, hmv.1, ← hnv, h6']
+    omega
+  · have hlt : ¬ OUT ≥ 6#usize := by scalar_tac
+    simp only [Client.output_room, hlt, ↓reduceIte, DhcpEngineSpec.ClientOutputRoom, view,
+      List.length_map, h.fixed.config.outputCapacity, ok.injEq]
+    symm
+    simp only [decide_eq_false_iff_not]
+    omega
 
 /-- `ClientRoom`. -/
 theorem room_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
-    (h : Related msg c s a) (hOUT : OUT.val + 6 ≤ Usize.max) :
+    (h : Related msg c s a) :
     Client.room inst cl s = ok (decide (DhcpEngineSpec.ClientRoom c a)) := by
-  have ho := output_room_spec (inst := inst) (cl := cl) h hOUT
+  have ho := output_room_spec (inst := inst) (cl := cl) h
   obtain ⟨xs, hq, rfl⟩ := h.queue
   have hlen := offers_length h.rows
   unfold Client.room

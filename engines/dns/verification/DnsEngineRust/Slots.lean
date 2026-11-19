@@ -223,17 +223,17 @@ theorem take_free_spec (copy : core.marker.Copy T) (sl : slots.Slots T N) (h : S
 
 /-! ## `find` and `any` -/
 
-theorem find_loop_spec {K : Type} (inst : table.Test K T) (test : K) (p : T → Bool)
+theorem find_from_loop_spec {K : Type} (inst : table.Test K T) (test : K) (p : T → Bool)
     (hp : ∀ x, inst.test test x = ok (p x)) (sl : slots.Slots T N) (h : SlotsOk sl) :
     ∀ (n : Nat) (at' : Usize), sl.count.val - at'.val = n → at'.val ≤ sl.count.val →
-      ∃ r : Usize, slots.Slots.find_loop inst sl test at' = ok r ∧
+      ∃ r : Usize, slots.Slots.find_from_loop inst sl test at' = ok r ∧
         r.val = at'.val + ((live sl).drop at'.val).findIdx p := by
   intro n
   induction n with
   | zero =>
     intro at' hn hle
     have hnot : ¬ at' < sl.count := by scalar_tac
-    refine ⟨sl.count, by rw [slots.Slots.find_loop]; simp [hnot], ?_⟩
+    refine ⟨sl.count, by rw [slots.Slots.find_from_loop]; simp [hnot], ?_⟩
     have : (live sl).drop at'.val = [] := by
       apply List.drop_eq_nil_of_le; rw [h.live_length]; omega
     rw [this]; simp; omega
@@ -253,7 +253,7 @@ theorem find_loop_spec {K : Type} (inst : table.Test K T) (test : K) (p : T → 
     have hrow : sl.rows.val[(UScalar.cast .Usize i).val]'(by rw [array_length]; exact hsNv) =
         sl.rows.val[i.val]'(by rw [array_length]; exact hs') := by simp only [hcast]
     have hidx : Array.index_usize sl.order at' = ok i := by rw [index_ok _ _ hNv, hi]
-    rw [slots.Slots.find_loop]
+    rw [slots.Slots.find_from_loop]
     simp only [hlt, hN, ↓reduceIte, hidx, bind_ok, lift, hsN, index_ok _ _ hsNv, hp, hrow]
     have hdrop' : (live sl).drop at'.val =
         sl.rows.val[i.val]'(by rw [array_length]; exact hs') :: (live sl).drop (at'.val + 1) := by
@@ -272,8 +272,17 @@ theorem find_spec {K : Type} (copy : core.marker.Copy T) (inst : table.Test K T)
     (p : T → Bool) (hp : ∀ x, inst.test test x = ok (p x)) (sl : slots.Slots T N)
     (h : SlotsOk sl) :
     ∃ r : Usize, slots.Slots.find copy inst sl test = ok r ∧ r.val = (live sl).findIdx p := by
-  obtain ⟨r, run, hr⟩ := find_loop_spec inst test p hp sl h (sl.count.val - 0) 0#usize (by simp) (by simp)
-  exact ⟨r, run, by simpa using hr⟩
+  obtain ⟨r, run, hr⟩ := find_from_loop_spec inst test p hp sl h (sl.count.val - 0) 0#usize (by simp) (by simp)
+  exact ⟨r, by unfold slots.Slots.find slots.Slots.find_from; exact run, by simpa using hr⟩
+
+/-- `find_from` is `at` plus the position of the first live row from `at`
+on that the test picks, or the count. -/
+theorem find_from_spec {K : Type} (copy : core.marker.Copy T) (inst : table.Test K T) (test : K)
+    (p : T → Bool) (hp : ∀ x, inst.test test x = ok (p x)) (sl : slots.Slots T N)
+    (h : SlotsOk sl) (at' : Usize) (hat : at'.val ≤ sl.count.val) :
+    ∃ r : Usize, slots.Slots.find_from copy inst sl test at' = ok r ∧
+      r.val = at'.val + ((live sl).drop at'.val).findIdx p :=
+  find_from_loop_spec inst test p hp sl h (sl.count.val - at'.val) at' rfl hat
 
 theorem any_slots_spec {K : Type} (copy : core.marker.Copy T) (inst : table.Test K T) (test : K)
     (p : T → Bool) (hp : ∀ x, inst.test test x = ok (p x)) (sl : slots.Slots T N)
@@ -425,6 +434,209 @@ theorem remove_at_spec (copy : core.marker.Copy T) (sl : slots.Slots T N) (h : S
   · unfold live
     rw [hls]
     exact filterMap_eraseIdx_of_some _ _ h.some_row _
+
+/-! ## `remove_all` -/
+
+/-- Before the first row `p` picks, no row is picked. -/
+theorem take_findIdx_false {α : Type} (p : α → Bool) (l : List α) :
+    ∀ x ∈ l.take (l.findIdx p), p x = false := by
+  intro x hx
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+  have hi' : i < l.findIdx p := by rw [List.length_take] at hi; exact (Nat.lt_min.mp hi).1
+  rw [List.getElem_take]
+  exact List.not_of_lt_findIdx hi'
+
+/-- A prefix with no picked row moves the first picked row by its length. -/
+theorem findIdx_of_prefix {α : Type} (p : α → Bool) (l : List α) (k : Nat) (hk : k ≤ l.length)
+    (hpre : ∀ x ∈ l.take k, p x = false) :
+    l.findIdx p = k + (l.drop k).findIdx p := by
+  conv => lhs; rw [← List.take_append_drop k l]
+  rw [List.findIdx_append]
+  have hlen : (l.take k).findIdx p = (l.take k).length := List.findIdx_eq_length.mpr hpre
+  have htk : (l.take k).length = k := by simp; omega
+  rw [hlen, htk]
+  simp [Nat.add_comm]
+
+/-- Erasing a picked row keeps the rows `p` does not pick. -/
+theorem filter_eraseIdx_picked {α : Type} (p : α → Bool) (l : List α) (i : Nat) (hi : i < l.length)
+    (hp : p l[i] = true) :
+    (l.eraseIdx i).filter (fun x => !p x) = l.filter (fun x => !p x) := by
+  conv => rhs; rw [← List.take_append_drop i l, List.drop_eq_getElem_cons hi]
+  rw [List.eraseIdx_eq_take_drop_succ, List.filter_append, List.filter_append, List.filter_cons]
+  simp [hp]
+
+theorem remove_all_loop_spec {K : Type} (copy : core.marker.Copy T) (inst : table.Test K T)
+    (test : K) (p : T → Bool) (hp : ∀ x, inst.test test x = ok (p x)) :
+    ∀ (n : Nat) (sl : slots.Slots T N) (at' : Usize), sl.count.val = n → SlotsOk sl →
+      at'.val = (live sl).findIdx p →
+      ∃ sl' : slots.Slots T N,
+        slots.Slots.remove_all_loop copy inst sl test at' = ok (sl'.rows, sl'.order, sl'.count) ∧
+        SlotsOk sl' ∧ sl'.rows = sl.rows ∧ live sl' = (live sl).filter (fun x => !p x) := by
+  intro n
+  induction n with
+  | zero =>
+    intro sl at' hn h hat
+    have hnot : ¬ at' < sl.count := by scalar_tac
+    refine ⟨sl, by rw [slots.Slots.remove_all_loop]; simp [hnot], h, rfl, ?_⟩
+    have hl : (live sl).length = 0 := by rw [h.live_length]; exact hn
+    rw [List.length_eq_zero_iff.mp hl]; rfl
+  | succ n ih =>
+    intro sl at' hn h hat
+    have hlen := h.live_length
+    by_cases hlt : at'.val < sl.count.val
+    · have hlt' : at' < sl.count := by scalar_tac
+      obtain ⟨sl1, hrem, h1, hrows1, hc1, -, hlive1⟩ := remove_at_spec copy sl h at' hlt
+      obtain ⟨r, hfind, hr⟩ := find_from_spec copy inst test p hp sl1 h1 at' (by omega)
+      have hidx : at'.val < (live sl).length := by omega
+      have hpick : p ((live sl)[at'.val]'hidx) = true := by
+        have := List.findIdx_getElem (w := (by rw [← hat]; exact hidx : (live sl).findIdx p < (live sl).length))
+        simp only [← hat] at this
+        exact this
+      have hpre : ∀ x ∈ (live sl1).take at'.val, p x = false := by
+        rw [hlive1, List.take_eraseIdx_eq_take_of_le _ _ _ (le_refl _)]
+        have := take_findIdx_false p (live sl)
+        rw [← hat] at this
+        exact this
+      have hr' : r.val = (live sl1).findIdx p := by
+        rw [hr, findIdx_of_prefix p (live sl1) at'.val (by rw [h1.live_length]; omega) hpre]
+      obtain ⟨sl', run, h', hrows', hlive'⟩ := ih sl1 r (by omega) h1 hr'
+      refine ⟨sl', ?_, h', by rw [hrows', hrows1], ?_⟩
+      · rw [slots.Slots.remove_all_loop]
+        simp only [hlt', ↓reduceIte, hrem, bind_ok, hfind]
+        exact run
+      · rw [hlive', hlive1]
+        exact filter_eraseIdx_picked p (live sl) at'.val hidx hpick
+    · have hnot : ¬ at' < sl.count := by scalar_tac
+      refine ⟨sl, by rw [slots.Slots.remove_all_loop]; simp [hnot], h, rfl, ?_⟩
+      have hle : (live sl).findIdx p ≤ (live sl).length := List.findIdx_le_length
+      have hall : (live sl).findIdx p = (live sl).length := by omega
+      have hnone := List.findIdx_eq_length.mp hall
+      symm
+      rw [List.filter_eq_self]
+      intro x hx
+      simp [hnone x hx]
+
+/-- `remove_all` removes exactly the live rows the test picks, and keeps
+the others in order. -/
+theorem remove_all_spec {K : Type} (copy : core.marker.Copy T) (inst : table.Test K T) (test : K)
+    (p : T → Bool) (hp : ∀ x, inst.test test x = ok (p x)) (sl : slots.Slots T N)
+    (h : SlotsOk sl) :
+    ∃ sl', slots.Slots.remove_all copy inst sl test = ok sl' ∧ SlotsOk sl' ∧ sl'.rows = sl.rows ∧
+      live sl' = (live sl).filter (fun x => !p x) := by
+  obtain ⟨at', hfind, hat⟩ := find_from_spec copy inst test p hp sl h 0#usize (by simp)
+  obtain ⟨sl', run, h', hrows, hlive⟩ := remove_all_loop_spec copy inst test p hp sl.count.val sl at'
+    rfl h (by simpa using hat)
+  refine ⟨sl', ?_, h', hrows, hlive⟩
+  unfold slots.Slots.remove_all
+  simp only [hfind, bind_ok, run]
+  rfl
+
+/-! ## `push_front` -/
+
+theorem shift_down_loop_spec (order : Array U16 N) (count : Usize) (hc : count.val < N.val) :
+    ∀ (n : Nat) (arr : Array U16 N) (k : Usize), k.val = n → k.val ≤ count.val →
+      (∀ j, arr.val[j]? = if k.val < j ∧ j ≤ count.val then order.val[j - 1]? else order.val[j]?) →
+      ∃ arr', slots.shift_down_loop arr k = ok arr' ∧
+        ∀ j, arr'.val[j]? = if 0 < j ∧ j ≤ count.val then order.val[j - 1]? else order.val[j]? := by
+  intro n
+  induction n with
+  | zero =>
+    intro arr k hn hk harr
+    have hnot : ¬ k > 0#usize := by scalar_tac
+    refine ⟨arr, by rw [slots.shift_down_loop]; simp [hnot], ?_⟩
+    intro j
+    rw [harr j, hn]
+  | succ n ih =>
+    intro arr k hn hk harr
+    have hpos : k > 0#usize := by scalar_tac
+    have hkN : k.val < N.val := by omega
+    have hkN' : k < N := by scalar_tac
+    obtain ⟨km, hsub, hkm⟩ := TableProofs.ok_of_spec (Usize.sub_spec (x := k) (y := 1#usize) (by scalar_tac))
+    have hkm' : km.val = k.val - 1 := by simp at hkm; omega
+    have hkmN : km.val < N.val := by omega
+    have hentry : arr.val[km.val]? = order.val[k.val - 1]? := by
+      rw [harr km.val, ite_f (by omega), hkm']
+    let arr1 := arr.set k (arr.val[km.val]'(by rw [array_length]; exact hkmN))
+    obtain ⟨arr', run, hres⟩ := ih arr1 km (by omega) (by omega) (by
+      intro j
+      simp only [arr1, Array.set_val_eq, List.getElem?_set, array_length]
+      by_cases hjk : k.val = j
+      · rw [ite_t hjk, ite_t (by omega), ite_t (by omega), ← hjk, ← hentry,
+          List.getElem?_eq_getElem]
+      · rw [ite_f hjk, harr j]
+        by_cases hc1 : k.val < j ∧ j ≤ count.val
+        · rw [ite_t hc1, ite_t (by omega)]
+        · rw [ite_f hc1, ite_f (by omega)])
+    refine ⟨arr', ?_, hres⟩
+    rw [slots.shift_down_loop]
+    simp only [hpos, hkN', ↓reduceIte, hsub, bind_ok, index_ok _ _ hkmN, update_ok _ _ _ hkN]
+    exact run
+
+/-- `push_front` puts the entry first, in the first free slot. -/
+theorem push_front_spec (copy : core.marker.Copy T) (sl : slots.Slots T N) (h : SlotsOk sl)
+    (hc : sl.count.val < N.val) (x : T) :
+    ∃ sl', slots.Slots.push_front copy sl x = ok sl' ∧ SlotsOk sl' ∧
+      sl'.count.val = sl.count.val + 1 ∧ live sl' = x :: live sl := by
+  have hnot : ¬ sl.count >= N := by scalar_tac
+  obtain ⟨j, hfree, hj, hjN, hne⟩ := free_spec copy sl h hc
+  obtain ⟨c1, hadd, hv⟩ := add_one_ok sl.count (by scalar_tac)
+  obtain ⟨o, ho⟩ : ∃ o, o = sl.order.val := ⟨_, rfl⟩
+  have hoN : o.length = N.val := by rw [ho, array_length]
+  obtain ⟨y, hy⟩ : ∃ y, y = sl.order.val[sl.count.val]'(by rw [array_length]; exact hc) := ⟨_, rfl⟩
+  have hjy : j.val = y.val := by rw [hj, hy]
+  obtain ⟨arr, run, harr⟩ := shift_down_loop_spec sl.order sl.count hc sl.count.val sl.order sl.count
+    rfl (le_refl _) (by intro j; rw [ite_f (by omega)])
+  have hcastj : UScalar.cast .Usize y = j := by
+    apply UScalar.eq_of_val_eq; rw [cast_u16_usize, hjy]
+  let ord := arr.set 0#usize y
+  have hordList : ord.val = y :: (o.take sl.count.val ++ o.drop (sl.count.val + 1)) := by
+    apply List.ext_getElem?
+    intro i
+    simp only [ord, Array.set_val_eq, List.getElem?_set, array_length]
+    rw [harr i, ← ho]
+    cases i with
+    | zero => simp [show 0 < N.val by omega]
+    | succ i =>
+      rw [ite_f (by simp), List.getElem?_cons_succ]
+      by_cases hi : i < sl.count.val
+      · rw [ite_t (by omega), List.getElem?_append_left (by simp [hoN]; omega), List.getElem?_take,
+          ite_t hi]
+        rfl
+      · rw [ite_f (by omega), List.getElem?_append_right (by simp [hoN]; omega), List.getElem?_drop]
+        congr 1
+        simp [hoN]; omega
+  have hperm : ord.val.Perm o := by
+    rw [hordList]
+    have hcl : sl.count.val < o.length := by rw [hoN]; exact hc
+    have hsplit : o = o.take sl.count.val ++ y :: o.drop (sl.count.val + 1) := by
+      conv => lhs; rw [← List.take_append_drop sl.count.val o]
+      rw [List.drop_eq_getElem_cons hcl]
+      congr 2
+      rw [hy]; simp [ho]
+    conv => rhs; rw [hsplit]
+    exact List.perm_middle.symm
+  have hls : liveSlots { rows := sl.rows.set j x, order := ord, count := c1 } = y :: liveSlots sl := by
+    simp only [liveSlots, hordList, hv, ← ho]
+    rw [List.take_succ_cons, List.take_append_of_le_length (by simp [hoN]; omega),
+      List.take_of_length_le (by simp [hoN])]
+  refine ⟨{ rows := sl.rows.set j x, order := ord, count := c1 }, ?_,
+    ⟨by simp only; omega, ?_, ?_⟩, hv, ?_⟩
+  · unfold slots.Slots.push_front slots.shift_down
+    simp only [hnot, ↓reduceIte, index_ok _ _ hc, bind_ok, lift, ← hy, hcastj,
+      update_ok _ _ _ hjN, run, update_ok _ _ _ (show (0#usize).val < N.val by simp; omega), hadd,
+      ord]
+  · exact hperm.nodup_iff.mpr (by rw [ho]; exact h.nodup)
+  · intro i hi; exact h.bound i (by rw [← ho]; exact hperm.subset hi)
+  · unfold live
+    rw [hls, List.filterMap_cons]
+    have hjx : (sl.rows.set j x).val[y.val]? = some x := by
+      rw [Array.set_val_eq, ← hjy, List.getElem?_set_self (by rw [array_length]; exact hjN)]
+    rw [hjx]
+    simp only
+    congr 1
+    have hsame := live_set_free j x hne
+    unfold live at hsame
+    exact hsame
 
 /-! ## `new` -/
 

@@ -93,8 +93,11 @@ theorem literal_read_rounds (input text : Slice U8) (start : Usize) (inside : st
     rintro outcome ⟨count, trace, bounded⟩
     exact ⟨count, .checked (by omega) trace, by simpa using bounded⟩
 
-/-- Every nested string scan retains the branch taken at each translated
-loop entry, including the first byte, scalar or length refusal. -/
+/-- Every nested string scan retains the branch taken at each entry of the
+scalar reference loop, including the first byte, scalar or length refusal.
+The translated scanner returns the reference result (`scan_string_loop_eq_reference`).
+Its vector prefix skips plain bytes, and each skipped byte counts as the
+reference entry that would have read it, so the count stays per byte. -/
 inductive StringRounds (input : Slice U8) (limit : Usize) :
     Usize → Usize → Spelling → core.result.Result (Usize × Spelling) fictionet_proto_json.Error →
     Nat → Prop where
@@ -121,9 +124,10 @@ theorem string_rounds (input : Slice U8) (limit position decoded : Usize) (prior
     WP.spec (lex.scan_string_loop input limit position decoded prior) (fun outcome =>
       ∃ count, StringRounds input limit position decoded prior outcome count ∧
         count ≤ input.length - position.val + 1) := by
+  rw [scan_string_loop_eq_reference]
   induction rank : input.length - position.val using Nat.strong_induction_on generalizing position decoded prior with
   | h remaining ih =>
-    rw [lex.scan_string_loop]
+    rw [lex.scan_string_reference_body_loop]
     by_cases inside : position.val < input.length
     · have read := lexerByteInBounds input position inside
       have inputBound : input.length ≤ Usize.max := input.length_ineq
@@ -157,12 +161,12 @@ theorem string_rounds (input : Slice U8) (limit position decoded : Usize) (prior
             have sumConsumed : sum.val ≤ next.val := by omega
             have recur := ih _ smaller next sum (combineSpelling prior spelling) sumFits sumConsumed rfl
             have joined : ∀ (p : core.result.Result (Usize × Spelling) fictionet_proto_json.Error → Prop),
-                WP.spec (lex.scan_string_loop input limit next sum (combineSpelling prior spelling)) p →
+                WP.spec (lex.scan_string_reference_body_loop input next limit sum (combineSpelling prior spelling)) p →
                 WP.spec (Std.bind (match spelling with
                   | .Canonical => ok false
                   | .Alternate => ok true) (fun alternate =>
-                    if alternate then lex.scan_string_loop input limit next sum .Alternate
-                    else lex.scan_string_loop input limit next sum prior)) p := by
+                    if alternate then lex.scan_string_reference_body_loop input next limit sum .Alternate
+                    else lex.scan_string_reference_body_loop input next limit sum prior)) p := by
               intro p h
               cases spelling <;> simpa [combineSpelling] using h
             apply joined

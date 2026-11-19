@@ -32,7 +32,6 @@ inductive DropReason where
 | BadChecksum : DropReason
 | Full : DropReason
 | NoPort : DropReason
-| ReportWaiting : DropReason
 | IcmpShort : DropReason
 | IcmpNoPort : DropReason
 | SourceQuench : DropReason

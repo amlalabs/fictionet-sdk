@@ -40,7 +40,7 @@ theorem decoded_scalar_root {capacity : Usize} {input : Slice U8} {limits : fict
   have parent : cursor.parent = NO_NODE := by
     cases kind : root.kind <;> try contradiction
     all_goals
-      simp [parse.enter, kind] at enter
+      simp [parse.enter, parse.enter_parts, kind] at enter
       subst cursor
       exact links.2.2.1
   rw [parse.decode_loop, ite_eq_left parent] at loop

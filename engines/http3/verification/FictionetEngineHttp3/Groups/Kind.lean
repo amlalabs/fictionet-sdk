@@ -51,38 +51,4 @@ def Kind.Insts.CoreMarkerCopy : core.marker.Copy Kind := {
   cloneInst := Kind.Insts.CoreCloneClone
 }
 
-/-- [fictionet_engine_http3::Row]
-    Source: 'engines/http3/src/lib.rs'
-    Visibility: public -/
-structure Row where
-  kind : Kind
-  «local» : Bool
-  receiving_open : Bool
-  sending_open : Bool
-  settings_seen : Bool
-  peer_asked_rejected : Bool
-  receiving_abandoned : Bool
-  cancellation_notified : Bool
-  decoding_abandoned : Bool
-
-/-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Row}::clone]:
-    Source: 'engines/http3/src/lib.rs'
-    Visibility: public -/
-def Row.Insts.CoreCloneClone.clone (self : Row) : Result Row := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Row}]
-    Source: 'engines/http3/src/lib.rs' -/
-@[reducible]
-def Row.Insts.CoreCloneClone : core.clone.Clone Row := {
-  clone := Row.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_http3::{impl core::marker::Copy for fictionet_engine_http3::Row}]
-    Source: 'engines/http3/src/lib.rs' -/
-@[reducible]
-def Row.Insts.CoreMarkerCopy : core.marker.Copy Row := {
-  cloneInst := Row.Insts.CoreCloneClone
-}
-
 end fictionet_engine_http3

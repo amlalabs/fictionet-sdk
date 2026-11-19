@@ -2,6 +2,10 @@ module
 
 public import JsonProtoSpec.Base64
 public import JsonProtoSpec.Base64Alphabet
+public import JsonProtoSpec.Base64SimdContract
+public import JsonProtoSpec.Base64SimdRefines
+public import JsonProtoSpec.Base64SimdStore
+public import SimdSpec.Transfer
 public import FictionetProtoJson.Groups.base64_sextet
 public import FictionetProtoJson.Groups.base64_decode_group
 public import FictionetProtoJson.Groups.base64_decode_tail
@@ -380,6 +384,33 @@ private theorem decode_group_refines (input output : Slice U8) (read write : Usi
       fun allValid => good (valid.mpr allValid)
     simp [digits, incompatible]
 
+private theorem decode_drop_group (input : List U8) (read : Nat)
+    (room : read + 4 ≤ input.length) :
+    decode ((input.drop read).map (fun (b : U8) => b.val)) =
+      (groupDigits input read).bind fun (p, q, r, s) =>
+        (decode ((input.drop (read + 4)).map (fun (b : U8) => b.val))).map fun rest =>
+          [p * 4 + q / 16, q % 16 * 16 + r / 4, r % 4 * 64 + s] ++ rest := by
+  have first : read < input.length := by omega
+  have second : read + 1 < input.length := by omega
+  have third : read + 2 < input.length := by omega
+  have fourth : read + 3 < input.length := by omega
+  conv_lhs =>
+    rw [List.drop_eq_getElem_cons first, List.drop_eq_getElem_cons second,
+      List.drop_eq_getElem_cons third, List.drop_eq_getElem_cons fourth]
+  simp only [List.map_cons, decode, List.mapM_cons, groupDigits,
+    List.getElem?_eq_getElem first, List.getElem?_eq_getElem second,
+    List.getElem?_eq_getElem third, List.getElem?_eq_getElem fourth, Option.bind_some]
+  cases digit input[read].val <;> simp
+  cases digit input[read + 1].val <;> simp
+  cases digit input[read + 2].val <;> simp
+  cases digit input[read + 3].val <;> simp
+  rw [show read + 3 + 1 = read + 4 by omega]
+  cases ((input.map (fun (b : U8) => b.val)).drop (read + 4)).mapM digit with
+  | none => rfl
+  | some digits =>
+    simp only [Option.bind_some, unpack]
+    cases unpack digits <;> rfl
+
 private def decodeFullGroups (input : List U8) (output : List Nat) (group : Nat) :
     Nat → Bool × List Nat
   | 0 => (true, output)
@@ -388,6 +419,150 @@ private def decodeFullGroups (input : List U8) (output : List Nat) (group : Nat)
     | none => (false, output)
     | some (p, q, r, s) =>
       decodeFullGroups input (decodeGroupBytes output (group * 3) p q r s) (group + 1) count
+
+/-- A prefix ending at a group boundary composes with the remaining groups.
+Any refusal in the prefix is final and preserves the preceding writes. -/
+private theorem decodeFullGroups_append (input : List U8) (output : List Nat)
+    (group first rest : Nat) :
+    decodeFullGroups input output group (first + rest) =
+      let initial := decodeFullGroups input output group first
+      if initial.1 then decodeFullGroups input initial.2 (group + first) rest else initial := by
+  induction first generalizing output group with
+  | zero => simp [decodeFullGroups]
+  | succ first ih =>
+    by_cases absent : groupDigits input (group * 4) = none
+    · simp [Nat.succ_add, decodeFullGroups, absent]
+    · obtain ⟨⟨p, q, r, s⟩, digits⟩ := Option.ne_none_iff_exists'.mp absent
+      simp only [Nat.succ_add, decodeFullGroups, digits]
+      rw [show group + (first + 1) = (group + 1) + first by omega, ih]
+
+private theorem decode_take_group (input : List U8) (read count : Nat)
+    (room : read + (count + 1) * 4 ≤ input.length) :
+    decode (((input.drop read).take ((count + 1) * 4)).map UScalar.val) =
+      (groupDigits input read).bind fun (p, q, r, s) =>
+        (decode (((input.drop (read + 4)).take (count * 4)).map UScalar.val)).map fun rest =>
+          [p * 4 + q / 16, q % 16 * 16 + r / 4, r % 4 * 64 + s] ++ rest := by
+  let stop := read + (count + 1) * 4
+  have cutBound : read + 4 ≤ (input.take stop).length := by
+    simp [List.length_take, Nat.min_eq_left room, stop]
+  have digits : groupDigits (input.take stop) read = groupDigits input read := by
+    simp [groupDigits, List.getElem?_take_of_lt (by dsimp [stop]; omega : read < stop),
+      List.getElem?_take_of_lt (by dsimp [stop]; omega : read + 1 < stop),
+      List.getElem?_take_of_lt (by dsimp [stop]; omega : read + 2 < stop),
+      List.getElem?_take_of_lt (by dsimp [stop]; omega : read + 3 < stop)]
+  have first : stop - read = (count + 1) * 4 := by dsimp [stop]; omega
+  have rest : stop - (read + 4) = count * 4 := by dsimp [stop]; omega
+  simpa only [List.drop_take, first, rest, digits] using
+    decode_drop_group (input.take stop) read cutBound
+
+private theorem decodeFullGroups_success (input : List U8) (output : List Nat)
+    (group count : Nat) (octets : List Nat)
+    (room : (group + count) * 4 ≤ input.length)
+    (decoded : decode (((input.drop (group * 4)).take (count * 4)).map UScalar.val) = some octets) :
+    decodeFullGroups input output group count = (true, writeOctets output (group * 3) octets) := by
+  induction count generalizing group output octets with
+  | zero =>
+    have empty : [] = octets := by simpa [decode, unpack] using decoded
+    simp [decodeFullGroups, ← empty, writeOctets]
+  | succ count ih =>
+    rw [decode_take_group _ _ _ (by omega)] at decoded
+    cases hd : groupDigits input (group * 4) with
+    | none => simp [hd] at decoded
+    | some digits =>
+      obtain ⟨p, q, r, s⟩ := digits
+      have readNext : group * 4 + 4 = (group + 1) * 4 := by omega
+      simp only [hd, Option.bind_some, readNext] at decoded
+      cases next : decode (((input.drop ((group + 1) * 4)).take (count * 4)).map UScalar.val) with
+      | none =>
+        simp only [next, Option.map_none] at decoded
+        cases decoded
+      | some rest =>
+        simp only [next, Option.map_some, Option.some.injEq] at decoded
+        subst octets
+        simp only [decodeFullGroups, hd, writeOctets_append]
+        rw [ih _ _ _ (by omega) next]
+        simp [writeOctets, decodeGroupBytes, Nat.add_assoc,
+          show group * 3 + 3 = (group + 1) * 3 by omega]
+
+private def DecodePrefix (input output : Slice U8) (groups group next : Usize)
+    (result : Slice U8) : Prop :=
+  group.val ≤ next.val ∧ next.val ≤ groups.val ∧ (next.val - group.val) % 4 = 0 ∧
+    result.val.length = output.val.length ∧
+    decodeFullGroups input.val (output.val.map UScalar.val) group.val (next.val - group.val) =
+      (true, result.val.map UScalar.val)
+
+private theorem decodePrefix_empty (input output : Slice U8) (groups group : Usize)
+    (bound : group.val ≤ groups.val) :
+    DecodePrefix input output groups group group output := by
+  simp [DecodePrefix, bound, decodeFullGroups]
+
+private theorem decode_blocks_loop_refines (blockSpec : DecodeBlockRefines) (input output : Slice U8)
+    (groups group : Usize) (groupsVal : groups.val = input.val.length / 4)
+    (groupBound : group.val ≤ groups.val) (outputRoom : groups.val * 3 ≤ output.val.length) :
+    base64.decode_blocks_loop input output groups group ⦃ (next : Usize) (result : Slice U8) =>
+      DecodePrefix input output groups group next result ⦄ := by
+  rw [base64.decode_blocks_loop]
+  by_cases active : group.val < groups.val
+  · rw [ite_eq_left (show group < groups from active)]
+    have inputBound := input.length_ineq
+    have outputBound := output.length_ineq
+    step as ⟨read, readVal⟩
+    apply WP.spec_bind (SimdSpec.load_spec 16#usize input read)
+    intro loaded loadSpec
+    by_cases fit : read.val + 16 ≤ input.val.length
+    · have someBlock : ∃ block, loaded = some block ∧
+          block.val = input.val.slice read.val (read.val + 16) :=
+        by simpa [fit] using loadSpec
+      obtain ⟨block, rfl, blockBytes⟩ := someBlock
+      apply WP.spec_bind (blockSpec block)
+      intro decoded decodedBytes
+      cases decoded with
+      | none => simp [decodePrefix_empty input output groups group groupBound]
+      | some bytes =>
+        step as ⟨write, writeVal⟩
+        have fourGroups : group.val + 4 ≤ groups.val := by omega
+        have writeRoom : write.val + 12 ≤ output.val.length := by omega
+        apply WP.spec_bind (SimdSpec.store_spec output write bytes)
+        rintro ⟨stored, current⟩ storeSpec
+        obtain ⟨rfl, currentBytes⟩ : stored = some () ∧
+            current.val = output.val.setSlice! write.val bytes.val := by
+          simpa [writeRoom] using storeSpec
+        have currentLength : current.val.length = output.val.length := by simp [currentBytes]
+        have sourceBytes : block.val = (input.val.drop (group.val * 4)).take (4 * 4) := by
+          simp [blockBytes, List.slice, readVal]
+        have decodedModel : decode (((input.val.drop (group.val * 4)).take (4 * 4)).map UScalar.val) =
+            some (bytes.val.map UScalar.val) := by
+          simpa [sourceBytes] using decodedBytes.symm
+        have currentModel : decodeFullGroups input.val (output.val.map UScalar.val) group.val 4 =
+            (true, current.val.map UScalar.val) := by
+          rw [decodeFullGroups_success _ _ _ _ _ (by omega) decodedModel, currentBytes,
+            List.map_setSlice!, writeVal, writeOctets_setSlice]
+        step as ⟨advanced, advancedVal⟩
+        have advancedGroup : advanced.val = group.val + 4 := advancedVal
+        apply WP.spec_mono (decode_blocks_loop_refines blockSpec input current groups advanced
+          groupsVal (by omega) (by omega))
+        rintro ⟨next, result⟩ post
+        obtain ⟨lo, hi, multiple, length, writes⟩ := post
+        refine ⟨by omega, hi, by omega, length.trans currentLength, ?_⟩
+        rw [show next.val - group.val = 4 + (next.val - advanced.val) by omega,
+          decodeFullGroups_append, currentModel]
+        simpa [advancedGroup] using writes
+    · have noBlock : loaded = none := by simpa [fit] using loadSpec
+      simp [noBlock, decodePrefix_empty input output groups group groupBound]
+  · rw [ite_eq_right (show ¬ group < groups from active)]
+    simp [decodePrefix_empty input output groups group groupBound]
+termination_by groups.val - group.val
+decreasing_by omega
+
+private theorem decode_start_refines (blockSpec : DecodeBlockRefines) (input output : Slice U8)
+    (groups : Usize) (groupsVal : groups.val = input.val.length / 4)
+    (outputRoom : groups.val * 3 ≤ output.val.length) :
+    base64.decode_start input output groups ⦃ (next : Usize) (result : Slice U8) =>
+      DecodePrefix input output groups 0#usize next result ⦄ := by
+  rw [base64.decode_start]
+  split
+  · exact decode_blocks_loop_refines blockSpec input output groups 0#usize groupsVal (by simp) outputRoom
+  · simp [decodePrefix_empty input output groups 0#usize (by simp)]
 
 /-- The translated loop handles exactly the requested full groups in order.
 It stops at the first invalid group and preserves all preceding writes. -/
@@ -447,18 +622,67 @@ private theorem decode_groups_loop_refines (input output : Slice U8) (groups gro
 termination_by groups.val - group.val
 decreasing_by omega
 
-/-- The translated full-group decoder starts at the first group and keeps
+/-- The translated full-group decoder starts at the supplied group and keeps
 the original buffer outside the decoded groups. -/
-private theorem decode_groups_refines (input output : Slice U8) (groups : Usize)
+private theorem decode_groups_refines (input output : Slice U8) (groups group : Usize)
     (inputRoom : groups.val * 4 ≤ input.val.length)
     (outputRoom : groups.val * 3 ≤ output.val.length) :
-    WP.spec (base64.decode_groups input output groups) (fun (status, result) =>
+    WP.spec (base64.decode_groups input output groups group) (fun (status, result) =>
       let expected := decodeFullGroups input.val (output.val.map (fun (b : U8) => b.val))
-        0 groups.val
+        group.val (groups.val - group.val)
       status = (if expected.1 then .Ok () else .Err .InvalidCharacter) ∧
         result.val.map (fun (b : U8) => b.val) = expected.2) := by
-  simpa only [base64.decode_groups, UScalar.ofNatCore_val_eq, Nat.sub_zero] using
-    decode_groups_loop_refines input output groups 0#usize inputRoom outputRoom
+  simpa only [base64.decode_groups] using
+    decode_groups_loop_refines input output groups group inputRoom outputRoom
+
+private theorem slice_eq_of_values {left right : Slice U8}
+    (same : left.val.map UScalar.val = right.val.map UScalar.val) : left = right :=
+  Slice.ext _ _ (List.map_injective_iff.mpr (fun _ _ equal => UScalar.eq_of_val_eq equal) same)
+
+private theorem returned {α : Type} {call : Result α} {p : α → Prop}
+    (spec : WP.spec call p) : ∃ value, call = ok value ∧ p value := by
+  cases call <;> simp_all
+
+/-- The vector start leaves the buffer the scalar loop would leave after
+the same complete blocks. Resuming the scalar loop where the vector start
+stopped therefore returns exactly what the scalar loop returns from the
+first group, including the first refusal and the bytes written before it. -/
+theorem decode_start_continues (input output : Slice U8) (groups : Usize)
+    (groupsVal : groups.val = input.val.length / 4)
+    (outputRoom : groups.val * 3 ≤ output.val.length) :
+    base64.decode_start input output groups ⦃ (next : Usize) (initial : Slice U8) =>
+      next.val ≤ groups.val ∧ next.val % 4 = 0 ∧
+        base64.decode_groups input initial groups next =
+          base64.decode_groups input output groups 0#usize ⦄ := by
+  apply WP.spec_mono (decode_start_refines decode_block_refines input output groups groupsVal
+    outputRoom)
+  rintro ⟨next, initial⟩ ⟨_, nextBound, multiple, initialLength, prefixWrites⟩
+  have zero : (0#usize : Usize).val = 0 := rfl
+  rw [zero, Nat.sub_zero] at multiple prefixWrites
+  refine ⟨nextBound, multiple, ?_⟩
+  have inputRoom : groups.val * 4 ≤ input.val.length := by omega
+  obtain ⟨⟨resumedStatus, resumed⟩, resumedRun, resumedSpec⟩ :=
+    returned (decode_groups_refines input initial groups next inputRoom (by omega))
+  obtain ⟨⟨scalarStatus, scalar⟩, scalarRun, scalarSpec⟩ :=
+    returned (decode_groups_refines input output groups 0#usize inputRoom outputRoom)
+  rw [resumedRun, scalarRun]
+  have combine :
+      decodeFullGroups input.val (output.val.map UScalar.val) (0#usize : Usize).val
+          (groups.val - (0#usize : Usize).val) =
+        decodeFullGroups input.val (initial.val.map UScalar.val) next.val
+          (groups.val - next.val) := by
+    have split := decodeFullGroups_append input.val (output.val.map UScalar.val) 0 next.val
+      (groups.val - next.val)
+    rw [Nat.add_sub_of_le nextBound, prefixWrites] at split
+    rw [zero, Nat.sub_zero, split]
+    simp
+  have resumedStatusEq := resumedSpec.1
+  have resumedBytes := resumedSpec.2
+  have scalarStatusEq := scalarSpec.1
+  have scalarBytes := scalarSpec.2
+  rw [combine] at scalarStatusEq scalarBytes
+  rw [resumedStatusEq, scalarStatusEq,
+    slice_eq_of_values (resumedBytes.trans scalarBytes.symm)]
 
 private def decodeTailBytes (input : List U8) (output : List Nat) (read write : Nat) :
     core.result.Result Unit base64.Error × List Nat :=
@@ -669,15 +893,34 @@ theorem decode_buffer_refines (input output : Slice U8) :
           simp only [gt_iff_lt, UScalar.lt_equiv, Slice.len_val, writtenLength]
           exact capacity
         rw [ite_eq_right fits]
-        apply WP.spec_bind (decode_groups_refines input output groups (by omega) (by omega))
+        apply WP.spec_bind (decode_start_refines decode_block_refines input output groups groupsVal
+          (by omega))
+        rintro ⟨group, initial⟩ initialSpec
+        obtain ⟨_, groupBound, _, initialLength, initialWrites⟩ := initialSpec
+        have prefixWrites : decodeFullGroups input.val (output.val.map UScalar.val) 0 group.val =
+            (true, initial.val.map UScalar.val) := by simpa using initialWrites
+        have combine :
+            decodeFullGroups input.val (output.val.map UScalar.val) 0 groups.val =
+              decodeFullGroups input.val (initial.val.map UScalar.val) group.val
+                (groups.val - group.val) := by
+          calc
+            _ = decodeFullGroups input.val (output.val.map UScalar.val) 0
+                (group.val + (groups.val - group.val)) := by congr 1; omega
+            _ = _ := by rw [decodeFullGroups_append, prefixWrites]; simp
+        apply WP.spec_bind (decode_groups_refines input initial groups group (by omega) (by omega))
         intro result outcomeSpec
         obtain ⟨status, current⟩ := result
         set expected := decodeFullGroups input.val
           (output.val.map (fun (b : U8) => b.val)) 0 (input.val.length / 4) with expectedEq
+        have expectedRest : decodeFullGroups input.val (initial.val.map (fun b => b.val))
+            group.val (groups.val - group.val) = expected := by
+          change decodeFullGroups input.val (initial.val.map UScalar.val)
+            group.val (groups.val - group.val) = expected
+          rw [← combine, groupsVal]
         have statusSpec : status = (if expected.1 then .Ok () else .Err .InvalidCharacter) := by
-          simpa only [groupsVal, expectedEq] using outcomeSpec.1
+          simpa only [expectedRest] using outcomeSpec.1
         have currentSpec : current.val.map (fun (b : U8) => b.val) = expected.2 := by
-          simpa only [groupsVal, expectedEq] using outcomeSpec.2
+          simpa only [expectedRest] using outcomeSpec.2
         have currentLength : current.val.length = output.val.length := by
           have equality := congrArg List.length currentSpec
           simpa [expectedEq, decodeFullGroups_length] using equality
@@ -719,48 +962,6 @@ theorem decode_buffer_refines (input output : Slice U8) :
             core.result.Result.Insts.CoreOpsTry.branch,
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
             core.convert.FromSame.from, bind_ok]
-
-def writeOctets (output : List Nat) (position : Nat) : List Nat → List Nat
-  | [] => output
-  | byte :: rest => writeOctets (output.set position byte) (position + 1) rest
-
-/-- Writing concatenated octets equals writing each list at its consecutive offset. -/
-theorem writeOctets_append (output : List Nat) (position : Nat) (first rest : List Nat) :
-    writeOctets output position (first ++ rest) =
-      writeOctets (writeOctets output position first) (position + first.length) rest := by
-  induction first generalizing output position with
-  | nil => simp [writeOctets]
-  | cons byte first ih =>
-    simp only [List.cons_append, writeOctets, List.length_cons, ih]
-    congr 1
-    omega
-
-private theorem decode_drop_group (input : List U8) (read : Nat)
-    (room : read + 4 ≤ input.length) :
-    decode ((input.drop read).map (fun (b : U8) => b.val)) =
-      (groupDigits input read).bind fun (p, q, r, s) =>
-        (decode ((input.drop (read + 4)).map (fun (b : U8) => b.val))).map fun rest =>
-          [p * 4 + q / 16, q % 16 * 16 + r / 4, r % 4 * 64 + s] ++ rest := by
-  have first : read < input.length := by omega
-  have second : read + 1 < input.length := by omega
-  have third : read + 2 < input.length := by omega
-  have fourth : read + 3 < input.length := by omega
-  conv_lhs =>
-    rw [List.drop_eq_getElem_cons first, List.drop_eq_getElem_cons second,
-      List.drop_eq_getElem_cons third, List.drop_eq_getElem_cons fourth]
-  simp only [List.map_cons, decode, List.mapM_cons, groupDigits,
-    List.getElem?_eq_getElem first, List.getElem?_eq_getElem second,
-    List.getElem?_eq_getElem third, List.getElem?_eq_getElem fourth, Option.bind_some]
-  cases digit input[read].val <;> simp
-  cases digit input[read + 1].val <;> simp
-  cases digit input[read + 2].val <;> simp
-  cases digit input[read + 3].val <;> simp
-  rw [show read + 3 + 1 = read + 4 by omega]
-  cases ((input.map (fun (b : U8) => b.val)).drop (read + 4)).mapM digit with
-  | none => rfl
-  | some digits =>
-    simp only [Option.bind_some, unpack]
-    cases unpack digits <;> rfl
 
 private def decodedTail (input : List U8) (output : List Nat) (read write : Nat) :
     Option (List Nat) :=

@@ -73,18 +73,18 @@ def onChannel (s : State) (id : UInt32) (f : Channel → State × Nat) : List (S
   | some ch => [f ch]
   | none => []
 
-/-- RFC 4254 section 5.2: the re-segmentations of the oldest data message. -/
-def splits (s : State) : List (State × Nat) :=
+/-- RFC 4254 section 5.2 (owner decision 7): sending the `splitCut` prefix of the oldest
+data message and keeping the rest at the head (two cuts and one stamp). -/
+def splitW (c : Config) (s : State) (peer : UInt32) (kind : Option UInt32) (bytes : Bytes)
+    (tail : List Message) : State × Nat :=
+  (emit { s with ready := dataMsg peer kind (bytes.drop (splitCut c s.sendMaterial)) :: tail }
+    (dataMsg peer kind (bytes.take (splitCut c s.sendMaterial))), 8)
+
+/-- The split of the oldest data message, if it is data. -/
+def splits (c : Config) (s : State) : List (State × Nat) :=
   match s.ready with
-  | .channelData peer bytes :: tail =>
-      (List.range bytes.length).map (fun n =>
-        ({ s with ready := .channelData peer (bytes.take n) :: .channelData peer (bytes.drop n) :: tail },
-          8))
-  | .channelExtendedData peer code bytes :: tail =>
-      (List.range bytes.length).map (fun n =>
-        ({ s with
-            ready := .channelExtendedData peer code (bytes.take n) ::
-              .channelExtendedData peer code (bytes.drop n) :: tail }, 8))
+  | .channelData peer bytes :: tail => [splitW c s peer none bytes tail]
+  | .channelExtendedData peer code bytes :: tail => [splitW c s peer (some code) bytes tail]
   | _ => []
 
 /-- The results of the channel commands that are one record update. -/
@@ -124,7 +124,7 @@ def mainCounted (c : Config) (s : State) : Input → List (State × Nat)
       flushTransportW c s :: match s.transportReady with
         | m :: _ => [(disconnect s (if 20 ≤ m.number && m.number ≤ 49 then 3 else 2), 12)]
         | [] => []
-  | .flushService => flushServiceW c s :: (disconnect s 2, 12) :: splits s
+  | .flushService => flushServiceW c s :: (disconnect s 2, 12) :: splits c s
   | .transmitted epoch bytes => [transmittedW c s epoch bytes]
   | .tick elapsed => [tickW c s elapsed]
   | .banner text language =>
@@ -197,21 +197,9 @@ theorem step_counted {c : Config} {s t : State} {i : Input} (step : EngineStep c
   case flushService => exact ⟨_, main_mem (List.mem_cons_self ..), rfl⟩
   case outputFailure =>
     exact ⟨_, main_mem (List.mem_cons_of_mem _ (List.mem_cons_self ..)), rfl⟩
-  case splitData peer bytes n tail kind _ _ positive head _ =>
-    cases kind with
-    | none =>
-      refine ⟨({ s with
-          ready := .channelData peer (bytes.take n) :: .channelData peer (bytes.drop n) :: tail },
-          8), main_mem ?_, rfl⟩
-      simp only [mainCounted, splits, head, List.mem_cons, List.mem_map, List.mem_range]
-      exact Or.inr (Or.inr ⟨n, positive.2, rfl⟩)
-    | some code =>
-      refine ⟨({ s with
-          ready := .channelExtendedData peer code (bytes.take n) ::
-            .channelExtendedData peer code (bytes.drop n) :: tail },
-          8), main_mem ?_, rfl⟩
-      simp only [mainCounted, splits, head, List.mem_cons, List.mem_map, List.mem_range]
-      exact Or.inr (Or.inr ⟨n, positive.2, rfl⟩)
+  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ =>
+    refine ⟨splitW c s peer kind bytes tail, main_mem ?_, rfl⟩
+    cases kind <;> simp [mainCounted, splits, head, dataMsg]
   case transmitted => exact ⟨_, main_mem (List.mem_singleton_self _), rfl⟩
   case tick => exact ⟨_, main_mem (List.mem_singleton_self _), rfl⟩
   case banner => exact ⟨_, main_mem (List.mem_singleton_self _), rfl⟩
@@ -422,8 +410,8 @@ theorem main_bound {c : Config} {s : State} (valid : c.Valid) (reach : Reach c s
     · unfold splits at rest
       simp only [eventBound]
       split at rest
-      · simp only [List.mem_map] at rest; obtain ⟨_, _, rfl⟩ := rest; omega
-      · simp only [List.mem_map] at rest; obtain ⟨_, _, rfl⟩ := rest; omega
+      · simp only [List.mem_singleton] at rest; subst rest; simp only [splitW]; omega
+      · simp only [List.mem_singleton] at rest; subst rest; simp only [splitW]; omega
       · simp at rest
   case answerOpen id accepted reason =>
     simp only [mainCounted, List.mem_map] at member

@@ -30,7 +30,8 @@ theorem available_rel (h : Core c s a) (d : fictionet_engine_http3.Direction) :
 /-- The commit of an allocation: the result waits in its slot, and the
 application is told. -/
 theorem allocated_commit (h : Core c s a) (r : fictionet_engine_http3.OpenRequest) (w : U64)
-    (fit : ((a.upper ++ [upper (.Allocated r w)]).map Output.upper).sum ≤ (capacity s.config).upper) :
+    (fit : ((a.upper ++ [upper (.Allocated r w)]).map Output.upper).sum ≤ (capacity s.config).upper ∧
+      (a.upper ++ [upper (.Allocated r w)]).length ≤ (capacity s.config).upperItems) :
     ∃ s', Http3.commit s (.Allocated r w) = ok s' ∧ s'.config = s.config ∧
       Core c s' (Http3Engine.allocationComplete a (request r) w.val) := by
   cases hd : r.direction with
@@ -144,12 +145,12 @@ theorem app_opened_rest (h : Rel c s a) (closed : a.closed = false) (r : fiction
       have cstep := Http3Engine.CoreStep.allocated (c := c) a (request r) w.val hpa hep
         (by simpa [request] using hti) disp hav fresh
       refine ⟨some (.Allocated r w, ch), by simp [hch], some_of h closed ready cstep (Or.inl ?_)
-        ⟨?_, ?_, ?_, ?_⟩ fun b => ?_⟩
+        ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ fun b => ?_⟩
       · cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction,
           Http3Engine.emit, closed]
       · have : (Http3Engine.allocationComplete a (request r) w.val).lower = a.lower := by
           cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction, Http3Engine.emit]
-        rw [this, hA]; exact h.application
+        rw [this, hA.1]; exact h.application
       · have : (Http3Engine.allocationComplete a (request r) w.val).lower = a.lower := by
           cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction, Http3Engine.emit]
         have hdf : Output.deferred (Http3Engine.allocationComplete a (request r) w.val) = Output.deferred a := by
@@ -159,17 +160,25 @@ theorem app_opened_rest (h : Rel c s a) (closed : a.closed = false) (r : fiction
       · have : (Http3Engine.allocationComplete a (request r) w.val).upper = a.upper ++ [upper (.Allocated r w)] := by
           cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction,
             Http3Engine.emit, upper]
-        rw [this, hU, h.upperCharge, List.map_append, List.sum_append]; simp
+        rw [this, hU.1, h.upperCharge, List.map_append, List.sum_append]; simp
       · have hd : (Http3Engine.allocationComplete a (request r) w.val).deferredControl = a.deferredControl ∧
             (Http3Engine.allocationComplete a (request r) w.val).qpack = a.qpack := by
           cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction, Http3Engine.emit]
         exact quiet_of h.toCore hd.1 hd.2
+      · have : (Http3Engine.allocationComplete a (request r) w.val).lower = a.lower := by
+          cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction, Http3Engine.emit]
+        rw [this, hA.2]; exact h.applicationItems
+      · have : (Http3Engine.allocationComplete a (request r) w.val).upper = a.upper ++ [upper (.Allocated r w)] := by
+          cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction,
+            Http3Engine.emit, upper]
+        rw [this, hU.2, h.upperItems, List.length_append]; simp
       · have : (Http3Engine.allocationComplete a (request r) w.val).upper = a.upper ++ [upper (.Allocated r w)] := by
           cases hd : r.direction <;> simp [Http3Engine.allocationComplete, request_dir, hd, direction,
             Http3Engine.emit, upper]
         have fit := b.2.2.1
-        rw [this] at fit
-        exact allocated_commit h.toCore r w fit
+        have fitI := b.2.2.2.2.2
+        rw [this] at fit fitI
+        exact allocated_commit h.toCore r w ⟨fit, fitI⟩
   · have hcond : (decide (Option.map request (match r.direction with
               | fictionet_engine_http3.Direction.Bidi => s.application_bidi
               | fictionet_engine_http3.Direction.Uni => s.application_uni) = some (request r)) &&

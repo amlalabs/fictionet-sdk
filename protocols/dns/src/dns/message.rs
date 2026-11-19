@@ -104,10 +104,16 @@ impl Name {
     /// # Errors
     ///
     /// Returns an error if the span, label lengths, or compression pointers are invalid.
-    pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<WriteName<'a>, Error> {
+    pub fn emitter<'a>(
+        &self,
+        bytes: &'a [u8],
+        scratch: &'a mut Scratch,
+    ) -> Result<WriteName<'a>, Error> {
         check_name_span(*self, bytes)?;
-        let chains = Chains::new(bytes, self.wire.start);
-        let (_, end) = name_size(bytes, &chains, self.wire.start, self.wire.end)?;
+        scratch.chains.build(bytes, self.wire.start);
+        let scratch: &'a Scratch = scratch;
+        let chains = &scratch.chains;
+        let (_, end) = name_size(bytes, chains, self.wire.start, self.wire.end)?;
         if end != self.wire.end {
             return Err(Flaw::Cut.into());
         }
@@ -392,15 +398,38 @@ fn suffix_label(
 /// last pointer, whose target starts with a label or the root; 0 marks a
 /// run that breaks a pointer rule. One forward pass builds it: every target
 /// is earlier than its pointer, so its entry is already there.
+///
+/// A table is built once and rebuilt over each new message: a pass writes
+/// only the positions before its message's end and reads nothing at or after
+/// that end, so rebuilding over a short message costs its length, not the
+/// table's size.
 pub struct Chains {
     last: [u16; 16384],
+    // The end of the positions the last pass wrote; later ones read as 0.
+    stop: usize,
 }
 
 impl Chains {
     /// The entries for the positions before `end`.
     #[must_use]
     pub fn new(bytes: &[u8], end: usize) -> Self {
-        let mut chains = Self { last: [0; 16384] };
+        let mut chains = Self::empty();
+        chains.build(bytes, end);
+        chains
+    }
+
+    /// A table with no entries.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            last: [0; 16384],
+            stop: 0,
+        }
+    }
+
+    /// Replaces the entries with those for the positions of `bytes` before
+    /// `end`.
+    pub fn build(&mut self, bytes: &[u8], end: usize) {
         let mut stop = bytes.len();
         if end < stop {
             stop = end;
@@ -410,13 +439,13 @@ impl Chains {
         }
         let mut at = 12;
         while at < stop {
-            let entry = chains.entry(bytes, at);
-            if let Some(slot) = chains.last.get_mut(at) {
+            let entry = self.entry(bytes, at);
+            if let Some(slot) = self.last.get_mut(at) {
                 *slot = entry;
             }
             at += 1;
         }
-        chains
+        self.stop = stop;
     }
 
     // The entry for `at`, from the entries of earlier positions. The run's
@@ -446,6 +475,9 @@ impl Chains {
     }
 
     fn last(&self, at: usize) -> usize {
+        if at >= self.stop {
+            return 0;
+        }
         match self.last.get(at) {
             Some(&last) => usize::from(last),
             None => 0,
@@ -617,7 +649,7 @@ fn name_size(
 /// Writes one name with every label in line, filling any amount of room.
 pub struct WriteName<'a> {
     bytes: &'a [u8],
-    chains: Chains,
+    chains: &'a Chains,
     cursor: Cursor,
     current: Option<Span>,
     at: usize,
@@ -631,7 +663,7 @@ impl Emit for WriteName<'_> {
                 Some(span)
             } else {
                 self.at = 0;
-                let Ok(span) = self.cursor.next(self.bytes, &self.chains) else {
+                let Ok(span) = self.cursor.next(self.bytes, self.chains) else {
                     return (written, true);
                 };
                 span
@@ -872,7 +904,11 @@ impl Message<'_> {
     ///
     /// Returns an error if counts or lengths exceed their wire fields, a borrowed
     /// span or compression pointer is invalid, or the assembled message violates DNS wire rules.
-    pub fn emitter<'a>(&'a self, bytes: &'a [u8]) -> Result<WriteMessage<'a>, Error> {
+    pub fn emitter<'a>(
+        &'a self,
+        bytes: &'a [u8],
+        scratch: &'a mut Scratch,
+    ) -> Result<WriteMessage<'a>, Error> {
         let header = Header {
             id: self.id,
             flags: self.flags,
@@ -885,15 +921,17 @@ impl Message<'_> {
         check_records(self.answers, bytes)?;
         check_records(self.authorities, bytes)?;
         check_records(self.additionals, bytes)?;
-        let chains = Chains::new(bytes, bytes.len());
+        scratch.chains.build(bytes, bytes.len());
         Pieces::new(header).check(
             self.questions,
             self.answers,
             self.authorities,
             self.additionals,
             bytes,
-            &chains,
+            scratch,
         )?;
+        let scratch: &'a Scratch = scratch;
+        let chains = &scratch.chains;
         Ok(WriteMessage {
             questions: self.questions,
             answers: self.answers,
@@ -1117,7 +1155,39 @@ impl DataRule {
     }
 }
 
+/// What writing needs besides the message.
+///
+/// It holds the pointer-chain table over the borrowed bytes and the parser
+/// that checks each assembled message. Make one and keep it: each message
+/// rebuilds and clears only the positions it uses, so writing a short
+/// message costs its length, not the tables' size.
+pub struct Scratch {
+    chains: Chains,
+    parser: ReadMessage,
+}
+
+impl Scratch {
+    /// Empty tables, ready for a first message.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            chains: Chains::empty(),
+            parser: Message::parser(),
+        }
+    }
+}
+
+impl Default for Scratch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Incremental DNS message reader that reports events in wire order.
+///
+/// [`Parse::reset`] clears only the history positions the last message
+/// reached, so one reader can take many messages at the cost of their
+/// lengths.
 pub struct ReadMessage {
     header: <Header as Layout<'static>>::Parser,
     lengths: [u8; 16384],
@@ -1358,8 +1428,35 @@ impl Parse for ReadMessage {
             Err(Flaw::Cut.into())
         }
     }
+    // Every history write is at a byte already taken, so the positions at
+    // and after `offset` still hold the zero a new reader has.
     fn reset(&mut self) {
-        *self = Message::parser();
+        let mut end = self.offset;
+        if 16384 < end {
+            end = 16384;
+        }
+        if let Some(reached) = self.lengths.get_mut(..end) {
+            reached.fill(0);
+        }
+        self.header = Header::parser();
+        self.offset = 0;
+        self.stage = Stage::Header;
+        self.counts = [0; 4];
+        self.section = 0;
+        self.name = Name { wire: Span::EMPTY };
+        self.scan = NameScan::new(12);
+        self.labels = [(0, 0); 128];
+        self.fixed = [0; 5];
+        self.have = 0;
+        self.record = Record {
+            name: Name { wire: Span::EMPTY },
+            kind: 0,
+            class: 0,
+            ttl: 0,
+            data: Span::EMPTY,
+        };
+        self.data = DataRule::Opaque;
+        self.out = None;
     }
     fn show<V: View>(&self, found: &Event, place: Place<'_>, view: &mut V) {
         let (name, kind, class) = match found {
@@ -1534,16 +1631,23 @@ impl Pieces {
         authorities: &[Record],
         additionals: &[Record],
         bytes: &[u8],
-        chains: &Chains,
+        scratch: &mut Scratch,
     ) -> Result<(), Error> {
         let mut valid = Ok(());
-        let mut parser = Message::parser();
+        scratch.parser.reset();
         let mut last = false;
         let mut running = true;
         while running {
-            match self.next(questions, answers, authorities, additionals, bytes, chains) {
+            match self.next(
+                questions,
+                answers,
+                authorities,
+                additionals,
+                bytes,
+                &scratch.chains,
+            ) {
                 Ok(Some(piece)) => {
-                    valid = piece.check(&mut parser, &mut last, bytes);
+                    valid = piece.check(&mut scratch.parser, &mut last, bytes);
                     running = valid.is_ok();
                 }
                 Ok(None) => running = false,
@@ -1554,7 +1658,7 @@ impl Pieces {
             }
         }
         valid?;
-        parser.end()?;
+        scratch.parser.end()?;
         if !last {
             return Err(Flaw::Cut.into());
         }
@@ -1779,7 +1883,7 @@ pub struct WriteMessage<'a> {
     authorities: &'a [Record],
     additionals: &'a [Record],
     bytes: &'a [u8],
-    chains: Chains,
+    chains: &'a Chains,
     pieces: Pieces,
     current: Option<Piece>,
     at: usize,
@@ -1800,7 +1904,7 @@ impl Emit for WriteMessage<'_> {
                     self.authorities,
                     self.additionals,
                     self.bytes,
-                    &self.chains,
+                    self.chains,
                 ) else {
                     return (written, true);
                 };
@@ -2099,9 +2203,13 @@ mod tests {
 
     fn roundtrip(fields: &Fields) -> Result<Vec<u8>, Error> {
         let value = fields.message();
-        let wire = emit_in(value.emitter(&fields.bytes)?, 4096);
+        let mut scratch = Scratch::new();
+        let wire = emit_in(value.emitter(&fields.bytes, &mut scratch)?, 4096);
         for room in [1, 2, 7] {
-            assert_eq!(emit_in(value.emitter(&fields.bytes)?, room), wire);
+            assert_eq!(
+                emit_in(value.emitter(&fields.bytes, &mut scratch)?, room),
+                wire
+            );
         }
         let found = events(&wire)?;
         let header = found.first().ok_or(Flaw::Cut)?;
@@ -2266,7 +2374,7 @@ mod tests {
             authorities,
             additionals,
         };
-        let output = emit_in(value.emitter(&wire)?, 7);
+        let output = emit_in(value.emitter(&wire, &mut Scratch::new())?, 7);
         assert_eq!(
             OtherMessage::from_vec(&output).map_err(|_| Error::Rdata)?,
             other
@@ -2399,7 +2507,7 @@ mod tests {
             fields.question(&pointer, 1, 1);
         }
         let value = fields.message();
-        let wire = emit_in(value.emitter(&fields.bytes)?, 4096);
+        let wire = emit_in(value.emitter(&fields.bytes, &mut Scratch::new())?, 4096);
         assert_eq!(events(&wire)?.len(), fields.questions.len() + 1);
 
         no_pointers(&wire)?;
@@ -2416,7 +2524,12 @@ mod tests {
         let [high_byte, low_byte] = wire_pointer(last.wire.start)?;
         *fields.bytes.get_mut(low).ok_or(Error::Length)? = low_byte;
         *fields.bytes.get_mut(last.wire.start).ok_or(Error::Length)? = high_byte;
-        assert!(fields.message().emitter(&fields.bytes).is_err());
+        assert!(
+            fields
+                .message()
+                .emitter(&fields.bytes, &mut Scratch::new())
+                .is_err()
+        );
         Ok(())
     }
 
@@ -2541,7 +2654,12 @@ mod tests {
         ] {
             let mut fields = Fields::new();
             fields.record(0, b"\0", kind, 1, data)?;
-            assert!(fields.message().emitter(&fields.bytes).is_err());
+            assert!(
+                fields
+                    .message()
+                    .emitter(&fields.bytes, &mut Scratch::new())
+                    .is_err()
+            );
             let mut wire = fields.bytes;
             *wire.get_mut(7).ok_or(Error::Length)? = 1;
             assert!(events(&wire).is_err());
@@ -2613,7 +2731,7 @@ mod tests {
         assert!(events(&bad).is_err());
         let mut value = fields.message();
         value.flags |= 0x0040;
-        assert!(value.emitter(&fields.bytes).is_err());
+        assert!(value.emitter(&fields.bytes, &mut Scratch::new()).is_err());
         for span in [
             Span {
                 start: 1,
@@ -2621,7 +2739,11 @@ mod tests {
             },
             Span { start: 2, end: 1 },
         ] {
-            assert!(Name { wire: span }.emitter(&fields.bytes).is_err());
+            assert!(
+                Name { wire: span }
+                    .emitter(&fields.bytes, &mut Scratch::new())
+                    .is_err()
+            );
         }
         Ok(())
     }
@@ -2632,7 +2754,12 @@ mod tests {
         fields.question(b"\0", 1, 1);
         let question = *fields.questions.first().ok_or(Error::Length)?;
         fields.questions = vec![question; usize::from(u16::MAX).saturating_add(1)];
-        assert!(fields.message().emitter(&fields.bytes).is_err());
+        assert!(
+            fields
+                .message()
+                .emitter(&fields.bytes, &mut Scratch::new())
+                .is_err()
+        );
         let mut fields = Fields::new();
         fields.record(0, b"\0", 65000, 1, &[])?;
         fields
@@ -2655,7 +2782,12 @@ mod tests {
                 .and_then(|records| records.first_mut())
                 .ok_or(Error::Length)?
                 .data = data;
-            assert!(fields.message().emitter(&fields.bytes).is_err());
+            assert!(
+                fields
+                    .message()
+                    .emitter(&fields.bytes, &mut Scratch::new())
+                    .is_err()
+            );
         }
         Ok(())
     }
@@ -2819,7 +2951,12 @@ mod tests {
         ] {
             let mut fields = Fields::new();
             fields.record(0, b"\0", 33, 1, data)?;
-            assert!(fields.message().emitter(&fields.bytes).is_err());
+            assert!(
+                fields
+                    .message()
+                    .emitter(&fields.bytes, &mut Scratch::new())
+                    .is_err()
+            );
             let mut wire = fields.bytes;
             wire[7] = 1;
             assert!(events(&wire).is_err());
@@ -2827,6 +2964,71 @@ mod tests {
         let mut fields = Fields::new();
         fields.record(0, b"\0", 33, 1, b"\0\x01\0\x02\x13\xc4\0")?;
         roundtrip(&fields)?;
+        Ok(())
+    }
+
+    /// The events a reader gives for one message, after its reset.
+    fn read_with(reader: &mut ReadMessage, wire: &[u8]) -> Result<Vec<Event>, Error> {
+        reader.reset();
+        let mut input = Input::new(wire);
+        let mut found = Vec::new();
+        loop {
+            reader.step(Time(0), &mut input);
+            let Some(out) = reader.next() else {
+                reader.end()?;
+                return Ok(found);
+            };
+            let out = out?;
+            let last = out.is_last();
+            found.push(out.found());
+            if last {
+                return Ok(found);
+            }
+        }
+    }
+
+    /// A scratch and a reader kept across messages answer as new ones do. A
+    /// long message with a run of pointers comes first, so the tables hold
+    /// entries past the short messages' ends and at their positions. In the
+    /// refused message the second question points at offset 14, inside the
+    /// first name's label: the long message had a label there.
+    #[test]
+    fn a_kept_scratch_and_reader_answer_as_new_ones() -> Result<(), Error> {
+        let mut long = Fields::new();
+        long.question(b"\x01a\x01b\0", 1, 1);
+        let mut previous = 12;
+        for _ in 0..300 {
+            let pointer = wire_pointer(previous)?;
+            previous = long.bytes.len();
+            long.question(&pointer, 1, 1);
+        }
+        let mut short = Fields::new();
+        short.question(b"\x03abc\0", 1, 1);
+        short.question(b"\xc0\x0c", 28, 1);
+        let mut refused = Fields::new();
+        refused.question(b"\x03abc\0", 1, 1);
+        refused.question(b"\xc0\x0e", 28, 1);
+        let mut scratch = Scratch::new();
+        let mut reader = Message::parser();
+        for fields in [&long, &short, &refused, &short, &long] {
+            let message = fields.message();
+            let mut new = Scratch::new();
+            let fresh = message.emitter(&fields.bytes, &mut new);
+            let kept = message.emitter(&fields.bytes, &mut scratch);
+            match (fresh, kept) {
+                (Ok(fresh), Ok(kept)) => assert_eq!(emit_in(kept, 4096), emit_in(fresh, 4096)),
+                (Err(fresh), Err(kept)) => assert_eq!(kept, fresh),
+                _ => panic!("a kept scratch and a new one disagree"),
+            }
+            let mut source = fields.bytes.clone();
+            let count = u16::try_from(fields.questions.len()).map_err(|_| Error::Length)?;
+            source[4..6].copy_from_slice(&count.to_be_bytes());
+            let fresh = read_with(&mut Message::parser(), &source);
+            assert_eq!(read_with(&mut reader, &source), fresh);
+        }
+        let mut source = refused.bytes.clone();
+        source[5] = 2;
+        assert_eq!(read_with(&mut reader, &source), Err(Error::Pointer));
         Ok(())
     }
 }

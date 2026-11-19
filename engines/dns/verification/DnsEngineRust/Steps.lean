@@ -13,28 +13,29 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## Inputs that change one field -/
 
-theorem partialRead_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (key : U64) :
-    Dns.step st (.PartialRead key) = ok (none, st) ∧
+theorem partialRead_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (key : U64) :
+    Dns.step ob st (.PartialRead key) = ok (none, st) ∧
       DnsEngine.Transition cfg s (.partialRead key.val) none s ∧ Rel cfg st s :=
   ⟨rfl, .partialRead s _, h⟩
 
-theorem serverIdle_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (ms : U64) :
-    Dns.step st (.ServerIdlePolicy ms) = ok (none, { st with server_idle := some ms }) ∧
+theorem serverIdle_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (ms : U64) :
+    Dns.step ob st (.ServerIdlePolicy ms) = ok (none, { st with server_idle := some ms }) ∧
       DnsEngine.Transition cfg s (.serverIdlePolicy ms.val) none
         { s with serverIdleOverride := some ms.val } ∧
       Rel cfg { st with server_idle := some ms } { s with serverIdleOverride := some ms.val } :=
   ⟨rfl, .serverIdlePolicy s _, { h with idle := rfl }⟩
 
-theorem entropy_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem entropy_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (below : s.draws = []) (id port : U16) :
-    Dns.step st (.Entropy id port) = ok (none, { st with draw := some (id, port) }) ∧
+    Dns.step ob st (.Entropy id port) = ok (none, { st with draw := some (id, port) }) ∧
       DnsEngine.Transition cfg s (.entropy (fin16 id) (fin16 port)) none
         { s with draws := s.draws ++ [(fin16 id, fin16 port)] } ∧
       Rel cfg { st with draw := some (id, port) }
@@ -59,9 +60,9 @@ theorem nameView_root : nameView names.Name.ROOT = [] := by
   simp
 
 /-- `Dns::question` reads the current question of the lookup in a slot:
-the question a queued query with that slot asks (`outView`). For every
-slot: past the table both sides give the root with type and class 0. -/
-theorem question_spec (st : Dns L S A C Q P X) (slot : U16) :
+the question a query it sends now asks. For every slot: past the table
+both sides give the root with type and class 0. -/
+theorem question_spec (st : Dns B L S A C Q P X) (slot : U16) :
     ∃ q, Dns.question st slot = ok q ∧ questionView q = slotQuestion st.lookups.rows slot := by
   have hcast := cast_u16_usize slot
   by_cases hs : slot.val < L.val
@@ -78,41 +79,38 @@ theorem question_spec (st : Dns L S A C Q P X) (slot : U16) :
     simp only [slotQuestion, hnone, questionView, nameView_root]
     rfl
 
-/-- `Dns::emit` copies the question of a queued query's slot into the
-output: the output read on its own is the queued output's view. -/
-theorem emit_spec (st : Dns L S A C Q P X) (q : Queued) :
-    ∃ o, Dns.emit st q = ok o ∧ emitView o = outView st.lookups.rows q := by
+/-- `Queued::emit` hands a queued output over as it is: the output read
+on its own is the queued output's view. -/
+theorem emit_spec (q : Queued B) :
+    ∃ o, Queued.emit q = ok o ∧ (emitView cfg) o = outView cfg q := by
   cases q with
-  | Query r id slot opt =>
-    obtain ⟨qn, hq, hqv⟩ := question_spec st slot
-    refine ⟨Output.Query r id qn opt, by simp only [Dns.emit, hq, bind_ok], ?_⟩
-    simp only [emitView, outView, hqv]
+  | Query r id qn opt => exact ⟨_, rfl, rfl⟩
   | Connect l r => exact ⟨_, rfl, rfl⟩
   | Close k => exact ⟨_, rfl, rfl⟩
   | Failed hd w => exact ⟨_, rfl, rfl⟩
+  | Respond r o => exact ⟨_, rfl, rfl⟩
 
 /-- A drain pops the queue's head and hands it over complete: the output,
-read on its own (`emitView`), is the spec's drained output. A query's
-question is copied out of its lookup's slot at the drain, so it does not
-change when the slot is later reused. -/
-theorem drain_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
-    ∃ o st' s', Dns.step st .Drain = ok (o, st') ∧
-      DnsEngine.Transition cfg s .drain (o.map emitView) s' ∧ Rel cfg st' s' ∧
+read on its own (`emitView`), is the spec's drained output. A query
+holds its own question, so a reused slot does not change it. -/
+theorem drain_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
+    ∃ o st' s', Dns.step ob st .Drain = ok (o, st') ∧
+      DnsEngine.Transition cfg s .drain (o.map (emitView cfg)) s' ∧ Rel cfg st' s' ∧
       st'.lookups = st.lookups := by
-  obtain ⟨xs, hx, hs, hlive⟩ := h.output
+  obtain ⟨xs, hx, hs⟩ := h.output
   obtain ⟨q', hpop, hq'⟩ := QueueProofs.pop_spec st.output xs hx
   have hrel : Rel cfg { st with output := q' }
-      { s with output := xs.tail.map (outView st.lookups.rows) } :=
-    { h with output := ⟨xs.tail, hq', rfl, fun o ho => hlive o (List.mem_of_mem_tail ho)⟩ }
+      { s with output := xs.tail.map (outView cfg) } :=
+    { h with output := ⟨xs.tail, hq', rfl⟩ }
   cases xs with
   | nil =>
-    have hsame : { s with output := ([] : List Queued).tail.map (outView st.lookups.rows) } = s := by
+    have hsame : { s with output := ([] : List (Queued B)).tail.map (outView cfg) } = s := by
       cases s; simp_all
     rw [hsame] at hrel
     refine ⟨none, { st with output := q' }, s, ?_, .drainEmpty s (by simpa using hs), hrel, rfl⟩
     simp [Dns.step, hpop]
   | cons x rest =>
-    obtain ⟨o, he, hv⟩ := emit_spec { st with output := q' } x
+    obtain ⟨o, he, hv⟩ := emit_spec (cfg := cfg) x
     refine ⟨some o, { st with output := q' }, _, ?_, ?_, hrel, rfl⟩
     · simp [Dns.step, hpop, he]
     · rw [Option.map_some, hv]
@@ -130,7 +128,7 @@ theorem between_test (l r : Endpoint) (row : Open) :
   · simp [h1]
 
 /-- The opens kept by `remove_opening`, as the spec's filter. -/
-theorem remove_opening_spec (st : Dns L S A C Q P X) (l r : Endpoint)
+theorem remove_opening_spec (st : Dns B L S A C Q P X) (l r : Endpoint)
     (hc : st.opening_count.val ≤ C.val) :
     ∃ (i : Usize) (a : Array Open C),
       Dns.remove_opening st l r = ok { st with opening_count := i, opening := a } ∧
@@ -152,9 +150,9 @@ theorem remove_opening_spec (st : Dns L S A C Q P X) (l r : Endpoint)
     by_cases h1 : epView row.local = epView l <;> by_cases h2 : epView row.remote = epView r <;>
       simp [h1, h2]
 
-theorem connectFailed_step {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem connectFailed_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (l r : Endpoint) :
-    ∃ st' s', Dns.step st (.ConnectFailed l r) = ok (none, st') ∧
+    ∃ st' s', Dns.step ob st (.ConnectFailed l r) = ok (none, st') ∧
       DnsEngine.Transition cfg s (.connectFailed (epView l) (epView r)) none s' ∧
       Rel cfg st' s' := by
   obtain ⟨i, a, run, hi, hv⟩ := remove_opening_spec st l r h.openingCount

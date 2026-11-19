@@ -111,7 +111,7 @@ theorem open_request_spec (h : Core c s a) (recv : Bool) :
   obtain ⟨rs, hrs, hnd, hids, hst⟩ := h.rowsHeld
   unfold fictionet_engine_http3.open_request
   rw [Http3Rows.len_spec, bind_ok]
-  refine ⟨_, open_request_loop_spec rs s.rows hrs recv s.rows.live hrs.1 rs.length 0#usize (by simp [hrs.1]), ?_⟩
+  refine ⟨_, open_request_loop_spec rs s.rows hrs recv s.rows.live hrs.1.1 rs.length 0#usize (by simp [hrs.1.1]), ?_⟩
   rw [decide_eq_true_iff, show (0#usize : Usize).val = 0 from rfl, List.drop_zero]
   constructor
   · rintro ⟨p, hp, hk, ho⟩
@@ -133,7 +133,8 @@ theorem drained_iff (h : Core c s a) :
     · rw [this.2] at ho; cases ho
     · rw [this.1] at ho; cases ho
   · intro hn
-    refine ⟨fun id r hs hk => ?_, fun push p hp => by rw [h.unfilled.pushes push] at hp; cases hp⟩
+    refine ⟨fun id r hs hk => ?_, fun push p hp hf => by
+      obtain ⟨v, rfl⟩ := pushes_row h hp; exact absurd rfl hf⟩
     rcases hk with hk | ⟨p, hk⟩
     · constructor
       · cases hso : r.sendingOpen
@@ -248,6 +249,20 @@ theorem some_of {e : Http3Engine.Event} {t : fictionet_engine_http3.Transition}
   obtain ⟨s', hs', hc, hr⟩ := commit b
   exact ⟨s', hs', hc, ⟨hr, by rw [hc]; exact b⟩⟩
 
+/-- `some_of` with the successor named. -/
+theorem some_to {e : Http3Engine.Event} {t : fictionet_engine_http3.Transition}
+    {ch : fictionet_engine_http3.Charge} {a' : Http3Engine.Connection} (h : Rel c s a)
+    (closed : a.closed = false) (ready : Http3Engine.InputReady c a e)
+    (core : Http3Engine.CoreStep c a e a') (quiet : a'.closed = false ∨ a'.streams = a.streams)
+    (charge : ChargeOf ch a')
+    (commit : Output.Bounded (capacity s.config) a' →
+      ∃ s', Http3.commit s t = ok s' ∧ s'.config = s.config ∧ Core c s' a') :
+    PreparedTo c s a e (t, ch) a' := by
+  refine ⟨step_core h.toCore closed ready core quiet, charge, fun w => ?_⟩
+  have b := (within_iff charge).mp w
+  obtain ⟨s', hs', hc, hr⟩ := commit b
+  exact ⟨s', hs', hc, ⟨hr, by rw [hc]; exact b⟩⟩
+
 theorem none_of {e : Http3Engine.Event} (none_ : ∀ a', ¬ Http3Engine.CoreStep c a e a')
     (notDrain : ∀ l u, e ≠ .drain l u)
     (notReset : ∀ id err, e = .reset id err → ∀ r, a.streams id = some r → r.kind = .request →
@@ -288,6 +303,17 @@ theorem error_prepared {e : Http3Engine.Event} (h : Rel c s a) (closed : a.close
   obtain ⟨s', hs', hc, hr⟩ := connection_error_core h.toCore err b
   exact ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
 
+/-- `error_prepared` with the successor named: the connection error. -/
+theorem error_to {e : Http3Engine.Event} (h : Rel c s a) (closed : a.closed = false)
+    (ready : Http3Engine.InputReady c a e) (err : fictionet_engine_http3.Error)
+    (core : Http3Engine.CoreStep c a e (Http3Engine.connectionError a (error err))) :
+    ∃ p, Http3.error s err = ok p ∧ PreparedTo c s a e p (Http3Engine.connectionError a (error err)) := by
+  obtain ⟨ch, hch, hA, hM, hU⟩ := plus_error_spec h
+  refine ⟨(.ConnectionError err, ch), by unfold Http3.error; rw [hch, bind_ok], some_to h closed ready core (Or.inr rfl)
+    (error_charge h.toCore err ch hA hM hU) fun b => ?_⟩
+  obtain ⟨s', hs', hc, hr⟩ := connection_error_core h.toCore err b
+  exact ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
+
 theorem live_abort (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .abortConnection) :
     ∃ o, Http3.prepare_live s .AbortConnection = ok o ∧ Prepared c s a .abortConnection o := by
@@ -298,31 +324,38 @@ theorem live_abort (h : Rel c s a) (closed : a.closed = false)
 theorem live_excessive (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .excessive) :
     ∃ o, Http3.prepare_live s .Excessive = ok o ∧ Prepared c s a .excessive o := by
-  simp only [Http3.prepare_live]
-  by_cases hx : s.config.maximum_unknown_bytes < s.unknown_bytes
-  · have hv : c.maximumUnknownBytes < a.unknownBytes := by
-      rw [h.config.unknownBytes, h.unknownBytes]; exact (u64_lt _ _).mp hx
-    obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .ExcessiveLoad
-      (.excessive a (Or.inr hv))
-    exact ⟨_, by simp only [hx, ↓reduceIte, hp, bind_ok], hpre⟩
-  · refine ⟨none, by simp [hx], none_of (fun a' hc => ?_) (by simp) (by simp)⟩
-    cases hc with
-    | excessive v =>
-      rcases v with ⟨_, hp⟩ | hv
-      · rw [h.unfilled.pushIds] at hp; simp at hp
-      · rw [h.config.unknownBytes, h.unknownBytes] at hv
-        exact hx ((u64_lt _ _).mpr hv)
+  obtain ⟨ps, hps, _, hids, _⟩ := h.pushesHeld
+  have hlen : (UScalar.cast .U64 s.pushes.live).val = a.pushIds.length := by
+    rw [cast_u64_val, hps.1.1, hids, List.length_map]
+  have hiff : Http3Engine.Excessive c a ↔
+      (role s.config.role = .client ∧ s.config.maximum_remembered_pushes < UScalar.cast .U64 s.pushes.live) ∨
+        s.config.maximum_unknown_bytes < s.unknown_bytes := by
+    unfold Http3Engine.Excessive
+    rw [u64_lt, u64_lt, hlen, ← h.config.role, ← h.config.rememberedPushes, ← h.config.unknownBytes,
+      ← h.unknownBytes]
+  simp only [Http3.prepare_live, Http3.prepare_excessive, Http3Rows.len_spec, bind_ok, lift, client_spec]
+  split
+  · rename_i hc
+    have hx : Http3Engine.Excessive c a := hiff.mpr (by simpa using hc)
+    obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .ExcessiveLoad (.excessive a hx)
+    exact ⟨_, by rw [hp, bind_ok], hpre⟩
+  · rename_i hc
+    refine ⟨none, rfl, none_of (fun a' hcs => ?_) (by simp) (by simp)⟩
+    cases hcs with
+    | excessive v => exact hc (by simpa using hiff.mp v)
 
 theorem live_fallback (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .serviceUnavailable) :
     ∃ o, Http3.prepare_live s .ServiceUnavailable = ok o ∧ Prepared c s a .serviceUnavailable o := by
   obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
   refine ⟨some (.Fallback, ch), by simp only [Http3.prepare_live, hch, bind_ok],
-    some_of h closed ready (.fallback a) (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+    some_of h closed ready (.fallback a) (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun b => ?_⟩
   · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
   · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
   · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]; simp [upper_charge]
-  · obtain ⟨s', hs', hc, hr⟩ := notify_core h.toCore .Fallback (by simpa [Http3Engine.emit, upper] using b.2.2.1)
+  · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+  · simp only [Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
+  · obtain ⟨s', hs', hc, hr⟩ := notify_core h.toCore .Fallback ⟨by simpa [Http3Engine.emit, upper] using b.2.2.1, by simpa [Http3Engine.emit] using b.2.2.2.2.2⟩
     exact ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
 
 theorem live_origin (h : Rel c s a) (closed : a.closed = false)
@@ -330,19 +363,23 @@ theorem live_origin (h : Rel c s a) (closed : a.closed = false)
     ∃ o, Http3.prepare_live s .OriginInvalid = ok o ∧ Prepared c s a .originInvalid o := by
   obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
   have fold : a.pushIds.foldl (Http3Engine.rejectPush c) { a with originUsable := false } =
-      { a with originUsable := false } := by rw [h.unfilled.pushIds]; rfl
+      { a with originUsable := false } :=
+    fold_rejectPush_quiet (c := c) { a with originUsable := false }
+      (fun id p hp => pushes_quiet h.toCore id p hp) a.pushIds
   refine ⟨some (.OriginInvalid, ch), by simp only [Http3.prepare_live, hch, bind_ok],
-    some_of h closed ready (.originInvalid a) (Or.inl (by rw [fold]; exact closed)) ⟨?_, ?_, ?_, quiet_of h.toCore (by rw [fold]; rfl) (by rw [fold]; rfl)⟩
+    some_of h closed ready (.originInvalid a) (Or.inl (by rw [fold]; exact closed)) ⟨?_, ?_, ?_, quiet_of h.toCore (by rw [fold]; rfl) (by rw [fold]; rfl), ?_, ?_⟩
       fun b => ?_⟩
   · simp only [fold, Http3Engine.emit, List.append_nil, hA]; exact h.application
   · simp only [fold, Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
   · simp only [fold, Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
     simp [upper_charge]
+  · simp only [fold, Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+  · simp only [fold, Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
   · rw [fold] at b
     have h1 : Core c { s with origin_usable := false } { a with originUsable := false } :=
       { h.toCore with originUsable := rfl, unfilled := by unfilled_of h.unfilled }
     obtain ⟨s', hs', hc, hr⟩ := notify_core h1 .NewConnection
-      (by simpa [Http3Engine.emit, upper] using b.2.2.1)
+      ⟨by simpa [Http3Engine.emit, upper] using b.2.2.1, by simpa [Http3Engine.emit] using b.2.2.2.2.2⟩
     refine ⟨s', by simp only [Http3.commit]; exact hs', hc, ?_⟩
     rw [fold]
     exact hr
@@ -368,13 +405,15 @@ theorem live_closed (h : Rel c s a) (closed : a.closed = false) (k : fictionet_e
     · obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
       simp only [hf] at core
       refine ⟨some (.TransportClosed k, ch), by simp only [Bool.false_eq_true, ↓reduceIte, hch, bind_ok],
-        some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+        some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun b => ?_⟩
       · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
       · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
       · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
         simp [upper_charge]
+      · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+      · simp only [Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
       · obtain ⟨s', hs', hc, hr⟩ := notify_core h1 (.Closed k)
-          (by simpa [Http3Engine.emit, upper] using b.2.2.1)
+          ⟨by simpa [Http3Engine.emit, upper] using b.2.2.1, by simpa [Http3Engine.emit] using b.2.2.2.2.2⟩
         refine ⟨s', ?_, hc, by simpa using hr⟩
         simp only [Http3.commit, asks_fallback_spec, hf, bind_ok]
         simp only [Bool.false_eq_true, ↓reduceIte]
@@ -382,17 +421,20 @@ theorem live_closed (h : Rel c s a) (closed : a.closed = false) (k : fictionet_e
     · obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 2#u64 (by simp)
       simp only [hf] at core
       refine ⟨some (.TransportClosed k, ch), by simp only [↓reduceIte, hch, bind_ok],
-        some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+        some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun b => ?_⟩
       · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
       · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
       · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
         simp [upper_charge]
+      · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+      · simp only [Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
       · have b2 := b.2.2.1
+        have b3 := b.2.2.2.2.2
         simp only [Http3Engine.emit, List.map_append, List.sum_append] at b2
         obtain ⟨s1, hs1, hc1, hr1⟩ := notify_core h1 (.Closed k)
-          (by simp [Http3Engine.emit, upper] at b2 ⊢; omega)
+          ⟨by simp [Http3Engine.emit, upper] at b2 ⊢; omega, by simp [Http3Engine.emit] at b3 ⊢; omega⟩
         obtain ⟨s2, hs2, hc2, hr2⟩ := notify_core hr1 .Fallback
-          (by rw [hc1]; simp [Http3Engine.emit, upper] at b2 ⊢; omega)
+          (by rw [hc1]; exact ⟨by simp [Http3Engine.emit, upper] at b2 ⊢; omega, by simp [Http3Engine.emit] at b3 ⊢; omega⟩)
         refine ⟨s2, ?_, by rw [hc2, hc1], ?_⟩
         · simp only [Http3.commit, asks_fallback_spec, hf, bind_ok, ↓reduceIte]
           rw [hs1, bind_ok]
@@ -439,13 +481,15 @@ theorem live_keepalive (h : Rel c s a) (closed : a.closed = false)
     obtain ⟨ch, hch, hA, hM, hU⟩ := plus_mandatory_spec h 1#u64 (by simp)
     refine ⟨some (.Keepalive, ch), by simp [hch],
       some_of h closed ready (.keepalive a ⟨hc, hneed⟩ (near_iff.mp hnear)) (Or.inl closed)
-        ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+        ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun b => ?_⟩
     · simp only [Http3Engine.emit, app_snoc, hA, h.application]; simp [Output.Mandatory]
     · have hd : Output.deferred (Http3Engine.emit a [.keepalive] []) = Output.deferred a := deferred_eq rfl rfl
       rw [hd]
       simp only [Http3Engine.emit, man_snoc, hM, h.mandatory]; simp [Output.Mandatory, Output.lower]; omega
     · simp only [Http3Engine.emit, List.append_nil, hU]; exact h.upperCharge
-    · obtain ⟨s', hs', hc', hr⟩ := command_core h.toCore .Keepalive ⟨b.1, b.2.1⟩ (fun _ => rfl)
+    · simp only [Http3Engine.emit, items_snoc, hA, h.applicationItems]; simp [Output.Mandatory]
+    · simp only [Http3Engine.emit, List.append_nil, hU]; exact h.upperItems
+    · obtain ⟨s', hs', hc', hr⟩ := command_core h.toCore .Keepalive ⟨b.1, b.2.1, b.2.2.2.2.1⟩ (fun _ => rfl)
       exact ⟨s', by simp only [Http3.commit]; exact hs', hc', hr⟩
 
 theorem live_idle (h : Rel c s a) (closed : a.closed = false)
@@ -489,17 +533,20 @@ theorem live_idle (h : Rel c s a) (closed : a.closed = false)
         Http3Engine.emit { a with closed := true } [] [upper (.Closed .IdleTimeout), upper .NewConnection] := by
       simp [hc, upper, cause]
     rw [ae] at core
-    refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+    refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun b => ?_⟩
     · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
     · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
     · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
       simp [upper_charge]
+    · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+    · simp only [Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
     · have b2 := b.2.2.1
+      have b3 := b.2.2.2.2.2
       simp only [Http3Engine.emit, List.map_append, List.sum_append] at b2
       obtain ⟨s1, hs1, hc1, hr1⟩ := notify_core h1 (.Closed .IdleTimeout)
-        (by simp [Http3Engine.emit, upper] at b2 ⊢; omega)
+        ⟨by simp [Http3Engine.emit, upper] at b2 ⊢; omega, by simp [Http3Engine.emit] at b3 ⊢; omega⟩
       obtain ⟨s2, hs2, hc2, hr2⟩ := notify_core hr1 .NewConnection
-        (by rw [hc1]; simp [Http3Engine.emit, upper] at b2 ⊢; omega)
+        (by rw [hc1]; exact ⟨by simp [Http3Engine.emit, upper] at b2 ⊢; omega, by simp [Http3Engine.emit] at b3 ⊢; omega⟩)
       refine ⟨s2, ?_, by rw [hc2, hc1], by rw [e] at hr2; exact hr2⟩
       simp only [Http3.commit]
       simp only [hs1, bind_ok, hc1]
@@ -512,13 +559,15 @@ theorem live_idle (h : Rel c s a) (closed : a.closed = false)
         Http3Engine.emit { a with closed := true } [] [upper (.Closed .IdleTimeout)] := by
       simp [hc, upper, cause]
     rw [ae] at core
-    refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+    refine ⟨some (.IdleClose, ch), by simp [hcl, hch], some_of h closed ready core (Or.inr rfl) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun b => ?_⟩
     · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
     · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
     · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]
       simp [upper_charge]
+    · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+    · simp only [Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
     · obtain ⟨s1, hs1, hc1, hr1⟩ := notify_core h1 (.Closed .IdleTimeout)
-        (by simpa [Http3Engine.emit, upper] using b.2.2.1)
+        ⟨by simpa [Http3Engine.emit, upper] using b.2.2.1, by simpa [Http3Engine.emit] using b.2.2.2.2.2⟩
       refine ⟨s1, ?_, hc1, hr1⟩
       simp only [Http3.commit]
       simp only [hs1, bind_ok, hc1]

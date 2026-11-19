@@ -35,6 +35,8 @@ theorem set_type_rows (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
     (fun hl => by
       have := h.localCritical _ _ hold hl
       simp [row, hp] at this)
+    (fun hq => absurd (held_empty h hnd hst k.val hk (by rw [hp]; simp)) (by simpa using hq))
+    (by simpa using held_valid h hnd hst k.val hk)
 
 theorem set_type_spec (s : Engine ROWS LOWER UPPER) (k : Usize) (w : U64) (K : fictionet_engine_http3.Kind)
     (v : fictionet_engine_http3.Row) (hv : fictionet_engine_http3.rows.Rows.get fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows k = ok v)
@@ -232,7 +234,7 @@ theorem live_prefix (h : Rel c s a) (closed : a.closed = false) (w kd : U64) (st
         simp only [↓reduceIte] at cstep
         obtain ⟨ch, hch, hA, hM, hU⟩ := plus_mandatory_spec h 1#u64 (by simp)
         refine ⟨some (.Typed k w .Ignored true, ch), by simp [hch],
-          some_of h closed ready cstep (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun b => ?_⟩
+          some_of h closed ready cstep (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun b => ?_⟩
         · simp only [Http3Engine.emit, Http3Engine.putStream, app_snoc, hA, h.application]
           simp [Output.Mandatory]
         · rw [deferred_emit, deferred_putStream]
@@ -240,8 +242,11 @@ theorem live_prefix (h : Rel c s a) (closed : a.closed = false) (w kd : U64) (st
           simp [Output.Mandatory, Output.lower]
           omega
         · simp only [Http3Engine.emit, Http3Engine.putStream, List.append_nil, hU]; exact h.upperCharge
+        · simp only [Http3Engine.emit, Http3Engine.putStream, items_snoc, hA, h.applicationItems]
+          simp [Output.Mandatory]
+        · simp only [Http3Engine.emit, Http3Engine.putStream, List.append_nil, hU]; exact h.upperItems
         · obtain ⟨s2, hs2, hc2, hr2⟩ := command_core hc (.Stop w .StreamCreation)
-            ⟨b.1, b.2.1⟩ (fun _ => rfl)
+            ⟨b.1, b.2.1, b.2.2.2.2.1⟩ (fun _ => rfl)
           refine ⟨s2, ?_, hc2, hr2⟩
           simp only [Http3.commit]
           unfold Http3.set_type

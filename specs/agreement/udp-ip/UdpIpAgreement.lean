@@ -1212,8 +1212,8 @@ theorem up_fit_trace {cfg : Config} {addresses : List UdpSpec.Address}
 the options, TTL, TOS and DF the application gave, passed as given. The
 payload is the UDP datagram, header and data, as UDP built it.
 `initializing` is set by the call that chose the zero source (RFC 2131 4.1,
-`UdpSpec.sendInitialization`). `UdpSpec.Outgoing.id` has no field to go to
-(`Mismatch.id_dropped`). -/
+`UdpSpec.sendInitialization`). UDP names no Identification: IP picks it
+(`IpSpec.FreshId`, decision (U-b), U1). -/
 def ipSend (o : UdpSpec.Outgoing) (initializing : Bool) : IpSpec.Send where
   ipv6 := !o.source.isV4
   source := bytesOf o.source
@@ -1564,53 +1564,6 @@ Each is a fact about the two specs as they stand. -/
 
 namespace Mismatch
 
-/-- A datagram from IP keeps what UDP holds for IP, except that one with no
-listener may take the empty report slot. -/
-theorem receive_down (s : UdpSpec.State) (p : UdpSpec.Datagram) :
-    (UdpSpec.receive s p).pending = s.pending ∧ (UdpSpec.receive s p).ipTurn = s.ipTurn ∧
-    ((UdpSpec.receive s p).report = s.report ∨
-      (s.report = none ∧ (UdpSpec.receive s p).report = some p)) := by
-  unfold UdpSpec.receive
-  split
-  · exact ⟨rfl, rfl, .inl rfl⟩
-  · dsimp only
-    split
-    · split
-      · exact ⟨rfl, rfl, .inl rfl⟩
-      · exact ⟨rfl, rfl, .inl rfl⟩
-    · unfold UdpSpec.unreachable
-      split
-      · split
-        · rename_i empty
-          exact ⟨rfl, rfl, .inr ⟨Option.isNone_iff_eq_none.mp empty, rfl⟩⟩
-        · exact ⟨rfl, rfl, .inl rfl⟩
-      · exact ⟨rfl, rfl, .inl rfl⟩
-
-theorem ipOutput_same {s s' : UdpSpec.State} (hp : s'.pending = s.pending)
-    (hr : s'.report = s.report) (ht : s'.ipTurn = s.ipTurn) :
-    (UdpSpec.ipOutput s').1 = (UdpSpec.ipOutput s).1 := by
-  unfold UdpSpec.ipOutput
-  rw [hp, hr, ht]
-  cases s.pending <;> cases s.report <;> cases s.ipTurn <;> rfl
-
-/-- 1. The verdict. IP keeps each delivery's context until the transport
-releases it or reports its port unreachable (`IpSpec.admitted_delivered`).
-UDP gives nothing down for a datagram it queues or discards, and it has one
-report slot: while a Port Unreachable report waits, no datagram from IP
-changes what UDP gives IP next, whether UDP queued it, dropped it, or found
-no listener for it (`DropReason.reportWaiting`). So the seam cannot tell
-when to release a delivery, and a second datagram with no listener gets no
-report. -/
-theorem no_verdict (s : UdpSpec.State) (p : UdpSpec.Datagram)
-    (waiting : s.report.isSome = true) :
-    (UdpSpec.ipOutput (UdpSpec.ipInput s (.datagram p))).1 = (UdpSpec.ipOutput s).1 := by
-  show (UdpSpec.ipOutput (UdpSpec.receive s p)).1 = _
-  obtain ⟨hp, ht, hr⟩ := receive_down s p
-  rcases hr with hr | ⟨empty, -⟩
-  · exact ipOutput_same hp hr ht
-  · rw [empty] at waiting
-    cases waiting
-
 /-- 2. The specific destination of an IPv6 multicast datagram. IP names one
 of the node's own unicast addresses (`IpSpec.SpecDest`), which is never the
 multicast destination. UDP assumes the received destination
@@ -1643,13 +1596,6 @@ theorem addressless_not_passed (cfg : Config) (d : Delivery) (v4 : d.ipv6 = fals
   · rw [hsp]
     cases address d.ipv6 d.source <;> cases address d.ipv6 d.destination <;> rfl
   · rfl
-
-/-- 4. The Identification. RFC 791 3.3 gives SEND an Id and UDP's request
-carries one (`UdpSpec.Outgoing.id`); IP's send request has no field for it
-and IP picks the Identification (`IpSpec.FreshId`). Whatever Id UDP asks
-for, IP gets the same request. -/
-theorem id_dropped (o : UdpSpec.Outgoing) (i : Option UdpSpec.Word) (b : Bool) :
-    ipSend { o with id := i } b = ipSend o b := rfl
 
 /-- 5. TTL zero. UDP passes the application's TTL as given (RFC 1122
 4.1.4); IP takes no send with TTL 0 (RFC 1122 3.2.1.7). -/
@@ -1706,10 +1652,8 @@ end Mismatch
 #print axioms sendable6_of
 #print axioms refused_causes6
 #print axioms sent
-#print axioms Mismatch.no_verdict
 #print axioms Mismatch.specDest6_not_destination
 #print axioms Mismatch.addressless_not_passed
-#print axioms Mismatch.id_dropped
 #print axioms Mismatch.ttl_zero_unsendable
 #print axioms Mismatch.discovery_caps_576
 #print axioms Mismatch.estimate_sets_sizes

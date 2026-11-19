@@ -112,17 +112,18 @@ theorem first_acceptable_loop_spec (a : Array (Option (Offer B)) OFFERS) (count 
       refine ⟨OFFERS, by rw [Client.first_acceptable_loop]; simp [hge], Or.inr ⟨rfl, ?_⟩⟩
       intro j hj hjc; omega
 
-/-- `first_acceptable`: the first collected offer the preferences accept,
-or `OFFERS` when they accept none. -/
+/-- `first_acceptable`: the first collected offer the preferences accept
+(every earlier row is not acceptable), or `OFFERS` when they accept none. -/
 theorem first_acceptable_spec (s : Client B OFFERS OUT) (rows : OfferRows s) :
     ∃ f, Client.first_acceptable inst cl s = ok f ∧
-      ((f.val < s.offer_count.val ∧ acceptableRow s.offers f.val = true) ∨
+      ((f.val < s.offer_count.val ∧ acceptableRow s.offers f.val = true ∧
+          ∀ j, j < f.val → acceptableRow s.offers j = false) ∨
         (f = OFFERS ∧ ∀ j, j < s.offer_count.val → acceptableRow s.offers j = false)) := by
   obtain ⟨f, hf, hfv⟩ := first_acceptable_loop_spec s.offers s.offer_count rows.1
     s.offer_count.val 0#usize (by simp)
   refine ⟨f, hf, ?_⟩
-  rcases hfv with ⟨h1, -, h3, -⟩ | ⟨h1, h2⟩
-  · exact Or.inl ⟨h1, h3⟩
+  rcases hfv with ⟨h1, -, h3, h4⟩ | ⟨h1, h2⟩
+  · exact Or.inl ⟨h1, h3, fun j hj => h4 j (by simp) hj⟩
   · exact Or.inr ⟨h1, fun j hj => h2 j (by simp) hj⟩
 
 /-- An offer clones to one with the same fields, its payload read alike. -/
