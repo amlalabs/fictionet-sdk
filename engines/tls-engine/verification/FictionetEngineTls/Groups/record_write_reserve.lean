@@ -20,6 +20,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tls
+/-- [fictionet_engine_tls::record::write_reserve]:
+    Source: 'engines/tls-engine/src/record.rs'
+    Visibility: public -/
+def record.write_reserve (kind : Std.U8) : Result Std.U64 := do
+  match kind with
+  | 21#uscalar => ok 0#u64
+  | 22#uscalar => ok 1#u64
+  | _ => ok 2#u64
+
 /-- [fictionet_engine_tls::record::{fictionet_engine_tls::record::Traffic<A>}::write_available]:
     Source: 'engines/tls-engine/src/record.rs'
     Visibility: public -/
@@ -36,13 +45,12 @@ def record.Traffic.write_available
       if self.sequence >= limit
       then ok false
       else
-        if kind != 23#u8
-        then ok true
-        else let i ← self.sequence + 1#u64
-             ok (i < limit)
+        let i ← record.write_reserve kind
+        let i1 ← limit - self.sequence
+        ok (i < i1)
     | record.UsageLimit.SequenceSpace =>
-      if kind != 23#u8
-      then ok true
-      else ok (self.sequence < core.num.U64.MAX)
+      let i ← record.write_reserve kind
+      let i1 ← core.num.U64.MAX - i
+      ok (self.sequence <= i1)
 
 end fictionet_engine_tls

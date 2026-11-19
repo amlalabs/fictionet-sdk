@@ -31,6 +31,21 @@ pub enum EarlyWrite<A> {
 }
 
 impl<A: Aead, S> Write<A, S> {
+    fn cancel_alert(&self) -> WarningAlert {
+        let closes = match &self.early {
+            EarlyWrite::Accepted(traffic) => !traffic.write_available(22),
+            _ => match &self.key {
+                WriteKey::Plaintext => false,
+                WriteKey::Protected(traffic) => !traffic.write_available(22),
+            },
+        };
+        if closes {
+            WarningAlert::CancelClose
+        } else {
+            WarningAlert::Cancel
+        }
+    }
+
     fn alert(&mut self, level: u8, description: u8) -> Option<AlertRecord> {
         match &mut self.early {
             EarlyWrite::Accepted(traffic) => traffic.protect_alert(level, description),
@@ -43,6 +58,13 @@ enum FatalAlert {
     Closed,
     Exhausted,
     Wire(AlertRecord),
+}
+
+#[derive(Clone, Copy)]
+enum WarningAlert {
+    Close,
+    Cancel,
+    CancelClose,
 }
 
 /// Result of processing the outer fields of one TLS record.
@@ -62,17 +84,32 @@ pub enum RecordIntake<B> {
 }
 
 impl<B, A: Aead, S> Connection<B, Write<A, S>> {
-    fn warning_alert(&mut self, description: u8) -> Option<AlertRecord> {
+    fn warning_alert(&mut self, warning: WarningAlert) -> Option<AlertRecord> {
         if self.progress.write_closed {
             return None;
         }
+        match warning {
+            WarningAlert::Close => (),
+            WarningAlert::Cancel | WarningAlert::CancelClose => {
+                if self.state.canceled {
+                    return None;
+                }
+            }
+        }
+        let description = match warning {
+            WarningAlert::Cancel => 90,
+            WarningAlert::Close | WarningAlert::CancelClose => 0,
+        };
         let Some(alert) = self.state.alert(1, description) else {
             return None;
         };
-        if description == 0 {
-            self.progress.write_closed = true;
-        } else {
-            self.state.canceled = true;
+        match warning {
+            WarningAlert::Close => self.progress.write_closed = true,
+            WarningAlert::Cancel => self.state.canceled = true,
+            WarningAlert::CancelClose => {
+                self.progress.write_closed = true;
+                self.state.canceled = true;
+            }
         }
         Some(alert)
     }
@@ -91,22 +128,24 @@ impl<B, A: Aead, S> Connection<B, Write<A, S>> {
 impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
     Transport<Session<Connection<B, Write<A, S>>, P, T>, Output<E>, N>
 {
-    fn warning_alert(&mut self, description: u8, effects: usize) -> bool {
+    fn warning_alert(&mut self, warning: WarningAlert) -> bool {
         if !self.outgoing.is_empty() {
             return false;
         }
+        let closes = !matches!(warning, WarningAlert::Cancel);
+        let effects = if closes { 2 } else { 1 };
         if !self.output_room(effects) {
             return false;
         }
         let alert = match self.live_mut() {
-            Some(session) => session.state.warning_alert(description),
+            Some(session) => session.state.warning_alert(warning),
             None => return false,
         };
         let Some(alert) = alert else {
             return false;
         };
         self.push_warning(Effect::Protocol(Output::Alert(alert)));
-        if description == 0 {
+        if closes {
             self.push_warning(Effect::CloseWrite);
         }
         true
@@ -122,12 +161,17 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
     /// Close the write half with `close_notify`. The queued marker follows
     /// every record already accepted for writing, including this alert.
     pub fn close(&mut self) -> bool {
-        self.warning_alert(0, 2)
+        self.warning_alert(WarningAlert::Close)
     }
 
-    /// Send `user_canceled`. Closing the write half is a separate input.
+    /// Send `user_canceled`, retaining room for a later close. If only one
+    /// protected record remains, send `close_notify` and close the write half.
     pub fn cancel(&mut self) -> bool {
-        self.warning_alert(90, 1)
+        let warning = match self.live_mut() {
+            Some(session) => session.state.state.cancel_alert(),
+            None => return false,
+        };
+        self.warning_alert(warning)
     }
 
     /// Terminate and discard all undrained protocol effects.

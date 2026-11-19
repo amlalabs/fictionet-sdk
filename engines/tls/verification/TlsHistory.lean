@@ -1168,7 +1168,9 @@ theorem StepL.replays {c d : State} {input : Input} {effects : List Effect} {obs
   | ccs => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | close d _ _ _ sent =>
     (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | cancel d _ _ _ sent =>
+  | cancelClose d _ _ _ _ _ sent =>
+    (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
+  | cancel d _ _ _ _ _ sent =>
     (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, (Keeps.write sent.same).trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | cleanEnd => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | truncatedEnd => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => by simp [erase] at f))

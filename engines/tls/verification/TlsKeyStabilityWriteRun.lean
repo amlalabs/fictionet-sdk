@@ -246,6 +246,10 @@ theorem StepL.writeOut {c d : State} {input : Input} {effects : List Effect} {ob
     refine Or.inr (WriteLike.move (WriteLike.trans
       (SendRecord.writeLike ‹SendRecord _ _ _ _ _ _ _ _›) ?_) _)
     exact wl
+  case cancelClose =>
+    refine Or.inr (WriteLike.move (WriteLike.trans
+      (SendRecord.writeLike ‹SendRecord _ _ _ _ _ _ _ _›) ?_) _)
+    exact wl
   case cancel =>
     refine Or.inr (WriteLike.move (WriteLike.trans
       (SendRecord.writeLike ‹SendRecord _ _ _ _ _ _ _ _›) ?_) _)

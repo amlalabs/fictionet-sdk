@@ -662,7 +662,11 @@ theorem StepL.postHeld {c d : State} {input : Input} {effects : List Effect}
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := PKeeps.write sent.same; exact ⟨this.phase, this.hash, this.requests, this.response,
         this.initialTranscript⟩⟩) snap
-  | cancel d _ _ _ sent =>
+  | cancelClose d _ _ _ _ _ sent =>
+    exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
+      by have := PKeeps.write sent.same; exact ⟨this.phase, this.hash, this.requests, this.response,
+        this.initialTranscript⟩⟩) snap
+  | cancel d _ _ _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := PKeeps.write sent.same; exact ⟨this.phase, this.hash, this.requests, this.response,
         this.initialTranscript⟩⟩) snap

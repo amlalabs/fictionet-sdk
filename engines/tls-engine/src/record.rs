@@ -81,10 +81,20 @@ pub trait Aead {
 /// A key's write budget. A full sequence space allows the last u64 nonce
 /// and records exhaustion separately, so the next call cannot wrap it.
 pub enum UsageLimit {
-    /// Limit the record count. Application data must leave one record available.
+    /// Limit the record count while retaining the content type's alert reserve.
     Records(u64),
-    /// Use the full sequence space. Application data must leave its final nonce available.
+    /// Use the full sequence space while retaining the content type's alert reserve.
     SequenceSpace,
+}
+
+/// Records retained after writing an alert, handshake, or application record.
+#[must_use]
+pub const fn write_reserve(kind: u8) -> u64 {
+    match kind {
+        21 => 0,
+        22 => 1,
+        _ => 2,
+    }
 }
 
 /// A record that cannot be protected or opened.
@@ -269,9 +279,9 @@ impl<A: Aead> Traffic<A> {
                 if self.sequence >= limit {
                     return false;
                 }
-                kind != 23 || self.sequence + 1 < limit
+                write_reserve(kind) < limit - self.sequence
             }
-            UsageLimit::SequenceSpace => kind != 23 || self.sequence < u64::MAX,
+            UsageLimit::SequenceSpace => self.sequence <= u64::MAX - write_reserve(kind),
         }
     }
 
@@ -467,4 +477,81 @@ const fn content_end(wire: &[u8], low: usize, end: usize) -> usize {
         at -= 1;
     }
     at
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Aead, HEADER, NONCE, ProtectError, Traffic, UsageLimit};
+
+    struct NoCipher;
+
+    impl Aead for NoCipher {
+        fn expansion(&self) -> usize {
+            0
+        }
+
+        fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) {}
+
+        fn open(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn final_nonces_preserve_handshake_and_alert_room() {
+        for (limit, start, end) in [
+            (UsageLimit::Records(u64::MAX), u64::MAX - 3, Some(u64::MAX)),
+            (UsageLimit::SequenceSpace, u64::MAX - 2, None),
+        ] {
+            let mut traffic = Traffic::new(NoCipher, [0; NONCE], limit).unwrap();
+            traffic.sequence = start;
+            let mut wire = [0xA5; HEADER + 4];
+            assert!(traffic.seal(23, &mut wire, 1, 0).is_ok());
+            let before = wire;
+            for kind in [23, 255] {
+                assert_eq!(
+                    traffic.seal(kind, &mut wire, 1, 0),
+                    Err(ProtectError::SequenceLimit)
+                );
+                assert_eq!(wire, before);
+                assert_eq!(traffic.next_sequence(), Some(start + 1));
+            }
+            assert!(traffic.seal(22, &mut wire, 1, 0).is_ok());
+            let before = wire;
+            assert_eq!(
+                traffic.seal(22, &mut wire, 1, 0),
+                Err(ProtectError::SequenceLimit)
+            );
+            assert_eq!(wire, before);
+            assert_eq!(traffic.next_sequence(), Some(start + 2));
+            assert!(traffic.seal(21, &mut wire, 2, 0).is_ok());
+            assert_eq!(traffic.next_sequence(), end);
+            let before = wire;
+            for kind in [21, 22, 23, 255] {
+                assert!(!traffic.write_available(kind));
+                assert_eq!(
+                    traffic.seal(kind, &mut wire, 2, 0),
+                    Err(ProtectError::SequenceLimit)
+                );
+                assert_eq!(wire, before);
+                assert_eq!(traffic.next_sequence(), end);
+            }
+        }
+    }
+
+    #[test]
+    fn empty_record_budget_never_writes() {
+        let mut traffic = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(0)).unwrap();
+        let mut wire = [0xA5; HEADER + 4];
+        let before = wire;
+        for kind in [21, 22, 23, 255] {
+            assert!(!traffic.write_available(kind));
+            assert_eq!(
+                traffic.seal(kind, &mut wire, 2, 0),
+                Err(ProtectError::SequenceLimit)
+            );
+            assert_eq!(wire, before);
+            assert_eq!(traffic.next_sequence(), Some(0));
+        }
+    }
 }
