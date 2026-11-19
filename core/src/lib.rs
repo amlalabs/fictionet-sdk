@@ -48,7 +48,7 @@ pub use deque::Deque;
 pub use entropy::{ChaCha20, Generator, Stream};
 pub use piece::{Piece, take};
 pub use queue::Queue;
-pub use stack::{Adapter, Convert, Down, Stack, Up};
+pub use stack::{Adapter, Convert, Down, Fork, Stack, Up};
 pub use table::{Matches, Table};
 pub use timers::{TimerArmError, TimerTable};
 
