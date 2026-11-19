@@ -1,0 +1,82 @@
+import TcpEngineRefines.Trunk.Wrap
+import TcpEngineRefines.Events.Abort
+import TcpEngineRefines.Events.Below
+import TcpEngineRefines.Events.Close
+import TcpEngineRefines.Send.WriteCore
+
+/-! # Four commands' cores meet `CommandCore` (unit T3)
+
+Each command's core (`Events/`, `Send/WriteCore.lean`) meets
+`CommandCore`, for every input. `command_event_of_core` (Trunk/Wrap.lean)
+then gives the command's public step theorem `CommandEventAt`.
+
+- `reset_contract`: ABORT (RFC 9293 section 3.10.5), the spec's `.reset`.
+- `reject_contract`: refusing a pending request (RFC 9293 section 3.10.2).
+- `close_contract`: CLOSE (RFC 9293 section 3.10.4).
+- `write_contract`: SEND (RFC 9293 section 3.10.2), through the clip.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_tcp fictionet_core
+
+namespace TcpEngineRefines
+
+variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
+
+/-! ## `.reset` -/
+
+/-- The core of ABORT meets the contract: `Ready.positions` gives the
+receive bound `abort_core` reads. -/
+theorem reset_contract (W : World B S) :
+    CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Abort :=
+  command_core_of W .Abort .reset (fun _ => rfl) rfl (fun _ _ => trivial) trivial
+    (fun _ _ => rfl) (fun _ a _ mid ready => abort_core W a.choice mid ready.positions.rcvHigh)
+
+/-! ## `.reject` -/
+
+/-- The core of refusing a pending request meets the contract. -/
+theorem reject_contract (W : World B S) :
+    CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Reject :=
+  command_core_of W .Reject .reject (fun _ => rfl) rfl (fun _ _ => trivial) trivial
+    (fun _ _ => rfl) (fun _ a _ mid ready => reject_core W a.choice mid ready.positions.rcvHigh)
+
+/-! ## `.close` -/
+
+/-- The core of CLOSE meets the contract: the step's choice is the
+frame's, and `Ready` gives the positions and the send-side invariant. -/
+theorem close_contract (W : World B S) :
+    CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Close :=
+  command_core_of W .Close .close (fun _ => rfl) rfl (fun _ _ => trivial) trivial
+    (fun _ _ => rfl) (fun _ a _ mid ready => by
+      obtain ⟨_, _, _, side⟩ := ready.side
+      exact close_core W a.choice mid.frame.choice mid ready.positions side)
+
+/-! ## `.write` -/
+
+/-- The core of SEND meets the contract for every input: the clip at the
+input point (`Octets::normalize_bounds`) keeps the octets and the backing
+buffer, so the spec's range is the clipped one's, and `write_core` runs on
+the clipped, formed data. -/
+theorem write_contract (W : World B S) (data : byte_stream.octets.Octets B) (urgent : Bool) :
+    CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Write data urgent) :=
+  command_core_of W (.Write data urgent) (.write (range W.view data) urgent) (fun _ => rfl) rfl
+    (fun _ _ => trivial) trivial (fun _ _ => rfl) (fun s a t mid ready => by
+      obtain ⟨d, hd, hoct, hback, formed, -⟩ := octets_normalize_spec W data
+      have hr : range W.view d = range W.view data := by simp only [range, hoct, hback]
+      obtain ⟨_, _, _, side⟩ := ready.side
+      obtain ⟨s', h, m⟩ := write_core W a.choice mid d urgent formed side
+        ready.positions.sendCapacity ready.positions.sendEnd
+      rw [hr] at h m
+      refine ⟨s', ?_, m⟩
+      have same : rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
+          rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Write d urgent) := by
+        simp only [rules.Tcp.command_core, hd, octets_normalize_formed W d formed, bind_ok]
+      rw [same]
+      exact h)
+
+#print axioms write_contract
+#print axioms reset_contract
+#print axioms reject_contract
+#print axioms close_contract
+
+end TcpEngineRefines

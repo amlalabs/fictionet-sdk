@@ -1,9 +1,9 @@
 import TcpEngineRefines.CommandSettings
 import TcpEngineRefines.StartWitness
 
-/-! # A run of two commands from the machine's start (must-fix M2)
+/-! # A run of two commands from the machine's start
 
-`CommandEventAt` takes the relation and eight premises. This file shows
+`CommandEventAt` takes the relation and the machine's invariants. This file shows
 they hold together: at the start `Tcp::new` reaches (`start_rel`, the
 default configuration at the test sizes, any ISS source and pair) every
 premise holds; `passive_open_event` (RFC 9293 section 3.10.1) then takes
@@ -15,10 +15,7 @@ batch, the choice and E10 from the machine's `Inv` at the start and from
 `TakeAbove.mid` and `TakeAbove.stamp` after each command; the room from
 `start_room`, less one input's reserve per command (`free_after`); the
 margin from the start's live positions, which neither event moves
-(`step_kept_still`). The one premise read off the state is the segment
-count, which the spec keeps (fork B's lemma, to come) and which is 0 here.
-The ISS range (`IssBelow`) holds at the start (`initial_issBelow`) and
-after each command (`step_issBelow`; neither carries an ISS).
+(`step_kept_still`). The segment count and ISS range come from `Mid`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -83,7 +80,7 @@ theorem CommandReady.event {W : World B S} {x : types.Command B}
       Rel W s' { a with engine := e' } :=
   thm s a P L rel h.near h.mid h.clear h.stamp h.off
     (h.free.mono (by simp only [TcpSpec.engineReserve]; omega)
-      (by simp only [TcpSpec.engineReserve]; omega)) h.segments h.iss
+      (by simp only [TcpSpec.engineReserve]; omega))
 
 /-- After a command whose events move no position and keep the segment
 count bounded, `CommandReady` holds again with one reserve less. -/
@@ -97,11 +94,11 @@ theorem CommandReady.after {src : TcpSpec.IssSource} {P : TcpSpec.SocketPair} {L
       (by simp only [TcpSpec.engineReserve]; omega)
   obtain ⟨mid', clear'⟩ := take.mid h.off h.mid h.clear free8
   have stamp' := take.stamp h.off h.mid h.clear free8 h.stamp
-  obtain ⟨iss, -, rfl⟩ := take
+  obtain ⟨iss, -, -, rfl⟩ := take
   have kept := step_kept_still a.engine.tcb a.choice a.engine.tcb.now (still iss)
   have tcb := TcpSpec.enqueue_tcb_clear a.engine
     (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now (x.event iss)) h.mid.clear
-  refine ⟨?_, mid', clear', stamp', h.off, ?_, segments, ?_⟩
+  refine ⟨?_, mid', clear', stamp', h.off, ?_, segments, mid'.carried.2.2.2.2.1⟩
   · show (TcpSpec.enqueue _ _).tcb.Within 1
     rw [tcb]
     exact h.near.congr kept.1 kept.2.1
@@ -109,9 +106,6 @@ theorem CommandReady.after {src : TcpSpec.IssSource} {P : TcpSpec.SocketPair} {L
     apply free_after _ _ _ h.mid.clear
     exact h.free.mono (by simp only [TcpSpec.engineReserve]; omega)
       (by simp only [TcpSpec.engineReserve]; omega)
-  · show (TcpSpec.enqueue _ _).tcb.IssBelow
-    rw [tcb]
-    exact TcpSpec.step_issBelow _ _ _ _ h.iss (TcpSpec.Event.Still.issInCycle (still iss))
 
 /-- The machine's start for the default configuration at the test sizes. -/
 abbrev defaultStart (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) : TcpSpec.Shell :=
@@ -127,13 +121,10 @@ theorem start_ready (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair)
   obtain ⟨mid, clear, off⟩ := TcpSpec.inv_mid inv
   obtain ⟨live, -, room⟩ := (TcpSpec.start_room src _ init).2
   refine ⟨(TcpSpec.Engine.within_of_live live).mono (by norm_num), mid, clear,
-    TcpSpec.inv_stamp inv, off, ?_, ?_, ?_⟩
+    TcpSpec.inv_stamp inv, off, ?_, mid.carried.2.2.2.1, mid.carried.2.2.2.2.1⟩
   · exact room.mono (by simp [TcpSpec.engineReserve]) (by simp [TcpSpec.engineReserve])
-  · show (TcpSpec.initial _ _).unackedSegments ≤ 2
-    simp [TcpSpec.initial]
-  · exact TcpSpec.initial_issBelow _ _
 
-/-- Must-fix M2: from the state `Tcp::new` returns for the default
+/-- From the state `Tcp::new` returns for the default
 configuration, the passive OPEN and then Nagle off each run by their public
 step theorems, every premise of both discharged from the machine, and the
 state after both meets the premises again. -/
@@ -156,15 +147,15 @@ theorem passive_open_then_nagle (src : TcpSpec.IssSource) (pair : TcpSpec.Socket
   have r0 := start_ready src pair init
   obtain ⟨s1, e1, h1, take1, rel1⟩ := r0.event (passive_open_event (plainWorld src pair)) rel0
   have r1 := r0.after take1 (fun _ => rfl) (by
-    obtain ⟨iss, -, rfl⟩ := take1
+    obtain ⟨iss, -, -, rfl⟩ := take1
     rw [TcpSpec.enqueue_tcb_clear _ _ r0.mid.clear]
     exact Eq.trans_le (b := 0) rfl (by norm_num))
   obtain ⟨s2, e2, h2, take2, rel2⟩ :=
     r1.event (set_nagle_event (plainWorld src pair) false) rel1
   have r2 := r1.after take2 (fun _ => rfl) (by
-    obtain ⟨iss, -, rfl⟩ := take2
+    obtain ⟨iss, -, -, rfl⟩ := take2
     rw [TcpSpec.enqueue_tcb_clear _ _ r1.mid.clear]
-    obtain ⟨iss1, -, rfl⟩ := take1
+    obtain ⟨iss1, -, -, rfl⟩ := take1
     rw [TcpSpec.enqueue_tcb_clear _ _ r0.mid.clear]
     exact Eq.trans_le (b := 0) rfl (by norm_num))
   exact ⟨s0, s1, s2, e1, e2, hnew, h1, take1, h2, take2, rel2, r2⟩
