@@ -1542,7 +1542,9 @@ impl<
             return false;
         }
         if has(p.flags, flags::RST) {
-            if has_ack & (self.rcv_lift(p.seq) == t.rcv_next) {
+            // RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: a
+            // reset whose ACK acknowledges the SYN; RCV.NXT is not yet known.
+            if has_ack {
                 self.flush(State::Closed);
                 self.fail(Error::Reset);
                 self.tell(Notice::Reset);
