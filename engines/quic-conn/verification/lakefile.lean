@@ -154,3 +154,7 @@ package quicConnectionProofs where
 -- RFC 9002 Appendix A.7 and A.10: what reads a settled row (Decision 13), and a
 -- late ACK of a lost row that leaves the timer and the backoff.
 @[default_target] lean_lib QuicConnFreshRow
+
+-- Decision 12: the refusal arms (a duplicate of a processed packet, an ACK
+-- packet at a receive limit).
+@[default_target] lean_lib QuicConnRefusedArms
