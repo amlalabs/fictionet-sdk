@@ -8,7 +8,9 @@ The contracts are HTTP/1's six (`DriverLayers`, `CanCapture`,
 `ClockContract`, `RecorderContract`, `Wiring`, `RunsControl`) on the HTTP/2
 history, and one of HTTP/2's own, `EngineContract`: every HTTP/2 endpoint is
 an implementation of the engine API (`Http2Spec.Interface.Engine`) that meets
-the engine's obligations (`Http2Spec.Interface.Obligations`). -/
+the engine's obligations (`Http2Spec.Interface.Obligations`). Owner decision
+1's run hypothesis, `CountsFit`, keeps every stream's received content count
+below 2^64. -/
 
 namespace EndToEnd.Http2
 open Composition Http2Spec.Interface
@@ -264,11 +266,14 @@ def CallOrStay {σ : Type} (e : Engine σ) (s : σ) : Option H2Call → σ → P
 
 /-- One call at one socket of an implementation driven under the codec laws:
 the engine's call is a spec move, and the held read result keeps agreeing
-with the implementation. -/
+with the implementation, while a reader input the call submits keeps its
+stream's content count below 2^64 (`fit`, owner decision 1). -/
 theorem socket_step {σ : Type} {e : Engine σ} (ob : Obligations e) {cfg : Config} {ep : Side}
     {id : Nat} {c : Call} {s t : σ} {b z : Buffers} {g : Option (Input × Hpack.Ctx)}
     (reach : e.Reachable cfg s) (agrees : HeldAgrees e s b.held g) (codec : codecStep ep id b c z)
-    (track : CallOrStay e s (h2Obs ep id c) t) :
+    (track : CallOrStay e s (h2Obs ep id c) t)
+    (fit : ∀ p accepted, h2Obs ep id c = some (.step p accepted) → readerInput p = true →
+      p.countsFit (e.view s)) :
     ∃ g', MoveOrStay cfg (socketAt e s g) (h2Obs ep id c) (socketAt e t g') ∧
       HeldAgrees e t z.held g' ∧ e.Reachable cfg t := by
   cases obs : h2Obs ep id c with
@@ -280,6 +285,7 @@ theorem socket_step {σ : Type} {e : Engine σ} (ob : Obligations e) {cfg : Conf
   | some hc =>
     rw [obs] at track
     exact engine_move ob reach agrees (held_bound codec obs) (track : EngineCall e s hc t)
+      (fun p accepted called wire => fit p accepted (obs.trans (congrArg some called)) wire)
 
 /-! ## The driver and its contracts -/
 
@@ -331,6 +337,16 @@ structure DriverLayers {σ : Type} (d : Driver S) (ipCfg : Side → IpSpec.Confi
   appCall : ∀ ep id, Tracks d (app ep id) (h2Obs ep id) (EngineCall (engine ep))
   streamCall : ∀ ep id, Tracks d (stream ep id) (lowerObs (Http.streamObs ep id))
     (fun s p t => ByteStream.Service.call (streamCfg ep id) s p.1 = (p.2, t))
+
+/-- Owner decision 1's run hypothesis on the driver: every reader input it
+submits to an HTTP/2 endpoint keeps its stream's 64-bit content count below
+2^64 (`Input.countsFit`; only a received DATA frame counts content). The
+engine refuses a DATA frame that would bring the count to 2^64, and the read
+result the socket holds could then never be submitted (`reader_admitted`). -/
+def CountsFit {σ : Type} {d : Driver S} {engine : Side → Engine σ}
+    (l : DriverLayers d ipCfg iss cfg engine) : Prop :=
+  ∀ {s e t}, d.call s e t → ∀ ep id p accepted, h2Obs ep id e.call = some (.step p accepted) →
+    readerInput p = true → p.countsFit ((engine ep).view (l.app ep id s))
 
 theorem edge_projections (h : List Event) :
     networkCalls (edgeHistory h) = project h (lowerObs Http.netObs) := by
@@ -387,7 +403,8 @@ structure Wiring {σ : Type} {d : Driver S} {engine : Side → Engine σ}
 
 theorem Wiring.coupled {σ : Type} {d : Driver S} {engine : Side → Engine σ}
     {l : DriverLayers d ipCfg iss cfg engine} (contract : EngineContract engine)
-    (wire : Wiring l) (run : Path d.call d.start h last) : Coupled iss cfg h := by
+    (wire : Wiring l) (counts : CountsFit l) (run : Path d.call d.start h last) :
+    Coupled iss cfg h := by
   let view (s : S) (q : Queues × (Side → Nat → Buffers)) (g : Side → Nat → Option (Input × Hpack.Ctx)) :
       BoundaryState :=
     ⟨q.1, q.2, fun ep => l.tcp ep s, fun ep id => socketAt (engine ep) (l.app ep id s) (g ep id)⟩
@@ -419,7 +436,7 @@ theorem Wiring.coupled {σ : Type} {d : Driver S} {engine : Side → Engine σ}
       have called := l.appCall ep id call
       cases obs : h2Obs ep id e.call <;> simp only [obs] at called <;> exact called
     have each (ep : Side) (id : Nat) := socket_step (contract ep) (reach ep id) (agrees ep id)
-      (codec ep id) (track ep id)
+      (codec ep id) (track ep id) (counts call ep id)
     choose g' moved agrees' reach' using each
     obtain ⟨last, gl, tail⟩ := ih reach' mid g' rel' agrees'
     refine ⟨last, gl, .cons ⟨fifo, fun ep => ⟨?_, fun id => ⟨codec ep id, ?_⟩⟩⟩ tail⟩
@@ -432,13 +449,13 @@ theorem Wiring.coupled {σ : Type} {d : Driver S} {engine : Side → Engine σ}
 
 theorem DriverLayers.paths {σ : Type} {d : Driver S} {engine : Side → Engine σ}
     (l : DriverLayers d ipCfg iss cfg engine) (contract : EngineContract engine) (wire : Wiring l)
-    (run : Path d.call d.start h t) :
+    (counts : CountsFit l) (run : Path d.call d.start h t) :
     (∀ ep, EndpointRun ep (ipCfg ep) (iss ep) (cfg ep) h) ∧ StreamRun h ∧
     ∃ m, NetworkSpec.Execution NetRefines.translated medium m (networkCalls (edgeHistory h)) := by
   refine ⟨?_, ?_, ?_⟩
   · intro ep
     refine ⟨⟨_, l.link ep t, l.linkStart ep, ?_⟩, ⟨_, l.ip ep t, l.ipStart ep, ?_⟩,
-      ⟨_, l.tcp ep t, l.tcpStart ep, ?_⟩, (wire.coupled contract run).moves ep⟩
+      ⟨_, l.tcp ep t, l.tcpStart ep, ?_⟩, (wire.coupled contract counts run).moves ep⟩
     · rw [← project_lowered]; exact Tracks.path (l.linkCall ep) run
     · rw [← project_lowered]; exact Tracks.path (l.ipCall ep) run
     · rw [← project_lowered]; exact Tracks.path (l.tcpCall ep) run
