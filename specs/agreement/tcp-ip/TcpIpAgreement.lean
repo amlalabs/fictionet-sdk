@@ -1309,8 +1309,75 @@ theorem view_agrees_static (cfg : Config) :
     · exact ⟨_, ⟨_, rfl⟩, ⟨_, rfl⟩⟩
     · exact ⟨_, ⟨_, rfl⟩, ⟨_, rfl⟩⟩
 
+theorem octets_length4 (a : TcpSpec.Address) (h : a.isV6 = false) : (octets a).length = 4 := by
+  cases a <;> simp_all [octets, TcpProtoSpec.beBytes, TcpSpec.Address.isV6]
+
+/-- `never_refused`, with the refusals that remain as hypotheses. Every
+clause of `Sendable4` the seam's request meets by its making (protocol 6, a
+TOS within the octet, no IP options, address widths) is proved; what is
+left is what IP may refuse a TCP send for (RFC 1122 3.4, "SEND ... may
+return an error"): a source IP does not own (3.2.1.3), a destination that
+is this network or loopback, a TTL of zero (3.2.1.7), a datagram larger
+than IP's current EMTU_S for the path (3.3.3; DF is set, RFC 1191 6.4),
+under discovery one larger than the receiver allows (RFC 1191 3.1:
+`receiverLimit`, which the seam can give only once the host's `Outgoing`
+carries it, `tcp_send_refused`), and no route. Given these, the send is
+`Sendable4`, so IP's `refuse` rule, which needs `¬ Sendable4`, cannot
+apply. -/
+theorem never_refused {cfg : Config} (valid : cfg.Valid) {s : Machine} {o : TcpSpec.Outgoing}
+    {bytes : List UInt8} (lv4 : o.pair.localSocket.address.isV6 = false)
+    (rv4 : o.pair.remoteSocket.address.isV6 = false)
+    (own : cfg.local4 (octets o.pair.localSocket.address) = true)
+    (destination : thisNetwork4 (octets o.pair.remoteSocket.address) = false ∧
+      loopback4 (octets o.pair.remoteSocket.address) = false)
+    (ttl : 0 < o.ttl.toNat)
+    (size : 20 + bytes.length ≤
+      min (emtuS4 cfg s (octets o.pair.localSocket.address) (octets o.pair.remoteSocket.address)
+        (ipSend o bytes).tos) 65535)
+    (assured : cfg.discover4 = true → 20 + bytes.length ≤ (ipSend o bytes).receiverLimit.getD 576)
+    (routable : Routable cfg s false (octets o.pair.localSocket.address)
+      (octets o.pair.remoteSocket.address) (ipSend o bytes).tos) :
+    Sendable4 cfg s (ipSend o bytes) := by
+  have e_opt : (ipSend o bytes).options = [] := rfl
+  have e_v6 : (ipSend o bytes).ipv6 = o.pair.remoteSocket.address.isV6 := rfl
+  have e_src : (ipSend o bytes).source = octets o.pair.localSocket.address := rfl
+  have e_dst : (ipSend o bytes).destination = octets o.pair.remoteSocket.address := rfl
+  have e_proto : (ipSend o bytes).protocol = 6 := rfl
+  have e_hop : (ipSend o bytes).hopLimit = some o.ttl.toNat := rfl
+  have e_pay : (ipSend o bytes).payload = bytes := rfl
+  have empty : wireOptions4 s (ipSend o bytes) = [] := by
+    simp [wireOptions4, originOptions4, paddedOptions4, e_opt, stampArea]
+  have opts : SendOptions4 s (ipSend o bytes) := by
+    refine ⟨by rw [empty, e_opt]; rfl, ?_, ?_⟩
+    · intro e
+      rw [empty]
+      simp [FictionetSpec.Ip.Ipv4OptionsError, FictionetSpec.Ip.frameIpv4Options]
+    · intro x member
+      simp [empty, FictionetSpec.Ip.frameIpv4Options] at member
+  have tos : (ipSend o bytes).tos ≤ 255 := by
+    show o.diffserv.toNat % 64 * 4 + o.ecn % 4 ≤ 255
+    omega
+  have hop : ∀ v, (ipSend o bytes).hopLimit = some v → 0 < v ∧ v ≤ 255 := by
+    intro v hv
+    rw [e_hop, Option.some.injEq] at hv
+    subst hv
+    exact ⟨ttl, by have := o.ttl.toNat_lt; omega⟩
+  refine ⟨e_v6.trans rv4, by rw [e_src]; exact octets_length4 _ lv4,
+    by rw [e_dst]; exact octets_length4 _ rv4, by rw [e_src, own]; rfl,
+    by rw [e_src]; exact UdpIpAgreement.validSource4_own valid own,
+    fun h => absurd (e_proto.symm.trans h) (by decide), by rw [e_dst]; exact destination.1,
+    by rw [e_dst]; exact destination.2, hop, tos, by rw [e_proto]; decide,
+    by rw [e_opt]; decide, opts, fun h => by rw [e_opt] at h; simp [optionList] at h,
+    by rw [e_opt]; simp [optionList], ?_, ?_, routable⟩
+  · rw [e_opt, e_pay, e_src, e_dst]
+    simpa using size
+  · intro d
+    rw [e_opt, e_pay]
+    simpa using assured d
+
 #print axioms tcp_send_refused
 #print axioms view_agrees_static
+#print axioms never_refused
 
 end View
 
