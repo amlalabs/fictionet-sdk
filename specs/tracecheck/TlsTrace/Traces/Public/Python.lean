@@ -1628,6 +1628,6 @@ def pythonBadname : List Record := List.flatten [pythonBadnameG0, pythonBadnameG
 
 theorem pythonBadname_verdict : ¬ Conforms pythonBadname := by decide +kernel
 theorem pythonBadname_failures :
-    failures pythonBadname = [TlsTrace.Failure.unopened 7, TlsTrace.Failure.unopened 9, TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
+    failures pythonBadname = [TlsTrace.Failure.unopened 7, TlsTrace.Failure.plaintextAlertAfterServerHello 8, TlsTrace.Failure.unopened 9, TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
 
 end TlsTrace.Traces.Public.Python

@@ -1647,6 +1647,6 @@ def githubBadname : List Record := List.flatten [githubBadnameG0]
 
 theorem githubBadname_verdict : ¬ Conforms githubBadname := by decide +kernel
 theorem githubBadname_failures :
-    failures githubBadname = [TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
+    failures githubBadname = [TlsTrace.Failure.plaintextAlertAfterServerHello 7, TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
 
 end TlsTrace.Traces.Public.Github
