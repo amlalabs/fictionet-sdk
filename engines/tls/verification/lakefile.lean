@@ -243,6 +243,9 @@ package tlsSpec where
 -- Fable's findings 4 to 6: why `Supported` has `CredentialsOk`.
 @[default_target] lean_lib TlsCredentialsOk
 
+-- The client window: write flags, records per message, the window invariants.
+@[default_target] lean_lib TlsClientWindow
+
 -- A server reading accepted early data holds the early key.
 @[default_target] lean_lib TlsEarlyRead
 
