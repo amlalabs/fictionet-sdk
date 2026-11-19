@@ -270,3 +270,6 @@ package tlsSpec where
 
 -- Fable's client-window record invariant.
 @[default_target] lean_lib TlsClientRecords
+
+-- Fable's client-window record budget (`ClientRecordsInv`).
+@[default_target] lean_lib TlsClientBudget
