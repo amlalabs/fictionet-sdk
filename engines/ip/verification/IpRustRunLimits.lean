@@ -936,16 +936,8 @@ theorem pc.send6.Ip.commit_fragments6_loop1 (bufferBufferInst : buffer.Buffer B 
   simp only
   pc_go
 
-theorem pc.send6.Ip.commit_fragments6_loop2 (bufferBufferInst : buffer.Buffer B Draft) (a : types.Address) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (i : U64) (i1 : U64) (i2 : U64) (j3 : U64) (j4 : U64) (history : Bool) (i3 : U64) (a1 : types.Address) (a2 : types.Address) (i4 : U8) (i5 : U8) (i6 : U8) (b : Bool) (i7 : U16) (i8 : U32) (a3 : Array U8 40#usize) (i9 : Usize) (i10 : U32) :
-    ∀ (self : engine.Ip B Q S F H) (k : U64),
-      OkThen (fictionet_engine_ip.send6.Ip.commit_fragments6_loop2 bufferBufferInst self a body icmp i i1 i2 j3 j4 history i3 a1 a2 i4 i5 i6 b i7 i8 a3 i9 i10 k) (fun s' => Moves 0 0 self s') := by
-  dspec_induction fictionet_engine_ip.send6.Ip.commit_fragments6_loop2
-  intro f ih self k
-  simp only
-  pc_go
-
-theorem pc.send6.Ip.commit_fragments6 (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (head : send.Head) (drawn : (U32 × U32)) (hop : send.Hop) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (plan : send6.Plan6) (freed : U64) :
-    OkThen (fictionet_engine_ip.send6.Ip.commit_fragments6 bufferBufferInst self head drawn hop body icmp plan freed) (fun r => Moves 0 (4 * drawn.2.val) self r.2) := by
+theorem pc.send6.Ip.commit_fragments6 (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (head : send.Head) (source : U128) (destination : U128) (drawn : (U32 × U32)) (hop : send.Hop) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (plan : send6.Plan6) (freed : U64) :
+    OkThen (fictionet_engine_ip.send6.Ip.commit_fragments6 bufferBufferInst self head source destination drawn hop body icmp plan freed) (fun r => Moves 0 (4 * drawn.2.val) self r.2) := by
   unfold fictionet_engine_ip.send6.Ip.commit_fragments6
   pc_go
 

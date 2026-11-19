@@ -10,17 +10,14 @@ use fictionet_codec::parse::Span;
 use fictionet_core::Stream;
 
 use crate::buffer::Buffer;
-use crate::engine::{Frame, Ip, Key, Output, Recent, Send, passed, push_over};
-use crate::send::{Ext6, Head, ID_DRAWS, ID_OCTETS, sent_prefix};
+use crate::engine::{Frame, Ip, Key, Output, Send, passed};
+use crate::send::{Ext6, Head, ID_DRAWS, ID_OCTETS, fragment_charge, key_charge, route_charge};
 use crate::types::{Address, Held};
 use crate::wire::{byte_at, put16, put32, put128};
 
 /// The octets a fragment's headers take: the IPv6 header and the Fragment
 /// header.
 const FRAGMENT_HEADERS: u64 = 48;
-
-/// What the history keeps of an IPv6 packet (`IpSpec.quoteRoom true`).
-const QUOTE_ROOM6: u64 = 1232;
 
 /// RFC 2675 2-3: the Payload Length a send's packet declares
 /// (`IpSpec.sendPayloadLength6`): the payload, and the eight octets of an
@@ -407,17 +404,33 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Some(plan) => plan,
             None => return false,
         };
-        if plan.count > (Q - self.transmitted.len()) as u64 {
-            return false;
-        }
-        self.commit_fragments6(head, drawn, hop, body, icmp, plan, freed)
+        self.commit_fragments6(
+            head,
+            source,
+            destination,
+            drawn,
+            hop,
+            body,
+            icmp,
+            plan,
+            freed,
+        )
     }
 
-    /// The room checks and the commit of `transmit_fragments6`.
+    /// The room checks and the commit of `transmit_fragments6`, the ones
+    /// `transmit_fragments` makes: the Identification's row (`Key.v6`), each
+    /// fragment's transmit queue row and, when the history keeps it, its
+    /// prefix (`fragment_charge`; the ICMP header counts in the data of the
+    /// first), the route the next hop adds; released are the history rows
+    /// the send pushes out (`dropped`) and `freed`, the storage the caller
+    /// releases in the same step. False, with nothing changed, when they do
+    /// not fit (`room_for`).
     #[allow(clippy::too_many_arguments)]
     fn commit_fragments6(
         &mut self,
         head: Head,
+        source: u128,
+        destination: u128,
         drawn: (u32, u32),
         hop: crate::send::Hop,
         body: Held<B>,
@@ -426,93 +439,38 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         freed: u64,
     ) -> bool {
         let history = self.config.discover6;
-        let removed = self.history_removed(history, plan.count);
-        let evicted = self.oldest_charges(removed.0);
-        // The Identification's row (`Key.v6`, 32 octets).
-        let mut charge = 1 + 32;
+        let dropped = self.dropped(history, plan.count);
+        let key = Some(Key::V6 {
+            source,
+            destination,
+            id: drawn.0,
+        });
+        let mut charge = key_charge(&key) + route_charge(&hop.added);
         let mut k = 0;
         while k < plan.count {
-            // Its headers and data octets, the ICMP header counted in the
-            // data of the first (`frame_storage`, `kept_charge`).
             let wire = FRAGMENT_HEADERS + plan.prefix + plan.end(k) - plan.start(k);
-            charge += 1 + hop.next.octets() + wire;
-            if history & (k >= removed.1) {
-                charge += 1 + if wire < QUOTE_ROOM6 {
-                    wire
-                } else {
-                    QUOTE_ROOM6
-                };
-            }
+            charge += fragment_charge(&hop.next, wire, history & (k >= dropped.new), true);
             k += 1;
         }
-        if let Some(r) = hop.added {
-            charge += 1 + r.destination.octets() + r.gateway.octets();
-        }
-        if !self.fits_after(charge, evicted + freed) {
+        let released = self.oldest_sent_charges(dropped.old) + freed;
+        if !self.room_for(charge, released, plan.count, true, hop.added.is_some()) {
             return false;
         }
-        if self.recent_full() {
-            return false;
-        }
-        if let Some(r) = hop.added {
-            if self.routes.is_full() {
-                return false;
-            }
-            let _ = self.routes.push(r);
-        }
-        let (source, destination) = match (head.source, head.destination) {
-            (Address::V6(s), Address::V6(d)) => (s, d),
-            _ => (0, 0),
-        };
-        let _ = self.recent.push_back(Recent {
-            key: Key::V6 {
-                source,
-                destination,
-                id: drawn.0,
-            },
-            at: self.now,
-        });
-        self.skip_ids(drawn.1);
+        self.add_route(hop.added);
+        self.take_id(key, drawn.1);
         let mut first = head;
         first.ext6 = Ext6::Fragment(drawn.0);
         let mut k = 0;
         while k < plan.count {
             let frame = fragment_frame6(&first, hop.next, icmp, &body, plan, k);
-            if history & (k >= removed.1) {
-                let kept = sent_prefix(&frame, true, self.now);
-                let _ = push_over(&mut self.sent, kept);
+            if history & (k >= dropped.new) {
+                self.keep_sent(&frame, true);
             }
             let _ = self.transmitted.push(frame);
             k += 1;
         }
-        self.account(evicted + freed, charge);
+        self.account(released, charge);
         true
-    }
-
-    /// With the history on, how many held rows (first) and how many of
-    /// `count` new packets (second) the newest `H` leave out.
-    fn history_removed(&self, history: bool, count: u64) -> (u64, u64) {
-        let held = self.sent.len() as u64;
-        let removed = if history & (held + count > H as u64) {
-            held + count - H as u64
-        } else {
-            0
-        };
-        let old = if removed < held { removed } else { held };
-        (old, removed - old)
-    }
-
-    /// The storage of the oldest `n` kept sent packets.
-    fn oldest_charges(&self, n: u64) -> u64 {
-        let mut total = 0;
-        let mut i = 0;
-        while (i as u64) < n {
-            if let Some(p) = self.sent.get(i) {
-                total += crate::send::sent_storage(p);
-            }
-            i += 1;
-        }
-        total
     }
 }
 
