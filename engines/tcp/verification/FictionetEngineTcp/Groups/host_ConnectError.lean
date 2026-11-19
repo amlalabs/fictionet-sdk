@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::ConnectError]
     Source: 'engines/tcp/src/host/mod.rs'
@@ -31,6 +28,7 @@ inductive host.ConnectError where
 | BadRemote : host.ConnectError
 | NoSource : host.ConnectError
 | Refused : host.ConnectError
+| Resources : host.ConnectError
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::ConnectError}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'
@@ -80,9 +78,11 @@ def host.ConnectError.Insts.CoreCmpPartialEqConnectError.eq
       | host.ConnectError.BadRemote => ok true
       | host.ConnectError.NoSource => ok true
       | host.ConnectError.Refused => ok true
+      | host.ConnectError.Resources => ok true
     | host.ConnectError.BadRemote => ok true
     | host.ConnectError.NoSource => ok true
     | host.ConnectError.Refused => ok true
+    | host.ConnectError.Resources => ok true
   else ok false
 
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::ConnectError> for fictionet_engine_tcp::host::ConnectError}]

@@ -8,6 +8,7 @@ public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_TcpHost_recover_loop0
 public import FictionetEngineTcp.Groups.host_TcpHost_bind
 public import FictionetEngineTcp.Groups.host_TcpHost_unbind
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreEndpointsSuitableOutbound_suitable
@@ -27,9 +28,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::max_sizes]:
@@ -103,5 +101,9 @@ def host.TcpHost.command
     ok
       { self with answer := (some (host.Answer.Advised a)), pending := (some a)
       }
+  | host.Command.Recover =>
+    host.TcpHost.recover fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst WorldInst self now
 
 end fictionet_engine_tcp

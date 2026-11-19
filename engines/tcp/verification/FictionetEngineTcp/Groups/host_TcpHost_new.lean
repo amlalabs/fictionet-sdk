@@ -8,7 +8,7 @@ public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.host_Socket
-public import FictionetEngineTcp.Groups.host_index_Hashed_empty
+public import FictionetEngineTcp.Groups.host_index_Hashed_empty_closure
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.Config
@@ -16,6 +16,7 @@ public import FictionetEngineTcp.Groups.host_Config
 public import FictionetEngineTcp.Groups.host_Listener
 public import FictionetEngineTcp.Groups.host_Row
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_QUIET
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,9 +32,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new]:
@@ -96,6 +94,9 @@ def host.TcpHost.new
         let isn_key1 := to_slice_mut_back s1
         let port_key1 := to_slice_mut_back1 s3
         let q ← fictionet_core.queue.Queue.new Std.Usize M
+        let o1 ← if config.recovery
+                   then ok (some host.QUIET)
+                   else ok none
         let a := Array.repeat 6#usize 0#u64
         ok (some
           {
@@ -115,6 +116,7 @@ def host.TcpHost.new
             located := none,
             sending := q,
             earliest := none,
+            quiet_until := o1,
             drops := a
           }, entropy5)
 

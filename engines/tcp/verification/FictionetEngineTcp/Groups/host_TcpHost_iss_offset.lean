@@ -6,13 +6,11 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.endpoints_One
 public import FictionetCore.Groups.endpoints_first_word
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
-public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
-public import FictionetEngineTcp.Groups.core_option_OptionShared0T_copied
 public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.host_index_Hashed_find
 public import FictionetEngineTcp.Groups.host_index_Hashed_insert_loop
@@ -47,9 +45,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::iss_offset]:
@@ -117,15 +112,12 @@ def host.TcpHost.listen_segment
       else
         let o ←
           fictionet_core.endpoints.Endpoints.binding self.listeners «at»
-        let o1 ←
-          core.option.OptionShared0T.copied
-            fictionet_core.endpoints.Binding.Insts.CoreMarkerCopy o
-        match o1 with
+        match o with
         | none => ok self
         | some _ =>
           let pair ← host.Incoming.pair incoming
-          let o2 ← host.index.Hashed.find self.index pair
-          let b := core.option.Option.is_some o2
+          let o1 ← host.index.Hashed.find self.index pair
+          let b := core.option.Option.is_some o1
           if b
           then
             host.TcpHost.closed fictionet_coreendpointsIpInst
@@ -140,11 +132,11 @@ def host.TcpHost.listen_segment
               host.TcpHost.iss_offset fictionet_coreendpointsIpInst
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
                 corecloneCloneInst WorldInst self pair
-            let o3 ←
+            let o2 ←
               host.TcpHost.open fictionet_coreendpointsIpInst
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
                 corecloneCloneInst WorldInst self path offset
-            match o3 with
+            match o2 with
             | none =>
               host.TcpHost.closed fictionet_coreendpointsIpInst
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -154,7 +146,7 @@ def host.TcpHost.listen_segment
                 fictionet_core.table.Table.insert self.connections pair
                   ({
                      engine,
-                     origin := o1,
+                     origin := o,
                      sending := false,
                      retired := false,
                      wake := none
@@ -165,21 +157,21 @@ def host.TcpHost.listen_segment
                 let (b1, h) ← host.index.Hashed.insert self.index pair made
                 if b1
                 then
-                  let (o4, get_mut_back) ←
+                  let (o3, get_mut_back) ←
                     fictionet_core.endpoints.Endpoints.get_mut self.listeners
                       «at»
                   let e ←
-                    match o4 with
+                    match o3 with
                     | none => ok (get_mut_back none)
                     | some listener =>
                       do
                       let i3 ← listener.half_open + 1#u16
                       ok (get_mut_back (some
                         { listener with half_open := i3 }))
-                  let (o5, get_mut_back1) ←
+                  let (o4, get_mut_back1) ←
                     fictionet_core.table.Table.get_mut t made
                   let t1 ←
-                    match o5 with
+                    match o4 with
                     | none => ok (get_mut_back1 none)
                     | some row =>
                       do

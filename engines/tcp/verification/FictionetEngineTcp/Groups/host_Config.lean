@@ -17,9 +17,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::Config]
     Source: 'engines/tcp/src/host/mod.rs'
@@ -29,6 +26,7 @@ structure host.Config where
   ephemeral_high : Std.U16
   reset_closed : Bool
   ttl : Std.U8
+  recovery : Bool
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Config}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'
@@ -68,7 +66,10 @@ def host.Config.Insts.CoreCmpPartialEqConfig.eq
     if self.ephemeral_high = other.ephemeral_high
     then
       if self.reset_closed = other.reset_closed
-      then ok (self.ttl = other.ttl)
+      then
+        if self.ttl = other.ttl
+        then ok (self.recovery = other.recovery)
+        else ok false
       else ok false
     else ok false
   else ok false

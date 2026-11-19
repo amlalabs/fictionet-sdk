@@ -230,6 +230,10 @@ pub enum Command<B> {
     },
     /// Pass a delivery problem indication to IP (RFC 1122 3.4), as UDP's.
     Advise(Advice),
+    /// RFC 9293 section 3.4.3: the host lost its memory of sequence
+    /// numbers (`TcpSpec.HostStep.recover`): every connection, listener and
+    /// waiting IP request goes, and the host keeps quiet for one MSL.
+    Recover,
 }
 
 /// Why an active OPEN failed.
@@ -246,6 +250,9 @@ pub enum ConnectError {
     NoSource,
     /// The connection settings were refused.
     Refused,
+    /// RFC 9293 section 3.4.3: the host is in its quiet time
+    /// (`TcpSpec.Host.open`: `.error .resources`).
+    Resources,
 }
 
 /// Why a call on a connection was not taken.
@@ -258,7 +265,7 @@ pub enum CallError {
 }
 
 /// The answer to a command (UDP's `Answer`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Copy, Debug)]
 pub enum Answer {
     /// Result of a bind (listen) request.
     Bound {
@@ -302,6 +309,14 @@ pub enum Answer {
     },
     /// The delivery problem indication queued for IP.
     Advised(Advice),
+}
+
+// Written as a copy: a derived clone would call `Option`'s clone, which
+// Aeneas's library does not define (as `crate::types` does).
+impl Clone for Answer {
+    fn clone(&self) -> Self {
+        *self
+    }
 }
 
 /// What goes to IP (UDP's `IpOutput`): a connection's request with its
@@ -363,6 +378,10 @@ pub struct Config {
     pub reset_closed: bool,
     /// The TTL of a reset for a closed port.
     pub ttl: u8,
+    /// RFC 9293 section 3.4.3: the host starts after losing its memory of
+    /// sequence numbers, so it keeps quiet for one MSL from time 0
+    /// (`TcpSpec.HostRun.initial`: `quietUntil = some (seconds 120)`).
+    pub recovery: bool,
 }
 
 /// What a listener's row holds.
@@ -434,8 +453,15 @@ pub struct TcpHost<
     sending: Queue<usize, M>,
     /// No connection wakes before this.
     earliest: Option<Time>,
+    /// RFC 9293 section 3.4.3: no segment is taken and no connection
+    /// opened before this time (`TcpSpec.Host.quietUntil`).
+    quiet_until: Option<u64>,
     drops: [u64; 6],
 }
+
+/// RFC 9293 section 3.4.3: the quiet time, one MSL (`TcpSpec`: `seconds
+/// 120`).
+const QUIET: u64 = 120_000;
 
 /// The earlier of two wakes.
 const fn sooner(a: Option<Time>, b: Option<Time>) -> Option<Time> {
@@ -537,6 +563,7 @@ impl<
             located: None,
             sending: Queue::new(),
             earliest: None,
+            quiet_until: if config.recovery { Some(QUIET) } else { None },
             drops: [0; 6],
         })
     }
@@ -892,8 +919,9 @@ impl<
         if segment_flags & flags::SYN == 0 {
             return self.drop(DropReason::Ignored);
         }
-        let Some(binding) = self.listeners.binding(at).copied() else {
-            return;
+        let binding = match self.listeners.binding(at) {
+            Some(b) => *b,
+            None => return,
         };
         let pair = incoming.pair();
         if self.index.find(&pair).is_some() {
@@ -956,6 +984,9 @@ impl<
     /// RFC 9293 sections 3.9.1.1 and 3.10.7 (`TcpSpec.Host.receive`): the
     /// connection with the segment's pair, else a listener, else CLOSED.
     fn receive(&mut self, now: Time, mut incoming: Incoming<B>) {
+        if self.quiet(now) {
+            return;
+        }
         if !self.ip.is_local(&incoming.destination) {
             return self.drop(DropReason::NotLocal);
         }
@@ -996,6 +1027,37 @@ impl<
                 None => self.drop(DropReason::NoConnection),
             },
         }
+    }
+
+    /// Whether `now` is inside the host's quiet time.
+    const fn quiet(&self, now: Time) -> bool {
+        match self.quiet_until {
+            Some(until) => now.0 < until,
+            None => false,
+        }
+    }
+
+    /// `TcpSpec.HostStep.recover`: forget every connection, listener and
+    /// waiting IP request, and keep quiet for one MSL from `now`.
+    fn recover(&mut self, now: Time) {
+        let mut at = 0;
+        while at < M {
+            if let Some((pair, _)) = self.connections.remove(at) {
+                self.index.remove(&pair);
+            }
+            at += 1;
+        }
+        let mut row = 0;
+        while row < N {
+            let _ = self.listeners.remove(row);
+            row += 1;
+        }
+        while self.sending.pop().is_some() {}
+        self.report = None;
+        self.pending = None;
+        self.located = None;
+        self.earliest = None;
+        self.quiet_until = Some(now.0.saturating_add(QUIET));
     }
 
     // ---- From applications.
@@ -1109,6 +1171,9 @@ impl<
         port: u16,
         remote: Socket,
     ) -> Result<SocketPair, ConnectError> {
+        if self.quiet(now) {
+            return Err(ConnectError::Resources);
+        }
         let local = match self.local_for(address, port, remote) {
             Ok(local) => local,
             Err(e) => return Err(e),
@@ -1196,6 +1261,7 @@ impl<
                 remote,
                 tos,
             } => self.max_sizes(local_address, remote, tos),
+            Command::Recover => self.recover(now),
             Command::Advise(a) => {
                 self.pending = Some(a);
                 self.answer = Some(Answer::Advised(a));
