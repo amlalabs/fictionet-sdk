@@ -10,7 +10,9 @@ allowed as the last two. The spec reads it with `ipv6Words`, on octets
 `hex_groups`, `ipv4_words`, `ipv6_side` and `double_colon`.
 
 The engine keeps at most eight words (`Words`); a side with more is refused
-where the spec reads it in full and refuses it at `ipv6B`'s length test.
+where the spec reads it in full and refuses it at `ipv6B`'s length test
+(`CapIs`). The whole literal is exact: `ipv6_words_spec` states that
+`ipv6_words` returns the eight words exactly when `ipv6B` does.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -852,6 +854,387 @@ theorem ipv6_side_spec (s : Slice U8) (a e : Usize) (allow : Bool) (hae : a.val 
               rw [hw', ← hws]
               simp [List.singleton]
 
+/-! ## `double_colon` against `splitL [58, 58]` -/
+
+/-- A "::" starts at `k`. -/
+def Colons (s : Slice U8) (k : Nat) : Prop :=
+  ∃ (h : k + 1 < s.val.length), s.val[k] = 58#u8 ∧ s.val[k + 1] = 58#u8
+
+/-- No "::" of `s[..e]` starts in `[a, b)`. -/
+def NoDc (s : Slice U8) (a b e : Nat) : Prop :=
+  ∀ k, a ≤ k → k < b → k + 1 < e → ¬ Colons s k
+
+/-- What `double_colon` returns: the first "::" of `s[a..e]` at `r`, or
+`r = e` when there is none. -/
+def DcIs (s : Slice U8) (a e r : Nat) : Prop :=
+  a ≤ r ∧ r ≤ e ∧ NoDc s a r e ∧ (r < e → r + 1 < e ∧ Colons s r)
+
+theorem double_colon_loop_spec (s : Slice U8) (e : Usize) (start : Nat)
+    (he : e.val ≤ s.val.length) (he1 : e.val < Usize.max) :
+    ∀ (n : Nat) (at0 : Usize), e.val - at0.val ≤ n → start ≤ at0.val → at0.val ≤ e.val →
+      NoDc s start at0.val e.val →
+      ∃ r, fictionet_engine_http2.fields.double_colon_loop s e at0 = ok r ∧
+        DcIs s start e.val r.val := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro at0 hn hsa hae hno
+    rw [fictionet_engine_http2.fields.double_colon_loop]
+    obtain ⟨i, hi, hiv⟩ := usize_add at0 1#usize (by simp; omega)
+    have hiv' : i.val = at0.val + 1 := by simpa using hiv
+    simp only [hi, bind_ok]
+    by_cases hlt : i < e
+    · have hltv : at0.val + 1 < e.val := by have := (UScalar.lt_equiv _ _).mp hlt; omega
+      simp only [hlt, ↓reduceIte, sindex_ok s at0 (by omega), sindex_ok s i (by omega), bind_ok]
+      by_cases hh : s.val[at0.val]'(by omega) = 58#u8 ∧ s.val[i.val]'(by omega) = 58#u8
+      · have hc : (decide (s.val[at0.val]'(by omega) = 58#u8) &&
+            decide (s.val[i.val]'(by omega) = 58#u8)) = true := by simp [hh.1, hh.2]
+        simp only [hc, ↓reduceIte]
+        refine ⟨at0, rfl, hsa, hae, hno, fun _ => ⟨hltv, by omega, hh.1, ?_⟩⟩
+        have := hh.2
+        simp only [hiv'] at this
+        exact this
+      · have hc : (decide (s.val[at0.val]'(by omega) = 58#u8) &&
+            decide (s.val[i.val]'(by omega) = 58#u8)) = false := by
+          simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+          by_contra hx
+          simp only [not_or, Decidable.not_not] at hx
+          exact hh hx
+        simp only [hc, Bool.false_eq_true, ↓reduceIte]
+        apply ih (e.val - i.val) (by omega) i le_rfl (by omega) (by omega)
+        intro k hk1 hk2 hk3 hcol
+        by_cases hk : k = at0.val
+        · subst hk
+          obtain ⟨_, h1, h2⟩ := hcol
+          apply hh
+          refine ⟨h1, ?_⟩
+          simp only [hiv']
+          exact h2
+        · exact hno k hk1 (by omega) hk3 hcol
+    · have hge : e.val ≤ at0.val + 1 := by have := (UScalar.lt_equiv i e).not.mp hlt; omega
+      simp only [hlt, ↓reduceIte]
+      refine ⟨e, rfl, by omega, le_rfl, ?_, fun h => absurd h (by omega)⟩
+      intro k hk1 hk2 hk3 hcol
+      exact hno k hk1 (by omega) hk3 hcol
+
+theorem double_colon_spec (s : Slice U8) (a e : Usize) (hae : a.val ≤ e.val)
+    (he : e.val ≤ s.val.length) (he1 : e.val < Usize.max) :
+    ∃ r, fictionet_engine_http2.fields.double_colon s a e = ok r ∧ DcIs s a.val e.val r.val := by
+  unfold fictionet_engine_http2.fields.double_colon
+  exact double_colon_loop_spec s e a.val he he1 _ a le_rfl le_rfl hae
+    (fun k h1 h2 _ _ => absurd h2 (by omega))
+
+/-- "::" as engine octets. -/
+def dcSep : List U8 := [58#u8, 58#u8]
+
+theorem dc_miss (s : Slice U8) (a e : Nat) (he : e ≤ s.val.length) (ha : a < e)
+    (hno : a + 1 < e → ¬ Colons s a) :
+    splitL dcSep (seg s a e) =
+      (splitL dcSep (seg s (a + 1) e)).modifyHead ((s.val[a]'(by omega)) :: ·) := by
+  rw [seg_cons s a e ha he]
+  apply splitL_miss
+  by_cases h1 : a + 1 < e
+  · rw [seg_cons s (a + 1) e h1 he]
+    simp only [dcSep, List.isPrefixOf, Bool.and_eq_false_iff]
+    by_contra hx
+    simp only [not_or, Bool.not_eq_false, beq_iff_eq] at hx
+    exact hno h1 ⟨by omega, hx.1.symm, hx.2.1.symm⟩
+  · rw [seg_nil s (a + 1) e (by omega)]
+    simp [dcSep, List.isPrefixOf]
+
+/-- With no "::" in `s[a..e]`, `splitL` gives one part. -/
+theorem splitL_noDc (s : Slice U8) (e : Nat) (he : e ≤ s.val.length) :
+    ∀ (n a : Nat), e - a ≤ n → a ≤ e → NoDc s a e e →
+      splitL dcSep (seg s a e) = [seg s a e] := by
+  intro n
+  induction n with
+  | zero =>
+    intro a hn hae _
+    rw [seg_nil s a e (by omega), splitL_nil]
+  | succ n ih =>
+    intro a hn hae hno
+    by_cases ha : a < e
+    · rw [dc_miss s a e he ha (fun h1 => hno a le_rfl ha h1),
+        ih a.succ (by omega) (by omega) (fun k h1 h2 h3 => hno k (by omega) h2 h3),
+        seg_cons s a e ha he]
+      rfl
+    · rw [seg_nil s a e (by omega), splitL_nil]
+
+/-- At the first "::" of `s[a..e]`, at `r`, `splitL` cuts off `s[a..r]`. -/
+theorem splitL_dc (s : Slice U8) (e r : Nat) (he : e ≤ s.val.length) (hr : r + 1 < e)
+    (hc : Colons s r) :
+    ∀ (n a : Nat), r - a ≤ n → a ≤ r → NoDc s a r e →
+      splitL dcSep (seg s a e) = seg s a r :: splitL dcSep (seg s (r + 2) e) := by
+  intro n
+  induction n with
+  | zero =>
+    intro a hn har _
+    have : a = r := by omega
+    subst this
+    obtain ⟨_, h1, h2⟩ := hc
+    have hseg : seg s a e = dcSep ++ seg s (a + 2) e := by
+      rw [seg_cons s a e (by omega) he, seg_cons s (a + 1) e hr he, h1, h2]
+      rfl
+    rw [hseg, splitL_hit _ _ (by simp [dcSep]) (by simp [dcSep, List.isPrefixOf]),
+      seg_nil s a a le_rfl]
+    simp [dcSep]
+  | succ n ih =>
+    intro a hn har hno
+    by_cases ha : a < r
+    · rw [dc_miss s a e he (by omega) (fun h1 => hno a le_rfl ha h1),
+        ih (a + 1) (by omega) (by omega) (fun k h1 h2 h3 => hno k (by omega) h2 h3),
+        seg_cons s a r ha (by omega)]
+      rfl
+    · exact ih a (by omega) har hno
+
+theorem splitL_dc_octets (l : List U8) :
+    splitL [58, 58] (l.map octet) = (splitL dcSep l).map (List.map octet) :=
+  splitL_map octet octet_injective dcSep _ l (Nat.lt_succ_self _)
+
+/-! ## `ipv6_words` against `ipv6B` -/
+
+theorem arr8_length (a : Array U32 8#usize) : a.val.length = 8 := by simp
+
+theorem ite_yes {c : Prop} [Decidable c] {α : Type} {x y : α} (h : c) :
+    (if c then x else y) = x := by simp [h]
+
+theorem ite_no {c : Prop} [Decidable c] {α : Type} {x y : α} (h : ¬ c) :
+    (if c then x else y) = y := by simp [h]
+
+/-- `ipv6_words`'s first fill loop copies the left words to the front. -/
+theorem fill_left_spec (a : Array U32 8#usize) (c : Usize) (hc : c.val ≤ 8) :
+    ∀ (n : Nat) (out : Array U32 8#usize) (k : Usize), c.val - k.val ≤ n → k.val ≤ c.val →
+      ∃ out', fictionet_engine_http2.fields.ipv6_words_loop0 a c out k = ok out' ∧
+        ∀ j (hj : j < 8), out'.val[j]'(by rw [arr8_length]; exact hj) =
+          if k.val ≤ j ∧ j < c.val then a.val[j]'(by rw [arr8_length]; exact hj)
+          else out.val[j]'(by rw [arr8_length]; exact hj) := by
+  intro n
+  induction n with
+  | zero =>
+    intro out k hn hkc
+    rw [fictionet_engine_http2.fields.ipv6_words_loop0]
+    have hlt : ¬ k < c := by rw [UScalar.lt_equiv]; omega
+    simp only [hlt, ↓reduceIte]
+    refine ⟨out, rfl, fun j hj => ?_⟩
+    rw [ite_no (by omega)]
+  | succ n ih =>
+    intro out k hn hkc
+    rw [fictionet_engine_http2.fields.ipv6_words_loop0]
+    by_cases hlt : k < c
+    · have hltv : k.val < c.val := (UScalar.lt_equiv _ _).mp hlt
+      obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec a k (by simp; omega))
+      obtain ⟨o1, ho1, ho1v⟩ := ok_of_spec (Array.update_spec out k x (by simp; omega))
+      obtain ⟨k1, hk1, hk1v⟩ := usize_add k 1#usize (by simp; scalar_tac)
+      have hk1v' : k1.val = k.val + 1 := by simpa using hk1v
+      simp only [hlt, ↓reduceIte, hx, ho1, hk1, bind_ok]
+      obtain ⟨out', hout, hj'⟩ := ih o1 k1 (by omega) (by omega)
+      refine ⟨out', hout, fun j hj => ?_⟩
+      rw [hj' j hj, hk1v', ho1v]
+      simp only [Array.set_val_eq, List.getElem_set]
+      by_cases hjk : j = k.val
+      · subst hjk
+        simp [hxv, show ¬ c.val ≤ k.val by omega]
+      · have : k.val ≠ j := fun h => hjk h.symm
+        simp only [this, ↓reduceIte]
+        by_cases hr : k.val + 1 ≤ j ∧ j < c.val
+        · rw [ite_yes hr, ite_yes ⟨by omega, hr.2⟩]
+        · rw [ite_no hr, ite_no (by omega)]
+    · simp only [hlt, ↓reduceIte]
+      refine ⟨out, rfl, fun j hj => ?_⟩
+      rw [ite_no (by have := (UScalar.lt_equiv k c).not.mp hlt; omega)]
+
+/-- `ipv6_words`'s second fill loop copies the right words to the back. -/
+theorem fill_right_spec (a : Array U32 8#usize) (c : Usize) (hc : c.val ≤ 8) :
+    ∀ (n : Nat) (out : Array U32 8#usize) (k : Usize), c.val - k.val ≤ n → k.val ≤ c.val →
+      ∃ out', fictionet_engine_http2.fields.ipv6_words_loop1 a c out k = ok out' ∧
+        ∀ j (hj : j < 8), out'.val[j]'(by rw [arr8_length]; exact hj) =
+          if 8 - c.val + k.val ≤ j then a.val[j - (8 - c.val)]'(by rw [arr8_length]; omega)
+          else out.val[j]'(by rw [arr8_length]; exact hj) := by
+  intro n
+  induction n with
+  | zero =>
+    intro out k hn hkc
+    rw [fictionet_engine_http2.fields.ipv6_words_loop1]
+    have hlt : ¬ k < c := by rw [UScalar.lt_equiv]; omega
+    simp only [hlt, ↓reduceIte]
+    refine ⟨out, rfl, fun j hj => ?_⟩
+    rw [ite_no (by omega)]
+  | succ n ih =>
+    intro out k hn hkc
+    rw [fictionet_engine_http2.fields.ipv6_words_loop1]
+    by_cases hlt : k < c
+    · have hltv : k.val < c.val := (UScalar.lt_equiv _ _).mp hlt
+      obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec a k (by simp; omega))
+      obtain ⟨i2, hi2, hi2v⟩ := usize_sub 8#usize c (by simpa using hc)
+      have hi2v' : i2.val = 8 - c.val := by simpa using hi2v
+      obtain ⟨i3, hi3, hi3v⟩ := usize_add i2 k (by scalar_tac)
+      have hi3v' : i3.val = 8 - c.val + k.val := by rw [hi3v, hi2v']
+      obtain ⟨o1, ho1, ho1v⟩ := ok_of_spec (Array.update_spec out i3 x (by simp; omega))
+      obtain ⟨k1, hk1, hk1v⟩ := usize_add k 1#usize (by simp; scalar_tac)
+      have hk1v' : k1.val = k.val + 1 := by simpa using hk1v
+      simp only [hlt, ↓reduceIte, hx, hi2, hi3, ho1, hk1, bind_ok]
+      obtain ⟨out', hout, hj'⟩ := ih o1 k1 (by omega) (by omega)
+      refine ⟨out', hout, fun j hj => ?_⟩
+      rw [hj' j hj, hk1v', ho1v]
+      simp only [Array.set_val_eq, List.getElem_set, hi3v']
+      by_cases hjk : j = 8 - c.val + k.val
+      · subst hjk
+        simp only [show ¬ 8 - c.val + (k.val + 1) ≤ 8 - c.val + k.val by omega, ↓reduceIte,
+          le_refl, hxv]
+        congr 1; omega
+      · have : 8 - c.val + k.val ≠ j := fun h => hjk h.symm
+        simp only [this, ↓reduceIte]
+        by_cases hr : 8 - c.val + (k.val + 1) ≤ j
+        · rw [ite_yes hr, ite_yes (by omega)]
+        · rw [ite_no hr, ite_no (by omega)]
+    · simp only [hlt, ↓reduceIte]
+      refine ⟨out, rfl, fun j hj => ?_⟩
+      rw [ite_no (by have := (UScalar.lt_equiv k c).not.mp hlt; omega)]
+
+/-- The words of a `Words`, by index. -/
+theorem wordsOf_getElem (w : fictionet_engine_http2.fields.Words) (hc : w.count.val ≤ 8) (j : Nat)
+    (hj : j < (wordsOf w).length) :
+    (wordsOf w)[j] = (w.words.val[j]'(by rw [wordsOf_length w hc] at hj; rw [arr8_length]; omega)).val := by
+  simp [wordsOf]
+
+/-- RFC 3986 section 3.2.2: the eight words of an IPv6 literal, "::"
+standing for the missing ones, as `ipv6B` reads them. -/
+theorem ipv6_words_spec (s : Slice U8) (a e : Usize) (hae : a.val ≤ e.val)
+    (he : e.val ≤ s.val.length) (he2 : e.val + 2 ≤ Usize.max) :
+    ∃ r, fictionet_engine_http2.fields.ipv6_words s a e = ok r ∧
+      r.map (fun w => w.val.map (·.val)) = ipv6B ((seg s a.val e.val).map octet) := by
+  unfold fictionet_engine_http2.fields.ipv6_words
+  obtain ⟨at0, hat, h1, h2, hno, hhit⟩ := double_colon_spec s a e hae he (by omega)
+  simp only [hat, bind_ok]
+  unfold ipv6B
+  rw [splitL_dc_octets]
+  by_cases hend : at0 = e
+  · have hv : at0.val = e.val := by rw [hend]
+    simp only [hend, ↓reduceIte]
+    have hno' : NoDc s a.val e.val e.val := by have h := hno; rw [hv] at h; exact h
+    rw [splitL_noDc s e.val he _ a.val le_rfl hae hno']
+    simp only [List.map_cons, List.map_nil]
+    obtain ⟨r, hr, hcap⟩ := ipv6_side_spec s a e true hae he (by omega)
+    simp only [hr, bind_ok]
+    cases r with
+    | none =>
+      refine ⟨none, rfl, ?_⟩
+      rcases hcap with h | ⟨ws, h, hl⟩
+      · simp [h]
+      · simp only [h, Option.bind_eq_bind, Option.bind_some, Option.map_none]
+        rw [ite_no (by simp; omega)]
+    | some w =>
+      obtain ⟨hwc, hws⟩ := hcap
+      simp only [hws, Option.bind_eq_bind, Option.bind_some, wordsOf_length w hwc, beq_iff_eq]
+      by_cases h8 : w.count = 8#usize
+      · have h8v : w.count.val = 8 := by rw [h8]; rfl
+        simp only [h8, ↓reduceIte]
+        refine ⟨_, rfl, ?_⟩
+        simp [wordsOf, h8v]
+      · have h8v : w.count.val ≠ 8 := fun h => h8 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+        simp only [h8, ↓reduceIte, h8v]
+        exact ⟨none, rfl, rfl⟩
+  · have hlt : at0.val < e.val := by
+      have : at0.val ≠ e.val := fun h => hend (UScalar.eq_of_val_eq h)
+      omega
+    obtain ⟨hr1, hcol⟩ := hhit hlt
+    simp only [hend, ↓reduceIte]
+    obtain ⟨i, hi, hiv⟩ := usize_add at0 2#usize (by simp; omega)
+    have hiv' : i.val = at0.val + 2 := by simpa using hiv
+    obtain ⟨i1, hi1, hi1a, hi1e, hno2, hhit2⟩ := double_colon_spec s i e (by omega) he (by omega)
+    rw [splitL_dc s e.val at0.val he hr1 hcol _ a.val le_rfl h1 hno]
+    simp only [hi, bind_ok, hi1]
+    by_cases hend2 : i1 = e
+    · have hv2 : i1.val = e.val := by rw [hend2]
+      simp only [hend2, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      have hno2' : NoDc s i.val e.val e.val := by have h := hno2; rw [hv2] at h; exact h
+      rw [← hiv', splitL_noDc s e.val he _ i.val le_rfl (by omega) hno2']
+      simp only [List.map_cons, List.map_nil]
+      obtain ⟨r, hr, hcap⟩ := ipv6_side_spec s a at0 false h1 (by omega) (by omega)
+      simp only [hr, bind_ok]
+      cases r with
+      | none =>
+        refine ⟨none, rfl, ?_⟩
+        rcases hcap with h | ⟨ws, h, hl⟩
+        · simp [h]
+        · simp only [h, Option.bind_eq_bind, Option.bind_some, Option.map_none]
+          cases ipv6SideB true ((seg s i.val e.val).map octet) with
+          | none => rfl
+          | some rr =>
+            simp only [Option.bind_some]
+            rw [ite_no (by omega)]
+      | some w =>
+        obtain ⟨hwc, hws⟩ := hcap
+        obtain ⟨r2, hr2, hcap2⟩ := ipv6_side_spec s i e true (by omega) he (by omega)
+        simp only [hws, Option.bind_eq_bind, Option.bind_some, hr2, bind_ok]
+        cases r2 with
+        | none =>
+          refine ⟨none, rfl, ?_⟩
+          rcases hcap2 with h | ⟨ws, h, hl⟩
+          · simp [h]
+          · simp only [h, Option.bind_some, Option.map_none]
+            rw [ite_no (by rw [wordsOf_length w hwc]; omega)]
+        | some w1 =>
+          obtain ⟨hwc1, hws1⟩ := hcap2
+          simp only [hws1, Option.bind_some, wordsOf_length w hwc, wordsOf_length w1 hwc1]
+          obtain ⟨i2, hi2, hi2v⟩ := usize_add w.count w1.count (by scalar_tac)
+          simp only [hi2, bind_ok]
+          by_cases hge : i2 ≥ 8#usize
+          · have hgev : 8 ≤ i2.val := (UScalar.le_equiv _ _).mp hge
+            simp only [hge, ↓reduceIte]
+            refine ⟨none, rfl, ?_⟩
+            rw [ite_no (by omega)]
+            rfl
+          · have hgev : i2.val < 8 := by
+              have := (UScalar.le_equiv 8#usize i2).not.mp hge; simp at this; omega
+            have hsum : w.count.val + w1.count.val < 8 := by omega
+            have hlw := wordsOf_length w hwc
+            have hlw1 := wordsOf_length w1 hwc1
+            simp only [hge, ↓reduceIte]
+            obtain ⟨o1, ho1, ho1v⟩ := fill_left_spec w.words w.count hwc _ (Array.repeat 8#usize 0#u32)
+              0#usize le_rfl (by simp)
+            obtain ⟨o2, ho2, ho2v⟩ := fill_right_spec w1.words w1.count hwc1 _ o1 0#usize le_rfl
+              (by simp)
+            simp only [ho1, ho2, bind_ok]
+            refine ⟨_, rfl, ?_⟩
+            rw [ite_yes (by omega)]
+            simp only [Option.map_some, Option.some.injEq]
+            apply List.ext_getElem
+            · simp [wordsOf_length w hwc, wordsOf_length w1 hwc1]; omega
+            · intro j hj1 hj2
+              have hj : j < 8 := by simpa using hj1
+              rw [List.getElem_map, ho2v j hj, ho1v j hj]
+              simp only [show (0#usize : Usize).val = 0 from rfl, Nat.add_zero, Nat.zero_le,
+                true_and]
+              by_cases hr : 8 - w1.count.val ≤ j
+              · rw [ite_yes hr, List.getElem_append_right (by
+                    simp only [List.length_append, List.length_replicate, hlw]; omega),
+                  wordsOf_getElem w1 hwc1]
+                congr 2
+                simp only [List.length_append, List.length_replicate, hlw]
+                omega
+              · rw [ite_no hr, List.getElem_append_left (by
+                    simp only [List.length_append, List.length_replicate, hlw]; omega)]
+                by_cases hl : j < w.count.val
+                · rw [ite_yes hl, List.getElem_append_left (by simp only [hlw]; omega),
+                    wordsOf_getElem w hwc]
+                · rw [ite_no hl, List.getElem_append_right (by simp only [hlw]; omega)]
+                  simp only [List.getElem_replicate,
+                    show (Array.repeat 8#usize 0#u32).val = List.replicate 8 0#u32 from rfl]
+                  rfl
+    · have hne : (i1 != e) = true := by simpa using hend2
+      simp only [hne, ↓reduceIte]
+      refine ⟨none, rfl, ?_⟩
+      have hlt2 : i1.val < e.val := by
+        have : i1.val ≠ e.val := fun h => hend2 (UScalar.eq_of_val_eq h)
+        omega
+      obtain ⟨hr2, hcol2⟩ := hhit2 hlt2
+      rw [← hiv', splitL_dc s e.val i1.val he hr2 hcol2 _ i.val le_rfl hi1a hno2]
+      have := splitL_ne_nil dcSep (seg s (i1.val + 2) e.val)
+      cases hX : splitL dcSep (seg s (i1.val + 2) e.val) with
+      | nil => exact absurd hX this
+      | cons x xs => simp
+
 end Http2EngineIpv6
 
 #print axioms Http2EngineIpv6.hex_word_spec
@@ -862,3 +1245,5 @@ end Http2EngineIpv6
 #print axioms Http2EngineIpv6.hex_groups_loop_spec
 #print axioms Http2EngineIpv6.ipv4_words_spec
 #print axioms Http2EngineIpv6.ipv6_side_spec
+#print axioms Http2EngineIpv6.double_colon_spec
+#print axioms Http2EngineIpv6.ipv6_words_spec
