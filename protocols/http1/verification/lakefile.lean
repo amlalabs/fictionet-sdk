@@ -95,3 +95,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeStartLineRef
 
 @[default_target] lean_lib Http1BridgeStartWords
+
+@[default_target] lean_lib Http1BridgeHostValue
