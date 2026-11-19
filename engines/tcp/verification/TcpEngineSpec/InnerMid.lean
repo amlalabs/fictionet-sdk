@@ -16,7 +16,8 @@ theorem startedOf_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : In
   unfold startedOf
   split
   · exact ⟨start.wf, start.allowed, start.base, start.capacity, offeredWindow_le t p,
-      start.within.mono (Nat.le_succ n), by omega, start.clock, start.carried⟩
+      start.within.mono (Nat.le_succ n), by omega, start.clock, start.carried,
+      (start.mono (Nat.le_succ n) (by omega)).duplicateAcks⟩
   · exact start.mono (Nat.le_succ n) (by omega)
 
 theorem startedOf_side {S Y D : Nat} (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
@@ -29,7 +30,8 @@ theorem startedOf_side {S Y D : Nat} (t : Tcb) (c : Choice) (p : Segment) (ack :
 
 theorem clearRetainedSyn_inner {c : Choice} {n : Nat} {u : Tcb} (i : Inner c n u) :
     Inner c n { u with retainedSyn := none } :=
-  ⟨i.wf, i.allowed, i.base, i.capacity, i.peerWindow, i.within, i.few, i.clock, i.carried⟩
+  ⟨i.wf, i.allowed, i.base, i.capacity, i.peerWindow, i.within, i.few, i.clock, i.carried,
+    i.duplicateAcks⟩
 
 theorem clearRetainedSyn_side {S Y D : Nat} {u : Tcb} (side : Side S Y D u) :
     Side S Y D { u with retainedSyn := none } := by
@@ -62,7 +64,7 @@ theorem synchronizedEcn_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ce
   unfold synchronizedEcn
   split
   · exact ⟨recent.wf, recent.allowed, recent.base, recent.capacity, recent.peerWindow,
-      recent.within, recent.few, recent.clock, recent.carried⟩
+      recent.within, recent.few, recent.clock, recent.carried, recent.duplicateAcks⟩
   · exact recent
 
 theorem synchronizedEcn_side {S Y D : Nat} (t : Tcb) (p : Segment) (ce : Bool)
@@ -80,7 +82,7 @@ theorem synchronizedEcn_arm_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
         (t.echoCe && !p.header.flags.cwr) } := by
   have recent := updateRecent_inner p i
   exact ⟨recent.wf, recent.allowed, recent.base, recent.capacity, recent.peerWindow,
-    recent.within, recent.few, recent.clock, recent.carried⟩
+    recent.within, recent.few, recent.clock, recent.carried, recent.duplicateAcks⟩
 
 theorem synchronizedEcn_arm_side {S Y D : Nat} (t : Tcb) (p : Segment) (ce : Bool)
     (side : Side S Y D t) :

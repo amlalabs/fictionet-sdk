@@ -2,6 +2,7 @@ import TcpEngineSpec.Ready
 import TcpEngineSpec.Carried
 import TcpEngineSpec.SackFrame
 import TcpEngineSpec.SegmentCount
+import TcpEngineSpec.DuplicateAcks
 
 /-!
 # What a sub-function may assume of the spec TCB in the middle of an event
@@ -26,6 +27,12 @@ moves inside one event; a composite sub-function with its own `Moves` lemma
 absent: the unrestricted sub-function contracts do not all preserve it.
 `InnerSide` gives a checked counterexample and the additional preservation
 lemmas for the functions that do.
+
+The duplicate ACK count has the same margin as the positions. Delivery
+and congestion windows cannot share that bound under these contracts:
+delivery can release more than a sequence cycle, and recovery can copy an
+unbounded slow-start threshold into the congestion window.
+`InnerWordsCounterexample` checks both starting states and resulting violations.
 -/
 
 namespace TcpSpec
@@ -48,6 +55,8 @@ structure Inner (c : Choice) (n : Nat) (t : Tcb) : Prop where
   few : n ≤ innerSlack
   clock : t.now < horizon
   carried : t.Carried
+  duplicateAcks : (t.congestion.duplicateAcks : Int) <
+    ((horizon - 2 ^ 32 : Nat) : Int) + (n : Int) * 2 ^ 32
 
 theorem Inner.segments {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     t.unackedSegments ≤ 2 := i.carried.2.2.2.1
@@ -116,43 +125,70 @@ theorem Inner.sndPositions {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
 
 /-- More slack, up to the limit. -/
 theorem Inner.mono {c : Choice} {n m : Nat} {t : Tcb} (i : Inner c n t) (le : n ≤ m)
-    (few : m ≤ innerSlack) : Inner c m t :=
-  { i with within := i.within.mono le, few }
+    (few : m ≤ innerSlack) : Inner c m t := by
+  have spread : (n : Int) * 2 ^ 32 ≤ (m : Int) * 2 ^ 32 :=
+    Int.mul_le_mul_of_nonneg_right (by exact_mod_cast le) (by norm_num)
+  refine { i with within := i.within.mono le, few := few, duplicateAcks := ?_ }
+  exact lt_of_lt_of_le i.duplicateAcks (Int.add_le_add_left spread _)
 
 theorem Inner.up {c : Choice} {n m : Nat} {t : Tcb} (i : Inner c n t) (le : n ≤ m)
     (few : m ≤ innerSlack) : Inner c m t := i.mono le few
 
 /-! ## Building `Inner` -/
 
+/-- An engine below the machine limit has room in its duplicate ACK counter. -/
+theorem Engine.duplicateAcks_of_live {e : Engine} (live : ¬ e.Spent) :
+    e.tcb.congestion.duplicateAcks < horizon - 2 ^ 32 := by
+  unfold Engine.Spent at live
+  omega
+
+/-- Build the contract after the clock using the counter margin carried
+from the engine that admitted the event. -/
+theorem Inner.of_mid_bounded {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} {n : Nat}
+    (m : Mid P L c e) (p : Positions e.tcb) (clock : e.tcb.now < horizon) (near : e.tcb.Within n)
+    (few : n ≤ innerSlack) (duplicates : (e.tcb.congestion.duplicateAcks : Int) <
+      ((horizon - 2 ^ 32 : Nat) : Int) + (n : Int) * 2 ^ 32) : Inner c n e.tcb :=
+  ⟨m.wf.1, m.allowed, p.base, p.sendCapacity, p.peerWindow, near, few, clock, m.carried,
+    duplicates⟩
+
 /-- `Inner` at an event's start, from the machine's invariants between the
 parts of a step (`Mid`, which carries `Tcb.Carried`) and the spec facts the
 step carries beside it. -/
 theorem Inner.of_mid {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} {n : Nat}
     (m : Mid P L c e) (p : Positions e.tcb) (clock : e.tcb.now < horizon) (near : e.tcb.Within n)
-    (few : n ≤ innerSlack) : Inner c n e.tcb :=
-  ⟨m.wf.1, m.allowed, p.base, p.sendCapacity, p.peerWindow, near, few, clock, m.carried⟩
+    (few : n ≤ innerSlack) (live : ¬ e.Spent) : Inner c n e.tcb := by
+  have duplicate : (e.tcb.congestion.duplicateAcks : Int) <
+      ((horizon - 2 ^ 32 : Nat) : Int) := by
+    exact_mod_cast Engine.duplicateAcks_of_live live
+  have spread : (0 : Int) ≤ (n : Int) * 2 ^ 32 := by positivity
+  exact Inner.of_mid_bounded m p clock near few (by omega)
 
 /-- `Inner` from `Ready`, the slack, and the inductive facts the machine carries. -/
 theorem Inner.of_ready {c : Choice} {t : Tcb} {n : Nat} (r : Ready c t) (near : t.Within n)
-    (few : n ≤ innerSlack) (carried : t.Carried) : Inner c n t :=
+    (few : n ≤ innerSlack) (carried : t.Carried) (duplicates : (t.congestion.duplicateAcks : Int) <
+      ((horizon - 2 ^ 32 : Nat) : Int) + (n : Int) * 2 ^ 32) : Inner c n t :=
   ⟨r.wf, r.allowed, r.positions.base, r.positions.sendCapacity, r.positions.peerWindow, near, few,
-    r.clock, carried⟩
+    r.clock, carried, duplicates⟩
 
-/-- A sub-function that moves no position keeps `Inner` at the same slack. -/
+/-- A sub-function that keeps the positions and does not grow the duplicate
+ACK count keeps `Inner` at the same slack. -/
 theorem Inner.keep {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (wf : u.Wf) (k : Kept t u)
-    (frame : t.Frame u) (carried : u.Carried) : Inner c n u := by
+    (frame : t.Frame u) (carried : u.Carried)
+    (duplicates : u.congestion.duplicateAcks ≤ t.congestion.duplicateAcks) : Inner c n u := by
   obtain ⟨rcv, snd, wnd, cap⟩ := k
   refine ⟨wf, ?_, by rw [rcv]; exact i.base, by rw [cap]; exact i.capacity,
     by rw [wnd]; exact i.peerWindow, i.within.congr rcv snd, i.few, by rw [frame.1]; exact i.clock,
-    carried⟩
-  intro d hd
-  rw [frame.2]
-  exact i.allowed d hd
+    carried, ?_⟩
+  · intro d hd
+    rw [frame.2]
+    exact i.allowed d hd
+  · exact lt_of_le_of_lt (by exact_mod_cast duplicates) i.duplicateAcks
 
-/-- A sub-function that moves the positions by at most one cycle keeps
-`Inner` with one more cycle of slack. -/
+/-- A sub-function that moves the positions by at most one cycle and adds
+at most one duplicate ACK keeps `Inner` with one more cycle of slack. -/
 theorem Inner.move {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (room : n < innerSlack)
-    (wf : u.Wf) (m : Moves t u) (frame : t.Frame u) (carried : u.Carried) :
+    (wf : u.Wf) (m : Moves t u) (frame : t.Frame u) (carried : u.Carried)
+    (duplicates : u.congestion.duplicateAcks ≤ t.congestion.duplicateAcks + 1) :
     Inner c (n + 1) u := by
   have w := i.within
   unfold Tcb.Within at w
@@ -179,10 +215,15 @@ theorem Inner.move {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (room : 
     · rcases sndB with h | h <;> omega
     · rcases rcvB with h | h <;> omega
   refine ⟨wf, ?_, m.base, by rw [m.sendCapacity]; exact i.capacity, m.sndWindow, within, room,
-    by rw [frame.1]; exact i.clock, carried⟩
-  intro d hd
-  rw [frame.2]
-  exact i.allowed d hd
+    by rw [frame.1]; exact i.clock, carried, ?_⟩
+  · intro d hd
+    rw [frame.2]
+    exact i.allowed d hd
+  · have bound := i.duplicateAcks
+    have growth : (u.congestion.duplicateAcks : Int) ≤
+        (t.congestion.duplicateAcks : Int) + 1 := by exact_mod_cast duplicates
+    rw [next]
+    omega
 
 #print axioms Positions.of_within
 #print axioms Inner.positions

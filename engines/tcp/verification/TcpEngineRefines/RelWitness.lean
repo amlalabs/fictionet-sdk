@@ -449,10 +449,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
           board := board_view _ rfl rfl rfl
           deferredLen := by show (0#usize : Usize).val ≤ (32#usize : Usize).val; decide
-          deferredFull := by intro o ho; simp [engine] at ho
+          deferredFull := by intro _ o ho; simp [engine] at ho
           deferred := rfl
+          deferredExact := fun _ h => by cases h
           retained := rfl
           retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
           options := rfl
           sentCapacity := rfl
           recvFits := by simp [shell, tcbOf, tcb]
@@ -494,7 +496,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
   have inv : (TcpSpec.shell src TcpSpec.engineReserve start).Inv (shell W tab w3) := by
     have tcbEq : (shell W tab w3).engine.tcb = tcbOf (base W w3) (tcb tab) := rfl
     refine ⟨⟨?wf, (fun old h => by cases h)⟩, ?fits, ?sized, ?allowed, rfl, rfl, rfl, rfl, ?now,
-      rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3, ?carried⟩
+      rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3, ?carried,
+      ?limits, ?within⟩
+    case limits =>
+      constructor <;> simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.largestWindow]
+    case within =>
+      norm_num [TcpSpec.Tcb.Within, TcpSpec.horizon, shell, tcbOf, base, tcb, rposOf]
     case fits => simp [TcpSpec.Engine.Fits, shell, tcbOf, base, tcb]
     case sized => simp [TcpSpec.Engine.Sized, TcpSpec.engineReserve, shell]
     case allowed =>
