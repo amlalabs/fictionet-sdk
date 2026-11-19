@@ -74,6 +74,9 @@ package tlsSpec where
 -- Accepted early data: client alert key, early runs.
 @[default_target] lean_lib TlsEarlyDataExample
 
+-- Decision 1: the clock stays below 2^64.
+@[default_target] lean_lib TlsClock
+
 -- The interface TLS provides to QUIC (RFC 9001).
 @[default_target] lean_lib TlsQuicInterface
 
