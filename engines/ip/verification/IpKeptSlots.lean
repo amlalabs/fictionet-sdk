@@ -374,6 +374,7 @@ theorem transition_slotsOk {cfg : Config} {s s' : Machine} {m : Message}
       intro e mem
       simp only [Machine.expire_eq, List.mem_filter] at mem
       exact ok e mem.1
+  | finishFull4 => exact slotsOk_of_slots rfl (slotsOk_put_none _ ok)
   | portUnreachable4 | portUnreachable6 =>
       rename_i handled
       exact icmpDrain_slotsOk handled (slotsOk_of_slots (by simp [Machine.forgetDelivery]) ok)
