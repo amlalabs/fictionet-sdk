@@ -40,7 +40,9 @@ and every Lean package that requires it.
   faces when two specs over one state describe it and share its lower sides
   (`Faces`). A stack on one face of such a machine has two faces again
   (`Spec.aside`, `Spec.aside_laws`, `Spec.aside_progress`,
-  `Spec.aside_faces`, `aside_refines`). The fork is that step taken twice,
+  `Spec.aside_faces`, `aside_refines`), and so has a stack under an upper
+  machine with two faces (`Spec.stack_faces`), which can then be a fork's
+  lower machine. The fork is the first step taken twice,
   so `fork_refines` is `stack_refines` and `aside_refines`, each used
   twice: the fork refines its spec on both faces, over one relation, for
   any joint rank of the lower machine with the first upper and of that pair
