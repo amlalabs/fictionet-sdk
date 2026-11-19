@@ -2,9 +2,14 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
-public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.control_OVERRIDE
+public import FictionetEngineTcp.Groups.control_idle_restart
+public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.rules_Tcp_ip_option_bytes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -78,5 +83,228 @@ def rules.Tcp.payload_limit
          let i ← 8#u64 * blocks
          4#u64 + i
   control.sub0 self.tcb.congestion.mss room
+
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::dispatch_count]:
+    Source: 'engines/tcp/src/lib.rs' -/
+def Tcp.dispatch_count
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+  Result (Std.U64 × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER))
+  := do
+  let idle ← control.sub0 self.tcb.now self.tcb.last_sent_at
+  let rto ← control.Tcb.rto self.tcb
+  let c ← control.idle_restart self.tcb.congestion self.choice idle rto
+  let i ← control.Tcb.usable_right { self.tcb with congestion := c }
+  let room ← control.sub0 i self.tcb.snd_next
+  let i1 ←
+    rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      { self with tcb := { self.tcb with congestion := c } }
+  let i2 ← control.min64 self.unsent i1
+  let count ← control.min64 room i2
+  ok (count, self)
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::may_dispatch]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.may_dispatch
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (count : Std.U64) :
+  Result Bool
+  := do
+  let limit ←
+    rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  if ((count = 0#u64) || (count > self.unsent)) || (count > limit)
+  then ok false
+  else
+    let b ←
+      rules.Tcp.sent_spare coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+    if b
+    then
+      match self.tcb.ecn_blocked_until with
+      | none =>
+        let i ← control.Tcb.timestamp self.tcb
+        if self.tcb.timestamps_active && (i = self.tcb.ts_last_sent)
+        then
+          let i1 ← control.Tcb.window_cap self.tcb
+          let cap ← control.max64 1#u64 i1
+          let i2 ← self.tcb.snd_next + count
+          let i3 ← lift (UScalar.hcast .I128 i2)
+          let i4 ← i3 - self.tcb.ts_clock_start
+          let i5 ← lift (UScalar.hcast .I128 cap)
+          if i4 > i5
+          then ok false
+          else
+            let right ← control.Tcb.usable_right self.tcb
+            if i2 > right
+            then ok false
+            else
+              let i6 ← self.tcb.snd_next + limit
+              if ((limit <= self.unsent) && (i6 <= right)) && (count != limit)
+              then ok false
+              else
+                if count = limit
+                then ok true
+                else
+                  let (num, den) := self.tcb.send_fraction
+                  let i7 ← lift (UScalar.cast .U128 count)
+                  let i8 ← lift (UScalar.cast .U128 den)
+                  let i9 ← i7 * i8
+                  let i10 ← lift (UScalar.cast .U128 num)
+                  let i11 ← lift (UScalar.cast .U128 self.tcb.max_window)
+                  let i12 ← i10 * i11
+                  if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
+                    self.tcb.snd_una)) && ((count = self.unsent) || (i9 >=
+                    i12))
+                  then ok true
+                  else
+                    let o ← control.Tcb.deadline self.tcb control.OVERRIDE
+                    match o with
+                    | none => ok false
+                    | some «at» => ok («at» <= self.tcb.now)
+        else
+          let right ← control.Tcb.usable_right self.tcb
+          let i1 ← self.tcb.snd_next + count
+          if i1 > right
+          then ok false
+          else
+            let i2 ← self.tcb.snd_next + limit
+            if ((limit <= self.unsent) && (i2 <= right)) && (count != limit)
+            then ok false
+            else
+              if count = limit
+              then ok true
+              else
+                let (num, den) := self.tcb.send_fraction
+                let i3 ← lift (UScalar.cast .U128 count)
+                let i4 ← lift (UScalar.cast .U128 den)
+                let i5 ← i3 * i4
+                let i6 ← lift (UScalar.cast .U128 num)
+                let i7 ← lift (UScalar.cast .U128 self.tcb.max_window)
+                let i8 ← i6 * i7
+                if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
+                  self.tcb.snd_una)) && ((count = self.unsent) || (i5 >= i8))
+                then ok true
+                else
+                  let o ← control.Tcb.deadline self.tcb control.OVERRIDE
+                  match o with
+                  | none => ok false
+                  | some «at» => ok («at» <= self.tcb.now)
+      | some d =>
+        if d > self.tcb.now
+        then ok false
+        else
+          let i ← control.Tcb.timestamp self.tcb
+          if self.tcb.timestamps_active && (i = self.tcb.ts_last_sent)
+          then
+            let i1 ← control.Tcb.window_cap self.tcb
+            let cap ← control.max64 1#u64 i1
+            let i2 ← self.tcb.snd_next + count
+            let i3 ← lift (UScalar.hcast .I128 i2)
+            let i4 ← i3 - self.tcb.ts_clock_start
+            let i5 ← lift (UScalar.hcast .I128 cap)
+            if i4 > i5
+            then ok false
+            else
+              let right ← control.Tcb.usable_right self.tcb
+              if i2 > right
+              then ok false
+              else
+                let i6 ← self.tcb.snd_next + limit
+                if ((limit <= self.unsent) && (i6 <= right)) && (count !=
+                  limit)
+                then ok false
+                else
+                  if count = limit
+                  then ok true
+                  else
+                    let (num, den) := self.tcb.send_fraction
+                    let i7 ← lift (UScalar.cast .U128 count)
+                    let i8 ← lift (UScalar.cast .U128 den)
+                    let i9 ← i7 * i8
+                    let i10 ← lift (UScalar.cast .U128 num)
+                    let i11 ← lift (UScalar.cast .U128 self.tcb.max_window)
+                    let i12 ← i10 * i11
+                    if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
+                      self.tcb.snd_una)) && ((count = self.unsent) || (i9 >=
+                      i12))
+                    then ok true
+                    else
+                      let o ← control.Tcb.deadline self.tcb control.OVERRIDE
+                      match o with
+                      | none => ok false
+                      | some «at» => ok («at» <= self.tcb.now)
+          else
+            let right ← control.Tcb.usable_right self.tcb
+            let i1 ← self.tcb.snd_next + count
+            if i1 > right
+            then ok false
+            else
+              let i2 ← self.tcb.snd_next + limit
+              if ((limit <= self.unsent) && (i2 <= right)) && (count != limit)
+              then ok false
+              else
+                if count = limit
+                then ok true
+                else
+                  let (num, den) := self.tcb.send_fraction
+                  let i3 ← lift (UScalar.cast .U128 count)
+                  let i4 ← lift (UScalar.cast .U128 den)
+                  let i5 ← i3 * i4
+                  let i6 ← lift (UScalar.cast .U128 num)
+                  let i7 ← lift (UScalar.cast .U128 self.tcb.max_window)
+                  let i8 ← i6 * i7
+                  if ((¬ self.tcb.nagle) || (self.tcb.snd_next =
+                    self.tcb.snd_una)) && ((count = self.unsent) || (i5 >= i8))
+                  then ok true
+                  else
+                    let o ← control.Tcb.deadline self.tcb control.OVERRIDE
+                    match o with
+                    | none => ok false
+                    | some «at» => ok («at» <= self.tcb.now)
+    else ok false
+
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::dispatch_would]:
+    Source: 'engines/tcp/src/lib.rs' -/
+def Tcp.dispatch_would
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (count : Std.U64) :
+  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER))
+  := do
+  let b ←
+    rules.Tcp.fin_ready coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  if b
+  then ok (true, self)
+  else
+    let idle ← control.sub0 self.tcb.now self.tcb.last_sent_at
+    let rto ← control.Tcb.rto self.tcb
+    let c ← control.idle_restart self.tcb.congestion self.choice idle rto
+    let b1 ← control.Tcb.sending { self.tcb with congestion := c }
+    let b2 ←
+      rules.Tcp.may_dispatch coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        { self with tcb := { self.tcb with congestion := c } } count
+    ok (b1 && b2, self)
 
 end fictionet_engine_tcp

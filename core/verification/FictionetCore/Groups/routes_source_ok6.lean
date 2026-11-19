@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.table_Matches
 public import FictionetCore.Groups.routes_Address
 public import FictionetCore.Groups.routes_Class
 public import FictionetCore.Groups.routes_Interface6
 public import FictionetCore.Groups.routes_Node6
-public import FictionetCore.Groups.table_Matches
-public import FictionetCore.Groups.routes_assigned6_loop_body
+public import FictionetCore.Groups.routes_has6
 public import FictionetCore.Groups.routes_destination_ok6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
