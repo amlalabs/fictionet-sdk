@@ -59,7 +59,13 @@ was still waiting for the lock at the end of the round. It was not retried.
 1. Read the gate log of 481f1f592f. Gate the tip once it finishes.
 2. **`ClientMessagesInv` and `ClientRecordsInv`** (Fable's decision, "The
    client-window invariant"). Drop `.clientCertificate` from the phase list:
-   it is unreachable (`reachable_not_clientCertificate`). The flag lemma is
+   it is unreachable (`reachable_not_clientCertificate`). Its phase and
+   `response = none` clauses are done (`reachable_window`,
+   TlsWindowShape.lean). Still to do: the suite, the early-data lines, the
+   request's empty context, `ownCertificateType`, the `.clientVerify`
+   promise, and all of `ClientRecordsInv` (its early-write clause reads
+   `earlyWrite`, which `SameButWrite` does not keep, so it needs
+   `SendRecord`-specific lemmas, not `.same`). The flag lemma is
    done (`Step.writeClosed`, `Step.writeCanceled`), and so are the record
    counts (`encodable_records`, `flight_records`). Model the invariant
    proofs on `NoEarlyRequest` (TlsNoEarlyRequest.lean): `commit` by cases on
@@ -164,6 +170,13 @@ was still waiting for the lock at the end of the round. It was not retried.
   the ServerHello, and the phase is never `.clientCertificate`. Kept by
   every step (`NoEarlyRequest.step`, `Reachable.noEarlyRequest`).
   `reachable_no_early_request`: no reachable state holds both.
+- **742a8fcc6c: `WindowShape`** (TlsWindowShape.lean). Before
+  `.clientStart` neither Finished is in, from `.clientStart` to
+  `.clientFinished` only the server's, at `.connected` both, and only
+  `.connected` has a post-handshake response. Kept by every step.
+  `reachable_window`: a reachable endpoint with the server's Finished and
+  not the client's is at `.clientStart`, `.clientVerify` or
+  `.clientFinished`, with `response = none`.
 
 Axioms of every new theorem: propext, Classical.choice and Quot.sound (or
 fewer).
