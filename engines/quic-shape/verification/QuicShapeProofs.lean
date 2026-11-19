@@ -52,11 +52,22 @@ def Ranges (payload : Slice U8) (start : Usize) (low : Nat) :
       gap.val + 2 ≤ low ∧ length.val ≤ low - gap.val - 2 ∧
       Ranges payload afterLength (low - gap.val - 2 - length.val) count stop
 
+/-- Membership in the additional wire ranges of a validated ACK. -/
+def RangesCover (payload : Slice U8) (start : Usize) (low : Nat) (number : Nat) : Nat → Prop
+  | 0 => False
+  | count + 1 =>
+    ∃ (gap length : U64) (afterGap afterLength : Usize),
+      read_varint payload start = ok (some (gap, afterGap)) ∧
+      read_varint payload afterGap = ok (some (length, afterLength)) ∧
+      gap.val + 2 ≤ low ∧ length.val ≤ low - gap.val - 2 ∧
+      ((low - gap.val - 2 - length.val ≤ number ∧ number ≤ low - gap.val - 2) ∨
+        RangesCover payload afterLength (low - gap.val - 2 - length.val) number count)
+
 end QuicAckSyntax
 
 namespace QuicShapeProofs
 
-open QuicAckSyntax (Ranges)
+open QuicAckSyntax (Ranges RangesCover)
 
 /-! ## Packet numbers: the composition with core's serial spec -/
 
@@ -216,7 +227,10 @@ theorem record_packet_spec (s : PacketSpace) (time packetBytes : U64) (stream : 
       r.2.sent_bytes.val[i]? = some packetBytes ∧ r.2.sent_stream.val[i]? = some stream.row ∧
       r.2.sent_offset.val[i]? = some stream.offset ∧
       r.2.sent_stream_bytes.val[i]? = some stream.length_bytes ∧
-      r.2.sent_fin.val[i]? = some stream.fin ∧ r.2.sent_acknowledged.val[i]? = some false ⦄ := by
+      r.2.sent_fin.val[i]? = some stream.fin ∧ r.2.sent_acknowledged.val[i]? = some false ∧
+      (∃ row : Usize, row.val = i ∧
+        r.2.sent_acknowledged = s.sent_acknowledged.set row false ∧
+        r.2.sent_outstanding = s.sent_outstanding.set row true) ⦄ := by
   obtain ⟨h1, h2, h3, h4⟩ := hr
   unfold PacketSpace.record_packet
   simp only [SENT_SLOTS]
@@ -232,7 +246,7 @@ theorem record_packet_spec (s : PacketSpace) (time packetBytes : U64) (stream : 
     · simp_all [WP.spec_ok]
   step*
   simp_all [Ring]
-  omega
+  refine ⟨by omega, row, by omega, rfl, rfl⟩
 
 /-- All three admission checks for the decoded recording entry point. -/
 def RecordRoom (s : PacketSpace) (bytes : U64) : Prop :=
@@ -258,7 +272,10 @@ theorem record_sent_exact (s : PacketSpace) (hr : Ring s) (time bytes stream off
         RecordRoom s bytes ∧ number = s.next ∧ Ring r.2 ∧
         r.2.len.val = s.len.val + 1 ∧ r.2.next.val = s.next.val + 1 ∧
         r.2.base = s.base ∧ r.2.head = s.head ∧
-        r.2.in_flight.val = s.in_flight.val + bytes.val ⦄ := by
+        r.2.in_flight.val = s.in_flight.val + bytes.val ∧
+        (∃ row : Usize, row.val = (s.head.val + s.len.val) % 128 ∧
+          r.2.sent_acknowledged = s.sent_acknowledged.set row false ∧
+          r.2.sent_outstanding = s.sent_outstanding.set row true) ⦄ := by
   unfold PacketSpace.record_sent
   step with can_send_spec s hr as ⟨free, admission⟩
   cases free
@@ -270,13 +287,14 @@ theorem record_sent_exact (s : PacketSpace) (hr : Ring s) (time bytes stream off
     · simp_all [RecordRoom, WP.spec_ok]
     · simp only [↓reduceIte]
       have fitsFlight := charge.mp rfl
-      obtain ⟨⟨sent, next⟩, run, number, shape, len, issued, base, head, flight, _⟩ :=
+      obtain ⟨⟨sent, next⟩, run, number, shape, len, issued, base, head, flight,
+        _, _, _, _, _, _, statuses⟩ :=
         TableProofs.ok_of_spec (record_packet_spec s time bytes ⟨stream, offset, 0#u64, false⟩
           hr room fresh fitsFlight (fun h => Bool.noConfusion h))
       simp only [run, bind_ok]
       change (ok (some sent, next) : Result (Option U64 × PacketSpace)) ⦃ r => _ ⦄
       rw [WP.spec_ok]
-      exact ⟨⟨room, fresh, fitsFlight⟩, number, shape, len, issued, base, head, flight⟩
+      exact ⟨⟨room, fresh, fitsFlight⟩, number, shape, len, issued, base, head, flight, statuses⟩
 
 /-- A send with room records its next number and updates its flight charge. -/
 theorem record_sent_spec (s : PacketSpace) (hr : Ring s) (room : s.len.val < 128)
@@ -290,7 +308,9 @@ theorem record_sent_spec (s : PacketSpace) (hr : Ring s) (room : s.len.val < 128
   rintro ⟨r, next⟩ facts
   cases r with
   | none => exact False.elim (facts.2 ⟨room, fresh, hb⟩)
-  | some n => exact ⟨congrArg some facts.2.1, facts.2.2⟩
+  | some n =>
+    obtain ⟨_, number, ring, len, nextNumber, base, head, flight, _⟩ := facts
+    exact ⟨congrArg some number, ring, len, nextNumber, base, head, flight⟩
 
 attribute [step] can_send_spec record_sent_spec
 
@@ -443,14 +463,9 @@ theorem acknowledge_exact (s : PacketSpace) (hr : Ring s) (number : U64) (summar
       rw [ackBit, ite_eq_right fresh, flightBit, ite_eq_right noFlight]
       exact ⟨rfl, incremented, by rw [recorded], counted⟩
 
-/-- RFC 9000 section 13.1: acknowledging one tracked number visits one row
-and newly acknowledges at most one packet. -/
-theorem acknowledge_spec (s : PacketSpace) (hr : Ring s) (number : U64) (summary : Summary)
-    (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val)
-    (hv : summary.visited.val < U64.max) (ha : summary.acked.val < U64.max) :
-    s.acknowledge number summary ⦃ r => SameShape r.1 s ∧ Walked r.2 summary 1 ⦄ := by
-  apply WP.spec_mono (acknowledge_exact s hr number summary lo hi hv (fun _ => ha))
-  rintro ⟨space, stats⟩ ⟨row, _, observation⟩
+private theorem RowAcknowledged.walk {s : PacketSpace} {summary : Summary} {row : Usize}
+    {space : PacketSpace} {stats : Summary} (observation : RowAcknowledged s summary row space stats) :
+    SameShape space s ∧ Walked stats summary 1 := by
   obtain ⟨framed, visited, effect⟩ := observation
   change stats = { summary with visited := stats.visited, acked := stats.acked } at framed
   have walk : stats.acked.val ≤ summary.acked.val + 1 → Walked stats summary 1 := by
@@ -476,6 +491,16 @@ theorem acknowledge_spec (s : PacketSpace) (hr : Ring s) (number : U64) (summary
       unfold SameShape
       rw [show space = _ from state]
       exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- RFC 9000 section 13.1: acknowledging one tracked number visits one row
+and newly acknowledges at most one packet. -/
+theorem acknowledge_spec (s : PacketSpace) (hr : Ring s) (number : U64) (summary : Summary)
+    (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val)
+    (hv : summary.visited.val < U64.max) (ha : summary.acked.val < U64.max) :
+    s.acknowledge number summary ⦃ r => SameShape r.1 s ∧ Walked r.2 summary 1 ⦄ := by
+  apply WP.spec_mono (acknowledge_exact s hr number summary lo hi hv (fun _ => ha))
+  rintro _ ⟨_, _, observation⟩
+  exact observation.walk
 
 attribute [step] acknowledge_spec
 
@@ -520,12 +545,215 @@ theorem acknowledge_duplicate_spec (s : PacketSpace) (summary : Summary) (number
     rw [alreadyAcked] at first
     contradiction
 
-theorem mark_range_loop_spec (s : PacketSpace) (hr : Ring s) (summary : Summary)
+/-- The physical row of a packet number in the sent ring. -/
+def ackSlot (s : PacketSpace) (number : Nat) : Nat :=
+  (s.head.val + (number - s.base.val)) % 128
+
+def tracked (s : PacketSpace) (number : Nat) : Prop :=
+  s.base.val ≤ number ∧ number < s.base.val + s.len.val
+
+/-- Marking ACK ranges leaves the sent metadata and the receive state intact.
+On tracked packets the acknowledged bit is set exactly on the covered numbers
+and only those numbers can leave flight. -/
+structure Marks (after before : PacketSpace) (covered : Nat → Prop) : Prop where
+  frame : after = { before with
+    sent_acknowledged := after.sent_acknowledged,
+    sent_outstanding := after.sent_outstanding,
+    in_flight := after.in_flight }
+  acked : ∀ n, tracked before n →
+    (after.sent_acknowledged.val.getD (ackSlot before n) false = true ↔
+      before.sent_acknowledged.val.getD (ackSlot before n) false = true ∨ covered n)
+  outstanding : ∀ n, tracked before n →
+    (after.sent_outstanding.val.getD (ackSlot before n) false = true ↔
+      before.sent_outstanding.val.getD (ackSlot before n) false = true ∧ ¬ covered n)
+  flight : after.in_flight.val ≤ before.in_flight.val
+
+theorem Marks.shape {a b : PacketSpace} {p : Nat → Prop} (h : Marks a b p) : SameShape a b := by
+  unfold SameShape
+  rw [h.frame]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem SameShape.ackSlot {a b : PacketSpace} (h : SameShape a b) (n : Nat) :
+    QuicShapeProofs.ackSlot a n = QuicShapeProofs.ackSlot b n := by
+  simp only [QuicShapeProofs.ackSlot, h.2.1, h.2.2.1]
+
+theorem SameShape.tracked {a b : PacketSpace} (h : SameShape a b) (n : Nat) :
+    QuicShapeProofs.tracked a n ↔ QuicShapeProofs.tracked b n := by
+  simp only [QuicShapeProofs.tracked, h.1, h.2.2.1]
+
+theorem Marks.congr {a b : PacketSpace} {p q : Nat → Prop} (h : Marks a b p)
+    (eq : ∀ n, tracked b n → (p n ↔ q n)) : Marks a b q := by
+  refine ⟨h.frame, ?_, ?_, h.flight⟩
+  · intro n hn
+    rw [h.acked n hn, eq n hn]
+  · intro n hn
+    rw [h.outstanding n hn, eq n hn]
+
+theorem Marks.none (s : PacketSpace) {p : Nat → Prop}
+    (empty : ∀ n, tracked s n → ¬ p n) : Marks s s p := by
+  refine ⟨by cases s; rfl, ?_, ?_, le_rfl⟩ <;> intro n hn <;> simp [empty n hn]
+
+theorem Marks.trans {a b c : PacketSpace} {p q : Nat → Prop}
+    (later : Marks a b q) (first : Marks b c p) : Marks a c (fun n => p n ∨ q n) := by
+  have shape := first.shape
+  refine ⟨?_, ?_, ?_, Nat.le_trans later.flight first.flight⟩
+  · have step := later.frame
+    rw [first.frame] at step
+    exact step
+  · intro n hn
+    have h := later.acked n ((shape.tracked n).mpr hn)
+    rw [shape.ackSlot n, first.acked n hn] at h
+    exact h.trans or_assoc
+  · intro n hn
+    have h := later.outstanding n ((shape.tracked n).mpr hn)
+    rw [shape.ackSlot n, first.outstanding n hn] at h
+    simpa only [not_or, and_assoc] using h
+
+private theorem ackSlot_inj (s : PacketSpace) (hr : Ring s) {a b : Nat}
+    (ha : tracked s a) (hb : tracked s b) (eq : ackSlot s a = ackSlot s b) : a = b := by
+  obtain ⟨hlen, hhead, _, _⟩ := hr
+  unfold tracked at ha hb
+  unfold ackSlot at eq
+  omega
+
+private theorem ack_getD_set (a : Array Bool 128#usize) (i : Nat) (row : Usize)
+    (within : i < 128) (value : Bool) :
+    (a.set row value).val.getD i false = if i = row.val then value else a.val.getD i false := by
+  rw [Array.set_val_eq]
+  by_cases eq : i = row.val
+  · subst eq
+    simp [List.getD, List.getElem?_set_self (by simpa using within : row.val < a.val.length)]
+  · simp [List.getD, eq, List.getElem?_set_ne (Ne.symm eq)]
+
+private theorem row_marks (s : PacketSpace) (hr : Ring s) (number : Nat) (hit : tracked s number)
+    (summary : Summary) (row : Usize) (index : row.val = ackSlot s number)
+    (space : PacketSpace) (stats : Summary) (h : RowAcknowledged s summary row space stats)
+    (consistent : s.sent_acknowledged.val.getD row.val false = true →
+      s.sent_outstanding.val.getD row.val false = false) :
+    Marks space s (· = number) := by
+  obtain ⟨_, _, effect⟩ := h
+  have same (n : Nat) (hn : tracked s n) : ackSlot s n = row.val ↔ n = number := by
+    rw [index]
+    exact ⟨ackSlot_inj s hr hn hit, congrArg _⟩
+  have within (n : Nat) : ackSlot s n < 128 := Nat.mod_lt _ (by decide)
+  split at effect
+  · rename_i seen
+    obtain ⟨state, _⟩ := effect
+    subst space
+    refine ⟨by cases s; rfl, ?_, ?_, le_rfl⟩
+    · intro n _
+      constructor
+      · exact Or.inl
+      · rintro (known | rfl)
+        · exact known
+        · rwa [← index]
+    · intro n _
+      constructor
+      · intro live
+        refine ⟨live, ?_⟩
+        rintro rfl
+        rw [← index, consistent seen] at live
+        contradiction
+      · exact And.left
+  · rename_i fresh
+    split at effect
+    · obtain ⟨state, _, charge⟩ := effect
+      have ack := congrArg PacketSpace.sent_acknowledged state
+      have out := congrArg PacketSpace.sent_outstanding state
+      change space.sent_acknowledged = s.sent_acknowledged.set row true at ack
+      change space.sent_outstanding = s.sent_outstanding.set row false at out
+      refine ⟨by rw [ack, out]; exact state, ?_, ?_, by omega⟩
+      · intro n hn
+        rw [ack, ack_getD_set _ _ _ (within n)]
+        simp only [same n hn]
+        by_cases eq : n = number <;> simp [eq]
+      · intro n hn
+        rw [out, ack_getD_set _ _ _ (within n)]
+        simp only [same n hn]
+        by_cases eq : n = number <;> simp [eq]
+    · rename_i settled
+      obtain ⟨state, _⟩ := effect
+      refine ⟨by rw [state], ?_, ?_, by rw [state]⟩
+      · intro n hn
+        rw [state, ack_getD_set _ _ _ (within n)]
+        simp only [same n hn]
+        by_cases eq : n = number <;> simp [eq]
+      · intro n _
+        rw [state]
+        by_cases eq : n = number
+        · subst n
+          simpa only [← index, not_true_eq_false, and_false, iff_false] using settled
+        · simp [eq]
+
+/-- A tracked row with an observed ACK has already left flight. -/
+def AckConsistent (s : PacketSpace) : Prop :=
+  ∀ n, tracked s n → s.sent_acknowledged.val.getD (ackSlot s n) false = true →
+    s.sent_outstanding.val.getD (ackSlot s n) false = false
+
+/-- A successful record initializes its own status bits and leaves each
+earlier tracked packet's status intact. -/
+theorem record_sent_statuses (s : PacketSpace) (hr : Ring s) (time bytes stream offset : U64)
+    (fits : RecordRoom s bytes) :
+    s.record_sent time bytes stream offset ⦃ r =>
+      r.1 = some s.next ∧ Ring r.2 ∧ r.2.in_flight.val = s.in_flight.val + bytes.val ∧
+      r.2.len.val = s.len.val + 1 ∧ r.2.next.val = s.next.val + 1 ∧
+      ∀ n, tracked r.2 n →
+        r.2.sent_acknowledged.val.getD (ackSlot r.2 n) false =
+          (if n = s.next.val then false else s.sent_acknowledged.val.getD (ackSlot s n) false) ∧
+        r.2.sent_outstanding.val.getD (ackSlot r.2 n) false =
+          (if n = s.next.val then true else s.sent_outstanding.val.getD (ackSlot s n) false) ⦄ := by
+  apply WP.spec_mono (record_sent_exact s hr time bytes stream offset)
+  rintro ⟨result, after⟩ facts
+  cases result with
+  | none => exact False.elim (facts.2 fits)
+  | some number =>
+    obtain ⟨_, sent, ring, len, next, base, head, charge, row, index, ack, flight⟩ := facts
+    change after.base = s.base at base
+    change after.head = s.head at head
+    change after.len.val = s.len.val + 1 at len
+    change after.sent_acknowledged = s.sent_acknowledged.set row false at ack
+    change after.sent_outstanding = s.sent_outstanding.set row true at flight
+    have placed : row.val = ackSlot after s.next.val := by
+      simp only [ackSlot, head, base, index]
+      rw [← hr.2.2.1, Nat.add_sub_cancel_left]
+    have newTracked : tracked after s.next.val := by
+      unfold tracked
+      rw [base, len]
+      have := hr.2.2.1
+      omega
+    refine ⟨congrArg some sent, ring, charge, len, next, ?_⟩
+    intro n hn
+    have same : ackSlot after n = row.val ↔ n = s.next.val := by
+      rw [placed]
+      exact ⟨ackSlot_inj after ring hn newTracked, congrArg _⟩
+    have oldIndex : ackSlot after n = ackSlot s n := by
+      simp only [ackSlot, head, base]
+    have within : ackSlot after n < 128 := Nat.mod_lt _ (by decide)
+    rw [ack, flight, ack_getD_set _ _ _ within, ack_getD_set _ _ _ within]
+    simp only [same]
+    rw [oldIndex]
+    exact ⟨rfl, rfl⟩
+
+theorem Marks.consistent {a b : PacketSpace} {p : Nat → Prop} (h : Marks a b p)
+    (before : AckConsistent b) : AckConsistent a := by
+  intro n hn acked
+  have track := (h.shape.tracked n).mp hn
+  rw [h.shape.ackSlot n, h.acked n track] at acked
+  rw [h.shape.ackSlot n, Bool.eq_false_iff]
+  intro live
+  obtain ⟨outstanding, uncovered⟩ := (h.outstanding n track).mp live
+  rcases acked with old | hit
+  · rw [before n track old] at outstanding
+    contradiction
+  · exact uncovered hit
+
+private theorem mark_range_loop_refines (s : PacketSpace) (hr : Ring s) (summary : Summary)
     (number top : U64) (lo : s.base.val ≤ number.val) (hi : top.val < s.base.val + s.len.val)
     (hv : summary.visited.val + (top.val + 1 - number.val) ≤ U64.max)
     (ha : summary.acked.val + (top.val + 1 - number.val) ≤ U64.max) :
     s.mark_range_loop summary number top ⦃ r =>
-      SameShape r.1 s ∧ Walked r.2 summary (top.val + 1 - number.val) ⦄ := by
+      SameShape r.1 s ∧ Walked r.2 summary (top.val + 1 - number.val) ∧
+        (AckConsistent s → Marks r.1 s (fun n => number.val ≤ n ∧ n ≤ top.val)) ⦄ := by
   generalize hk : top.val + 1 - number.val = k
   induction k using Nat.strong_induction_on generalizing s summary number with
   | _ k ih =>
@@ -535,8 +763,15 @@ theorem mark_range_loop_spec (s : PacketSpace) (hr : Ring s) (summary : Summary)
       have hle' : number.val ≤ top.val := by scalar_tac
       have hring := hr
       obtain ⟨h1, h2, h3, h4⟩ := hr
-      step with acknowledge_spec s hring number summary lo (by omega)
-        (by omega) (by omega) as ⟨s1, sum1, hshape, hwalk⟩
+      obtain ⟨⟨s1, sum1⟩, run, row, index, effect⟩ := TableProofs.ok_of_spec
+        (acknowledge_exact s hring number summary lo (by omega) (by omega) (fun _ => by omega))
+      change RowAcknowledged s summary row s1 sum1 at effect
+      obtain ⟨hshape, hwalk⟩ := effect.walk
+      have one (consistent : AckConsistent s) : Marks s1 s (· = number.val) :=
+        row_marks s hring number.val ⟨lo, by omega⟩ summary row index s1 sum1 effect (by
+          rw [index]
+          exact consistent number.val ⟨lo, by omega⟩)
+      rw [run, bind_ok]
       step as ⟨n1, hn1⟩
       have hring1 : Ring s1 := hshape.ring hring
       obtain ⟨e1, e2, e3, e4⟩ := hshape
@@ -544,12 +779,30 @@ theorem mark_range_loop_spec (s : PacketSpace) (hr : Ring s) (summary : Summary)
       have step1 := ih (top.val + 1 - n1.val) (by omega) s1 hring1 sum1 n1
         (by rw [e3]; omega) (by rw [e1, e3]; omega) (by omega) (by omega) rfl
       apply WP.spec_mono step1
-      intro r ⟨hs, x1, x2, x3, x4, x5, x6⟩
-      refine ⟨hs.trans ⟨e1, e2, e3, e4⟩, by omega, by omega, ?_, ?_, ?_, ?_⟩ <;> simp_all
+      intro r ⟨hs, ⟨x1, x2, x3, x4, x5, x6⟩, marked⟩
+      refine ⟨hs.trans ⟨e1, e2, e3, e4⟩,
+        ⟨by omega, by omega, x3.trans w3, x4.trans w4, x5.trans w5, x6.trans w6⟩, ?_⟩
+      intro consistent
+      apply ((marked ((one consistent).consistent consistent)).trans (one consistent)).congr
+      intro n _
+      omega
     · rename_i hgt
       have : top.val + 1 - number.val = 0 := by scalar_tac
       simp only [WP.spec_ok]
-      refine ⟨⟨rfl, rfl, rfl, rfl⟩, by omega, by omega, rfl, rfl, rfl, rfl⟩
+      refine ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨by omega, by omega, rfl, rfl, rfl, rfl⟩, ?_⟩
+      intro _
+      apply Marks.none
+      intro n _ hn
+      omega
+
+theorem mark_range_loop_spec (s : PacketSpace) (hr : Ring s) (summary : Summary)
+    (number top : U64) (lo : s.base.val ≤ number.val) (hi : top.val < s.base.val + s.len.val)
+    (hv : summary.visited.val + (top.val + 1 - number.val) ≤ U64.max)
+    (ha : summary.acked.val + (top.val + 1 - number.val) ≤ U64.max) :
+    s.mark_range_loop summary number top ⦃ r =>
+      SameShape r.1 s ∧ Walked r.2 summary (top.val + 1 - number.val) ⦄ :=
+  WP.spec_mono (mark_range_loop_refines s hr summary number top lo hi hv ha)
+    (fun _ h => ⟨h.1, h.2.1⟩)
 
 attribute [step] mark_range_loop_spec
 
@@ -568,10 +821,11 @@ theorem mark_range_finish (s : PacketSpace) (hr : Ring s) (summary : Summary)
 /-- RFC 9000 sections 13.1 and 21.9: marking one ACK range visits exactly
 the tracked packet numbers in it, `below s (high + 1) - below s low`, and
 newly acknowledges at most that many. The ring keeps its shape. -/
-theorem mark_range_spec (s : PacketSpace) (hr : Ring s) (low high : U64) (summary : Summary)
+theorem mark_range_refines (s : PacketSpace) (hr : Ring s) (low high : U64) (summary : Summary)
     (hv : summary.visited.val + 128 ≤ U64.max) (ha : summary.acked.val + 128 ≤ U64.max) :
     s.mark_range low high summary ⦃ r =>
-      SameShape r.1 s ∧ Walked r.2 summary (below s (high.val + 1) - below s low.val) ⦄ := by
+      SameShape r.1 s ∧ Walked r.2 summary (below s (high.val + 1) - below s low.val) ∧
+        (AckConsistent s → Marks r.1 s (fun n => low.val ≤ n ∧ n ≤ high.val)) ⦄ := by
   have hring := hr
   obtain ⟨h1, h2, h3, h4⟩ := hr
   unfold PacketSpace.mark_range
@@ -579,7 +833,12 @@ theorem mark_range_spec (s : PacketSpace) (hr : Ring s) (low high : U64) (summar
   · rename_i hz
     have : s.len.val = 0 := by scalar_tac
     simp only [WP.spec_ok]
-    refine ⟨⟨rfl, rfl, rfl, rfl⟩, ?_, ?_, rfl, rfl, rfl, rfl⟩ <;> simp only [below, this] <;> omega
+    refine ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨?_, ?_, rfl, rfl, rfl, rfl⟩, fun _ => Marks.none s ?_⟩
+    · simp only [below, this]; omega
+    · simp only [below, this]; omega
+    · intro n hn
+      unfold tracked at hn
+      omega
   · rename_i hnz
     have hlen : 0 < s.len.val := by scalar_tac
     step as ⟨i, hi⟩
@@ -592,18 +851,48 @@ theorem mark_range_spec (s : PacketSpace) (hr : Ring s) (low high : U64) (summar
     step as ⟨last, hlast⟩
     have hlastv : last.val = s.base.val + s.len.val - 1 := by omega
     split
-    · simp only [WP.spec_ok]
-      refine ⟨⟨rfl, rfl, rfl, rfl⟩, ?_, ?_, rfl, rfl, rfl, rfl⟩ <;> simp only [below] <;> scalar_tac
+    · rename_i outside
+      simp only [WP.spec_ok]
+      refine ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨?_, ?_, rfl, rfl, rfl, rfl⟩, fun _ => Marks.none s ?_⟩
+      · simp only [below]; scalar_tac
+      · simp only [below]; scalar_tac
+      · intro n hn hit
+        unfold tracked at hn
+        scalar_tac
     · split
-      · simp only [WP.spec_ok]
-        refine ⟨⟨rfl, rfl, rfl, rfl⟩, ?_, ?_, rfl, rfl, rfl, rfl⟩ <;> simp only [below] <;>
+      · rename_i outside
+        simp only [WP.spec_ok]
+        refine ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨?_, ?_, rfl, rfl, rfl, rfl⟩, fun _ => Marks.none s ?_⟩
+        · simp only [below]; scalar_tac
+        · simp only [below]; scalar_tac
+        · intro n hn hit
+          unfold tracked at hn
           scalar_tac
       · rename_i hlow hhigh
         have hl : low.val ≤ last.val := by scalar_tac
         have hh : s.base.val ≤ high.val := by scalar_tac
+        have finish (start stop : U64) (lo : s.base.val ≤ start.val)
+            (hi : stop.val < s.base.val + s.len.val)
+            (count : stop.val + 1 - start.val = below s (high.val + 1) - below s low.val)
+            (clip : ∀ n, tracked s n → (start.val ≤ n ∧ n ≤ stop.val ↔ low.val ≤ n ∧ n ≤ high.val)) :
+            s.mark_range_loop summary start stop ⦃ r =>
+              SameShape r.1 s ∧ Walked r.2 summary (below s (high.val + 1) - below s low.val) ∧
+                (AckConsistent s → Marks r.1 s (fun n => low.val ≤ n ∧ n ≤ high.val)) ⦄ := by
+          apply WP.spec_mono (mark_range_loop_refines s hring summary start stop lo hi
+            (by omega) (by omega))
+          intro r ⟨shape, walk, marks⟩
+          exact ⟨shape, count ▸ walk, fun consistent => (marks consistent).congr clip⟩
         split <;> split <;> simp only [bind_ok] <;>
-          apply mark_range_finish s hring summary _ _ _ (by scalar_tac) (by scalar_tac) hv ha <;>
-          simp only [below] <;> scalar_tac
+          apply finish _ _ (by scalar_tac) (by scalar_tac)
+        all_goals first | (simp only [below]; scalar_tac) |
+          (intro n hn; unfold tracked at hn; scalar_tac)
+
+theorem mark_range_spec (s : PacketSpace) (hr : Ring s) (low high : U64) (summary : Summary)
+    (hv : summary.visited.val + 128 ≤ U64.max) (ha : summary.acked.val + 128 ≤ U64.max) :
+    s.mark_range low high summary ⦃ r =>
+      SameShape r.1 s ∧ Walked r.2 summary (below s (high.val + 1) - below s low.val) ⦄ :=
+  WP.spec_mono (mark_range_refines s hr low high summary hv ha)
+    (fun _ h => ⟨h.1, h.2.1⟩)
 
 attribute [step] mark_range_spec
 
@@ -768,7 +1057,7 @@ ranges an ACK frame lists lie below `low`, each below the previous one, so
 however many there are they visit at most the tracked numbers below `low`
 in all; each costs at least two octets of the frame, so their count is at
 most half the octets left. An underflow or a short frame stops the walk. -/
-theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U8)
+private theorem read_ranges_loop_refines (s : PacketSpace) (hr : Ring s) (payload : Slice U8)
     (b : Bool) (sb ac lo vi rg low : U64) (start : Usize) (remaining : U64)
     (hat : start.val ≤ payload.length)
     (hv : vi.val + below s low.val + 128 ≤ U64.max)
@@ -781,7 +1070,9 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
       r.2.2.2.2.2.2.2.val ≤ rg.val + (payload.length - start.val) / 2 ∧
       (∀ e, r.1 = .Ok e → start.val ≤ e.val ∧ e.val ≤ payload.length) ∧
       (∀ e, r.1 = .Ok e ↔ Ranges payload start low.val remaining.val e) ∧
-      (∀ e, r.1 = .Ok e → r.2.2.2.2.2.2.2.val = rg.val + remaining.val) ⦄ := by
+      (∀ e, r.1 = .Ok e → r.2.2.2.2.2.2.2.val = rg.val + remaining.val) ∧
+      (∀ e, r.1 = .Ok e → AckConsistent s →
+        Marks r.2.1 s (fun n => RangesCover payload start low.val n remaining.val)) ⦄ := by
   generalize hk : remaining.val = k
   induction k using Nat.strong_induction_on generalizing s ac vi rg low start remaining with
   | _ k ih =>
@@ -803,7 +1094,7 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
       | none =>
         simp only [WP.spec_ok]
         refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega,
-          (fun _ h => by cases h), ?_, (fun _ h => by cases h)⟩
+          (fun _ h => by cases h), ?_, (fun _ h => by cases h), (fun _ h => by cases h)⟩
         intro e
         simp [withGapLength, readGap]
       | some v =>
@@ -818,7 +1109,7 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
         | none =>
           simp only [WP.spec_ok]
           refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega,
-            (fun _ h => by cases h), ?_, (fun _ h => by cases h)⟩
+            (fun _ h => by cases h), ?_, (fun _ h => by cases h), (fun _ h => by cases h)⟩
           intro e
           simp [withGapLength, readGap, readLength]
         | some v1 =>
@@ -833,7 +1124,7 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
             have invalid : ¬ gap.val + 2 ≤ low.val := by omega
             simp only [WP.spec_ok]
             refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega,
-              (fun _ h => by cases h), ?_, (fun _ h => by cases h)⟩
+              (fun _ h => by cases h), ?_, (fun _ h => by cases h), (fun _ h => by cases h)⟩
             intro e
             simp [withGapLength, readGap, readLength, invalid]
           · rename_i hgap
@@ -849,7 +1140,7 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
               have invalid : ¬ length.val ≤ low.val - gap.val - 2 := by omega
               simp only [WP.spec_ok]
               refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega,
-                (fun _ h => by cases h), ?_, (fun _ h => by cases h)⟩
+                (fun _ h => by cases h), ?_, (fun _ h => by cases h), (fun _ h => by cases h)⟩
               intro e
               simp [withGapLength, readGap, readLength, invalid]
             · rename_i hlen
@@ -859,8 +1150,8 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
               step as ⟨low1, hlow1⟩
               have hb1 : below s low1.val ≤ below s (top.val + 1) := below_mono s (by omega)
               have hb2 : below s (top.val + 1) ≤ below s low.val := below_mono s (by omega)
-              step with mark_range_spec s hr low1 top ⟨b, sb, ac, lo, vi, rg⟩ (by simp; omega)
-                (by simp; omega) as ⟨s1, sum1, hshape, hwalk⟩
+              step with mark_range_refines s hr low1 top ⟨b, sb, ac, lo, vi, rg⟩ (by simp; omega)
+                (by simp; omega) as ⟨s1, sum1, hshape, hwalk, marks⟩
               obtain ⟨w1, w2, w3, w4, w5, w6⟩ := hwalk
               simp only at w1 w2 w3 w4 w5 w6
               have w6v : sum1.ranges.val = rg.val := by rw [w6]
@@ -873,9 +1164,9 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
                 (by omega) rfl
               rw [w3, w4, w5]
               apply WP.spec_mono hrec
-              intro r ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10⟩
+              intro r ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11⟩
               rw [hbs] at x5 x6
-              refine ⟨x1.trans hshape, x2, x3, x4, by omega, by omega, by omega, ?_, ?_, ?_⟩
+              refine ⟨x1.trans hshape, x2, x3, x4, by omega, by omega, by omega, ?_, ?_, ?_, ?_⟩
               · intro e he
                 have := x8 e he
                 omega
@@ -885,11 +1176,20 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
               · intro e he
                 have := x10 e he
                 omega
+              · intro e he consistent
+                have first := marks consistent
+                apply ((x11 e he (first.consistent consistent)).trans first).congr
+                intro n _
+                have highVal : top.val = low.val - gap.val - 2 := by omega
+                have lowVal : low1.val = low.val - gap.val - 2 - length.val := by omega
+                conv_rhs => rw [← hk, count, RangesCover]
+                simp [readGap, readLength, hgap', highVal, lowVal, hrem1.symm,
+                  show length.val ≤ low.val - gap.val - 2 by omega]
     · rename_i notPositive
       have zero : k = 0 := by scalar_tac
       simp only [WP.spec_ok]
       refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial,
-        by omega, by omega, by omega, ?_, ?_, ?_⟩
+        by omega, by omega, by omega, ?_, ?_, ?_, ?_⟩
       · intro e he
         simp only [core.result.Result.Ok.injEq] at he
         subst he
@@ -899,6 +1199,29 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
         exact eq_comm
       · intro _ _
         simp [zero]
+      · intro _ _ _
+        apply Marks.none
+        intro n _
+        simp [zero, RangesCover]
+
+theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U8)
+    (b : Bool) (sb ac lo vi rg low : U64) (start : Usize) (remaining : U64)
+    (hat : start.val ≤ payload.length)
+    (hv : vi.val + below s low.val + 128 ≤ U64.max)
+    (ha : ac.val + below s low.val + 128 ≤ U64.max)
+    (hrg : rg.val + (payload.length - start.val) ≤ U64.max) :
+    s.read_ranges_loop payload b sb ac lo vi rg low start remaining ⦃ r =>
+      SameShape r.2.1 s ∧ r.2.2.1 = b ∧ r.2.2.2.1 = sb ∧ r.2.2.2.2.2.1 = lo ∧
+      r.2.2.2.2.2.2.1.val ≤ vi.val + below s low.val ∧
+      r.2.2.2.2.1.val ≤ ac.val + below s low.val ∧
+      r.2.2.2.2.2.2.2.val ≤ rg.val + (payload.length - start.val) / 2 ∧
+      (∀ e, r.1 = .Ok e → start.val ≤ e.val ∧ e.val ≤ payload.length) ∧
+      (∀ e, r.1 = .Ok e ↔ Ranges payload start low.val remaining.val e) ∧
+      (∀ e, r.1 = .Ok e → r.2.2.2.2.2.2.2.val = rg.val + remaining.val) ⦄ := by
+  apply WP.spec_mono
+    (read_ranges_loop_refines s hr payload b sb ac lo vi rg low start remaining hat hv ha hrg)
+  rintro _ ⟨shape, eliciting, bytes, lost, visited, acked, ranges, bounds, parsed, counted, _⟩
+  exact ⟨shape, eliciting, bytes, lost, visited, acked, ranges, bounds, parsed, counted⟩
 
 attribute [step] read_ranges_loop_spec
 
@@ -906,6 +1229,48 @@ attribute [step] read_ranges_loop_spec
 the frame says, visit at most the tracked packets at or below its largest
 acknowledged number (so at most `SENT_SLOTS` rows), and count at most one
 range plus one per two octets of the frame left. The ring keeps its shape. -/
+theorem read_ranges_refines (s : PacketSpace) (hr : Ring s) (payload : Slice U8) (start : Usize)
+    (low high count : U64) (summary : Summary)
+    (hat : start.val ≤ payload.length) (order : low.val ≤ high.val + 1)
+    (hv : summary.visited.val + 256 ≤ U64.max) (ha : summary.acked.val + 256 ≤ U64.max)
+    (hrg : summary.ranges.val + 1 + (payload.length - start.val) ≤ U64.max) :
+    s.read_ranges payload start low high count summary ⦃ r =>
+      SameShape r.2.1 s ∧
+      r.2.2.visited.val ≤ summary.visited.val + below s (high.val + 1) ∧
+      r.2.2.acked.val ≤ summary.acked.val + below s (high.val + 1) ∧
+      r.2.2.ranges.val ≤ summary.ranges.val + 1 + (payload.length - start.val) / 2 ∧
+      r.2.2.eliciting = summary.eliciting ∧ r.2.2.stream_bytes = summary.stream_bytes ∧
+      r.2.2.lost = summary.lost ∧
+      (∀ e, r.1 = .Ok e ↔ Ranges payload start low.val count.val e) ∧
+      (∀ e, r.1 = .Ok e → r.2.2.ranges.val = summary.ranges.val + 1 + count.val) ∧
+      (∀ e, r.1 = .Ok e → AckConsistent s → Marks r.2.1 s (fun n =>
+        (low.val ≤ n ∧ n ≤ high.val) ∨ RangesCover payload start low.val n count.val)) ⦄ := by
+  have hlen := below_le s low.val
+  have hlen2 := below_le s (high.val + 1)
+  have hmono := below_mono s order
+  have h128 : s.len.val ≤ 128 := hr.1
+  unfold PacketSpace.read_ranges
+  step with mark_range_refines s hr low high summary (by omega) (by omega)
+    as ⟨s1, sum1, hshape, hwalk, first⟩
+  obtain ⟨w1, w2, w3, w4, w5, w6⟩ := hwalk
+  have w6v : sum1.ranges.val = summary.ranges.val := by rw [w6]
+  step as ⟨i, hi⟩
+  have hbs := hshape.below
+  step with read_ranges_loop_refines s1 (hshape.ring hr) payload sum1.eliciting sum1.stream_bytes
+    sum1.acked sum1.lost sum1.visited i low start count hat (by rw [hbs]; omega)
+    (by rw [hbs]; omega) (by omega) as
+      ⟨res, sp, b1, sb1, ac1, lo1, vi1, rg1, y1, y2, y3, y4, y5, y6, y7, _, parsed, counted, later⟩
+  rw [hbs] at y5 y6
+  refine ⟨y1.trans hshape, by omega, by omega, by omega, ?_, ?_, ?_, parsed, ?_, ?_⟩
+  · exact y2.trans w3
+  · exact y3.trans w4
+  · exact y4.trans w5
+  · intro e he
+    rw [counted e he]
+    omega
+  · intro e he consistent
+    exact (later e he ((first consistent).consistent consistent)).trans (first consistent)
+
 theorem read_ranges_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U8) (start : Usize)
     (low high count : U64) (summary : Summary)
     (hat : start.val ≤ payload.length) (order : low.val ≤ high.val + 1)
@@ -920,29 +1285,9 @@ theorem read_ranges_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U8) (s
       r.2.2.lost = summary.lost ∧
       (∀ e, r.1 = .Ok e ↔ Ranges payload start low.val count.val e) ∧
       (∀ e, r.1 = .Ok e → r.2.2.ranges.val = summary.ranges.val + 1 + count.val) ⦄ := by
-  have hlen := below_le s low.val
-  have hlen2 := below_le s (high.val + 1)
-  have hmono := below_mono s order
-  have h128 : s.len.val ≤ 128 := hr.1
-  unfold PacketSpace.read_ranges
-  step with mark_range_spec s hr low high summary (by omega) (by omega)
-    as ⟨s1, sum1, hshape, hwalk⟩
-  obtain ⟨w1, w2, w3, w4, w5, w6⟩ := hwalk
-  have w6v : sum1.ranges.val = summary.ranges.val := by rw [w6]
-  step as ⟨i, hi⟩
-  have hbs := hshape.below
-  step with read_ranges_loop_spec s1 (hshape.ring hr) payload sum1.eliciting sum1.stream_bytes
-    sum1.acked sum1.lost sum1.visited i low start count hat (by rw [hbs]; omega)
-    (by rw [hbs]; omega) (by omega) as
-      ⟨res, sp, b1, sb1, ac1, lo1, vi1, rg1, y1, y2, y3, y4, y5, y6, y7, _, parsed, counted⟩
-  rw [hbs] at y5 y6
-  refine ⟨y1.trans hshape, by omega, by omega, by omega, ?_, ?_, ?_, parsed, ?_⟩
-  · exact y2.trans w3
-  · exact y3.trans w4
-  · exact y4.trans w5
-  · intro e he
-    rw [counted e he]
-    omega
+  apply WP.spec_mono (read_ranges_refines s hr payload start low high count summary hat order hv ha hrg)
+  rintro _ ⟨shape, visited, acked, ranges, eliciting, bytes, lost, parsed, counted, _⟩
+  exact ⟨shape, visited, acked, ranges, eliciting, bytes, lost, parsed, counted⟩
 
 /-! ## Received ACK ranges: the memory bound -/
 
@@ -1673,12 +2018,15 @@ end Stand
 #print axioms record_packet_spec
 #print axioms record_sent_spec
 #print axioms record_sent_exact
+#print axioms record_sent_statuses
 #print axioms acknowledge_after_loss_spec
 #print axioms acknowledge_exact
 #print axioms acknowledge_duplicate_spec
 #print axioms mark_range_spec
+#print axioms mark_range_refines
 #print axioms read_varint_spec
 #print axioms read_ranges_spec
+#print axioms read_ranges_refines
 #print axioms receive_at_spec
 #print axioms seal_packet_spec
 #print axioms open_packet_spec
