@@ -356,6 +356,40 @@ theorem collect_index (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WO
       · exact conn.keys q r
   · exact rows ▸ TableProofs.distinct_remove _ conn.distinct _
 
+/-- Writing a row's value back (what `after` does through `get_mut`)
+keeps every key. -/
+theorem keyAt_put (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (t : table.Table host.SocketPair
+      (host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M)
+    (slot : Usize) (x : Option (host.Row
+      (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)))
+    (rows : t.rows.val = s.connections.rows.val.modify slot.val (TableProofs.putValue x))
+    (r : Usize) : keyAt { s with connections := t } r = keyAt s r := by
+  simp only [keyAt, rows, List.getElem?_modify]
+  split
+  · cases e : s.connections.rows.val[r.val]? with
+    | none => rfl
+    | some o => simp [TableProofs.keyOf_putValue]
+  · simp
+
+/-- Writing a row's value back keeps the index, the key agreement and the
+distinct keys of `ConnRel`, for the same map. -/
+theorem conn_put (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : TcpSpec.Host) (m : Map) (conn : ConnRel s h m)
+    (t : table.Table host.SocketPair
+      (host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M)
+    (slot : Usize) (x : Option (host.Row
+      (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)))
+    (rows : t.rows.val = s.connections.rows.val.modify slot.val (TableProofs.putValue x)) :
+    HashedRel H s.index m ∧
+      (∀ q r, m.row q = some r ↔ keyAt { s with connections := t } r = some q) ∧
+      TableProofs.Distinct t.rows.val := by
+  refine ⟨conn.index, fun q r => ?_, ?_⟩
+  · rw [keyAt_put s t slot x rows r]
+    exact conn.keys q r
+  · rw [rows]
+    exact TableProofs.distinct_modify _ conn.distinct _ _
+
 end Collect
 
 /-! ## The host step theorems, as statements
@@ -435,5 +469,7 @@ end Statements
 #print axioms command_step_take
 #print axioms key_row_unique
 #print axioms collect_index
+#print axioms keyAt_put
+#print axioms conn_put
 
 end TcpHostProofs
