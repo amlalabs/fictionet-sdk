@@ -146,6 +146,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustDispatch4
 @[default_target] lean_lib IpRustStamp4
 @[default_target] lean_lib IpRustWhole4
+@[default_target] lean_lib IpRustEchoOptions4
 @[default_target] lean_lib IpRustPacket4
 @[default_target] lean_lib IpRustFrees
 @[default_target] lean_lib IpRustFreesIcmp
@@ -180,11 +181,13 @@ package ipSpec where
 @[default_target] lean_lib IpRustSendMixed
 @[default_target] lean_lib IpRustSendFragments4
 @[default_target] lean_lib IpRustSend6
+@[default_target] lean_lib IpSendJumbo6
 @[default_target] lean_lib IpRustReassembly6
 @[default_target] lean_lib IpRustFragment4
 @[default_target] lean_lib IpRustFrame
 @[default_target] lean_lib IpRustEngine
 @[default_target] lean_lib IpRustObligations
+@[default_target] lean_lib IpRustCalls
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing

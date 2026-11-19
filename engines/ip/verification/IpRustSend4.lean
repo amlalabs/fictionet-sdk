@@ -168,7 +168,8 @@ theorem send4_df_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
         · rw [ite_yes taken] at out ⊢
           obtain ⟨fits, rel'⟩ := out
           exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.refuse m _ ⟨sb, not6⟩
-            (fun f => absurd f.2.1 (by rw [dfs]; simp))) fits, rel'⟩
+            (fun f => absurd f.2.1 (by rw [dfs]; simp))
+            (fun f => absurd f.1 (by rw [v4]; simp))) fits, rel'⟩
         · rw [ite_no taken] at out ⊢
           obtain ⟨same, nofit⟩ := out
           refine ⟨same, fun ⟨m', adm⟩ => ?_⟩
