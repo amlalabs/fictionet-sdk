@@ -147,6 +147,10 @@ public import FictionetEngineIp.Groups.send6_Ip_id_taken6_loop
 public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.send6_Ip_fragmentable6
+public import FictionetEngineIp.Groups.send_fragment_charge
+public import FictionetEngineIp.Groups.send_Dropped
+public import FictionetEngineIp.Groups.send_Ip_oldest_sent_charges_loop
+public import FictionetEngineIp.Groups.send_Ip_dropped
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_place_fragment
 public import FictionetEngineIp.Groups.send_Ip_fragment_frame_loop
@@ -166,7 +170,7 @@ public import FictionetEngineIp.Groups.walk6_be32_before_loop
 public import FictionetEngineIp.Groups.walk6_Order
 public import FictionetEngineIp.Groups.walk6_Walk
 public import FictionetEngineIp.Groups.walk6_OptionWalk
-public import FictionetEngineIp.Groups.walk6_jumbo_absent
+public import FictionetEngineIp.Groups.walk6_jumbo_unbounded
 public import FictionetEngineIp.Groups.walk6_OptionStep
 public import FictionetEngineIp.Groups.walk6_fragment_step
 public import FictionetEngineIp.Groups.receive6_Released
@@ -288,6 +292,7 @@ public import FictionetEngineIp.Groups.send_Ip_first_charge
 public import FictionetEngineIp.Groups.send_request_of
 public import FictionetEngineIp.Groups.send_Ip_icmp_routable_loop
 public import FictionetEngineIp.Groups.send_Plan_Insts_CoreCloneClone_clone
+public import FictionetEngineIp.Groups.send_Dropped_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.send6_Plan6_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.types_Address_Insts_CoreCloneClone
 public import FictionetEngineIp.Groups.types_Address_Insts_CoreMarkerStructuralPartialEq

@@ -21,23 +21,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::walk6::jumbo_absent]:
+/-- [fictionet_engine_ip::walk6::jumbo_unbounded]:
     Source: 'engines/ip/src/walk6.rs' -/
-def walk6.jumbo_absent (p : Slice Std.U8) : Result Bool := do
+def walk6.jumbo_unbounded (p : Slice Std.U8) : Result Bool := do
   let i ← wire.be16 p 4#usize
   if i != 0#u16
   then ok false
-  else let o ← walk6.jumbo_field6 p
-       ok (core.option.Option.is_none o)
+  else
+    let o ← walk6.jumbo_field6 p
+    match o with
+    | none => ok true
+    | some length => ok (length <= 65535#u32)
 
 /-- [fictionet_engine_ip::walk6::missing_jumbo]:
     Source: 'engines/ip/src/walk6.rs' -/
 def walk6.missing_jumbo
   (p : Slice Std.U8) (nh : Std.U8) (order : walk6.Order) : Result Bool := do
   match order with
-  | walk6.Order.First => if nh != 0#u8
-                         then ok false
-                         else walk6.jumbo_absent p
+  | walk6.Order.First =>
+    if nh != 0#u8
+    then ok false
+    else walk6.jumbo_unbounded p
   | walk6.Order.Later => ok false
 
 end fictionet_engine_ip

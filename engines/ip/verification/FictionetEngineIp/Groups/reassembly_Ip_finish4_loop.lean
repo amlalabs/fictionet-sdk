@@ -96,31 +96,35 @@ def reassembly.Ip.finish4
       let out_len ← ihl + i5
       let header := Array.repeat 60#usize 0#u8
       let header1 ← reassembly.Ip.finish4_loop head ihl header 0#usize
+      let header2 ←
+        if first.field < 60#usize
+        then Array.update header1 first.field first.next
+        else ok header1
       let source ← wire.be32 head 12#usize
       let destination ← wire.be32 head 16#usize
-      let protocol ← Array.index_usize header1 9#usize
-      let i6 ← Array.index_usize header1 1#usize
+      let protocol ← Array.index_usize header2 9#usize
+      let i6 ← Array.index_usize header2 1#usize
       let i7 ← lift (i6 &&& 252#u8)
       let i8 ← lift (i7 ||| code)
-      let header2 ← Array.update header1 1#usize i8
+      let header3 ← Array.update header2 1#usize i8
       let i9 ← out_len >>> 8#i32
       let i10 ← lift (UScalar.cast .U8 i9)
-      let header3 ← Array.update header2 2#usize i10
+      let header4 ← Array.update header3 2#usize i10
       let i11 ← lift (UScalar.cast .U8 out_len)
-      let header4 ← Array.update header3 3#usize i11
-      let i12 ← Array.index_usize header4 6#usize
+      let header5 ← Array.update header4 3#usize i11
+      let i12 ← Array.index_usize header5 6#usize
       let i13 ← lift (i12 &&& 192#u8)
-      let header5 ← Array.update header4 6#usize i13
-      let (_, index_mut_back) ← Array.index_mut_usize header5 7#usize
+      let header6 ← Array.update header5 6#usize i13
+      let (_, index_mut_back) ← Array.index_mut_usize header6 7#usize
       let draft ← bufferBufferInst.draft out_len
       let draft1 ←
         if ihl <= 60#usize
         then
           do
-          let header6 := index_mut_back 0#u8
+          let header7 := index_mut_back 0#u8
           let s1 ←
             core.array.Array.index (core.ops.index.IndexSlice
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) header6
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) header7
               { «end» := ihl }
           bufferBufferInst.write draft 0#usize s1
         else ok draft
@@ -135,12 +139,16 @@ def reassembly.Ip.finish4
       let draft3 ← bufferBufferInst.write draft2 i15 s1
       let whole ← bufferBufferInst.«seal» draft3
       let t ← bufferBufferInst.corecloneCloneInst.clone whole
-      let (_, self1) ←
+      let (taken, self1) ←
         receive.Ip.dispatch4 bufferBufferInst self source destination protocol
           { buf := t, span := { start := 0#usize, «end» := ihl } }
           { buf := whole, span := { start := ihl, «end» := out_len } }
           first.invoking first.reportable true found
-      ok (true, self1)
+      if taken
+      then ok (true, self1)
+      else
+        let self2 ← reassembly.Ip.free_slot bufferBufferInst self1 found
+        ok (true, self2)
 
 /-- [fictionet_engine_ip::reassembly::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::fragment4]:
     Source: 'engines/ip/src/reassembly.rs' -/

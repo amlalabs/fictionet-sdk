@@ -67,7 +67,7 @@ fn routed_via<B: AsRef<[u8]>>(p: &Sent<B>, address: u32) -> bool {
 
 /// `IpSpec.quoteMatches false q p`: the quoted IPv4 header `q` names the
 /// kept sent packet `p` by its immutable fields and quoted data (RFC 1191
-/// 6.3; RFC 8201 4): the source, the destination (or an address of its
+/// 6.3; RFC 8201 4): Version 4, the source, the destination (or an address of its
 /// source route), the protocol, the Identification unless `p` had Don't
 /// Fragment set, and every quoted data octet equal to `p`'s.
 fn quote_matches4<B: AsRef<[u8]>>(quote: &[u8], p: &Sent<B>) -> bool {
@@ -83,6 +83,10 @@ fn quote_matches4<B: AsRef<[u8]>>(quote: &[u8], p: &Sent<B>) -> bool {
     };
     let ihl = (byte_at(q, 0) & 15) as usize * 4;
     if (q.len() < 20) | (ihl < 20) | (ihl > q.len()) {
+        return false;
+    }
+    // The Version is immutable: a quote of another version names nothing.
+    if byte_at(q, 0) >> 4 != 4 {
         return false;
     }
     if be32(q, 12) != sent_be32(p, 12) {
@@ -293,7 +297,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let outputs = noticed as usize + some_count(&error);
         let charge = added + notice_charge + output_charge(&error);
-        if self.received.len() + outputs > Q {
+        if outputs > Q - self.received.len() {
             return false;
         }
         if (at >= H) & self.paths.is_full() {
@@ -343,11 +347,14 @@ fn sent_octets6<B: AsRef<[u8]>>(p: &Sent<B>) -> ([u8; QUOTE_ROOM6], usize) {
     (out, n)
 }
 
-/// Whether the quote `q` and the kept sent packet `p` agree on the Next
+/// Whether the quote `q` and the kept sent packet `p` agree on the Version (6), the Next
 /// Header and both addresses (octets 6 and 8 to 40), as `quote_matches6`
 /// requires; false when either holds fewer than 40 octets.
 fn fixed_match6<B: AsRef<[u8]>>(q: &[u8], p: &Sent<B>) -> bool {
     if (q.len() < 40) | (sent_len(p) < 40) {
+        return false;
+    }
+    if q[0] >> 4 != 6 {
         return false;
     }
     let mut same = q[6] == sent_at(p, 6);
@@ -394,10 +401,14 @@ fn quoted_protocol6(x: &[u8]) -> Option<(u8, usize)> {
 
 /// `IpSpec.quoteMatches true q p`: the quoted IPv6 packet `q`, cut to the
 /// octets the history keeps, names the kept sent octets `sent` by the
-/// addresses, the Payload Length, the Next Header and the quoted
+/// Version 6, the addresses, the Payload Length, the Next Header and the quoted
 /// upper-layer octets (RFC 8201 4).
 fn quote_matches6(q: &[u8], sent: &[u8]) -> bool {
     if (q.len() < 40) | (sent.len() < 40) {
+        return false;
+    }
+    // The Version is immutable: a quote of another version names nothing.
+    if q[0] >> 4 != 6 {
         return false;
     }
     let mut k = 8;
@@ -544,7 +555,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let outputs = noticed as usize + some_count(&error);
         let charge = added + notice_charge + output_charge(&error);
-        if self.received.len() + outputs > Q {
+        if outputs > Q - self.received.len() {
             return false;
         }
         if (at >= H) & self.paths.is_full() {
