@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 28, unchanged since
+Input count against the spec's 15 (end of round 29, unchanged since
 round 23): 13 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
@@ -56,6 +56,36 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 29 (main had not moved, `f1fecf0200`; Fable round-28 check: no
+findings; Astra file: two coordinator notes since round 28, verdicts
+below; `rebuild/codec-perf` has no commit past main yet, so nothing to
+merge. Step 4's `qr = true` side still waits on open item 1, so the round
+went on with step 5, which waits on nothing; no input reaches the first
+list this round for that reason):
+
+- `bceb29886f`: Rust `zones::valid_name` (`Dns.Name.Valid` of a name in
+  wire form: labels of 1 to 63 octets, at most 255 octets in all; a label
+  of 64 to 255 octets can be written and is refused), `zones::name_end`,
+  `zones::record_fields_ok` (the clauses of `Zone.Valid`'s per-record
+  conjunct that read only the owner and the fixed fields: valid owner
+  below the origin, the zone's CLASS, TTL high bit clear, TYPE not 41 and
+  not 251 to 255). `DnsEngineRust/ZoneRecords.lean`: the record layout
+  (`recordWire`, `RecordAt`: owner, TYPE, CLASS, TTL, 4-octet RDATA
+  length, literal RDATA), `valid_name_spec`, `name_end_spec`,
+  `record_fields_ok_spec` (`= decide RecordFieldsOk`).
+- Next commit: Rust `message::be32`, `zones::record_end`,
+  `records_fields_ok`, `zone_fields_ok` (origin and primary valid, CLASS
+  not 255, primary not the origin, every record's fields), `has_apex_ns`.
+  `DnsEngineRust/ZoneFields.lean`: `RecordsAt`, `ZoneAt` (origin, CLASS,
+  primary, a 4-octet record count, the records), `zone_valid_iff`
+  (`Zone.Valid z ↔ ZoneFieldsOk z ∧ ZoneRest z`, the rest being the
+  clauses that compare records or read RDATA), `be32_at`,
+  `record_end_spec`, `records_fields_ok_loop_spec`, `zone_fields_ok_spec`
+  (`= decide (ZoneFieldsOk z)`), and `zoneAt_wire` (the layout of every
+  `Writable` zone meets `ZoneAt` at any position of any octets, so the
+  premise is never empty). `DnsEngineRust/ZoneApex.lean`:
+  `has_apex_ns_spec` (`Zone.Valid`'s apex NS clause). Rust tests for each.
 
 Round 28 (main moved to `f1fecf0200`, candidate 8s, merged in
 `ae88f1ae51` with no conflict; Fable round-27 check: no findings; Astra
@@ -679,6 +709,24 @@ Round 11 (main had not moved, `64c137f81d`):
   `rel_iff : Rel cfg st s ↔ Inv cfg st ∧ s = viewOf st`.
 
 ## Verdicts
+
+Fable round-28 check: no findings.
+
+Astra file, rechecked in round 29 (two sections added after the 21:07
+review, neither a finding against the code):
+- 22:55 coordinator, use Sol more for bulk work: noted. This round's work
+  was new Rust and new loop proofs with no settled pattern to repeat, so
+  nothing was handed to Sol. Once the zone checks' loop pattern is set
+  (`records_fields_ok_loop_spec`, `has_apex_ns_loop_spec`), the remaining
+  per-record scans of step 5 (the SOA count, the TTL-per-set and
+  duplicate pairs, the CNAME rule) are the next candidates for a Sol job
+  per `SOL-BULK.md`.
+- 23:45 coordinator, the shared codec speedup has an owner
+  (`rebuild/codec-perf`): accepted; it replaces this lane's plan to ask
+  for that branch (open item 8 (a)). Checked in round 29: the branch has
+  no commit past main (`f1fecf0200`), so nothing to merge yet. DNS-H1 and
+  CROSS-H1 stay open until its commits are posted; then merge them and
+  add the bulk header case here.
 
 Fable round-27 check: no findings.
 
@@ -1331,10 +1379,31 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    "Step 5 design" below, and its one spec obligation that is not Rust
    (deciding `RDataOnLoad` from literal octets) is proved
    (`DnsZoneLoad.provisioned_onLoad_iff`). Round 28: the Rust flat-name
-   reads are done (`zones.rs`, `FlatNames.lean`). Next, in this order:
-   the `Zone.Valid` checks, the authority functions, `availableAddresses`,
-   then `Input::ReplaceZones` with `Rel.zones` as a view and the answer
-   path on the real plan.
+   reads are done (`zones.rs`, `FlatNames.lean`). Round 29: the zone set's
+   layout (`RecordAt`, `RecordsAt`, `ZoneAt`, `zoneAt_wire`), the split
+   `zone_valid_iff` (`Zone.Valid ↔ ZoneFieldsOk ∧ ZoneRest`), and the
+   checks that need no comparison of records: `zone_fields_ok_spec`
+   (all of `ZoneFieldsOk`) and `has_apex_ns_spec` (`ZoneRest`'s first
+   clause). Next, in this order:
+   - the rest of `ZoneRest`, each a scan over the records in the
+     pattern of `has_apex_ns_loop_spec`: exactly one SOA, owned by the
+     origin, whose MNAME is the primary (MNAME is the first name of the
+     SOA RDATA, at the RDATA start, `FlatAt`); `A6PadsOnLoad` (TYPE 38,
+     CLASS 1: the prefix length octet and the first address octet);
+     `RDataOnLoad` as `length < 2^16` under `Provisioned`
+     (`provisioned_onLoad_iff`; the 4-octet length field is already read
+     by `record_end`); one TTL per set and no duplicates (pairs of
+     records: `sameSet` needs `covered`, the first two RDATA octets of
+     TYPE 24 and 46; `sameRecord` needs `Dns.RData.canon` of literal
+     RDATA, which folds the case of the names inside it, so a
+     per-format name walk); the CNAME rule; `Dns.ZoneNxtUnique`. The
+     scans after the SOA one are good Sol jobs once one pair scan is
+     proved.
+   - then `zones_valid`: every zone (a walk of zones with `zone_end`),
+     the pairwise origin/CLASS rule, `localTargetsOK`;
+   - the authority functions, `availableAddresses`, then
+     `Input::ReplaceZones` with `Rel.zones` as a view and the answer path
+     on the real plan.
 7. Step 6: `wake` is done (round 25, `wake_spec`, `WakeRun.lean`). Left:
    remove `Covered` (needs `message` and `replaceZones`), Holds and Room,
    and the Machines lift (`core/verification/Machine.lean` takes `wake :
@@ -1354,7 +1423,9 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    (b) encode's second pass, which re-parses the assembled message to
    check it (kept, as the owner asked); a cheaper check would validate
    while emitting, which changes when errors appear, so it needs a design
-   choice. Table: `engine-dns-target/msgs/dns-codec-perf-r26.md`. Also on the
+   choice. Since 23:45 (coordinator) (a) has an owner,
+   `rebuild/codec-perf`; merge its commits when they are posted (none
+   past main at the end of round 29). Table: `engine-dns-target/msgs/dns-codec-perf-r26.md`. Also on the
    engine side: `outstanding` (used by `close_if_idle` and `wake`) scans
    the asked queue, every lookup's attempts and the output queue per
    connection; a per-connection count of outstanding work would make it
