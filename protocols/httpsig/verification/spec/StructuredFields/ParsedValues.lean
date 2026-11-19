@@ -328,12 +328,19 @@ private theorem field_parse_encodable (kind : Kind) (input : List Char) (value :
       have unique : uniqueKeys entries = true := by simpa [uniqueKeys] using valid.1
       exact ⟨⟨List.intercalate [',', ' '] parts, by simp [serialize, unique, partsEncoded]⟩, rfl⟩
 
+/-- The parsed value has the selected top-level kind and admits canonical emission. -/
+theorem parsed_field_serializes (kind : Kind) (input : List Char) (value : Field)
+    (parsed : parse kind input = some value) :
+    Kind.ofField value = kind ∧ ∃ wire, serialize value = some wire := by
+  obtain ⟨⟨wire, encoded⟩, kindEq⟩ := field_parse_encodable kind input value parsed
+  exact ⟨kindEq, wire, encoded⟩
+
 /-- A successfully parsed field always has a canonical serialization which
     reparses to the same value using the original top-level field kind. -/
 theorem parsed_value_roundTrip (kind : Kind) (wire : List UInt8) (value : Field)
     (parsed : parseBytes kind wire = some value) :
     ∃ canonical, serializeBytes value = some canonical ∧ parseBytes kind canonical = some value := by
-  obtain ⟨⟨chars, written⟩, kindEq⟩ := field_parse_encodable kind _ value parsed
+  obtain ⟨kindEq, chars, written⟩ := parsed_field_serializes kind _ value parsed
   have encoded := show serializeBytes value = some (chars.map fun c => UInt8.ofNat c.toNat) by
     simp [serializeBytes, written]
   exact ⟨_, encoded, kindEq ▸ field_roundTrip value _ encoded⟩
