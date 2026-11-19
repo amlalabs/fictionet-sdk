@@ -1,6 +1,8 @@
 import IpRustAdvise
 import IpRustSizes
 import IpRustEncode
+import IpAddressView
+import RoutesHost4
 
 /-! # The next hop of a send
 
@@ -62,6 +64,19 @@ theorem limited4_a4 (d : U32) : IpSpec.limited4 (a4 d) = decide (d = core.num.U3
   · simp only [e, decide_false, beq_eq_false_iff_ne]
     exact Ne.symm e
 
+/-- Reading the octets of a Rust IPv4 address recovers its bits. -/
+theorem addr4_a4 (a : U32) : IpSpec.Interface.addr4 (a4 a) = a.bv := by
+  exact IpSpec.AddressView.addr4_natBytes a.bv
+
+/-- The strict-route first hop may be connected or required to stay on the link. -/
+theorem reachable4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (src dst : U32) :
+    send.Ip.reachable4 inst s src dst =
+      ok (IpSpec.reachable4 (conf s.config Q S F H) (a4 src) (a4 dst)) := by
+  unfold send.Ip.reachable4
+  simp only [RoutesHost4.must_send_direct4_spec, connected4_spec s.config Q S F H,
+    bind_ok, IpSpec.reachable4, addr4_a4]
+
 /-- The engine's direct test is the spec's, for a source and destination of
 one family (every send's). -/
 theorem direct_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
@@ -71,8 +86,9 @@ theorem direct_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
   cases src <;> cases dst <;> simp only [isV6, Bool.false_eq_true, Bool.true_eq_false] at fam
   · rename_i x d
     unfold send.Ip.direct
-    simp only [multicast4_spec, connected4_spec s.config Q S F H, bind_ok, IpSpec.direct, isV6,
-      Bool.false_eq_true, ↓reduceIte, IpSpec.direct4, addr, limited4_a4]
+    simp only [RoutesHost4.must_send_direct4_spec, multicast4_spec,
+      connected4_spec s.config Q S F H, bind_ok, IpSpec.direct, isV6,
+      Bool.false_eq_true, ↓reduceIte, IpSpec.direct4, addr, limited4_a4, addr4_a4]
   · rename_i x d
     unfold send.Ip.direct
     simp only [multicast6_spec, on_link_to6_spec s.config Q S F H, bind_ok, IpSpec.direct, isV6,
@@ -254,6 +270,8 @@ end IpRust
 
 #print axioms IpRust.multicast4_spec
 #print axioms IpRust.multicast6_spec
+#print axioms IpRust.addr4_a4
+#print axioms IpRust.reachable4_spec
 #print axioms IpRust.direct_spec
 #print axioms IpRust.working_gateway_loop_spec
 #print axioms IpRust.default_gateway_spec

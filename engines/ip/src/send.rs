@@ -206,12 +206,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         None
     }
 
-    /// RFC 1122 3.3.1.1 and RFC 4861 5.2: whether the destination goes
-    /// straight to the link (`IpSpec.direct`).
+    /// Whether the destination goes straight to the link (`IpSpec.direct`):
+    /// RFC 3927 2.6.2, RFC 1122 3.3.1.1 and RFC 4861 5.2.
     fn direct(&self, source: &Address, destination: &Address) -> bool {
         match (source, destination) {
             (Address::V4(s), Address::V4(d)) => {
-                (*d == u32::MAX) | multicast4(*d) | self.config.connected4(*s, *d)
+                fictionet_core::routes::must_send_direct4(*s, *d)
+                    | (*d == u32::MAX)
+                    | multicast4(*d)
+                    | self.config.connected4(*s, *d)
             }
             (_, Address::V6(d)) => multicast6(*d) | self.config.on_link_to6(*d),
             (Address::V6(_), Address::V4(d)) => {
@@ -248,9 +251,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
+    /// A directly reachable first hop (`IpSpec.reachable4`) for a Strict Source
+    /// Route: a connected network or either link-local endpoint
+    /// (RFC 791 3.1 and RFC 3927 2.6.2).
+    fn reachable4(&self, source: u32, destination: u32) -> bool {
+        fictionet_core::routes::must_send_direct4(source, destination)
+            | self.config.connected4(source, destination)
+    }
+
     /// Where the header of an IPv4 send with options `asked` ends, when they may
     /// be sent (`IpSpec.Sendable4`, RFC 791 3.1): at most 40 octets, valid
-    /// (`SendOptions4`), and a strict route only to a connected destination
+    /// (`SendOptions4`), and a strict route only to a directly reachable destination
     /// (RFC 1122 3.2.1.8(c)). The padded area is checked as asked: stamping
     /// it for the wire (`put_options4`) keeps every rule.
     fn header_end4(&self, asked: &[u8], source: u32, destination: u32) -> Option<usize> {
@@ -262,7 +273,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !sendable_options4(&padded[..], end) {
             return None;
         }
-        if strict_route4(&padded[..], end) & !self.config.connected4(source, destination) {
+        if strict_route4(&padded[..], end) & !self.reachable4(source, destination) {
             return None;
         }
         Some(end)
@@ -694,7 +705,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 area[20 + k] = wanted[k];
                 k += 1;
             }
-            if strict_route4(&area[..], 20 + len) & !self.config.connected4(s, d) {
+            if strict_route4(&area[..], 20 + len) & !self.reachable4(s, d) {
                 return false;
             }
         }
