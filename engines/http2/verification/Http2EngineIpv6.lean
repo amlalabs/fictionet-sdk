@@ -436,6 +436,422 @@ theorem hex_groups_loop_spec (s : Slice U8) (tail : Usize) (ht : tail.val ≤ s.
       refine ⟨_, rfl, hc, ?_⟩
       simp [groupsAfter, restG, show ¬ a.val < tail.val by omega]
 
+/-! ## `ipv4_words` against `ipv4B` -/
+
+theorem octet_injective : Function.Injective octet := by
+  intro x y h
+  have := octet_inj x y
+  rw [h, beq_self_eq_true] at this
+  exact of_decide_eq_true this.symm
+
+/-- `splitL` at one separator on engine octets. -/
+theorem splitL_octets (c : U8) (l : List U8) :
+    splitL [octet c] (l.map octet) = (l.splitOn c).map (List.map octet) := by
+  rw [show [octet c] = [c].map octet from rfl,
+    splitL_map octet octet_injective [c] _ l (Nat.lt_succ_self _), splitL_one]
+
+/-- The two words `ipv4B` makes of its four numbers. -/
+def v4Words : List Nat → Option (List Nat)
+  | [a, b, c, d] => if [a, b, c, d].all (· < 256) then some [256 * a + b, 256 * c + d] else none
+  | _ => none
+
+theorem ipv4B_eq (q : List UInt8) :
+    ipv4B q = ((splitL [46] q).mapM Http2Spec.Interface.decimal).bind v4Words := by
+  unfold ipv4B
+  cases (splitL [46] q).mapM Http2Spec.Interface.decimal with
+  | none => rfl
+  | some vs =>
+    rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩⟩ <;> rfl
+
+theorem v4Words_len (l : List Nat) (h : l.length ≠ 4) : v4Words l = none := by
+  rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩⟩ <;> simp_all [v4Words]
+
+theorem v4Words_big (l : List Nat) (x : Nat) (hx : x ∈ l) (h : 256 ≤ x) : v4Words l = none := by
+  rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩⟩ <;> try rfl
+  simp only [v4Words, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+    decide_eq_true_eq]
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+  split
+  · exfalso; omega
+  · rfl
+
+/-- What the spec makes of the numbers `ps` already read and the parts `P`
+still to read. -/
+def v4After (ps : List Nat) (P : List (List U8)) : Option (List Nat) :=
+  (P.mapM (fun p => Http2Spec.Interface.decimal (p.map octet))).bind (fun vs => v4Words (ps ++ vs))
+
+theorem v4After_cons (ps : List Nat) (p : List U8) (P : List (List U8)) :
+    v4After ps (p :: P) =
+      (Http2Spec.Interface.decimal (p.map octet)).bind (fun v => v4After (ps ++ [v]) P) := by
+  unfold v4After
+  rw [List.mapM_cons]
+  cases Http2Spec.Interface.decimal (p.map octet) with
+  | none => rfl
+  | some v => cases P.mapM (fun p => Http2Spec.Interface.decimal (p.map octet)) <;> simp
+
+theorem v4After_nil (ps : List Nat) : v4After ps [] = v4Words ps := by
+  simp [v4After]
+
+theorem v4After_long (ps : List Nat) (P : List (List U8)) (h : 4 < ps.length) :
+    v4After ps P = none := by
+  unfold v4After
+  cases P.mapM (fun p => Http2Spec.Interface.decimal (p.map octet)) with
+  | none => rfl
+  | some vs => exact v4Words_len _ (by simp; omega)
+
+theorem v4After_big (ps : List Nat) (P : List (List U8)) (x : Nat) (hx : x ∈ ps) (h : 256 ≤ x) :
+    v4After ps P = none := by
+  unfold v4After
+  cases P.mapM (fun p => Http2Spec.Interface.decimal (p.map octet)) with
+  | none => rfl
+  | some vs => exact v4Words_big _ x (List.mem_append_left _ hx) h
+
+/-- The parts of `s[a..e]` at ".", none once `a` is past `e`. -/
+def restP (s : Slice U8) (a e : Nat) : List (List U8) :=
+  if a ≤ e then (seg s a e).splitOn 46#u8 else []
+
+theorem restP_cons (s : Slice U8) (a e r : Nat) (he : e ≤ s.val.length)
+    (hf : FindsAt s a e 46#u8 r) :
+    restP s a e = seg s a r :: restP s (r + 1) e := by
+  have hae : a ≤ e := le_trans hf.1 hf.2.1
+  have hre : r ≤ e := hf.2.1
+  unfold restP
+  simp only [hae, ↓reduceIte]
+  rw [split_seg s a r e 46#u8 he hf]
+  by_cases hr : r < e
+  · simp [hr, show r + 1 ≤ e by omega]
+  · have : r = e := by omega
+    subst this
+    simp
+
+theorem take_set_succ (l : List U32) (k : Nat) (x : U32) (hk : k < l.length) :
+    (l.set k x).take (k + 1) = l.take k ++ [x] := by
+  rw [List.take_add_one, List.take_set_of_le (by omega)]
+  simp [hk]
+
+theorem ipv4_words_loop_spec (s : Slice U8) (e : Usize) (into : fictionet_engine_http2.fields.Words)
+    (he : e.val ≤ s.val.length) (he1 : e.val < Usize.max) (hc : into.count.val ≤ 8) :
+    ∀ (n : Nat) (parts : Array U32 4#usize) (count at0 : Usize), e.val + 1 - at0.val ≤ n →
+      at0.val ≤ e.val + 1 → count.val ≤ 4 →
+      (∀ x ∈ parts.val.take count.val, x.val < 256) →
+      ∃ r, fictionet_engine_http2.fields.ipv4_words_loop s e into parts count at0 = ok r ∧
+        CapIs r ((v4After ((parts.val.take count.val).map (·.val)) (restP s at0.val e.val)).map
+          (wordsOf into ++ ·)) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro parts count at0 hn hat hc4 hps
+    rw [fictionet_engine_http2.fields.ipv4_words_loop]
+    have hpl : parts.val.length = 4 := by simp
+    by_cases hle : at0 ≤ e
+    · have hlev : at0.val ≤ e.val := (UScalar.le_equiv _ _).mp hle
+      obtain ⟨stop, hstop, hfs⟩ := find_spec s at0 e 46#u8 hlev he
+      have hse : stop.val ≤ e.val := hfs.2.1
+      have has : at0.val ≤ stop.val := hfs.1
+      simp only [hle, ↓reduceIte, hstop, bind_ok, digits_spec s at0 stop (by omega)]
+      rw [restP_cons s at0.val e.val stop.val he hfs, v4After_cons]
+      by_cases hempty : stop = at0
+      · have hv : stop.val = at0.val := by rw [hempty]
+        simp only [hempty, decide_true, Bool.true_or, ↓reduceIte]
+        refine ⟨none, rfl, Or.inl ?_⟩
+        rw [seg_nil s _ _ (by omega)]
+        rfl
+      · have hlt : at0.val < stop.val := by
+          have : stop.val ≠ at0.val := fun h => hempty (UScalar.eq_of_val_eq h)
+          omega
+        by_cases hd : (seg s at0.val stop.val).all isDigit = true
+        · rw [decimal_seg s _ _ hlt (by omega) hd]
+          simp only [hempty, hd, decide_false, Bool.false_or, Option.bind_some]
+          by_cases h4 : count = 4#usize
+          · have h4v : count.val = 4 := by rw [h4]; rfl
+            simp only [h4, decide_true]
+            refine ⟨none, rfl, Or.inl ?_⟩
+            rw [v4After_long _ _ (by simp)]
+            rfl
+          · simp only [h4, decide_false]
+            have h4v : count.val < 4 := by
+              have : count.val ≠ 4 := fun h => h4 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+              omega
+            obtain ⟨r, hr, hri, hrv⟩ := decimal_below_val s at0 stop 256#u64 (by omega) (by omega)
+              (by simp) hd
+            simp only [hr, bind_ok]
+            rw [show (256#u64 : U64).val = 256 from rfl] at hri
+            cases r with
+            | none =>
+              refine ⟨none, rfl, Or.inl ?_⟩
+              simp only [Option.isSome_none] at hri
+              rw [v4After_big _ _ (num 0 (seg s at0.val stop.val)) (by simp)
+                (by have := of_decide_eq_false hri.symm; omega)]
+              rfl
+            | some v =>
+              have hvv := hrv v rfl
+              have h256 : v.val < 256 := by
+                simp only [Option.isSome_some] at hri
+                have := of_decide_eq_true hri.symm; omega
+              have hcast : (UScalar.cast .U32 v).val = v.val :=
+                UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by simp [UScalarTy.numBits]; omega)
+              obtain ⟨a, ha, hav⟩ := ok_of_spec (Array.update_spec parts count (UScalar.cast .U32 v)
+                (by simp; omega))
+              obtain ⟨c1, hc1, hc1v⟩ := usize_add count 1#usize (by simp; scalar_tac)
+              obtain ⟨a1, ha1, ha1v⟩ := usize_add stop 1#usize (by simp; omega)
+              have hc1v' : c1.val = count.val + 1 := by simpa using hc1v
+              have ha1v' : a1.val = stop.val + 1 := by simpa using ha1v
+              simp only [lift, bind_ok, ha, hc1, ha1]
+              have htake : a.val.take c1.val = parts.val.take count.val ++ [UScalar.cast .U32 v] := by
+                rw [hav, hc1v']
+                have : (parts.set count (UScalar.cast .U32 v)).val =
+                    parts.val.set count.val (UScalar.cast .U32 v) := by simp
+                rw [this, take_set_succ _ _ _ (by omega)]
+              obtain ⟨r', hr', hcap⟩ := ih (e.val + 1 - a1.val) (by omega) a c1 a1 le_rfl (by omega)
+                (by omega) (by
+                  rw [htake]
+                  intro x hx
+                  rcases List.mem_append.mp hx with hx | hx
+                  · exact hps x hx
+                  · simp only [List.mem_singleton] at hx; rw [hx, hcast]; exact h256)
+              refine ⟨r', hr', ?_⟩
+              rw [htake, ha1v'] at hcap
+              simpa [hcast, hvv] using hcap
+        · have hd' : (seg s at0.val stop.val).all isDigit = false := by simpa using hd
+          simp only [hd', Bool.false_eq_true, not_false_eq_true, decide_true, Bool.or_true,
+            Bool.true_or, ↓reduceIte]
+          refine ⟨none, rfl, Or.inl ?_⟩
+          rw [decimal_octets, hd']
+          simp
+    · have hgt : e.val + 1 = at0.val := by
+        have := (UScalar.le_equiv at0 e).not.mp hle; omega
+      have hrest : restP s at0.val e.val = [] := by
+        unfold restP; simp only [show ¬ at0.val ≤ e.val by omega, ↓reduceIte]
+      rw [hrest, v4After_nil]
+      obtain ⟨i, hi, hiv⟩ := usize_add into.count 2#usize (by simp; scalar_tac)
+      have hiv' : i.val = into.count.val + 2 := by simpa using hiv
+      simp only [hle, ↓reduceIte, hi, bind_ok]
+      have hlen : ((parts.val.take count.val).map (·.val)).length = count.val := by
+        simp; omega
+      by_cases h4 : count = 4#usize
+      · have h4v : count.val = 4 := by rw [h4]; rfl
+        obtain ⟨x0, hx0, hx0v⟩ := ok_of_spec (Array.index_usize_spec parts 0#usize (by simp))
+        obtain ⟨x1, hx1, hx1v⟩ := ok_of_spec (Array.index_usize_spec parts 1#usize (by simp))
+        obtain ⟨x2, hx2, hx2v⟩ := ok_of_spec (Array.index_usize_spec parts 2#usize (by simp))
+        obtain ⟨x3, hx3, hx3v⟩ := ok_of_spec (Array.index_usize_spec parts 3#usize (by simp))
+        rcases hp : parts.val with _ | ⟨p0, _ | ⟨p1, _ | ⟨p2, _ | ⟨p3, _ | ⟨p4, l⟩⟩⟩⟩⟩ <;>
+          rw [hp] at hpl <;> simp at hpl
+        simp only [hp] at hx0v hx1v hx2v hx3v
+        simp only [List.getElem_cons_zero, List.getElem_cons_succ,
+          show (0#usize : Usize).val = 0 from rfl, show (1#usize : Usize).val = 1 from rfl,
+          show (2#usize : Usize).val = 2 from rfl, show (3#usize : Usize).val = 3 from rfl]
+          at hx0v hx1v hx2v hx3v
+        rw [hp, h4v] at hps
+        have h0 := hps p0 (by simp)
+        have h1 := hps p1 (by simp)
+        have h2 := hps p2 (by simp)
+        have h3 := hps p3 (by simp)
+        have hspec : v4Words ((List.take count.val [p0, p1, p2, p3]).map (·.val)) =
+            some [256 * p0.val + p1.val, 256 * p2.val + p3.val] := by
+          rw [h4v]
+          have hall : [p0.val, p1.val, p2.val, p3.val].all (· < 256) = true := by
+            simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+              decide_eq_true_eq]
+            omega
+          simp only [List.take_succ_cons, List.take_zero, List.map_cons, List.map_nil, v4Words,
+            hall, ↓reduceIte]
+        rw [hspec]
+        by_cases h8 : i > 8#usize
+        · have h8v : 8 < i.val := (UScalar.lt_equiv _ _).mp h8
+          simp only [h4, bne_self_eq_false, h8, decide_true, Bool.or_true, ↓reduceIte]
+          refine ⟨none, rfl, Or.inr ⟨_, rfl, ?_⟩⟩
+          rw [List.length_append, wordsOf_length into hc]
+          simp; omega
+        · have h8v : i.val ≤ 8 := by have := (UScalar.lt_equiv 8#usize i).not.mp h8; simp at this; omega
+          simp only [h4, bne_self_eq_false, h8, decide_false, Bool.or_false, Bool.false_eq_true,
+            ↓reduceIte]
+          have hcl : into.words.val.length = 8 := by simp
+          obtain ⟨i2, hi2, hi2v⟩ := scalar_mul x0 256#u32 (by
+            rw [hx0v]; simp only [show (256#u32 : U32).val = 256 from rfl]; scalar_tac)
+          obtain ⟨i4, hi4, hi4v⟩ := scalar_add i2 x1 (by
+            rw [hi2v, hx0v, hx1v]; simp only [show (256#u32 : U32).val = 256 from rfl]; scalar_tac)
+          obtain ⟨a, ha, hav⟩ := ok_of_spec (Array.update_spec into.words into.count i4
+            (by simp; omega))
+          obtain ⟨i6, hi6, hi6v⟩ := scalar_mul x2 256#u32 (by
+            rw [hx2v]; simp only [show (256#u32 : U32).val = 256 from rfl]; scalar_tac)
+          obtain ⟨i8, hi8, hi8v⟩ := scalar_add i6 x3 (by
+            rw [hi6v, hx2v, hx3v]; simp only [show (256#u32 : U32).val = 256 from rfl]; scalar_tac)
+          obtain ⟨i9, hi9, hi9v⟩ := usize_add into.count 1#usize (by simp; scalar_tac)
+          have hi9v' : i9.val = into.count.val + 1 := by simpa using hi9v
+          obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (Array.update_spec a i9 i8 (by simp; omega))
+          simp only [hx0, hi2, hx1, hi4, ha, hx2, hi6, hx3, hi8, hi9, ha1, bind_ok]
+          refine ⟨_, rfl, by omega, ?_⟩
+          have hw : a1.val.take i.val = into.words.val.take into.count.val ++ [i4, i8] := by
+            rw [ha1v, hav, hiv']
+            have e1 : (into.words.set into.count i4).val = into.words.val.set into.count.val i4 := by
+              simp
+            have e2 : ((into.words.set into.count i4).set i9 i8).val =
+                (into.words.val.set into.count.val i4).set i9.val i8 := by simp
+            rw [e2, hi9v', show into.count.val + 2 = into.count.val + 1 + 1 by omega,
+              take_set_succ _ _ _ (by simp; omega), take_set_succ _ _ _ (by omega)]
+            simp
+          have e4 : i4.val = 256 * p0.val + p1.val := by
+            rw [hi4v, hi2v, hx0v, hx1v]; simp only [show (256#u32 : U32).val = 256 from rfl]; omega
+          have e8 : i8.val = 256 * p2.val + p3.val := by
+            rw [hi8v, hi6v, hx2v, hx3v]; simp only [show (256#u32 : U32).val = 256 from rfl]; omega
+          simp [wordsOf, hw, e4, e8]
+      · have h4v : count.val ≠ 4 := fun h => h4 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+        have hne : (count != 4#usize) = true := by simpa using h4
+        simp only [hne, Bool.true_or, ↓reduceIte]
+        refine ⟨none, rfl, Or.inl ?_⟩
+        rw [v4Words_len _ (by rw [hlen]; exact h4v)]
+        rfl
+
+theorem ipv4B_restP (s : Slice U8) (a e : Nat) (hae : a ≤ e) :
+    ipv4B ((seg s a e).map octet) = v4After [] (restP s a e) := by
+  rw [ipv4B_eq, show (46 : UInt8) = octet 46#u8 from rfl, splitL_octets]
+  unfold v4After restP
+  simp only [hae, ↓reduceIte, List.mapM_map, List.nil_append, Function.comp_def]
+
+/-- RFC 3986 section 3.2.2 (an IPv4address ending an IPv6 literal):
+`ipv4_words` appends the two words `ipv4B` reads, or refuses where the spec
+refuses or would read past eight words. -/
+theorem ipv4_words_spec (s : Slice U8) (a e : Usize) (into : fictionet_engine_http2.fields.Words)
+    (hae : a.val ≤ e.val) (he : e.val ≤ s.val.length) (he1 : e.val < Usize.max)
+    (hc : into.count.val ≤ 8) :
+    ∃ r, fictionet_engine_http2.fields.ipv4_words s a e into = ok r ∧
+      CapIs r ((ipv4B ((seg s a.val e.val).map octet)).map (wordsOf into ++ ·)) := by
+  unfold fictionet_engine_http2.fields.ipv4_words
+  rw [ipv4B_restP s a.val e.val hae]
+  obtain ⟨r, hr, hcap⟩ := ipv4_words_loop_spec s e into he he1 hc _ _ 0#usize a le_rfl (by omega)
+    (by simp) (by simp)
+  refine ⟨r, hr, ?_⟩
+  simp only [show (0#usize : Usize).val = 0 from rfl, List.take_zero, List.map_nil] at hcap
+  exact hcap
+
+/-! ## `ipv6_side` against `ipv6SideB` -/
+
+theorem wordsOf_empty : wordsOf { words := Array.repeat 8#usize 0#u32, count := 0#usize } = [] := by
+  simp [wordsOf]
+
+theorem hex_groups_spec (s : Slice U8) (a t : Usize) (w : fictionet_engine_http2.fields.Words)
+    (hat : a.val ≤ t.val) (ht : t.val ≤ s.val.length)
+    (h58 : a.val < t.val → ∃ h : t.val - 1 < s.val.length, s.val[t.val - 1] = 58#u8)
+    (hc : w.count.val ≤ 8) :
+    ∃ r, fictionet_engine_http2.fields.hex_groups s a t w = ok r ∧
+      CapIs r (groupsAfter (wordsOf w) (restG s a.val t.val)) := by
+  unfold fictionet_engine_http2.fields.hex_groups
+  exact hex_groups_loop_spec s t ht _ w a le_rfl hat h58 hc
+
+/-- A side split at ":" is its groups before the last one, then the last. -/
+theorem side_split (s : Slice U8) (a e t : Nat) (he : e ≤ s.val.length) (hl : LastIs s a e t) :
+    splitL [58] ((seg s a e).map octet) =
+      (restG s a t).map (List.map octet) ++ [(seg s t e).map octet] := by
+  rw [show (58 : UInt8) = octet 58#u8 from rfl, splitL_octets, splitOn_last s a e t he hl]
+  simp [restG]
+
+/-- RFC 3986 section 3.2.2: one side of an IPv6 literal (all of it when it
+has no "::"), its groups as words, an IPv4address last where `allow`. -/
+theorem ipv6_side_spec (s : Slice U8) (a e : Usize) (allow : Bool) (hae : a.val ≤ e.val)
+    (he : e.val ≤ s.val.length) (he1 : e.val < Usize.max) :
+    ∃ r, fictionet_engine_http2.fields.ipv6_side s a e allow = ok r ∧
+      CapIs r (ipv6SideB allow ((seg s a.val e.val).map octet)) := by
+  unfold fictionet_engine_http2.fields.ipv6_side
+  by_cases hae' : a = e
+  · simp only [hae', ↓reduceIte]
+    refine ⟨_, rfl, by simp, ?_⟩
+    rw [wordsOf_empty, seg_nil s _ _ le_rfl]
+    rfl
+  · have hlt : a.val < e.val := by
+      have : a.val ≠ e.val := fun h => hae' (UScalar.eq_of_val_eq h)
+      omega
+    simp only [hae', ↓reduceIte]
+    obtain ⟨t, ht, hl⟩ := last_group_spec s a e hae he
+    have hl' := hl
+    obtain ⟨hat, hte, _, hcase⟩ := hl
+    obtain ⟨r1, hr1, hcap1⟩ := hex_groups_spec s a t
+      { words := Array.repeat 8#usize 0#u32, count := 0#usize } hat (by omega)
+      (fun h => by
+        rcases hcase with h' | ⟨hb, _, h58⟩
+        · omega
+        · exact ⟨hb, h58⟩)
+      (Nat.zero_le _)
+    rw [wordsOf_empty] at hcap1
+    have hz : (seg s a.val e.val).map octet ≠ [] := by
+      have := seg_ne_nil s _ _ hlt he
+      intro h; rw [List.map_eq_nil_iff] at h; rw [h] at this; simp at this
+    rw [ipv6SideB_split allow _ hz _ _ (side_split s a.val e.val t.val he hl'), List.mapM_map]
+    unfold groupsAfter at hcap1
+    simp only [ht, bind_ok, hr1]
+    simp only [Function.comp_def]
+    cases r1 with
+    | none =>
+      refine ⟨none, rfl, ?_⟩
+      rcases hcap1 with h | ⟨ws, h, hlong⟩
+      · left
+        cases hm : (restG s a.val t.val).mapM (fun p => groupB (p.map octet)) with
+        | none => rfl
+        | some x => rw [hm] at h; simp at h
+      · cases hm : (restG s a.val t.val).mapM (fun p => groupB (p.map octet)) with
+        | none => left; rfl
+        | some x =>
+          rw [hm] at h
+          simp only [Option.map_some, Option.some.injEq, List.nil_append] at h
+          subst h
+          cases hb : lastB allow ((seg s t.val e.val).map octet) with
+          | none => left; simp
+          | some b => right; exact ⟨x.flatten ++ b, by simp, by rw [List.length_append]; omega⟩
+    | some words =>
+      obtain ⟨hwc, hws⟩ := hcap1
+      cases hm : (restG s a.val t.val).mapM (fun p => groupB (p.map octet)) with
+      | none => rw [hm] at hws; simp at hws
+      | some x =>
+        rw [hm] at hws
+        simp only [Option.map_some, Option.some.injEq, List.nil_append] at hws
+        simp only [Option.bind_eq_bind, Option.bind_some]
+        obtain ⟨i, hi, hfi⟩ := find_spec s t e 46#u8 hte he
+        have hcont := contains_finds s t.val e.val i.val 46#u8 he hfi
+        rw [octet_46] at hcont
+        simp only [hi, bind_ok]
+        by_cases hdot : i.val < e.val
+        · have hne : (i != e) = true := by
+            simp; intro h; rw [h] at hdot; omega
+          simp only [hne, ↓reduceIte]
+          have hlb : lastB allow ((seg s t.val e.val).map octet) =
+              if allow then ipv4B ((seg s t.val e.val).map octet) else none := by
+            unfold lastB; rw [hcont]; simp [hdot]
+          rw [hlb]
+          cases allow with
+          | false => exact ⟨none, rfl, Or.inl (by simp)⟩
+          | true =>
+            obtain ⟨r, hr, hcap⟩ := ipv4_words_spec s t e words hte he he1 hwc
+            refine ⟨r, hr, ?_⟩
+            rw [hws]
+            simp only [↓reduceIte]
+            cases hv : ipv4B ((seg s t.val e.val).map octet) with
+            | none => rw [hv] at hcap; simpa using hcap
+            | some v => rw [hv] at hcap; simpa using hcap
+        · have hie : i = e := UScalar.eq_of_val_eq (by have := hfi.2.1; omega)
+          simp only [hie, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+          have hlb : lastB allow ((seg s t.val e.val).map octet) =
+              (hexB ((seg s t.val e.val).map octet)).map List.singleton := by
+            unfold lastB; rw [hcont]; simp [hdot]
+          rw [hlb]
+          obtain ⟨r, hr, hrv⟩ := hex_word_spec s t e hte he
+          simp only [hr, bind_ok]
+          rw [← hrv]
+          cases r with
+          | none => exact ⟨none, rfl, Or.inl (by simp)⟩
+          | some word =>
+            obtain ⟨o1, ho1, ho1v⟩ := push_word_spec words word hwc
+            refine ⟨o1, ho1, ?_⟩
+            cases o1 with
+            | none =>
+              right
+              refine ⟨x.flatten ++ [word.val], by simp [List.singleton], ?_⟩
+              rw [List.length_append, hws, wordsOf_length words hwc, ho1v]
+              simp
+            | some w' =>
+              obtain ⟨_, hc', hw'⟩ := ho1v
+              refine ⟨by omega, ?_⟩
+              rw [hw', ← hws]
+              simp [List.singleton]
+
 end Http2EngineIpv6
 
 #print axioms Http2EngineIpv6.hex_word_spec
@@ -444,3 +860,5 @@ end Http2EngineIpv6
 #print axioms Http2EngineIpv6.last_group_spec
 #print axioms Http2EngineIpv6.splitOn_last
 #print axioms Http2EngineIpv6.hex_groups_loop_spec
+#print axioms Http2EngineIpv6.ipv4_words_spec
+#print axioms Http2EngineIpv6.ipv6_side_spec
