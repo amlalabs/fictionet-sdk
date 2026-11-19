@@ -188,6 +188,41 @@ theorem finishEffects_outstanding (before t : TcpSpec.Tcb) (effects : List TcpSp
   intro acc e h
   cases e <;> exact h
 
+/-! ## The start of an event -/
+
+/-- Nothing is taken from an array's first zero places. -/
+theorem taken_zero_len {α : Type} {N : Usize} (a : Array (Option α) N) {len : Usize}
+    (h : len.val = 0) : taken a len = [] := by
+  simp [taken, h]
+
+/-- Every event starts from the relation in the middle of an event with the
+spec TCB of the machine state, nothing released and nothing staged. The
+second part (`releasing = 0`) is the `quiet` premise of `hold_release_mid`
+and `finish_batch_core`. -/
+theorem Rel.mid {W : World B S}
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    (rel : Rel W s a) : Mid W s a a.engine.tcb [] [] ∧ s.releasing.val = 0 := by
+  have o := rel.outlets
+  have f := rel.frame
+  have staged : s.fx_len.val ≤ 24 ∧ (∀ o ∈ s.fx.val.take s.fx_len.val, o.isSome) ∧
+      ([] : List TcpSpec.Effect) = (taken s.fx s.fx_len).map (effect W.view) := by
+    refine ⟨by rw [rel.idle.1]; omega, fun o ho => ?_, ?_⟩
+    · rw [rel.idle.1, List.take_zero] at ho
+      cases ho
+    · rw [taken_zero_len _ rel.idle.1]; rfl
+  have released : ([] : List TcpSpec.Effect) = releasedFx W s := by
+    rw [releasedFx, taken_zero_len _ rel.idle.2]; rfl
+  exact
+    ⟨{ body := rel.body
+       outlets := ⟨o.ip, o.user⟩
+       frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+       staged := staged
+       releasing := Or.inl rel.idle.2
+       released := released
+       owed := rel.owed },
+     rel.idle.2⟩
+
+#print axioms Rel.mid
 
 /-! ## Staging an effect (`push_fx`) -/
 
