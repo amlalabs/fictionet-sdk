@@ -1,3 +1,6 @@
+//! SHA-256 and SHA-384, their HMAC and HKDF, against published vectors, with
+//! streaming, cloning and the HKDF length bounds.
+
 use fictionet_crypto::{Error, Hash, Sha256, Sha384};
 
 fn hex(s: &str) -> Vec<u8> {
@@ -84,7 +87,7 @@ fn published_hkdf() {
 }
 
 fn properties<H: Hash>() {
-    let data: Vec<u8> = (0..521).map(|i| (i % 251) as u8).collect();
+    let data: Vec<u8> = (0..=250).cycle().take(521).collect();
     for split in 0..=data.len() {
         let mut h = H::new();
         h.update(&data[..split]);

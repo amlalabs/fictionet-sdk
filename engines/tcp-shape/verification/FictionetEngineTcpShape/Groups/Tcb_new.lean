@@ -3,8 +3,18 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
-public import FictionetEngineTcpShape.Groups.RECEIVE_BYTES
+public import FictionetEngineTcpShape.Groups.RECEIVE_WINDOW
 public import FictionetEngineTcpShape.Groups.Phase
+public import FictionetEngineTcpShape.Groups.Handshake_INITIAL
+public import FictionetEngineTcpShape.Groups.WindowScale_INITIAL
+public import FictionetEngineTcpShape.Groups.CloseState_INITIAL
+public import FictionetEngineTcpShape.Groups.SendPolicy_INITIAL
+public import FictionetEngineTcpShape.Groups.IpControl_INITIAL
+public import FictionetEngineTcpShape.Groups.TimestampState_INITIAL
+public import FictionetEngineTcpShape.Groups.EcnSettings_INITIAL
+public import FictionetEngineTcpShape.Groups.EcnState_INITIAL
+public import FictionetEngineTcpShape.Groups.SackState_INITIAL
+public import FictionetEngineTcpShape.Groups.KeepAlive_INITIAL
 public import FictionetEngineTcpShape.Groups.Tcb
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,36 +37,32 @@ namespace fictionet_engine_tcp_shape
     Source: 'engines/tcp-shape/src/lib.rs'
     Visibility: public -/
 def Tcb.new (cfg : fictionet_core.rtt.TcpConfig) : Result Tcb := do
-  let i ← lift (UScalar.cast .U32 RECEIVE_BYTES)
   let t ← fictionet_core.rtt.Tcp.new cfg
   ok
     {
       phase := Phase.Closed,
-      passive := false,
-      iss := 0#u32,
-      syn_retransmitted := false,
+      handshake := Handshake.INITIAL,
+      window_scale := WindowScale.INITIAL,
+      closure := CloseState.INITIAL,
+      send_policy := SendPolicy.INITIAL,
+      ip := IpControl.INITIAL,
+      timestamps := TimestampState.INITIAL,
+      ecn_settings := EcnSettings.INITIAL,
+      ecn := EcnState.INITIAL,
+      sack := SackState.INITIAL,
+      keepalive := KeepAlive.INITIAL,
       snd_una := 0#u32,
       snd_next := 0#u32,
       snd_window := 0#u32,
-      scaling := false,
-      scale_enabled := true,
-      send_scale := 0#u8,
-      receive_scale := 0#u8,
       snd_wl1 := 0#u32,
       snd_wl2 := 0#u32,
       max_window := 0#u32,
       max_rcv_right := 0#u32,
-      peer_mss := none,
       snd_up := none,
       rcv_next := 0#u32,
-      rcv_window := i,
+      rcv_window := RECEIVE_WINDOW,
       rcv_up := none,
-      held_fin := none,
       delivered := 0#u64,
-      fin_seq := none,
-      peer_fin := false,
-      end_sent := false,
-      close_queued := false,
       now := 0#u64,
       last_sent_at := 0#u64,
       probe_interval := 1000#u64,
@@ -75,54 +81,17 @@ def Tcb.new (cfg : fictionet_core.rtt.TcpConfig) : Result Tcb := do
           in_recovery := false,
           acknowledged := 0#usize
         },
-      nagle := true,
-      override_timeout := 200#u64,
       r1 := 3#u32,
       r2 := (some 300000#u64),
-      r2_syn := 300000#u64,
-      report_delivery := true,
       challenge_limit := 10#u32,
       challenge_interval := 5000#u64,
-      offered_scale := 7#u8,
       local_mss := 1460#u16,
       mms_r := 1480#u32,
-      byte_counting := false,
-      send_fraction_numerator := 1#u32,
-      send_fraction_denominator := 2#u32,
       receive_fraction_numerator := 1#u32,
       receive_fraction_denominator := 2#u32,
       timer_slack := 100#u64,
       hold_window := false,
-      ipv6 := false,
-      path_mtu := 1500#u32,
-      timestamps_enabled := true,
-      timestamps_active := false,
-      ts_recent := none,
-      last_peer_timestamp := none,
-      last_ack_sent := 0#u32,
-      ts_offset := 0#u32,
-      ts_last_sent := 0#u32,
-      ts_clock_start := 0#u64,
-      ecn_enabled := true,
-      ack_mitigation := false,
-      ecn_active := false,
-      echo_ce := false,
-      cwr_pending := false,
-      congestion_end := 0#u32,
-      sack_enabled := true,
-      sack_peer := false,
-      sack_trigger := none,
-      diffserv := 0#u8,
-      ttl := 64#u8,
-      route_from_user := false,
-      report_errors := true,
-      batch_pending := false,
-      keep_alive := false,
-      keep_idle := 7200000#u64,
-      keep_interval := 75000#u64,
-      keep_limit := 9#u32,
-      keep_probes := 0#u32,
-      last_received := 0#u64
+      batch_pending := false
     }
 
 end fictionet_engine_tcp_shape

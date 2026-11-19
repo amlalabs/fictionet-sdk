@@ -45,7 +45,7 @@ fn sha1_rfc6234() {
 
 #[test]
 fn sha1_split_anywhere() {
-    let data: Vec<u8> = (0..300u32).map(|i| (i * 7 + 3) as u8).collect();
+    let data: Vec<u8> = (0..300u32).map(|i| (i * 7 + 3).to_le_bytes()[0]).collect();
     let whole = sha1(&[&data]);
     for cut in [0, 1, 55, 56, 63, 64, 65, 127, 128, 200, 300] {
         assert_eq!(sha1(&[&data[..cut], &data[cut..]]), whole);
@@ -141,7 +141,7 @@ fn expand_label_refusals() {
 #[test]
 fn nonce_rfc9001() {
     let mut out = [0; 12];
-    xor_nonce(&hex("e0459b3474bdd0e44a41c144"), 654360564, &mut out);
+    xor_nonce(&hex("e0459b3474bdd0e44a41c144"), 654_360_564, &mut out);
     assert_eq!(out.to_vec(), hex("e0459b3474bdd0e46d417eb0"));
 }
 

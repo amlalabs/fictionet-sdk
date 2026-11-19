@@ -5,6 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,7 +61,10 @@ def x509.Get.keep_algorithm
             {
               self
                 with
-                algorithms := a, compare_algorithms := (1#usize = 1#usize)
+                algorithms := a,
+                pending_checks :=
+                  { self.pending_checks with algorithms := (1#usize = 1#usize)
+                  }
             })
       | x509.Kind.TbsCertificate =>
         let (s, to_slice_mut_back) ←
@@ -81,7 +85,10 @@ def x509.Get.keep_algorithm
             {
               self
                 with
-                algorithms := a, compare_algorithms := (0#usize = 1#usize)
+                algorithms := a,
+                pending_checks :=
+                  { self.pending_checks with algorithms := (0#usize = 1#usize)
+                  }
             })
       | x509.Kind.Crl =>
         let (s, to_slice_mut_back) ←
@@ -102,7 +109,10 @@ def x509.Get.keep_algorithm
             {
               self
                 with
-                algorithms := a, compare_algorithms := (1#usize = 1#usize)
+                algorithms := a,
+                pending_checks :=
+                  { self.pending_checks with algorithms := (1#usize = 1#usize)
+                  }
             })
       | x509.Kind.TbsCertList =>
         let (s, to_slice_mut_back) ←
@@ -123,7 +133,10 @@ def x509.Get.keep_algorithm
             {
               self
                 with
-                algorithms := a, compare_algorithms := (0#usize = 1#usize)
+                algorithms := a,
+                pending_checks :=
+                  { self.pending_checks with algorithms := (0#usize = 1#usize)
+                  }
             })
       | x509.Kind.RevokedCertificate => ok (core.result.Result.Ok (), self)
       | x509.Kind.AlgorithmIdentifier => ok (core.result.Result.Ok (), self)
@@ -188,7 +201,10 @@ def x509.Get.keep_algorithm
             {
               self
                 with
-                algorithms := a, compare_algorithms := (1#usize = 1#usize)
+                algorithms := a,
+                pending_checks :=
+                  { self.pending_checks with algorithms := (1#usize = 1#usize)
+                  }
             })
       | x509.Kind.TbsCertificate =>
         let (s, to_slice_mut_back) ←
@@ -209,7 +225,10 @@ def x509.Get.keep_algorithm
             {
               self
                 with
-                algorithms := a, compare_algorithms := (0#usize = 1#usize)
+                algorithms := a,
+                pending_checks :=
+                  { self.pending_checks with algorithms := (0#usize = 1#usize)
+                  }
             })
       | x509.Kind.Crl =>
         let (s, to_slice_mut_back) ←
@@ -230,7 +249,10 @@ def x509.Get.keep_algorithm
             {
               self
                 with
-                algorithms := a, compare_algorithms := (1#usize = 1#usize)
+                algorithms := a,
+                pending_checks :=
+                  { self.pending_checks with algorithms := (1#usize = 1#usize)
+                  }
             })
       | x509.Kind.TbsCertList =>
         let (s, to_slice_mut_back) ←
@@ -251,7 +273,10 @@ def x509.Get.keep_algorithm
             {
               self
                 with
-                algorithms := a, compare_algorithms := (0#usize = 1#usize)
+                algorithms := a,
+                pending_checks :=
+                  { self.pending_checks with algorithms := (0#usize = 1#usize)
+                  }
             })
       | x509.Kind.RevokedCertificate => ok (core.result.Result.Ok (), self)
       | x509.Kind.AlgorithmIdentifier => ok (core.result.Result.Ok (), self)

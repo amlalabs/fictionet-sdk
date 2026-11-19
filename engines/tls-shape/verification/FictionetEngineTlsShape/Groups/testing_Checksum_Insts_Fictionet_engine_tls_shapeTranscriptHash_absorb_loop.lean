@@ -32,7 +32,7 @@ def testing.Checksum.Insts.Fictionet_engine_tls_shapeTranscriptHash.absorb_loop
   then
     let i2 ← lift (core.num.U64.wrapping_mul self.sum 257#u64)
     let i3 ← Slice.index_usize bytes i
-    let i4 ← lift (UScalar.cast .U64 i3)
+    let i4 ← lift (core.convert.num.FromU64U8.from i3)
     let i5 ← lift (core.num.U64.wrapping_add i2 i4)
     let i6 ← i + 1#usize
     testing.Checksum.Insts.Fictionet_engine_tls_shapeTranscriptHash.absorb_loop

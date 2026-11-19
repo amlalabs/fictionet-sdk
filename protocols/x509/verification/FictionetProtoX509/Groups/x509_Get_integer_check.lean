@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,12 +32,82 @@ def x509.Get.integer_check
   (self : x509.Get) (frame : x509.Frame) (p : Option x509.Kind) :
   Result (core.result.Result Unit x509.Error)
   := do
-  let i ← lift (self.first &&& 128#u8)
+  let path_length_fits ←
+    if 0#usize <= self.length
+    then
+      if self.length <= 8#usize
+      then
+        if 0#u8 <= self.first
+        then if self.first <= 127#u8
+             then ok true
+             else ok false
+        else ok false
+      else
+        match self.length.val with
+        | 9 => match self.first with
+               | 0#uscalar => ok true
+               | _ => ok false
+        | _ => ok false
+    else
+      match self.length.val with
+      | 9 => match self.first with
+             | 0#uscalar => ok true
+             | _ => ok false
+      | _ => ok false
   let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      x509.Kind.Insts.CoreCmpPartialEqKind p (some x509.Kind.BasicConstraints)
-  if b && (((i != 0#u8) || (self.length > 9#usize)) || ((self.length = 9#usize)
-    && (self.first != 0#u8)))
+    match p with
+    | none => ok false
+    | some k =>
+      if path_length_fits
+      then ok false
+      else
+        match k with
+        | x509.Kind.Certificate => ok false
+        | x509.Kind.TbsCertificate => ok false
+        | x509.Kind.Crl => ok false
+        | x509.Kind.TbsCertList => ok false
+        | x509.Kind.RevokedCertificate => ok false
+        | x509.Kind.AlgorithmIdentifier => ok false
+        | x509.Kind.PublicKeyInfo => ok false
+        | x509.Kind.Name => ok false
+        | x509.Kind.Rdn => ok false
+        | x509.Kind.Attribute => ok false
+        | x509.Kind.Value => ok false
+        | x509.Kind.Time => ok false
+        | x509.Kind.Validity => ok false
+        | x509.Kind.Extension => ok false
+        | x509.Kind.Extensions => ok false
+        | x509.Kind.BasicConstraints => ok true
+        | x509.Kind.KeyUsage => ok false
+        | x509.Kind.ReasonFlags => ok false
+        | x509.Kind.ExtendedKeyUsage => ok false
+        | x509.Kind.GeneralName => ok false
+        | x509.Kind.SubjectAltName => ok false
+        | x509.Kind.IssuerAltName => ok false
+        | x509.Kind.SubjectKeyIdentifier => ok false
+        | x509.Kind.AuthorityKeyIdentifier => ok false
+        | x509.Kind.DistributionPoint => ok false
+        | x509.Kind.DistributionPointName => ok false
+        | x509.Kind.CrlDistributionPoints => ok false
+        | x509.Kind.AccessDescription => ok false
+        | x509.Kind.AuthorityInfoAccess => ok false
+        | x509.Kind.CrlNumber => ok false
+        | x509.Kind.CrlReason => ok false
+        | x509.Kind.Oid => ok false
+        | x509.Kind.Integer => ok false
+        | x509.Kind.Bits => ok false
+        | x509.Kind.Boolean => ok false
+        | x509.Kind.Octets => ok false
+        | x509.Kind.Version => ok false
+        | x509.Kind.ExplicitVersion => ok false
+        | x509.Kind.CertificateExtensions => ok false
+        | x509.Kind.CrlExtensions => ok false
+        | x509.Kind.Revoked => ok false
+        | x509.Kind.GeneralNames => ok false
+        | x509.Kind.RelativeName => ok false
+        | x509.Kind.OtherValue => ok false
+        | x509.Kind.Raw => ok false
+  if b
   then ok (core.result.Result.Err x509.Error.Value)
   else
     let b1 ←
@@ -50,10 +120,23 @@ def x509.Get.integer_check
       if self.length = 0#usize
       then ok (core.result.Result.Err x509.Error.Value)
       else
-        let i1 ← lift (self.second &&& 128#u8)
-        let i2 ← lift (self.second &&& 128#u8)
-        if (self.length > 1#usize) && (((self.first = 0#u8) && (i1 = 0#u8)) ||
-          ((self.first = 255#u8) && (i2 != 0#u8)))
+        let b2 ←
+          if 2#usize <= self.length
+          then
+            match self.first with
+            | 0#uscalar =>
+              if 0#u8 <= self.second
+              then if self.second <= 127#u8
+                   then ok true
+                   else ok false
+              else ok false
+            | 255#uscalar =>
+              if 128#u8 <= self.second
+              then ok true
+              else ok false
+            | _ => ok false
+          else ok false
+        if b2
         then ok (core.result.Result.Err x509.Error.Value)
         else ok (core.result.Result.Ok ())
 

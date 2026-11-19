@@ -19,7 +19,7 @@
 //! - `ours_null`: the same with an AEAD that does nothing: the record
 //!   layer's own work alone.
 //! - `rustls_records`: the same work through rustls's public record API,
-//!   `crypto::cipher`: the TLS13_AES_128_GCM_SHA256 suite's AEAD from the
+//!   `crypto::cipher`: the `TLS13_AES_128_GCM_SHA256` suite's AEAD from the
 //!   ring provider, its `MessageEncrypter` (which also allocates the record)
 //!   and `MessageDecrypter`, plus `OutboundOpaqueMessage::encode` for the
 //!   header. Same cipher crate (ring), same key, same cipher: this is the
@@ -30,18 +30,18 @@
 //!   `reader().read` of the bytes. Over `rustls_records` it adds the
 //!   plaintext queue, the fragmenter, the outgoing and incoming TLS buffers,
 //!   the deframer and the copy out to the reader.
-//! - `boring_connection`: BoringSSL through the `boring` crate, a whole
+//! - `boring_connection`: `BoringSSL` through the `boring` crate, a whole
 //!   connection after a real handshake over an in-memory duplex: the
 //!   client's `ssl_write`, then the server's `ssl_read` of the same bytes.
 //!   It is the counterpart of `rustls_connection`, not of `ours`.
-//!   BoringSSL uses its own AES-GCM, not ring's, so its rows differ in the
+//!   `BoringSSL` uses its own AES-GCM, not ring's, so its rows differ in the
 //!   cipher as well as in the protocol code.
 //!
 //! Gaps. tls-shape is a spike: the record layer and handshake reassembly,
 //! with no handshake, no key schedule driving it, no connection buffering
 //! and no alerts; so only `ours` against `rustls_records` compares like with
 //! like, and nothing here has a counterpart for the two connection rows.
-//! Neither rustls nor BoringSSL offers a null cipher or a framing-only
+//! Neither rustls nor `BoringSSL` offers a null cipher or a framing-only
 //! record path through its public API (in rustls the framing lives inside
 //! each provider's encrypter), so `ours_null` has no counterpart.
 //!
@@ -57,7 +57,7 @@ use std::sync::Arc;
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_engine_tls_shape::*;
+use fictionet_engine_tls_shape::{Aead, Epoch, HEADER, NONCE, RECORD_LIMIT, Secret, TAG, Traffic};
 use ring::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use rustls::crypto::cipher::{
     InboundOpaqueMessage, Iv, MessageDecrypter, MessageEncrypter, OutboundChunks,
@@ -79,7 +79,7 @@ const SIZES: [usize; 3] = [64, 1460, 16384];
 
 /// The plaintext of a record of `size` octets.
 fn plaintext(size: usize) -> Vec<u8> {
-    (0..size).map(|i| (i % 251) as u8 + 1).collect()
+    (1_u8..=251).cycle().take(size).collect()
 }
 
 /// ring's AES-128-GCM behind tls-shape's AEAD contract: the header is the
@@ -89,7 +89,7 @@ struct RingAead(LessSafeKey);
 
 impl RingAead {
     fn new(key: &[u8; 16]) -> Self {
-        RingAead(LessSafeKey::new(
+        Self(LessSafeKey::new(
             UnboundKey::new(&AES_128_GCM, key).unwrap(),
         ))
     }
@@ -135,7 +135,7 @@ impl Aead for Null {
     }
 }
 
-fn traffic<A: Aead>(aead: A, iv: [u8; NONCE]) -> Traffic<A> {
+const fn traffic<A: Aead>(aead: A, iv: [u8; NONCE]) -> Traffic<A> {
     Traffic::keyed(
         Epoch::Application(false),
         aead,
@@ -163,7 +163,7 @@ fn identity() -> Identity {
     }
 }
 
-/// A ring provider offering only TLS13_AES_128_GCM_SHA256.
+/// A ring provider offering only `TLS13_AES_128_GCM_SHA256`.
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     let mut provider = rustls::crypto::ring::default_provider();
     provider.cipher_suites = vec![TLS13_AES_128_GCM_SHA256];
@@ -270,14 +270,13 @@ fn ours_record<A: Aead>(
     data: &[u8],
 ) -> usize {
     record[HEADER..HEADER + data.len()].copy_from_slice(data);
-    let total = match writer.seal(23, black_box(&mut *record), data.len(), 0) {
-        Ok(total) => total,
-        Err(_) => panic!("seal"),
+    let Ok(total) = writer.seal(23, black_box(&mut *record), data.len(), 0) else {
+        panic!("seal");
     };
-    match reader.open(black_box(&mut *record), total) {
-        Ok(opened) => opened.content,
-        Err(_) => panic!("open"),
-    }
+    let Ok(opened) = reader.open(black_box(&mut *record), total) else {
+        panic!("open");
+    };
+    opened.content
 }
 
 /// One record through rustls's record API at sequence `sequence`: sealed
@@ -301,7 +300,7 @@ fn rustls_record(
         &mut black_box(&mut wire)[HEADER..],
     );
     let opened = decrypter.decrypt(message, sequence).unwrap();
-    assert!(opened.typ == ContentType::ApplicationData);
+    assert_eq!(opened.typ, ContentType::ApplicationData);
     opened.payload.len()
 }
 
@@ -335,7 +334,7 @@ fn check_interop(keys: &mut Keys, size: usize) {
 
 /// tls-shape with ring's AES-128-GCM.
 #[divan::bench(args = SIZES)]
-fn ours(bencher: Bencher, size: usize) {
+fn ours(bencher: Bencher<'_, '_>, size: usize) {
     let mut keys = keys(&identity());
     check_interop(&mut keys, size);
     let data = plaintext(size);
@@ -348,9 +347,14 @@ fn ours(bencher: Bencher, size: usize) {
     );
     assert_eq!(&record[HEADER..HEADER + size], &data[..]);
     let mut delivered = 0u64;
-    let calls = Bench::new(bencher).case(size).bytes(size).run(|| {
-        delivered += ours_record(&mut writer, &mut reader, &mut record, black_box(&data)) as u64;
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(size)
+        .bytes(size)
+        .run(|| {
+            delivered +=
+                ours_record(&mut writer, &mut reader, &mut record, black_box(&data)) as u64;
+        });
     assert_eq!(
         delivered,
         size as u64 * calls,
@@ -360,7 +364,7 @@ fn ours(bencher: Bencher, size: usize) {
 
 /// tls-shape's record layer alone.
 #[divan::bench(args = SIZES)]
-fn ours_null(bencher: Bencher, size: usize) {
+fn ours_null(bencher: Bencher<'_, '_>, size: usize) {
     let data = plaintext(size);
     let mut writer = traffic(Null, [7; NONCE]);
     let mut reader = traffic(Null, [7; NONCE]);
@@ -371,9 +375,14 @@ fn ours_null(bencher: Bencher, size: usize) {
     );
     assert_eq!(&record[HEADER..HEADER + size], &data[..]);
     let mut delivered = 0u64;
-    let calls = Bench::new(bencher).case(size).bytes(size).run(|| {
-        delivered += ours_record(&mut writer, &mut reader, &mut record, black_box(&data)) as u64;
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(size)
+        .bytes(size)
+        .run(|| {
+            delivered +=
+                ours_record(&mut writer, &mut reader, &mut record, black_box(&data)) as u64;
+        });
     assert_eq!(
         delivered,
         size as u64 * calls,
@@ -383,7 +392,7 @@ fn ours_null(bencher: Bencher, size: usize) {
 
 /// rustls's record layer, through its public cipher API.
 #[divan::bench(args = SIZES)]
-fn rustls_records(bencher: Bencher, size: usize) {
+fn rustls_records(bencher: Bencher<'_, '_>, size: usize) {
     let mut keys = keys(&identity());
     check_interop(&mut keys, size);
     let data = plaintext(size);
@@ -429,7 +438,7 @@ fn rustls_exchange(
 }
 
 #[divan::bench(args = SIZES)]
-fn rustls_connection(bencher: Bencher, size: usize) {
+fn rustls_connection(bencher: Bencher<'_, '_>, size: usize) {
     let (mut client, mut server) = rustls_pair(&identity(), false);
     let data = plaintext(size);
     let mut wire = Vec::new();
@@ -501,7 +510,7 @@ fn duplex() -> (End, End) {
 
 type Boring = boring::ssl::SslStream<End>;
 
-/// A BoringSSL client and server, TLS 1.3, after a real handshake.
+/// A `BoringSSL` client and server, TLS 1.3, after a real handshake.
 fn boring_pair(identity: &Identity) -> (Boring, Boring) {
     use boring::pkey::PKey;
     use boring::ssl::{HandshakeError, Ssl, SslContext, SslMethod, SslVerifyMode, SslVersion};
@@ -562,7 +571,7 @@ fn boring_pair(identity: &Identity) -> (Boring, Boring) {
     (client, server)
 }
 
-/// One record through BoringSSL: the client writes, the server reads.
+/// One record through `BoringSSL`: the client writes, the server reads.
 /// Gives the octets the server read.
 fn boring_exchange(client: &mut Boring, server: &mut Boring, data: &[u8], out: &mut [u8]) -> usize {
     assert_eq!(client.ssl_write(data).unwrap(), data.len());
@@ -574,7 +583,7 @@ fn boring_exchange(client: &mut Boring, server: &mut Boring, data: &[u8], out: &
 }
 
 #[divan::bench(args = SIZES)]
-fn boring_connection(bencher: Bencher, size: usize) {
+fn boring_connection(bencher: Bencher<'_, '_>, size: usize) {
     let (mut client, mut server) = boring_pair(&identity());
     let data = plaintext(size);
     let mut out = vec![0u8; size];
