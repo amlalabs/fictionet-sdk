@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_serialize_node_at
 public import FictionetProtoHttpsig.Groups.signature_Error
-public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
 public import FictionetProtoHttpsig.Groups.signature_Signatures
+public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

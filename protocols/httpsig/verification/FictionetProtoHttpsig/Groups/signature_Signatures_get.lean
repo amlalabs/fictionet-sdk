@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Span_of
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.signature_Error
-public import FictionetProtoHttpsig.Groups.signature_lookup_loop
-public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
+public import FictionetProtoHttpsig.Groups.signature_sections_Dictionary
 public import FictionetProtoHttpsig.Groups.signature_Signatures
+public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
+public import FictionetProtoHttpsig.Groups.signature_lookup_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,5 +59,41 @@ def signature.Signatures.get
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Std.Usize (core.convert.FromSame signature.Error) residual
     ok (r1, out)
+
+/-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::Dictionary<'a>}::copy_signature]:
+    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+def signature.sections.Dictionary.copy_signature
+  (self : signature.sections.Dictionary) (label : Slice Std.U8)
+  (out : Slice Std.U8) :
+  Result ((core.result.Result Std.Usize signature.Error) × (Slice Std.U8))
+  := do
+  let b ← core.slice.Slice.is_empty self.nodes
+  if b
+  then ok (core.result.Result.Err signature.Error.Missing, out)
+  else
+    signature.Signatures.get { input := self.bytes, nodes := self.nodes } label
+      out
+
+/-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::MessageSignatures<'a>}::signature]:
+    Source: 'protocols/httpsig/src/signature/sections.rs'
+    Visibility: public -/
+def signature.sections.MessageSignatures.signature
+  (self : signature.sections.MessageSignatures) (label : Slice Std.U8)
+  (out : Slice Std.U8) :
+  Result ((core.result.Result Std.Usize signature.Error) × (Slice Std.U8))
+  := do
+  let (r, out1) ←
+    signature.sections.Dictionary.copy_signature self.signatures.header label
+      out
+  match r with
+  | core.result.Result.Ok _ => ok (r, out1)
+  | core.result.Result.Err e =>
+    match e with
+    | signature.Error.Invalid => ok (r, out1)
+    | signature.Error.Duplicate => ok (r, out1)
+    | signature.Error.Missing =>
+      signature.sections.Dictionary.copy_signature self.signatures.trailer
+        label out1
+    | signature.Error.Capacity => ok (r, out1)
 
 end fictionet_proto_httpsig
