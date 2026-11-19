@@ -116,7 +116,10 @@ fn published_transcript_secrets_keys_finished_and_resumption() {
             "a8 ec 43 6d 67 76 34 ae 52 5a c1 fc eb e1 1a 03 9e c1 76 94 fa c6 e9 85 27 b6 42 f2 ed d5 ce 61"
         )
     );
-    let master = handshake.master().unwrap();
+    published_application_schedule(&handshake.master().unwrap(), server_finished_hash);
+}
+
+fn published_application_schedule(master: &tls13::Master<Sha256>, server_finished_hash: [u8; 32]) {
     let client_app = master.client_traffic(&server_finished_hash).unwrap();
     let server_app = master.server_traffic(&server_finished_hash).unwrap();
     assert_eq!(

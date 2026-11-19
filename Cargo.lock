@@ -1032,6 +1032,7 @@ version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
+ "fictionet-codec",
  "fictionet-core",
  "fictionet-crypto",
  "fictionet-proto-tls",
