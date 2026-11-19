@@ -800,6 +800,9 @@ section Engine
 attribute [local instance] Classical.propDecidable
 
 noncomputable def engine : IpSpec.Interface.Engine (IpSpec.Config × IpSpec.Machine) where
+  supports _ := True
+  clock _ := True
+  takes _ _ := True
   new cfg now := if cfg.Valid then some (cfg, IpSpec.Interface.start cfg now) else none
   step st message :=
     if h : ∃ after, IpSpec.Admitted st.1 st.2 message after then
@@ -861,7 +864,7 @@ theorem reachable_fits {cfg : IpSpec.Config} {st : IpSpec.Config × IpSpec.Machi
     exact action.fits ih
 
 theorem engine_obligations : IpSpec.Interface.Obligations engine where
-  initializes cfg now valid := ⟨_, engine_new cfg valid now⟩
+  initializes cfg now valid _ _ := ⟨_, engine_new cfg valid now⟩
   initial cfg now s valid created := by
     rw [engine_new cfg valid now] at created
     cases created
@@ -870,7 +873,8 @@ theorem engine_obligations : IpSpec.Interface.Obligations engine where
     have sound := engine_step_sound s after message stepped
     rw [reachable_config reachable] at sound
     exact sound.2
-  step_progress cfg s message reachable enabled := by
+  drains _ _ _ := ⟨trivial, trivial⟩
+  step_progress cfg s message reachable _ enabled := by
     obtain ⟨c, m⟩ := s
     have hc : c = cfg := reachable_config reachable
     subst hc
@@ -887,9 +891,10 @@ theorem engine_obligations : IpSpec.Interface.Obligations engine where
 theorem ip_satisfiable :
     Interface.Obligations codec ∧ IpSpec.Interface.Obligations engine ∧
     ∀ cfg, cfg.Valid → IpSpec.RequiredRefinement cfg engine.step engine.view
-      (engine.Reachable cfg) engine.security.crypto engine.security.install
+      (engine.Reachable cfg) engine.takes engine.security.crypto engine.security.install
       engine.security.receive engine.security.send :=
-  ⟨codec_obligations, engine_obligations, fun cfg valid => engine_obligations.refines cfg valid⟩
+  ⟨codec_obligations, engine_obligations,
+    fun cfg valid => engine_obligations.refines cfg valid trivial 0 trivial⟩
 
 /-- RFC 6864 4.3 and RFC 8200 4.5 for the model: over every sequence of its
 steps from a reachable state, a used Identification stays taken until its
@@ -1037,7 +1042,7 @@ theorem run_empty6_many (count : Nat) :
     ∃ after, IpSpec.Interface.MalformedInputs engine count (config, s0) after ∧
       after = (config, s0) := by
   obtain ⟨after, inputs, reachable, same⟩ :=
-    IpSpec.Interface.malformed6_no_growth engine_obligations config s0_reachable count
+    IpSpec.Interface.malformed6_no_growth engine_obligations (fun _ => trivial) config s0_reachable count
   exact ⟨after, inputs, Prod.ext (reachable_config reachable) same⟩
 
 def oneOutputConfig : IpSpec.Config := { config with stateBudget := 1 }
