@@ -11,4 +11,8 @@ package protoDhcpSpec where
 
 @[default_target] lean_lib DhcpWork
 
+/-- Named departures of deployed implementations (`OBSERVED.md`). Nothing
+in the protocol spec, the engine spec or the engine imports it. -/
+@[default_target] lean_lib DhcpObserved
+
 lean_lib HostDefaults
