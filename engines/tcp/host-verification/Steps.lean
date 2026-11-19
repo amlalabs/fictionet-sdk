@@ -286,6 +286,78 @@ theorem command_step_take {I : Type} (src : Source I (host.Command B))
 
 end Slots
 
+/-! ## Collecting a row
+
+`collect` empties the row's table slot and removes its pair from the index.
+The index, the key agreement and the distinct keys of `ConnRel` hold after
+it for the map without the pair; the backlog release that follows is kept
+as the call it is (TR's host window changes it, T0 03:41 (A)). -/
+
+section Collect
+
+variable {P : Type} {N M H : Usize}
+variable (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
+  (asMut : core.convert.AsMut B (Slice U8)) (clone : core.clone.Clone B) (world : host.World Wt B)
+
+/-- A row whose key is `p` is the only row `m` maps `p` to. -/
+theorem key_row_unique (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : TcpSpec.Host) (m : Map) (conn : ConnRel s h m) (slot r : Usize) (p : host.SocketPair)
+    (key : keyAt s slot = some p) (other : keyAt s r = some p) : r = slot := by
+  have a := (conn.keys p slot).mpr key
+  have b := (conn.keys p r).mpr other
+  rw [a] at b
+  exact (Option.some.inj b).symm
+
+theorem collect_index (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : TcpSpec.Host) (m : Map) (conn : ConnRel s h m) (slot : Usize) (p : host.SocketPair)
+    (row : host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
+    (held : s.connections.rows.val[slot.val]? = some (some (p, row))) :
+    ∃ t idx m',
+      host.TcpHost.collect ip asRef asMut clone world s slot =
+        (match row.origin with
+          | none => ok { s with connections := t, index := idx }
+          | some b => host.TcpHost.release ip asRef asMut clone world
+              { s with connections := t, index := idx } b) ∧
+      t.rows.val = s.connections.rows.val.set slot.val none ∧
+      HashedRel H idx m' ∧
+      (∀ q, m'.row q = if q = p then none else m.row q) ∧
+      (∀ q r, m'.row q = some r ↔ keyAt { s with connections := t, index := idx } r = some q) ∧
+      TableProofs.Distinct t.rows.val := by
+  obtain ⟨t, removed, rows⟩ := TableProofs.remove_spec s.connections slot
+  rw [held] at removed
+  obtain ⟨idx, m', call, hrel, _, mrow, _⟩ := hashed_remove conn.shape s.index m conn.index p
+  have key : keyAt s slot = some p := by simp [keyAt, held, TableProofs.keyOf]
+  refine ⟨t, idx, m', ?_, rows, hrel, mrow, ?_, ?_⟩
+  · cases origin : row.origin <;> simp [host.TcpHost.collect, removed, call, origin]
+  · intro q r
+    rw [mrow]
+    have newKey : keyAt { s with connections := t, index := idx } r =
+        if r.val = slot.val then none else keyAt s r := by
+      simp only [keyAt, rows, List.getElem?_set]
+      by_cases e : slot.val = r.val
+      · simp [e, TableProofs.keyOf]
+      · simp [e, Ne.symm e]
+    rw [newKey]
+    by_cases hq : q = p
+    · subst hq
+      simp only [↓reduceIte, reduceCtorEq, false_iff]
+      split
+      · simp
+      · intro other
+        exact ‹¬ r.val = slot.val› (congrArg (·.val) (key_row_unique s h m conn slot r q key other))
+    · simp only [hq, ↓reduceIte]
+      split
+      · rename_i same
+        have eq : r = slot := UScalar.eq_of_val_eq same
+        subst eq
+        simp only [reduceCtorEq, iff_false]
+        intro found
+        exact hq (Option.some.inj (((conn.keys q r).mp found).symm.trans key))
+      · exact conn.keys q r
+  · exact rows ▸ TableProofs.distinct_remove _ conn.distinct _
+
+end Collect
+
 /-! ## The host step theorems, as statements
 
 Each statement below is what one host operation that moves a connection
@@ -361,5 +433,7 @@ end Statements
 #print axioms retry_none
 #print axioms command_step_busy
 #print axioms command_step_take
+#print axioms key_row_unique
+#print axioms collect_index
 
 end TcpHostProofs
