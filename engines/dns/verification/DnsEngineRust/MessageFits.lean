@@ -430,7 +430,8 @@ theorem additional_row {B : Type} {R : Usize} {inst : message.Octets B} {m : mes
     ∃ bytes r, inst.octets m.octets = ok bytes ∧
       m.records.val[dm.answer.length + dm.authority.length + i]? = some r ∧
       (r.kind.val = Dns.RRType.opt ↔ ∃ o, dm.additional[i] = .opt o) ∧
-      (∀ o, dm.additional[i] = .opt o → o.extendedRcode.val = r.ttl.val / 2 ^ 24) ∧
+      (∀ o, dm.additional[i] = .opt o → o.extendedRcode.val = r.ttl.val / 2 ^ 24 ∧
+        o.version.val = r.ttl.val / 2 ^ 16 % 2 ^ 8) ∧
       ∀ rr, dm.additional[i] = .rr rr → RowReads inst m (octetsView bytes) r rr := by
   obtain ⟨bytes, hb, hlen, p1, p2, p3, an, ns, ar, han, hns, har, hfit⟩ := fits_parts h
   obtain ⟨hanl, -, -⟩ := rowsAt_bounds han
@@ -458,11 +459,11 @@ theorem additional_row {B : Type} {R : Usize} {inst : message.Octets B} {m : mes
       exact ⟨fun _ => ⟨o, rfl⟩, fun _ => hopt⟩
   · intro o ho
     rw [ho] at hat
-    obtain ⟨-, f, -, hs, -, -, -, -, hext⟩ := hat
+    obtain ⟨-, f, -, hs, -, -, -, -, hext, hver⟩ := hat
     obtain ⟨-, -, -, -, -, httl⟩ := hf
-    rw [hext, httl, hs, show f + 10 - 6 = f + 4 by omega]
+    rw [hext, hver, httl, hs, show f + 10 - 6 = f + 4 by omega]
     have := be32_lt (octetsView bytes) (f + 4)
-    exact bits_val_of_lt (by omega)
+    exact ⟨bits_val_of_lt (by omega), rfl⟩
   · intro rr hrr
     rw [hrr] at hat
     exact rowReads_of hb hlen hf hat

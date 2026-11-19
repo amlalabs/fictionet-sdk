@@ -1540,3 +1540,102 @@ fn leaving_the_round_keeps_the_other_entries_in_order() {
     assert!(!lookup::others_live(&row, 1));
     assert!(lookup::others_live(&row, 0));
 }
+
+/// A query with header octet 2 `flags`, QDCOUNT `questions`, one question
+/// `example.` of QTYPE `qtype` (when `questions` is not 0), and the
+/// additional rows `extra`, padded to `size` octets.
+fn query(
+    flags: u8,
+    questions: u8,
+    qtype: u16,
+    extra: [message::Record; 2],
+    additionals: u16,
+    size: usize,
+) -> message::Message<Received, 2> {
+    let mut octets = std::vec![0u8; 12];
+    octets[2] = flags;
+    octets[5] = questions;
+    let mut end = 12;
+    if questions > 0 {
+        octets.extend_from_slice(b"\x07example\x00");
+        octets.extend_from_slice(&qtype.to_be_bytes());
+        octets.extend_from_slice(&[0, 1]);
+        end = octets.len() as u16;
+    }
+    octets.resize(size.max(octets.len()), 0);
+    message::Message {
+        octets: Received(octets),
+        question_at: 12,
+        question_end: end,
+        records: extra,
+        answers: 0,
+        authorities: 0,
+        additionals,
+    }
+}
+
+#[test]
+fn a_query_gets_an_immediate_error_in_the_spec_order() {
+    let opt = |version: u32| message::Record {
+        kind: 41,
+        ttl: version << 16,
+        ..message::Record::ZERO
+    };
+    let none = [message::Record::ZERO; 2];
+    let one = [opt(0), message::Record::ZERO];
+    // A standard query with one question and at most one OPT of version 0.
+    assert_eq!(query(0, 1, 1, none, 0, 0).immediate_error(), None);
+    assert_eq!(query(0, 1, 1, one, 1, 0).immediate_error(), None);
+    // Two OPT rows: FORMERR before anything else, even a bad version.
+    assert_eq!(
+        query(0, 1, 1, [opt(1), opt(0)], 2, 0).immediate_error(),
+        Some(1)
+    );
+    // Two questions in a standard query: FORMERR before BADVERS.
+    assert_eq!(
+        query(0, 2, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),
+        Some(1)
+    );
+    // EDNS version 1: BADVERS, also for another opcode.
+    assert_eq!(
+        query(0, 1, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),
+        Some(16)
+    );
+    assert_eq!(
+        query(2 << 3, 2, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),
+        Some(16)
+    );
+    // Opcode 2 (STATUS): NOTIMP, whatever the question count.
+    assert_eq!(query(2 << 3, 2, 1, none, 0, 0).immediate_error(), Some(4));
+    // No question: FORMERR.
+    assert_eq!(query(0, 0, 1, none, 0, 0).immediate_error(), Some(1));
+    // A zone transfer (AXFR 252, IXFR 251): REFUSED.
+    assert_eq!(query(0, 1, 252, none, 0, 0).immediate_error(), Some(5));
+    assert_eq!(query(0, 1, 251, none, 0, 0).immediate_error(), Some(5));
+}
+
+#[test]
+fn a_udp_query_fits_512_octets_or_the_receive_size_with_opt() {
+    let engine = Engine::new(config()).expect("valid config");
+    let udp = Route::Udp {
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+    };
+    let tcp = Route::Tcp { key: 3 };
+    let none = [message::Record::ZERO; 2];
+    let opt = [
+        message::Record {
+            kind: 41,
+            ..message::Record::ZERO
+        },
+        message::Record::ZERO,
+    ];
+    assert!(engine.server_size_ok(&udp, &query(0, 1, 1, none, 0, 512), 512));
+    assert!(!engine.server_size_ok(&udp, &query(0, 1, 1, none, 0, 513), 513));
+    // With OPT, up to this host's receive size (1232 in `config`).
+    assert!(engine.server_size_ok(&udp, &query(0, 1, 1, opt, 1, 1232), 1232));
+    assert!(!engine.server_size_ok(&udp, &query(0, 1, 1, opt, 1, 1233), 1233));
+    // TCP takes any framed message.
+    assert!(engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 65535), 65535));
+    assert!(!engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 0), 65536));
+}

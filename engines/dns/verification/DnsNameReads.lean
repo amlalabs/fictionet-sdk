@@ -443,8 +443,8 @@ the owner name field ends at `f`, TYPE, CLASS, TTL and RDLENGTH follow it,
 the RDATA starts right after them and is RDLENGTH octets long, inside the
 message. An ordinary RR's TYPE is not OPT, and its fields and the names in
 its RDATA are the octets'. OPT's owner name is the root, its CLASS is the
-UDP payload size, and its TTL's high octet is the extended RCODE
-(RFC 6891 sections 6.1.2 and 6.1.3). -/
+UDP payload size, its TTL's high octet is the extended RCODE and the next
+octet the version (RFC 6891 sections 6.1.2 and 6.1.3). -/
 def RecordAt (msg : Dns.Bytes) (p s e : Nat) : Dns.AdditionalRecord → Prop
   | .rr r => ∃ f, NameAt msg p r.name f ∧ s = f + 10 ∧ e = s + Dns.be16 msg (f + 8) ∧
       e ≤ msg.length ∧ Dns.be16 msg f ≠ Dns.RRType.opt ∧
@@ -453,7 +453,8 @@ def RecordAt (msg : Dns.Bytes) (p s e : Nat) : Dns.AdditionalRecord → Prop
   | .opt o => Dns.octet msg p = 0 ∧ ∃ f, Ends msg p f ∧ s = f + 10 ∧
       e = s + Dns.be16 msg (f + 8) ∧ e ≤ msg.length ∧ Dns.be16 msg f = Dns.RRType.opt ∧
       o.udpPayloadSize = Dns.bits 16 (Dns.be16 msg (f + 2)) ∧
-      o.extendedRcode = Dns.bits 8 (Dns.be32 msg (f + 4) / 2 ^ 24)
+      o.extendedRcode = Dns.bits 8 (Dns.be32 msg (f + 4) / 2 ^ 24) ∧
+      o.version = Dns.bits 8 (Dns.be32 msg (f + 4) / 2 ^ 16)
 
 /-- A record row: the owner name's position, the RDATA's start, and the
 record's end. -/
@@ -495,7 +496,7 @@ theorem decodeRecord_reads {msg : Dns.Bytes} {opq : Bool} {tbl tbl' : Dns.Table}
               obtain ⟨rfl, rfl, rfl⟩ := h
               simp only [gt_iff_lt, Nat.not_lt] at hfit hrend
               exact ⟨by omega, htab.mono (by omega), p + 10, by simpa using hroot,
-                p, hend, rfl, rfl, hrend, hopt, rfl, rfl⟩
+                p, hend, rfl, rfl, hrend, hopt, rfl, rfl, rfl⟩
         · rename_i hopt
           split at h
           · cases h
