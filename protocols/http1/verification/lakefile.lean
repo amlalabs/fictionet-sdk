@@ -44,3 +44,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeUriStop
 
 @[default_target] lean_lib Http1BridgeUriStop4
+
+@[default_target] lean_lib Http1BridgeUriStop2
