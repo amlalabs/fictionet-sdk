@@ -2092,9 +2092,15 @@ fn deliveries_stop_at_the_last_serial() {
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].serial, u64::MAX - 1);
     assert!(e.step(Message::ReleaseDelivery(held[0])));
-    // Every serial is spent: the packet is taken and nothing is handed up.
-    assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+    // Every serial is spent: no received packet is taken, IPv4 or IPv6,
+    // and the engine is as it was.
+    assert_eq!(e.next_serial, u64::MAX);
+    assert!(!e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+    let packet6 = ipv6_packet(HOST6, IpNumber::UDP, &payload);
+    assert!(!e.step(Message::Packet6(buf(packet6), false)));
+    assert_eq!(e.next_serial, u64::MAX);
     assert!(e.take_received().is_none());
+    assert!(e.take_transmitted().is_none());
     assert_eq!(e.storage(), 0);
 }
 
