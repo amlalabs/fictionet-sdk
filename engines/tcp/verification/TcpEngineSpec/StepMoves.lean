@@ -18,9 +18,15 @@ namespace TcpSpec
 
 set_option pp.structureInstances false
 
-/-- The ISS an event carries is the engine's representative: one cycle. -/
+/-- The ISS an event carries is the engine's representative, in the cycle
+`[2^32, 2^33)` (`draw_iss` is `CYCLE` plus the world's 32-bit ISS).
+`Event.freshIss` fixes only the ISS's wire value (RFC 9293 section 3.4.1),
+so the representative is the refinement's choice. This one keeps the ISS,
+and so SND.UNA and SND.NXT, at least `2^32` while the connection holds
+sequence space (`Tcb.IssBelow`, IssRange.lean), as the engine's sending
+positions are. -/
 def Event.IssInCycle : Event → Prop
-  | .activeOpen iss _ | .accept iss | .segment _ iss => 0 ≤ iss ∧ iss < 2 ^ 32
+  | .activeOpen iss _ | .accept iss | .segment _ iss => 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33
   | _ => True
 
 /-- The events whose core moves no position. -/
@@ -263,7 +269,7 @@ theorem poll_adv (t : Tcb) (c : Choice) : Advances t (poll t c).1 := by
 /-! ## The arms that move a position, other than a segment -/
 
 theorem activeOpen_moves (t : Tcb) (c : Choice) (iss : Int) (broadcast : Bool)
-    (p : Positions t) (cycle : 0 ≤ iss ∧ iss < 2 ^ 32) :
+    (p : Positions t) (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
     Moves t (stepCore t c (.activeOpen iss broadcast)).1 := by
   simp only [stepCore, quiet]
   split
@@ -275,8 +281,8 @@ theorem activeOpen_moves (t : Tcb) (c : Choice) (iss : Int) (broadcast : Bool)
       exact this.trans (le_max_right _ _)
     · show (0 : Int) ≤ 0
       exact le_refl 0
-    · show iss + 1 ≤ max (t.sndNext + 2 ^ 32) (2 ^ 32)
-      have : iss + 1 ≤ 2 ^ 32 := by omega
+    · show iss + 1 ≤ max (t.sndNext + 2 ^ 32) (2 ^ 33)
+      have : iss + 1 ≤ 2 ^ 33 := by omega
       exact this.trans (le_max_right _ _)
     · show (0 : Nat) ≤ largestWindow
       exact Nat.zero_le _
@@ -618,14 +624,14 @@ theorem receiveSynchronized_moves (t : Tcb) (c : Choice) (p : Segment) (ce : Boo
     | split)
 
 theorem startSyn_passive_moves (t u : Tcb) (iss : Int)
-    (cycle : 0 ≤ iss ∧ iss < 2 ^ 32) (low : 0 ≤ u.rcvNext) (high : u.rcvNext ≤ 2 ^ 32)
+    (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) (low : 0 ≤ u.rcvNext) (high : u.rcvNext ≤ 2 ^ 32)
     (wnd : u.sndWindow ≤ largestWindow) (cap : u.sendCapacity = t.sendCapacity) :
     Moves t (startSyn u iss true).1 := by
   refine ⟨?_, low, ?_, wnd, cap⟩
   · change u.rcvNext ≤ max (t.rcvNext + 2 ^ 32) (2 ^ 32 + (largestWindow : Int) + 1)
     have : (0 : Int) ≤ largestWindow := by positivity
     omega
-  · change iss + 1 ≤ max (t.sndNext + 2 ^ 32) (2 ^ 32)
+  · change iss + 1 ≤ max (t.sndNext + 2 ^ 32) (2 ^ 33)
     omega
 
 theorem Receives.fresh_moves {t u v : Tcb} (h : Receives u v)
@@ -640,7 +646,7 @@ theorem Receives.fresh_moves {t u v : Tcb} (h : Receives u v)
     omega
 
 theorem receiveSegment_moves (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool)
-    (wf : t.Wf) (pos : Positions t) (cycle : 0 ≤ iss ∧ iss < 2 ^ 32) :
+    (wf : t.Wf) (pos : Positions t) (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
     Moves t (receiveSegment t c p iss ce).1 := by
   have seqBound : p.seq.toNat < 2 ^ 32 := p.header.seq.toNat_lt
   have wndBound : p.window ≤ largestWindow := by
@@ -714,7 +720,7 @@ theorem receiveSegment_moves (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (c
   · exact receiveSynchronized_moves t c p ce wf pos
 
 theorem segment_moves (t : Tcb) (c : Choice) (a : Arrival) (iss : Int) (wf : t.Wf)
-    (pos : Positions t) (cycle : 0 ≤ iss ∧ iss < 2 ^ 32) :
+    (pos : Positions t) (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
     Moves t (stepCore t c (.segment a iss)).1 := by
   simp only [stepCore]
   split
@@ -742,7 +748,7 @@ theorem segment_moves (t : Tcb) (c : Choice) (a : Arrival) (iss : Int) (wf : t.W
     exact Moves.same pos h.1 h.2.1 h.2.2.2.1 h.2.2.2.2
 
 theorem accept_moves (t : Tcb) (c : Choice) (iss : Int) (wf : t.Wf) (pos : Positions t)
-    (cycle : 0 ≤ iss ∧ iss < 2 ^ 32) :
+    (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
     Moves t (stepCore t c (.accept iss)).1 := by
   simp only [stepCore]
   split
