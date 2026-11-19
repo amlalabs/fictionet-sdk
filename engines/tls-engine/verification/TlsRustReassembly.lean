@@ -705,6 +705,119 @@ theorem epoch_rejects (rx : handshake.Receiver) (record : Slice U8) (start : Usi
   simp [handshake.Receiver.next_message, handshake.Receiver.pending, visible,
     core.slice.Slice.is_empty, notEmpty, epoch_agrees, different]
 
+/-- A complete frame takes exactly the staged prefix and this record's
+octets through the stopping position. -/
+def splitMessage (record : Slice U8) (start stop : Usize) (staged : Tls.Bytes)
+    (frame : Slice U8) : Prop :=
+  start.val ≤ stop.val ∧ stop.val ≤ record.length ∧
+    TlsEngine.Frame (staged ++ (bytes record).drop start.val) (bytes frame) ((bytes record).drop stop.val)
+
+/-- The receiver's same-epoch result and the exact slice used for decoding. -/
+def Checked (rx : handshake.Receiver) (staged : Tls.Bytes) (record : Slice U8)
+    (start : Usize) (epoch : handshake.Epoch)
+    (out : core.result.Result MessageFragment handshake.Error × handshake.Receiver) : Prop :=
+  match out.1 with
+  | .Ok .Pending =>
+    let whole := staged ++ (bytes record).drop start.val
+    Held out.2.fragments whole ∧ TlsEngine.Incomplete whole ∧ out.2.epoch = epoch
+  | .Ok (.Direct stop body) =>
+    out.2 = rx ∧ staged = [] ∧ ∃ frame,
+      frame.val = record.val.slice start.val stop.val ∧ splitMessage record start stop staged frame ∧
+      decode_aligned frame (decide (stop = record.len)) = ok (.Ok body)
+  | .Ok (.Assembled stop body) =>
+    out.2.epoch = rx.epoch ∧ ∃ frame,
+      frame = alloc.vec.Vec.deref out.2.fragments.buffer ∧ splitMessage record start stop staged frame ∧
+      decode_aligned frame (decide (stop = record.len)) = ok (.Ok body)
+  | .Ok (.Alert code) =>
+    out.2.epoch = rx.epoch ∧ ∃ frame stop,
+      splitMessage record start stop staged frame ∧
+      decode_aligned frame (decide (stop = record.len)) = ok (.Err code)
+  | .Err _ => False
+
+/-- The public receiver gives the exact prefix or complete frame to the
+handshake transition. Direct bodies refer to the original record; assembled
+bodies refer to retained storage. Any alert on this same-epoch path is the
+actual decoder's verdict on the complete frame. Decoder totality on those
+frames is a separate premise. -/
+theorem next_message (rx : handshake.Receiver) (staged : Tls.Bytes)
+    (record : Slice U8) (start : Usize) (epoch : handshake.Epoch)
+    (inside : start.val ≤ record.val.length) (held : Held rx.fragments staged)
+    (same : staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch)
+    (total : ∀ frame stop, splitMessage record start stop staged frame →
+      ∃ verdict, decode_aligned frame (decide (stop = record.len)) = ok verdict) :
+    handshake.Receiver.next_message rx record start epoch
+      ⦃ out => Checked rx staged record start epoch out ⦄ := by
+  obtain ⟨visible, view⟩ := pending rx.fragments held
+  have empty : (alloc.vec.Vec.deref rx.fragments.buffer).val = [] ↔ staged = [] := by
+    rw [← view, bytes, List.map_eq_nil_iff]
+  have ready : handshake.Receiver.next_message rx record start epoch =
+      handshake.Receiver.frame_message rx record start epoch := by
+    by_cases h : staged = []
+    · simp [handshake.Receiver.next_message, handshake.Receiver.pending, visible,
+        core.slice.Slice.is_empty, empty.mpr h]
+    · simp [handshake.Receiver.next_message, handshake.Receiver.pending, visible,
+        core.slice.Slice.is_empty, epoch_agrees, same.resolve_left h]
+  rw [ready]
+  obtain ⟨⟨out, saved⟩, framed, spec⟩ := ok_of_spec (next rx.fragments record start inside held)
+  cases out with
+  | Err e => exact spec.elim
+  | Ok fragment =>
+    cases fragment with
+    | Pending =>
+      have ran : handshake.Receiver.frame_message rx record start epoch =
+          ok (.Ok .Pending, ⟨saved, epoch⟩) := by
+        simp [handshake.Receiver.frame_message, framed]
+      rw [ran]
+      exact (WP.spec_ok _).mpr ⟨spec.1, spec.2, rfl⟩
+    | Direct stop =>
+      obtain ⟨unchanged, none, lower, upper, chosen⟩ := spec
+      let frame := Slice.from (record.val.slice start.val stop.val) (by scalar_tac)
+      have index : core.slice.index.SliceIndexRangeUsizeSlice.index ⟨start, stop⟩ record = ok frame := by
+        have fits : start ≤ stop ∧ stop.val ≤ record.length := ⟨by scalar_tac, upper⟩
+        simp [core.slice.index.SliceIndexRangeUsizeSlice.index, fits, frame]
+      have divided : splitMessage record start stop staged frame := by
+        refine ⟨lower, upper, ?_⟩
+        simpa [frame, bytes, List.slice, List.map_take, List.map_drop] using chosen
+      obtain ⟨verdict, verified⟩ := total frame stop divided
+      cases verdict with
+      | Ok body =>
+        have ran : handshake.Receiver.frame_message rx record start epoch =
+            ok (.Ok (.Direct stop body), { rx with fragments := saved }) := by
+          simp [handshake.Receiver.frame_message, framed, Slice.index_SliceIndexRangeUsizeSliceInst,
+            index, verified]
+        rw [ran]
+        exact (WP.spec_ok _).mpr ⟨by cases rx; simp_all, none, frame, by simp [frame], divided, verified⟩
+      | Err code =>
+        have ran : handshake.Receiver.frame_message rx record start epoch =
+            ok (.Ok (.Alert code), { rx with fragments := saved }) := by
+          simp [handshake.Receiver.frame_message, framed, Slice.index_SliceIndexRangeUsizeSliceInst,
+            index, verified]
+        rw [ran]
+        exact (WP.spec_ok _).mpr ⟨rfl, frame, stop, divided, verified⟩
+    | Assembled stop =>
+      obtain ⟨lower, upper, chosen⟩ := spec
+      let frame := alloc.vec.Vec.deref saved.buffer
+      have divided : splitMessage record start stop staged frame := by
+        exact ⟨lower, upper, by simpa [frame, bytes, alloc.vec.Vec.deref, Control.vecBytes] using chosen⟩
+      obtain ⟨verdict, verified⟩ := total frame stop divided
+      cases verdict with
+      | Ok body =>
+        have ran : handshake.Receiver.frame_message rx record start epoch =
+            ok (.Ok (.Assembled stop body), { rx with fragments := saved }) := by
+          simp [handshake.Receiver.frame_message, framed, handshake.Receiver.pending,
+            handshake.Reassembly.pending, show alloc.vec.Vec.deref saved.buffer = frame from rfl, verified]
+        rw [ran]
+        exact (WP.spec_ok _).mpr ⟨rfl, frame, rfl, divided, verified⟩
+      | Err code =>
+        have ran : handshake.Receiver.frame_message rx record start epoch =
+            ok (.Ok (.Alert code), { rx with fragments := saved }) := by
+          simp [handshake.Receiver.frame_message, framed, handshake.Receiver.pending,
+            handshake.Reassembly.pending, show alloc.vec.Vec.deref saved.buffer = frame from rfl, verified]
+        rw [ran]
+        exact (WP.spec_ok _).mpr ⟨rfl, frame, stop, divided, verified⟩
+
+#print axioms next_message
+
 private def receiveSlice (l : List U8) (fits : l.length ≤ Usize.max) : Slice U8 := Slice.from l fits
 
 private def recv : Result handshake.Receiver :=
