@@ -55,9 +55,11 @@ variable {octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes}
 
 private def canceled (c : State) : State := { c with readCanceled := true }
 
-/-- After a peer cancellation, an authenticated application record consumes
-its selected read nonce without appending an effect. Its spec step is
-enabled at every FIFO occupancy, including a full FIFO. -/
+/-- After a peer cancellation, an authenticated application record that
+passes the record-layer checks (no partly received handshake message;
+decision 10, RFC 8446 sections 5.1 and 6.1) consumes its selected read
+nonce without appending an effect. Its spec step is enabled at every FIFO
+occupancy, including a full FIFO. -/
 theorem receive_canceled_application_step (w : Codec) (k : Crypto)
     (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
     (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
@@ -69,6 +71,8 @@ theorem receive_canceled_application_step (w : Codec) (k : Crypto)
     (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
     (rustCanceled : session.state.state.state.state.read_canceled = true)
     (specCanceled : (deliveryState cfg spec.connection ready.content.opened_with).readCanceled = true)
+    (noFragment : spec.connection.incomingFragment = [])
+    (fragment : (alloc.vec.Vec.deref session.state.state.state.state.receiver.fragments.buffer).val = [])
     (receive : ∀ d out, Deliver w k cfg (deliveryState cfg spec.connection ready.content.opened_with)
       23 (bytes payload) d out → ReceiveRecord w k cfg spec.connection raw d out)
     (advanced : Read A (Receive S))
@@ -95,7 +99,11 @@ theorem receive_canceled_application_step (w : Codec) (k : Crypto)
   have classified : Receive.classify session.state.state.state.state session.state.progress
       ready.content.opened_with ready.content.kind payload = ok .Discard := by
     rw [kind]
-    simp [Receive.classify, rustCanceled]
+    simp [Receive.classify, rustCanceled, Receive.classify_canceled, handshake.Receiver.pending,
+      handshake.Reassembly.pending, core.slice.Slice.is_empty, Slice.length, fragment]
+  have shaped : TlsEngine.Good (TlsEngine.shapeChecks prepared 23 (bytes payload)) := by
+    have emptyFragment : prepared.incomingFragment = [] := by simpa only [directions] using noFragment
+    simp [TlsEngine.Good, emptyFragment]
   let updated := { session with state := { session.state with state := { session.state.state with state := advanced } } }
   let next := { rust with read := .Open updated }
   have finished : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery reader writer inst
@@ -109,7 +117,7 @@ theorem receive_canceled_application_step (w : Codec) (k : Crypto)
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room, Transport.read_state,
       opened, ReadyRecord.impl.content, peeked, classified, delivery.Delivery.slots, room, finished]
   · have taken := TlsEngine.Step.receive spec.connection prepared (bytes visible) raw [] live.1 live.2.1 reading decoded
-      (receive _ _ (.canceledData _ _ _ specCanceled (by decide)))
+      (receive _ _ (.canceledData _ _ _ specCanceled (by decide) shaped))
     simpa [TlsEngine.queueAfter, active] using
       (Transition.input _ _ spec.output _ _ taken (by simpa [TlsEngine.queueAfter, active] using bounded))
   · change Control.Related octets rest (CloseReceive.effect view) cfg next ⟨prepared, spec.output⟩
@@ -139,6 +147,7 @@ private theorem cancel_delivery_exact (w : Codec) (k : Crypto) (cfg : Config)
   cases delivery with
   | canceled => exact ⟨rfl, rfl⟩
   | canceledData _ _ _ nonAlert => exact (nonAlert rfl).elim
+  | canceledRejected _ _ _ _ _ _ nonAlert => exact (nonAlert rfl).elim
   | closure _ a _ parsed close =>
     have alert : a = ⟨level, 90⟩ := by simpa [TlsEngine.decodeAlert] using parsed.symm
     subst a

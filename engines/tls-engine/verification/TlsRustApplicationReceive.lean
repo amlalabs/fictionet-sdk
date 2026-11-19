@@ -26,7 +26,7 @@ structure AuthenticatedRecord (w : Codec) (k : Crypto) (cfg : Config) (c : State
   protected_ : (TlsEngine.readTraffic cfg c).epoch ≠ .plaintext
   sequence : (TlsEngine.readTraffic cfg c).sequence < 2 ^ 64
   noSkip : TlsEngine.Skippable cfg c raw →
-    ¬ (c.serverHello = none ∨ ∀ info, k.suite c.suite = some info → regularOpen w k c raw info = none)
+    ¬ (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info → regularOpen w k c raw info = none)
   opened : ∃ info clear, k.suite c.suite = some info ∧
     openWith w k c (TlsEngine.readTraffic cfg c) raw info = some clear ∧
     clear.length ≤ 16385 ∧ TlsEngine.splitInner clear = some (kind, payload)
@@ -106,7 +106,7 @@ theorem regular_receive_iff (w : Codec) (k : Crypto) (cfg : Config) (c d : State
     by simpa only [selected] using checked.sequence, ?_, by simpa only [selected] using checked.opened⟩
   intro skip condition
   obtain ⟨info, clear, suite, opened, _, _⟩ := checked.opened
-  have decrypt := condition.resolve_left (checked.afterHello skip) info suite
+  have decrypt := (condition.resolve_left (checked.afterHello skip)).2 info suite
   rw [opened] at decrypt
   contradiction
 
@@ -229,6 +229,9 @@ private theorem application_demand (w : Codec) (k : Crypto) (cfg : Config) (c d 
   cases delivered
   case application => exact ⟨rfl, rfl⟩
   case canceledData =>
+    have canceled : c.readCanceled = true := by assumption
+    simp [active] at canceled
+  case canceledRejected =>
     have canceled : c.readCanceled = true := by assumption
     simp [active] at canceled
   case rejected =>

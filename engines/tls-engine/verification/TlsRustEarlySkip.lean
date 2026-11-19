@@ -263,7 +263,7 @@ theorem skip_after_server_hello_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto
     (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false)
     (reads : TlsEngine.ReadsRecords cfg spec.connection)
     (skip : TlsEngine.Skippable cfg spec.connection raw)
-    (trial : ∀ info, k.suite spec.connection.suite = some info →
+    (trial : spec.connection.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite spec.connection.suite = some info →
       k.aeadOpen spec.connection.suite (TlsEngine.keyBytes w k spec.connection spec.connection.read info)
         (TlsEngine.nonce w k spec.connection spec.connection.read info)
         (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = none) :
@@ -346,14 +346,14 @@ theorem skip_after_server_hello_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto
               | plain _ _ _ _ good epoch _ =>
                 simp [TlsEngine.Good, TlsEngine.recordChecks, skip.2.2.2.2.2.1, epoch] at good
               | encrypted _ _ _ _ _ _ _ _ _ suite _ _ opened =>
-                have failed := trial _ suite
+                have failed := trial.2 _ suite
                 rw [traffic] at opened
                 simp [failed] at opened
               | badHeader _ _ _ _ _ wrong _ =>
                 exact wrong.elim (fun no => no skip) (fun large => Nat.not_lt_of_ge max large)
               | badMac _ _ _ _ _ _ _ _ no => exact no skip
               | badInner _ _ _ _ _ _ _ _ suite opened _ _ =>
-                have failed := trial _ suite
+                have failed := trial.2 _ suite
                 rw [traffic] at opened
                 simp [failed] at opened
               | skip _ _ _ _ fits => exact Nat.not_le_of_lt exceeds fits

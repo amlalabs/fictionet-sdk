@@ -36,6 +36,7 @@ theorem close_delivery_exact (w : Codec) (k : Crypto) (cfg : Config) (c d : Stat
   have noFault := (TlsEngine.fault_eq_none _).mpr good
   cases delivery with
   | canceledData _ _ _ nonAlert => exact (nonAlert rfl).elim
+  | canceledRejected _ _ _ _ _ _ nonAlert => exact (nonAlert rfl).elim
   | closure => exact ⟨rfl, rfl⟩
   | canceled _ a _ decoded canceled =>
     have exactAlert : a = ⟨level, 0⟩ := by simpa [TlsEngine.decodeAlert] using decoded.symm
@@ -74,6 +75,41 @@ private theorem record_unique (w : Codec) (k : Crypto) (cfg : Config) (c d : Sta
   | ccs => exact ((by decide : (21 : UInt8) ≠ 20) (by assumption)).elim
   | encrypted | badMac | badInner =>
     exact ((by decide : (21 : UInt8) ≠ 23) (by assumption)).elim
+
+/-- A checked plaintext record has precisely the receive results of
+delivering its fragment. -/
+theorem plaintext_receive_iff (w : Codec) (k : Crypto) (cfg : Config) (c d : State)
+    (raw : Tls.TLSPlaintext) (out : List TlsEngine.Effect)
+    (nonCcs : raw.ctype ≠ 20) (good : Good (recordChecks cfg c raw))
+    (unprotected : (TlsEngine.readTraffic cfg c).epoch = .plaintext)
+    (sequence : (TlsEngine.readTraffic cfg c).sequence < 2 ^ 64) :
+    ReceiveRecord w k cfg c raw d out ↔ Deliver w k cfg c raw.ctype raw.fragment d out := by
+  have noFault := (TlsEngine.fault_eq_none _).mpr good
+  have notApp : raw.ctype ≠ 23 :=
+    good (((TlsEngine.readTraffic cfg c).epoch = .plaintext → raw.ctype ≠ 23), 10)
+      (by simp [recordChecks]) unprotected
+  constructor
+  · intro received
+    cases received
+    case ccs => exact (nonCcs (by assumption)).elim
+    case plain => assumption
+    case encrypted => exact (notApp (by assumption)).elim
+    case badHeader =>
+      obtain ⟨_, bad⟩ : ∃ a, TlsEngine.fault (recordChecks cfg c raw) = some a := ⟨_, by assumption⟩
+      rw [noFault] at bad
+      contradiction
+    case badMac => exact (notApp (by assumption)).elim
+    case badInner => exact (notApp (by assumption)).elim
+    case skip =>
+      have skip : TlsEngine.Skippable cfg c raw := by assumption
+      exact (notApp skip.2.2.2.2.2.1).elim
+    case skipExceeded =>
+      have skip : TlsEngine.Skippable cfg c raw := by assumption
+      exact (notApp skip.2.2.2.2.2.1).elim
+    case exhausted =>
+      have ended : 2 ^ 64 ≤ (TlsEngine.readTraffic cfg c).sequence := by assumption
+      exact (Nat.not_le_of_gt sequence ended).elim
+  · exact fun delivered => .plain _ _ _ _ nonCcs good unprotected delivered
 
 private theorem no_room (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngine.Endpoint)
     (wire : Tls.Bytes) (raw : Tls.TLSPlaintext) (level : UInt8) (prepared : State)
