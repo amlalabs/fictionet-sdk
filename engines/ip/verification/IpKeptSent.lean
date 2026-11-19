@@ -1,0 +1,188 @@
+import IpKeptIcmpOptions4
+
+/-!
+# The sent history keeps only what a quote can cover
+
+`Machine.record` keeps `p.take (quoteRoom ipv6)` of every packet it adds, the
+tick and the expiry only filter the history, and no other step touches it.
+So every kept sent packet is no longer than its family's quote room (RFC 1812
+4.3.2.3 for IPv4, RFC 4443 2.4(c) for IPv6): the fact `Kept.sentLength`
+(`IpGood.lean`) states of the spec machine.
+-/
+
+namespace IpSpec
+
+open Interface (start)
+open FictionetSpec.Ip (v4Ihl)
+
+/-- What `Kept.sentLength` says of a machine. -/
+def SentLength (m : Machine) : Prop := ∀ p ∈ m.sent, p.bytes.length ≤ quoteRoom p.ipv6
+
+/-- A packet in the history after `record` was there before, or is one of the
+recorded packets cut to the quote room, in the recorded family. -/
+theorem Machine.record_mem {cfg : Config} {s : Machine} {ipv6 : Bool}
+    {packets : List (List UInt8)} {p : SentPacket} (mem : p ∈ s.record cfg ipv6 packets) :
+    p ∈ s.sent ∨ (p.ipv6 = ipv6 ∧ ∃ q ∈ packets, p.bytes = q.take (quoteRoom ipv6)) := by
+  unfold Machine.record keepNewest at mem
+  by_cases on : (if ipv6 then cfg.discover6 else cfg.discover4) = true
+  · rw [ite_eq_left on] at mem
+    rcases List.mem_append.mp (List.mem_of_mem_drop mem) with old | new
+    · exact Or.inl old
+    · obtain ⟨q, qMem, eq⟩ := List.mem_map.mp new
+      subst eq
+      exact Or.inr ⟨rfl, q, qMem, rfl⟩
+  · rw [ite_eq_right on] at mem
+    exact Or.inl mem
+
+theorem Machine.report_sent (s : Machine) (allowed : Bool) (r : Report) :
+    (s.report allowed r).sent = s.sent := by
+  unfold Machine.report; split <;> rfl
+
+theorem dispatch4_sent {cfg h payload fr rp inv} {s s' : Machine}
+    (h : Dispatch4 cfg h payload fr rp inv s s') : s'.sent = s.sent := by
+  cases h <;> first
+  | rfl
+  | (simp only [Machine.report, Machine.drop]; split <;> rfl)
+
+theorem dispatch6_sent {cfg p limit protocol position fr lm} {s s' : Machine}
+    (h : Dispatch6 cfg p limit protocol position fr lm s s') : s'.sent = s.sent := by
+  cases h <;> rfl
+
+theorem receive4_sent {cfg : Config} {s s' : Machine} {p : List UInt8} {b : LinkCast}
+    (h : Receive4 cfg s p b s') : s'.sent = s.sent := by
+  cases h with
+  | whole =>
+      rename_i dispatch
+      rcases ‹_ = _ ∨ (_ ∧ _ = _)› with eq | ⟨_, eq⟩ <;>
+        subst eq <;> exact (dispatch4_sent dispatch).trans rfl
+  | finish =>
+      rename_i dispatch
+      exact (dispatch4_sent dispatch).trans rfl
+  | badOption | sourceRouteFailed =>
+      simp only [Machine.report, Machine.drop]; split <;> rfl
+  | _ => rfl
+
+theorem receive6_sent {cfg : Config} {s s' : Machine} {p : List UInt8}
+    {limit nh position field : Nat} {first lm fr : Bool}
+    (h : Receive6 cfg s p limit nh position field first lm fr s') : s'.sent = s.sent := by
+  induction h with
+  | upper => exact dispatch6_sent (by assumption)
+  | atomic | finish => assumption
+  | problem | unaligned | tooLong | headless =>
+      simp only [Machine.report, Machine.drop]; split <;> rfl
+  | _ => rfl
+
+theorem icmpDrain_sent {cfg : Config} {s after : Machine} (h : IcmpDrain cfg s after) :
+    after.sent = s.sent := by
+  induction h with
+  | done => rfl
+  | control _ _ _ _ _ _ _ _ ih => exact ih
+  | error _ _ _ _ _ _ _ _ ih => exact ih
+
+theorem record_sentLength (cfg : Config) (s : Machine) (ipv6 : Bool)
+    (packets : List (List UInt8)) (old : SentLength s) :
+    ∀ p ∈ s.record cfg ipv6 packets, p.bytes.length ≤ quoteRoom p.ipv6 := by
+  intro p mem
+  rcases Machine.record_mem mem with mem | ⟨family, q, -, eq⟩
+  · exact old p mem
+  · rw [eq, family, List.length_take]
+    exact Nat.min_le_left _ _
+
+theorem transition_sentLength {cfg : Config} {s after : Machine} {msg : Message}
+    (h : Transition cfg s msg after) (old : SentLength s) : SentLength after := by
+  cases h with
+  | packet4 =>
+      rename_i middle p b receive handled
+      unfold SentLength
+      rw [icmpDrain_sent handled, receive4_sent receive]
+      exact old
+  | packet6 =>
+      rename_i middle p lm ok addressed receive handled
+      unfold SentLength
+      rw [icmpDrain_sent handled, receive6_sent receive]
+      exact old
+  | tick =>
+      unfold SentLength
+      rw [icmpDrain_sent ‹IcmpDrain _ _ _›, Machine.tick_eq]
+      intro p mem
+      exact old p (List.mem_of_mem_filter mem)
+  | tickFull =>
+      unfold SentLength
+      rw [Machine.expire_eq]
+      intro p mem
+      exact old p (List.mem_of_mem_filter mem)
+  | portUnreachable4 | portUnreachable6 =>
+      unfold SentLength
+      rw [icmpDrain_sent ‹IcmpDrain _ _ _›, Machine.report_sent]
+      exact old
+  | send4 | send6 | emitIcmp4 | emitIcmp4Fragments | emitIcmp6 | emitIcmp6Fragments
+    | probe4 | probe6 | sendFragments4 | sendFragments6 =>
+      exact record_sentLength _ _ _ _ old
+  | _ => exact old
+
+theorem admitted_sentLength {cfg : Config} {s after : Machine} {msg : Message}
+    (h : Admitted cfg s msg after) (old : SentLength s) : SentLength after := by
+  cases h with
+  | accept action => exact transition_sentLength action old
+  | congested => exact old
+
+theorem sentLength_start (cfg : Config) (now : Nat) : SentLength (start cfg now) := by
+  simp [SentLength, Interface.start]
+
+/-! ## The option area of a kept IPv4 packet sent whole -/
+
+/-- What `Kept.sentOptions4` says of the kept octets of one IPv4 sent packet:
+the header is inside them, and its option area breaks no sender rule and
+carries only assigned Security levels (RFC 791 3.1). -/
+def SentOptions4Ok (b : List UInt8) : Prop :=
+  20 ≤ v4Ihl b * 4 ∧ v4Ihl b * 4 ≤ b.length ∧
+  (∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError ((header4 b).drop 20) e true) ∧
+  SecurityOk ((header4 b).drop 20)
+
+/-- A datagram sent whole (`Emits4`) whose options meet `SendOptions4` keeps,
+cut to the quote room, a header whose option area is the wire area. The
+header is at most 60 octets (RFC 791 3.1, IHL is 4 bits), well inside the 548
+octets `record` keeps. -/
+theorem emits4_sentOptions {s : Machine} {req : Send} {bytes : List UInt8}
+    (emits : Emits4 s req bytes) (small : req.options.length ≤ 40) (ok : SendOptions4 s req) :
+    SentOptions4Ok (bytes.take (quoteRoom false)) := by
+  obtain ⟨len, first, -, -, -, -, -, -, -, -, -, -, area, -, -, -⟩ := emits
+  have room : quoteRoom false = 548 := rfl
+  have ihl : v4Ihl (bytes.take (quoteRoom false)) = 5 + (req.options.length + 3) / 4 := by
+    unfold v4Ihl
+    rw [room, Reassembly4.byteAt_take _ _ 0 (by omega), first]
+    omega
+  have header : header4 (bytes.take (quoteRoom false)) =
+      bytes.take (20 + 4 * ((req.options.length + 3) / 4)) := by
+    unfold header4
+    rw [ihl, room, List.take_take]
+    congr 1
+    omega
+  have wire : (header4 (bytes.take (quoteRoom false))).drop 20 = wireOptions4 s req := by
+    rw [header, List.drop_take, ← area]
+    rfl
+  refine ⟨by rw [ihl]; omega, ?_, ?_, ?_⟩
+  · rw [ihl, List.length_take, room]
+    omega
+  · rw [wire]; exact ok.2.1
+  · rw [wire]; exact ok.2.2
+
+/-- `Fragments4` fixes a fragment's options as `optionList` reads them, which
+stops at a type octet with no length octet after it. A first fragment of a
+request with one Record Route option, whose wire area is `[7, 7, 4, 0, 0, 0,
+0, 0]`, may carry `[7, 7, 4, 0, 0, 0, 0, 130]` instead: the same option list,
+but the area does not frame (RFC 791 3.1). -/
+example : options4 ([76] ++ List.replicate 19 0 ++ [7, 7, 4, 0, 0, 0, 0, 130]) =
+    optionList 40 [7, 7, 4, 0, 0, 0, 0, 0] := by decide +kernel
+
+example : FictionetSpec.Ip.Ipv4OptionsError
+    ((header4 ([76] ++ List.replicate 19 0 ++ [7, 7, 4, 0, 0, 0, 0, 130])).drop 20)
+    (.optionNoLength 27) true := Or.inl (by decide +kernel)
+
+end IpSpec
+
+#print axioms IpSpec.Machine.record_mem
+#print axioms IpSpec.transition_sentLength
+#print axioms IpSpec.admitted_sentLength
+#print axioms IpSpec.sentLength_start
+#print axioms IpSpec.emits4_sentOptions
