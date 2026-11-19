@@ -1,6 +1,7 @@
 import UdpEngineSpec
 import IpEngineSpec
 import IpDelivered
+import ProtoBridge
 
 /-!
 # UDP at the IP boundary: the UDP face of the IP/transport seam
@@ -9,31 +10,42 @@ Spec-done check 3 ("interface agreement with the neighboring layers") for
 the boundary between the IP engine spec (`IpSpec`) and the UDP engine spec
 (`UdpSpec`). Unit A3 of the full-stack plan
 (`crm/ideas/full-stack-proof-plan-fable-20261119.md`, "UDP at the IP
-boundary"). It replaces `engines/udp/verification/UdpIpBoundary.lean`.
+boundary"). It takes the place of
+`engines/udp/verification/UdpIpBoundary.lean`.
 
 The seam (`engines/ip-transport`, machine `IpTransport`) stands between IP
 and UDP. This file holds what its UDP face does to each item, as spec
-functions, and what those functions mean against the two specs:
+functions, and what those functions mean against the two specs. It does not
+hold the seam's machine (unit A1), so the theorems over `Machines.Spec`
+(fit as trace statements, `Free`, the handle rule over the seam's state)
+are not here.
 
 1. **Datagrams up** (`datagramOf`). `passed`: the datagram UDP takes is the
    delivery IP gave, octet for octet, with IP's reportable and broadcast
-   decisions. `passed_fromIp`: every delivery IP holds outstanding
-   (`ip_gave`, over every `IpSpec.Admitted` step) becomes a datagram that
-   meets what UDP assumes of IP (`UdpSpec.FromIp`).
-2. **The view** (`View`). `view_below`: the view built from IP's
-   configuration meets what UDP assumes of IP's fixed facts
+   decisions. `passed_carries`: it is of a size UDP takes.
+2. **What IP guarantees.** `ip_gave`, `ip_queued`, `given_gave`: every
+   delivery IP holds or gives up, in every state it reaches by
+   `IpSpec.Admitted` steps, carries the specific destination of RFC 1122
+   3.2.1.3 for its header's destination.
+3. **The view** (`View`, `view_exists`). `view_below`: the view built from
+   IP's configuration meets what UDP assumes of IP's fixed facts
    (`UdpSpec.IpBelow`). `view_source`, `view_sizes`: its answers are the
    answers IP gives to `sourceFor` and `maxSizes`.
-3. **ICMP errors up** (`errorOf`). `icmp_decoded`: every field UDP takes is
+4. **ICMP errors up** (`errorOf`). `icmp_decoded`: every field UDP takes is
    read from the control octets and the quoted header IP gave, and the error
    meets `UdpSpec.IcmpFromIp`.
-4. **Sends down** (`ipSend`). `refused_causes`: a refusal by IP of a send
-   UDP admitted has one of six named causes; `Mismatch` shows each cause
-   occurs.
-5. **Port Unreachable down.** `unreachable4_unicast`, `unreachable6_any`:
+5. **Fit upward** (`IpGives`, `upOf`, `UdpTakes`). `passed_fromIp`,
+   `taken_fromIp`, `up_fit`, `up_fit_trace`: what IP guarantees of an output
+   is, through the face, what UDP assumes of an input.
+6. **Sends down** (`ipSend`). `sent`: the payload is an encoding the UDP
+   protocol spec allows, checksummed over the addresses the request gives
+   IP. `sendable4_of`, `sendable6_of`: the tests of IP's that UDP and the
+   view settle. `refused_causes`, `refused_causes6`: the causes left for a
+   refusal.
+7. **Port Unreachable down.** `unreachable4_unicast`, `unreachable6_any`:
    IP takes the report without the link metadata the delivery does not
    carry.
-6. **The mismatches** between the two specs as they stand (`Mismatch`).
+8. **The mismatches** between the two specs as they stand (`Mismatch`).
 -/
 
 namespace UdpIpAgreement
@@ -1502,6 +1514,50 @@ theorem refused_causes6 {cfg : Config} {addresses : List UdpSpec.Address}
           datagramFor_length]; exact Nat.le_of_not_lt hsize)
     (Classical.not_not.mp hroute)
 
+/-! ### What a send carries -/
+
+/-- The source and destination octets of a UDP pseudo-header. -/
+def addrsBytes : Udp.IpAddrs → List UInt8 × List UInt8
+  | .v4 s d _ _ => (s, d)
+  | .v6 s d _ _ => (s, d)
+
+theorem addrsOf_bytes {s d : UdpSpec.Address} {addrs : Udp.IpAddrs}
+    (h : UdpBridge.addrsOf s d = some addrs) : addrsBytes addrs = (bytesOf s, bytesOf d) := by
+  cases s <;> cases d <;> simp [UdpBridge.addrsOf] at h <;> subst h <;> rfl
+
+/-- `sent`: the send IP gets for a datagram UDP admitted is UDP's (protocol
+17), and its payload is an encoding the UDP protocol spec allows
+(`Udp.Encodes`, RFC 768 and RFC 8200 8.1) of the send's ports and data,
+whose checksum is over the pseudo-header of the very source and destination
+the request gives IP, of the request's family. So the addresses IP puts on
+the wire are the ones the checksum covers. -/
+theorem sent {cfg : Config} {addresses : List UdpSpec.Address} {ip : UdpSpec.IpServices}
+    (valid : cfg.Valid) (v : View cfg addresses ip) {u : UdpSpec.State}
+    (ha : u.addresses = addresses) (hi : u.ip = ip) {c : UdpSpec.Send} {x : UdpSpec.Address}
+    (allowed : UdpSpec.sendResult u c = .ok x) :
+    (ipSend (UdpSpec.outgoing c x) false).protocol = 17 ∧
+    ∃ addrs : Udp.IpAddrs,
+      addrsBytes addrs = ((ipSend (UdpSpec.outgoing c x) false).source,
+        (ipSend (UdpSpec.outgoing c x) false).destination) ∧
+      addrs.isV6 = (ipSend (UdpSpec.outgoing c x) false).ipv6 ∧
+      Udp.Encodes { addrs, checksumOff := !c.checksum }
+        ⟨c.binding.port.val, c.destinationPort.val, c.payload.map UdpSpec.toU⟩
+        (ipSend (UdpSpec.outgoing c x) false).payload := by
+  have sound : UdpSpec.SourceSound u.ip u.addresses := by
+    rw [ha, hi]
+    exact (view_below valid v).sourceSound
+  obtain ⟨addrs, found, enc⟩ := UdpBridge.send_encodes u sound c x allowed
+  have fam := (UdpSpec.send_source_local u c x sound allowed.symm).2
+  obtain ⟨addrs', found', v6⟩ := UdpBridge.addrsOf_some x c.destination fam
+  rw [found] at found'
+  cases found'
+  have same : x.isV4 = c.destination.isV4 := by
+    unfold UdpSpec.sameFamily at fam
+    exact eq_of_beq fam
+  refine ⟨rfl, addrs, addrsOf_bytes found, ?_, enc⟩
+  show addrs.isV6 = !x.isV4
+  rw [v6, same]
+
 /-! ## The mismatches
 
 Each is a fact about the two specs as they stand. -/
@@ -1649,6 +1705,7 @@ end Mismatch
 #print axioms refused_causes
 #print axioms sendable6_of
 #print axioms refused_causes6
+#print axioms sent
 #print axioms Mismatch.no_verdict
 #print axioms Mismatch.specDest6_not_destination
 #print axioms Mismatch.addressless_not_passed
