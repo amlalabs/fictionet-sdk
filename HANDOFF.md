@@ -20,15 +20,16 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 22, unchanged since round
-19): 12 with Rust and a
+Input count against the spec's 15 (end of round 23): 13 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
-`entropy`, `drain`, `tick`, `reduceUdp`, `malformed`). Missing (no Rust,
-no theorem): `message`, `answer`, `replaceZones`. The closing theorems
-(`rust_start`, `rust_refines`) cover exactly the 12, named by `Covered`:
-the query-sending side and malformed messages (FORMERR run from
-`Dns.new` since round 20), no run with a reply to a query.
+`entropy`, `drain`, `tick`, `reduceUdp`, `malformed`, `answer`). Missing
+(no Rust, no theorem): `message`, `replaceZones`. The closing theorems
+(`rust_start`, `rust_refines`) cover exactly the 13, named by `Covered`:
+the query-sending side, malformed messages (FORMERR run from `Dns.new`
+since round 20) and the application's answer (stale-answer run through
+the closing engine since round 23; no run yet holds a question, because
+only `Input::Message` writes one), no run with a reply to a query.
 Since round 15 every lookup name is in the closing domain (`normName`,
 Astra DNS-H1).
 
@@ -52,6 +53,48 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 23 (main had not moved, `64c137f81d`; no Fable finding; Astra 17:09
+DNS-H1, DNS-H2 and CROSS-H1 had no verdict, recorded below), correction 6
+for the server side, the held-question part of step 4's design commit:
+
+- `f402578421`: Rust: `Asked<B>` rows (handle, reply route, the query's
+  octets, deadline) in `asked: Queue<Asked<B>, Q>` and `next_handle`;
+  `Origin::Query { octets, rcode }` (`serverOutput` with that RCODE, no
+  data, no addresses); `retained` counts the rows; `lose_connection`
+  drops the rows on the key; `close_if_idle` keeps a connection with a
+  held question; the tick runs `expire_asked` at the end of `advance`
+  (SERVFAIL on a connected route, dropped otherwise) and `answer_all`
+  after `service` (REFUSED: no zone); `Input::Answer { handle }` takes
+  out the live row with `handle` (`table::take_where` with
+  `LiveHandle`) and answers it, or changes nothing. `drop_outputs` and
+  `queued_any` became the generic `drop_where` and `queue_any`. The
+  answer path does not check `connected`: every held question's route is
+  connected in a reachable state (`reachable_askedConnected`; losing a
+  connection drops its rows). Rust tests
+  `the_application_answers_a_live_held_question_once`,
+  `a_tick_expires_or_answers_every_held_question`.
+  Lean: `Rel.asked : ∃ ys, Holds st.asked ys ∧ s.asked = ys.map
+  askedView`, `askedOne` (each held query has one question),
+  `askedHandles` (distinct), `askedBelow` (below `nextHandle`),
+  `Rel.nextHandle : s.nextHandle = st.next_handle.val`; `msgOf`,
+  `askedView`, `respondView` for `Query`; `viewOf` reads the table.
+  `Held.lean`: `connected_spec` (moved from `Server.lean`),
+  `expire_asked_loop_spec`, `expire_asked_spec` (the spec's
+  `expireAsked` on any related state, retained credit kept within the
+  budget); `advance_spec` ends with it (`expireAsked_nil` deleted).
+  `Answer.lean`: `plan_no_zone`, `answerQuestion_no_zone`, `rel_asked`,
+  `answer_row_spec`, `answer_all_loop_spec`, `answer_all_spec` (a real
+  `AnswerAll` run), `eraseP_eq_filter`, `answer_step` (`answer` and
+  `staleAnswer`). `Loops.lean`: `take_where_loop_spec`,
+  `take_where_spec`. `tick_step` now runs `AnswerAll` over the rows that
+  `advance_held`, `sameHeld_service` and `reachable_askedConnected` give
+  it, and `close_idle_spec` on the state after it (`keysSub_answer`).
+  `idleDue_view` and `close_if_idle_spec` have the held-question
+  disjunct; `closed_step` filters the rows. `step_refines` has the
+  `Answer` case; `Covered`, `InputFits` (`handle < 2^64`), `encode` and
+  `encode_view` have `answer`; `ClosingRun.engine_stale_answer_run`
+  takes `.answer 7` through `rustEngine` from its start.
 
 Round 22 (main had not moved, `64c137f81d`; no Fable finding, no Astra
 finding without a verdict), step 4's `qr = false` side, every piece that
@@ -420,6 +463,35 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Astra hourly review 20261118-1709 (`reviews-62b/findings/rebuild-engine-dns.md`,
+added after round 22; rechecked against the code and spec in round 23):
+- DNS-H1 (held-question storage): confirmed. Every held question is
+  counted in `retainedCredits` (`DnsEngineSpec.lean:928`), `ServerRoom`
+  bounds it below `maxRetained` before a message is taken, and `Rel.capQ`
+  gives `maxRetained ≤ Q`, so the rows always fit a `Q`-row table and no
+  new const generic `K` is needed. Fixed in `f402578421`: the table is a
+  `Queue<Asked<B>, Q>` (`room_of_held`, `retained_eq` with the asked
+  length). A separate table sized `min(maxPending, maxQueued,
+  maxRetained)` would only save memory; it belongs with the build-in-place
+  choice (open item 1). The boundary test with unequal budgets and the
+  busy-versus-keep difference need the `question` write and
+  `Input::Message`: open, with the `qr = false` write.
+- DNS-H2 (`Origin::Query` and zone replacement): confirmed.
+  `answerQuestion` passes the row's zone snapshot to `serverOutput`, and
+  `availableAddresses` does not depend on the RCODE, so step 5 does not
+  "replace only the plan". `Origin::Query { octets, rcode }` with an
+  empty address list is exact now only because no zone exists (`askedView`
+  zones `[]`). The design under open item 2 is corrected: step 5 gives the
+  row an owned snapshot handle and moves what the reply needs into the
+  output. The two-zone witness is step 5's.
+- CROSS-H1 (export the input sequence and call equations, reuse the last
+  reached state): confirmed as direction. `send_run`, `port_run` and
+  `malformed_run` state every run equation and intermediate state; the
+  reply run that continues `send_run`'s last state needs `Input::Message`
+  (open, Checks 3).
+
+Fable round-22 check: no findings were passed to this round.
+
 Fable round-21 check: no findings.
 
 Astra (`reviews-62b/findings/rebuild-engine-dns.md`): rechecked in round
@@ -735,41 +807,50 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    `specAct_drop`/`_respond`/`_keep`). What is left of the server side is
    the state it writes, the held-question part of the design commit. It
    does not widen the lookup row, so it does not wait on the cleanup.
-   Design for the next round (not yet spiked):
-   - `Origin::Query { octets: B, rcode: u16 }`; its `respondView` is
-     `serverOutput cfg r (msgOf b) ⟨false, rcode, [], []⟩ []`, with
-     `msgOf b` the ok value of `Dns.decodeWith receiverProfile (bytesOf
-     b)` (the engine never decodes; `MessageFits` gives the decode). This
-     serves `error`, `busy`, answering, and `expireAsked` (rcode 2).
-   - The Rust `Asked` row: handle (`u64`), reply route, the query's octets
-     `B`, deadline. Its view's `query` is `msgOf`, `zones` is `[]`. A row
-     need not keep the record table: answering reads only the question,
-     and the codec builds the reply from the octets.
-   - Capacity: `question` needs `asked.length < cfg.maxPending` (1024 by
-     default), so the table needs `maxPending` rows. Either a new const
-     generic `K` (`Dns B L S A C Q P X K`; every signature in the proofs
-     gains it, mechanically) with `max_pending ≤ K` in `Accepts`, or reuse
-     `Q` if `retainedCredits` counts every held question (check
-     `DnsCapacity.lean`). `K` keeps the engine smaller. `Agrees` gains
-     `max_pending` and `server_hold`.
-   - Zones stay `[]` exactly: no Rust input changes them until step 5
-     (`replaceZones`), and correction 6 allows the pin while that holds.
-     With no zone, `primaryAuthorityPlan [] fuel q = ⟨false, 5, [], []⟩`
-     for every question (no best zone; class ANY has no classes; `fuel =
-     workLimit > 0`), and `availableAddresses [] = []`. So answering a
-     held question is REFUSED with no data, and `AnswerAll`,
-     `Transition.answer` and `expireAsked` can be proved over real rows
-     before step 5. Step 5 then replaces only the plan.
-   - The same commit makes `Rel.asked` and `Rel.nextHandle` real views
-     and re-proves what used `asked = []`: `advance_spec` (`expireAsked`
-     over the rows: SERVFAIL on a still connected route, dropped
-     otherwise), `tick_step`'s `AnswerAll` (each live, connected row
-     answered, then `touch` of its route), `idleDue_view` (`outstanding`
-     counts a held question on the connection), and the retained-credit
-     sums. Then `Input::Answer { handle }` (the spec's `answer` and
-     `staleAnswer`) can be the 13th input, and `message_step`'s `qr =
-     false` branch is `connected`, `touch`, `server_action`, `reply_route`
-     and the write each `specAct_*` lemma names.
+   Since round 23 the held-question table is real state (`f402578421`,
+   under Done): `Origin::Query`, the `Asked` rows in a `Q`-row queue,
+   `next_handle`, `Rel.asked`/`Rel.nextHandle` as views, expiry,
+   `AnswerAll` and `Input::Answer` proved over arbitrary rows.
+   Next, the `qr = false` write (not started; design checked against the
+   code this round):
+   - `Config` gains `server_hold_ms: u64` (`serverHold`, positive, below
+     `CLOCK_LIMIT`, so `now + server_hold_ms` fits) and `held_max: u32`
+     (`maxPending`, positive); `Dns::new` checks both, `Agrees` gains
+     `serverHold` and `maxPending`, `Accepts` the three bounds. Every
+     positional `obtain ⟨-, …, htab⟩ := hacc` in `Refines.lean` and the
+     `pre` if-chain of `new_starts` move with it; `default_fits`,
+     `Witness.config`, `Run.lean`'s config, the Rust tests and the bench
+     give the two fields.
+   - `Dns::keep_question(reply, octets)`: push `Asked { next_handle,
+     reply, octets, now + server_hold_ms }`, then `next_handle += 1`.
+     The counter is a machine limit (owner decision 1): refuse, with no
+     change, when `next_handle` is `u64::MAX`, and put `s.nextHandle + 1 <
+     2^64` in `InputFits` for `message`. Its theorem: `Rel cfg st'
+     (keepQuestion cfg s (routeView reply) dm)`; the new row's view is
+     `⟨nextHandle, reply, msgOf octets = dm, s.zones = [], now +
+     serverHold⟩`; `askedOne` from `immediateError dm = none` (its last
+     clause gives one question); `askedHandles`/`askedBelow` from the new
+     handle being `nextHandle`. Room: `ServerRoom` gives `retainedCredits
+     < maxRetained ≤ Q` and the table holds at most `retainedCredits`
+     rows (`retained_eq`).
+   - `Dns::serve_query(route, msg, size)`: `full = asked.len() >=
+     held_max`, `server_action`, then `Drop`: nothing; `Respond { rcode
+     }`: enqueue `Respond { reply, Query { msg.octets, rcode } }`;
+     `Keep`: `keep_question(reply, msg.octets)`, with `reply` from
+     `reply_route` (never `None` on a listening route: `Rel.replies`).
+     Its theorem is the `qr = false` half of `message_step`: `Receive cfg
+     (routeView route) dm size (touch s r) s'` through `specAct_drop`,
+     `specAct_respond`, `specAct_keep` and `server_action_spec`;
+     `msgOf octets = dm` from `MessageFits`. `message_step` itself is
+     `connected` (else `staleMessage`), `touch`, then cases on QR.
+   - Step 5 (Astra 17:09 DNS-H2, verdict below): the zone snapshot is
+     not only the plan. `answerQuestion` passes `a.zones` to
+     `serverOutput`, whose `availableAddresses` does not depend on the
+     RCODE. With zones the `Asked` row gains an owned snapshot handle and
+     `Origin::Query` carries what the reply needs (the snapshot handle and
+     the plan, or the owned response fields); expiry and immediate errors
+     keep their empty address list. Today both are exact only because no
+     zone exists (`askedView` zones `[]`, `availableAddresses [] = []`).
    Then the rest of the design commit after the cleanup. The closing shape
    is in place: when `message`
    lands, add its Rust input, its `encode` case and `InputFits` clause
@@ -911,6 +992,29 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 23
+
+cargo test (41 pass), clippy `-D warnings` (`--no-deps`, all targets),
+fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
+`^axiom` in the translation, full `lake build --wfail` of the package
+(4914 jobs, no `sorryAx`), `#print axioms` on `connected_spec`,
+`expire_asked_loop_spec`, `expire_asked_spec`, `advance_spec`,
+`plan_no_zone`, `answerQuestion_no_zone`, `answer_row_spec`,
+`answer_all_loop_spec`, `answer_all_spec`, `answer_step`, `tick_step`,
+`step_refines`, `rust_refines`, `engine_send_run`,
+`engine_malformed_run`, `engine_stale_answer_run`: `propext`,
+`Classical.choice`, `Quot.sound` only. Gate (`gate.sh`, once, record
+`verify-runs/1795055046878302289.json`, path of this worktree, commit
+`f402578421`, translations unchanged): the same pin-check refusal as
+rounds 12 to 22 (`expected the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure.
+
+Process note: three commands this round used a redirect from or to
+`/dev/null` with no effect (`cat >> /dev/null < /dev/null`, a `sed -i
+'…r /dev/stdin'` fed `/dev/null`, a bare `cat > /dev/null`). Nothing in
+the repository was affected.
 
 ## Checks at the end of round 22
 
