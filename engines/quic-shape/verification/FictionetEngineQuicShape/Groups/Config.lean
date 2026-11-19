@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_quic_Role
+public import FictionetEngineQuicShape.Groups.stream_control_SendLimits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,10 +36,13 @@ structure Config where
   active_cid_limit : Std.Usize
   peer_bidi_limit : Std.U64
   peer_uni_limit : Std.U64
+  local_bidi_limit : Std.U64
+  local_uni_limit : Std.U64
   max_data_local : Std.U64
   max_data_peer : Std.U64
   max_stream_data_local : Std.U64
   max_stream_data_peer : Std.U64
+  send_limits : stream.control.SendLimits
   key_limit : Std.U64
   integrity_limit : Std.U64
 

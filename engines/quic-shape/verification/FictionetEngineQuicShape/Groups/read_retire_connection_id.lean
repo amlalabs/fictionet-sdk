@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.read_varint_loop
-public import FictionetEngineQuicShape.Groups.Streams
 public import FictionetEngineQuicShape.Groups.Error
-public import FictionetEngineQuicShape.Groups.Streams_raise_max_data
+public import FictionetEngineQuicShape.Groups.CloseLayer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,18 +21,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_quic_shape
-/-- [fictionet_engine_quic_shape::read_max_data]:
+/-- [fictionet_engine_quic_shape::read_retire_connection_id]:
     Source: 'engines/quic-shape/src/lib.rs' -/
-def read_max_data
-  (streams : Streams) (payload : Slice Std.U8) («at» : Std.Usize) :
-  Result ((core.result.Result Std.Usize Error) × Streams)
+def read_retire_connection_id
+  (link : Link) (payload : Slice Std.U8) («at» : Std.Usize) :
+  Result (core.result.Result Std.Usize Error)
   := do
   let o ← read_varint payload «at»
   match o with
-  | none => ok (core.result.Result.Err Error.FrameEncoding, streams)
-  | some p =>
-    let (maximum, at1) := p
-    let streams1 ← Streams.raise_max_data streams maximum
-    ok (core.result.Result.Ok at1, streams1)
+  | none => ok (core.result.Result.Err Error.FrameEncoding)
+  | some v =>
+    let (sequence, at1) := v
+    if link.local_cid_len = 0#usize
+    then ok (core.result.Result.Err Error.ProtocolViolation)
+    else
+      if sequence >= link.local_issued
+      then ok (core.result.Result.Err Error.ProtocolViolation)
+      else
+        if sequence = link.local_sequence
+        then ok (core.result.Result.Err Error.ProtocolViolation)
+        else ok (core.result.Result.Ok at1)
 
 end fictionet_engine_quic_shape

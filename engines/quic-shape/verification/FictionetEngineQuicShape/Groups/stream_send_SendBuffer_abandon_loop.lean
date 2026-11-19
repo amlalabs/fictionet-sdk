@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_len
-public import FictionetEngineQuicShape.Groups.stream_send_Entry
 public import FictionetEngineQuicShape.Groups.stream_control_SendLimits
+public import FictionetEngineQuicShape.Groups.stream_send_Entry
 public import FictionetEngineQuicShape.Groups.stream_send_Slot_release_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

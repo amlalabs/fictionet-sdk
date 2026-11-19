@@ -6,7 +6,6 @@ public import FictionetCore.Groups.piece_Piece_len
 public import FictionetEngineQuicShape.Groups.recovery_RepairEnd
 public import FictionetEngineQuicShape.Groups.recovery_RepairFrame
 public import FictionetEngineQuicShape.Groups.stream_send_Entry
-public import FictionetEngineQuicShape.Groups.stream_control_SendLimits
 public import FictionetEngineQuicShape.Groups.stream_send_clear_end_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

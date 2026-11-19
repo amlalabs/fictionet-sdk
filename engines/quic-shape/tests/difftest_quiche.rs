@@ -30,8 +30,7 @@ fn closes(receiver: &mut Conn, sender: &mut Conn, number: u8, frames: &[u8], exp
 /// RFC 9000 sections 2.2, 4.1 and 19.8 require the transmitted data and final offset.
 #[test]
 fn stream_data_and_fin_survive_protected_transmission() {
-    let (mut client, mut server) = pair();
-    client.streams.max_data_peer = (1_u64 << 32) + 5;
+    let (mut client, mut server) = pair_with(|c| c.max_data_peer = (1_u64 << 32) + 5, |_| {});
     let row = client.streams.open_local(4).unwrap();
     let data = b"a stream payload";
     let mut packet = vec![0; 1452];
@@ -127,7 +126,6 @@ fn empty_fin_locks_the_final_offset() {
 
 /// Ports quiche tests.rs max_stream_data_receive_uni; RFC 9000 section 19.10.
 #[test]
-#[ignore = "difftest finding PENDING: MAX_STREAM_DATA on a receive only stream is accepted"]
 fn max_stream_data_cannot_grant_sending_on_a_receive_only_stream() {
     let (mut client, mut server) = pair();
     accepted(
@@ -172,9 +170,13 @@ fn authenticated_packet_requires_a_frame() {
 /// Ports quiche tests.rs flow_control_limit; RFC 9000 sections 4.1 and 19.8.
 #[test]
 fn separate_streams_share_connection_credit() {
-    let (mut client, mut server) = pair();
-    server.streams.max_data_local = 30;
-    server.streams.initial_recv_max = 15;
+    let (mut client, mut server) = pair_with(
+        |_| {},
+        |c| {
+            c.max_data_local = 30;
+            c.max_stream_data_local = 15;
+        },
+    );
     let mut frames = stream_frame(0, 0, &[9; 15], false);
     frames.extend(stream_frame(4, 0, &[8; 15], false));
     accepted(&mut server, &mut client, 0, &frames);
@@ -191,9 +193,13 @@ fn separate_streams_share_connection_credit() {
 /// Ports quiche tests.rs flow_control_limit_dup; RFC 9000 section 4.1.
 #[test]
 fn overlapping_frames_charge_only_the_highest_offset() {
-    let (mut client, mut server) = pair();
-    server.streams.max_data_local = 30;
-    server.streams.initial_recv_max = 15;
+    let (mut client, mut server) = pair_with(
+        |_| {},
+        |c| {
+            c.max_data_local = 30;
+            c.max_stream_data_local = 15;
+        },
+    );
     let mut frames = stream_frame(0, 0, &[1; 14], false);
     frames.extend(stream_frame(0, 0, &[1; 15], false));
     frames.extend(stream_frame(8, 0, &[2; 15], false));
@@ -214,8 +220,7 @@ fn overlapping_frames_charge_only_the_highest_offset() {
 #[test]
 fn both_stream_directions_enforce_receive_credit() {
     for (id, limit) in [(4, 15), (2, 10)] {
-        let (mut client, mut server) = pair();
-        server.streams.initial_recv_max = limit;
+        let (mut client, mut server) = pair_with(|_| {}, |c| c.max_stream_data_local = limit);
         closes(
             &mut server,
             &mut client,
@@ -251,7 +256,6 @@ fn peer_stream_ids_cannot_exceed_advertised_counts() {
 /// Ports quiche tests.rs stream_limit_max_bidi and stream_limit_max_uni.
 /// RFC 9000 section 19.11 permits 2 to the power 60 streams and rejects larger counts.
 #[test]
-#[ignore = "difftest finding PENDING: MAX_STREAMS frames are unsupported"]
 fn max_streams_wire_boundary_is_validated() {
     for kind in [0x12, 0x13] {
         let (mut client, mut server) = pair();
@@ -269,7 +273,6 @@ fn max_streams_wire_boundary_is_validated() {
 /// Ports quiche tests.rs streams_blocked_max_bidi and streams_blocked_max_uni.
 /// RFC 9000 section 19.14 permits two errors above 2 to the power 60.
 #[test]
-#[ignore = "difftest finding PENDING: STREAMS_BLOCKED frames are unsupported"]
 fn streams_blocked_wire_boundary_is_validated() {
     for kind in [0x16, 0x17] {
         let (mut client, mut server) = pair();
@@ -289,9 +292,13 @@ fn streams_blocked_wire_boundary_is_validated() {
 #[test]
 fn reordered_overlap_preserves_the_stream_extent() {
     for offsets in [[0, 3, 6], [0, 6, 3]] {
-        let (mut client, mut server) = pair();
-        server.streams.initial_recv_max = 11;
-        server.streams.max_data_local = 11;
+        let (mut client, mut server) = pair_with(
+            |_| {},
+            |c| {
+                c.max_stream_data_local = 11;
+                c.max_data_local = 11;
+            },
+        );
         for (number, offset) in offsets.into_iter().enumerate() {
             accepted(
                 &mut server,
@@ -310,11 +317,14 @@ fn reordered_overlap_preserves_the_stream_extent() {
 
 /// Ports quiche tests.rs reset_stream_flow_control; RFC 9000 sections 4.4 and 19.4.
 #[test]
-#[ignore = "difftest finding PENDING: RESET_STREAM final size is not charged to connection credit"]
 fn reset_final_size_consumes_connection_credit() {
-    let (mut client, mut server) = pair();
-    server.streams.max_data_local = 30;
-    server.streams.initial_recv_max = 100;
+    let (mut client, mut server) = pair_with(
+        |_| {},
+        |c| {
+            c.max_data_local = 30;
+            c.max_stream_data_local = 100;
+        },
+    );
     accepted(
         &mut server,
         &mut client,
@@ -332,10 +342,8 @@ fn reset_final_size_consumes_connection_credit() {
 
 /// Ports quiche tests.rs reset_stream_flow_control_stream; RFC 9000 sections 4.4 and 19.4.
 #[test]
-#[ignore = "difftest finding PENDING: RESET_STREAM final size is not checked against stream credit"]
 fn reset_final_size_cannot_exceed_stream_credit() {
-    let (mut client, mut server) = pair();
-    server.streams.initial_recv_max = 15;
+    let (mut client, mut server) = pair_with(|_| {}, |c| c.max_stream_data_local = 15);
     closes(
         &mut server,
         &mut client,
@@ -376,7 +384,6 @@ fn reset_after_received_prefix(prefix: &[u8]) {
 /// Ports quiche tests.rs reset_stream_data_recvd; RFC 9000 sections 3.2, 4.4 and 19.4.
 /// Covers received offsets and duplicate reset accounting; application read notifications need an API.
 #[test]
-#[ignore = "difftest finding PENDING: RESET_STREAM after all stream bytes closes Unsupported"]
 fn reset_after_all_bytes_preserves_final_size_and_opposite_fin() {
     reset_after_received_prefix(b"hello");
 }
@@ -384,7 +391,6 @@ fn reset_after_all_bytes_preserves_final_size_and_opposite_fin() {
 /// Ports quiche tests.rs reset_stream_data_not_recvd; RFC 9000 sections 3.2, 4.4 and 19.4.
 /// Covers a reset that accounts for missing bytes; application reset delivery needs an API.
 #[test]
-#[ignore = "difftest finding PENDING: RESET_STREAM accounting for missing bytes closes Unsupported"]
 fn reset_after_partial_data_accounts_for_missing_bytes_once() {
     reset_after_received_prefix(b"h");
 }
@@ -425,9 +431,13 @@ fn empty_datagram_is_discarded_without_a_close() {
 /// Ports quiche tests.rs flow_control_limit_send; RFC 9000 section 4.1.
 #[test]
 fn sending_cannot_exceed_connection_credit() {
-    let (mut client, mut server) = pair();
-    client.streams.max_data_peer = 30;
-    client.streams.initial_send_max = 15;
+    let (mut client, mut server) = pair_with(
+        |c| {
+            c.max_data_peer = 30;
+            c.max_stream_data_peer = 15;
+        },
+        |_| {},
+    );
     for id in [0, 4] {
         let row = client.streams.open_local(id).unwrap();
         let mut packet = send_at(&mut client, row, &[9; 15], Time(1));

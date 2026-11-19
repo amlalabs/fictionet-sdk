@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetEngineQuicShape.Groups.stream_control_SendLimits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,5 +32,60 @@ structure stream.send.Entry (B : Type _) where
 structure stream.send.Slot (B : Type _) where
   entry : Option (stream.send.Entry B)
   acknowledged : alloc.vec.Vec Std.U64
+
+/-- [fictionet_engine_quic_shape::stream::send::SendBuffer]
+    Source: 'engines/quic-shape/src/stream/send.rs'
+    Visibility: public -/
+structure stream.send.SendBuffer (B : Type _) where
+  slots : alloc.vec.Vec (stream.send.Slot B)
+  order : alloc.vec.Vec Std.Usize
+  live : Std.Usize
+  charged : Std.Usize
+  next : Std.U64
+  limits : stream.control.SendLimits
+  sealed : Bool
+  abandoned : Bool
+
+/-- [fictionet_engine_quic_shape::stream::send::{fictionet_engine_quic_shape::stream::send::SendBuffer<B>}::repair_partition]: loop 0:
+    Source: 'engines/quic-shape/src/stream/send.rs' -/
+@[rust_loop]
+def stream.send.SendBuffer.repair_partition_loop
+  {B : Type _} (v : alloc.vec.Vec (stream.send.Slot B))
+  (v1 : alloc.vec.Vec Std.Usize) (offset : Std.U64) (lower : Std.Usize)
+  (upper : Std.Usize) :
+  Result Std.Usize
+  := do
+  if lower < upper
+  then
+    let i ← upper - lower
+    let i1 ← i / 2#usize
+    let mid ← lower + i1
+    let slot ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize) v1
+        mid
+    let s ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (stream.send.Slot B)) v slot
+    match s.entry with
+    | none => ok 0#usize
+    | some entry =>
+      if entry.offset <= offset
+      then
+        let lower1 ← mid + 1#usize
+        stream.send.SendBuffer.repair_partition_loop v v1 offset lower1 upper
+      else stream.send.SendBuffer.repair_partition_loop v v1 offset lower mid
+  else ok lower
+partial_fixpoint
+
+/-- [fictionet_engine_quic_shape::stream::send::{fictionet_engine_quic_shape::stream::send::SendBuffer<B>}::repair_partition]:
+    Source: 'engines/quic-shape/src/stream/send.rs' -/
+@[reducible]
+def stream.send.SendBuffer.repair_partition
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : stream.send.SendBuffer B) (offset : Std.U64) :
+  Result Std.Usize
+  := do
+  stream.send.SendBuffer.repair_partition_loop self.slots self.order offset
+    0#usize self.live
 
 end fictionet_engine_quic_shape

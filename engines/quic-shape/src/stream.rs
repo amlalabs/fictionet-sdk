@@ -9,6 +9,7 @@ pub mod send;
 const ID_LIMIT: u64 = 4611686018427387904;
 const COUNT_LIMIT: u64 = 1152921504606846976;
 
+#[derive(Clone, Copy)]
 pub enum Direction {
     Bidi,
     Uni,
@@ -77,12 +78,23 @@ impl<B> Input<B> {
 
 /// Consecutive new peer names of one type. The pending sequence is held as
 /// a pair of ID bounds so a single frame never allocates an event list.
+#[derive(Clone, Copy)]
 pub struct Openings {
     next: u64,
     last: u64,
 }
 
 impl Openings {
+    /// The first name not yet pulled.
+    pub fn first(&self) -> u64 {
+        self.next
+    }
+
+    /// The name the frame named, the last of the batch.
+    pub fn last(&self) -> u64 {
+        self.last
+    }
+
     fn pending(&self) -> bool {
         self.next <= self.last
     }
@@ -126,6 +138,7 @@ pub enum LocalOpen {
 /// One RFC 9000 section 2.1 stream type. The mark includes implicit and
 /// retired names. Packet processing prepares a peer name before updating
 /// state and commits new names only when the entire frame is accepted.
+#[derive(Clone, Copy)]
 pub struct Names {
     next: u64,
     limit: u64,
