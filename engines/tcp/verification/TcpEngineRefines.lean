@@ -65,3 +65,4 @@ import TcpEngineRefines.Receive.Window
 import TcpEngineRefines.Receive.Text
 import TcpEngineRefines.Receive.Reset
 import TcpEngineRefines.Receive.Append
+import TcpEngineRefines.Receive.TextSpec
