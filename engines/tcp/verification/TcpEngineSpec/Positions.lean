@@ -41,11 +41,9 @@ structure Positions (t : Tcb) : Prop where
   sendWindow : t.sndUna + (t.sndWindow : Int) < 2 ^ 64
   peerWindow : t.sndWindow ≤ largestWindow
 
-/-- The two positions `Spent` tests lie at most `n` sequence cycles past its
-margin. `n` counts the events run since the last test. -/
-def Tcb.Within (n : Nat) (t : Tcb) : Prop :=
-  t.sndNext < ((horizon - 2 ^ 32 : Nat) : Int) + (n : Int) * 2 ^ 32 ∧
-    t.rcvNext + 2 ^ 32 < ((horizon - 2 ^ 32 : Nat) : Int) + (n : Int) * 2 ^ 32
+/-- Word bounds include the elementary facts used by event movement proofs. -/
+instance {t : Tcb} : Coe (Positions t) (PositionLimits t) :=
+  ⟨fun p => ⟨p.base, p.peerWindow⟩⟩
 
 theorem horizon_margin : ((horizon - 2 ^ 32 : Nat) : Int) = 2 ^ 62 - 2 ^ 34 - 2 ^ 32 := by
   norm_num [horizon]
@@ -84,7 +82,7 @@ structure Moves (e u : Tcb) : Prop where
   sendCapacity : u.sendCapacity = e.sendCapacity
 
 /-- An event that leaves every position where it was moves none. -/
-theorem Moves.same {e u : Tcb} (p : Positions e) (rcv : u.rcvNext = e.rcvNext)
+theorem Moves.same {e u : Tcb} (p : PositionLimits e) (rcv : u.rcvNext = e.rcvNext)
     (snd : u.sndNext = e.sndNext) (wnd : u.sndWindow = e.sndWindow)
     (cap : u.sendCapacity = e.sendCapacity) : Moves e u :=
   ⟨by rw [rcv]; omega, by rw [rcv]; exact p.base, by rw [snd]; omega,
@@ -114,11 +112,35 @@ theorem Positions.congr {t u : Tcb} (p : Positions t) (wf : u.Wf) (rcv : u.rcvNe
     by rw [cap]; exact p.sendCapacity, by rw [snd, cap]; exact p.sendEnd,
     by rw [una, wnd]; exact p.sendWindow, by rw [wnd]; exact p.peerWindow⟩
 
+theorem PositionLimits.congr {t u : Tcb} (p : PositionLimits t) (_wf : u.Wf)
+    (rcv : u.rcvNext = t.rcvNext) (_snd : u.sndNext = t.sndNext)
+    (_una : u.sndUna = t.sndUna) (wnd : u.sndWindow = t.sndWindow)
+    (_cap : u.sendCapacity = t.sendCapacity) : PositionLimits u :=
+  ⟨by rw [rcv]; exact p.base, by rw [wnd]; exact p.peerWindow⟩
+
 theorem Tcb.Within.congr {n : Nat} {t u : Tcb} (w : t.Within n) (rcv : u.rcvNext = t.rcvNext)
     (snd : u.sndNext = t.sndNext) : u.Within n := by
   unfold Tcb.Within at *
   rw [rcv, snd]
   exact w
+
+/-- One event spends at most one sequence cycle of margin. -/
+theorem Tcb.Within.move {n : Nat} {t u : Tcb} (w : t.Within n) (m : Moves t u) :
+    u.Within (n + 1) := by
+  unfold Tcb.Within at *
+  rw [horizon_margin] at w ⊢
+  have next : ((n + 1 : Nat) : Int) * 2 ^ 32 = (n : Int) * 2 ^ 32 + 2 ^ 32 := by
+    push_cast; ring
+  rw [next]
+  have spread : (0 : Int) ≤ (n : Int) * 2 ^ 32 := by positivity
+  have rcv := m.rcv
+  have snd := m.snd
+  norm_num [largestWindow] at rcv
+  constructor
+  · rcases le_total (t.sndNext + 2 ^ 32) (2 ^ 33) with h | h
+    · rw [max_eq_right h] at snd; omega
+    · rw [max_eq_left h] at snd; omega
+  · rcases rcv with h | h <;> omega
 
 /-- M1, the arithmetic half: at most two events past the margin, the
 positions after one more event are inside the words, one cycle further. -/
@@ -212,6 +234,13 @@ theorem finishBatch_positions {t : Tcb} (c : Choice) {n : Nat} (wf : t.Wf) (p : 
   have snd := fin.2.1.trans held.2.1
   refine ⟨Positions.congr p (step_wf t c t.now .finishBatch wf) rcv snd (fin.2.2.1.trans held.2.2.1)
     (fin.2.2.2.1.trans held.2.2.2.1) (fin.2.2.2.2.trans held.2.2.2.2), fun w => w.congr rcv snd⟩
+
+theorem finishBatch_within {t : Tcb} (c : Choice) (time : Tick) {n : Nat} (w : t.Within n) :
+    (step t c time .finishBatch).1.Within n := by
+  have fin := finalize_positions (advance t time) c false
+    (holdAcks false (advance t time, [], false)).1
+    (holdAcks false (advance t time, [], false)).2.1
+  exact w.congr fin.1 fin.2.1
 
 #print axioms Engine.within_of_live
 #print axioms Tcb.Within.mono
