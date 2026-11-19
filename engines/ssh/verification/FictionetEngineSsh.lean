@@ -42,6 +42,7 @@ public import FictionetEngineSsh.Groups.names_same
 public import FictionetEngineSsh.Groups.names_SSH_USERAUTH
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_SERVICE_NOT_AVAILABLE
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.auth_Ssh_userauth_started
@@ -131,6 +132,7 @@ public import FictionetEngineSsh.Groups.engine_CONNECTION_LOST
 public import FictionetEngineSsh.Groups.engine_NO_MORE_AUTH_METHODS
 public import FictionetEngineSsh.Groups.engine_REKEY_BYTES
 public import FictionetEngineSsh.Groups.engine_REKEY_MILLISECONDS
+public import FictionetEngineSsh.Groups.engine_REKEY_PACKETS
 public import FictionetEngineSsh.Groups.engine_Settings_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.engine_LIMIT_MAX
 public import FictionetEngineSsh.Groups.engine_Sent
@@ -151,6 +153,7 @@ public import FictionetEngineSsh.Groups.engine_same_first
 public import FictionetEngineSsh.Groups.names_is_group1
 public import FictionetEngineSsh.Groups.ring_Ordered_new
 public import FictionetEngineSsh.Groups.ring_Slab_new_loop
+public import FictionetEngineSsh.Groups.engine_Ssh_keys_spent
 public import FictionetEngineSsh.Groups.engine_Ssh_fresh_offer
 public import FictionetEngineSsh.Groups.types_KexInit_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.engine_Ssh_rekey_due

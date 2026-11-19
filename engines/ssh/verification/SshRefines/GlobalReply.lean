@@ -5,7 +5,10 @@ import SshRefines.SentChannel
 /-! # The peer's reply to one of our global requests (RFC 4254 sections 4, 7.1)
 
 `drop_remote_forwards_spec`: `drop_remote_forwards` removes every requested
-remote forwarding equal to the target and keeps the others in order.
+remote forwarding equal to the target and keeps the others in order (a
+successful cancel). `drop_newest_spec`: `drop_newest_remote_forward` removes
+only the newest equal one, `SshSpec.eraseNewest` (a failed or zero-port
+forward: the reply answers that request's record alone).
 
 `receive_global_reply_spec`: `receive_global_reply` is
 `SshSpec.receiveGlobalReply` of the view: a reply with no request waiting is
@@ -28,7 +31,8 @@ variable {B N M A W : Type}
 /-- The engine state as the tuple the translated loops return. -/
 def stateTuple (s : engine.Ssh B W A N M) :=
   (s.closed, s.identification_sent, s.send_sequence, s.receive_sequence, s.unaccounted,
-    s.send_epoch, s.receive_epoch, s.transmitted, s.now, s.key_since, s.random_index, s.output,
+    s.send_epoch, s.receive_epoch, s.transmitted, s.sent_under_keys, s.now, s.key_since,
+    s.random_index, s.output,
     s.ready, s.transport_ready, s.inbox, s.notices, s.channels, s.send_material,
     s.receive_material, s.exchange, s.session_id, s.peer_identification, s.service, s.auth,
     s.openings, s.local_forwards, s.remote_forwards, s.global_in, s.global_out, s.spare,
@@ -116,6 +120,140 @@ theorem drop_view (m : Model B N M A) (fs : List (world.Forward B)) (addr : B) (
     exact Bool.eq_iff_iff.mpr (by rw [beq_iff_eq]; exact decide_eq_true_iff.symm)
   rw [List.filter_map, hf]
 
+/-- Erasing the newest entry equal to `a` is erasing the place of the last one. -/
+theorem eraseNewest_at (l : List SshSpec.Forward) (a : SshSpec.Forward) (n : Nat)
+    (hn : n < l.length) (at_ : l[n] = a) (after : ∀ k (hk : k < l.length), n < k → l[k] ≠ a) :
+    SshSpec.eraseNewest l a = l.eraseIdx n := by
+  have split : l = l.take n ++ a :: l.drop (n + 1) := by
+    rw [← at_, List.getElem_cons_drop, List.take_append_drop]
+  have notin : a ∉ (l.drop (n + 1)).reverse := by
+    rw [List.mem_reverse]
+    intro mem
+    obtain ⟨k, hk, e⟩ := List.mem_iff_getElem.mp mem
+    rw [List.getElem_drop] at e
+    exact after (n + 1 + k) (by simp at hk; omega) (by omega) e
+  unfold SshSpec.eraseNewest
+  rw [List.eraseIdx_eq_take_drop_succ]
+  conv_lhs => rw [split]
+  rw [List.reverse_append, List.reverse_cons, List.append_assoc, List.singleton_append,
+    List.erase_append_right _ notin, List.erase_cons_head, List.reverse_append,
+    List.reverse_reverse, List.reverse_reverse]
+
+/-- Erasing the newest entry equal to `a` leaves a list without one unchanged. -/
+theorem eraseNewest_of_not_mem (l : List SshSpec.Forward) (a : SshSpec.Forward) (h : a ∉ l) :
+    SshSpec.eraseNewest l a = l := by
+  unfold SshSpec.eraseNewest
+  rw [List.erase_of_not_mem (by simpa using h), List.reverse_reverse]
+
+theorem eraseNewest_length_le (l : List SshSpec.Forward) (a : SshSpec.Forward) :
+    (SshSpec.eraseNewest l a).length ≤ l.length := by
+  unfold SshSpec.eraseNewest
+  simpa using List.length_erase_le (l := l.reverse) (a := a)
+
+/-- The loop of `drop_newest_remote_forward`: scanning down from place `n`,
+above which no forwarding equals the target, it removes the newest equal
+one, which is `SshSpec.eraseNewest` of the forwardings as the spec reads
+them. -/
+theorem drop_newest_loop_spec (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (addr : B)
+    (port : Std.U32) (s : engine.Ssh B W A N M) (laws : Laws bi wi ai m c s.world)
+    {fs : List (world.Forward B)} (h : OrdHolds s.remote_forwards fs) :
+    ∀ (n : Nat) (pos : Usize), pos.val = n → n ≤ fs.length →
+      (∀ k (hk : k < fs.length), n ≤ k → forward m fs[k] ≠ target m addr port) →
+      ∃ o' xs, connection.Ssh.drop_newest_remote_forward_loop bi wi ai s.closed
+          s.identification_sent s.send_sequence s.receive_sequence s.unaccounted s.send_epoch
+          s.receive_epoch s.transmitted s.sent_under_keys s.now s.key_since s.random_index
+          s.output s.ready s.transport_ready s.inbox s.notices s.channels s.send_material
+          s.receive_material s.exchange s.session_id s.peer_identification s.service s.auth
+          s.openings s.local_forwards s.remote_forwards s.global_in s.global_out s.spare
+          s.settings s.world s.accounts addr port pos = ok o' ∧
+        OrdHolds o' xs ∧
+        xs.map (forward m) = SshSpec.eraseNewest (fs.map (forward m)) (target m addr port) := by
+  intro n
+  induction n with
+  | zero =>
+    intro pos hp _ after
+    have stop : ¬ pos > 0#usize := by scalar_tac
+    refine ⟨s.remote_forwards, fs, ?_, h, ?_⟩
+    · rw [connection.Ssh.drop_newest_remote_forward_loop]
+      simp only [stop, ↓reduceIte]
+    · symm
+      apply eraseNewest_of_not_mem
+      intro mem
+      obtain ⟨k, hk, e⟩ := List.mem_iff_getElem.mp mem
+      simp only [List.length_map] at hk
+      exact after k hk (Nat.zero_le _) (by simpa using e)
+  | succ n ih =>
+    intro pos hp hle after
+    have go : pos > 0#usize := by scalar_tac
+    obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (Usize.sub_spec (x := pos) (y := 1#usize)
+      (by scalar_tac))
+    have one : (1#usize).val = 1 := rfl
+    rw [one] at hp1v
+    have hn : n < fs.length := by omega
+    have at_ : fs[p1.val]? = some fs[n] := by
+      rw [show p1.val = n by omega]; exact List.getElem?_eq_getElem hn
+    have isEq : connection.Ssh.remote_forward_is bi wi ai
+        { closed := s.closed, identification_sent := s.identification_sent,
+          send_sequence := s.send_sequence, receive_sequence := s.receive_sequence,
+          unaccounted := s.unaccounted, send_epoch := s.send_epoch,
+          receive_epoch := s.receive_epoch, transmitted := s.transmitted,
+          sent_under_keys := s.sent_under_keys, now := s.now, key_since := s.key_since,
+          random_index := s.random_index, output := s.output, ready := s.ready,
+          transport_ready := s.transport_ready, inbox := s.inbox, notices := s.notices,
+          channels := s.channels, send_material := s.send_material,
+          receive_material := s.receive_material, exchange := s.exchange,
+          session_id := s.session_id, peer_identification := s.peer_identification,
+          service := s.service, auth := s.auth, openings := s.openings,
+          local_forwards := s.local_forwards, remote_forwards := s.remote_forwards,
+          global_in := s.global_in, global_out := s.global_out, spare := s.spare,
+          settings := s.settings, world := s.world, accounts := s.accounts } p1 addr port =
+        ok (decide (forward m fs[n] = target m addr port)) := by
+      simp only [connection.Ssh.remote_forward_is, OrderedProofs.get_spec h, at_, bind_ok,
+        same_forward_spec laws]
+    by_cases same : forward m fs[n] = target m addr port
+    · have inside : p1.val < fs.length := by omega
+      obtain ⟨o1, ho1, hh1⟩ := OrderedProofs.remove_spec h p1 inside
+      refine ⟨o1, fs.eraseIdx n, ?_, by rw [show p1.val = n by omega] at hh1; exact hh1, ?_⟩
+      · rw [connection.Ssh.drop_newest_remote_forward_loop]
+        simp only [go, ↓reduceIte, hp1, bind_ok, isEq, same, decide_true, ho1]
+        rfl
+      · have mapped : (fs.eraseIdx n).map (forward m) = (fs.map (forward m)).eraseIdx n := by
+          simp only [List.eraseIdx_eq_take_drop_succ, List.map_append, List.map_take,
+            List.map_drop]
+        rw [mapped]
+        symm
+        apply eraseNewest_at _ _ n (by simpa using hn) (by simpa using same)
+        intro k hk lt
+        simp only [List.getElem_map]
+        exact after k (by simpa using hk) (by omega)
+    · obtain ⟨o', xs, hloop, hh', hv⟩ := ih p1 (by omega) (by omega) (by
+        intro k hk lk
+        rcases Nat.lt_or_eq_of_le lk with lt | eq
+        · exact after k hk (by omega)
+        · subst eq; exact same)
+      refine ⟨o', xs, ?_, hh', hv⟩
+      rw [connection.Ssh.drop_newest_remote_forward_loop]
+      simp only [go, ↓reduceIte, hp1, bind_ok, isEq, same, decide_false, Bool.false_eq_true]
+      exact hloop
+
+/-- `drop_newest_remote_forward` removes the newest requested remote
+forwarding equal to the target (`SshSpec.eraseNewest`). -/
+theorem drop_newest_spec (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
+    (s : engine.Ssh B W A N M) (laws : Laws bi wi ai m c s.world)
+    {fs : List (world.Forward B)} (h : OrdHolds s.remote_forwards fs) (addr : B)
+    (port : Std.U32) :
+    ∃ o' xs, connection.Ssh.drop_newest_remote_forward bi wi ai s addr port =
+        ok { s with remote_forwards := o' } ∧ OrdHolds o' xs ∧
+      xs.map (forward m) = SshSpec.eraseNewest (fs.map (forward m)) (target m addr port) := by
+  obtain ⟨len, hlen, hlenv⟩ : ∃ len, ring.Ordered.impl.len s.remote_forwards = ok len ∧
+      len.val = fs.length := ⟨s.remote_forwards.len, rfl, h.1⟩
+  obtain ⟨o', xs, hloop, hh, hv⟩ := drop_newest_loop_spec bi wi ai m c addr port s laws h
+    fs.length len hlenv (le_refl _) (fun k hk lk => absurd hk (by omega))
+  refine ⟨o', xs, ?_, hh, hv⟩
+  simp only [connection.Ssh.drop_newest_remote_forward, hlen, bind_ok, hloop]
+
 /-- Owner decision 1: an accepted zero-port tcpip-forward whose allocated
 port is in range records one more remote forwarding, which must fit in
 memory. Asked only there, where the Rust pushes. -/
@@ -199,6 +337,22 @@ theorem receive_global_reply_spec (bi : world.Bytes B) (wi : world.World W B N M
     change { view m c s1 with remoteForwards := (orderedList o').map (forward m) } = _
     rw [orderedList_of_holds hh, drop_view]
     rfl
+  -- The drop of the newest record equal to the target, for a failed forward.
+  have droppedNewest : ∀ addr port, ∃ s2,
+      connection.Ssh.drop_newest_remote_forward bi wi ai s1 addr port = ok s2 ∧ Wf s2 ∧
+      Keeps s s2 ∧
+      view m c s2 = { view m c s1 with
+                      remoteForwards := SshSpec.eraseNewest (view m c s1).remoteForwards
+                        (⟨m.bytes addr, u32 port⟩ : SshSpec.Forward) } := by
+    intro addr port
+    obtain ⟨o', xs, hd, hh, hv⟩ := drop_newest_spec bi wi ai m c s1 laws rf1 addr port
+    have rfw : OrdWf o' := by unfold OrdWf; rw [orderedList_of_holds hh]; exact hh
+    refine ⟨_, hd,
+      { wf1 with remoteForwards := rfw,
+                 caps := wf1.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }, ⟨rfl, rfl⟩, ?_⟩
+    change { view m c s1 with remoteForwards := (orderedList o').map (forward m) } = _
+    rw [orderedList_of_holds hh, hv]
+    rfl
   obtain ⟨want, req⟩ := q
   cases req <;> simp only at hpop hp1
   case Other label body =>
@@ -231,7 +385,7 @@ theorem receive_global_reply_spec (bi : world.Bytes B) (wi : world.World W B N M
     have cl := laws.cloneBytes addr
     cases success
     case false =>
-      obtain ⟨s2, h2, wf2, k2, v2⟩ := dropped addr port
+      obtain ⟨s2, h2, wf2, k2, v2⟩ := droppedNewest addr port
       refine ⟨s2, ?_, wf2, k2, ?_⟩
       · simp [hpop, hsl, cl, hpr, hp1]
         exact h2
@@ -274,17 +428,18 @@ theorem receive_global_reply_spec (bi : world.Bytes B) (wi : world.World W B N M
         exact hdis
       · rw [vdis]
         simp [pendingGlobal, globalReq, z, pv, u32_toNat', hi]
-    -- The forwarding is recorded with the allocated port.
-    obtain ⟨o', hd, hh⟩ := drop_remote_forwards_spec bi wi ai m c s1 laws rf1 addr 0#u32
+    -- The request's record is replaced by one with the allocated port.
+    obtain ⟨o', xs, hd, hh, hv⟩ := drop_newest_spec bi wi ai m c s1 laws rf1 addr 0#u32
     have grows : ReplyGrows c (view m c s) true (m.bytes data) :=
       ⟨rfl, m.bytes addr, u32 actual, by rw [gv, hq]; simp [pendingGlobal, globalReq, z], pv,
         by rw [u32_toNat']; omega, by rw [u32_toNat']; omega⟩
-    have fits : (List.filter (fun f => !decide (forward m f = target m addr 0#u32))
-        (orderedList s.remote_forwards)).length < Usize.max := by
+    have fits : xs.length < Usize.max := by
       have := remote grows
       simp only [RemoteFits, view, List.length_map] at this
-      have := List.length_filter_le (fun f => !decide (forward m f = target m addr 0#u32))
-        (orderedList s.remote_forwards)
+      have e := congrArg List.length hv
+      have := eraseNewest_length_le ((orderedList s.remote_forwards).map (forward m))
+        (target m addr 0#u32)
+      simp only [List.length_map] at e this
       omega
     obtain ⟨o1, hp, hh1⟩ := OrderedProofs.push_spec hh ({ address := addr, port := actual } :
       world.Forward B) fits
@@ -292,12 +447,13 @@ theorem receive_global_reply_spec (bi : world.Bytes B) (wi : world.World W B N M
     refine ⟨{ s with notices := r1, global_out := r, remote_forwards := o1 }, ?_,
       { wf1 with remoteForwards := rfw,
                  caps := wf1.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }, ⟨rfl, rfl⟩, ?_⟩
-    · have hd' : connection.Ssh.drop_remote_forwards bi wi ai { s with notices := r1, global_out := r }
-          addr 0#u32 = ok { s with notices := r1, global_out := r, remote_forwards := o' } := hd
+    · have hd' : connection.Ssh.drop_newest_remote_forward bi wi ai
+          { s with notices := r1, global_out := r } addr 0#u32 =
+          ok { s with notices := r1, global_out := r, remote_forwards := o' } := hd
       simp [hpop, hsl, cl, hpr, hp1, lo, hi, hd', hp]
     · change { view m c s1 with remoteForwards := (orderedList o1).map (forward m) } = _
-      rw [orderedList_of_holds hh1, List.map_append, drop_view, v1]
-      simp [pendingGlobal, globalReq, z, pv, u32_toNat', lo, hi, forward]
+      rw [orderedList_of_holds hh1, List.map_append, hv, v1]
+      simp [pendingGlobal, globalReq, z, pv, u32_toNat', lo, hi, forward, target]
       rfl
 
 end SshRefines

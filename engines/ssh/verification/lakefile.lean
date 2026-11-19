@@ -66,6 +66,9 @@ package sshProofs where
 -- Random draws: each reads the current counter, and no index repeats.
 @[default_target] lean_lib SshDraws
 
+-- RFC 4251 section 9.3.3: no two drained packets share epoch and sequence number.
+@[default_target] lean_lib SshSequences
+
 -- Check 5: counted engine functions and the whole-step work bound.
 @[default_target] lean_lib SshWork
 

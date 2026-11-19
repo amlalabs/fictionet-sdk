@@ -9,6 +9,7 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.ring_Slab_impl_len
 public import FictionetEngineSsh.Groups.engine_Ssh_channel_at
@@ -61,6 +62,7 @@ def engine.Ssh.sent_newkeys
           with
           send_epoch := i,
           transmitted := 0#u64,
+          sent_under_keys := 0#u64,
           key_since := self.now,
           send_material := material,
           exchange := (some { x with sent_newkeys := true })
