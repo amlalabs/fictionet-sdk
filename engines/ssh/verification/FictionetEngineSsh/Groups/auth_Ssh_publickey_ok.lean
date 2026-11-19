@@ -12,7 +12,6 @@ public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.auth_Ssh_auth_complete_loop
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.auth_Ssh_session
-public import FictionetEngineSsh.Groups.names_same
 public import FictionetEngineSsh.Groups.auth_Ssh_password_change
 public import FictionetEngineSsh.Groups.auth_Ssh_password
 public import FictionetEngineSsh.Groups.auth_Ssh_hostbased_ok
@@ -64,281 +63,63 @@ def auth.Ssh.publickey_ok
     else ok false
   else ok false
 
-/-- [fictionet_engine_ssh::auth::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::authenticate]:
+/-- [fictionet_engine_ssh::auth::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::authenticate_method]:
     Source: 'engines/ssh/src/auth.rs' -/
-def auth.Ssh.authenticate
+def auth.Ssh.authenticate_method
   {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (request : types.AuthRequest B) :
+  (who : B) (user : B) (service : B) (method : types.AuthMethod B) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let s ←
-    worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref self.auth.user
-  let s1 ← worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref request.user
-  let same_user ← names.same s s1
-  let s2 ←
-    worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref self.auth.service
-  let s3 ←
-    worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref request.service
-  let same_service ← names.same s2 s3
-  let (t, t1, v) ←
-    if same_user
-    then
-      if same_service
-      then ok (self.auth.user, self.auth.service, self.auth.completed)
-      else
-        do
-        let t2 ← worldBytesInst.corecloneCloneInst.clone request.user
-        let t3 ← worldBytesInst.corecloneCloneInst.clone request.service
-        ok (t2, t3, alloc.vec.Vec.new types.Method)
-    else
-      do
-      let t2 ← worldBytesInst.corecloneCloneInst.clone request.user
-      let t3 ← worldBytesInst.corecloneCloneInst.clone request.service
-      ok (t2, t3, alloc.vec.Vec.new types.Method)
-  let b ← worldWorldInst.service_available self.world request.service
-  if b
-  then
-    let who ← worldWorldInst.normalize_user self.world request.user
-    let b1 ← worldAccountsInst.known self.accounts who
-    if b1
-    then
-      match request.method with
-      | types.AuthMethod.None =>
-        let b2 ←
-          auth.Ssh.auth_complete worldBytesInst worldWorldInst
-            worldAccountsInst
-            {
-              self
-                with
-                auth :=
-                  {
-                    self.auth
-                      with
-                      user := t,
-                      service := t1,
-                      completed := v,
-                      continuation := false
-                  }
-            }
-        if b2
-        then
-          auth.Ssh.auth_reply worldBytesInst worldWorldInst worldAccountsInst
-            {
-              self
-                with
-                auth :=
-                  {
-                    self.auth
-                      with
-                      user := t,
-                      service := t1,
-                      completed := v,
-                      continuation := false
-                  }
-            } types.Msg.UserauthSuccess false
-        else
-          auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
-            {
-              self
-                with
-                auth :=
-                  {
-                    self.auth
-                      with
-                      user := t,
-                      service := t1,
-                      completed := v,
-                      continuation := false
-                  }
-            } none false
-      | types.AuthMethod.PublickeyQuery alg blob =>
-        let b2 ← worldWorldInst.auth_algorithm self.world alg
-        if b2
-        then
-          let b3 ←
-            worldAccountsInst.key_authorized self.accounts who alg blob
-          if b3
-          then
-            auth.Ssh.auth_reply worldBytesInst worldWorldInst worldAccountsInst
-              {
-                self
-                  with
-                  auth :=
-                    {
-                      self.auth
-                        with
-                        user := t,
-                        service := t1,
-                        completed := v,
-                        continuation := false
-                    }
-              } (types.Msg.UserauthPkOk alg blob) true
-          else
-            auth.Ssh.auth_result worldBytesInst worldWorldInst
-              worldAccountsInst
-              {
-                self
-                  with
-                  auth :=
-                    {
-                      self.auth
-                        with
-                        user := t,
-                        service := t1,
-                        completed := v,
-                        continuation := false
-                    }
-              } (some types.Method.Publickey) false
-        else
-          auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
-            {
-              self
-                with
-                auth :=
-                  {
-                    self.auth
-                      with
-                      user := t,
-                      service := t1,
-                      completed := v,
-                      continuation := false
-                  }
-            } (some types.Method.Publickey) false
-      | types.AuthMethod.PublickeySigned alg key sig =>
-        let ok1 ←
-          auth.Ssh.publickey_ok worldBytesInst worldWorldInst worldAccountsInst
-            {
-              self
-                with
-                auth :=
-                  {
-                    self.auth
-                      with
-                      user := t,
-                      service := t1,
-                      completed := v,
-                      continuation := false
-                  }
-            } who request.user request.service alg key sig
-        auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
-          {
-            self
-              with
-              auth :=
-                {
-                  self.auth
-                    with
-                    user := t,
-                    service := t1,
-                    completed := v,
-                    continuation := false
-                }
-          } (some types.Method.Publickey) ok1
-      | types.AuthMethod.Password password =>
-        auth.Ssh.password worldBytesInst worldWorldInst worldAccountsInst
-          {
-            self
-              with
-              auth :=
-                {
-                  self.auth
-                    with
-                    user := t,
-                    service := t1,
-                    completed := v,
-                    continuation := false
-                }
-          } who password
-      | types.AuthMethod.PasswordChange old new =>
-        auth.Ssh.password_change worldBytesInst worldWorldInst
-          worldAccountsInst
-          {
-            self
-              with
-              auth :=
-                {
-                  self.auth
-                    with
-                    user := t,
-                    service := t1,
-                    completed := v,
-                    continuation := false
-                }
-          } who old new
-      | types.AuthMethod.Hostbased alg key host client_user sig =>
-        let ok1 ←
-          auth.Ssh.hostbased_ok worldBytesInst worldWorldInst worldAccountsInst
-            {
-              self
-                with
-                auth :=
-                  {
-                    self.auth
-                      with
-                      user := t,
-                      service := t1,
-                      completed := v,
-                      continuation := false
-                  }
-            } request.user request.service alg key host client_user sig
-        auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
-          {
-            self
-              with
-              auth :=
-                {
-                  self.auth
-                    with
-                    user := t,
-                    service := t1,
-                    completed := v,
-                    continuation := false
-                }
-          } (some types.Method.Hostbased) ok1
-      | types.AuthMethod.Other _ _ =>
-        auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
-          {
-            self
-              with
-              auth :=
-                {
-                  self.auth
-                    with
-                    user := t,
-                    service := t1,
-                    completed := v,
-                    continuation := false
-                }
-          } none false
-    else
-      auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
-        {
-          self
-            with
-            auth :=
-              {
-                self.auth
-                  with
-                  user := t,
-                  service := t1,
-                  completed := v,
-                  continuation := false
-              }
-        } none false
-  else
-    auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
-      {
+  match method with
+  | types.AuthMethod.None =>
+    let b ←
+      auth.Ssh.auth_complete worldBytesInst worldWorldInst worldAccountsInst
         self
-          with
-          auth :=
-            {
-              self.auth
-                with
-                user := t, service := t1, completed := v, continuation := false
-            }
-      } none false
+    if b
+    then
+      auth.Ssh.auth_reply worldBytesInst worldWorldInst worldAccountsInst self
+        types.Msg.UserauthSuccess false
+    else
+      auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst self
+        none false
+  | types.AuthMethod.PublickeyQuery alg blob =>
+    let b ← worldWorldInst.auth_algorithm self.world alg
+    if b
+    then
+      let b1 ← worldAccountsInst.key_authorized self.accounts who alg blob
+      if b1
+      then
+        auth.Ssh.auth_reply worldBytesInst worldWorldInst worldAccountsInst
+          self (types.Msg.UserauthPkOk alg blob) true
+      else
+        auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
+          self (some types.Method.Publickey) false
+    else
+      auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst self
+        (some types.Method.Publickey) false
+  | types.AuthMethod.PublickeySigned alg key sig =>
+    let ok1 ←
+      auth.Ssh.publickey_ok worldBytesInst worldWorldInst worldAccountsInst
+        self who user service alg key sig
+    auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst self
+      (some types.Method.Publickey) ok1
+  | types.AuthMethod.Password password =>
+    auth.Ssh.password worldBytesInst worldWorldInst worldAccountsInst self who
+      password
+  | types.AuthMethod.PasswordChange old new =>
+    auth.Ssh.password_change worldBytesInst worldWorldInst worldAccountsInst
+      self who old new
+  | types.AuthMethod.Hostbased alg key host client_user sig =>
+    let ok1 ←
+      auth.Ssh.hostbased_ok worldBytesInst worldWorldInst worldAccountsInst
+        self user service alg key host client_user sig
+    auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst self
+      (some types.Method.Hostbased) ok1
+  | types.AuthMethod.Other _ _ =>
+    auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst self
+      none false
 
 end fictionet_engine_ssh

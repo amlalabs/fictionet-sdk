@@ -46,3 +46,5 @@ import SshRefines.Auth
 import SshRefines.Display
 import SshRefines.Continue
 import SshRefines.AuthResult
+import SshRefines.AuthChecks
+import SshRefines.Authenticate

@@ -34,11 +34,11 @@ public import FictionetEngineSsh.Groups.auth_Ssh_can_continue_loop0_loop0
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.names_NONE
 public import FictionetEngineSsh.Groups.auth_Ssh_session
-public import FictionetEngineSsh.Groups.names_same
 public import FictionetEngineSsh.Groups.auth_Ssh_password_change
 public import FictionetEngineSsh.Groups.auth_Ssh_password
 public import FictionetEngineSsh.Groups.auth_Ssh_hostbased_ok
 public import FictionetEngineSsh.Groups.auth_Ssh_publickey_ok
+public import FictionetEngineSsh.Groups.names_same
 public import FictionetEngineSsh.Groups.names_SSH_USERAUTH
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 public import FictionetEngineSsh.Groups.ring_Ring_pop
