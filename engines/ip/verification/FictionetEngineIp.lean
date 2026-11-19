@@ -102,6 +102,7 @@ public import FictionetEngineIp.Groups.options_once_bit
 public import FictionetEngineIp.Groups.options_framing_fault
 public import FictionetEngineIp.Groups.options_timestamp_rule
 public import FictionetEngineIp.Groups.options_route_rule
+public import FictionetEngineIp.Groups.send_beyond
 public import FictionetEngineIp.Groups.engine_Ip_blocks_probe
 public import FictionetEngineIp.Groups.types_Rows_is_full
 public import FictionetEngineIp.Groups.send_kept_charge
@@ -138,6 +139,7 @@ public import FictionetEngineIp.Groups.send_Drawn
 public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
+public import FictionetEngineIp.Groups.send_uncountable
 public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
 public import FictionetEngineIp.Groups.receive_context_of
 public import FictionetEngineIp.Groups.wire_be128
