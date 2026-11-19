@@ -148,7 +148,7 @@ theorem fragment6_unaligned {Draft : Type} {draft : Draft → List U8} {Q S F H 
     exact ⟨by by_contra c; exact odd (fun h => absurd h c),
       fun e => odd (fun _ => e)⟩
   obtain ⟨r, s', run, cfg', hs, out⟩ := problem6_spec bytes laws s m m1 call.rel packet at_
-    0#u8 4#usize false released call.released small (by omega) inside (by simp)
+    0#u8 4#usize false released call.released small (by omega) inside
   refine ⟨s', by rw [front, ite_eq_left a1, run, bind_ok]; rfl, ?_⟩
   have here : ReceiveAt (conf s.config Q S F H) m1 (octets (bytes packet)) at_
       ((m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
@@ -187,7 +187,7 @@ theorem fragment6_tooLong {Draft : Type} {draft : Draft → List U8} {Q S F H : 
   have long' : 65535 < (if IpSpec.fragOffset (octets (bytes packet)) fp.val = 0
       then fp.val - 40 else 0) + finish.val := by rw [finishv]; exact long
   obtain ⟨r, s', run, cfg', hs, out⟩ := problem6_spec bytes laws s m m1 call.rel packet at_
-    0#u8 two false released call.released small (by omega) inside (by rw [twov]; omega)
+    0#u8 two false released call.released small (by omega) inside
   refine ⟨s', by rw [front, ite_eq_right a1, ite_eq_left long', run, bind_ok]; rfl, ?_⟩
   rw [twov] at out
   have here : ReceiveAt (conf s.config Q S F H) m1 (octets (bytes packet)) at_
@@ -231,7 +231,7 @@ theorem fragment6_headless {Draft : Type} {draft : Draft → List U8} {Q S F H :
       then fp.val - 40 else 0) + finish.val := by rw [finishv]; omega
   have hl : at_.limit.val ≤ sl.val.length := by rw [hv]; exact inside
   obtain ⟨r, s', run, cfg', hs, out⟩ := problem6_spec bytes laws s m m1 call.rel packet at_
-    3#u8 0#usize false released call.released small (by omega) inside (by simp)
+    3#u8 0#usize false released call.released small (by omega) inside
   refine ⟨s', ?_, ?_⟩
   · rw [front, ite_eq_right a1, ite_eq_right short', ite_eq_left initial, ite_eq_left more,
       headers_included_spec s.config Q S F H sl at_.limit fp hl lim room, hv, missing,

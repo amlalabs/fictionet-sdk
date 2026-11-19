@@ -24,7 +24,8 @@ theorem reportCause6_header (cfg : Config) (p : Bytes) (limit code pointer : Nat
     (report : e.report = .parameterProblem code pointer) :
     ReportCause6 cfg (problem6 p limit code pointer) := by
   refine ⟨.headerError e, fun quote =>
-    ⟨.parameterProblem (BitVec.ofNat 8 code) (BitVec.ofNat 32 pointer) quote, rfl, has, ?_⟩⟩
+    ⟨.parameterProblem (BitVec.ofNat 8 code) (BitVec.ofNat 32 pointer) quote,
+      errorMessage_problem6 p limit code pointer quote, has, ?_⟩⟩
   rw [report]
   exact ⟨quote, rfl⟩
 

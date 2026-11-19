@@ -334,7 +334,8 @@ theorem initial_problem_action_errorFor (cfg : Config) (s : Machine) (p : Bytes)
     intro o member
     simp only [List.mem_singleton] at member
     subst member
-    refine ⟨e, .parameterProblem (BitVec.ofNat 8 code) (BitVec.ofNat 32 pointer) quote, rfl, has, ?_⟩
+    refine ⟨e, .parameterProblem (BitVec.ofNat 8 code) (BitVec.ofNat 32 pointer) quote,
+      errorMessage_problem6 _ _ _ _ _, has, ?_⟩
     rw [report]
     exact ⟨quote, rfl⟩
   | limited => intro o member; cases member
