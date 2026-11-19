@@ -264,3 +264,6 @@ package tlsSpec where
 
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
+
+-- `client_messages_enabled`: the client's last flight has its messages.
+@[default_target] lean_lib TlsClientEnabled
