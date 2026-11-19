@@ -186,58 +186,25 @@ theorem run_at_view {w : receive.Window N WORDS} {t : TcpSpec.Tcb} (v : WindowVi
     rw [br.find_cover mem ⟨by omega, by omega⟩]
     rfl
 
-/-- `history_block`, read only through the history and the window. -/
-def histBlock (h : Array (U64 × U64) 4#usize) (w : receive.Window N WORDS) (i : Usize)
-    (floor limit : U64) : Result (Option (U64 × U64)) := do
-  let p ← Array.index_usize h i
-  let (left, _) := p
-  let (_, right) := p
-  let o ← receive.Window.run_at w left floor limit
-  match o with
-  | none => ok none
-  | some block =>
-    let (_, i1) := block
-    if right <= i1 then ok o else ok none
-
-theorem history_block_eq {B S : Type _} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
-    (i1 : core.convert.AsRef B (Slice U8)) (i2 : core.convert.AsMut B (Slice U8))
-    (i3 : core.clone.Clone B) (i4 : types.Services S B)
-    (X : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (i : Usize)
-    (floor limit : U64) :
-    rules.Tcp.history_block i1 i2 i3 i4 X i floor limit =
-      histBlock X.tcb.sack_history X.window i floor limit := rfl
-
 /-- `history_block` is the spec's `recent` test on one block of the
 history, for a nonempty block. -/
 theorem hist_block_view {w : receive.Window N WORDS} {t : TcpSpec.Tcb} (v : WindowView w t)
-    (h : Array (U64 × U64) 4#usize) (i : Usize) (y : U64 × U64) (hy : h.val[i.val]? = some y)
-    (floor limit : U64)
+    (y : U64 × U64) (floor limit : U64)
     (hf : floor.val = w.start.val + w.ready.val) (hl : limit.val = w.start.val + N.val)
     (lt : (unpos y).1 < (unpos y).2) :
-    ∃ o, histBlock h w i floor limit = ok o ∧
+    ∃ o, rules.history_block w y floor limit = ok o ∧
       o.map unpos = (TcpSpec.heldBlocks t).find? (fun b =>
         b.1 ≤ (unpos y).1 && (unpos y).2 ≤ b.2) := by
   have br := heldBlocks_blockRuns t
-  have hi : i.val < h.val.length := by
-    by_contra c
-    rw [List.getElem?_eq_none (by omega)] at hy
-    cases hy
-  obtain ⟨x, hx, hxv⟩ := TableProofs.ok_of_spec (Array.index_usize_spec h i hi)
-  have exy : x = y := by
-    rw [List.getElem?_eq_getElem hi] at hy
-    rw [hxv]
-    exact Option.some.inj hy
-  subst exy
   rw [br.find_within _ lt]
-  obtain ⟨xl, xr⟩ := x
+  obtain ⟨xl, xr⟩ := y
   obtain ⟨o, ho, hov⟩ := run_at_view v xl floor limit hf hl
-  have unfolded : histBlock h w i floor limit = (do
+  have unfolded : rules.history_block w (xl, xr) floor limit = (do
       let o ← receive.Window.run_at w xl floor limit
       match o with
       | none => ok none
       | some block => if xr ≤ block.2 then ok o else ok none) := by
-    unfold histBlock
-    simp only [hx, bind_ok]
+    unfold rules.history_block
     rfl
   rw [unfolded]
   simp only [ho, bind_ok]
@@ -282,7 +249,7 @@ theorem fill_loop_spec {w : receive.Window N WORDS} {t : TcpSpec.Tcb} (v : Windo
       (¬ ∃ e ∈ t.held, e.1 = (at'.val : Int) - 2 ^ 32) →
       w.start.val + w.ready.val ≤ at'.val → len.val ≤ 4 →
       (listed out len).map unpos = (P ++ pre).foldl (addBlock count.val) [] →
-      ∃ out' len', rules.Tcp.report_blocks_loop1 w out len count limit at' = ok (out', len') ∧
+      ∃ out' len', rules.Tcp.report_blocks_loop w out len count limit at' = ok (out', len') ∧
         len'.val ≤ 4 ∧
         (listed out' len').map unpos = (P ++ TcpSpec.heldBlocks t).foldl (addBlock count.val) [] := by
   have br := heldBlocks_blockRuns t
@@ -295,7 +262,7 @@ theorem fill_loop_spec {w : receive.Window N WORDS} {t : TcpSpec.Tcb} (v : Windo
   induction d using Nat.strong_induction_on with
   | _ d ih =>
   intro out len at' pre rest hd hB hpre hrest na fa hlen inv
-  unfold rules.Tcp.report_blocks_loop1
+  unfold rules.Tcp.report_blocks_loop
   by_cases full : len < count
   · simp only [full, ↓reduceIte]
     obtain ⟨o, ho, hnone, hsome⟩ := run_from_loop_spec w v.shape limit at'
@@ -365,108 +332,69 @@ theorem fill_loop_spec {w : receive.Window N WORDS} {t : TcpSpec.Tcb} (v : Windo
 def recentOf (t : TcpSpec.Tcb) (old : Int × Int) : Option (Int × Int) :=
   (TcpSpec.heldBlocks t).find? (fun b => b.1 ≤ old.1 && old.2 ≤ b.2)
 
-/-- The history loop: for each block of the history, in order, the block
-`history_block` finds is added. -/
-theorem history_loop_spec
-    {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-    : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-    {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-    core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-    core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-    B) (typesServicesInst : types.Services S B) (i : Std.U64) (i1 : Std.U64)
-    (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64)
-    (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (c : control.Congestion)
-    (s : types.State) (b : Bool) (b1 : Bool) (b2 : Bool) (b3 : Bool) (b4 : Bool)
-    (b5 : Bool) (b6 : Bool) (b7 : Bool) (b8 : Bool) (b9 : Bool) (i10 : Std.U8)
-    (i11 : Std.U8) (i12 : Std.U64) (i13 : Std.U64) (o : Option Std.U16)
-    (o1 : Option Std.U64) (o2 : Option Std.U64) (o3 : Option Std.U64)
-    (o4 : Option Std.U64) (i14 : Std.U64) (i15 : Std.U64) (o5 : Option Std.U64)
-    (tt : fictionet_core.timers.TimerTable 8#usize 8#usize) (i16 : Std.U64)
-    (i17 : Std.U64) (i18 : Std.U64) (o6 : Option control.Timed) (i19 : Std.U64)
-    (i20 : Std.U64) (t : fictionet_core.rtt.Tcp)
-    (tc : fictionet_core.rtt.TcpConfig) (o7 : Option Std.U64)
-    (o8 : Option (Std.U32 × Std.U64)) (o9 : Option Std.U32) (i21 : Std.U32)
-    (i22 : Std.I128) (b10 : Bool) (b11 : Bool) (i23 : Std.U64)
-    (o10 : Option Std.U64) (o11 : Option Std.U64)
-    (a : Array (Std.U64 × Std.U64) 4#usize) (i24 : Std.Usize) (i25 : Std.U64)
-    (i26 : Std.U64) (o12 : Option Std.U64) (o13 : Option types.Route)
-    (b12 : Bool) (b13 : Bool) (b14 : Bool) (b15 : Bool) (b16 : Bool) (b17 : Bool)
-    (b18 : Bool) (b19 : Bool) (b20 : Bool) (b21 : Bool) (b22 : Bool) (b23 : Bool)
-    (b24 : Bool) (i27 : Std.U8) (i28 : Std.U8) (i29 : Std.U8) (i30 : Std.U64)
-    (i31 : Std.U64) (o14 : Option Std.U64) (i32 : Std.U64) (i33 : Std.U64)
-    (i34 : Std.U64) (i35 : Std.U64) (i36 : Std.U64) (i37 : Std.U64)
-    (i38 : Std.U64) (i39 : Std.U64) (p : (Std.U64 × Std.U64))
-    (p1 : (Std.U64 × Std.U64)) (i40 : Std.U64) (i41 : Std.U64) (i42 : Std.U64)
-    (i43 : Std.U32) (i44 : Std.U64) (i45 : Std.U64) (i46 : Std.U64)
-    (i47 : Std.U64) (sr : send.SentRing SENT) (r : send.Ranges B SLOTS)
-    (w : receive.Window RECV RECV_WORDS) (s1 : send.Scoreboard SACK_WORDS)
-    (q : fictionet_core.queue.Queue (types.IpOutput B) IPQ)
-    (q1 : fictionet_core.queue.Queue (types.Notice B) USERQ)
-    (a1 : Array (Option (rules.Fx B)) 24#usize) (i48 : Std.Usize)
-    (a2 : Array (Option (types.Segment B)) DEFER) (i49 : Std.Usize)
-    (i50 : Std.Usize) (o15 : Option (types.Segment B)) (t1 : S)
-    (c1 : control.Choice) (i51 : Std.Usize) (b25 : Bool)
-    (count : Std.Usize) (floor : Std.U64) (limit : Std.U64)
-    (ts : TcpSpec.Tcb) (v : WindowView w ts) (hf : floor.val = w.start.val + w.ready.val)
-    (hl : limit.val = w.start.val + RECV.val) (h24 : i24.val ≤ 4)
-    (lt : ∀ h ∈ (a.val.take i24.val).map unpos, h.1 < h.2) (P : List (Int × Int)) :
-    ∀ (d : Nat) (out : Array (U64 × U64) 4#usize) (len i52 : Usize), i24.val - i52.val = d →
-      i52.val ≤ i24.val → len.val ≤ 4 →
+/-- The history loop (`add_history`): for each block of the history, in
+order, the block `history_block` finds is added. It reads the TCB only
+through `sack_history` and `sack_history_len`. -/
+theorem history_loop_spec {w : receive.Window N WORDS} {ts : TcpSpec.Tcb} (v : WindowView w ts)
+    (tc : control.Tcb) (count : Usize) (floor limit : U64)
+    (hf : floor.val = w.start.val + w.ready.val) (hl : limit.val = w.start.val + N.val)
+    (h24 : tc.sack_history_len.val ≤ 4)
+    (lt : ∀ h ∈ (tc.sack_history.val.take tc.sack_history_len.val).map unpos, h.1 < h.2)
+    (P : List (Int × Int)) :
+    ∀ (d : Nat) (out : Array (U64 × U64) 4#usize) (len i : Usize),
+      tc.sack_history_len.val - i.val = d → i.val ≤ tc.sack_history_len.val → len.val ≤ 4 →
       (listed out len).map unpos =
-        (P ++ (((a.val.take i24.val).map unpos).take i52.val).filterMap (recentOf ts)).foldl
-          (addBlock count.val) [] →
-      ∃ out' len', rules.Tcp.report_blocks_loop0
-        coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst i i1 i2
-        i3 i4 i5 i6 i7 i8 i9 c s b b1 b2 b3 b4 b5 b6 b7 b8 b9 i10 i11 i12 i13 o
-        o1 o2 o3 o4 i14 i15 o5 tt i16 i17 i18 o6 i19 i20 t tc o7 o8 o9 i21 i22
-        b10 b11 i23 o10 o11 a i24 i25 i26 o12 o13 b12 b13 b14 b15 b16 b17 b18 b19
-        b20 b21 b22 b23 b24 i27 i28 i29 i30 i31 o14 i32 i33 i34 i35 i36 i37 i38
-        i39 p p1 i40 i41 i42 i43 i44 i45 i46 i47 sr r w s1 q q1 a1 i48 a2 i49 i50
-        o15 t1 c1 i51 b25 out len count floor limit i52
-          = ok (out', len') ∧ len'.val ≤ 4 ∧
+        (P ++ (((tc.sack_history.val.take tc.sack_history_len.val).map unpos).take i.val).filterMap
+          (recentOf ts)).foldl (addBlock count.val) [] →
+      ∃ len' out', rules.add_history_loop w tc floor limit count out len i = ok (len', out') ∧
+        len'.val ≤ 4 ∧
         (listed out' len').map unpos =
-          (P ++ ((a.val.take i24.val).map unpos).filterMap (recentOf ts)).foldl
-            (addBlock count.val) [] := by
-  have size : a.val.length = 4 := by simp
+          (P ++ ((tc.sack_history.val.take tc.sack_history_len.val).map unpos).filterMap
+            (recentOf ts)).foldl (addBlock count.val) [] := by
+  have size : tc.sack_history.val.length = 4 := by simp
   intro d
   induction d with
   | zero =>
-    intro out len i52 hd hi hlen inv
-    have e : i52.val = i24.val := by omega
-    unfold rules.Tcp.report_blocks_loop0
-    have hn : ¬ i52 < i24 := by
+    intro out len i hd hi hlen inv
+    have e : i.val = tc.sack_history_len.val := by omega
+    unfold rules.add_history_loop
+    have hn : ¬ i < tc.sack_history_len := by
       intro c
-      have : i52.val < i24.val := c
+      have : i.val < tc.sack_history_len.val := c
       omega
     simp only [hn, ↓reduceIte]
-    refine ⟨out, len, rfl, hlen, ?_⟩
+    refine ⟨len, out, rfl, hlen, ?_⟩
     rw [inv, List.take_of_length_le (by simp; omega)]
   | succ d ih =>
-    intro out len i52 hd hi hlen inv
-    have hlt : i52.val < i24.val := by omega
-    have hc : i52 < i24 := hlt
-    unfold rules.Tcp.report_blocks_loop0
-    simp only [hc, ↓reduceIte, history_block_eq]
-    have get : ((a.val.take i24.val).map unpos)[i52.val]'(by simp; omega) =
-        unpos (a.val[i52.val]'(by omega)) := by
+    intro out len i hd hi hlen inv
+    have hlt : i.val < tc.sack_history_len.val := by omega
+    have hc : i < tc.sack_history_len := hlt
+    unfold rules.add_history_loop
+    simp only [hc, ↓reduceIte]
+    have hi4 : i.val < tc.sack_history.val.length := by omega
+    obtain ⟨y, hy, hyv⟩ := TableProofs.ok_of_spec (Array.index_usize_spec tc.sack_history i hi4)
+    simp only [hy, bind_ok]
+    have get : ((tc.sack_history.val.take tc.sack_history_len.val).map unpos)[i.val]'(by simp; omega) =
+        unpos y := by
+      rw [hyv]
       simp
-    obtain ⟨o, ho, hov⟩ := hist_block_view v a i52 _
-      (List.getElem?_eq_getElem (by omega)) floor limit hf hl
+    obtain ⟨o, ho, hov⟩ := hist_block_view v y floor limit hf hl
       (by rw [← get]; exact lt _ (List.getElem_mem _))
     rw [ho, bind_ok]
-    obtain ⟨i53, h53, h53v⟩ := TableProofs.ok_of_spec
-      (Usize.add_spec (x := i52) (y := 1#usize) (by scalar_tac))
-    have l53 : i53.val = i52.val + 1 := by rw [h53v]; rfl
-    have step : (((a.val.take i24.val).map unpos).take i53.val).filterMap (recentOf ts) =
-        (((a.val.take i24.val).map unpos).take i52.val).filterMap (recentOf ts) ++
-          (o.map unpos).toList := by
-      rw [l53, List.take_add_one, List.filterMap_append, getElem?_eq_getElem_of_lt (by simp; omega) get, hov]
+    obtain ⟨i1, h1, h1v⟩ := TableProofs.ok_of_spec
+      (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+    have l1 : i1.val = i.val + 1 := by rw [h1v]; rfl
+    have step : (((tc.sack_history.val.take tc.sack_history_len.val).map unpos).take i1.val).filterMap
+          (recentOf ts) =
+        (((tc.sack_history.val.take tc.sack_history_len.val).map unpos).take i.val).filterMap
+          (recentOf ts) ++ (o.map unpos).toList := by
+      rw [l1, List.take_add_one, List.filterMap_append,
+        getElem?_eq_getElem_of_lt (by simp; omega) get, hov]
       congr 1
     cases o with
     | none =>
-      simp only [h53, bind_ok]
-      exact ih out len i53 (by omega) (by omega) hlen (by
+      simp only [h1, bind_ok]
+      exact ih out len i1 (by omega) (by omega) hlen (by
         rw [step, inv]
         simp)
     | some block =>
@@ -474,8 +402,8 @@ theorem history_loop_spec
       simp only [hadd, bind_ok]
       refine exists_pair_bind (fun o l => o = out1 ∧ l = len1) ⟨out1, len1, rfl, rfl, rfl⟩ ?_
       rintro _ _ ⟨rfl, rfl⟩
-      simp only [h53, bind_ok]
-      exact ih _ _ i53 (by omega) (by omega) hle (by
+      simp only [h1, bind_ok]
+      exact ih _ _ i1 (by omega) (by omega) hle (by
         rw [step, hv, map_addBlock, inv]
         simp [List.foldl_append])
 where
@@ -628,20 +556,16 @@ theorem report_blocks_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS I
         rfl
   rintro ⟨o, out1, len1⟩ ⟨hlen1, hv1⟩
   -- The history (`recent`), then the fill.
-  refine exists_pair_bind (fun o l => l.val ≤ 4 ∧ (listed o l).map unpos =
+  refine exists_pair_bind (fun l o => l.val ≤ 4 ∧ (listed o l).map unpos =
       (firstOf t ++ t.sackHistory.filterMap (recentOf t)).foldl (addBlock count.val) [])
     ?_ ?_
-  · obtain ⟨o2, l2, h2, h24, hv2⟩ := history_loop_spec
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-        count fl lm t v hflv hl' r.sackHistoryLen lt (firstOf t)
+  · obtain ⟨l2, o2, h2, h24, hv2⟩ := history_loop_spec v { s.tcb with sack_trigger := o } count
+        fl lm hflv hl' r.sackHistoryLen lt (firstOf t)
         s.tcb.sack_history_len.val out1 len1 0#usize (by simp) (by simp) hlen1
         (by rw [hv1]; simp)
     rw [hH] at hv2
-    exact ⟨o2, l2, h2, h24, hv2⟩
-  · rintro o2 l2 ⟨h24, hv2⟩
+    exact ⟨l2, o2, h2, h24, hv2⟩
+  · rintro l2 o2 ⟨h24, hv2⟩
     obtain ⟨o3, l3, h3, h34, hv3⟩ := fill_loop_spec v lm hl' count
       (firstOf t ++ t.sackHistory.filterMap (recentOf t)) _ o2 l2 fl [] (TcpSpec.heldBlocks t) rfl
       rfl (by simp) (by

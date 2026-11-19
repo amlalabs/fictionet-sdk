@@ -15,6 +15,7 @@ use crate::control::{
     lift_seq, lift_signed, max64, min64, new_ack, older_timestamp, pick, readable, retry_below,
     sub0, synchronized, wire, writable,
 };
+use crate::receive::Window;
 use crate::send::Sent;
 use crate::types::{
     Arrival, Below, Command, Error, IcmpError, IpOutput, Notice, Options, Outgoing, Payload, Route,
@@ -348,14 +349,7 @@ impl<
                 len = add_block(&mut out, len, count, block);
             }
         }
-        let mut i = 0;
-        while i < self.tcb.sack_history_len {
-            match self.history_block(i, floor, limit) {
-                Some(block) => len = add_block(&mut out, len, count, block),
-                None => {}
-            }
-            i += 1;
-        }
+        len = add_history(&self.window, &self.tcb, floor, limit, count, &mut out, len);
         let mut at = floor;
         while len < count {
             match self.window.run_from(at, limit) {
@@ -367,22 +361,6 @@ impl<
             }
         }
         (out, len)
-    }
-
-    /// The held run that contains the `i`-th block reported last time
-    /// (`reportBlocks`'s `recent`).
-    fn history_block(&self, i: usize, floor: u64, limit: u64) -> Option<(u64, u64)> {
-        let (left, right) = self.tcb.sack_history[i];
-        match self.window.run_at(left, floor, limit) {
-            Some(block) => {
-                if right <= block.1 {
-                    Some(block)
-                } else {
-                    None
-                }
-            }
-            None => None,
-        }
     }
 
     /// RFC 9293 section 3.7.1 (`TcpSpec.payloadLimit`).
@@ -465,6 +443,7 @@ impl<
         t.ts_recent = None;
         t.sack_history_len = 0;
         t.sack_peer = false;
+        t.sack_reported = false;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -516,6 +495,7 @@ impl<
         t.ts_recent = None;
         t.sack_history_len = 0;
         t.sack_peer = false;
+        t.sack_reported = false;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -1049,9 +1029,11 @@ impl<
         // RFC 5681 section 3.2 step 1: a sender using SACK sends new data on
         // a duplicate ACK only with new SACK information. A peer without
         // SACK-permitted may still report blocks (RFC 2018 section 4: our
-        // SYN offers it whenever SACK is enabled); only its blockless
-        // duplicate ACKs are treated as from a peer without SACK.
-        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & (count == 0));
+        // SYN offers it whenever SACK is enabled); it is treated as a peer
+        // without SACK only while it has sent no SACK option, this one
+        // included.
+        let reported = self.tcb.sack_reported | (p.options.sack_len != 0);
+        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & !reported);
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1079,6 +1061,7 @@ impl<
             self.take_ack(p, una, ack);
         }
         self.tcb.congestion = c;
+        self.tcb.sack_reported = reported;
     }
 
     /// RFC 2018: the SACK blocks of `p` inside the flight [una, next), how
@@ -3238,6 +3221,51 @@ fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u
     len + 1
 }
 
+/// RFC 2018 section 4 (`reportBlocks`'s `recent`): for each block reported
+/// last time, in order, the held run that contains it is added to the
+/// first `len` of `out`. Returns the new length.
+fn add_history<const N: usize, const WORDS: usize>(
+    window: &Window<N, WORDS>,
+    t: &Tcb,
+    floor: u64,
+    limit: u64,
+    count: usize,
+    out: &mut [(u64, u64); 4],
+    len: usize,
+) -> usize {
+    let mut len = len;
+    let mut i = 0;
+    while i < t.sack_history_len {
+        match history_block(window, t.sack_history[i], floor, limit) {
+            Some(block) => len = add_block(out, len, count, block),
+            None => {}
+        }
+        i += 1;
+    }
+    len
+}
+
+/// The held run that contains the block `(left, right)` reported last time
+/// and reaches its right end (`reportBlocks`'s `recent`).
+fn history_block<const N: usize, const WORDS: usize>(
+    window: &Window<N, WORDS>,
+    old: (u64, u64),
+    floor: u64,
+    limit: u64,
+) -> Option<(u64, u64)> {
+    let (left, right) = old;
+    match window.run_at(left, floor, limit) {
+        Some(block) => {
+            if right <= block.1 {
+                Some(block)
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
+}
+
 /// The first half of `start_syn`: the state, the receive window, and what
 /// an active open forgets of an earlier peer.
 fn syn_state(t: &mut Tcb, passive: bool) {
@@ -3283,6 +3311,7 @@ fn syn_state(t: &mut Tcb, passive: bool) {
     t.echo_ce = false;
     t.cwr_pending = false;
     t.sack_peer &= passive;
+    t.sack_reported = false;
     t.sack_history_len = 0;
     t.sack_trigger = None;
 }
