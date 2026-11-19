@@ -1,12 +1,18 @@
 import Http3EngineRefines.Instance
+import Http3EngineRefines.FrameNamed
+import Http3EngineRefines.Encode
 
 /-! # Which spec inputs the Rust `Event` names
 
 `step_representable`: from a related state, every input in the machine
 domain (`InDomain`: a clock reading below 2^64) the spec can step on has a
-Rust event, for the constructors `Covered` lists. The other spec
-constructors have no Rust event yet (frames, field sections, DATA, QPACK
-instructions, application sends, GOAWAY and push). -/
+Rust event, for the constructors `Covered` lists. A frame is covered when
+it carries no field section and no content (SETTINGS, GOAWAY, MAX_PUSH_ID,
+CANCEL_PUSH, unknown and reserved types: `frame_named`). The other spec
+constructors and frames have no Rust event yet (DATA and field-section
+frames, field sections, DATA chunks, QPACK encoder instructions, application sends
+other than GOAWAY, graceful closure, owed decoder feedback and MAX_PUSH_ID,
+and push streams and promises). -/
 
 open Aeneas Aeneas.Std Result
 open Http3Engine.Interface
@@ -19,14 +25,39 @@ namespace Http3EngineRefines
 variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER}
   {a : Http3Engine.Connection}
 
+/-- The encoder-stream instructions that carry no octets. -/
+def OctetFree : Http3Engine.EncoderInstr → Prop
+  | .setCapacity _ | .duplicate _ => True
+  | _ => False
+
 /-- The spec constructors `step_representable` covers. -/
 def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
-  | .peerOpen _ | .prefix _ _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ | .unknownData _ _
-  | .cancelRequest _ _ | .stopReading _ | .tick _ | .transportActivity
+  | .peerOpen _ | .dataChunk _ _ | .prefix _ _ _ | .sectionPrefix _ _ _ | .sectionRequired _ _ _ | .sectionTooLarge _ _
+  | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _
+  | .stop _ _
+  | .unknownData _ _
+  | .increasePush _ | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .feedback _ | .gracefulClose
+  | .tick _
+  | .transportActivity
   | .excessive | .keepalive | .idleClose | .abortConnection | .originInvalid
   | .serviceUnavailable | .drain _ _ => True
+  /- A frame with no field section and no content: SETTINGS, GOAWAY,
+  MAX_PUSH_ID, CANCEL_PUSH, and unknown or reserved types. DATA and the
+  field-section frames come with the request receive path (brief 3b). -/
+  | .frame _ v _ _ _ => v.sec = none ∧ ∀ b, v ≠ .data b
+  /- An encoder-stream instruction with no octets: Set Dynamic Table
+  Capacity and Duplicate. The two inserts come with octet storage (3d).
+  While no insert has a Rust event, `Rel` pins both tables empty
+  (`Unfilled.qpack`), so what this covers is Set Dynamic Table Capacity on
+  the empty table: a Duplicate never steps from a related state (its case
+  below is closed by that), and no resize evicts. A Duplicate that succeeds
+  and a resize that evicts are not covered until 3d relates the entries. -/
+  | .encoder _ i => OctetFree i
+  /- An application encoder instruction with no octets (the same two, with
+  the same restriction to the empty table). -/
+  | .encode i _ => OctetFree i
   | _ => False
 
 theorem varint_lt {n : Nat} (h : Http3Engine.VarInt n) : n < 2 ^ 64 := by
@@ -247,12 +278,96 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
       cases cs with
       | peerOpen _ provider _ _ =>
         exact ⟨.PeerOpen (u64Of id (varint_lt provider.1)), by simp [EventRel, u64Of_val]⟩
+    · rename_i id bytes
+      cases cs with
+      | dataChunk _ _ lb source _ =>
+        obtain ⟨r, hs, _⟩ := source
+        exact ⟨.DataChunk (u64Of id (stream_lt h.toCore hs)) (u64Of bytes.length (varint_lt lb)),
+          bytes, by simp [u64Of_val], by simp [u64Of_val]⟩
     · rename_i id kind stop
       cases cs with
       | «prefix» _ _ _ wire source =>
         obtain ⟨r, hs, _⟩ := source
         exact ⟨.Prefix (u64Of id (stream_lt h.toCore hs)) (u64Of kind (varint_lt wire)) stop,
           by simp [EventRel, u64Of_val]⟩
+    · rename_i id v d x rp
+      obtain ⟨hsec, hdata⟩ := cov
+      cases cs with
+      | frame _ raw limits r _ _ _ found source tb lb dec ready =>
+        obtain ⟨f, hf⟩ := frame_named tb lb dec hsec hdata
+        exact ⟨.Frame (u64Of id (stream_lt h.toCore found)) f d, _, x, rp, hf, by simp [u64Of_val]⟩
+    · rename_i id push pfx
+      cases cs with
+      | sectionPrefix _ _ _ pb rdy =>
+        obtain ⟨r, count, hs, _, hpend, _, henc, _, _⟩ := rdy
+        have hid := stream_lt h.toCore hs
+        obtain ⟨rs, -, -, -, hst⟩ := h.rowsHeld
+        rw [hst] at hs
+        obtain ⟨v, rfl, _⟩ := lookup_some hs
+        have hencl : pfx.encodedRequired < 2 ^ 64 := by
+          rw [← henc]
+          cases hv : v.pending <;> simp [row, hv] at hpend
+          rename_i c'
+          rw [← hpend]; simp only [requiredSection]; exact c'.encoded.hBounds
+        have hdl : pfx.delta < 2 ^ 64 := by simpa [Http3Engine.Interface.InDomain] using dom
+        obtain ⟨e0, sg, d0⟩ := pfx
+        have hp : prefixOf ⟨u64Of e0 hencl, sg, u64Of d0 hdl⟩ = ⟨e0, sg, d0⟩ := by
+          simp [prefixOf, u64Of_val]
+        cases push with
+        | none =>
+          exact ⟨.SectionPrefix (u64Of id hid) none ⟨u64Of e0 hencl, sg, u64Of d0 hdl⟩,
+            by simp [EventRel, u64Of_val, hp]⟩
+        | some q =>
+          have hq : q < 2 ^ 64 := varint_lt (pb q rfl)
+          exact ⟨.SectionPrefix (u64Of id hid) (some (u64Of q hq)) ⟨u64Of e0 hencl, sg, u64Of d0 hdl⟩,
+            by simp [EventRel, u64Of_val, hp]⟩
+    · rename_i id push enc
+      cases cs with
+      | sectionRequired _ _ _ pb source _ =>
+        obtain ⟨r, hs, _⟩ := source
+        have henc : enc < 2 ^ 64 := by simpa [Http3Engine.Interface.InDomain] using dom
+        cases push with
+        | none =>
+          exact ⟨.SectionRequired (u64Of id (stream_lt h.toCore hs)) none (u64Of enc henc),
+            by simp [EventRel, u64Of_val]⟩
+        | some p =>
+          have hp : p < 2 ^ 64 := varint_lt (pb p rfl)
+          exact ⟨.SectionRequired (u64Of id (stream_lt h.toCore hs)) (some (u64Of p hp)) (u64Of enc henc),
+            by simp [EventRel, u64Of_val]⟩
+    · rename_i id m
+      cases cs with
+      | sectionTooLarge _ _ _ lines _ _ ready =>
+        obtain ⟨_, r, _, hs, _⟩ := ready
+        have hm : (lines.map Http3Engine.representationMinimum).sum < 2 ^ 64 := by
+          simpa [Http3Engine.Interface.InDomain] using dom
+        exact ⟨.SectionTooLarge (u64Of id (stream_lt h.toCore hs)) (u64Of _ hm), by simp [EventRel, u64Of_val]⟩
+    · rename_i id i
+      cases cs with
+      | encoder _ _ source =>
+        obtain ⟨r, hs, _⟩ := source
+        have hid := stream_lt h.toCore hs
+        cases i <;> simp only [OctetFree] at cov
+        · rename_i n
+          have hn : n < 2 ^ 64 := by simpa [InDomain, Http3Engine.Interface.EncoderInDomain] using dom
+          exact ⟨.Encoder (u64Of id hid) (.SetCapacity (u64Of n hn)), by simp [EventRel, encoderInstr, u64Of_val]⟩
+        · rename_i n
+          have hn : n < 2 ^ 64 := by simpa [InDomain, Http3Engine.Interface.EncoderInDomain] using dom
+          exact ⟨.Encoder (u64Of id hid) (.Duplicate (u64Of n hn)), by simp [EventRel, encoderInstr, u64Of_val]⟩
+    · rename_i id i
+      cases cs with
+      | decoder _ _ source =>
+        obtain ⟨r, hs, _⟩ := source
+        have hid := stream_lt h.toCore hs
+        cases i with
+        | sectionAck x =>
+          exact ⟨.Decoder (u64Of id hid) (.SectionAck (u64Of x (by simpa [InDomain] using dom))),
+            by simp [EventRel, decoderInstr, u64Of_val]⟩
+        | streamCancel x =>
+          exact ⟨.Decoder (u64Of id hid) (.StreamCancel (u64Of x (by simpa [InDomain] using dom))),
+            by simp [EventRel, decoderInstr, u64Of_val]⟩
+        | insertCountIncrement x =>
+          exact ⟨.Decoder (u64Of id hid) (.InsertCountIncrement (u64Of x (by simpa [InDomain] using dom))),
+            by simp [EventRel, decoderInstr, u64Of_val]⟩
     · rename_i id flt
       cases cs with
       | malformed _ _ valid _ _ =>
@@ -286,6 +401,10 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
         obtain ⟨r, hs, _⟩ := valid
         exact ⟨.UnknownData (u64Of id (stream_lt h.toCore hs)) (u64Of bytes.length (varint_lt lb)),
           bytes, by simp [u64Of_val], by simp [u64Of_val]⟩
+    · rename_i push
+      cases cs with
+      | increasePush _ valid =>
+        exact ⟨.IncreasePush (u64Of push (varint_lt valid.2.2.1)), by simp [EventRel, u64Of_val]⟩
     · rename_i id err
       cases cs with
       | cancelRequest _ _ valid =>
@@ -307,6 +426,36 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
           | some r => exact ⟨r, rfl⟩
         obtain ⟨r, hs⟩ := hs
         exact ⟨.StopReading (u64Of id (stream_lt h.toCore hs)), by simp [EventRel, u64Of_val]⟩
+    · rename_i bound
+      cases cs with
+      | goaway _ valid =>
+        exact ⟨.SendGoaway (u64Of bound (varint_lt valid.2.1)), by simp [EventRel, u64Of_val]⟩
+    · rename_i i source
+      cases cs with
+      | encode _ _ next valid =>
+        obtain ⟨_, happ, _, hsrc⟩ := valid
+        have he := encoding_empty h.toCore
+        cases i <;> simp only [OctetFree] at cov
+        · rename_i n
+          have hsn : source = none := by
+            cases source with
+            | none => rfl
+            | some f => exact ((hsrc f rfl).2).elim
+          subst hsn
+          have hle : n ≤ a.peerSettings.table := by
+            by_contra hc
+            simp [Http3Engine.applyEncoder, hc] at happ
+          have htab : a.peerSettings.table < 2 ^ 64 := by
+            rw [h.peerSettings]; exact s.peer_settings.table.hBounds
+          exact ⟨.Encode (.SetCapacity (u64Of n (by omega))), by simp [EventRel, encoderInstr, u64Of_val]⟩
+        · exfalso
+          rw [he] at happ
+          simp [Http3Engine.applyEncoder, Http3Engine.nameReference] at happ
+    · rename_i i
+      cases cs with
+      | feedbackOne _ _ valid =>
+        obtain ⟨x, rfl⟩ := feedback_one_some h.toCore valid
+        exact ⟨.Feedback (.StreamCancel x), rfl⟩
     · rename_i ms
       exact ⟨.Tick (u64Of ms (by simpa [Http3Engine.Interface.InDomain] using dom)), by simp [EventRel, u64Of_val]⟩
     · exact ⟨.TransportActivity, rfl⟩
@@ -331,6 +480,7 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
     · exact ⟨.Excessive, rfl⟩
     · exact ⟨.Keepalive, rfl⟩
     · exact ⟨.IdleClose, rfl⟩
+    · exact ⟨.GracefulClose, rfl⟩
     · exact ⟨.AbortConnection, rfl⟩
     · rename_i k
       cases cs with
@@ -358,5 +508,34 @@ theorem rust_prepareComplete_covered {trust : Http3Engine.SetupTrust}
   have step' : Http3Engine.Step st.c st.a e after := by rw [hc]; exact step
   exact rust_prepareComplete config _ e after (step_representable st.rel step' cov dom) reach step
 
+/-- The `sectionPrefix` clause of `InDomain` from the engine's side. A Delta
+Base of 2^64 or more is past the reader's limit, and RFC 9204 section 7.4
+names the error for it; the reader delivers `Malformed w ⟨Decompression,
+Connection⟩` (`Interface.sectionPrefix_overLimit`). Wherever the spec could
+take such a prefix from a related state, that input is in the domain, has a
+core step that closes the connection with QPACK_DECOMPRESSION_FAILED, and is
+a Rust event. A section begun on a row makes it a request row
+(`Core.pendingRows`). -/
+theorem section_prefix_over_limit (h : Core c s a) {id : Nat} {push : Option Nat}
+    {pfx : Qpack.Interface.Prefix} {a' : Http3Engine.Connection}
+    (st : Http3Engine.CoreStep c a (.sectionPrefix id push pfx) a') :
+    InDomain (.malformed id ⟨.decompression, .connection⟩) ∧
+      Http3Engine.CoreStep c a (.malformed id ⟨.decompression, .connection⟩)
+        (Http3Engine.connectionError a .decompression) ∧
+      ∃ ev, EventRel ev (.malformed id ⟨.decompression, .connection⟩) := by
+  have ready : Http3Engine.PrefixReady a id push pfx := by
+    cases st with
+    | sectionPrefix _ _ _ _ ready => exact ready
+  obtain ⟨row, count, found, _, pending, _⟩ := ready
+  have message : ∀ r, a.streams id = some r → r.kind = .request ∨ ∃ p, r.kind = .push p := by
+    intro r hr
+    rw [found] at hr
+    cases hr
+    exact Or.inl (h.pendingRows id row found (by rw [pending]; simp)).1
+  obtain ⟨dom, core⟩ := sectionPrefix_overLimit st message
+  obtain ⟨f, hf⟩ := fault_rust ⟨.decompression, .connection⟩ (Or.inr (Or.inr (Or.inr rfl)))
+  exact ⟨dom, core, .Malformed (u64Of id (stream_lt h found)) f, by simp [EventRel, u64Of_val, hf]⟩
+
+#print axioms section_prefix_over_limit
 
 end Http3EngineRefines
