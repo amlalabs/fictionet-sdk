@@ -359,7 +359,8 @@ inductive StepL (w : Codec) (k : Crypto) (cfg : Config) :
           c.nowMs + elapsed - p.issuedAt ≤ min p.lifetime 604800 * 1000 ∧
           c.nowMs + elapsed - p.authenticationAt ≤ cfg.ticketMaterialLifetime })
   | exporter (c : State) (label : Bytes) (context : Option Bytes) (length : Nat) :
-      c.failed = false → c.clientFinished = true → 0 < label.length → label.length + 6 ≤ 255 →
+      c.failed = false → c.clientFinished = true → c.exporterMaster ≠ [] →
+      0 < label.length → label.length + 6 ≤ 255 →
       (∀ b ∈ label, 0 < b.toNat ∧ b.toNat < 128) →
       length ≤ 255 * c.hash.length →
       StepL w k cfg c (.exporter label context length) c
