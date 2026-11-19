@@ -368,12 +368,14 @@ theorem acknowledge_spec (s : PacketSpace) (hr : Ring s) (number : U64) (summary
     s.acknowledge number summary ⦃ r => SameShape r.1 s ∧ Walked r.2 summary 1 ⦄ := by
   unfold PacketSpace.acknowledge
   step as ⟨row, hrow⟩
-  step as ⟨b, hb⟩
+  step as ⟨visited, incremented⟩
+  step as ⟨acknowledged, readAck⟩
   split
-  · step*
-    simp_all [SameShape, Walked]
-  · step*
-    simp_all [SameShape, Walked]
+  · simp [WP.spec_ok, SameShape, Walked, incremented]
+  · step as ⟨verdict, recorded⟩
+    step as ⟨acked, counted⟩
+    step as ⟨outstanding, readFlight⟩
+    split <;> (step*; simp_all [SameShape, Walked])
 
 attribute [step] acknowledge_spec
 
@@ -382,26 +384,50 @@ STREAM range and FIN. Its bytes have already left flight accounting. -/
 theorem acknowledge_after_loss_spec (s : PacketSpace) (summary : Summary) (number : U64)
     (ring : Ring s) (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val)
     (lost : s.sent_outstanding.val[(s.head.val + (number.val - s.base.val)) % 128]? = some false)
-    (visitedFits : summary.visited.val < U64.max) :
+    (fresh : s.sent_acknowledged.val[(s.head.val + (number.val - s.base.val)) % 128]? = some false)
+    (visitedFits : summary.visited.val < U64.max) (ackedFits : summary.acked.val < U64.max) :
     s.acknowledge number summary ⦃ r =>
       ∃ row : Usize, row.val = (s.head.val + (number.val - s.base.val)) % 128 ∧
         r.1 = { s with sent_acknowledged := s.sent_acknowledged.set row true } ∧
-        r.2.acked = summary.acked ∧ r.2.visited.val = summary.visited.val + 1 ⦄ := by
+        r.2.acked.val = summary.acked.val + 1 ∧ r.2.visited.val = summary.visited.val + 1 ⦄ := by
   unfold PacketSpace.acknowledge
   step with slot_value s ring number lo hi as ⟨row, index⟩
   have within : row.val < 128 := index ▸ Nat.mod_lt _ (by decide)
-  step as ⟨outstanding, read⟩
+  step as ⟨visited, incremented⟩
+  step as ⟨acknowledged, readAck⟩
+  have unacked : acknowledged = false := by
+    apply Option.some.inj
+    rw [readAck, ← List.getElem?_eq_getElem (by simpa using within), index]
+    exact fresh
+  simp only [unacked, Bool.false_eq_true, ↓reduceIte]
+  step as ⟨verdict, writeBack, readBefore, recorded⟩
+  step as ⟨acked, counted⟩
+  step as ⟨outstanding, readFlight⟩
   have noFlight : outstanding = false := by
     apply Option.some.inj
-    rw [read, ← List.getElem?_eq_getElem (by simpa using within), index]
+    rw [readFlight, ← List.getElem?_eq_getElem (by simpa using within), index]
     exact lost
-  split
-  · rename_i inFlight
-    simp [noFlight] at inFlight
-  · simp only [bind_ok]
-    step as ⟨verdict, recorded⟩
-    step as ⟨visited, incremented⟩
-    exact ⟨row, index, by rw [recorded], incremented⟩
+  simp only [noFlight, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+  exact ⟨row, index, by rw [recorded], counted, incremented⟩
+
+/-- A repeated ACK of a retained acknowledged row preserves the entire
+packet space and counts only the visit. -/
+theorem acknowledge_duplicate_spec (s : PacketSpace) (summary : Summary) (number : U64)
+    (ring : Ring s) (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val)
+    (seen : s.sent_acknowledged.val[(s.head.val + (number.val - s.base.val)) % 128]? = some true)
+    (visitedFits : summary.visited.val < U64.max) :
+    s.acknowledge number summary ⦃ r =>
+      r.1 = s ∧ r.2.acked = summary.acked ∧ r.2.visited.val = summary.visited.val + 1 ⦄ := by
+  unfold PacketSpace.acknowledge
+  step with slot_value s ring number lo hi as ⟨row, index⟩
+  have within : row.val < 128 := index ▸ Nat.mod_lt _ (by decide)
+  step as ⟨visited, incremented⟩
+  step as ⟨acknowledged, readAck⟩
+  have alreadyAcked : acknowledged = true := by
+    apply Option.some.inj
+    rw [readAck, ← List.getElem?_eq_getElem (by simpa using within), index]
+    exact seen
+  simp [alreadyAcked, incremented]
 
 theorem mark_range_loop_spec (s : PacketSpace) (hr : Ring s) (summary : Summary)
     (number top : U64) (lo : s.base.val ≤ number.val) (hi : top.val < s.base.val + s.len.val)
@@ -1557,6 +1583,7 @@ end Stand
 #print axioms record_sent_spec
 #print axioms record_sent_exact
 #print axioms acknowledge_after_loss_spec
+#print axioms acknowledge_duplicate_spec
 #print axioms mark_range_spec
 #print axioms read_varint_spec
 #print axioms read_ranges_spec
