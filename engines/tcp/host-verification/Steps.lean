@@ -201,10 +201,10 @@ variable (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
 empties the slot, and nothing else changes. -/
 theorem answer_next_spec (view : B → Slice U8)
     (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
-    (rel : Rel E source view s h) :
+    (rel : Rel ip E source view s h) :
     host.TcpHost.Insts.Fictionet_coreSourceAnswer.next s = ok (s.answer, { s with answer := none }) ∧
       s.answer.map answerOf = h.answer ∧
-      Rel E source view { s with answer := none } { h with answer := none } := by
+      Rel ip E source view { s with answer := none } { h with answer := none } := by
   refine ⟨rfl, rel.answer, ?_⟩
   have r := rel.slots view s h none s.pending
   simpa only [Option.map_none, rel.pending] using r
@@ -213,11 +213,11 @@ theorem answer_next_spec (view : B → Slice U8)
 empties its slot. -/
 theorem advise_next_spec (view : B → Slice U8)
     (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
-    (rel : Rel E source view s h) (a : endpoints.Advice) (pending : s.pending = some a) :
+    (rel : Rel ip E source view s h) (a : endpoints.Advice) (pending : s.pending = some a) :
     host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next ip asRef asMut clone world s =
         ok (some (.Advise a), { s with pending := none }) ∧
       h.pending = some (adviceOf a) ∧
-      Rel E source view { s with pending := none } { h with pending := none } := by
+      Rel ip E source view { s with pending := none } { h with pending := none } := by
   refine ⟨?_, ?_, ?_⟩
   · simp [host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next, pending, core.option.Option.take]
   · rw [← rel.pending, pending]
@@ -412,22 +412,22 @@ def BelowRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) 
   ∀ (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
     (r : Usize) (p : host.SocketPair) (row : host.Row _) (now : Time)
     (input : Option (types.Below B)),
-    Rel E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
+    Rel ip E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
     now.val = h.engine.host.now →
     ∃ taken s' h', host.TcpHost.below ip E.asRef E.asMut E.clone E.world s r now input =
         ok (taken, s') ∧
-      Rel E source E.view s' h' ∧ TcpSpec.HostEngineRun source h.engine h'.engine
+      Rel ip E source E.view s' h' ∧ TcpSpec.HostEngineRun source h.engine h'.engine
 
 /-- `above` on a live row, at the host's clock: the row's step from above
 with the call, then `after`; a call the row did not take comes back. -/
 def AboveRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) : Prop :=
   ∀ (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
     (r : Usize) (p : host.SocketPair) (row : host.Row _) (now : Time) (call : types.Command B),
-    Rel E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
+    Rel ip E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
     now.val = h.engine.host.now →
     ∃ back s' h', host.TcpHost.above ip E.asRef E.asMut E.clone E.world s r now call =
         ok (back, s') ∧
-      Rel E source E.view s' h' ∧ TcpSpec.HostEngineRun source h.engine h'.engine
+      Rel ip E source E.view s' h' ∧ TcpSpec.HostEngineRun source h.engine h'.engine
 
 /-- One pull of what goes to IP: the pending advice, or the head of one
 live connection's queue (`HostStep.drainIp`), or the head of one pending
@@ -435,9 +435,9 @@ queue (`HostStep.drainIpPending`: the closed-port reset, or what a retired
 row still holds), or nothing. -/
 def NextRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) : Prop :=
   ∀ (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView),
-    Rel E source E.view s h →
+    Rel ip E source E.view s h →
     ∃ o s' h', host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next ip E.asRef E.asMut E.clone
-        E.world s = ok (o, s') ∧ Rel E source E.view s' h' ∧
+        E.world s = ok (o, s') ∧ Rel ip E source E.view s' h' ∧
       match o with
       | none => h'.engine = h.engine
       | some out =>
