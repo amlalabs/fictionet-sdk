@@ -997,6 +997,7 @@ name = "fictionet-engine-quic-shape"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
+ "fictionet-crypto",
 ]
 
 [[package]]
