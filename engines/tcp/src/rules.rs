@@ -877,7 +877,9 @@ impl<
     /// RFC 5961 section 7 (`TcpSpec.challenge`).
     fn challenge(&mut self) {
         let t = &mut self.tcb;
-        let fresh = t.challenge_start + t.challenge_interval <= t.now;
+        // start + interval <= now, without the sum: total for every word.
+        let fresh =
+            (t.challenge_start <= t.now) & (t.challenge_interval <= sub0(t.now, t.challenge_start));
         let start = if fresh { t.now } else { t.challenge_start };
         let count = if fresh { 0 } else { t.challenge_count };
         t.challenge_start = start;

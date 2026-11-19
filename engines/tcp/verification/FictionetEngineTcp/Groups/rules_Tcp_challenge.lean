@@ -58,13 +58,15 @@ def rules.Tcp.challenge
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
-  let i ← self.tcb.challenge_start + self.tcb.challenge_interval
+  let i ← control.sub0 self.tcb.now self.tcb.challenge_start
   let start ←
-    if i <= self.tcb.now
+    if (self.tcb.challenge_start <= self.tcb.now) &&
+      (self.tcb.challenge_interval <= i)
     then ok self.tcb.now
     else ok self.tcb.challenge_start
   let count ←
-    if i <= self.tcb.now
+    if (self.tcb.challenge_start <= self.tcb.now) &&
+      (self.tcb.challenge_interval <= i)
     then ok 0#u64
     else ok self.tcb.challenge_count
   if count < self.tcb.challenge_limit
