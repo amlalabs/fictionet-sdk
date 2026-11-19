@@ -150,3 +150,7 @@ package quicConnectionProofs where
 
 -- A smaller owed Initial acknowledgment can remain unsent past the bound.
 @[default_target] lean_lib QuicConnAckStarve
+
+-- Two Handshake probes after the Initial space is gone: the backoff keeps
+-- each increment across the Handshake sends.
+@[default_target] lean_lib QuicHandshakeProbe
