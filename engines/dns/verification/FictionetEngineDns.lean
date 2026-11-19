@@ -110,7 +110,6 @@ public import FictionetEngineDns.Groups.message_Record
 public import FictionetEngineDns.Groups.message_RECORDS
 public import FictionetEngineDns.Groups.message_Message
 public import FictionetEngineDns.Groups.message_be16
-public import FictionetEngineDns.Groups.message_fold
 public import FictionetEngineDns.Groups.message_Message_id
 public import FictionetEngineDns.Groups.message_Message_response
 public import FictionetEngineDns.Groups.message_Message_authoritative
