@@ -68,8 +68,7 @@ def engine.Ip.path_at
 def engine.Ip.clear_probes_loop
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (destination : types.Address) (tos : Std.U8)
-  (i : Std.Usize) :
+  (self : engine.Ip B Q S F H) (r : engine.Route) (i : Std.Usize) :
   Result (Std.U64 × Std.U64 × Std.U8 × Std.U8 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
     × Std.U64 × (fictionet_core.queue.Queue (engine.Output B) Q) ×
@@ -85,18 +84,17 @@ def engine.Ip.clear_probes_loop
   if i < i1
   then
     let (present, e) ← engine.Ip.path_at bufferBufferInst self i
-    let b ← types.Address.same e.destination destination
-    let r ←
-      if (present && b) && (e.tos = tos)
+    let b ← engine.route_on r e.destination e.tos
+    let r1 ←
+      if present && b
       then
         do
-        let (_, r1) ←
+        let (_, r2) ←
           types.Rows.set self.paths i { e with probe_mtu := none }
-        ok r1
+        ok r2
       else ok self.paths
     let i2 ← i + 1#usize
-    engine.Ip.clear_probes_loop bufferBufferInst { self with paths := r }
-      destination tos i2
+    engine.Ip.clear_probes_loop bufferBufferInst { self with paths := r1 } r i2
   else
     ok (self.now, self.storage, self.ttl, self.hop_limit, self.ids,
       self.error_credit, self.error_send_credit, self.received,
@@ -111,12 +109,12 @@ partial_fixpoint
 def engine.Ip.clear_probes
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (destination : types.Address) (tos : Std.U8) :
+  (self : engine.Ip B Q S F H) (r : engine.Route) :
   Result (engine.Ip B Q S F H)
   := do
-  let (i, i1, i2, i3, s, i4, i5, q, q1, f, l, c, a, i6, l1, c1, l2, f1, f2, r,
-    r1, r2, c2) ←
-    engine.Ip.clear_probes_loop bufferBufferInst self destination tos 0#usize
+  let (i, i1, i2, i3, s, i4, i5, q, q1, f, l, c, a, i6, l1, c1, l2, f1, f2, r1,
+    r2, r3, c2) ←
+    engine.Ip.clear_probes_loop bufferBufferInst self r 0#usize
   ok
     {
       now := i,
@@ -138,9 +136,9 @@ def engine.Ip.clear_probes
       fragments := l2,
       recent := f1,
       sent := f2,
-      paths := r,
-      routes := r1,
-      failed := r2,
+      paths := r1,
+      routes := r2,
+      failed := r3,
       config := c2
     }
 
@@ -166,7 +164,6 @@ def engine.Ip.move_route
              then self.storage + charge
              else ok self.storage
   engine.Ip.clear_probes bufferBufferInst
-    { self with storage := i1, received := q, routes := r1 } r.destination
-    r.tos
+    { self with storage := i1, received := q, routes := r1 } r
 
 end fictionet_engine_ip
