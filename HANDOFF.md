@@ -1,8 +1,61 @@
-# engine-ssh handoff (2026-11-18, end of round 20; "round 12" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 21; "round 13" of the 2026-11-18 chain)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
+
+## Done in round 21
+Main did not move (64c137f81d, already merged). Fable check of round 20: no findings. Review
+findings: one new section (hourly review 17:09, SSH-H1), handled first. Axioms of every new
+theorem: propext, Classical.choice, Quot.sound.
+- d6c7bea594, Astra 17:09 SSH-H1 (confirmed, fixed by strengthening): `transmitted_refines`
+  asked `ReportFits a bytes` for every report, but the Rust adds to the counter only for a live
+  connection whose pending stamp is the report's epoch and only when that epoch is the current
+  send epoch (engine.rs `impl.transmitted`). Now `report : ReportTaken a epoch → epoch =
+  a.sendEpoch → ReportFits a bytes` and `draw : ReportTaken a epoch → DrawFits a` (a taken
+  report may begin a rekey). `transmitted_refines_unmatched`: a closed connection or an
+  unmatched report refines for every representable byte count, with no limit. The positive
+  witness (flush NEWKEYS, drain the old-epoch packet, report it, check the old report clears
+  and the next send is allowed) needs a run with keys: it goes with the receive witness runs
+  (Next, item 1).
+- 95696ed50b, owner decision 7 (approved) and the spare-row part of Astra SSH-D1, spec and
+  Rust:
+  - Spec (SshEngineSpec.lean): `dataMsg`, `Config.DataBounds` (RFC 4254 5.2: data encodes in
+    at most its length plus 13 octets) as the last conjunct of `Config.Valid`, `splitCut`
+    (payload limit less 13), `Config.Valid.split_fits` (under a valid configuration the cut
+    prefix always fits and is at least 32755 octets). `EngineStep.splitData` now requires that
+    the head does not go whole (`whole`), fixes the cut at `splitCut`, and sends the prefix
+    under flushService's conditions (output and notice room, accounted, `maySendService`)
+    while the rest stays at the head of `ready`. It needs no spare ready entry, so a full
+    ready queue with an oversized head after a rekey still progresses (SSH-D1).
+  - Spec proofs re-proved for the new step: ReadyCapacity, OutputCapacity, SshCapacity
+    (global bound), KexSteps, OutgoingCapacity, SshWork (`splits` is now one candidate,
+    `splitW`), Session; `config_valid` proves `DataBounds` for the example codec
+    (`config_data_bounds`). specs/endtoend builds unchanged (7588 jobs).
+  - Rust (step.rs): `on_flush_service` disconnects for an unsendable non-data head, else calls
+    `send_service` (the shared gates); `send_prefix` replaces `split_data`: `split_cut` from
+    `send_payload_limit`, `data_prefix`, the sendable check, then the head is cut in place
+    through `front_mut` (`drop_data_prefix`, `data_after`) and the prefix is emitted. Tests:
+    `data_that_no_longer_fits_is_sent_in_pieces`, `split_needs_no_spare_ready_entry` (ready
+    full; the old code stalled there).
+- 6c48875257, 87fc1c7c4d, SshRefines/SentChannel.lean: every remaining service arm of
+  `sentEffects`: `live_by_peer_spec` (prefix induction, `livePeer`), `sent_close_spec`,
+  `sent_confirm_spec`, `sent_open_spec` (`markSent`; the open slab write-back keeps every
+  `Wf` field, `disjoint` included), `sent_global_spec` (global_out push; tcpip-forward records
+  the remote listener; machine limit `RemoteFits`), `sent_request_spec` (requests_out
+  `push_growing`, `waitOut`, X11 grant `x11Of`; machine limit `RequestsOutFits`),
+  `get_mut_empty`, `set_opt_none`, `set_opt_same`.
+- 37f4624d36, 1f185876d2, ae97afb6d5, 2306fcdb33, SshRefines/FlushService.lean:
+  `sent_service_spec` (every non-kex message through `sent_of` to its arm),
+  `globalReq_clone`, `chanReq_clone`, `split_cut_spec`, `data_prefix_spec`,
+  `drop_data_prefix_spec`, `send_prefix_spec` (`PrefixSendable`, `afterSplit`),
+  `may_send_service_spec`, `is_data_of`, `is_data_not`, `SendOpen`, `send_service_shut`,
+  `flush_whole`, and **`flushService_refines`**, both sides: `EngineStep.flushService`,
+  `splitData`, `outputFailure`, and no step (closed, empty, `SendOpen` fails, the cut prefix
+  is not sendable), every spec constructor excluded in each case. Hypotheses: `valid`, `Rel`,
+  `Laws`, and `ServiceFits a` (owner decision 1 machine limits on the spec state, each asked
+  only for the head that uses it: `FailureFits`, `RemoteFits`, `RequestsOutFits`). The global
+  reply room is derived from `Outgoing.reachable_bound` (no hypothesis).
 
 ## Done in round 20
 Main did not move (64c137f81d, already merged). Fable check of round 19: no findings. Review
@@ -226,16 +279,26 @@ next check: the DEBUG `Display` notice has the same shape finding 1 had (the vie
 `c.codec.filterDisplay`); fix it the same way (a world `filter_display`, with a codec length
 law if the filter keeps the length) before `receive_refines`, which is where it is pushed.
 Check of round 19 (before round 20): no findings.
+Check of round 20 (before round 21): no findings.
 
 ## Verdicts on review findings
+- SSH-H1 (hourly review 17:09, `ReportFits` unconditional in `transmitted_refines`):
+  confirmed against engine.rs `on_transmitted`/`impl.transmitted` (the addition runs only for a
+  live, pending, current-epoch report) and fixed by strengthening, d6c7bea594. Open: the
+  positive witness (old-epoch report after NEWKEYS) goes with the receive witness runs.
+- SSH-D1: the spare-row part is confirmed and fixed (95696ed50b: `splitData` sends the cut
+  prefix from the head's own slot, no spare ready entry; Rust `send_prefix`; test
+  `split_needs_no_spare_ready_entry`). The credit part (RFC 4254 erratum 3878: whether the
+  string length field counts against the window) still waits on the owner; the step does not
+  touch the window, so the erratum changes only `sendData`'s debit.
 - SSH-1, SSH-2, SSH-3 (Astra): confirmed and fixed in round 6 (e9e8bbf7a7); round 7 narrowed
   SSH-1's `requestFull` (cc031368bf). Unchanged.
 - Fable finding 4 of round 11 (`bufferFull` too wide): confirmed and fixed, 0ff2bd9bb3.
 - E2E-SPEC-1, E2E-SPEC-2, W-3: confirmed and fixed, 572e5326ed.
 - E2E-4: confirmed, open (packet adapter, owner decision 9: after the engine).
 - W-4: confirmed, open until a Rust work bound exists (charge `Ring::clear` at teardown).
-- SSH-D1: confirmed in part, open. The spare-row problem of `splitData`/`split_data` goes with
-  decision 7 option B in the flushService step. RFC 4254 erratum 3878 waits on the owner.
+- SSH-D1 (rounds 13 to 20): confirmed in part; see the round 21 entry above for the fix of the
+  spare-row part.
 - SSH-D2: confirmed and fixed, 483265b8e7 and 79e232bf13.
 - SSH-D3: confirmed and already fixed (0ff2bd9bb3).
 - SSH-S1 (channel slot contract first): confirmed; done for the slab (b0fcf70206: get,
@@ -281,152 +344,71 @@ Check of round 19 (before round 20): no findings.
 - Round 20: the findings file still has no section newer than the 14:41 hourly review; every
   finding has a verdict above. The check5 `Config.channelLimit` reconciliation stands (one
   definition, done in round 13).
+- Round 21: the check5 `Config.channelLimit` reconciliation stands (one definition, done in
+  round 13's merge); main did not move. Every finding in reviews-62b/findings/
+  rebuild-engine-ssh.md has a verdict above (newest section: hourly review 17:09).
 
-## Checks at 5ec9a0961c (round 20)
-- Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
-- `lake build --wfail` of the whole package: 4364 jobs, pass. `#print axioms` of
-  `flushTransport_refines`, `sent_transport_spec`, `receive_dh_spec`, `reachable_kinds`,
-  `sent_success_spec`, `sent_failure_spec`: propext, Classical.choice, Quot.sound only.
-- SshEngineSpec.lean unchanged; specs/endtoend imports no SshMemory or SshRefines file.
-- Gate (gate.sh, local, private Aeneas of this worktree, at 5ec9a0961c): FAILED in
-  infrastructure before building, as in rounds 13 to 19: "Lake did not complete its protocol;
-  Lake failed", startup.log empty. Record verify-runs/1795052326764689643.json names this
-  worktree's private Aeneas (engine-ssh/gate-aeneas). Needs the coordinator.
-
-## Checks at 67fde6d20c (round 19)
-- cargo test, clippy -D warnings, fmt, `cargo xtask aeneas` and `--check`: pass.
-- `lake build --wfail` of the whole package: 4356 jobs, pass. specs/endtoend (spec changed:
-  two Codec laws): 7588 jobs, pass, no edit there. `#print axioms` of `openLocal_refines`,
-  `answerGlobal_refines`, `forward_result_spec`, `allocate_spec`, `spend_x11_spec`,
-  `outgoing_open_allowed_spec`, `remove_outside`, `remove_any`, `laws_worldOf`,
-  `answerRequest_refines`: propext, Classical.choice, Quot.sound only.
-- Gate (gate.sh, local, private Aeneas of this worktree, at 67fde6d20c): FAILED in
-  infrastructure before building, as in rounds 13 to 18: "Lake did not complete its protocol;
-  Lake failed", startup.log empty. Record verify-runs/1795050607090925298.json names this
-  worktree's private Aeneas (engine-ssh/gate-aeneas). Needs the coordinator.
-- Review findings: reviews-62b/findings/rebuild-engine-ssh.md has no section newer than the
-  14:41 hourly review; every finding has a verdict below. Main did not move (64c137f81d).
-
-## Checks at d317445570 (round 18)
-- Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
-- `lake build --wfail` of the whole package: 4342 jobs, pass. `#print axioms` of
-  `channelRequest_refines`, `answerRequest_refines`, `OrderedProofs.get_spec`, `push_spec`,
-  `remove_spec`: propext, Classical.choice, Quot.sound only.
-- No spec file changed; specs/endtoend imports no SshRefines file.
-- Gate (gate.sh, local, private Aeneas of this worktree, at d317445570): FAILED in
-  infrastructure before building anything, as in rounds 13 to 17: "Lake did not complete its
-  protocol; Lake failed", startup.log (engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc) is
-  empty. Record verify-runs/1795047330651611567.json names this worktree's private Aeneas
+## Checks at 2306fcdb33 (round 21)
+- cargo test (33 tests, two new), clippy -D warnings, fmt, `cargo xtask aeneas` and
+  `cargo xtask aeneas --check`: pass.
+- `lake build --wfail` of the whole package: 4374 jobs, pass. specs/endtoend (spec changed):
+  7588 jobs, pass, no edit there. `#print axioms` of `flushService_refines`,
+  `sent_service_spec`, `send_prefix_spec`, `sent_request_spec`, `sent_global_spec`,
+  `sent_open_spec`, `sent_confirm_spec`, `sent_close_spec`, `live_by_peer_spec`,
+  `transmitted_refines`: propext, Classical.choice, Quot.sound only.
+- Gate (gate.sh, local, private Aeneas of this worktree, at 2306fcdb33): FAILED in
+  infrastructure before building, as in rounds 13 to 20: "Lake did not complete its protocol;
+  Lake failed", startup.log in engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc. Record
+  verify-runs/1795055028061382373.json names this worktree's private Aeneas
   (engine-ssh/gate-aeneas). Needs the coordinator.
-
-## Checks at e845e1d41d (round 17)
-- Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
-- `lake build --wfail` of the whole package: 4338 jobs, pass. `#print axioms` of
-  `globalRequest_refines`, `pending_global_replies_spec`, `answerOpen_refines`,
-  `channelRequest_refines`: propext, Classical.choice, Quot.sound only.
-- No spec file changed; specs/endtoend imports no SshRefines file.
-- Gate (gate.sh, local, private Aeneas of this worktree, at e845e1d41d): FAILED in
-  infrastructure before building anything, as in rounds 13 to 16: "Lake did not complete its
-  protocol; Lake failed", startup.log (engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc) is
-  empty. Record verify-runs/1795045770099313453.json names this worktree's private Aeneas
-  (engine-ssh/gate-aeneas). Needs the coordinator.
-
-## Checks at 46f0e33b6a
-- Rust: only a doc comment changed. cargo test, clippy -D warnings, fmt, `cargo xtask aeneas`
-  (unchanged output) and `cargo xtask aeneas --check`: pass.
-- `lake build --wfail` of the whole package: 4320 jobs, pass. `#print axioms` of
-  `step_draws_local`, `transition_draws_local`, `step_enabled`, `transition_draws`,
-  `draws_distinct`, `endOutput_refines`, `grantWindow_refines`, `put_channel_view`,
-  `find_channel_spec`, `remove_spec`: propext, Classical.choice, Quot.sound only.
-- specs/endtoend imports no changed file (SshDraws, SshRefines are not imported there).
-- Gate (gate.sh, local, private Aeneas, worktree engine-ssh, at 46f0e33b6a): FAILED in
-  infrastructure before building anything, as in rounds 13 and 14: "Lake did not complete
-  its protocol; Lake failed", startup.log in engine-ssh-target/lake-workspaces/
-  e05d9acda1ebe5dc. Record verify-runs/1795043076788793513.json (names this worktree's
-  private Aeneas). Needs the coordinator; the same package builds with plain
-  `lake build --wfail`.
-
-## Checks at 1e1856363b (round 16)
-- Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
-- `lake build --wfail` of the whole package: 4332 jobs, pass. `#print axioms` of
-  `sendData_refines`, `deliverEof_refines`, `read_refines`, `programExit_refines`,
-  `close_channel_spec`, `closeChannel_refines`, `closeAfterExit_refines`, `retire_refines`:
-  propext, Classical.choice, Quot.sound only.
-- No spec file changed, so specs/endtoend is unaffected (it imports no SshRefines file).
-- Gate (gate.sh, local, private Aeneas of this worktree, at 1e1856363b): FAILED in
-  infrastructure before building anything, as in rounds 13 to 15: "Lake did not complete its
-  protocol; Lake failed", startup.log (engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc)
-  is empty. Record verify-runs/1795044407513567272.json names this worktree's private
-  Aeneas (engine-ssh/gate-aeneas). The same package builds with plain `lake build --wfail`.
-  Needs the coordinator.
+- Benchmarks (instructions per message, perf stat at R and 2R, measure.sh, 1460-octet data):
+  before this round (ea4b36e20c, rebuilt and measured this round) receive 967, flood 930, send
+  679; at 2306fcdb33 receive 967, flood 930, send 655. The 862/825 in earlier handoffs came
+  from an older build and do not reproduce at ea4b36e20c.
+- Earlier rounds' checks (13 to 20): every round passed cargo test, clippy, fmt, the
+  translation check and `lake build --wfail`; the local gate failed in Lake infrastructure in
+  each (records under engine-ssh-target/verify-runs).
 
 ## Spec inputs (33)
-- Rust and a two-sided step theorem (30): identify, preamble, peerIdentification,
+- Rust and a two-sided step theorem (31): identify, preamble, peerIdentification,
   invalidIdentification, transportError, transportLost, disconnect, transmitted, rekey, tick,
   sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow, sendData,
   deliverEof, read, programExit, closeChannel, closeAfterExit, retire, globalRequest,
-  answerOpen, channelRequest, answerRequest, openLocal, answerGlobal, flushTransport (round 20).
-- Rust only (3): receive, process, flushService.
+  answerOpen, channelRequest, answerRequest, openLocal, answerGlobal, flushTransport,
+  flushService (round 21).
+- Rust only (2): receive, process.
 - Neither: none.
 
 ## Next, in the brief's order
-1. Correction 4 leftovers: the Fable round 12 finding 4 witness runs (with steps 4 and 5).
-   flushTransport is now proved, so the transmitted and banner witnesses and the rekey-due
-   tick witness wait only on receive (a run with send keys needs the peer's KEXINIT,
-   KEXDH_INIT and NEWKEYS received). `Fits` premises of `Laws`: identBody, kexPayload, hostKey
-   and sign are now discharged in `dh_reply_spec` from `Dh.AnswerFits`/`Dh.HeldFits` (decision
-   1, on the spec state). The `Laws.part` range at connection.rs:563 (process) and step.rs
-   split_data (flushService) remains.
-2. Shared layer leftovers: Ring `push_front_spec` (flushService's split); the
-   `spare.len + channels.len ≤ channel_limit` bound in `Wf` (only if a proof needs a recycle
-   push to succeed); push lemmas per fixed ring from the spec's reachable bound (as
-   `Rel.room`, `Rel.dhRoom`); `remote_port` and `drop_remote_forwards` (receive side; the
-   local-listener loops of AnswerGlobal.lean are the pattern).
-3. Commands: all 15 channel commands are proved. Lessons (rounds 19, 20): `simp [hc]` with
-   `hc : ¬ s.closed = true` rewrites `s.closed` inside every struct literal, so pass an `eta`
-   lemma for the literal (Flush.lean, the taken branch); `simp [h]` with `h : x.field = v`
-   rewrites inside an `{ x with .. }` literal too, so state the Rust equation with the literal
-   on both sides and rewrite it to the state afterwards (Dh.lean, `receive_dh_spec`); a
-   struct instance continued on a new line needs its fields at one column; Aeneas tuple
-   `let (a, b) ← ..` needs full `simp`, so pick the literal result as the witness and prove
-   the equation `by simp`; `case` tags after `cases m <;> simp at hm` can mismatch, so prefer
-   `all_goals first | ...`; an `exact f (g rfl h)` can unify the wrong implicit, so give
-   `(s := s)` or use `refine f ?_; exact ..`.
-4. Transport, in order:
-   - flushService: the remaining `sentEffects` arms of service messages: GlobalRequest
-     (`sent_global`: `global_out` push, room from the spec's pending-global accounting,
-     `pending_global_replies_spec` in Global.lean, and `remote_forwards` Ordered push with a
-     `Usize` machine limit), ChannelRequest (`sent_channel_request`: `live_by_peer`,
-     `channel_at`/`get_mut` write-back, `requests_out.push_growing`, X11 flags), ChannelClose,
-     ChannelOpen (`mark_open_sent`, openings slab `get_mut` by number), ChannelOpenConfirmation
-     (`find_channel`, notice push). Done: pause, disconnect, success, failure
-     (SentService.lean); the transport arms (Flush.lean). Then `sent_service_spec` (all
-     service messages; `ready.all nonKex` from `reachable_ready_nonKex`), then
-     `flushService_refines`: taken side, `outputFailure`, and the refusal side, which needs
-     owner decision 7 (approved): fix the `splitData` cut from the payload limit with a
-     data-size law in `Config.Valid` (engine spec, citing RFC 4254 5.2), with `push_front_spec`
-     and the split lemma (SSH-S2).
-   - Before receive, fix the DEBUG `Display` notice the way terminal modes were fixed (a world
-     `filter_display`, a codec length law if the filter keeps the length).
-   - receive: `receive_kexinit_spec` (against `receiveKexinit`, `Ssh.chooseFirst`), reuse
-     `receive_dh_spec` (its room: `Rel.dhRoom`; its machine limits: `Dh.AnswerFits` on the
-     state after the sequence bump), `receive_newkeys_spec` (reuse `finish_exchange_spec`),
-     then `receive_refines`. Process after that; it needs `userFits` for `normalize_user`.
-   - Closing (brief step 7): one run hypothesis gathering TickFits, ReportFits, DrawFits,
-     EpochFits, FailureFits, Dh.HeldFits, Dh.AnswerFits, cookieFits, userFits and
-     forwardsFit (owner decision 1), with the horizon and the default configuration and
-     witnesses meeting it. Then the adapter (E2E-4, owner decision 9: after the engine).
-5. Open finding items: Fable check of round 16 finding 1 (the channel run, see above); the
-   rekey-due tick witness; the run_example extensions and the transmitted and banner
-   witnesses; E2E-4; W-4; the rest of SSH-H1 (14:41: `read_most` derived from the Rust
+1. Correction 4 leftovers (witness runs, need receive): the Fable round 12 finding 4 runs
+   (run_example extended with peer input), the rekey-due tick witness, the transmitted and
+   banner witnesses, the old-epoch report witness of SSH-H1 (17:09), and the round 16 channel
+   run. The `Laws.part` range at connection.rs:563 (process) remains; split_data's ranges are
+   discharged (`data_prefix_spec`, `drop_data_prefix_spec`).
+2. Shared layer leftovers: Ring `push_front_spec` is no longer needed by flushService (the
+   split cuts in place); keep it only if receive/process need it. The
+   `spare.len + channels.len ≤ channel_limit` bound only if a proof needs a recycle push to
+   succeed. `remote_port` and `drop_remote_forwards` (receive side).
+3. Receive: first fix the DEBUG `Display` notice the way terminal modes were fixed (a world
+   `filter_display`; a codec length law if the filter keeps the length). Then
+   `receive_kexinit_spec` (against `receiveKexinit`, `Ssh.chooseFirst`), reuse
+   `receive_dh_spec` (room `Rel.dhRoom`; machine limits `Dh.AnswerFits` on the state after the
+   sequence bump), `receive_newkeys_spec` (reuse `finish_exchange_spec`), then
+   `receive_refines`. The sequence number wraps (`u32_succ`).
+4. Process (brief step 6): one lemma per translated function, then `process_refines` with its
+   three branches; it needs `userFits` for `normalize_user`.
+5. Closing (brief step 7): one run hypothesis gathering every machine limit of owner decision
+   1: TickFits, ReportFits (guarded as in `transmitted_refines`), DrawFits, EpochFits,
+   Dh.HeldFits, Dh.AnswerFits, cookieFits, userFits, forwardsFit, and `ServiceFits`
+   (FailureFits, RemoteFits, RequestsOutFits), with the 64-bit horizon, and the default
+   configuration and witness runs meeting it. Then the adapter (E2E-4, owner decision 9:
+   after the engine).
+6. Open finding items: E2E-4, W-4, the rest of SSH-H1 (14:41: `read_most` from the Rust
    transition, the two-read witness).
-6. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1) only.
-7. specs/endtoend should state that composed connections have different
-   `Config.connection` (the hypothesis `draws_distinct` leaves to the composition). That
-   package belongs to another lane.
-8. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 20, see
-   checks).
-9. Benchmarks unchanged (receive 862, flood 825, send 679 instructions per message).
+7. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1 credit part) only.
+8. For the specs/endtoend lane: composed connections need different `Config.connection`.
+9. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 21).
+10. Benchmarks: receive 967, flood 930, send 655 (see checks).
 
 ## Decisions and spec gaps
 - Spec limits for a channel's requestsOut and forwards: none, trusted growth (brief: leave).
@@ -435,22 +417,15 @@ Check of round 19 (before round 20): no findings.
 - `sending_channel`'s doc comment in step.rs says "confirmed" but the code does not check it,
   and the spec's endOutput does not require it; the doc is wrong, the code matches the spec.
 
-## Named hypotheses left
-TickFits (clock), ReportFits (adapter's byte report), DrawFits (one random draw per exchange or
-X11 request; `channelRequest_refines` takes it, and the cookie's `Fits`, only for X11).
-Round 19: `answerGlobal_refines` takes `userFits` (`a.auth.accepted = true → Fits
-(c.normalizeUser a.auth.user)`) and `forwardsFit` (`a.localForwards.length < Usize.max`), both
-machine limits of decision 1 on the spec state. The authentication proofs (process) will need
-the same `userFits` for `normalize_user`. The closing step (brief step 7) gathers all of them into
-the run hypothesis; the remaining guarded `Laws` fields (identBody, kexPayload, hostKey, sign,
-negotiated, plans, normalizeUser, normalizePassword, changePrompt, fakeX11Cookie) are discharged
-the same way where a step proof calls them.
-Round 20: `flushTransport_refines` takes `Dh.HeldFits c a` (answering a held KEXDH_INIT: the draw
-counter and the reply's byte strings) and `EpochFits a` (`a.sendEpoch + 1 < 2^64`);
-`receive_dh_spec` takes `Dh.AnswerFits` (the same limits, asked only when the spec answers);
-`sent_failure_spec` takes `FailureFits` (the failure counter, only without partial success).
-With these, identBody, kexPayload, hostKey and sign are discharged where the DH answer calls
-them.
+## Named hypotheses left (owner decision 1 machine limits, all on the spec state)
+TickFits (clock), ReportFits (asked only for a taken report of the current epoch), DrawFits
+(one random draw per exchange or X11 request; only where the Rust draws), cookieFits (X11
+only), userFits and forwardsFit (answerGlobal), Dh.HeldFits and EpochFits
+(flushTransport), Dh.AnswerFits (receive_dh_spec), and `ServiceFits` (flushService:
+FailureFits, RemoteFits, RequestsOutFits, each only for the head of ready that uses it). The
+closing step gathers them into one run hypothesis. The remaining guarded `Laws` fields
+(negotiated, plans, normalizeUser, normalizePassword, changePrompt, fakeX11Cookie) are
+discharged the same way where a step proof calls them.
 
 ## Rules followed and tooling notes
 Lean under systemd-run --slice=fictionet-lean.slice MemoryMax=20G; cargo MemoryMax=12G;
@@ -475,3 +450,11 @@ warnings), gate.sh, rustchecks.sh, translate.sh. Do not wait on `pgrep lake`.
 - A refusal after `simp [hc]` with `hc : ¬ s.closed` leaves `{ s with closed := false } = s`;
   pass `eta` (proved by `cases s; simp_all`).
 - Two `get_spec`s exist (Ring in Sending.lean, Slab in SlabProofs); name `SlabProofs.get_spec`.
+- Round 21 lessons: Aeneas' translated `match` and a hand-written copy of it are different
+  matchers, so `rw` with an equation about the copy never fires; `cases` the scrutinee and
+  `simp` instead. `Result` binds do not reduce by `rfl`; use `simp`. Name a local proof
+  `tk`, not `taken` (it shadows the `taken` lemma). A multi-line value inside `{ a with f :=
+  ... }` does not parse; put the update in a one-line `def` (`waitOut`, `markSent`,
+  `afterSplit`). `Slice.len_val` gives the abbrev `sl.length`, which `rw` does not match
+  against `sl.val.length`; state the fact as `sl.val.length` and use `exact`. A usize below
+  2^64: `u.hBounds` with `UScalarTy.Usize_numBits_eq` and `System.Platform.numBits_eq`.
