@@ -238,7 +238,7 @@ theorem badReceiveStep :
     (by simp +decide [recordChecks, goodCons, goodNil])
     (by rfl) (by simpa [badRecord] using deliver)
   exact Step.receive badStart _ (recordBytes badRecord) badRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig, badStart]) (by decide +kernel) record
 
 theorem badHelloOf : helloOf badHeard = badHello := by
   simp [badHeard_fields.2.2.2.2.1]

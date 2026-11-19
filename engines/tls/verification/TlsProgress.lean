@@ -405,9 +405,11 @@ theorem ReceiveRecord.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : 
       exact ⟨_, _, ReceiveRecord.badMac c _ r info effects good application suite plain skippable
         opened abort⟩
 
-/-- RFC 8446 section 4.4.4: an endpoint reads a record unless it is a client
-between the server's Finished and its own (`ReadsRecords`), or it has stopped
-reading, in which case the record is ignored. -/
+/-- RFC 8446 sections 4.4.4, 4.2.10, 5.3 and 6.2: an endpoint reads a record
+unless it is in one of the windows of `ReadsRecords` (a client between the
+server's Finished and its own, a server that owes its hello reply, or any
+endpoint holding a record it sealed), or it has stopped reading, in which
+case the record is ignored. -/
 def Reading (cfg : Config) (c : State) : Prop :=
   ReadsRecords cfg c ∨ (c.failed = true ∨ c.readClosed = true)
 
@@ -499,7 +501,7 @@ theorem Path.drain (w : Codec) (k : Crypto) (cfg : Config) (c : State) (pending 
   | cons effect rest ih => exact Path.cons (Transition.drain c effect rest) ih
 
 /-- Whether the endpoint reads this arrival now: every arrival except a
-record that a client owing its Finished leaves in the transport. -/
+record it leaves in the transport (`ReadsRecords`). -/
 def ReadsArrival (cfg : Config) (c : State) : Input → Prop
   | .record _ => Reading cfg c
   | _ => True

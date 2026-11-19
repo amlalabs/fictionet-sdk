@@ -127,7 +127,7 @@ theorem eReceiveStep :
     serverStart _ earlyRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [earlyRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes earlyRecord) earlyRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem eReplyChecks :
     Good (handshakeChecks earlyCodec keyedCrypto earlyConfig eHeard .server
@@ -300,6 +300,12 @@ theorem eFinishedIs : eFinished.failed = false ∧ eFinished.readClosed = false 
     installEarly, earlyPsk, installHandshake, installApplication, setTraffic, bumpWrite, bump,
     serverStart, append, pskByIdentity, serverConfig, config]
 
+/-- The server's flight has left: nothing it sealed is held. -/
+theorem eFinished_outgoing : eFinished.outgoing = [] := by
+  simp +decide [eFinished, eExtended, eAnswered, eHeard, commitMessage, applyMessage,
+    installEarly, earlyPsk, installHandshake, installApplication, setTraffic, bumpWrite, bump,
+    serverStart, append, pskByIdentity, serverConfig, config]
+
 /-- The server writes under its application key at sequence 0 after its
 Finished (RFC 8446 section 7.1). -/
 theorem eFinished_write : eFinished.write.epoch = .application false ∧
@@ -375,7 +381,8 @@ theorem eDataStep :
   have short : earlyDataRecord.fragment.length ≤ 16640 := by
     simp [earlyDataRecord, sealedUnder, keyedSeal_length, inner, earlyBytes, tagLength]
   apply Step.receive _ _ _ earlyDataRecord _ failed closed
-    (by simp [ReadsRecords, serverConfig, config]) (decodeRecord_complete _ short)
+    (by simp [ReadsRecords, serverConfig, config, eFinishedIs.2.2.2.2.2.2.2.1,
+      eFinished_outgoing]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo) (clear := inner 23 earlyBytes 0)
     (content := earlyBytes) (kind := 23)
   · simp only [goodNil, goodCons, recordChecks, traffic]
@@ -465,7 +472,7 @@ theorem eoedStep :
     decide
   apply Step.receive _ _ _ eoedRecord _ (by rw [fields]; exact failed)
     (by rw [fields]; exact closed)
-    (by rw [fields]; simp [ReadsRecords, serverConfig, config, client])
+    (by rw [fields]; simp [ReadsRecords, serverConfig, config, client, phase, eFinished_outgoing])
     (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode .endOfEarlyData) 0) (content := encode .endOfEarlyData) (kind := 22)
@@ -525,6 +532,13 @@ theorem eEnded_fields (s : Bytes) (early : eFinished.earlyRead = some ⟨.early,
   simp [eEnded, read, commitMessage, applyMessage, append, failed, closed, canceled, suite,
     hash, phase, request, server, client, accepted, tickets, response]
 
+/-- Nothing the server sealed is held after EndOfEarlyData. -/
+theorem eEnded_outgoing (s : Bytes) (early : eFinished.earlyRead = some ⟨.early, s, 0⟩) :
+    eEnded.outgoing = [] := by
+  have read := eEoedRead_eq s early
+  simp [eEnded, read, commitMessage, applyMessage, append, eFinished_outgoing,
+    eFinishedIs.2.2.2.2.2.2.2.1]
+
 /-- RFC 8446 section 4.4.4: the client's Finished is the next message, and
 its verify_data checks out (the example's HMAC is 32 zero octets). -/
 theorem clientFinChecks (s : Bytes) (early : eFinished.earlyRead = some ⟨.early, s, 0⟩) :
@@ -562,7 +576,8 @@ theorem clientFinStep :
     have valid := (earlyFraming.1 _ _ [] decoded).2
     exact ⟨by simp, by simpa using frameLength_encode earlyCodec _ valid.2 []⟩
   apply Step.receive _ _ _ clientFinRecord _ failed closed
-    (by simp [ReadsRecords, serverConfig, config, client]) (decodeRecord_complete _ short)
+    (by simp [ReadsRecords, serverConfig, config, client, (eEnded_fields s early).2.2.2.2.2.2.1,
+      eEnded_outgoing s early]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode (.finished finishedBytes)) 0)
     (content := encode (.finished finishedBytes)) (kind := 22)

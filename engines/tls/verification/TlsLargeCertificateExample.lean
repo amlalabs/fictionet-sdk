@@ -202,7 +202,7 @@ theorem largeReceiveStep :
     serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [helloRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes helloRecord) helloRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, largeConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, largeConfig, serverStart]) (by decide +kernel) record
 
 theorem largeShareStep :
     Step retryCodec crypto largeConfig largeHeard (.prepareShare 29) largeShared (largeEffects 1) := by

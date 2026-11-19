@@ -278,6 +278,9 @@ package tlsSpec where
 -- Decision 1: the alert key always has a record left (fork C).
 @[default_target] lean_lib TlsAlertRoom
 
+-- Decisions 11 and 12: when an endpoint reads a record.
+@[default_target] lean_lib TlsReadAdmission
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
