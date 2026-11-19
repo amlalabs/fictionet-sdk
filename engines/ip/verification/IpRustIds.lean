@@ -407,6 +407,49 @@ theorem first_free_after_loop_spec (taken : Std.Array U64 1024#usize) (t : Nat �
   termination_by n => n
   decreasing_by omega
 
+/-! ## The live Identifications of a tuple
+
+`id_taken_spec` and `taken_ids_spec` are the only facts about `id_taken`
+and `taken_ids` that `fresh_id_spec` and everything above it read: a change
+to how the engine finds the live Identifications (a count table in place of
+the walk over `recent`) changes these two proofs and no other. -/
+
+/-- `id_taken` is true exactly when a live row of the spec's `recent` holds
+the tuple and the Identification (`IpSpec.IdTaken`). -/
+theorem id_taken_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (source destination : U32) (protocol : U8) (req : IpSpec.Send)
+    (hs : req.source = a4 source) (hd : req.destination = a4 destination)
+    (hp : req.protocol = protocol.val) (id : U16) :
+    send.Ip.id_taken inst s source destination protocol id = ok (IpSpec.IdTaken m req id.val) := by
+  obtain ⟨xs, hf, hm, -, -⟩ := rel.recent
+  obtain ⟨L, hL, hLv⟩ := recent_life_spec s.config Q S F H
+  have tk := idTaken_eq hm rel.now source destination protocol req hs hd hp id.val
+  have loop := id_taken_loop_spec s.now hf source destination protocol id L xs.length 0#usize
+    (by simp) (by simp)
+  rw [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hLv, ← tk] at loop
+  unfold send.Ip.id_taken
+  simp only [hL, bind_ok, loop]
+
+/-- `taken_ids` sets bit `id` exactly when `IpSpec.IdTaken` holds for `id`. -/
+theorem taken_ids_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (source destination : U32) (protocol : U8) (req : IpSpec.Send)
+    (hs : req.source = a4 source) (hd : req.destination = a4 destination)
+    (hp : req.protocol = protocol.val) :
+    ∃ taken, send.Ip.taken_ids inst s source destination protocol = ok taken ∧
+      ∀ id, id < 65536 → bitAt taken id = IpSpec.IdTaken m req id := by
+  obtain ⟨xs, hf, hm, -, -⟩ := rel.recent
+  obtain ⟨L, hL, hLv⟩ := recent_life_spec s.config Q S F H
+  have tk := idTaken_eq hm rel.now source destination protocol req hs hd hp
+  obtain ⟨t, ht, bits⟩ := taken_ids_loop_spec s.now hf source destination protocol L xs.length
+    0#usize (Std.Array.repeat 1024#usize 0#u64) (by simp) (by simp)
+  refine ⟨t, ?_, fun id lt => ?_⟩
+  · unfold send.Ip.taken_ids
+    simp only [hL, bind_ok, ht]
+  · rw [bits id lt, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, bitAt_zero,
+      Bool.false_or, hLv, tk]
+
 /-! ## `fresh_id` -/
 
 /-- RFC 7739 5, the engine's choice (`IpSpec.IdDrawn`), for the translated
@@ -421,28 +464,22 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
     ∃ o, send.Ip.fresh_id inst s source destination protocol = ok o ∧
       o.map (fun r => (r.1.val, r.2.val)) =
         IpSpec.idChoice .chacha20 (EntropyProofs.view s.ids) (IpSpec.IdTaken m req) := by
-  obtain ⟨xs, hf, hm, -, -⟩ := rel.recent
-  obtain ⟨L, hL, hLv⟩ := recent_life_spec s.config Q S F H
-  have tk := idTaken_eq hm rel.now source destination protocol req hs hd hp
+  have tk := id_taken_spec inst bytes s m rel source destination protocol req hs hd hp
+  obtain ⟨tm, htm, tbits⟩ := taken_ids_spec inst bytes s m rel source destination protocol req
+    hs hd hp
   have hm0 := rel.ids.1
-  generalize IpSpec.IdTaken m req = t at tk ⊢
+  generalize IpSpec.IdTaken m req = t at tk tbits ⊢
   generalize hids : EntropyProofs.view s.ids = ids at room ⊢
   obtain ⟨first, m1, hr1, hfv, hm1, at1⟩ := draw16_spec ids 0 s.ids hm0
     (by rw [hids, Nat.mul_zero, skip_zero]) (by omega)
-  have taken1 := id_taken_loop_spec s.now hf source destination protocol (UScalar.cast .U16 first) L
-    xs.length 0#usize (by simp) (by simp)
-  rw [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at taken1
-  rw [hLv, ← tk, hfv] at taken1
+  have taken1 := tk (UScalar.cast .U16 first)
+  rw [hfv] at taken1
   unfold send.Ip.fresh_id
   simp only [EntropyProofs.clone_spec, bind_ok, hr1]
   unfold IpSpec.idChoice IpSpec.choiceOf
   rw [show (8 : Nat) = 7 + 1 from rfl, IpSpec.drawFrom]
   by_cases hit : t (IpSpec.idDraw .chacha20 ids 0) = true
-  · obtain ⟨tm, htm, tbits⟩ := taken_ids_loop_spec s.now hf source destination protocol L xs.length
-      0#usize (Std.Array.repeat 1024#usize 0#u64) (by simp) (by simp)
-    simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, bitAt_zero, Bool.false_or,
-      hLv, ← tk] at tbits
-    obtain ⟨r, hr, out⟩ := redraw_loop_spec ids room tm t tbits 7 1#u32
+  · obtain ⟨r, hr, out⟩ := redraw_loop_spec ids room tm t tbits 7 1#u32
       (UScalar.cast .U16 first) m1 rfl (by simp) (by simp) hm1 at1 (by rw [hfv]; rfl)
     rw [show (8 : Nat) - (1#u32 : U32).val = 7 from rfl, show (1#u32 : U32).val = 1 from rfl]
       at out
@@ -455,7 +492,7 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
       obtain ⟨o1, o2, o3⟩ := out
       simp only at o1 o2 o3
       refine ⟨some (rid, rdraws), ?_, ?_⟩
-      · simp [hit, lift, send.Ip.id_taken, hL, taken1, send.Ip.taken_ids, htm, red, o3]
+      · simp [hit, lift, taken1, htm, red, o3]
       · simp [hit, e, o1, o2]
     · rename_i e
       obtain ⟨o1, o2, o3⟩ := out
@@ -465,13 +502,13 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
       rw [o1, show 65536 - (1#u32 : U32).val = 65535 from rfl,
         show (1#u32 : U32).val = 1 from rfl] at oout
       refine ⟨o.map (fun v => (v, rdraws)), ?_, ?_⟩
-      · cases o <;> simp [hit, lift, send.Ip.id_taken, hL, taken1, send.Ip.taken_ids, htm, red, o3,
+      · cases o <;> simp [hit, lift, taken1, htm, red, o3,
           send.first_free_after, ho]
       · simp only [hit, ↓reduceIte, e, ← oout]
         cases o <;> simp [o2]
   · simp only [Bool.not_eq_true] at hit
     refine ⟨some (UScalar.cast .U16 first, 1#u32), ?_, ?_⟩
-    · simp [hit, lift, send.Ip.id_taken, hL, taken1]
+    · simp [hit, lift, taken1]
     · simp [hit, hfv]
 
 /-- A non-atomic datagram carrying the Identification `fresh_id` chose meets
