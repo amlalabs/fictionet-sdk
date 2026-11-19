@@ -144,17 +144,17 @@ def send.Ip.redirect_freeing
   (release : Std.Usize) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let (named, changes, octets) ←
-    send.Ip.redirected_routes bufferBufferInst self sender destination tos
-      gateway
-  if named = 0#u64
+  let b ← types.Address.is_v6 gateway
+  let b1 ← types.Address.is_v6 destination
+  if b != b1
   then
     let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
     ok (true, self1)
   else
-    let b ← types.Address.is_v6 gateway
-    let b1 ← types.Address.is_v6 destination
-    if b != b1
+    let (named, changes, octets) ←
+      send.Ip.redirected_routes bufferBufferInst self sender destination tos
+        gateway
+    if named = 0#u64
     then
       let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
       ok (true, self1)
