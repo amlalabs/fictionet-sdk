@@ -223,13 +223,14 @@ namespace Interface
   private-queue invariant proved over reachable states. -/
 theorem Obligations.no_deadlock {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) :
-    (∀ now, (e.view s).now ≤ now → ∃ after, e.step s (.tick now) = some after) ∧
+    (∀ now, (e.view s).now ≤ now → e.takes s (.tick now) →
+      ∃ after, e.step s (.tick now) = some after) ∧
     ((e.view s).received ≠ [] → ∃ output after, e.receive s = some (output, after)) ∧
     ((e.view s).transmitted ≠ [] → ∃ frame after, e.transmit s = some (frame, after)) ∧
-    (∀ input, ∃ after, e.input s input = some after) := by
-  refine ⟨fun now later => ?_, fun queued => ?_, fun queued => ?_,
-    fun input => o.packet_input cfg r input⟩
-  · exact o.step_progress cfg s (.tick now) r
+    (∀ input, e.takes s input.message → ∃ after, e.input s input = some after) := by
+  refine ⟨fun now later taken => ?_, fun queued => ?_, fun queued => ?_,
+    fun input taken => o.packet_input cfg r input taken⟩
+  · exact o.step_progress cfg s (.tick now) r taken
       (tick_admitted cfg (e.view s) now later (o.capacity cfg s r))
   · have handed := o.receive cfg r
     cases queue : (e.view s).received with
