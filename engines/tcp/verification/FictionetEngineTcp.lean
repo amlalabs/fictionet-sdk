@@ -81,14 +81,13 @@ public import FictionetEngineTcp.Groups.Tcp_ip_queued
 public import FictionetEngineTcp.Groups.Tcp_user_queued
 public import FictionetEngineTcp.Groups.Tcp_free
 public import FictionetEngineTcp.Groups.types_Arrival
-public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.rules_Tcp_ip_option_bytes
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_Tcp_keep_alive_eligible
 public import FictionetEngineTcp.Groups.rules_Tcp_persisting
-public import FictionetEngineTcp.Groups.rules_Tcp_r2_for
-public import FictionetEngineTcp.Groups.rules_Tcp_retransmit_at
+public import FictionetEngineTcp.Groups.send_SentRing_front
+public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.send_SentRing_slot
@@ -108,7 +107,6 @@ public import FictionetEngineTcp.Groups.rules_Tcp_decorate_ack
 public import FictionetEngineTcp.Groups.rules_segment_length
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_segment_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_effects_loop0
-public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_Tcp_before
 public import FictionetEngineTcp.Groups.send_SentRing_push_back
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len

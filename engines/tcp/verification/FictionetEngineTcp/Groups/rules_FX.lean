@@ -7,10 +7,8 @@ public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.rules_Before
-public import FictionetEngineTcp.Groups.rules_Tcp_retransmit_at
-public import FictionetEngineTcp.Groups.rules_Tcp_finish_effects_loop0
+public import FictionetEngineTcp.Groups.send_SentRing_front
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -72,9 +70,9 @@ def rules.Tcp.tell
   rules.Tcp.push_fx coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst typesServicesInst self (rules.Fx.Notice notice)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::finalize]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::advise]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.finalize
+def rules.Tcp.advise
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
@@ -82,8 +80,9 @@ def rules.Tcp.finalize
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (before : rules.Before) (refresh : Bool) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (before : rules.Before) :
+  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER))
   := do
   let head ← send.SentRing.front self.sent
   let count ←
@@ -120,23 +119,15 @@ def rules.Tcp.finalize
           self2 types.Notice.DeliveryProblem
       else ok self2
     else ok self
-  let (b, i) ←
-    if self1.tcb.ecn_active && (self1.tcb.congestion.cwnd < before.cwnd)
-    then
-      do
-      let i1 ← control.max64 self1.tcb.snd_next self1.tcb.congestion_end
-      ok (true, i1)
-    else ok (self1.tcb.cwr_pending, self1.tcb.congestion_end)
-  let (acked, self2) ←
-    rules.Tcp.finish_effects coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+  if self1.tcb.ecn_active && (self1.tcb.congestion.cwnd < before.cwnd)
+  then
+    let i ← control.max64 self1.tcb.snd_next self1.tcb.congestion_end
+    ok (resent,
       {
         self1
           with
-          tcb := { self1.tcb with cwr_pending := b, congestion_end := i }
-      } { before with head := o }
-  rules.Tcp.timers coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst self2 { before with head := o }
-    refresh resent acked
+          tcb := { self1.tcb with cwr_pending := true, congestion_end := i }
+      })
+  else ok (resent, self1)
 
 end fictionet_engine_tcp
