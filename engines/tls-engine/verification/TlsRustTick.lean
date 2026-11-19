@@ -96,7 +96,7 @@ theorem step (project : P → Psk) (rest : S → State → Prop) (proto : E → 
       unfold ClockFits at domain
       omega
     obtain ⟨ran, refuses⟩ := TransportProofs.tick_overflow_refused _ _ w k cfg rust before rep elapsed overflow
-    exact ⟨false, rust, ran, rfl, refuses⟩
+    exact ⟨false, rust, ran, rfl, refuses .silent⟩
 
 /-- The translated endpoint wakes at the first representable invalidity
 of any spec ticket. Erasing the live state also erases its wake. -/
@@ -203,8 +203,8 @@ theorem tick_limit_witness :
       tickets.Tickets.new Unit 1#usize = ok cache ∧
       Transport.new Unit 16#usize ⟨(), cache⟩ last = ok (some start) ∧
       TransportSessionEN.tick start 1#u64 = ok (false, start) ∧
-      ∀ after, ¬ Transition TlsEngine.HandshakeExample.codec TlsEngine.HandshakeExample.crypto cfg
-        (TlsEngine.initial cfg) (.input (.tick 1)) .silent after := by
+      ∀ observation after, ¬ Transition TlsEngine.HandshakeExample.codec TlsEngine.HandshakeExample.crypto cfg
+        (TlsEngine.initial cfg) (.input (.tick 1)) observation after := by
   dsimp only
   let cfg := { TlsEngine.HandshakeExample.config with startTimeMs := 2 ^ 64 - 1 }
   let last := 18446744073709551615#u64

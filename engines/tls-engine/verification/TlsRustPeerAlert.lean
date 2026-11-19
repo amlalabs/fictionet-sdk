@@ -53,6 +53,129 @@ variable {octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes}
   {view : Piece B → Tls.Bytes} {cfg : Config}
   {rust : Endpoint B A S P T N} {spec : TlsEngine.Endpoint}
 
+private def canceled (c : State) : State := { c with readCanceled := true }
+
+private theorem good_cancel (w : Codec) (cfg : Config) (c : State) (level : UInt8)
+    (noFragment : c.incomingFragment = []) :
+    TlsEngine.Good (TlsEngine.contentChecks w cfg c 21 [level, 90]) := by
+  simp [TlsEngine.Good, TlsEngine.contentChecks, noFragment, TlsEngine.decodeAlert]
+
+private theorem cancel_delivery_exact (w : Codec) (k : Crypto) (cfg : Config)
+    (c d : State) (level : UInt8) (out : List TlsEngine.Effect) (noFragment : c.incomingFragment = [])
+    (delivery : Deliver w k cfg c 21 [level, 90] d out) :
+    d = canceled c ∧ out = [.peerAlert 90] := by
+  cases delivery with
+  | canceled => exact ⟨rfl, rfl⟩
+  | canceledData _ _ _ nonAlert => exact (nonAlert rfl).elim
+  | closure _ a _ parsed close =>
+    have alert : a = ⟨level, 90⟩ := by simpa [TlsEngine.decodeAlert] using parsed.symm
+    subst a
+    exact ((by decide : (90 : UInt8) ≠ 0) close).elim
+  | fatal _ a _ parsed _ notCancel =>
+    have alert : a = ⟨level, 90⟩ := by simpa [TlsEngine.decodeAlert] using parsed.symm
+    subst a
+    exact (notCancel rfl).elim
+  | rejected _ _ _ _ _ _ bad _ =>
+    rw [(TlsEngine.fault_eq_none _).mpr (good_cancel w cfg c level noFragment)] at bad
+    contradiction
+
+private theorem cancel_full (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngine.Endpoint)
+    (wire : Tls.Bytes) (raw : Tls.TLSPlaintext) (level : UInt8) (prepared : State)
+    (decoded : TlsEngine.decodeRecord wire = .ok raw)
+    (receive : ∀ d out, ReceiveRecord w k cfg spec.connection raw d out →
+      Deliver w k cfg prepared 21 [level, 90] d out)
+    (noFragment : prepared.incomingFragment = []) (stillActive : prepared.failed = false)
+    (active : spec.connection.failed = false) (open_ : spec.connection.readClosed = false)
+    (full : ¬ spec.output.length + 1 ≤ cfg.outputLimit) :
+    ∀ target, ¬ Transition w k cfg spec (.input (.record wire)) .silent target := by
+  intro target step
+  cases step with
+  | input _ _ _ _ _ moved capacity =>
+    cases moved with
+    | ignored _ inactive => simp_all
+    | malformedRecord _ _ _ _ _ _ _ failure _ => rw [decoded] at failure; contradiction
+    | receive _ _ parsed _ _ _ _ exactFrame taken =>
+      cases Except.ok.inj (exactFrame.symm.trans decoded)
+      obtain ⟨rfl, rfl⟩ := cancel_delivery_exact w k cfg prepared _ level _ noFragment (receive _ _ taken)
+      exact full (by simpa [canceled, stillActive] using capacity)
+
+/-- A staged user_canceled alert takes one output slot. It advances the
+selected read direction, suppresses later data delivery, and keeps both
+halves open as they were. With a full FIFO, the public receive call returns
+the original ciphertext and state, and the spec has no transition. -/
+theorem receive_peer_cancel_step (w : Codec) (k : Crypto)
+    (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
+    (opened : rust.read = .Open session) (reading : ReadsRecords cfg spec.connection)
+    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
+    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
+      ok (.Ready ready, rust)) (owner : ready.original = wire)
+    (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
+    (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
+    (peeked : ready.payload = ok payload) (shape : payload.val = [level, 90#u8])
+    (kind : ready.content.kind = 21#u8)
+    (receive : ∀ d out, ReceiveRecord w k cfg spec.connection raw d out ↔
+      Deliver w k cfg (deliveryState cfg spec.connection ready.content.opened_with) 21 [byte level, 90] d out)
+    (advanced : Read A (Receive S))
+    (committed : ReadAReceive.commit inst session.state.state.state ready.content.opened_with = ok advanced)
+    (noFragment : spec.connection.incomingFragment = [])
+    (fragment : (alloc.vec.Vec.deref session.state.state.state.state.receiver.fragments.buffer).val = [])
+    (retained : rest session.state.state session.tickets spec.connection →
+      rest { session.state.state with state := { advanced with state := { advanced.state with read_canceled := true } } }
+        session.tickets (canceled (deliveryState cfg spec.connection ready.content.opened_with))) :
+    ∃ result next,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
+        rust wire scratch = ok (result, next) ∧
+      match result with
+      | .Taken reuse => reuse = ready.scratch ∧ ∃ target,
+          Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
+          Control.Related octets rest (CloseReceive.effect view) cfg next target
+      | .Blocked returned reuse => returned = wire ∧ reuse = ready.scratch ∧ next = rust ∧
+          ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
+      | .Handshake _ => False := by
+  have live := rep.2.2.1.2
+  simp only [opened] at live
+  let c := deliveryState cfg spec.connection ready.content.opened_with
+  obtain ⟨_, _, _, readFields⟩ := CloseReceive.prepared_read_state cfg spec.connection ready.content.opened_with
+  change c = _ at readFields
+  have stillActive : c.failed = false := by simpa only [readFields] using live.1
+  have emptyFragment : c.incomingFragment = [] := by simpa only [readFields] using noFragment
+  have classified := Delivery.classify_cancel session.state.state.state.state session.state.progress
+    ready.content.opened_with payload level shape fragment
+  rw [← kind] at classified
+  have queueRoom := Control.output_room rep 1#usize
+  by_cases fits : spec.output.length + 1 ≤ cfg.outputLimit
+  · obtain ⟨capacity, enough, ⟨clock, _⟩, items, pending, listed, cursor⟩ := rep
+    have room : items.length < N.val := by
+      rw [capacity, listed, List.length_map] at fits
+      omega
+    obtain ⟨next, ran, stays, now, outgoing, held⟩ := Delivery.deliver_cancel (reader := reader) (writer := writer)
+      ready session opened payload peeked classified advanced committed items pending room (by simpa [fits] using queueRoom)
+    refine ⟨.Taken ready.scratch, next, ?_, rfl, ⟨canceled c, spec.output ++ [.peerAlert 90]⟩, ?_, ?_⟩
+    · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed, ran]
+    · have delivery : Deliver w k cfg c 21 [byte level, 90] (canceled c) [.peerAlert 90] :=
+        .canceled _ _ ⟨byte level, 90⟩ (good_cancel w cfg _ _ emptyFragment) rfl rfl
+      have step := TlsEngine.Step.receive spec.connection _ (bytes visible) raw _ live.1 live.2.1 reading
+        decoded ((receive _ _).mpr delivery)
+      simpa [canceled, stillActive] using
+        (Transition.input _ _ spec.output _ _ step (by simpa [canceled, stillActive] using fits))
+    · refine ⟨capacity, enough, ⟨by simpa only [canceled, now, readFields] using clock, ?_⟩, _, held, ?_, ?_⟩
+      · rw [stays]
+        obtain ⟨side, first, client, server, writeClosed, exports, more⟩ := live.2.2
+        refine ⟨stillActive, by simpa only [canceled, readFields] using live.2.1, side, ?_, ?_, ?_, ?_, ?_, retained more⟩
+        · simpa only [canceled, readFields] using first
+        · simpa only [canceled, readFields] using client
+        · simpa only [canceled, readFields] using server
+        · simpa only [canceled, readFields] using writeClosed
+        · simpa only [canceled, readFields, Control.ExportKeys] using exports
+      · simp [listed, TransportProofs.effect, Control.output, CloseReceive.effect, byte]
+      · simpa only [canceled, readFields, outgoing] using cursor
+  · have ran := Delivery.receive_content_defers (writer := writer) wire scratch ready previewed owner session opened
+      payload peeked .Cancel classified (by intro h; cases h) 1#usize rfl (by simpa [fits] using queueRoom)
+    exact ⟨.Blocked wire ready.scratch, rust, ran, rfl, rfl, rfl,
+      cancel_full w k cfg spec _ raw (byte level) c decoded (fun d out => (receive d out).mp)
+        emptyFragment stillActive live.1 live.2.1 fits⟩
+
 /-- A staged fatal peer alert always takes the record step. The public
 receive call replaces the old FIFO with the four specified effects and
 erases both directions. Authentication and key commitment refer to the
@@ -126,5 +249,6 @@ theorem receive_peer_fatal_step (w : Codec) (k : Crypto)
     · exact TransportProofs.cursor_starts _
 
 #print axioms receive_peer_fatal_step
+#print axioms receive_peer_cancel_step
 
 end TlsRust.PeerAlert

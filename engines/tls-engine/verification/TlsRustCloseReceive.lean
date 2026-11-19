@@ -96,7 +96,9 @@ private theorem no_room (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngin
       obtain ⟨rfl, rfl⟩ := close_delivery_exact w k cfg prepared _ level _ noFragment (receive _ _ taken)
       exact full (by simpa [closed, stillActive, effects] using capacity)
 
-private theorem prepared_read_state (cfg : Config) (c : State) (key : OpenedWith) :
+/-- Preparing a delivery advances only the selected read state and ends
+the rejected early-data skip window when a protected record opens. -/
+theorem prepared_read_state (cfg : Config) (c : State) (key : OpenedWith) :
     ∃ read early ended, deliveryState cfg c key = { c with read := read, earlyRead := early, earlySkipEnded := ended } := by
   cases key with
   | Plaintext => exact ⟨_, _, _, rfl⟩

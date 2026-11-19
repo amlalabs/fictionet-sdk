@@ -157,6 +157,57 @@ theorem regular_record_of_inspection (w : Codec) (k : Crypto) (cfg : Config) (c 
         · simpa only [exactKind] using inspected
         · simpa only [exactKind] using split
 
+/-- Accepted early data supplies the exact protected delivery facts from
+the translated opener. The early-acceptance flag excludes rejected-data
+skipping. -/
+theorem early_record_of_inspection (w : Codec) (k : Crypto) (cfg : Config) (c : State)
+    {A S : Type} (inst : Aead A) (rx : Read A S) (traffic : Traffic A)
+    (mode : rx.early = .Accepted) (installed : rx.early_key = some traffic)
+    (accepted : cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false)
+    (epoch : (TlsEngine.readTraffic cfg c).epoch = .early) (info : SuiteInfo)
+    (key : ReadBody.KeyAgreement w k inst c (TlsEngine.readTraffic cfg c) info traffic)
+    (services : TlsEngine.RecordServicesOk w k) (wire : Slice U8) (header : Header)
+    (extent : header.length.val + 5 = wire.length)
+    (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord (bytes wire) = .ok raw)
+    (checks : Good (TlsEngine.recordChecks cfg c raw)) (outer : raw.ctype = 23)
+    (content : RecordContent) (edited : Slice U8)
+    (ran : Read.inspect_body inst rx header wire = ok (.Ready content, edited)) :
+    ∃ payload, ReadBody.Ready .Early .Early (byte content.kind) payload wire (.Ready content, edited) ∧
+      AuthenticatedRecord w k cfg c raw (byte content.kind) payload := by
+  have inspected := ReadBody.inspect_early S inst traffic _ key.opens wire header.length extent
+  have opened : Read.inspect_early S inst traffic header.length wire = ok (.Ready content, edited) := by
+    simpa only [Read.inspect_body, mode, installed] using ran
+  rw [opened, WP.spec_ok] at inspected
+  cases exhausted : traffic.exhausted
+  case true => simp [ReadBody.Primary, exhausted] at inspected
+  case false =>
+    have exactCipher := key.authenticates exhausted services wire raw decoded
+    simp only [ReadBody.Primary, exhausted, Bool.false_eq_true, ↓reduceIte, exactCipher] at inspected
+    change (match openWith w k c (TlsEngine.readTraffic cfg c) raw info with
+      | none => (BodyCheck.Ready content, edited) = (.Fatal 20#u8, wire)
+      | some clear => _) at inspected
+    cases openedEarly : openWith w k c (TlsEngine.readTraffic cfg c) raw info with
+    | none => simp [openedEarly] at inspected
+    | some clear =>
+      rw [openedEarly] at inspected
+      by_cases large : 16385 < clear.length
+      · simp [large] at inspected
+      simp only [large, ↓reduceIte] at inspected
+      cases split : TlsEngine.splitInner clear with
+      | none => simp [split] at inspected
+      | some inner =>
+        rcases inner with ⟨kind, payload⟩
+        simp only [split] at inspected
+        have exactKind := (ReadBody.Ready.narrows (by omega) inspected).2.2.1
+        refine ⟨payload, by simpa only [exactKind] using inspected, outer, checks,
+          by simp [epoch], key.sequence_in_range exhausted, ?_,
+          info, clear, key.suite, openedEarly, Nat.le_of_not_gt large, ?_⟩
+        · intro skipped
+          have rejected := skipped.2.2.1
+          rw [accepted.2.1] at rejected
+          cases rejected
+        · simpa only [exactKind] using split
+
 private theorem delivery_state {cfg : Config} {c : State}
     (other : ¬ (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false)) :
     deliveryState cfg c .Regular = { c with read := TlsEngine.bump c.read, earlySkipEnded := true } := by
@@ -213,6 +264,45 @@ variable {A B S P : Type} {T N : Usize}
   {rest : Write A (Read A (Receive S)) → tickets.Tickets P T → State → Prop}
   {view : Piece B → Tls.Bytes} {cfg : Config}
   {rust : Endpoint B A S P T N} {spec : TlsEngine.Endpoint}
+
+/-- Receive a close_notify under either protected read direction. The
+authenticated record fixes the delivery result and its two-slot demand. -/
+theorem protected_close_step (w : Codec) (k : Crypto)
+    (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
+    (open_ : rust.read = .Open session) (reading : TlsEngine.ReadsRecords cfg spec.connection)
+    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
+    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
+      ok (.Ready ready, rust)) (owner : ready.original = wire)
+    (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
+    (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
+    (peeked : ready.payload = ok payload) (shape : payload.val = [level, 0#u8])
+    (kind : ready.content.kind = 21#u8) (selected : ready.content.opened_with ≠ .Plaintext)
+    (authenticated : AuthenticatedRecord w k cfg spec.connection raw 21 [byte level, 0])
+    (advanced : Read A (Receive S))
+    (committed : ReadAReceive.commit inst session.state.state.state ready.content.opened_with = ok advanced)
+    (noFragment : spec.connection.incomingFragment = [])
+    (fragment : (alloc.vec.Vec.deref session.state.state.state.state.receiver.fragments.buffer).val = [])
+    (retained : rest session.state.state session.tickets spec.connection →
+      rest { session.state.state with state := advanced } session.tickets
+        (CloseReceive.closed (deliveryState cfg spec.connection ready.content.opened_with))) :
+    ∃ result next,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
+        rust wire scratch = ok (result, next) ∧
+      match result with
+      | .Taken _ => ∃ target, Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
+          Control.Related octets rest (CloseReceive.effect view) cfg next target
+      | .Blocked returned _ => returned = wire ∧ next = rust ∧
+          ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
+      | .Handshake _ => False := by
+  refine CloseReceive.close_step_after_open w k inst reader writer rep session open_ reading wire visible scratch
+    ready previewed owner raw level payload decoded peeked shape kind ?_ advanced committed noFragment fragment retained
+  intro d out
+  cases selection : ready.content.opened_with with
+  | Plaintext => exact (selected selection).elim
+  | Regular | Early =>
+    simpa only [selection, deliveryState] using authenticated_receive_iff w k cfg spec.connection d raw 21
+      [byte level, 0] out authenticated
 
 /-- Receive a close_notify authenticated by the regular key. If both
 notifications fit, consume that key's nonce and close the read half. If
@@ -457,6 +547,8 @@ theorem early_application_step (w : Codec) (k : Crypto)
 #print axioms authenticated_receive_iff
 #print axioms regular_receive_iff
 #print axioms regular_record_of_inspection
+#print axioms early_record_of_inspection
+#print axioms protected_close_step
 #print axioms regular_close_step
 #print axioms regular_application_step
 #print axioms early_application_step
