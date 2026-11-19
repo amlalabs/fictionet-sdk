@@ -50,21 +50,37 @@ theorem has_fin (f : U8) : rules.has f fictionet_proto_tcp.tcp.flags.FIN = ok (f
 theorem segment_fin (view : B → Slice U8) (p : types.Segment B) :
     (segment view p).fin = p.flags.val.testBit 0 := rfl
 
-/-- `Payload::len` is the length of the payload's view. -/
-theorem payload_len_spec (W : World B S) (p : types.Payload B) (exact : PayloadExact W.view p) :
-    ∃ n, types.Payload.len W.asRef p = ok n ∧ n.val = (payload W.view p).length := by
-  obtain ⟨h1, h2, hm⟩ := exact
-  unfold types.Payload.len
-  simp only [OctetsProofs.len_spec, bind_ok]
-  have hl : (payload W.view p).length =
-      (octets W.view p.first).length + (octets W.view p.second).length := by
-    simp [payload]
-  have hsum : (OctetsProofs.length p.first).val + (OctetsProofs.length p.second).val ≤
-      Usize.max := by
-    rw [h1, h2, ← hl]; exact hm
+/-- A `usize` is below `2^64` (it has 32 or 64 bits). -/
+theorem usize_lt64 (x : Usize) : x.val < 2 ^ 64 := by
+  have h : x.val < 2 ^ UScalarTy.Usize.numBits := x.bv.isLt
+  have e : UScalarTy.Usize.numBits = System.Platform.numBits := rfl
+  rcases System.Platform.numBits_eq with hn | hn <;> rw [e, hn] at h <;> omega
+
+/-- `as u128` on a `usize` keeps its value. -/
+theorem usize_wide (x : Usize) : (UScalar.cast .U128 x).val = x.val := by
+  rw [UScalar.cast_val_eq]
+  have := usize_lt64 x
+  exact Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)
+
+/-- `Payload::wide_len` is the length of the payload's view, for every
+payload whose parts' lengths are exact: the sum of two `usize`s fits a
+`u128`. -/
+theorem payload_wide_len_spec (W : World B S) (p : types.Payload B)
+    (exact : PayloadExact W.view p) :
+    ∃ n, types.Payload.wide_len W.asRef p = ok n ∧ n.val = (payload W.view p).length := by
+  obtain ⟨h1, h2⟩ := exact
+  unfold types.Payload.wide_len
+  simp only [OctetsProofs.len_spec, lift, bind_ok]
+  have a1 := usize_wide (OctetsProofs.length p.first)
+  have a2 := usize_wide (OctetsProofs.length p.second)
+  have b1 := usize_lt64 (OctetsProofs.length p.first)
+  have b2 := usize_lt64 (OctetsProofs.length p.second)
   obtain ⟨n, hn, hnv⟩ := TableProofs.ok_of_spec
-    (Usize.add_spec (x := OctetsProofs.length p.first) (y := OctetsProofs.length p.second) hsum)
-  exact ⟨n, hn, by rw [hnv, h1, h2, hl]⟩
+    (U128.add_spec (x := UScalar.cast .U128 (OctetsProofs.length p.first))
+      (y := UScalar.cast .U128 (OctetsProofs.length p.second)) (by rw [a1, a2]; scalar_tac))
+  refine ⟨n, hn, ?_⟩
+  rw [hnv, a1, a2, h1, h2]
+  simp [payload]
 
 theorem bit_ok (b : Bool) :
     (if b then ok 1#u64 else ok 0#u64 : Result U64) = ok (if b then 1#u64 else 0#u64) := by
@@ -141,27 +157,36 @@ theorem long_spec : rules.LONG = ok 8589934592#u64 := by
 theorem text_length_spec (W : World B S) (p : types.Segment B)
     (exact : PayloadExact W.view p.payload) :
     ∃ n, rules.text_length W.asRef p = ok n ∧ n.val = longText (payload W.view p.payload).length := by
-  obtain ⟨n, hn, hnv⟩ := payload_len_spec W p.payload exact
-  have hc : (UScalar.cast .U64 n).val = n.val := wide n
+  obtain ⟨n, hn, hnv⟩ := payload_wide_len_spec W p.payload exact
   unfold rules.text_length
   simp only [hn, lift, bind_ok, long_spec]
+  have hL : (UScalar.cast .U128 8589934592#u64).val = 8589934592 := by
+    rw [U64.cast_U128_val_eq]; rfl
+  have narrow64 : ∀ x : U128, x.val < 2 ^ 64 → (UScalar.cast .U64 x).val = x.val := fun x h => by
+    rw [UScalar.cast_val_eq]
+    exact Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)
   by_cases hs : (payload W.view p.payload).length < 2 ^ 33
-  · have hlt : UScalar.cast .U64 n < 8589934592#u64 := by
-      show (UScalar.cast .U64 n).val < (8589934592#u64 : U64).val
-      rw [hc, hnv]; exact hs
+  · have hlt : n < UScalar.cast .U128 8589934592#u64 := by
+      show n.val < (UScalar.cast .U128 8589934592#u64).val
+      rw [hL, hnv]; exact hs
     simp only [hlt, ↓reduceIte]
-    exact ⟨_, rfl, by rw [hc, hnv, longText_short hs]⟩
-  · have hge : ¬ UScalar.cast .U64 n < 8589934592#u64 := by
-      show ¬ (UScalar.cast .U64 n).val < (8589934592#u64 : U64).val
-      rw [hc, hnv]; exact hs
+    exact ⟨_, rfl, by rw [narrow64 n (by omega), hnv, longText_short hs]⟩
+  · have hge : ¬ n < UScalar.cast .U128 8589934592#u64 := by
+      show ¬ n.val < (UScalar.cast .U128 8589934592#u64).val
+      rw [hL, hnv]; exact hs
     simp only [hge, ↓reduceIte]
-    have hm := masked (UScalar.cast .U64 n)
-    obtain ⟨z, hz, hzv⟩ := add_ok 8589934592#u64 (UScalar.cast .U64 n &&& 4294967295#u64)
-      (by rw [hm]; have := Nat.mod_lt (UScalar.cast .U64 n).val (show 0 < 4294967296 by norm_num)
-          have : (8589934592#u64 : U64).val = 8589934592 := rfl
+    have hm : (n &&& 4294967295#u128).val = n.val % 4294967296 := by
+      have := Nat.and_two_pow_sub_one_eq_mod n.val 32
+      norm_num at this
+      simpa using this
+    have hlo := Nat.mod_lt n.val (show 0 < 4294967296 by norm_num)
+    have hc : (UScalar.cast .U64 (n &&& 4294967295#u128)).val = n.val % 4294967296 := by
+      rw [narrow64 _ (by rw [hm]; omega), hm]
+    obtain ⟨z, hz, hzv⟩ := add_ok 8589934592#u64 (UScalar.cast .U64 (n &&& 4294967295#u128))
+      (by rw [hc]; have : (8589934592#u64 : U64).val = 8589934592 := rfl
           omega)
     refine ⟨z, hz, ?_⟩
-    rw [hzv, hm, hc, hnv]
+    rw [hzv, hc, hnv]
     simp only [longText, hs, ↓reduceIte]
     rfl
 

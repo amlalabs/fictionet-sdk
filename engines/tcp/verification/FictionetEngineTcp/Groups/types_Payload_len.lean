@@ -36,15 +36,4 @@ def types.Payload.len
       self.second
   i + i1
 
-/-- [fictionet_engine_tcp::types::{fictionet_engine_tcp::types::Payload<B>}::is_empty]:
-    Source: 'engines/tcp/src/types.rs'
-    Visibility: public -/
-def types.Payload.is_empty
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (self : types.Payload B) :
-  Result Bool
-  := do
-  let i ← types.Payload.len coreconvertAsRefBSliceU8Inst self
-  ok (i = 0#usize)
-
 end fictionet_engine_tcp
