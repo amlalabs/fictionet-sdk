@@ -1,3 +1,47 @@
+# Split status (supervisor, iteration 2, 2026-11-18)
+
+The lane runs as a split workflow: forks A (timer liveness), B (handshake), C (higher keys and seal), D (the Rust engine, on `rebuild/engine-quic`), and a supervisor that merges A, B and C, reviews, decides and relays. A separate lane, `rebuild/difftest-quic`, owns the differential tests and paired benchmarks. Board: `.fictionet-comp-work/quic-split/board.md` (read "Supervisor decision, iteration 2" first). Decisions on file: `fictionet/crm/ideas/quic-split-decisions.md` (1 to 16). The section "Split status (supervisor, iteration 1)" below is superseded by this one, and so are the older "Next, in order" list and gate text further down.
+
+## Merged
+
+Lane tip after the merge: `9927cff21f` on `rebuild/quic-complete` = `c7fb4bffc4` + fork A `13a59f4e36` (which holds fork B `41b7afcb97` and main `5a98eb194c`) + fork C `499562deb0`. One conflict, in the quic-conn lakefile; both sides' `lean_lib` lines are kept. No statement changed in the merge and none was dropped. Fork D (`rebuild/engine-quic`, `bea2fe9c46`) is not merged here; it is gated on its own branch. Built locally with `lake build --wfail`, each exit 0: engines/quic-conn/verification, engines/quic-streams/verification, engines/quic-endpoint/verification, specs/tracecheck (its git-ignored `lake-manifest.json` was stale after main added `sshProofs`; it was moved aside to `manifest-backups/` and Lake regenerated it). No `sorryAx` in the build log.
+
+## Gate and local checks
+
+Previous gate: `796ec23a539f992ddb85c77fad49cc1180ccf939` passed on the Mac (xtask exited 0 after 2373 s, `force-all/mac-gate-logs/796ec23a539f992ddb85c77fad49cc1180ccf939.log`). This pass: no Mac gate ran on `9927cff21f9772d9a6e9bf519824232293e93ceb`. `mac-gate.sh` answered at 23:35 "lane gates are off (owner, 2026-11-18): the coordinator merges lane tips into main candidates and gates those on the Mac. Do not retry this gate." (exit 75, `quic-split/sup/gate-9927cff21f9772d9a6e9bf519824232293e93ceb.out`). Not retried. The local checks stand in its place: `lake build --wfail` exit 0 for engines/quic-conn/verification, engines/quic-streams/verification, engines/quic-endpoint/verification and specs/tracecheck at this tip (`quic-split/sup/build-it2.log`, `build-it2-trace.log`). engines/quic-shape/verification was not built here; fork D builds it on `rebuild/engine-quic`. Forks: do not start lane gates; record `lake build --wfail` (and for D `aeneas --check` and `cargo test`) in your reports.
+
+## Proved this iteration
+
+- **A.** `silentRun` and `fullRun` (QuicConnSilentWitness: real runs from `initial` to the idle close at 5001 ms, `Urgent` and `Punctual` at every clock step). `lossyRun` (QuicConnLossyWitness: probe, the ACK of the probe alone, a first RTT sample of 40 ms, the time-threshold loss of Initial 0). `retirement_on_deadline`, `retirement_by_interval`, `closeRun` (QuicConnRetirement). `quiet_numbers_bounded` without the seal-failure term. Decision 6: `Outgoing.number`, `WireElicitingAt`, `Accepted`, `AckArrives`, `WireAcksOneOf`, `arrival_acks`, `packet_settles_wire` (QuicConnWire); `built_leaves`, `packet_settles_by_wire` (QuicConnWireSettle). `retry_pto_anchor`, `retry_pto_after_send` (QuicConnRetryTimer).
+- **B.** Decision 5 in `Step.retry`; `retry_cancels_old_probe`, `retry_datagram_initial`, the runs from `c5` and `c6` (QuicConnRetry). `si_size` (the server Initial is 1200 bytes with real PADDING), `hs_size`. `prefix_reachable`, `twoRowStart`, `gAck`, `g11_no_owed` (QuicHandshakePrefix).
+- **C.** Decision 3 (`oneAck`, `ack_fill_refused`, `later_owed_not_enabled`). Decision 1 (`seal_failure_closes`, `seal_failure_once`, the run from `c1`). `odd_phase_protected` and `v2_handshake_protected` with the stated plaintext. `QuicConnAckStarve`: a 14-step run where Initial 4 stays owed past `InitialAckBound` under `Urgent` and `Punctual` with no escape, the reason for Decision 2.
+- **D (own branch, tip `bea2fe9c46`, not merged here).** `AckRecovery` in the Rust ACK path with `ack_recovery_spec` and a translated witness; paired benchmarks against quinn-proto and quiche. Its Rust does not compile against this tip until `ack_recovery` uses core's typed `Ack` (the difftest lane's first finding).
+
+## Decisions (exact definitions on the board)
+
+1 to 8: see iteration 1 below. Decisions 1, 3, 5 and 6 are landed. Decision 4 is landed on the TLS side (`h3Service`); B has not consumed it yet.
+
+9. Decision 2 stands with a three-point duty frame (`ackShape3`, `ackFor3`, at most 61 bytes). `InitialDutyFrames` and `InitialTokenFits` do not change. The Initial and Handshake ACK theorems lose `ready`. Owner C.
+10. `Step.send`'s premises become the structure `SendOk`; `Coalescable` and `Step.sealFailure` (`built`) use it. Owner C, first.
+11. `ackStaged` and `unbuild`: a dropped batch, every close and the accepted Retry clear the built datagram and give back the ACK deadlines it held. ACK theorems conclude at `WireAckAt`. Owner C.
+12. The wire premise is an input alone (`AckInputAt`); what the engine refuses is a named outcome that carries the packet (`Refused`, `RefusedAt`), and the dropped batch names its packet (`DroppedEliciting`). Owner A.
+13. `FreshRow` under both `NewlyAcked` and `RttSample` (RFC 9002 Appendix A.7); a settled row may be freed. Owner A, after D says which packets have a row.
+14. `Effect.closed` carries `CloseSource`. Owner B.
+15. Live rows for peer-opened streams are reserved before credit is advertised (`RowsReserved`); a retired row is deleted and late frames on its name are ignored (RFC 9000 section 4.5). Owner B.
+16. Check 6 stays open; the header line is not written.
+
+## Open must-fix
+
+- A: A1, A2, A3 (quiet bound, `others`, window ending closed); A4 (the `dropDatagram` outcome); A5 (Decision 12); A6 (`lossyRun`'s input packet and its output), A7 (stated bounds); the driver obligations; the `RttSample` binding to core.
+- B: B3 (1709 QUIC-H1, the Handshake-probe witness); B4 (the completing run on `h3Service`, the CID suffix, S13); the TLS and main merges.
+- C: Decisions 9, 10, 11; C1 (`initial_ack_by`), C2 (installed-key corollary), C3 (with the same-millisecond sample boundary), C4 (sparse CID run), C5 (`QuicConnAckStarve` packets and outputs), C6, C7 (main's varint width).
+- D: D1 (compile against the lane tip), the four merged engine changes in the Rust, D2 (`elicitingFits` and the old domain of the ACK statements), the two ACK-delay values, D3 (connection memory 25,536 B inline against quiche's 17,797; main's nonce, varint, `Table`).
+- Difftest lane findings of class (a) and (b), as they are posted.
+
+## Findings file
+
+`reviews-62b/findings/rebuild-quic-complete.md`. Closed by this merge: 1834 items 2 and 6 (the buildable-packet half is Decision 10) and item 1 at the theorem level (but A4, A5); 1907 items 1, 3 and 4; supervisor B2; 2107 item 7's fixture half. Decided, not built: 2107 items 1, 2, 3, 7, 9; 2307 items 2, 3, 4, 8. Open: 1441 QUIC-H2 general case, 1709 QUIC-H1, 1834 items 3 to 5 and the positive half of 7, 1907 items 2, 5 and 6, 2107 items 4, 5, 6, 8 and 10, 2307 items 1, 5, 6, 7 and 9, S13.
+
 # Split status (supervisor, iteration 1, 2026-11-18)
 
 The lane runs as a split workflow: forks A (timer liveness), B (handshake), C (higher keys and seal), and a supervisor that merges, reviews, decides and relays. Board: `.fictionet-comp-work/quic-split/board.md` (read "Supervisor decision, iteration 1" first). Decisions on file: `fictionet/crm/ideas/quic-split-decisions.md`. Nothing pushed.
