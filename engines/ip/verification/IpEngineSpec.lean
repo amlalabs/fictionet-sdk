@@ -3087,7 +3087,12 @@ includes the case where a mandatory ICMP quote is larger than the path MTU.
 Each header carries the checksum a sender computes, with the field zeroed
 (RFC 791 3.1; RFC 1624 3: verification alone also accepts the all-ones
 form of zero, which a sender does not generate), as `Emits4` asks of a whole
-datagram. -/
+datagram. Each header's option area is one a sender may write, as
+`SendOptions4` asks of a whole datagram's: RFC 791 3.1, an option is a type
+octet alone or a type, a length and data, and "The padding is zero"; 3.2,
+a fragment carries the original options or the copied ones. The options are
+fixed as `optionList` reads them; this fixes the octets around them, not
+where No Operation or padding go. -/
 def Fragments4 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
     (packets : List (List UInt8)) : Prop :=
   id < 65536 ∧ packets ≠ [] ∧
@@ -3103,6 +3108,7 @@ def Fragments4 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
     (let original := optionList 40 (originOptions4 s req)
      options4 p = if v4FragmentOffset p = 0 then original
        else original.filter (fun o => byteAt o 0 / 128 == 1)) ∧
+    (∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError ((header4 p).drop 20) e true) ∧
     let f := piece4 p
     f.finish ≤ req.payload.length ∧ (f.more = true ↔ f.finish < req.payload.length) ∧
     (f.more = true → f.bytes.length % 8 = 0) ∧ 0 < f.bytes.length) ∧

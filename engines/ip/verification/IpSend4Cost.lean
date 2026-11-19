@@ -1,4 +1,5 @@
 import IpEngineSpec
+import IpReroute
 
 /-! # Every whole IPv4 send of a request costs the same
 
@@ -203,10 +204,6 @@ theorem sent4_storage_sum (cfg : Config) (s : Machine) (req : Send) (p hop : Lis
         storageList (fun r => r.destination.length + r.gateway.length) rs := by
   simp only [Machine.storage, Machine.sent4, storageList_append_one, Frame.nextHop, Frame.bytes]
   omega
-
-theorem storageList_cons {α : Type} (f : α → Nat) (a : α) (xs : List α) :
-    storageList f (a :: xs) = 1 + f a + storageList f xs := by
-  simp [storageList, Admission.charge]
 
 /-- A Don't Fragment datagram takes no Identification (RFC 6864 4.1). -/
 theorem remember_df {cfg : Config} {s : Machine} {req : Send} {p : List UInt8}
