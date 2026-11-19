@@ -38,6 +38,38 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeIpDecimal
 
 @[default_target] lean_lib Http1BridgeStartVersion
+
+@[default_target] lean_lib Http1BridgeUriMirror
+
+@[default_target] lean_lib Http1BridgeTargetFacts
+
+@[default_target] lean_lib Http1BridgeIpLiteral
+
+@[default_target] lean_lib Http1BridgeUriHost
+
+@[default_target] lean_lib Http1BridgeUriHost5
+
+@[default_target] lean_lib Http1BridgeUriHost2
+
+@[default_target] lean_lib Http1BridgeUriHost3
+
+@[default_target] lean_lib Http1BridgeUriHost4
+
+@[default_target] lean_lib Http1BridgeUriStop
+
+@[default_target] lean_lib Http1BridgeUriStop4
+
+@[default_target] lean_lib Http1BridgeUriStop2
+
+@[default_target] lean_lib Http1BridgeUriStop3
+
+@[default_target] lean_lib Http1BridgeUriStop5
+
+@[default_target] lean_lib Http1BridgeUriStop6
+
+@[default_target] lean_lib Http1BridgeStartLine
+
+@[default_target] lean_lib Http1BridgeStartLineSpec
 @[default_target] lean_lib Http1BridgeFieldLine
 
 @[default_target] lean_lib Http1BridgeFieldCursor
@@ -54,3 +86,14 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeSendValue
 
 @[default_target] lean_lib Http1BridgeSendMedia
+@[default_target] lean_lib Http1BridgeTargetWord
+
+@[default_target] lean_lib Http1BridgeTargetWord2
+
+@[default_target] lean_lib Http1BridgeTargetWord3
+
+@[default_target] lean_lib Http1BridgeStartLineRef
+
+@[default_target] lean_lib Http1BridgeStartWords
+
+@[default_target] lean_lib Http1BridgeHostValue
