@@ -247,25 +247,20 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// (`ProbeSendable`: `Sendable4` with the path's estimate at it).
     fn sendable4(&self, r: &Send<B>, source: u32, destination: u32, emtu: u64) -> bool {
         let local = self.config.local4(source) | (r.initializing & (source >> 24 == 0));
-        if !local {
-            return false;
-        }
-        if !self.config.valid_source4(source) {
-            return false;
-        }
-        if r.protocol == 1 {
-            let kind = byte_at(r.payload.bytes(), 0);
-            if (kind == 3) | (kind == 4) | (kind == 5) | (kind == 11) | (kind == 12) {
-                return false;
-            }
-        }
-        if destination >> 24 == 0 {
-            return false;
-        }
-        if loopback4(destination) {
-            return false;
-        }
-        if let Some(0) = r.hop_limit {
+        let kind = byte_at(r.payload.bytes(), 0);
+        let icmp_error = (r.protocol == 1)
+            & ((kind == 3) | (kind == 4) | (kind == 5) | (kind == 11) | (kind == 12));
+        let ttl_zero = match r.hop_limit {
+            Some(v) => v == 0,
+            None => false,
+        };
+        let addresses = local
+            & self.config.valid_source4(source)
+            & !icmp_error
+            & (destination >> 24 != 0)
+            & !loopback4(destination)
+            & !ttl_zero;
+        if !addresses {
             return false;
         }
         let end = match self.header_end4(r.options.bytes(), source, destination) {
@@ -274,17 +269,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let length = end as u64 + r.payload.len();
         let cap = if emtu < 65535 { emtu } else { 65535 };
-        if length > cap {
+        let assured = match r.receiver_limit {
+            Some(v) => v as u64,
+            None => 576,
+        };
+        if (length > cap) | (self.config.discover4 & (length > assured)) {
             return false;
-        }
-        if self.config.discover4 {
-            let assured = match r.receiver_limit {
-                Some(v) => v as u64,
-                None => 576,
-            };
-            if length > assured {
-                return false;
-            }
         }
         // `IpSpec.Routable`.
         self.next_hop(&r.source, &r.destination, r.tos).is_some()
