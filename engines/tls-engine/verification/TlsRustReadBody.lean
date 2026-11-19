@@ -64,8 +64,8 @@ variable {A S : Type}
 private def onRegularFailure {A S : Type} (r : Read A S) (wire : Slice U8)
     (result : BodyCheck × Slice U8) : Prop :=
   match r.early with
-  | .TrialAfterServerHello => result = (.RejectedEarly, wire)
-  | _ => result = (.Fatal 20#u8, wire)
+  | .TrialAfterServerHello => result.1 = .RejectedEarly ∧ result.2.length = wire.length
+  | _ => result.1 = .Fatal 20#u8 ∧ result.2.length = wire.length
 
 theorem inspect_regular (inst : Aead A) (r : Read A S) (traffic : Traffic A) (epoch : Epoch)
     (key : r.key = .Protected epoch traffic) (decrypt : Decrypt)
@@ -85,9 +85,9 @@ theorem inspect_regular (inst : Aead A) (r : Read A S) (traffic : Traffic A) (ep
   · simp only [exhausted, Bool.false_eq_true, ↓reduceIte] at agrees ⊢
     cases openedBy : cleartext traffic decrypt wire with
     | none =>
-      simp only [openedBy, Prod.mk.injEq] at agrees
-      obtain ⟨rfl, rfl⟩ := agrees
-      cases mode : r.early <;> simp [mode, onRegularFailure]
+      simp only [openedBy] at agrees
+      obtain ⟨rfl, sized⟩ := agrees
+      cases mode : r.early <;> simp [mode, onRegularFailure, sized]
     | some clear =>
       simp only [openedBy] at agrees
       obtain ⟨size, _, inner⟩ := agrees
@@ -104,7 +104,7 @@ theorem inspect_regular (inst : Aead A) (r : Read A S) (traffic : Traffic A) (ep
         | some decoded =>
           rcases decoded with ⟨kind, content⟩
           rw [split] at inner
-          obtain ⟨opened, rfl, tag, length, data⟩ := inner
+          obtain ⟨opened, rfl, tag, length, data, _⟩ := inner
           rw [length] at data
           simp [large, split, Ready, tag, length, size, data]
   · simp only [exhausted, ↓reduceIte, Prod.mk.injEq] at agrees ⊢
@@ -122,7 +122,7 @@ theorem inspect_early (S : Type) (inst : Aead A) (traffic : Traffic A) (decrypt 
     (wire : Slice U8) (n : Usize) (extent : n.val + 5 = wire.length) :
     Read.inspect_early S inst traffic n wire ⦃ result =>
       Primary .Early .Early wire traffic.exhausted (cleartext traffic decrypt wire)
-        (· = (.Fatal 20#u8, wire)) result ⦄ := by
+        (fun result => result.1 = .Fatal 20#u8 ∧ result.2.length = wire.length) result ⦄ := by
   obtain ⟨⟨verdict, edited⟩, ran, agrees⟩ := ok_of_spec
     (Open.inspect_ciphertext inst traffic decrypt crypto wire n extent)
   change (if traffic.exhausted then (verdict, edited) = _ else
@@ -134,9 +134,9 @@ theorem inspect_early (S : Type) (inst : Aead A) (traffic : Traffic A) (decrypt 
   · simp only [exhausted, Bool.false_eq_true, ↓reduceIte] at agrees ⊢
     cases decrypted : cleartext traffic decrypt wire with
     | none =>
-      simp only [decrypted, Prod.mk.injEq] at agrees
-      obtain ⟨rfl, rfl⟩ := agrees
-      simp
+      simp only [decrypted] at agrees
+      obtain ⟨rfl, sized⟩ := agrees
+      simp [sized]
     | some clear =>
       simp only [decrypted] at agrees
       obtain ⟨size, _, inner⟩ := agrees
@@ -153,7 +153,7 @@ theorem inspect_early (S : Type) (inst : Aead A) (traffic : Traffic A) (decrypt 
         | some decoded =>
           rcases decoded with ⟨kind, content⟩
           rw [split] at inner
-          obtain ⟨opened, rfl, tag, length, data⟩ := inner
+          obtain ⟨opened, rfl, tag, length, data, _⟩ := inner
           rw [length] at data
           simp [large, split, Ready, tag, length, size, data]
   · simp only [exhausted, ↓reduceIte, Prod.mk.injEq] at agrees ⊢
@@ -188,7 +188,7 @@ def inspectResult (r : Read A S) (early regular : Decrypt) (header : Header) (wi
   match r.early, r.early_key with
   | .Accepted, some traffic =>
     Primary .Early .Early wire traffic.exhausted (cleartext traffic early wire)
-      (· = (.Fatal 20#u8, wire)) result
+      (fun result => result.1 = .Fatal 20#u8 ∧ result.2.length = wire.length) result
   | _, _ => regularResult r regular header wire result
 
 theorem inspect_body (inst : Aead A) (r : Read A S) (early regular : Decrypt)
@@ -208,6 +208,76 @@ theorem inspect_body (inst : Aead A) (r : Read A S) (early regular : Decrypt)
     | some key' =>
       simpa only [Read.inspect_body, inspectResult, mode, key] using
         inspect_early S inst key' early (earlyCrypto _ key) wire header.length extent
+
+/-- A body ready under the regular direction is resealed by that direction
+to the received record, and its length is unchanged. -/
+theorem inspect_regular_reseal (inst : Aead A) (r : Read A S) (regular : Decrypt)
+    (regularCrypto : RegularOpens inst r regular) (wire : Slice U8) (header : Header)
+    (extent : header.length.val + 5 = wire.length) (content : RecordContent) (edited : Slice U8)
+    (ran : Read.inspect_regular inst r header wire = ok (.Ready content, edited)) :
+    Read.reseal inst r content.opened_with edited = ok wire ∧ edited.length = wire.length := by
+  unfold Read.inspect_regular at ran
+  cases key : r.key with
+  | Plaintext =>
+    simp only [key, Result.ok.injEq, Prod.mk.injEq, BodyCheck.Ready.injEq] at ran
+    obtain ⟨rfl, rfl⟩ := ran
+    exact ⟨rfl, rfl⟩
+  | Protected epoch traffic =>
+    simp only [key] at ran
+    cases inspected : Traffic.inspect_ciphertext inst traffic wire header.length using Result.cases with
+    | vis _ _ | div => simp [inspected] at ran
+    | ret result =>
+      obtain ⟨verdict, out⟩ := result
+      simp only [inspected, bind_ok] at ran
+      cases verdict with
+      | Ok opened =>
+        simp at ran
+        obtain ⟨rfl, rfl⟩ := ran
+        simp only [Read.reseal, key]
+        exact Open.inspect_ciphertext_reseal inst traffic regular (regularCrypto _ _ key) wire
+          header.length extent opened out inspected
+      | Err error =>
+        cases error <;> simp [read.inner_alert] at ran
+        all_goals (split at ran <;> simp at ran)
+
+/-- A body ready under the accepted early direction is resealed by that
+direction to the received record, and its length is unchanged. -/
+theorem inspect_early_reseal (inst : Aead A) (r : Read A S) (traffic : Traffic A)
+    (earlyKey : r.early_key = some traffic) (decrypt : Decrypt)
+    (crypto : Open.Opens inst traffic.aead traffic.expansion.val decrypt) (wire : Slice U8)
+    (n : Usize) (extent : n.val + 5 = wire.length) (content : RecordContent) (edited : Slice U8)
+    (ran : Read.inspect_early S inst traffic n wire = ok (.Ready content, edited)) :
+    Read.reseal inst r content.opened_with edited = ok wire ∧ edited.length = wire.length := by
+  unfold Read.inspect_early at ran
+  cases inspected : Traffic.inspect_ciphertext inst traffic wire n using Result.cases with
+  | vis _ _ | div => simp [inspected] at ran
+  | ret result =>
+    obtain ⟨verdict, out⟩ := result
+    simp only [inspected, bind_ok] at ran
+    cases verdict with
+    | Ok opened =>
+      simp at ran
+      obtain ⟨rfl, rfl⟩ := ran
+      simp only [Read.reseal, earlyKey]
+      exact Open.inspect_ciphertext_reseal inst traffic decrypt crypto wire n extent opened out inspected
+    | Err error =>
+      cases error <;> simp [read.inner_alert] at ran
+
+/-- Deferring a record opened in place reseals it in its owner: the caller
+gets back the exact input it submitted, with no copy. -/
+theorem defer_checked {B P E : Type} {T N : Usize} (inst : Aead A)
+    (reader : core.convert.AsRef B (Slice U8)) (writer : core.convert.AsMut B (Slice U8))
+    (rust : ReadHeader.Endpoint B A S P E T N)
+    (session : Session (Connection B (Write A (Read A S))) P T) (openRust : rust.read = .Open session)
+    (wire : fictionet_core.piece.Piece B) (held : Owned.RangeBorrow reader writer wire)
+    (content : RecordContent) (edited : Slice U8) (kept : edited.length = held.wire.length)
+    (resealed : Read.reseal inst session.state.state.state content.opened_with edited = ok held.wire) :
+    TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust
+      ⟨content, held.commit edited⟩ = ok wire := by
+  obtain ⟨back, again, law⟩ := held.reborrow edited kept
+  have restored : back held.wire = wire := (law held.wire rfl).trans held.unchanged
+  simp [TransportSessionConnectionBWriteAReadPTOutputN.defer_record, Transport.read_state, openRust,
+    again, resealed, restored]
 
 /-- The two AEAD inputs of the translated record path are precisely the
 received header and ciphertext in the engine specification. -/
@@ -315,7 +385,7 @@ theorem inspect_accepted_early_record (w : TlsEngine.Codec) (k : TlsEngine.Crypt
         raw.fragment = clear at inspected
     cases clear with
     | none =>
-      obtain ⟨rfl, _⟩ := Prod.mk.inj inspected
+      obtain ⟨rfl, _⟩ := inspected
       have notSkip : ¬ TlsEngine.Skippable cfg c raw := by
         intro skip
         have rejected := skip.2.2.1
@@ -364,7 +434,7 @@ def RegularDelivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngin
           (byte content.kind) payload target effects →
         TlsEngine.ReceiveRecord w k cfg c raw target effects
   | .RejectedEarly =>
-    outcome.2 = wire ∧ TlsEngine.Skippable cfg c raw ∧
+    outcome.2.length = wire.length ∧ TlsEngine.Skippable cfg c raw ∧
     ∀ info, k.suite c.suite = some info →
       k.aeadOpen c.suite (TlsEngine.keyBytes w k c c.read info) (TlsEngine.nonce w k c c.read info)
         (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = none
@@ -407,13 +477,13 @@ theorem inspect_regular_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg
     | none =>
       cases mode : r.early
       case TrialAfterServerHello =>
-        simp only [onRegularFailure, mode, Prod.mk.injEq] at agreesBody
-        obtain ⟨rfl, rfl⟩ := agreesBody
-        refine ⟨rfl, trial.mp mode, fun other lookup => ?_⟩
+        simp only [onRegularFailure, mode] at agreesBody
+        obtain ⟨rfl, sized⟩ := agreesBody
+        refine ⟨sized, trial.mp mode, fun other lookup => ?_⟩
         cases Option.some.inj (lookup.symm.trans agrees.suite)
         exact dec
       all_goals
-        simp only [onRegularFailure, mode, Prod.mk.injEq] at agreesBody
+        simp only [onRegularFailure, mode] at agreesBody
         obtain ⟨rfl, _⟩ := agreesBody
         have notSkip : ¬ TlsEngine.Skippable cfg c raw := fun h => by cases mode.symm.trans (trial.mpr h)
         intro target effects abort
@@ -474,7 +544,9 @@ theorem receive_checked_plaintext (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (
       ReadyRecord.into_content reader ready = ok (ready.content, payload) ∧
       payload.bytes = wire.bytes ∧ payload.start.val = wire.start.val + 5 ∧
       Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
+      ReadyRecord.payload reader ready = ok part ∧
       Inspected inst session.state.state.state header held.wire ready.content part ∧
+      TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire ∧
       ∀ d effects, TlsEngine.Deliver w k cfg spec.connection (byte ready.content.kind) (bytes part) d effects →
         TlsEngine.ReceiveRecord w k cfg spec.connection (Receive.framedPlaintext header held.wire) d effects := by
   let content : RecordContent := ⟨header.kind, header.length, .Plaintext, .Plaintext⟩
@@ -490,7 +562,7 @@ theorem receive_checked_plaintext (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (
     | Regular | SkipBeforeServerHello | TrialAfterServerHello =>
       all_goals simp [Read.inspect_body, mode, Read.inspect_regular, key, content]
   change Read.inspect_body inst session.state.state.state header held.wire = ok (.Ready content, held.wire) at inspection
-  obtain ⟨body, part, extract, owner, start, _, visible, view⟩ :=
+  obtain ⟨body, part, extract, owner, start, _, visible, view, peeked⟩ :=
     Owned.ready_record_content held held.wire rfl content (by change 5 + header.length.val ≤ _; omega)
   have contents : bytes part = (Receive.framedPlaintext header held.wire).fragment := by
     rw [view]
@@ -499,11 +571,14 @@ theorem receive_checked_plaintext (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (
       omega
     simp [content, Open.segment, Receive.framedPlaintext, size]
   refine ⟨⟨content, wire⟩, body, part, ?_, rfl, rfl, ?_, ?_, start, visible,
-    ⟨held.wire, inspection, rfl, by change 5 + header.length.val ≤ _; omega, view.symm⟩, ?_⟩
+    by simpa only [held.unchanged] using peeked,
+    ⟨held.wire, inspection, rfl, by change 5 + header.length.val ≤ _; omega, view.symm⟩, ?_, ?_⟩
   · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body, Transport.read_state,
       openRust, held.borrowed, inspection, held.unchanged]
   · simpa only [held.unchanged] using extract
   · simpa only [held.unchanged] using owner
+  · simpa only [held.unchanged] using defer_checked inst reader writer rust session openRust wire held
+      content held.wire rfl (by simp [Read.reseal, content])
   · intro d effects delivers
     rw [contents] at delivers
     exact .plain _ _ _ _ nonCcs checked epoch delivers
@@ -545,7 +620,9 @@ theorem receive_checked_regular (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (in
           payload.bytes = ready.wire.bytes ∧ payload.start.val = wire.start.val + 5 ∧
           payload.end.val = payload.start.val + ready.content.content_bytes.val ∧
           Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
+      ReadyRecord.payload reader ready = ok part ∧
           Inspected inst session.state.state.state header held.wire ready.content part ∧
+          TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire ∧
           ∀ d effects,
             TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { spec.connection with earlySkipEnded := true })
               (byte ready.content.kind) (bytes part) d effects →
@@ -595,11 +672,18 @@ theorem receive_checked_regular (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (in
       simp [Open.segment, bytes] at measure
       change edited.val.length = held.wire.length at kept
       omega
-    obtain ⟨body, view, extract, owns, start, stop, readable, bytesRead⟩ :=
+    obtain ⟨body, view, extract, owns, start, stop, readable, bytesRead, peeked⟩ :=
       Owned.ready_record_content held edited kept content fits
     have editedFits : 5 + content.content_bytes.val ≤ edited.length := kept.symm ▸ fits
+    have regularLaw : RegularOpens inst rx (DecryptFor w k spec.connection spec.connection.read info) := by
+      intro e t installed
+      rw [key] at installed
+      cases installed
+      exact agrees.opens
+    obtain ⟨resealed, _⟩ := inspect_regular_reseal inst rx _ regularLaw held.wire header extent content edited ran
     refine ⟨.Ready ⟨content, held.commit edited⟩, rust, ?_, rfl, picked, atEpoch, body, view, extract,
-      owns, start, stop, readable, ⟨edited, openedBody, kept, editedFits, bytesRead.symm⟩, ?_⟩
+      owns, start, stop, readable, peeked, ⟨edited, openedBody, kept, editedFits, bytesRead.symm⟩,
+      defer_checked inst reader writer rust session openRust wire held content edited kept resealed, ?_⟩
     · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body, Transport.read_state,
         openRust, held.borrowed, openedBody]
     · intro d effects step
@@ -639,7 +723,9 @@ theorem receive_checked_early (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst
           payload.bytes = ready.wire.bytes ∧ payload.start.val = wire.start.val + 5 ∧
           payload.end.val = payload.start.val + ready.content.content_bytes.val ∧
           Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
+      ReadyRecord.payload reader ready = ok part ∧
           Inspected inst session.state.state.state header held.wire ready.content part ∧
+          TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire ∧
           match ready.content.opened_with with
           | .Early => ready.content.epoch = .Early ∧ ∀ d effects,
               TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { spec.connection with earlySkipEnded := true })
@@ -675,11 +761,18 @@ theorem receive_checked_early (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst
         openRust, held.borrowed, ran]
     obtain ⟨payload, path⟩ := meaning
     obtain ⟨selected, epoch, _, kept, fits, octets'⟩ := path.1.narrows (by omega)
-    obtain ⟨body, part, extract, owns, start, stop, visible, bytesRead⟩ :=
+    obtain ⟨body, part, extract, owns, start, stop, visible, bytesRead, peeked⟩ :=
       Owned.ready_record_content held edited kept content fits
     have editedFits : 5 + content.content_bytes.val ≤ edited.length := kept.symm ▸ fits
+    have viaEarly : Read.inspect_early S inst early header.length held.wire = ok (.Ready content, edited) := by
+      have mode : session.state.state.state.early = .Accepted := projection.accepted.mpr accepts
+      have keyed : session.state.state.state.early_key = some early := earlyKey
+      simpa [Read.inspect_body, mode, keyed] using ran
+    obtain ⟨resealed, _⟩ := inspect_early_reseal inst rx early earlyKey _ earlyAgreement.opens held.wire
+      header.length extent content edited viaEarly
     refine ⟨.Ready ⟨content, held.commit edited⟩, rust, staged, rfl, body, part, extract,
-      owns, start, stop, visible, ⟨edited, ran, kept, editedFits, bytesRead.symm⟩, ?_⟩
+      owns, start, stop, visible, peeked, ⟨edited, ran, kept, editedFits, bytesRead.symm⟩,
+      defer_checked inst reader writer rust session openRust wire held content edited kept resealed, ?_⟩
     simp only [selected]
     refine ⟨epoch, ?_⟩
     intro d effects step
@@ -708,19 +801,22 @@ private theorem trial_opens (enabled : Bool) : Open.Opens trialAead enabled 0 (t
   · intro _ _ cipher clear equal
     cases enabled <;> simp [trialDecrypt] at equal
     simp [equal]
+  · intro _ wire _ out _ ran
+    simp only [trialAead, Result.ok.injEq, Prod.mk.injEq] at ran ⊢
+    exact ran.2.symm
 
 def alertWire : Slice U8 :=
   Slice.from [23#u8, 3#u8, 3#u8, 0#u8, 4#u8, 1#u8, 0#u8, 21#u8, 0#u8] (by scalar_tac)
 
 /-- The accepted early key rejects a padded alert that its installed
 handshake key would authenticate. The translated decoder and key selection
-return bad_record_mac and preserve the wire. -/
+return bad_record_mac over a body of the same length. -/
 theorem early_bad_mac_witness :
     ∃ r : Read Bool Unit, ∃ (header : Header) (result : BodyCheck × Slice U8),
       r.early = .Accepted ∧ r.early_key.isSome = true ∧
       record.decode alertWire = ok (.Ok header) ∧
       Read.inspect_body trialAead r header alertWire = ok result ∧
-      result = (.Fatal 20#u8, alertWire) := by
+      result.1 = .Fatal 20#u8 ∧ result.2.length = alertWire.length := by
   let iv := Array.repeat 12#usize 0#u8
   let early : Traffic Bool := ⟨false, iv, 0#u64, .SequenceSpace, 0#usize, false⟩
   let regular : Traffic Bool := ⟨true, iv, 0#u64, .SequenceSpace, 0#usize, false⟩

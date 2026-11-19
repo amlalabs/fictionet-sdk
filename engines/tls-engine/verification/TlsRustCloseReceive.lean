@@ -121,12 +121,13 @@ theorem close_step_after_open (w : Codec) (k : Crypto) (inst : Aead A)
     (rep : Control.Related octets rest (effect view) cfg rust spec)
     (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
     (opened : rust.read = .Open session) (reading : ReadsRecords cfg spec.connection)
-    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
-    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
-      ok (.Ready ready, rust)) (owner : ready.original = wire)
+    (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
+    (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
+      ok (.Ready ready, rust))
+      (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
     (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
     (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
-    (peeked : ready.payload = ok payload) (shape : payload.val = [level, 0#u8])
+    (peeked : ready.payload reader = ok payload) (shape : payload.val = [level, 0#u8])
     (kind : ready.content.kind = 21#u8)
     (receive : ∀ d out, ReceiveRecord w k cfg spec.connection raw d out ↔
       Deliver w k cfg (deliveryState cfg spec.connection ready.content.opened_with) 21 [byte level, 0] d out)
@@ -139,11 +140,11 @@ theorem close_step_after_open (w : Codec) (k : Crypto) (inst : Aead A)
         (closed (deliveryState cfg spec.connection ready.content.opened_with))) :
     ∃ result next,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
-        reader writer inst rust wire scratch = ok (result, next) ∧
+        reader writer inst rust wire = ok (result, next) ∧
       match result with
-      | .Taken _ => ∃ target, Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
+      | .Taken => ∃ target, Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
           Control.Related octets rest (effect view) cfg next target
-      | .Blocked returned _ => returned = wire ∧ next = rust ∧
+      | .Blocked returned => returned = wire ∧ next = rust ∧
           ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
       | .Handshake _ => False := by
   have live := rep.2.2.1.2
@@ -164,8 +165,8 @@ theorem close_step_after_open (w : Codec) (k : Crypto) (inst : Aead A)
       exact fits
     obtain ⟨next, ran, shut, now, cursorSame, queued⟩ := deliver_close (reader := reader) (writer := writer)
       ready session opened payload peeked classified _ committed items pending room (by simpa [fits] using outputRoom)
-    refine ⟨.Taken ready.scratch, next, ?_, ⟨closed prepared, spec.output ++ effects⟩, ?_, ?_⟩
-    · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed, ran]
+    refine ⟨.Taken, next, ?_, ⟨closed prepared, spec.output ++ effects⟩, ?_, ?_⟩
+    · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, staged, ran]
     · have delivery : Deliver w k cfg prepared 21 [byte level, 0] (closed prepared) effects :=
         .closure _ _ ⟨byte level, 0⟩ (good_content w cfg _ _ emptyFragment) rfl rfl
       have taken := Step.receive (w := w) (k := k) (cfg := cfg) spec.connection (closed prepared)
@@ -183,9 +184,9 @@ theorem close_step_after_open (w : Codec) (k : Crypto) (inst : Aead A)
         · simpa only [closed, specRead, Control.ExportKeys] using exp
       · simp [listed, TransportProofs.effect, Control.output, effect, effects, byte]
       · simpa only [closed, specRead, cursorSame] using cursor
-  · have ran := receive_content_defers (writer := writer) wire scratch ready previewed owner
+  · have ran := receive_content_defers (writer := writer) wire ready staged deferred
       session opened payload peeked .Close classified 2#usize rfl (by decide) (by simpa [fits] using outputRoom)
-    exact ⟨.Blocked wire ready.scratch, rust, ran, rfl, rfl,
+    exact ⟨.Blocked wire, rust, ran, rfl, rfl,
       no_room w k cfg spec _ raw (byte level) prepared decoded emptyFragment stillActive
         (fun d out => (receive d out).mp) live.1 live.2.1 fits⟩
 
@@ -198,12 +199,13 @@ theorem plaintext_close_step (w : Codec) (k : Crypto) (inst : Aead A)
     (rep : Control.Related octets rest (effect view) cfg rust spec)
     (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
     (opened : rust.read = .Open session) (reading : ReadsRecords cfg spec.connection)
-    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
-    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
-      ok (.Ready ready, rust)) (owner : ready.original = wire)
+    (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
+    (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
+      ok (.Ready ready, rust))
+      (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
     (version : UInt16) (level : U8) (payload : Slice U8)
     (decoded : TlsEngine.decodeRecord (bytes visible) = .ok ⟨21, version, [byte level, 0]⟩)
-    (peeked : ready.payload = ok payload) (shape : payload.val = [level, 0#u8])
+    (peeked : ready.payload reader = ok payload) (shape : payload.val = [level, 0#u8])
     (kind : ready.content.kind = 21#u8) (key : ready.content.opened_with = .Plaintext)
     (unprotected : (TlsEngine.readTraffic cfg spec.connection).epoch = .plaintext)
     (sequence : (TlsEngine.readTraffic cfg spec.connection).sequence < 2 ^ 64)
@@ -213,15 +215,15 @@ theorem plaintext_close_step (w : Codec) (k : Crypto) (inst : Aead A)
       rest session.state.state session.tickets (closed spec.connection)) :
     ∃ result next,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
-        reader writer inst rust wire scratch = ok (result, next) ∧
+        reader writer inst rust wire = ok (result, next) ∧
       match result with
-      | .Taken _ => ∃ target, Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
+      | .Taken => ∃ target, Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
           Control.Related octets rest (effect view) cfg next target
-      | .Blocked returned _ => returned = wire ∧ next = rust ∧
+      | .Blocked returned => returned = wire ∧ next = rust ∧
           ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
       | .Handshake _ => False := by
-  refine close_step_after_open w k inst reader writer rep session opened reading wire visible scratch ready previewed
-    owner _ level payload decoded peeked shape kind ?_ session.state.state.state ?_ noFragment fragment ?_
+  refine close_step_after_open w k inst reader writer rep session opened reading wire visible ready staged
+    deferred _ level payload decoded peeked shape kind ?_ session.state.state.state ?_ noFragment fragment ?_
   · intro d out
     simp only [key, deliveryState]
     constructor

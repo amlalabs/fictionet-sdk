@@ -65,16 +65,21 @@ pub const fn decode(wire: &[u8]) -> Result<Header, FrameError> {
 /// The first five octets are additional data. `seal` encrypts the next
 /// `inner` octets and writes the configured
 /// expansion immediately after them. `open` authenticates the same extent
-/// and decrypts those octets on success. Authentication failure leaves the
-/// buffer intact, so the receiver can try a different traffic key when the
-/// early-data rules permit it.
+/// and decrypts those octets on success. A failed `open` may leave any
+/// bytes in the extent: the receiver discards such a record. Sealing the
+/// result of a successful `open` under the same key and nonce restores the
+/// opened record exactly. Every TLS 1.3 cipher suite meets this (RFC 8446
+/// appendix B.4): AES-GCM, AES-CCM and ChaCha20-Poly1305 encrypt in counter
+/// mode and compute the tag from the key, nonce, additional data and
+/// ciphertext alone (RFC 5116 sections 5.1 and 5.3, RFC 8439 section 2.8).
+/// So a record that waits for output room needs no copy.
 pub trait Aead {
     /// Length added by this installed cipher and suite.
     fn expansion(&self) -> usize;
 
     /// Encrypt the inner plaintext and append its authentication tag.
     fn seal(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize);
-    /// Authenticate and decrypt the inner plaintext, preserving input on failure.
+    /// Authenticate and decrypt the inner plaintext.
     fn open(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize) -> bool;
 }
 
@@ -373,12 +378,19 @@ impl<A: Aead> Traffic<A> {
         })
     }
 
+    /// Restore the ciphertext of a record opened by [`Self::inspect_ciphertext`]
+    /// at the current sequence, which has not been committed.
+    pub(crate) fn reseal(&self, wire: &mut [u8]) {
+        let inner = wire.len() - HEADER - self.expansion;
+        self.aead.seal(&nonce(&self.iv, self.sequence), wire, inner);
+    }
+
     /// Same operation on an owned range. Successful opening narrows the
     /// range to the plaintext content with no copy or clone of its owner.
     ///
     /// # Errors
-    /// Returns the opening error and the entire original buffer range. Its
-    /// bytes may have been decrypted before an inner plaintext error was found.
+    /// Returns the opening error and the entire original buffer range. After a
+    /// failure its bytes are unspecified: the record is discarded.
     pub fn open_owned<B: AsRef<[u8]> + AsMut<[u8]>>(
         &mut self,
         mut wire: Piece<B>,

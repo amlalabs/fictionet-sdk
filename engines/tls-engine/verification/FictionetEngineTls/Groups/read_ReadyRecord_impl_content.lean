@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.read_OpenedWith
-public import FictionetEngineTls.Groups.read_ReadyRecord
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

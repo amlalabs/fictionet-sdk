@@ -7,9 +7,7 @@ use fictionet_engine_tls::control::{
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
 use fictionet_engine_tls::exporter::Exporters;
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Receiver};
-use fictionet_engine_tls::read::{
-    EarlyReception, OpenedWith, PreviewResult, Read, ReadKey, RecordDelivery, RecordScratch,
-};
+use fictionet_engine_tls::read::{EarlyReception, OpenedWith, Read, ReadKey, RecordDelivery};
 use fictionet_engine_tls::record::{
     Aead, AlertRecord, HEADER, NONCE, Traffic, UsageLimit, WriteKey,
 };
@@ -409,18 +407,14 @@ fn application_delivery_retries_on_full_queue_and_commits_once() {
     Source::<u8>::skip(&mut original, 1);
     original.truncate(record.len());
     let owner = original.buffer().as_ptr();
-    let ContentStep::Blocked(wire, scratch) = tls.receive_content(original, RecordScratch::new())
-    else {
+    let ContentStep::Blocked(wire) = tls.receive_content(original) else {
         panic!("the application effect requires one slot");
     };
     assert_eq!(wire.as_ref(), record);
     assert_eq!(wire.buffer().as_ptr(), owner);
     assert_eq!(read_sequences(&tls), (Some(0), None));
     assert!(matches!(tls.next(), Some(Effect::Protocol(Output::Log(0)))));
-    assert!(matches!(
-        tls.receive_content(wire, scratch),
-        ContentStep::Taken(_)
-    ));
+    assert!(matches!(tls.receive_content(wire), ContentStep::Taken));
     assert_eq!(read_sequences(&tls), (Some(1), None));
     for expected in 1..6 {
         assert!(
@@ -443,7 +437,7 @@ fn application_delivery_retries_on_full_queue_and_commits_once() {
 fn early_application_commits_only_the_early_nonce_and_enforces_its_byte_limit() {
     let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
     let wire = Piece::new(KeyTag(42).record(&[5, 6, 7], 23, 1));
-    let ContentStep::Taken(scratch) = tls.receive_content(wire, RecordScratch::new()) else {
+    let ContentStep::Taken = tls.receive_content(wire) else {
         panic!("the payload fits the entire configured early-data budget");
     };
     assert_eq!(read_sequences(&tls), (Some(0), Some(1)));
@@ -459,10 +453,7 @@ fn early_application_commits_only_the_early_nonce_and_enforces_its_byte_limit() 
 
     fill_content_queue(&mut tls);
     let overflow = Piece::new(KeyTag(42).record(&[8], 23, 1));
-    assert!(matches!(
-        tls.receive_content(overflow, scratch),
-        ContentStep::Taken(_)
-    ));
+    assert!(matches!(tls.receive_content(overflow), ContentStep::Taken));
     assert!(matches!(tls.read_state(), ReadState::Failed));
     assert!(matches!(
         tls.next(),
@@ -484,22 +475,21 @@ fn incomplete_handshake_records_commit_without_output_room() {
     let mut tls = content_endpoint(EarlyReception::Regular, None, Epoch::Handshake);
     fill_content_queue(&mut tls);
     let prefix = Piece::new(KeyTag(81).record(&[11, 0], 22, 1));
-    let ContentStep::Taken(scratch) = tls.receive_content(prefix, RecordScratch::new()) else {
+    let ContentStep::Taken = tls.receive_content(prefix) else {
         panic!("a prefix needs no output room");
     };
     let body_length = Piece::new(KeyTag(81).record(&[0, 1], 22, 1));
-    let ContentStep::Taken(scratch) = tls.receive_content(body_length, scratch) else {
+    let ContentStep::Taken = tls.receive_content(body_length) else {
         panic!("the four-byte header still needs a body octet");
     };
     assert_eq!(read_sequences(&tls), (Some(2), None));
 
     let record = KeyTag(81).record(&[7], 22, 1);
-    let ContentStep::Handshake(ready) = tls.receive_content(Piece::new(record.clone()), scratch)
-    else {
+    let ContentStep::Handshake(ready) = tls.receive_content(Piece::new(record.clone())) else {
         panic!("a complete handshake message is held for message processing");
     };
     assert_eq!(ready.payload(), [7]);
-    assert_eq!(ready.defer().0.as_ref(), record);
+    assert_eq!(tls.defer_record(ready).as_ref(), record);
     assert_eq!(read_sequences(&tls), (Some(2), None));
     let ReadState::Open(session) = tls.read_state() else {
         panic!("the incomplete message leaves the connection open");
@@ -522,9 +512,8 @@ fn early_close_waits_for_both_slots_and_commits_the_early_key() {
     fill_content_queue(&mut tls);
     let record = KeyTag(42).record(&[1, 0], 21, 2);
     let mut wire = Piece::new(record.clone());
-    let mut scratch = RecordScratch::new();
     for expected in 0..2 {
-        let ContentStep::Blocked(original, reuse) = tls.receive_content(wire, scratch) else {
+        let ContentStep::Blocked(original) = tls.receive_content(wire) else {
             panic!("a close notification requires two slots");
         };
         assert_eq!(original.as_ref(), record);
@@ -534,12 +523,8 @@ fn early_close_waits_for_both_slots_and_commits_the_early_key() {
             matches!(tls.next(), Some(Effect::Protocol(Output::Log(code))) if code == expected)
         );
         wire = original;
-        scratch = reuse;
     }
-    assert!(matches!(
-        tls.receive_content(wire, scratch),
-        ContentStep::Taken(_)
-    ));
+    assert!(matches!(tls.receive_content(wire), ContentStep::Taken));
     assert!(matches!(tls.read_state(), ReadState::Closed(_)));
     assert_eq!(read_sequences(&tls), (Some(0), Some(1)));
     for expected in 2..6 {
@@ -564,10 +549,7 @@ fn early_fatal_alert_replaces_a_full_queue() {
     fill_content_queue(&mut tls);
     let wire = Piece::new(KeyTag(42).record(&[1, 40], 21, 2));
 
-    assert!(matches!(
-        tls.receive_content(wire, RecordScratch::new()),
-        ContentStep::Taken(_)
-    ));
+    assert!(matches!(tls.receive_content(wire), ContentStep::Taken));
     assert!(matches!(tls.read_state(), ReadState::Failed));
     assert!(matches!(
         tls.next(),
@@ -586,7 +568,7 @@ fn early_fatal_alert_replaces_a_full_queue() {
 fn early_user_canceled_still_reads_a_later_close_notify() {
     let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
     let canceled = Piece::new(KeyTag(42).record(&[1, 90], 21, 2));
-    let ContentStep::Taken(scratch) = tls.receive_content(canceled, RecordScratch::new()) else {
+    let ContentStep::Taken = tls.receive_content(canceled) else {
         panic!("the early key authenticates user_canceled");
     };
     assert_eq!(read_sequences(&tls), (Some(0), Some(1)));
@@ -597,7 +579,7 @@ fn early_user_canceled_still_reads_a_later_close_notify() {
     assert!(!tls.output_room(1));
 
     let data = Piece::new(KeyTag(42).record(&[5], 23, 1));
-    let ContentStep::Taken(scratch) = tls.receive_content(data, scratch) else {
+    let ContentStep::Taken = tls.receive_content(data) else {
         panic!("early data after user_canceled is still authenticated");
     };
     assert_eq!(read_sequences(&tls), (Some(0), Some(2)));
@@ -613,10 +595,7 @@ fn early_user_canceled_still_reads_a_later_close_notify() {
     assert!(tls.next().is_none());
 
     let closed = Piece::new(KeyTag(42).record(&[1, 0], 21, 2));
-    assert!(matches!(
-        tls.receive_content(closed, scratch),
-        ContentStep::Taken(_)
-    ));
+    assert!(matches!(tls.receive_content(closed), ContentStep::Taken));
     assert_eq!(read_sequences(&tls), (Some(0), Some(3)));
     assert!(matches!(tls.read_state(), ReadState::Closed(_)));
     assert!(matches!(
@@ -634,14 +613,14 @@ fn early_user_canceled_still_reads_a_later_close_notify() {
 fn authenticated_all_zero_inner_plaintext_fails_before_canceled_data_delivery() {
     let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
     let canceled = Piece::new(KeyTag(42).record(&[1, 90], 21, 0));
-    let ContentStep::Taken(scratch) = tls.receive_content(canceled, RecordScratch::new()) else {
+    let ContentStep::Taken = tls.receive_content(canceled) else {
         panic!("the early key authenticates user_canceled");
     };
     let mut wire = KeyTag(42).record(&[], 23, 2);
     wire[HEADER] = 42; // Encrypt a zero in place of the inner content type.
     assert!(matches!(
-        tls.receive_content(Piece::new(wire), scratch),
-        ContentStep::Taken(_)
+        tls.receive_content(Piece::new(wire)),
+        ContentStep::Taken
     ));
     assert_unexpected_message(&mut tls);
 }
@@ -661,10 +640,7 @@ fn handshake_continuation_under_a_new_epoch_fails_with_a_full_queue() {
     );
     fill_content_queue(&mut tls);
     let wire = Piece::new(KeyTag(81).record(&[0, 1], 22, 0));
-    assert!(matches!(
-        tls.receive_content(wire, RecordScratch::new()),
-        ContentStep::Taken(_)
-    ));
+    assert!(matches!(tls.receive_content(wire), ContentStep::Taken));
     assert_unexpected_message(&mut tls);
 }
 
@@ -690,10 +666,7 @@ fn accepted_early_rejects_handshake_key_alert_with_bad_record_mac() {
     let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
     fill_content_queue(&mut tls);
     let alert = Piece::new(KeyTag(81).record(&[1, 0], 21, 1));
-    assert!(matches!(
-        tls.receive_content(alert, RecordScratch::new()),
-        ContentStep::Taken(_)
-    ));
+    assert!(matches!(tls.receive_content(alert), ContentStep::Taken));
     assert!(matches!(tls.read_state(), ReadState::Failed));
     assert!(matches!(
         tls.next(),
@@ -746,7 +719,7 @@ fn rejected_early_trials_spend_only_the_budget_for_failed_authentication() {
 }
 
 #[test]
-fn preview_defers_with_the_original_ciphertext_and_reuses_the_owner() {
+fn deferral_reseals_the_original_ciphertext_in_its_owner() {
     let mut tls = protected_endpoint(EarlyReception::Accepted, Some(42));
     for value in 0..6 {
         assert!(tls.emit(Output::Protocol(value)).is_ok());
@@ -759,14 +732,14 @@ fn preview_defers_with_the_original_ciphertext_and_reuses_the_owner() {
     wire.skip(1);
     wire.truncate(encrypted.len());
     let backing = wire.buffer().as_ptr();
-    let PreviewResult::Ready(preview) = tls.preview_record(wire, RecordScratch::new()) else {
+    let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(wire) else {
         panic!("the early key must stage the alert");
     };
     assert!(!tls.output_room(1));
-    assert!(matches!(preview.content().opened_with, OpenedWith::Early));
-    assert_eq!(preview.payload(), [1, 0]);
+    assert!(matches!(ready.content().opened_with, OpenedWith::Early));
+    assert_eq!(ready.payload(), [1, 0]);
 
-    let (retry, scratch) = preview.defer();
+    let retry = tls.defer_record(ready);
     assert_eq!(retry.as_ref(), encrypted);
     assert_eq!(retry.start(), 1);
     assert_eq!(retry.buffer().as_ptr(), backing);
@@ -774,10 +747,10 @@ fn preview_defers_with_the_original_ciphertext_and_reuses_the_owner() {
         tls.next(),
         Some(Effect::Protocol(Output::Protocol(0)))
     ));
-    let PreviewResult::Ready(preview) = tls.preview_record(retry, scratch) else {
+    let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(retry) else {
         panic!("the original record must authenticate on retry");
     };
-    let (content, payload, _) = preview.into_content();
+    let (content, payload) = ready.into_content();
     assert!(matches!(content.opened_with, OpenedWith::Early));
     assert_eq!(payload.as_ref(), [1, 0]);
     assert_eq!(payload.buffer().as_ptr(), backing);

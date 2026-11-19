@@ -4,9 +4,7 @@ use fictionet_core::{Piece, Queue};
 
 use crate::control::{Connection, Output, Progress, Side};
 use crate::handshake::Receiver;
-use crate::read::{
-    EarlyReception, OpenedWith, PreviewResult, Read, ReadKey, RecordPreview, RecordScratch,
-};
+use crate::read::{EarlyReception, OpenedWith, Read, ReadKey, ReadyRecord, RecordDelivery};
 use crate::record::Aead;
 use crate::transport::{Effect, ReadState, SendCursor, Session, Transport, push_terminal};
 use crate::write::Write;
@@ -44,11 +42,12 @@ pub enum Received<B> {
 /// The result of accepting one record through content classification.
 pub enum ContentStep<B> {
     /// The complete record was consumed.
-    Taken(RecordScratch),
+    Taken,
     /// The exact original record is returned for retry.
-    Blocked(Piece<B>, RecordScratch),
-    /// The record needs handshake message consumption before commitment.
-    Handshake(RecordPreview<B>),
+    Blocked(Piece<B>),
+    /// The record, opened in place, needs handshake message consumption
+    /// before commitment.
+    Handshake(ReadyRecord<B>),
 }
 
 enum Delivery {
@@ -190,17 +189,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
     Transport<Session<Connection<B, Write<A, Read<A, Receive<S>>>>, P, T>, Output<Received<B>>, N>
 {
     /// Authenticate and commit application, alert and incomplete handshake
-    /// records after reserving their effects. Handshake content requiring
-    /// further processing keeps its original wire and plaintext staging.
-    pub fn receive_content(&mut self, wire: Piece<B>, scratch: RecordScratch) -> ContentStep<B> {
-        match self.preview_record(wire, scratch) {
-            PreviewResult::Taken(reuse) => ContentStep::Taken(reuse),
-            PreviewResult::Blocked(original, reuse) => ContentStep::Blocked(original, reuse),
-            PreviewResult::Ready(ready) => self.deliver(ready),
+    /// records after reserving their effects. The record is opened in place;
+    /// one that must wait for output room is resealed and returned unchanged.
+    /// Handshake content requiring further processing stays opened in place.
+    pub fn receive_content(&mut self, wire: Piece<B>) -> ContentStep<B> {
+        match self.receive_record_for_delivery(wire) {
+            RecordDelivery::Taken => ContentStep::Taken,
+            RecordDelivery::Blocked(original) => ContentStep::Blocked(original),
+            RecordDelivery::Ready(ready) => self.deliver(ready),
         }
     }
 
-    fn deliver(&mut self, ready: RecordPreview<B>) -> ContentStep<B> {
+    fn deliver(&mut self, ready: ReadyRecord<B>) -> ContentStep<B> {
         let plan = match self.read_state() {
             ReadState::Open(session) => {
                 let content = ready.content();
@@ -215,20 +215,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
         };
         match plan {
             Delivery::Handshake => self.retain_handshake_fragment(ready),
-            Delivery::Reject(description) => self.reject_content(ready, description),
+            Delivery::Reject(description) => self.reject_content(description),
             _ => self.deliver_with_room(ready, plan),
         }
     }
 
-    fn deliver_with_room(&mut self, ready: RecordPreview<B>, plan: Delivery) -> ContentStep<B> {
+    fn deliver_with_room(&mut self, ready: ReadyRecord<B>, plan: Delivery) -> ContentStep<B> {
         if !self.output_room(plan.slots()) {
-            let (original, reuse) = ready.defer();
-            return ContentStep::Blocked(original, reuse);
+            return ContentStep::Blocked(self.defer_record(ready));
         }
         self.commit_delivery(ready, plan)
     }
 
-    fn retain_handshake_fragment(&mut self, ready: RecordPreview<B>) -> ContentStep<B> {
+    fn retain_handshake_fragment(&mut self, ready: ReadyRecord<B>) -> ContentStep<B> {
         let Some(session) = self.live_mut() else {
             unreachable!("the checked handshake record belongs to a live endpoint");
         };
@@ -242,49 +241,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
             if rx.state.receiver.accepts_epoch(content.epoch) {
                 return ContentStep::Handshake(ready);
             }
-            return self.reject_content(ready, 10);
+            return self.reject_content(10);
         }
         rx.commit(&content.opened_with);
-        ContentStep::Taken(ready.defer().1)
+        ContentStep::Taken
     }
 
-    fn reject_content(&mut self, ready: RecordPreview<B>, description: u8) -> ContentStep<B> {
+    fn reject_content(&mut self, description: u8) -> ContentStep<B> {
         assert!(
             self.abort(description),
             "the rejected record belongs to a live endpoint"
         );
-        ContentStep::Taken(ready.defer().1)
+        ContentStep::Taken
     }
 
-    fn commit_delivery(&mut self, ready: RecordPreview<B>, plan: Delivery) -> ContentStep<B> {
+    fn commit_delivery(&mut self, ready: ReadyRecord<B>, plan: Delivery) -> ContentStep<B> {
         let Some(session) = self.live_mut() else {
             unreachable!("the checked record belongs to a live endpoint");
         };
         let rx = &mut session.state.state.state;
         rx.commit(&ready.content().opened_with);
-        let reuse = match plan {
+        match plan {
             Delivery::Application => {
-                let (_, payload, reuse) = ready.into_content();
+                let (_, payload) = ready.into_content();
                 self.push_received(Received::Application(payload));
-                reuse
             }
             Delivery::EarlyApplication { received_bytes } => {
                 rx.state.early_received_bytes = received_bytes;
-                let (_, payload, reuse) = ready.into_content();
+                let (_, payload) = ready.into_content();
                 self.push_received(Received::EarlyApplication(payload));
-                reuse
             }
             Delivery::Handshake => unreachable!("handshake delivery commits its own effects"),
-            other => self.commit_alert_or_discard(ready, &other),
-        };
-        ContentStep::Taken(reuse)
+            other => self.commit_alert_or_discard(&other),
+        }
+        ContentStep::Taken
     }
 
-    fn commit_alert_or_discard(
-        &mut self,
-        ready: RecordPreview<B>,
-        plan: &Delivery,
-    ) -> RecordScratch {
+    fn commit_alert_or_discard(&mut self, plan: &Delivery) {
         match plan {
             Delivery::Discard => (),
             Delivery::Close => {
@@ -303,7 +296,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
             Delivery::PeerFatal(description) => self.peer_failure(*description),
             _ => unreachable!("this delivery commits only alerts and discarded data"),
         }
-        ready.defer().1
     }
 
     fn push_received(&mut self, value: Received<B>) {
