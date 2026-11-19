@@ -26,6 +26,7 @@ public import FictionetEngineHttp3.Groups.Http3_prepare_section_too_large
 public import FictionetEngineHttp3.Groups.Http3_prepare_section_prefix
 public import FictionetEngineHttp3.Groups.Http3_section_placement
 public import FictionetEngineHttp3.Groups.Http3_truncated
+public import FictionetEngineHttp3.Groups.Http3_prepare_data_chunk
 public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
 public import FictionetEngineHttp3.Groups.Http3_prepare_feedback
@@ -96,6 +97,8 @@ def Http3.prepare_live
   | Event.Prefix stream kind stop_unknown =>
     Http3.prepare_prefix self stream kind stop_unknown
   | Event.UnknownData stream length => Http3.prepare_unknown self stream length
+  | Event.DataChunk stream length =>
+    Http3.prepare_data_chunk self stream length
   | Event.Malformed stream fault => Http3.prepare_malformed self stream fault
   | Event.Frame stream frame reject_duplicates =>
     Http3.prepare_frame self stream frame reject_duplicates

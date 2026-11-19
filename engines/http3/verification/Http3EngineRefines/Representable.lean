@@ -34,7 +34,7 @@ def OctetFree : Http3Engine.EncoderInstr → Prop
 def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
-  | .peerOpen _ | .prefix _ _ _ | .sectionPrefix _ _ _ | .sectionRequired _ _ _ | .sectionTooLarge _ _
+  | .peerOpen _ | .dataChunk _ _ | .prefix _ _ _ | .sectionPrefix _ _ _ | .sectionRequired _ _ _ | .sectionTooLarge _ _
   | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _
   | .stop _ _
   | .unknownData _ _
@@ -278,6 +278,12 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
       cases cs with
       | peerOpen _ provider _ _ =>
         exact ⟨.PeerOpen (u64Of id (varint_lt provider.1)), by simp [EventRel, u64Of_val]⟩
+    · rename_i id bytes
+      cases cs with
+      | dataChunk _ _ lb source _ =>
+        obtain ⟨r, hs, _⟩ := source
+        exact ⟨.DataChunk (u64Of id (stream_lt h.toCore hs)) (u64Of bytes.length (varint_lt lb)),
+          bytes, by simp [u64Of_val], by simp [u64Of_val]⟩
     · rename_i id kind stop
       cases cs with
       | «prefix» _ _ _ wire source =>

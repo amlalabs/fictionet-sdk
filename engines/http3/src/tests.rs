@@ -411,7 +411,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(33) {
+        match self.below(34) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -527,6 +527,10 @@ impl Events {
             } else {
                 EncoderInstruction::Duplicate(self.below(3))
             }),
+            32 => Event::DataChunk {
+                stream,
+                length: self.below(300),
+            },
             _ => Event::ServiceUnavailable,
         }
     }
@@ -1106,6 +1110,37 @@ fn settings_come_first_and_once() {
     assert!(engine.take(frame(3, settings(0))));
     assert!(!engine.is_closed());
     assert!(engine.take(frame(3, settings(0))));
+    assert!(closed_with(&mut engine, Error::FrameUnexpected));
+}
+
+/// RFC 9114 sections 4.1, 6.2.1 and 7.2.1: DATA on the control stream is
+/// H3_MISSING_SETTINGS before SETTINGS and H3_FRAME_UNEXPECTED after; DATA
+/// on a request before its HEADERS is H3_FRAME_UNEXPECTED; DATA on a stream
+/// the frame reader does not read, or past the varint range, is refused.
+#[test]
+fn data_before_its_place_closes() {
+    let data = |stream| Event::DataChunk { stream, length: 5 };
+    let mut engine = peer_control();
+    assert!(engine.take(data(3)));
+    assert!(closed_with(&mut engine, Error::MissingSettings));
+
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, settings(0))));
+    assert!(engine.take(data(3)));
+    assert!(closed_with(&mut engine, Error::FrameUnexpected));
+
+    let mut engine = started(Role::Server, 3);
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(!engine.take(Event::DataChunk {
+        stream: 0,
+        length: VARINT_MAX + 1,
+    }));
+    assert!(!engine.take(data(4)));
+    assert!(engine.take(Event::PeerOpen(2)));
+    assert!(!engine.take(data(2)));
+    assert!(!engine.is_closed());
+    assert!(engine.take(data(0)));
     assert!(closed_with(&mut engine, Error::FrameUnexpected));
 }
 

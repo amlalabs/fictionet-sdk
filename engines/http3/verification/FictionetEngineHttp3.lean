@@ -136,6 +136,7 @@ public import FictionetEngineHttp3.Groups.Http3_section_required
 public import FictionetEngineHttp3.Groups.Http3_section_placement
 public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
 public import FictionetEngineHttp3.Groups.Http3_truncated
+public import FictionetEngineHttp3.Groups.Http3_prepare_data_chunk
 public import FictionetEngineHttp3.Groups.Http3_unknown_fits
 public import FictionetEngineHttp3.Groups.Http3_cancel_push
 public import FictionetEngineHttp3.Groups.Http3_max_push_id

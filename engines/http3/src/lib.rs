@@ -546,6 +546,17 @@ pub enum Event {
         stream: u64,
         length: u64,
     },
+    /// `length` octets of a DATA frame's payload on `stream` (`dataChunk`,
+    /// RFC 9114 section 7.2.1), left with the provider. No row this engine
+    /// keeps takes DATA yet: a request row has taken no HEADERS, so DATA
+    /// there is H3_FRAME_UNEXPECTED (section 4.1), and on the control
+    /// stream it is H3_MISSING_SETTINGS before SETTINGS and
+    /// H3_FRAME_UNEXPECTED after (sections 6.2.1 and 7.2.1). The event
+    /// carries the octets once request rows take HEADERS.
+    DataChunk {
+        stream: u64,
+        length: u64,
+    },
     /// The byte reader found `fault` on `stream` (`malformed`).
     Malformed {
         stream: u64,
@@ -1358,6 +1369,7 @@ fn peer_input(event: &Event) -> bool {
         Event::PeerOpen(_) => true,
         Event::Prefix { .. } => true,
         Event::Malformed { .. } => true,
+        Event::DataChunk { .. } => true,
         Event::Frame { .. } => true,
         Event::Decoder { .. } => true,
         Event::Encoder { .. } => true,
@@ -2196,6 +2208,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 stop_unknown,
             } => self.prepare_prefix(*stream, *kind, *stop_unknown),
             Event::UnknownData { stream, length } => self.prepare_unknown(*stream, *length),
+            Event::DataChunk { stream, length } => self.prepare_data_chunk(*stream, *length),
             Event::Malformed { stream, fault } => self.prepare_malformed(*stream, *fault),
             Event::Frame {
                 stream,
@@ -2852,6 +2865,37 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         }
         if is_request(&found.kind) {
             return Some(self.request_frame(frame));
+        }
+        None
+    }
+
+    /// `CoreStep.dataChunk` (`receiveFrame` of DATA): on a row the frame
+    /// reader reads (`FramedSource`) with no section begun (`DataReady`).
+    /// On the control stream DATA is H3_MISSING_SETTINGS before SETTINGS
+    /// and H3_FRAME_UNEXPECTED after (`placementError`, RFC 9114 sections
+    /// 6.2.1 and 7.2.1). A request row has taken no HEADERS (its receiving
+    /// phase is never `body`), so DATA is H3_FRAME_UNEXPECTED there too
+    /// (`messageData`, section 4.1).
+    fn prepare_data_chunk(&self, stream: u64, length: u64) -> Option<(Transition, Charge)> {
+        if length > VARINT_MAX {
+            return None;
+        }
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !found.receiving_open {
+            return None;
+        }
+        if is_control(&found.kind) {
+            if found.settings_seen {
+                return Some(self.error(Error::FrameUnexpected));
+            }
+            return Some(self.error(Error::MissingSettings));
+        }
+        if is_request(&found.kind) & !has_pending(&found.pending) {
+            return Some(self.error(Error::FrameUnexpected));
         }
         None
     }

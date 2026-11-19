@@ -33,6 +33,7 @@ def peer_input (event : Event) : Result Bool := do
   | Event.PeerOpen _ => ok true
   | Event.Prefix _ _ _ => ok true
   | Event.UnknownData _ _ => ok false
+  | Event.DataChunk _ _ => ok true
   | Event.Malformed _ _ => ok true
   | Event.Frame _ _ _ => ok true
   | Event.Decoder _ _ => ok true

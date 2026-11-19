@@ -93,6 +93,7 @@ theorem eventRel_unique {ev ev' : fictionet_engine_http3.Event} {e : Http3Engine
       obtain ⟨hw, rfl, rfl, -, -⟩ := he
       rw [UScalar.eq_of_val_eq hw, frameRel_unique hf hf']
     | UnknownData _ _ => obtain ⟨_, _, he⟩ := h'; cases he
+    | DataChunk _ _ => obtain ⟨_, _, he⟩ := h'; cases he
     | _ => simp only [EventRel] at h'; cases h'
   by_cases hfr' : ∃ w f d, ev' = .Frame w f d
   · obtain ⟨w, f, d, rfl⟩ := hfr'
@@ -261,6 +262,7 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .PeerOpen stream => some (.peerOpen stream.val)
   | .Prefix stream k stop => some (.prefix stream.val k.val stop)
   | .UnknownData _ _ => none
+  | .DataChunk _ _ => none
   | .Malformed stream f => some (.malformed stream.val (fault f))
   | .Decoder stream i => some (.decoder stream.val (decoderInstr i))
   | .Encoder stream i => some (.encoder stream.val (encoderInstr i))
@@ -291,20 +293,30 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .IncreasePush push => some (.increasePush push.val)
   | .Drain l u => some (.drain l.val u.val)
 
-/-- Every Rust event but `UnknownData` is exactly the spec input `fromRust`
-gives. -/
+/-- Every Rust event but `UnknownData`, `DataChunk` and `Frame` is exactly
+the spec input `fromRust` gives. -/
 theorem fromRust_of {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event} (h : EventRel ev e)
     (known : ∀ stream length, ev ≠ .UnknownData stream length)
+    (notData : ∀ stream length, ev ≠ .DataChunk stream length)
     (notFrame : ∀ stream f d, ev ≠ .Frame stream f d) : fromRust ev = some e := by
   cases ev <;> simp only [EventRel] at h <;> (try subst h) <;> (try rfl)
   · rename_i stream length
     exact absurd rfl (known stream length)
+  · rename_i stream length
+    exact absurd rfl (notData stream length)
   · rename_i stream f d
     exact absurd rfl (notFrame stream f d)
 
 /-- The spec's scheduler never chooses unknown stream octets. -/
 theorem dispatch_known (c : Http3Engine.Config) (a : Http3Engine.Connection) (o : Http3Engine.Opportunity)
     (stream : Nat) (bytes : Http3Engine.Bytes) : Http3Engine.dispatch c a o ≠ some (.unknownData stream bytes) := by
+  classical
+  intro h
+  cases o <;> simp only [Http3Engine.dispatch] at h <;> (repeat' split at h) <;> simp_all
+
+/-- The spec's scheduler never chooses DATA payload. -/
+theorem dispatch_no_data (c : Http3Engine.Config) (a : Http3Engine.Connection) (o : Http3Engine.Opportunity)
+    (stream : Nat) (bytes : Http3Engine.Bytes) : Http3Engine.dispatch c a o ≠ some (.dataChunk stream bytes) := by
   classical
   intro h
   cases o <;> simp only [Http3Engine.dispatch] at h <;> (repeat' split at h) <;> simp_all
@@ -679,11 +691,15 @@ theorem rust_drive {trust : Http3Engine.SetupTrust} (config : Http3Engine.Config
             rintro stream length rfl
             obtain ⟨bytes, _, he⟩ := hsr
             exact dispatch_known st.c st.a o' _ _ (he ▸ hdo)
+          have notData : ∀ stream length, ev ≠ .DataChunk stream length := by
+            rintro stream length rfl
+            obtain ⟨bytes, _, he⟩ := hsr
+            exact dispatch_no_data st.c st.a o' _ _ (he ▸ hdo)
           have notFrame : ∀ stream f d, ev ≠ .Frame stream f d := by
             rintro stream f d rfl
             obtain ⟨v, x, r, _, he⟩ := hsr
             exact dispatch_no_frame st.c st.a o' _ _ _ _ _ (he ▸ hdo)
-          have hfr := fromRust_of hsr known notFrame
+          have hfr := fromRust_of hsr known notData notFrame
           obtain ⟨o2, ho2, hready⟩ := inst_ready st hsr
           have key : ∃ b, Http3.ready st.s ev = ok b ∧
               (b = true ↔ (rustEngine ROWS LOWER UPPER).ready (.running st) e = true) := by

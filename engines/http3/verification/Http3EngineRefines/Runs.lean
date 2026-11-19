@@ -741,6 +741,7 @@ theorem server_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
         simp only [EventRel, Http3Engine.Event.retireStream.injEq] at hrel
         exact ⟨x, rfl, hrel.symm⟩
       | UnknownData w l => obtain ⟨_, _, h⟩ := hrel; cases h
+      | DataChunk w l => obtain ⟨_, _, h⟩ := hrel; cases h
       | Frame w f d => obtain ⟨_, _, _, _, h⟩ := hrel; cases h
       | _ => simp only [EventRel] at hrel; cases hrel
     obtain ⟨x, rfl, hxv⟩ := isRetire
