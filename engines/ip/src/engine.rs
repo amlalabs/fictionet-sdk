@@ -1657,6 +1657,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if now >= TIME_LIMIT {
             return false;
         }
+        // The histories go first: what fits is decided with the storage
+        // they free (`Machine.tick` releases them before anything is queued).
+        self.expire_recent(now);
+        self.expire_sent(now);
         let aging = self.aging_due(now);
         let long = self.due_reports(now, false);
         let shortest = self.due_reports(now, true);
@@ -1671,8 +1675,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.error_send_credit = self.refill(self.error_send_credit, elapsed);
         let old = self.now;
         self.now = now;
-        self.expire_recent(now);
-        self.expire_sent(now);
         if fits_long {
             self.announce_aging(old, now);
             self.expire_slots(now, true, false);

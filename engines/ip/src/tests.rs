@@ -1787,6 +1787,96 @@ fn time_moves_when_its_reports_do_not_fit() {
     assert!(!e.step(Message::Tick(29_999)));
 }
 
+/// Three paths lowered by a Too Big at 0, a one-octet send whose history
+/// row expires at 540000, and two held fragments, then the clock moves to
+/// 600000 with a budget of `budget(storage before that tick)`.
+fn aging_after_release(budget: impl Fn(u64) -> u64) -> Engine {
+    let mut cfg = config();
+    cfg.discover4 = true;
+    cfg.timeout4 = 120000;
+    let send = |destination: [u8; 4], size: usize| {
+        let payload = std::vec![5u8; size];
+        Send {
+            source: Address::V4(u32::from_be_bytes(HOST4)),
+            destination: Address::V4(u32::from_be_bytes(destination)),
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: true,
+            options: empty(),
+            payload: Held {
+                buf: buf(payload.clone()),
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: payload.len(),
+                },
+            },
+            receiver_limit: Some(1500),
+            initializing: false,
+        }
+    };
+    let fillers =
+        [3u16, 4].map(|id| fragments_at(id, [192, 0, 2, 77], &[9u8; 1400], &[0, 1200, 1400]));
+    let setup = |e: &mut Engine| {
+        for last in [9u8, 10, 11] {
+            assert!(e.step(Message::Send(send([192, 0, 2, last], 8))));
+            let sent = frame_bytes(&e.take_transmitted().unwrap());
+            let packet = too_big4([192, 0, 2, 254], &sent[..28], 1200);
+            assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+            assert!(matches!(e.take_received(), Some(Output::PathMtuChanged(_))));
+            assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
+            assert!(e.take_received().is_none());
+        }
+        assert_eq!(e.paths.len(), 3);
+        // The three rows expire; no path is due yet.
+        assert!(e.step(Message::Tick(300000)));
+        assert!(e.sent.is_empty());
+        assert!(e.take_received().is_none());
+        assert!(e.step(Message::Send(send([192, 0, 2, 12], 1))));
+        assert!(e.take_transmitted().is_some());
+        assert_eq!(e.sent.len(), 1);
+        assert_eq!(sent_storage(e.sent.get(0).unwrap()), 22);
+        assert!(e.step(Message::Tick(539000)));
+        for filler in &fillers {
+            assert!(e.step(Message::Packet4(buf(filler[0].clone()), LinkCast::Unicast)));
+        }
+        assert_eq!(e.slots.len(), 2);
+        assert!(e.take_received().is_none());
+    };
+    let mut probe: Engine = Ip::new(cfg, 0).unwrap();
+    setup(&mut probe);
+    cfg.state_budget = budget(probe.storage());
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    setup(&mut e);
+    assert_eq!(e.storage(), probe.storage());
+    assert!(e.step(Message::Tick(600000)));
+    assert_eq!(e.now(), 600000);
+    assert!(e.sent.is_empty());
+    assert_eq!(e.slots.len(), 2);
+    assert_eq!(recount(&mut e), e.storage());
+    e
+}
+
+/// `Machine.tick` releases the expired histories before it queues, so a
+/// notice fits in the storage they free. The three notices take 27 octets
+/// and the expired row frees 22: at a budget 5 octets over the storage
+/// before the tick they fill it exactly; one octet below, nothing is
+/// queued (`Transition.tickFull`) and the row is released all the same.
+#[test]
+fn aging_notices_fit_in_the_storage_the_tick_releases() {
+    let mut fits = aging_after_release(|before| before + 5);
+    assert_eq!(fits.storage(), fits.config.state_budget);
+    let mut notices = 0;
+    while let Some(o) = fits.take_received() {
+        assert!(matches!(o, Output::PathMtuProbeDue(ref n) if n.mtu == 1200));
+        notices += 1;
+    }
+    assert_eq!(notices, 3);
+    let mut full = aging_after_release(|before| before + 4);
+    assert!(full.take_received().is_none());
+    assert_eq!(full.storage() + 22, full.config.state_budget - 4);
+}
+
 #[test]
 fn the_queries_answer_as_the_messages_do() {
     let mut rng = Rng(0x9e7a_0000_0000_0023);
