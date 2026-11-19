@@ -1,4 +1,5 @@
 import TcpEngineSpec.SentOrder
+import TcpEngineSpec.UpQueued
 import TcpEngineSpec.InnerFrame
 import TcpEngineSpec.CarriedFold
 import TcpEngineSpec.SendSide
@@ -81,7 +82,7 @@ theorem dispatchSent_sendFacts {t : Tcb} {c : Choice} {count : Nat} (h : t.SendF
   obtain ⟨a1, a2, a3⟩ :=
     idleRestart_allowanceWord t.congestion c (t.now - t.lastSentAt) t.rtt.rto
   refine ⟨⟨⟨hm, h.1.1.2⟩, ⟨?_, h.1.2.1.2⟩, fun _ => ?_⟩, h.2.1, ⟨?_, ?_, h.allowance.2.2⟩,
-    SentOrder.append h.sentOrder _ rfl rfl⟩
+    SentOrder.append h.sentOrder _ rfl rfl, Tcb.UpQueued.of_past (UpQueued.sending_past _ send)⟩
   · intro x hx
     change x ∈ t.outstanding ++ [dispatchEntry t c count] at hx
     rcases List.mem_append.mp hx with hx | hx
