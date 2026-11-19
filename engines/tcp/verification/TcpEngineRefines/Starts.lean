@@ -350,4 +350,27 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
 
 #print axioms starts
 
+/-- `starts` in core's form (`Machines.Starts`, the constructor part of a
+machine's refinement): for every configuration, `Tcp::new` with the world's
+services value returns; an engine it builds is related by `RelOver` to a
+state of `machine W (startOf ..)` that meets the machine's `init` (the
+configured start with an empty trace); and a refusal means the
+configuration is not one `Accepts` takes. -/
+theorem starts_machine (W : World B S)
+    (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) (sv : S)
+    (serves : W.Serves sv) :
+    Machines.Starts
+      (fun c => Tcp.new SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER W.asRef W.asMut
+        W.clone W.services c sv)
+      (fun c => machine W (startOf W IPQ USERQ SENT c)) (RelOver W)
+      (Accepts W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) := by
+  intro c
+  have h := starts W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER c sv serves
+  by_cases acc : Accepts W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER c
+  · obtain ⟨s, e, rel, init⟩ := h.1 acc
+    exact ⟨some s, e, (startOf W IPQ USERQ SENT c, ⟨[], [], [], []⟩), ⟨init, rfl⟩, rel⟩
+  · exact ⟨none, h.2 acc, acc⟩
+
+#print axioms starts_machine
+
 end TcpEngineRefines
