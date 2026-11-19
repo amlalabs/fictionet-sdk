@@ -295,7 +295,8 @@ theorem Body.outlets {W : World B S}
     (q1 : queue.Queue (types.Notice B) USERQ) (a : Array (Option (rules.Fx B)) 24#usize) :
     Body W { s with ip := q, user := q1, fx := a } t :=
   ⟨b.tcb, b.window, b.send, b.gather, b.board, b.deferredLen, b.deferredFull, b.deferred,
-    b.retained, b.retainedExact, b.options, b.sentCapacity, b.clock, b.recvFits, b.sackFits⟩
+    b.deferredExact, b.retained, b.retainedExact, b.retainedFormed,
+    b.options, b.sentCapacity, b.clock, b.recvFits, b.sackFits⟩
 
 theorem Going.outlets {W : World B S} {st u : TcpSpec.Tcb}
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} (g : Going W st s u)
