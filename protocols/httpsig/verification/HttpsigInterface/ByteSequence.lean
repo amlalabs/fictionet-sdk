@@ -10,8 +10,8 @@ open fictionet_proto_httpsig
 
 namespace HttpsigInterface
 
-private def digit64 (c : Char) : Bool := (StructuredFields.sextet c).isSome
-private def pad64 (c : Char) : Bool := c == '='
+def digit64 (c : Char) : Bool := (StructuredFields.sextet c).isSome
+def pad64 (c : Char) : Bool := c == '='
 
 private def sextetValue (c : U8) : Nat :=
   if (c >= 65#u8) && (c <= 90#u8) then c.val - 65
@@ -86,67 +86,37 @@ private theorem advance64 (input : Slice U8) (pos : Usize) (c : U8) (rest : List
   rw [nextVal]
   exact (List.cons.inj ((List.drop_eq_getElem_cons inside).symm.trans dropEq)).2
 
-private theorem scan64 (test : Char → Bool) (loop : Usize → Result Usize)
-    (input : Slice U8) (eof : test (charOf 0#u8) = false)
-    (step : ∀ pos, loop pos = (do
-      let c ← sf.byte input pos
-      if test (charOf c) then
-        let next ← pos + 1#usize
-        loop next
-      else .ok pos))
-    (suffix : List U8) :
-    ∀ pos, input.val.drop pos.val = suffix →
-      ∃ stop, loop pos = .ok stop ∧
-        stop.val = pos.val + (StructuredFields.takeWhile test (suffix.map charOf)).1.length ∧
-        (input.val.drop stop.val).map charOf =
-          (StructuredFields.takeWhile test (suffix.map charOf)).2 := by
-  induction suffix with
-  | nil =>
-    intro pos dropEq
-    rw [step pos]
-    refine ⟨pos, by simp [byte_from_drop, dropEq, eof, bind_ok], rfl, ?_⟩
-    simp only [dropEq, List.map_nil, StructuredFields.takeWhile]
-  | cons c rest ih =>
-    intro pos dropEq
-    rw [step pos]
-    simp only [byte_from_drop, dropEq, List.head?_cons, Option.getD_some,
-      bind_ok, List.map_cons, StructuredFields.takeWhile]
-    cases matched : test (charOf c) with
-    | false =>
-      refine ⟨pos, rfl, by simp, ?_⟩
-      rw [dropEq]
-      rfl
-    | true =>
-      obtain ⟨next, inc, nextVal, dropNext⟩ := advance64 input pos c rest dropEq
-      obtain ⟨stop, run, stopVal, tail⟩ := ih next dropNext
-      refine ⟨stop, by simp [inc, bind_ok, run], ?_, ?_⟩
-      · simp [stopVal, nextVal]; omega
-      · simpa using tail
-
 private theorem scan_digits64 (input : Slice U8) (pos : Usize) :
-    ∃ stop, sf.payload.scan_base64_loop0 input pos = .ok stop ∧
-      stop.val = pos.val +
-        (StructuredFields.takeWhile digit64 ((input.val.drop pos.val).map charOf)).1.length ∧
-      (input.val.drop stop.val).map charOf =
-        (StructuredFields.takeWhile digit64 ((input.val.drop pos.val).map charOf)).2 := by
-  apply scan64 digit64 (sf.payload.scan_base64_loop0 input) input (by decide)
-  case a => rfl
+    PrefixScan input digit64 pos (input.val.drop pos.val) (sf.payload.scan_base64_loop0 input pos) := by
+  apply scan_prefix_with_work digit64 (sf.payload.scan_base64_loop0 input) input (by decide) _ _ _ rfl
   intro cursor
   rw [sf.payload.scan_base64_loop0]
   obtain ⟨v, run, cls⟩ := (byte64 (((input.val.drop cursor.val).head?).getD 0#u8)).1
   simp only [byte_from_drop, bind_ok, run, ← cls, decide_eq_true_eq]
 
 private theorem scan_padding64 (input : Slice U8) (pos : Usize) :
-    ∃ stop, sf.payload.scan_base64_loop1 input pos = .ok stop ∧
-      stop.val = pos.val +
-        (StructuredFields.takeWhile pad64 ((input.val.drop pos.val).map charOf)).1.length ∧
-      (input.val.drop stop.val).map charOf =
-        (StructuredFields.takeWhile pad64 ((input.val.drop pos.val).map charOf)).2 := by
-  apply scan64 pad64 (sf.payload.scan_base64_loop1 input) input (by decide)
-  case a => rfl
+    PrefixScan input pad64 pos (input.val.drop pos.val) (sf.payload.scan_base64_loop1 input pos) := by
+  apply scan_prefix_with_work pad64 (sf.payload.scan_base64_loop1 input) input (by decide) _ _ _ rfl
   intro cursor
   rw [sf.payload.scan_base64_loop1]
   simp [byte_from_drop, bind_ok, pad64, (byte64 _).2.1]
+
+/-- The two translated Base64 scans advance through disjoint extents.
+    Each contributes a terminal guard, even when the following padding
+    check or closing delimiter rejects the Byte Sequence. -/
+theorem scan_base64_work (input : Slice U8) (pos : Usize) (inside : pos.val ≤ input.val.length) :
+    ∃ digitEnd stop,
+      sf.payload.scan_base64 input pos = .ok (digitEnd, stop) ∧
+      pos.val ≤ digitEnd.val ∧ digitEnd.val ≤ stop.val ∧ stop.val ≤ input.val.length ∧
+      prefixScanWork digit64 (input.val.drop pos.val) +
+        prefixScanWork pad64 (input.val.drop digitEnd.val) = stop.val - pos.val + 2 ∧
+      prefixScanWork digit64 (input.val.drop pos.val) +
+        prefixScanWork pad64 (input.val.drop digitEnd.val) ≤ input.val.length - pos.val + 2 := by
+  obtain ⟨digitEnd, digits, digitPos, _, digitWork, digitBound⟩ := scan_digits64 input pos
+  obtain ⟨stop, padding, padPos, _, padWork, padBound⟩ := scan_padding64 input digitEnd
+  simp only [List.length_drop] at digitBound padBound
+  refine ⟨digitEnd, stop, by simp [sf.payload.scan_base64, digits, padding, bind_ok],
+    by omega, by omega, by omega, by omega, by omega⟩
 
 private def padding64 (digits pads : Nat) : Prop :=
   digits % 4 ≠ 1 ∧ (pads = 0 ∨ (digits % 4 ≠ 0 ∧ pads ≤ 4 - digits % 4))
@@ -400,12 +370,28 @@ private theorem bare_bytes64 (reader : sf.Reader) (input : Slice U8)
   simp only [sf.Reader.bare, sf.Reader.peek, opening, bind_ok]
   rfl
 
+/-- The two Base64 scans reached after the opening colon. -/
+def ByteSequenceScanRun (input : Slice U8) (reader next : sf.Reader) (work : Nat) : Prop :=
+  ∃ start digitEnd finish,
+    sf.Reader.take reader input 58#u8 = .ok (.Ok (), {reader with «at» := start}) ∧
+    start.val = reader.at.val + 1 ∧
+    sf.payload.scan_base64 input start = .ok (digitEnd, finish) ∧
+    start.val ≤ finish.val ∧ finish.val ≤ next.at.val ∧ work = finish.val - start.val + 2 ∧
+    work = prefixScanWork digit64 (input.val.drop start.val) +
+      prefixScanWork pad64 (input.val.drop digitEnd.val)
+
+theorem byte_sequence_scan_run_bound (trace : ByteSequenceScanRun input reader next work) :
+    work ≤ next.at.val - reader.at.val + 1 := by
+  obtain ⟨start, digitEnd, finish, _, advance, _, scanned, within, count, _⟩ := trace
+  omega
+
 /-- The translated Byte Sequence parser agrees with the RFC model on acceptance
     and returns the encoded body span and the position after the closing colon. -/
-theorem byte_sequence_refines_bounded (reader : sf.Reader) (input : Slice U8) (body : List U8)
+theorem byte_sequence_refines_with_work (reader : sf.Reader) (input : Slice U8) (body : List U8)
     (opening : input.val.drop reader.at.val = 58#u8 :: body) :
     ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
       reader.at.val < next.at.val ∧ next.at.val ≤ input.val.length ∧
+      (∃ work, ByteSequenceScanRun input reader next work) ∧
       match StructuredFields.bare (':' :: body.map charOf) with
       | some (.bytes value, tail) =>
         ∃ start finish : Usize, result = .Ok (.Bytes ⟨start, finish⟩) ∧
@@ -422,10 +408,10 @@ theorem byte_sequence_refines_bounded (reader : sf.Reader) (input : Slice U8) (b
   have taken := take64 reader input
   simp only [first, List.head?_cons, eq_self, ite_true, List.tail_cons] at taken
   obtain ⟨start, openRead, startVal, startSuffix⟩ := taken
-  obtain ⟨digitEnd, scanD, digitVal, digitSuffix⟩ := scan_digits64 input start
+  obtain ⟨digitEnd, scanD, digitVal, digitSuffix, digitWork, _⟩ := scan_digits64 input start
   rcases digitSplit : StructuredFields.takeWhile digit64 (body.map charOf) with ⟨digits, afterDigits⟩
   rw [startSuffix, digitSplit] at digitVal digitSuffix
-  obtain ⟨finish, scanP, finishVal, finishSuffix⟩ := scan_padding64 input digitEnd
+  obtain ⟨finish, scanP, finishVal, finishSuffix, paddingWork, _⟩ := scan_padding64 input digitEnd
   rcases padSplit : StructuredFields.takeWhile pad64 afterDigits with ⟨pads, afterPads⟩
   rw [digitSuffix, padSplit] at finishVal finishSuffix
   have digitPos : digitEnd.val = start.val + digits.length := digitVal
@@ -438,6 +424,9 @@ theorem byte_sequence_refines_bounded (reader : sf.Reader) (input : Slice U8) (b
   have padLen : padCount.val = pads.length := by omega
   have scanRun : sf.payload.scan_base64 input start = .ok (digitEnd, finish) := by
     simp [sf.payload.scan_base64, scanD, scanP, bind_ok]
+  have scanTrace (next : sf.Reader) (within : finish.val ≤ next.at.val) :
+      ∃ work, ByteSequenceScanRun input reader next work :=
+    ⟨_, ⟨start, digitEnd, finish, openRead, startVal, scanRun, by omega, within, by omega, rfl⟩⟩
   have check := translated_padding64 digitCount padCount
   rw [digitLen, padLen] at check
   have bareRun := bare_bytes64 reader input peek
@@ -472,6 +461,7 @@ theorem byte_sequence_refines_bounded (reader : sf.Reader) (input : Slice U8) (b
       (failed : sf.payload.Reader.bytes reader input = .ok (.Err .Syntax, last)) :
       ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
       reader.at.val < next.at.val ∧ next.at.val ≤ input.val.length ∧
+      (∃ work, ByteSequenceScanRun input reader next work) ∧
         match StructuredFields.bare (':' :: body.map charOf) with
         | some (.bytes value, tail) =>
           ∃ start finish : Usize, result = .Ok (.Bytes ⟨start, finish⟩) ∧
@@ -480,7 +470,7 @@ theorem byte_sequence_refines_bounded (reader : sf.Reader) (input : Slice U8) (b
             StructuredFields.decode64
               (((input.val.drop start.val).take (finish.val - start.val)).map charOf) = some value
         | _ => result = .Err .Syntax := by
-    refine ⟨.Err .Syntax, last, ?_, rfl, ?_, finishBound, ?_⟩
+    refine ⟨.Err .Syntax, last, ?_, rfl, ?_, finishBound, scanTrace last (Nat.le_refl _), ?_⟩
     · simp [bareRun, failed, bind_ok, branch_syntax, residual_syntax]
     · change reader.at.val < finish.val
       omega
@@ -526,7 +516,7 @@ theorem byte_sequence_refines_bounded (reader : sf.Reader) (input : Slice U8) (b
           have mappedLength := congrArg List.length finishSuffix
           simp only [List.length_map, List.length_drop, List.length_cons] at mappedLength
           omega
-        refine ⟨.Ok (.Bytes ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl, ?_, beforeEnd, ?_⟩
+        refine ⟨.Ok (.Bytes ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl, ?_, beforeEnd, scanTrace _ (by change finish.val ≤ stop.val; omega), ?_⟩
         · simp [bareRun, read, bind_ok, branch_ok]
         · change reader.at.val < stop.val
           omega
@@ -546,6 +536,22 @@ theorem byte_sequence_refines_bounded (reader : sf.Reader) (input : Slice U8) (b
       simp [sf.payload.Reader.bytes, openRead, scanRun, digitSub, padSub, check, valid,
         last, bind_ok, branch_ok, branch_syntax, residual_syntax]
     exact reject (fun h => valid h.1) failed
+
+theorem byte_sequence_refines_bounded (reader : sf.Reader) (input : Slice U8) (body : List U8)
+    (opening : input.val.drop reader.at.val = 58#u8 :: body) :
+    ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
+      reader.at.val < next.at.val ∧ next.at.val ≤ input.val.length ∧
+      match StructuredFields.bare (':' :: body.map charOf) with
+      | some (.bytes value, tail) =>
+        ∃ start finish : Usize, result = .Ok (.Bytes ⟨start, finish⟩) ∧
+          start.val = reader.at.val + 1 ∧ start.val ≤ finish.val ∧ finish.val + 1 = next.at.val ∧
+          next.at.val ≤ input.val.length ∧ (input.val.drop next.at.val).map charOf = tail ∧
+          StructuredFields.decode64
+            (((input.val.drop start.val).take (finish.val - start.val)).map charOf) = some value
+      | _ => result = .Err .Syntax := by
+  obtain ⟨result, next, run, used, forward, bound, _, correct⟩ :=
+    byte_sequence_refines_with_work reader input body opening
+  exact ⟨result, next, run, used, forward, bound, correct⟩
 
 /-- The translated Byte Sequence parser agrees with the RFC model on acceptance
     and returns the encoded body span and the position after the closing colon. -/
@@ -575,13 +581,13 @@ theorem base64_digits_refines (input : Slice U8) :
             (fun c => (StructuredFields.sextet c).isSome) (input.val.map charOf)).1.length ∧
           count.val ≤ input.val.length := by
   let zero : Usize := 0#usize
-  obtain ⟨digitEnd, scanD, digitVal, digitSuffix⟩ := scan_digits64 input zero
+  obtain ⟨digitEnd, scanD, digitVal, digitSuffix, _, _⟩ := scan_digits64 input zero
   have zeroVal : zero.val = 0 := rfl
   simp only [zeroVal, Nat.zero_add, List.drop_zero] at digitVal digitSuffix
   rcases digitSplit : StructuredFields.takeWhile digit64 (input.val.map charOf) with
     ⟨digits, afterDigits⟩
   rw [digitSplit] at digitVal digitSuffix
-  obtain ⟨finish, scanP, finishVal, finishSuffix⟩ := scan_padding64 input digitEnd
+  obtain ⟨finish, scanP, finishVal, finishSuffix, _, _⟩ := scan_padding64 input digitEnd
   rcases padSplit : StructuredFields.takeWhile pad64 afterDigits with ⟨pads, afterPads⟩
   rw [digitSuffix, padSplit] at finishVal finishSuffix
   have finishPos : finish.val = digitEnd.val + pads.length := finishVal

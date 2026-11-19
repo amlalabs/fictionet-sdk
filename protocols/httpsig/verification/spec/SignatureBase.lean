@@ -1,6 +1,7 @@
 module
 
 public import StructuredFields
+public import SignatureBase.Query
 
 @[expose] public section
 
@@ -10,19 +11,24 @@ namespace SignatureBase
     by the HTTP/1.1 parser. -/
 abbrev FieldLines := List (String × List UInt8)
 
+inductive QueryFormat where
+  | uninterpreted | form
+  deriving Repr, DecidableEq
+
 /-- Request context from HTTP, including the reconstructed target URI and the
-    separately available components. Query pairs have undergone form decoding
-    and re-encoding as specified by RFC 9421 §2.2.8. -/
+    separately available components. The port contains its original digits,
+    including any leading zeros. The query format records whether the query
+    portion uses HTML form parameters under RFC 9421 §2.2.8. -/
 structure Request where
   method : String
   targetUri : Option String := none
   host : Option String := none
-  port : Option Nat := none
+  port : Option String := none
   scheme : Option String := none
   requestTarget : Option String := none
   path : Option String := none
   query : Option String := none
-  queryParameters : Option (List (String × String)) := none
+  queryFormat : QueryFormat := .uninterpreted
   deriving Repr, DecidableEq
 
 inductive Control where
@@ -199,19 +205,26 @@ def fieldValue (sf : StructuredFields) (message : Message) (c : Component) : Opt
       else if c.params.contains .bs then some (joinWith ", " (values.map byteSequence))
       else (values.mapM asciiOctets).map (joinWith ", ")
 
+/-- RFC 9421 §2.2.3 lowercases the host and omits the default port. The
+    significant digits determine whether a port is the scheme's default. -/
 def authority (request : Request) : Option String := do
   let host ← request.host
   let scheme := request.scheme.map lowercase
-  let suffix := match request.port with
-    | none => ""
+  let suffix ← match request.port with
+    | none => some ""
     | some port =>
-        if (scheme == some "http" && port == 80) || (scheme == some "https" && port == 443)
-        then "" else ":" ++ toString port
+        if !(port.toList.all StructuredFields.digits) then none else
+        let significant := String.ofList (port.toList.dropWhile (· == '0'))
+        some (if port = "" ∨ (scheme = some "http" ∧ significant = "80") ∨
+          (scheme = some "https" ∧ significant = "443")
+          then "" else ":" ++ port)
   return lowercase host ++ suffix
 
 def queryValue (request : Request) (c : Component) : Option String := do
+  if request.queryFormat ≠ .form then none else
   let name ← c.params.findSome? (fun p => match p with | .name n => some n | _ => none)
-  let pairs ← request.queryParameters
+  let query ← request.query
+  let pairs := encodedFormPairs query.toUTF8.toList
   match pairs.filter (fun pair => pair.1 == name) with
   | [(_, value)] => some value
   | _ => none
@@ -231,7 +244,7 @@ def requestValue (request : Request) (c : Component) : Option String :=
 def derivedValue (message : Message) (c : Component) : Option String :=
   match message.control with
   | .request request => requestValue request c
-  | .response status => if c.name == "@status" && 100 ≤ status && status ≤ 999
+  | .response status => if c.name == "@status" && 100 ≤ status && status ≤ 599
       then some (String.ofList (StructuredFields.natDigits status)) else none
 
 def selectMessage (context : Context) (c : Component) : Option Message :=
@@ -477,13 +490,29 @@ def decodeFieldLine (decode : StructuredFields.Member → Except Error α) (line
   entries.reverse.mapM fun (label, member) => do
     return (String.ofList label, ← decode member)
 
-/-- Parse and pair the independently ordered field occurrences.
-    Both header and trailer occurrences can be supplied by the HTTP layer. -/
-def parseSignatureFields (inputs signatures : List (List UInt8)) :
+/-- Combine the occurrences of one field name within one HTTP section
+    before decoding its Dictionary. A present signature field has at least one member. -/
+def decodeFieldSection (decode : StructuredFields.Member → Except Error α)
+    (lines : List (List UInt8)) : Except Error (List (String × α)) := do
+  if lines.isEmpty then return []
+  let entries ← decodeFieldLine decode ([44, 32].intercalate (lines.map trimOWS))
+  if entries.isEmpty then throw .malformedField
+  return entries
+
+/-- Parse the header and trailer sections separately and enforce label
+    uniqueness and pairing across the whole message. -/
+def parseSignatureSections (headerInputs headerSignatures trailerInputs trailerSignatures : List (List UInt8)) :
     Except Error (List (String × Input × List UInt8)) := do
-  let inputs ← inputs.mapM (decodeFieldLine decodeInput)
-  let signatures ← signatures.mapM (decodeFieldLine decodeSignature)
-  pairFields inputs signatures
+  let inputs ← decodeFieldSection decodeInput headerInputs
+  let signatures ← decodeFieldSection decodeSignature headerSignatures
+  let trailingInputs ← decodeFieldSection decodeInput trailerInputs
+  let trailingSignatures ← decodeFieldSection decodeSignature trailerSignatures
+  pairFields [inputs, trailingInputs] [signatures, trailingSignatures]
+
+/-- Parse and pair signature fields supplied in one header section. -/
+def parseSignatureFields (inputs signatures : List (List UInt8)) :
+    Except Error (List (String × Input × List UInt8)) :=
+  parseSignatureSections inputs signatures [] []
 
 inductive AAuthEndpoint where
   | resource | permissionServer | authorizationServer | revocation

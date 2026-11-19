@@ -19,7 +19,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::fields::tail]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 def fields.tail
   (bytes : Slice Std.U8) («from» : Std.Usize) : Result (Slice Std.U8) := do
   let o ←

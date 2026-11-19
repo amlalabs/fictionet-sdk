@@ -110,7 +110,7 @@ fn write_path(path: &[u8], out: &mut [u8]) -> Result<usize, Error> {
     write_derived(path, out)
 }
 
-fn validate_derived(value: &[u8]) -> Result<(), Error> {
+const fn validate_derived(value: &[u8]) -> Result<(), Error> {
     if value.is_empty() {
         return Ok(());
     }
@@ -186,7 +186,7 @@ fn write_authority(authority: &[u8], scheme: &[u8], out: &mut [u8]) -> Result<us
     write_lowercase(authority, out)
 }
 
-fn write_status(status: u16, out: &mut [u8]) -> Result<usize, Error> {
+const fn write_status(status: u16, out: &mut [u8]) -> Result<usize, Error> {
     if !matches!(status, 100..=599) {
         return Err(Error::Invalid);
     }
@@ -231,14 +231,15 @@ fn write_field(
     let input = &scratch.bytes[..combined.len_bytes];
     let count = sf::parse(input, kind, scratch.nodes)?;
     let nodes = &scratch.nodes[..count];
-    let mut index = 0;
-    if flags & KEY != 0 {
-        index = super::lookup(input, nodes, key)?;
-    }
+    let index = if flags & KEY != 0 {
+        super::lookup(input, nodes, key)?
+    } else {
+        0
+    };
     Ok(sf::write_node(input, nodes, index, out)?)
 }
 
-fn selected_fields(fields: &[Field], range: Span) -> Result<&[Field], Error> {
+pub(super) fn selected_fields(fields: &[Field], range: Span) -> Result<&[Field], Error> {
     if range.end > fields.len() {
         return Err(Error::Invalid);
     }
@@ -253,6 +254,18 @@ struct Combined {
     kind: Option<FieldKind>,
 }
 
+#[derive(Clone, Copy)]
+enum FieldOccurrences {
+    Absent,
+    Present,
+}
+
+impl FieldOccurrences {
+    const fn is_absent(self) -> bool {
+        matches!(self, Self::Absent)
+    }
+}
+
 fn combine_fields(
     name: &[u8],
     fields: &[Field],
@@ -260,21 +273,21 @@ fn combine_fields(
     out: &mut [u8],
 ) -> Result<Combined, Error> {
     let mut index = 0;
-    let mut count = 0;
+    let mut occurrences = FieldOccurrences::Absent;
     let mut combined = Combined {
         len_bytes: 0,
         kind: None,
     };
     loop {
         if index == fields.len() {
-            if count == 0 {
+            if occurrences.is_absent() {
                 return Err(Error::Missing);
             }
             return Ok(combined);
         }
         let field = &fields[index];
         if equal_ci(field.name.of(bytes)?, name) {
-            if count == 0 {
+            if occurrences.is_absent() {
                 combined.kind = field.structured;
             } else {
                 append(out, &mut combined.len_bytes, b", ")?;
@@ -284,10 +297,19 @@ fn combine_fields(
                 ByteMode::Ascii,
                 &mut out[combined.len_bytes..],
             )?;
-            count += 1;
+            occurrences = FieldOccurrences::Present;
         }
         index += 1;
     }
+}
+
+pub(super) fn combine_signature_lines(
+    name: &[u8],
+    fields: &[Field],
+    bytes: &[u8],
+    out: &mut [u8],
+) -> Result<usize, Error> {
+    Ok(combine_fields(name, fields, bytes, out)?.len_bytes)
 }
 
 fn write_binary_field(
@@ -318,6 +340,7 @@ fn write_binary_field(
     }
 }
 
+#[derive(Clone, Copy)]
 enum ByteMode {
     Ascii,
     Binary,
@@ -340,7 +363,7 @@ fn write_normalized(value: &[u8], mode: ByteMode, out: &mut [u8]) -> Result<usiz
             append(out, &mut pos, b" ")?;
             run = index;
         } else {
-            if !field_byte(byte, &mode) {
+            if !field_byte(byte, mode) {
                 return Err(Error::Invalid);
             }
             index += 1;
@@ -348,7 +371,7 @@ fn write_normalized(value: &[u8], mode: ByteMode, out: &mut [u8]) -> Result<usiz
     }
 }
 
-fn field_byte(byte: u8, mode: &ByteMode) -> bool {
+const fn field_byte(byte: u8, mode: ByteMode) -> bool {
     match byte {
         b'\t' | b' '..=b'~' => true,
         0x80..=0xff => matches!(mode, ByteMode::Binary),
@@ -356,7 +379,7 @@ fn field_byte(byte: u8, mode: &ByteMode) -> bool {
     }
 }
 
-fn obs_fold_end(value: &[u8], index: usize) -> Result<usize, Error> {
+const fn obs_fold_end(value: &[u8], index: usize) -> Result<usize, Error> {
     if value.len() - index < 3 {
         return Err(Error::Invalid);
     }
@@ -389,7 +412,7 @@ const fn ows(value: u8) -> bool {
     matches!(value, b' ' | b'\t')
 }
 
-fn equal_ci(left: &[u8], right: &[u8]) -> bool {
+const fn equal_ci(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;
     }
