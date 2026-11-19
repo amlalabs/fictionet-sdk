@@ -87,7 +87,7 @@ theorem largeSupported : Supported retryCodec crypto largeConfig := by
     _, h21, h22, h23⟩ := s
   refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
     by decide, h21, h22, h23.1.withCredentials rfl rfl fun cred hc s hs => ?_,
-    credentialsOk_crypto _ fun cred hc s hs => ?_⟩
+    credentialsOk_crypto _ (fun cred hc s hs => ?_), freshOk_crypto⟩
   all_goals
     simp only [largeConfig, List.mem_singleton] at hc
     subst hc
@@ -162,7 +162,7 @@ theorem largeSharedIs : largeShared = { serverStart with
     phase := .answerHello, firstHello := some clientHello, hello := some clientHello,
     randomCounter := 3, transcript := encode (.clientHello clientHello),
     localShares := [(29, List.replicate 64 0)] } := by
-  simp [largeShared, largeHeardIs, serverStart, crypto]
+  simp [largeShared, largeHeardIs, serverStart, crypto, privateKeyLimit]
 
 def largeAnswered : State :=
   commitMessage retryCodec crypto largeConfig largeShared .server (.serverHello serverReply)

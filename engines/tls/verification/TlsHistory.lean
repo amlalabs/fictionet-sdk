@@ -1194,7 +1194,11 @@ theorem Supported.greaseFree {w : Codec} {k : Crypto} {cfg : Config}
 
 theorem Supported.credentialsOk {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) : CredentialsOk k cfg :=
-  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem Supported.freshOk {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) : FreshOk k :=
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 /-- `GreaseFree` for a configuration with the same groups and ALPN list and
 other credentials. -/
