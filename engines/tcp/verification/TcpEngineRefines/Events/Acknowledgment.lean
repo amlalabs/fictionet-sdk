@@ -72,6 +72,20 @@ theorem acknowledgment_spec (W : World B S)
       TcpSpec.message, flags_ack, hiv, hi1v, options, payload, octets]
     simp [half]
 
+theorem acknowledgment_built (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14) (seg : types.Segment B)
+    (h : rules.Tcp.acknowledgment W.asRef W.asMut W.clone W.services s = ok seg) :
+    Built W.view seg := by
+  obtain ⟨i, hi, _⟩ := wire_spos _ _ r.sndNext
+  obtain ⟨a, ha, _⟩ := wire_rpos _ _ r.rcvNext
+  obtain ⟨w, hw, _⟩ := advertised_spec r scale
+  simp only [rules.Tcp.acknowledgment, hi, ha, hw, bind_ok, types.Options.absent,
+    types.Payload.empty, byte_stream.octets.Short.new, rules.message, lift] at h
+  have hs := Result.ok_injective h
+  cases hs
+  simp [Built, Raw, PayloadExact, OctetsProofs.length, octets]
+
 /-- The bare ACK, staged in the middle of an event. -/
 theorem emit_acknowledgment_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
@@ -81,6 +95,7 @@ theorem emit_acknowledgment_mid (W : World B S)
       s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [TcpSpec.acknowledgment t]) := by
   obtain ⟨seg, hseg, hv⟩ := acknowledgment_spec W s mid.body.tcb scale
   obtain ⟨s', hp, ht, m⟩ := push_fx_mid W mid (.Segment seg) room
+    (by intro p h; cases h; exact acknowledgment_built W s mid.body.tcb scale seg hseg)
   refine ⟨s', ?_, ht, ?_⟩
   · unfold rules.Tcp.emit_acknowledgment rules.Tcp.emit
     rw [hseg, bind_ok]

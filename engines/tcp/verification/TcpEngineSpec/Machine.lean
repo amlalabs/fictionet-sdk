@@ -336,7 +336,7 @@ theorem completeAck_ns (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
     unfold ackStart
     simp only [h, ↓reduceIte]
     split
-    · obtain ⟨_, _, hs⟩ := finishHandshake_shape t c
+    · obtain ⟨_, _, _, hs⟩ := finishHandshake_shape t c
       rw [hs]; exact h
     · exact h
   have acked := receiveAck_ns _ c p ack started

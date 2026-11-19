@@ -102,7 +102,6 @@ variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ D
 
 variable {E : Env B W} {issSource : TcpSpec.IssSource}
 
-local notation "Rel" => TcpHostProofs.Rel E issSource
 
 variable (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
   (asMut : core.convert.AsMut B (Slice U8)) (clone : core.clone.Clone B) (world : host.World W B)
@@ -305,12 +304,12 @@ theorem unbind_spec (binding : endpoints.Binding) :
     simp only [host.TcpHost.unbind, call, remove, bind_ok, Aeneas.Std.uncurry]
 
 /-- Source selection is IP's answer, with the requested destination and TOS. -/
-theorem source_address_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem source_address_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (remote : net.header.Address) (tos : U8) (result : Option net.header.Address)
     (source : ip.source s.ip remote tos = ok result) :
     host.TcpHost.command ip asRef asMut clone world s now (.SourceAddress remote tos) =
       ok { s with answer := some (.Source remote tos result) } ∧
-    Rel view { s with answer := some (.Source remote tos result) }
+    Rel ip E issSource view { s with answer := some (.Source remote tos result) }
       { h with answer := some (.source (addressOf remote) tos.val (result.map addressOf)) } := by
   refine ⟨?_, ?_⟩
   · simp only [host.TcpHost.command, source, bind_ok]
@@ -318,12 +317,12 @@ theorem source_address_spec (view : B → Slice U8) (h : HostView) (rel : Rel vi
   simpa only [Option.map_some, answerOf, rel.pending] using hr
 
 /-- Both segment sizes are forwarded exactly, including TOS and both addresses. -/
-theorem max_sizes_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem max_sizes_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (localAddress remote : net.header.Address) (tos : U8) (receive send : Usize)
     (sizes : ip.max_sizes s.ip localAddress remote tos = ok (receive, send)) :
     host.TcpHost.command ip asRef asMut clone world s now (.MaxSizes localAddress remote tos) =
       ok { s with answer := some (.MaxSizes localAddress remote tos receive send) } ∧
-    Rel view { s with answer := some (.MaxSizes localAddress remote tos receive send) }
+    Rel ip E issSource view { s with answer := some (.MaxSizes localAddress remote tos receive send) }
       { h with answer := some (.maxSizes (addressOf localAddress) (addressOf remote)
         tos.val receive.val send.val) } := by
   refine ⟨?_, ?_⟩
@@ -332,11 +331,11 @@ theorem max_sizes_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s 
   simpa only [Option.map_some, answerOf, rel.pending] using hr
 
 /-- Advice occupies the pending IP slot and is acknowledged with the same value. -/
-theorem advise_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem advise_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (a : endpoints.Advice) :
     host.TcpHost.command ip asRef asMut clone world s now (.Advise a) =
       ok { s with pending := some a, answer := some (.Advised a) } ∧
-    Rel view { s with pending := some a, answer := some (.Advised a) }
+    Rel ip E issSource view { s with pending := some a, answer := some (.Advised a) }
       { h with pending := some (adviceOf a), answer := some (.advised (adviceOf a)) } := by
   exact ⟨rfl, rel.slots view s h (some (.Advised a)) (some a)⟩
 

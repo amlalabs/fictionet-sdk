@@ -126,9 +126,29 @@ theorem horizon_spec : control.HORIZON ⦃ h => h.val = TcpSpec.horizon ⦄ := b
   step* by scalar_tac
   all_goals simp_all [TcpSpec.horizon, U64.size, U64.numBits]
 
-/-- `Tcb::spent` is `Engine.Spent` of the related spec engine. -/
+/-- `SentRing::front` is the first of the ring's entries. -/
+theorem front_spec {SENT : Usize} (q : send.SentRing SENT) (hh : q.head.val < SENT.val) :
+    send.SentRing.front q = ok (ringEntries q).head? := by
+  unfold send.SentRing.front
+  have len := q.entries.property
+  by_cases h : q.len.val = 0
+  · have : ¬ q.len > 0#usize := by scalar_tac
+    simp only [this, ↓reduceIte, ringEntries]
+    rw [h, List.take_zero]
+    rfl
+  · have : q.len > 0#usize := by scalar_tac
+    simp only [this, ↓reduceIte]
+    have hi : q.head.val < q.entries.length := by simp [len, hh]
+    obtain ⟨v, hv, hvv⟩ := TableProofs.ok_of_spec (Array.index_usize_spec q.entries q.head hi)
+    simp only [hv, bind_ok, ringEntries]
+    simp only [List.head?_take, h, ↓reduceIte]
+    rw [List.head?_rotate (by rw [len]; omega), hvv]
+    simp
+
+/-- `Tcb::spent` is `Engine.WordsSpent` of the related spec engine: the TCB's
+words `Engine.Spent` tests. -/
 theorem spent_spec (t : control.Tcb) (e : TcpSpec.Engine) (r : TcbRel t e.tcb) :
-    control.Tcb.spent t ⦃ b => (b = true ↔ e.Spent) ⦄ := by
+    control.Tcb.spent t ⦃ b => (b = true ↔ e.WordsSpent) ⦄ := by
   have hn := r.sndNext
   have hr := r.rcvNext
   have hd := r.delivered
@@ -147,8 +167,47 @@ theorem spent_spec (t : control.Tcb) (e : TcpSpec.Engine) (r : TcbRel t e.tcb) :
   simp only [TcpSpec.horizon] at hv
   step* by (simp only [U64.size, U64.numBits] at i1_post; omega)
   have c : i1.val = 2 ^ 32 := by simpa [U64.size, U64.numBits] using i1_post
-  simp only [TcpSpec.Engine.Spent, TcpSpec.horizon, Bool.or_eq_true, decide_eq_true_eq]
+  simp only [TcpSpec.Engine.WordsSpent, TcpSpec.horizon, Bool.or_eq_true, decide_eq_true_eq]
   constructor <;> intro x <;> scalar_tac
+
+/-- `Tcp::spent` is `Engine.Spent` of the related spec engine: the TCB's
+words (`spent_spec`), or the head entry's transmission count, which the
+relation holds exactly (`SentRel.transmissions`). -/
+theorem tcp_spent_spec (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (e : TcpSpec.Engine)
+    (body : Body W s e.tcb) :
+    ∃ b, Tcp.spent W.asRef W.asMut W.clone W.services s = ok b ∧ (b = true ↔ e.Spent) := by
+  obtain ⟨w, hw, hwv⟩ := TableProofs.ok_of_spec (spent_spec s.tcb e body.tcb)
+  obtain ⟨base, text, -, sv, -⟩ := body.send
+  obtain ⟨h, eh, hv⟩ := TableProofs.ok_of_spec horizon_spec
+  have ec : control.CYCLE = ok 4294967296#u64 := by unfold control.CYCLE; rfl
+  have cv : (4294967296#u64 : U64).val = 2 ^ 32 := rfl
+  have hrel := sv.entries
+  rw [TcpSpec.Engine.spent_iff, ← hwv]
+  unfold Tcp.spent
+  rw [front_spec s.sent sv.head, bind_ok]
+  cases hq : ringEntries s.sent with
+  | nil =>
+    rw [hq] at hrel
+    have ho : e.tcb.outstanding = [] := List.forall₂_nil_left_iff.mp hrel
+    simp only [List.head?_nil, bind_ok, hw]
+    refine ⟨_, rfl, ?_⟩
+    simp [TcpSpec.Engine.HeadSpent, ho]
+  | cons x xs =>
+    rw [hq] at hrel
+    obtain ⟨y, ys, hxy, -, ho⟩ := List.forall₂_cons_left_iff.mp hrel
+    have hhc : (4294967296#u64 : U64).val ≤ h.val := by
+      rw [hv, cv]; simp only [TcpSpec.horizon]; omega
+    obtain ⟨d, hd, hdv⟩ := TableProofs.ok_of_spec (U64.sub_spec (x := h) (y := 4294967296#u64) hhc)
+    simp only [List.head?_cons, eh, ec, hd, bind_ok, hw]
+    refine ⟨_, rfl, ?_⟩
+    have ht : x.transmissions.val = y.transmissions := hxy.transmissions
+    have hge : x.transmissions ≥ d ↔ TcpSpec.horizon - 2 ^ 32 ≤ y.transmissions := by
+      show d.val ≤ x.transmissions.val ↔ _
+      rw [hdv.1, hv, cv, ht]
+    simp only [TcpSpec.Engine.HeadSpent, ho, List.head?_cons, Option.any_some,
+      decide_eq_true_eq, Bool.or_eq_true]
+    rw [hge]
 
 /-- A `usize` has 32 or 64 bits. -/
 theorem usize_lt (x : Usize) : x.val < 2 ^ 64 := by
@@ -162,7 +221,7 @@ theorem free_spec (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_W
     Tcp.free W.asRef W.asMut W.clone W.services s n m ⦃ r => (r = true ↔ a.engine.Free n.val m.val) ⦄ := by
   obtain ⟨xs, hx, qx⟩ := rel.outlets.ip
   obtain ⟨ys, hy, qy⟩ := rel.outlets.user
-  have dl := taken_length s.deferred s.deferred_len rel.body.deferredLen rel.body.deferredFull
+  have dl := taken_length s.deferred s.deferred_len rel.body.deferredLen (rel.body.deferredFull rel.idle.2)
   have hd := congrArg List.length rel.deferred
   rw [List.length_map, dl] at hd
   have hb := rel.frame.batchReserve
@@ -223,7 +282,7 @@ theorem room_below_spec (W : World B S) (start : TcpSpec.Shell) :
         W.asRef W.asMut W.clone W.services)
       (machine W start).roomBelow (RelOver W) := by
   intro s a rel
-  obtain ⟨b, hb, hiff⟩ := TableProofs.ok_of_spec (spent_spec s.tcb a.1.engine rel.body.tcb)
+  obtain ⟨b, hb, hiff⟩ := tcp_spent_spec W s a.1.engine rel.body
   obtain ⟨o, ho, hov⟩ := TableProofs.ok_of_spec (output_room_spec W s a.1 rel)
   refine ⟨(!b) && o, ?_, ?_⟩
   · show Tcp.room_below W.asRef W.asMut W.clone W.services s = _
@@ -242,7 +301,7 @@ theorem room_above_spec (W : World B S) (start : TcpSpec.Shell) :
         DEFER W.asRef W.asMut W.clone W.services)
       (machine W start).roomAbove (RelOver W) := by
   intro s a rel
-  obtain ⟨b, hb, hiff⟩ := TableProofs.ok_of_spec (spent_spec s.tcb a.1.engine rel.body.tcb)
+  obtain ⟨b, hb, hiff⟩ := tcp_spent_spec W s a.1.engine rel.body
   obtain ⟨o, ho, hov⟩ := TableProofs.ok_of_spec (output_room_spec W s a.1 rel)
   have bp := rel.body.tcb.batchPending
   refine ⟨((!b) && !s.tcb.batch_pending) && o, ?_, ?_⟩
@@ -257,6 +316,7 @@ theorem room_above_spec (W : World B S) (start : TcpSpec.Shell) :
     cases b <;> cases o <;> cases s.tcb.batch_pending <;> simp
 
 #print axioms spent_spec
+#print axioms tcp_spent_spec
 #print axioms free_spec
 #print axioms room_below_spec
 #print axioms room_above_spec
