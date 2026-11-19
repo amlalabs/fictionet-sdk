@@ -57,7 +57,8 @@ def sendOut (s : Machine) (space : Space) (number bytes : Nat) (header : Header)
     (frames : List Frame) : List Effect :=
   [.transmit space number bytes header frames,
     .recoverySent space number bytes (frames.any Eliciting) (CountsInFlight frames)] ++
-    (if s.role = .client ∧ space = .handshake then [.recoveryDiscard .initial] else [])
+    (if s.role = .client ∧ space = .handshake ∧ s.discarded .initial = false
+      then [.recoveryDiscard .initial] else [])
 
 /-- The state after `Step.flush`. -/
 def flushed (s : Machine) (bytes : Nat) (address : Address) : Machine :=

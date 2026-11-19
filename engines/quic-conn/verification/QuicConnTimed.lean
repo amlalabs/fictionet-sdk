@@ -96,7 +96,9 @@ theorem TimerFacts.of_view {s t : Machine} (f : TimerFacts s) (v : TimerView t =
 send time and sets the timer again. -/
 theorem TimerFacts.discard {s : Machine} (f : TimerFacts s) (space : Space) :
     TimerFacts (QuicConnSpec.discard s space) := by
-  refine f.mono (Nat.le_refl _) (.inr rfl) (fun sp n r e => ?_) (fun sp => ?_)
+  refine f.mono (Nat.le_refl _)
+    (by by_cases g : s.discarded space = true <;> simp [QuicConnSpec.discard, g])
+    (fun sp n r e => ?_) (fun sp => ?_)
   · by_cases same : sp = space
     · subst same; simp [QuicConnSpec.discard] at e
     · simp only [QuicConnSpec.discard, setAt_other _ _ _ _ same] at e
@@ -1040,5 +1042,253 @@ theorem packet_settles (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr
 #print axioms settle_from
 #print axioms packet_settles
 #print axioms ack_by_deadline_punctual
+
+/-! ## Toward `packet_settles_by`: the timer at each clock advance -/
+
+/-- A row with no verdict, numbered below the step's next number, was there
+before the step unchanged. -/
+theorem settled_row {s t : Machine} {ev : Event} {out : List Effect} (h : Step s ev out t)
+    {sp : Space} {n : Nat} {r : Sent} (row : t.sent sp n = some r) (ua : r.acknowledged = false)
+    (ul : r.lost = false) (below : n < s.next sp) : s.sent sp n = some r := by
+  rcases Liveness.step_sent h sp n with same | gone | a | l | ⟨_, le⟩
+  · rw [← same]; exact row
+  · rw [gone] at row; cases row
+  · subst a
+    cases h
+    rw [Liveness.acknowledge_sent] at row
+    simp [setAt] at row
+    subst row
+    simp at ua
+  · subst l
+    cases h
+    rw [Liveness.lose_sent] at row
+    simp [setAt] at row
+    subst row
+    simp at ul
+  · omega
+
+/-- Along a trace, a row with no verdict numbered below `start`'s next number
+is the row `start` had. -/
+theorem rows_kept (tr : Trace) {start j : Nat} (sj : start ≤ j) (j_le : j ≤ tr.steps)
+    {sp : Space} {n : Nat} {r : Sent} (row : (tr.state j).sent sp n = some r)
+    (ua : r.acknowledged = false) (ul : r.lost = false) (below : n < (tr.state start).next sp) :
+    (tr.state start).sent sp n = some r := by
+  induction sj with
+  | refl => exact row
+  | @step j sj ih =>
+      have h := tr.step (show j < tr.steps by omega)
+      have mono := trace_next_mono tr sp sj (by omega)
+      exact ih (by omega) (settled_row h row ua ul (by omega))
+
+/-- RFC 9002 sections 6.1.2 and 6.2.1 (Appendix A.8: the loss timer takes
+priority over the PTO). With no other space holding a packet, once `base` has
+passed since `start` and nothing above the packet `number` is acknowledged, no
+time-threshold wait is pending at a live clock advance: a wait on a packet
+below `number` is over (`rows_kept`, `PeriodsWithin`), and `Urgent` forbids
+the advance while that loss is due. A wait on a packet at or above `number`
+needs an acknowledgment above `number`. -/
+theorem advance_no_loss_pending (tr : Trace) (urgent : Urgent tr)
+    {start j base number : Nat} {space : Space}
+    (periods : PeriodsWithin tr space start base) (sj : start ≤ j) (adv : Advances tr j)
+    (live : Live (tr.state j).phase)
+    (others : ∀ sp, sp ≠ space → ∀ n, ¬ SentHeld (tr.state j) (sp, n))
+    (below : number < (tr.state start).next space)
+    (noneAbove : ∀ l, number < l → (tr.state j).peerAcked space l = false)
+    (late : (tr.state start).now + base ≤ (tr.state j).now) : ¬ LossPending (tr.state j) := by
+  rintro ⟨sp, n, r, l, -, row, ua, ul, fl, pa, lt, acked⟩
+  have jlt := adv.1
+  by_cases hs : sp = space
+  case neg => exact others sp hs n ⟨r, row, ua, ul⟩
+  subst hs
+  by_cases nb : n < number
+  case neg => rw [noneAbove l (by omega)] at acked; cases acked
+  have rowStart := rows_kept tr sj (Nat.le_of_lt jlt) row ua ul (by omega)
+  have time := (timer_past (tr.reachable (show start ≤ tr.steps by omega))).2 sp n r rowStart
+  have delay := (periods j sj (Nat.le_of_lt jlt)).2
+  have due : Due (tr.state j) (.loss sp n) :=
+    ⟨live, r, row, ua, ul, fl, pa, l, lt, acked, .inr (by omega)⟩
+  exact urgent j adv (.loss sp n) trivial due (loss_enabled due)
+
+/-- RFC 9002 sections 6.2.1 and 6.2.4: at a clock advance where the PTO of
+`space` is set at `d`, the clock moves to at most `d`, or an expired PTO could
+not be acted on (`Stuck`). -/
+theorem advance_within_pto (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
+    {j c d : Nat} {space : Space} (adv : Advances tr j) (ev : tr.event j = .clock c)
+    (armed : PtoAt (tr.state j) space d) :
+    c ≤ d ∨ ∃ sp, Stuck tr j (.pto sp) := by
+  by_cases early : (tr.state j).now < d
+  · exact .inl (punctual j c adv.1 ev d (.pto armed) early)
+  · obtain ⟨sp, d', atSp, le', earliest⟩ := earliest_pto armed
+    have due : Due (tr.state j) (.pto sp) := ⟨d', atSp, by omega, earliest⟩
+    exact .inr ⟨sp, adv, due, urgent j adv _ trivial due⟩
+
+#print axioms rows_kept
+#print axioms advance_no_loss_pending
+#print axioms advance_within_pto
+
+
+/-! ## Idle close and retirement (RFC 9000 sections 10.1 and 10.2) -/
+
+/-- Once the connection is not live it stays so along the trace. -/
+theorem trace_not_live (tr : Trace) {i j : Nat} (ij : i ≤ j) (j_le : j ≤ tr.steps)
+    (dead : ¬ Live (tr.state i).phase) : ¬ Live (tr.state j).phase := by
+  induction ij with
+  | refl => exact dead
+  | @step j ij ih => exact step_not_live (tr.step (show j < tr.steps by omega)) (ih (by omega))
+
+/-- The step into the first state, from `n` on, at the clock value of `m`
+moves the clock to that value. -/
+theorem last_clock_step (tr : Trace) {n m : Nat} (nm : n ≤ m) (m_le : m ≤ tr.steps)
+    (moved : (tr.state n).now < (tr.state m).now) :
+    ∃ j c, n ≤ j ∧ j < m ∧ tr.event j = .clock c ∧ (tr.state j).now < c ∧
+      max (tr.state j).now c = (tr.state m).now ∧ (tr.state (j + 1)).now = (tr.state m).now := by
+  classical
+  obtain ⟨q, qSpec, qMin⟩ := exists_least (fun q => n ≤ q ∧ (tr.state q).now = (tr.state m).now)
+    ⟨m, nm, rfl⟩
+  have qm : q ≤ m := Classical.byContradiction fun gt => qMin m (by omega) ⟨nm, rfl⟩
+  have nq : n < q := by
+    rcases Nat.lt_or_ge n q with lt | ge
+    · exact lt
+    · have : q = n := by omega
+      rw [this] at qSpec; omega
+  have before : (tr.state (q - 1)).now ≠ (tr.state m).now := fun e =>
+    qMin (q - 1) (by omega) ⟨by omega, e⟩
+  have h := tr.step (show q - 1 < tr.steps by omega)
+  rw [show q - 1 + 1 = q by omega] at h
+  rcases step_now h with same | ⟨c, ev, tnow⟩
+  · exact absurd (same ▸ qSpec.2) before
+  have mx : max (tr.state (q - 1)).now c = (tr.state m).now := by rw [← tnow]; exact qSpec.2
+  refine ⟨q - 1, c, by omega, by omega, ev, ?_, mx, by rw [show q - 1 + 1 = q by omega]; exact qSpec.2⟩
+  omega
+
+/-- RFC 9000 section 10.2: closing and draining end at the close deadline.
+Needs no contract: the clock step past the deadline is `Step.expire`. -/
+theorem retirement_by (tr : Trace) {n d : Nat} (retiring : Retiring (tr.state n).phase)
+    (deadline : (tr.state n).closeDeadline = some d) (early : (tr.state n).now ≤ d) :
+    ∀ m, n ≤ m → m ≤ tr.steps → d < (tr.state m).now → (tr.state m).phase = .closed := by
+  intro m nm m_le late
+  have inv : ∀ j, n ≤ j → j ≤ tr.steps → (tr.state j).phase = .closed ∨
+      (Retiring (tr.state j).phase ∧ (tr.state j).closeDeadline = some d ∧ (tr.state j).now ≤ d) := by
+    intro j nj
+    induction nj with
+    | refl => intro _; exact .inr ⟨retiring, deadline, early⟩
+    | @step j nj ih =>
+      intro j_le
+      have h := tr.step (show j < tr.steps by omega)
+      rcases ih (by omega) with closed | ⟨ret, dl, le⟩
+      · exact (closed_no_step h closed).elim
+      rcases retiring_step h ret dl with closed | ⟨ret', dl'⟩
+      · exact .inl closed
+      refine .inr ⟨ret', dl', ?_⟩
+      rcases step_now h with same | ⟨c, ev, tnow⟩
+      · rw [same]; exact le
+      · rw [tnow]
+        refine Classical.byContradiction fun over => ?_
+        have hc : Step (tr.state j) (.clock c) (tr.output j) (tr.state (j + 1)) := ev ▸ h
+        have closed := expired_clock hc ret dl (by omega)
+        rw [closed] at ret'
+        simp [Retiring] at ret'
+  rcases inv m nm m_le with closed | ⟨-, -, le⟩
+  · exact closed
+  · omega
+
+/-- RFC 9000 section 10.1; RFC 9002 section 6.2.1: "The total length of time
+over which consecutive PTOs expire is limited by the idle timeout." While the
+idle timer is not restarted, the advertised timeouts stay within `limit` and
+the current PTO within `base`, the connection is no longer live once the clock
+has moved past one idle period. Needs no contract: the clock step past it is
+`Step.idle`. `moved` is needed because the idle check runs at clock steps. -/
+theorem idle_closes_by (tr : Trace) {n m limit base : Nat} (order : n ≤ m) (m_le : m ≤ tr.steps)
+    (quiet : ∀ k, n ≤ k → k < m → (tr.state (k + 1)).idleStart = (tr.state k).idleStart)
+    (timeout : ∀ k, n ≤ k → k ≤ m → ∃ t, EffectiveIdle (tr.state k) = some t ∧ t ≤ limit)
+    (pto : ∀ k, n ≤ k → k ≤ m → (tr.state k).pto ≤ base)
+    (late : (tr.state n).idleStart + max limit (3 * base) < (tr.state m).now)
+    (moved : (tr.state n).now < (tr.state m).now) : ¬ Live (tr.state m).phase := by
+  classical
+  obtain ⟨j, c, nj, jm, ev, -, mx, next⟩ := last_clock_step tr order m_le moved
+  have same : ∀ k, n ≤ k → k ≤ j → (tr.state k).idleStart = (tr.state n).idleStart := by
+    intro k nk
+    induction nk with
+    | refl => intro _; rfl
+    | @step k nk ih => intro kj; rw [quiet k nk (by omega)]; exact ih (by omega)
+  have h := tr.step (show j < tr.steps by omega)
+  rw [ev] at h
+  by_cases live : Live (tr.state j).phase
+  case neg => exact trace_not_live tr (show j ≤ m by omega) m_le live
+  obtain ⟨t, eff, small⟩ := timeout j nj (by omega)
+  have ptoJ := pto j nj (by omega)
+  have due : IdleDue (tr.state j) (max (tr.state j).now c) := by
+    refine ⟨live, t, eff, ?_⟩
+    rw [same j nj (Nat.le_refl _), mx]
+    have : max t (3 * (tr.state j).pto) ≤ max limit (3 * base) :=
+      Nat.max_le.mpr ⟨Nat.le_trans small (Nat.le_max_left _ _),
+        Nat.le_trans (by omega) (Nat.le_max_right _ _)⟩
+    omega
+  have closed := (idle_silent h due).1
+  have dead : ¬ Live (tr.state (j + 1)).phase := by rw [closed]; simp [Live]
+  exact trace_not_live tr (show j + 1 ≤ m by omega) m_le dead
+
+/-- RFC 9001 section 4.1; RFC 9000 section 10.1: a handshake does not outlive
+one idle period of silence. -/
+theorem handshake_ends_by (tr : Trace) {n m limit base : Nat} (order : n ≤ m) (m_le : m ≤ tr.steps)
+    (quiet : ∀ k, n ≤ k → k < m → (tr.state (k + 1)).idleStart = (tr.state k).idleStart)
+    (timeout : ∀ k, n ≤ k → k ≤ m → ∃ t, EffectiveIdle (tr.state k) = some t ∧ t ≤ limit)
+    (pto : ∀ k, n ≤ k → k ≤ m → (tr.state k).pto ≤ base)
+    (late : (tr.state n).idleStart + max limit (3 * base) < (tr.state m).now)
+    (moved : (tr.state n).now < (tr.state m).now) : (tr.state m).phase ≠ .handshaking := by
+  intro hs
+  exact idle_closes_by tr order m_le quiet timeout pto late moved (by rw [hs]; simp [Live])
+
+#print axioms retirement_by
+#print axioms idle_closes_by
+#print axioms handshake_ends_by
+
+/-! ## Every outstanding packet has a timer (task 4) -/
+
+/-- A pending time-threshold wait is a wake time. -/
+theorem loss_pending_wake {s : Machine} (lp : LossPending s) : ∃ d, WakeAt s d := by
+  obtain ⟨_, _, _, _, _, row, ua, ul, fl, pa, lt, acked⟩ := lp
+  exact ⟨_, .lossTime row ua ul fl pa lt acked⟩
+
+/-- An eligible space has a PTO time, unless the loss timer or the
+amplification limit holds it. -/
+theorem eligible_wake {s : Machine} (r : Reachable s) (live : Live s.phase) {space : Space}
+    (elig : PtoEligible s space) : AmplificationBlocked s ∨ ∃ d, WakeAt s d := by
+  by_cases blocked : AmplificationBlocked s
+  · exact .inl blocked
+  by_cases lp : LossPending s
+  · exact .inr (loss_pending_wake lp)
+  obtain ⟨n, rec, e, ua, ul, el⟩ := elig.2.1
+  obtain ⟨last, hl, -, -⟩ := timer_armed r e ua ul el
+  exact .inr ⟨_, .pto ⟨live, blocked, lp, .inl ⟨elig, last, hl, rfl⟩⟩⟩
+
+/-- RFC 9002 section 6.2.1: an outstanding ack-eliciting packet has a timer.
+`AmplificationBlocked` (section 6.2.2.1) is the only escape; a pending loss
+time is a wake (`WakeAt.lossTime`). -/
+theorem outstanding_has_wake {s : Machine} (r : Reachable s) (live : Live s.phase)
+    {space : Space} {number : Nat} {record : Sent}
+    (out : Liveness.Outstanding s space number record) (kept : s.discarded space = false)
+    (eligible : space = .application → s.phase = .confirmed) :
+    AmplificationBlocked s ∨ ∃ d, WakeAt s d := by
+  obtain ⟨row, ua, ul, el⟩ := out
+  exact eligible_wake r live ⟨kept, ⟨number, record, row, ua, ul, el⟩, eligible⟩
+
+/-- RFC 9002 section 6.2.2.1: a client that has no proof the server validated
+its address has a timer, even with nothing in flight (the anti-deadlock PTO). -/
+theorem handshake_has_wake {s : Machine} (r : Reachable s) (live : Live s.phase)
+    (client : s.role = .client) (waiting : ¬ PeerValidated s) : ∃ d, WakeAt s d := by
+  have notBlocked : ¬ AmplificationBlocked s := fun b => by rw [b.1] at client; cases client
+  by_cases some_ : ∃ sp, PtoEligible s sp
+  · obtain ⟨sp, elig⟩ := some_
+    rcases eligible_wake r live elig with b | w
+    · exact absurd b notBlocked
+    · exact w
+  by_cases lp : LossPending s
+  · exact loss_pending_wake lp
+  exact ⟨_, .pto (space := if s.writeKeys .handshake = true then .handshake else .initial)
+    ⟨live, notBlocked, lp, .inr ⟨waiting, fun other e => some_ ⟨other, e⟩, rfl, rfl⟩⟩⟩
+
+#print axioms outstanding_has_wake
+#print axioms handshake_has_wake
 
 end QuicConnSpec
