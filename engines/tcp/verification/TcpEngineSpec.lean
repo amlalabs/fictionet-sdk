@@ -2850,6 +2850,12 @@ def Event.freshIss (src : IssSource) (now : Tick) : Event → Prop
   | .activeOpen iss _ | .accept iss | .segment _ iss => wireSeq iss = wireSeq (src.at now)
   | _ => True
 
+/-- The ISS an event carries is the engine's representative, in the cycle
+`[2^32, 2^33)`. Its wire value alone is fixed by `Event.freshIss`. -/
+def Event.IssInCycle : Event → Prop
+  | .activeOpen iss _ | .accept iss | .segment _ iss => 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33
+  | _ => True
+
 /-- RFC 9293 sections 3.9 and 3.10: the public sans-I/O transition relation.
     A tick polls at most once, at the supplied time. The wake observation
     schedules remaining due work, including after output has been drained.
@@ -3058,7 +3064,7 @@ def Host.collect (h : Host) (c : Connection) : Host :=
     Application access control and port allocation are supplied by the
     embedding socket service before this call. -/
 def Host.open (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
-    (config : Tcb) (src : IssSource) (choice : Choice) : Host :=
+    (config : Tcb) (iss : Int) (choice : Choice) : Host :=
   if h.nameUsed «name» then h.answer «name» (.error .exists)
   else if active && h.quietUntil.any (fun d => decide (h.now < d)) then
     h.answer «name» (.error .resources)
@@ -3087,7 +3093,7 @@ def Host.open (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
               let e : Engine :=
                 { pair := pair, tcb := t, ipCapacity := h.engineIpCapacity,
                   userCapacity := h.engineUserCapacity, batchReserve := h.engineBatchReserve }
-              h.collect ⟨«name», enqueue e (step t choice h.now (.activeOpen ((src.forPair pair).at h.now) false)), none⟩
+              h.collect ⟨«name», enqueue e (step t choice h.now (.activeOpen iss false)), none⟩
 
 /-- RFC 9293 sections 3.1 and 3.10.7: IP supplies addresses; the endpoint
     obtains ports from the decoded header, rather than trusting a free
@@ -3119,7 +3125,7 @@ def Host.listenerFor (h : Host) (i : Incoming) : Option Listener :=
     over listeners. A wildcard listener binds to the SYN's destination.
     A segment matching neither is processed in CLOSED, including reset
     suppression. The original listener survives ACK/RST/unrelated text. -/
-def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) : Host :=
+def Host.receive (h : Host) (i : Incoming) (iss : Int) (choice : Choice) : Host :=
   let pair := i.pair
   let a := { i.arrival with broadcastDestination := i.arrival.broadcastDestination || i.destination.group }
   if i.destination ∉ h.addresses ∨ ¬validEnvelope a ∨
@@ -3127,7 +3133,7 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
   match h.connectionFor i with
   | some c => h.collect { c with
       engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now
-        (.segment a ((src.forPair pair).at c.engine.tcb.now))) }
+        (.segment a iss)) }
   | none =>
     match h.listenerFor i with
     | some l =>
@@ -3139,7 +3145,7 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
       let e : Engine :=
         { pair := pair, tcb := t, ipCapacity := h.engineIpCapacity,
           userCapacity := h.engineUserCapacity, batchReserve := h.engineBatchReserve }
-      let result := enqueue e (step t choice h.now (.segment a ((src.forPair pair).at h.now)))
+      let result := enqueue e (step t choice h.now (.segment a iss))
       let h := { h with listeners := h.listeners.filter (fun old => old.name != l.name) }
       h.collect ⟨l.name, result, some l.binding⟩
     | none =>
@@ -3147,12 +3153,12 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
         { pair := pair, tcb := { now := h.now, sourceRoute := a.returnRoute },
           ipCapacity := h.engineIpCapacity, userCapacity := h.engineUserCapacity,
           batchReserve := h.engineBatchReserve }
-      let result := enqueue e (step e.tcb choice h.now (.segment a ((src.forPair pair).at h.now)))
+      let result := enqueue e (step e.tcb choice h.now (.segment a iss))
       h.pendIp result.ipQueue
 
 /-- RFC 9293 section 3.10.2: SEND on a listener with a specified remote
     becomes active OPEN, preserving queued RECEIVE and SEND calls. -/
-def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choice : Choice) : Host :=
+def Host.command (h : Host) («name» : Nat) (e : Event) (iss : Int) (choice : Choice) : Host :=
   match h.connections.find? (fun c => c.name == «name») with
   | some c => h.collect { c with
       engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now e) }
@@ -3162,7 +3168,7 @@ def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choi
       match e, l.binding.remote with
       | .write span urgent, some _ =>
         let opened := Host.open { h with listeners := h.listeners.filter (fun old => old.name != «name») }
-          «name» l.binding true l.tcb src choice
+          «name» l.binding true l.tcb iss choice
         match opened.connections.find? (fun c => c.name == «name») with
         | none => { opened with listeners := opened.listeners ++ [l] }
         | some c =>
@@ -3218,21 +3224,47 @@ def Host.mapConnection (h : Host) («name» : Nat) (f : Engine → Engine) : Hos
 def Host.queuedIp (h : Host) : List IpOutput :=
   (h.connections.map (·.engine.ipQueue)).flatten ++ h.ipPending.flatten
 
+/-- Freshness for the socket pair resolved by active OPEN. -/
+def Host.OpenFresh (h : Host) (src : IssSource) (binding : Binding) (active : Bool)
+    (iss : Int) : Prop :=
+  ∀ remote localAddress, active = true → binding.remote = some remote →
+    binding.address.or (h.ip.source remote.address) = some localAddress →
+    wireSeq iss = wireSeq ((src.forPair ⟨⟨localAddress, binding.port⟩, remote⟩).at h.now)
+
+def Host.ReceiveFresh (h : Host) (src : IssSource) (i : Incoming) (iss : Int) : Prop :=
+  wireSeq iss = wireSeq ((src.forPair i.pair).at
+    (match h.connectionFor i with | some c => c.engine.tcb.now | none => h.now))
+
+def Host.CommandFresh (h : Host) (src : IssSource) («name» : Nat) (e : Event)
+    (iss : Int) : Prop :=
+  ∀ l, h.connections.find? (fun c => c.name == «name») = none →
+    h.listeners.find? (fun old => old.name == «name») = some l →
+    (∃ span urgent, e = .write span urgent) → h.OpenFresh src l.binding true iss
+
 /-- RFC 9293 sections 3.9 and 3.10: host transitions use only the defined
     functions, preserve unrelated records, and make time explicit. -/
 inductive HostStep (src : IssSource) : Host → Host → Prop where
   | open (h : Host) («name» : Nat) (binding : Binding) (active : Bool) (config : Tcb)
-      (choice : Choice)
-      (settings : ValidConfig config) (allowed : Allowed config choice) :
-      HostStep src h (h.open «name» binding active config src choice)
-  | receive (h : Host) (i : Incoming) (choice : Choice)
-      (allowed : HostChoice h choice) : HostStep src h (h.receive i src choice)
-  | command (h : Host) («name» : Nat) (e : Event) (choice : Choice)
+      (iss : Int) (choice : Choice)
+      (settings : ValidConfig config) (allowed : Allowed config choice)
+      (fresh : h.OpenFresh src binding active iss)
+      (cycle : active = true → (Event.activeOpen iss false).IssInCycle) :
+      HostStep src h (h.open «name» binding active config iss choice)
+  | receive (h : Host) (i : Incoming) (iss : Int) (choice : Choice)
+      (allowed : HostChoice h choice) (fresh : h.ReceiveFresh src i iss)
+      (cycle : (Event.segment i.arrival iss).IssInCycle) :
+      HostStep src h (h.receive i iss choice)
+  | command (h : Host) («name» : Nat) (e : Event) (iss : Int) (choice : Choice)
       (kind : commandEvent e = true) (allowed : HostChoice h choice)
-      (iss : ∀ c ∈ h.connections, c.name = «name» →
+      (eventFresh : ∀ c ∈ h.connections, c.name = «name» →
         e.freshIss (src.forPair c.engine.pair) c.engine.tcb.now)
-      (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false ∨ e = .finishBatch) :
-      HostStep src h (h.command «name» e src choice)
+      (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false ∨ e = .finishBatch)
+      (fresh : h.CommandFresh src «name» e iss) (cycle : e.IssInCycle)
+      (openCycle : ∀ l, h.connections.find? (fun c => c.name == «name») = none →
+        h.listeners.find? (fun old => old.name == «name») = some l →
+        (∃ span urgent, e = .write span urgent) →
+        (Event.activeOpen iss false).IssInCycle) :
+      HostStep src h (h.command «name» e iss choice)
   | icmp (h : Host) (pair : SocketPair) (error : IcmpError) (choice : Choice)
       (allowed : HostChoice h choice)
       (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false) :
@@ -4318,10 +4350,10 @@ example (source : IssSource) :
 /-- MUST-42: passive OPEN of an unused name with a valid local address adds a
     listener whatever the host's connections are, so LISTEN on a port
     coexists with SYN-SENT or SYN-RECEIVED records on the same local port. -/
-example (h : Host) («name» : Nat) (binding : Binding) (config : Tcb) (src : IssSource)
+example (h : Host) («name» : Nat) (binding : Binding) (config : Tcb) (iss : Int)
     (choice : Choice) (unused : h.nameUsed «name» = false)
     (valid : binding.address.any (fun a => decide (a ∉ h.addresses) || a.group) = false) :
-    (h.open «name» binding false config src choice).listeners = h.listeners ++
+    (h.open «name» binding false config iss choice).listeners = h.listeners ++
       [⟨«name», binding, { (initial config) with state := .listen, passive := true, now := h.now }⟩] := by
   simp only [Host.open, unused, valid, Bool.false_eq_true, Bool.false_and, Bool.not_false, ↓reduceIte]
 
