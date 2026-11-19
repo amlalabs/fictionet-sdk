@@ -9,8 +9,63 @@
 //! `Input::ReplaceZones` (brief step 5) is the caller of everything here;
 //! until it lands only the tests call it.
 
-use crate::message::octet;
+use crate::message::{be16, octet};
 use fictionet_core::domain_names::fold_case;
+
+/// The name at `a` is valid (RFC 1035 sections 2.3.4 and 3.1, RFC 2181
+/// section 11): every label 1 to 63 octets, the whole name, length octets
+/// and root octet included, at most 255 octets. A label of 64 to 255
+/// octets can be written in the zone set, so it is checked here.
+#[allow(dead_code)]
+pub(crate) fn valid_name(x: &[u8], a: usize) -> bool {
+    let mut here = a;
+    while here < x.len() {
+        let tag = x[here];
+        if tag == 0 {
+            return here - a < 255;
+        }
+        if tag > 63 {
+            return false;
+        }
+        here += tag as usize + 1;
+    }
+    false
+}
+
+/// Where the name at `a` ends: the position after its root octet.
+#[allow(dead_code)]
+pub(crate) fn name_end(x: &[u8], a: usize) -> usize {
+    let mut here = a;
+    while here < x.len() {
+        let tag = x[here];
+        if tag == 0 {
+            return here + 1;
+        }
+        here += tag as usize + 1;
+    }
+    here
+}
+
+/// The checks `Zone.Valid` makes of one record that read only its owner
+/// name and its fixed fields. A record in the zone set is its owner name,
+/// TYPE (2 octets), CLASS (2), TTL (4), the RDATA length (4) and the RDATA
+/// (RFC 1035 section 3.2.1, with a 4-octet length). The owner is a valid
+/// name at or below the zone's origin (the name at `origin`), the CLASS is
+/// the zone's, the TTL is at most 2^31 - 1 (RFC 2181 section 8: its high
+/// bit is clear), and the TYPE is neither OPT (RFC 6891 section 6.1.1) nor
+/// a query-only type 251 to 255 (RFC 1035 section 3.2.3, RFC 6895 section
+/// 3.1).
+#[allow(dead_code)]
+pub(crate) fn record_fields_ok(x: &[u8], at: usize, origin: usize, class: u16) -> bool {
+    let end = name_end(x, at);
+    let kind = be16(x, end);
+    valid_name(x, at)
+        && below(x, at, x, origin)
+        && be16(x, end + 2) == class
+        && octet(x, end + 4) < 128
+        && kind != 41
+        && !(251 <= kind && kind <= 255)
+}
 
 /// The names at `a` in `x` and at `b` in `y` are the same without regard
 /// to ASCII case (RFC 1035 section 2.3.3, RFC 4343 section 3): the same

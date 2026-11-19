@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.message_octet
-public import FictionetEngineDns.Groups.zones_same_label_loop
-public import FictionetEngineDns.Groups.zones_labels_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,20 +43,5 @@ partial_fixpoint
 def zones.skip
   (x : Slice Std.U8) (a : Std.Usize) (n : Std.Usize) : Result Std.Usize := do
   zones.skip_loop x n a 0#usize
-
-/-- [fictionet_engine_dns::zones::below]:
-    Source: 'engines/dns/src/zones.rs' -/
-def zones.below
-  (x : Slice Std.U8) (a : Std.Usize) (y : Slice Std.U8) (b : Std.Usize) :
-  Result Bool
-  := do
-  let mine ← zones.labels x a
-  let theirs ← zones.labels y b
-  if theirs > mine
-  then ok false
-  else
-    let i ← mine - theirs
-    let i1 ← zones.skip x a i
-    zones.same_name x i1 y b
 
 end fictionet_engine_dns

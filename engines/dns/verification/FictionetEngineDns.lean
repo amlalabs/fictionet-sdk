@@ -146,6 +146,8 @@ public import FictionetEngineDns.Groups.wake_earlier
 public import FictionetEngineDns.Groups.wake_next_to_loop
 public import FictionetEngineDns.Groups.wake_Dns_connections_wake_loop
 public import FictionetEngineDns.Groups.wake_Dns_lookup_wake
-public import FictionetEngineDns.Groups.zones_same_label_loop
-public import FictionetEngineDns.Groups.zones_labels_loop
+public import FictionetEngineDns.Groups.zones_valid_name_loop
+public import FictionetEngineDns.Groups.zones_name_end_loop
 public import FictionetEngineDns.Groups.zones_skip_loop
+public import FictionetEngineDns.Groups.zones_labels_loop
+public import FictionetEngineDns.Groups.zones_same_label_loop
