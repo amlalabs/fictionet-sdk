@@ -949,6 +949,37 @@ fn the_extended_rcode_comes_from_the_opt_row_only() {
     assert_eq!(opt_as_answer.full_rcode(), low as u16);
 }
 
+#[test]
+fn a_referral_is_ns_in_authority_without_soa_or_aa() {
+    // RFC 1034 4.3.1, RFC 2308 2.2: NS in the authority section with no
+    // SOA and AA clear. Only the authority rows count.
+    let row = |kind: u16| message::Record {
+        kind,
+        ..message::Record::ZERO
+    };
+    let held = |flags: u8, records: [message::Record; 3], answers: u16, authorities: u16| {
+        let mut octets = std::vec![0u8; 12];
+        octets[2] = flags;
+        message::Message {
+            octets: Received(octets),
+            question_at: 12,
+            question_end: 12,
+            records,
+            answers,
+            authorities,
+            additionals: 3 - answers - authorities,
+        }
+    };
+    let aa = 4u8;
+    assert!(held(0, [row(1), row(2), row(1)], 1, 1).referral());
+    assert!(!held(aa, [row(1), row(2), row(1)], 1, 1).referral());
+    assert!(!held(0, [row(2), row(6), row(1)], 0, 2).referral());
+    // NS as an answer or an additional row is not a referral.
+    assert!(!held(0, [row(2), row(1), row(2)], 1, 1).referral());
+    // SOA outside the authority section does not cancel one.
+    assert!(held(0, [row(6), row(2), row(6)], 1, 1).referral());
+}
+
 /// A reply to the query `two_sends` sends first: ID 77, from the first
 /// server to the source on port 40000, asking `WWW.example.` A IN.
 fn reply(id: u16, flags: u8, qtype: u8, size: usize) -> message::Message<Received, 1> {
