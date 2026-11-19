@@ -26,7 +26,7 @@ theorem new_spec {M B : Type} (inst : core.convert.AsRef B (Slice U8))
   | none => exact False.elim (sendFacts (by unfold ByteStream.Ownership.Limits.Valid; decide))
   | some send =>
     obtain ⟨tcb, madeTcb⟩ : ∃ tcb, Tcb.new cfg = ok tcb := by
-      simp [Tcb.new, RECEIVE_BYTES, rtt.Tcp.new, lift]
+      simp [Tcb.new, rtt.Tcp.new, lift]
     obtain ⟨receive, madeReceive⟩ :=
       (ReceiveBufferProofs.new_spec 65536#usize 1024#usize 0#u64).1.mpr (by scalar_tac)
     have receiveFacts := (ReceiveBufferProofs.new_spec 65536#usize 1024#usize 0#u64).2

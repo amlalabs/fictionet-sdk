@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_NONE
 public import FictionetProtoHttpsig.Groups.signature_Error
-public import FictionetProtoHttpsig.Groups.signature_equal_loop
 public import FictionetProtoHttpsig.Groups.signature_span
+public import FictionetProtoHttpsig.Groups.signature_equal_loop
+public import FictionetProtoHttpsig.Groups.signature_Component
 public import FictionetProtoHttpsig.Groups.signature_SignatureInput
 public import FictionetProtoHttpsig.Groups.signature_AAuthProfile
-public import FictionetProtoHttpsig.Groups.signature_component_flag
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -41,7 +41,7 @@ def Connection.new
       coreconvertAsRefBSliceU8Inst 65536#usize 1460#usize 65536#usize
   match o with
   | none => fail panic
-  | some queue =>
+  | some send =>
     let t ← Tcb.new cfg
     let rb ←
       fictionet_core.byte_stream.ReceiveBuffer.new 65536#usize 1024#usize 0#u64
@@ -58,7 +58,7 @@ def Connection.new
         machine,
         tcb := t,
         receive := rb,
-        send := queue,
+        send,
         outstanding := q,
         timestamps := q1,
         sacks := q2,
