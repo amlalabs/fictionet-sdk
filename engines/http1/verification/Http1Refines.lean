@@ -5,6 +5,8 @@ import Http1Refines.Rel
 import Http1Refines.Contracts
 import Http1Refines.Assemble
 import Http1Refines.Wake
+import Http1Refines.Clock
+import Http1Refines.Closing
 
 /-!
 # The translated HTTP/1.1 engine refines the HTTP/1.1 machine
