@@ -9,7 +9,9 @@
 //!
 //! Each sample starts with a fresh established pair, except the handshake
 //! sample, which starts closed. Construction and teardown are outside time.
-//! All work through the last ACK and a full byte comparison is inside time.
+//! Complete transfers include the last ACK and full byte comparison in time.
+//! SACK rows time only receipt of one short held run or its duplicate;
+//! closing the gap and checking all bytes happens in input teardown.
 //! Instruction counting is a separate replay on separate fresh pairs; no
 //! counter exists in a timed pair. Divan reports allocations and allocated
 //! bytes, time and throughput; the replay reports instructions and actual
@@ -19,8 +21,9 @@
 //! clock tick. Loss drops only the first data packet. Persist fills the
 //! receiver before measurement, waits for probes, then reopens its window:
 //! Fictionet freezes window growth with HoldWindow, smoltcp leaves its
-//! receive ring unread. Reopening consumes smoltcp's prefill, whose bytes
-//! were already checked at setup. TCP implementations can choose different
+//! receive ring unread. Prefill comparison is outside measurement on both;
+//! reopening discards smoltcp's already verified prefill without copying.
+//! TCP implementations can choose different
 //! packetization, initial congestion windows, SACK and RTO behavior; the
 //! packet policy, buffers and clock schedule are shared, not packet counts.
 //! Once the wire is empty, settling advances to the next timer deadline
@@ -43,7 +46,7 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    Services, State, Tcp,
+    Services, State, Tcp, flags,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -56,7 +59,7 @@ use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
 const CAPACITY: usize = 65535;
 const MSS: usize = 1460;
 static PREFILL: [u8; CAPACITY] = [113; CAPACITY];
-const CASES: [Case; 9] = [
+const CASES: [Case; 11] = [
     Case::Clean64,
     Case::Clean1460,
     Case::Clean16384,
@@ -66,6 +69,8 @@ const CASES: [Case; 9] = [
     Case::Loss,
     Case::Persist,
     Case::Handshake,
+    Case::SackNew,
+    Case::SackDuplicate,
 ];
 static ROWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -80,6 +85,8 @@ enum Case {
     Loss,
     Persist,
     Handshake,
+    SackNew,
+    SackDuplicate,
 }
 
 impl Case {
@@ -91,7 +98,7 @@ impl Case {
             Self::Bulk => 1024 * 1024,
             Self::SmallWrites => 200,
             Self::Held => 8 * MSS,
-            Self::Handshake => 0,
+            Self::Handshake | Self::SackNew | Self::SackDuplicate => 0,
         }
     }
 }
@@ -311,6 +318,9 @@ struct Link {
     retransmissions: u64,
     probes: u64,
     closed: bool,
+    client_seq: u32,
+    server_seq: u32,
+    sack: Option<SackBlock>,
 }
 impl Link {
     fn new() -> Self {
@@ -323,6 +333,9 @@ impl Link {
             retransmissions: 0,
             probes: 0,
             closed: false,
+            client_seq: 0,
+            server_seq: 0,
+            sack: None,
         }
     }
     fn arm(&mut self, case: Case) {
@@ -334,6 +347,34 @@ impl Link {
     }
     fn push(&mut self, bytes: Vec<u8>) {
         let from_client = u16::from_be_bytes([bytes[20], bytes[21]]) == 49152;
+        if bytes[33] & flags::SYN != 0 {
+            let next = u32::from_be_bytes(bytes[24..28].try_into().unwrap()).wrapping_add(1);
+            if from_client {
+                self.client_seq = next;
+            } else {
+                self.server_seq = next;
+            }
+        }
+        if !from_client && matches!(self.case, Some(Case::SackNew | Case::SackDuplicate)) {
+            let mut at = 40;
+            let end = 20 + (bytes[32] >> 4) as usize * 4;
+            self.sack = None;
+            while at < end {
+                match bytes[at] {
+                    0 => break,
+                    1 => at += 1,
+                    5 => {
+                        assert_eq!(bytes[at + 1], 10, "exactly one held SACK run");
+                        self.sack = Some(SackBlock {
+                            left: u32::from_be_bytes(bytes[at + 2..at + 6].try_into().unwrap()),
+                            right: u32::from_be_bytes(bytes[at + 6..at + 10].try_into().unwrap()),
+                        });
+                        at += 10;
+                    }
+                    _ => at += bytes[at + 1] as usize,
+                }
+            }
+        }
         let payload = bytes.len() - 20 - ((bytes[32] >> 4) as usize * 4);
         if !from_client {
             self.closed = bytes[34..36] == [0, 0];
@@ -357,6 +398,10 @@ impl Link {
                     return;
                 }
                 if self.case == Some(Case::Held) && matches!(self.originals, 1 | 3) {
+                    self.held.push(bytes);
+                    return;
+                }
+                if matches!(self.case, Some(Case::SackNew | Case::SackDuplicate)) {
                     self.held.push(bytes);
                     return;
                 }
@@ -403,14 +448,15 @@ impl Device for Link {
 }
 
 trait Pair: Sized {
-    fn new() -> Self;
+    fn new(capacity: usize) -> Self;
     fn open(&mut self);
     fn established(&self) -> bool;
     fn write(&mut self, bytes: &[u8]);
     fn tick(&mut self, ms: u64);
     fn pending(&self) -> bool;
     fn next_delay(&mut self) -> u64;
-    fn read(&mut self, out: &mut Vec<u8>);
+    fn read(&mut self);
+    fn received(&self) -> &[u8];
     fn link(&mut self) -> &mut Link;
     fn freeze(&mut self);
     fn reopen(&mut self);
@@ -449,7 +495,7 @@ impl Ours {
     }
 }
 impl Pair for Ours {
-    fn new() -> Self {
+    fn new(capacity: usize) -> Self {
         let config = Config {
             nagle: false,
             timestamps_enabled: false,
@@ -464,7 +510,7 @@ impl Pair for Ours {
             b: Box::new(Engine::new(config, World(2_000_000)).unwrap()),
             now: 0,
             link: Link::new(),
-            received: Vec::new(),
+            received: Vec::with_capacity(capacity),
         }
     }
     fn open(&mut self) {
@@ -532,8 +578,9 @@ impl Pair for Ours {
             .expect("pending work has a deadline")
             .max(1)
     }
-    fn read(&mut self, out: &mut Vec<u8>) {
-        out.append(&mut self.received);
+    fn read(&mut self) {}
+    fn received(&self) -> &[u8] {
+        &self.received
     }
     fn link(&mut self) -> &mut Link {
         &mut self.link
@@ -557,6 +604,7 @@ struct Smol {
     server: SocketHandle,
     now: u64,
     link: Link,
+    received: Vec<u8>,
 }
 impl Smol {
     fn socket() -> tcp::Socket<'static> {
@@ -570,7 +618,7 @@ impl Smol {
     }
 }
 impl Pair for Smol {
-    fn new() -> Self {
+    fn new(capacity: usize) -> Self {
         let mut link = Link::new();
         let mut config = InterfaceConfig::new(HardwareAddress::Ip);
         config.random_seed = 1;
@@ -590,6 +638,7 @@ impl Pair for Smol {
             server,
             now: 0,
             link,
+            received: Vec::with_capacity(capacity),
         }
     }
     fn open(&mut self) {
@@ -647,24 +696,30 @@ impl Pair for Smol {
             .total_millis()
             .max(1)
     }
-    fn read(&mut self, out: &mut Vec<u8>) {
+    fn read(&mut self) {
         let s = self.sockets.get_mut::<tcp::Socket>(self.server);
         while s.can_recv() {
             s.recv(|bytes| {
-                out.extend_from_slice(bytes);
+                self.received.extend_from_slice(bytes);
                 (bytes.len(), ())
             })
             .unwrap();
         }
+    }
+    fn received(&self) -> &[u8] {
+        &self.received
     }
     fn link(&mut self) -> &mut Link {
         &mut self.link
     }
     fn freeze(&mut self) {}
     fn reopen(&mut self) {
-        let mut bytes = Vec::new();
-        self.read(&mut bytes);
-        assert_eq!(bytes, PREFILL);
+        let s = self.sockets.get_mut::<tcp::Socket>(self.server);
+        let mut consumed = 0;
+        while s.can_recv() {
+            consumed += s.recv(|bytes| (bytes.len(), bytes.len())).unwrap();
+        }
+        assert_eq!(consumed, CAPACITY);
     }
     fn check_prefill(&mut self) {
         let s = self.sockets.get_mut::<tcp::Socket>(self.server);
@@ -685,10 +740,10 @@ fn establish<P: Pair>(p: &mut P) {
     panic!("handshake did not finish");
 }
 
-fn settle<P: Pair>(p: &mut P, out: &mut Vec<u8>, read: bool) {
+fn settle<P: Pair>(p: &mut P, read: bool) {
     if !p.pending() {
         if read {
-            p.read(out);
+            p.read();
         }
         return;
     }
@@ -696,7 +751,7 @@ fn settle<P: Pair>(p: &mut P, out: &mut Vec<u8>, read: bool) {
         let delay = p.next_delay();
         p.tick(delay);
         if read {
-            p.read(out);
+            p.read();
         }
         if !p.pending() {
             return;
@@ -705,30 +760,76 @@ fn settle<P: Pair>(p: &mut P, out: &mut Vec<u8>, read: bool) {
     panic!("final ACK did not arrive");
 }
 
-struct Input<P> {
+struct Input<P: Pair> {
     pair: P,
     bytes: Vec<u8>,
-    out: Vec<u8>,
+    packet: Option<Vec<u8>>,
+}
+
+impl<P: Pair> Drop for Input<P> {
+    fn drop(&mut self) {
+        if self.packet.is_some()
+            || !matches!(
+                self.pair.link().case,
+                Some(Case::SackNew | Case::SackDuplicate)
+            )
+        {
+            return;
+        }
+        // After timing, close the gap and verify every held byte.
+        let link = self.pair.link();
+        link.case = None;
+        link.release();
+        self.pair.tick(1);
+        self.pair.read();
+        assert!(!self.pair.pending(), "all held data acknowledged");
+        let received = self.pair.received();
+        assert_eq!(received.len(), MSS + 16);
+        assert_eq!(&received[..MSS], [19; MSS]);
+        assert_eq!(&received[MSS..], [37; 16]);
+    }
 }
 fn prepare<P: Pair>(case: Case) -> Input<P> {
-    let mut p = P::new();
+    let mut p = P::new(if case == Case::Persist {
+        CAPACITY
+    } else {
+        case.size()
+    });
     if case != Case::Handshake {
         establish(&mut p);
     }
     if case == Case::Persist {
         p.freeze();
         p.write(&PREFILL);
-        settle(&mut p, &mut Vec::new(), false);
+        settle(&mut p, false);
         p.check_prefill();
         assert!(p.link().closed, "prefill closes the advertised window");
     }
     p.link().arm(case);
+    let packet = if matches!(case, Case::SackNew | Case::SackDuplicate) {
+        let mut bytes = vec![19; MSS];
+        bytes.extend_from_slice(&[37; 16]);
+        p.write(&bytes);
+        p.tick(1);
+        assert_eq!(p.link().held.len(), 2);
+        let packet = p.link().held.pop().unwrap();
+        assert_eq!(&packet[40..], [37; 16]);
+        if case == Case::SackDuplicate {
+            p.link().ready.push_back(packet.clone());
+            p.tick(1);
+            check_sack(&mut p);
+        }
+        p.link().sack = None;
+        Some(packet)
+    } else {
+        None
+    };
     Input {
         pair: p,
         bytes: (0..case.size())
             .map(|i| ((i * 37 + i / 251) % 256) as u8)
             .collect(),
-        out: Vec::with_capacity(case.size()),
+        packet,
     }
 }
 
@@ -737,31 +838,36 @@ fn exercise<P: Pair>(input: &mut Input<P>, case: Case) {
     let Input {
         pair: p,
         bytes,
-        out,
+        packet,
     } = input;
     match case {
         Case::Handshake => establish(p),
+        Case::SackNew | Case::SackDuplicate => {
+            p.link().ready.push_back(packet.take().unwrap());
+            p.tick(1);
+            check_sack(p);
+        }
         Case::SmallWrites => {
             for byte in bytes.chunks(1) {
                 p.write(byte);
                 p.tick(1);
-                p.read(out);
+                p.read();
             }
-            settle(p, out, true);
+            settle(p, true);
         }
         Case::Held => {
             p.write(bytes);
             p.tick(1);
             assert!(!p.link().held.is_empty());
             p.link().release();
-            settle(p, out, true);
+            settle(p, true);
         }
         Case::Loss => {
             p.write(bytes);
             p.tick(1);
             assert!(p.pending());
             p.tick(1000);
-            settle(p, out, true);
+            settle(p, true);
             assert!(p.link().retransmissions >= 1);
         }
         Case::Persist => {
@@ -772,22 +878,187 @@ fn exercise<P: Pair>(input: &mut Input<P>, case: Case) {
             assert!(p.pending());
             assert!(p.established());
             p.reopen();
-            settle(p, out, true);
+            settle(p, true);
         }
         _ => {
             for chunk in bytes.chunks(32768) {
                 p.write(chunk);
-                settle(p, out, true);
+                settle(p, true);
             }
         }
     }
-    assert!(!p.pending(), "all data acknowledged");
-    p.read(out);
+    if matches!(case, Case::SackNew | Case::SackDuplicate) {
+        assert!(p.pending(), "the first data segment is still held");
+    } else {
+        assert!(!p.pending(), "all data acknowledged");
+    }
+    p.read();
     assert_eq!(
-        out, bytes,
+        p.received(),
+        bytes,
         "every delivered byte matches the application write"
     );
     assert!(p.established());
+}
+
+fn check_sack<P: Pair>(p: &mut P) {
+    let link = p.link();
+    let sack = link.sack.expect("out-of-order data produces a SACK");
+    assert_eq!(sack.left, link.client_seq.wrapping_add(MSS as u32));
+    assert_eq!(sack.right, sack.left.wrapping_add(16));
+    assert!(p.received().is_empty(), "the gap prevents delivery");
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Control {
+    entries: usize,
+    data: bool,
+}
+
+impl fmt::Display for Control {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}-{}",
+            self.entries,
+            if self.data { "data" } else { "idle" }
+        )
+    }
+}
+
+struct ControlInput {
+    engine: Box<Engine>,
+    arrival: Option<Arrival<Buf>>,
+    flight: u64,
+}
+
+fn control_ack(seq: u32, ack: u32, window: u16) -> Arrival<Buf> {
+    Arrival {
+        segment: Segment {
+            seq,
+            ack,
+            flags: flags::ACK,
+            window,
+            urgent: 0,
+            options: Options::absent(),
+            payload: Payload::empty(),
+        },
+        broadcast_destination: false,
+        source_valid: true,
+        more: false,
+        ce: false,
+        return_route: None,
+    }
+}
+
+fn control_step(engine: &mut Engine, arrival: Arrival<Buf>) {
+    let mut feed = Feed(Some(Up(Below::Segment(arrival))));
+    SM::<Up<Below<Buf>>>::step(engine, Time(engine.now()), &mut feed);
+    assert!(feed.0.is_none());
+}
+
+fn prepare_control(case: Control) -> ControlInput {
+    let mut p = Ours::new(0);
+    establish(&mut p);
+    let mut packets = 0;
+    for _ in 0..case.entries {
+        p.write(&[37]);
+        while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *p.a) {
+            if let IpOutput::Send(packet) = output {
+                assert_eq!(packet.segment.payload.len(), 1);
+                packets += 1;
+            }
+        }
+        while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *p.a) {
+            assert!(!matches!(notice, Notice::Error(_)));
+        }
+    }
+    assert_eq!(packets, case.entries, "one outstanding entry per packet");
+    assert_eq!(p.a.in_flight(), case.entries as u64);
+    let seq = p.link.server_seq;
+    let ack = p.link.client_seq;
+    control_step(&mut p.a, control_ack(seq, ack, 0));
+    if case.data {
+        p.write(&[91]);
+    }
+    assert_eq!(p.a.unsent(), u64::from(case.data));
+    while let Some(Down(_)) = Source::<Down<IpOutput<Buf>>>::next(&mut *p.a) {}
+    while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *p.a) {
+        assert!(!matches!(notice, Notice::Error(_)));
+    }
+    ControlInput {
+        engine: p.a,
+        arrival: Some(control_ack(seq, ack, CAPACITY as u16)),
+        flight: case.entries as u64,
+    }
+}
+
+#[inline(never)]
+fn exercise_control(input: &mut ControlInput, case: Control) {
+    control_step(&mut input.engine, input.arrival.take().unwrap());
+    let mut packets = 0;
+    while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *input.engine) {
+        if let IpOutput::Send(packet) = output {
+            assert_eq!(packet.segment.payload.first.bytes(), [91]);
+            assert!(packet.segment.payload.second.bytes().is_empty());
+            packets += 1;
+        }
+    }
+    while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *input.engine) {
+        assert!(!matches!(notice, Notice::Error(_)));
+    }
+    assert_eq!(packets, usize::from(case.data));
+    assert_eq!(input.engine.unsent(), 0);
+    assert_eq!(
+        input.engine.in_flight(),
+        input.flight + u64::from(case.data)
+    );
+}
+
+#[divan::bench(args = [
+    Control { entries: 0, data: false },
+    Control { entries: 1, data: false },
+    Control { entries: 255, data: false },
+    Control { entries: 0, data: true },
+    Control { entries: 1, data: true },
+    Control { entries: 255, data: true },
+], sample_count = 100, sample_size = 1)]
+fn control(bencher: Bencher, case: Control) {
+    if std::env::args().any(|a| a == "--bench") {
+        let mut counts = Vec::new();
+        for replay in 0..20 {
+            let mut input = prepare_control(case);
+            let Some(counter) = Counter::open() else {
+                eprintln!(
+                    "replay control {case}: counter unavailable, skipping replay {} of 20",
+                    replay + 1
+                );
+                continue;
+            };
+            counter.enable();
+            exercise_control(&mut input, case);
+            counter.disable();
+            counts.push(counter.read());
+        }
+        counts.sort_unstable();
+        let instructions = if counts.is_empty() {
+            "unavailable".to_owned()
+        } else {
+            format!(
+                "{} [{}..{}]",
+                (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
+                counts[0],
+                counts[counts.len() - 1]
+            )
+        };
+        ROWS.lock().unwrap().push(format!(
+            "replay control {case}: instructions {instructions}; counted {}/20",
+            counts.len()
+        ));
+    }
+    bencher
+        .with_inputs(|| prepare_control(case))
+        .bench_local_refs(|input| exercise_control(input, case));
 }
 
 fn record<P: Pair>(name: &str, case: Case) {
@@ -798,17 +1069,19 @@ fn record<P: Pair>(name: &str, case: Case) {
     // counter. Setup, counter creation, recording and teardown are outside.
     let mut counts = Vec::new();
     let mut retransmissions = Vec::new();
-    for _ in 0..20 {
+    for replay in 0..20 {
         let mut input = prepare::<P>(case);
-        let counter = Counter::open();
-        if let Some(c) = &counter {
-            c.enable();
-        }
+        let Some(counter) = Counter::open() else {
+            eprintln!(
+                "replay {name} {case}: counter unavailable, skipping replay {} of 20",
+                replay + 1
+            );
+            continue;
+        };
+        counter.enable();
         exercise(&mut input, case);
-        if let Some(c) = &counter {
-            c.disable();
-            counts.push(c.read());
-        }
+        counter.disable();
+        counts.push(counter.read());
         retransmissions.push(input.pair.link().retransmissions);
     }
     counts.sort_unstable();
@@ -818,18 +1091,20 @@ fn record<P: Pair>(name: &str, case: Case) {
     } else {
         format!(
             "{} [{}..{}]",
-            (counts[9] + counts[10]) / 2,
+            (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
             counts[0],
-            counts[19]
+            counts[counts.len() - 1]
         )
     };
     ROWS.lock().unwrap().push(format!(
-        "replay {name} {case}: instructions {count}; retransmissions {}..{}",
-        retransmissions[0], retransmissions[19]
+        "replay {name} {case}: instructions {count}; counted {}/20; retransmissions {:?}..{:?}",
+        counts.len(),
+        retransmissions.first(),
+        retransmissions.last()
     ));
 }
 
-#[divan::bench(args = CASES, sample_count = 20, sample_size = 1)]
+#[divan::bench(args = CASES, sample_count = 100, sample_size = 1)]
 fn fictionet(bencher: Bencher, case: Case) {
     record::<Ours>("fictionet", case);
     bencher
@@ -838,7 +1113,7 @@ fn fictionet(bencher: Bencher, case: Case) {
         .bench_local_refs(|input| exercise(input, case));
 }
 
-#[divan::bench(args = CASES, sample_count = 20, sample_size = 1)]
+#[divan::bench(args = CASES, sample_count = 100, sample_size = 1)]
 fn smoltcp(bencher: Bencher, case: Case) {
     record::<Smol>("smoltcp", case);
     bencher
