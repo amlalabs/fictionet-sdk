@@ -182,13 +182,19 @@ theorem segment_relabel (view : B → Slice U8) (t : TcpSpec.Tcb) (ack : U32) (s
 relation in the middle of an event with nothing released yet,
 `hold_acks(false)` is the spec's `holdAcks false`: the TCB has no batch
 and no deferred segment, and the spec's released segments
-(`TcpSpec.released t`) are the engine's, ahead of the staged effects `fx`. -/
+(`TcpSpec.released t`) are the engine's, ahead of the staged effects `fx`.
+On the engine side, the released slots are the deferred ones, each
+rewritten by `relabel` with the wire form of RCV.NXT, RCV.WND up to 65535
+and the advertised window. -/
 theorem hold_release_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (quiet : s.releasing.val = 0) (scale : t.receiveScale ≤ 14) :
     ∃ s', rules.Tcp.hold_acks W.asRef W.asMut W.clone W.services s false = ok s' ∧
-      Mid W s' a { t with batchPending := false, deferredSegments := [] } (TcpSpec.released t) fx := by
+      Mid W s' a { t with batchPending := false, deferredSegments := [] } (TcpSpec.released t) fx ∧
+      ∃ ack sw w, seq ack = TcpSpec.wireSeq t.rcvNext ∧ sw.val = min 65535 t.rcvWindow ∧
+        w.val = TcpSpec.advertised t ∧
+        taken s'.deferred s'.releasing = (taken s.deferred s.deferred_len).map (relabel ack sw w) := by
   have b := mid.body
   obtain ⟨ack, hack, hseq⟩ := wire_rpos s.tcb.rcv_next t.rcvNext b.tcb.rcvNext
   obtain ⟨sw, hsw, hswv⟩ := TableProofs.ok_of_spec (min64_spec 65535#u64 s.tcb.rcv_window)
@@ -210,13 +216,13 @@ theorem hold_release_mid (W : World B S)
     by_cases hjl : j < s.deferred_len.val
     · simp only [hjl, ↓reduceIte, hj0 j, Nat.zero_le, true_and]
     · simp only [hjl, ↓reduceIte, Option.map_none]
+  have hsw2 : sw.val = min 65535 t.rcvWindow := by rw [hswv, b.tcb.rcvWindow]; rfl
   refine ⟨{ s with tcb := { s.tcb with batch_pending := false }, deferred := a', releasing := s.deferred_len },
-      ?_, ?_⟩
+      ?_, ?_, ack, sw, w, hseq, hsw2, hwv, htaken⟩
   · unfold rules.Tcp.hold_acks
     simp only [Bool.false_eq_true, ↓reduceIte, hack, bind_ok, hsw, hw, ha']
   have w0 := b.window
   have q := b.board
-  have hsw2 : sw.val = min 65535 t.rcvWindow := by rw [hswv, b.tcb.rcvWindow]; rfl
   exact
     { body :=
         { tcb := { b.tcb with batchPending := rfl }
@@ -255,7 +261,9 @@ theorem hold_release_mid (W : World B S)
 /-- The `finishBatch` event's core (`TcpSpec.stepCore t c .finishBatch`),
 from the start of an event: the translated `finish_batch` gives the
 relation with the spec's TCB after the event, its released segments
-(`TcpSpec.releasedBy`), nothing staged, and no refresh. -/
+(`TcpSpec.releasedBy`), nothing staged, and no refresh. The engine's
+released slots are its deferred ones rewritten by `relabel`, as in
+`hold_release_mid`. -/
 theorem finish_batch_core (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
@@ -263,10 +271,13 @@ theorem finish_batch_core (W : World B S)
     ∃ s', rules.Tcp.finish_batch W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.stepCore t c .finishBatch).1 (TcpSpec.releasedBy t c .finishBatch) [] ∧
       (TcpSpec.stepCore t c .finishBatch).2.1 = TcpSpec.releasedBy t c .finishBatch ++ [] ∧
-      (TcpSpec.stepCore t c .finishBatch).2.2 = false := by
-  obtain ⟨s', h, m⟩ := hold_release_mid W mid quiet scale
+      (TcpSpec.stepCore t c .finishBatch).2.2 = false ∧
+      ∃ ack sw w, seq ack = TcpSpec.wireSeq t.rcvNext ∧ sw.val = min 65535 t.rcvWindow ∧
+        w.val = TcpSpec.advertised t ∧
+        taken s'.deferred s'.releasing = (taken s.deferred s.deferred_len).map (relabel ack sw w) := by
+  obtain ⟨s', h, m, rest⟩ := hold_release_mid W mid quiet scale
   exact ⟨s', by unfold rules.Tcp.finish_batch; exact h, m, by simp [TcpSpec.stepCore,
-    TcpSpec.releasedBy, TcpSpec.holdAcks_false], rfl⟩
+    TcpSpec.releasedBy, TcpSpec.holdAcks_false], rfl, rest⟩
 
 #print axioms hold_acks_loop1_spec
 #print axioms hold_release_mid
