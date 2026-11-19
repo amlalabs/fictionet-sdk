@@ -5,6 +5,7 @@ import TcpEngineSpec.Window
 import TcpEngineSpec.ReassemblyWork
 import TcpEngineRefines.FinishScan
 import TcpEngineRefines.Receive.AckNeed
+import TcpEngineRefines.Contracts
 
 /-! # Receiving a segment's data (`receive_data`, `TcpSpec.receiveData`)
 
@@ -390,8 +391,30 @@ theorem receive_data_mid (W : World B S)
     simp only [List.length_append]
     omega)
 
+/-- Unit T11: `ReceiveDataContract`. `Inside` gives the positions, the
+receive window well formed, the readable states before the peer's FIN and
+the delayed-ACK counts; one more cycle of margin gives the room RCV.NXT
+needs below the word (`slack`). -/
+theorem receive_data_of (W : World B S) :
+    ReceiveDataContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx p mid ins few clip room
+  have i := ins.1
+  have slack : t.rcvNext + 2 ^ 33 < 2 ^ 63 := by
+    have w := i.within.2
+    rw [TcpSpec.horizon_margin] at w
+    have f := i.few
+    unfold TcpSpec.innerSlack at f
+    have spread : (n : Int) * 2 ^ 32 ≤ 6 * 2 ^ 32 :=
+      Int.mul_le_mul_of_nonneg_right (by exact_mod_cast f) (by norm_num)
+    omega
+  have counts := i.counts
+  exact receive_data_room W mid i.positions slack i.wf.2.2.1 i.readable
+    ⟨counts.1, by have := counts.2.2; omega⟩ p clip.1 clip.2.1 clip.2.2
+    (by simp only [List.length_append]; exact room)
+
 #print axioms receive_data_room
 #print axioms receive_data_mid
+#print axioms receive_data_of
 
 /-! ## Holding a batch's ACKs (`hold_acks(true)`, `TcpSpec.holdAcks true`)
 
