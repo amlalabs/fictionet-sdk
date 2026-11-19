@@ -136,11 +136,11 @@ theorem StepL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {
   cases step with
   | receive _ _ _ _ _ _ _ _ _ received => exact received.serverSide client
   | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | send sent m phase _ running _ _ _ _ _ _ chunks _ _ _ emit =>
+  | send sent m phase _ running _ _ _ _ _ _ chunks _ _ _ _ emit =>
     have ok := emit.preserve (fun s => s.failed = false) (fun _ _ h => h)
       (by rw [commit_failed, (chunks.sameView).failed, running])
     rw [ok] at failed; cases failed
-  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ emit =>
+  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ _ emit =>
     have ok := emit.preserve (fun s => s.failed = false) (fun _ _ h => h)
       (show (sentFlight c planned sent).failed = false by
         change planned.failed = false; rw [flight.notFailed, running])
