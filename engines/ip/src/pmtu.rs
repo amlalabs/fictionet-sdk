@@ -332,12 +332,31 @@ fn sent_octets6<B: AsRef<[u8]>>(p: &Sent<B>) -> ([u8; QUOTE_ROOM6], usize) {
     } else {
         QUOTE_ROOM6
     };
-    let mut k = 0;
-    while k < n {
-        out[k] = sent_at(p, k);
+    // Two copies: the headers the engine wrote, then the kept body.
+    let head = p.head_len as usize;
+    let first = if head < n { head } else { n };
+    out[..first].copy_from_slice(&p.head[..first]);
+    let kept = p.body.len() as usize;
+    let rest = n - first;
+    let from = if rest < kept { rest } else { kept };
+    out[first..first + from].copy_from_slice(&p.body.bytes()[..from]);
+    (out, n)
+}
+
+/// Whether the quote `q` and the kept sent packet `p` agree on the Next
+/// Header and both addresses (octets 6 and 8 to 40), as `quote_matches6`
+/// requires; false when either holds fewer than 40 octets.
+fn fixed_match6<B: AsRef<[u8]>>(q: &[u8], p: &Sent<B>) -> bool {
+    if (q.len() < 40) | (sent_len(p) < 40) {
+        return false;
+    }
+    let mut same = q[6] == sent_at(p, 6);
+    let mut k = 8;
+    while k < 40 {
+        same &= q[k] == sent_at(p, k);
         k += 1;
     }
-    (out, n)
+    same
 }
 
 /// `q` from `from` equals `sent` from `start` over the octets `q` has
@@ -437,6 +456,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let kept = match self.sent.get(i) {
             Some(p) => {
                 if !p.ipv6 {
+                    return false;
+                }
+                // The fixed header first: only a packet with the quoted
+                // addresses and Next Header is copied out and compared whole.
+                if !fixed_match6(q, p) {
                     return false;
                 }
                 sent_octets6(p)
