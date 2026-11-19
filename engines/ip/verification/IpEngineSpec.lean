@@ -1125,8 +1125,13 @@ def unreachable4 (d : List UInt8) : Report :=
 def routeFailed4 (d : List UInt8) : Report :=
   { ipv6 := false, kind := 3, code := 5, pointer := 0, invoking := d }
 
+/-- RFC 4443 3.4: a Parameter Problem of `code`. The Pointer is a 32-bit field
+of the message ("will point beyond the end of the ICMPv6 packet if the field
+in error is beyond what can fit"), so the report keeps `pointer % 2 ^ 32`,
+the value `errorMessage` writes; a walk pointer reaches 2 ^ 32 only past
+octet 2 ^ 32 of a Jumbo packet (RFC 2675). -/
 def problem6 (p : List UInt8) (limit code pointer : Nat) : Report :=
-  { ipv6 := true, kind := 4, code := code, pointer := pointer,
+  { ipv6 := true, kind := 4, code := code, pointer := pointer % 2 ^ 32,
     invoking := p.take (errorLimit6 p limit) }
 
 /-- RFC 1122 3.3.2 (ICMP Time Exceeded) and RFC 8200 4.5 ("ICMP Time Exceeded --
@@ -2998,6 +3003,17 @@ def errorMessage (r : Report) (quote : List UInt8) : IcmpMessage :=
           (if r.code = 4 then some (BitVec.ofNat 16 r.pointer) else none) quote
       | 11 => .timeExceeded (BitVec.ofNat 8 r.code) quote
       | _ => .parameterProblem (BitVec.ofNat 8 r.code) (BitVec.ofNat 8 r.pointer) quote)
+
+/-- The message of a `problem6` report: the Pointer field is the walk's
+pointer in 32 bits (RFC 4443 3.4), whether or not the report reduced it. -/
+theorem errorMessage_problem6 (p : List UInt8) (limit code pointer : Nat)
+    (quote : List UInt8) :
+    errorMessage (problem6 p limit code pointer) quote =
+      .v6 (.parameterProblem (BitVec.ofNat 8 code) (BitVec.ofNat 32 pointer) quote) := by
+  have h : BitVec.ofNat 32 (pointer % 2 ^ 32) = BitVec.ofNat 32 pointer :=
+    BitVec.eq_of_toNat_eq (by simp)
+  rw [← h]
+  rfl
 
 inductive ErrorAction (cfg : Config) (s : Machine) (r : Report) : IcmpEffect → Prop where
   | send (source quote) (sourceValid : ErrorSource cfg r source)
