@@ -1,5 +1,6 @@
 import TcpEngineRefines.Receive.ReceiveText
 import TcpEngineRefines.Receive.Accept
+import TcpEngineSpec.ReassemblyWork
 
 /-! # The urgent pointer on receipt (`receive_urgent`, `TcpSpec.receiveUrgent`)
 
@@ -44,10 +45,11 @@ theorem segment_urgent (view : B → Slice U8) (p : types.Segment B) :
 /-- RFC 9293 sections 3.8.5 and 3.10.7.4, sixth step, both sides:
 `receive_urgent` returns normally, and the engine after it is
 `TcpSpec.receiveUrgent` of the spec TCB, with its notice staged. -/
-theorem receive_urgent_mid (W : World B S)
+theorem receive_urgent_room (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
-    (pos : Positions t) (room : fx.length < 24) (p : types.Segment B) :
+    (pos : Positions t) (p : types.Segment B)
+    (room : (fx ++ (TcpSpec.receiveUrgent t (segment W.view p)).2).length ≤ 24) :
     ∃ s', rules.Tcp.receive_urgent W.asRef W.asMut W.clone W.services s p = ok s' ∧
       Mid W s' a (TcpSpec.receiveUrgent t (segment W.view p)).1 rel
         (fx ++ (TcpSpec.receiveUrgent t (segment W.view p)).2) := by
@@ -130,7 +132,9 @@ theorem receive_urgent_mid (W : World B S)
     rw [ite_eq_right_iff.mpr (fun h1 => absurd h1 (by simpa using h))]
   -- The pointer moved past what the user read: RCV.UP set and, with
   -- error reports on, the notice.
-  have hit : C < P → ∃ s',
+  have hit : C < P →
+      (fx ++ if t.reportErrors then [TcpSpec.Effect.urgent (P - C).toNat] else []).length ≤ 24 →
+      ∃ s',
       (if s.tcb.report_errors then do
           let i3 ← ptr - cons
           rules.Tcp.tell W.asRef W.asMut W.clone W.services
@@ -138,7 +142,7 @@ theorem receive_urgent_mid (W : World B S)
         else ok { s with tcb := { s.tcb with rcv_up := some ptr } }) = ok s' ∧
       Mid W s' a { t with rcvUp := some P } rel
         (fx ++ if t.reportErrors then [.urgent (P - C).toNat] else []) := by
-    intro h2
+    intro h2 hroom
     have m := up ptr P hPv
     by_cases hre : s.tcb.report_errors = true
     swap
@@ -151,7 +155,8 @@ theorem receive_urgent_mid (W : World B S)
       rw [ite_eq_left_of_eq_true _ _ (eq_true hre), ite_eq_left_of_eq_true _ _ (eq_true this)]
       obtain ⟨i3, hi3, hi3v⟩ := TableProofs.ok_of_spec
         (U64.sub_spec (x := ptr) (y := cons) (by omega))
-      obtain ⟨s', hp, -, m'⟩ := push_fx_mid W m (.Notice (.Urgent i3)) room
+      obtain ⟨s', hp, -, m'⟩ := push_fx_mid W m (.Notice (.Urgent i3))
+        (by rw [this] at hroom; simp at hroom; omega)
       refine ⟨s', by simp only [hi3, bind_ok, rules.Tcp.tell]; exact hp, ?_⟩
       have : (P - C).toNat = i3.val := by rw [hi3v.1]; omega
       rw [this]
@@ -167,8 +172,8 @@ theorem receive_urgent_mid (W : World B S)
     by_cases hlt : C < P
     · have hc : (true && decide (cons < ptr)) = true := by simpa using lt_iff.mpr hlt
       simp only [hc, ↓reduceIte]
-      rw [spec_hit (by rw [tu]; rfl) hlt]
-      exact hit hlt
+      rw [spec_hit (by rw [tu]; rfl) hlt] at room ⊢
+      exact hit hlt room
     · have hc : (true && decide (cons < ptr)) = false := by simpa [lt_iff] using hlt
       simp only [hc, Bool.false_eq_true, ↓reduceIte]
       rw [spec_miss (by simp [hlt]), tu]
@@ -195,8 +200,8 @@ theorem receive_urgent_mid (W : World B S)
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨old_lt.mpr hh.1, lt_iff.mpr hh.2⟩
       simp only [hc, ↓reduceIte]
-      rw [spec_hit (by rw [tu]; simp [hh.1]) hh.2]
-      exact hit hh.2
+      rw [spec_hit (by rw [tu]; simp [hh.1]) hh.2] at room ⊢
+      exact hit hh.2 room
     · have hc : (decide (old < ptr) && decide (cons < ptr)) = false := by
         rw [Bool.eq_false_iff]
         simp only [ne_eq, Bool.and_eq_true, decide_eq_true_eq]
@@ -210,6 +215,19 @@ theorem receive_urgent_mid (W : World B S)
       exact ⟨_, rfl, up m (max P O) (by unfold rpos; rw [hmv]; push_cast; omega)⟩
 
 #print axioms has_urg
+/-- `receive_urgent_room` with room for one staged effect. -/
+theorem receive_urgent_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
+    (pos : Positions t) (room : fx.length < 24) (p : types.Segment B) :
+    ∃ s', rules.Tcp.receive_urgent W.asRef W.asMut W.clone W.services s p = ok s' ∧
+      Mid W s' a (TcpSpec.receiveUrgent t (segment W.view p)).1 rel
+        (fx ++ (TcpSpec.receiveUrgent t (segment W.view p)).2) :=
+  receive_urgent_room W mid pos p (by
+    have := (TcpSpec.Work.receiveUrgent_receive t (segment W.view p)).2.2.2
+    simp only [List.length_append]; omega)
+
+#print axioms receive_urgent_room
 #print axioms receive_urgent_mid
 
 end TcpEngineRefines
