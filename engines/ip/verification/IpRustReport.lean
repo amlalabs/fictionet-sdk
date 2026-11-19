@@ -581,9 +581,8 @@ theorem error_action_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : 
           paths := rel.paths, routes := rel.routes, failed := rel.failed
           controls := rel.controls, errors := rel.errors, storage := storage, fits := fit
           distinct := rel.distinct, oneRoute := rel.oneRoute, onePath := rel.onePath
-          pathFamily := rel.pathFamily, pathTimes := rel.pathTimes
-          routeFamily := rel.routeFamily, oneFailed := rel.oneFailed, clock := rel.clock
-          recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline
+          pathFamily := rel.pathFamily
+          routeFamily := rel.routeFamily, oneFailed := rel.oneFailed
           freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders
           valid := rel.valid, issued := rel.issued, ids := rel.ids }
 

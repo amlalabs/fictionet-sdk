@@ -2,8 +2,12 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.engine_Key
+public import FictionetEngineIp.Groups.engine_Recent
+public import FictionetEngineIp.Groups.types_Fifo
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_passed
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
 public import FictionetEngineIp.Groups.types_Fifo_get
 @[expose] public section
@@ -27,39 +31,40 @@ namespace fictionet_engine_ip
     Source: 'engines/ip/src/send.rs' -/
 @[rust_loop]
 def send.Ip.taken_ids_loop
-  {B : Type _} {Q : Std.Usize} {S : Std.Usize} {F : Std.Usize} {H : Std.Usize}
-  (self : engine.Ip B Q S F H) (source : Std.U32) (destination : Std.U32)
-  (protocol : Std.U8) (taken : Array Std.U64 1024#usize) (k : Std.Usize) :
+  {H : Std.Usize} (i : Std.U64) (f : types.Fifo engine.Recent H)
+  (source : Std.U32) (destination : Std.U32) (protocol : Std.U8)
+  (life : Std.U64) (taken : Array Std.U64 1024#usize) (k : Std.Usize) :
   Result (Array Std.U64 1024#usize)
   := do
-  let i ← types.Fifo.impl.len self.recent
-  if k < i
+  let i1 ← types.Fifo.impl.len f
+  if k < i1
   then
-    let o ← types.Fifo.get self.recent k
+    let o ← types.Fifo.get f k
     let taken1 ←
       match o with
       | none => ok taken
       | some e =>
         match e.key with
-        | engine.Key.V4 s d p i1 =>
+        | engine.Key.V4 s d p i2 =>
           if ((s = source) && (d = destination)) && (p = protocol)
           then
-            if e.expires > self.now
-            then
-              do
-              let i2 ← i1 >>> 6#i32
-              let word ← lift (UScalar.cast .Usize i2)
-              let i3 ← lift (i1 &&& 63#u16)
-              let i4 ← lift (UScalar.cast .U32 i3)
-              let i5 ← 1#u64 <<< i4
-              let i6 ← Array.index_usize taken word
-              let i7 ← lift (i6 ||| i5)
-              Array.update taken word i7
-            else ok taken
+            do
+            let b ← engine.passed e.at life i
+            if b
+            then ok taken
+            else
+              let i3 ← i2 >>> 6#i32
+              let word ← lift (UScalar.cast .Usize i3)
+              let i4 ← lift (i2 &&& 63#u16)
+              let i5 ← lift (UScalar.cast .U32 i4)
+              let i6 ← 1#u64 <<< i5
+              let i7 ← Array.index_usize taken word
+              let i8 ← lift (i7 ||| i6)
+              Array.update taken word i8
           else ok taken
         | engine.Key.V6 _ _ _ => ok taken
     let k1 ← k + 1#usize
-    send.Ip.taken_ids_loop self source destination protocol taken1 k1
+    send.Ip.taken_ids_loop i f source destination protocol life taken1 k1
   else ok taken
 partial_fixpoint
 
@@ -72,7 +77,9 @@ def send.Ip.taken_ids
   (protocol : Std.U8) :
   Result (Array Std.U64 1024#usize)
   := do
+  let life ← config.Config.mdl self.config
   let taken := Array.repeat 1024#usize 0#u64
-  send.Ip.taken_ids_loop self source destination protocol taken 0#usize
+  send.Ip.taken_ids_loop self.now self.recent source destination protocol life
+    taken 0#usize
 
 end fictionet_engine_ip

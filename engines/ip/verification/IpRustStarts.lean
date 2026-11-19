@@ -10,8 +10,12 @@ RFC limits `IpSpec.Config.Valid`.
 `new_starts`: the translated `Ip::new c now` returns normally. When it gives
 an engine, the configuration is valid and the engine is related (`Rel`) to
 `IpSpec.Interface.start`, the spec's start state, which is `IpSpec.Initial`.
-It refuses only an invalid configuration or a clock at or past 2^62
-milliseconds, the bound below which adding any lifetime cannot overflow. -/
+It refuses only an invalid configuration or a table of more than `END`
+rows, at every 64-bit clock.
+
+`passed_spec`, `recent_life_spec`, `sent_life_spec`: the clock leaves every
+step reads. A lifetime has passed exactly when the spec's Nat deadline
+(`t + life`) is at or before the clock; nothing adds to a time. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -221,9 +225,50 @@ theorem fifo_new (T : Type) (N : Usize) : ∃ f, types.Fifo.new T N = ok f ∧ F
   rw [show QueueProofs.pos N.val 0 k = k by simp [QueueProofs.pos, hk],
     List.getElem?_eq_getElem inside, empty k inside]
 
-theorem time_limit : engine.TIME_LIMIT = 4611686018427387904#u64 := by
-  unfold engine.TIME_LIMIT
-  rfl
+/-! ## The clock
+
+No time is added to: a row keeps the time it was written, and a lifetime
+has passed when `engine.passed` says so, at every 64-bit clock. -/
+
+/-- `passed t life now` is the spec's `t + life ≤ now`, for every 64-bit
+clock: it subtracts only when `t ≤ now` and adds nothing. -/
+theorem passed_spec (t life now : U64) :
+    engine.passed t life now = ok (decide (t.val + life.val ≤ now.val)) := by
+  unfold engine.passed
+  by_cases h : t > now
+  · have := (UScalar.lt_equiv _ _).mp h
+    simp only [h, ↓reduceIte, ok.injEq]
+    exact (decide_eq_false (by omega)).symm
+  · have h' : t.val ≤ now.val := Nat.le_of_not_lt (fun e => h ((UScalar.lt_equiv _ _).mpr e))
+    obtain ⟨d, hd, hdv⟩ := ok_of_spec (U64.sub_spec (x := now) (y := t) h')
+    simp only [h, ↓reduceIte, hd, bind_ok, ok.injEq]
+    exact decide_eq_decide.mpr (by rw [ge_iff_le, UScalar.le_equiv, hdv.1]; omega)
+
+/-- The configuration's MDL, `60000 + mdl_beyond_minute` milliseconds
+(`conf`'s `mdl`). -/
+theorem mdl_spec (c : config.Config) :
+    ∃ v, config.Config.mdl c = ok v ∧ v.val = 60000 + c.mdl_beyond_minute.val := by
+  have mbound : c.mdl_beyond_minute.val < 2 ^ 32 := by scalar_tac
+  obtain ⟨m, hm, hmv⟩ := ok_of_spec (UScalar.cast_inBounds_spec .U64 c.mdl_beyond_minute
+    (by scalar_tac))
+  obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.add_spec (x := 60000#u64) (y := m)
+    (by simp [hmv]; scalar_tac))
+  refine ⟨v, by unfold config.Config.mdl; rw [hm, bind_ok, hv], ?_⟩
+  simpa [hmv] using hvv
+
+/-- How long an Identification stays taken: one MDL, `conf`'s `mdl`. -/
+theorem recent_life_spec (c : config.Config) (Q S F H : Usize) :
+    ∃ v, config.Config.mdl c = ok v ∧ v.val = (conf c Q S F H).mdl := by
+  obtain ⟨v, hv, hvv⟩ := mdl_spec c
+  exact ⟨v, hv, by simp [conf, hvv]⟩
+
+/-- How long a sent packet is kept: two MDLs. -/
+theorem sent_life_spec (c : config.Config) (Q S F H : Usize) :
+    ∃ v, config.Config.sent_life c = ok v ∧ v.val = 2 * (conf c Q S F H).mdl := by
+  obtain ⟨m, hm, hmv⟩ := mdl_spec c
+  have mbound : c.mdl_beyond_minute.val < 2 ^ 32 := by scalar_tac
+  obtain ⟨v, hv, hvv⟩ := ok_of_spec (U64.mul_spec (x := 2#u64) (y := m) (by simp [hmv]; scalar_tac))
+  exact ⟨v, by unfold config.Config.sent_life; rw [hm, bind_ok, hv], by simp [conf, hvv, hmv]⟩
 
 theorem chain_empty_len : types.Chain.EMPTY.len.val = 0 := by
   unfold types.Chain.EMPTY
@@ -263,28 +308,24 @@ theorem links_new (T : Type) (N : Usize) (small : N.val ≤ endRow) :
     intro r hr
     simp [hnone r hr]
 
-/-- With a configuration the check accepts, a clock below 2^62 and tables of
+/-- With a configuration the check accepts and tables of
 at most `END` rows, the translated constructor gives an engine related to the
 spec's start state. -/
 theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buffer B Draft)
     (Q S F H : Usize) (c : config.Config) (now : U64)
     (checked : config.valid c S Q F H = ok true) (valid : (conf c Q S F H).Valid)
-    (early : now.val < 2 ^ 62)
     (small : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow) :
     ∃ s, engine.Ip.new Q S F H inst c now = ok (some s) ∧ s.config = c ∧
       Rel bytes s (IpSpec.Interface.start (conf c Q S F H) now.val) := by
   unfold engine.Ip.new
   rw [checked, bind_ok]
-  simp only [↓reduceIte, time_limit]
-  have late : ¬ now ≥ 4611686018427387904#u64 := by
-    intro h; have := (UScalar.le_equiv _ _).mp h; simp at this; omega
   have q_ok : ¬ Q > types.END := fun h => by
     have := (UScalar.lt_equiv _ _).mp h; rw [end_val] at this; omega
   have s_ok : ¬ S > types.END := fun h => by
     have := (UScalar.lt_equiv _ _).mp h; rw [end_val] at this; omega
   have f_ok : ¬ F > types.END := fun h => by
     have := (UScalar.lt_equiv _ _).mp h; rw [end_val] at this; omega
-  simp only [late, q_ok, s_ok, f_ok, ↓reduceIte]
+  simp only [q_ok, s_ok, f_ok, ↓reduceIte]
   obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.cast_inBounds_spec .U64 c.error_burst (by scalar_tac))
   rw [hb, bind_ok]
   have bound := c.error_burst.hBounds
@@ -316,8 +357,8 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       icmp := ⟨[], fh, rfl, by simp⟩
       delivered := ⟨lok, [], lh, rfl, by simp⟩
       slots := ⟨l1ok, [], l1h, l2ok, .nil, by simp⟩
-      recent := ⟨[], f1h, rfl, .nil⟩
-      sent := ⟨[], f2h, rfl, .nil, by simp⟩, paths := ⟨[], r2h, rfl⟩, routes := ⟨[], r3h, rfl⟩
+      recent := ⟨[], f1h, rfl, .nil, by simp⟩
+      sent := ⟨[], f2h, rfl, .nil, by simp, by simp⟩, paths := ⟨[], r2h, rfl⟩, routes := ⟨[], r3h, rfl⟩
       failed := ⟨[], r4h, rfl⟩, controls := rfl, errors := rfl
       storage := IpSpec.Interface.start_storage _ _
       fits := IpSpec.Interface.start_fits _ _
@@ -325,12 +366,8 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       oneRoute := by simp [IpSpec.Interface.start]
       onePath := by simp [IpSpec.Interface.start]
       pathFamily := by simp [IpSpec.Interface.start]
-      pathTimes := by simp [IpSpec.Interface.start]
       routeFamily := by simp [IpSpec.Interface.start]
       oneFailed := by simp [IpSpec.Interface.start]
-      clock := by simpa [IpSpec.Interface.start] using early
-      recentDeadline := by simp [IpSpec.Interface.start]
-      sentDeadline := by simp [IpSpec.Interface.start]
       freshSlots := by simp [IpSpec.Fresh, IpSpec.Interface.start]
       zeroHeaders := by simp [IpSpec.Interface.start]
       valid := valid

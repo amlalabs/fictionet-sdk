@@ -143,8 +143,8 @@ theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage, fits := fit, distinct := rel.distinct
-          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
-          clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
+          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
+          freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
           ids := rel.ids, issued := rel.issued }
     · exfalso
       omega
@@ -220,8 +220,8 @@ theorem set_ttl_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → List U
           sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
           controls := rel.controls, errors := rel.errors, storage := rel.storage
           fits := rel.fits, distinct := rel.distinct, oneRoute := rel.oneRoute
-          onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
-          clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
+          onePath := rel.onePath, pathFamily := rel.pathFamily, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
+          freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
           ids := rel.ids, issued := rel.issued }
   · have refused : ¬ (v > 0#u32 ∧ v ≤ 255#u32) := by
       intro h
@@ -269,8 +269,8 @@ theorem set_hop_limit_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → 
           sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
           controls := rel.controls, errors := rel.errors, storage := rel.storage
           fits := rel.fits, distinct := rel.distinct, oneRoute := rel.oneRoute
-          onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
-          clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
+          onePath := rel.onePath, pathFamily := rel.pathFamily, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
+          freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
           ids := rel.ids, issued := rel.issued }
   · have big : ¬ v ≤ 255#u32 := fun h => inRange ((UScalar.le_equiv _ _).mp h)
     simp only [big, ↓reduceIte]

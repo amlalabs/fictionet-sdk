@@ -21,7 +21,6 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Fifo
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.engine_TIME_LIMIT
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
@@ -276,55 +275,52 @@ def engine.Ip.tick
   if now < self.now
   then ok (false, self)
   else
-    if now >= engine.TIME_LIMIT
-    then ok (false, self)
+    let self1 ← engine.Ip.expire_recent bufferBufferInst self now
+    let self2 ← engine.Ip.expire_sent bufferBufferInst self1 now
+    let aging ← engine.Ip.aging_due bufferBufferInst self2 now
+    let long ← engine.Ip.due_reports bufferBufferInst self2 now false
+    let shortest ← engine.Ip.due_reports bufferBufferInst self2 now true
+    let (i, i1) := aging
+    let i2 ← fictionet_core.queue.Queue.impl.len self2.received
+    let i3 ← Q - i2
+    let (i4, i5, i6) := long
+    let i7 ← types.Fifo.impl.len self2.icmp
+    let i8 ← Q - i7
+    let i9 ← i1 + i5
+    let b ← reassembly.Ip.fits_after bufferBufferInst self2 i9 i6
+    let (_, i10, i11) := shortest
+    let i12 ← i1 + i10
+    let b1 ← reassembly.Ip.fits_after bufferBufferInst self2 i12 i11
+    let elapsed ← now - self2.now
+    let i13 ←
+      engine.Ip.refill bufferBufferInst self2 self2.error_credit elapsed
+    let i14 ←
+      engine.Ip.refill bufferBufferInst { self2 with error_credit := i13 }
+        self2.error_send_credit elapsed
+    if ((i <= i3) && (i4 <= i8)) && b
+    then
+      let self3 ←
+        engine.Ip.expire_slots bufferBufferInst
+          { self2 with now, error_credit := i13, error_send_credit := i14 } now
+          true false
+      let self4 ←
+        engine.Ip.announce_aging bufferBufferInst self3 self2.now now
+      ok (true, self4)
     else
-      let self1 ← engine.Ip.expire_recent bufferBufferInst self now
-      let self2 ← engine.Ip.expire_sent bufferBufferInst self1 now
-      let aging ← engine.Ip.aging_due bufferBufferInst self2 now
-      let long ← engine.Ip.due_reports bufferBufferInst self2 now false
-      let shortest ← engine.Ip.due_reports bufferBufferInst self2 now true
-      let (i, i1) := aging
-      let i2 ← fictionet_core.queue.Queue.impl.len self2.received
-      let i3 ← Q - i2
-      let (i4, i5, i6) := long
-      let i7 ← types.Fifo.impl.len self2.icmp
-      let i8 ← Q - i7
-      let i9 ← i1 + i5
-      let b ← reassembly.Ip.fits_after bufferBufferInst self2 i9 i6
-      let (_, i10, i11) := shortest
-      let i12 ← i1 + i10
-      let b1 ← reassembly.Ip.fits_after bufferBufferInst self2 i12 i11
-      let elapsed ← now - self2.now
-      let i13 ←
-        engine.Ip.refill bufferBufferInst self2 self2.error_credit elapsed
-      let i14 ←
-        engine.Ip.refill bufferBufferInst { self2 with error_credit := i13 }
-          self2.error_send_credit elapsed
-      if ((i <= i3) && (i4 <= i8)) && b
+      if ((i <= i3) && (i4 <= i8)) && b1
       then
         let self3 ←
           engine.Ip.expire_slots bufferBufferInst
             { self2 with now, error_credit := i13, error_send_credit := i14 }
-            now true false
+            now true true
         let self4 ←
           engine.Ip.announce_aging bufferBufferInst self3 self2.now now
         ok (true, self4)
       else
-        if ((i <= i3) && (i4 <= i8)) && b1
-        then
-          let self3 ←
-            engine.Ip.expire_slots bufferBufferInst
-              { self2 with now, error_credit := i13, error_send_credit := i14 }
-              now true true
-          let self4 ←
-            engine.Ip.announce_aging bufferBufferInst self3 self2.now now
-          ok (true, self4)
-        else
-          let self3 ←
-            engine.Ip.expire_slots bufferBufferInst
-              { self2 with now, error_credit := i13, error_send_credit := i14 }
-              now false false
-          ok (true, self3)
+        let self3 ←
+          engine.Ip.expire_slots bufferBufferInst
+            { self2 with now, error_credit := i13, error_send_credit := i14 }
+            now false false
+        ok (true, self3)
 
 end fictionet_engine_ip

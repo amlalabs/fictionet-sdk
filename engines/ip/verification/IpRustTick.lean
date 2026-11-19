@@ -17,7 +17,7 @@ The translated `tick` (`src/engine.rs`) against `IpSpec.Machine.tick` and
   overflow on the way.
 - `fifo_pop_spec`: popping a ring that holds `x :: xs` gives `x` and a ring
   that holds `xs` (`fifo_get_empty`: entry 0 of an empty ring is none).
-- `expire_recent_loop_spec`: with the ring holding `xs` in expiry order
+- `expire_recent_loop_spec`: with the ring holding `xs` in the order taken
   (`Rel.recent`), the loop leaves exactly the Identifications live at `now`
   (`Machine.tick`'s `keepLive`, `tick_eq`'s filter) and releases exactly
   their spec charges (`recentCharges`, `recent_storage_spec`,
@@ -31,8 +31,8 @@ The translated `tick` (`src/engine.rs`) against `IpSpec.Machine.tick` and
   the due aging notices, and the notices queued in row order, are those of
   `agingDue` (`Machine.tick`'s `s.pathMtu.filter (pmtuAgeDue ..)`), each
   charged as `Machine.storage` counts its entry (`pathCharges`).
-- `slot_due_spec`, `slot_first_small`: the due test of a reassembly is the
-  spec's `due`; under `Rel` (`freshSlots`, `clock`) its u64 add cannot overflow.
+- `slot_due_spec`: the due test of a reassembly is the spec's `due` at every
+  64-bit clock (`passed_spec`).
 - `IpSpec.tick_now`, `IpSpec.tick_discards`: after a tick to the time the
   caller offers, no reassembly due by then is held (RFC 1122 3.3.2, RFC 8200
   4.5), on either side of `tick`/`tickFull`.
@@ -241,22 +241,26 @@ theorem release_storage_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
   obtain ⟨v, hv, hvv⟩ := ok_of_spec (U64.sub_spec (x := s.storage) (y := c) le)
   exact ⟨v, by simp [ge, hv], hvv.1⟩
 
-/-- The spec's charge of the recent Identifications `xs`. -/
-def recentCharges (xs : List engine.Recent) : Nat :=
-  IpSpec.storageList (fun e => e.1.storage) (xs.map (fun e => (key e.key, e.expires.val)))
+/-- The spec's charge of the recent Identifications `xs`, each one MDL
+(`life`) long. -/
+def recentCharges (life : Nat) (xs : List engine.Recent) : Nat :=
+  IpSpec.storageList (fun e => e.1.storage) (xs.map (recentRow life))
 
-/-- `expire_recent`'s loop: with the ring holding `xs`, expiries in order
+/-- `expire_recent`'s loop: with the ring holding `xs` in the order taken
 (`Rel.recent`), and the charges of the expired ones within the storage
-(`Rel.storage`), it releases exactly the Identifications whose lifetime is
-over at `now` and their charges; nothing else changes. -/
+(`Rel.storage`), it releases exactly the Identifications whose lifetime of
+one MDL is over at `now` and their charges; nothing else changes. -/
 theorem expire_recent_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (now : U64) :
     ∀ (xs : List engine.Recent) (s : engine.Ip B Q S F H),
-      FifoHolds s.recent xs → xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val) →
-      recentCharges (xs.filter (fun e => decide (e.expires.val ≤ now.val))) ≤ s.storage.val →
+      FifoHolds s.recent xs → xs.Pairwise (fun a b => a.at.val ≤ b.at.val) →
+      recentCharges (conf s.config Q S F H).mdl
+          (xs.filter (fun e => decide (e.at.val + (conf s.config Q S F H).mdl ≤ now.val))) ≤
+        s.storage.val →
       ∃ f v, engine.Ip.expire_recent_loop inst s now = ok { s with recent := f, storage := v } ∧
-        FifoHolds f (xs.filter (fun e => decide (now.val < e.expires.val))) ∧
-        v.val = s.storage.val - recentCharges (xs.filter (fun e => decide (e.expires.val ≤ now.val)))
+        FifoHolds f (xs.filter (fun e => decide (now.val < e.at.val + (conf s.config Q S F H).mdl))) ∧
+        v.val = s.storage.val - recentCharges (conf s.config Q S F H).mdl
+          (xs.filter (fun e => decide (e.at.val + (conf s.config Q S F H).mdl ≤ now.val)))
   | [], s, h, _, _ => by
     rw [engine.Ip.expire_recent_loop]
     unfold engine.Ip.recent_expired
@@ -267,18 +271,22 @@ theorem expire_recent_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.
     unfold engine.Ip.recent_expired
     have g : types.Fifo.get s.recent 0#usize = ok (some x) := by
       simpa using fifo_get_spec h 0#usize (by simp)
-    simp only [g, bind_ok]
-    by_cases due : x.expires ≤ now
-    · have dv := (UScalar.le_equiv _ _).mp due
-      unfold engine.Ip.recent_charge
+    obtain ⟨L, hL, hLv⟩ := recent_life_spec s.config Q S F H
+    simp only [g, bind_ok, hL, passed_spec, hLv]
+    have exp : (x :: rest).Pairwise (fun a b : engine.Recent =>
+        a.at.val + (conf s.config Q S F H).mdl ≤ b.at.val + (conf s.config Q S F H).mdl) :=
+      sorted.imp (fun h => by omega)
+    by_cases due : x.at.val + (conf s.config Q S F H).mdl ≤ now.val
+    · unfold engine.Ip.recent_charge
       obtain ⟨c, hc, hcv⟩ := recent_storage_spec x
       obtain ⟨f', hp, h'⟩ := fifo_pop_spec h
-      obtain ⟨live, cons⟩ := expiry_due (fun e : engine.Recent => e.expires.val) now.val
-        (fun e : engine.Recent => (key e.key, e.expires.val)) (fun e => e.1.storage) dv
-        (rest := rest)
-      have cons : recentCharges ((x :: rest).filter (fun e => decide (e.expires.val ≤ now.val))) =
-          c.val + recentCharges (rest.filter (fun e => decide (e.expires.val ≤ now.val))) := by
-        unfold recentCharges; rw [cons, hcv]
+      obtain ⟨live, cons⟩ := expiry_due (fun e : engine.Recent => e.at.val + (conf s.config Q S F H).mdl)
+        now.val (recentRow (conf s.config Q S F H).mdl) (fun e => e.1.storage) due (rest := rest)
+      have cons : recentCharges (conf s.config Q S F H).mdl ((x :: rest).filter
+            (fun e => decide (e.at.val + (conf s.config Q S F H).mdl ≤ now.val))) =
+          c.val + recentCharges (conf s.config Q S F H).mdl (rest.filter
+            (fun e => decide (e.at.val + (conf s.config Q S F H).mdl ≤ now.val))) := by
+        unfold recentCharges; rw [cons, hcv]; rfl
       rw [cons] at room
       obtain ⟨v, hv, hvv⟩ := release_storage_spec inst { s with recent := f' } c (by simp; omega)
       simp only [due, decide_true, ↓reduceIte, g, hc, hp, bind_ok]
@@ -287,10 +295,11 @@ theorem expire_recent_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.
         (by simp only at hvv ⊢; omega)
       refine ⟨f2, v2, by simp [hv, hl], by rw [live]; exact h2, ?_⟩
       rw [hv2, cons]; simp only at hvv ⊢; omega
-    · have dv : now.val < x.expires.val := by
-        exact Nat.lt_of_not_le (fun e => due ((UScalar.le_equiv _ _).mpr e))
-      obtain ⟨keep, none⟩ := expiry_live (fun e : engine.Recent => e.expires.val) now.val sorted dv
-      refine ⟨s.recent, s.storage, by simp [due], by rw [keep]; exact h, by rw [none]; simp [recentCharges, IpSpec.storageList]⟩
+    · have dv : now.val < x.at.val + (conf s.config Q S F H).mdl := Nat.lt_of_not_le due
+      obtain ⟨keep, none⟩ := expiry_live (fun e : engine.Recent => e.at.val + (conf s.config Q S F H).mdl)
+        now.val exp dv
+      refine ⟨s.recent, s.storage, by simp [due], by rw [keep]; exact h,
+        by rw [none]; simp [recentCharges, IpSpec.storageList]⟩
 
 /-! ## Sent packets past their lifetime -/
 
@@ -322,25 +331,29 @@ theorem sent_storage_spec (inst : core.convert.AsRef B (Slice U8)) (p : engine.S
   have h1 : (1#u64 : U64).val = 1 := rfl
   rw [hcv, hav, hcast, h1, hnv, len]; omega
 
-/-- The spec's charge of the sent packets `xs`. -/
-def sentCharges (xs : List (engine.Sent B)) : Nat :=
-  IpSpec.storageList (fun p => p.bytes.length)
-    (xs.map (fun p : engine.Sent B => (⟨p.ipv6, sentBytes bytes p, p.expires.val⟩ : IpSpec.SentPacket)))
+/-- The spec's charge of the sent packets `xs`, each kept two MDLs
+(`life`). -/
+def sentCharges (life : Nat) (xs : List (engine.Sent B)) : Nat :=
+  IpSpec.storageList (fun p => p.bytes.length) (xs.map (sentRow bytes life))
 
-/-- `expire_sent`'s loop: with the ring holding `xs`, expiries in order and
+/-- `expire_sent`'s loop: with the ring holding `xs` in the order sent and
 each packet inside its buffer (`Rel.sent`), and the charges of the expired
 ones within the storage (`Rel.storage`), it releases exactly the sent
-packets past their lifetime at `now` and their charges; nothing else
+packets whose two MDLs are over at `now` and their charges; nothing else
 changes. -/
 theorem expire_sent_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (now : U64) :
     ∀ (xs : List (engine.Sent B)) (s : engine.Ip B Q S F H),
-      FifoHolds s.sent xs → xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val) →
+      FifoHolds s.sent xs → xs.Pairwise (fun a b => a.at.val ≤ b.at.val) →
       (∀ p ∈ xs, SentIn bytes p) →
-      sentCharges bytes (xs.filter (fun e => decide (e.expires.val ≤ now.val))) ≤ s.storage.val →
+      sentCharges bytes (2 * (conf s.config Q S F H).mdl)
+          (xs.filter (fun e => decide (e.at.val + 2 * (conf s.config Q S F H).mdl ≤ now.val))) ≤
+        s.storage.val →
       ∃ f v, engine.Ip.expire_sent_loop inst s now = ok { s with sent := f, storage := v } ∧
-        FifoHolds f (xs.filter (fun e => decide (now.val < e.expires.val))) ∧
-        v.val = s.storage.val - sentCharges bytes (xs.filter (fun e => decide (e.expires.val ≤ now.val)))
+        FifoHolds f
+          (xs.filter (fun e => decide (now.val < e.at.val + 2 * (conf s.config Q S F H).mdl))) ∧
+        v.val = s.storage.val - sentCharges bytes (2 * (conf s.config Q S F H).mdl)
+          (xs.filter (fun e => decide (e.at.val + 2 * (conf s.config Q S F H).mdl ≤ now.val)))
   | [], s, h, _, _, _ => by
     rw [engine.Ip.expire_sent_loop]
     unfold engine.Ip.sent_expired
@@ -351,17 +364,22 @@ theorem expire_sent_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
     unfold engine.Ip.sent_expired
     have g : types.Fifo.get s.sent 0#usize = ok (some x) := by
       simpa using fifo_get_spec h 0#usize (by simp)
-    simp only [g, bind_ok]
-    by_cases due : x.expires ≤ now
-    · have dv := (UScalar.le_equiv _ _).mp due
-      unfold engine.Ip.sent_charge
-      obtain ⟨live, cons⟩ := expiry_due (fun e : engine.Sent B => e.expires.val) now.val
-        (fun p : engine.Sent B => (⟨p.ipv6, sentBytes bytes p, p.expires.val⟩ : IpSpec.SentPacket))
-        (fun p => p.bytes.length) dv (rest := rest)
-      have cons : sentCharges bytes ((x :: rest).filter (fun e => decide (e.expires.val ≤ now.val))) =
-          1 + (sentBytes bytes x).length +
-            sentCharges bytes (rest.filter (fun e => decide (e.expires.val ≤ now.val))) := by
-        unfold sentCharges; rw [cons]
+    obtain ⟨L, hL, hLv⟩ := sent_life_spec s.config Q S F H
+    simp only [g, bind_ok, hL, passed_spec, hLv]
+    have exp : (x :: rest).Pairwise (fun a b : engine.Sent B =>
+        a.at.val + 2 * (conf s.config Q S F H).mdl ≤ b.at.val + 2 * (conf s.config Q S F H).mdl) :=
+      sorted.imp (fun h => by omega)
+    by_cases due : x.at.val + 2 * (conf s.config Q S F H).mdl ≤ now.val
+    · unfold engine.Ip.sent_charge
+      obtain ⟨live, cons⟩ := expiry_due
+        (fun e : engine.Sent B => e.at.val + 2 * (conf s.config Q S F H).mdl) now.val
+        (sentRow bytes (2 * (conf s.config Q S F H).mdl)) (fun p => p.bytes.length) due
+        (rest := rest)
+      have cons : sentCharges bytes (2 * (conf s.config Q S F H).mdl) ((x :: rest).filter
+            (fun e => decide (e.at.val + 2 * (conf s.config Q S F H).mdl ≤ now.val))) =
+          1 + (sentBytes bytes x).length + sentCharges bytes (2 * (conf s.config Q S F H).mdl)
+            (rest.filter (fun e => decide (e.at.val + 2 * (conf s.config Q S F H).mdl ≤ now.val))) := by
+        unfold sentCharges; rw [cons]; rfl
       rw [cons] at room
       have st : s.storage.val ≤ U64.max := by scalar_tac
       obtain ⟨c, hc, hcv⟩ := sent_storage_spec bytes inst.coreconvertAsRefSelfSliceU8Inst x
@@ -374,10 +392,11 @@ theorem expire_sent_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
         (fun p hp => inside p (by simp [hp])) (by simp only at hvv ⊢; omega)
       refine ⟨f2, v2, by simp [hv, hl], by rw [live]; exact h2, ?_⟩
       rw [hv2, cons]; simp only at hvv ⊢; omega
-    · have dv : now.val < x.expires.val := by
-        exact Nat.lt_of_not_le (fun e => due ((UScalar.le_equiv _ _).mpr e))
-      obtain ⟨keep, none⟩ := expiry_live (fun e : engine.Sent B => e.expires.val) now.val sorted dv
-      refine ⟨s.sent, s.storage, by simp [due], by rw [keep]; exact h, by rw [none]; simp [sentCharges, IpSpec.storageList]⟩
+    · have dv : now.val < x.at.val + 2 * (conf s.config Q S F H).mdl := Nat.lt_of_not_le due
+      obtain ⟨keep, none⟩ := expiry_live
+        (fun e : engine.Sent B => e.at.val + 2 * (conf s.config Q S F H).mdl) now.val exp dv
+      refine ⟨s.sent, s.storage, by simp [due], by rw [keep]; exact h,
+        by rw [none]; simp [sentCharges, IpSpec.storageList]⟩
 
 end Sent
 
@@ -711,11 +730,10 @@ theorem announce_aging_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer
 
 /-! ## Due reassemblies -/
 
-/-- `slot_due` is the spec's `due` (`r.first + timeout ≤ now`) for a
-reassembly that started below 2^62 (`Rel.freshSlots` and `Rel.clock`): the
-u64 add cannot overflow. -/
+/-- `slot_due` is the spec's `due` (`r.first + timeout ≤ now`) at every
+64-bit clock: it is `engine.passed`, which adds nothing. -/
 theorem slot_due_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (r : engine.Reassembly B) (now : U64) (small : r.first.val < 2 ^ 62) :
+    (s : engine.Ip B Q S F H) (r : engine.Reassembly B) (now : U64) :
     engine.Ip.slot_due inst s r now =
       ok (decide (r.first.val + IpSpec.timeout (conf s.config Q S F H) (key r.key) ≤ now.val)) := by
   unfold engine.Ip.slot_due
@@ -724,46 +742,18 @@ theorem slot_due_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
     simp [UScalar.cast_val_eq]; omega
   cases hk : r.key with
   | V4 a b c d =>
-    obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := r.first)
-      (y := UScalar.cast .U64 s.config.timeout4) (by rw [cv]; scalar_tac))
-    simp only [hi, bind_ok]
-    have e : (i ≤ now) ↔ r.first.val + IpSpec.timeout (conf s.config Q S F H) (key (.V4 a b c d)) ≤
-        now.val := by
-      rw [UScalar.le_equiv, hiv, cv]; rfl
-    simp only [ok.injEq]
-    exact decide_eq_decide.mpr e
+    simp only [bind_ok, passed_spec, cv]
+    rfl
   | V6 a b c =>
-    obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := r.first) (y := 60000#u64) (by scalar_tac))
-    simp only [hi, bind_ok]
-    have e : (i ≤ now) ↔ r.first.val + IpSpec.timeout (conf s.config Q S F H) (key (.V6 a b c)) ≤
-        now.val := by
-      rw [UScalar.le_equiv, hiv]; rfl
-    simp only [ok.injEq]
-    exact decide_eq_decide.mpr e
-
-/-- Under `Rel`, every held reassembly started below 2^62: `Rel.freshSlots`
-puts its start at or before the clock, and `Rel.clock` the clock below 2^62. -/
-theorem slot_first_small {bytes : B → List U8} {Q S F H : Usize} {s : engine.Ip B Q S F H}
-    {m : IpSpec.Machine} (rel : Rel bytes s m) {xs : List (engine.Reassembly B)}
-    (hx : List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
-        Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots) :
-    ∀ r ∈ xs, r.first.val < 2 ^ 62 := by
-  intro r hr
-  obtain ⟨e, he, ⟨fs, -, ar, -⟩⟩ := IpSpec.forall₂_mem_left hx hr
-  obtain ⟨-, gs, -, -, -, he'⟩ := ar
-  have f := (rel.freshSlots e he).1
-  rw [he'] at f
-  have c := rel.clock
-  simp only [slot] at f
-  omega
+    simp only [bind_ok, passed_spec]
+    rfl
 
 end IpRust
 
 /-! ## Reassembly progress over the clock the caller offers
 
-`IpSpec.reassembly_ends` assumes the clock passes every bound, which no
-related run meets (`Rel.clock` keeps it below 2^62). These state it for the
-one tick the caller offers instead: whatever `now` a tick takes, every
+`IpSpec.reassembly_ends` assumes the clock passes every bound. These state
+it for the one tick the caller offers instead: whatever `now` a tick takes, every
 reassembly whose deadline is at or before it is gone after the tick, on
 either side of `Transition.tick`/`tickFull`. -/
 

@@ -17,7 +17,7 @@ against `IpSpec.ProbeSucceeded` (`probe_confirms`), queues the
   of `ProbeSucceeded`.
 * `blocks_probe_spec`, `probe_allowed_spec`: the probe test is
   `ProbeAllowed`, on the state with the path's own probes cleared when
-  asked (`clearOn`). The interval sums fit 64 bits by `Rel.pathTimes`.
+  asked (`clearOn`). No interval is added to a time.
 * `probe_confirms_spec`: the confirmation test is `ProbeSucceeded`.
 * `raise_paths_spec`, `raise_rel`: the raised rows are the map of
   `Machine.probeSucceeded`, and the state after is related.
@@ -229,80 +229,30 @@ theorem blocked_iff (interval now : Nat) (ipv6 : Bool) (src dst : List UInt8) (t
     cases cleared <;> cases on <;> cases p.lastError <;> cases p.lastProbe <;>
       cases p.lastIncrease <;> simp
 
-/-- `blocks_probe` on an entry whose addresses are of one family and whose
-times were read from the clock. -/
+/-- `blocks_probe` on an entry whose addresses are of one family, at any
+64-bit clock: the interval tests are `engine.passed`, which adds nothing. -/
 theorem blocks_probe_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (self : engine.Ip B Q S F H) (e : engine.PathMtu)
-    (fam : isV6 e.source = isV6 e.destination) (times : TimesBelow (path e))
+    (fam : isV6 e.source = isV6 e.destination)
     (src dst : types.Address) (tos : U8) (cleared : Bool) :
     engine.Ip.blocks_probe inst self e src dst tos cleared =
       ok (blocked self.config.probe_interval.val self.now.val (isV6 dst) (addr src) (addr dst)
         tos.val cleared (path e)) := by
-  obtain ⟨tE, tI, tP⟩ := times
-  have err : ∀ t : U64, e.last_error = some t →
-      ∃ z, t + 300000#u64 = ok z ∧ z.val = t.val + 300000 :=
-    fun t h => add_ok t _ (by have := tE t.val (by simp [path, h]); simp; omega)
-  have inc : ∀ t : U64, e.last_increase = some t →
-      ∃ z, t + 60000#u64 = ok z ∧ z.val = t.val + 60000 :=
-    fun t h => add_ok t _ (by have := tI t.val (by simp [path, h]); simp; omega)
   have small : (UScalar.cast .U64 self.config.probe_interval).val =
       self.config.probe_interval.val := by
     have : self.config.probe_interval.val < 2 ^ 32 := by scalar_tac
     rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by simp; omega)]
-  have prb : ∀ t : U64, e.last_probe = some t →
-      ∃ z, t + UScalar.cast .U64 self.config.probe_interval = ok z ∧
-        z.val = t.val + self.config.probe_interval.val := fun t h => by
-    have := tP t.val (by simp [path, h])
-    have : self.config.probe_interval.val < 2 ^ 32 := by scalar_tac
-    obtain ⟨z, hz, hzv⟩ := add_ok t (UScalar.cast .U64 self.config.probe_interval)
-      (by rw [small]; simp; omega)
-    exact ⟨z, hz, by rw [hzv, small]⟩
   have pv : (path e).lastError = e.last_error.map (·.val) := rfl
   have pi : (path e).lastIncrease = e.last_increase.map (·.val) := rfl
   have pp : (path e).lastProbe = e.last_probe.map (·.val) := rfl
   have p6 : (path e).ipv6 = isV6 e.destination := rfl
   have pd : (path e).destination = addr e.destination := rfl
   unfold engine.Ip.blocks_probe blocked
-  simp only [is_v6_spec, path_on_spec e fam, same_spec, same_eq, bind_ok, pv, pi, pp, p6, pd]
+  simp only [is_v6_spec, path_on_spec e fam, same_spec, same_eq, bind_ok, pv, pi, pp, p6, pd,
+    passed_spec]
   generalize (path e).on (isV6 dst) (addr src) (addr dst) tos.val = on
-  cases hE : e.last_error with
-  | none =>
-    cases hP : e.last_probe with
-    | none =>
-      cases hI : e.last_increase with
-      | none => (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv])
-      | some v =>
-        obtain ⟨z, hz, hzv⟩ := inc v hI
-        (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv]; split_ifs <;> simp_all)
-    | some u =>
-      obtain ⟨y, hy, hyv⟩ := prb u hP
-      cases hI : e.last_increase with
-      | none => (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
-      | some v =>
-        obtain ⟨z, hz, hzv⟩ := inc v hI
-        (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
-  | some w =>
-    obtain ⟨x, hx, hxv⟩ := err w hE
-    cases hP : e.last_probe with
-    | none =>
-      cases hI : e.last_increase with
-      | none => (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
-      | some v =>
-        obtain ⟨z, hz, hzv⟩ := inc v hI
-        (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
-    | some u =>
-      obtain ⟨y, hy, hyv⟩ := prb u hP
-      cases hI : e.last_increase with
-      | none => (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
-      | some v =>
-        obtain ⟨z, hz, hzv⟩ := inc v hI
-        (cases isV6 dst <;> simp_all [lift, UScalar.lt_equiv] <;> split_ifs <;> simp_all)
-
-/-- Under `Rel`, every time a Path MTU row holds was read from the clock. -/
-theorem paths_times {Q S F H : Usize} {bytes : B → List U8} {s : engine.Ip B Q S F H}
-    {m : IpSpec.Machine} (rel : Rel bytes s m) {xs : List engine.PathMtu}
-    (hm : m.pathMtu = xs.map path) : ∀ e ∈ xs, TimesBelow (path e) :=
-  fun e mem => rel.pathTimes (path e) (by rw [hm]; exact List.mem_map_of_mem mem)
+  cases hE : e.last_error <;> cases hP : e.last_probe <;> cases hI : e.last_increase <;>
+    cases hv : isV6 dst <;> simp_all [lift] <;> split_ifs <;> simp_all
 
 /-- The probe test's scan from row `j`: no row from `j` on blocks the probe. -/
 theorem probe_allowed_loop_spec {Draft : Type} {Q S F H : Usize}
@@ -327,8 +277,7 @@ theorem probe_allowed_loop_spec {Draft : Type} {Q S F H : Usize}
     (b b1 b2 : Bool) (o : Option U32) (i19 : U64) (a1 : Array U8 32#usize)
     (source destination : types.Address) (tos : U8) (cleared : Bool)
     {xs : List engine.PathMtu} (h : RowsHolds r xs)
-    (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination)
-    (times : ∀ e ∈ xs, TimesBelow (path e)) :
+    (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination) :
     ∀ n (j : Usize), xs.length - j.val = n → j.val ≤ xs.length →
       engine.Ip.probe_allowed_loop inst i i1 i2 i3 s i4 i5 q q1 f l c a i6 l1 c1 l2 f1 f2 r r1
         r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s1 s2 s3 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16 i17 i18
@@ -348,12 +297,11 @@ theorem probe_allowed_loop_spec {Draft : Type} {Q S F H : Usize}
       simp at hv
       have rest := probe_allowed_loop_spec inst i i1 i2 i3 s i4 i5 q q1 f l c a i6 l1 c1 l2 f1
         f2 r r1 r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s1 s2 s3 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16
-        i17 i18 b b1 b2 o i19 a1 source destination tos cleared h fam times (n - 1) j2
+        i17 i18 b b1 b2 o i19 a1 source destination tos cleared h fam (n - 1) j2
         (by omega) (by omega)
       have fe := fam xs[j.val] (List.getElem_mem lt')
-      have te := times xs[j.val] (List.getElem_mem lt')
       simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, get,
-        blocks_probe_spec inst _ _ fe te, drop, List.map_cons, List.all_cons]
+        blocks_probe_spec inst _ _ fe, drop, List.map_cons, List.all_cons]
       cases hb : blocked i18.val i.val (isV6 destination) (addr source) (addr destination)
         tos.val cleared (path xs[j.val])
       · simp only [Bool.false_eq_true, ↓reduceIte, hj2, bind_ok, rest, hv, Bool.not_false,
@@ -405,7 +353,7 @@ theorem probe_allowed_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
     s.config.error_rate s.config.error_burst s.config.probe_interval s.config.unreachable6
     s.config.discover4 s.config.discover6 s.config.pmtu_age s.config.state_budget
     s.config.id_seed src dst tos cleared h (paths_family rel hm)
-    (paths_times rel hm) _ 0#usize rfl (by simp)
+    _ 0#usize rfl (by simp)
   simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at loop
   cases hv : isV6 dst
   · rw [hv] at each loop
@@ -770,18 +718,8 @@ theorem raise_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft
         obtain ⟨-, b, c, -⟩ := fields e0
         rw [b, c]
         exact rel.pathFamily e0 h0
-      pathTimes := fun e he => by
-        obtain ⟨e0, h0, rfl⟩ := mem e he
-        obtain ⟨-, -, -, -, le, li, lp⟩ := fields e0
-        obtain ⟨tE, tI, tP⟩ := rel.pathTimes e0 h0
-        refine ⟨fun t ht => tE t (le ▸ ht), fun t ht => ?_, fun t ht => tP t (lp ▸ ht)⟩
-        rcases li with li | li
-        · exact tI t (li ▸ ht)
-        · rw [li] at ht
-          cases ht
-          exact rel.clock
       routeFamily := rel.routeFamily, oneFailed := rel.oneFailed
-      clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+      freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid, ids := rel.ids, issued := rel.issued }
 
 theorem route_tos_spec (v : Bool) (t : U8) :
     engine.route_tos v t = ok (if v then 0#u8 else t) := by

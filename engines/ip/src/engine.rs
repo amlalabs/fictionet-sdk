@@ -327,14 +327,16 @@ pub struct Sent<B> {
     pub head: [u8; 72],
     pub head_len: u8,
     pub body: Held<B>,
-    pub expires: u64,
+    /// When it was sent; it is released two MDLs later (`Config::sent_life`).
+    pub at: u64,
 }
 
 /// An identification in use (`IpSpec.Machine.recent`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Recent {
     pub key: Key,
-    pub expires: u64,
+    /// When the identification was taken; it is released one MDL later.
+    pub at: u64,
 }
 
 /// What the engine takes (`IpSpec.Message`), less the queue drains, which are
@@ -432,8 +434,11 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) config: Config,
 }
 
-/// Times stay below this, so adding a lifetime never overflows.
-pub(crate) const TIME_LIMIT: u64 = 4_611_686_018_427_387_904;
+/// Whether `life` has passed since `at` by the clock `now`: `at + life <=
+/// now`, computed without adding to a time, so every 64-bit clock works.
+pub(crate) fn passed(at: u64, life: u64, now: u64) -> bool {
+    if at > now { false } else { now - at >= life }
+}
 
 // ---------------------------------------------------------------------------
 // Storage (`IpSpec.Machine.storage`): every retained list cell is one, plus
@@ -803,13 +808,10 @@ pub(crate) fn route_on(r: &Route, destination: &Address, tos: u8) -> bool {
 
 impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q, S, F, H> {
     /// An engine for `host` at time `now`, or none when the configuration
-    /// breaks a limit of the RFCs (`IpSpec.Config.Valid`), the clock is at or
-    /// past `TIME_LIMIT`, or a table has more than `END` rows.
+    /// breaks a limit of the RFCs (`IpSpec.Config.Valid`) or a table has more
+    /// than `END` rows.
     pub fn new(host: Config, now: u64) -> Option<Self> {
         if !config::valid(&host, S, Q, F, H) {
-            return None;
-        }
-        if now >= TIME_LIMIT {
             return None;
         }
         // Row numbers lie below `END`, which marks no row.
@@ -1584,15 +1586,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         let now = self.now;
         let error = match e.last_error {
-            Some(t) => t + 300000 > now,
+            Some(t) => !passed(t, 300000, now),
             None => false,
         };
         let probe = match e.last_probe {
-            Some(t) => !(cleared & on) & (t + self.config.probe_interval as u64 > now),
+            Some(t) => !(cleared & on) & !passed(t, self.config.probe_interval as u64, now),
             None => false,
         };
         let increase = match e.last_increase {
-            Some(t) => !ipv6 & (t + 60000 > now),
+            Some(t) => !ipv6 & !passed(t, 60000, now),
             None => false,
         };
         error | probe | increase
@@ -1669,16 +1671,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// The clock moves to `now` (`IpSpec.Machine.tick`, then the drain of
-    /// the reports it makes). Never refused for a clock that moves forward
-    /// below `TIME_LIMIT`: when the reports and notices do not fit even with
-    /// the shortest quotes, the clock still moves and everything due is
-    /// released, with nothing queued (`Transition.tickFull`,
-    /// `IpSpec.Machine.expire`).
+    /// the reports it makes). Never refused for a clock that moves forward:
+    /// when the reports and notices do not fit even with the shortest
+    /// quotes, the clock still moves and everything due is released, with
+    /// nothing queued (`Transition.tickFull`, `IpSpec.Machine.expire`).
     pub(crate) fn tick(&mut self, now: u64) -> bool {
         if now < self.now {
-            return false;
-        }
-        if now >= TIME_LIMIT {
             return false;
         }
         // The histories go first: what fits is decided with the storage
@@ -1745,9 +1743,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
+    /// Identifications stay taken one MDL (RFC 6864 4.3).
     fn recent_expired(&self, now: u64) -> bool {
         match self.recent.get(0) {
-            Some(e) => e.expires <= now,
+            Some(e) => passed(e.at, self.config.mdl(), now),
             None => false,
         }
     }
@@ -1764,7 +1763,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     fn sent_expired(&self, now: u64) -> bool {
         match self.sent.get(0) {
-            Some(p) => p.expires <= now,
+            Some(p) => passed(p.at, self.config.sent_life(), now),
             None => false,
         }
     }
@@ -1906,7 +1905,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Key::V4 { .. } => self.config.timeout4 as u64,
             Key::V6 { .. } => 60000,
         };
-        r.first + timeout <= now
+        passed(r.first, timeout, now)
     }
 
     fn slot_due_at(&self, row: usize, now: u64) -> bool {

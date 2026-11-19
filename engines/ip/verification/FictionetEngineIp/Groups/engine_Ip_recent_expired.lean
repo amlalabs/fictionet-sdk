@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_passed
 public import FictionetEngineIp.Groups.types_Fifo_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,6 +34,7 @@ def engine.Ip.recent_expired
   let o ← types.Fifo.get self.recent 0#usize
   match o with
   | none => ok false
-  | some e => ok (e.expires <= now)
+  | some e => let i ← config.Config.mdl self.config
+              engine.passed e.at i now
 
 end fictionet_engine_ip
