@@ -292,3 +292,18 @@ package tlsSpec where
 
 -- RFC 8446 4.5: a client with accepted early data holds and writes under the early key.
 @[default_target] lean_lib TlsEarlyWrite
+
+-- Crypto services whose record protection depends on the key; the early-data codec.
+@[default_target] lean_lib TlsKeyedCrypto
+
+-- earlyRun: a server that accepts early data, over keyedCrypto.
+@[default_target] lean_lib TlsEarlyRunExample
+
+-- The refusal on earlyRun: a handshake-key record while early data is read.
+@[default_target] lean_lib TlsEarlyRefusalExample
+
+-- earlyRun meets KeysAgree on keys written by value.
+@[default_target] lean_lib TlsEarlyKeysExample
+
+-- earlyClientRun: a client that sends early data and cancels.
+@[default_target] lean_lib TlsEarlyClientExample
