@@ -75,12 +75,13 @@ def receive6.Ip.packet6
     if i2 != 6#u8
     then ok (true, self)
     else
-      let i3 ← walk6.payload_length6 p
-      let limit ← 40#usize + i3
-      let i4 := Slice.len p
-      if limit > i4
+      let length ← walk6.payload_length6 p
+      let i3 := Slice.len p
+      let i4 ← i3 - 40#usize
+      if length > i4
       then ok (true, self)
       else
+        let limit ← 40#usize + length
         let i5 ← wire.be128 p 8#usize
         let i6 ← wire.be128 p 24#usize
         let b ← receive.Ip.addressed6 bufferBufferInst self i5 i6

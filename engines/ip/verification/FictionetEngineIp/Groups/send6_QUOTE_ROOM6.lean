@@ -52,33 +52,41 @@ namespace fictionet_engine_ip
     Source: 'engines/ip/src/send6.rs' -/
 @[rust_loop]
 def send6.Ip.commit_fragments6_loop0
-  (hop : send.Hop) (i : Std.U64) (i1 : Std.U64) (i2 : Std.U64) (history : Bool)
-  (i3 : Std.U64) (charge : Std.U64) (k : Std.U64) :
+  (hop : send.Hop) (i : Std.U64) (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64)
+  (i4 : Std.U64) (history : Bool) (i5 : Std.U64) (charge : Std.U64)
+  (k : Std.U64) :
   Result (send.Hop × Std.U64)
   := do
-  if k < i2
+  if k < i4
   then
-    let i4 ← send6.Plan6.end { length := i, chunk := i1, count := i2 } k
-    let i5 ← send6.FRAGMENT_HEADERS + i4
-    let i6 ← send6.Plan6.start { length := i, chunk := i1, count := i2 } k
-    let wire ← i5 - i6
-    let i7 ← types.Address.octets hop.next
-    let i8 ← 1#u64 + i7
-    let i9 ← i8 + wire
-    let charge1 ← charge + i9
+    let i6 ← send6.FRAGMENT_HEADERS + i
+    let i7 ←
+      send6.Plan6.end
+        { «prefix» := i, field := i1, length := i2, chunk := i3, count := i4
+        } k
+    let i8 ← i6 + i7
+    let i9 ←
+      send6.Plan6.start
+        { «prefix» := i, field := i1, length := i2, chunk := i3, count := i4
+        } k
+    let wire ← i8 - i9
+    let i10 ← types.Address.octets hop.next
+    let i11 ← 1#u64 + i10
+    let i12 ← i11 + wire
+    let charge1 ← charge + i12
     let charge2 ←
-      if history && (k >= i3)
+      if history && (k >= i5)
       then
         do
         let wire1 ←
           if wire < send6.QUOTE_ROOM6
           then ok wire
           else ok send6.QUOTE_ROOM6
-        let i10 ← 1#u64 + wire1
-        charge1 + i10
+        let i13 ← 1#u64 + wire1
+        charge1 + i13
       else ok charge1
     let k1 ← k + 1#u64
-    send6.Ip.commit_fragments6_loop0 hop i i1 i2 history i3 charge2 k1
+    send6.Ip.commit_fragments6_loop0 hop i i1 i2 i3 i4 history i5 charge2 k1
   else ok (hop, charge)
 partial_fixpoint
 
@@ -90,31 +98,34 @@ def send6.Ip.commit_fragments6_loop1
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) (a : types.Address) (body : types.Held B)
   (icmp : Option (Array Std.U8 8#usize)) (i : Std.U64) (i1 : Std.U64)
-  (i2 : Std.U64) (history : Bool) (i3 : Std.U64) (a1 : types.Address)
-  (a2 : types.Address) (i4 : Std.U8) (i5 : Std.U8) (i6 : Std.U8) (b : Bool)
-  (i7 : Std.U16) (i8 : Std.U32) (a3 : Array Std.U8 40#usize) (i9 : Std.Usize)
-  (i10 : Std.U32) (k : Std.U64) :
+  (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (history : Bool) (i5 : Std.U64)
+  (a1 : types.Address) (a2 : types.Address) (i6 : Std.U8) (i7 : Std.U8)
+  (i8 : Std.U8) (b : Bool) (i9 : Std.U16) (i10 : Std.U32)
+  (a3 : Array Std.U8 40#usize) (i11 : Std.Usize) (i12 : Std.U32) (k : Std.U64)
+  :
   Result (engine.Ip B Q S F H)
   := do
-  if k < i2
+  if k < i4
   then
     let frame ←
-      send6.fragment_frame6 bufferBufferInst.corecloneCloneInst
+      send6.fragment_frame6 bufferBufferInst
         {
           source := a1,
           destination := a2,
-          protocol := i4,
-          tos := i5,
-          hop_limit := i6,
+          protocol := i6,
+          tos := i7,
+          hop_limit := i8,
           dont_fragment := b,
-          id := i7,
-          draws := i8,
+          id := i9,
+          draws := i10,
           options := a3,
-          options_len := i9,
-          ext6 := (send.Ext6.Fragment i10)
-        } a icmp body { length := i, chunk := i1, count := i2 } k
+          options_len := i11,
+          ext6 := (send.Ext6.Fragment i12)
+        } a icmp body
+        { «prefix» := i, field := i1, length := i2, chunk := i3, count := i4
+        } k
     let self1 ←
-      if history && (k >= i3)
+      if history && (k >= i5)
       then
         do
         let kept ← send.sent_prefix bufferBufferInst frame true self.now
@@ -124,8 +135,8 @@ def send6.Ip.commit_fragments6_loop1
     let (_, q) ← fictionet_core.queue.Queue.push self1.transmitted frame
     let k1 ← k + 1#u64
     send6.Ip.commit_fragments6_loop1 bufferBufferInst
-      { self1 with transmitted := q } a body icmp i i1 i2 history i3 a1 a2 i4
-      i5 i6 b i7 i8 a3 i9 i10 k1
+      { self1 with transmitted := q } a body icmp i i1 i2 i3 i4 history i5 a1
+      a2 i6 i7 i8 b i9 i10 a3 i11 i12 k1
   else ok self
 partial_fixpoint
 
@@ -137,31 +148,34 @@ def send6.Ip.commit_fragments6_loop2
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) (a : types.Address) (body : types.Held B)
   (icmp : Option (Array Std.U8 8#usize)) (i : Std.U64) (i1 : Std.U64)
-  (i2 : Std.U64) (history : Bool) (i3 : Std.U64) (a1 : types.Address)
-  (a2 : types.Address) (i4 : Std.U8) (i5 : Std.U8) (i6 : Std.U8) (b : Bool)
-  (i7 : Std.U16) (i8 : Std.U32) (a3 : Array Std.U8 40#usize) (i9 : Std.Usize)
-  (i10 : Std.U32) (k : Std.U64) :
+  (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (history : Bool) (i5 : Std.U64)
+  (a1 : types.Address) (a2 : types.Address) (i6 : Std.U8) (i7 : Std.U8)
+  (i8 : Std.U8) (b : Bool) (i9 : Std.U16) (i10 : Std.U32)
+  (a3 : Array Std.U8 40#usize) (i11 : Std.Usize) (i12 : Std.U32) (k : Std.U64)
+  :
   Result (engine.Ip B Q S F H)
   := do
-  if k < i2
+  if k < i4
   then
     let frame ←
-      send6.fragment_frame6 bufferBufferInst.corecloneCloneInst
+      send6.fragment_frame6 bufferBufferInst
         {
           source := a1,
           destination := a2,
-          protocol := i4,
-          tos := i5,
-          hop_limit := i6,
+          protocol := i6,
+          tos := i7,
+          hop_limit := i8,
           dont_fragment := b,
-          id := i7,
-          draws := i8,
+          id := i9,
+          draws := i10,
           options := a3,
-          options_len := i9,
-          ext6 := (send.Ext6.Fragment i10)
-        } a icmp body { length := i, chunk := i1, count := i2 } k
+          options_len := i11,
+          ext6 := (send.Ext6.Fragment i12)
+        } a icmp body
+        { «prefix» := i, field := i1, length := i2, chunk := i3, count := i4
+        } k
     let self1 ←
-      if history && (k >= i3)
+      if history && (k >= i5)
       then
         do
         let kept ← send.sent_prefix bufferBufferInst frame true self.now
@@ -171,8 +185,8 @@ def send6.Ip.commit_fragments6_loop2
     let (_, q) ← fictionet_core.queue.Queue.push self1.transmitted frame
     let k1 ← k + 1#u64
     send6.Ip.commit_fragments6_loop2 bufferBufferInst
-      { self1 with transmitted := q } a body icmp i i1 i2 history i3 a1 a2 i4
-      i5 i6 b i7 i8 a3 i9 i10 k1
+      { self1 with transmitted := q } a body icmp i i1 i2 i3 i4 history i5 a1
+      a2 i6 i7 i8 b i9 i10 a3 i11 i12 k1
   else ok self
 partial_fixpoint
 
@@ -193,8 +207,8 @@ def send6.Ip.commit_fragments6
   let evicted ← send6.Ip.oldest_charges bufferBufferInst self i
   let charge ← 1#u64 + 32#u64
   let (hop1, charge1) ←
-    send6.Ip.commit_fragments6_loop0 hop plan.length plan.chunk plan.count
-      self.config.discover6 i1 charge 0#u64
+    send6.Ip.commit_fragments6_loop0 hop plan.prefix plan.field plan.length
+      plan.chunk plan.count self.config.discover6 i1 charge 0#u64
   let (o, charge2) ←
     match hop1.added with
     | none => ok (none, charge1)
@@ -232,10 +246,10 @@ def send6.Ip.commit_fragments6
           send.Ip.skip_ids bufferBufferInst { self with recent := d } i4
         let self2 ←
           send6.Ip.commit_fragments6_loop1 bufferBufferInst self1 hop1.next
-            body icmp plan.length plan.chunk plan.count self.config.discover6
-            i1 head.source head.destination head.protocol head.tos
-            head.hop_limit head.dont_fragment head.id head.draws head.options
-            head.options_len i3 0#u64
+            body icmp plan.prefix plan.field plan.length plan.chunk plan.count
+            self.config.discover6 i1 head.source head.destination head.protocol
+            head.tos head.hop_limit head.dont_fragment head.id head.draws
+            head.options head.options_len i3 0#u64
         let i5 ← evicted + freed
         let self3 ← send.Ip.account bufferBufferInst self2 i5 charge2
         ok (true, self3)
@@ -267,10 +281,10 @@ def send6.Ip.commit_fragments6
               { self with recent := d, routes := r2 } i4
           let self2 ←
             send6.Ip.commit_fragments6_loop2 bufferBufferInst self1 hop1.next
-              body icmp plan.length plan.chunk plan.count self.config.discover6
-              i1 head.source head.destination head.protocol head.tos
-              head.hop_limit head.dont_fragment head.id head.draws head.options
-              head.options_len i3 0#u64
+              body icmp plan.prefix plan.field plan.length plan.chunk
+              plan.count self.config.discover6 i1 head.source head.destination
+              head.protocol head.tos head.hop_limit head.dont_fragment 
+              head.id head.draws head.options head.options_len i3 0#u64
           let i5 ← evicted + freed
           let self3 ← send.Ip.account bufferBufferInst self2 i5 charge2
           ok (true, self3)
