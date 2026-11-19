@@ -703,6 +703,44 @@ fn closed_engine_resets_a_syn() {
     assert!(a.told(|n| matches!(n, Notice::Error(Error::Reset))));
 }
 
+/// Astra 19:07 must-fix 1: a reset from CLOSED to an ACK of `u32::MAX`
+/// carries SEQ = SEG.ACK (RFC 9293 section 3.10.7.1) and echoes the
+/// peer's TSval with TSval zero (RFC 7323 section 5.2). Its sequence lies
+/// one below SND.NXT = 0, and the clock start records it there, signed
+/// (`TcpSpec.finishEffects`: `liftSeq 0 (2^32 - 1) = -1`).
+#[test]
+fn a_closed_reset_below_zero_starts_the_timestamp_clock_at_minus_one() {
+    let mut closed = Side::<160>::new(engine(Config::default(), 9));
+    let probe = Segment {
+        seq: 77,
+        ack: u32::MAX,
+        flags: flags::ACK,
+        window: 1000,
+        urgent: 0,
+        options: Options {
+            timestamps: Some(Timestamps {
+                value: 4242,
+                echo: 0,
+            }),
+            ..Options::absent()
+        },
+        payload: Payload::empty(),
+    };
+    deliver_to(&mut closed, 1, vec![probe]);
+    let reply = closed.outputs();
+    assert_eq!(reply.len(), 1);
+    assert_eq!(reply[0].flags & flags::RST, flags::RST);
+    assert_eq!(reply[0].seq, u32::MAX);
+    assert_eq!(
+        reply[0].options.timestamps,
+        Some(Timestamps {
+            value: 0,
+            echo: 4242
+        })
+    );
+    assert_eq!(closed.tcp.tcb.ts_clock_start, -1);
+}
+
 /// RFC 9293 sections 3.10.7.1 and 3.4.3: releasing a held window opens it,
 /// but a CLOSED engine sends no window update, before and after recovery.
 #[test]

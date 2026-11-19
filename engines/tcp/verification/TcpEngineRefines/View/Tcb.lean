@@ -293,7 +293,10 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   tsRecent : t.ts_recent.map (fun x => (seq x.1, x.2.val)) = a.tsRecent
   lastPeerTimestamp : t.last_peer_timestamp.map seq = a.lastPeerTimestamp
   tsLastSent : seq t.ts_last_sent = a.tsLastSent
-  tsClockStart : spos t.ts_clock_start a.tsClockStart
+  /-- The timestamp clock start, signed (`lift_signed` of SND.NXT; Astra
+  19:07 must-fix 1). It is within half a cycle of a position below `2^64`. -/
+  tsClockStart : t.ts_clock_start.val = a.tsClockStart
+  tsClockRange : -(2 ^ 31 : Int) ≤ t.ts_clock_start.val ∧ t.ts_clock_start.val < 2 ^ 64 + 2 ^ 31
   echoCe : t.echo_ce = a.echoCe
   cwrPending : t.cwr_pending = a.cwrPending
   congestionEnd : spos t.congestion_end a.congestionEnd
