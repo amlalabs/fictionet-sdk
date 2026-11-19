@@ -3,7 +3,7 @@ module
 public import HttpsigInterface.Coverage
 public import FictionetProtoHttpsig.Groups.signature_value_Combined
 public import FictionetProtoHttpsig.Groups.signature_value_ByteMode
-public import FictionetProtoHttpsig.Groups.signature_value_selected_fields
+public import FictionetProtoHttpsig.Groups.signature_value_Combined
 
 @[expose] public section
 
@@ -43,11 +43,11 @@ private theorem bind_agrees {α β : Type} (result : Result α) {f g : α → Re
 private theorem combine_field_loop_agrees
     (fieldName : Slice U8) (fields : Slice signature.Field) (a b : Slice U8)
     (agree : FieldReadsAgree fieldName fields a b) (remaining : Nat)
-    (out : Slice U8) (index : Usize) (count : I32) (written : Usize) (kind : Option sf.FieldKind)
+    (out : Slice U8) (index : Usize) (occurrences : signature.value.FieldOccurrences) (written : Usize) (kind : Option sf.FieldKind)
     (position : index.val + remaining = fields.val.length) :
-    signature.value.combine_fields_loop fieldName fields a out index count written kind =
-      signature.value.combine_fields_loop fieldName fields b out index count written kind := by
-  induction remaining generalizing out index count written kind with
+    signature.value.combine_fields_loop fieldName fields a out index occurrences written kind =
+      signature.value.combine_fields_loop fieldName fields b out index occurrences written kind := by
+  induction remaining generalizing out index occurrences written kind with
   | zero =>
     have last : index = Slice.len fields := by
       apply UScalar.eq_imp
@@ -66,8 +66,8 @@ private theorem combine_field_loop_agrees
     obtain ⟨next, advance, value⟩ := returns
       (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
     have nextPos : next.val = index.val + 1 := value
-    have rest (out : Slice U8) (count : I32) (written : Usize) (kind : Option sf.FieldKind) :=
-      ih out next count written kind (by omega)
+    have rest (out : Slice U8) (occurrences : signature.value.FieldOccurrences) (written : Usize) (kind : Option sf.FieldKind) :=
+      ih out next occurrences written kind (by omega)
     conv_lhs => rw [signature.value.combine_fields_loop.eq_1]
     conv_rhs => rw [signature.value.combine_fields_loop.eq_1]
     simp only [ite_eq_right notEnd]
@@ -101,11 +101,12 @@ private theorem combine_field_loop_agrees
       cases matched with
       | false =>
         simp only [Bool.false_eq_true, ite_false, advance, bind_ok]
-        exact rest out count written kind
+        exact rest out occurrences written kind
       | true =>
         simp only [ite_true, valueAgree spelling selected sameName]
-        by_cases first : count = 0#i32
-        · rw [ite_eq_left first, ite_eq_left first]
+        cases occurrences with
+        | Absent =>
+          simp only [signature.value.FieldOccurrences.is_absent, bind_ok, ite_true]
           apply bind_agrees
           intro raw _
           apply bind_agrees
@@ -124,11 +125,10 @@ private theorem combine_field_loop_agrees
             | Continue len =>
               apply bind_agrees
               intro stop _
-              apply bind_agrees
-              intro total _
               simp only [advance, bind_ok]
-              exact rest (back observed) total stop field.structured
-        · rw [ite_eq_right first, ite_eq_right first]
+              exact rest (back observed) .Present stop field.structured
+        | Present =>
+          simp only [signature.value.FieldOccurrences.is_absent, bind_ok, Bool.false_eq_true, ite_false]
           apply bind_agrees
           intro separator _
           apply bind_agrees
@@ -156,10 +156,8 @@ private theorem combine_field_loop_agrees
               | Continue len =>
                 apply bind_agrees
                 intro stop _
-                apply bind_agrees
-                intro total _
                 simp only [advance, bind_ok]
-                exact rest (back observed) total stop kind
+                exact rest (back observed) .Present stop kind
 
 /-- Changing the octets of an unselected field occurrence in the same field
     layout leaves the translated ordinary field combination result unchanged. -/
@@ -168,7 +166,7 @@ theorem combine_fields_covered_reads (fieldName : Slice U8) (fields : Slice sign
     signature.value.combine_fields fieldName fields a out =
       signature.value.combine_fields fieldName fields b out := by
   exact combine_field_loop_agrees fieldName fields a b agree fields.val.length
-    out 0#usize 0#i32 0#usize none (by simp)
+    out 0#usize .Absent 0#usize none (by simp)
 
 private theorem binary_field_loop_agrees
     (fieldName : Slice U8) (fields : Slice signature.Field) (a b : Slice U8)
