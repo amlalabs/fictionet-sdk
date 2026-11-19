@@ -108,6 +108,10 @@ theorem step_held : Admitted budget2330 start (.packet4 first .unicast) held := 
   · exact Or.inl rfl
   · decide +kernel
   · exact Or.inr (by decide +kernel)
+  · intro r found
+    have none_ : start.lookup (key4 first) = none := by decide +kernel
+    rw [none_] at found
+    cases found
   · rintro n z ⟨h, -⟩
     rw [last] at h
     cases h
@@ -168,6 +172,22 @@ theorem step_split : Admitted budget2330 held (.packet4 second .unicast) splitAf
   · exact Or.inl rfl
   · decide +kernel
   · exact Or.inr (by decide +kernel)
+  · intro r found
+    obtain ⟨e0, mem0, -, rfl⟩ := lookup_mem found
+    have slots : held.slots =
+        [(key, accumulate 0 (start.lookup key) g1 (zeroIf4 budget2330 first .unicast g1))] := rfl
+    rw [slots, List.mem_singleton] at mem0
+    subst mem0
+    refine ⟨fun n last => ?_, fun _ old mem => ?_⟩
+    · have open_ : (accumulate 0 (start.lookup key) g1
+          (zeroIf4 budget2330 first .unicast g1)).last = none := by decide +kernel
+      rw [open_] at last
+      cases last
+    · have single : (accumulate 0 (start.lookup key) g1
+          (zeroIf4 budget2330 first .unicast g1)).fragments = [g1] := by decide +kernel
+      rw [single, List.mem_singleton] at mem
+      subst mem
+      decide +kernel
   · refine ⟨by decide +kernel, ⟨556, by decide +kernel, ?_⟩, by decide +kernel⟩
     intro pos lt
     have := two_complete g1 g2 starts1 starts2 pos (by
@@ -226,6 +246,10 @@ theorem step_held8 : Admitted budget2330 start (.packet4 first8 .unicast) held8 
   · exact Or.inl rfl
   · decide +kernel
   · exact Or.inr (by decide +kernel)
+  · intro r found
+    have none_ : start.lookup (key4 first8) = none := by decide +kernel
+    rw [none_] at found
+    cases found
   · rintro n z ⟨h, -⟩
     rw [last] at h
     cases h
@@ -263,6 +287,23 @@ theorem step_split8 : Admitted budget2330 held8 (.packet4 second548 .unicast) sp
   · exact Or.inl rfl
   · decide +kernel
   · exact Or.inr (by decide +kernel)
+  · intro r found
+    obtain ⟨e0, mem0, -, rfl⟩ := lookup_mem found
+    have slots : held8.slots =
+        [(key4 first8, accumulate 0 (start.lookup (key4 first8)) h1
+          (zeroIf4 budget2330 first8 .unicast h1))] := rfl
+    rw [slots, List.mem_singleton] at mem0
+    subst mem0
+    refine ⟨fun n last => ?_, fun _ old mem => ?_⟩
+    · have open_ : (accumulate 0 (start.lookup (key4 first8)) h1
+          (zeroIf4 budget2330 first8 .unicast h1)).last = none := by decide +kernel
+      rw [open_] at last
+      cases last
+    · have single : (accumulate 0 (start.lookup (key4 first8)) h1
+          (zeroIf4 budget2330 first8 .unicast h1)).fragments = [h1] := by decide +kernel
+      rw [single, List.mem_singleton] at mem
+      subst mem
+      decide +kernel
   · refine ⟨by decide +kernel, ⟨556, by decide +kernel, ?_⟩, by decide +kernel⟩
     intro pos lt
     have := two_complete h1 h2 starts1 starts2 pos (by

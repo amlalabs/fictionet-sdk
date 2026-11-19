@@ -1282,6 +1282,23 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     assert_eq!(estimate(&e), 68);
     assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
     assert!(e.take_received().is_none());
+    // The Version is immutable (RFC 8201 4): a quote of the sent packet with
+    // any other version names nothing, and the same quote with version 4
+    // does.
+    for version in 0u8..16 {
+        let mut other: Engine = Ip::new(cfg, 0).unwrap();
+        assert!(other.step(Message::Send(request())));
+        assert!(other.take_transmitted().is_some());
+        let mut quote = sent[..28].to_vec();
+        quote[0] = (quote[0] & 15) | (version << 4);
+        assert!(other.step(Message::Packet4(
+            buf(too_big4(router, &quote, 600)),
+            LinkCast::Unicast
+        )));
+        assert_eq!(estimate(&other), if version == 4 { 600 } else { 1500 });
+        while other.take_received().is_some() {}
+        assert_eq!(recount(&mut other), other.storage());
+    }
     // A quote of the whole 1020-octet packet, longer than the 548 octets
     // the history keeps, is compared on those 548: it names the packet even
     // when an octet past them differs, and not when one inside them does.
@@ -1615,6 +1632,78 @@ fn a_fragmentable_send_waits_for_room() {
             assert_eq!(e.recent.len(), recent);
             assert_eq!(e.sent.len(), 256);
         }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// A fragmentable send whose plan has more fragments than the transmit
+/// queue has rows can never go, so it is refused (`IpSpec.Fragmentable4`
+/// counts the rows; RFC 1122 3.4: SEND may return an error), while a plan
+/// of exactly as many fragments as rows goes. MTU 100: 80 data octets a
+/// fragment, so 64 * 80 octets make 64 fragments and one more octet 65.
+#[test]
+fn a_send_with_more_fragments_than_rows_is_refused() {
+    let mut cfg = config();
+    cfg.mtu4 = 100;
+    for (length, goes) in [(64 * 80, true), (64 * 80 + 1, false)] {
+        let mut e: Engine = Ip::new(cfg, 0).unwrap();
+        let payload = std::vec![5u8; length];
+        let taken = e.step(Message::Send(udp_send([192, 0, 2, 9], false, &payload)));
+        assert!(taken, "length {length}");
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        if goes {
+            assert_eq!(frames.len(), 64);
+            assert_eq!(tiled(&frames, 100, &[], &[]), payload);
+            assert!(e.take_received().is_none());
+        } else {
+            assert!(frames.is_empty());
+            assert!(matches!(e.take_received(), Some(Output::Refused(_))));
+            assert_eq!(e.recent.len(), 0);
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// An ICMP message whose plan has more fragments than the transmit queue
+/// has rows can never go, so it goes back up refused with the queue emptied
+/// (`Transition.emitIcmpTooMany`), while a plan of exactly as many
+/// fragments as rows goes. MTU 100: 80 data octets a fragment, so an Echo
+/// Reply of 64 * 80 octets makes 64 fragments and one more octet 65.
+#[test]
+fn an_icmp_message_with_more_fragments_than_rows_is_refused() {
+    let mut cfg = config();
+    cfg.mtu4 = 100;
+    for (length, goes) in [(64 * 80, true), (64 * 80 + 1, false)] {
+        let mut e: Engine = Ip::new(cfg, 0).unwrap();
+        let data = std::vec![7u8; length - 8];
+        assert!(e.step(Message::Packet4(
+            buf(echo_request4(3, &data)),
+            LinkCast::Unicast
+        )));
+        assert_eq!(e.icmp.len(), 1);
+        assert!(e.emit_icmp(), "length {length}");
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        if goes {
+            assert_eq!(frames.len(), 64);
+            let message = tiled(&frames, 100, &[], &[]);
+            assert_eq!(message.len(), length);
+            assert_eq!(&message[8..], &data[..]);
+            assert!(e.take_received().is_none());
+        } else {
+            assert!(frames.is_empty());
+            match e.take_received() {
+                Some(Output::Refused(r)) => assert_eq!(r.payload.len(), length as u64),
+                _ => panic!("not refused"),
+            }
+            assert_eq!(e.recent.len(), 0);
+        }
+        assert_eq!(e.icmp.len(), 0);
         assert_eq!(recount(&mut e), e.storage());
     }
 }
