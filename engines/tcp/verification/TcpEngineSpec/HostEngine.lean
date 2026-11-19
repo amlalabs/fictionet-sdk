@@ -1,4 +1,6 @@
 import TcpEngineSpec
+import TcpEngineSpec.ShellBounds
+import TcpEngineSpec.Timers
 
 /-!
 # The host engine: `TcpSpec.Host` with a backlog per listener
@@ -170,5 +172,297 @@ theorem HostEngineRun.refines {src : IssSource} {e e' : HostEngine}
 
 #print axioms HostEngineStep.refines
 #print axioms HostEngineRun.refines
+
+/-- Each connection's clock has reached at most the host's clock. -/
+def Host.ClocksBehind (h : Host) : Prop :=
+  ∀ c ∈ h.connections, c.engine.tcb.now ≤ h.now
+
+private theorem pendIp_clocks (h : Host) (q : List IpOutput) :
+    (h.pendIp q).ClocksBehind ↔ h.ClocksBehind := by
+  cases q <;> rfl
+
+private theorem pendUser_clocks (h : Host) (q : List (Nat × Effect)) :
+    (h.pendUser q).ClocksBehind ↔ h.ClocksBehind := by
+  cases q <;> rfl
+
+theorem Host.collect_now (h : Host) (c : Connection) : (h.collect c).now = h.now := by
+  unfold Host.collect Host.pendIp Host.pendUser
+  repeat' first | rfl | split
+
+theorem Host.collect_clocks (h : Host) (c : Connection) (behind : h.ClocksBehind)
+    (clock : c.engine.tcb.now ≤ h.now) : (h.collect c).ClocksBehind := by
+  unfold Host.collect
+  split
+  · have kept : ((({ h with connections := h.connections.filter (fun old => old.name != c.name) } : Host).pendIp c.engine.ipQueue).pendUser
+        (c.engine.userQueue.map (fun e => (c.name, e)))).ClocksBehind := by
+      apply (pendUser_clocks _ _).mpr
+      apply (pendIp_clocks _ _).mpr
+      intro d member
+      exact behind d (List.mem_filter.mp member).1
+    split
+    · split <;> exact kept
+    · exact kept
+  · have kept : ({ h with connections := h.connections.filter (fun old => old.name != c.name) ++ [c] } : Host).ClocksBehind := by
+      intro d member
+      rcases List.mem_append.mp member with member | member
+      · exact behind d (List.mem_filter.mp member).1
+      · simpa only [List.mem_singleton.mp member] using clock
+    split
+    · split <;> exact kept
+    · exact kept
+
+theorem Host.open_clocks (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
+    (config : Tcb) (src : IssSource) (choice : Choice) (behind : h.ClocksBehind) :
+    (h.open «name» binding active config src choice).ClocksBehind := by
+  unfold Host.open
+  dsimp only
+  have answer (n : Nat) (e : Effect) : (h.answer n e).ClocksBehind :=
+    (pendUser_clocks _ _).mpr behind
+  split
+  · exact answer _ _
+  split
+  · exact answer _ _
+  split
+  · exact answer _ _
+  split
+  · exact behind
+  split
+  · exact answer _ _
+  split
+  · exact answer _ _
+  split
+  · exact answer _ _
+  split
+  · exact answer _ _
+  split
+  · exact answer _ _
+  apply Host.collect_clocks _ _ behind
+  rw [enqueue_now, (step_framed _ _ _ _).1]
+  exact (Nat.max_self _).le
+
+theorem Host.receive_clocks (h : Host) (i : Incoming) (src : IssSource) (choice : Choice)
+    (behind : h.ClocksBehind) : (h.receive i src choice).ClocksBehind := by
+  unfold Host.receive
+  dsimp only
+  split
+  · exact behind
+  · split
+    next c found =>
+      apply Host.collect_clocks _ _ behind
+      rw [enqueue_step_same]
+      exact behind c (List.mem_of_find?_eq_some found)
+    next =>
+      split
+      · apply Host.collect_clocks
+        · exact behind
+        rw [enqueue_now, (step_framed _ _ _ _).1]
+        exact (Nat.max_self _).le
+      · exact (pendIp_clocks _ _).mpr behind
+
+theorem Host.command_clocks (h : Host) («name» : Nat) (ev : Event) (src : IssSource)
+    (choice : Choice) (behind : h.ClocksBehind) :
+    (h.command «name» ev src choice).ClocksBehind := by
+  unfold Host.command
+  split
+  next c found =>
+    apply Host.collect_clocks _ _ behind
+    rw [enqueue_step_same]
+    exact behind c (List.mem_of_find?_eq_some found)
+  next =>
+    split
+    · exact (pendUser_clocks _ _).mpr behind
+    next l _ =>
+      split
+      · have opened := Host.open_clocks
+          { h with listeners := h.listeners.filter (fun old => old.name != «name») }
+          «name» l.binding true l.tcb src choice behind
+        dsimp only
+        split
+        · exact opened
+        next c found =>
+          apply Host.collect_clocks _ _ opened
+          rw [enqueue_step_now]
+          have clock := opened c (List.mem_of_find?_eq_some found)
+          have same : (Host.open
+              { h with listeners := h.listeners.filter (fun old => old.name != «name») }
+              «name» l.binding true l.tcb src choice).now = h.now := by
+            unfold Host.open Host.answer Host.pendUser
+            dsimp only
+            repeat' first | rfl | exact Host.collect_now _ _ | split
+          simp only at clock ⊢
+          rw [same] at clock ⊢
+          exact max_le clock (Nat.le_refl _)
+      · exact (pendUser_clocks _ _).mpr behind
+
+/-- Every host transition preserves the bound on connection clocks.
+Single-FIFO draining is one choice of the source selected by `drainIp`
+and `drainIpPending`, and likewise for application results. -/
+theorem HostStep.clocks {src h h'} (s : HostStep src h h')
+    (behind : h.ClocksBehind) : h'.ClocksBehind := by
+  cases s with
+  | «open» => exact Host.open_clocks _ _ _ _ _ _ _ behind
+  | receive => exact Host.receive_clocks _ _ _ _ behind
+  | command => exact Host.command_clocks _ _ _ _ _ behind
+  | icmp pair error choice _ _ =>
+    unfold Host.icmp
+    split
+    · exact behind
+    next c found =>
+      apply Host.collect_clocks _ _ behind
+      rw [enqueue_step_same]
+      exact behind c (List.mem_of_find?_eq_some found)
+  | pathMtu pair mtu choice _ _ =>
+    suffices result : ∀ (cs : List Connection), (∀ c ∈ cs, c ∈ h.connections) →
+        ∀ updated : Host, updated.ClocksBehind → updated.now = h.now →
+        (cs.foldl (fun updated c =>
+          if c.engine.pair = pair then updated.collect { c with
+            engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now (.pathMtu mtu)) }
+          else updated) updated).ClocksBehind by
+      exact result h.connections (fun _ member => member) _ behind rfl
+    intro cs
+    induction cs with
+    | nil => intros; assumption
+    | cons c cs ih =>
+      intro members updated kept same
+      simp only [List.foldl_cons]
+      apply ih (fun d member => members d (List.mem_cons_of_mem _ member))
+      · split
+        · apply Host.collect_clocks _ _ kept
+          rw [enqueue_step_same, same]
+          exact behind c (members c (List.mem_cons_self))
+        · exact kept
+      · split
+        · exact (Host.collect_now _ _).trans same
+        · exact same
+  | advance ms =>
+    intro c member
+    exact (behind c member).trans (Nat.le_add_right _ _)
+  | tick c target last _ _ _ reached timers =>
+    apply Host.collect_clocks _ _ behind
+    simpa only [timerAdvance_now timers] using reached
+  | probePath c _ _ member _ _ =>
+    apply Host.collect_clocks _ _ behind
+    rw [enqueue_step_same]
+    exact behind c member
+  | recover => simp [Host.ClocksBehind]
+  | illegalOptions c _ member _ _ =>
+    apply Host.collect_clocks _ _ behind
+    rw [enqueue_step_same]
+    exact behind c member
+  | drainIp c _ =>
+    unfold Host.mapConnection Host.ClocksBehind
+    intro d member
+    dsimp only at member
+    simp only [List.mem_map] at member
+    obtain ⟨d, member, rfl⟩ := member
+    split <;> exact behind d member
+  | drainIpPending => exact behind
+  | drainUser c _ =>
+    unfold Host.mapConnection Host.ClocksBehind
+    intro d member
+    dsimp only at member
+    simp only [List.mem_map] at member
+    obtain ⟨d, member, rfl⟩ := member
+    split <;> exact behind d member
+  | drainUserPending => exact behind
+
+theorem HostRun.clocks {src} (r : HostRun src) : ∀ n, (r.state n).ClocksBehind := by
+  intro n
+  induction n with
+  | zero => simp [Host.ClocksBehind, r.initial.2.2.1]
+  | succ n ih => exact (r.follows n).clocks ih
+
+theorem HostSteps.clocks {src h h'} (s : HostSteps src h h')
+    (behind : h.ClocksBehind) : h'.ClocksBehind := by
+  induction s with
+  | refl => exact behind
+  | step first _ ih => exact ih (first.clocks behind)
+
+theorem HostEngineStep.clocks {src e e'} (s : HostEngineStep src e e')
+    (behind : e.host.ClocksBehind) : e'.host.ClocksBehind := s.refines.clocks behind
+
+theorem HostEngineRun.clocks {src e e'} (r : HostEngineRun src e e')
+    (behind : e.host.ClocksBehind) : e'.host.ClocksBehind := r.refines.clocks behind
+
+/-- The former lockstep timer pass, retaining each connection's queues. -/
+inductive Lockstep (target : Tick) : List Connection → List Connection → Prop where
+  | nil : Lockstep target [] []
+  | cons (c : Connection) (last : Engine) (cs after : List Connection)
+      (batch : c.engine.tcb.batchPending = false)
+      (timers : TimerAdvance c.engine target last) (rest : Lockstep target cs after) :
+      Lockstep target (c :: cs) ({ c with engine := last } :: after)
+
+private theorem collect_prefix (h : Host) (c : Connection) (cs : List Connection)
+    (different : ∀ d ∈ cs, d.name ≠ c.name) :
+    ({ h with connections := cs ++ h.connections } : Host).collect c =
+      { h.collect c with connections := cs ++ (h.collect c).connections } := by
+  have filtered : cs.filter (fun old => old.name != c.name) = cs := by
+    apply List.filter_eq_self.mpr
+    intro d member
+    simpa using different d member
+  unfold Host.collect Host.pendIp Host.pendUser
+  simp only [List.filter_append, filtered]
+  repeat' first | rfl | split
+  all_goals simp only [List.append_assoc]
+
+private theorem collect_head (h : Host) (c : Connection) (last : Engine)
+    (cs : List Connection) (different : ∀ d ∈ cs, d.name ≠ c.name) :
+    ({ h with connections := (c :: cs) ++ h.connections } : Host).collect
+        { c with engine := last } =
+      { h.collect { c with engine := last } with
+        connections := cs ++ (h.collect { c with engine := last }).connections } := by
+  have removed :
+      ({ h with connections := (c :: cs) ++ h.connections } : Host).collect
+        { c with engine := last } =
+      ({ h with connections := cs ++ h.connections } : Host).collect
+        { c with engine := last } := by
+    unfold Host.collect
+    simp only [List.cons_append, List.filter_cons, bne_self_eq_false, Bool.false_eq_true,
+      ↓reduceIte]
+  exact removed.trans (collect_prefix h _ cs different)
+
+private theorem Lockstep.steps {src target cs after} (timers : Lockstep target cs after)
+    (names : (cs.map (·.name)).Nodup) (h : Host) (clock : h.now = target)
+    (behind : ∀ c ∈ cs, c.engine.tcb.now ≤ target) :
+    HostSteps src { h with connections := cs ++ h.connections }
+      (after.foldl Host.collect h) := by
+  induction timers generalizing h with
+  | nil => exact .refl _
+  | cons c last cs after batch timers rest ih =>
+    have unique := List.nodup_cons.mp names
+    have different : ∀ d ∈ cs, d.name ≠ c.name := by
+      intro d member eq
+      exact unique.1 (List.mem_map.mpr ⟨d, member, eq⟩)
+    refine .step (.tick _ c target last (by simp) batch
+      (behind c (by simp)) (by simpa only using clock.ge) timers) ?_
+    rw [collect_head h c last cs different]
+    exact ih unique.2 _ ((Host.collect_now _ _).trans clock)
+      (fun d member => behind d (List.mem_cons_of_mem _ member))
+
+/-- Advance the host once, then tick every connection in list order. The
+result is exactly the old collect fold, including all pending queues. -/
+theorem lockstep_run {src} (h : Host) (ms : Nat) (after : List Connection)
+    (behind : h.ClocksBehind) (names : (h.connections.map (·.name)).Nodup)
+    (timers : Lockstep (h.now + ms) h.connections after) :
+    HostSteps src h (after.foldl Host.collect { h with
+      connections := [], now := h.now + ms
+      listeners := h.listeners.map (fun l => { l with tcb := advance l.tcb (h.now + ms) }) }) := by
+  refine .step (.advance h ms) ?_
+  simpa only [List.append_nil] using timers.steps (src := src) names { h with
+      connections := [], now := h.now + ms
+      listeners := h.listeners.map (fun l => { l with tcb := advance l.tcb (h.now + ms) }) } rfl
+    (fun c member => (behind c member).trans (Nat.le_add_right _ _))
+
+#print axioms Host.collect_now
+#print axioms Host.collect_clocks
+#print axioms Host.open_clocks
+#print axioms Host.receive_clocks
+#print axioms Host.command_clocks
+#print axioms HostStep.clocks
+#print axioms HostRun.clocks
+#print axioms HostSteps.clocks
+#print axioms HostEngineStep.clocks
+#print axioms HostEngineRun.clocks
+#print axioms lockstep_run
 
 end TcpSpec
