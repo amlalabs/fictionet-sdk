@@ -14,10 +14,13 @@
 //!   gap and reports them in SACK blocks (those ACKs are lost on the way);
 //!   then it takes the other 31 and delivers all 6100 octets.
 //!
-//! divan times each call and the shared table gives the instructions per
-//! call, driver included. A second table gives the engines' own
-//! instructions per call: the counter runs only inside the engines' steps
-//! and output reads, so the driver's buffers and moves are left out.
+//! divan times each call and the shared table gives the counts per call,
+//! driver included. A second table gives the engines' own instructions per
+//! call, from a separate replay on a fresh pair: there the counter runs only
+//! inside the engines' steps and output reads, so the driver's buffers and
+//! moves are left out. Its start and stop around each engine call are
+//! system calls, so no counter runs in the pair divan times. The replay
+//! runs only under `cargo bench`.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -52,13 +55,24 @@ fn main() {
         return;
     }
     println!();
-    println!("Engine instructions per call, driver left out:");
+    println!(
+        "Engine instructions per call, driver left out, the counter's own start and stop \
+         taken off ({REPLAY} calls on a fresh pair):"
+    );
     for row in rows.iter() {
         println!("  {row}");
     }
 }
 
 static ENGINE_ROWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The calls the engine-only replay makes.
+const REPLAY: u64 = 2000;
+
+/// Whether this run counts: `cargo bench` passes `--bench`.
+fn benching() -> bool {
+    std::env::args().any(|argument| argument == "--bench")
+}
 
 #[derive(Clone)]
 struct Buf(Rc<[u8]>);
@@ -117,15 +131,24 @@ impl<T> Source<T> for Feed<T> {
     }
 }
 
-/// Counts the instructions inside the engines alone: started before each
-/// engine call and stopped after it.
+/// Counts inside the engines alone, when it has a counter: started before
+/// each engine call and stopped after it.
 struct Meter {
     counter: Option<Counter>,
     toggles: u64,
 }
 
 impl Meter {
-    fn new() -> Self {
+    /// Counts nothing: the meter of the pair divan times.
+    const fn off() -> Self {
+        Meter {
+            counter: None,
+            toggles: 0,
+        }
+    }
+
+    /// Counts, where a counter can be had: the replay's meter.
+    fn counting() -> Self {
         Meter {
             counter: Counter::open(),
             toggles: 0,
@@ -154,9 +177,10 @@ impl Meter {
     }
 
     /// The engines' instructions so far, less the counter's own start and
-    /// stop around each engine call.
+    /// stop around each engine call. Only instructions: the start and stop
+    /// are system calls, which disturb the cycles around them.
     fn instructions(&self) -> Option<f64> {
-        let counted = self.counter.as_ref()?.read() as f64;
+        let counted = self.counter.as_ref()?.read().instructions as f64;
         Some(counted - toggle_cost()? * self.toggles as f64)
     }
 }
@@ -169,7 +193,7 @@ fn toggle_cost() -> Option<f64> {
         counter.enable();
         counter.disable();
     }
-    Some(counter.read() as f64 / times as f64)
+    Some(counter.read().instructions as f64 / times as f64)
 }
 
 struct Pair {
@@ -185,7 +209,7 @@ struct Pair {
 }
 
 impl Pair {
-    fn new(a: Config, b: Config) -> Self {
+    fn new(a: Config, b: Config, meter: Meter) -> Self {
         let pool: Pool = Rc::new(RefCell::new(Vec::new()));
         let world = |iss| World {
             iss,
@@ -202,7 +226,7 @@ impl Pair {
             commands: Feed(VecDeque::new()),
             delivered: 0,
             pool,
-            meter: Meter::new(),
+            meter,
         };
         pair.command_b(Command::PassiveOpen);
         pair.command_a(Command::ActiveOpen {
@@ -353,7 +377,7 @@ impl Pair {
         panic!("every write is acknowledged");
     }
 
-    /// Records the engines' instructions per call, over `calls` calls.
+    /// Records the engines' counts per call, over `calls` calls.
     fn record(&self, name: &str, calls: u64) {
         let line = match self.meter.instructions() {
             Some(count) if calls > 0 => format!("{name:14}  {:>12.1}", count / calls as f64),
@@ -385,20 +409,48 @@ fn text_segments(feed: &Feed<Up<Below<Buf>>>) -> usize {
         .count()
 }
 
+/// Runs `call` [`REPLAY`] times on a fresh pair from `pair` whose meter
+/// counts, and records the engines' counts per call as `name`. Only under
+/// `cargo bench`; gives the pair, its work checked by the caller.
+fn replay<S>(
+    name: &str,
+    pair: impl FnOnce(Meter) -> (Pair, S),
+    mut call: impl FnMut(&mut Pair, &mut S),
+) -> Option<(Pair, S)> {
+    if !benching() {
+        return None;
+    }
+    let (mut pair, mut state) = pair(Meter::counting());
+    pair.meter.reset();
+    for _ in 0..REPLAY {
+        call(&mut pair, &mut state);
+    }
+    pair.record(name, REPLAY);
+    Some((pair, state))
+}
+
 /// One write of `size` octets, one exchange.
 fn write_and_exchange(bencher: Bencher, name: &str, config: Config, size: usize) {
     let block: Rc<[u8]> = Rc::from(vec![7u8; size]);
-    let mut pair = Pair::new(config, config);
-    pair.meter.reset();
-    let mut calls = 0u64;
-    let ran = Bench::new(bencher).case(name).bytes(size).run(|| {
+    let call = |pair: &mut Pair, (): &mut ()| {
         pair.write_a(Octets::new(Buf(block.clone())));
         pair.exchange();
-        calls += 1;
-    });
-    pair.record(name, calls);
+    };
+    if let Some((mut pair, ())) = replay(name, |meter| (Pair::new(config, config, meter), ()), call)
+    {
+        pair.settle();
+        assert_eq!(
+            pair.delivered,
+            REPLAY * size as u64,
+            "every octet delivered"
+        );
+    }
+    let mut pair = Pair::new(config, config, Meter::off());
+    let calls = Bench::new(bencher)
+        .case(name)
+        .bytes(size)
+        .run(|| call(&mut pair, &mut ()));
     pair.settle();
-    assert_eq!(ran, calls);
     assert_eq!(pair.delivered, calls * size as u64, "every octet delivered");
 }
 
@@ -428,10 +480,7 @@ fn small_writes(bencher: Bencher) {
         ..Config::default()
     };
     let block: Rc<[u8]> = Rc::from(vec![7u8; 1]);
-    let mut pair = Pair::new(config, config);
-    pair.meter.reset();
-    let mut calls = 0u64;
-    let ran = Bench::new(bencher).items(WRITES).run(|| {
+    let call = |pair: &mut Pair, (): &mut ()| {
         let mut sent = 0;
         for _ in 0..WRITES {
             pair.write_a(Octets::new(Buf(block.clone())));
@@ -440,12 +489,24 @@ fn small_writes(bencher: Bencher) {
         pair.step_b(false);
         pair.step_a();
         pair.now += 1;
-        calls += 1;
         sent
-    });
-    pair.record("small_writes", calls);
+    };
+    let new = |meter| (Pair::new(config, config, meter), ());
+    if let Some((mut pair, ())) = replay("small_writes", new, |pair, state| {
+        call(pair, state);
+    }) {
+        pair.settle();
+        assert_eq!(
+            pair.delivered,
+            REPLAY * WRITES as u64,
+            "every octet delivered"
+        );
+    }
+    let mut pair = Pair::new(config, config, Meter::off());
+    let calls = Bench::new(bencher)
+        .items(WRITES)
+        .run(|| call(&mut pair, &mut ()));
     pair.settle();
-    assert_eq!(ran, calls);
     assert_eq!(
         pair.delivered,
         calls * WRITES as u64,
@@ -467,31 +528,38 @@ fn held_runs(bencher: Bencher) {
         ..Config::default()
     };
     let block: Rc<[u8]> = Rc::from(vec![7u8; SEGMENTS * SIZE]);
-    let mut pair = Pair::new(a, b);
-    // Grow A's congestion window until one write goes out whole, each
-    // write acknowledged before the next.
-    let mut whole = false;
-    for _ in 0..200 {
-        pair.write_a(Octets::new(Buf(block.clone())));
-        Pair::carry(&mut pair.meter, &mut pair.a, &mut pair.ab);
-        whole = text_segments(&pair.ab) == SEGMENTS;
-        for _ in 0..100 {
-            pair.exchange();
-            if pair.a.unsent() + pair.a.in_flight() == 0 {
+    // A pair whose congestion window has grown until one write goes out
+    // whole, each write acknowledged before the next.
+    let warm = |meter| {
+        let mut pair = Pair::new(a, b, meter);
+        let mut whole = false;
+        for _ in 0..200 {
+            pair.write_a(Octets::new(Buf(block.clone())));
+            Pair::carry(&mut pair.meter, &mut pair.a, &mut pair.ab);
+            whole = text_segments(&pair.ab) == SEGMENTS;
+            for _ in 0..100 {
+                pair.exchange();
+                if pair.a.unsent() + pair.a.in_flight() == 0 {
+                    break;
+                }
+            }
+            assert_eq!(pair.a.unsent() + pair.a.in_flight(), 0);
+            if whole {
                 break;
             }
         }
-        assert_eq!(pair.a.unsent() + pair.a.in_flight(), 0);
-        if whole {
-            break;
-        }
-    }
-    assert!(whole, "the congestion window opens to the whole write");
-    let base = pair.delivered;
-    pair.meter.reset();
-    let mut calls = 0u64;
-    let mut held = 0u64;
-    let ran = Bench::new(bencher).bytes(SEGMENTS * SIZE).run(|| {
+        assert!(whole, "the congestion window opens to the whole write");
+        let base = pair.delivered;
+        (
+            pair,
+            Held {
+                base,
+                calls: 0,
+                held: 0,
+            },
+        )
+    };
+    let call = |pair: &mut Pair, state: &mut Held| {
         pair.write_a(Octets::new(Buf(block.clone())));
         Pair::carry(&mut pair.meter, &mut pair.a, &mut pair.ab);
         // The text segments by their place, odd and even; any segment
@@ -515,26 +583,48 @@ fn held_runs(bencher: Bencher) {
         }
         pair.ab.0.extend(odd);
         pair.step_b(true);
-        held += u64::from(
-            (sent == SEGMENTS) && (pair.delivered == base + calls * (SEGMENTS * SIZE) as u64),
+        state.held += u64::from(
+            (sent == SEGMENTS)
+                && (pair.delivered == state.base + state.calls * (SEGMENTS * SIZE) as u64),
         );
         pair.ab.0.extend(even);
         pair.step_b(false);
         pair.step_a();
         pair.now += 1;
-        calls += 1;
+        state.calls += 1;
         sent
-    });
-    pair.record("held_runs", calls);
-    pair.settle();
-    assert_eq!(ran, calls);
-    assert_eq!(
-        held, calls,
-        "each write goes out whole and nothing is delivered while the first segment is missing"
-    );
-    assert_eq!(
-        pair.delivered - base,
-        calls * (SEGMENTS * SIZE) as u64,
-        "every octet delivered"
-    );
+    };
+    let check = |mut pair: Pair, state: Held| {
+        pair.settle();
+        assert_eq!(
+            state.held, state.calls,
+            "each write goes out whole and nothing is delivered while the first segment is missing"
+        );
+        assert_eq!(
+            pair.delivered - state.base,
+            state.calls * (SEGMENTS * SIZE) as u64,
+            "every octet delivered"
+        );
+    };
+    if let Some((pair, state)) = replay("held_runs", warm, |pair, state| {
+        call(pair, state);
+    }) {
+        check(pair, state);
+    }
+    let (mut pair, mut state) = warm(Meter::off());
+    let ran = Bench::new(bencher)
+        .bytes(SEGMENTS * SIZE)
+        .run(|| call(&mut pair, &mut state));
+    assert_eq!(ran, state.calls);
+    check(pair, state);
+}
+
+/// What `held_runs` checks over its calls.
+struct Held {
+    /// The octets B had delivered before the first call.
+    base: u64,
+    calls: u64,
+    /// The calls whose write went out whole and whose first delivery waited
+    /// for the missing segment.
+    held: u64,
 }

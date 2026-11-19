@@ -90,7 +90,7 @@ impl<L> Counted<L> {
         reason = "instruction and call counts stay far below 2^53, where f64 stops being exact"
     )]
     pub fn instructions(&self, toggle: f64) -> Option<f64> {
-        let counted = self.counter.as_ref()?.read() as f64;
+        let counted = self.counter.as_ref()?.read().instructions as f64;
         Some(toggle.mul_add(-(self.calls.get() as f64), counted))
     }
 
@@ -150,7 +150,7 @@ pub fn toggle_cost() -> Option<f64> {
         counter.enable();
         counter.disable();
     }
-    Some(counter.read() as f64 / f64::from(times))
+    Some(counter.read().instructions as f64 / f64::from(times))
 }
 
 impl<T, L: SM<T>> SM<T> for Counted<L> {
