@@ -29,7 +29,8 @@ structure net.timeline.After where
   now : Std.U64
 
 /-- [fictionet_core::net::timeline::{impl fictionet_core::sorted::Below<fictionet_core::net::timeline::Segment> for fictionet_core::net::timeline::After}::below]:
-    Source: 'core/src/net/timeline.rs' -/
+    Source: 'core/src/net/timeline.rs'
+    Visibility: public -/
 def net.timeline.After.Insts.Fictionet_coreSortedBelowSegment.below
   (self : net.timeline.After) (segment : net.timeline.Segment) :
   Result Bool

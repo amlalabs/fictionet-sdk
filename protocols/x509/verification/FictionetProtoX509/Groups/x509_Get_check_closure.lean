@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoX509.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoX509.Groups.x509_Error
-public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_check_ids_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

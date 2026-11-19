@@ -1,0 +1,259 @@
+module
+
+public import HttpsigInterface
+public import StructuredFields
+public import FictionetProtoHttpsig.Groups.sf_Reader_key_loop
+public import FictionetProtoHttpsig.Groups.sf_Reader_token_loop
+
+@[expose] public section
+
+open Aeneas Aeneas.Std Result
+open fictionet_proto_httpsig
+
+namespace HttpsigInterface
+
+/-- ASCII interpretation of a byte used by the RFC parser. -/
+def charOf (c : U8) : Char := Char.ofNat c.val
+
+private def lowerByte (c : U8) : Bool := (c >= 97#u8) && (c <= 122#u8)
+private def alphaByte (c : U8) : Bool := lowerByte c || ((c >= 65#u8) && (c <= 90#u8))
+private def digitByte (c : U8) : Bool := (c >= 48#u8) && (c <= 57#u8)
+private def keyStartByte (c : U8) : Bool := lowerByte c || (c = 42#u8)
+private def keyByte (c : U8) : Bool :=
+  (((keyStartByte c || digitByte c) || (c = 95#u8)) || (c = 45#u8)) || (c = 46#u8)
+private def tokenStartByte (c : U8) : Bool := alphaByte c || (c = 42#u8)
+private def tokenByte (c : U8) : Bool :=
+  (alphaByte c || digitByte c) ||
+    ([33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 94, 95, 96, 124, 126, 58, 47] : List Nat).contains c.val
+
+private theorem token_byte (c : U8) : sf.token_char c = .ok (tokenByte c) := by
+  unfold sf.token_char
+  simp only [sf.alpha, sf.lower, sf.digit, bind_ok, tokenByte, alphaByte, lowerByte, digitByte]
+  split
+  · rename_i h
+    rw [h, Bool.true_or]
+  · rename_i h
+    simp only [Bool.not_eq_true] at h
+    rw [h, Bool.false_or]
+    split <;> (simp_all; scalar_tac_preprocess; tauto)
+
+/-- The four translated classifier functions agree with the RFC for every octet. -/
+theorem word_classifiers (c : U8) :
+    sf.key_start c = .ok (StructuredFields.keyStart (charOf c)) ∧
+    sf.key_char c = .ok (StructuredFields.keyChar (charOf c)) ∧
+    sf.token_start c = .ok (StructuredFields.tokenStart (charOf c)) ∧
+    sf.token_char c = .ok (StructuredFields.tokenChar (charOf c)) := by
+  let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
+  have checked : ∀ i : Fin 256,
+      keyStartByte (octet i) = StructuredFields.keyStart (charOf (octet i)) ∧
+      keyByte (octet i) = StructuredFields.keyChar (charOf (octet i)) ∧
+      tokenStartByte (octet i) = StructuredFields.tokenStart (charOf (octet i)) ∧
+      tokenByte (octet i) = StructuredFields.tokenChar (charOf (octet i)) := by
+    decide +kernel
+  let i : Fin 256 := ⟨c.val, by scalar_tac⟩
+  have eq : octet i = c := by
+    apply UScalar.eq_imp
+    simp [octet, i]
+  have verified := checked i
+  simp only [eq] at verified
+  obtain ⟨keyStart, keyChar, tokenStart, tokenChar⟩ := verified
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [← keyStart]
+    simp [sf.key_start, sf.lower, keyStartByte, lowerByte, bind_ok]
+  · rw [← keyChar]
+    simp [sf.key_char, sf.key_start, sf.lower, sf.digit, keyByte,
+      keyStartByte, digitByte, lowerByte, bind_ok]
+  · rw [← tokenStart]
+    simp [sf.token_start, sf.alpha, sf.lower, tokenStartByte, alphaByte, lowerByte, bind_ok]
+  · rw [← tokenChar]
+    exact token_byte c
+
+/-- An in-range read returns the corresponding byte. End of input yields the
+    sentinel used by the scanners. -/
+theorem byte_at (input : Slice U8) (pos : Usize) :
+    sf.byte input pos = .ok (input.val[pos.val]?.getD 0#u8) := by
+  unfold sf.byte
+  dsimp only
+  split
+  · rename_i h
+    have bound : pos.val < input.val.length := by
+      simpa using (UScalar.lt_equiv _ _).mp h
+    simp [Slice.index_usize, List.getElem?_eq_getElem bound]
+  · rename_i h
+    have bound : input.val.length ≤ pos.val := Nat.le_of_not_lt fun lt =>
+      h ((UScalar.lt_equiv _ _).mpr (by simpa))
+    simp [List.getElem?_eq_none bound]
+
+/-- A read at the cursor sees the first byte of the remaining input. -/
+theorem byte_from_drop (input : Slice U8) (pos : Usize) :
+    sf.byte input pos = .ok ((input.val.drop pos.val).head?.getD 0#u8) := by
+  rw [byte_at, List.head?_eq_getElem?, List.getElem?_drop, Nat.add_zero]
+
+/-- The induction follows the remaining input. A matching byte advances to the
+    next position. At end of input the sentinel exits the loop. -/
+private theorem scan_suffix
+    (test : Char → Bool) (check : U8 → Result Bool) (loop : Usize → Result Usize)
+    (input : Slice U8) (used : Usize)
+    (classify : ∀ c, check c = .ok (test (charOf c)))
+    (endStops : test (charOf 0#u8) = false)
+    (step : ∀ pos, loop pos = (do
+      let c ← sf.Reader.peek ⟨pos, used⟩ input
+      let matched ← check c
+      if matched then let next ← pos + 1#usize; loop next else .ok pos))
+    (suffix : List U8) :
+    ∀ pos, input.val.drop pos.val = suffix →
+      ∃ stop, loop pos = .ok stop ∧
+        stop.val = pos.val + (StructuredFields.takeWhile test (suffix.map charOf)).1.length := by
+  induction suffix with
+  | nil =>
+    intro pos dropEq
+    rw [step pos]
+    simp [sf.Reader.peek, byte_from_drop, dropEq, classify, endStops,
+      bind_ok, StructuredFields.takeWhile]
+  | cons c rest ih =>
+    intro pos dropEq
+    rw [step pos]
+    simp only [sf.Reader.peek, byte_from_drop, dropEq, List.head?_cons, Option.getD_some,
+      bind_ok, classify, List.map_cons, StructuredFields.takeWhile]
+    cases matched : test (charOf c) with
+    | false => simp
+    | true =>
+      have bound : pos.val < input.val.length := by
+        by_contra! empty
+        simp [List.drop_eq_nil_of_le empty] at dropEq
+      have cap := Slice.length_ineq input
+      obtain ⟨next, inc, nextEq⟩ := returns
+        (Usize.add_spec (x := pos) (y := 1#usize) (by scalar_tac))
+      have nextVal : next.val = pos.val + 1 := nextEq
+      have dropNext : input.val.drop next.val = rest := by
+        rw [nextVal]
+        exact (List.cons.inj ((List.drop_eq_getElem_cons bound).symm.trans dropEq)).2
+      obtain ⟨stop, run, stopVal⟩ := ih next dropNext
+      simp [inc, bind_ok, run, stopVal, nextVal, Nat.add_assoc, Nat.add_comm]
+      omega
+
+/-- The Rust transition returns exactly the slice extent prescribed by the
+    RFC recognizer. A rejected word leaves the reader untouched. -/
+def ReadsWord (start rest : Char → Bool) (reader : sf.Reader) (input : Slice U8)
+    (result : Result (core.result.Result sf.Span sf.Error × sf.Reader)) : Prop :=
+  match StructuredFields.word start rest ((input.val.drop reader.at.val).map charOf) with
+  | none => result = .ok (.Err .Syntax, reader)
+  | some (word, _) =>
+    ∃ stop, result = .ok (.Ok ⟨reader.at, stop⟩, { reader with «at» := stop }) ∧
+      stop.val = reader.at.val + word.length
+
+private theorem word_refines
+    (start rest : Char → Bool) (check : U8 → Result Bool) (loop : Usize → Result Usize)
+    (reader : sf.Reader) (input : Slice U8)
+    (classify : ∀ c, check c = .ok (start (charOf c)))
+    (eof : start (charOf 0#u8) = false)
+    (startRest : ∀ c, start c = true → rest c = true)
+    (scan : ∀ suffix, input.val.drop reader.at.val = suffix →
+      ∃ stop, loop reader.at = .ok stop ∧
+        stop.val = reader.at.val + (StructuredFields.takeWhile rest (suffix.map charOf)).1.length) :
+    ReadsWord start rest reader input (do
+      let c ← sf.Reader.peek reader input
+      let accepted ← check c
+      if accepted then
+        let stop ← loop reader.at
+        .ok (.Ok ⟨reader.at, stop⟩, { reader with «at» := stop })
+      else .ok (.Err .Syntax, reader)) := by
+  unfold ReadsWord
+  rw [sf.Reader.peek, byte_from_drop]
+  generalize dropEq : input.val.drop reader.at.val = suffix
+  cases suffix with
+  | nil => simp [StructuredFields.word, classify, eof, bind_ok]
+  | cons c more =>
+    cases accepted : start (charOf c) with
+    | false => simp [StructuredFields.word, classify, accepted, bind_ok]
+    | true =>
+      have valid := startRest (charOf c) accepted
+      obtain ⟨stop, run, stopVal⟩ := scan (c :: more) dropEq
+      cases bodyEq : StructuredFields.takeWhile rest (more.map charOf) with
+      | mk body remaining =>
+        simpa [StructuredFields.word, StructuredFields.takeWhile, classify,
+          accepted, bind_ok, run, bodyEq, valid] using stopVal
+
+/-- Keys accepted by the translated reader are exactly the RFC Key prefixes. -/
+theorem key_refines (reader : sf.Reader) (input : Slice U8) :
+    ReadsWord StructuredFields.keyStart StructuredFields.keyChar reader input
+      (sf.Reader.key reader input) := by
+  unfold sf.Reader.key
+  refine word_refines _ _ sf.key_start (fun pos => sf.Reader.key_loop pos reader.used input) _ _
+    (fun c => (word_classifiers c).1)
+    (by decide)
+    (by intro c h; simp [StructuredFields.keyChar, h]) ?_
+  intro suffix eq
+  exact scan_suffix _ sf.key_char (fun pos => sf.Reader.key_loop pos reader.used input)
+    input reader.used (fun c => (word_classifiers c).2.1) (by decide)
+    (fun pos => by rw [sf.Reader.key_loop]) suffix reader.at eq
+
+/-- Tokens accepted by the translated reader are exactly the RFC Token prefixes. -/
+theorem token_refines (reader : sf.Reader) (input : Slice U8) :
+    ReadsWord StructuredFields.tokenStart StructuredFields.tokenChar reader input
+      (sf.Reader.token reader input) := by
+  unfold sf.Reader.token
+  refine word_refines _ _ sf.token_start (fun pos => sf.Reader.token_loop pos reader.used input) _ _
+    (fun c => (word_classifiers c).2.2.1)
+    (by decide)
+    (by
+      intro c h
+      simp only [StructuredFields.tokenStart, Bool.or_eq_true, beq_iff_eq] at h
+      rcases h with alpha | rfl
+      · simp [StructuredFields.tokenChar, alpha]
+      · decide) ?_
+  intro suffix eq
+  exact scan_suffix _ sf.token_char (fun pos => sf.Reader.token_loop pos reader.used input)
+    input reader.used (fun c => (word_classifiers c).2.2.2) (by decide)
+    (fun pos => by rw [sf.Reader.token_loop]) suffix reader.at eq
+
+/-- A successfully recognized word and its suffix reconstruct the original input. -/
+theorem word_parts (start rest : Char → Bool) {input value suffix : List Char}
+    (read : StructuredFields.word start rest input = some (value, suffix)) :
+    input = value ++ suffix := by
+  cases input with
+  | nil => simp [StructuredFields.word] at read
+  | cons c more =>
+    cases accepted : start c with
+    | false => simp [StructuredFields.word, accepted] at read
+    | true =>
+      have parts := StructuredFields.scan_reconstruct (StructuredFields.takeWhile_sound rest more)
+      simp [StructuredFields.word, accepted] at read
+      rw [← read.1, ← read.2]
+      exact congrArg (c :: ·) parts
+
+/-- Successful word reads return the exact RFC word as an in-bounds, nonempty
+    span of the input, advance to its end, and preserve arena usage. -/
+theorem word_span (start rest : Char → Bool) (reader : sf.Reader) (input : Slice U8)
+    {result span next} (refines : ReadsWord start rest reader input result)
+    (success : result = .ok (.Ok span, next)) :
+    ∃ value suffix,
+      StructuredFields.word start rest ((input.val.drop reader.at.val).map charOf) =
+        some (value, suffix) ∧
+      span.start = reader.at ∧ span.start.val < span.end.val ∧ span.end.val ≤ input.val.length ∧
+      next.at = span.end ∧ next.used = reader.used ∧
+      ((input.val.drop span.start.val).take (span.end.val - span.start.val)).map charOf = value := by
+  unfold ReadsWord at refines
+  split at refines
+  · rename_i h
+    rw [refines] at success
+    simp at success
+  · rename_i value suffix read
+    obtain ⟨stop, run, stopVal⟩ := refines
+    rw [run] at success
+    simp only [Result.ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at success
+    obtain ⟨rfl, rfl⟩ := success
+    have parts := word_parts start rest read
+    have consumed := StructuredFields.word_progress read
+    have lengths := congrArg List.length parts
+    simp only [List.length_map, List.length_drop, List.length_append] at consumed lengths
+    refine ⟨value, suffix, read, rfl, ?_, ?_, rfl, rfl, ?_⟩
+    · change reader.at.val < stop.val
+      omega
+    · change stop.val ≤ input.val.length
+      omega
+    · change ((input.val.drop reader.at.val).take (stop.val - reader.at.val)).map charOf = value
+      rw [List.map_take, parts, show stop.val - reader.at.val = value.length by omega]
+      simp
+
+end HttpsigInterface

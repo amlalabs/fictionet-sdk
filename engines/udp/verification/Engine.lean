@@ -355,7 +355,6 @@ theorem max_payload_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8)) 
         (y := 20#usize) (by simp))
       exact ⟨f, by simpa using hf, by simp [hfv.1]⟩
   obtain ⟨f, hf, hfv⟩ := hf
-  have hf8 : 8 ≤ f.val := by rw [hfv]; split <;> omega
   simp only [hf, bind_ok]
   have hc : ∃ c : Usize, (if size < f then ok size else ok f) = ok c ∧
       c.val = min size.val (if v4 then 65535 - 20 else 65535) - 0 := by
@@ -367,18 +366,15 @@ theorem max_payload_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8)) 
       rw [← hfv]; omega
   obtain ⟨c, hc, hcv⟩ := hc
   simp only [hc, bind_ok]
-  by_cases h8 : c < fictionet_proto_udp.udp.HEADER_LEN
-  · have := (UScalar.lt_equiv _ _).mp h8
-    rw [header_len_val] at this
-    refine ⟨0#usize, by simp [h8], ?_⟩
-    show (0 : Nat) = _
-    split at hcv <;> omega
-  · have h8' : ¬ c.val < 8 := fun h => h8 ((UScalar.lt_equiv _ _).mpr (by rw [header_len_val]; exact h))
-    obtain ⟨r, hr, hrv⟩ := Library.ok_of_spec (Usize.sub_spec (x := c)
-      (y := fictionet_proto_udp.udp.HEADER_LEN) (by rw [header_len_val]; omega))
-    refine ⟨r, by simp [h8, hr], ?_⟩
-    rw [hrv.1, header_len_val, hcv]
-    split <;> omega
+  refine ⟨_, rfl, ?_⟩
+  have hval :
+      (core.num.Usize.saturating_sub c fictionet_proto_udp.udp.HEADER_LEN).val =
+        c.val - fictionet_proto_udp.udp.HEADER_LEN.val := by
+    simp only [core.num.Usize.saturating_sub, UScalar.saturating_sub, UScalar.val,
+      BitVec.toNat_ofNat, Nat.zero_max]
+    exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) c.bv.isLt)
+  rw [hval, header_len_val, hcv]
+  split <;> omega
 
 theorem Rel.answer_only (bytes : B → List UdpSpec.Octet) {s : Udp P B N M}
     {a : UdpSpec.State} (h : Rel bytes s a) (x : Answer) :
