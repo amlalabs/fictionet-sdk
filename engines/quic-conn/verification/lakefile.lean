@@ -84,5 +84,9 @@ package quicConnectionProofs where
 -- packet settles by a closed bound (`packet_settles_by`).
 @[default_target] lean_lib QuicConnSettle
 
+-- RFC 9000 sections 12.3 and 13.2.1; RFC 9002 sections 2 and 6.4: with no
+-- packet from the peer, the sends and the packet numbers of a space are bounded.
+@[default_target] lean_lib QuicConnQuiet
+
 -- `Punctual` met and broken on the client of QuicConnTrackedWitness.
 @[default_target] lean_lib QuicConnTimedWitness
