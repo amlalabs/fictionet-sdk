@@ -28,6 +28,27 @@ structure MemberReads {M α : Type} (inst : http1.field.Member M) (sec : Slice U
       ∀ a rest, scan (x :: r) = some (a, rest) → m' = absorb m a ∧ Reads sec rows c' rest
   shrink : ∀ s a r, scan s = some (a, r) → r.length < s.length
 
+/-- `MemberReads` for the member states that satisfy `inv`, which folding an
+element keeps: for a member whose state holds a setting the scanner depends on
+(Transfer-Encoding's `sender`). -/
+structure MemberReadsOn {M α : Type} (inv : M → Prop) (inst : http1.field.Member M)
+    (sec : Slice U8) (rows : Slice http1.lines.Row) (scan : Bytes → Option (α × Bytes))
+    (absorb : M → α → M) : Prop where
+  read : ∀ (m : M) (c : http1.field.Cursor) (x : Http1Spec.Byte) (r : Bytes), inv m →
+    Reads sec rows c (x :: r) → x ≠ bComma → isWsp x = false →
+    ∃ b m' c', inst.member m sec rows c = ok (b, m', c') ∧ b = (scan (x :: r)).isSome ∧
+      ∀ a rest, scan (x :: r) = some (a, rest) → m' = absorb m a ∧ Reads sec rows c' rest
+  absorb_inv : ∀ m a, inv m → inv (absorb m a)
+  shrink : ∀ s a r, scan s = some (a, r) → r.length < s.length
+
+theorem MemberReads.on {M α : Type} {inst : http1.field.Member M} {sec : Slice U8}
+    {rows : Slice http1.lines.Row} {scan : Bytes → Option (α × Bytes)} {absorb : M → α → M}
+    (h : MemberReads inst sec rows scan absorb) :
+    MemberReadsOn (fun _ => True) inst sec rows scan absorb where
+  read m c x r _ := h.read m c x r
+  absorb_inv _ _ _ := trivial
+  shrink := h.shrink
+
 /-- What the list parsers need of a scanner, from `ElemScan`. -/
 theorem elemScan_shrink {α : Type} {R : Bytes → α → Prop} {scan : Bytes → Option (α × Bytes)}
     (h : ElemScan R scan) : ∀ s a r, scan s = some (a, r) → r.length < s.length := by
