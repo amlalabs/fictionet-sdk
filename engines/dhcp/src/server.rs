@@ -642,6 +642,58 @@ mod tests {
     }
 
     #[test]
+    fn a_renewal_without_authority_keeps_the_expiry() {
+        // RFC 2131 sections 3.3 and 4.3.2: a pool of 3600 seconds and a
+        // binding with 120 seconds left. A renewal the server has no
+        // authority for keeps the 120; with authority, or for another
+        // kind of request, the pool's policy applies.
+        use super::receive::{RequestKind, request_kind};
+        let key = binding(None).key;
+        let now = 1_000_000;
+        let s = S::new(config(), now, vec![binding(Some(now + 120_500))], vec![]).unwrap();
+        let renewing = request_kind(dhcp::MessageType::Request, None, None, ADDRESS);
+        assert!(renewing == Some(RequestKind::Extending(ADDRESS)));
+        assert!(s.ack_duration(0, &key, None, renewing) == Some(Duration::Seconds(120)));
+        let selecting = request_kind(dhcp::MessageType::Request, Some(1), Some(ADDRESS), 0);
+        assert!(selecting == Some(RequestKind::Selecting(1, ADDRESS)));
+        assert!(s.ack_duration(0, &key, None, selecting) == Some(Duration::Seconds(3600)));
+        let mut c = config();
+        c.renewal_authority = vec![0];
+        let s = S::new(c, now, vec![binding(Some(now + 120_500))], vec![]).unwrap();
+        assert!(s.ack_duration(0, &key, None, renewing) == Some(Duration::Seconds(3600)));
+        assert!(request_kind(dhcp::MessageType::Request, Some(1), None, 0).is_none());
+        assert!(request_kind(dhcp::MessageType::Request, None, None, 0).is_none());
+        assert!(request_kind(dhcp::MessageType::Discover, None, None, ADDRESS).is_none());
+        assert!(
+            request_kind(dhcp::MessageType::Request, None, Some(ADDRESS), 0)
+                == Some(RequestKind::Rebooting(ADDRESS))
+        );
+    }
+
+    #[test]
+    fn infinite_leases_carry_timers_a_client_accepts() {
+        // RFC 2131 section 4.4.5 as the client tests it (`leaseFrom`): an
+        // infinite lease has no timers, infinite ones, or T1 before a
+        // finite T2. The configured ones are kept exactly then.
+        let s = |n| Some(Duration::Seconds(n));
+        let inf = Some(Duration::Infinity);
+        let kept = [(None, None), (inf, inf), (None, inf), (s(5), s(10))];
+        for (t1, t2) in kept {
+            assert!(server_timers(Duration::Infinity, t1, t2, 7) == (t1, t2));
+        }
+        let dropped = [
+            (s(10), s(5)),
+            (s(5), s(5)),
+            (s(5), None),
+            (None, s(5)),
+            (inf, s(5)),
+        ];
+        for (t1, t2) in dropped {
+            assert!(server_timers(Duration::Infinity, t1, t2, 7) == (None, None));
+        }
+    }
+
+    #[test]
     fn host_defaults_follow_recognition_and_the_subnet() {
         // RFC 1122 section 3.3.6: option 28 defaults to the subnet's own
         // broadcast address; a code the server does not recognize has none.
@@ -723,6 +775,11 @@ mod tests {
         let other = ClientKey::ClientId(vec![8]);
         let ps = reply::select_parameters(&c, &[], &[], Some(&[9]), &other, 1);
         assert!(codes(&ps) == [7]);
+
+        // A code requested again, with or without a default, is decided by
+        // its first request: 3 has none and stays absent, 42 is taken once.
+        let ps = reply::select_parameters(&c, &existing, &[3, 42, 3, 42, 3], None, &key, 0);
+        assert!(codes(&ps) == [42, 4, 5, 6]);
     }
 
     #[test]

@@ -246,6 +246,9 @@ client, under the supported domain of decision 1. -/
 /-- The renewal and rebinding times of a reply (`serverTimers`). -/
 @[default_target] lean_lib DhcpServerTimers
 
+/-- The kind of a DHCPREQUEST (`requestKind`) and the lease of its ACK (`AckDuration`). -/
+@[default_target] lean_lib DhcpServerAck
+
 /-- The Host Requirements defaults of a reply (`hostDefaults`), and `Clone`. -/
 @[default_target] lean_lib DhcpServerParameters
 

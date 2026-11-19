@@ -62,7 +62,7 @@ def server.receive.bound_to_other
 @[rust_loop]
 def server.receive.bound_elsewhere_loop
   (bindings : Slice server.Binding) (key : server.ClientKey)
-  (address : Std.U32) (found : Bool) (i : Std.Usize) :
+  (address : Std.U32) (i : Std.Usize) :
   Result Bool
   := do
   let i1 := Slice.len bindings
@@ -70,9 +70,12 @@ def server.receive.bound_elsewhere_loop
   then
     let b ← Slice.index_usize bindings i
     let b1 ← server.receive.bound_to_other b key address
-    let i2 ← i + 1#usize
-    server.receive.bound_elsewhere_loop bindings key address (found || b1) i2
-  else ok found
+    if b1
+    then ok true
+    else
+      let i2 ← i + 1#usize
+      server.receive.bound_elsewhere_loop bindings key address i2
+  else ok false
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::receive::bound_elsewhere]:
@@ -83,6 +86,6 @@ def server.receive.bound_elsewhere
   (address : Std.U32) :
   Result Bool
   := do
-  server.receive.bound_elsewhere_loop bindings key address false 0#usize
+  server.receive.bound_elsewhere_loop bindings key address 0#usize
 
 end fictionet_engine_dhcp

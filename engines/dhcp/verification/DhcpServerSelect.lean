@@ -17,7 +17,8 @@ codes. This file shows the two agree.
   the class's and the subnet's parameters, every requested or non
   configuration code taken.
 * Rust side: `explicit_default_loop_spec`, `requested_value_spec`,
-  `take_code_spec`, `take_one_spec`, `take_requested_loop_spec`,
+  `take_code_spec` (each distinct requested code looked up once),
+  `take_one_spec`, `take_requested_loop_spec`,
   `take_first_loop_spec`, the three table lookups and
   `select_parameters_spec`: `select_parameters` is `selectParameters`
   under `Corresponds`.
@@ -468,70 +469,129 @@ def offered (c : DhcpEngineSpec.ServerConfig) (pool : Nat) (code : UInt8) :
     List DhcpEngineSpec.Parameter :=
   (requestedValue c pool code).toList.filter (fun q => configurationCode q.code)
 
+/-- A requested code offers at most its own value. -/
+theorem offered_cases (c : DhcpEngineSpec.ServerConfig) (pool : Nat) (code : UInt8) :
+    offered c pool code = [] ∨ ∃ q, offered c pool code = [q] ∧ q.code = code := by
+  unfold offered
+  cases hq : requestedValue c pool code with
+  | none => exact Or.inl rfl
+  | some q =>
+    have hc := requestedValue_code hq
+    cases h : configurationCode q.code
+    · left; simp [h]
+    · right; exact ⟨q, by simp [h], hc⟩
+
+theorem offered_code {c : DhcpEngineSpec.ServerConfig} {pool : Nat} {code : UInt8}
+    {q : DhcpEngineSpec.Parameter} (h : q ∈ offered c pool code) : q.code = code := by
+  rcases offered_cases c pool code with e | ⟨r, e, hr⟩
+  · rw [e] at h; simp at h
+  · rw [e, List.mem_singleton] at h; rw [h, hr]
+
+theorem takes_nil (T : UInt8 → Bool) : takes T [] = T := by
+  funext k; simp [takes, fresh]
+
+theorem takes_single (T : UInt8 → Bool) (q : DhcpEngineSpec.Parameter) :
+    takes T [q] = if T q.code then T else fun k => T k || q.code == k := by
+  funext k
+  unfold takes
+  rw [fresh_single]
+  cases h : T q.code <;> simp
+
+/-- Over the requested values, a set of taken codes can grow by codes with
+nothing to offer without changing `fresh`. -/
+theorem fresh_offered_eq (c : DhcpEngineSpec.ServerConfig) (pool : Nat) (R : List UInt8) :
+    ∀ (T A : UInt8 → Bool), (∀ k, T k = true → A k = true) →
+      (∀ k, A k = true → T k = false → offered c pool k = []) →
+      fresh T (R.flatMap (offered c pool)) = fresh A (R.flatMap (offered c pool)) := by
+  induction R with
+  | nil => intros; rfl
+  | cons y R ih =>
+    intro T A hTA hd
+    rw [List.flatMap_cons, fresh_append, fresh_append]
+    rcases offered_cases c pool y with h | ⟨q, h, hq⟩
+    · rw [h, takes_nil, takes_nil, fresh_nil, fresh_nil, ih T A hTA hd]
+    · rw [h, takes_single, takes_single, fresh_single, fresh_single, hq]
+      cases hA : A y
+      · have hT : T y = false := by
+          cases hT : T y
+          · rfl
+          · have := hTA y hT; rw [hA] at this; exact absurd this Bool.false_ne_true
+        simp only [hT, Bool.false_eq_true, ↓reduceIte]
+        congr 1
+        apply ih
+        · intro k hk
+          simp only [Bool.or_eq_true, beq_iff_eq] at hk ⊢
+          rcases hk with hk | hk
+          · exact Or.inl (hTA k hk)
+          · exact Or.inr hk
+        · intro k hk hk'
+          simp only [Bool.or_eq_true, beq_iff_eq, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hk hk'
+          exact hd k (hk.resolve_right hk'.2) hk'.1
+      · cases hT : T y
+        · have := hd y hA hT; rw [h] at this; exact absurd this (List.cons_ne_nil _ _)
+        · simp only [↓reduceIte, List.nil_append]
+          exact ih T A hTA hd
+
+/-- `take_code`: the first request of a code takes it, and its value joins
+the selection when it has one and is a configuration code; a repeated code
+changes nothing. -/
 theorem take_code_spec {OUT : Usize} {cfg : server.ServerConfig}
     {c : DhcpEngineSpec.ServerConfig} (hc : Corresponds OUT cfg c) (pool : Usize) (code : U8)
-    (out : alloc.vec.Vec Parameter) (chosen : Codes)
-    (hg : Good (out.val.map parameter) (has chosen)) :
-    ∃ out' chosen', server.reply.take_code cfg pool code out chosen = ok (out', chosen') ∧
+    (out : alloc.vec.Vec Parameter) (asked : Codes)
+    (hg : Good (out.val.map parameter) (has asked)) :
+    ∃ out' asked', server.reply.take_code cfg pool code out asked = ok (out', asked') ∧
       out'.val.map parameter =
-        out.val.map parameter ++ fresh (has chosen) (offered c pool.val (w8 code)) ∧
-      has chosen' = takes (has chosen) (offered c pool.val (w8 code)) ∧
-      Good (out'.val.map parameter) (has chosen') := by
-  have hnone : ∀ (hf : fresh (has chosen) (offered c pool.val (w8 code)) = []),
-      ∃ out' chosen', ok (out, chosen) = ok (out', chosen') ∧
-        out'.val.map parameter =
-          out.val.map parameter ++ fresh (has chosen) (offered c pool.val (w8 code)) ∧
-        has chosen' = takes (has chosen) (offered c pool.val (w8 code)) ∧
-        Good (out'.val.map parameter) (has chosen') := by
-    intro hf
-    refine ⟨out, chosen, rfl, by rw [hf, List.append_nil], ?_, hg⟩
-    funext k; simp [takes, hf]
+        out.val.map parameter ++ fresh (has asked) (offered c pool.val (w8 code)) ∧
+      (∀ k, has asked' k = (has asked k || k == w8 code)) ∧
+      Good (out'.val.map parameter) (has asked') := by
   unfold server.reply.take_code
   rw [has_spec, bind_ok]
-  cases hb : has chosen (w8 code)
-  · simp only [Bool.false_eq_true, ↓reduceIte, configuration_code_spec, bind_ok]
+  cases hb : has asked (w8 code)
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨a1, ha1, ha1v⟩ := has_add asked code
+    simp only [ha1, bind_ok, configuration_code_spec]
+    have hg1 : Good (out.val.map parameter) (has a1) :=
+      hg.mono (fun k hk => by rw [ha1v k, hk]; rfl)
     cases hcc : configurationCode (w8 code)
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      apply hnone
-      unfold offered
-      cases hq : requestedValue c pool.val (w8 code) with
-      | none => rfl
-      | some q =>
-        simp [requestedValue_code hq, hcc, fresh]
+      refine ⟨out, a1, rfl, ?_, ha1v, hg1⟩
+      have : fresh (has asked) (offered c pool.val (w8 code)) = [] := by
+        unfold offered
+        cases hq : requestedValue c pool.val (w8 code) with
+        | none => rfl
+        | some q => simp [requestedValue_code hq, hcc, fresh]
+      rw [this, List.append_nil]
     · simp only [↓reduceIte]
       obtain ⟨r, hr, hrv⟩ := requested_value_spec hc pool code
       rw [hr, bind_ok]
       cases r with
       | none =>
-        apply hnone
-        unfold offered
-        rw [← hrv]; rfl
+        have hq : requestedValue c pool.val (w8 code) = none := by rw [← hrv]; rfl
+        refine ⟨out, a1, rfl, ?_, ha1v, hg1⟩
+        simp [offered, hq, fresh]
       | some p =>
         have hp : requestedValue c pool.val (w8 code) = some (parameter p) := by rw [← hrv]; rfl
         have hpc : (parameter p).code = w8 code := requestedValue_code hp
-        obtain ⟨c', hc', hc'v⟩ := has_add chosen code
         obtain ⟨o', ho', ho'v⟩ := ok_of_spec (alloc.vec.Vec.push_spec out p (by
           have := hg.length; simpa using this))
         have hoff : offered c pool.val (w8 code) = [parameter p] := by
           simp [offered, hp, hpc, hcc]
-        have hfresh : fresh (has chosen) (offered c pool.val (w8 code)) = [parameter p] := by
-          rw [hoff, fresh_single, hpc, hb]; rfl
-        have hset : has c' = takes (has chosen) (offered c pool.val (w8 code)) := by
-          rw [has_add_eq _ _ _ hc'v]
-          funext k
-          simp [takes, hfresh, hpc]
-        refine ⟨o', c', by simp only [hc', ho', bind_ok], ?_, hset, ?_⟩
-        · rw [ho'v, hfresh, List.map_append]; rfl
-        · rw [ho'v, List.map_append, List.map_singleton, has_add_eq _ _ _ hc'v, ← hpc]
+        refine ⟨o', a1, by simp only [ho', bind_ok], ?_, ha1v, ?_⟩
+        · rw [ho'v, hoff, fresh_single, hpc, hb, List.map_append]; rfl
+        · rw [ho'v, List.map_append, List.map_singleton, has_add_eq _ _ _ ha1v, ← hpc]
           exact hg.push (by rw [hpc]; exact hb)
   · simp only [↓reduceIte]
-    apply hnone
-    unfold offered
-    cases hq : requestedValue c pool.val (w8 code) with
-    | none => rfl
-    | some q =>
-      have := requestedValue_code hq
-      cases hcq : configurationCode (w8 code) <;> simp [this, hcq, fresh_single, hb, fresh_nil]
+    refine ⟨out, asked, rfl, ?_, ?_, hg⟩
+    · unfold offered
+      cases hq : requestedValue c pool.val (w8 code) with
+      | none => simp [fresh]
+      | some q =>
+        have := requestedValue_code hq
+        cases hcq : configurationCode (w8 code) <;> simp [this, hcq, fresh_single, hb, fresh_nil]
+    · intro k
+      by_cases e : k = w8 code
+      · subst e; simp [hb]
+      · simp [e]
 
 theorem wanted_spec {OUT : Usize} {cfg : server.ServerConfig}
     {c : DhcpEngineSpec.ServerConfig} (hc : Corresponds OUT cfg c) (pool : Usize)
@@ -648,25 +708,25 @@ theorem take_first_loop_spec {OUT : Usize} {cfg : server.ServerConfig}
 theorem take_requested_loop_spec {OUT : Usize} {cfg : server.ServerConfig}
     {c : DhcpEngineSpec.ServerConfig} (hc : Corresponds OUT cfg c) (pool : Usize)
     (requested : Slice U8) :
-    ∀ (n : Nat) (i : Usize) (out : alloc.vec.Vec Parameter) (chosen asked : Codes),
+    ∀ (n : Nat) (i : Usize) (out : alloc.vec.Vec Parameter) (asked : Codes),
       requested.val.length - i.val ≤ n → i.val ≤ requested.val.length →
-      Good (out.val.map parameter) (has chosen) →
+      Good (out.val.map parameter) (has asked) →
       ∃ out' asked',
-        server.reply.take_requested_loop cfg pool requested out chosen asked i = ok (out', asked') ∧
+        server.reply.take_requested_loop cfg pool requested out asked i = ok (out', asked') ∧
         out'.val.map parameter = out.val.map parameter ++
-          fresh (has chosen) (((requested.val.drop i.val).map w8).flatMap (offered c pool.val)) ∧
+          fresh (has asked) (((requested.val.drop i.val).map w8).flatMap (offered c pool.val)) ∧
         ((out'.val.map parameter).map (·.code)).Nodup ∧
         ∀ k, has asked' k = (has asked k || ((requested.val.drop i.val).map w8).contains k) := by
   have hlen : (Slice.len requested).val = requested.val.length := by simp
-  have hend : ∀ (i : Usize) (out : alloc.vec.Vec Parameter) (chosen asked : Codes),
-      requested.val.length ≤ i.val → Good (out.val.map parameter) (has chosen) →
+  have hend : ∀ (i : Usize) (out : alloc.vec.Vec Parameter) (asked : Codes),
+      requested.val.length ≤ i.val → Good (out.val.map parameter) (has asked) →
       ∃ out' asked',
-        server.reply.take_requested_loop cfg pool requested out chosen asked i = ok (out', asked') ∧
+        server.reply.take_requested_loop cfg pool requested out asked i = ok (out', asked') ∧
         out'.val.map parameter = out.val.map parameter ++
-          fresh (has chosen) (((requested.val.drop i.val).map w8).flatMap (offered c pool.val)) ∧
+          fresh (has asked) (((requested.val.drop i.val).map w8).flatMap (offered c pool.val)) ∧
         ((out'.val.map parameter).map (·.code)).Nodup ∧
         ∀ k, has asked' k = (has asked k || ((requested.val.drop i.val).map w8).contains k) := by
-    intro i out chosen asked hge hg
+    intro i out asked hge hg
     have hge' : ¬ i < Slice.len requested := by rw [UScalar.lt_equiv, hlen]; omega
     have hd : requested.val.drop i.val = [] := List.drop_eq_nil_of_le hge
     refine ⟨out, asked, ?_, ?_, hg.nodup, ?_⟩
@@ -675,30 +735,60 @@ theorem take_requested_loop_spec {OUT : Usize} {cfg : server.ServerConfig}
     · intro k; simp [hd]
   intro n
   induction n with
-  | zero => intro i out chosen asked hk _ hg; exact hend i out chosen asked (by omega) hg
+  | zero => intro i out asked hk _ hg; exact hend i out asked (by omega) hg
   | succ n ih =>
-    intro i out chosen asked hk hle hg
+    intro i out asked hk hle hg
     by_cases hi : i.val < requested.val.length
     · have hlt : i < Slice.len requested := by rw [UScalar.lt_equiv, hlen]; exact hi
       obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec requested i hi)
       have hdrop : requested.val.drop i.val = y :: requested.val.drop (i.val + 1) := by
         rw [List.drop_eq_getElem_cons hi, ← hyv]
-      obtain ⟨a1, ha1, ha1v⟩ := has_add asked y
-      obtain ⟨o1, t1, h1, h1o, h1t, h1g⟩ := take_code_spec hc pool y out chosen hg
+      obtain ⟨o1, a1, h1, h1o, h1a, h1g⟩ := take_code_spec hc pool y out asked hg
       obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
         (by scalar_tac))
       have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
-      obtain ⟨o2, a2, h2, h2o, h2n, h2a⟩ := ih i2 o1 t1 a1 (by omega) (by omega) h1g
+      obtain ⟨o2, a2, h2, h2o, h2n, h2a⟩ := ih i2 o1 a1 (by omega) (by omega) h1g
+      -- The rest is decided alike whether the code of this request is
+      -- taken as asked or only as chosen: an asked code with no value has
+      -- nothing further to offer.
+      have hrest : fresh (has a1) (((requested.val.drop (i.val + 1)).map w8).flatMap
+            (offered c pool.val)) =
+          fresh (takes (has asked) (offered c pool.val (w8 y)))
+            (((requested.val.drop (i.val + 1)).map w8).flatMap (offered c pool.val)) := by
+        refine (fresh_offered_eq c pool.val _ _ _ ?_ ?_).symm
+        · intro k hk
+          rw [h1a k]
+          unfold takes at hk
+          rcases Bool.or_eq_true_iff.mp hk with hk | hk
+          · rw [hk]; rfl
+          · obtain ⟨q, hq, e⟩ := List.any_eq_true.mp hk
+            have hqc : q.code = w8 y := offered_code (mem_fresh hq).1
+            rw [← beq_iff_eq.mp e, hqc]; simp
+        · intro k hk hk'
+          rw [h1a k] at hk
+          unfold takes at hk'
+          rw [Bool.or_eq_false_iff] at hk'
+          rcases Bool.or_eq_true_iff.mp hk with hk | hk
+          · rw [hk'.1] at hk; exact absurd hk Bool.false_ne_true
+          · have e : k = w8 y := beq_iff_eq.mp hk
+            subst e
+            rcases offered_cases c pool.val (w8 y) with h | ⟨q, h, hq⟩
+            · exact h
+            · exfalso
+              rw [h, fresh_single, hq] at hk'
+              cases hka : has asked (w8 y)
+              · simp [hka, hq] at hk'
+              · simp [hka] at hk'
       refine ⟨o2, a2, ?_, ?_, h2n, ?_⟩
       · rw [server.reply.take_requested_loop]
-        simp only [hlt, ↓reduceIte, hy, bind_ok, ha1, h1, hi2]
+        simp only [hlt, ↓reduceIte, hy, bind_ok, h1, hi2]
         exact h2
-      · rw [h2o, h1o, hdrop, List.map_cons, List.flatMap_cons, fresh_append, h1t, hi2',
+      · rw [h2o, h1o, hdrop, List.map_cons, List.flatMap_cons, fresh_append, hi2', hrest,
           List.append_assoc]
       · intro k
-        rw [h2a, ha1v, hdrop, hi2', List.map_cons, List.contains_cons]
+        rw [h2a, h1a, hdrop, hi2', List.map_cons, List.contains_cons]
         cases has asked k <;> cases (k == w8 y) <;> simp
-    · exact hend i out chosen asked (by omega) hg
+    · exact hend i out asked (by omega) hg
 
 /-- The requested values of `selectParameters`, filtered by configuration
 code, are the `offered` parameters of each requested code. -/
@@ -883,7 +973,7 @@ theorem select_parameters_spec {OUT : Usize} {cfg : server.ServerConfig}
   have hnone : Good ([] : List DhcpEngineSpec.Parameter) (has Codes.NONE) :=
     ⟨by simp, by simp⟩
   obtain ⟨o0, a0, h0, h0o, h0n, h0a⟩ := take_requested_loop_spec hc pool requested _ 0#usize
-    (alloc.vec.Vec.new Parameter) Codes.NONE Codes.NONE (Nat.le_refl _) (by simp) (by simpa using hnone)
+    (alloc.vec.Vec.new Parameter) Codes.NONE (Nat.le_refl _) (by simp) (by simpa using hnone)
   have hR : ∀ q ∈ o0.val.map parameter, has a0 q.code = true := by
     intro q hq
     rw [h0o] at hq

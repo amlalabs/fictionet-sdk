@@ -1512,11 +1512,17 @@ def serverIdentifiers (c : ServerConfig) (pool : Nat) (r : Received) : List IPv4
   if «as».contains r.interfaceAddress then [r.interfaceAddress] else «as»
 
 /-- RFC 2131 section 4.4.5: server timer defaults in seconds, with a small
-entropy-driven fuzz for sufficiently long finite leases, preserving order. -/
+entropy-driven fuzz for sufficiently long finite leases, preserving order.
+An infinite lease keeps the configured timers only when `leaseFrom`
+accepts them (both absent, or T1 before a finite T2), else carries none. -/
 def serverTimers (duration : Duration) (configuredT1 configuredT2 : Option Duration)
     (word : UInt32) : Option Duration × Option Duration :=
   match duration with
-  | .infinity => (configuredT1, configuredT2)
+  | .infinity =>
+    let a := relativeTimer .infinity configuredT1 1 2
+    let b := relativeTimer .infinity configuredT2 7 8
+    if (a.isNone && b.isNone) || (ltT a b && ltT b none) then (configuredT1, configuredT2)
+    else (none, none)
   | .seconds n =>
     let fuzz := if n < 16 then 0 else word.toNat % (max (n / 16) 1)
     if n < 3 then (none, none)

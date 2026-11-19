@@ -60,6 +60,36 @@ theorem seven_eighths_spec (n : U32) :
   · rw [UScalar.cast_val_eq, hi2]
     exact Nat.mod_eq_of_lt (by scalar_tac)
 
+/-- `infinite_coherent` is `serverTimers`' test of an infinite lease's
+timers, the one `leaseFrom` makes. -/
+theorem infinite_coherent_spec (a b : Option U64) :
+    server.receive.infinite_coherent a b =
+      ok (((a.map (·.val)).isNone && (b.map (·.val)).isNone) ||
+        (Dhcp.ltT (a.map (·.val)) (b.map (·.val)) && Dhcp.ltT (b.map (·.val)) none)) := by
+  cases a with
+  | none => cases b <;> rfl
+  | some x =>
+    cases b with
+    | none => rfl
+    | some y =>
+      simp only [server.receive.infinite_coherent, Option.map_some, Dhcp.ltT, Option.isNone_some,
+        Bool.false_and, Bool.false_or, Bool.and_true]
+      rw [decide_eq_decide.mpr (UScalar.lt_equiv x y)]
+
+/-- Every infinite lease `serverTimers` advertises carries timers
+`leaseFrom` accepts (RFC 2131 section 4.4.5): none, both infinite, or T1
+before a finite T2, whatever is configured. -/
+theorem infinite_timers_coherent (t1 t2 : Option Dhcp.Duration) (w : UInt32) :
+    let p := DhcpEngineSpec.serverTimers .infinity t1 t2 w
+    let a := DhcpEngineSpec.relativeTimer .infinity p.1 1 2
+    let b := DhcpEngineSpec.relativeTimer .infinity p.2 7 8
+    ((a.isNone && b.isNone) || (Dhcp.ltT a b && Dhcp.ltT b none)) = true := by
+  unfold DhcpEngineSpec.serverTimers
+  dsimp only
+  split
+  · assumption
+  · rfl
+
 /-- `server_timers` is `serverTimers`. -/
 theorem server_timers_spec (d : Duration) (t1 t2 : Option Duration) (word : U32) :
     ∃ r1 r2, server.receive.server_timers d t1 t2 word = ok (r1, r2) ∧
@@ -70,7 +100,30 @@ theorem server_timers_spec (d : Duration) (t1 t2 : Option Duration) (word : U32)
     exact Nat.mod_eq_of_lt (by scalar_tac)
   cases d with
   | Infinity =>
-    exact ⟨t1, t2, rfl, by simp [DhcpEngineSpec.serverTimers, dur]⟩
+    obtain ⟨a, ha, hav, -⟩ := relative_timer_spec .Infinity t1 1#u64 2#u64 (by simp) (by simp)
+    obtain ⟨b, hb, hbv, -⟩ := relative_timer_spec .Infinity t2 7#u64 8#u64 (by simp) (by simp)
+    have hcall : server.receive.server_timers .Infinity t1 t2 word =
+        server.receive.infinite_timers t1 t2 := rfl
+    have hd : dur .Infinity = .infinity := rfl
+    have h1 : (1#u64).val = 1 := rfl
+    have h2 : (2#u64).val = 2 := rfl
+    have h7 : (7#u64).val = 7 := rfl
+    have h8 : (8#u64).val = 8 := rfl
+    rw [hd, h1, h2] at hav
+    rw [hd, h7, h8] at hbv
+    rw [hcall]
+    unfold server.receive.infinite_timers
+    rw [ha, bind_ok, hb, bind_ok, infinite_coherent_spec, bind_ok, hav, hbv, hd]
+    unfold DhcpEngineSpec.serverTimers
+    dsimp only
+    generalize ((DhcpEngineSpec.relativeTimer .infinity (t1.map dur) 1 2).isNone &&
+        (DhcpEngineSpec.relativeTimer .infinity (t2.map dur) 7 8).isNone ||
+      Dhcp.ltT (DhcpEngineSpec.relativeTimer .infinity (t1.map dur) 1 2)
+          (DhcpEngineSpec.relativeTimer .infinity (t2.map dur) 7 8) &&
+        Dhcp.ltT (DhcpEngineSpec.relativeTimer .infinity (t2.map dur) 7 8) none) = B
+    cases B
+    · exact ⟨none, none, rfl, rfl⟩
+    · exact ⟨t1, t2, rfl, rfl⟩
   | Seconds n =>
     by_cases h3 : n.val < 3
     · have h3' : n < 3#u32 := (UScalar.lt_equiv _ _).mpr h3
@@ -164,4 +217,6 @@ end DhcpServer
 
 #print axioms DhcpServer.timers_ordered_spec
 #print axioms DhcpServer.seven_eighths_spec
+#print axioms DhcpServer.infinite_coherent_spec
+#print axioms DhcpServer.infinite_timers_coherent
 #print axioms DhcpServer.server_timers_spec

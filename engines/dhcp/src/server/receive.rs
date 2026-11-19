@@ -29,15 +29,16 @@ pub(super) fn same_key(a: &ClientKey, b: &ClientKey) -> bool {
     }
 }
 
-/// `clients.contains key`.
+/// `clients.contains key`, stopping at the first match.
 pub(super) fn listed_key(clients: &[ClientKey], key: &ClientKey) -> bool {
-    let mut found = false;
     let mut i = 0;
     while i < clients.len() {
-        found |= same_key(&clients[i], key);
+        if same_key(&clients[i], key) {
+            return true;
+        }
         i += 1;
     }
-    found
+    false
 }
 
 /// `registered`: RFC 2131 section 4.2 administrative filtering, every
@@ -126,15 +127,16 @@ pub(super) fn bound_to_other(b: &Binding, key: &ClientKey, address: u32) -> bool
     !same_key(&b.key, key)
 }
 
-/// `available`'s binding test.
+/// `available`'s binding test, stopping at the first match.
 pub(super) fn bound_elsewhere(bindings: &[Binding], key: &ClientKey, address: u32) -> bool {
-    let mut found = false;
     let mut i = 0;
     while i < bindings.len() {
-        found |= bound_to_other(&bindings[i], key, address);
+        if bound_to_other(&bindings[i], key, address) {
+            return true;
+        }
         i += 1;
     }
-    found
+    false
 }
 
 /// A reserving offer of `address`, still held at `now`, to a client other
@@ -154,20 +156,21 @@ pub(super) fn offered_to_other(o: &HeldOffer, now: u64, key: &ClientKey, address
     !same_key(&o.key, key)
 }
 
-/// `available`'s offer test.
+/// `available`'s offer test, stopping at the first match.
 pub(super) fn offered_elsewhere(
     offers: &[HeldOffer],
     now: u64,
     key: &ClientKey,
     address: u32,
 ) -> bool {
-    let mut found = false;
     let mut i = 0;
     while i < offers.len() {
-        found |= offered_to_other(&offers[i], now, key, address);
+        if offered_to_other(&offers[i], now, key, address) {
+            return true;
+        }
         i += 1;
     }
-    found
+    false
 }
 
 /// A check of `address` for a client other than `key`.
@@ -178,19 +181,20 @@ pub(super) fn checked_for_other<B>(p: &PendingOffer<B>, key: &ClientKey, address
     !same_key(&p.key, key)
 }
 
-/// `available`'s check test.
+/// `available`'s check test, stopping at the first match.
 pub(super) fn checked_elsewhere<B>(
     checks: &[PendingOffer<B>],
     key: &ClientKey,
     address: u32,
 ) -> bool {
-    let mut found = false;
     let mut i = 0;
     while i < checks.len() {
-        found |= checked_for_other(&checks[i], key, address);
+        if checked_for_other(&checks[i], key, address) {
+            return true;
+        }
         i += 1;
     }
-    found
+    false
 }
 
 /// `bindingFor`: the row of the first binding of `key` (RFC 2131 section
@@ -204,6 +208,96 @@ pub(super) fn binding_for(bindings: &[Binding], key: &ClientKey) -> Option<usize
         i += 1;
     }
     None
+}
+
+/// `RequestKind`: RFC 2131 section 4.3.2, the client state a DHCPREQUEST
+/// comes from, told apart by 'server identifier', 'requested IP address'
+/// and 'ciaddr'.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RequestKind {
+    /// SELECTING: the chosen server and the offered address.
+    Selecting(u32, u32),
+    /// INIT-REBOOT: the remembered address.
+    Rebooting(u32),
+    /// RENEWING or REBINDING: the client's address.
+    Extending(u32),
+}
+
+/// `requestKind`: the kind of a DHCPREQUEST, none for an invalid
+/// combination of the three fields or another message type.
+pub(super) fn request_kind(
+    kind: dhcp::MessageType,
+    server_id: Option<u32>,
+    requested: Option<u32>,
+    ciaddr: u32,
+) -> Option<RequestKind> {
+    match kind {
+        dhcp::MessageType::Request => {}
+        _ => return None,
+    }
+    match server_id {
+        Some(chosen) => selecting(chosen, requested, ciaddr),
+        None => match requested {
+            Some(a) => rebooting(a, ciaddr),
+            None => extending(ciaddr),
+        },
+    }
+}
+
+/// A DHCPREQUEST naming a server: SELECTING, with an address and no
+/// 'ciaddr'.
+fn selecting(chosen: u32, requested: Option<u32>, ciaddr: u32) -> Option<RequestKind> {
+    match requested {
+        Some(a) => {
+            if ciaddr == 0 {
+                Some(RequestKind::Selecting(chosen, a))
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
+}
+
+/// A DHCPREQUEST with only a requested address: INIT-REBOOT, no 'ciaddr'.
+fn rebooting(a: u32, ciaddr: u32) -> Option<RequestKind> {
+    if ciaddr == 0 {
+        Some(RequestKind::Rebooting(a))
+    } else {
+        None
+    }
+}
+
+/// A DHCPREQUEST with neither: RENEWING or REBINDING, 'ciaddr' set.
+fn extending(ciaddr: u32) -> Option<RequestKind> {
+    if ciaddr != 0 {
+        Some(RequestKind::Extending(ciaddr))
+    } else {
+        None
+    }
+}
+
+/// Whether the server may extend leases of pool `index` on its own
+/// authority (`renewalAuthority`, RFC 2131 section 4.3.2).
+pub(super) fn authorized(config: &ServerConfig, index: usize) -> bool {
+    let mut i = 0;
+    while i < config.renewal_authority.len() {
+        if config.renewal_authority[i] == index {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether a request extends a lease the server has no authority to
+/// renew: then the ACK keeps the existing binding's expiry
+/// (`AckDuration`'s middle conjunct, RFC 2131 sections 3.3 and 4.3.2).
+fn keeps_expiry(config: &ServerConfig, index: usize, kind: Option<RequestKind>) -> bool {
+    match kind {
+        Some(RequestKind::Extending(_)) => !authorized(config, index),
+        _ => false,
+    }
 }
 
 /// The lease duration configured for `key`, from the first row naming it.
@@ -289,7 +383,8 @@ pub(super) fn remaining(now: u64, expires: Option<u64>) -> Duration {
 
 /// `serverTimers`: RFC 2131 section 4.4.5, the renewal and rebinding
 /// times a reply advertising `duration` carries. For an infinite lease the
-/// configured ones; for a finite lease under three seconds none. Otherwise
+/// configured ones when a client accepts them (`infinite_timers`), else
+/// none; for a finite lease under three seconds none. Otherwise
 /// the configured ones when they come in order before the lease ends, else
 /// one half and seven eighths of the lease; each default is moved later by
 /// the same fuzz, the entropy `word` modulo a sixteenth of the lease.
@@ -300,7 +395,7 @@ pub(super) fn server_timers(
     word: u32,
 ) -> (Option<Duration>, Option<Duration>) {
     let n = match duration {
-        Duration::Infinity => return (t1, t2),
+        Duration::Infinity => return infinite_timers(t1, t2),
         Duration::Seconds(n) => n,
     };
     if n < 3 {
@@ -322,6 +417,37 @@ pub(super) fn server_timers(
         (Some(first), Some(second))
     } else {
         (Some(half), Some(later))
+    }
+}
+
+/// The timers of an infinite lease: the configured ones when the client's
+/// test of a lease (`leaseFrom`) accepts them, both absent or T1 before a
+/// finite T2; else none, so the reply still carries a coherent lease
+/// (RFC 2131 section 4.4.5).
+fn infinite_timers(
+    t1: Option<Duration>,
+    t2: Option<Duration>,
+) -> (Option<Duration>, Option<Duration>) {
+    let a = crate::relative_timer(Duration::Infinity, t1, 1, 2);
+    let b = crate::relative_timer(Duration::Infinity, t2, 7, 8);
+    if infinite_coherent(a, b) {
+        (t1, t2)
+    } else {
+        (None, None)
+    }
+}
+
+/// `(a.isNone && b.isNone) || (ltT a b && ltT b none)`.
+fn infinite_coherent(a: Option<u64>, b: Option<u64>) -> bool {
+    match a {
+        None => match b {
+            None => true,
+            Some(_) => false,
+        },
+        Some(x) => match b {
+            None => false,
+            Some(y) => x < y,
+        },
     }
 }
 
@@ -418,6 +544,43 @@ impl<B, const OUT: usize> Server<B, OUT> {
     fn binding_life(&self, j: usize) -> (Activity, Option<u64>) {
         let b = &self.bindings[j];
         (b.activity, b.expires)
+    }
+
+    /// `AckDuration`: the lease an ACK advertises and commits, one
+    /// duration for both (RFC 2131 sections 3.3, 4.3.1 and 4.3.2). A
+    /// renewal the server has no authority for keeps what is left of the
+    /// client's binding; every other ACK takes the lease policy of pool
+    /// `index`. `None` without such a binding or pool, which
+    /// `mayAcknowledge` rules out.
+    pub(super) fn ack_duration(
+        &self,
+        index: usize,
+        key: &ClientKey,
+        lease_time: Option<Duration>,
+        kind: Option<RequestKind>,
+    ) -> Option<Duration> {
+        if keeps_expiry(&self.config, index, kind) {
+            return self.kept_duration(key);
+        }
+        if index >= self.config.pools.len() {
+            return None;
+        }
+        Some(policy_duration(
+            &self.config,
+            key,
+            lease_time,
+            &self.config.pools[index],
+        ))
+    }
+
+    /// What is left of `key`'s binding, `None` without one.
+    fn kept_duration(&self, key: &ClientKey) -> Option<Duration> {
+        let row = match binding_for(&self.bindings, key) {
+            Some(j) => j,
+            None => return None,
+        };
+        let (_, expires) = self.binding_life(row);
+        Some(remaining(self.now, expires))
     }
 
     /// `offerDuration`: RFC 2131 section 4.3.1, the lease policy when the

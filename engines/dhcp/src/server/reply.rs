@@ -96,42 +96,40 @@ fn explicit_default(defaults: &[Parameter], code: u8) -> Option<Parameter> {
 /// The values of the requested codes, first occurrence of each code, in
 /// request order, configuration codes only; and the set of every code the
 /// client requested. RFC 2131 section 4.3.1: a requested code without a
-/// default stays absent, so no later rule may supply it either.
+/// default stays absent, so no later rule may supply it either. Each
+/// distinct code is looked up once: a repeated code is already decided.
 pub(super) fn take_requested(
     config: &ServerConfig,
     pool: usize,
     requested: &[u8],
 ) -> (Vec<Parameter>, Codes) {
     let mut out = Vec::new();
-    let mut chosen = Codes::NONE;
     let mut asked = Codes::NONE;
     let mut i = 0;
     while i < requested.len() {
-        let code = requested[i];
-        asked.add(code);
-        take_code(config, pool, code, &mut out, &mut chosen);
+        take_code(config, pool, requested[i], &mut out, &mut asked);
         i += 1;
     }
     (out, asked)
 }
 
-/// The value of one requested code joins the selection when its code is a
-/// configuration code not yet chosen and it has one.
+/// The first request of a code takes it; its value joins the selection
+/// when the code is a configuration code and it has one.
 fn take_code(
     config: &ServerConfig,
     pool: usize,
     code: u8,
     out: &mut Vec<Parameter>,
-    chosen: &mut Codes,
+    asked: &mut Codes,
 ) {
-    if chosen.has(code) {
+    if asked.has(code) {
         return;
     }
+    asked.add(code);
     if !configuration_code(code) {
         return;
     }
     if let Some(p) = requested_value(config, pool, code) {
-        chosen.add(code);
         out.push(p);
     }
 }

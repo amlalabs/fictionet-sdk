@@ -89,7 +89,7 @@ def server.receive.offered_to_other
 @[rust_loop]
 def server.receive.offered_elsewhere_loop
   (offers : Slice server.HeldOffer) (now : Std.U64) (key : server.ClientKey)
-  (address : Std.U32) (found : Bool) (i : Std.Usize) :
+  (address : Std.U32) (i : Std.Usize) :
   Result Bool
   := do
   let i1 := Slice.len offers
@@ -97,10 +97,12 @@ def server.receive.offered_elsewhere_loop
   then
     let ho ← Slice.index_usize offers i
     let b ← server.receive.offered_to_other ho now key address
-    let i2 ← i + 1#usize
-    server.receive.offered_elsewhere_loop offers now key address (found || b)
-      i2
-  else ok found
+    if b
+    then ok true
+    else
+      let i2 ← i + 1#usize
+      server.receive.offered_elsewhere_loop offers now key address i2
+  else ok false
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::receive::offered_elsewhere]:
@@ -111,6 +113,6 @@ def server.receive.offered_elsewhere
   (address : Std.U32) :
   Result Bool
   := do
-  server.receive.offered_elsewhere_loop offers now key address false 0#usize
+  server.receive.offered_elsewhere_loop offers now key address 0#usize
 
 end fictionet_engine_dhcp

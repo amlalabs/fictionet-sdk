@@ -72,43 +72,39 @@ def server.reply.requested_value
     Source: 'engines/dhcp/src/server/reply.rs' -/
 def server.reply.take_code
   (config : server.ServerConfig) (pool : Std.Usize) (code : Std.U8)
-  (out : alloc.vec.Vec Parameter) (chosen : Codes) :
+  (out : alloc.vec.Vec Parameter) (asked : Codes) :
   Result ((alloc.vec.Vec Parameter) × Codes)
   := do
-  let b ← Codes.has chosen code
+  let b ← Codes.has asked code
   if b
-  then ok (out, chosen)
+  then ok (out, asked)
   else
+    let asked1 ← Codes.add asked code
     let b1 ← values.configuration_code code
     if b1
     then
       let o ← server.reply.requested_value config pool code
       match o with
-      | none => ok (out, chosen)
-      | some p =>
-        let chosen1 ← Codes.add chosen code
-        let out1 ← alloc.vec.Vec.push out p
-        ok (out1, chosen1)
-    else ok (out, chosen)
+      | none => ok (out, asked1)
+      | some p => let out1 ← alloc.vec.Vec.push out p
+                  ok (out1, asked1)
+    else ok (out, asked1)
 
 /-- [fictionet_engine_dhcp::server::reply::take_requested]: loop 0:
     Source: 'engines/dhcp/src/server/reply.rs' -/
 @[rust_loop]
 def server.reply.take_requested_loop
   (config : server.ServerConfig) (pool : Std.Usize) (requested : Slice Std.U8)
-  (out : alloc.vec.Vec Parameter) (chosen : Codes) (asked : Codes)
-  (i : Std.Usize) :
+  (out : alloc.vec.Vec Parameter) (asked : Codes) (i : Std.Usize) :
   Result ((alloc.vec.Vec Parameter) × Codes)
   := do
   let i1 := Slice.len requested
   if i < i1
   then
-    let code ← Slice.index_usize requested i
-    let asked1 ← Codes.add asked code
-    let (out1, chosen1) ← server.reply.take_code config pool code out chosen
-    let i2 ← i + 1#usize
-    server.reply.take_requested_loop config pool requested out1 chosen1 asked1
-      i2
+    let i2 ← Slice.index_usize requested i
+    let (out1, asked1) ← server.reply.take_code config pool i2 out asked
+    let i3 ← i + 1#usize
+    server.reply.take_requested_loop config pool requested out1 asked1 i3
   else ok (out, asked)
 partial_fixpoint
 
@@ -121,6 +117,6 @@ def server.reply.take_requested
   Result ((alloc.vec.Vec Parameter) × Codes)
   := do
   server.reply.take_requested_loop config pool requested (alloc.vec.Vec.new
-    Parameter) Codes.NONE Codes.NONE 0#usize
+    Parameter) Codes.NONE 0#usize
 
 end fictionet_engine_dhcp

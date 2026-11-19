@@ -661,15 +661,16 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     equal
 }
 
-/// `list.contains(x)` for addresses.
+/// `list.contains(x)` for addresses, stopping at the first match.
 fn contains(list: &[u32], x: u32) -> bool {
-    let mut found = false;
     let mut i = 0;
     while i < list.len() {
-        found |= list[i] == x;
+        if list[i] == x {
+            return true;
+        }
         i += 1;
     }
-    found
+    false
 }
 
 /// Whether one of `list` holds the same octets as `x`.

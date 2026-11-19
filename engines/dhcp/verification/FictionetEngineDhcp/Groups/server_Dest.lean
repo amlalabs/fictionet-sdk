@@ -12,6 +12,8 @@ public import FictionetEngineDhcp.Groups.server_Activity
 public import FictionetEngineDhcp.Groups.server_ReplyType
 public import FictionetEngineDhcp.Groups.server_Unicast
 public import FictionetEngineDhcp.Groups.server_receive_binding_for_loop
+public import FictionetEngineDhcp.Groups.server_receive_RequestKind
+public import FictionetEngineDhcp.Groups.server_receive_authorized_loop
 public import FictionetEngineDhcp.Groups.server_receive_zero_seconds
 public import FictionetEngineDhcp.Groups.server_receive_overridden_loop
 public import FictionetEngineDhcp.Groups.server_receive_remaining
@@ -211,6 +213,44 @@ def server.receive.Server.binding_life
     alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Binding)
       self.bindings j
   ok (b.activity, b.expires)
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::kept_duration]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.kept_duration
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (key : server.ClientKey) :
+  Result (Option Duration)
+  := do
+  let s := alloc.vec.Vec.deref self.bindings
+  let o ← server.receive.binding_for s key
+  match o with
+  | none => ok none
+  | some j =>
+    let (_, expires) ← server.receive.Server.binding_life self j
+    let d ← server.receive.remaining self.now expires
+    ok (some d)
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::ack_duration]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.ack_duration
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (index : Std.Usize) (key : server.ClientKey) (lease_time : Option Duration)
+  (kind : Option server.receive.RequestKind) :
+  Result (Option Duration)
+  := do
+  let b ← server.receive.keeps_expiry self.config index kind
+  if b
+  then server.receive.Server.kept_duration self key
+  else
+    let i := alloc.vec.Vec.len self.config.pools
+    if index >= i
+    then ok none
+    else
+      let p ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Pool)
+          self.config.pools index
+      let d ← server.receive.policy_duration self.config key lease_time p
+      ok (some d)
 
 /-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::offer_duration]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
