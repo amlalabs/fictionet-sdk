@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_Record
+public import FictionetProtoDns.Groups.dns_message_Question
+public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Part
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
