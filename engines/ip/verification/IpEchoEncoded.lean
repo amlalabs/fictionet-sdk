@@ -115,16 +115,15 @@ theorem echo4_encoded_no_options (cfg : Config) (codec : FictionetSpec.Ip.Interf
     (message : icmp4Message c.bytes = .echo code id sq data)
     (replyable : singleHost4 cfg c.source = true) (ttlPositive : 0 < queued.ttl)
     (controlOptions : options4 c.header = []) (requestOptions : request.header.options = [])
-    (room : 28 ≤ min 65535 (emtuS4 cfg queued specific c.source 0))
     (encoded : encodeIcmp codec (echoReply4 cfg queued c specific id sq data) = some body)
     (emits : Emits4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes) :
     EchoReplyFor (addr4 specific)
-      (some (min 65535 (emtuS4 cfg queued specific c.source 0))) request
+      (some 65535) request
       (Reassembly4.datagramOf bytes []) := by
-  let n := min 65535 (emtuS4 cfg queued specific c.source 0)
+  let n := 65535
   let kept := data.take (n - 28)
   have reply : echoReply4 cfg queued c specific id sq data =
-      ⟨specific, c.source, 0, queued.ttl, [], .v4 (.echoReply 0 id sq kept), false⟩ := by
+      ⟨specific, c.source, 0, queued.ttl, [], .v4 (.echoReply 0 id sq kept), true⟩ := by
     simp [echoReply4, echoOptions4, returnRoute4, controlOptions, n, kept]
   have payloadContract := encodeIcmp4_contract codec contract _ (.echoReply 0 id sq kept)
     body (by rw [reply]) encoded
@@ -187,7 +186,7 @@ theorem echo4_encoded_no_options (cfg : Config) (codec : FictionetSpec.Ip.Interf
       change v4TotalLength bytes % 65536 = n
       rw [Nat.mod_eq_of_lt size, total, len]
       have keptLength : kept.length = min (n - 28) data.length := List.length_take
-      change 28 ≤ n at room
+      have room : 28 ≤ n := by decide
       omega
   · simp [ReturnRouteRule, requestOptions, outDestination, received.src]
 

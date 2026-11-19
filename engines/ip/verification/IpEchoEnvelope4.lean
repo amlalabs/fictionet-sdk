@@ -15,8 +15,6 @@ theorem echo4_encoded_envelope (cfg : Config) (codec : FictionetSpec.Ip.Interfac
     (message : icmp4Message c.bytes = .echo code id sq data)
     (replyable : singleHost4 cfg c.source = true) (ttlPositive : 0 < queued.ttl)
     (short : (echoOptions4 queued c specific).length ≤ 40)
-    (room : 20 + 4 * (((echoOptions4 queued c specific).length + 3) / 4) + 8 ≤
-      min 65535 (emtuS4 cfg queued specific (returnRoute4 c).1 0))
     (encoded : encodeIcmp codec (echoReply4 cfg queued c specific id sq data) = some body)
     (emits : Emits4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes)
     (optionsValid : ∀ e, ¬ Ipv4OptionsError
@@ -33,17 +31,17 @@ theorem echo4_encoded_envelope (cfg : Config) (codec : FictionetSpec.Ip.Interfac
     (hop : Bytes) (routes : List Route)
     (route : IcmpRoute cfg sending (echoReply4 cfg queued c specific id sq data) hop routes) :
     EchoReplyFor (addr4 specific)
-      (some (min 65535 (emtuS4 cfg queued specific (returnRoute4 c).1 0))) request
+      (some 65535) request
       (emittedMeaning4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes) := by
   let opts := echoOptions4 queued c specific
   let words := (opts.length + 3) / 4
   let hlen := 20 + 4 * words
-  let n := min 65535 (emtuS4 cfg queued specific (returnRoute4 c).1 0)
+  let n := 65535
   let kept := data.take (n - (hlen + 8))
   let out := emittedMeaning4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes
   have reply : echoReply4 cfg queued c specific id sq data =
       ⟨specific, (returnRoute4 c).1, 0, queued.ttl, opts,
-        .v4 (.echoReply 0 id sq kept), false⟩ := rfl
+        .v4 (.echoReply 0 id sq kept), true⟩ := rfl
   have payloadContract := encodeIcmp4_contract codec contract _ (.echoReply 0 id sq kept)
     body (by rw [reply]) encoded
   have long := (encodeIcmp_sound codec contract _ body encoded).1
@@ -124,7 +122,7 @@ theorem echo4_encoded_envelope (cfg : Config) (codec : FictionetSpec.Ip.Interfac
       change v4TotalLength bytes % 65536 = n
       rw [Nat.mod_eq_of_lt size, total, len, bodyLength]
       have keptLength : kept.length = min (n - (hlen + 8)) data.length := List.length_take
-      change hlen + 8 ≤ n at room
+      have room : hlen + 8 ≤ n := by dsimp only [hlen, n]; omega
       omega
 
 #print axioms echo4_encoded_envelope

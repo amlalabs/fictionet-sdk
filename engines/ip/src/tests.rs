@@ -733,6 +733,51 @@ fn an_echo_request_is_answered_with_its_data() {
     }
 }
 
+/// RFC 1122 3.2.2.6: an Echo Request larger than the path goes back with
+/// all of its data, in fragments, and the fragments put together are the
+/// reply.
+#[test]
+fn an_echo_request_larger_than_the_path_is_answered_whole_in_fragments() {
+    let mut rng = Rng(0xec40_0000_0000_0021);
+    let mut cfg = config();
+    cfg.mtu4 = 300;
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    for _ in 0..50 {
+        let id = rng.next() as u16;
+        let seq = rng.next() as u16;
+        let data = rng.sized(300, 1500);
+        let source = [192, 0, 2, 2 + rng.below(250) as u8];
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4(source, HOST4, 64)
+            .icmpv4_echo_request(id, seq)
+            .write(&mut packet, &data)
+            .unwrap();
+        assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+        assert!(e.emit_icmp());
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert!(frames.len() >= 2);
+        for f in &frames {
+            assert!(f.len() <= 300);
+        }
+        let message = tiled(&frames, 300, &[], &[]);
+        assert!(sums_to_ones(&[&message]));
+        let icmp = Icmpv4Slice::from_slice(&message).unwrap();
+        match icmp.icmp_type() {
+            Icmpv4Type::EchoReply(echo) => {
+                assert_eq!(echo.id, id);
+                assert_eq!(echo.seq, seq);
+            }
+            _ => panic!("not an echo reply"),
+        }
+        assert_eq!(icmp.payload(), &data[..]);
+        assert!(e.icmp.len() == 0);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
 /// A waiting message with no next hop goes back up refused, carrying the
 /// octets the engine would have sent (`Transition.emitIcmpNoRoute`): the
 /// same Echo Reply, sent where a gateway exists, has exactly that ICMP
@@ -766,9 +811,13 @@ fn an_unroutable_icmp_message_is_refused_with_its_encoding() {
             Some(Output::Refused(r)) => r,
             _ => panic!("no refusal"),
         };
-        let frame = frame_bytes(&routed.take_transmitted().unwrap());
-        let ip = Ipv4Slice::from_slice(&frame).unwrap();
-        assert_eq!(refused.payload.bytes(), ip.payload().payload);
+        // The routed reply goes off-link, so in fragments of 576 octets when
+        // larger (RFC 1122 3.3.3); put together they are the refused payload.
+        let mut frames = Vec::new();
+        while let Some(f) = routed.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert_eq!(refused.payload.bytes(), &tiled(&frames, 576, &[], &[])[..]);
         assert_eq!(refused.protocol, 1);
         assert_eq!(refused.destination, Address::V4(u32::from_be_bytes(source)));
         assert!(sums_to_ones(&[refused.payload.bytes()]));

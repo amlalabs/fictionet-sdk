@@ -578,8 +578,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// RFC 1122 3.2.2.6: Echo Reply to the sender (`IpSpec.echoReply4`),
     /// with the request's options reflected (`echoOptions4`): to the first
-    /// gateway of the reversed source route, if any, and with its data cut
-    /// to what fits beside the options.
+    /// gateway of the reversed source route, if any, and with its data whole,
+    /// fragmented by `emit_icmp` when it does not fit the path.
     fn echo4(&mut self, c: Control<B>, release: usize) -> bool {
         let source = match c.spec_dest {
             Some(Address::V4(a)) => a,
@@ -602,10 +602,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let reflected = echo_options4(c.header.bytes(), sender, source);
         let area = reflected.0;
         let destination = reflected.1;
-        let fits = self.emtu_s4(source, destination, 0);
-        let mtu = if fits < 65535 { fits } else { 65535 };
-        let used = 28 + 4 * (area.len as u64).div_ceil(4);
-        let room = if mtu > used { mtu - used } else { 0 };
+        // RFC 1122 3.2.2.6: the data goes back whole, fragmented if need be,
+        // up to the 65535-octet datagram (RFC 791 3.1).
+        let room = 65535 - (28 + 4 * (area.len as u64).div_ceil(4));
         let bytes = c.bytes.bytes();
         let id_sequence = be32(bytes, 4);
         let length = c.bytes.len();
@@ -647,7 +646,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 rest: id_sequence,
                 data,
             },
-            fragment: false,
+            fragment: true,
         };
         self.outgoing(o, release)
     }
