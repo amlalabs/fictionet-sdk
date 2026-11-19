@@ -467,6 +467,8 @@ the older codec modules. The log is
 | `9f5f883039` | Exact stop condition for the translated SIMD scan |
 | `af8607628a` | Bitwise OR for x86 base64url decoder packing |
 | `b61e4d562f` | JSON grammar equivalence, recursive round trip and scanner accounting on the optimized parser |
+| `0681bb2828` | Bound the translated scanner's full-block probes by the available input |
+| `820efc4be3` | Document which string work measures count scalar visits and full-block probes |
 
 ## Plain checksum measurements
 
@@ -610,6 +612,10 @@ Both runs use the checksum lane's benchmark support and check the SDK
 JSON and base64url benchmarks with `Bench::steady_state()`.
 `bash run.sh --checksum` also runs the checksum differential tests and
 repeats the prior publication comparison ten times.
+The archive SHA-256 is
+`f537617f677b55f5231dee92e66ffd0b6f21174ea64964a89a3f72db36c2aaa1`.
+The SIMD, JSON and checksum Rust sources are identical at `af8607628a`
+and `820efc4be3`. The later commits add Lean proofs and documentation.
 The extracted archive passed the default and optional checksum cases on
 x86-64-v3 with Rust 1.95.0. Its workspace passed a locked
 `aarch64-apple-darwin` check of all targets. The new OR entry point uses
@@ -632,20 +638,28 @@ also passed.
 
 ## Open, in order
 
-1. The Mac gate for `b61e4d562f` is queued on slot 2 in user service
-   `fictionet-simd-gate-b61e4d562f`. It covers `codec`,
-   `codec/verification/meaning`, `simd`, `simd/verification/spec`,
-   `proto-json` and `protocols/json/verification/spec`. Its log is
-   `../force-all/mac-gate-logs/b61e4d562f7d1e5f278e7b09f715eda3a4a55861.log`.
-   The prior gate for `af8607628a` is still waiting for slot 1. Its log is
-   `../force-all/mac-gate-logs/af8607628a2e4c880d71e9b6751d116874aa64b4.log`.
-   The earlier gate for `9f5f883039` verified the SIMD and JSON packages
-   and the codec translation check. The full gate exited 1. Lake tried
-   to open two deleted generated checksum groups in `codec/verification`.
-   The same run found translation drift in the link protocol and UDP
-   engine. Record `1795046531298393000.json` names the Mac slot 1 SDK
-   checkout at commit `9f5f883039`. Full output is in
-   `../force-all/mac-gate-logs/9f5f883039c22544f1a8b29f4133351956af3926.log`.
+1. Gate the integrated candidate after regenerating the affected
+   translations. The Mac slot 2 gate for `b61e4d562f` exited 1. It built
+   both SIMD and JSON translations and spec packages. The codec
+   translation check passed, but the combined Lean build followed two
+   removed checksum group imports. The verification log identifies the
+   checkout as `/Users/souvik/fictionet-build2/workspace/sdk` at
+   `b61e4d562f` and gives record `1795048359841267000.json`.
+   See `../force-all/mac-gate-logs/b61e4d562f7d1e5f278e7b09f715eda3a4a55861.log`.
+
+   A forced local Aeneas check at `820efc4be3` confirmed that the SIMD,
+   JSON and codec translations match. It reproduced drift in link's
+   `ndp_checksum.lean` and UDP's `add_word.lean`. UDP's `add_word.lean`
+   and `checksum.lean` still import the removed codec groups for
+   `Bytewise.byte` and `Bytewise.run_loop0`. Regenerate `codec`,
+   `proto-link` and `engine-udp` together against the final Rust sources.
+   The downstream files belong to their respective lanes.
+   See `../simd-layer-scratch/continuation-translation.log`.
+
+   The older `af8607628a` gate still has an empty log and is waiting for
+   slot 1. The `9f5f883039` gate previously failed on the same generated
+   imports. The checksum lane's `e7a19779b8` gate passed on its own
+   branch with record `1795048138215987000.json`.
 2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
@@ -654,3 +668,16 @@ also passed.
    and generated codec groups need coordination and regeneration.
    A dry merge with `main` at `64c137f81d` reports conflicts in `Cargo.lock`
    and the obsolete per-crate `protocols/json/HANDOFF.md`.
+
+## Latest local checks
+
+At `820efc4be3`, the private-library `lake build --wfail` runs passed
+3,667 SIMD, 4,140 JSON and 4,334 codec meaning jobs. Scoped formatting,
+all-feature tests, strict SIMD and JSON Clippy, Rust documentation and
+the forced Aeneas check for the three lane crates passed.
+See `../simd-layer-scratch/continuation-lean.log` and
+`../simd-layer-scratch/continuation-rust.log`.
+The codec's strict Clippy run has 17 existing diagnostics in unrelated
+modules. The in-tree benchmarks still use the pinned `Bench::run` API.
+The Rust 1.95.0 bundle uses `Bench::steady_state()` from the checksum
+lane's bench-support revision.
