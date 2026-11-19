@@ -16,6 +16,11 @@ the spec's `keyB` (`Http2EngineOriginSpec`) makes it.
   and ends. The scheme tests are `lower scheme == ascii "http"` and
   `... "https"` (`same_http`, `same_https`, through the shared `sameName`);
   the three port arms follow `port_kind_spec`.
+- `authority_differs_spec` (RFC 9113 section 8.3.1): `authority_differs`
+  is `classify`'s test `(one fs ":authority").any (fun a => (values fs
+  "host").any (fun h => keyB scheme a != keyB scheme h))`. The authority's
+  key stays at the front of scratch while each Host key is written after
+  it (`Wrote`); the room it needs is `keyRoom`, stated in spec terms.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -683,6 +688,213 @@ theorem origin_key_spec (o : Slice U8) (s0 s1 v0 v1 : Usize) (s : Slice U8) (at0
           simp only [List.map_cons, List.map_nil, List.append_nil]
           rfl
 
+/-! ## `authority_differs`: RFC 9113 section 8.3.1 -/
+
+/-- Scratch an origin key of the authority value `v` takes: the normalized
+value, then the key. -/
+def keyRoom (S v : List UInt8) : Nat :=
+  (Http2Spec.Interface.lower (Http2Spec.Interface.percentNormalize v)).length + (keyB S v).length
+
+theorem same_key_spec (s : Slice U8) (a0 a1 b0 b1 : Usize) (ha : a0.val ≤ a1.val)
+    (ha1 : a1.val ≤ s.val.length) (hb : b0.val ≤ b1.val) (hb1 : b1.val ≤ s.val.length) :
+    fictionet_engine_http2.fields.same_key s (a0, a1) (b0, b1) =
+      ok (decide (seg s a0.val a1.val = seg s b0.val b1.val)) := by
+  rw [← same_octets_spec s a0 a1 b0 b1 ha ha1 hb hb1]
+  rfl
+
+/-- The part `w2` of what `Wrote` wrote as `w1 ++ w2`. -/
+theorem wrote_right (s s' : Slice U8) (a : Nat) (w1 w2 : List U8) (h : Wrote s s' a (w1 ++ w2)) :
+    seg s' (a + w1.length) (a + w1.length + w2.length) = w2 := by
+  obtain ⟨hl, hr, hseg, _⟩ := h
+  simp only [List.length_append] at hr hseg
+  rw [← Nat.add_assoc, seg_append_split s' a (a + w1.length) _ (by omega) (by omega)] at hseg
+  have hlen : (seg s' a (a + w1.length)).length = w1.length := by
+    rw [seg_length s' _ _ (by omega)]; omega
+  exact (List.append_inj hseg hlen).2
+
+theorem map_octet_inj (x y : List U8) : (x.map octet = y.map octet) ↔ x = y :=
+  (List.map_injective_iff.mpr octet_injective).eq_iff
+
+/-- `authority_differs_loop` with its key taken apart. -/
+theorem authority_differs_loop_eq (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (sc : Usize × Usize) (s : Slice U8) (k0 k1 start i : Usize) :
+    fictionet_engine_http2.fields.authority_differs_loop o l sc s (k0, k1) start i =
+      if i < Slice.len l then do
+        let f ← fictionet_engine_http2.fields.bounds o l start i
+        let b ← fictionet_engine_http2.fields.is o f.start f.name_end fictionet_engine_http2.fields.Word.Host
+        if b then do
+          let (other, scratch1) ←
+            fictionet_engine_http2.fields.origin_key o sc (f.name_end, f.value_end) s k1
+          let b1 ← fictionet_engine_http2.fields.same_key scratch1 (k0, k1) other
+          if b1 then do
+            let i3 ← i + 1#usize
+            fictionet_engine_http2.fields.authority_differs_loop o l sc scratch1 (k0, k1)
+              f.value_end i3
+          else ok (true, scratch1)
+        else do
+          let i2 ← i + 1#usize
+          fictionet_engine_http2.fields.authority_differs_loop o l sc s (k0, k1) f.value_end i2
+      else ok (false, s) := by
+  rw [fictionet_engine_http2.fields.authority_differs_loop]
+  rfl
+
+theorem authority_differs_loop_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (s0 s1 : Usize) (hs01 : s0.val ≤ s1.val) (hs1 : s1.val ≤ o.val.length) (k0 k1 : Usize)
+    (KA : List UInt8) :
+    ∀ (n : Nat) (s : Slice U8) (start i : Usize), l.val.length - i.val ≤ n →
+      start.val ≤ o.val.length → k0.val ≤ k1.val → s.val.length + 2 ≤ Usize.max →
+      (seg s k0.val k1.val).map octet = KA →
+      (∀ h ∈ Http2Spec.Interface.values (decode ((o.val.map octet).drop start.val)
+          ((l.val.drop i.val).map fun x => (x.name.val, x.value.val))) "host",
+        k1.val + keyRoom ((seg o s0.val s1.val).map octet) h ≤ s.val.length) →
+      ∃ (b : Bool) (s' : Slice U8),
+        fictionet_engine_http2.fields.authority_differs_loop o l (s0, s1) s (k0, k1) start i =
+          ok (b, s') ∧
+        b = (Http2Spec.Interface.values (decode ((o.val.map octet).drop start.val)
+          ((l.val.drop i.val).map fun x => (x.name.val, x.value.val))) "host").any
+            (fun h => KA != keyB ((seg o s0.val s1.val).map octet) h) := by
+  intro n
+  induction n with
+  | zero =>
+    intro s start i hn hs hk hmax hka hroom
+    rw [authority_differs_loop_eq]
+    have hlt : ¬ i < Slice.len l := by
+      intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
+    simp only [hlt, ↓reduceIte, List.drop_of_length_le (show l.val.length ≤ i.val by omega),
+      List.map_nil, decode]
+    exact ⟨false, s, rfl, rfl⟩
+  | succ n ih =>
+    intro s start i hn hs hk hmax hka hroom
+    rw [authority_differs_loop_eq]
+    by_cases hlt : i < Slice.len l
+    · have hi : i.val < l.val.length := by have := (UScalar.lt_equiv _ _).mp hlt; simpa using this
+      obtain ⟨f, hf', hfs, hfn, hfv⟩ := bounds_spec o l start i hs hi
+      have h1 : f.start.val ≤ f.name_end.val := by rw [hfn, hfs]; omega
+      have h2 : f.name_end.val ≤ f.value_end.val := by rw [hfv]; omega
+      have h3 : f.value_end.val ≤ o.val.length := by rw [hfv]; omega
+      obtain ⟨i1, hi1, hi1v⟩ := usize_add i 1#usize (by have := l.property; scalar_tac)
+      have hi1v' : i1.val = i.val + 1 := by simpa using hi1v
+      rw [List.drop_eq_getElem_cons hi, List.map_cons,
+        decode_at o start.val f.name_end.val f.value_end.val _ _ _ hfn hfv, values_cons] at hroom ⊢
+      have hname : (fieldAt o start.val f.name_end.val f.value_end.val).name =
+          (seg o f.start.val f.name_end.val).map octet := by rw [hfs]; rfl
+      have hvalue : (fieldAt o start.val f.name_end.val f.value_end.val).value =
+          (seg o f.name_end.val f.value_end.val).map octet := rfl
+      rw [hname, hvalue] at hroom ⊢
+      simp only [hlt, ↓reduceIte, hf', bind_ok, is_spec o f.start f.name_end _ h1 (by omega)]
+      rw [show wordText .Host = "host" from rfl]
+      by_cases hb : ((seg o f.start.val f.name_end.val).map octet ==
+          Http2Spec.Interface.ascii "host") = true
+      · simp only [hb, ↓reduceIte, List.singleton_append, List.any_cons] at hroom ⊢
+        have hr1 := hroom _ List.mem_cons_self
+        unfold keyRoom at hr1
+        obtain ⟨q1, q2, s', wn, wk, hok, hq1, hq2, wr, hwn, hwk⟩ :=
+          origin_key_spec o s0 s1 f.name_end f.value_end s k1 hs01 hs1 h2 h3 hmax (by
+            simp only [normOf]; omega)
+        have hl' : s'.val.length = s.val.length := wr.1
+        have hkey : seg s' q1.val q2.val = wk := by
+          rw [hq2, hq1]; exact wrote_right s s' k1.val wn wk wr
+        have hka' : seg s' k0.val k1.val = seg s k0.val k1.val :=
+          seg_wrote s s' k1.val _ wr _ _ le_rfl
+        have hlwk := wr.2.1
+        simp only [List.length_append] at hlwk
+        have hsame := same_key_spec s' k0 k1 q1 q2 hk (by omega) (by omega) (by omega)
+        have hdec : decide (seg s' k0.val k1.val = seg s' q1.val q2.val) =
+            !(KA != keyB ((seg o s0.val s1.val).map octet)
+              ((seg o f.name_end.val f.value_end.val).map octet)) := by
+          rw [hka', hkey, ← hka, ← hwk]
+          simp only [bne, Bool.not_not, map_octet_beq]
+          by_cases h : seg s k0.val k1.val = wk <;> simp [h]
+        by_cases heq : KA = keyB ((seg o s0.val s1.val).map octet)
+            ((seg o f.name_end.val f.value_end.val).map octet)
+        · have hsame' : fictionet_engine_http2.fields.same_key s' (k0, k1) (q1, q2) = ok true := by
+            rw [hsame, hdec, heq]; simp
+          obtain ⟨b, s'', hr, hbv⟩ := ih s' f.value_end i1 (by omega) h3 hk (by omega)
+            (by rw [hka']; exact hka) (by
+              intro h hh
+              rw [hl']
+              rw [hi1v'] at hh
+              exact hroom h (List.mem_cons_of_mem _ hh))
+          refine ⟨b, s'', ?_, ?_⟩
+          · simp [hok, hsame', hi1, hr]
+          · rw [hbv, heq, hi1v']
+            simp
+        · have hsame' : fictionet_engine_http2.fields.same_key s' (k0, k1) (q1, q2) = ok false := by
+            rw [hsame, hdec]; simp [heq]
+          refine ⟨true, s', ?_, by simp [heq]⟩
+          simp [hok, hsame']
+      · simp only [Bool.not_eq_true] at hb
+        simp only [hb, Bool.false_eq_true, ↓reduceIte, List.nil_append, hi1, bind_ok] at hroom ⊢
+        obtain ⟨b, s'', hr, hbv⟩ := ih s f.value_end i1 (by omega) h3 hk hmax hka (by
+          rw [hi1v']; exact hroom)
+        refine ⟨b, s'', hr, ?_⟩
+        rw [hbv, hi1v']
+    · have hge : l.val.length ≤ i.val := by
+        have := (UScalar.lt_equiv i (Slice.len l)).not.mp hlt; simp at this; omega
+      simp only [hlt, ↓reduceIte, List.drop_of_length_le hge, List.map_nil, decode]
+      exact ⟨false, s, rfl, rfl⟩
+
+/-- RFC 9113 section 8.3.1 (`classify`'s request arm): `authority_differs`
+is true exactly when some Host value has another origin key than
+":authority" under the scheme `octets[s0..s1]`; with no ":authority" (or
+more than one) it is false, as the spec's `(one fs ":authority").any`. -/
+theorem authority_differs_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (s0 s1 : Usize) (hs01 : s0.val ≤ s1.val) (hs1 : s1.val ≤ o.val.length) (s : Slice U8)
+    (hmax : s.val.length + 2 ≤ Usize.max)
+    (hroom : ∀ a, Http2Spec.Interface.one (fieldsOf o l) ":authority" = some a →
+      keyRoom ((seg o s0.val s1.val).map octet) a ≤ s.val.length ∧
+      ∀ h ∈ Http2Spec.Interface.values (fieldsOf o l) "host",
+        keyRoom ((seg o s0.val s1.val).map octet) a +
+          keyRoom ((seg o s0.val s1.val).map octet) h ≤ s.val.length) :
+    ∃ (b : Bool) (s' : Slice U8),
+      fictionet_engine_http2.fields.authority_differs o l (s0, s1) s = ok (b, s') ∧
+      b = (Http2Spec.Interface.one (fieldsOf o l) ":authority").any (fun a =>
+        (Http2Spec.Interface.values (fieldsOf o l) "host").any (fun h =>
+          keyB ((seg o s0.val s1.val).map octet) a != keyB ((seg o s0.val s1.val).map octet) h)) := by
+  unfold fictionet_engine_http2.fields.authority_differs
+  obtain ⟨r, hr, hfr⟩ := one_spec o l .Authority
+  have hone := one_some o _ _ r hfr
+  rw [show wordText .Authority = ":authority" from rfl] at hone
+  simp only [hr, bind_ok]
+  cases r with
+  | Absent => exact ⟨false, s, rfl, by rw [hone]; rfl⟩
+  | Many => exact ⟨false, s, rfl, by rw [hone]; rfl⟩
+  | One a0 a1 =>
+    obtain ⟨ha01, ha1, _⟩ := hfr
+    simp only [foundValue] at hone
+    obtain ⟨hra, hrh⟩ := hroom _ hone
+    unfold keyRoom at hra
+    obtain ⟨k1, k2, s', wn, wk, hok, hk1, hk2, wr, hwn, hwk⟩ :=
+      origin_key_spec o s0 s1 a0 a1 s 0#usize hs01 hs1 ha01 ha1 hmax (by
+        simp only [normOf, show (0#usize : Usize).val = 0 from rfl]; omega)
+    have hl' : s'.val.length = s.val.length := wr.1
+    have hkey : seg s' k1.val k2.val = wk := by
+      rw [hk2, hk1]; exact wrote_right s s' _ wn wk wr
+    have hlwn : wn.length = (Http2Spec.Interface.lower (Http2Spec.Interface.percentNormalize
+        ((seg o a0.val a1.val).map octet))).length := by
+      rw [← List.length_map (f := octet), hwn]; rfl
+    have hlwk : wk.length = (keyB ((seg o s0.val s1.val).map octet)
+        ((seg o a0.val a1.val).map octet)).length := by
+      rw [← List.length_map (f := octet), hwk]
+    have hdec : decode ((o.val.map octet).drop (0#usize : Usize).val)
+        ((l.val.drop (0#usize : Usize).val).map fun x => (x.name.val, x.value.val)) =
+        fieldsOf o l := by
+      simp [Http2EngineClassify.fieldsOf]
+    obtain ⟨b, s'', hloop, hb⟩ := authority_differs_loop_spec o l s0 s1 hs01 hs1 k1 k2
+      (keyB ((seg o s0.val s1.val).map octet) ((seg o a0.val a1.val).map octet))
+      _ s' 0#usize 0#usize le_rfl (by simp) (by omega) (by omega) (by rw [hkey, hwk]) (by
+        rw [hdec]
+        intro h hh
+        have := hrh h hh
+        unfold keyRoom at this ⊢
+        rw [hl', hk2, hk1]
+        simp only [show (0#usize : Usize).val = 0 from rfl, Nat.zero_add]
+        omega)
+    refine ⟨b, s'', by simp [hok, hloop], ?_⟩
+    rw [hb, hdec, hone]
+    rfl
+
 end Http2EngineKey
 #print axioms Http2EngineKey.put_host_spec
 #print axioms Http2EngineKey.origin_key_spec
+#print axioms Http2EngineKey.authority_differs_spec
