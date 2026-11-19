@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetEngineTcp.Groups.host_Ip
+public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.receive_Window
@@ -36,21 +36,24 @@ def host.TcpHost.Insts.Fictionet_coreSMCommand.step
   {P : Type _} {B : Type _} {W : Type _} {I : Type _} {N : Std.Usize} {M :
   Std.Usize} {H : Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
-  (fictionet_coreSourceICommandInst : fictionet_core.Source I (host.Command B))
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B) (fictionet_coreSourceICommandInst :
+  fictionet_core.Source I (host.Command B))
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (host.TcpHost P B W N M H SLOTS SENT
     SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) × I)
   := do
   let (serviced, self1) ←
-    host.TcpHost.service IpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self now
+    host.TcpHost.service fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst WorldInst self now
   let b := core.option.Option.is_some self1.answer
-  if b
+  let b1 := core.option.Option.is_some self1.pending
+  if b || b1
   then
     if serviced
     then ok (some now, self1, inputs)
@@ -64,9 +67,9 @@ def host.TcpHost.Insts.Fictionet_coreSMCommand.step
       else ok (self1.earliest, self1, inputs1)
     | some command =>
       let self2 ←
-        host.TcpHost.command IpInst coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self1 now
-          command
+        host.TcpHost.command fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst self1 now command
       ok (some now, self2, inputs1)
 
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::Command<B>> for fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
@@ -75,17 +78,19 @@ def host.TcpHost.Insts.Fictionet_coreSMCommand.step
 def host.TcpHost.Insts.Fictionet_coreSMCommand {P : Type _} {B : Type _} {W :
   Type _} (N : Std.Usize) (M : Std.Usize) (H : Std.Usize) (SLOTS : Std.Usize)
   (SENT : Std.Usize) (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS :
-  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) (IpInst
-  : host.Ip P) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B) :
   fictionet_core.SM (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV
   RECV_WORDS IPQ USERQ DEFER) (host.Command B) := {
   step := fun {I : Type} (fictionet_coreSourcePCommandInst :
     fictionet_core.Source I (host.Command B)) =>
-    host.TcpHost.Insts.Fictionet_coreSMCommand.step IpInst
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst WorldInst fictionet_coreSourcePCommandInst
+    host.TcpHost.Insts.Fictionet_coreSMCommand.step
+    fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
+    fictionet_coreSourcePCommandInst
 }
 
 end fictionet_engine_tcp

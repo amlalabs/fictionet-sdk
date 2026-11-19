@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineUdp.Groups.IpInput
-public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.Udp_Insts_Fictionet_coreSMIpInput_step_loop
 @[expose] public section
@@ -27,13 +27,13 @@ namespace fictionet_engine_udp
     Source: 'engines/udp/src/lib.rs' -/
 @[reducible]
 def Udp.Insts.Fictionet_coreSMIpInput {P : Type _} {B : Type _} (N : Std.Usize)
-  (M : Std.Usize) (IpInst : Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) : fictionet_core.SM (Udp P B N M)
-  (IpInput B) := {
+  (M : Std.Usize) (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip
+  P) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) :
+  fictionet_core.SM (Udp P B N M) (IpInput B) := {
   step := fun {I : Type} (fictionet_coreSourcePIpInputInst :
     fictionet_core.Source I (IpInput B)) =>
-    Udp.Insts.Fictionet_coreSMIpInput.step IpInst coreconvertAsRefBSliceU8Inst
-    fictionet_coreSourcePIpInputInst
+    Udp.Insts.Fictionet_coreSMIpInput.step fictionet_coreendpointsIpInst
+    coreconvertAsRefBSliceU8Inst fictionet_coreSourcePIpInputInst
 }
 
 end fictionet_engine_udp

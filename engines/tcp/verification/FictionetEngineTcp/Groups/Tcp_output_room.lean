@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.endpoints_One
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.host_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
@@ -161,10 +161,11 @@ def host.TcpHost.below
   {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
   Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
   {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
+  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) («at» : Std.Usize) (now : fictionet_core.Time)
   (input : Option (types.Below B)) :
@@ -192,9 +193,9 @@ def host.TcpHost.below
       let t2 := get_mut_back (some { row with engine := t1 })
       ok (t2, taken1)
   let self1 ←
-    host.TcpHost.after IpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
-      { self with connections := t } «at»
+    host.TcpHost.after fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst WorldInst { self with connections := t } «at»
   ok (taken, self1)
 
 end fictionet_engine_tcp

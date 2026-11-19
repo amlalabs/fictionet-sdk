@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_Socket
-public import FictionetEngineTcp.Groups.host_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.host_CallError
@@ -36,24 +36,26 @@ def host.TcpHost.call
   {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
   Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
   {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
+  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) (now : fictionet_core.Time) (pair : host.SocketPair)
   (call : types.Command B) :
   Result (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
     USERQ DEFER)
   := do
-  let o ←
-    host.TcpHost.find IpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self pair
+  let (o, self1) ←
+    host.TcpHost.find fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst WorldInst self pair
   match o with
   | none =>
     ok
       {
-        self
+        self1
           with
           answer :=
             (some
@@ -63,15 +65,15 @@ def host.TcpHost.call
               host.CallError.Nonexistent)))
       }
   | some «at» =>
-    let (b, self1) ←
-      host.TcpHost.above IpInst coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self «at»
-        now call
+    let (b, self2) ←
+      host.TcpHost.above fictionet_coreendpointsIpInst
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst WorldInst self1 «at» now call
     if b
     then
       ok
         {
-          self1
+          self2
             with
             answer :=
               (some (host.Answer.Called pair (core.result.Result.Ok ())))
@@ -79,7 +81,7 @@ def host.TcpHost.call
     else
       ok
         {
-          self1
+          self2
             with
             answer :=
               (some

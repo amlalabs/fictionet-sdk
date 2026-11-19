@@ -55,6 +55,9 @@ struct Net {
 }
 
 impl Ip for Net {
+    fn directed_broadcast(&self, _: &Address) -> bool {
+        false
+    }
     fn is_local(&self, address: &Address) -> bool {
         self.local.iter().any(|a| a.same(address))
     }
@@ -63,9 +66,6 @@ impl Ip for Net {
             .iter()
             .copied()
             .find(|a| a.is_v4() == remote.is_v4())
-    }
-    fn directed_broadcast(&self, _: &Address) -> bool {
-        false
     }
     fn max_sizes(&self, _: &Address, _: &Address, _: u8) -> (usize, usize) {
         (1480, 1480)
@@ -677,4 +677,26 @@ fn hashed_index_is_a_map() {
 fn hashed_index_refuses_too_few_slots() {
     assert!(Hashed::<128>::empty(65, 7, 9).is_none());
     assert!(Hashed::<96>::empty(8, 7, 9).is_none());
+}
+
+#[test]
+fn advice_goes_to_ip_as_udp_s_does() {
+    big(|| {
+        let mut a = host(&[A], 12);
+        let advice = Advice {
+            positive: false,
+            local_address: A,
+            remote: B,
+            tos: 0,
+        };
+        assert!(matches!(
+            command(&mut a, 0, Command::Advise(advice)),
+            Answer::Advised(x) if x == advice
+        ));
+        assert!(matches!(
+            Source::<IpOutput<Buf>>::next(&mut *a),
+            Some(IpOutput::Advise(x)) if x == advice
+        ));
+        assert!(Source::<IpOutput<Buf>>::next(&mut *a).is_none());
+    });
 }

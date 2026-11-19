@@ -5,6 +5,8 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.endpoints_Advice
+public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_is_empty
@@ -13,7 +15,6 @@ public import FictionetCore.Groups.queue_Queue_push
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.host_Socket
 public import FictionetEngineTcp.Groups.host_index_Hashed
-public import FictionetEngineTcp.Groups.host_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.Config
@@ -54,10 +55,11 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
   {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
   Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
   {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
+  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) (left : Std.Usize) :
   Result ((Option (host.IpOutput B)) × P × host.Config × (host.Settings W)
@@ -66,8 +68,9 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
     SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M) ×
     (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize)
     × Std.U32 × (Option host.Answer) × (Option (host.IpOutput B)) × Bool ×
-    (fictionet_core.queue.Queue Std.Usize M) × (Option fictionet_core.Time) ×
-    (Array Std.U64 6#usize))
+    (Option fictionet_core.endpoints.Advice) × (Option (host.SocketPair ×
+    Std.Usize)) × (fictionet_core.queue.Queue Std.Usize M) × (Option
+    fictionet_core.Time) × (Array Std.U64 6#usize))
   := do
   if left > 0#usize
   then
@@ -77,17 +80,17 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
     | none =>
       ok (none, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
-        self.next_ephemeral, self.answer, self.report, self.report_turn, q,
-        self.earliest, self.drops)
+        self.next_ephemeral, self.answer, self.report, self.report_turn,
+        self.pending, self.located, q, self.earliest, self.drops)
     | some «at» =>
       let pair ←
-        host.TcpHost.pair_at IpInst coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
-          { self with sending := q } «at»
+        host.TcpHost.pair_at fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self with sending := q } «at»
       let ((request, more), self1) ←
-        host.TcpHost.pull_request IpInst coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
-          { self with sending := q } «at»
+        host.TcpHost.pull_request fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self with sending := q } «at»
       let self2 ←
         if more
         then
@@ -96,38 +99,40 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
           ok { self1 with sending := q1 }
         else ok self1
       let self3 ←
-        host.TcpHost.after IpInst coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self2
-          «at»
+        host.TcpHost.after fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst self2 «at»
       match request with
       | none =>
-        host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0 IpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self3 left1
+        host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
+          fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self3 left1
       | some request1 =>
         match pair with
         | none =>
-          host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0 IpInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst WorldInst self3 left1
+          host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
+            fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self3
+            left1
         | some pair1 =>
           ok (some (host.IpOutput.Send pair1 request1), self3.ip, self3.config,
             self3.settings, self3.listeners, self3.connections, self3.index,
             self3.isn_key, self3.port_key, self3.next_ephemeral, self3.answer,
-            self3.report, true, self3.sending, self3.earliest, self3.drops)
+            self3.report, true, self3.pending, self3.located, self3.sending,
+            self3.earliest, self3.drops)
   else
     let (o, o1) := core.option.Option.take self.report
     match o with
     | none =>
       ok (none, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
-        self.next_ephemeral, self.answer, o1, self.report_turn, self.sending,
-        self.earliest, self.drops)
+        self.next_ephemeral, self.answer, o1, self.report_turn, self.pending,
+        self.located, self.sending, self.earliest, self.drops)
     | some _ =>
       ok (o, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
-        self.next_ephemeral, self.answer, o1, false, self.sending,
-        self.earliest, self.drops)
+        self.next_ephemeral, self.answer, o1, false, self.pending,
+        self.located, self.sending, self.earliest, self.drops)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::IpOutput<B>> for fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::next]: loop 1:
@@ -138,10 +143,11 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
   {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
   Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
   {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
+  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) (left : Std.Usize) :
   Result ((Option (host.IpOutput B)) × P × host.Config × (host.Settings W)
@@ -150,8 +156,9 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
     SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M) ×
     (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize)
     × Std.U32 × (Option host.Answer) × (Option (host.IpOutput B)) × Bool ×
-    (fictionet_core.queue.Queue Std.Usize M) × (Option fictionet_core.Time) ×
-    (Array Std.U64 6#usize))
+    (Option fictionet_core.endpoints.Advice) × (Option (host.SocketPair ×
+    Std.Usize)) × (fictionet_core.queue.Queue Std.Usize M) × (Option
+    fictionet_core.Time) × (Array Std.U64 6#usize))
   := do
   if left > 0#usize
   then
@@ -161,17 +168,17 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
     | none =>
       ok (none, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
-        self.next_ephemeral, self.answer, self.report, self.report_turn, q,
-        self.earliest, self.drops)
+        self.next_ephemeral, self.answer, self.report, self.report_turn,
+        self.pending, self.located, q, self.earliest, self.drops)
     | some «at» =>
       let pair ←
-        host.TcpHost.pair_at IpInst coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
-          { self with sending := q } «at»
+        host.TcpHost.pair_at fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self with sending := q } «at»
       let ((request, more), self1) ←
-        host.TcpHost.pull_request IpInst coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
-          { self with sending := q } «at»
+        host.TcpHost.pull_request fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self with sending := q } «at»
       let self2 ←
         if more
         then
@@ -180,38 +187,40 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
           ok { self1 with sending := q1 }
         else ok self1
       let self3 ←
-        host.TcpHost.after IpInst coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self2
-          «at»
+        host.TcpHost.after fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst self2 «at»
       match request with
       | none =>
-        host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1 IpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self3 left1
+        host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
+          fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self3 left1
       | some request1 =>
         match pair with
         | none =>
-          host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1 IpInst
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst WorldInst self3 left1
+          host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
+            fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self3
+            left1
         | some pair1 =>
           ok (some (host.IpOutput.Send pair1 request1), self3.ip, self3.config,
             self3.settings, self3.listeners, self3.connections, self3.index,
             self3.isn_key, self3.port_key, self3.next_ephemeral, self3.answer,
-            self3.report, true, self3.sending, self3.earliest, self3.drops)
+            self3.report, true, self3.pending, self3.located, self3.sending,
+            self3.earliest, self3.drops)
   else
     let (o, o1) := core.option.Option.take self.report
     match o with
     | none =>
       ok (none, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
-        self.next_ephemeral, self.answer, o1, self.report_turn, self.sending,
-        self.earliest, self.drops)
+        self.next_ephemeral, self.answer, o1, self.report_turn, self.pending,
+        self.located, self.sending, self.earliest, self.drops)
     | some _ =>
       ok (o, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
-        self.next_ephemeral, self.answer, o1, false, self.sending,
-        self.earliest, self.drops)
+        self.next_ephemeral, self.answer, o1, false, self.pending,
+        self.located, self.sending, self.earliest, self.drops)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::IpOutput<B>> for fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::next]:
@@ -221,26 +230,62 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next
   {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
   Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
   {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
+  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) :
   Result ((Option (host.IpOutput B)) × (host.TcpHost P B W N M H SLOTS SENT
     SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
   := do
-  let b ← fictionet_core.queue.Queue.is_empty self.sending
-  if self.report_turn || b
-  then
-    let (o, o1) := core.option.Option.take self.report
-    match o with
-    | none =>
+  let (o, o1) := core.option.Option.take self.pending
+  match o with
+  | none =>
+    let b ← fictionet_core.queue.Queue.is_empty self.sending
+    if self.report_turn || b
+    then
+      let (o2, o3) := core.option.Option.take self.report
+      match o2 with
+      | none =>
+        let left ← fictionet_core.queue.Queue.impl.len self.sending
+        let (o4, t, c, s, e, t1, h, a, a1, i, o5, o6, b1, o7, o8, q, o9, a2)
+          ←
+          host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
+            fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
+            { self with report := o3, pending := o1 } left
+        ok (o4,
+          {
+            ip := t,
+            config := c,
+            settings := s,
+            listeners := e,
+            connections := t1,
+            index := h,
+            isn_key := a,
+            port_key := a1,
+            next_ephemeral := i,
+            answer := o5,
+            report := o6,
+            report_turn := b1,
+            pending := o7,
+            located := o8,
+            sending := q,
+            earliest := o9,
+            drops := a2
+          })
+      | some _ =>
+        ok (o2,
+          { self with report := o3, report_turn := false, pending := o1 })
+    else
       let left ← fictionet_core.queue.Queue.impl.len self.sending
-      let (o2, t, c, s, e, t1, h, a, a1, i, o3, o4, b1, q, o5, a2) ←
-        host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0 IpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst { self with report := o1 } left
+      let (o2, t, c, s, e, t1, h, a, a1, i, o3, o4, b1, o5, o6, q, o7, a2) ←
+        host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
+          fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
+          { self with pending := o1 } left
       ok (o2,
         {
           ip := t,
@@ -255,35 +300,13 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next
           answer := o3,
           report := o4,
           report_turn := b1,
+          pending := o5,
+          located := o6,
           sending := q,
-          earliest := o5,
+          earliest := o7,
           drops := a2
         })
-    | some _ => ok (o, { self with report := o1, report_turn := false })
-  else
-    let left ← fictionet_core.queue.Queue.impl.len self.sending
-    let (o, t, c, s, e, t1, h, a, a1, i, o1, o2, b1, q, o3, a2) ←
-      host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1 IpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self left
-    ok (o,
-      {
-        ip := t,
-        config := c,
-        settings := s,
-        listeners := e,
-        connections := t1,
-        index := h,
-        isn_key := a,
-        port_key := a1,
-        next_ephemeral := i,
-        answer := o1,
-        report := o2,
-        report_turn := b1,
-        sending := q,
-        earliest := o3,
-        drops := a2
-      })
+  | some a => ok (some (host.IpOutput.Advise a), { self with pending := o1 })
 
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::IpOutput<B>> for fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
@@ -292,15 +315,15 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput {P : Type _} {B : Type _}
   {W : Type _} (N : Std.Usize) (M : Std.Usize) (H : Std.Usize) (SLOTS :
   Std.Usize) (SENT : Std.Usize) (SACK_WORDS : Std.Usize) (RECV : Std.Usize)
   (RECV_WORDS : Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER :
-  Std.Usize) (IpInst : host.Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (WorldInst : host.World W B) : fictionet_core.Source (host.TcpHost P B W N
-  M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (host.IpOutput B)
-  := {
-  next := host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next IpInst
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst WorldInst
+  Std.Usize) (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B) :
+  fictionet_core.Source (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV
+  RECV_WORDS IPQ USERQ DEFER) (host.IpOutput B) := {
+  next := host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next
+    fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
   ready := fictionet_core.Source.ready.default (host.IpOutput B)
   skip := fictionet_core.Source.skip.default (host.IpOutput B)
 }

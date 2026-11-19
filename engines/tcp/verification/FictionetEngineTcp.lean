@@ -52,7 +52,6 @@ public import FictionetEngineTcp.Groups.host_index_Hashed_remove_loop
 public import FictionetEngineTcp.Groups.host_Socket_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.host_SocketPair_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.host_SocketPair_Insts_CoreCmpPartialEqSocketPair_eq
-public import FictionetEngineTcp.Groups.host_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
@@ -96,6 +95,7 @@ public import FictionetEngineTcp.Groups.IP_WORK
 public import FictionetEngineTcp.Groups.Tcp_Insts_Fictionet_coreHoldsDownIpOutput_holds
 public import FictionetEngineTcp.Groups.Tcp_Insts_Fictionet_coreHoldsUpNotice_holds
 public import FictionetEngineTcp.Groups.host_TcpHost_release
+public import FictionetEngineTcp.Groups.host_TcpHost_locate
 public import FictionetEngineTcp.Groups.host_TcpHost_retired
 public import FictionetEngineTcp.Groups.host_TcpHost_ephemeral_ports
 public import FictionetEngineTcp.Groups.host_TcpHost_foreign

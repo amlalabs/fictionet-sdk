@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.net_header_Address_Insts_CoreCmpPartialEqAddress_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,18 +22,13 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_engine_tcp
-/-- Trait declaration: [fictionet_engine_tcp::host::Ip]
-    Source: 'engines/tcp/src/host/mod.rs'
-    Visibility: public -/
-structure host.Ip (Self : Type _) where
-  is_local : Self → fictionet_core.net.header.Address → Result Bool
-  source : Self → fictionet_core.net.header.Address → Std.U8 → Result
-    (Option fictionet_core.net.header.Address)
-  max_sizes : Self → fictionet_core.net.header.Address →
-    fictionet_core.net.header.Address → Std.U8 → Result (Std.Usize ×
-    Std.Usize)
-  directed_broadcast : Self → fictionet_core.net.header.Address → Result
-    Bool
+namespace fictionet_core
+/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Address> for fictionet_core::net::header::Address}]
+    Source: 'core/src/net/header.rs' -/
+@[reducible]
+def net.header.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
+  net.header.Address net.header.Address := {
+  eq := net.header.Address.Insts.CoreCmpPartialEqAddress.eq
+}
 
-end fictionet_engine_tcp
+end fictionet_core

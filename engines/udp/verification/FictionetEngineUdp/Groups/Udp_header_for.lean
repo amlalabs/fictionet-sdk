@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Be
 public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
+public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.udp_Header_Insts_Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error_emitter
 public import FictionetEngineUdp.Groups.Send
-public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.checksum
 @[expose] public section
@@ -31,7 +31,8 @@ namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::header_for]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.header_for
-  {P : Type _} {B : Type _} (N : Std.Usize) (M : Std.Usize) (IpInst : Ip P)
+  {P : Type _} {B : Type _} (N : Std.Usize) (M : Std.Usize)
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (c : Send B) (source : fictionet_core.net.header.Address) :
   Result (Array Std.U8 8#usize)

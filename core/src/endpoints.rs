@@ -435,6 +435,33 @@ pub fn port_hash<G: Generator>(
     first_word(&prf(generator, key, &message[..at]))
 }
 
+/// What IP fixes and a transport only reads (RFC 1122 3.4): the view UDP
+/// and TCP both take. Each answer depends only on the arguments.
+pub trait Ip {
+    /// Whether `address` is one of this host's unicast addresses.
+    fn is_local(&self, address: &Address) -> bool;
+    /// `GET_SRCADDR(remote, TOS)`: a local address of the remote's family.
+    fn source(&self, remote: &Address, tos: u8) -> Option<Address>;
+    /// `GET_MAXSIZES(local, remote, TOS)`: `MMS_R` and `MMS_S`.
+    fn max_sizes(&self, local: &Address, remote: &Address, tos: u8) -> (usize, usize);
+    /// Whether IP knows `address` as a directed broadcast (RFC 1122
+    /// 3.2.1.3; RFC 9293 section 3.9.1.1 refuses one as a remote).
+    fn directed_broadcast(&self, address: &Address) -> bool;
+}
+
+/// RFC 1122 3.4 `ADVISE_DELIVPROB(sense, local, remote, TOS)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Advice {
+    /// Whether delivery appears possible.
+    pub positive: bool,
+    /// Local address this advice concerns.
+    pub local_address: Address,
+    /// Remote address this advice concerns.
+    pub remote: Address,
+    /// Type of service this advice concerns.
+    pub tos: u8,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

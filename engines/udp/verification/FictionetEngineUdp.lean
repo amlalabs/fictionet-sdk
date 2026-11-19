@@ -7,15 +7,6 @@ public import FictionetEngineUdp.Groups.IcmpError
 public import FictionetEngineUdp.Groups.IcmpError_is_source_quench
 public import FictionetEngineUdp.Groups.IpInput
 public import FictionetEngineUdp.Groups.Send
-public import FictionetEngineUdp.Groups.Advice
-public import FictionetEngineUdp.Groups.Advice_Insts_CoreCloneClone_clone
-public import FictionetEngineUdp.Groups.Advice_Insts_CoreCloneClone
-public import FictionetEngineUdp.Groups.Advice_Insts_CoreMarkerCopy
-public import FictionetEngineUdp.Groups.Advice_Insts_CoreMarkerStructuralPartialEq
-public import FictionetEngineUdp.Groups.Advice_Insts_CoreCmpPartialEqAdvice_eq
-public import FictionetEngineUdp.Groups.Advice_Insts_CoreCmpPartialEqAdvice
-public import FictionetEngineUdp.Groups.Advice_Insts_CoreCmpEq_assert_fields_are_eq
-public import FictionetEngineUdp.Groups.Advice_Insts_CoreCmpEq
 public import FictionetEngineUdp.Groups.Command
 public import FictionetEngineUdp.Groups.SendError
 public import FictionetEngineUdp.Groups.SendError_Insts_CoreCloneClone_clone
@@ -44,7 +35,6 @@ public import FictionetEngineUdp.Groups.DropReason_Insts_CoreCmpPartialEqDropRea
 public import FictionetEngineUdp.Groups.DropReason_Insts_CoreCmpPartialEqDropReason
 public import FictionetEngineUdp.Groups.DropReason_Insts_CoreCmpEq
 public import FictionetEngineUdp.Groups.DropReason_index
-public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Config_Insts_CoreCloneClone_clone
 public import FictionetEngineUdp.Groups.Config_Insts_CoreCloneClone

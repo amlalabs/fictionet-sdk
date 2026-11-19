@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetEngineTcp.Groups.host_Ip
+public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.receive_Window
@@ -37,11 +37,12 @@ def host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
   {P : Type _} {B : Type _} {W : Type _} {I : Type _} {N : Std.Usize} {M :
   Std.Usize} {H : Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
-  (fictionet_coreSourceIIpInputInst : fictionet_core.Source I (host.IpInput B))
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B) (fictionet_coreSourceIIpInputInst :
+  fictionet_core.Source I (host.IpInput B))
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) (now : fictionet_core.Time) (inputs : I) (did : Bool)
   (going : Bool) :
@@ -53,19 +54,19 @@ def host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
     let (o, inputs1) ← fictionet_coreSourceIIpInputInst.next inputs
     match o with
     | none =>
-      host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop IpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst fictionet_coreSourceIIpInputInst self now
-        inputs1 did false
+      host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
+        fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
+        fictionet_coreSourceIIpInputInst self now inputs1 did false
     | some input =>
       let self1 ←
-        host.TcpHost.ip_input IpInst coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self now
-          input
-      host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop IpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst fictionet_coreSourceIIpInputInst self1 now
-        inputs1 true going
+        host.TcpHost.ip_input fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst self now input
+      host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
+        fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
+        fictionet_coreSourceIIpInputInst self1 now inputs1 true going
   else ok (self, inputs, did)
 partial_fixpoint
 
@@ -76,24 +77,26 @@ def host.TcpHost.Insts.Fictionet_coreSMIpInput.step
   {P : Type _} {B : Type _} {W : Type _} {I : Type _} {N : Std.Usize} {M :
   Std.Usize} {H : Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
-  (fictionet_coreSourceIIpInputInst : fictionet_core.Source I (host.IpInput B))
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B) (fictionet_coreSourceIIpInputInst :
+  fictionet_core.Source I (host.IpInput B))
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (host.TcpHost P B W N M H SLOTS SENT
     SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) × I)
   := do
   let (did, self1) ←
-    host.TcpHost.service IpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self now
-  let (self2, inputs1, did1) ←
-    host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop IpInst
+    host.TcpHost.service fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst WorldInst fictionet_coreSourceIIpInputInst self1 now
-      inputs did true
+      corecloneCloneInst WorldInst self now
+  let (self2, inputs1, did1) ←
+    host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
+      fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
+      fictionet_coreSourceIIpInputInst self1 now inputs did true
   if did1
   then ok (some now, self2, inputs1)
   else ok (self2.earliest, self2, inputs1)
@@ -104,17 +107,19 @@ def host.TcpHost.Insts.Fictionet_coreSMIpInput.step
 def host.TcpHost.Insts.Fictionet_coreSMIpInput {P : Type _} {B : Type _} {W :
   Type _} (N : Std.Usize) (M : Std.Usize) (H : Std.Usize) (SLOTS : Std.Usize)
   (SENT : Std.Usize) (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS :
-  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) (IpInst
-  : host.Ip P) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize)
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B) :
   fictionet_core.SM (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV
   RECV_WORDS IPQ USERQ DEFER) (host.IpInput B) := {
   step := fun {I : Type} (fictionet_coreSourcePIpInputInst :
     fictionet_core.Source I (host.IpInput B)) =>
-    host.TcpHost.Insts.Fictionet_coreSMIpInput.step IpInst
-    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst WorldInst fictionet_coreSourcePIpInputInst
+    host.TcpHost.Insts.Fictionet_coreSMIpInput.step
+    fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
+    fictionet_coreSourcePIpInputInst
 }
 
 end fictionet_engine_tcp
