@@ -16,4 +16,4 @@ package http1HostProofs where
 
 -- The host as core's two-way machine, over the HTTP/1 connection's spec.
 @[default_target] lean_lib Http1HostSpec where
-  roots := #[`Http1HostSpec, `Http1HostSpec.Slots]
+  roots := #[`Http1HostSpec, `Http1HostSpec.Slots, `Http1HostSpec.Laws]

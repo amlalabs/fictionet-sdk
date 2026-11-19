@@ -1,6 +1,7 @@
 import Machine
 import TcpEngineSpec.Shell
 import ByteStream.Service
+import Http1Refines
 import Http1HostSpec.Slots
 
 /-! # The HTTP/1.1 host as a two-way machine
@@ -10,9 +11,10 @@ two-way machine (`Machines.Spec`), over spec-level items. The host holds
 one HTTP/1 connection for each TCP connection that carries HTTP, in a
 table of slots, as the Rust holds an `Http1` in each row of core's `Table`.
 
-The connection is given by its own machine spec (`Conn`): this file says
-only what the host does around it. Each connection's moves are its spec's
-moves; the host routes, converts and schedules.
+Each row holds one HTTP/1.1 connection as P0's machine has it
+(`Http1Machine.Conn`), and moves only as that machine's spec
+(`Http1Machine.spec`, set up for the row's role) lets it. This file says what
+the host does around its rows: it routes, converts and schedules.
 
 Below, the host takes what the TCP host gives up (`HostUp`: an answer to a
 command, or a notice of one connection) and gives the TCP host its
@@ -26,11 +28,16 @@ step's time (`Advance`: rows whose wake has come, then what waits below,
 then the held command), then take inputs while there is room, moving on
 what waits below after each one taken from below.
 
-The four trace conditions are per connection. A pair names one connection
-at a time but may name another later, so the history of a pair is split
-into the connections it named: below at each establishment, up at each
-`accepted` or `connected`; above and down, the guarantees say the pair's
-history is a run of the connection's, one after another. -/
+The assumptions are per connection. A pair names one connection at a time
+but may name another later, so the notices of a pair are split at each
+establishment, and the HTTP commands for a pair are runs of the
+connections it named, one after another. The guarantees: every HTTP event
+is one the HTTP/1.1 machine promises, and the calls on each pair are
+byte-stream commands through `callOf`, one run after another. A row's own
+calls are its machine's promised commands; the host's abort of a
+connection it has no row for, and the stream commands of a handed-over
+connection, are calls too, so the per-pair guarantee is `callOf`'s image
+and not the machine's promise. -/
 
 namespace Http1HostSpec
 
@@ -87,20 +94,18 @@ inductive TcpCommand
   | connect (remote : Socket)
   | call (pair : SocketPair) (c : TcpSpec.Command)
 
-/-- What the application asks (`Command`). `HC` is the connection's
-command. -/
-inductive Command (HC : Type)
+/-- What the application asks (`Command`). -/
+inductive Command
   | connect (remote : Socket)
-  | http (pair : SocketPair) (c : HC)
+  | http (pair : SocketPair) (c : Http1Machine.Cmd)
   | stream (pair : SocketPair) (c : StreamCommand)
 
-/-- What the application is told (`Event`). `HE` is the connection's
-event. -/
-inductive Event (HE : Type)
+/-- What the application is told (`Event`). -/
+inductive Event
   | listening (result : Except BindError Binding)
   | connected (remote : Socket) (result : Except ConnectError SocketPair)
   | accepted (pair : SocketPair)
-  | http (pair : SocketPair) (e : HE)
+  | http (pair : SocketPair) (e : Http1Machine.Up)
   | stream (pair : SocketPair) (e : StreamEvent)
   | unknown (pair : SocketPair)
   | notHandedOver (pair : SocketPair)
@@ -158,28 +163,6 @@ inductive Role
   | server | client
   deriving DecidableEq
 
-/-- An HTTP/1 connection as the host uses it: its machine spec for each
-role (the HTTP/1 machine's setup names the role), the states it starts in,
-whether it still speaks HTTP (`Http1::live`), and which of its events hands
-it over (`Event::HandedOff`). A row's outlets are ranked alike for both
-roles, so the host's outlets can rank a table of rows of either role. -/
-structure Conn (C HE HC : Type) where
-  spec : Role → Spec C StreamEvent HE HC StreamCommand
-  start : Role → C → Prop
-  start_init : ∀ {role c}, start role c → (spec role).init c
-  live : C → Prop
-  handedOff : HE → Bool
-  upK : Type
-  upRank : Rank upK
-  upMeasure : C → upK
-  up_lt : ∀ {role c c' x}, (spec role).up.give c (some x) c' →
-    upRank.lt (upMeasure c') (upMeasure c)
-  downK : Type
-  downRank : Rank downK
-  downMeasure : C → downK
-  down_lt : ∀ {role c c' x}, (spec role).down.give c (some x) c' →
-    downRank.lt (downMeasure c') (downMeasure c)
-
 /-- A configured listener (`Listen`). -/
 structure Listen where
   address : Option Address
@@ -187,11 +170,27 @@ structure Listen where
   backlog : UInt16
 
 /-- The host's settings: `rows` slots (`ROWS`), the most octets a row
-takes at a time (`stream_segment`) and the listener. -/
-structure Config where
+takes at a time (`stream_segment`), the listener, and what a row of each
+role is set up with (`connection` and the `server` flag `Http1::new` takes). -/
+structure Config (ε : Type) where
   rows : Nat
   segment : Nat
   listen : Option Listen
+  setup : Role → Http1Machine.Setup ε
+
+/-- The HTTP/1.1 machine a row of `role` is. -/
+noncomputable abbrev connSpec {ε : Type} (cfg : Config ε) (role : Role) :
+    Spec (Http1Machine.Conn ε) StreamEvent Http1Machine.Up Http1Machine.Cmd StreamCommand :=
+  Http1Machine.spec (cfg.setup role)
+
+/-- Whether a connection still speaks HTTP (`Http1::live`): neither closed
+nor handed over. -/
+def Live {ε : Type} (c : Http1Machine.Conn ε) : Prop := c.core.live = true
+
+/-- Whether an event hands the connection over (`Event::HandedOff`). -/
+def handedOff : Http1Machine.Up → Bool
+  | .handedOff _ _ => true
+  | _ => false
 
 /-- What a row speaks. -/
 inductive Phase
@@ -204,10 +203,10 @@ inductive Link
   deriving DecidableEq
 
 /-- One connection. -/
-structure Row (C : Type) where
+structure Row (ε : Type) where
   pair : SocketPair
   role : Role
-  conn : C
+  conn : Http1Machine.Conn ε
   phase : Phase
   link : Link
   /-- The code of the last error notice. -/
@@ -215,37 +214,37 @@ structure Row (C : Type) where
 
 /-- What waits below: a stream event for a slot, or an event for the
 application. -/
-inductive Parked (HE : Type)
+inductive Parked
   | row (slot : Nat) (e : StreamEvent)
-  | up (e : Event HE)
+  | up (e : Event)
 
 /-- The listener's progress. -/
 inductive Listening
   | none | asked | bound (b : Binding)
 
 /-- The host. -/
-structure State (C HE HC : Type) where
-  rows : List (Option (Row C))
+structure State (ε : Type) where
+  rows : List (Option (Row ε))
   listening : Listening
   opening : Option Socket
   order : Option TcpCommand
   abort : Option SocketPair
-  parked : Option (Parked HE)
-  held : Option (Command HC)
-  told : Option (Event HE)
+  parked : Option Parked
+  held : Option Command
+  told : Option Event
   upTurn : Nat
   downTurn : Nat
   now : U64
-  trace : Trace HostUp (Event HE) (Command HC) TcpCommand
+  trace : Trace HostUp Event Command TcpCommand
 
-variable {C HE HC : Type}
+variable {ε : Type}
 
 namespace State
 
-variable (a : State C HE HC)
+variable (a : State ε)
 
 /-- The row in slot `i`. -/
-def row (i : Nat) : Option (Row C) := (a.rows[i]?).join
+def row (i : Nat) : Option (Row ε) := (a.rows[i]?).join
 
 /-- The slot of the row on `pair` (`rows.find`). -/
 def find (pair : SocketPair) : Option Nat :=
@@ -262,7 +261,7 @@ def free : Nat :=
   a.rows.countP Option.isNone - (match a.opening with | some _ => 1 | none => 0)
 
 /-- Slot `i` set to `s`. -/
-def setRow (i : Nat) (s : Option (Row C)) : State C HE HC := { a with rows := a.rows.set i s }
+def setRow (i : Nat) (s : Option (Row ε)) : State ε := { a with rows := a.rows.set i s }
 
 /-- Whether what waits below is for slot `i`. -/
 def parkedFor (i : Nat) : Prop := ∃ e, a.parked = some (.row i e)
@@ -276,7 +275,7 @@ def onListener (pair : SocketPair) : Prop :=
 def opens (pair : SocketPair) : Prop := a.opening = some pair.remoteSocket
 
 /-- The clock brought to `now`, never back. -/
-def bump (now : U64) : State C HE HC :=
+def bump (now : U64) : State ε :=
   { a with now := if a.now ≤ now then now else a.now }
 
 end State
@@ -285,93 +284,94 @@ end State
 
 section Moves
 
-variable (k : Conn C HE HC) (cfg : Config)
+variable (cfg : Config ε)
 
 /-- A row with nothing left for either side, done: its HTTP closed, or,
 handed over, its TCP connection gone (`finished`). -/
-def Finished (k : Conn C HE HC) (r : Row C) : Prop :=
+def Finished (cfg : Config ε) (r : Row ε) : Prop :=
   (match r.phase with
-    | .http => ¬ k.live r.conn
+    | .http => ¬ Live r.conn
     | .handed => r.link = .gone) ∧
-  ¬ (k.spec r.role).up.holds r.conn ∧ ¬ (k.spec r.role).down.holds r.conn
+  ¬ (connSpec cfg r.role).up.holds r.conn ∧ ¬ (connSpec cfg r.role).down.holds r.conn
 
 /-- After slot `i` moved: its row goes once it is finished and nothing
 waits for it (`after`). -/
-inductive After : State C HE HC → Nat → State C HE HC → Prop
-  | keep {a i} (h : ¬ ((∃ r, a.row i = some r ∧ Finished k r) ∧ ¬ a.parkedFor i)) :
+inductive After : State ε → Nat → State ε → Prop
+  | keep {a i} (h : ¬ ((∃ r, a.row i = some r ∧ Finished cfg r) ∧ ¬ a.parkedFor i)) :
       After a i a
-  | remove {a i r} (h : a.row i = some r) (f : Finished k r) (p : ¬ a.parkedFor i) :
+  | remove {a i r} (h : a.row i = some r) (f : Finished cfg r) (p : ¬ a.parkedFor i) :
       After a i (a.setRow i none)
 
 /-- Slot `i` steps from below on `xs` (`below`). -/
-inductive RowBelow : State C HE HC → Nat → U64 → List StreamEvent → State C HE HC → Prop
+inductive RowBelow : State ε → Nat → U64 → List StreamEvent → State ε → Prop
   | missing {a i now xs} (h : a.row i = none) : RowBelow a i now xs a
   | step {a i now xs r did c' a'} (h : a.row i = some r)
-      (t : (k.spec r.role).takeBelow r.conn now xs did c')
-      (af : After k (a.setRow i (some { r with conn := c' })) i a') : RowBelow a i now xs a'
+      (t : (connSpec cfg r.role).takeBelow r.conn now xs did c')
+      (af : After cfg (a.setRow i (some { r with conn := c' })) i a') : RowBelow a i now xs a'
 
 /-- The wake of slot `i`. -/
-def rowWake (k : Conn C HE HC) (a : State C HE HC) (i : Nat) : Option U64 :=
+noncomputable def rowWake (cfg : Config ε) (a : State ε) (i : Nat) : Option U64 :=
   match a.row i with
-  | some r => (k.spec r.role).wake r.conn
+  | some r => (connSpec cfg r.role).wake r.conn
   | none => none
 
 /-- The earliest wake of any row (`rows_wake`). -/
-def rowsWake (k : Conn C HE HC) (a : State C HE HC) : Option U64 :=
-  (List.range a.rows.length).foldl (fun w i => earliest w (rowWake k a i)) none
+noncomputable def rowsWake (cfg : Config ε) (a : State ε) : Option U64 :=
+  (List.range a.rows.length).foldl (fun w i => earliest w (rowWake cfg a i)) none
 
 /-- RFC 9112 9.5, RFC 9110 10.1.1: from slot `i` on, every row whose wake
 has come does its own work (`service`). -/
-inductive Service (now : U64) : Nat → State C HE HC → Bool → State C HE HC → Prop
+inductive Service (now : U64) : Nat → State ε → Bool → State ε → Prop
   | done {i a} (h : a.rows.length ≤ i) : Service now i a false a
-  | skip {i a did a'} (h : i < a.rows.length) (nd : ¬ Due (rowWake k a i) now)
+  | skip {i a did a'} (h : i < a.rows.length) (nd : ¬ Due (rowWake cfg a i) now)
       (more : Service now (i + 1) a did a') : Service now i a did a'
-  | wake {i a a₁ did a'} (h : i < a.rows.length) (d : Due (rowWake k a i) now)
-      (s : RowBelow k a i now [] a₁) (more : Service now (i + 1) a₁ did a') :
+  | wake {i a a₁ did a'} (h : i < a.rows.length) (d : Due (rowWake cfg a i) now)
+      (s : RowBelow cfg a i now [] a₁) (more : Service now (i + 1) a₁ did a') :
       Service now i a true a'
 
 /-- Whether what waits below can move on (`movable`). -/
-def Movable (k : Conn C HE HC) (a : State C HE HC) : Prop :=
+def Movable (cfg : Config ε) (a : State ε) : Prop :=
   match a.parked with
   | some (.row i _) =>
     match a.row i with
     | some r =>
       match r.phase with
-      | .http => (k.spec r.role).roomBelow r.conn
+      | .http => (connSpec cfg r.role).roomBelow r.conn
       | .handed => True
     | none => True
   | _ => False
 
 /-- One move of what waits below (`deliver`): into its row, in parts, or
 up for a handed-over row. -/
-inductive Deliver : State C HE HC → U64 → Bool → State C HE HC → Prop
-  | stay {a now} (h : ¬ Movable k a) : Deliver a now false a
+inductive Deliver : State ε → U64 → Bool → State ε → Prop
+  | stay {a now} (h : ¬ Movable cfg a) : Deliver a now false a
   | gone {a now i e} (p : a.parked = some (.row i e)) (h : a.row i = none) :
       Deliver a now true { a with parked := none }
   | handed {a now i e r a'} (p : a.parked = some (.row i e)) (h : a.row i = some r)
       (ph : r.phase = .handed)
-      (af : After k { a with parked := some (.up (.stream r.pair e)) } i a') :
+      (af : After cfg { a with parked := some (.up (.stream r.pair e)) } i a') :
       Deliver a now true a'
   | http {a now i e r a₁} (p : a.parked = some (.row i e)) (h : a.row i = some r)
-      (ph : r.phase = .http) (room : (k.spec r.role).roomBelow r.conn)
-      (b : RowBelow k { a with parked := none } i now [(split cfg.segment e).1] a₁) :
+      (ph : r.phase = .http) (room : (connSpec cfg r.role).roomBelow r.conn)
+      (b : RowBelow cfg { a with parked := none } i now [(split cfg.segment e).1] a₁) :
       Deliver a now true { a₁ with parked := (split cfg.segment e).2.map (.row i) }
 
 /-- What waits below, moved on while it can (`drain`). -/
-inductive Drain : State C HE HC → U64 → Bool → State C HE HC → Prop
-  | stop {a now} (d : Deliver k cfg a now false a) : Drain a now false a
-  | more {a a₁ now did a'} (d : Deliver k cfg a now true a₁) (m : Drain a₁ now did a') :
+inductive Drain : State ε → U64 → Bool → State ε → Prop
+  | stop {a now} (d : Deliver cfg a now false a) : Drain a now false a
+  | more {a a₁ now did a'} (d : Deliver cfg a now true a₁) (m : Drain a₁ now did a') :
       Drain a now true a'
 
 /-- A new row for `pair` in the first empty slot (`make`). -/
-inductive Make : State C HE HC → SocketPair → Role → Option Nat → State C HE HC → Prop
-  | made {a pair role i c a'} (v : a.vacant = some i) (s : k.start role c)
-      (af : After k (a.setRow i (some ⟨pair, role, c, .http, .alive, 0⟩)) i a') :
+inductive Make : State ε → SocketPair → Role → Option Nat → State ε → Prop
+  | made {a pair role i a'} (v : a.vacant = some i)
+      (af : After cfg (a.setRow i (some ⟨pair, role, Http1Machine.start (cfg.setup role),
+        .http, .alive, 0⟩)) i a') :
       Make a pair role (some i) a'
   | full {a pair role} (v : a.vacant = none) : Make a pair role none a
 
 /-- The answer to the active OPEN (`connected`). -/
-inductive Connected : State C HE HC → Except ConnectError SocketPair → State C HE HC → Prop
+inductive Connected : State ε → Except ConnectError SocketPair → State ε → Prop
   | unasked {a res} (h : a.opening = none) : Connected a res a
   | refused {a remote e} (h : a.opening = some remote) :
       Connected a (.error e)
@@ -380,23 +380,23 @@ inductive Connected : State C HE HC → Except ConnectError SocketPair → State
       Connected a (.ok pair)
         { a with opening := none, parked := some (.up (.connected remote (.ok pair))) }
   | made {a remote pair j a'} (h : a.opening = some remote) (f : a.find pair = none)
-      (m : Make k { a with opening := none } pair .client (some j) a') :
+      (m : Make cfg { a with opening := none } pair .client (some j) a') :
       Connected a (.ok pair) { a' with parked := some (.up (.connected remote (.ok pair))) }
   | full {a remote pair} (h : a.opening = some remote) (f : a.find pair = none)
-      (v : ({ a with opening := none } : State C HE HC).vacant = none) :
+      (v : ({ a with opening := none } : State ε).vacant = none) :
       Connected a (.ok pair)
         { a with opening := none, abort := some pair,
                  parked := some (.up (.connected remote (.error (.bind .noRoom)))) }
 
 /-- The answer to a command this host gave (`answer`). -/
-inductive TakeAnswer : State C HE HC → Answer → State C HE HC → Prop
+inductive TakeAnswer : State ε → Answer → State ε → Prop
   | bound {a address port b} :
       TakeAnswer a (.bound address port (.ok b))
         { a with listening := .bound b, parked := some (.up (.listening (.ok b))) }
   | unbound {a address port e} :
       TakeAnswer a (.bound address port (.error e))
         { a with listening := .none, parked := some (.up (.listening (.error e))) }
-  | connected {a res a'} (c : Connected k a res a') : TakeAnswer a (.connected res) a'
+  | connected {a res a'} (c : Connected cfg a res a') : TakeAnswer a (.connected res) a'
   | taken {a pair} : TakeAnswer a (.called pair .taken) a
   | goneRow {a pair i r} (f : a.find pair = some i) (h : a.row i = some r) :
       TakeAnswer a (.called pair .nonexistent)
@@ -410,9 +410,9 @@ inductive TakeAnswer : State C HE HC → Answer → State C HE HC → Prop
 /-- A notice for a pair with no row (`unknown`): an establishment makes the
 client's row of the active OPEN, else a server's on the listener, aborted
 when no row is free; anything else is dropped. -/
-inductive Unknown : State C HE HC → SocketPair → TcpSpec.Effect → State C HE HC → Prop
+inductive Unknown : State ε → SocketPair → TcpSpec.Effect → State ε → Prop
   | ignored {a pair e} (h : e ≠ .established) : Unknown a pair e a
-  | client {a pair j a'} (o : a.opens pair) (m : Make k a pair .client (some j) a') :
+  | client {a pair j a'} (o : a.opens pair) (m : Make cfg a pair .client (some j) a') :
       Unknown a pair .established a'
   | clientFull {a pair} (o : a.opens pair) (v : a.vacant = none) :
       Unknown a pair .established { a with abort := some pair }
@@ -421,7 +421,7 @@ inductive Unknown : State C HE HC → SocketPair → TcpSpec.Effect → State C 
   | noRoom {a pair} (nc : ¬ a.opens pair) (l : a.onListener pair) (z : a.free = 0) :
       Unknown a pair .established { a with abort := some pair }
   | accepted {a pair j a'} (nc : ¬ a.opens pair) (l : a.onListener pair) (z : a.free ≠ 0)
-      (m : Make k a pair .server (some j) a') :
+      (m : Make cfg a pair .server (some j) a') :
       Unknown a pair .established { a' with parked := some (.up (.accepted pair)) }
   | acceptFull {a pair} (nc : ¬ a.opens pair) (l : a.onListener pair) (z : a.free ≠ 0)
       (v : a.vacant = none) :
@@ -429,33 +429,33 @@ inductive Unknown : State C HE HC → SocketPair → TcpSpec.Effect → State C 
 
 /-- What a notice changes in its row: an error is the cause a later reset
 carries; a reset or the close means TCP has the connection no more. -/
-def noted (r : Row C) : TcpSpec.Effect → Row C
+def noted (r : Row ε) : TcpSpec.Effect → Row ε
   | .error err => { r with cause := failureCode err }
   | .reset => { r with link := .gone }
   | .closed => { r with link := .gone }
   | _ => r
 
 /-- The stream event a noted notice parks for slot `i`. -/
-def parkFor (a : State C HE HC) (i : Nat) (r : Row C) (e : TcpSpec.Effect) : State C HE HC :=
+def parkFor (a : State ε) (i : Nat) (r : Row ε) (e : TcpSpec.Effect) : State ε :=
   let a₁ := a.setRow i (some (noted r e))
   match eventOf e (noted r e).cause with
   | some ev => { a₁ with parked := some (.row i ev) }
   | none => a₁
 
 /-- A notice of the connection on `pair` (`notice`). -/
-inductive Notice : State C HE HC → SocketPair → TcpSpec.Effect → State C HE HC → Prop
-  | unknown {a pair e a'} (f : a.find pair = none) (u : Unknown k a pair e a') :
+inductive Notice : State ε → SocketPair → TcpSpec.Effect → State ε → Prop
+  | unknown {a pair e a'} (f : a.find pair = none) (u : Unknown cfg a pair e a') :
       Notice a pair e a'
   | row {a pair e i r} (f : a.find pair = some i) (h : a.row i = some r) :
       Notice a pair e (parkFor a i r e)
 
 /-- One item from below (`take`). -/
-inductive Take : State C HE HC → HostUp → State C HE HC → Prop
-  | answer {a x a'} (t : TakeAnswer k a x a') : Take a (.answer x) a'
-  | notice {a pair e a'} (n : Notice k a pair e a') : Take a (.notice pair e) a'
+inductive Take : State ε → HostUp → State ε → Prop
+  | answer {a x a'} (t : TakeAnswer cfg a x a') : Take a (.answer x) a'
+  | notice {a pair e a'} (n : Notice cfg a pair e a') : Take a (.notice pair e) a'
 
 /-- An active OPEN (`connect`). -/
-inductive Connect : State C HE HC → Socket → State C HE HC → Prop
+inductive Connect : State ε → Socket → State ε → Prop
   | held {a remote} (h : a.opening ≠ none ∨ a.order ≠ none) :
       Connect a remote { a with held := some (.connect remote) }
   | full {a remote} (o : a.opening = none) (r : a.order = none) (z : a.free = 0) :
@@ -465,16 +465,17 @@ inductive Connect : State C HE HC → Socket → State C HE HC → Prop
       Connect a remote { a with opening := some remote, order := some (.connect remote) }
 
 /-- One command from the application (`command`). -/
-inductive Exec : State C HE HC → U64 → Command HC → State C HE HC → Prop
+inductive Exec : State ε → U64 → Command → State ε → Prop
   | connect {a now remote a'} (c : Connect a remote a') : Exec a now (.connect remote) a'
   | httpUnknown {a now pair c} (f : a.find pair = none) :
       Exec a now (.http pair c) { a with told := some (.unknown pair) }
   | httpHeld {a now pair c i r} (f : a.find pair = some i) (h : a.row i = some r)
-      (full : ¬ (k.spec r.role).roomAbove r.conn) :
+      (full : ¬ (connSpec cfg r.role).roomAbove r.conn) :
       Exec a now (.http pair c) { a with held := some (.http pair c) }
   | http {a now pair c i r did c' a'} (f : a.find pair = some i) (h : a.row i = some r)
-      (room : (k.spec r.role).roomAbove r.conn) (t : (k.spec r.role).takeAbove r.conn now [c] did c')
-      (af : After k (a.setRow i (some { r with conn := c' })) i a') :
+      (room : (connSpec cfg r.role).roomAbove r.conn)
+      (t : (connSpec cfg r.role).takeAbove r.conn now [c] did c')
+      (af : After cfg (a.setRow i (some { r with conn := c' })) i a') :
       Exec a now (.http pair c) a'
   | streamUnknown {a now pair c} (f : a.find pair = none) :
       Exec a now (.stream pair c) { a with told := some (.unknown pair) }
@@ -489,50 +490,50 @@ inductive Exec : State C HE HC → U64 → Command HC → State C HE HC → Prop
       Exec a now (.stream pair c) { a with order := some (.call pair (callOf c)) }
 
 /-- The held command offered again (`retry`); whether it was carried out. -/
-inductive Retry : State C HE HC → U64 → Bool → State C HE HC → Prop
+inductive Retry : State ε → U64 → Bool → State ε → Prop
   | none {a now} (h : a.held = none) : Retry a now false a
-  | some {a now c a'} (h : a.held = some c) (e : Exec k { a with held := none } now c a') :
+  | some {a now c a'} (h : a.held = some c) (e : Exec cfg { a with held := none } now c a') :
       Retry a now a'.held.isNone a'
 
 /-- The host brought to `now` (`advance`): rows whose wake has come, then
 what waits below, then the held command. -/
-inductive Advance : State C HE HC → U64 → Bool → State C HE HC → Prop
+inductive Advance : State ε → U64 → Bool → State ε → Prop
   | mk {a now d₁ d₂ d₃ a₁ a₂ a'}
-      (s : Service k (a.bump now).now 0 (a.bump now) d₁ a₁)
-      (d : Drain k cfg a₁ (a.bump now).now d₂ a₂)
-      (r : Retry k a₂ (a.bump now).now d₃ a') :
+      (s : Service cfg (a.bump now).now 0 (a.bump now) d₁ a₁)
+      (d : Drain cfg a₁ (a.bump now).now d₂ a₂)
+      (r : Retry cfg a₂ (a.bump now).now d₃ a') :
       Advance a now (d₁ || d₂ || d₃) a'
 
 /-- Room below: nothing waits below (`Room<Up<HostUp>>`). -/
-def RoomBelow (a : State C HE HC) : Prop := a.parked = none ∧ a.abort = none
+def RoomBelow (a : State ε) : Prop := a.parked = none ∧ a.abort = none
 
 /-- Room above: no command is held and no answer waits (`room_above`). -/
-def RoomAbove (a : State C HE HC) : Prop := a.held = none ∧ a.told = none
+def RoomAbove (a : State ε) : Prop := a.held = none ∧ a.told = none
 
 /-- Items from below after the advance: each taken with room, recorded,
 and what it parked moved on. -/
-inductive TakesBelow (now : U64) : State C HE HC → List HostUp → State C HE HC → Prop
+inductive TakesBelow (now : U64) : State ε → List HostUp → State ε → Prop
   | nil {a} : TakesBelow now a [] a
   | cons {a a₁ a₂ a' x xs d} (room : RoomBelow a)
-      (t : Take k { a with trace := { a.trace with below := a.trace.below ++ [x] } } x a₁)
-      (dr : Drain k cfg a₁ now d a₂) (more : TakesBelow now a₂ xs a') :
+      (t : Take cfg { a with trace := { a.trace with below := a.trace.below ++ [x] } } x a₁)
+      (dr : Drain cfg a₁ now d a₂) (more : TakesBelow now a₂ xs a') :
       TakesBelow now a (x :: xs) a'
 
 /-- Commands from above after the advance, each taken with room. -/
-inductive TakesAbove (now : U64) : State C HE HC → List (Command HC) → State C HE HC → Prop
+inductive TakesAbove (now : U64) : State ε → List Command → State ε → Prop
   | nil {a} : TakesAbove now a [] a
   | cons {a a₁ a' w ws} (room : RoomAbove a)
-      (e : Exec k { a with trace := { a.trace with above := a.trace.above ++ [w] } } now w a₁)
+      (e : Exec cfg { a with trace := { a.trace with above := a.trace.above ++ [w] } } now w a₁)
       (more : TakesAbove now a₁ ws a') :
       TakesAbove now a (w :: ws) a'
 
 /-- Whether the held command would be carried out now (`held_movable`). -/
-def HeldMovable (k : Conn C HE HC) (a : State C HE HC) : Prop :=
+def HeldMovable (cfg : Config ε) (a : State ε) : Prop :=
   match a.held with
   | some (.connect _) => a.opening = none ∧ a.order = none
   | some (.http pair _) =>
     match a.find pair with
-    | some i => ∃ r, a.row i = some r ∧ (k.spec r.role).roomAbove r.conn
+    | some i => ∃ r, a.row i = some r ∧ (connSpec cfg r.role).roomAbove r.conn
     | none => True
   | some (.stream pair _) =>
     match a.find pair with
@@ -542,13 +543,13 @@ def HeldMovable (k : Conn C HE HC) (a : State C HE HC) : Prop :=
 
 /-- The host's wake: at once when what waits can move on, else the earliest
 row's. -/
-noncomputable def wake (k : Conn C HE HC) (a : State C HE HC) : Option U64 :=
-  if Movable k a ∨ HeldMovable k a then some a.now else rowsWake k a
+noncomputable def wake (cfg : Config ε) (a : State ε) : Option U64 :=
+  if Movable cfg a ∨ HeldMovable cfg a then some a.now else rowsWake cfg a
 
 /-! ## Outlets -/
 
 /-- The slots' measure: each row's connection under `m`. -/
-def slotMeasure {K : Type} (m : C → K) (a : State C HE HC) : List (Option K) :=
+def slotMeasure {K : Type} (m : Http1Machine.Conn ε → K) (a : State ε) : List (Option K) :=
   a.rows.map (fun s => s.map (fun r => m r.conn))
 
 /-- `j` is the first slot, in turn from `turn` over `n` slots, where `p`
@@ -560,7 +561,7 @@ def FirstFrom (n turn : Nat) (p : Nat → Prop) (j : Nat) : Prop :=
 /-- A pull upward (`Source<Up<Event>>::next`): what waits below for the
 application, then an answer, then the rows' events in turn. A pulled
 hand-over makes its row carry the stream's own events from then on. -/
-inductive GiveUp : State C HE HC → Option (Event HE) → State C HE HC → Prop
+inductive GiveUp : State ε → Option Event → State ε → Prop
   | parked {a e} (h : a.parked = some (.up e)) :
       GiveUp a (some e) { a with parked := none,
                                  trace := { a.trace with up := a.trace.up ++ [e] } }
@@ -569,20 +570,20 @@ inductive GiveUp : State C HE HC → Option (Event HE) → State C HE HC → Pro
                                  trace := { a.trace with up := a.trace.up ++ [e] } }
   | row {a j r e c' a'} (np : ∀ e', a.parked ≠ some (.up e')) (nt : a.told = none)
       (first : FirstFrom a.rows.length a.upTurn
-        (fun i => ∃ r, a.row i = some r ∧ (k.spec r.role).up.holds r.conn) j)
-      (h : a.row j = some r) (g : (k.spec r.role).up.give r.conn (some e) c')
-      (af : After k (a.setRow j (some { r with
+        (fun i => ∃ r, a.row i = some r ∧ (connSpec cfg r.role).up.holds r.conn) j)
+      (h : a.row j = some r) (g : (connSpec cfg r.role).up.give r.conn (some e) c')
+      (af : After cfg (a.setRow j (some { r with
           conn := c',
-          phase := if k.handedOff e then .handed else r.phase })) j a') :
+          phase := if handedOff e then .handed else r.phase })) j a') :
       GiveUp a (some (.http r.pair e))
         { a' with upTurn := j + 1,
                   trace := { a.trace with up := a.trace.up ++ [.http r.pair e] } }
   | none {a} (np : ∀ e', a.parked ≠ some (.up e')) (nt : a.told = none)
-      (nr : ∀ i r, a.row i = some r → ¬ (k.spec r.role).up.holds r.conn) : GiveUp a none a
+      (nr : ∀ i r, a.row i = some r → ¬ (connSpec cfg r.role).up.holds r.conn) : GiveUp a none a
 
 /-- A pull downward (`Source<Down<TcpCommand>>::next`): the abort, then the
 host's own command, then the rows' stream commands as calls, in turn. -/
-inductive GiveDown : State C HE HC → Option TcpCommand → State C HE HC → Prop
+inductive GiveDown : State ε → Option TcpCommand → State ε → Prop
   | abort {a pair} (h : a.abort = some pair) :
       GiveDown a (some (.call pair .abort))
         { a with abort := none,
@@ -592,14 +593,14 @@ inductive GiveDown : State C HE HC → Option TcpCommand → State C HE HC → P
                                    trace := { a.trace with down := a.trace.down ++ [x] } }
   | row {a j r c c' a'} (na : a.abort = none) (no : a.order = none)
       (first : FirstFrom a.rows.length a.downTurn
-        (fun i => ∃ r, a.row i = some r ∧ (k.spec r.role).down.holds r.conn) j)
-      (h : a.row j = some r) (g : (k.spec r.role).down.give r.conn (some c) c')
-      (af : After k (a.setRow j (some { r with conn := c' })) j a') :
+        (fun i => ∃ r, a.row i = some r ∧ (connSpec cfg r.role).down.holds r.conn) j)
+      (h : a.row j = some r) (g : (connSpec cfg r.role).down.give r.conn (some c) c')
+      (af : After cfg (a.setRow j (some { r with conn := c' })) j a') :
       GiveDown a (some (.call r.pair (callOf c)))
         { a' with downTurn := j + 1,
                   trace := { a.trace with down := a.trace.down ++ [.call r.pair (callOf c)] } }
   | none {a} (na : a.abort = none) (no : a.order = none)
-      (nr : ∀ i r, a.row i = some r → ¬ (k.spec r.role).down.holds r.conn) : GiveDown a none a
+      (nr : ∀ i r, a.row i = some r → ¬ (connSpec cfg r.role).down.holds r.conn) : GiveDown a none a
 
 end Moves
 
@@ -631,21 +632,8 @@ def connectionsBelow (pair : SocketPair) (xs : List HostUp) : List (List HostUp)
   runs (fun x => match x with | .notice _ .established => true | _ => false)
     (xs.filter (fun x => match x with | .notice p _ => decide (p = pair) | .answer _ => false))
 
-/-- The events given up on `pair`, cut where a connection on it begins. -/
-def connectionsUp (pair : SocketPair) (us : List (Event HE)) : List (List HE) :=
-  (runs (fun u => match u with
-      | .accepted _ => true
-      | .connected _ _ => true
-      | _ => false)
-    (us.filter (fun u => match u with
-      | .accepted p => decide (p = pair)
-      | .connected _ (.ok p) => decide (p = pair)
-      | .http p _ => decide (p = pair)
-      | _ => false))).map
-    (fun run => run.filterMap (fun u => match u with | .http _ e => some e | _ => none))
-
 /-- The HTTP commands taken for `pair`. -/
-def commandsFor (pair : SocketPair) (ws : List (Command HC)) : List HC :=
+def commandsFor (pair : SocketPair) (ws : List Command) : List Http1Machine.Cmd :=
   ws.filterMap (fun w => match w with
     | .http p c => if p = pair then some c else none
     | _ => none)
@@ -663,26 +651,34 @@ item of one row (lowering that row's measure, or emptying its slot when
 the row is finished), so the pair of the two lowers lexicographically. -/
 
 /-- The host's own items waiting to go up. -/
-def hostUp (a : State C HE HC) : Nat :=
+def hostUp (a : State ε) : Nat :=
   (match a.parked with | some (.up _) => 1 | _ => 0) +
     (match a.told with | some _ => 1 | none => 0)
 
 /-- The host's own items waiting to go down. -/
-def hostDown (a : State C HE HC) : Nat :=
+def hostDown (a : State ε) : Nat :=
   (match a.abort with | some _ => 1 | none => 0) +
     (match a.order with | some _ => 1 | none => 0)
 
 section Lower
 
-variable (k : Conn C HE HC)
+/-- What a row's upward outlet lowers: its queued events
+(`Http1Machine.upOut`, the same for both roles). -/
+def upMeasure (c : Http1Machine.Conn ε) : Nat := c.ups.length
 
-theorem after_cases {b a' : State C HE HC} {j : Nat} (h : After k b j a') :
+/-- What a row's downward outlet lowers: its queued writes
+(`Http1Machine.downOut`). -/
+def downMeasure (c : Http1Machine.Conn ε) : Nat := Http1Machine.downSize c.downs
+
+variable (cfg : Config ε)
+
+theorem after_cases {b a' : State ε} {j : Nat} (h : After cfg b j a') :
     a' = b ∨ a' = b.setRow j none := by
   cases h with
   | keep => exact Or.inl rfl
   | remove => exact Or.inr rfl
 
-theorem row_get {a : State C HE HC} {j : Nat} {r : Row C} (h : a.row j = some r) :
+theorem row_get {a : State ε} {j : Nat} {r : Row ε} (h : a.row j = some r) :
     ∃ hj : j < a.rows.length, a.rows[j] = some r := by
   unfold State.row at h
   cases e : a.rows[j]? with
@@ -694,8 +690,9 @@ theorem row_get {a : State C HE HC} {j : Nat} {r : Row C} (h : a.row j = some r)
 
 /-- Setting the slot of row `r` to `v`, below it under `m`, lowers
 the slots' measure. -/
-theorem slots_lower {K : Type} (rk : Rank K) (m : C → K) {a : State C HE HC} {j : Nat} {r : Row C}
-    (h : a.row j = some r) (v : Option (Row C))
+theorem slots_lower {K : Type} (rk : Rank K) (m : Http1Machine.Conn ε → K) {a : State ε}
+    {j : Nat} {r : Row ε}
+    (h : a.row j = some r) (v : Option (Row ε))
     (lt : optLt rk (v.map (fun r => m r.conn)) (some (m r.conn))) :
     slotsLt rk (slotMeasure m (a.setRow j v)) (slotMeasure m a) := by
   obtain ⟨hj, hr⟩ := row_get h
@@ -704,9 +701,9 @@ theorem slots_lower {K : Type} (rk : Rank K) (m : C → K) {a : State C HE HC} {
   exact slotsLt_set _ j _ (by simpa using hj) (by simpa [hr] using lt)
 
 
-theorem up_lower {a a' : State C HE HC} {x : Event HE} (g : GiveUp k a (some x) a') :
-    (Rank.lex natRank (slotsRank k.upRank)).lt
-      (hostUp a', slotMeasure k.upMeasure a') (hostUp a, slotMeasure k.upMeasure a) := by
+theorem up_lower {a a' : State ε} {x : Event} (g : GiveUp cfg a (some x) a') :
+    (Rank.lex natRank (slotsRank natRank)).lt
+      (hostUp a', slotMeasure upMeasure a') (hostUp a, slotMeasure upMeasure a) := by
   cases g with
   | parked h =>
     apply Prod.Lex.left
@@ -715,16 +712,16 @@ theorem up_lower {a a' : State C HE HC} {x : Event HE} (g : GiveUp k a (some x) 
     apply Prod.Lex.left
     simp [hostUp, h, natRank]
   | row np nt first h g af =>
-    rcases after_cases k af with e | e <;> subst e
+    rcases after_cases cfg af with e | e <;> subst e
     · apply Prod.Lex.right
-      exact slots_lower k.upRank k.upMeasure h _ (k.up_lt g)
+      exact slots_lower natRank upMeasure h _ ((connSpec cfg _).up.some_lt g)
     · apply Prod.Lex.right
-      have lower := slots_lower k.upRank k.upMeasure h none trivial
+      have lower := slots_lower natRank upMeasure h none trivial
       simpa [slotMeasure, State.setRow, List.set_set, slotsRank] using lower
 
-theorem down_lower {a a' : State C HE HC} {x : TcpCommand} (g : GiveDown k a (some x) a') :
-    (Rank.lex natRank (slotsRank k.downRank)).lt
-      (hostDown a', slotMeasure k.downMeasure a') (hostDown a, slotMeasure k.downMeasure a) := by
+theorem down_lower {a a' : State ε} {x : TcpCommand} (g : GiveDown cfg a (some x) a') :
+    (Rank.lex natRank (slotsRank natRank)).lt
+      (hostDown a', slotMeasure downMeasure a') (hostDown a, slotMeasure downMeasure a) := by
   cases g with
   | abort h =>
     apply Prod.Lex.left
@@ -733,11 +730,11 @@ theorem down_lower {a a' : State C HE HC} {x : TcpCommand} (g : GiveDown k a (so
     apply Prod.Lex.left
     simp [hostDown, h, na, natRank]
   | row na no first h g af =>
-    rcases after_cases k af with e | e <;> subst e
+    rcases after_cases cfg af with e | e <;> subst e
     · apply Prod.Lex.right
-      exact slots_lower k.downRank k.downMeasure h _ (k.down_lt g)
+      exact slots_lower natRank downMeasure h _ ((connSpec cfg _).down.some_lt g)
     · apply Prod.Lex.right
-      have lower := slots_lower k.downRank k.downMeasure h none trivial
+      have lower := slots_lower natRank downMeasure h none trivial
       simpa [slotMeasure, State.setRow, List.set_set, slotsRank] using lower
 
 end Lower
@@ -745,7 +742,7 @@ end Lower
 /-! ## The spec -/
 
 /-- The host's initial state: empty slots, the listener asked for. -/
-def initial (cfg : Config) : State C HE HC where
+def initial (cfg : Config ε) : State ε where
   rows := List.replicate cfg.rows none
   listening := match cfg.listen with | some _ => .asked | none => .none
   opening := none
@@ -761,27 +758,55 @@ def initial (cfg : Config) : State C HE HC where
   now := 0#u64
   trace := ⟨[], [], [], []⟩
 
-/-- The HTTP/1.1 host on connection `k` with settings `cfg`. -/
-noncomputable def spec (k : Conn C HE HC) (cfg : Config) :
-    Spec (State C HE HC) HostUp (Event HE) (Command HC) TcpCommand where
+/-- What the host promises of an event it gives the application: an HTTP
+event is one the HTTP/1.1 machine promises (`Http1Machine.Up.Promised`) for
+a row of some role. The host's own events promise nothing more. -/
+def Promised (cfg : Config ε) : Event → Prop
+  | .http _ e => ∃ role, Http1Machine.Up.Promised (cfg.setup role) e
+  | _ => True
+
+/-- A call the host gives the TCP host is one a byte-stream command stands
+for (`callOf`), as RFC 9293 section 3.9.1 names them: SEND, CLOSE or ABORT.
+Binding and the active OPEN are the host's own. -/
+def FromStream : TcpCommand → Prop
+  | .call _ c => ∃ s, c = callOf s
+  | _ => True
+
+/-- What every reachable state keeps: its slots, each row a reachable state
+of its role's HTTP/1.1 machine, and what waits to go up or down is what the
+host may give. -/
+structure Kept (cfg : Config ε) (a : State ε) : Prop where
+  rows : a.rows.length = cfg.rows
+  conns : ∀ r, some r ∈ a.rows → (connSpec cfg r.role).Inv r.conn
+  parked : ∀ e, a.parked = some (.up e) → Promised cfg e
+  told : ∀ e, a.told = some e → Promised cfg e
+  order : ∀ x, a.order = some x → FromStream x
+
+/-- The host's invariant: `Kept`, and what it gave is what it may give. -/
+abbrev HostInv (cfg : Config ε) (a : State ε) : Prop :=
+  Kept cfg a ∧ (∀ u ∈ a.trace.up, Promised cfg u) ∧ ∀ d ∈ a.trace.down, FromStream d
+
+/-- The HTTP/1.1 host with settings `cfg`. -/
+noncomputable def spec (cfg : Config ε) :
+    Spec (State ε) HostUp Event Command TcpCommand where
   init a := a = initial cfg
-  Inv a := a.rows.length = cfg.rows ∧ ∀ i r, a.row i = some r → (k.spec r.role).Inv r.conn
-  takeBelow a now xs did a' := ∃ d a₁, Advance k cfg a now d a₁ ∧
-    TakesBelow k cfg (a.bump now).now a₁ xs a' ∧ did = (d || !xs.isEmpty)
-  takeAbove a now ws did a' := ∃ d a₁, Advance k cfg a now d a₁ ∧
-    TakesAbove k (a.bump now).now a₁ ws a' ∧ did = (d || !ws.isEmpty)
+  Inv := HostInv cfg
+  takeBelow a now xs did a' := ∃ d a₁, Advance cfg a now d a₁ ∧
+    TakesBelow cfg (a.bump now).now a₁ xs a' ∧ did = (d || !xs.isEmpty)
+  takeAbove a now ws did a' := ∃ d a₁, Advance cfg a now d a₁ ∧
+    TakesAbove cfg (a.bump now).now a₁ ws a' ∧ did = (d || !ws.isEmpty)
   roomBelow := RoomBelow
   roomAbove := RoomAbove
-  wake := wake k
+  wake := wake cfg
   spent _ := False
   up :=
-    { K := Nat × List (Option k.upK)
-      rank := Rank.lex natRank (slotsRank k.upRank)
-      measure a := (hostUp a, slotMeasure k.upMeasure a)
-      give := GiveUp k
+    { K := Nat × List (Option Nat)
+      rank := Rank.lex natRank (slotsRank natRank)
+      measure a := (hostUp a, slotMeasure upMeasure a)
+      give := GiveUp cfg
       holds a := (∃ e, a.parked = some (.up e)) ∨ a.told ≠ none ∨
-        ∃ i r, a.row i = some r ∧ (k.spec r.role).up.holds r.conn
-      some_lt := fun g => up_lower k g
+        ∃ i r, a.row i = some r ∧ (connSpec cfg r.role).up.holds r.conn
+      some_lt := fun g => up_lower cfg g
       some_holds := by
         intro a a' x h
         cases h with
@@ -800,13 +825,13 @@ noncomputable def spec (k : Conn C HE HC) (cfg : Config) :
           · exact ht nt
           · exact nr i r hr holds }
   down :=
-    { K := Nat × List (Option k.downK)
-      rank := Rank.lex natRank (slotsRank k.downRank)
-      measure a := (hostDown a, slotMeasure k.downMeasure a)
-      give := GiveDown k
+    { K := Nat × List (Option Nat)
+      rank := Rank.lex natRank (slotsRank natRank)
+      measure a := (hostDown a, slotMeasure downMeasure a)
+      give := GiveDown cfg
       holds a := a.abort ≠ none ∨ a.order ≠ none ∨
-        ∃ i r, a.row i = some r ∧ (k.spec r.role).down.holds r.conn
-      some_lt := fun g => down_lower k g
+        ∃ i r, a.row i = some r ∧ (connSpec cfg r.role).down.holds r.conn
+      some_lt := fun g => down_lower cfg g
       some_holds := by
         intro a a' x h
         cases h with
@@ -826,12 +851,11 @@ noncomputable def spec (k : Conn C HE HC) (cfg : Config) :
           · exact nr i r hr holds }
   trace a := a.trace
   AssumesBelow xs := ∀ pair, ∀ run ∈ connectionsBelow pair xs,
-    ∀ role, (k.spec role).AssumesBelow (streamOf pair 0 run)
-  AssumesAbove ws := ∀ pair, ∃ runs : List (List HC),
-    commandsFor pair ws = runs.flatten ∧ ∀ run ∈ runs, ∀ role, (k.spec role).AssumesAbove run
-  GuaranteesUp us := ∀ pair, ∀ run ∈ connectionsUp pair us, ∃ role, (k.spec role).GuaranteesUp run
+    ∀ role, (connSpec cfg role).AssumesBelow (streamOf pair 0 run)
+  AssumesAbove ws := ∀ pair, ∃ runs : List (List Http1Machine.Cmd),
+    commandsFor pair ws = runs.flatten ∧ ∀ run ∈ runs, ∀ role, (connSpec cfg role).AssumesAbove run
+  GuaranteesUp us := ∀ u ∈ us, Promised cfg u
   GuaranteesDown ds := ∀ pair, ∃ runs : List (List StreamCommand),
-    callsFor pair ds = (runs.map (fun run => run.map callOf)).flatten ∧
-      ∀ run ∈ runs, ∃ role, (k.spec role).GuaranteesDown run
+    callsFor pair ds = (runs.map (fun run => run.map callOf)).flatten
 
 end Http1HostSpec
