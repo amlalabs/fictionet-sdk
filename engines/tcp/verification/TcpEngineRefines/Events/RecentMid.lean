@@ -41,7 +41,7 @@ theorem older_timestamp_eq :
 theorem decide_eq_seq (a b : U32) : decide (a = b) = (seq a == seq b) := by
   by_cases e : a = b
   · simp [e]
-  · have : ¬ seq a = seq b := fun h => e ((seq_eq_iff _ _).mp h)
+  · have : ¬ seq a = seq b := fun h => e ((seq_eq _ _).mp h)
     simp [e, this]
 
 /-- The inner tuple of `update_recent`: the timestamp, TS.Recent as it is,

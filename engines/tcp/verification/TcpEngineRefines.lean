@@ -73,6 +73,7 @@ import TcpEngineRefines.Timers.Due
 import TcpEngineRefines.Events.ResetReply
 import TcpEngineRefines.Events.Abort
 import TcpEngineRefines.Events.Close
+import TcpEngineRefines.Events.IllegalOptions
 import TcpEngineRefines.Receive.Accept
 import TcpEngineRefines.Receive.Window
 import TcpEngineRefines.Receive.Text
