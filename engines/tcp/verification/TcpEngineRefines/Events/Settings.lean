@@ -68,20 +68,34 @@ theorem set_diffserv_core (W : World B S)
       Mid W s' a (TcpSpec.stepCore t c (.setDiffserv (byte value))).1 (TcpSpec.releasedBy t c (.setDiffserv (byte value)))
         (TcpSpec.stepCore t c (.setDiffserv (byte value))).2.1 := by
   have r := mid.body.tcb
-  have r' : TcbRel { s.tcb with diffserv := value } { t with diffserv := byte value } :=
-    { r with
-      diffserv := by
-        have bounds := value.hBounds
-        simp only [UScalarTy.numBits] at bounds
-        simp only [byte, UInt8.toNat_ofNat']
-        omega }
-  have k : Keeps t { t with diffserv := byte value } := by constructor <;> rfl
-  obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
-  refine ⟨s', ?_, ?_⟩
-  · simp only [rules.Tcp.command_core, rules.Tcp.set_diffserv, rules.Tcp.tell, hp,
-      bind_ok, TcpSpec.stepCore]
-  · simpa only [TcpSpec.stepCore, TcpSpec.releasedBy, List.nil_append, effect, notice] using m
+  have hb : (byte value).toNat = value.val := by
+    have bounds := value.hBounds
+    simp only [UScalarTy.numBits] at bounds
+    simp only [byte, UInt8.toNat_ofNat']
+    omega
+  have test : (value < 64#u8) = ((byte value).toNat < 64) := by
+    rw [hb]
+    rfl
+  by_cases six : (byte value).toNat < 64
+  · have r' : TcbRel { s.tcb with diffserv := value } { t with diffserv := byte value } :=
+      { r with diffserv := hb.symm }
+    have k : Keeps t { t with diffserv := byte value } := by constructor <;> rfl
+    obtain ⟨s', hp, -, m⟩ := push_fx_mid W
+      (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
+    have lt : value < 64#u8 := by rw [test]; exact six
+    refine ⟨s', ?_, ?_⟩
+    · simp only [rules.Tcp.command_core, rules.Tcp.set_diffserv, lt, ↓reduceIte, rules.Tcp.tell,
+        hp, bind_ok, TcpSpec.stepCore, six]
+    · simpa only [TcpSpec.stepCore, six, ↓reduceIte, TcpSpec.releasedBy, List.nil_append,
+        effect, notice] using m
+  · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp)
+      (by intro p h; cases h)
+    have nlt : ¬ value < 64#u8 := by rw [test]; exact six
+    refine ⟨s', ?_, ?_⟩
+    · simp only [rules.Tcp.command_core, rules.Tcp.set_diffserv, nlt, ↓reduceIte, rules.Tcp.fail,
+        rules.Tcp.tell, hp, bind_ok, TcpSpec.stepCore, six]
+    · simpa only [TcpSpec.stepCore, six, ↓reduceIte, TcpSpec.releasedBy, List.nil_append,
+        effect, notice, error] using m
 
 theorem set_ttl_core (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}

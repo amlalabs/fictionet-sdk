@@ -48,7 +48,12 @@ inductive types.IpOutput (B : Type _) where
     Visibility: public -/
 @[discriminant isize]
 inductive host.IpOutput (B : Type _) where
-| Send : host.SocketPair → types.IpOutput B → host.IpOutput B
+| Send :
+  host.SocketPair →
+  types.IpOutput B →
+  Std.U8 →
+  Std.U32 →
+  host.IpOutput B
 | Advise : fictionet_core.endpoints.Advice → host.IpOutput B
 
 end fictionet_engine_tcp

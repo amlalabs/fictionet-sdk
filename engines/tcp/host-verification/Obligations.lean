@@ -73,7 +73,8 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
     ∀ s', host.TcpHost.closed ip env.asRef asMut clone world s i = ok s' →
       s'.report = s.report ∨ ∃ out,
         s'.report = some (.Send
-          ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ (.Send out)) ∧
+          ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ (.Send out)
+          0#u8 host.RECEIVER_DEFAULT) ∧
         [TcpEngineRefines.effect env.view (.Segment out.segment)] =
           TcpSpec.resetReply (TcpEngineRefines.segment env.view i.arrival.segment)
   reset : ∀ {S : Type} (env : TcpEngineRefines.World B S) (i : host.Incoming B),

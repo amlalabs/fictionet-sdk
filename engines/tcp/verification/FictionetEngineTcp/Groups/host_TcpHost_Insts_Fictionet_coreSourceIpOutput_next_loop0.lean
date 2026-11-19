@@ -7,6 +7,7 @@ public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_is_empty
@@ -26,6 +27,7 @@ public import FictionetEngineTcp.Groups.host_Listener
 public import FictionetEngineTcp.Groups.host_Row
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_TcpHost_release
+public import FictionetEngineTcp.Groups.host_TcpHost_diffserv_of
 public import FictionetEngineTcp.Groups.host_TcpHost_pair_at
 public import FictionetEngineTcp.Groups.Tcp_Insts_Fictionet_coreSourceDownIpOutput_next
 @[expose] public section
@@ -67,9 +69,10 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
     (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize)
     × Std.U32 × (Option host.Answer) × (Option (host.IpOutput B)) × Bool ×
     (Option fictionet_core.endpoints.Advice) × (Option (host.SocketPair ×
-    (types.Command B))) × (Option (host.SocketPair × Std.Usize)) ×
-    (fictionet_core.queue.Queue Std.Usize M) × (Option fictionet_core.Time) ×
-    (Option Std.U64) × (Array Std.U64 8#usize))
+    (types.Command B))) × (Option fictionet_core.endpoints.Binding) × (Option
+    (host.SocketPair × Std.Usize)) × (fictionet_core.queue.Queue Std.Usize M)
+    × (Option fictionet_core.Time) × (Option Std.U64) × Std.U64 × (Array
+    Std.U64 8#usize))
   := do
   if left > 0#usize
   then
@@ -80,11 +83,15 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
       ok (none, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
         self.next_ephemeral, self.answer, self.report, self.report_turn,
-        self.pending, self.held, self.located, q, self.earliest,
-        self.quiet_until, self.drops)
+        self.pending, self.held, self.unbinding, self.located, q,
+        self.earliest, self.quiet_until, self.now, self.drops)
     | some «at» =>
       let pair ←
         host.TcpHost.pair_at fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self with sending := q } «at»
+      let (diffserv, receiver_limit) ←
+        host.TcpHost.leaving fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst WorldInst { self with sending := q } «at»
       let ((request, more), self1) ←
@@ -115,11 +122,13 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
             coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self3
             left1
         | some pair1 =>
-          ok (some (host.IpOutput.Send pair1 request1), self3.ip, self3.config,
-            self3.settings, self3.listeners, self3.connections, self3.index,
-            self3.isn_key, self3.port_key, self3.next_ephemeral, self3.answer,
-            self3.report, true, self3.pending, self3.held, self3.located,
-            self3.sending, self3.earliest, self3.quiet_until, self3.drops)
+          ok (some (host.IpOutput.Send pair1 request1 diffserv receiver_limit),
+            self3.ip, self3.config, self3.settings, self3.listeners,
+            self3.connections, self3.index, self3.isn_key, self3.port_key,
+            self3.next_ephemeral, self3.answer, self3.report, true,
+            self3.pending, self3.held, self3.unbinding, self3.located,
+            self3.sending, self3.earliest, self3.quiet_until, self3.now,
+            self3.drops)
   else
     let (o, o1) := core.option.Option.take self.report
     match o with
@@ -127,14 +136,14 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
       ok (none, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
         self.next_ephemeral, self.answer, o1, self.report_turn, self.pending,
-        self.held, self.located, self.sending, self.earliest, self.quiet_until,
-        self.drops)
+        self.held, self.unbinding, self.located, self.sending, self.earliest,
+        self.quiet_until, self.now, self.drops)
     | some _ =>
       ok (o, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
         self.next_ephemeral, self.answer, o1, false, self.pending, self.held,
-        self.located, self.sending, self.earliest, self.quiet_until,
-        self.drops)
+        self.unbinding, self.located, self.sending, self.earliest,
+        self.quiet_until, self.now, self.drops)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::IpOutput<B>> for fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::next]: loop 1:
@@ -159,9 +168,10 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
     (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize)
     × Std.U32 × (Option host.Answer) × (Option (host.IpOutput B)) × Bool ×
     (Option fictionet_core.endpoints.Advice) × (Option (host.SocketPair ×
-    (types.Command B))) × (Option (host.SocketPair × Std.Usize)) ×
-    (fictionet_core.queue.Queue Std.Usize M) × (Option fictionet_core.Time) ×
-    (Option Std.U64) × (Array Std.U64 8#usize))
+    (types.Command B))) × (Option fictionet_core.endpoints.Binding) × (Option
+    (host.SocketPair × Std.Usize)) × (fictionet_core.queue.Queue Std.Usize M)
+    × (Option fictionet_core.Time) × (Option Std.U64) × Std.U64 × (Array
+    Std.U64 8#usize))
   := do
   if left > 0#usize
   then
@@ -172,11 +182,15 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
       ok (none, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
         self.next_ephemeral, self.answer, self.report, self.report_turn,
-        self.pending, self.held, self.located, q, self.earliest,
-        self.quiet_until, self.drops)
+        self.pending, self.held, self.unbinding, self.located, q,
+        self.earliest, self.quiet_until, self.now, self.drops)
     | some «at» =>
       let pair ←
         host.TcpHost.pair_at fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self with sending := q } «at»
+      let (diffserv, receiver_limit) ←
+        host.TcpHost.leaving fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst WorldInst { self with sending := q } «at»
       let ((request, more), self1) ←
@@ -207,11 +221,13 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
             coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self3
             left1
         | some pair1 =>
-          ok (some (host.IpOutput.Send pair1 request1), self3.ip, self3.config,
-            self3.settings, self3.listeners, self3.connections, self3.index,
-            self3.isn_key, self3.port_key, self3.next_ephemeral, self3.answer,
-            self3.report, true, self3.pending, self3.held, self3.located,
-            self3.sending, self3.earliest, self3.quiet_until, self3.drops)
+          ok (some (host.IpOutput.Send pair1 request1 diffserv receiver_limit),
+            self3.ip, self3.config, self3.settings, self3.listeners,
+            self3.connections, self3.index, self3.isn_key, self3.port_key,
+            self3.next_ephemeral, self3.answer, self3.report, true,
+            self3.pending, self3.held, self3.unbinding, self3.located,
+            self3.sending, self3.earliest, self3.quiet_until, self3.now,
+            self3.drops)
   else
     let (o, o1) := core.option.Option.take self.report
     match o with
@@ -219,14 +235,14 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
       ok (none, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
         self.next_ephemeral, self.answer, o1, self.report_turn, self.pending,
-        self.held, self.located, self.sending, self.earliest, self.quiet_until,
-        self.drops)
+        self.held, self.unbinding, self.located, self.sending, self.earliest,
+        self.quiet_until, self.now, self.drops)
     | some _ =>
       ok (o, self.ip, self.config, self.settings, self.listeners,
         self.connections, self.index, self.isn_key, self.port_key,
         self.next_ephemeral, self.answer, o1, false, self.pending, self.held,
-        self.located, self.sending, self.earliest, self.quiet_until,
-        self.drops)
+        self.unbinding, self.located, self.sending, self.earliest,
+        self.quiet_until, self.now, self.drops)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::host::{impl fictionet_core::Source<fictionet_engine_tcp::host::IpOutput<B>> for fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::next]:
@@ -256,8 +272,8 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next
       match o2 with
       | none =>
         let left ← fictionet_core.queue.Queue.impl.len self.sending
-        let (o4, t, c, s, e, t1, h, a, a1, i, o5, o6, b1, o7, o8, o9, q, o10,
-          o11, a2) ←
+        let (o4, t, c, s, e, t1, h, a, a1, i, o5, o6, b1, o7, o8, o9, o10, q,
+          o11, o12, i1, a2) ←
           host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
             fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
@@ -278,10 +294,12 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next
             report_turn := b1,
             pending := o7,
             held := o8,
-            located := o9,
+            unbinding := o9,
+            located := o10,
             sending := q,
-            earliest := o10,
-            quiet_until := o11,
+            earliest := o11,
+            quiet_until := o12,
+            now := i1,
             drops := a2
           })
       | some _ =>
@@ -289,8 +307,8 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next
           { self with report := o3, report_turn := false, pending := o1 })
     else
       let left ← fictionet_core.queue.Queue.impl.len self.sending
-      let (o2, t, c, s, e, t1, h, a, a1, i, o3, o4, b1, o5, o6, o7, q, o8, o9,
-        a2) ←
+      let (o2, t, c, s, e, t1, h, a, a1, i, o3, o4, b1, o5, o6, o7, o8, q, o9,
+        o10, i1, a2) ←
         host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
           fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
@@ -311,10 +329,12 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next
           report_turn := b1,
           pending := o5,
           held := o6,
-          located := o7,
+          unbinding := o7,
+          located := o8,
           sending := q,
-          earliest := o8,
-          quiet_until := o9,
+          earliest := o9,
+          quiet_until := o10,
+          now := i1,
           drops := a2
         })
   | some a => ok (some (host.IpOutput.Advise a), { self with pending := o1 })
