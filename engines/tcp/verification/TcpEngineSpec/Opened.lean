@@ -183,7 +183,7 @@ theorem ackAdvance_opened (t : Tcb) (c : Choice) (p : Segment) (ack : Int) (h : 
     exact h
   · exact h
 
-theorem ackAdvance_state (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
+theorem opened_ackAdvance_state (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
     (ackAdvance t c p ack).state = t.state := by
   unfold ackAdvance
   dsimp only
@@ -217,7 +217,7 @@ theorem receiveAck_opened (t : Tcb) (c : Choice) (p : Segment) (ack : Int) (h : 
     (receiveAck t c p ack).1.Opened := by
   have state : (ackWindow t p ack (reactEcn t (ackAdvance t c p ack) p)).state = t.state := by
     unfold ackWindow reactEcn
-    repeat' (first | exact ackAdvance_state t c p ack | split)
+    repeat' (first | exact opened_ackAdvance_state t c p ack | split)
   have hu := ackFin_opened t ack _
     (ackWindow_opened t p ack _ (reactEcn_opened t _ p (ackAdvance_opened t c p ack h))) state
   unfold receiveAck
@@ -1047,7 +1047,7 @@ theorem step_unacked (t : Tcb) (c : Choice) (time : Tick) (ev : Event) (wf : t.W
 #print axioms ackFin_opened
 #print axioms retransmitHead_opened
 #print axioms ackAdvance_opened
-#print axioms ackAdvance_state
+#print axioms opened_ackAdvance_state
 #print axioms sendFin_opened
 #print axioms dispatch_opened
 #print axioms receiveAck_opened
