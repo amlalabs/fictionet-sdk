@@ -273,13 +273,17 @@ theorem too_large_none {w m : Nat} (hn : ∀ a', ¬ Http3Engine.CoreStep c a (.s
 theorem live_section_too_large (h : Rel c s a) (closed : a.closed = false) (w m : U64)
     (ready : Http3Engine.InputReady c a (.sectionTooLarge w.val m.val)) :
     ∃ o, Http3.prepare_live s (.SectionTooLarge w m) = ok o ∧
-      Prepared c s a (.sectionTooLarge w.val m.val) o := by
+      Prepared c s a (.sectionTooLarge w.val m.val) o ∧
+      ∀ q, o = some q → PreparedTo c s a (.sectionTooLarge w.val m.val) q
+        (Http3Engine.receiveSectionTooLarge c a w.val) := by
   classical
   have hiff := fun a' => sectionTooLarge_iff (c := c) (s := a) (s' := a') (id := w.val) m.hBounds
   have no : (∀ a', ¬ Http3Engine.CoreStep c a (.sectionTooLarge w.val m.val) a') →
       ∃ o, (ok none : Result (Option (fictionet_engine_http3.Transition × fictionet_engine_http3.Charge))) = ok o ∧
-        Prepared c s a (.sectionTooLarge w.val m.val) o :=
-    fun hn => ⟨none, rfl, too_large_none hn⟩
+        Prepared c s a (.sectionTooLarge w.val m.val) o ∧
+        ∀ q, o = some q → PreparedTo c s a (.sectionTooLarge w.val m.val) q
+          (Http3Engine.receiveSectionTooLarge c a w.val) :=
+    fun hn => ⟨none, rfl, too_large_none hn, fun _ e => by cases e⟩
   simp only [Http3.prepare_live, Http3.prepare_section_too_large]
   have hfm := h.config.fieldMax
   by_cases small : m.val ≤ c.fieldMax ∨ m.val < 32
@@ -362,19 +366,48 @@ theorem live_section_too_large (h : Rel c s a) (closed : a.closed = false) (w m 
     { s.charge with application := i1, application_items := i2, mandatory := i5 }
     ⟨by show i1.val = _; rw [hi1v, hiv'], by show i2.val = _; rw [hi2v]; simp⟩
     (by show i5.val = _; rw [hi5v, hi4v]; cases ab <;> simp) ⟨rfl, rfl⟩
-  refine ⟨some (.TooLarge k w (largeRow v ab) ab,
-      { s.charge with application := i1, application_items := i2, mandatory := i5 }), ?_,
-    _, step_core h.toCore closed ready cstep (Or.inl (by rw [refusedLarge_closed]; exact closed)), chg,
-    fun wi => ?_⟩
-  · simp only [hi, hi1, hi2, one_if_spec, bind_ok, e1, hi4, hi5]
-    simp [largeRow, hw]
-  · have b := (within_iff chg).mp wi
+  have pt : PreparedTo c s a (.sectionTooLarge w.val m.val) (.TooLarge k w (largeRow v ab) ab,
+      { s.charge with application := i1, application_items := i2, mandatory := i5 })
+      (Http3Engine.receiveSectionTooLarge c a w.val) := by
+    rw [heq]
+    refine ⟨step_core h.toCore closed ready cstep (Or.inl (by rw [refusedLarge_closed]; exact closed)), chg,
+      fun wi => ?_⟩
+    have b := (within_iff chg).mp wi
     have hr' : kind rs[k.val].2.kind = .request := hreq
     obtain ⟨s', hs'', hc', hr''⟩ := too_large_commit h.toCore rs hrs hnd hids hst k hk hr' ab
       (by rw [hw]; exact b)
     rw [hw] at hs'' hr''
     exact ⟨s', by simp only [Http3.commit]; exact hs'', hc', ⟨hr'', by rw [hc']; exact b⟩⟩
+  refine ⟨some (.TooLarge k w (largeRow v ab) ab,
+      { s.charge with application := i1, application_items := i2, mandatory := i5 }), ?_,
+    pt.prepared, fun q hq => by cases hq; exact pt⟩
+  simp only [hi, hi1, hi2, one_if_spec, bind_ok, e1, hi4, hi5]
+  simp [largeRow, hw]
 
 #print axioms live_section_too_large
+
+/-- A section whose size passes 64 bits reaches the engine as `u64::MAX`:
+`SectionTooLarge w u64::MAX`. From a related state, for lines the reader has
+read, the spec's core steps at the real size and at `u64::MAX` are the same
+both ways (`Interface.sectionTooLarge_saturate_iff`, under the engine's
+field limit bound `Small.fieldMax`), and their successor is
+`receiveSectionTooLarge` either way, so `live_section_too_large` at
+`u64::MAX` decides the real size too. The step 5 reader saturates the sum to
+`u64::MAX`. -/
+theorem too_large_saturated (h : Core c s a) (id : Nat) {limits : Qpack.Limits} {bytes : Http3Engine.Bytes}
+    {lines : List Qpack.Rep} (lengthBound : Http3Engine.VarInt bytes.length)
+    (parsed : Qpack.Interface.readReps limits bytes = .ok lines)
+    (big : 2 ^ 64 ≤ (lines.map Http3Engine.representationMinimum).sum) (a' : Http3Engine.Connection) :
+    (Http3Engine.CoreStep c a (.sectionTooLarge id (lines.map Http3Engine.representationMinimum).sum) a' ↔
+      Http3Engine.CoreStep c a (.sectionTooLarge id (U64.max : Nat)) a') ∧
+    (Http3Engine.CoreStep c a (.sectionTooLarge id (U64.max : Nat)) a' →
+      a' = Http3Engine.receiveSectionTooLarge c a id) := by
+  have small : c.fieldMax < 2 ^ 62 := by rw [h.config.fieldMax]; exact h.small.fieldMax
+  have hm : (U64.max : Nat) = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
+  rw [hm]
+  exact ⟨sectionTooLarge_saturate_iff lengthBound parsed big small,
+    fun st => ((sectionTooLarge_iff (by omega)).mp st).1⟩
+
+#print axioms too_large_saturated
 
 end Http3EngineRefines

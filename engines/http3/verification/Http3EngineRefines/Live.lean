@@ -139,7 +139,8 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
     exact ⟨o, ho, hp⟩
   | SectionTooLarge w m =>
     subst he
-    exact live_section_too_large h closed w m ready
+    obtain ⟨o, ho, hp, _⟩ := live_section_too_large h closed w m ready
+    exact ⟨o, ho, hp⟩
   | IncreasePush push =>
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_increase_push h closed push ready

@@ -139,13 +139,13 @@ theorem server_open_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.C
         .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧ Rel c s1 (serverOpened c n) ∧
       Http3Engine.Run c (Http3Engine.initial c n)
         [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0] (serverOpened c n) ∧
-      100 ≤ c.maxBidirectional := by
+      100 ≤ c.maxBidirectional ∧ s1.config = cfg := by
   obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted remembered
   rw [started] at ho
   simp only [ok.injEq] at ho
   subst ho
   obtain ⟨_, _, _, scalar⟩ := hs
-  obtain ⟨_, s4, _, _, _, t4, _, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
+  obtain ⟨_, s4, _, _, _, t4, cfg4, rel4, run4⟩ := control_run hc n setup attempted accepted remembered s started 3#u64
     (by simp [server]) (by simp [Http3Engine.VarInt, Http3Spec.varintMax, Wire.Varint.max])
   have q4 := quiet_sent c n 3
   have qo : Quiet (serverOpened c n) := quiet_put q4 0 requestRow
@@ -163,7 +163,7 @@ theorem server_open_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.C
     rw [← server_request_eq n server]; exact peer_unique q4 (by rw [server_request_eq n server]; exact qo)
   obtain ⟨so, hso, relo⟩ := take rel4 (ev := .PeerOpen 0#u64) rfl sto uno (fun _ => quiet_bounded qo _)
   exact ⟨so, takes_append t4 (.cons _ _ _ _ _ hso (.nil _)), relo, run_append run4 (.cons _ _ _ _ _ sto (.nil _)),
-    (scalar.2.2.1 server).1⟩
+    (scalar.2.2.1 server).1, by rw [handle_config rel4 (ev := .PeerOpen 0#u64) rfl hso, cfg4]⟩
 
 /-- The server stops reading request `0`, then rejects it. Every event is
 taken by `handle`; each engine state is related to the named spec state; and

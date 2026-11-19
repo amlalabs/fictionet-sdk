@@ -288,7 +288,7 @@ theorem goaway_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
         [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0, .sendGoaway 0,
           .peerOpen 4, .drain 5 2, .gracefulClose]
         (Http3Engine.connectionError (goawayDrained c n (decide (Http3Engine.DecoderRequired c))) .noError) := by
-  obtain ⟨so, t5, relo, run5, bidi⟩ := server_open_run hc n setup attempted accepted remembered server s started
+  obtain ⟨so, t5, relo, run5, bidi, _⟩ := server_open_run hc n setup attempted accepted remembered server s started
   have qo : Quiet (serverOpened c n) := quiet_put (quiet_sent c n 3) 0 requestRow
   set d := decide (Http3Engine.DecoderRequired c) with hd
   -- GOAWAY 0
