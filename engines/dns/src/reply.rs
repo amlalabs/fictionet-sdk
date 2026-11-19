@@ -137,13 +137,12 @@ pub enum HeaderAction {
     Answer,
 }
 
-/// A truncated reply: TCP already, or EDNS at the largest size, leaves no
-/// larger transport.
+/// A truncated reply (RFC 2181 section 9): over UDP the lookup moves to
+/// TCP, whatever size it offered, since the responder may use a smaller
+/// UDP limit of its own (RFC 6891 sections 6.2.3 to 6.2.5); over TCP
+/// nothing larger is left.
 fn truncation<const S: usize, const A: usize>(p: &Pending<S, A>) -> HeaderAction {
     if p.tcp {
-        return HeaderAction::Truncated;
-    }
-    if p.edns & (p.udp_size == 65535) {
         return HeaderAction::Truncated;
     }
     HeaderAction::Tcp
