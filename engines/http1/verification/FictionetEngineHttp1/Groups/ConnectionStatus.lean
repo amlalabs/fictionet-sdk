@@ -9,12 +9,15 @@ public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.RequestFacts
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Handoff
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Held
 public import FictionetEngineHttp1.Groups.Below
+public import FictionetEngineHttp1.Groups.RecoveryHistory
+public import FictionetEngineHttp1.Groups.RequestControl
+public import FictionetEngineHttp1.Groups.ReadActivity
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,6 +35,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
+/-- [fictionet_engine_http1::ConnectionStatus]
+    Source: 'engines/http1/src/lib.rs' -/
+structure ConnectionStatus where
+  live : Bool
+  peer_ended : Bool
+  peer11 : Bool
+
 /-- [fictionet_engine_http1::Http1]
     Source: 'engines/http1/src/lib.rs'
     Visibility: public -/
@@ -49,16 +59,10 @@ structure Http1 (B : Type _) (H : Type _) (K : Type _) (C : Type _) (HEAD :
   pending : Std.Usize
   oldest : Std.Usize
   first : Std.U64
-  recovery_gate : Bool
   next_number : Std.U64
   errors : Std.Usize
   unrepeatable : Std.Usize
-  stop_requests : Bool
   process_limit : Option Std.U64
-  stop_processing : Bool
-  peer11 : Bool
-  peer_ended : Bool
-  live : Bool
   handed : Bool
   pending_handoff : Option Handoff
   now : Std.U64
@@ -70,17 +74,39 @@ structure Http1 (B : Type _) (H : Type _) (K : Type _) (C : Type _) (HEAD :
   user_octets : Std.Usize
   parked : Std.Usize
   abandoned : Option Std.U64
-  last_complete_closed : Bool
-  pipelined : Bool
   segment : Option (Held B)
   carry : Option fictionet_codec.parse.Span
-  started : Bool
-  again : Bool
   head_at : Std.Usize
   field_rows : Array Std.Usize LINES
   visible_fields : Option Std.Usize
   below : Below
-  settled : Bool
   overrun : Bool
+  connection : ConnectionStatus
+  reading : ReadActivity
+  requests : RequestControl
+  history : RecoveryHistory
+
+/-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ConnectionStatus}::clone]:
+    Source: 'engines/http1/src/lib.rs'
+    Visibility: public -/
+def ConnectionStatus.Insts.CoreCloneClone.clone
+  (self : ConnectionStatus) : Result ConnectionStatus := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::ConnectionStatus}]
+    Source: 'engines/http1/src/lib.rs' -/
+@[reducible]
+def ConnectionStatus.Insts.CoreCloneClone : core.clone.Clone ConnectionStatus
+  := {
+  clone := ConnectionStatus.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_http1::{impl core::marker::Copy for fictionet_engine_http1::ConnectionStatus}]
+    Source: 'engines/http1/src/lib.rs' -/
+@[reducible]
+def ConnectionStatus.Insts.CoreMarkerCopy : core.marker.Copy ConnectionStatus
+  := {
+  cloneInst := ConnectionStatus.Insts.CoreCloneClone
+}
 
 end fictionet_engine_http1

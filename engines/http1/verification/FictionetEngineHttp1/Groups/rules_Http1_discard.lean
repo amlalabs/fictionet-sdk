@@ -5,7 +5,7 @@ public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_active
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,6 +49,12 @@ def rules.Http1.discard
   rules.Http1.active coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst
-    { self with segment := o, carry := none, again := false }
+    {
+      self
+        with
+        segment := o,
+        carry := none,
+        reading := { self.reading with again := false }
+    }
 
 end fictionet_engine_http1

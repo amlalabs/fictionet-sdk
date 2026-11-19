@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_lower
-public import FictionetEngineHttp1.Groups.fields_member_loop0
+public import FictionetEngineHttp1.Groups.fields_Quoting
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,14 +22,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::fields::Facts]
-    Source: 'engines/http1/src/fields.rs' -/
-structure fields.Facts where
+/-- [fictionet_engine_http1::fields::ConnectionOptions]
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
+structure fields.ConnectionOptions where
   close : Bool
   upgrade : Bool
+
+/-- [fictionet_engine_http1::fields::Facts]
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
+structure fields.Facts where
   expects : Bool
   coded : Bool
   protocols : Bool
+  connection : fields.ConnectionOptions
 
 /-- [fictionet_engine_http1::fields::{impl core::clone::Clone for fictionet_engine_http1::fields::Facts}::clone]:
     Source: 'engines/http1/src/fields.rs'
@@ -52,20 +59,43 @@ def fields.Facts.Insts.CoreMarkerCopy : core.marker.Copy fields.Facts := {
   cloneInst := fields.Facts.Insts.CoreCloneClone
 }
 
+/-- [fictionet_engine_http1::fields::{impl core::clone::Clone for fictionet_engine_http1::fields::ConnectionOptions}::clone]:
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
+def fields.ConnectionOptions.Insts.CoreCloneClone.clone
+  (self : fields.ConnectionOptions) : Result fields.ConnectionOptions := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_http1::fields::{impl core::clone::Clone for fictionet_engine_http1::fields::ConnectionOptions}]
+    Source: 'engines/http1/src/fields.rs' -/
+@[reducible]
+def fields.ConnectionOptions.Insts.CoreCloneClone : core.clone.Clone
+  fields.ConnectionOptions := {
+  clone := fields.ConnectionOptions.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_http1::fields::{impl core::marker::Copy for fictionet_engine_http1::fields::ConnectionOptions}]
+    Source: 'engines/http1/src/fields.rs' -/
+@[reducible]
+def fields.ConnectionOptions.Insts.CoreMarkerCopy : core.marker.Copy
+  fields.ConnectionOptions := {
+  cloneInst := fields.ConnectionOptions.Insts.CoreCloneClone
+}
+
 /-- [fictionet_engine_http1::fields::{fictionet_engine_http1::fields::Facts}::NONE]
     Source: 'engines/http1/src/fields.rs' -/
 @[global_simps, irreducible]
 def fields.Facts.NONE : fields.Facts :=
   {
-    close := false,
-    upgrade := false,
     expects := false,
     coded := false,
-    protocols := false
+    protocols := false,
+    connection := { close := false, upgrade := false }
   }
 
 /-- [fictionet_engine_http1::fields::line]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 def fields.line
   (facts : fields.Facts) («name» : Slice Std.U8) (value : Slice Std.U8) :
   Result fields.Facts
@@ -93,7 +123,11 @@ def fields.line
       {
         facts
           with
-          close := (facts.close || b1), upgrade := (facts.upgrade || b2)
+          connection :=
+            {
+              close := (facts.connection.close || b1),
+              upgrade := (facts.connection.upgrade || b2)
+            }
       }
   else
     let s1 ←
@@ -135,7 +169,8 @@ def fields.line
         else ok facts
 
 /-- [fictionet_engine_http1::fields::facts_of]: loop 0:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.facts_of_loop
   {H : Type _} (HeadInst : fields.Head H) (head : H) (octets : Slice Std.U8)
@@ -159,7 +194,8 @@ def fields.facts_of_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::facts_of]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 def fields.facts_of
   {H : Type _} (HeadInst : fields.Head H) (head : H) :
   Result fields.Facts
