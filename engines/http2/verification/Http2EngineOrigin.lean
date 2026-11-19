@@ -406,6 +406,133 @@ theorem normalize_loop_spec (o : Slice U8) (e : Usize) (he : e.val ≤ o.val.len
       rw [seg_nil o _ _ hge]
       rfl
 
-end Http2EngineOrigin
 
-#print axioms Http2EngineOrigin.normalize_loop_spec
+/-! ## Copies within scratch -/
+
+theorem seg_wrote (s s' : Slice U8) (a : Nat) (w : List U8) (h : Wrote s s' a w) (x y : Nat)
+    (hy : y ≤ a) : seg s' x y = seg s x y :=
+  seg_congr s s' x y h.1 (fun i _ hi => h.2.2.2 i (Or.inl (by omega)))
+
+theorem put_copy_loop_spec (t : Usize) :
+    ∀ (n : Nat) (k out : Usize) (s : Slice U8), t.val - k.val ≤ n → k.val ≤ t.val →
+      t.val ≤ out.val → out.val + (t.val - k.val) ≤ s.val.length →
+      Puts (fictionet_engine_http2.fields.put_copy_loop s t out k) s out.val
+        (seg s k.val t.val) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro k out s hn hk hta hroom
+    rw [fictionet_engine_http2.fields.put_copy_loop]
+    by_cases hlt : k < t
+    · have hltv : k.val < t.val := (UScalar.lt_equiv _ _).mp hlt
+      have hs : s.val.length ≤ Usize.max := s.property
+      obtain ⟨n1, s1, hp1, hn1, w1⟩ := put_spec s out (s.val[k.val]'(by omega)) (by omega)
+      simp only [List.length_cons, List.length_nil, Nat.zero_add] at hn1
+      obtain ⟨k1, hk1, hk1v⟩ := usize_add k 1#usize (by simp; omega)
+      have hk1v' : k1.val = k.val + 1 := by simpa using hk1v
+      obtain ⟨n2, s2, hr, hn2, w2⟩ := ih (t.val - k1.val) (by omega) k1 n1 s1 le_rfl (by omega)
+        (by omega) (by rw [w1.1]; omega)
+      have hseg : seg s k.val t.val = s.val[k.val]'(by omega) :: seg s1 k1.val t.val := by
+        rw [seg_cons s _ _ hltv (by omega), hk1v', seg_wrote s s1 out.val _ w1 _ _ hta]
+      refine ⟨n2, s2, ?_, ?_, ?_⟩
+      · simp only [hlt, ↓reduceIte, sindex_ok s k (by omega), bind_ok]
+        rw [hp1]; simp [hk1, hr]
+      · rw [hn2, hn1, hseg]; simp; omega
+      · rw [hseg]; exact wrote_cons s s1 s2 _ _ _ w1 (by rw [← hn1]; exact w2)
+    · have hge : t.val ≤ k.val := by have := (UScalar.lt_equiv k t).not.mp hlt; omega
+      simp only [hlt, ↓reduceIte]
+      rw [seg_nil s _ _ hge]
+      exact ⟨out, s, rfl, by simp, wrote_nil s _ (by omega)⟩
+
+/-- RFC 3986 section 6.2.3: `put_copy` copies `scratch[from..to]` to `at`. -/
+theorem put_copy_spec (s : Slice U8) (fr t a : Usize) (hft : fr.val ≤ t.val)
+    (hta : t.val ≤ a.val) (hroom : a.val + (t.val - fr.val) ≤ s.val.length) :
+    Puts (fictionet_engine_http2.fields.put_copy s fr t a) s a.val (seg s fr.val t.val) :=
+  put_copy_loop_spec t _ fr a s le_rfl hft hta hroom
+
+/-! ## Characters as UTF-8 (`uriString`, then `ascii`) -/
+
+theorem octet_lt (b : U8) : (octet b < 128) = (b < 128#u8) := by
+  apply u8_all (fun b => (octet b < 128) = (b < 128#u8))
+  decide +kernel
+
+theorem latin1_high_octet : ∀ b : U8, ¬ b < 128#u8 →
+    latin1 (octet b) = [octet (192#u8 ||| (⟨b.bv >>> 6⟩ : U8)),
+      octet (128#u8 ||| (b &&& 63#u8))] := by
+  intro b
+  apply u8_all (fun b => ¬ b < 128#u8 → latin1 (octet b) = [octet (192#u8 ||| (⟨b.bv >>> 6⟩ : U8)),
+      octet (128#u8 ||| (b &&& 63#u8))])
+  decide +kernel
+
+theorem latin1_low_octet : ∀ b : U8, b < 128#u8 → latin1 (octet b) = [octet b] := by
+  intro b
+  apply u8_all (fun b => b < 128#u8 → latin1 (octet b) = [octet b])
+  decide +kernel
+
+theorem put_char_spec (s : Slice U8) (a : Usize) (b : U8)
+    (h : a.val + (latin1 (octet b)).length ≤ s.val.length) :
+    ∃ w, Puts (fictionet_engine_http2.fields.put_char s a b) s a.val w ∧
+      w.map octet = latin1 (octet b) := by
+  unfold fictionet_engine_http2.fields.put_char
+  by_cases hb : b < 128#u8
+  · rw [latin1_low_octet b hb] at h ⊢
+    simp only [List.length_singleton] at h
+    exact ⟨[b], by simpa [hb] using put_spec s a b (by omega), rfl⟩
+  · rw [latin1_high_octet b hb] at h ⊢
+    simp only [List.length_cons, List.length_nil] at h
+    have hs : s.val.length ≤ Usize.max := s.property
+    obtain ⟨z, hz, hzv, hzb⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec (x := b) (y := 6#i32)
+      (by simp) (by simp))
+    have hz' : z = ⟨b.bv >>> 6⟩ := by
+      cases z; simp at hzb; simp [hzb]
+    obtain ⟨n1, s1, hp1, hn1, w1⟩ := put_spec s a (192#u8 ||| (⟨b.bv >>> 6⟩ : U8)) (by omega)
+    simp only [List.length_cons, List.length_nil, Nat.zero_add] at hn1
+    obtain ⟨n2, s2, hp2, hn2, w2⟩ := put_spec s1 n1 (128#u8 ||| (b &&& 63#u8))
+      (by rw [w1.1]; omega)
+    simp only [List.length_cons, List.length_nil, Nat.zero_add] at hn2
+    refine ⟨[192#u8 ||| (⟨b.bv >>> 6⟩ : U8), 128#u8 ||| (b &&& 63#u8)], ⟨n2, s2, ?_, by simp; omega,
+      wrote_cons s s1 s2 _ _ _ w1 (by rw [← hn1]; exact w2)⟩, rfl⟩
+    simp only [hb, ↓reduceIte, hz, bind_ok, hz', lift]
+    rw [hp1]; simp [hp2]
+
+
+theorem put_chars_loop_spec (t : Usize) :
+    ∀ (n : Nat) (k out : Usize) (s : Slice U8), t.val - k.val ≤ n → k.val ≤ t.val →
+      t.val ≤ out.val →
+      out.val + (((seg s k.val t.val).map octet).flatMap latin1).length ≤ s.val.length →
+      ∃ w, Puts (fictionet_engine_http2.fields.put_chars_loop s t out k) s out.val w ∧
+        w.map octet = ((seg s k.val t.val).map octet).flatMap latin1 := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro k out s hn hk hta hroom
+    rw [fictionet_engine_http2.fields.put_chars_loop]
+    by_cases hlt : k < t
+    · have hltv : k.val < t.val := (UScalar.lt_equiv _ _).mp hlt
+      have hs : s.val.length ≤ Usize.max := s.property
+      have hcons := seg_cons s _ _ hltv (by omega)
+      rw [hcons] at hroom ⊢
+      simp only [List.map_cons, List.flatMap_cons, List.length_append] at hroom
+      obtain ⟨w1, ⟨n1, s1, hp1, hn1, wr1⟩, hw1⟩ := put_char_spec s out (s.val[k.val]'(by omega))
+        (by omega)
+      have hl1 : w1.length = (latin1 (octet (s.val[k.val]'(by omega)))).length := by
+        rw [← hw1, List.length_map]
+      have hl1' : 1 ≤ w1.length := by rw [hl1]; unfold latin1; split <;> simp
+      obtain ⟨k1, hk1, hk1v⟩ := usize_add k 1#usize (by simp; omega)
+      have hk1v' : k1.val = k.val + 1 := by simpa using hk1v
+      have hseg : seg s (k.val + 1) t.val = seg s1 k1.val t.val := by
+        rw [hk1v', seg_wrote s s1 out.val _ wr1 _ _ hta]
+      rw [hseg] at hroom ⊢
+      obtain ⟨w2, ⟨n2, s2, hr, hn2, wr2⟩, hw2⟩ := ih (t.val - k1.val) (by omega) k1 n1 s1 le_rfl
+        (by omega) (by omega) (by rw [wr1.1, hn1]; omega)
+      refine ⟨w1 ++ w2, ⟨n2, s2, ?_, by rw [hn2, hn1]; simp; omega,
+        wrote_trans s s1 s2 _ w1 w2 wr1 (by rw [← hn1]; exact wr2)⟩, ?_⟩
+      · simp only [hlt, ↓reduceIte, sindex_ok s k (by omega), bind_ok]
+        rw [hp1]; simp [hk1, hr]
+      · rw [List.map_append, hw1, hw2, List.map_cons, List.flatMap_cons]
+    · have hge : t.val ≤ k.val := by have := (UScalar.lt_equiv k t).not.mp hlt; omega
+      simp only [hlt, ↓reduceIte]
+      rw [seg_nil s _ _ hge]
+      exact ⟨[], ⟨out, s, rfl, by simp, wrote_nil s _ (by simp at hroom; omega)⟩, rfl⟩
+
+end Http2EngineOrigin
