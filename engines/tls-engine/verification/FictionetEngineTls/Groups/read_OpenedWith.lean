@@ -44,6 +44,7 @@ structure read.RecordContent where
 structure read.ReadyRecord (B : Type _) where
   content : read.RecordContent
   wire : fictionet_core.piece.Piece B
+  saved : Option (alloc.vec.Vec Std.U8)
 
 /-- [fictionet_engine_tls::delivery::ContentStep]
     Source: 'engines/tls-engine/src/delivery.rs'

@@ -371,3 +371,9 @@ package tlsSpec where
 
 -- R3 witness: the sent records of earlyClientRun's frames, with their keys.
 @[default_target] lean_lib TlsReceiveFramesSentExample
+
+-- Decisions 19 and 22: a closed write side reads; aborts are functional.
+@[default_target] lean_lib TlsReadAfterClose
+
+-- Decision 19 witnesses: a client and a server close, then read.
+@[default_target] lean_lib TlsCloseReadExample

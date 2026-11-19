@@ -5,7 +5,7 @@ use fictionet_core::{Piece, byte_stream::octets::Octets};
 
 use crate::exporter::Exporters;
 use crate::record::{self, AlertRecord, FrameError, Header, WireRecord};
-use crate::transport::{ReadState, Session, Transport};
+use crate::transport::{ReadState, Sealed, Session, Transport};
 
 /// Endpoint role in the TLS handshake.
 #[derive(Clone, Copy)]
@@ -14,6 +14,17 @@ pub enum Side {
     Client,
     /// Accepts the connection.
     Server,
+}
+
+/// Whether a server owes the answer that says how the client's next record
+/// is read (RFC 8446 section 4.2.10).
+#[derive(Clone, Copy)]
+pub enum HelloReply {
+    /// No `ClientHello` waits for an answer.
+    Settled,
+    /// A `ClientHello` was taken, and its `EncryptedExtensions` or
+    /// `HelloRetryRequest` is not sent yet.
+    Owed,
 }
 
 /// The first `ClientHello` is retained across a retry. The Finished flags
@@ -29,6 +40,8 @@ pub struct Progress<B> {
     pub server_finished: bool,
     /// Whether the local write direction has closed.
     pub write_closed: bool,
+    /// Whether a server owes its answer to a `ClientHello`.
+    pub hello_reply: HelloReply,
 }
 
 impl<B> Progress<B> {
@@ -41,6 +54,7 @@ impl<B> Progress<B> {
             client_finished: false,
             server_finished: false,
             write_closed: false,
+            hello_reply: HelloReply::Settled,
         }
     }
 
@@ -55,10 +69,22 @@ impl<B> Progress<B> {
         !self.write_closed && self.first_hello.is_some() && !self.local_finished()
     }
 
-    const fn reads_records(&self) -> bool {
+    /// The endpoint owes a handshake send that decides how the next record
+    /// is read, and can still send it (RFC 8446 sections 4.4.4 and 4.2.10):
+    /// a client between the server's Finished and its own, a server between
+    /// a `ClientHello` and its answer. A closed write side sends nothing
+    /// more and does not affect the read side (section 6.1), so it ends the
+    /// wait.
+    const fn owes_flight(&self) -> bool {
+        if self.write_closed {
+            return false;
+        }
         match self.side {
-            Side::Client => !self.server_finished || self.client_finished,
-            Side::Server => true,
+            Side::Client => self.server_finished & !self.client_finished,
+            Side::Server => match self.hello_reply {
+                HelloReply::Owed => true,
+                HelloReply::Settled => false,
+            },
         }
     }
 
@@ -104,6 +130,15 @@ pub enum Output<E> {
     Protocol(E),
 }
 
+impl<E> Sealed for Output<E> {
+    fn is_record(&self) -> bool {
+        match self {
+            Self::ChangeCipherSpec | Self::Alert(_) | Self::Record(_) => true,
+            Self::Exported { .. } | Self::Log(_) | Self::Protocol(_) => false,
+        }
+    }
+}
+
 /// Plaintext compatibility change cipher spec record.
 pub const CCS_RECORD: [u8; 6] = [20, 3, 3, 0, 1, 1];
 
@@ -124,7 +159,12 @@ pub enum FramedRecord<B> {
     /// Processing must wait for local handshake progress.
     Blocked(Piece<B>),
     /// Framing failed with the supplied alert description.
-    Malformed(u8),
+    Malformed {
+        /// Alert description for the framing error.
+        description: u8,
+        /// Original encoded record, returned if the alert must wait for room.
+        wire: Piece<B>,
+    },
     /// One complete record with its parsed outer envelope.
     Complete {
         /// Parsed record envelope.
@@ -158,12 +198,14 @@ impl<B, S, P, E, const T: usize, const N: usize>
         self.emit(Output::ChangeCipherSpec).is_ok()
     }
 
-    /// A client holds 0.5-RTT records in the transport pending its own
-    /// Finished. A closed read direction discards the record.
+    /// No record is read while the endpoint owes a flight that decides how
+    /// it is read, and none while a sealed record of this endpoint is held
+    /// (RFC 8446 sections 5.3 and 6.2): the caller sends and drains first.
+    /// A closed read direction discards the record.
     pub fn admit_record(&self, wire: Piece<B>) -> RecordAdmission<B> {
         match self.read_state() {
             ReadState::Open(session) => {
-                if session.state.progress.reads_records() {
+                if !session.state.progress.owes_flight() & self.outgoing.is_empty() {
                     RecordAdmission::Read(wire)
                 } else {
                     RecordAdmission::Blocked(wire)
@@ -185,8 +227,14 @@ impl<B, S, P, E, const T: usize, const N: usize>
         };
         match record::decode(wire.as_ref()) {
             Ok(header) => FramedRecord::Complete { header, wire },
-            Err(FrameError::Overflow) => FramedRecord::Malformed(22),
-            Err(FrameError::Length) => FramedRecord::Malformed(50),
+            Err(FrameError::Overflow) => FramedRecord::Malformed {
+                description: 22,
+                wire,
+            },
+            Err(FrameError::Length) => FramedRecord::Malformed {
+                description: 50,
+                wire,
+            },
         }
     }
 }

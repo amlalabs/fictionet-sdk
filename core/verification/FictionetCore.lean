@@ -243,6 +243,7 @@ public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_read
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_take
 public import FictionetCore.Groups.queue_Queue_Insts_CoreDefaultDefault_default
+public import FictionetCore.Groups.queue_Queue_get
 public import FictionetCore.Groups.queue_Queue_move_to_back_loop_body
 public import FictionetCore.Groups.routes_Address
 public import FictionetCore.Groups.routes_same_lead4

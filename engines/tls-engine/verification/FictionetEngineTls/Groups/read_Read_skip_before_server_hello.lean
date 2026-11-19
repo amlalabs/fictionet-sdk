@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.tickets_Tickets
@@ -13,6 +13,7 @@ public import FictionetEngineTls.Groups.read_ReadKey
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_RecordIntake
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
+public import FictionetEngineTls.Groups.transport_SendCursor_holds_record_loop
 public import FictionetEngineTls.Groups.read_EarlyRecord
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -111,7 +112,8 @@ def
       let (b, self2) ←
         write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst
           self1 10#u8
-      massert b
-      ok (write.RecordIntake.Taken, self2)
+      if b
+      then ok (write.RecordIntake.Taken, self2)
+      else ok (write.RecordIntake.Blocked wire, self2)
 
 end fictionet_engine_tls

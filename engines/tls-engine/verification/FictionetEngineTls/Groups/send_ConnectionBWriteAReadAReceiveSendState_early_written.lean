@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
 public import FictionetEngineTls.Groups.control_Side
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_SendBuffer
 public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.tickets_Tickets

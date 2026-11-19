@@ -236,6 +236,27 @@ private def AuthenticatedError (reader : core.convert.AsRef B (Slice U8))
     ∃ visible, Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader returned = ok visible ∧
       Open.segment visible 5 (5 + clear.length) = clear
 
+theorem restore_saved {A S P E : Type} {T N : Usize} (inst : Aead A)
+    {reader : core.convert.AsRef B (Slice U8)} {writer : core.convert.AsMut B (Slice U8)}
+    {original : Piece B} (held : RangeBorrow reader writer original) (edited : Slice U8)
+    (width : edited.length = held.wire.length) (saved : alloc.vec.Vec U8)
+    (snapshot : saved.val = held.wire.val) :
+    read.TransportSessionConnectionBWriteAReadPTOutputN.restore S P E T N inst reader writer
+      (held.commit edited) (some saved) = ok original := by
+  obtain ⟨back, again, replace⟩ := held.reborrow edited width
+  have savedSlice : alloc.vec.Vec.deref saved = held.wire := by
+    apply Slice.ext
+    simpa [alloc.vec.Vec.deref] using snapshot
+  obtain ⟨restored, copy, same⟩ := ok_of_spec
+    (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 edited held.wire width)
+  subst restored
+  simp only [read.TransportSessionConnectionBWriteAReadPTOutputN.restore, again, bind_ok,
+    savedSlice]
+  change (do
+    let restored ← core.slice.Slice.copy_from_slice core.marker.CopyU8 edited held.wire
+    ok (back restored)) = ok original
+  rw [copy, bind_ok, replace _ rfl, held.unchanged]
+
 private theorem read_all {reader : core.convert.AsRef B (Slice U8)}
     {writer : core.convert.AsMut B (Slice U8)} {p : Piece B} (held : RangeBorrow reader writer p)
     (ordered : p.start.val ≤ p.end.val) (edited : Slice U8) (size : edited.length = held.wire.length) :
@@ -260,13 +281,13 @@ theorem ready_record_content {reader : core.convert.AsRef B (Slice U8)}
     (width : edited.length = held.wire.length) (content : read.RecordContent)
     (fits : 5 + content.content_bytes.val ≤ held.wire.length) :
     ∃ payload part,
-      read.ReadyRecord.into_content reader ⟨content, held.commit edited⟩ = ok (content, payload) ∧
+      read.ReadyRecord.into_content reader ⟨content, held.commit edited, none⟩ = ok (content, payload) ∧
       payload.bytes = (held.commit edited).bytes ∧
       payload.start.val = original.start.val + 5 ∧
       payload.end.val = payload.start.val + content.content_bytes.val ∧
       Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader payload = ok part ∧
       bytes part = Open.segment edited 5 (5 + content.content_bytes.val) ∧
-      read.ReadyRecord.payload reader ⟨content, held.commit edited⟩ = ok part := by
+      read.ReadyRecord.payload reader ⟨content, held.commit edited, none⟩ = ok part := by
   have wholeSize := held.extent
   have contentFits : (held.commit edited).start.val + 5 + content.content_bytes.val ≤
       (held.commit edited).end.val := by rw [held.start_same, held.end_same]; omega
@@ -423,3 +444,4 @@ end TlsRust.Owned
 
 #print axioms TlsRust.Owned.open_owned_ciphertext
 #print axioms TlsRust.Owned.ready_record_content
+#print axioms TlsRust.Owned.restore_saved

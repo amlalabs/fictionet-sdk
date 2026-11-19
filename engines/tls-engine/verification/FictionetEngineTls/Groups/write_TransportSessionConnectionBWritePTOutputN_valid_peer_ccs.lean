@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
-public import FictionetEngineTls.Groups.control_Side
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.control_HelloReply
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.tickets_Tickets
@@ -13,7 +13,7 @@ public import FictionetEngineTls.Groups.record_HEADER
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_RecordIntake
-public import FictionetEngineTls.Groups.transport_Transport_live_mut
+public import FictionetEngineTls.Groups.transport_SendCursor_holds_record_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -83,7 +83,8 @@ def write.TransportSessionConnectionBWritePTOutputN.receive_compatibility
       let (b1, self1) ←
         write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst
           self 10#u8
-      massert b1
-      ok (write.RecordIntake.Taken, self1)
+      if b1
+      then ok (write.RecordIntake.Taken, self1)
+      else ok (write.RecordIntake.Blocked wire, self1)
 
 end fictionet_engine_tls

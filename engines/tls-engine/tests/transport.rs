@@ -2,7 +2,7 @@
 
 use fictionet_core::{Holds, Piece, Source, byte_stream::octets::Octets};
 use fictionet_engine_tls::control::{
-    Connection, FramedRecord, Output, Progress, RecordAdmission, Side,
+    Connection, FramedRecord, HelloReply, Output, Progress, RecordAdmission, Side,
 };
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
 use fictionet_engine_tls::exporter::Exporters;
@@ -104,11 +104,10 @@ fn compatibility_ccs_waits_for_queue_room_and_the_local_handshake_window() {
     assert!(!t.holds());
 }
 
-#[test]
-fn records_wait_for_client_finished_without_losing_the_owner() {
-    let mut progress = Progress::<Vec<u8>>::new(Side::Client);
-    progress.server_finished = true;
-    let mut t = Transport::<_, Output<()>, 6>::new(
+type AdmissionEndpoint = Transport<Session<Connection<Vec<u8>, ()>, (), 4>, Output<()>, 6>;
+
+fn admission_endpoint(progress: Progress<Vec<u8>>) -> AdmissionEndpoint {
+    Transport::new(
         Session {
             state: Connection {
                 progress,
@@ -119,7 +118,14 @@ fn records_wait_for_client_finished_without_losing_the_owner() {
         },
         0,
     )
-    .unwrap();
+    .unwrap()
+}
+
+#[test]
+fn records_wait_for_client_finished_without_losing_the_owner() {
+    let mut progress = Progress::<Vec<u8>>::new(Side::Client);
+    progress.server_finished = true;
+    let mut t = admission_endpoint(progress);
     let bytes = vec![23, 3, 3, 0, 1, 7];
     let backing = bytes.as_ptr();
     let RecordAdmission::Blocked(wire) = t.admit_record(Piece::new(bytes)) else {
@@ -128,6 +134,38 @@ fn records_wait_for_client_finished_without_losing_the_owner() {
     assert_eq!(wire.as_ref().as_ptr(), backing);
     t.close_read();
     assert!(matches!(t.admit_record(wire), RecordAdmission::Ignored));
+}
+
+#[test]
+fn a_server_reads_nothing_until_it_answers_the_client_hello() {
+    let mut progress = Progress::<Vec<u8>>::new(Side::Server);
+    progress.hello_reply = HelloReply::Owed;
+    let t = admission_endpoint(progress);
+    let RecordAdmission::Blocked(wire) = t.admit_record(Piece::new(vec![23, 3, 3, 0, 1, 7])) else {
+        panic!("the server owes its EncryptedExtensions");
+    };
+    let mut progress = Progress::<Vec<u8>>::new(Side::Server);
+    progress.hello_reply = HelloReply::Settled;
+    let t = admission_endpoint(progress);
+    assert!(matches!(t.admit_record(wire), RecordAdmission::Read(_)));
+}
+
+#[test]
+fn a_closed_write_side_ends_the_wait_for_a_flight() {
+    // RFC 8446 section 6.1: closing the write side leaves the read side open.
+    let mut client = Progress::<Vec<u8>>::new(Side::Client);
+    client.server_finished = true;
+    client.write_closed = true;
+    let t = admission_endpoint(client);
+    let wire = Piece::new(vec![21, 3, 3, 0, 2, 1, 0]);
+    let RecordAdmission::Read(wire) = t.admit_record(wire) else {
+        panic!("a closed client reads the server's close_notify");
+    };
+    let mut server = Progress::<Vec<u8>>::new(Side::Server);
+    server.hello_reply = HelloReply::Owed;
+    server.write_closed = true;
+    let t = admission_endpoint(server);
+    assert!(matches!(t.admit_record(wire), RecordAdmission::Read(_)));
 }
 
 #[test]
@@ -150,11 +188,17 @@ fn admitted_records_keep_the_raw_type_and_return_the_decode_alert() {
         FramedRecord::Complete { header, wire } if header.kind == 254 && wire.as_ref().as_ptr() == backing));
     assert!(matches!(
         t.frame_record(Piece::new(vec![23, 3, 3, 65, 1])),
-        FramedRecord::Malformed(22)
+        FramedRecord::Malformed {
+            description: 22,
+            ..
+        }
     ));
     assert!(matches!(
         t.frame_record(Piece::new(vec![23, 3, 3, 0, 1])),
-        FramedRecord::Malformed(50)
+        FramedRecord::Malformed {
+            description: 50,
+            ..
+        }
     ));
 }
 
@@ -254,8 +298,10 @@ impl Aead for KeyTag {
         self.mask(wire, inner);
     }
 
+    // Like a stitched AEAD, a failed `open` leaves other bytes in the record.
     fn open(&self, _: &[u8; NONCE], wire: &mut [u8], inner: usize) -> bool {
         if wire[HEADER + inner] != self.0 {
+            wire[HEADER..HEADER + inner].fill(0xee);
             return false;
         }
         self.mask(wire, inner);
@@ -485,11 +531,10 @@ fn incomplete_handshake_records_commit_without_output_room() {
     assert_eq!(read_sequences(&tls), (Some(2), None));
 
     let record = KeyTag(81).record(&[7], 22, 1);
-    let ContentStep::Handshake(ready) = tls.receive_content(Piece::new(record.clone())) else {
+    let ContentStep::Handshake(ready) = tls.receive_content(Piece::new(record)) else {
         panic!("a complete handshake message is held for message processing");
     };
     assert_eq!(ready.payload(), [7]);
-    assert_eq!(tls.defer_record(ready).as_ref(), record);
     assert_eq!(read_sequences(&tls), (Some(2), None));
     let ReadState::Open(session) = tls.read_state() else {
         panic!("the incomplete message leaves the connection open");
@@ -719,12 +764,87 @@ fn rejected_early_trials_spend_only_the_budget_for_failed_authentication() {
 }
 
 #[test]
-fn deferral_reseals_the_original_ciphertext_in_its_owner() {
-    let mut tls = protected_endpoint(EarlyReception::Accepted, Some(42));
-    for value in 0..6 {
-        assert!(tls.emit(Output::Protocol(value)).is_ok());
+fn a_fatal_alert_follows_the_queued_records_or_waits_for_room() {
+    let mut tls = endpoint(WriteKey::Plaintext);
+    assert!(tls.emit(Output::ChangeCipherSpec).is_ok());
+    assert!(tls.emit(Output::Protocol(5)).is_ok());
+    assert!(tls.emit(Output::ChangeCipherSpec).is_ok());
+    assert!(tls.emit(Output::ChangeCipherSpec).is_ok());
+    // Three records and the alert's four effects do not fit in six slots.
+    assert!(!tls.internal_failure());
+    assert!(matches!(tls.read_state(), ReadState::Open(_)));
+    let malformed = Piece::new(&[23, 3, 3, 0, 1][..]);
+    let RecordIntake::Blocked(returned) = tls.receive_envelope(malformed) else {
+        panic!("the decode alert must wait for room");
+    };
+    assert_eq!(returned.as_ref(), [23, 3, 3, 0, 1]);
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::ChangeCipherSpec))
+    ));
+    assert!(tls.internal_failure());
+    assert!(matches!(tls.read_state(), ReadState::Failed));
+    // The notification is dropped; the records stay ahead of the alert.
+    for _ in 0..2 {
+        assert!(matches!(
+            tls.next(),
+            Some(Effect::Protocol(Output::ChangeCipherSpec))
+        ));
     }
-    let encrypted = KeyTag(42).record(&[1, 0], 21, 3);
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
+            21, 3, 3, 0, 2, 2, 80
+        ]))))
+    ));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Log(80)))
+    ));
+    assert!(matches!(tls.next(), Some(Effect::Failed(80))));
+    assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
+    assert!(tls.next().is_none());
+}
+
+#[test]
+fn a_record_that_fails_without_alert_room_is_returned_as_received() {
+    let mut tls = content_endpoint(EarlyReception::Regular, None, Epoch::Handshake);
+    for _ in 0..3 {
+        assert!(tls.emit(Output::ChangeCipherSpec).is_ok());
+    }
+    // Authenticated under another key: the regular key rejects it.
+    let forged = KeyTag(7).record(&[1, 0], 21, 1);
+    let ContentStep::Blocked(returned) = tls.receive_content(Piece::new(forged.clone())) else {
+        panic!("bad_record_mac must wait for room");
+    };
+    assert_eq!(returned.as_ref(), forged);
+    assert_eq!(read_sequences(&tls), (Some(0), None));
+    // Opened, then rejected: no application data before the handshake ends.
+    let unexpected = KeyTag(81).record(&[1], 23, 0);
+    let ContentStep::Blocked(returned) = tls.receive_content(Piece::new(unexpected.clone())) else {
+        panic!("unexpected_message must wait for room");
+    };
+    assert_eq!(returned.as_ref(), unexpected);
+    assert_eq!(read_sequences(&tls), (Some(0), None));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::ChangeCipherSpec))
+    ));
+    assert!(matches!(tls.receive_content(returned), ContentStep::Taken));
+    for _ in 0..2 {
+        assert!(matches!(
+            tls.next(),
+            Some(Effect::Protocol(Output::ChangeCipherSpec))
+        ));
+    }
+    assert_unexpected_message(&mut tls);
+}
+
+#[test]
+fn a_record_without_output_room_returns_in_its_owner_as_received() {
+    let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
+    fill_content_queue(&mut tls);
+    let encrypted = KeyTag(42).record(&[1, 0], 23, 3);
     let mut bytes = vec![0xfa];
     bytes.extend_from_slice(&encrypted);
     bytes.push(0xfb);
@@ -732,26 +852,23 @@ fn deferral_reseals_the_original_ciphertext_in_its_owner() {
     wire.skip(1);
     wire.truncate(encrypted.len());
     let backing = wire.buffer().as_ptr();
-    let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(wire) else {
-        panic!("the early key must stage the alert");
+    let ContentStep::Blocked(retry) = tls.receive_content(wire) else {
+        panic!("early data needs one free slot");
     };
-    assert!(!tls.output_room(1));
-    assert!(matches!(ready.content().opened_with, OpenedWith::Early));
-    assert_eq!(ready.payload(), [1, 0]);
-
-    let retry = tls.defer_record(ready);
     assert_eq!(retry.as_ref(), encrypted);
     assert_eq!(retry.start(), 1);
     assert_eq!(retry.buffer().as_ptr(), backing);
-    assert!(matches!(
-        tls.next(),
-        Some(Effect::Protocol(Output::Protocol(0)))
-    ));
-    let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(retry) else {
-        panic!("the original record must authenticate on retry");
+    assert_eq!(read_sequences(&tls), (Some(0), Some(0)));
+    assert!(matches!(tls.next(), Some(Effect::Protocol(Output::Log(0)))));
+    assert!(matches!(tls.receive_content(retry), ContentStep::Taken));
+    assert_eq!(read_sequences(&tls), (Some(0), Some(1)));
+    for code in 1..6 {
+        assert!(matches!(tls.next(), Some(Effect::Protocol(Output::Log(found))) if found == code));
+    }
+    let Some(Effect::Protocol(Output::Protocol(Received::EarlyApplication(payload)))) = tls.next()
+    else {
+        panic!("the early payload is delivered in its original owner");
     };
-    let (content, payload) = ready.into_content();
-    assert!(matches!(content.opened_with, OpenedWith::Early));
     assert_eq!(payload.as_ref(), [1, 0]);
     assert_eq!(payload.buffer().as_ptr(), backing);
     assert_eq!(payload.buffer()[0], 0xfa);
