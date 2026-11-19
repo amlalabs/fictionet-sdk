@@ -84,9 +84,9 @@ def BelowClipped (view : B → Slice U8) : types.Below B → Prop
   | .Segment a => Clipped view a.segment
   | _ => True
 
-/-- The core of the input `x` from IP (`below_core`), the same way. Two
-more premises, each from the wrapper: the input is clipped (the clip runs
-at the input point, before the core), and the segments the core defers fit
+/-- The core of the input `x` from IP (`below_core`), the same way, for
+every input: `below_core` clips a segment's payload itself before reading
+it. One more premise, from the wrapper: the segments the core defers fit
 the IP capacity (the machine takes an input only with `Engine.Free` room,
 which counts the deferred segments; `Frame.deferFits` then gives each a
 slot, where the Rust would drop one that has none). -/
@@ -95,7 +95,7 @@ def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ D
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (t : TcpSpec.Tcb),
     Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
-    TcpSpec.Inner a.choice 2 t → BelowClipped W.view x →
+    TcpSpec.Inner a.choice 2 t →
     (∀ iss, (TcpSpec.guardedCore t a.choice
       ((below W.view x).event iss)).1.deferredSegments.length ≤ a.engine.ipCapacity) →
     ∃ iss, ((below W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
