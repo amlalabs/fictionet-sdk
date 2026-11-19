@@ -190,6 +190,7 @@ def mainAuthRun : Run postCodec crypto postConfig where
     | 8 => exact mainAnswerStep
     | n + 9 =>
       have t := Step.tick (w := postCodec) (k := crypto) (cfg := postConfig) mAnswered 0
+        (by set_option linter.unusedSimpArgs false in simp [mAnswered, mFinished, mVerified, mCertified, mRequested, pAfterExtensions, pAfterServerHello, pAfterHello, shared, start, postConfig, config, mPlanned, connected, afterFinished, afterVerify, afterCertificate, afterExtensions, afterServerHello, afterHello, mResponding, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle mAnswered _ mAnsweredTickets] at t
 
 

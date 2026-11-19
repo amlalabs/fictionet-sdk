@@ -833,13 +833,8 @@ theorem ReceiveRecordL.transcriptHeld {c d : State} {r : TLSPlaintext} {effects 
     have inv' : TranscriptHeld k (bumpRead cfg { c with earlySkipEnded := true }) (hist tr) :=
       inv.keep (fun g => ⟨f ▸ g, tv⟩)
     exact delivered.transcriptHeld framing ext retryRandom (rep.keep v f) inv' (f.trans running) snap
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    exact delivered.transcriptHeld framing ext retryRandom
-      (rep.keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl)
-      (inv.keep (fun g => ⟨g, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)) running snap
   | badHeader _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
   | skip => exact inv.quiet rfl (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap

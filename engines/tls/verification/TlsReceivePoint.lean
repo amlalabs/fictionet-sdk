@@ -127,16 +127,10 @@ theorem ReceiveRecordL.receiveAt {c d : State} {r : TLSPlaintext} {effects : Lis
     intro j e at_
     obtain ⟨c', point⟩ := delivered.receiveAt j e at_
     exact ⟨c', point.since (bumpRead_secrets c)⟩
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    intro j e at_
-    obtain ⟨c', point⟩ := delivered.receiveAt j e at_
-    exact ⟨c', point.since ⟨rfl, rfl, rfl⟩⟩
   | ccs => intro j e at_; simp [obsEvents] at at_
   | skip => intro j e at_; simp [obsEvents] at at_
   | badHeader _ _ _ _ _ _ _ abort => intro j e at_; rw [abort.noEvents] at at_; simp at at_
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort =>
-    intro j e at_; rw [abort.noEvents] at at_; simp at at_
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort =>
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort =>
     intro j e at_; rw [abort.noEvents] at at_; simp at at_
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort =>
     intro j e at_; rw [abort.noEvents] at at_; simp at at_
