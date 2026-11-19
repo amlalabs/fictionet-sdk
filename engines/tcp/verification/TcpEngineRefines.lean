@@ -98,3 +98,7 @@ import TcpEngineRefines.Receive.RetainText
 import TcpEngineRefines.Receive.RetainView
 import TcpEngineRefines.Receive.MidRecv
 import TcpEngineRefines.Receive.AppendText
+import TcpEngineRefines.Receive.TextDrain
+import TcpEngineRefines.Receive.ReceiveText
+import TcpEngineRefines.Receive.Fin
+import TcpEngineRefines.Receive.Urgent
