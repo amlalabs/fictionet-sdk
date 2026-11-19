@@ -280,3 +280,15 @@ package tlsSpec where
 
 -- Fable's client-window record invariant.
 @[default_target] lean_lib TlsClientRecords
+
+-- Fable's client-window record budget (`ClientRecordsInv`).
+@[default_target] lean_lib TlsClientBudget
+
+-- Fable's `client_flight_enabled`: the client's last flight goes out.
+@[default_target] lean_lib TlsClientFlight
+
+-- Witnesses for `client_flight_enabled` on `mainAuthRun`.
+@[default_target] lean_lib TlsClientFlightWitness
+
+-- RFC 8446 4.5: a client with accepted early data holds and writes under the early key.
+@[default_target] lean_lib TlsEarlyWrite
