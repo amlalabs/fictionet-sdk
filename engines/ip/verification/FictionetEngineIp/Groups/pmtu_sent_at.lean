@@ -68,8 +68,13 @@ def pmtu.fixed_match6
   if (i < 40#usize) || (i1 < 40#usize)
   then ok false
   else
-    let i2 ← Slice.index_usize q 6#usize
-    let i3 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 6#usize
-    pmtu.fixed_match6_loop coreconvertAsRefBSliceU8Inst q p (i2 = i3) 8#usize
+    let i2 ← Slice.index_usize q 0#usize
+    let i3 ← i2 >>> 4#i32
+    if i3 != 6#u8
+    then ok false
+    else
+      let i4 ← Slice.index_usize q 6#usize
+      let i5 ← pmtu.sent_at coreconvertAsRefBSliceU8Inst p 6#usize
+      pmtu.fixed_match6_loop coreconvertAsRefBSliceU8Inst q p (i4 = i5) 8#usize
 
 end fictionet_engine_ip

@@ -11,7 +11,7 @@ structure ReceiveContext6 (cfg : Config) (p : Bytes) (limit nh position field : 
   declared : limit = 40 + payloadLength6 p
   named : nh = byteAt p field
   mode : (position = 40 ∧ field = 6 ∧ first = true) ∨
-    (payloadLength6 p ≤ 65535 ∧ ¬(v6PayloadLength p=0 ∧ byteAt p 6=0 ∧ jumboField6 p=none))
+    (payloadLength6 p ≤ 65535 ∧ ¬(v6PayloadLength p=0 ∧ byteAt p 6=0 ∧ validJumbo6 p = none))
 
 theorem ReceiveContext6.initial (cfg : Config) (p : Bytes) (ok : WellFormed6 p) :
     ReceiveContext6 cfg p (40+payloadLength6 p) (byteAt p 6) 40 6 true :=
