@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.handshake_Reassembly
+public import FictionetEngineTls.Groups.handshake_Reassembly_start_fragment
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,8 +25,8 @@ namespace fictionet_engine_tls
     Visibility: public -/
 def handshake.Reassembly.clear
   (self : handshake.Reassembly) : Result handshake.Reassembly := do
-  let v ← alloc.vec.Vec.resize core.clone.CloneU8 self.buffer 0#usize 0#u8
-  ok { buffer := v, target := 0#usize }
+  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
+  handshake.Reassembly.start_fragment self s 0#usize
 
 /-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Reassembly}::new]:
     Source: 'engines/tls-engine/src/handshake.rs'

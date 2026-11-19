@@ -1,8 +1,11 @@
+//! Transport termination, record admission and content delivery.
+
 use fictionet_core::{Holds, Piece, Source, byte_stream::octets::Octets};
 use fictionet_engine_tls::control::{
     Connection, FramedRecord, Output, Progress, RecordAdmission, Side,
 };
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
+use fictionet_engine_tls::exporter::Exporters;
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Receiver};
 use fictionet_engine_tls::read::{
     EarlyReception, OpenedWith, PreviewResult, Read, ReadKey, RecordDelivery, RecordScratch,
@@ -57,7 +60,7 @@ fn compatibility_ccs_waits_for_queue_room_and_the_local_handshake_window() {
         Session {
             state: Connection {
                 progress: Progress::<&[u8]>::new(Side::Server),
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: (),
             },
             tickets: Tickets::<(), 4>::new(),
@@ -73,7 +76,7 @@ fn compatibility_ccs_waits_for_queue_room_and_the_local_handshake_window() {
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: (),
             },
             tickets: Tickets::<(), 4>::new(),
@@ -111,7 +114,7 @@ fn records_wait_for_client_finished_without_losing_the_owner() {
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: (),
             },
             tickets: Tickets::<(), 4>::new(),
@@ -121,9 +124,8 @@ fn records_wait_for_client_finished_without_losing_the_owner() {
     .unwrap();
     let bytes = vec![23, 3, 3, 0, 1, 7];
     let backing = bytes.as_ptr();
-    let wire = match t.admit_record(Piece::new(bytes)) {
-        RecordAdmission::Blocked(wire) => wire,
-        _ => panic!("client has yet to send Finished"),
+    let RecordAdmission::Blocked(wire) = t.admit_record(Piece::new(bytes)) else {
+        panic!("client has yet to send Finished");
     };
     assert_eq!(wire.as_ref().as_ptr(), backing);
     t.close_read();
@@ -136,7 +138,7 @@ fn admitted_records_keep_the_raw_type_and_return_the_decode_alert() {
         Session {
             state: Connection {
                 progress: Progress::<Vec<u8>>::new(Side::Server),
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: (),
             },
             tickets: Tickets::<(), 0>::new(),
@@ -184,7 +186,7 @@ fn endpoint_with_progress(key: WriteKey<NoCipher>, progress: Progress<&'static [
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     early: EarlyWrite::Unavailable,
                     key,
@@ -210,7 +212,7 @@ fn header_endpoint(key: ReadKey<NoCipher>, early: EarlyReception) -> HeaderEndpo
         Session {
             state: Connection {
                 progress: Progress::new(Side::Server),
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
@@ -280,7 +282,7 @@ fn protected_endpoint(early: EarlyReception, early_key: Option<u8>) -> Protected
         Session {
             state: Connection {
                 progress: Progress::new(Side::Server),
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
@@ -331,7 +333,7 @@ fn content_endpoint_with_receiver(
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
@@ -959,7 +961,7 @@ fn client_alerts_switch_to_the_accepted_early_write_key() {
             Session {
                 state: Connection {
                     progress: Progress::<Vec<u8>>::new(Side::Client),
-                    exporters: Default::default(),
+                    exporters: Exporters::default(),
                     state: Write {
                         key: WriteKey::Protected(regular),
                         canceled: false,
@@ -999,14 +1001,13 @@ fn client_alerts_switch_to_the_accepted_early_write_key() {
                 Some(Effect::Protocol(Output::Log(80)))
             ));
             assert!(matches!(tls.next(), Some(Effect::Failed(80))));
-            assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
         } else {
             assert!(
                 matches!(tls.next(), Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire))))
                 if wire == selected.record(&[1, 0], 21, 0))
             );
-            assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
         }
+        assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
         assert!(tls.next().is_none());
     }
 }

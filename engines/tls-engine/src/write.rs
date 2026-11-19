@@ -5,18 +5,22 @@ use fictionet_core::{Piece, Queue};
 
 use crate::control::{Connection, FramedRecord, Output};
 use crate::record::{Aead, AlertRecord, HEADER, Header, Traffic, WriteKey};
-use crate::transport::{Effect, ReadState, SendCursor, Session, Transport};
+use crate::transport::{Effect, ReadState, SendCursor, Session, Transport, push_terminal};
 
+/// Outbound traffic protection and directional cancellation.
 pub struct Write<A, S> {
+    /// Current regular write protection.
     pub key: WriteKey<A>,
+    /// Whether the application canceled further writes.
     pub canceled: bool,
+    /// State owned by the remaining endpoint paths.
     pub state: S,
     /// Early traffic key and the peer's early-data decision.
     pub early: EarlyWrite<A>,
 }
 
 /// Client early write direction. Only clients using early data allocate a key.
-/// Acceptance lasts until EndOfEarlyData.
+/// Acceptance lasts until `EndOfEarlyData`.
 pub enum EarlyWrite<A> {
     /// There is no active early write direction.
     Unavailable,
@@ -62,9 +66,8 @@ impl<B, A: Aead, S> Connection<B, Write<A, S>> {
         if self.progress.write_closed {
             return None;
         }
-        let alert = match self.state.alert(1, description) {
-            Some(alert) => alert,
-            None => return None,
+        let Some(alert) = self.state.alert(1, description) else {
+            return None;
         };
         if description == 0 {
             self.progress.write_closed = true;
@@ -99,9 +102,8 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
             Some(session) => session.state.warning_alert(description),
             None => return false,
         };
-        let alert = match alert {
-            Some(alert) => alert,
-            None => return false,
+        let Some(alert) = alert else {
+            return false;
         };
         self.push_warning(Effect::Protocol(Output::Alert(alert)));
         if description == 0 {
@@ -117,13 +119,13 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         }
     }
 
-    /// Close the write half with close_notify. The queued marker follows
+    /// Close the write half with `close_notify`. The queued marker follows
     /// every record already accepted for writing, including this alert.
     pub fn close(&mut self) -> bool {
         self.warning_alert(0, 2)
     }
 
-    /// Send user_canceled. Closing the write half is a separate input.
+    /// Send `user_canceled`. Closing the write half is a separate input.
     pub fn cancel(&mut self) -> bool {
         self.warning_alert(90, 1)
     }
@@ -182,7 +184,7 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         }
     }
 
-    fn valid_peer_ccs(&self, wire: &[u8]) -> bool {
+    const fn valid_peer_ccs(&self, wire: &[u8]) -> bool {
         if wire.len() != HEADER + 1 {
             return false;
         }
@@ -210,14 +212,14 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
             FatalAlert::Closed => false,
             FatalAlert::Exhausted => true,
             FatalAlert::Wire(alert) => {
-                self.push_terminal(&mut output, Effect::Protocol(Output::Alert(alert)));
+                push_terminal(&mut output, Effect::Protocol(Output::Alert(alert)));
                 true
             }
         };
-        self.push_terminal(&mut output, Effect::Protocol(Output::Log(description)));
-        self.push_terminal(&mut output, Effect::Failed(description));
+        push_terminal(&mut output, Effect::Protocol(Output::Log(description)));
+        push_terminal(&mut output, Effect::Failed(description));
         if close {
-            self.push_terminal(&mut output, Effect::CloseWrite);
+            push_terminal(&mut output, Effect::CloseWrite);
         }
         self.output = output;
         self.outgoing = SendCursor::new();

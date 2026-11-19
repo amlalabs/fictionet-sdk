@@ -218,6 +218,8 @@ theorem open_ciphertext {A : Type} (inst : Aead A) (traffic : Traffic A)
   obtain ⟨⟨verdict, edited⟩, inspected, agrees⟩ :=
     TableProofs.ok_of_spec (inspect_ciphertext inst traffic decrypt crypto wire header.length extent)
   rw [inspected, bind_ok]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   cases exhausted : traffic.exhausted
   case true =>
     simp only [exhausted, ↓reduceIte, Prod.mk.injEq] at agrees ⊢

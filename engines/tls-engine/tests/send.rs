@@ -1,6 +1,9 @@
+//! Application record sending and early traffic budgets.
+
 use fictionet_core::{Piece, Source};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
 use fictionet_engine_tls::delivery::Receive;
+use fictionet_engine_tls::exporter::Exporters;
 use fictionet_engine_tls::handshake::Receiver;
 use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey};
 use fictionet_engine_tls::record::{
@@ -41,7 +44,7 @@ fn endpoint(early: EarlyWrite<Tag>, update_pending: bool, records: u64) -> Endpo
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     key: WriteKey::Protected(key(81, records)),
                     canceled: false,

@@ -34,7 +34,7 @@ public import FictionetEngineTls.Groups.write_EarlyWrite
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_RecordIntake
 public import FictionetEngineTls.Groups.write_FatalAlert
-public import FictionetEngineTls.Groups.transport_Transport_push_terminal
+public import FictionetEngineTls.Groups.transport_push_terminal
 public import FictionetEngineTls.Groups.transport_SendCursor_new
 public import FictionetEngineTls.Groups.record_zero_loop
 public import FictionetEngineTls.Groups.record_nonce
@@ -63,6 +63,7 @@ public import FictionetEngineTls.Groups.handshake_Reassembly_prefix_byte
 public import FictionetEngineTls.Groups.handshake_HEADER
 public import FictionetEngineTls.Groups.handshake_Error
 public import FictionetEngineTls.Groups.handshake_Fragment
+public import FictionetEngineTls.Groups.handshake_Reassembly_start_fragment
 public import FictionetEngineTls.Groups.transport_Transport_output_room
 public import FictionetEngineTls.Groups.read_ReadyRecord
 public import FictionetEngineTls.Groups.delivery_TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN_push_received

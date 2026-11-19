@@ -45,11 +45,16 @@ def record.Traffic.open
     else
       let (r1, wire1) ←
         record.Traffic.inspect_ciphertext AeadInst self wire header.length
-      match r1 with
-      | core.result.Result.Ok _ =>
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
         let self1 ← record.Traffic.advance AeadInst self
-        ok (r1, self1, wire1)
-      | core.result.Result.Err _ => ok (r1, self, wire1)
+        ok (core.result.Result.Ok val, self1, wire1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            record.Opened (core.convert.FromSame record.ProtectError) residual
+        ok (r2, self, wire1)
   | core.result.Result.Err error =>
     ok (core.result.Result.Err (record.ProtectError.Frame error), self, wire)
 

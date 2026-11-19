@@ -137,10 +137,10 @@ def read.TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header
       recordAeadInst self header
   match o with
   | none => ok (write.RecordIntake.Body header wire, self)
-  | some code =>
+  | some description =>
     let (b, self1) ←
       write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst self
-        code
+        description
     massert b
     ok (write.RecordIntake.Taken, self1)
 

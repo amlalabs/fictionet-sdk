@@ -475,6 +475,7 @@ private theorem after_deadline (life : Lifetime) (now : Nat) :
 theorem deadline_agrees (life : Lifetime) : Lifetime.deadline life ⦃ deadline =>
     ∀ now : U64, (∃ d : U64, deadline = some d ∧ d.val ≤ now.val) ↔ ¬ fresh life now.val ⦄ := by
   unfold Lifetime.deadline
+  simp only [lift, bind_ok]
   step*
   all_goals intro now
   all_goals have clockBound : now.val ≤ U64.rMax := now.hrBounds

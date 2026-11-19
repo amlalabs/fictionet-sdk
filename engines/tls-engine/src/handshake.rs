@@ -3,22 +3,34 @@
 use alloc::vec::Vec;
 use fictionet_proto_tls::body::{self, Body, ErrorKind};
 
+/// Length in bytes of a handshake message header.
 pub const HEADER: usize = 4;
+/// Maximum handshake message body length encoded by the header.
 pub const MESSAGE_LIMIT: usize = 0x00ff_ffff;
 
+/// Position and storage of the next handshake message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fragment {
     /// A message wholly in this record, starting at the supplied offset.
-    Direct { end: usize },
+    Direct {
+        /// End offset in the supplied record.
+        end: usize,
+    },
     /// A complete message in the reassembly buffer. Read it before clearing.
-    Assembled { end: usize },
+    Assembled {
+        /// First unconsumed offset in the supplied record.
+        end: usize,
+    },
     /// All available octets were consumed into an incomplete message.
     Pending,
 }
 
+/// A caller violated the handshake reassembly cursor contract.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// The start offset exceeds the supplied record.
     Range,
+    /// An assembled message must be cleared before another is collected.
     Undrained,
 }
 
@@ -31,26 +43,41 @@ pub struct Reassembly {
 
 impl Reassembly {
     /// Keeps the capacity of the supplied buffer for reuse.
+    #[must_use]
     pub fn new(buffer: Vec<u8>) -> Self {
         let mut reassembly = Self { buffer, target: 0 };
         reassembly.clear();
         reassembly
     }
 
+    /// Borrows any handshake bytes retained for reassembly.
+    #[must_use]
     pub fn pending(&self) -> &[u8] {
         &self.buffer
     }
 
-    // Aeneas models Vec::resize with a specification for the resulting list.
-    #[allow(clippy::vec_resize_to_zero)]
+    /// Consumes a completed message while retaining buffer capacity.
     pub fn clear(&mut self) {
-        self.buffer.resize(0, 0);
-        self.target = 0;
+        self.start_fragment(&[], 0);
+    }
+
+    fn start_fragment(&mut self, bytes: &[u8], target_bytes: usize) {
+        if self.buffer.is_empty() {
+            self.buffer.extend_from_slice(bytes);
+        } else {
+            self.buffer.resize(bytes.len(), 0);
+            self.buffer.copy_from_slice(bytes);
+        }
+        self.target = target_bytes;
     }
 
     /// Takes one handshake message or consumes the remainder of the record.
     /// The result includes the original handshake header. The caller checks
     /// the body before checking key-change alignment and accepting it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid offset or an undrained assembled message.
     pub fn next(&mut self, record: &[u8], start: usize) -> Result<Fragment, Error> {
         if start > record.len() {
             return Err(Error::Range);
@@ -65,8 +92,7 @@ impl Reassembly {
                         end: start + target,
                     });
                 }
-                self.buffer.extend_from_slice(&record[start..]);
-                self.target = target;
+                self.start_fragment(&record[start..], target);
                 return Ok(Fragment::Pending);
             }
         } else if held == self.target {
@@ -113,8 +139,11 @@ impl Reassembly {
     }
 
     fn collect_body(&mut self, record: &[u8], start: usize) -> Result<Fragment, Error> {
+        let Some(available_bytes) = record.len().checked_sub(start) else {
+            return Err(Error::Range);
+        };
         let wanted = self.target - self.buffer.len();
-        let count = wanted.min(record.len() - start);
+        let count = wanted.min(available_bytes);
         let end = start + count;
         self.buffer.extend_from_slice(&record[start..end]);
         if count < wanted {
@@ -124,7 +153,7 @@ impl Reassembly {
     }
 }
 
-fn wire_length(bytes: &[u8], start: usize) -> usize {
+const fn wire_length(bytes: &[u8], start: usize) -> usize {
     let high = bytes[start + 1] as usize;
     let middle = bytes[start + 2] as usize;
     let low = bytes[start + 3] as usize;
@@ -133,7 +162,8 @@ fn wire_length(bytes: &[u8], start: usize) -> usize {
 
 /// After decoding, these messages may change a traffic key and must end
 /// their record.
-pub fn ends_record(kind: u8) -> bool {
+#[must_use]
+pub const fn ends_record(kind: u8) -> bool {
     matches!(kind, 1 | 2 | 5 | 20 | 24)
 }
 
@@ -141,14 +171,18 @@ pub fn ends_record(kind: u8) -> bool {
 /// continue only under the epoch in which its first byte arrived.
 #[derive(Clone, Copy)]
 pub enum Epoch {
+    /// Unprotected handshake records.
     Plaintext,
+    /// Early traffic records.
     Early,
+    /// Handshake traffic records.
     Handshake,
+    /// Application traffic records, tagged across adjacent key updates.
     Application(bool),
 }
 
 impl Epoch {
-    fn same(self, other: Self) -> bool {
+    const fn same(self, other: Self) -> bool {
         match (self, other) {
             (Self::Plaintext, Self::Plaintext)
             | (Self::Early, Self::Early)
@@ -159,10 +193,25 @@ impl Epoch {
     }
 }
 
+/// A decoded handshake message and its storage location.
 pub enum MessageFragment {
-    Direct { end: usize, body: Body },
-    Assembled { end: usize, body: Body },
+    /// A complete message held directly in the supplied record.
+    Direct {
+        /// End offset in the supplied record.
+        end: usize,
+        /// Parsed message body with positions relative to the body start.
+        body: Body,
+    },
+    /// A complete message held in the reassembly buffer.
+    Assembled {
+        /// First unconsumed offset in the supplied record.
+        end: usize,
+        /// Parsed message body with positions relative to the body start.
+        body: Body,
+    },
+    /// More record bytes are needed to complete the message.
     Pending,
+    /// The message requires a fatal alert with this description.
     Alert(u8),
 }
 
@@ -174,6 +223,8 @@ pub struct Receiver {
 }
 
 impl Receiver {
+    /// Creates a receiver reusing the supplied buffer capacity.
+    #[must_use]
     pub fn new(buffer: Vec<u8>) -> Self {
         Self {
             fragments: Reassembly::new(buffer),
@@ -181,6 +232,8 @@ impl Receiver {
         }
     }
 
+    /// Borrows handshake bytes retained across record boundaries.
+    #[must_use]
     pub fn pending(&self) -> &[u8] {
         self.fragments.pending()
     }
@@ -216,6 +269,11 @@ impl Receiver {
         self.epoch.same(epoch)
     }
 
+    /// Receives and decodes the next handshake message in the supplied epoch.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid offset or an undrained assembled message.
     pub fn next_message(
         &mut self,
         record: &[u8],

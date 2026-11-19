@@ -6,6 +6,16 @@ open TableProofs (ok_of_spec)
 
 namespace TlsRust.Reassembly
 
+private theorem append_octets (v : alloc.vec.Vec U8) (s : Slice U8)
+    (room : v.length + s.length ≤ Usize.max) :
+    alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v s ⦃ next =>
+      next.val = v.val ++ s.val ⦄ := by
+  unfold alloc.vec.Vec.extend_from_slice
+  simp only [room, ↓reduceDIte]
+  apply WP.spec_bind (List.clone_spec (l := s.val) (fun x _ => rfl))
+  intro l hl
+  simp [hl.1]
+
 /-- Before another record is processed, the staging bytes are exactly one
 proper prefix. The target is computed at the first complete header. -/
 def Held (rust : handshake.Reassembly) (staged : Tls.Bytes) : Prop :=
@@ -13,11 +23,34 @@ def Held (rust : handshake.Reassembly) (staged : Tls.Bytes) : Prop :=
   if staged.length < 4 then rust.target.val = 0 else
     TlsEngine.frameLength staged = some rust.target.val ∧ staged.length < rust.target.val
 
+theorem start_fragment (rust : handshake.Reassembly) (fragment : Slice U8) (target : Usize) :
+    handshake.Reassembly.start_fragment rust fragment target ⦃ next =>
+      next.buffer.val = fragment.val ∧ next.target = target ⦄ := by
+  unfold handshake.Reassembly.start_fragment
+  simp only [alloc.vec.Vec.is_empty, bind_ok]
+  by_cases empty : rust.buffer.length = 0
+  · have vacant : rust.buffer.val = [] := by
+      exact List.length_eq_zero_iff.mp empty
+    have room : rust.buffer.length + fragment.length ≤ Usize.max := by simp [empty]
+    obtain ⟨buffer, ran, appended⟩ := ok_of_spec (append_octets rust.buffer fragment room)
+    simp [ran, appended, vacant]
+  · simp only [empty, decide_false, Bool.false_eq_true, ↓reduceIte]
+    step as ⟨buffer, resized⟩
+    simp only [alloc.vec.Vec.deref_mut, lift, bind_ok]
+    have sameLength : buffer.slice.length = fragment.length := by
+      change buffer.val.length = fragment.val.length
+      simp [resized]
+    step with core.slice.Slice.copy_from_slice.step_spec
+      core.marker.CopyU8 buffer.slice fragment sameLength as ⟨copied, copiedEq⟩
+    simp [copiedEq, alloc.vec.Vec.val]
+
 theorem clear (rust : handshake.Reassembly) :
     handshake.Reassembly.clear rust ⦃ reset => Held reset [] ⦄ := by
   unfold handshake.Reassembly.clear
-  step*
-  simp [Held, Control.vecBytes, List.resize, *]
+  simp only [Array.to_slice, lift, bind_ok]
+  apply WP.spec_mono (start_fragment rust (Slice.from [] (by simp)) 0#usize)
+  intro reset replaced
+  simp [Held, Control.vecBytes, replaced.1, replaced.2]
 
 theorem starts (buffer : alloc.vec.Vec U8) :
     handshake.Reassembly.new buffer ⦃ rust => Held rust [] ⦄ := by
@@ -106,16 +139,6 @@ theorem direct (rust : handshake.Reassembly) (record : Slice U8) (start : Usize)
   · have frame := TlsEngine.Frame.split head complete
     simpa [List.drop_drop, endVal, countEq, Nat.add_comm] using frame
 
-private theorem append_octets (v : alloc.vec.Vec U8) (s : Slice U8)
-    (room : v.length + s.length ≤ Usize.max) :
-    alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v s ⦃ next =>
-      next.val = v.val ++ s.val ⦄ := by
-  unfold alloc.vec.Vec.extend_from_slice
-  simp only [room, ↓reduceDIte]
-  apply WP.spec_bind (List.clone_spec (l := s.val) (fun x _ => rfl))
-  intro l hl
-  simp [hl.1]
-
 /-- A first fragment with a complete header measures that header once and
 keeps only bytes present in this record. The retained bytes are a proper
 prefix regardless of the original scratch capacity. -/
@@ -141,17 +164,15 @@ theorem first_partial (rust : handshake.Reassembly) (record : Slice U8) (start :
     scalar_tac
   obtain ⟨slice, read, selected, len⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec ⟨start⟩ record (by scalar_tac))
-  have space : rust.buffer.length + slice.length ≤ Usize.max := by
-    simp [alloc.vec.Vec.length, vacant]
-  obtain ⟨new, appended, stored⟩ := ok_of_spec (append_octets rust.buffer slice space)
-  refine ⟨⟨new, target⟩, ?_, ?_⟩
+  obtain ⟨next, replaced, stored, targetEq⟩ := ok_of_spec (start_fragment rust slice target)
+  refine ⟨next, ?_, ?_⟩
   · simp [handshake.Reassembly.next, off, sub, emptyLength, headerRoom, measured,
-      Nat.not_le.mpr incomplete, Slice.index_SliceIndexRangeFromUsizeSliceInst, read, appended]
-  · refine ⟨by simp [Control.vecBytes, stored, vacant, selected, bytes], ?_⟩
+      Nat.not_le.mpr incomplete, Slice.index_SliceIndexRangeFromUsizeSliceInst, read, replaced]
+  · refine ⟨by simp [Control.vecBytes, stored, selected, bytes], ?_⟩
     have completeHeader : ¬ ((bytes record).drop start.val).length < 4 := by omega
     rw [ite_eq_right completeHeader]
+    rw [targetEq]
     refine ⟨exactSize, ?_⟩
-    change ((bytes record).drop start.val).length < target.val
     rwa [countEq]
 
 private theorem keep_header (staged suffix : Tls.Bytes) (header : 4 ≤ staged.length) :
@@ -180,9 +201,12 @@ theorem collect_body (rust : handshake.Reassembly) (record : Slice U8) (start : 
       | _ => False ⦄ := by
   dsimp only
   unfold handshake.Reassembly.collect_body
+  obtain ⟨available, sub, availableLength⟩ :=
+    ok_of_spec (Usize.sub_spec (x := Slice.len record) (y := start) (by scalar_tac))
+  have checked : Usize.checked_sub (Slice.len record) start = some available := by
+    simp [Usize.checked_sub, core.num.checked_sub_UScalar, sub, Option.ofResult]
+  simp only [checked, lift, bind_ok]
   step as ⟨wanted, wantedLength⟩
-  step as ⟨available, availableLength⟩
-  simp only [lift, bind_ok]
   let count := core.cmp.impls.OrdUsize.min wanted available
   have countVal : count.val = min wanted.val available.val := by simp [count]
   change (do
@@ -792,6 +816,7 @@ theorem next_message (rx : handshake.Receiver) (staged : Tls.Bytes)
         rw [ran]
         exact (WP.spec_ok _).mpr ⟨rfl, frame, stop, divided, verified⟩
 
+#print axioms start_fragment
 #print axioms next_message
 #print axioms accepts_epoch_spec
 
