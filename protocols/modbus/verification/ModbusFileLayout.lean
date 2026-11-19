@@ -1,3 +1,4 @@
+import CodecMeaning.RecordRead
 import ModbusMaskWrite
 
 open Aeneas Aeneas.Std Result
@@ -26,6 +27,9 @@ local notation "P1" => Pair.Insts.Fictionet_codecLayoutParts UP UB Tuple.Insts.F
 local notation "P2" => Pair.Insts.Fictionet_codecLayoutParts UP UB P1
 local notation "P3" => Pair.Insts.Fictionet_codecLayoutParts UP UB P2
 local notation "P4" => Pair.Insts.Fictionet_codecLayoutParts BP BB P3
+
+local notation "FileEmpty" =>
+  modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.EMPTY
 
 abbrev Seen := modbus.FileReadSub.CODEC.Seen
 abbrev Parts := modbus.FileReadSub.CODEC.Parts
@@ -327,6 +331,84 @@ theorem parser_reads (s : layout.Record modbus.FileReadSub error.Flaw Seen Parts
     (layoutParser FL).ReadsFrom s (recordReads value Refusals.flaw fields nothing) :=
   record_reads FW fields value Refusals.flaw nothing shape s hs
 
+theorem file_read_sub_read_sound : ReadSound (FL).read (recordReads value Refusals.flaw fields nothing) := by
+  apply Gives.sound
+  intro bytes
+  show Gives (modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read bytes) _
+  unfold modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read
+  have hopen : modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.OPENS = ok 0#u64 := by
+    simp [modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.OPENS, lift, zero_shl_u32]
+  rw [hopen, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of FW FileEmpty
+    ((FileEmpty).reference, (FileEmpty).file, (FileEmpty).record, (FileEmpty).quantity, ()) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (u8_size (FileEmpty).reference).1
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size))))
+  rw [show modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.size
+      FileEmpty = layout.record_size FW FileEmpty
+      from rfl, hsz, bind_ok]
+  split
+  · exact gives_none _
+  refine gives_bind
+    (pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes 0#usize _ fun a0 =>
+      pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes a0 _ fun a1 =>
+      pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes a1 _ fun a2 =>
+      pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes a2 _ fun a3 =>
+      tuple_read_gives bytes a3)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, v2, v3, ⟨⟩⟩, e⟩ ⟨n0, a0, h0, e0, n1, a1, h1, e1, n2, a2, h2, e2, n3, a3, h3, e3, he⟩
+  simp only at he h0 h1 h2 h3
+  change Gives (Std.bind (modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.from_values (v0, v1, v2, v3, ())) (fun h => ok (some (h, e)))) _
+  rw [show modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.from_values
+      (v0, v1, v2, v3, ()) = ok (⟨v0, v1, v2, v3⟩ : modbus.FileReadSub) from rfl, bind_ok]
+  refine ⟨some ((⟨v0, v1, v2, v3⟩ : modbus.FileReadSub), e), rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  have hsum : e.val = n0.val + (n1.val + (n2.val + (n3.val + 0))) := by
+    subst he
+    simp at e0
+    omega
+  have hp0 : a0.val = n0.val := by simp at e0; omega
+  rw [hp0] at h1
+  have hp1 : a1.val = n0.val + n1.val := by simp at e0; omega
+  rw [hp1] at h2
+  have hp2 : a2.val = n0.val + n1.val + n2.val := by simp at e0; omega
+  rw [hp2] at h3
+  rw [hsum]
+  apply recordReads_last
+  · rw [← hsum]
+    have := e.hmax
+    scalar_tac
+  change readFields value Refusals.flaw [reference, file, record, quantity] nothing true 0 0 bytes.val = _
+  refine readFields_plain_last value Refusals.flaw reference _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v0 n0.val ?_ ?_ _ _ ?_
+  · simpa only [reference, file, record, quantity, word,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, List.drop_zero] using h0
+  · rfl
+  refine readFields_plain_last value Refusals.flaw file _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v1 n1.val ?_ ?_ _ _ ?_
+  · simpa only [reference, file, record, quantity, word,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, Nat.add_assoc] using h1
+  · rfl
+  refine readFields_plain_last value Refusals.flaw record _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v2 n2.val ?_ ?_ _ _ ?_
+  · simpa only [reference, file, record, quantity, word,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, Nat.add_assoc] using h2
+  · rfl
+  refine readFields_plain_last value Refusals.flaw quantity _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v3 n3.val ?_ ?_ _ _ ?_
+  · simpa only [reference, file, record, quantity, word,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, Nat.add_assoc] using h3
+  · rfl
+  simp [readFields_nil, value, reference, file, record, quantity, word, Nat.add_assoc]
+
 def parsed (l : Bytes) : modbus.FileReadSub :=
   ⟨uintOf .U8 (beNat (l.take 1)), ModbusHeader.field16 l 1,
     ModbusHeader.field16 l 3, ModbusHeader.field16 l 5⟩
@@ -541,6 +623,7 @@ theorem eq_spec (v w : modbus.FileReadSub) :
     simp [modbus.FileReadSub.Insts.CoreCmpPartialEqFileReadSub.eq, hr, hf, ha, hn,
       modbus.FileReadSub.mk.injEq]
 
+#print axioms file_read_sub_read_sound
 #print axioms parts_reset_spec
 #print axioms parser_reads
 #print axioms parser_meaning

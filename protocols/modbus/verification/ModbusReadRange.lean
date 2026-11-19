@@ -1,3 +1,4 @@
+import CodecMeaning.RecordRead
 import ModbusHeader
 
 open Aeneas Aeneas.Std Result
@@ -8,6 +9,9 @@ namespace ModbusReadRange
 local notation "RF" => modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 local notation "RL" => modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
 local notation "RW" => modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple
+
+local notation "RangeEmpty" =>
+  modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.EMPTY
 
 abbrev Seen := modbus.ReadRange.CODEC.Seen
 abbrev Parts := modbus.ReadRange.CODEC.Parts
@@ -218,6 +222,65 @@ theorem range_reads (s : layout.Record modbus.ReadRange error.Flaw Seen Parts)
   rw [show recordReads value Refusals.flaw fields nothing = rangeReads from funext reads_eq] at h
   exact h
 
+theorem range_read_sound : ReadSound (RL).read (rangeReads) := by
+  apply Gives.sound
+  intro bytes
+  rw [← reads_eq]
+  show Gives (modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read bytes) _
+  unfold modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read
+  have hopen : modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.OPENS = ok 0#u64 := by
+    simp [modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.OPENS, lift, zero_shl_u32]
+  rw [hopen, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of RW RangeEmpty
+    ((RangeEmpty).start, (RangeEmpty).quantity, ()) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size))
+  rw [show modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.size
+      RangeEmpty = layout.record_size RW RangeEmpty
+      from rfl, hsz, bind_ok]
+  split
+  · exact gives_none _
+  refine gives_bind
+    (pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes 0#usize _ fun a0 =>
+      pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes a0 _ fun a1 =>
+      tuple_read_gives bytes a1)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, ⟨⟩⟩, e⟩ ⟨n0, a0, h0, e0, n1, a1, h1, e1, he⟩
+  simp only at he h0 h1
+  change Gives (Std.bind (modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.from_values (v0, v1, ())) (fun h => ok (some (h, e)))) _
+  rw [show modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.from_values
+      (v0, v1, ()) = ok (⟨v0, v1⟩ : modbus.ReadRange) from rfl, bind_ok]
+  refine ⟨some ((⟨v0, v1⟩ : modbus.ReadRange), e), rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  have hsum : e.val = n0.val + (n1.val + 0) := by
+    subst he
+    simp at e0
+    omega
+  have hp0 : a0.val = n0.val := by simp at e0; omega
+  rw [hp0] at h1
+  rw [hsum]
+  apply recordReads_last
+  · rw [← hsum]
+    have := e.hmax
+    scalar_tac
+  change readFields value Refusals.flaw [address, quantity] nothing true 0 0 bytes.val = _
+  refine readFields_plain_last value Refusals.flaw address _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v0 n0.val ?_ ?_ _ _ ?_
+  · simpa only [address, quantity,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, List.drop_zero] using h0
+  · rfl
+  refine readFields_plain_last value Refusals.flaw quantity _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v1 n1.val ?_ ?_ _ _ ?_
+  · simpa only [address, quantity,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, Nat.add_assoc] using h1
+  · rfl
+  simp [readFields_nil, value, address, quantity]
+
 theorem range_start : ∃ s, (RL).parser = ok s := by
   exact range_shape.new_total
 
@@ -244,6 +307,7 @@ theorem range_eq (v w : modbus.ReadRange) :
   by_cases ha : a = a' <;>
     simp [modbus.ReadRange.Insts.CoreCmpPartialEqReadRange.eq, ha, modbus.ReadRange.mk.injEq]
 
+#print axioms range_read_sound
 #print axioms range_reads
 #print axioms range_emitter
 
