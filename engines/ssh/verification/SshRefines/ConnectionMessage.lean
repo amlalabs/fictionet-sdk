@@ -27,6 +27,23 @@ theorem dataTo_of_dataOf {x : types.Msg B N} {d : B} (h : dataOf x = some d) :
     ∃ r, dataTo x = some (r, d) := by
   cases x <;> simp [dataOf] at h <;> subst h <;> simp [dataTo]
 
+/-- A free segment in the addressed channel's ring, only where `receive_data`
+keeps data: a confirmed channel the peer has not ended, data within the
+channel's maximum packet and partly inside its window (`SshSpec.appendsData`,
+`SshSpec.bufferFull`). -/
+def DataRoom (m : Model B N M A) (s : engine.Ssh B W A N M) (x : types.Msg B N) : Prop :=
+  ∀ (key : Nat) (ch : engine.Channel B) r d, s.channels.slots.val[key]? = some (some ch) →
+    dataTo x = some (r, d) → ch.id = r → ch.confirmed = true → ch.received_eof = false →
+    ch.received_close = false → (m.bytes d).length ≤ ch.own_max.val →
+    (m.bytes d).take ch.receive_window.val ≠ [] →
+    (ringList ch.buffered).length < ch.buffered.slots.val.length
+
+/-- A remote forwarding the peer allocated (`ReplyGrows`) fits in memory. -/
+def RemoteRoom (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M)
+    (x : types.Msg B N) : Prop :=
+  ∀ d, x = .RequestSuccess d → ReplyGrows c (view m c s) true (m.bytes d) →
+    RemoteFits (view m c s)
+
 /-- Room for one connection message (owner decision 1 limits included), each
 asked only where the Rust uses it. -/
 structure ConnectionRoom (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M)
@@ -34,15 +51,8 @@ structure ConnectionRoom (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ss
   out : (ringList s.output).length + 1 < s.output.slots.val.length
   notices : (ringList s.notices).length + 1 < s.notices.slots.val.length
   batch : (ringList s.ready).length + (c.requestLimit + 1) ≤ c.readyLimit
-  /-- A free segment in the addressed channel's ring, only where
-  `receive_data` keeps data (`SshSpec.bufferFull`). -/
-  data : ∀ (key : Nat) (ch : engine.Channel B) r d, s.channels.slots.val[key]? = some (some ch) →
-    dataTo x = some (r, d) → ch.id = r → ch.received_eof = false → ch.received_close = false →
-    (m.bytes d).length ≤ ch.own_max.val → (m.bytes d).take ch.receive_window.val ≠ [] →
-    (ringList ch.buffered).length < ch.buffered.slots.val.length
-  /-- A remote forwarding the peer allocated (`ReplyGrows`). -/
-  remote : ∀ d, x = .RequestSuccess d → ReplyGrows c (view m c s) true (m.bytes d) →
-    RemoteFits (view m c s)
+  data : DataRoom m s x
+  remote : RemoteRoom m c s x
 
 /-- RFC 4254 sections 4-7: `connection_message` is `SshSpec.connectionMessage`
 of the view. -/
@@ -84,11 +94,11 @@ theorem connection_message_spec (bi : world.Bytes B) (wi : world.World W B N M)
         apply UScalar.eq_of_val_eq
         rw [wf.channelKeys _ _ held, kv]
       obtain ⟨s', h', w', k', v'⟩ := receive_channel_spec bi wi ai m c s wf ag laws out notices
-        room.batch held x (fun d hd => by
+        room.batch held x (fun d hd cf => by
           obtain ⟨r', hd'⟩ := dataTo_of_dataOf hd
           have e := hr r' d hd'
           subst e
-          exact room.data key.val ch r' d held hd' idEq)
+          exact room.data key.val ch r' d held hd' idEq cf)
       exact ⟨s', h', w', k', by rw [v', hch]⟩
   unfold connection.Ssh.connection_message SshSpec.connectionMessage
   cases x

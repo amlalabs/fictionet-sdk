@@ -17,12 +17,12 @@ open RingProofs View SlabProofs
 
 variable {B N M A W : Type}
 
-/-- `ProcessRoom` asks nothing of the inbox. -/
+/-- `ProcessRoom` asks nothing of the inbox: `connectionActive` does not read
+it. -/
 theorem ProcessRoom.inbox {m : Model B N M A} {c : SshSpec.Config} {s : engine.Ssh B W A N M}
     {p : engine.Inbound B N} (room : ProcessRoom m c s p) (r : ring.Ring (engine.Inbound B N)) :
     ProcessRoom m c { s with inbox := r } p :=
-  ⟨⟨room.connection.out, room.connection.notices, room.connection.batch, room.connection.data,
-    room.connection.remote⟩, room.transport, fun rq h1 h2 h3 => by
+  ⟨room.out, room.notices, room.batch, room.data, room.remote, room.transport, fun rq h1 h2 h3 => by
       have a := room.auth rq h1 h2 h3
       exact ⟨a.plans, a.grow, a.materials, a.prompt, a.user, a.password, a.change⟩⟩
 
@@ -74,7 +74,7 @@ theorem process_spec (bi : world.Bytes B) (wi : world.World W B N M)
   obtain ⟨n, hn, hnv⟩ := number_spec m p.message
   have none := active_is_none_spec bi wi ai m c s1 laws
   obtain ⟨dis, hdis, wdis, kdis, vdis⟩ := disconnect_spec bi wi ai m c s1 wf1 laws
-    (room p tail rfl).connection.out (by have := (room p tail rfl).connection.notices; exact
+    (room p tail rfl).out (by have := (room p tail rfl).notices; exact
       (by change (ringList s.notices).length < s.notices.slots.val.length; omega))
     engine.PROTOCOL_ERROR
   rw [protocol_error, v1] at vdis
