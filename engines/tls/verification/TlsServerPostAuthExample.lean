@@ -626,6 +626,7 @@ def postServerRun : Run spCodec crypto pskConfig where
     | 7 => exact spDoneStep
     | _ + 8 =>
       have h := Step.tick (w := spCodec) (k := crypto) (cfg := pskConfig) spDone 0
+        (by set_option linter.unusedSimpArgs false in simp [spDone, connected, afterFinished, afterVerify, afterCertificate, afterExtensions, afterServerHello, afterHello, shared, start, spCertified, spRequested, spConnected, spFinished, spExtended, spAnswered, spHeard, serverStart, serverConfig, config, pskConfig, spRecv, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, bumpRead_nowMs, clockLimit])
       rwa [tick_idle spDone _ spDoneTickets] at h
 
 #print axioms postServerRun

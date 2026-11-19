@@ -152,6 +152,7 @@ def ticketFinishedRun : Run ticketCodec crypto pskConfig where
     | 5 => exact clientFinishedStep
     | _ + 6 =>
       have h := Step.tick (w := ticketCodec) (k := crypto) (cfg := pskConfig) pskConnected 0
+        (by set_option linter.unusedSimpArgs false in simp [pskConnected, connected, afterFinished, afterVerify, afterCertificate, afterExtensions, afterServerHello, afterHello, shared, start, pskRead, pskTicketed, pskFinished, pskExtended, pskAnswered, pskHeard, serverStart, serverConfig, config, pskConfig, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, bumpRead_nowMs, clockLimit])
       rwa [tick_idle pskConnected _ pskConnectedTickets] at h
 
 #print axioms ticketFinishedRun

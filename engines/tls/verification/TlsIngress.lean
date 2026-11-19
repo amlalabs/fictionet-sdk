@@ -176,6 +176,7 @@ theorem ingress_record_taken {w : Codec} {k : Crypto} {cfg : Config}
     ∃ nextEndpoint, Transition w k cfg e (.input (.record wire)) .silent nextEndpoint ∧
       s.pending = wire ++ next.pending := by
   obtain ⟨endpoint, step⟩ := reachable_takes_arrival supported reach (.record wire) reads reserve
+    (fun _ h => by cases h)
   exact ⟨endpoint, step, ingress_emit_conserves emitted⟩
 
 /-- A framed overflow takes the same real abort path as other fatal record

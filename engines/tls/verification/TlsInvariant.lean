@@ -306,10 +306,6 @@ theorem Inv.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
     exact Inv.deliver (Inv.bumpRead (c := { c with earlySkipEnded := true }) inv) delivered
   case badHeader => exact Inv.abort (by assumption)
   case badMac => exact Inv.abort (by assumption)
-  case handshakeAlert =>
-    rename_i delivered
-    exact Inv.deliver inv.bumpedRead delivered
-  case badHandshakeAlert => exact Inv.abort (by assumption)
   case badInner => exact Inv.abort (by assumption)
   case skip =>
     rename_i fits
@@ -503,9 +499,6 @@ theorem OutgoingKept.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
     unfold OutgoingKept at delivered ⊢
     rw [bumpRead_outgoing] at delivered
     exact delivered
-  case handshakeAlert =>
-    have delivered := OutgoingKept.deliver ‹Deliver _ _ _ _ _ _ _ _›
-    exact OutgoingKept.trans (Or.inl rfl) delivered
   case ccs => exact Or.inl rfl
   case skip => exact Or.inl rfl
   all_goals exact OutgoingKept.abort (by assumption)

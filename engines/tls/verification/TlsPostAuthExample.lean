@@ -567,6 +567,7 @@ def postRun : Run postCodec crypto postConfig where
     | 9 => exact answerStep
     | n + 10 =>
       have h := Step.tick (w := postCodec) (k := crypto) (cfg := postConfig) pAnswered 0
+        (by set_option linter.unusedSimpArgs false in simp [pAnswered, pRequested, pConnected, pAfterFinished, pAfterVerify, pAfterCertificate, pAfterExtensions, pAfterServerHello, pAfterHello, shared, start, connected, afterFinished, afterVerify, afterCertificate, afterExtensions, afterServerHello, afterHello, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle pAnswered _ pAnsweredTickets] at h
 
 #print axioms postRun

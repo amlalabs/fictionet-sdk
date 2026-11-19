@@ -45,7 +45,7 @@ def trafficName (t : Traffic) (updates : Nat) : Tls.TrafficKey :=
   | .application _ => .application updates
 
 /-- The peer keys a state reads with: the server's early read key, then the
-ordinary read key (`readTraffic`, `alertFallback`). -/
+ordinary read key (`readTraffic`). -/
 def readKeys (c : State) : List Traffic := c.earlyRead.toList ++ [c.read]
 
 /-- The own keys a state writes with: the client's early write key, then the

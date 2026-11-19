@@ -443,6 +443,7 @@ def ticketRun : Run ticketCodec crypto pskConfig where
     | 4 => exact ticketStep
     | n + 5 =>
       have h := Step.tick (w := ticketCodec) (k := crypto) (cfg := pskConfig) pskTicketed 0
+        (by set_option linter.unusedSimpArgs false in simp [pskTicketed, pskFinished, pskExtended, pskAnswered, pskHeard, serverStart, serverConfig, config, pskConfig, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle pskTicketed _ ticketedTickets] at h
 
 #print axioms ticketRun

@@ -176,7 +176,8 @@ def eventsRejects (events : List QuicEvent) (level : Level) (bytes : Bytes) : Op
 shares and clock time only (`Step.share`, `Step.tick`). No message has been
 sent or taken, no traffic secret exists, and neither Finished is done. -/
 def FreshState (c : State) : Prop :=
-  ∃ now shares counter, c = { nowMs := now, localShares := shares, randomCounter := counter }
+  ∃ now shares counter, now < clockLimit ∧
+    c = { nowMs := now, localShares := shares, randomCounter := counter }
 
 /-- RFC 9001: what a QUIC mode of this engine must provide: a walk of the
 engine (crypto `k`, configuration `cfg`) from a fresh state, and the
@@ -576,7 +577,7 @@ theorem Walk.peerFinished_taken {w : Codec} {k : Crypto} {cfg : Config} {states 
     intro c hc done
     rw [start] at hc
     cases hc
-    obtain ⟨_, _, _, rfl⟩ := fresh
+    obtain ⟨_, _, _, _, rfl⟩ := fresh
     simp [peerFinished] at done
   | succ n ih =>
     intro d hd done

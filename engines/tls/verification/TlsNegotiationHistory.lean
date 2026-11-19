@@ -319,11 +319,8 @@ theorem ReceiveRecordL.negotiationHeld {c d : State} {r : TLSPlaintext} {effects
     have f : (bumpRead cfg { c with earlySkipEnded := true }).failed = c.failed := by
       unfold bumpRead; split <;> rfl
     exact delivered.negotiationHeld ext (inv.keep (fun g => ⟨f ▸ g, v⟩)) (f.trans running) snap
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    exact delivered.negotiationHeld ext (inv.keep (fun g => ⟨g, ⟨rfl, rfl, rfl, rfl⟩⟩)) running snap
   | badHeader _ _ _ _ _ _ _ abort => exact abort.negotiationHeld inv snap
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.negotiationHeld inv snap
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.negotiationHeld inv snap
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.negotiationHeld inv snap
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.negotiationHeld inv snap
   | skip => exact inv.quiet rfl (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl⟩⟩) snap
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.negotiationHeld inv snap
