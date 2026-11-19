@@ -131,11 +131,21 @@ export TcpSpec (Positions)
 
 /-- A payload whose length fields count exactly the octets its view shows:
 true of every segment the engine builds (a range inside its buffer, or a
-short copy). -/
+short copy). Each part fits a `usize`; their sum need not, so the engine
+reads the whole length wide (`Payload::wide_len`). -/
 def PayloadExact (view : B → Slice U8) (p : types.Payload B) : Prop :=
   (OctetsProofs.length p.first).val = (octets view p.first).length ∧
-  (OctetsProofs.length p.second).val = (octets view p.second).length ∧
-  (payload view p).length ≤ Usize.max
+  (OctetsProofs.length p.second).val = (octets view p.second).length
+
+/-- A segment before `decorate`: no SACK option yet. -/
+def Raw (p : types.Segment B) : Prop :=
+  p.options.sack_permitted = false ∧ p.options.sack_len.val = 0
+
+/-- A segment as the engine builds it, before `finish_segment` decorates
+it: its payload is exact and it carries no SACK option yet. Every staged
+and every deferred segment is one (`Mid.staged`, `Body.deferredExact`). -/
+def Built (view : B → Slice U8) (p : types.Segment B) : Prop :=
+  PayloadExact view p.payload ∧ Raw p
 
 /-- The engine's connection state, less its outputs, is the spec TCB `t`. -/
 structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
@@ -154,17 +164,26 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   gather : s.ranges.gather.val.length = t.sendCapacity
   board : BoardView s.peer t
   deferredLen : s.deferred_len.val ≤ DEFER.val
-  deferredFull : ∀ o ∈ s.deferred.val.take s.deferred_len.val, o.isSome
+  /-- While nothing is being released every deferred slot is filled. The
+  release loop of `finish_effects` takes the slots one by one. -/
+  deferredFull : s.releasing.val = 0 → ∀ o ∈ s.deferred.val.take s.deferred_len.val, o.isSome
   /-- The deferred segments of a reception batch. Once `hold_acks(false)`
   releases them (`releasing > 0`, in the middle of an event) the spec has
   moved them to the event's effects (`TcpSpec.holdAcks false`) and its list
   is empty; `Mid.released` relates them there. -/
   deferred : t.deferredSegments =
     if s.releasing.val = 0 then (taken s.deferred s.deferred_len).map (segment W.view) else []
+  /-- Every deferred segment is as the engine built it. -/
+  deferredExact : ∀ p ∈ taken s.deferred s.deferred_len, Built W.view p
   retained : t.retainedSyn = s.retained_syn.map (segment W.view)
   /-- The retained SYN's payload is exact (audit D6): a reset answering it
   reads its length (`reset_reply_spec`). -/
   retainedExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload
+  /-- The retained SYN arrived clipped: both pieces of its payload lie
+  inside their buffers (`receive_data` reads it when the handshake
+  completes). -/
+  retainedFormed : ∀ x, s.retained_syn = some x →
+    Formed W.view x.payload.first ∧ Formed W.view x.payload.second
   /-- RFC 9293 sections 3.7.1 and 3.9.2.1: the world's option costs. -/
   options : t.ipOptionOctets = W.optionOctets
   /-- `valid` makes the retransmission queue `SENT` entries long. -/
@@ -239,9 +258,12 @@ structure Mid (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
   outlets : Outlets W s a
   frame : Frame W s a
   staged : s.fx_len.val ≤ 24 ∧ (∀ o ∈ s.fx.val.take s.fx_len.val, o.isSome) ∧
-    fx = (taken s.fx s.fx_len).map (effect W.view)
-  /-- `hold_acks(false)` releases every deferred slot at once. -/
-  releasing : s.releasing.val = 0 ∨ s.releasing.val = s.deferred_len.val
+    fx = (taken s.fx s.fx_len).map (effect W.view) ∧
+    ∀ p, rules.Fx.Segment p ∈ taken s.fx s.fx_len → Built W.view p
+  /-- `hold_acks(false)` releases every deferred slot at once, all filled. -/
+  releasing : s.releasing.val = 0 ∨
+    (s.releasing.val = s.deferred_len.val ∧
+      ∀ o ∈ s.deferred.val.take s.deferred_len.val, o.isSome)
   released : rel = releasedFx W s
   owed : s.owed = a.owed
 

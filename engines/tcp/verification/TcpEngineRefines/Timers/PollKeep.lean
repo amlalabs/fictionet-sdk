@@ -69,6 +69,26 @@ theorem keep_probe_spec (W : World B S)
       absent_options, TcpSpec.message]
     simp [half]
 
+theorem keep_probe_built (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (seg : types.Segment B)
+    (h : (do
+      let i ← control.wire (core.num.U64.wrapping_sub s.tcb.snd_next 1#u64)
+      let ack ← control.wire s.tcb.rcv_next
+      let window ← control.Tcb.advertised s.tcb
+      let o ← types.Options.absent
+      let p ← types.Payload.empty W.asRef
+      rules.message W.asRef i (some ack) 0#u8 none window o p) = ok seg) :
+    Built W.view seg := by
+  obtain ⟨i, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨a, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨w, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  simp only [absent_eq, empty_eq, bind_ok, rules.message, lift] at h
+  have hs := Result.ok_injective h
+  cases hs
+  simp [Built, Raw, PayloadExact, absentOptions, emptyPayload, emptyShort,
+    OctetsProofs.length, octets]
+
 /-- RFC 9293 section 3.8.4: repeated failures terminate the connection;
 otherwise increment the count, restart KEEP and send one probe. -/
 theorem send_keep_alive_mid (W : World B S)
@@ -124,6 +144,7 @@ theorem send_keep_alive_mid (W : World B S)
     have m := mid_tcb mid r' k (SendShape.keep k rfl)
     obtain ⟨seg, hseg, hv⟩ := keep_probe_spec W { s with tcb := tc } r' scale
     obtain ⟨s', hemit, -, m'⟩ := emit_mid W m seg (by simp)
+      (keep_probe_built W { s with tcb := tc } seg hseg)
     refine ⟨s', ?_, ?_⟩
     · unfold rules.Tcp.send_keep_alive
       simp only [limit, full, ↓reduceIte, hcount, hat, htt, bind_ok, lift]
