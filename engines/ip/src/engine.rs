@@ -626,13 +626,14 @@ impl Config {
         self.broadcast_to4(destination)
     }
 
-    /// Whether `g` is on the network of one of the host's addresses
-    /// (`IpSpec.sameNet4`).
-    pub(crate) fn on_local_net4(&self, g: u32) -> bool {
+    /// Whether `sender` and `g` are both on the network of one of the
+    /// host's addresses, the same one (`IpSpec.sameNet4`, its mask).
+    pub(crate) fn shares_local_net4(&self, sender: u32, g: u32) -> bool {
         let n = self.local4.count();
         let mut i = 0;
         while i < n {
-            if self.same_net4(self.local4.items[i].address, g) {
+            let a = self.local4.items[i].address;
+            if self.same_net4(a, sender) & self.same_net4(a, g) {
                 return true;
             }
             i += 1;
@@ -641,11 +642,15 @@ impl Config {
     }
 
     /// The on-link clause of `IpSpec.RedirectValid`: an IPv4 Redirect's new
-    /// gateway is on a connected network (RFC 1122 3.2.2.2); the link service
-    /// checks an IPv6 target (RFC 4861 8.1).
-    pub(crate) fn redirect_gateway_on_net(&self, gateway: &Address) -> bool {
+    /// gateway is on the connected network the Redirect arrived through,
+    /// which is the network its sender is on (RFC 1122 3.2.2.2); the link
+    /// service checks an IPv6 target (RFC 4861 8.1).
+    pub(crate) fn redirect_on_net(&self, sender: &Address, gateway: &Address) -> bool {
         match gateway {
-            Address::V4(g) => self.on_local_net4(*g),
+            Address::V4(g) => match sender {
+                Address::V4(s) => self.shares_local_net4(*s, *g),
+                Address::V6(_) => false,
+            },
             Address::V6(_) => true,
         }
     }

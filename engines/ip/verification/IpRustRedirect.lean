@@ -7,8 +7,8 @@ import IpRustSizes
 `IpSpec.RedirectValid`: one whose new gateway is of the other family, one
 that names no route cache entry through its sender (`redirected`,
 `redirected_routes`), or an IPv4 one whose new gateway is on no connected
-network (`Config.on_local_net4`). These are the leaves of
-`redirect_refines`: under the views they are the spec's tests. -/
+network the Redirect's sender is on (`Config.shares_local_net4`). These are
+the leaves of `redirect_refines`: under the views they are the spec's tests. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -18,38 +18,43 @@ set_option linter.unusedSimpArgs false
 
 namespace IpRust
 
-/-- The scan of the host's IPv4 addresses from `i`: whether one of them is
-on the new gateway's network (`IpSpec.sameNet4`, its mask). -/
-theorem on_local_net4_loop_spec (c : config.Config) (Q S F H : Usize) (g : U32) (n : Usize)
-    (hn : n.val ≤ 8) :
+/-- The scan of the host's IPv4 addresses from `i`: whether one of them has
+both the Redirect's sender and the new gateway on its network
+(`IpSpec.sameNet4`, its mask). -/
+theorem shares_local_net4_loop_spec (c : config.Config) (Q S F H : Usize) (sender g : U32)
+    (n : Usize) (hn : n.val ≤ 8) :
     ∀ k (i : Usize), n.val - i.val = k → i.val ≤ n.val →
-      engine.Config.on_local_net4_loop c.local4 c.broadcast4 c.groups4 c.own6 c.anycast6
+      engine.Config.shares_local_net4_loop c.local4 c.broadcast4 c.groups4 c.own6 c.anycast6
         c.groups6 c.on_link6 c.gateways4 c.gateways6 c.upper4 c.upper6 c.known_option6 c.mtu4
         c.mtu6 c.emtu4 c.emtu6 c.timeout4 c.slots c.mdl_beyond_minute c.default_ttl
         c.default_hop_limit c.error_rate c.error_burst c.probe_interval c.unreachable6
-        c.discover4 c.discover6 c.pmtu_age c.state_budget c.id_seed g n i =
+        c.discover4 c.discover6 c.pmtu_age c.state_budget c.id_seed sender g n i =
       ok (((c.local4.items.val.take n.val).drop i.val).any
-        (fun x => IpSpec.sameNet4 (conf c Q S F H) (a4 x.address) (a4 g))) := by
+        (fun x => IpSpec.sameNet4 (conf c Q S F H) (a4 x.address) (a4 sender) &&
+          IpSpec.sameNet4 (conf c Q S F H) (a4 x.address) (a4 g))) := by
   have length := items_length c.local4
   intro k
   induction k with
   | zero =>
     intro i hk hi
-    unfold engine.Config.on_local_net4_loop
+    unfold engine.Config.shares_local_net4_loop
     have stop : ¬ i < n := fun h => by have := (UScalar.lt_equiv _ _).mp h; omega
     simp only [stop, ↓reduceIte, drop_past _ n.val i.val (by omega)]
     simp
   | succ k ih =>
     intro i hk hi
-    unfold engine.Config.on_local_net4_loop
+    unfold engine.Config.shares_local_net4_loop
     have go : i < n := (UScalar.lt_equiv _ _).mpr (by omega)
     have inside : i.val < c.local4.items.val.length := by omega
     obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec c.local4.items i inside)
     simp only [go, ↓reduceIte, hx, bind_ok]
-    rw [show engine.Config.same_net4 _ x.address g = _ from same_net4_spec c Q S F H x.address g,
+    rw [show engine.Config.same_net4 _ x.address sender = _ from
+        same_net4_spec c Q S F H x.address sender, bind_ok,
+      show engine.Config.same_net4 _ x.address g = _ from same_net4_spec c Q S F H x.address g,
       bind_ok]
     rw [split_at _ n.val i.val (by omega) (by omega)]
-    by_cases near : IpSpec.sameNet4 (conf c Q S F H) (a4 x.address) (a4 g) = true
+    by_cases near : (IpSpec.sameNet4 (conf c Q S F H) (a4 x.address) (a4 sender) &&
+        IpSpec.sameNet4 (conf c Q S F H) (a4 x.address) (a4 g)) = true
     · simp [near, ← hxv]
     · simp only [near, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨j, hj, hjv⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize) (by scalar_tac))
@@ -58,19 +63,22 @@ theorem on_local_net4_loop_spec (c : config.Config) (Q S F H : Usize) (g : U32) 
       rw [ih j (by omega) (by omega), hjv']
       simp [← hxv, near]
 
-/-- `on_local_net4` is the IPv4 clause of `RedirectValid`: the new gateway
-is on the network of one of the host's addresses (RFC 1122 3.2.2.2). -/
-theorem on_local_net4_spec (c : config.Config) (Q S F H : Usize) (g : U32) :
-    ∃ b, engine.Config.on_local_net4 c g = ok b ∧
+/-- `shares_local_net4` is the IPv4 clause of `RedirectValid`: one of the
+host's addresses has both the Redirect's sender and the new gateway on its
+network, the network the Redirect arrived through (RFC 1122 3.2.2.2). -/
+theorem shares_local_net4_spec (c : config.Config) (Q S F H : Usize) (sender g : U32) :
+    ∃ b, engine.Config.shares_local_net4 c sender g = ok b ∧
       (b = true ↔ ∃ a, (conf c Q S F H).local4 a = true ∧
+        IpSpec.sameNet4 (conf c Q S F H) a (a4 sender) = true ∧
         IpSpec.sameNet4 (conf c Q S F H) a (a4 g) = true) := by
-  unfold engine.Config.on_local_net4
+  unfold engine.Config.shares_local_net4
   obtain ⟨n, hn, hnv⟩ := count_spec config.Local4.Insts.CoreMarkerCopy c.local4
-  rw [hn, bind_ok, on_local_net4_loop_spec c Q S F H g n (by omega) _ 0#usize rfl (by simp)]
+  rw [hn, bind_ok,
+    shares_local_net4_loop_spec c Q S F H sender g n (by omega) _ 0#usize rfl (by simp)]
   refine ⟨_, rfl, ?_⟩
   have z : (0#usize).val = 0 := by simp
   rw [z, List.drop_zero, hnv, ← listed_eq]
-  simp only [List.any_eq_true, conf]
+  simp only [List.any_eq_true, Bool.and_eq_true, conf]
   constructor
   · rintro ⟨x, mem, near⟩
     exact ⟨a4 x.address, ⟨x, mem, by simp⟩, near⟩
@@ -358,7 +366,7 @@ theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
 
 end IpRust
 
-#print axioms IpRust.on_local_net4_spec
+#print axioms IpRust.shares_local_net4_spec
 #print axioms IpRust.redirected_spec
 #print axioms IpRust.redirected_routes_loop_spec
 #print axioms IpRust.redirect_loop_spec
