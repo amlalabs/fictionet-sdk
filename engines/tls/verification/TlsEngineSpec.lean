@@ -990,6 +990,12 @@ inductive Effect where
   | exported (bytes : Bytes) (early : Bool)
   deriving DecidableEq, Repr
 
+/-- A sealed record (RFC 8446 section 5.3: records leave in the order they
+were sealed). -/
+def Effect.isWire : Effect → Bool
+  | .wire _ => true
+  | _ => false
+
 /-- RFC 8446 sections 4, 5, 6 and 7. -/
 structure State where
   nowMs : Nat := 0
@@ -2223,14 +2229,24 @@ def erase (c : State) : State :=
   { nowMs := c.nowMs, failed := true, readClosed := true, writeClosed := true }
 
 /-- A fatal alert is itself sent before erasure using the current write
-epoch. When the write direction is already closed there is no alert to send. -/
+epoch. When the write direction is already closed there is no alert to send.
+RFC 8446 sections 5.3 and 6.2: the sequence number is implicit, so the
+peer can open the alert only after every record sealed before it. A record
+still held in `State.outgoing` was never emitted and is dropped by the
+erasure, so with one held no alert is sent (section 6.2: an endpoint
+"SHOULD send an appropriate fatal alert"; it never permits one the peer
+cannot open). Reads never reach `held`: no record is read while a sealed
+record is held (`ReadsRecords`). -/
 inductive Abort (w : Codec) (k : Crypto) (cfg : Config) :
     State → UInt8 → State → List Effect → Prop where
   | alert (c d : State) (a : UInt8) (wire : Bytes) :
-      c.writeClosed = false →
+      c.writeClosed = false → c.outgoing.any Effect.isWire = false →
       SendRecord w k cfg { c with outgoing := [] } 21
         (Tls.alertG.enc ⟨2, a⟩) d wire →
       Abort w k cfg c a (erase c) [.wire wire, .log a, .failed a, .closeWrite]
+  | held (c : State) (a : UInt8) :
+      c.writeClosed = false → c.outgoing.any Effect.isWire = true →
+      Abort w k cfg c a (erase c) [.log a, .failed a, .closeWrite]
   | closed (c : State) (a : UInt8) :
       c.writeClosed = true → Abort w k cfg c a (erase c) [.log a, .failed a]
   | exhausted (c : State) (a : UInt8) :
@@ -2752,14 +2768,23 @@ inductive Observation where
   | silent
   | output (effect : Option Effect)
 
+/-- The queue after an input (RFC 8446 sections 5.3 and 6.2). A fresh
+failure that sends an alert keeps the wire records already queued, ahead of
+it, so the alert leaves after every record sealed before it; any other
+fresh failure drops the queue. Pending notifications are dropped by every
+fresh failure. -/
+def queueAfter (c d : State) (pending effects : List Effect) : List Effect :=
+  if d.failed && !c.failed then
+    (if effects.any Effect.isWire then pending.filter Effect.isWire else []) ++ effects
+  else pending ++ effects
+
 /-- Sections 4 through 7: the sans-I/O interface with retained output queues. -/
 inductive Transition (w : Codec) (k : Crypto) (cfg : Config) :
     Endpoint → Action → Observation → Endpoint → Prop where
   | input (c d : State) (pending effects : List Effect) (value : Input) :
       Step w k cfg c value d effects →
-      (if d.failed && !c.failed then effects else pending ++ effects).length ≤ cfg.outputLimit →
-      Transition w k cfg ⟨c, pending⟩ (.input value) .silent
-        ⟨d, if d.failed && !c.failed then effects else pending ++ effects⟩
+      (queueAfter c d pending effects).length ≤ cfg.outputLimit →
+      Transition w k cfg ⟨c, pending⟩ (.input value) .silent ⟨d, queueAfter c d pending effects⟩
   | drain (c : State) (effect : Effect) (rest : List Effect) :
       Transition w k cfg ⟨c, effect :: rest⟩ .drain (.output (some effect)) ⟨c, rest⟩
   | empty (c : State) :

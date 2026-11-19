@@ -467,8 +467,7 @@ theorem Path.input_drain {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {
     (room : effects.length ≤ cfg.outputLimit) :
     Path w k cfg ⟨c, []⟩ (.input i :: List.replicate effects.length .drain)
       (.silent :: effects.map fun e => .output (some e)) ⟨d, []⟩ := by
-  have queue : (if d.failed && !c.failed then effects else [] ++ effects) = effects := by
-    split <;> simp
+  have queue : queueAfter c d [] effects = effects := queueAfter_nil _ _ _
   have t := Transition.input c d [] effects i step (by rw [queue]; exact room)
   rw [queue] at t
   exact Path.cons t (Path.drain w k cfg d effects)

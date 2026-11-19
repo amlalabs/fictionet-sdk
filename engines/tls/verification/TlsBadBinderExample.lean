@@ -177,6 +177,11 @@ theorem badHeard_fields :
   simp +decide [badHeard, badStart, commitMessage, applyMessage, installEarly, earlyPsk,
     selectedIdentity, append, badHello, badOfferedBytes, badOffered]
 
+/-- Nothing the server sealed is held when it refuses the binder. -/
+theorem badHeard_outgoing : badHeard.outgoing = [] := by
+  simp +decide [badHeard, badStart, commitMessage, applyMessage, installEarly, earlyPsk,
+    selectedIdentity, append, badHello, badOfferedBytes, badOffered]
+
 theorem badDecoded :
     badCodec.decode (encode (.clientHello badHello)) = .message (.clientHello badHello) [] := by
   simp
@@ -324,6 +329,7 @@ theorem badAbortStep :
   obtain ⟨failed, closed, _, phase, _, _, _, _, epoch⟩ := badHeard_fields
   have abort : Abort badCodec crypto pskConfig badHeard 51 (erase badHeard) (badEffects 1) :=
     Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
+      (by simp [badHeard_outgoing])
       (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
         { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
         (by rw [recordTraffic_alert_server _ (by simp [serverConfig])]; exact epoch) (by decide) (by decide) (Or.inl rfl)
@@ -344,6 +350,7 @@ theorem badFlightAbortStep :
   obtain ⟨failed, closed, _, phase, _, _, _, _, epoch⟩ := badHeard_fields
   have abort : Abort badCodec crypto pskConfig badHeard 51 (erase badHeard) (badEffects 1) :=
     Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
+      (by simp [badHeard_outgoing])
       (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
         { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
         (by rw [recordTraffic_alert_server _ (by simp [serverConfig])]; exact epoch) (by decide) (by decide) (Or.inl rfl)
