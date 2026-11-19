@@ -5,6 +5,7 @@ import IpRustRoutes
 import IpRustProbe
 import IpRustCharge
 import IpRustFail
+import IpSendOptions4
 
 /-! # The leaves of `tick`
 
@@ -30,6 +31,11 @@ The translated `tick` (`src/engine.rs`) against `IpSpec.Machine.tick` and
   the due aging notices, and the notices queued in row order, are those of
   `agingDue` (`Machine.tick`'s `s.pathMtu.filter (pmtuAgeDue ..)`), each
   charged as `Machine.storage` counts its entry (`pathCharges`).
+- `slot_due_spec`, `slot_first_small`: the due test of a reassembly is the
+  spec's `due`; under `Rel` (`freshSlots`, `clock`) its u64 add cannot overflow.
+- `IpSpec.tick_now`, `IpSpec.tick_discards`: after a tick to the time the
+  caller offers, no reassembly due by then is held (RFC 1122 3.3.2, RFC 8200
+  4.5), on either side of `tick`/`tickFull`.
 
 Next, for `tick_refines`: the slot expiry
 (`due_reports`, `expire_slots`) over `error_action`, and `tick_least`.
@@ -702,4 +708,82 @@ theorem announce_aging_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer
       exact ⟨self.received, self.storage, rfl, by simpa [agingDue] using hq,
         by simp [agingDue, pathCharges, IpSpec.storageList]⟩
 
+
+/-! ## Due reassemblies -/
+
+/-- `slot_due` is the spec's `due` (`r.first + timeout ≤ now`) for a
+reassembly that started below 2^62 (`Rel.freshSlots` and `Rel.clock`): the
+u64 add cannot overflow. -/
+theorem slot_due_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (r : engine.Reassembly B) (now : U64) (small : r.first.val < 2 ^ 62) :
+    engine.Ip.slot_due inst s r now =
+      ok (decide (r.first.val + IpSpec.timeout (conf s.config Q S F H) (key r.key) ≤ now.val)) := by
+  unfold engine.Ip.slot_due
+  have t4 : s.config.timeout4.val < 2 ^ 32 := by scalar_tac
+  have cv : (UScalar.cast .U64 s.config.timeout4).val = s.config.timeout4.val := by
+    simp [UScalar.cast_val_eq]; omega
+  cases hk : r.key with
+  | V4 a b c d =>
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := r.first)
+      (y := UScalar.cast .U64 s.config.timeout4) (by rw [cv]; scalar_tac))
+    simp only [hi, bind_ok]
+    have e : (i ≤ now) ↔ r.first.val + IpSpec.timeout (conf s.config Q S F H) (key (.V4 a b c d)) ≤
+        now.val := by
+      rw [UScalar.le_equiv, hiv, cv]; rfl
+    simp only [ok.injEq]
+    exact decide_eq_decide.mpr e
+  | V6 a b c =>
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := r.first) (y := 60000#u64) (by scalar_tac))
+    simp only [hi, bind_ok]
+    have e : (i ≤ now) ↔ r.first.val + IpSpec.timeout (conf s.config Q S F H) (key (.V6 a b c)) ≤
+        now.val := by
+      rw [UScalar.le_equiv, hiv]; rfl
+    simp only [ok.injEq]
+    exact decide_eq_decide.mpr e
+
+/-- Under `Rel`, every held reassembly started below 2^62: `Rel.freshSlots`
+puts its start at or before the clock, and `Rel.clock` the clock below 2^62. -/
+theorem slot_first_small {bytes : B → List U8} {Q S F H : Usize} {s : engine.Ip B Q S F H}
+    {m : IpSpec.Machine} (rel : Rel bytes s m) {xs : List (engine.Reassembly B)}
+    (hx : List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
+        Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots) :
+    ∀ r ∈ xs, r.first.val < 2 ^ 62 := by
+  intro r hr
+  obtain ⟨e, he, ⟨fs, -, ar, -⟩⟩ := IpSpec.forall₂_mem_left hx hr
+  obtain ⟨-, gs, -, -, -, he'⟩ := ar
+  have f := (rel.freshSlots e he).1
+  rw [he'] at f
+  have c := rel.clock
+  simp only [slot] at f
+  omega
+
 end IpRust
+
+/-! ## Reassembly progress over the clock the caller offers
+
+`IpSpec.reassembly_ends` assumes the clock passes every bound, which no
+related run meets (`Rel.clock` keeps it below 2^62). These state it for the
+one tick the caller offers instead: whatever `now` a tick takes, every
+reassembly whose deadline is at or before it is gone after the tick, on
+either side of `Transition.tick`/`tickFull`. -/
+
+namespace IpSpec
+
+/-- A tick sets the clock to the time offered, whether its reports fit or
+not. -/
+theorem tick_now {cfg : Config} {s s' : Machine} {n : Nat} (h : Transition cfg s (.tick n) s') :
+    s'.now = n := by
+  cases h with
+  | tick =>
+    rename_i handled
+    rw [(icmpDrain_keeps handled).1]; rfl
+  | tickFull => rfl
+
+/-- RFC 1122 3.3.2 ("MUST be discarded"), RFC 8200 4.5: after a tick to `n`,
+no reassembly whose deadline is at or before `n` is held. -/
+theorem tick_discards {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {n : Nat}
+    (fresh : Fresh cfg s) (h : Transition cfg s (.tick n) s') (e : Key × Reassembly)
+    (late : e.2.first + timeout cfg e.1 ≤ n) : e ∉ s'.slots :=
+  expired_absent (transition_fresh valid h fresh) e (by rw [tick_now h]; exact late)
+
+end IpSpec
