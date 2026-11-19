@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Matches
+public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.rtt_TcpSample
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,5 +43,15 @@ def rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample : table.Matches
   rtt.Eligible rtt.TcpSample := {
   «matches» := rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample.matches
 }
+
+/-- [fictionet_core::rtt::select_tcp]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.select_tcp
+  {N : Std.Usize} (available : table.Table rtt.TcpSample Unit N) :
+  Result (Option Std.Usize)
+  := do
+  table.Table.find rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample
+    available ()
 
 end fictionet_core

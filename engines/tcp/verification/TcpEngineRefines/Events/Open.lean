@@ -34,7 +34,7 @@ theorem passive_open_core (W : World B S)
   by_cases h : t.state = .closed
   · have r' : TcbRel { s.tcb with state := .Listen, passive := true }
         { t with state := .listen, passive := true } :=
-      { r with state := rfl, passive := rfl, rtt := r.rtt.leave (by simp) }
+      { r with state := rfl, passive := rfl, rtt := r.rtt.leave }
     have k : Keeps t { t with state := .listen, passive := true } := by
       constructor <;> rfl
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W (mid_tcb mid r' k (SendShape.keep k (by simp [TcpSpec.holdsSequence, h]))) (.Notice .Ok) (by simp) (by intro p h; cases h)

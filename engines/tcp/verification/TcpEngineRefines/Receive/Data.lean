@@ -914,8 +914,7 @@ theorem hold_more_mid (W : World B S)
   set L := taken s.fx s.fx_len with hLdef
   have hL : s.fx.val.take s.fx_len.val = L.map some := all_some _ hall
   set D0 := taken s.deferred s.deferred_len with hD0
-  have hD : s.deferred.val.take s.deferred_len.val = D0.map some :=
-    all_some _ (bd.deferredFull quiet)
+  have hD : s.deferred.val.take s.deferred_len.val = D0.map some := all_some _ (bd.deferredFull quiet)
   have hdl : s.deferred_len.val = D0.length := by
     have h := congrArg List.length hD
     have ld : s.deferred.val.length = DEFER.val := by simp [s.deferred.property]
@@ -1013,8 +1012,7 @@ theorem hold_more_mid (W : World B S)
             · obtain ⟨x, hx, hxp⟩ := List.mem_filterMap.mp h
               rw [heldDefer_some W.view x p hxp] at hx
               exact hbuilt p hx),
-          bd.retained, bd.retainedExact, bd.retainedFormed, bd.options,
-          bd.sentCapacity, bd.clock, bd.recvFits,
+          bd.retained, bd.retainedExact, bd.retainedFormed, bd.options, bd.sentCapacity, bd.clock, bd.recvFits,
           bd.sackFits⟩
         outlets := ⟨o.ip, o.user⟩
         frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
@@ -1082,10 +1080,19 @@ theorem hold_more_mid (W : World B S)
           rw [keep_val] at h ⊢
           rw [rows, ack_due_val]; exact h }
 
+/-- Unit T11: `HoldAcksMoreContract`. Every staged segment is `Built`
+(`Mid.staged`), so its payload is exact. -/
+theorem hold_acks_of (W : World B S) :
+    HoldAcksMoreContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx refresh mid _ room
+  exact hold_more_mid W mid
+    (fun x hx p hp => (mid.staged.2.2.2 p (hp ▸ hx)).1) refresh room
+
 #print axioms held_class_spec
 #print axioms loopFrom_step
 #print axioms loopFrom_spec
 #print axioms hold_acks_more_eq
 #print axioms hold_more_mid
+#print axioms hold_acks_of
 
 end TcpEngineRefines
