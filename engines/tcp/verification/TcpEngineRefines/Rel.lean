@@ -174,6 +174,12 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   place (`shell_bounded`). The wake reads it: a deadline stored as
   `min d 2^63` is due exactly when the spec's is (`stored_due`). -/
   clock : t.now < TcpSpec.horizon
+  /-- `Tcp::new`'s storage check (`StorageOk`): the receive buffer fits the
+  window's slots, so text the spec takes has a slot (Astra 21:07 must-fix 4). -/
+  recvFits : t.receiveCapacity ≤ RECV.val
+  /-- The same check: the scoreboard covers the send buffer and a SYN and a
+  FIN, so the flight after a send has its bits (Astra 21:07 must-fix 4). -/
+  sackFits : t.sendCapacity + 2 ≤ 64 * SACK_WORDS.val
 
 /-- What does not change within a step: the pair, capacities, choices and
 the world's services. -/
@@ -187,6 +193,9 @@ structure Frame (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WOR
   serves : W.Serves s.services
   /-- The receive window's size, checked by `Tcp::new` (`StorageOk`). -/
   recv : RECV.val < 2 ^ 32
+  /-- The same check: every IP place has a deferred slot, so a batch's
+  deferred segments fit (Astra 21:07 must-fix 4). -/
+  deferFits : IPQ.val ≤ DEFER.val
 
 /-- The two output queues hold the spec's, oldest first. -/
 structure Outlets (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)

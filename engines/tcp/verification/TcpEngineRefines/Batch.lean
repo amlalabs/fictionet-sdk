@@ -246,10 +246,13 @@ theorem hold_release_mid (W : World B S)
           retained := b.retained
           options := b.options
           sentCapacity := b.sentCapacity
+          recvFits := b.recvFits
+          sackFits := b.sackFits
           clock := b.clock }
       outlets := ⟨mid.outlets.ip, mid.outlets.user⟩
       frame := ⟨mid.frame.pair, mid.frame.ipCapacity, mid.frame.userCapacity,
-        mid.frame.batchReserve, mid.frame.choice, mid.frame.serves, mid.frame.recv⟩
+        mid.frame.batchReserve, mid.frame.choice, mid.frame.serves,
+        mid.frame.recv, mid.frame.deferFits⟩
       staged := mid.staged
       releasing := Or.inr rfl
       released := by
