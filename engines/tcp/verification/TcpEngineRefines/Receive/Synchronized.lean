@@ -26,14 +26,13 @@ holds sequence space, other than SYN-SENT, against their contracts in
 - `return_to_listen_mid`: `return_to_listen` is `TcpSpec.returnToListen`,
   for a TCB whose retransmission queue carries no text. The engine keeps
   its retained text (the ranges) and unsent count, which the spec keeps as
-  `unsent`; the spec drops the queue's text with the queue. A
-  SYN-RECEIVED connection has sent no text (`sending` is false there), but
-  no invariant says so yet: the ledger's counterexample to
-  `ReturnToListenContract` (T13, 03:01) asks the spec service for it.
+  `unsent`; the spec drops the queue's text with the queue.
+- `return_to_listen_of`: `ReturnToListenContract`. A SYN-RECEIVED
+  connection has sent no text (`Tcb.SynText`, which `Inside` carries), so
+  `return_to_listen_mid` applies.
 - `receive_reset_of`: `receive_reset` is `TcpSpec.receiveReset`
   (`ReceiveResetContract`) over `ReturnToListenContract`, which only the
-  passive SYN-RECEIVED arm calls. Not counted until that contract is
-  discharged.
+  passive SYN-RECEIVED arm calls (`return_to_listen_of` discharges it).
 - `challenge_room`: `challenge_mid` with the room the contracts give (a
   rate-limited challenge stages nothing).
 - `finish_handshake_of`: `finish_handshake` is `TcpSpec.finishHandshake`
@@ -326,6 +325,14 @@ theorem return_to_listen_mid (W : World B S)
       releasing := Or.inl idle
       released := by simp [releasedFx, taken, idle]
       owed := mid.owed }
+
+/-- `return_to_listen` is `TcpSpec.returnToListen` (`ReturnToListenContract`):
+a SYN-RECEIVED queue carries no text (`Tcb.SynText`, carried by `Inside`;
+RFC 9293 sections 3.10.7.2 and 3.10.7.3), which is `return_to_listen_mid`'s
+premise. -/
+theorem return_to_listen_of (W : World B S) :
+    ReturnToListenContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  fun _ _ _ _ _ mid hin hs => return_to_listen_mid W mid (hin.1.carried.synText.received hs)
 
 /-! ## `receive_reset` -/
 
@@ -1552,6 +1559,7 @@ theorem receive_synchronized_of (W : World B S)
 #print axioms syn_awaited_of
 #print axioms finish_handshake_of
 #print axioms return_to_listen_mid
+#print axioms return_to_listen_of
 #print axioms flush_fail_tell_mid
 #print axioms flush_tell_mid
 #print axioms challenge_room
