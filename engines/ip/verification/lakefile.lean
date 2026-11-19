@@ -106,6 +106,7 @@ package ipSpec where
 @[default_target] lean_lib IpAnsweredHoles
 @[default_target] lean_lib IpAnsweredRuns
 @[default_target] lean_lib IpAnsweredIcmp
+@[default_target] lean_lib IpAnsweredSettled
 
 -- The definitions the shared admission algebra replaced, kept as they were,
 -- and their equivalence with the shared ones.
