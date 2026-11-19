@@ -362,7 +362,7 @@ def cCanceled : State := { bumpWrite earlyClientConfig cEe 21 with writeCanceled
 theorem cCancelStep :
     Step earlyCodec keyedCrypto earlyClientConfig cEe .cancel cCanceled
       [.wire (recordBytes cancelRecord)] := by
-  obtain ⟨failed, closed, _, outgoing, accepted, offered, retry, ended, earlySuite, _, early,
+  obtain ⟨failed, closed, canceled, outgoing, accepted, offered, retry, ended, earlySuite, _, early,
     _⟩ := cEeIs
   have key : recordTraffic earlyClientConfig cEe 21 = ⟨.early, earlySecretValue, 1⟩ := by
     unfold recordTraffic
@@ -375,7 +375,11 @@ theorem cCancelStep :
     apply SendRecord.encrypted (padding := 0) (info := earlyInfo)
     all_goals try rw [key]
     all_goals simp +decide [SendContentOk, trafficSuite, earlySuite, inner, tagLength, Tls.alertG]
-  exact Step.cancel cEe _ _ failed closed record outgoing
+  have room : AlertRoom keyedCrypto earlyClientConfig cEe 2 := by
+    right
+    refine ⟨earlyInfo, ?_, ?_⟩ <;> rw [key]
+    all_goals simp +decide [trafficSuite, earlySuite]
+  exact Step.cancel cEe _ _ failed closed canceled room record outgoing
 
 theorem cCanceledIs : cCanceled.failed = false ∧ cCanceled.readClosed = false ∧
     cCanceled.readCanceled = false ∧ cCanceled.incomingFragment = [] ∧

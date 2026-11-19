@@ -451,7 +451,11 @@ theorem StepL.authHeld {c d : State} {input : Input} {effects : List Effect}
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := AKeeps.write sent.same; exact ⟨this.hello, this.phase, this.selectedPsk,
         this.serverHello, this.ownCertificate, this.initialRequest⟩⟩) snap
-  | cancel d _ _ _ sent =>
+  | cancelClose d _ _ _ _ _ sent =>
+    exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
+      by have := AKeeps.write sent.same; exact ⟨this.hello, this.phase, this.selectedPsk,
+        this.serverHello, this.ownCertificate, this.initialRequest⟩⟩) snap
+  | cancel d _ _ _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := AKeeps.write sent.same; exact ⟨this.hello, this.phase, this.selectedPsk,
         this.serverHello, this.ownCertificate, this.initialRequest⟩⟩) snap

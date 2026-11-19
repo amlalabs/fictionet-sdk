@@ -325,9 +325,16 @@ inductive StepL (w : Codec) (k : Crypto) (cfg : Config) :
       StepL w k cfg c .close { d with writeClosed := true }
         [.wire wire, .closeWrite] [.sendAlert ⟨1, 0⟩, .closeWrite]
   | cancel (c d : State) (wire : Bytes) :
-      c.failed = false → c.writeClosed = false →
+      c.failed = false → c.writeClosed = false → c.writeCanceled = false →
+      AlertRoom k cfg c 2 →
       SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire → c.outgoing = [] →
       StepL w k cfg c .cancel { d with writeCanceled := true } [.wire wire] [.sendAlert ⟨1, 90⟩]
+  | cancelClose (c d : State) (wire : Bytes) :
+      c.failed = false → c.writeClosed = false → c.writeCanceled = false →
+      ¬ AlertRoom k cfg c 2 →
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire → c.outgoing = [] →
+      StepL w k cfg c .cancel { d with writeCanceled := true, writeClosed := true }
+        [.wire wire, .closeWrite] [.sendAlert ⟨1, 0⟩, .closeWrite]
   | cleanEnd (c : State) :
       c.readClosed = true → StepL w k cfg c .transportEnd c [] []
   | truncatedEnd (c : State) :
@@ -532,6 +539,7 @@ theorem StepL.step {c d : State} {input : Input} {effects : List Effect} {obs : 
     | (apply Step.ccs <;> assumption)
     | (apply Step.close <;> assumption)
     | (apply Step.cancel <;> assumption)
+    | (apply Step.cancelClose <;> assumption)
     | (apply Step.cleanEnd <;> assumption)
     | (apply Step.truncatedEnd <;> assumption)
     | exact Step.transportFailure _
@@ -584,6 +592,7 @@ theorem Step.label {c d : State} {input : Input} {effects : List Effect}
     | (apply StepL.ccs <;> assumption)
     | (apply StepL.close <;> assumption)
     | (apply StepL.cancel <;> assumption)
+    | (apply StepL.cancelClose <;> assumption)
     | (apply StepL.cleanEnd <;> assumption)
     | (apply StepL.truncatedEnd <;> assumption)
     | (apply StepL.exporter <;> assumption)
@@ -3692,7 +3701,27 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
       · exact noFail y mem
       · simp [Obs.event, Tls.RuntimeEvent.Fails, Tls.Alert.IsError, Tls.Alert.IsClosure,
           Tls.Alert.closeNotify]
-  | cancel d wire running open_ sent =>
+  | cancelClose d wire running open_ _ _ sent =>
+    have v := sent.sameView
+    have noFail := no_fails_of_running agree running
+    have alertSent := agree.sendClosure running open_ ⟨1, 0⟩ (Or.inl rfl)
+      ⟨by decide, Or.inl rfl⟩ (secretsOf { d with writeCanceled := true, writeClosed := true })
+      (d := { d with writeCanceled := true, writeClosed := true })
+      ⟨v.firstHello, v.hello, v.retry, v.phase, v.earlyOffered, v.serverFinished, v.clientFinished,
+        v.earlyAccepted, v.initialRequest, v.earlyEnded, v.updatePending, v.ticketNonces⟩ v.earlySent
+      (by simp only; rw [v.failed]; exact running) v.readClosed v.readCanceled
+      (fun _ => rfl) (fun _ => rfl)
+    rw [pushAll_cons, pushAll_cons, pushAll_nil]
+    refine alertSent.closeAfterNotify _ ⟨⟨.sendAlert ⟨1, 0⟩,
+      secretsOf { d with writeCanceled := true, writeClosed := true }⟩, ?_, ⟨1, 0⟩, rfl, rfl⟩ ?_
+    · rw [push_single _ _ _ (by intro h; cases h)]; simp [Obs.event]
+    · intro y mem
+      rw [push_single _ _ _ (by intro h; cases h)] at mem
+      rcases members_snoc mem with mem | rfl
+      · exact noFail y mem
+      · simp [Obs.event, Tls.RuntimeEvent.Fails, Tls.Alert.IsError, Tls.Alert.IsClosure,
+          Tls.Alert.closeNotify]
+  | cancel d wire running open_ _ _ sent =>
     have v := sent.sameView
     rw [pushAll_cons, pushAll_nil]
     exact agree.sendClosure running open_ ⟨1, 90⟩ (Or.inr rfl) ⟨by decide, Or.inl rfl⟩ _
