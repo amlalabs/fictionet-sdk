@@ -245,7 +245,7 @@ theorem planned_fragments4 (cfg : IpSpec.Config) (m : IpSpec.Machine) (req : IpS
         have lroom := Nat.div_mul_le_self (E - G2.length) 8
         dsimp [G]
         split <;> omega
-      refine ⟨wf, length, checksum, ?_, src, dst, proto, tos, ttl, ident, df, reserved, ?_, ?_⟩
+      refine ⟨wf, length, checksum, ?_, src, dst, proto, tos, ttl, ident, df, reserved, ?_, ?_, ?_⟩
       · have cap := h.2.2.2.2.2.1
         change en k - st k ≤ E - (if k = 0 then G1.length else G2.length) at cap
         have gl : (G k).length = if k = 0 then G1.length else G2.length := by
@@ -283,6 +283,10 @@ theorem planned_fragments4 (cfg : IpSpec.Config) (m : IpSpec.Machine) (req : IpS
           rw [gl, len2]
           change (IpSpec.copiedOptions4 m req).length ≤ _
           omega
+      · rw [options]
+        split
+        · exact ovalid
+        · exact IpSpec.copied_sender _ area40 ovalid _
       · obtain ⟨_, _, hm, finish⟩ := shape k kc
         dsimp only
         rw [finish, hm, (shape k kc).2.1, dlen k kc]
