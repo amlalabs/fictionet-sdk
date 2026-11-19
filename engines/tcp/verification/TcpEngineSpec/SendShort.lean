@@ -1103,12 +1103,20 @@ theorem probe_tail {t u : Tcb} (mtu n : Nat) (c : Choice) (h : t.SendOut) (g : G
 
 /-! ## The core -/
 
-theorem stepCore_good (t : Tcb) (c : Choice) (ev : Event) (cycle : ev.IssInCycle)
+/-- The ISS an event carries is at least `2^32` (the lower half of `Event.IssInCycle`). -/
+def _root_.TcpSpec.Event.IssFloor : Event → Prop
+  | .activeOpen iss _ | .accept iss | .segment _ iss => 2 ^ 32 ≤ iss
+  | _ => True
+
+theorem _root_.TcpSpec.Event.IssInCycle.floor {ev : Event} (h : ev.IssInCycle) : ev.IssFloor := by
+  cases ev <;> first | exact h.1 | trivial
+
+theorem stepCore_good (t : Tcb) (c : Choice) (ev : Event) (cycle : ev.IssFloor)
     (h : t.SendOut) : Good t ((stepCore t c ev).1, (stepCore t c ev).2.1) := by
   cases ev with
   | segment a iss =>
     rw [stepCore_segment]
-    exact holdAcks_good t a.more _ (arrivalHold_good t c a iss cycle.1 h)
+    exact holdAcks_good t a.more _ (arrivalHold_good t c a iss cycle h)
   | finishBatch =>
     exact holdAcks_good t false (t, [], false) (Good.refl h)
   | activeOpen iss b =>
@@ -1116,13 +1124,13 @@ theorem stepCore_good (t : Tcb) (c : Choice) (ev : Event) (cycle : ev.IssInCycle
     split
     · exact (Same.refl t).good h (by quiet_none)
     split
-    · exact startSyn_good t iss false cycle.1 h
+    · exact startSyn_good t iss false cycle h
     · exact (Same.refl t).good h (by quiet_none)
   | accept iss =>
     simp only [stepCore]
     split
     · split
-      · refine Good.then ?_ fun hu => receiveSegment_good _ c _ iss _ cycle.1 hu
+      · refine Good.then ?_ fun hu => receiveSegment_good _ c _ iss _ cycle hu
         exact Same.good h (by exact Same.opened rfl rfl rfl rfl rfl rfl) Quiet.nil
       · exact (flush_same t .closed rfl).good h (by quiet_none)
     · exact (Same.refl t).good h (by quiet_none)
@@ -1172,12 +1180,195 @@ theorem stepCore_good (t : Tcb) (c : Choice) (ev : Event) (cycle : ev.IssInCycle
       | exact updatePath_good t _ h
       | split)
 
-theorem guardedCore_good (t : Tcb) (c : Choice) (ev : Event) (cycle : ev.IssInCycle)
+theorem guardedCore_good (t : Tcb) (c : Choice) (ev : Event) (cycle : ev.IssFloor)
     (h : t.SendOut) : Good t ((guardedCore t c ev).1, (guardedCore t c ev).2.1) := by
   unfold guardedCore
   split
   · exact Good.refl h
   · exact stepCore_good t c ev cycle h
+
+
+/-! ## An ISS below the cycle
+
+With an ISS below `2^32` (no `Event.IssFloor`), the core either keeps the
+facts as above, or it started a SYN from that ISS: then its TCB holds
+sequence space with the ISS below `2^32`, which `Tcb.IssBelow` of the
+core's TCB rules out. -/
+
+/-- The core started a SYN from an ISS below `2^32`, and its segments are short. -/
+def Low (r : Tcb × List Effect) : Prop :=
+  r.1.MssWord ∧ r.1.TextShort ∧ holdsSequence r.1.state = true ∧ r.1.iss < 2 ^ 32 ∧
+    ∀ p, Effect.segment p ∈ r.2 → p.data.length ≤ 65535
+
+theorem startSyn_low (t : Tcb) (iss : Int) (passive : Bool) (low : iss < 2 ^ 32)
+    (m : t.MssWord) (ts : t.TextShort) : Low (startSyn t iss passive) := by
+  refine ⟨⟨m.1, ?_⟩, ⟨?_, ts.2⟩, ?_, low, ?_⟩
+  · show ∀ k, (if passive then t.peerMss else none) = some k → k ≤ 65535
+    intro k hk
+    split at hk
+    · exact m.2 k hk
+    · cases hk
+  · show ∀ s ∈ [({ start := iss, syn := true, firstSentAt := t.now, sentAt := t.now } : Sent)],
+      s.data.length ≤ 65535
+    intro s hs
+    rw [List.mem_singleton] at hs
+    subst hs
+    simp
+  · show holdsSequence (if passive then State.synReceived else State.synSent) = true
+    cases passive <;> rfl
+  · intro q hq
+    simp only [startSyn, List.mem_cons, Effect.segment.injEq, reduceCtorEq, false_or,
+      List.not_mem_nil, or_false] at hq
+    subst hq
+    simp [render, message]
+
+theorem Low.of_same {r r' : Tcb × List Effect} (l : Low r) (mss : r'.1.MssWord)
+    (short : r'.1.TextShort) (state : r'.1.state = r.1.state) (iss : r'.1.iss = r.1.iss)
+    (fx : ∀ p, Effect.segment p ∈ r'.2 → p.data.length ≤ 65535) : Low r' :=
+  ⟨mss, short, state ▸ l.2.2.1, iss ▸ l.2.2.2.1, fx⟩
+
+/-- `receiveSegment` from an ISS below the cycle. -/
+theorem receiveSegment_low (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool)
+    (low : iss < 2 ^ 32) (h : t.SendOut) :
+    Good t ((receiveSegment t c p iss ce).1, (receiveSegment t c p iss ce).2.1) ∨
+      Low ((receiveSegment t c p iss ce).1, (receiveSegment t c p iss ce).2.1) := by
+  unfold receiveSegment
+  dsimp only [quiet]
+  split
+  · split
+    · exact Or.inr (startSyn_low _ iss true low (negotiate_mss _ c p) (textShort_empty _ rfl rfl))
+    · exact Or.inl (Good.refl h)
+  split
+  · exact Or.inl ((Same.refl t).good h (quiet_resetReply p))
+  · exact Or.inl (Good.refl h)
+  · split
+    · exact Or.inl (Good.refl h)
+    · split
+      · exact Or.inl ((Same.refl t).good h (quiet_resetReply p))
+      · split
+        · exact Or.inr (startSyn_low _ iss true low (negotiate_mss t c p) h.2.1)
+        · exact Or.inl (Good.refl h)
+  · rename_i hst
+    have hs : holdsSequence t.state = true := by rw [hst]; rfl
+    left
+    split
+    · exact (Same.refl t).good h (quiet_resetReply p)
+    split
+    · split
+      · exact (flush_same t .closed rfl).good h (by quiet_none)
+      · exact Good.refl h
+    split
+    · split
+      · refine Good.then ?_ fun hu => retransmitHead_good _ hu
+        exact Same.good_mss h rfl rfl rfl (fun _ => hs) (negotiate_mss t c p) Quiet.nil
+      · split
+        · refine Good.effects ?_ (quiet_acknowledgment _)
+          refine Good.pre ?_ (by quiet_none)
+          refine Good.then ?_ fun hv => (receiveData_same _ p).good hv (quiet_receiveData _ p)
+          refine Good.then ?_ fun hx => (finishHandshake_same _ c).good hx Quiet.nil
+          rw [(takeTimestampSample_shape _ p _).choose_spec.choose_spec]
+          refine Good.of_parts h rfl (fun _ => Or.inl hs) (negotiate_mss t c p) ⟨?_, h.2.1.2⟩
+            Quiet.nil
+          intro x hx
+          exact h.2.1.1 x (List.mem_filter.mp hx).1
+        · exact Good.refl h
+    · exact Good.refl h
+  · exact Or.inl (receiveSynchronized_good t c p ce h)
+
+theorem arrivalHold_low (t : Tcb) (c : Choice) (a : Arrival) (iss : Int) (low : iss < 2 ^ 32)
+    (h : t.SendOut) :
+    Good t ((arrivalHold t c a iss).1, (arrivalHold t c a iss).2.1) ∨
+      Low ((arrivalHold t c a iss).1, (arrivalHold t c a iss).2.1) := by
+  have route : ∀ r, Same t (if !t.routeFromUser && (a.returnRoute.isSome || t.state == .listen) then
+      { t with sourceRoute := r } else t) := by
+    intro r
+    split
+    · exact Same.rfl' rfl rfl rfl rfl rfl rfl
+    · exact Same.refl t
+  have g := Good.then ((route a.returnRoute).good h Quiet.nil) fun hr => updatePath_self_good _ hr
+  have hu := g.1
+  unfold arrivalHold
+  split
+  · dsimp only
+    rcases receiveSegment_low _ c a.segment iss a.ce low hu with r | r
+    · left
+      refine Good.pre ?_ (by quiet_none)
+      exact Good.last (Good.then g fun _ => r) fun hs =>
+        Same.good hs (by exact Same.rfl' rfl rfl rfl rfl rfl rfl) Quiet.nil
+    · right
+      refine Low.of_same r r.1 r.2.1 rfl rfl ?_
+      intro q hq
+      rcases List.mem_append.mp hq with e | e
+      · exact absurd e (by split <;> simp)
+      · exact r.2.2.2.2 q e
+  · exact Or.inl (Good.refl h)
+
+theorem holdAcks_low (more : Bool) (r : Tcb × List Effect × Bool) (l : Low (r.1, r.2.1)) :
+    Low ((holdAcks more r).1, (holdAcks more r).2.1) := by
+  obtain ⟨mss, ⟨sent, deferred⟩, hs, low, fx⟩ := l
+  cases more
+  · rw [holdAcks_false]
+    refine ⟨mss, ⟨sent, fun _ m => absurd m List.not_mem_nil⟩, hs, low, ?_⟩
+    intro p hp
+    rcases List.mem_append.mp hp with hp | hp
+    · obtain ⟨s, hs', e⟩ := List.mem_map.mp hp
+      rw [Effect.segment.injEq] at e
+      subst e
+      exact deferred s hs'
+    · exact fx p hp
+  · simp only [holdAcks, ↓reduceIte]
+    refine ⟨mss, ⟨sent, ?_⟩, hs, low, fun p hp => fx p (List.mem_filter.mp hp).1⟩
+    intro s hs'
+    rcases List.mem_append.mp hs' with hs' | hs'
+    · exact deferred s hs'
+    · obtain ⟨e, he, hm⟩ := List.mem_filterMap.mp hs'
+      cases e with
+      | segment q =>
+        simp only at hm
+        split at hm
+        · cases hm
+          exact fx s he
+        · cases hm
+      | _ => cases hm
+
+/-- The core from any ISS: it keeps the facts, or it started a SYN below the cycle. -/
+theorem guardedCore_low (t : Tcb) (c : Choice) (ev : Event) (h : t.SendOut) :
+    Good t ((guardedCore t c ev).1, (guardedCore t c ev).2.1) ∨
+      Low ((guardedCore t c ev).1, (guardedCore t c ev).2.1) := by
+  by_cases f : ev.IssFloor
+  · exact Or.inl (guardedCore_good t c ev f h)
+  unfold guardedCore
+  split
+  · exact Or.inl (Good.refl h)
+  cases ev with
+  | segment a iss =>
+    have low : iss < 2 ^ 32 := lt_of_not_ge f
+    rw [stepCore_segment]
+    rcases arrivalHold_low t c a iss low h with r | r
+    · exact Or.inl (holdAcks_good t a.more _ r)
+    · exact Or.inr (holdAcks_low a.more _ r)
+  | activeOpen iss b =>
+    have low : iss < 2 ^ 32 := lt_of_not_ge f
+    simp only [stepCore, quiet]
+    split
+    · exact Or.inl ((Same.refl t).good h (by quiet_none))
+    split
+    · exact Or.inr (startSyn_low t iss false low h.1 h.2.1)
+    · exact Or.inl ((Same.refl t).good h (by quiet_none))
+  | accept iss =>
+    have low : iss < 2 ^ 32 := lt_of_not_ge f
+    simp only [stepCore]
+    split
+    · split
+      · rename_i syn _
+        have g : Good t ({ t with state := .listen, passive := true, pendingUntil := none }, []) :=
+          Same.good h (Same.opened rfl rfl rfl rfl rfl rfl) Quiet.nil
+        rcases receiveSegment_low _ c syn iss false low g.1 with r | r
+        · exact Or.inl (Good.then g fun _ => r)
+        · exact Or.inr r
+      · exact Or.inl ((flush_same t .closed rfl).good h (by quiet_none))
+    · exact Or.inl ((Same.refl t).good h (by quiet_none))
+  | _ => exact absurd trivial f
 
 end SendShort
 
@@ -1201,7 +1392,7 @@ theorem finalize_sendOut (before : Tcb) (c : Choice) (refresh : Bool) (after : T
 theorem step_sendOut (t : Tcb) (c : Choice) (time : Tick) (ev : Event) (h : t.SendOut)
     (cycle : ev.IssInCycle) : (step t c time ev).1.SendOut := by
   rw [step_guarded]
-  exact finalize_sendOut _ _ _ _ _ (SendShort.guardedCore_good (advance t time) c ev cycle h).1
+  exact finalize_sendOut _ _ _ _ _ (SendShort.guardedCore_good (advance t time) c ev cycle.floor h).1
 
 /-- Moving the clock keeps them. -/
 theorem advance_sendOut (t : Tcb) (time : Tick) (h : t.SendOut) : (advance t time).SendOut := h
@@ -1226,8 +1417,30 @@ theorem guardedCore_short_sent (t : Tcb) (c : Choice) (ev : Event) (h : t.SendOu
     (hp : Effect.segment p ∈ (guardedCore t c ev).2.1) :
     p.data.length < 2 ^ 33 ∧
       (p.rst = false → 0 < segmentLength p → 2 ^ 32 ≤ (guardedCore t c ev).1.sndNext) := by
-  obtain ⟨len, sent⟩ := (SendShort.guardedCore_good t c ev cycle h).2.2 p hp
+  obtain ⟨len, sent⟩ := (SendShort.guardedCore_good t c ev cycle.floor h).2.2 p hp
   exact ⟨by omega, sent⟩
+
+
+/-- T0 04:51, for T2b's `ShortSent`, with no ISS premise: every segment of
+the guarded core's effects, the released deferred segments included,
+carries fewer than `2^33` octets, and one that is not a reset and occupies
+sequence space leaves SND.NXT of the core's TCB at least `2^32`, given the
+facts at the start and `Tcb.IssBelow` of the core's TCB (in `Settled`): a SYN started
+from an ISS below `2^32` would leave that TCB holding sequence space below it. -/
+theorem guardedCore_short_sent_of (t : Tcb) (c : Choice) (ev : Event) (h : t.SendOut)
+    (below : (guardedCore t c ev).1.IssBelow) (p : Segment)
+    (hp : Effect.segment p ∈ (guardedCore t c ev).2.1) :
+    p.data.length < 2 ^ 33 ∧
+      (p.rst = false → 0 < segmentLength p → 2 ^ 32 ≤ (guardedCore t c ev).1.sndNext) := by
+  rcases SendShort.guardedCore_low t c ev h with g | l
+  · obtain ⟨len, sent⟩ := g.2.2 p hp
+    exact ⟨by omega, sent⟩
+  · exfalso
+    have a : (2 : Int) ^ 32 ≤ (guardedCore t c ev).1.iss := (below l.2.2.1).1
+    have b : (guardedCore t c ev).1.iss < 2 ^ 32 := l.2.2.2.1
+    omega
+
+#print axioms guardedCore_short_sent_of
 
 #print axioms step_sendOut
 #print axioms initial_sendOut
