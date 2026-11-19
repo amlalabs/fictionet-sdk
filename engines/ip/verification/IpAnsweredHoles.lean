@@ -258,7 +258,7 @@ theorem send_cache_full {cfg : Config} {s after : Machine} {req : Send}
     | sendFragments4 _ _ _ _ _ family _ _ _ _ route =>
       rw [family] at remote absent
       exact absurd rows (Nat.not_le.mpr (nextHop_full full remote absent route))
-    | sendFragments6 _ _ _ _ _ family _ _ _ _ _ route =>
+    | sendFragments6 _ _ _ _ _ family _ _ _ _ _ _ route =>
       rw [family] at remote absent
       exact absurd rows (Nat.not_le.mpr (nextHop_full full remote absent route))
     | refuse _ _ _ _ => rfl
@@ -393,7 +393,7 @@ theorem send_cache_full_unsendable {cfg : Config} {s after : Machine} {req : Sen
     | sendFragments4 _ _ _ _ _ family _ _ _ _ route =>
       rw [family] at remote absent
       exact absurd rows (Nat.not_le.mpr (nextHop_full full remote absent route))
-    | sendFragments6 _ _ _ _ _ family _ _ _ _ _ route =>
+    | sendFragments6 _ _ _ _ _ family _ _ _ _ _ _ route =>
       rw [family] at remote absent
       exact absurd rows (Nat.not_le.mpr (nextHop_full full remote absent route))
     | refuse _ bad _ _ => exact bad
