@@ -5,8 +5,15 @@ open Tls
 
 abbrev Progress := HandshakeProgress
 
-/-- Checked transition for the certificate-based, non-resumed profile.
-Returning a successor also supplies the protocol transition evidence. -/
+instance (s : Progress) : Decidable s.serverFinished := by
+  unfold HandshakeProgress.serverFinished
+  infer_instance
+
+/-- Checked transition for the main handshake with a certificate or a PSK,
+after at most one HelloRetryRequest, with server-requested client
+certificates, tickets and key updates. Post-handshake client authentication
+and early data are not covered. Returning a successor also supplies the
+protocol transition evidence. -/
 def advance (s : Progress) : (e : HandshakeEvent) → Option { t : Progress // s.Next e t }
   | ⟨false, .clientHello ch⟩ =>
     if h : s.stage = .clientHello then
@@ -17,7 +24,24 @@ def advance (s : Progress) : (e : HandshakeEvent) → Option { t : Progress // s
     if h : s.stage = .serverHello ∧ sh.random ≠ helloRetryRequestRandom then
       some ⟨_, .serverHello s sh (decide (HasExt sh.exts ExtType.preSharedKey))
         h.1 h.2 (by simp)⟩
+    else if h : s.stage = .serverHello ∧ s.retried = false ∧
+        sh.random = helloRetryRequestRandom then
+      some ⟨_, .retry s sh h.1 h.2.1 h.2.2⟩
     else none
+  | ⟨true, .certificateRequest cr⟩ =>
+    if h : s.stage = .certificateOrRequest then some ⟨_, .request s cr h⟩ else none
+  | ⟨false, .certificate c⟩ =>
+    if h : s.stage = .clientCertificate then some ⟨_, .clientCertificate s c h⟩ else none
+  | ⟨false, .certificateVerify cv⟩ =>
+    if h : s.stage = .clientVerify then some ⟨_, .clientVerify s cv h⟩ else none
+  | ⟨true, .keyUpdate r⟩ =>
+    if h : s.serverFinished then some ⟨_, .serverKeyUpdate s r h⟩ else none
+  | ⟨false, .keyUpdate r⟩ =>
+    match hp : s.post with
+    | .idle outstanding =>
+      if h : s.stage = .connected then some ⟨_, .clientKeyUpdate s r outstanding h hp⟩
+      else none
+    | _ => none
   | ⟨true, .encryptedExtensions es⟩ =>
     if h : s.stage = .encryptedExtensions then
       some ⟨_, .encryptedExtensions s es (decide (HasExt es ExtType.earlyData))
@@ -34,7 +58,9 @@ def advance (s : Progress) : (e : HandshakeEvent) → Option { t : Progress // s
   | ⟨false, .finished v⟩ =>
     if h : s.stage = .clientFinished then some ⟨_, .clientFinished s v h⟩ else none
   | ⟨true, .newSessionTicket t⟩ =>
-    if h : s.stage = .connected then some ⟨_, .ticket s t (.inl h)⟩ else none
+    if h : s.stage = .connected ∨ (s.serverFinished ∧ s.certRequested = false) then
+      some ⟨_, .ticket s t h⟩
+    else none
   | _ => none
 
 def replay (s : Progress) : List HandshakeEvent → Option Progress
