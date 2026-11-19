@@ -238,7 +238,8 @@ theorem take_ack_mid (W : World B S)
   have key : k + t.unsent.length ≤ text.length := by have := hk4; have := hlen; omega
   refine ⟨⟨tcbr, ⟨w1.shape, w1.runs, w1.next, w1.ready, w1.held⟩,
     ⟨base + k, text.drop k, rv', ?_, ?_, ?_, ?_, ?_⟩, ?_, bvu,
-    b1.deferredLen, b1.deferredFull, b1.deferred, b1.retained, b1.retainedExact, b1.options,
+    b1.deferredLen, b1.deferredFull, b1.deferred, b1.deferredExact, b1.retained, b1.retainedExact,
+    b1.retainedFormed, b1.options,
     b1.sentCapacity, b1.clock, b1.recvFits, b1.sackFits⟩,
     ⟨mid1.outlets.ip, mid1.outlets.user⟩, ⟨fr.pair, fr.ipCapacity, fr.userCapacity, fr.batchReserve,
       fr.choice, fr.serves, fr.recv, fr.deferFits⟩,
@@ -846,7 +847,7 @@ theorem ack_fin_mid (W : World B S)
         have r' : TcbRel { s.tcb with state := .FinWaitTwo } { u with state := .finWaitTwo } :=
           { r with
             state := rfl
-            rtt := r.rtt.leave (by simp) }
+            rtt := r.rtt.leave }
         have k : Keeps u { u with state := .finWaitTwo } := by constructor <;> rfl
         exact mid_tcb mid r' k (SendShape.keep k (by rw [st, ← hs]; rfl))
       · exact ⟨s, rfl, mid⟩

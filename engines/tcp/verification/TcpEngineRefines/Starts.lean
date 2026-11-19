@@ -65,7 +65,7 @@ theorem rttRel_start {r : rtt.Tcp} {rc : rtt.TcpConfig} {ceiling : Option U64}
     simp only [RttProofs.config, RttSpec.clockLimit]
     omega
   refine ⟨valid, ?_, rfl, (Nat.min_eq_right rtoLt).symm, (Nat.max_eq_right g).symm, minimum, ?_,
-    rfl, fun h => by simp [hs] at h, fun h => by cases h⟩
+    rfl, by simp [hs]⟩
   · refine ⟨rtoLt, by simp [RttProofs.tcp, hb], fun e h => ?_⟩
     simp only [RttProofs.tcp, he] at h
     cases h
@@ -346,7 +346,8 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
         ⟨by intro h; simp [startOf, TcpSpec.initial, TcpSpec.holdsSequence] at h, trivial,
           by simp [startOf, TcpSpec.initial], fun _ => by simp [startOf, TcpSpec.initial]⟩⟩,
         ?_, bview, by simp,
-      by simp, by simp [taken, startOf, TcpSpec.initial], rfl, (fun _ h => by cases h), rfl, rfl,
+      by simp, by simp [taken, startOf, TcpSpec.initial], by simp [taken],
+      rfl, (fun _ h => by cases h), (fun _ h => by cases h), rfl, rfl,
       by simp [startOf, TcpSpec.initial, TcpSpec.horizon],
       by simpa [startOf, TcpSpec.initial, specConfig] using rcap,
       by simpa [startOf, TcpSpec.initial, specConfig] using sack⟩,

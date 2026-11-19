@@ -163,7 +163,7 @@ theorem close_mid_fin (W : World B S)
     | (exfalso; simp at fin; done)
     | exact go .SynReceived (by rw [← hst]; rfl) (by rw [← hst]; rfl) (by rw [← hst]; rfl) rt
     | exact go .FinWaitOne (by rw [← hst]; rfl) (by rw [← hst]; rfl) (by rw [← hst]; simp [state])
-        (rt.leave (by simp [state]))
+        rt.leave
     | (have hcq : t.closeQueued = false := by simpa using fin
        rw [hq, hcq]
        exact go .CloseWait (by rw [← hst]; rfl) (by rw [← hst]; rfl) (by rw [← hst]; rfl) rt)
