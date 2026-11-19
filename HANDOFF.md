@@ -1,8 +1,33 @@
-# engine-ssh handoff (2026-11-18, end of round 17; "round 9" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 18; "round 10" of the 2026-11-18 chain)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
+
+## Done in round 18
+Main did not move (64c137f81d, already merged). No Rust or spec change. Axioms of every new
+theorem: propext, Classical.choice, Quot.sound.
+- a055d75bc6, Fable check of round 17 (both statement-level, both fixed by strengthening):
+  1. `channelRequest_refines` takes the draw bound only for an X11 request:
+     `draw : IsX11 request → DrawFits a` (the Rust draws only for `ChanReq::X11Req`,
+     step.rs:1044). `DrawFits`'s doc names the X11 draw.
+  2. `Laws.fakeX11Cookie` is guarded again (`Fits (fakeX11Cookie connection i) → ∃ b, ...`) and
+     `World.Supported` lost its `fakeX11Cookie` field (`config_supported` follows).
+     `channelRequest_refines` takes `cookieFits : IsX11 request → Fits (c.crypto.fakeX11Cookie
+     c.connection a.randomIndex)` and asks the world for a cookie only for X11 (the Rust calls
+     `fake_x11_cookie` only there); any other request uses a placeholder from `Laws.empty`
+     that the Rust value never reads (`requestValue_view` takes `IsX11 x → ...`).
+- cd1b3ba167, SshRefines/Answer.lean: `answerRequest_refines` (`valid`, `Rel`, `Laws`), both
+  sides. Refusals: closed, no ready or notice room, no channel, closing, and an empty request
+  queue (`pop_nil`, `written_same`: the Rust's write-back leaves the state). Taken: the request
+  leaves the ring (`pop_spec`, `Wf.replaced`, `put_channel_view_requests`, `putChannel_held`),
+  `request_allowed_spec` (= `SshSpec.requestAllowed`), `Laws.authorizeRequest`, and
+  `apply_request_spec` (= `SshSpec.applyRequest` of the view: start budget, X11, xon-xoff, the
+  terminal notice with `dimension_spec`; `putChannel_putChannel` for the spec's double write);
+  all four ways out (effect or not, reply or not).
+- d317445570, SshRefines/Ordered.lean (brief step 2, SSH-S1): `OrderedProofs.get_spec`,
+  `push_spec` (in place or growing), `remove_loop_spec` (the swap loop), `remove_spec`
+  (`xs.eraseIdx pos`). `Ordered::get_mut` has no caller in the Rust, so no theorem.
 
 ## Done in round 17
 Main did not move (64c137f81d, already merged). No Rust or spec change. Three more inputs have
@@ -118,6 +143,10 @@ Check of round 16 (before round 17), one finding, a witness finding, not stateme
   `SshSatisfiable.Session.s37` (after key exchange and authentication), and an engine state
   whose view is exactly that needs an inverse of `view` for every field; that work is thrown
   away once the channel run exists.
+Check of round 17 (before round 18), two statement-level findings: both fixed in a055d75bc6
+(see "Done in round 18"): the draw bound and the cookie bound are now premises of the X11
+branch only, `Laws.fakeX11Cookie` is guarded by `Fits` again, and `World.Supported` has no
+cookie field.
 
 ## Verdicts on review findings
 - SSH-1, SSH-2, SSH-3 (Astra): confirmed and fixed in round 6 (e9e8bbf7a7); round 7 narrowed
@@ -166,7 +195,22 @@ Check of round 16 (before round 17), one finding, a witness finding, not stateme
 - Every finding in reviews-62b/findings/rebuild-engine-ssh.md has a verdict above (checked
   again in round 17: the file has no section newer than the 14:41 hourly review).
 - SSH-S1 progress (round 17): slab insert at a freed number lifted to the view
-  (`answerOpen_refines`); Ordered and Ring `push_front` still not done.
+  (`answerOpen_refines`). Round 18: Ordered `get`, `push`, `remove` (d317445570); a channel's
+  request ring popped and written back (`answerRequest_refines`). Ring `push_front` not done.
+- Round 18: reviews-62b/findings/rebuild-engine-ssh.md has no section newer than the 14:41
+  hourly review; every finding in it has a verdict above.
+
+## Checks at d317445570 (round 18)
+- Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
+- `lake build --wfail` of the whole package: 4342 jobs, pass. `#print axioms` of
+  `channelRequest_refines`, `answerRequest_refines`, `OrderedProofs.get_spec`, `push_spec`,
+  `remove_spec`: propext, Classical.choice, Quot.sound only.
+- No spec file changed; specs/endtoend imports no SshRefines file.
+- Gate (gate.sh, local, private Aeneas of this worktree, at d317445570): FAILED in
+  infrastructure before building anything, as in rounds 13 to 17: "Lake did not complete its
+  protocol; Lake failed", startup.log (engine-ssh-target/lake-workspaces/e05d9acda1ebe5dc) is
+  empty. Record verify-runs/1795047330651611567.json names this worktree's private Aeneas
+  (engine-ssh/gate-aeneas). Needs the coordinator.
 
 ## Checks at e845e1d41d (round 17)
 - Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
@@ -210,13 +254,12 @@ Check of round 16 (before round 17), one finding, a witness finding, not stateme
   Needs the coordinator.
 
 ## Spec inputs (33)
-- Rust and a two-sided step theorem (26): identify, preamble, peerIdentification,
+- Rust and a two-sided step theorem (27): identify, preamble, peerIdentification,
   invalidIdentification, transportError, transportLost, disconnect, transmitted, rekey, tick,
   sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow, sendData,
   deliverEof, read, programExit, closeChannel, closeAfterExit, retire, globalRequest,
-  answerOpen, channelRequest.
-- Rust only (7): receive, process, flushTransport, flushService, answerGlobal, answerRequest,
-  openLocal.
+  answerOpen, channelRequest, answerRequest.
+- Rust only (6): receive, process, flushTransport, flushService, answerGlobal, openLocal.
 - Neither: none.
 
 ## Next, in the brief's order
@@ -227,18 +270,24 @@ Check of round 16 (before round 17), one finding, a witness finding, not stateme
    field when the configuration computes it, as round 17 did for the fake X11 cookie). The
    `Laws.part` range is shown at each caller (done for step.rs read, `read_refines`;
    connection.rs:563 and step.rs split_data remain).
-2. Shared layer leftovers: Ring `push_front_spec` (flushService's split); Ordered `push`,
-   `get`, `get_mut`, `remove` (forwards: answerGlobal; `outgoing_open_allowed`'s loop over
-   local forwards for openLocal); the `spare.len + channels.len ≤ channel_limit` bound in `Wf`
-   (only needed if a proof needs a recycle push to succeed); push lemmas per fixed ring from
-   the spec's reachable bound (as `Rel.room`, Bounds.lean:30).
+2. Shared layer leftovers: Ring `push_front_spec` (flushService's split); the
+   `spare.len + channels.len ≤ channel_limit` bound in `Wf` (only needed if a proof needs a
+   recycle push to succeed); push lemmas per fixed ring from the spec's reachable bound (as
+   `Rel.room`, Bounds.lean:30). Ordered is done (Ordered.lean); what answerGlobal and
+   openLocal still need on top: the search loops `local_forward` (connection.rs:631, against
+   `∈ s.localForwards` with `same_forward`), `granted` (a Vec copy of the list, for
+   `port_available`), `drop_local_forwards` (repeated `remove_spec`, against the spec's
+   `filter`), `remote_port`, and the `OrdWf` view of `orderedList` (`orderedList_of_holds`).
 3. Commands left: openLocal (`allocate` loop against `Admission.firstFree`,
    `outgoing_open_allowed` (Ordered get, `listener_matches`), `x11_grant` loop, `channel_at`,
    openings `insert_spec` at the allocated number: free in both slabs, keep `Wf.disjoint`),
-   answerRequest (requests_in pop through `get_mut`, `request_allowed_at` against
-   `SshSpec.requestAllowed`, `apply_request` against `SshSpec.applyRequest` including the
-   terminal notice, `put_channel_view_requests`), answerGlobal (global_in pop, `forward_result`
-   against `SshSpec.forwardResult`, Ordered push/remove). Pattern: Open.lean (slab insert and
+   answerGlobal (global_in pop, `forward_result` against `SshSpec.forwardResult`: `privileged`
+   (accounts), `authorize_forward`, `port_available`, `bound_port_data`, Ordered push/remove).
+   Answer.lean (round 18) is the pattern for a pop, a write-back and the four reply cases:
+   `pre` stated generically over the Booleans after `generalize`, proved by `cases` on each
+   Boolean and the reply flag, then `rw [pre]; simp [...]` per case; a final `fin` equation
+   (`view s' = SshSpec.answerX ...`) then `exact target` avoids simp eta-expanding the spec
+   record. Pattern also: Open.lean (slab insert and
    remove, `Wf` rebuilt field by field), Request.lean (a `pre` equation of the translated body
    after the guards, proved by `cases request <;> cases reply <;> simp`, then
    `simp only [step.Ssh.step]; rw [pre, sd]` before the last `simp`). Lessons from round 17:
@@ -248,18 +297,23 @@ Check of round 16 (before round 17), one finding, a witness finding, not stateme
    longer matches a lemma about `{ s with .. }`: state the lemma at the `closed := false`
    record; `rw` does not close a goal that is only `rfl` up to unfolding `view`: add `rfl`.
 4. Transport: `sent_effects_spec`, `flushTransport_refines`, `flushService_refines` (taken
-   side and `outputFailure` now; refusal side after decision 1 / decision 7 option B), then
-   receive. Process after that. Then closing (brief step 7), then the adapter (E2E-4).
+   side and `outputFailure`; the refusal side needs owner decision 7, which is approved in
+   lane-decisions-20261118.md: the cut is fixed from the payload limit with a data-size law in
+   `Config.Valid`, as an engine-spec choice citing RFC 4254 5.2, not in the protocol spec),
+   then receive. Process after that. Then closing (brief step 7, with the machine limits as a
+   run hypothesis per owner decision 1, approved), then the adapter (E2E-4, owner decision 9:
+   after the engine).
 5. Open finding items: Fable check of round 16 finding 1 (the channel run, see above); the
    rekey-due tick witness; the run_example extensions and the transmitted and banner
    witnesses; E2E-4; W-4; the rest of SSH-H1 (14:41: `read_most` derived from the Rust
    transition, the two-read witness).
-6. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1); the refusal side of flushService
-   (decisions 1 and 7); decision 2 for the closing step.
+6. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1) only. Earlier handoffs also listed the
+   flushService refusal side and the brief's decision 2 (machine bounds) as waiting; both are
+   decided in lane-decisions-20261118.md (decisions 7 and 1), so they are work, not waits.
 7. specs/endtoend should state that composed connections have different
    `Config.connection` (the hypothesis `draws_distinct` leaves to the composition). That
    package belongs to another lane.
-8. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 17).
+8. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 18).
 9. Benchmarks unchanged (receive 862, flood 825, send 679 instructions per message).
 
 
@@ -271,7 +325,8 @@ Check of round 16 (before round 17), one finding, a witness finding, not stateme
   and the spec's endOutput does not require it; the doc is wrong, the code matches the spec.
 
 ## Named hypotheses left
-TickFits (clock), ReportFits (adapter's byte report), DrawFits (one random draw per exchange).
+TickFits (clock), ReportFits (adapter's byte report), DrawFits (one random draw per exchange or
+X11 request; `channelRequest_refines` takes it, and the cookie's `Fits`, only for X11).
 
 ## Rules followed and tooling notes
 Lean under systemd-run --slice=fictionet-lean.slice MemoryMax=20G; cargo MemoryMax=12G;
