@@ -14,13 +14,13 @@ fn main() {
 /// A fresh identifier from an empty table, or from one with all sixteen
 /// identifiers pending.
 #[divan::bench(args = ["empty", "sixteen pending"])]
-fn fresh_identifier(bencher: Bencher, pending: &str) {
+fn fresh_identifier(bencher: Bencher<'_, '_>, pending: &str) {
     let mut table: ClientPending<()> = ClientPending::new();
     let expected = if pending == "empty" {
         0
     } else {
-        for connection in 0..16 {
-            assert_eq!(table.reserve(connection, ()), Some(connection as u16));
+        for tid in 0_u16..16 {
+            assert_eq!(table.reserve(u64::from(tid), ()), Some(tid));
         }
         16
     };
@@ -34,7 +34,7 @@ fn fresh_identifier(bencher: Bencher, pending: &str) {
 }
 
 #[divan::bench]
-fn reserve_and_release(bencher: Bencher) {
+fn reserve_and_release(bencher: Bencher<'_, '_>) {
     let mut table: ClientPending<()> = ClientPending::new();
     let mut released = 0u64;
     let calls = Bench::new(bencher).steady_state().run(|| {
@@ -47,7 +47,7 @@ fn reserve_and_release(bencher: Bencher) {
 }
 
 #[divan::bench]
-fn open_and_close_connection(bencher: Bencher) {
+fn open_and_close_connection(bencher: Bencher<'_, '_>) {
     let mut connections: Connections<16> = Connections::new();
     let template = Connection {
         id: 0,
@@ -65,7 +65,7 @@ fn open_and_close_connection(bencher: Bencher) {
         };
         let opened = black_box(black_box(&mut connections).opened(connection));
         let closed = black_box(black_box(&mut connections).closed(next));
-        if opened & closed {
+        if opened && closed {
             cycled += 1;
         }
         next += 1;

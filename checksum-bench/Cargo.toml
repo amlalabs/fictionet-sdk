@@ -1,0 +1,28 @@
+# The Internet checksum of `fictionet-codec` against the original C of
+# Linux and DPDK (vendored under c/ with their licenses, compiled by
+# build.rs) and against smoltcp's and Fuchsia's Rust. A benchmark only:
+# nothing here is shipped or published.
+[package]
+name = "fictionet-checksum-bench"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The Internet checksum against Linux's and DPDK's original C, smoltcp and Fuchsia."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[build-dependencies]
+cc = "1"
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../bench-support" }
+fictionet-codec = { path = "../codec" }
+internet-checksum = "=0.2.1"
+
+[[bench]]
+name = "against"
+harness = false

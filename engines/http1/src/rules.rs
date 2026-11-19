@@ -8,7 +8,6 @@
 //! event or the end of the stream), `takes_command` (an application
 //! command) and `drive` (the engine's own work).
 
-use crate::fields::at;
 use crate::{Clock, RequestContext, RequestFacts, ResponseContext};
 use alloc::vec::Vec;
 use fictionet_codec::parse::Span;
@@ -20,8 +19,8 @@ use crate::fields::{
     Facts, Head, exact, facts_of, line, lists_protocol, member, offers_all, part, same, tail,
 };
 use crate::{
-    Below, Command, Error, Event, Exchange, Handoff, Held, Http1, Info, Is, Read, Receiving,
-    Refusal, Sending, Wire, Work, Write,
+    Below, Command, Error, Event, Exchange, ExpectState, Handoff, Held, Http1, Info, Is, Read,
+    ReceiveBoundary, Receiving, Refusal, RequestTraits, SendClose, Sending, Wire, Work, Write,
 };
 use crate::{Octets, Short, StreamCommand, StreamEvent};
 use fictionet_core::byte_stream::service::ReceiveEnd;
@@ -29,11 +28,11 @@ use fictionet_core::{Down, Time};
 
 /// The most writes one rule queues: four. A generated error with a Date
 /// uses two inline head pieces, the end of writing and the close.
-pub(crate) const RULE_WRITES: usize = 4;
+pub const RULE_WRITES: usize = 4;
 
 /// Input processing can need a response and a close even while application
 /// output is blocked. Application admission leaves these slots available.
-pub(crate) const READ_WRITES: usize = 2;
+pub const READ_WRITES: usize = 2;
 
 /// The most events a command or the engine's own work queues: a local
 /// close on a client reports the response it abandons, the recovery record
@@ -45,7 +44,7 @@ const RULE_EVENTS: usize = 3;
 const HEAD_EVENTS: usize = 6;
 
 /// These kinds have no content (`emptyBody`).
-fn empty_body(kind: BodyKind) -> bool {
+const fn empty_body(kind: BodyKind) -> bool {
     match kind {
         BodyKind::None => true,
         BodyKind::Length(length) => length == 0,
@@ -56,7 +55,7 @@ fn empty_body(kind: BodyKind) -> bool {
 /// What a server reads after a request (`afterRequest`): nothing more once
 /// the connection closes after it, nothing until the answer to a CONNECT,
 /// otherwise the next request.
-fn after_request(close: bool, connect: bool) -> Read {
+const fn after_request(close: bool, connect: bool) -> Read {
     if close {
         return Read::Discard;
     }
@@ -64,55 +63,55 @@ fn after_request(close: bool, connect: bool) -> Read {
 }
 
 /// The diagnosis for a protocol request error (`ErrorFor`).
-fn error_for(error: proto::RequestError) -> Error {
+const fn error_for(error: proto::RequestError) -> Error {
     match error {
-        proto::RequestError::WsBeforeColon => Error::Malformed,
-        proto::RequestError::ObsFold => Error::Malformed,
-        proto::RequestError::Host => Error::BadHost,
+        proto::RequestError::WsBeforeColon
+        | proto::RequestError::ObsFold
+        | proto::RequestError::BadRequestLine
+        | proto::RequestError::Malformed => Error::Malformed,
+        proto::RequestError::Host
+        | proto::RequestError::HttpEmptyHost
+        | proto::RequestError::Userinfo => Error::BadHost,
         proto::RequestError::TargetTooLong => Error::TargetTooLong,
-        proto::RequestError::HeaderTooLarge => Error::FieldsTooLarge,
-        proto::RequestError::TrailerTooLarge => Error::FieldsTooLarge,
+        proto::RequestError::HeaderTooLarge | proto::RequestError::TrailerTooLarge => {
+            Error::FieldsTooLarge
+        }
         proto::RequestError::MethodTooLong => Error::MethodTooLong,
         proto::RequestError::ConnectPort => Error::BadTargetPort,
-        proto::RequestError::HttpEmptyHost => Error::BadHost,
-        proto::RequestError::Userinfo => Error::BadHost,
         proto::RequestError::Framing(framing) => match framing {
-            proto::FramingError::TeNotChunkedFinal => Error::NonfinalChunked,
+            proto::FramingError::TeNotChunkedFinal
+            | proto::FramingError::InvalidTransferEncoding => Error::NonfinalChunked,
             proto::FramingError::InvalidContentLength => Error::InvalidLength,
             proto::FramingError::BothClTe => Error::BothFraming,
             proto::FramingError::RepeatedCl => Error::RepeatedLength,
-            proto::FramingError::InvalidTransferEncoding => Error::NonfinalChunked,
         },
         proto::RequestError::UnknownCoding => Error::UnknownCoding,
-        proto::RequestError::ChunkedParams => Error::CodingParameters,
-        proto::RequestError::CompressionParams => Error::CodingParameters,
+        proto::RequestError::ChunkedParams | proto::RequestError::CompressionParams => {
+            Error::CodingParameters
+        }
         proto::RequestError::BadChunked => Error::BrokenChunked,
-        proto::RequestError::BadRequestLine => Error::Malformed,
         proto::RequestError::VersionNotSupported => Error::UnsupportedVersion,
         proto::RequestError::ContentTooLarge => Error::ContentTooLarge,
-        proto::RequestError::Malformed => Error::Malformed,
     }
 }
 
 /// The diagnosis for a response the client drops (`responseError`).
-fn response_error(framing: Option<proto::FramingError>) -> Error {
+const fn response_error(framing: Option<proto::FramingError>) -> Error {
     match framing {
         Some(proto::FramingError::InvalidContentLength) => Error::InvalidLength,
         Some(proto::FramingError::BothClTe) => Error::BothFraming,
         Some(proto::FramingError::RepeatedCl) => Error::RepeatedLength,
         Some(proto::FramingError::TeNotChunkedFinal) => Error::NonfinalChunked,
-        Some(proto::FramingError::InvalidTransferEncoding) => Error::Malformed,
-        None => Error::Malformed,
+        Some(proto::FramingError::InvalidTransferEncoding) | None => Error::Malformed,
     }
 }
 
 /// The status the engine answers a diagnosis with (`ErrorStatus`). Where
 /// the spec leaves a choice: 431 for fields too large (RFC 6585 5), 505
 /// for a major version it does not speak (RFC 9110 15.6.6).
-fn error_status(reason: Error) -> u16 {
+const fn error_status(reason: Error) -> u16 {
     match reason {
-        Error::MethodTooLong => 501,
-        Error::UnknownCoding => 501,
+        Error::MethodTooLong | Error::UnknownCoding => 501,
         Error::TargetTooLong => 414,
         Error::FieldsTooLarge => 431,
         Error::ContentTooLarge => 413,
@@ -124,8 +123,8 @@ fn error_status(reason: Error) -> u16 {
 /// How a status code is interpreted (`effectiveStatus`; RFC 9110 15): an
 /// invalid code as 500, a code RFC 9110 does not define as the x00 of its
 /// class.
-fn effective_status(status: u16) -> u16 {
-    if (status < 100) | (status > 599) {
+const fn effective_status(status: u16) -> u16 {
+    if (status < 100) || (status > 599) {
         return 500;
     }
     let class = status / 100;
@@ -137,7 +136,7 @@ fn effective_status(status: u16) -> u16 {
         4 => 18,
         _ => 5,
     };
-    let known = (rest <= most) | ((class == 4) & ((rest == 21) | (rest == 22) | (rest == 26)));
+    let known = (rest <= most) || ((class == 4) && matches!(rest, 21 | 22 | 26));
     if known { status } else { class * 100 }
 }
 
@@ -166,7 +165,7 @@ fn write_fields<H: Head, K: proto::Knowledge, const LINES: usize>(
     let count = head.fields();
     let mut ok = true;
     let mut i = 0usize;
-    while ok & (i < count) {
+    while ok && (i < count) {
         let written = match head.field(i) {
             Some(field) => encoder.field(
                 out,
@@ -182,7 +181,7 @@ fn write_fields<H: Head, K: proto::Knowledge, const LINES: usize>(
 }
 
 /// `a + b`, or nothing past the last clock value.
-fn later(a: u64, b: u64) -> Option<u64> {
+const fn later(a: u64, b: u64) -> Option<u64> {
     a.checked_add(b)
 }
 
@@ -244,7 +243,7 @@ fn response_context<'a>(
 
 /// Internally generated responses have an empty selected representation
 /// and no application-specific upgrade protocol.
-fn automatic_context() -> ResponseContext {
+const fn automatic_context() -> ResponseContext {
     ResponseContext {
         get_length: Some(0),
         upgrade_acceptable: Span { start: 0, end: 0 },
@@ -269,21 +268,17 @@ fn error_head<K: proto::Knowledge, const LINES: usize>(
     if ok {
         ok = encoder.field(out, b"Content-Length", b"0").is_ok();
     }
-    if ok {
-        if let Some(date) = date {
-            ok = encoder.field(out, b"Date", &date).is_ok();
-        }
+    if ok && let Some(date) = date {
+        ok = encoder.field(out, b"Date", &date).is_ok();
     }
     if ok {
         ok = encoder.field(out, b"Connection", b"close").is_ok();
     }
-    let length = if ok {
-        match encoder.head(out, proto::SendContext::Response(ctx), kind) {
-            Ok(length) => length,
-            Err(_) => 0,
-        }
-    } else {
-        0
+    if !ok {
+        return None;
+    }
+    let Ok(length) = encoder.head(out, proto::SendContext::Response(ctx), kind) else {
+        return None;
     };
     if length == 0 {
         return None;
@@ -304,7 +299,10 @@ fn short_copy(bytes: &[u8]) -> Short {
     let mut i = 0;
     while i < length {
         if let Some(place) = out.room().get_mut(i) {
-            *place = at(bytes, i) as u8;
+            let Some(byte) = bytes.get(i) else {
+                break;
+            };
+            *place = *byte;
         }
         i += 1;
     }
@@ -324,6 +322,23 @@ fn selected_from(offered: &[u8], selected: &[u8]) -> bool {
     all
 }
 
+#[derive(Clone, Copy)]
+struct RequestLine {
+    method: Span,
+    target: Span,
+    version: Version,
+}
+
+/// The status line, field lines, framing, and sender context of a response.
+#[derive(Clone, Copy)]
+struct ResponseMessage {
+    version: Version,
+    status: u16,
+    reason: Span,
+    kind: BodyKind,
+    context: ResponseContext,
+}
+
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     H: Head,
@@ -340,19 +355,19 @@ impl<
 
     /// Whether the application queue has `user` free places and the
     /// transport queue `wire`.
-    fn room(&self, user: usize, wire: usize) -> bool {
+    const fn room(&self, user: usize, wire: usize) -> bool {
         let held = self.user.len();
         let queued = self.wire.len();
-        if (held > USER) | (queued > WIRE) {
+        if (held > USER) || (queued > WIRE) {
             return false;
         }
-        (USER - held >= user) & (WIRE - queued >= wire)
+        (USER - held >= user) && (WIRE - queued >= wire)
     }
 
     /// Whether a command is carried out now: room for the events and
     /// writes of any rule, one content piece of octets, and on a client
     /// that could start a request a free exchange.
-    pub(crate) fn command_room(&self) -> bool {
+    pub(crate) const fn command_room(&self) -> bool {
         if !self.room(RULE_EVENTS, RULE_WRITES + READ_WRITES) {
             return false;
         }
@@ -364,13 +379,13 @@ impl<
             return false;
         }
         let full = self.pending >= PENDING;
-        !(full & !self.server & matches!(self.write, Write::Ready))
+        !(full && !self.server && matches!(self.write, Write::Ready))
     }
 
     /// Whether the next command is pulled: with room while the connection
     /// is HTTP, and afterwards whenever its refusal has a place.
-    pub(crate) fn takes_command(&self) -> bool {
-        if self.live {
+    pub(crate) const fn takes_command(&self) -> bool {
+        if self.connection.live {
             return self.command_room();
         }
         self.room(1, 0)
@@ -385,9 +400,7 @@ impl<
             _ => 0,
         };
         let parks = match &event {
-            Event::RequestHead { .. } => true,
-            Event::ResponseHead { .. } => true,
-            Event::Interim { .. } => true,
+            Event::RequestHead { .. } | Event::ResponseHead { .. } | Event::Interim { .. } => true,
             Event::EndMessage { trailers, .. } => *trailers != 0,
             _ => false,
         };
@@ -403,7 +416,7 @@ impl<
     }
 
     /// The application pulled an event whose head the reader was keeping.
-    pub(crate) fn unpark(&mut self) {
+    pub(crate) const fn unpark(&mut self) {
         if self.parked != 0 {
             self.parked -= 1;
         }
@@ -422,13 +435,13 @@ impl<
     }
 
     /// Transport activity now (`active`).
-    fn active(&mut self) {
+    const fn active(&mut self) {
         self.last_activity = self.now;
     }
 
     // ---- The pending exchanges ----
 
-    fn info(&self, row: usize) -> Option<Info> {
+    const fn info(&self, row: usize) -> Option<Info> {
         match self.exchanges.get(row) {
             Some(exchange) => Some(exchange.info),
             None => None,
@@ -436,7 +449,7 @@ impl<
     }
 
     /// The oldest request without a final response.
-    fn oldest_info(&self) -> Option<Info> {
+    const fn oldest_info(&self) -> Option<Info> {
         if self.pending == 0 {
             return None;
         }
@@ -444,7 +457,7 @@ impl<
     }
 
     /// Whether row `row` still holds exchange `number`.
-    fn holds(&self, row: usize, number: u64) -> bool {
+    const fn holds(&self, row: usize, number: u64) -> bool {
         match self.exchanges.key(row) {
             Some(key) => *key == number,
             None => false,
@@ -454,9 +467,9 @@ impl<
     /// Adds an exchange after the newest and gives its row.
     fn insert(&mut self, info: Info, head: Option<H>) -> Option<usize> {
         let number = self.next_number;
-        let repeatable = info.idempotent;
+        let repeatable = info.traits.idempotent;
         let failed = info.error.is_some();
-        match self.exchanges.insert(
+        if let Ok(row) = self.exchanges.insert(
             number,
             Exchange {
                 info,
@@ -469,25 +482,22 @@ impl<
                 },
             },
         ) {
-            Ok(row) => {
-                if self.pending == 0 {
-                    self.oldest = row;
-                    self.first = number;
-                }
-                self.pending += 1;
-                self.next_number = number.wrapping_add(1);
-                if !repeatable {
-                    self.unrepeatable += 1;
-                }
-                if failed {
-                    self.errors += 1;
-                }
-                Some(row)
+            if self.pending == 0 {
+                self.oldest = row;
+                self.first = number;
             }
-            Err(_) => {
-                self.overrun = true;
-                None
+            self.pending += 1;
+            self.next_number = number.wrapping_add(1);
+            if !repeatable {
+                self.unrepeatable += 1;
             }
+            if failed {
+                self.errors += 1;
+            }
+            Some(row)
+        } else {
+            self.overrun = true;
+            None
         }
     }
 
@@ -497,24 +507,22 @@ impl<
             Some((_, exchange)) => exchange.info,
             None => return,
         };
-        if info.error.is_some() & (self.errors != 0) {
+        if info.error.is_some() && (self.errors != 0) {
             self.errors -= 1;
         }
-        if !info.idempotent & (self.unrepeatable != 0) {
+        if !info.traits.idempotent && (self.unrepeatable != 0) {
             self.unrepeatable -= 1;
         }
         if self.pending != 0 {
             self.pending -= 1;
         }
         self.first = self.first.wrapping_add(1);
-        self.oldest = if self.pending != 0 {
-            match self.exchanges.find(&Is(self.first)) {
-                Some(row) => row,
-                None => 0,
-            }
-        } else {
-            0
-        };
+        self.oldest = 0;
+        if self.pending != 0
+            && let Some(row) = self.exchanges.find(&Is(self.first))
+        {
+            self.oldest = row;
+        }
     }
 
     /// Takes every exchange out (`pending := []`).
@@ -598,7 +606,10 @@ impl<
                     let value = part(bytes, field.value.start, field.value.end);
                     let mut j = 0;
                     while j < value.len() {
-                        values.push(at(value, j) as u8);
+                        let Some(byte) = value.get(j) else {
+                            break;
+                        };
+                        values.push(*byte);
                         j += 1;
                     }
                     found = true;
@@ -625,9 +636,8 @@ impl<
     }
 
     fn selected_line_offered(&self, head: &H, index: usize) -> bool {
-        let field = match head.field(index) {
-            Some(field) => field,
-            None => return false,
+        let Some(field) = head.field(index) else {
+            return false;
         };
         let octets = head.octets();
         if !same(part(octets, field.name.start, field.name.end), b"upgrade") {
@@ -657,9 +667,8 @@ impl<
     /// Whether the oldest request offered every protocol that field line
     /// `index` of the response the decoder just read selects.
     fn line_offered(&self, index: usize) -> bool {
-        let field = match self.decoder.field(index) {
-            Some(field) => field,
-            None => return true,
+        let Some(field) = self.decoder.field(index) else {
+            return true;
         };
         let octets = self.octets();
         let name = part(octets, field.name.start, field.name.end);
@@ -683,7 +692,7 @@ impl<
         let count = self.decoder.fields();
         let mut all = true;
         let mut i = 0usize;
-        while all & (i < count) {
+        while all && (i < count) {
             all = self.line_offered(i);
             i += 1;
         }
@@ -702,9 +711,8 @@ impl<
         let mut left = self.wire.len();
         while left != 0 {
             match self.wire.pop() {
-                Some(Wire::Octets { .. }) => {}
+                Some(Wire::Octets { .. }) | None => {}
                 Some(other) => self.send(other),
-                None => {}
             }
             left -= 1;
         }
@@ -720,7 +728,7 @@ impl<
         if !self.server {
             self.cancel_requests();
             let current = matches!(self.read, Read::Body(_)) | self.abandoned.is_some();
-            let from = if current & (self.first != 0) {
+            let from = if current && (self.first != 0) {
                 self.first - 1
             } else {
                 self.first
@@ -728,17 +736,17 @@ impl<
             let event = Event::Recovery {
                 from,
                 until: self.first.wrapping_add(self.pending as u64),
-                was_pipelined: self.pipelined,
-                failed_pipeline: self.pipelined & !self.last_complete_closed,
-                explicitly_closed: self.last_complete_closed,
+                was_pipelined: self.history.pipelined,
+                failed_pipeline: self.history.pipelined && !self.history.last_complete_closed,
+                explicitly_closed: self.history.last_complete_closed,
             };
             self.emit(event);
         }
-        self.live = false;
+        self.connection.live = false;
         self.read = Read::Ended;
         self.write = Write::Ended;
         self.clear_pending();
-        self.stop_requests = true;
+        self.requests.stop_requests = true;
         self.send(Wire::Close);
         self.emit(Event::Closed);
     }
@@ -748,13 +756,13 @@ impl<
     fn half_close(&mut self) {
         let ended = matches!(self.write, Write::Ended);
         self.write = Write::Ended;
-        self.read = if self.peer_ended {
+        self.read = if self.connection.peer_ended {
             Read::Ended
         } else {
             Read::Discard
         };
-        self.stop_requests = true;
-        self.stop_processing = true;
+        self.requests.stop_requests = true;
+        self.requests.stop_processing = true;
         if !ended {
             self.send(Wire::Finish);
         }
@@ -762,15 +770,15 @@ impl<
 
     /// Closes once both directions are over (`finishClosure`).
     fn finish_closure(&mut self) {
-        if self.peer_ended & matches!(self.write, Write::Ended) {
+        if self.connection.peer_ended & matches!(self.write, Write::Ended) {
             self.close();
         }
     }
 
     /// Whether the connection may close by a local choice
     /// (`MayCloseLocally`): a server still owes every error response.
-    pub(crate) fn may_close_locally(&self) -> bool {
-        !self.server | (self.errors == 0)
+    pub(crate) const fn may_close_locally(&self) -> bool {
+        !self.server || (self.errors == 0)
     }
 
     /// A client that closes while it reads a response reports that
@@ -790,19 +798,19 @@ impl<
 
     /// Hands the connection to its next owner (`handOver`).
     fn hand_over(&mut self, hand: Handoff) {
-        if !self.server & (self.pending != 0) {
+        if !self.server && (self.pending != 0) {
             let event = Event::Recovery {
                 from: self.first,
                 until: self.first.wrapping_add(self.pending as u64),
-                was_pipelined: self.pipelined,
+                was_pipelined: self.history.pipelined,
                 failed_pipeline: false,
                 explicitly_closed: true,
             };
             self.emit(event);
         }
-        self.live = false;
+        self.connection.live = false;
         self.handed = true;
-        self.stop_requests = true;
+        self.requests.stop_requests = true;
         self.emit(Event::HandedOff {
             number: hand.number,
             tunnel: hand.tunnel,
@@ -834,16 +842,15 @@ impl<
             // HTTP cannot continue an exchange after either direction
             // fails. Its closure is a user of the stream's half failures.
             StreamEvent::ReadFailed(_) | StreamEvent::WriteFailed(_) | StreamEvent::Failed(_) => {
-                self.below = Below::Failed
+                self.below = Below::Failed;
             }
-            StreamEvent::WriteFinished => {}
-            StreamEvent::Closed => {}
+            StreamEvent::WriteFinished | StreamEvent::Closed => {}
         }
     }
 
     /// The clock reached `now` (`Move.time`). The wait for 100 is released
     /// by `tick`.
-    pub(crate) fn time(&mut self, now: Time) {
+    pub(crate) const fn time(&mut self, now: Time) {
         if now.0 > self.now {
             self.now = now.0;
         }
@@ -852,7 +859,7 @@ impl<
     /// One rule that is enabled and has room, if there is one. It does
     /// something exactly when `enabled` says so.
     pub(crate) fn advance(&mut self) -> bool {
-        if !self.live {
+        if !self.connection.live {
             if self.handed {
                 return false;
             }
@@ -873,8 +880,8 @@ impl<
 
     /// Whether a rule is enabled and has room: whether a step now does
     /// something with no new input.
-    pub(crate) fn enabled(&self) -> bool {
-        if !self.live {
+    pub(crate) const fn enabled(&self) -> bool {
+        if !self.connection.live {
             return !self.handed & self.releasable(true);
         }
         if matches!(self.below, Below::Failed) {
@@ -888,15 +895,15 @@ impl<
     /// Whether the held segment can go back: the engine has read it (or
     /// `whole`: reads no more), and neither the engine nor the application
     /// queue holds a range of it.
-    fn releasable(&self, whole: bool) -> bool {
+    const fn releasable(&self, whole: bool) -> bool {
         let unread = match &self.segment {
-            Some(held) => (held.at < held.bytes.len()) | self.again,
+            Some(held) => (held.at < held.bytes.len()) | self.reading.again,
             None => return false,
         };
         if !whole & unread {
             return false;
         }
-        (self.user_octets == 0) & (self.parked == 0)
+        (self.user_octets == 0) && (self.parked == 0)
     }
 
     /// Gives the held segment back when it can go.
@@ -906,12 +913,12 @@ impl<
         }
         self.segment = None;
         self.carry = None;
-        self.again = false;
+        self.reading.again = false;
         true
     }
 
     /// Whether the held segment has octets the reader has not taken.
-    fn unread(&self) -> bool {
+    const fn unread(&self) -> bool {
         match &self.segment {
             Some(held) => held.at < held.bytes.len(),
             None => false,
@@ -919,13 +926,13 @@ impl<
     }
 
     /// The stream ended and its end has not been acted on.
-    fn end_ready(&self) -> bool {
-        matches!(self.below, Below::Ended(_)) & !self.settled
+    const fn end_ready(&self) -> bool {
+        matches!(self.below, Below::Ended(_)) && !self.reading.settled
     }
 
     /// Room for everything one decoder event or the end of the stream can
     /// queue, and no head the application has yet to read.
-    fn read_room(&self) -> bool {
+    const fn read_room(&self) -> bool {
         if self.parked != 0 {
             return false;
         }
@@ -939,7 +946,7 @@ impl<
     }
 
     /// Whether `receive` does something.
-    fn readable(&self) -> bool {
+    const fn readable(&self) -> bool {
         if !self.read_room() {
             return false;
         }
@@ -958,16 +965,16 @@ impl<
             },
             Read::Head => self.message_ready(),
             Read::Body(rd) => match self.carry {
-                Some(_) => rd.discard | (self.user_octets < self.config.user_octets),
+                Some(_) => rd.discard || (self.user_octets < self.config.user_octets),
                 None => self.message_ready(),
             },
         }
     }
 
     /// Whether `read_message` does something.
-    fn message_ready(&self) -> bool {
+    const fn message_ready(&self) -> bool {
         let unread = match &self.segment {
-            Some(held) => (held.at < held.bytes.len()) | self.again,
+            Some(held) => (held.at < held.bytes.len()) | self.reading.again,
             None => return self.end_ready(),
         };
         if !unread {
@@ -975,13 +982,14 @@ impl<
         }
         // RFC 9112 9.5: with every exchange in use the next request stays
         // with the stream.
-        if !self.started & self.server & (self.pending >= PENDING) {
+        if !self.reading.started && self.server && (self.pending >= PENDING) {
             return false;
         }
-        if let Read::Body(rd) = self.read {
-            if !rd.discard & (self.user_octets >= self.config.user_octets) {
-                return false;
-            }
+        if let Read::Body(rd) = self.read
+            && !rd.discard
+            && (self.user_octets >= self.config.user_octets)
+        {
+            return false;
         }
         true
     }
@@ -1021,22 +1029,19 @@ impl<
             Some(held) => (held.bytes.len(), held.at),
             None => return self.end_of_stream(),
         };
-        if (at >= length) & !self.again {
+        if (at >= length) && !self.reading.again {
             return self.release_segment(false);
         }
-        if !self.started {
+        if !self.reading.started {
             if self.server {
                 self.decoder.request();
+            } else if let Some(exchange) = self.oldest_info() {
+                self.decoder.response(exchange.asked);
             } else {
-                match self.oldest_info() {
-                    Some(exchange) => self.decoder.response(exchange.asked),
-                    None => {
-                        self.extra();
-                        return true;
-                    }
-                }
+                self.extra();
+                return true;
             }
-            self.started = true;
+            self.reading.started = true;
         }
         let step = match &self.segment {
             Some(held) => self.decoder.step(tail(held.bytes.bytes(), at)),
@@ -1045,14 +1050,14 @@ impl<
         if let Some(held) = &mut self.segment {
             held.at = at + step.consumed;
         }
-        self.again = step.event.is_some() & step.stop.is_none();
+        self.reading.again = step.event.is_some() & step.stop.is_none();
         if step.stop.is_some() {
-            self.started = false;
+            self.reading.started = false;
         }
         match step.event {
             Some(event) => self.decoded(event, at),
             None => {
-                if let Some(After::Close) = step.stop {
+                if matches!(step.stop, Some(After::Close)) {
                     self.gave_up();
                 }
             }
@@ -1126,16 +1131,15 @@ impl<
     /// (`EofInput`): the decoder settles the message it was in, then the
     /// rule for the end in the state that leaves.
     fn end_of_stream(&mut self) -> bool {
-        let ending = match self.below {
-            Below::Ended(ending) => ending,
-            _ => return false,
+        let Below::Ended(ending) = self.below else {
+            return false;
         };
-        if self.settled {
+        if self.reading.settled {
             return false;
         }
-        self.settled = true;
-        if self.started {
-            self.started = false;
+        self.reading.settled = true;
+        if self.reading.started {
+            self.reading.started = false;
             let step = self.decoder.end();
             if let Some(event) = step.event {
                 self.decoded(event, 0);
@@ -1180,28 +1184,31 @@ impl<
         let number = self.next_number;
         let info = Info {
             asked,
-            modern,
-            safe,
-            idempotent,
             close: head.close,
             received: empty,
             work: Work::Waiting,
-            continue_due: modern & head.expect_continue & !empty,
-            sent100: false,
-            expects: head.expect_continue,
-            upgrade: facts.upgrade,
+            upgrade: facts.connection.upgrade,
             error: None,
+            traits: RequestTraits {
+                modern,
+                safe,
+                idempotent,
+            },
+            expect: ExpectState {
+                continue_due: modern && head.expect_continue && !empty,
+                sent100: false,
+                expects: head.expect_continue,
+            },
         };
-        let row = match self.insert(info, None) {
-            Some(row) => row,
-            None => return,
+        let Some(row) = self.insert(info, None) else {
+            return;
         };
         let request = self.received_request();
         if let Some(exchange) = self.exchanges.get_mut(row) {
             exchange.request = request;
         }
         self.expose_request_fields(matches!(head.form, proto::Form::Absolute));
-        self.peer11 |= modern;
+        self.connection.peer11 |= modern;
         self.read = if empty {
             after_request(head.close, connect)
         } else {
@@ -1209,16 +1216,18 @@ impl<
                 number,
                 row,
                 close: head.close,
-                connect,
-                close_after: false,
                 to_close: false,
                 discard: false,
-                explicit: false,
+                after: ReceiveBoundary {
+                    connect,
+                    close_after: false,
+                    explicit: false,
+                },
             })
         };
         if head.close {
             self.process_limit = Some(number);
-            self.stop_requests = true;
+            self.requests.stop_requests = true;
         }
         self.active();
         self.emit(Event::RequestHead { number });
@@ -1240,40 +1249,41 @@ impl<
         let (asked, _, _) = method_facts(part(self.octets(), method.start, method.end));
         let info = Info {
             asked,
-            modern: true,
-            safe: false,
-            idempotent: true,
             close: true,
             received: true,
             work: Work::Waiting,
-            continue_due: false,
-            sent100: false,
-            expects: false,
             upgrade: false,
             error: Some((reason, status)),
+            traits: RequestTraits {
+                modern: true,
+                safe: false,
+                idempotent: true,
+            },
+            expect: ExpectState {
+                continue_due: false,
+                sent100: false,
+                expects: false,
+            },
         };
         let request = self.received_request();
-        if let Some(row) = self.insert(info, None) {
-            if let Some(exchange) = self.exchanges.get_mut(row) {
-                exchange.request = request;
-            }
+        if let Some(row) = self.insert(info, None)
+            && let Some(exchange) = self.exchanges.get_mut(row)
+        {
+            exchange.request = request;
         }
         self.read = Read::Discard;
-        self.stop_requests = true;
+        self.requests.stop_requests = true;
     }
 
     /// `Move.receiveData`: content of the message being read, in the cut
     /// that fits the application queue. What does not fit stays in the
     /// segment for the next call.
     fn receive_data(&mut self, rd: Receiving) -> bool {
-        let span = match self.carry {
-            Some(span) => span,
-            None => return false,
-        };
-        if self.server & self.holds(rd.row, rd.number) {
-            if let Some(exchange) = self.exchanges.get_mut(rd.row) {
-                exchange.info.continue_due = false;
-            }
+        let Some(span) = self.carry else { return false };
+        if self.server & self.holds(rd.row, rd.number)
+            && let Some(exchange) = self.exchanges.get_mut(rd.row)
+        {
+            exchange.info.expect.continue_due = false;
         }
         if rd.discard {
             self.carry = None;
@@ -1285,19 +1295,14 @@ impl<
             return false;
         }
         let space = most - self.user_octets;
-        let length = if span.start < span.end {
-            span.end - span.start
-        } else {
-            0
-        };
+        let length = span.end.saturating_sub(span.start);
         let count = if length < space { length } else { space };
         let cut = span.start + count;
-        let bytes = match &self.segment {
-            Some(held) => held.bytes.part(span.start, cut),
-            None => {
-                self.carry = None;
-                return false;
-            }
+        let bytes = if let Some(held) = &self.segment {
+            held.bytes.part(span.start, cut)
+        } else {
+            self.carry = None;
+            return false;
         };
         self.carry = if cut < span.end {
             Some(Span {
@@ -1327,26 +1332,24 @@ impl<
     fn finish_receive(&mut self, rd: Receiving, trailers: usize) {
         let pending = self.holds(rd.row, rd.number);
         if self.server {
-            if pending {
-                if let Some(exchange) = self.exchanges.get_mut(rd.row) {
-                    exchange.info.received = true;
-                    exchange.info.continue_due = false;
-                }
+            if pending && let Some(exchange) = self.exchanges.get_mut(rd.row) {
+                exchange.info.received = true;
+                exchange.info.expect.continue_due = false;
             }
-            self.read = if self.stop_requests {
+            self.read = if self.requests.stop_requests {
                 Read::Discard
-            } else if rd.connect & !pending {
+            } else if rd.after.connect && !pending {
                 Read::Head
             } else {
-                after_request(rd.close, rd.connect)
+                after_request(rd.close, rd.after.connect)
             };
         } else {
-            self.read = if rd.close_after {
+            self.read = if rd.after.close_after {
                 Read::Ended
             } else {
                 Read::Head
             };
-            self.last_complete_closed = rd.explicit;
+            self.history.last_complete_closed = rd.after.explicit;
         }
         if !rd.discard {
             self.emit(Event::EndMessage {
@@ -1354,7 +1357,7 @@ impl<
                 trailers,
             });
         }
-        if !self.server & rd.close_after {
+        if !self.server & rd.after.close_after {
             self.close();
         }
     }
@@ -1377,7 +1380,7 @@ impl<
                 let mut added = false;
                 if let Some(exchange) = self.exchanges.get_mut(rd.row) {
                     exchange.info.close = true;
-                    exchange.info.continue_due = false;
+                    exchange.info.expect.continue_due = false;
                     if exchange.info.error.is_none() {
                         exchange.info.error = Some((reason, status));
                         added = true;
@@ -1388,7 +1391,7 @@ impl<
                 }
             }
             self.read = Read::Discard;
-            self.stop_requests = true;
+            self.requests.stop_requests = true;
             self.emit(Event::Error {
                 number: rd.number,
                 reason,
@@ -1413,10 +1416,10 @@ impl<
     /// stream ends inside a head with no error, the spec's
     /// `serverPartialError` is the choice to answer 400; this engine does
     /// not.
-    fn server_eof(&mut self) {
+    const fn server_eof(&mut self) {
         self.read = Read::Ended;
-        self.peer_ended = true;
-        self.stop_requests = true;
+        self.connection.peer_ended = true;
+        self.requests.stop_requests = true;
     }
 
     /// `Move.bodyEof`: the stream ended inside a body with a known end.
@@ -1425,13 +1428,13 @@ impl<
     fn body_eof(&mut self, rd: Receiving) {
         self.fail_body(rd, Error::Incomplete, 400);
         self.read = Read::Ended;
-        self.peer_ended = true;
+        self.connection.peer_ended = true;
     }
 
     /// `Move.closeBodyEof`: a clean end of the stream completes a response
     /// whose body runs to the close (RFC 9112 6.3 item 8).
     fn close_body_eof(&mut self, rd: Receiving) {
-        self.peer_ended = true;
+        self.connection.peer_ended = true;
         self.read = Read::Ended;
         self.emit(Event::EndMessage {
             number: rd.number,
@@ -1443,49 +1446,48 @@ impl<
     /// `Move.closeBodyBroken`: an end that is not clean leaves it
     /// incomplete (RFC 9112 8, 9.8).
     fn close_body_broken(&mut self, rd: Receiving) {
-        self.peer_ended = true;
+        self.connection.peer_ended = true;
         self.fail_body(rd, Error::Incomplete, 400);
     }
 
     /// `Move.discard`: after the closure barrier the peer's octets are
     /// read and dropped (RFC 9112 9.6).
-    fn discard(&mut self) {
+    const fn discard(&mut self) {
         if let Some(held) = &mut self.segment {
             held.at = held.bytes.len();
         }
         self.carry = None;
-        self.again = false;
+        self.reading.again = false;
         self.active();
     }
 
     /// `Move.discardEof`.
     fn discard_eof(&mut self) {
         self.read = Read::Ended;
-        self.peer_ended = true;
+        self.connection.peer_ended = true;
         self.finish_closure();
     }
 
     /// `Move.pausedEof`.
-    fn paused_eof(&mut self) {
+    const fn paused_eof(&mut self) {
         self.read = Read::Ended;
-        self.peer_ended = true;
-        self.stop_requests = true;
+        self.connection.peer_ended = true;
+        self.requests.stop_requests = true;
     }
 
     /// A response head arrived: which of the client's rules it is.
     fn response_head(&mut self) {
         let head = *self.decoder.response_head();
-        let exchange = match self.oldest_info() {
-            Some(exchange) => exchange,
-            None => return,
+        let Some(exchange) = self.oldest_info() else {
+            return;
         };
         let facts = self.head_facts();
         let status = head.status;
         let modern = head.version.at_least_11();
         // RFC 9112 6.1 (`faultyReuse`): Transfer-Encoding in HTTP/1.0.
-        let faulty = facts.coded & (head.version.minor == 0);
+        let faulty = facts.coded && (head.version.minor == 0);
         if status == 101 {
-            let offered = exchange.upgrade & facts.upgrade & facts.protocols;
+            let offered = exchange.upgrade & facts.connection.upgrade & facts.protocols;
             if offered & self.selects_offered() {
                 self.client_upgrade();
             } else {
@@ -1493,40 +1495,46 @@ impl<
             }
             return;
         }
-        if (status >= 100) & (status <= 199) {
-            self.client_interim(status, modern, facts.close, faulty);
+        if matches!(status, 100..=199) {
+            self.client_interim(status, modern, facts.connection.close, faulty);
             return;
         }
         if matches!(head.kind, BodyKind::Tunnel) {
             self.client_tunnel(status);
             return;
         }
-        let closes = matches!(head.after, After::Close) | facts.close | faulty;
-        self.client_final(exchange, status, head.kind, modern, closes, facts.close);
+        let closes = matches!(head.after, After::Close) | facts.connection.close | faulty;
+        self.client_final(
+            exchange,
+            status,
+            head.kind,
+            modern,
+            closes,
+            facts.connection.close,
+        );
     }
 
     /// `Move.clientInterim` (`receiveInterim`): an informational response
     /// to the oldest request. A 100 releases the wait for it.
     fn client_interim(&mut self, status: u16, modern: bool, close: bool, faulty: bool) {
         let number = self.first;
-        if status == 100 {
-            if let Write::Body(w) = self.write {
-                if w.number == number {
-                    self.write = Write::Body(Sending { waiting: None, ..w });
-                    self.emit(Event::BodyMayProceed { number });
-                }
-            }
+        if status == 100
+            && let Write::Body(w) = self.write
+            && w.number == number
+        {
+            self.write = Write::Body(Sending { waiting: None, ..w });
+            self.emit(Event::BodyMayProceed { number });
         }
         self.active();
-        self.peer11 |= modern;
-        self.stop_requests |= close;
+        self.connection.peer11 |= modern;
+        self.requests.stop_requests |= close;
         self.emit(Event::Interim {
             number,
             status,
             effective: effective_status(status),
         });
         if faulty | close {
-            self.last_complete_closed = close;
+            self.history.last_complete_closed = close;
             self.emit(Event::Error {
                 number,
                 reason: Error::Incomplete,
@@ -1550,9 +1558,9 @@ impl<
         let to_close = matches!(kind, BodyKind::UntilClose);
         let cl = exchange.close | closes | to_close;
         self.remove_oldest();
-        self.recovery_gate = false;
-        self.stop_requests |= cl;
-        self.peer11 |= modern;
+        self.requests.recovery_gate = false;
+        self.requests.stop_requests |= cl;
+        self.connection.peer11 |= modern;
         self.active();
         if cl {
             self.stop_body();
@@ -1562,18 +1570,20 @@ impl<
             status,
             effective: effective_status(status),
         });
-        if (status == 417) & exchange.expects {
+        if (status == 417) & exchange.expect.expects {
             self.emit(Event::RepeatWithoutExpect { number });
         }
         let rd = Receiving {
             number,
             row: 0,
             close: false,
-            connect: false,
-            close_after: cl,
             to_close,
             discard: false,
-            explicit,
+            after: ReceiveBoundary {
+                connect: false,
+                close_after: cl,
+                explicit,
+            },
         };
         if empty_body(kind) {
             self.finish_receive(rd, 0);
@@ -1605,7 +1615,7 @@ impl<
             effective: 101,
         });
         self.read = Read::Paused;
-        self.stop_requests = true;
+        self.requests.stop_requests = true;
         let hand = Handoff {
             number,
             tunnel: false,
@@ -1658,7 +1668,7 @@ impl<
     /// `Move.clientEof`: the server closed between responses. Every
     /// request still waiting is incomplete (RFC 9112 8, 9.3.1).
     fn client_eof(&mut self) {
-        self.peer_ended = true;
+        self.connection.peer_ended = true;
         let mut number = self.first;
         let mut left = self.pending;
         while left != 0 {
@@ -1682,7 +1692,7 @@ impl<
 
     /// Carries out a command, or queues why not.
     pub(crate) fn command(&mut self, command: Command<B, H>) {
-        if !self.live {
+        if !self.connection.live {
             self.emit(Event::Refused {
                 reason: Refusal::Closed,
             });
@@ -1698,7 +1708,18 @@ impl<
                 room,
                 kind,
                 wait,
-            } => self.client_request(head, method, target, version, room, kind, wait, context),
+            } => self.client_request(
+                head,
+                RequestLine {
+                    method,
+                    target,
+                    version,
+                },
+                room,
+                kind,
+                wait,
+                context,
+            ),
             Command::Response {
                 head,
                 context,
@@ -1708,19 +1729,23 @@ impl<
                 room,
                 kind,
                 drain,
-            } => self.respond(head, version, status, reason, room, kind, drain, context),
+            } => self.respond(
+                &head,
+                ResponseMessage {
+                    version,
+                    status,
+                    reason,
+                    kind,
+                    context,
+                },
+                room,
+                drain,
+            ),
             Command::Content(bytes) => self.send_data(bytes),
-            Command::Finish => {
-                let to_close = match self.write {
-                    Write::Body(w) => w.to_close,
-                    _ => false,
-                };
-                if to_close {
-                    self.send_close_delimited_end()
-                } else {
-                    self.send_end(None)
-                }
-            }
+            Command::Finish => match self.write {
+                Write::Body(w) if w.close.to_close => self.send_close_delimited_end(),
+                _ => self.send_end(None),
+            },
             Command::FinishWith { trailers, room } => self.send_end(Some((trailers, room))),
             Command::Process(number) => self.process(number),
             Command::Processed(number) => self.processed(number),
@@ -1741,22 +1766,20 @@ impl<
     fn client_request(
         &mut self,
         head: H,
-        method: Span,
-        target: Span,
-        version: Version,
-        mut room: B,
+        line: RequestLine,
+        room: B,
         kind: BodyKind,
         wait: bool,
         context: RequestContext,
     ) -> bool {
-        if self.server | self.stop_requests | !matches!(self.write, Write::Ready) {
+        if self.server | self.requests.stop_requests | !matches!(self.write, Write::Ready) {
             return false;
         }
         if !matches!(self.read, Read::Head | Read::Body(_)) {
             return false;
         }
         // RFC 9112 9.3.2 (`CanPipeline`).
-        if (self.recovery_gate & (self.pending != 0)) | (self.unrepeatable != 0) {
+        if self.requests.recovery_gate && (self.pending != 0) || (self.unrepeatable != 0) {
             return false;
         }
         if matches!(
@@ -1767,91 +1790,49 @@ impl<
         }
         let facts = facts_of(&head);
         let empty = empty_body(kind);
-        if (wait & !facts.expects) | (facts.expects & empty) {
+        if (wait && !facts.expects) || (facts.expects && empty) {
             return false;
         }
-        if facts.coded & !(self.config.peer_known_11 | self.peer11) {
+        if facts.coded && !(self.config.peer_known_11 | self.connection.peer11) {
             return false;
         }
         if self.pending >= PENDING {
             return false;
         }
-        let octets = head.octets();
-        let name = part(octets, method.start, method.end);
-        let (asked, safe, idempotent) = method_facts(name);
-        let out = room.as_mut();
-        let started =
-            self.encoder
-                .request_line(out, name, part(octets, target.start, target.end), version);
-        let written = match started {
-            Ok(()) => write_fields(&mut self.encoder, out, &head),
-            Err(_) => false,
-        };
-        if !written {
+        let Some((bytes, asked, traits)) =
+            self.encode_request(&head, line, room, kind, wait, context)
+        else {
             return false;
-        }
-        let length = match self.encoder.head(
-            out,
-            proto::SendContext::Request(proto::ClientSendCtx {
-                target_uri: part(octets, context.target_uri.start, context.target_uri.end),
-                peer_is_11: self.config.peer_known_11 | self.peer11,
-                to_proxy: context.to_proxy,
-                server_wide: context.server_wide,
-                persistent: true,
-                waits_for_100: wait,
-                server_rejected_higher_version: context.server_rejected_higher_version,
-            }),
-            kind,
-        ) {
-            Ok(length) => length,
-            Err(_) => return false,
         };
-        let mut bytes = Piece::new(room);
-        bytes.truncate(length);
         let piped = (self.pending != 0) | matches!(self.read, Read::Body(_));
         let number = self.next_number;
         let info = Info {
             asked,
-            modern: version.at_least_11(),
-            safe,
-            idempotent,
-            close: facts.close,
+            close: facts.connection.close,
             received: empty,
             work: Work::Waiting,
-            continue_due: false,
-            sent100: false,
-            expects: facts.expects,
-            upgrade: facts.upgrade,
+            upgrade: facts.connection.upgrade,
             error: None,
+            traits,
+            expect: ExpectState {
+                continue_due: false,
+                sent100: false,
+                expects: facts.expects,
+            },
         };
-        let kept = if facts.upgrade { Some(head) } else { None };
-        let row = match self.insert(info, kept) {
-            Some(row) => row,
-            None => return false,
+        let kept = if facts.connection.upgrade {
+            Some(head)
+        } else {
+            None
         };
-        self.stop_requests = facts.close;
-        self.pipelined |= piped;
+        let Some(row) = self.insert(info, kept) else {
+            return false;
+        };
+        self.requests.stop_requests = facts.connection.close;
+        self.history.pipelined |= piped;
         self.active();
         if !empty {
-            let waiting = if wait {
-                later(self.now, self.config.continue_wait)
-            } else {
-                None
-            };
-            self.write = Write::Body(Sending {
-                number,
-                row,
-                left: match kind {
-                    BodyKind::Length(length) => Some(length),
-                    _ => None,
-                },
-                to_close: false,
-                closing: false,
-                waiting,
-                content_allowed: true,
-                expects: facts.expects,
-                sent: false,
-            });
+            self.start_request_body(row, number, kind, wait, facts.expects);
         }
         self.send(Wire::Octets {
             bytes: Octets::Range(bytes),
@@ -1860,46 +1841,116 @@ impl<
         true
     }
 
-    /// A response command: which of the server's rules it is.
-    fn respond(
+    /// Open the sender body state after admitting a request with content.
+    const fn start_request_body(
         &mut self,
-        head: H,
-        version: Version,
-        status: u16,
-        reason: Span,
-        room: B,
+        row: usize,
+        number: u64,
         kind: BodyKind,
-        drain: bool,
-        context: ResponseContext,
-    ) -> bool {
+        wait: bool,
+        expects: bool,
+    ) {
+        let waiting = if wait {
+            later(self.now, self.config.continue_wait)
+        } else {
+            None
+        };
+        self.write = Write::Body(Sending {
+            number,
+            row,
+            left: match kind {
+                BodyKind::Length(length) => Some(length),
+                _ => None,
+            },
+            waiting,
+            content_allowed: true,
+            expects,
+            sent: false,
+            close: SendClose {
+                to_close: false,
+                closing: false,
+            },
+        });
+    }
+
+    /// Encodes a request head before its exchange is entered into the table.
+    fn encode_request(
+        &mut self,
+        head: &H,
+        line: RequestLine,
+        mut room: B,
+        kind: BodyKind,
+        wait: bool,
+        context: RequestContext,
+    ) -> Option<(Piece<B>, Asked, RequestTraits)> {
+        let RequestLine {
+            method,
+            target,
+            version,
+        } = line;
+        let octets = head.octets();
+        let name = part(octets, method.start, method.end);
+        let (asked, safe, idempotent) = method_facts(name);
+        let traits = RequestTraits {
+            modern: version.at_least_11(),
+            safe,
+            idempotent,
+        };
+        let out = room.as_mut();
+        let started =
+            self.encoder
+                .request_line(out, name, part(octets, target.start, target.end), version);
+        let written = match started {
+            Ok(()) => write_fields(&mut self.encoder, out, head),
+            Err(_) => false,
+        };
+        if !written {
+            return None;
+        }
+        let Ok(length) = self.encoder.head(
+            out,
+            proto::SendContext::Request(proto::ClientSendCtx {
+                target_uri: part(octets, context.target_uri.start, context.target_uri.end),
+                peer_is_11: self.config.peer_known_11 | self.connection.peer11,
+                to_proxy: context.to_proxy,
+                server_wide: context.server_wide,
+                persistent: true,
+                waits_for_100: wait,
+                server_rejected_higher_version: context.server_rejected_higher_version,
+            }),
+            kind,
+        ) else {
+            return None;
+        };
+        let mut bytes = Piece::new(room);
+        bytes.truncate(length);
+        Some((bytes, asked, traits))
+    }
+
+    /// A response command: which of the server's rules it is.
+    fn respond(&mut self, head: &H, response: ResponseMessage, room: B, drain: bool) -> bool {
+        let status = response.status;
         if !self.server | !matches!(self.write, Write::Ready) {
             return false;
         }
-        let exchange = match self.oldest_info() {
-            Some(exchange) => exchange,
-            None => return false,
+        let Some(exchange) = self.oldest_info() else {
+            return false;
         };
         if exchange.error.is_some() {
             return false;
         }
-        let facts = facts_of(&head);
+        let facts = facts_of(head);
         if status == 101 {
-            return self
-                .server_upgrade(exchange, facts, head, version, reason, room, kind, context);
+            return self.server_upgrade(exchange, facts, head, response, room);
         }
-        if (status >= 100) & (status <= 199) {
-            return self.server_interim(
-                exchange, facts, head, version, status, reason, room, kind, context,
-            );
+        if matches!(status, 100..=199) {
+            return self.server_interim(exchange, facts, head, response, room);
         }
-        let success = (status >= 200) & (status <= 299);
+        let success = matches!(status, 200..=299);
         if matches!(exchange.asked, Asked::Connect) & success {
-            return self
-                .server_tunnel(exchange, head, version, status, reason, room, kind, context);
+            return self.server_tunnel(head, response, room);
         }
-        self.server_final(
-            exchange, facts, head, version, status, reason, room, kind, drain, context,
-        )
+        self.server_final(exchange, facts, head, response, room, drain)
     }
 
     /// Writes a response head into `room` through the encoder and gives
@@ -1908,19 +1959,19 @@ impl<
     fn encode_response(
         &mut self,
         head: &H,
-        version: Version,
-        status: u16,
-        reason: Span,
+        response: ResponseMessage,
         mut room: B,
-        kind: BodyKind,
         closes: bool,
-        context: ResponseContext,
     ) -> Option<Octets<B>> {
+        let reason = response.reason;
         let octets = head.octets();
         let out = room.as_mut();
-        let started =
-            self.encoder
-                .status_line(out, version, status, part(octets, reason.start, reason.end));
+        let started = self.encoder.status_line(
+            out,
+            response.version,
+            response.status,
+            part(octets, reason.start, reason.end),
+        );
         let lines = match started {
             Ok(()) => write_fields(&mut self.encoder, out, head),
             Err(_) => false,
@@ -1928,30 +1979,28 @@ impl<
         if !lines {
             return None;
         }
-        if closes & !facts_of(head).close {
-            if let Err(_) = self.encoder.field(out, b"Connection", b"close") {
+        if closes & !facts_of(head).connection.close {
+            let Ok(()) = self.encoder.field(out, b"Connection", b"close") else {
                 return None;
-            }
+            };
         }
-        let request = match self.exchanges.get(self.oldest) {
-            Some(exchange) => exchange,
-            None => return None,
+        let Some(request) = self.exchanges.get(self.oldest) else {
+            return None;
         };
         let date = self.clock.date(Time(self.now));
         let ctx = response_context(
             &request.request,
             head.octets(),
-            context,
+            response.context,
             &date,
             closes,
             request.info.received,
         );
-        let length = match self
+        let Ok(length) = self
             .encoder
-            .head(out, proto::SendContext::Response(ctx), kind)
-        {
-            Ok(length) => length,
-            Err(_) => return None,
+            .head(out, proto::SendContext::Response(ctx), response.kind)
+        else {
+            return None;
         };
         let mut bytes = Piece::new(room);
         bytes.truncate(length);
@@ -1964,45 +2013,31 @@ impl<
         &mut self,
         exchange: Info,
         facts: Facts,
-        head: H,
-        version: Version,
-        status: u16,
-        reason: Span,
+        head: &H,
+        response: ResponseMessage,
         room: B,
-        kind: BodyKind,
-        context: ResponseContext,
     ) -> bool {
-        if !exchange.modern | !matches!(kind, BodyKind::None) {
+        if !exchange.traits.modern | !matches!(response.kind, BodyKind::None) {
             return false;
         }
-        if facts.close & !self.may_close_locally() {
+        if facts.connection.close & !self.may_close_locally() {
             return false;
         }
-        let bytes = match self.encode_response(
-            &head,
-            version,
-            status,
-            reason,
-            room,
-            kind,
-            facts.close,
-            context,
-        ) {
-            Some(bytes) => bytes,
-            None => return false,
+        let Some(bytes) = self.encode_response(head, response, room, facts.connection.close) else {
+            return false;
         };
-        if status == 100 {
-            if let Some(oldest) = self.exchanges.get_mut(self.oldest) {
-                oldest.info.sent100 = true;
-                oldest.info.continue_due = false;
-            }
+        if response.status == 100
+            && let Some(oldest) = self.exchanges.get_mut(self.oldest)
+        {
+            oldest.info.expect.sent100 = true;
+            oldest.info.expect.continue_due = false;
         }
         self.active();
         self.send(Wire::Octets {
             bytes,
             content: false,
         });
-        if facts.close {
+        if facts.connection.close {
             self.half_close();
             self.finish_closure();
         }
@@ -2016,43 +2051,38 @@ impl<
         &mut self,
         exchange: Info,
         facts: Facts,
-        head: H,
-        version: Version,
-        status: u16,
-        reason: Span,
+        head: &H,
+        response: ResponseMessage,
         room: B,
-        kind: BodyKind,
         drain: bool,
-        context: ResponseContext,
     ) -> bool {
+        let status = response.status;
+        let kind = response.kind;
         if matches!(kind, BodyKind::Tunnel | BodyKind::Switched) {
             return false;
         }
         // RFC 9110 15.3.6: a 205 cannot carry content. Starting a
         // nonzero fixed-length body would leave no valid way to finish it.
-        if status == 205 {
-            if let BodyKind::Length(length) = kind {
-                if length != 0 {
-                    return false;
-                }
-            }
+        if status == 205
+            && let BodyKind::Length(length) = kind
+            && length != 0
+        {
+            return false;
         }
-        let early = !drain & !exchange.received;
+        let early = matches!((drain, exchange.received), (false, false));
         // `closesResponse`, with RFC 9112 6.1 for an HTTP/1.0 response
         // that has Transfer-Encoding.
         let cl = exchange.close
-            | early
-            | facts.close
-            | matches!(kind, BodyKind::UntilClose)
-            | (facts.coded & (version.minor == 0));
+            || early
+            || facts.connection.close
+            || matches!(kind, BodyKind::UntilClose)
+            || matches!((facts.coded, response.version.minor), (true, 0));
         if cl & !self.may_close_locally() {
             return false;
         }
-        let bytes =
-            match self.encode_response(&head, version, status, reason, room, kind, cl, context) {
-                Some(bytes) => bytes,
-                None => return false,
-            };
+        let Some(bytes) = self.encode_response(head, response, room, cl) else {
+            return false;
+        };
         let number = self.first;
         self.resume_after_connect(matches!(exchange.asked, Asked::Connect));
         self.remove_oldest();
@@ -2071,8 +2101,8 @@ impl<
         bytes: Octets<B>,
     ) {
         self.active();
-        self.stop_requests |= cl;
-        self.stop_processing |= cl;
+        self.requests.stop_requests |= cl;
+        self.requests.stop_processing |= cl;
         if cl {
             self.read = Read::Discard;
         }
@@ -2094,20 +2124,22 @@ impl<
                 BodyKind::Length(length) => Some(length),
                 _ => None,
             },
-            to_close: matches!(kind, BodyKind::UntilClose),
-            closing: cl,
             waiting: None,
             content_allowed,
             expects: false,
             sent: false,
+            close: SendClose {
+                to_close: matches!(kind, BodyKind::UntilClose),
+                closing: cl,
+            },
         });
     }
 
     /// `resumeAfterConnect`: a CONNECT that gets no tunnel goes back to
     /// HTTP once it is answered.
-    fn resume_after_connect(&mut self, connect: bool) {
+    const fn resume_after_connect(&mut self, connect: bool) {
         if connect & matches!(self.read, Read::Paused) {
-            self.read = if self.stop_requests {
+            self.read = if self.requests.stop_requests {
                 Read::Discard
             } else {
                 Read::Head
@@ -2123,28 +2155,24 @@ impl<
         &mut self,
         exchange: Info,
         facts: Facts,
-        head: H,
-        version: Version,
-        reason: Span,
+        head: &H,
+        response: ResponseMessage,
         room: B,
-        kind: BodyKind,
-        context: ResponseContext,
     ) -> bool {
-        let asked_for = exchange.modern & exchange.upgrade & facts.upgrade & facts.protocols;
-        if !asked_for | !matches!(kind, BodyKind::Switched) {
+        let asked_for =
+            exchange.traits.modern & exchange.upgrade & facts.connection.upgrade & facts.protocols;
+        if !asked_for | !matches!(response.kind, BodyKind::Switched) {
             return false;
         }
-        if !self.response_selects_offered(&head) {
+        if !self.response_selects_offered(head) {
             return false;
         }
-        if (exchange.expects & !exchange.sent100) | !self.may_close_locally() {
+        if (exchange.expect.expects && !exchange.expect.sent100) || !self.may_close_locally() {
             return false;
         }
-        let bytes =
-            match self.encode_response(&head, version, 101, reason, room, kind, false, context) {
-                Some(bytes) => bytes,
-                None => return false,
-            };
+        let Some(bytes) = self.encode_response(head, response, room, false) else {
+            return false;
+        };
         let number = self.first;
         self.remove_oldest();
         self.send(Wire::Octets {
@@ -2159,25 +2187,12 @@ impl<
     }
 
     /// `Move.serverTunnel`: a 2xx to CONNECT (RFC 9110 9.3.6).
-    fn server_tunnel(
-        &mut self,
-        _exchange: Info,
-        head: H,
-        version: Version,
-        status: u16,
-        reason: Span,
-        room: B,
-        kind: BodyKind,
-        context: ResponseContext,
-    ) -> bool {
-        if !matches!(kind, BodyKind::Tunnel) | !self.may_close_locally() {
+    fn server_tunnel(&mut self, head: &H, response: ResponseMessage, room: B) -> bool {
+        if !matches!(response.kind, BodyKind::Tunnel) | !self.may_close_locally() {
             return false;
         }
-        let bytes = match self
-            .encode_response(&head, version, status, reason, room, kind, false, context)
-        {
-            Some(bytes) => bytes,
-            None => return false,
+        let Some(bytes) = self.encode_response(head, response, room, false) else {
+            return false;
         };
         let number = self.first;
         self.remove_oldest();
@@ -2195,12 +2210,11 @@ impl<
     /// `Move.sendData` (`sendContent`): content of the message being
     /// sent. The last octet of a body of a known length completes it.
     fn send_data(&mut self, bytes: Octets<B>) -> bool {
-        let w = match self.write {
-            Write::Body(w) => w,
-            _ => return false,
+        let Write::Body(w) = self.write else {
+            return false;
         };
         let length = bytes.len();
-        if !w.content_allowed | (length == 0) | (length > self.config.piece) {
+        if !w.content_allowed || (length == 0) || (length > self.config.piece) {
             return false;
         }
         let left = match w.left {
@@ -2213,9 +2227,8 @@ impl<
             None => None,
         };
         let mut before = Short::new();
-        let prefix = match self.encoder.content(length, before.room()) {
-            Ok(prefix) => prefix,
-            Err(_) => return false,
+        let Ok(prefix) = self.encoder.content(length, before.room()) else {
+            return false;
         };
         if prefix != 0 {
             before.keep(prefix);
@@ -2230,11 +2243,9 @@ impl<
         });
         self.wire_octets += length;
         let mut after = Short::new();
-        let suffix = match self.encoder.content_end(after.room()) {
-            Ok(suffix) => suffix,
-            Err(_) => 0,
-        };
-        if suffix != 0 {
+        if let Ok(suffix) = self.encoder.content_end(after.room())
+            && suffix != 0
+        {
             after.keep(suffix);
             self.send(Wire::Octets {
                 bytes: Octets::Short(after),
@@ -2251,9 +2262,8 @@ impl<
         self.write = Write::Body(next);
         if matches!(left, Some(0)) {
             let mut end = Short::new();
-            if let Err(_) = self.encoder.finish(end.room()) {
-                self.overrun = true;
-            }
+            let finished = self.encoder.finish(end.room()).is_ok();
+            self.overrun |= !finished;
             self.finish_sending(next);
         }
         true
@@ -2263,22 +2273,20 @@ impl<
     /// trailer fields if any. A client that sent Expect: 100-continue has
     /// sent some content (RFC 9110 10.1.1).
     fn send_end(&mut self, trailers: Option<(H, B)>) -> bool {
-        let w = match self.write {
-            Write::Body(w) => w,
-            _ => return false,
+        let Write::Body(w) = self.write else {
+            return false;
         };
-        if w.left.is_some() | w.to_close {
+        if w.left.is_some() | w.close.to_close {
             return false;
         }
-        if !self.server & w.expects & !w.sent {
+        if !self.server && w.expects && !w.sent {
             return false;
         }
         let bytes = match trailers {
             None => {
                 let mut end = Short::new();
-                let length = match self.encoder.finish(end.room()) {
-                    Ok(length) => length,
-                    Err(_) => return false,
+                let Ok(length) = self.encoder.finish(end.room()) else {
+                    return false;
                 };
                 end.keep(length);
                 Octets::Short(end)
@@ -2292,9 +2300,8 @@ impl<
                 if !written {
                     return false;
                 }
-                let length = match self.encoder.finish(out) {
-                    Ok(length) => length,
-                    Err(_) => return false,
+                let Ok(length) = self.encoder.finish(out) else {
+                    return false;
                 };
                 let mut range = Piece::new(room);
                 range.truncate(length);
@@ -2313,12 +2320,12 @@ impl<
     /// client's waiting hand-over completes.
     fn finish_sending(&mut self, w: Sending) {
         self.active();
-        if !self.server & self.holds(w.row, w.number) {
-            if let Some(exchange) = self.exchanges.get_mut(w.row) {
-                exchange.info.received = true;
-            }
+        if !self.server & self.holds(w.row, w.number)
+            && let Some(exchange) = self.exchanges.get_mut(w.row)
+        {
+            exchange.info.received = true;
         }
-        if w.closing {
+        if w.close.closing {
             self.half_close();
             self.finish_closure();
             return;
@@ -2343,21 +2350,19 @@ impl<
     /// `Move.process` (`CanProcess`): the server starts on a request.
     /// Requests overlap only when all of them are safe (RFC 9112 9.3.2).
     fn process(&mut self, number: u64) -> bool {
-        if !self.server | self.stop_processing {
+        if !self.server | self.requests.stop_processing {
             return false;
         }
-        if let Some(limit) = self.process_limit {
-            if number > limit {
-                return false;
-            }
+        if let Some(limit) = self.process_limit
+            && number > limit
+        {
+            return false;
         }
-        let row = match self.exchanges.find(&Is(number)) {
-            Some(row) => row,
-            None => return false,
+        let Some(row) = self.exchanges.find(&Is(number)) else {
+            return false;
         };
-        let wanted = match self.info(row) {
-            Some(info) => info,
-            None => return false,
+        let Some(wanted) = self.info(row) else {
+            return false;
         };
         if !matches!(wanted.work, Work::Waiting) | wanted.error.is_some() {
             return false;
@@ -2365,7 +2370,7 @@ impl<
         let mut allowed = true;
         let mut at = 0usize;
         while at < PENDING {
-            allowed &= !self.blocks(at, number, wanted.safe);
+            allowed &= !self.blocks(at, number, wanted.traits.safe);
             at += 1;
         }
         if !allowed {
@@ -2380,16 +2385,15 @@ impl<
     /// Whether the exchange in row `at` keeps request `number` from being
     /// processed now (`CanProcess`, its last two clauses): it is earlier
     /// and not finished, or it is running, and the two are not both safe.
-    fn blocks(&self, at: usize, number: u64, safe: bool) -> bool {
+    const fn blocks(&self, at: usize, number: u64, safe: bool) -> bool {
         let key = match self.exchanges.key(at) {
             Some(key) => *key,
             None => return false,
         };
-        let info = match self.info(at) {
-            Some(info) => info,
-            None => return false,
+        let Some(info) = self.info(at) else {
+            return false;
         };
-        if info.safe & safe {
+        if info.traits.safe & safe {
             return false;
         }
         ((key < number) & !matches!(info.work, Work::Finished)) | matches!(info.work, Work::Running)
@@ -2400,9 +2404,8 @@ impl<
         if !self.server {
             return false;
         }
-        let row = match self.exchanges.find(&Is(number)) {
-            Some(row) => row,
-            None => return false,
+        let Some(row) = self.exchanges.find(&Is(number)) else {
+            return false;
         };
         match self.exchanges.get_mut(row) {
             Some(exchange) => {
@@ -2432,16 +2435,15 @@ impl<
 
     /// The piece of the engine's own work that is enabled and has room,
     /// if there is one.
-    fn own_work(&self) -> Option<Own> {
+    const fn own_work(&self) -> Option<Own> {
         if !self.room(RULE_EVENTS, RULE_WRITES) {
             return None;
         }
-        if let Write::Body(w) = self.write {
-            if let Some(deadline) = w.waiting {
-                if deadline <= self.now {
-                    return Some(Own::Tick);
-                }
-            }
+        if let Write::Body(w) = self.write
+            && let Some(deadline) = w.waiting
+            && deadline <= self.now
+        {
+            return Some(Own::Tick);
         }
         if self.server & matches!(self.write, Write::Ready) {
             match self.oldest_info() {
@@ -2449,12 +2451,12 @@ impl<
                     if exchange.error.is_some() {
                         return Some(Own::SendError);
                     }
-                    if exchange.continue_due {
+                    if exchange.expect.continue_due {
                         return Some(Own::ContinueNow);
                     }
                 }
                 None => {
-                    if self.peer_ended | matches!(self.read, Read::Discard) {
+                    if self.connection.peer_ended | matches!(self.read, Read::Discard) {
                         return Some(Own::FinishServer);
                     }
                 }
@@ -2469,9 +2471,8 @@ impl<
 
     /// One piece of work that needs no input, when one is enabled.
     fn drive(&mut self) -> bool {
-        let work = match self.own_work() {
-            Some(work) => work,
-            None => return false,
+        let Some(work) = self.own_work() else {
+            return false;
         };
         match work {
             Own::Tick => self.tick(),
@@ -2503,12 +2504,11 @@ impl<
     /// for it, without waiting for the application (RFC 9110 10.1.1).
     fn continue_now(&mut self, _exchange: Info) {
         if let Some(oldest) = self.exchanges.get_mut(self.oldest) {
-            oldest.info.continue_due = false;
-            oldest.info.sent100 = true;
+            oldest.info.expect.continue_due = false;
+            oldest.info.expect.sent100 = true;
         }
-        let request = match self.exchanges.get(self.oldest) {
-            Some(exchange) => exchange,
-            None => return,
+        let Some(request) = self.exchanges.get(self.oldest) else {
+            return;
         };
         let date = self.clock.date(Time(self.now));
         let ctx = response_context(
@@ -2521,17 +2521,16 @@ impl<
         );
         let mut head = Short::new();
         let out = head.room();
-        let length = match self.encoder.status_line(out, Version::HTTP_11, 100, &[]) {
-            Ok(()) => {
-                match self
-                    .encoder
-                    .head(out, proto::SendContext::Response(ctx), BodyKind::None)
-                {
-                    Ok(length) => length,
-                    Err(_) => 0,
-                }
-            }
-            Err(_) => 0,
+        let Ok(()) = self.encoder.status_line(out, Version::HTTP_11, 100, &[]) else {
+            self.overrun = true;
+            return;
+        };
+        let Ok(length) = self
+            .encoder
+            .head(out, proto::SendContext::Response(ctx), BodyKind::None)
+        else {
+            self.overrun = true;
+            return;
         };
         if length == 0 {
             self.overrun = true;
@@ -2550,33 +2549,28 @@ impl<
     /// 9112 3.2, 6.3). Date comes from the connection's UTC service
     /// (RFC 9110 6.6.1), including when the application never saw a head.
     fn send_error(&mut self, exchange: Info) {
-        let status = match exchange.error {
-            Some((_, status)) => status,
-            None => return,
+        let Some((_, status)) = exchange.error else {
+            return;
         };
         let kind = if matches!(exchange.asked, Asked::Head) {
             BodyKind::None
         } else {
             BodyKind::Length(0)
         };
-        let request = match self.exchanges.get(self.oldest) {
-            Some(exchange) => exchange,
-            None => return,
+        let Some(request) = self.exchanges.get(self.oldest) else {
+            return;
         };
         let date = self.clock.date(Time(self.now));
-        let (prefix, head) = match error_head(
+        let Some((prefix, head)) = error_head(
             &mut self.encoder,
             &request.request,
             date,
             request.info.received,
             status,
             kind,
-        ) {
-            Some(head) => head,
-            None => {
-                self.overrun = true;
-                return;
-            }
+        ) else {
+            self.overrun = true;
+            return;
         };
         if !prefix.is_empty() {
             self.send(Wire::Octets {
@@ -2599,14 +2593,12 @@ impl<
 
     /// `TimedOut`, with the rest of `Move.timeout`'s conditions: idle for
     /// the configured time, still writing, and free to close.
-    fn timed_out(&self) -> bool {
-        let duration = match self.config.idle_timeout {
-            Some(duration) => duration,
-            None => return false,
+    const fn timed_out(&self) -> bool {
+        let Some(duration) = self.config.idle_timeout else {
+            return false;
         };
-        let due = match later(self.last_activity, duration) {
-            Some(due) => due,
-            None => return false,
+        let Some(due) = later(self.last_activity, duration) else {
+            return false;
         };
         (due <= self.now) & !matches!(self.write, Write::Ended) & self.may_close_locally()
     }
@@ -2630,7 +2622,7 @@ impl<
         }
         self.front = None;
         self.wire_octets = 0;
-        self.settled = true;
+        self.reading.settled = true;
         self.close();
     }
 
@@ -2640,11 +2632,11 @@ impl<
     /// input: the first moment there is when a rule is enabled now,
     /// otherwise the end of the wait for 100 or the idle timeout, when the
     /// rule they enable has room. `None` is never.
-    pub fn wake(&self) -> Option<Time> {
+    pub const fn wake(&self) -> Option<Time> {
         if self.enabled() {
             return Some(Time(0));
         }
-        if !self.live | !self.room(RULE_EVENTS, RULE_WRITES) {
+        if !self.connection.live | !self.room(RULE_EVENTS, RULE_WRITES) {
             return None;
         }
         let waiting = match self.write {
@@ -2668,22 +2660,22 @@ impl<
     }
 
     /// Reserve the owned segment slot before pulling any stream event.
-    pub fn room_below(&self) -> bool {
+    pub const fn room_below(&self) -> bool {
         !self.handed & self.segment.is_none()
     }
 
     /// Whether a step takes a command now.
-    pub fn room_above(&self) -> bool {
+    pub const fn room_above(&self) -> bool {
         self.takes_command()
     }
 
     /// Whether a pull gives the application an event now.
-    pub fn holds_up(&self) -> bool {
+    pub const fn holds_up(&self) -> bool {
         !self.user.is_empty()
     }
 
     /// Whether a pull gives the stream a command now.
-    pub fn holds_down(&self) -> bool {
+    pub const fn holds_down(&self) -> bool {
         self.front.is_some()
     }
 

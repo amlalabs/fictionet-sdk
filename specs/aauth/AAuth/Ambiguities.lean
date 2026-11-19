@@ -79,7 +79,7 @@ def eligibleAfterRevocation (now : Nat) (token : Token) (recordUntil : Option Na
     | some untilTime => untilTime < now
 
 def conservativeRevocationEnd (claimedExpiry receipt maxLifetime tolerance : Nat) : Nat :=
-  max claimedExpiry (receipt + maxLifetime) + tolerance
+  max claimedExpiry (receipt + maxLifetime + tolerance)
 
 theorem missing_revocation_endpoint :
     eligibleAfterRevocation 150 firstToken none ∧
@@ -99,9 +99,8 @@ theorem conservative_revocation_covers_older_issuance
     (issuedByReceipt : issuedAt ≤ receipt + tolerance)
     (lifetime : expiry ≤ issuedAt + maxLifetime) :
     expiry ≤ conservativeRevocationEnd claimedExpiry receipt maxLifetime tolerance := by
-  have horizon := Nat.le_max_right claimedExpiry (receipt + maxLifetime)
   unfold conservativeRevocationEnd
-  omega
+  exact Nat.le_trans (by omega) (Nat.le_max_right _ _)
 
 theorem conservative_revocation_can_lapse_with_future_issuance :
     let receipt := 120
@@ -291,6 +290,25 @@ theorem discovered_and_pinned_person_server :
   unfold acceptPinnedPersonServer acceptIssuingPersonServer
   decide
 
+/-- Resource-facing auth tokens expose a confirmation key, while the PS
+    also sees the stable agent subject in the agent token. -/
+structure AgentEvidence where
+  confirmationKey : String
+  subject : String
+
+def matchesConfirmationKey (expected presented : AgentEvidence) : Prop :=
+  expected.confirmationKey = presented.confirmationKey
+
+def matchesAgentIdentity (expected presented : AgentEvidence) : Prop :=
+  matchesConfirmationKey expected presented ∧ expected.subject = presented.subject
+
+theorem confirmation_key_and_agent_identity :
+    let first : AgentEvidence := ⟨"key-1", "aauth:alpha@agent.example"⟩
+    let next : AgentEvidence := ⟨"key-1", "aauth:beta@agent.example"⟩
+    matchesConfirmationKey first next ∧ ¬ matchesAgentIdentity first next := by
+  unfold matchesAgentIdentity matchesConfirmationKey
+  decide
+
 inductive PollResponse where
   | pending
   | expired
@@ -322,6 +340,27 @@ theorem deferred_terminal_expiry_retires_url :
     let first := pollDeferred 115 110 (some 130)
     first.1 = .expired ∧ (pollDeferred 116 110 first.2).1 = .gone := by decide
 
+inductive PollStatus where
+  | accepted202 | rateLimited429 | unavailable503
+
+def continueOnlyOnAccepted (status : PollStatus) (now interval : Nat) : Option Nat :=
+  match status with
+  | .accepted202 => some (now + interval)
+  | .rateLimited429 | .unavailable503 => none
+
+def continueWithBackoff (status : PollStatus) (now interval retryAfter : Nat) : Option Nat :=
+  match status with
+  | .accepted202 => some (now + interval)
+  | .rateLimited429 => some (now + interval + 5)
+  | .unavailable503 => some (now + retryAfter)
+
+/-- Some results schedule another poll of the same pending URL. -/
+theorem deferred_backoff_and_retirement :
+    continueOnlyOnAccepted .rateLimited429 100 5 = none ∧
+      continueWithBackoff .rateLimited429 100 5 12 = some 110 ∧
+      continueOnlyOnAccepted .unavailable503 100 5 = none ∧
+      continueWithBackoff .unavailable503 100 5 12 = some 112 := by decide
+
 /-! Related drafting issues in the pinned revisions. These predicates describe
   alternatives for the draft, independently of the configured machine. -/
 
@@ -344,6 +383,14 @@ theorem r3_same_uri_new_version :
     stableByVersion first next ∧ ¬ stableByUri first next := by
   unfold stableByVersion stableByUri
   decide
+
+/-- The digest in the old token is unchanged when the URI serves a new version. -/
+theorem r3_cold_refetch_after_update {Digest : Type} (digest : String → Digest)
+    (changed : digest "{\"version\":1}" ≠ digest "{\"version\":2}") :
+    let tokenDigest := digest "{\"version\":1}"
+    digestMatch digest tokenDigest "{\"version\":1}" ∧
+      ¬ digestMatch digest tokenDigest "{\"version\":2}" :=
+  ⟨rfl, Ne.symm changed⟩
 
 inductive OperationDisposition where
   | serve | challenge | reject
