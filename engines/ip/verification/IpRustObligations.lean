@@ -462,7 +462,7 @@ theorem reachable_inv {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B D
       simpa only [configEq] using kept
     obtain ⟨configAfter, adm, related⟩ := stepOn_sound bytes steps faithful rel kept' stepped
     refine ⟨cfgEq, configAfter.trans configEq, related, ?_⟩
-    have next := IpSpec.Kept.admitted rel.good kept' adm
+    have next := IpSpec.Kept.admitted rel.valid rel.good kept' adm
     simpa only [configEq] using next
 
 /-- The translated engine meets the spec's `Obligations`, given the step
@@ -608,6 +608,35 @@ theorem obligations_of_open {draft : Draft → List U8} (laws : BufferLaws bytes
   obligations_of_steps bytes (steps_of_open bytes laws packet4 packet6 send probe emitIcmp)
     faithful c IpSatisfiable.codec_obligations IpSatisfiable.security_contract
 
+/-- The closing theorem at the one lowering it is counted at, `lowerAll`:
+the engine built from any Rust configuration `c` meets `Obligations`, and
+its `takes` is "inside the run limits, and some Rust message reads as this
+spec message" (`lowerAll_some`). Five hypotheses remain: the step theorems
+of `packet4`, `packet6`, `send`, `probe` and `emitIcmp`. -/
+theorem obligations {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (packet4 : ∀ (b : B) (link : types.LinkCast),
+      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet4 b link)
+        (.packet4 (octets (bytes b)) (linkCast link)))
+    (packet6 : ∀ (b : B) (group : Bool),
+      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet6 b group)
+        (.packet6 (octets (bytes b)) group))
+    (send : ∀ r : engine.Send B,
+      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Send r) (.send (send bytes r)))
+    (probe : ∀ (r : engine.Send B) (mtu : U32),
+      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Probe r mtu)
+        (.probe (IpRust.send bytes r) mtu.val))
+    (emitIcmp : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+      IpSpec.Kept (conf s.config Q S F H) m →
+      ∃ r s', fictionet_engine_ip.send.Ip.emit_icmp inst s = ok (r, s') ∧
+        Within bytes (Limits s) s m .emitIcmp r s')
+    (c : config.Config) :
+    IpSpec.Interface.Obligations
+      (engineOf bytes inst (Q := Q) (S := S) (F := F) (H := H) c (lowerAll bytes)
+        IpSatisfiable.codec
+        ⟨IpSatisfiable.crypto, IpSatisfiable.secInstall, IpSatisfiable.secReceive,
+          IpSatisfiable.secSend⟩) :=
+  obligations_of_open bytes laws packet4 packet6 send probe emitIcmp (lowerAll_faithful bytes) c
+
 /-- Refinement. For a valid configuration whose tables' row numbers fit a
 handle, started at any 64-bit clock, the translated engine meets the engine
 spec's `RequiredRefinement`: it has an initial state, every step it takes is
@@ -687,6 +716,7 @@ end IpRust
 #print axioms IpRust.obligations_of_steps
 #print axioms IpRust.faithful_single
 #print axioms IpRust.obligations_of_open
+#print axioms IpRust.obligations
 #print axioms IpRust.refines_of_steps
 #print axioms IpRust.storage_bound_of_steps
 #print axioms IpRust.no_deadlock_of_steps
