@@ -623,6 +623,10 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   (`IpSpec.Fresh`; every transition keeps it, `transition_fresh`). With `clock`
   it bounds `first + timeout`, which `slot_due` adds in u64. -/
   freshSlots : IpSpec.Fresh (conf s.config Q S F H) m
+  /-- Every kept offset-zero fragment holds its fixed header
+  (`IpSpec.ZeroHasHeader`): a reassembly's Time Exceeded can name its
+  source. -/
+  zeroHeaders : ∀ e ∈ m.slots, IpSpec.ZeroHasHeader e
   /-- The configuration is valid: the constructor checks it
   (`config::valid`, `checks_valid`) and no step changes it. -/
   valid : (conf s.config Q S F H).Valid

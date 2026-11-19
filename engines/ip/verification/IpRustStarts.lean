@@ -332,6 +332,7 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       recentDeadline := by simp [IpSpec.Interface.start]
       sentDeadline := by simp [IpSpec.Interface.start]
       freshSlots := by simp [IpSpec.Fresh, IpSpec.Interface.start]
+      zeroHeaders := by simp [IpSpec.Interface.start]
       valid := valid
       ids := ⟨sinv, by rw [sview]; rfl⟩
       issued := fun row mem => by
