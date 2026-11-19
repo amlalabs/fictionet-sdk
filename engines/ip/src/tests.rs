@@ -54,6 +54,8 @@ type Engine = Ip<Buf, 64, 8, 128, 256>;
 // `too_big6`), with the helpers above.
 mod ipv6;
 mod ipv6_send;
+// The deadline properties (`wake.rs`).
+mod wake;
 
 /// xorshift64*: the tests' random source, seeded per test.
 struct Rng(u64);
