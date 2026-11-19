@@ -1739,6 +1739,43 @@ theorem fragment6_full {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
   · rw [absent] at live
     cases live
 
+/-- RFC 5722 4 (`Receive6.abandoned`): a fragment of a packet given up after
+an overlap is silently discarded, "including those not yet received"; the
+walk ends with the released rows freed. -/
+theorem fragment6_abandoned {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
+    (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      fp.val)
+    (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val)
+    (r : IpSpec.Reassembly) (found : m1.lookup (IpSpec.key6 (octets (bytes packet)) fp.val) = some r)
+    (gone : r.abandoned = true) :
+    Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
+  refine fragment6_drop_of bytes call (.abandoned _ _ _ _ _ _ _ _ _ fp.val field.val r
+    call.walked queueable fits found gone) (fun s' hs' => ?_)
+  rw [fragment6_queues bytes laws call queueable fits]
+  obtain ⟨sl, a, b, four, i, hsl, hv, ha, hb, hfour, hi, hk⟩ := queue6_front bytes laws call
+  obtain ⟨row, hrow, where_⟩ :=
+    live_slot_spec bytes inst s m m1 call.rel released call.released (.V6 a b i)
+  rw [hk] at where_
+  rcases where_ with ⟨-, none_⟩ | ⟨below, -, r', e, item, -, live, fs, -, arr, -, -, -⟩
+  · rw [found] at none_; cases none_
+  · rw [found] at live
+    cases live
+    have ab : r'.abandoned = true := by
+      obtain ⟨-, gs, -, -, -, ej⟩ := arr
+      have := congrArg (fun x => x.2.abandoned) ej
+      simp only [slot] at this
+      rw [← this]; exact gone
+    have lt : ¬ row ≥ S := fun g => by have := (UScalar.le_equiv _ _).mp g; omega
+    have abd : reassembly6.Ip.abandoned_at inst s row = ok true := by
+      unfold reassembly6.Ip.abandoned_at
+      rw [links_get_some s.slots row below r' item, bind_ok]; simp only [ab]
+    unfold reassembly6.Ip.queue6
+    simp only [hsl, bind_ok, ha, hb, hfour, hi, hrow, lt, ↓reduceIte, abd, hs']
+
 end Reassembly6
 
 end IpRust
@@ -1756,3 +1793,4 @@ end IpRust
 #print axioms IpRust.holds_spec
 #print axioms IpRust.live_slot_spec
 #print axioms IpRust.fragment6_full
+#print axioms IpRust.fragment6_abandoned
