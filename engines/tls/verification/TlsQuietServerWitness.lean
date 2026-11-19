@@ -1,21 +1,24 @@
-import TlsQuietServer
+import TlsQuietWalk
 import TlsQuicServiceExample
 
-/-! # A server walk into the authentication window without a credential
+/-! # A QUIC server with no credential and no PSK aborts with handshake_failure
 
-The QUIC server configuration below derives from `quicServerConfig`, whose
-credential and PSK lists are already empty and whose services are supported.
-It keeps the example's groups and algorithms, so `quicHello` passes the
-server's checks. The answer is `serverReply`: unlike the client walk's
-`serverHello`, its random is the example crypto's fresh value. It selects
-the generated X25519 share and no PSK (RFC 8446 sections 4.1.3 and 4.2.8).
+Decisions 20 and 21. The configuration below is `quicServerConfig` with its
+credential and PSK lists empty. It keeps the example's groups and
+algorithms, so `quicHello` passes the server's checks.
 
-Starting with a real share preparation, the server takes ClientHello,
-sends ServerHello, reports both held handshake secrets, and sends
-EncryptedExtensions with QUIC transport parameters (RFC 9001 sections
-4.1.3, 4.1.4 and 8.2). It then owes authentication but has no credential:
-every continuation consisting of own events remains in `ServerAuthWindow`
-and fails `QuietAfter`, whatever history is supplied.
+RFC 8446 section 4.1.1: a server that "cannot negotiate a supported set of
+parameters" "MUST abort the handshake with either a handshake_failure or
+insufficient_security fatal alert". This server has no PSK the ClientHello
+could select and no credential to authenticate with, so:
+
+- it cannot send a ServerHello: one that selects no PSK needs a usable
+  credential (`SentServerHello`, sections 4.1.1 and 4.4.3), and none is
+  configured (`noCredential_no_serverHello`);
+- it takes the ClientHello and aborts with handshake_failure (40), an own
+  event `EventStep.aborted` allows (`LocalAbortAllowed`; RFC 9001 section 4.8
+  sends it as CONNECTION_CLOSE 0x0128). The walk ends quiet: the state is
+  erased and holds no secret (`noCredential_aborts`).
 -/
 
 namespace TlsEngine
@@ -28,7 +31,7 @@ noncomputable section
 
 def cfg : Config := { quicServerConfig with credentials := [], psks := [] }
 
-theorem supported : Supported retryCodec crypto cfg := quicServerSupported
+theorem supported : Supported retryCodec crypto cfg := retrySupported
 
 def c0 : State := shared
 
@@ -40,17 +43,8 @@ theorem clock : c0.nowMs < clockLimit := by decide
 def c1 : State :=
   commitMessage retryCodec crypto cfg c0 .client (.clientHello quicHello) .answerHello
 
-def c2 : State :=
-  commitMessage retryCodec crypto cfg c1 .server (.serverHello serverReply) .encryptedExtensions
-
-def d : State :=
-  commitMessage retryCodec crypto cfg c2 .server (.encryptedExtensions quicEE) .serverAuth
-
 def events : List QuicEvent :=
-  [.took .initial (.clientHello quicHello), .sent .initial (.serverHello serverReply),
-   .secret .handshake false c2.serverHandshakeSecret,
-   .secret .handshake true c2.clientHandshakeSecret,
-   .sent .handshake (.encryptedExtensions quicEE)]
+  [.took .initial (.clientHello quicHello), .aborted 40]
 
 @[local simp] theorem encode_eq (w : Codec) (m : Body) : w.encode m = encode m := rfl
 
@@ -73,83 +67,66 @@ theorem c1_eq : c1 =
       randomCounter := 3, transcript := encode (.clientHello quicHello) } := by
   simp [c1, commitMessage, applyMessage, installEarly, earlyPsk, selectedIdentity, append]
 
-theorem reply_checks :
-    Good (handshakeChecks retryCodec crypto cfg c1 .server (.serverHello serverReply)) ∧
-    SenderChecks retryCodec crypto cfg c1.nowMs c1 .server (.serverHello serverReply) := by
-  have b43 := serverReply_bodies.1
-  have b51 : Tls.ExtBodyValid .sh 51 (0 :: 29 :: 0 :: 32 :: publicValue 29) := by
-    simpa only [List.cons_append, List.nil_append] using serverReply_bodies.2
-  simp +decide [c1_eq, SentServerHello]
-  exact ⟨publicValid, b43, b51⟩
+/-- No PSK is configured, so none is known. -/
+theorem no_knownPsk : ¬ KnownPsk retryCodec crypto cfg c1 := by
+  rintro ⟨_, _, _, _, _, _, _, byId, _⟩
+  simp [pskByIdentity] at byId
 
-theorem c2_eq : c2 =
-    { (installHandshake retryCodec crypto cfg c1 serverReply) with
-      transcript := (installHandshake retryCodec crypto cfg c1 serverReply).transcript ++
-        encode (.serverHello serverReply),
-      phase := .encryptedExtensions, firstServerMessage := true,
-      randomCounter := c1.randomCounter + 1 } := by
-  have phase : c1.phase = .answerHello := rfl
-  have notRetry : serverReply.random ≠ retryCodec.retryRandom := by decide
-  simp only [c2, commitMessage, applyMessage, notRetry, ↓reduceIte, phase,
-    reduceCtorEq, false_or, Bool.or_true, append, encode_eq]
+/-- No credential is configured, so none is usable. -/
+theorem no_usable : ¬ UsableCredential retryCodec crypto cfg c1 := by
+  rintro ⟨_, mem, _⟩
+  simp at mem
 
-theorem secrets : c2.serverHandshakeSecret ≠ [] ∧ c2.clientHandshakeSecret ≠ [] := by
-  have suite : crypto.suite serverReply.cipherSuite = some { info with hash := .sha256 } := by
-    simp +decide
-  obtain ⟨client, server⟩ := installHandshake_secrets retryCodec crypto cfg c1 serverReply
-    { info with hash := .sha256 } suite
-  rw [c2_eq, client, server]
-  exact ⟨QuicExample.derive_ne supported.records _ _ _ _,
-    QuicExample.derive_ne supported.records _ _ _ _⟩
+/-- RFC 8446 section 4.1.1: handshake_failure is allowed at the ClientHello. -/
+theorem abort_allowed : LocalAbortAllowed retryCodec crypto cfg c1 40 := by
+  refine ⟨rfl, by rw [c1_eq], Or.inl ⟨Or.inl rfl, Or.inr ⟨no_knownPsk, Or.inr no_usable⟩⟩⟩
 
-theorem ee_checks :
-    Good (handshakeChecks retryCodec crypto cfg c2 .server (.encryptedExtensions quicEE)) ∧
-    SenderChecks retryCodec crypto cfg c2.nowMs c2 .server (.encryptedExtensions quicEE) := by
-  simp +decide [c2_eq, installHandshake, c1_eq, eeChecks]
-  exact groupsBody
-
-/-- Every event is a checked engine transition; secret events report held values. -/
-theorem walk : EventPath retryCodec crypto cfg c0 events d := by
+/-- Every event is a checked engine transition: the ClientHello taken, then
+the abort. -/
+theorem walk : EventPath retryCodec crypto cfg c0 events (erase c1) := by
   unfold events
   refine .cons (EventStep.took (c := c0) (p := .answerHello) rfl (by simp) took_checks quicEncodable
     (by simp [stateLevel, messageLevel])) ?_
-  refine .cons (EventStep.sent (c := c1) (p := .encryptedExtensions)
-    (by simp [c1_eq]) (by simp +decide)
-    reply_checks.1 reply_checks.2 serverReply_encodable (by simp [stateLevel, messageLevel])
-    serverReply_encodable.2) ?_
-  refine .cons (EventStep.secret (c := c2) (by simp [levelSecret, secrets.1])) ?_
-  refine .cons (EventStep.secret (c := c2) (by simp [levelSecret, secrets.2])) ?_
-  refine .cons (EventStep.sent (c := c2) (p := .serverAuth)
-    (by simp +decide [c2_eq, installHandshake, c1_eq])
-    (by simp [c2_eq]) ee_checks.1 ee_checks.2 ?_
-    (by simp [stateLevel, messageLevel]) ?_) (.nil d)
-  · simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG,
-      Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.vec]
-  · decide
-
-theorem window : ServerAuthWindow d := by
-  simp +decide [ServerAuthWindow, d, commitMessage, applyMessage, append, c2_eq,
-    installHandshake, c1_eq]
+  refine .cons (EventStep.aborted (c := c1) (by rw [c1_eq]; rfl) abort_allowed) (.nil _)
 
 end
 
 end NoCredential
 
-/-- A real QUIC server walk reaches a window that no own continuation can leave. -/
-theorem noCredential_stuck :
-    ServerAuthWindow NoCredential.d ∧
-    ∀ {events : List QuicEvent} {endState : State},
-      EventPath HandshakeExample.retryCodec HandshakeExample.crypto NoCredential.cfg
-        NoCredential.d events endState →
-      (∀ ev ∈ events, ev.Own) → ∀ past : List QuicEvent,
-      ServerAuthWindow endState ∧ ¬ QuietAfter NoCredential.cfg past endState := by
-  refine ⟨NoCredential.window, fun path own past => ?_⟩
-  exact serverAuth_stuck rfl rfl NoCredential.window path own past
+open HandshakeExample in
+/-- Decision 20: a server with no credential sends no ServerHello that
+selects no PSK (RFC 8446 sections 4.1.1 and 4.4.3). -/
+theorem noCredential_no_serverHello {k : Crypto} {now : Nat} {c : State} {sh : ServerHello}
+    (notRetry : sh.random ≠ retryCodec.retryRandom)
+    (noPsk : selectedPsk retryCodec NoCredential.cfg (helloOf c) sh = none) :
+    ¬ SenderChecks retryCodec k NoCredential.cfg now c .server (.serverHello sh) := by
+  rintro ⟨⟨_, _, part, _⟩, _⟩
+  simp only [notRetry, ↓reduceIte] at part
+  obtain ⟨_, mem, _⟩ := part.2.2.2 noPsk
+  simp [NoCredential.cfg] at mem
 
-#print axioms noCredential_stuck
+/-- Decision 21's positive witness: a real QUIC server walk with no credential
+and no PSK takes the ClientHello and aborts with handshake_failure (40),
+which `LocalAbortAllowed` allows in the state it is taken in. The walk ends
+quiet after any history. -/
+theorem noCredential_aborts :
+    EventPath HandshakeExample.retryCodec HandshakeExample.crypto NoCredential.cfg
+        NoCredential.c0 NoCredential.events (erase NoCredential.c1) ∧
+      eventsAborted NoCredential.events = some 40 ∧
+      LocalAbortAllowed HandshakeExample.retryCodec HandshakeExample.crypto NoCredential.cfg
+        NoCredential.c1 40 ∧
+      ∀ past : List QuicEvent, QuietAfter NoCredential.cfg past (erase NoCredential.c1) := by
+  refine ⟨NoCredential.walk, rfl, NoCredential.abort_allowed, fun past => ⟨?_, ?_⟩⟩
+  · intro failed
+    simp [erase] at failed
+  · intro level fromClient s held
+    rw [levelSecret_erase] at held
+    cases held
+
+#print axioms noCredential_aborts
+#print axioms noCredential_no_serverHello
 #print axioms NoCredential.supported
 #print axioms NoCredential.prepared
 #print axioms NoCredential.clock
-#print axioms NoCredential.walk
 
 end TlsEngine
