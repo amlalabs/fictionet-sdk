@@ -203,8 +203,10 @@ theorem send_fin_mid (W : World B S)
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
           deferred := b.deferred
+          deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           clock := b.clock
@@ -219,7 +221,9 @@ theorem send_fin_mid (W : World B S)
       owed := mid.owed }
   obtain ⟨seg, hseg, hsegv⟩ := render_empty_spec W { s with tcb := tc, sent := q' } r'
     scale erel (by simp [e, send.Sent.EMPTY]) (by simp [e, send.Sent.EMPTY])
-  obtain ⟨s', hemit, -, m2⟩ := emit_mid W m1 seg room
+  have built := render_empty_built W { s with tcb := tc, sent := q' } r' scale erel
+    (by simp [e, send.Sent.EMPTY]) (by simp [e, send.Sent.EMPTY]) hseg
+  obtain ⟨s', hemit, -, m2⟩ := emit_mid W m1 seg room built
   refine ⟨s', ?_, ?_⟩
   · have hpush' := hpush
     have hseg' := hseg

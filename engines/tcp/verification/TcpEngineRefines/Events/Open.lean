@@ -37,13 +37,13 @@ theorem passive_open_core (W : World B S)
       { r with state := rfl, passive := rfl, rtt := r.rtt.leave }
     have k : Keeps t { t with state := .listen, passive := true } := by
       constructor <;> rfl
-    obtain ⟨s', hp, -, m⟩ := push_fx_mid W (mid_tcb mid r' k (SendShape.keep k (by simp [TcpSpec.holdsSequence, h]))) (.Notice .Ok) (by simp)
+    obtain ⟨s', hp, -, m⟩ := push_fx_mid W (mid_tcb mid r' k (SendShape.keep k (by simp [TcpSpec.holdsSequence, h]))) (.Notice .Ok) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.passive_open, hst, h,
         decide_true, bind_ok, ↓reduceIte, rules.Tcp.tell, hp, TcpSpec.stepCore]
     · simp only [TcpSpec.stepCore, h, ↓reduceIte, TcpSpec.releasedBy]
       exact m
-  · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Exists)) (by simp)
+  · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Exists)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.passive_open, hst, h,
         decide_false, bind_ok, Bool.false_eq_true, ↓reduceIte, rules.Tcp.fail, rules.Tcp.tell,
