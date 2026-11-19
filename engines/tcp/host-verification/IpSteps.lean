@@ -1080,7 +1080,8 @@ theorem listen_syn_admission (now : Time) (i : host.Incoming B) (r : Usize)
     (syn : i.arrival.segment.flags.val.testBit 1 = true) :
     let pair : host.SocketPair := ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩
     let fresh := fun engine : Tcp B (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER =>
-      ({ engine, origin := some b, sending := false, retired := false, wake := none } : host.Row _)
+      ({ engine, origin := some b, counted := true, sending := false, retired := false, wake := none } :
+        host.Row _)
     ∀ s', host.TcpHost.listen_segment ip asRef asMut clone world s now r i = ok s' →
       (∃ retained, host.index.Hashed.find s.index pair = ok (some retained) ∧
         host.TcpHost.drop ip asRef asMut clone world s .Retained = ok s') ∨
@@ -1196,7 +1197,8 @@ theorem listen_syn_preallocation_losses (view : B → Slice U8) (h : HostView)
       host.TcpHost.iss_offset ip asRef asMut clone world s pair = ok offset ∧
       host.TcpHost.open ip asRef asMut clone world s path offset = ok (some engine) ∧
       fictionet_core.table.Table.insert s.connections pair
-        { engine, origin := some b, sending := false, retired := false, wake := none } =
+        { engine, origin := some b, counted := true, sending := false, retired := false,
+          wake := none } =
           ok (.Ok made, table) ∧
       host.index.Hashed.insert s.index pair made = ok (true, index) := by
   have admission := listen_syn_admission ip asRef asMut clone world s now i r b listener

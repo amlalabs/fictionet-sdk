@@ -10,6 +10,7 @@ public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_TcpHost_retired
 public import FictionetEngineTcp.Groups.Tcp_room_above
+public import FictionetEngineTcp.Groups.host_TcpHost_embryonic
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -93,15 +94,32 @@ def host.TcpHost.retry
   Result (Bool × (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV
     RECV_WORDS IPQ USERQ DEFER))
   := do
-  let (o, o1) := core.option.Option.take self.held
-  match o with
-  | none => ok (false, { self with held := o1 })
-  | some p =>
-    let (pair, call) := p
-    let self1 ←
-      host.TcpHost.call fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst { self with held := o1 } now pair call
-    ok (true, self1)
+  let (o, o1) := core.option.Option.take self.unbinding
+  let (self1, unbound) ←
+    match o with
+    | none => ok ({ self with unbinding := o1 }, false)
+    | some b =>
+      do
+      let (b1, self2) ←
+        host.TcpHost.unbind fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self with unbinding := o1 } now b
+      let th ← if b1
+                 then ok self2
+                 else ok { self2 with unbinding := o }
+      ok (th, true)
+  let (o2, o3) := core.option.Option.take self1.held
+  let (self2, called) ←
+    match o2 with
+    | none => ok ({ self1 with held := o3 }, false)
+    | some p =>
+      do
+      let (pair, call) := p
+      let self3 ←
+        host.TcpHost.call fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self1 with held := o3 } now pair call
+      ok (self3, true)
+  ok (unbound || called, self2)
 
 end fictionet_engine_tcp

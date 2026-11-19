@@ -273,6 +273,7 @@ def host.TcpHost.open_active
             ({
                engine,
                origin := none,
+               counted := false,
                sending := false,
                retired := false,
                wake := none

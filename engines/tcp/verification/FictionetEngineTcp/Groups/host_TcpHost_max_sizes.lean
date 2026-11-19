@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_TcpHost_recover_loop0
 public import FictionetEngineTcp.Groups.host_TcpHost_bind
-public import FictionetEngineTcp.Groups.host_TcpHost_detach_loop
+public import FictionetEngineTcp.Groups.host_TcpHost_embryonic
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreEndpointsSuitableOutbound_suitable
 public import FictionetEngineTcp.Groups.host_TcpHost_call
 @[expose] public section
@@ -79,9 +79,13 @@ def host.TcpHost.command
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst WorldInst self address port backlog
   | host.Command.Unbind b =>
-    host.TcpHost.unbind fictionet_coreendpointsIpInst
-      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst WorldInst self b
+    let (b1, self1) ←
+      host.TcpHost.unbind fictionet_coreendpointsIpInst
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst WorldInst self now b
+    if b1
+    then ok self1
+    else ok { self1 with unbinding := (some b) }
   | host.Command.Connect address port remote =>
     host.TcpHost.connect fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
