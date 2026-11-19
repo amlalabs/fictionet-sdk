@@ -5,6 +5,8 @@ import TcpEngineRefines.Events.Below
 import TcpEngineRefines.Events.IllegalOptions
 import TcpEngineRefines.Batch
 import TcpEngineSpec.InnerKeep
+import TcpEngineSpec.Agreement
+import TcpEngineRefines.Clip
 
 /-! # A segment in any state, and what IP gives (unit T14)
 
@@ -621,6 +623,113 @@ theorem segment_of (W : World B S)
   simp only [h1, ho1, h2, h3, bind_ok, segTail, htc]
   exact h'
 
+/-! ## `below_core` -/
+
+/-- RFC 9293 section 3.4.1: the drawn ISS is the source's number on the
+wire. -/
+theorem drawnIss_fresh (W : World B S) (t : TcpSpec.Tcb) :
+    TcpSpec.wireSeq (drawnIss W t) = TcpSpec.wireSeq ((W.source.forPair W.pair).at t.now) := by
+  apply UInt32.toNat_inj.mp
+  rw [TcpSpec.wireSeq_toNat (drawnIss W t)]
+  unfold drawnIss
+  have hk := UInt32.toNat_lt (TcpSpec.wireSeq ((W.source.forPair W.pair).at t.now))
+  generalize (TcpSpec.wireSeq ((W.source.forPair W.pair).at t.now)).toNat = k at hk ⊢
+  omega
+
+/-- An input from IP whose core quiet time never blocks. -/
+theorem below_unblocked (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} (x : types.Below B) (ev : TcpSpec.Event)
+    (blk : TcpSpec.blockable ev = false)
+    (core : ∃ s', rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+        ok ((TcpSpec.stepCore t a.choice ev).2.2, s') ∧
+      Mid W s' a (TcpSpec.stepCore t a.choice ev).1 (TcpSpec.releasedBy t a.choice ev)
+        (TcpSpec.stepCore t a.choice ev).2.1)
+    (hr : TcpSpec.releasedBy t a.choice ev = []) :
+    ∃ s' fx, rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+        ok ((TcpSpec.guardedCore t a.choice ev).2.2, s') ∧
+      (TcpSpec.guardedCore t a.choice ev).2.1 = TcpSpec.guardedRelease t a.choice ev ++ fx ∧
+      Mid W s' a (TcpSpec.guardedCore t a.choice ev).1 (TcpSpec.guardedRelease t a.choice ev) fx := by
+  obtain ⟨s', h', m'⟩ := core
+  rw [TcpSpec.guardedCore_of_unblockable t a.choice blk,
+    TcpSpec.guardedRelease_of_unblockable t a.choice blk, hr]
+  rw [hr] at m'
+  exact ⟨s', _, h', by simp, m'⟩
+
+/-- `below_core`: what IP gives, each input against its event with the
+drawn ISS (RFC 9293 sections 3.9.2 and 3.10.7). A segment is clipped first
+(`payload_normalize_spec`), which keeps its view. -/
+theorem below_core_all (W : World B S)
+    (seg : SegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (probe : ProbePathContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (x : types.Below B) :
+    BelowCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
+  intro s a t mid quiet ready inner clipped defer
+  have ins : Inside a.choice 2 t := ⟨inner, ready.side⟩
+  have rcv : t.rcvNext + 2 ^ 32 < 2 ^ 63 := by
+    have w := inner.within.2
+    rw [TcpSpec.horizon_margin] at w
+    push_cast at w
+    omega
+  have fresh : ∀ y : TcpSpec.Below, (y.event (drawnIss W t)).freshIss
+      (W.source.forPair a.engine.pair) t.now := by
+    intro y
+    cases y <;> simp only [TcpSpec.Below.event, TcpSpec.Event.freshIss]
+    rw [mid.frame.pair]
+    exact drawnIss_fresh W t
+  have cycle : ∀ y : TcpSpec.Below, (y.event (drawnIss W t)).IssInCycle := by
+    intro y
+    cases y <;> simp only [TcpSpec.Below.event, TcpSpec.Event.IssInCycle]
+    exact drawnIss_cycle W t
+  refine ⟨drawnIss W t, fresh _, cycle _, ?_⟩
+  cases x with
+  | Segment arr =>
+    obtain ⟨p', hp, he, f1, f2, l1, l2⟩ := payload_normalize_spec W arr.segment.payload
+    have hseg : segment W.view { arr.segment with payload := p' } = segment W.view arr.segment := by
+      unfold segment
+      rw [he]
+    have harr : arrival W.view { arr with segment := { arr.segment with payload := p' } } =
+        arrival W.view arr := by
+      unfold arrival
+      rw [hseg]
+    have total : (payload W.view p').length ≤ Usize.max := by
+      rw [he]
+      exact clipped.2.2.2.2
+    have clip' : Clipped W.view { arr.segment with payload := p' } := ⟨f1, f2, l1, l2, total⟩
+    have defer' := defer (drawnIss W t)
+    rw [mid.frame.ipCapacity] at defer'
+    obtain ⟨s', fx, h', e', m'⟩ := seg s a 2 t { arr with segment := { arr.segment with payload := p' } }
+      mid ins (by decide) clip' (by
+        rw [harr]
+        exact defer'.trans mid.frame.deferFits)
+    rw [harr] at h' e' m'
+    refine ⟨s', fx, ?_, e', m'⟩
+    simp only [rules.Tcp.below_core, hp, bind_ok]
+    exact h'
+  | Icmp e =>
+    exact below_unblocked W _ _ rfl (icmp_core W a.choice mid rcv e) rfl
+  | PathMtu m =>
+    exact below_unblocked W _ _ rfl (path_mtu_core W a.choice mid m) rfl
+  | ProbePath m =>
+    let i : U64 := UScalar.cast .U64 m
+    have iv : i.val = m.val := by
+      simp only [i, UScalar.cast_val_eq, UScalarTy.numBits]
+      exact Nat.mod_eq_of_lt (by have := m.hBounds; simp only [UScalarTy.numBits] at this; omega)
+    obtain ⟨s', h', m'⟩ := probe s a 2 t i mid ins (by decide)
+      (by rw [iv]; have := m.hBounds; simpa [UScalarTy.numBits] using this)
+    rw [iv] at m'
+    have hf : (TcpSpec.stepCore t a.choice (.probePath m.val)).2.2 = false := by
+      simp only [TcpSpec.stepCore]
+      split_ifs <;> rfl
+    refine below_unblocked W (.ProbePath m) (.probePath m.val) rfl ⟨s', ?_, ?_⟩ rfl
+    · simp only [rules.Tcp.below_core, lift, bind_ok]
+      rw [show (UScalar.cast .U64 m : U64) = i from rfl, h', hf]
+      simp only [bind_ok]
+    · exact m'
+  | IllegalOptions =>
+    exact below_unblocked W _ _ rfl (illegal_options_core W a.choice mid.frame.choice mid) rfl
+
+#print axioms below_core_all
 #print axioms draw_iss_spec
 #print axioms mid_services
 #print axioms receive_segment_of
