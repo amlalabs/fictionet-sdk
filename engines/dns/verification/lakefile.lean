@@ -137,6 +137,10 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsEngineRust where
   globs := #[.andSubmodules `DnsEngineRust]
 
+-- Decoded RDATA reads back from its literal form (the decoding half of
+-- RDataOnLoad), for replaceZones. Imports no translation.
+@[default_target] lean_lib DnsZoneLoad
+
 -- Every transmission of a reachable lookup asks its current question
 -- (brief correction 7). Imports no translation.
 @[default_target] lean_lib DnsAttemptsCurrent
