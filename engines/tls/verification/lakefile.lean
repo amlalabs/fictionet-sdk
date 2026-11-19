@@ -252,6 +252,9 @@ package tlsSpec where
 -- Accepted early data and a main-handshake CertificateRequest exclude each other.
 @[default_target] lean_lib TlsNoEarlyRequest
 
+-- Which Finished messages each phase has seen.
+@[default_target] lean_lib TlsWindowShape
+
 -- A server reading accepted early data holds the early key.
 @[default_target] lean_lib TlsEarlyRead
 
