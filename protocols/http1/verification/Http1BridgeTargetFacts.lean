@@ -1,4 +1,4 @@
-import Http1BridgeUriMirror
+import Http1BridgeUriStop2
 
 /-! # Bridge facts: the target readers of `uri.rs` and the reference parsers
 
@@ -20,23 +20,6 @@ open Http1Spec Http1Spec.Ref
 namespace Http1Bridge
 
 /-! ## Runs of class octets and pct-encoded triplets -/
-
-theorem pctLen_le (p : Http1Spec.Byte → Bool) (s : Http1Spec.Bytes) : pctLen p s ≤ s.length := by
-  induction s using pctLen.induct p with
-  | case1 => simp [pctLen_nil]
-  | case2 x r hx ih =>
-    rw [pctLen_cons, ite_eq_left hx]
-    simp only [List.length_cons]
-    omega
-  | case3 x r hx ha ih =>
-    rw [pctLen_cons, ite_eq_right hx, ite_eq_left ha]
-    match r, ha, ih with
-    | _ :: _ :: r', _, ih =>
-      simp only [List.drop_succ_cons, List.drop_zero, List.length_cons] at ih ⊢
-      omega
-  | case4 x r hx ha =>
-    rw [pctLen_cons, ite_eq_right hx, ite_eq_right ha]
-    simp
 
 /-- A run reads the whole input exactly when the input is a run. -/
 theorem pctLen_full (p : Http1Spec.Byte → Bool) (hp : p bPercent = false) (s : Http1Spec.Bytes) :
@@ -71,15 +54,6 @@ theorem pctLen_full (p : Http1Spec.Byte → Bool) (hp : p bPercent = false) (s :
       rw [hall h] at hs
       simp only [Option.some.injEq, Prod.mk.injEq] at hs
       rw [hl, hs.1]
-
-/-- `[ "?" query ]` at the front of what follows a path run. -/
-theorem queryPartLen_le (s : Http1Spec.Bytes) : queryPartLen s ≤ s.length := by
-  cases s with
-  | nil => simp [queryPartLen]
-  | cons x r =>
-    have := pctLen_le isQueryChar r
-    simp only [queryPartLen, List.length_cons]
-    split <;> omega
 
 /-- A path run and `[ "?" query ]` read the whole input exactly when the
 reference's `scanPathQuery` reads it. -/
@@ -334,24 +308,6 @@ theorem scan_of_hostPortM_full (hip : IpLitAgrees) {s : Http1Spec.Bytes}
 
 /-! ## Host and port followed by anything but "%" -/
 
-theorem hostLen_le (hip : IpLitAgrees) {s : Http1Spec.Bytes} {n : Nat}
-    (hn : hostLen s = some n) : n ≤ s.length := by
-  unfold hostLen at hn
-  split at hn
-  · rw [hip] at hn
-    cases hs : scanIpLiteral s with
-    | none => rw [hs] at hn; cases hn
-    | some q =>
-      obtain ⟨h, r⟩ := q
-      rw [hs] at hn
-      simp only [Option.map_some, Option.some.injEq] at hn
-      obtain ⟨e, -⟩ := scanIpLiteral_sound hs
-      rw [← hn, e, List.length_append]
-      omega
-  · simp only [Option.some.injEq] at hn
-    rw [← hn]
-    exact pctLen_le _ _
-
 theorem pctAt_ne {x : Http1Spec.Byte} {r : Http1Spec.Bytes} (h : x ≠ bPercent) :
     pctAt (x :: r) = false := by
   match r with
@@ -391,7 +347,7 @@ theorem scan_of_hostPortM (hip : IpLitAgrees) {s : Http1Spec.Bytes}
         have hsp : scanHostPort s = some (s, none, []) := by
           unfold scanHostPort
           rw [hs, hd, htk]
-        have hn : n = s.length := Nat.le_antisymm (hostLen_le hip hl) (drop_nil_len hd)
+        have hn : n = s.length := Nat.le_antisymm (hostLen_le _ _ hl) (drop_nil_len hd)
         simp only [hd]
         refine ⟨s, none, hsp, ?_, by simp [portTail]⟩
         simp [hpOf, hn]
@@ -611,7 +567,6 @@ theorem leadM_eq (s : Http1Spec.Bytes) :
 #print axioms scan_of_hostLen
 #print axioms hostPortM_of_scan
 #print axioms scan_of_hostPortM_full
-#print axioms hostLen_le
 #print axioms scan_of_hostPortM
 #print axioms leadGo_seen
 #print axioms leadGo_unseen
