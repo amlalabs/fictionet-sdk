@@ -613,9 +613,56 @@ theorem udp_starts (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       simp only [specConfig, hc, ↓reduceDIte, UdpSpec.Config.start, UdpSpec.initial, hip]
       exact law p
 
+/-! ## The machine as a tower takes it
+
+A tower's configuration of UDP is the Rust `Config` and the host's `Ip`
+value (`Config × P`); `view` says what each `Ip` value answers. -/
+
+/-- `Udp::new` on a configuration. -/
+def udpNew (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8)) (N M : Usize)
+    (cfg : Config × P) : Result (Option (Udp P B N M)) :=
+  Udp.new N M ipI asRef cfg.1 cfg.2
+
+/-- The machine for a configuration. -/
+noncomputable def udpSpec (bytes : B → List UdpSpec.Octet)
+    (view : P → List UdpSpec.Address × UdpSpec.IpServices) (N M : Usize) (cfg : Config × P) :=
+  machine bytes (specConfig N M cfg.1) (view cfg.2).1 (view cfg.2).2
+
+/-- The configurations `Udp::new` accepts. -/
+def udpValid (M : Usize) (cfg : Config × P) : Prop := UdpInitial.Valid cfg.1 M
+
+theorem udp_starts_cfg (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8))
+    (view : P → List UdpSpec.Address × UdpSpec.IpServices)
+    (law : ∀ p, IpLaw ipI p (view p).1 (view p).2) :
+    Machines.Starts (udpNew ipI asRef N M) (udpSpec bytes view N M) (RelOver bytes ipI)
+      (udpValid M) :=
+  udp_starts bytes ipI asRef view law
+
+theorem udp_refines_cfg (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
+    (view : P → List UdpSpec.Address × UdpSpec.IpServices) :
+    ∀ cfg, udpValid M cfg →
+      Machines.Refines (udpLayer ipI asRef N M) (udpSpec bytes view N M cfg) (RelOver bytes ipI) :=
+  fun _ _ => udp_refines bytes ipI asRef hasRef _ _ _
+
+theorem udp_laws_cfg (bytes : B → List UdpSpec.Octet)
+    (view : P → List UdpSpec.Address × UdpSpec.IpServices) :
+    ∀ cfg, udpValid M cfg → (udpSpec bytes view N M cfg).Laws :=
+  fun _ _ => machine_laws bytes _ _ _
+
+theorem udp_progress_cfg (bytes : B → List UdpSpec.Octet)
+    (view : P → List UdpSpec.Address × UdpSpec.IpServices) :
+    ∀ cfg, udpValid M cfg → (udpSpec bytes view N M cfg).Progress :=
+  fun _ _ => machine_progress bytes _ _ _
+
 #print axioms udp_refines
 #print axioms udp_starts
 #print axioms machine_laws
 #print axioms machine_progress
+#print axioms udp_starts_cfg
+#print axioms udp_refines_cfg
+#print axioms udp_laws_cfg
+#print axioms udp_progress_cfg
 
 end UdpLayerRefines
