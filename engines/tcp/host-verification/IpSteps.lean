@@ -1238,13 +1238,15 @@ theorem collect_pending_sources (h : TcpSpec.Host) (c : TcpSpec.Connection)
   repeat' split
   all_goals simp_all
 
-/-- A connection newly made by the current listener receive has the
-spec's default capacities. Old connections retain their own capacities. -/
-theorem listener_receive_capacities (h : TcpSpec.Host) (i : TcpSpec.Incoming)
+/-- A connection newly made by listener receive has the host's configured
+capacities and current clock. Old connections retain their own engines. -/
+theorem listener_receive_engine_configuration (h : TcpSpec.Host) (i : TcpSpec.Incoming)
     (source : TcpSpec.IssSource) (choice : TcpSpec.Choice) (l : TcpSpec.Listener)
     (noConn : h.connectionFor i = none) (found : h.listenerFor i = some l) :
     ∀ c ∈ (h.receive i source choice).connections,
-      c ∈ h.connections ∨ c.engine.ipCapacity = 256 ∧ c.engine.userCapacity = 256 := by
+      c ∈ h.connections ∨ c.engine.ipCapacity = h.engineIpCapacity ∧
+        c.engine.userCapacity = h.engineUserCapacity ∧
+        c.engine.batchReserve = h.engineBatchReserve ∧ c.engine.tcb.now = h.now := by
   unfold TcpSpec.Host.receive
   dsimp only
   split
@@ -1253,9 +1255,14 @@ theorem listener_receive_capacities (h : TcpSpec.Host) (i : TcpSpec.Incoming)
   rw [noConn, found]
   dsimp only
   generalize engineEq : TcpSpec.enqueue _ _ = engine
-  have capacities : engine.ipCapacity = 256 ∧ engine.userCapacity = 256 := by
+  have capacities : engine.ipCapacity = h.engineIpCapacity ∧
+      engine.userCapacity = h.engineUserCapacity ∧
+      engine.batchReserve = h.engineBatchReserve := by
     rw [← engineEq]
-    exact ⟨(TcpSpec.enqueue_capacity _ _).1, (TcpSpec.enqueue_capacity _ _).2.1⟩
+    exact TcpSpec.enqueue_capacity _ _
+  have clock : engine.tcb.now = h.now := by
+    rw [← engineEq, TcpSpec.enqueue_now, (TcpSpec.step_framed _ _ _ _).1]
+    exact Nat.max_self _
   intro c member
   rw [collect_connections] at member
   split at member
@@ -1264,7 +1271,7 @@ theorem listener_receive_capacities (h : TcpSpec.Host) (i : TcpSpec.Incoming)
     · exact Or.inl (List.mem_filter.mp old).1
     · have same := List.mem_singleton.mp fresh
       subst c
-      exact Or.inr capacities
+      exact Or.inr ⟨capacities.1, capacities.2.1, capacities.2.2, clock⟩
 
 /-- Passive OPEN changes no connection engine, so accept keeps the
 capacities established by listener receive. -/
@@ -1276,10 +1283,9 @@ theorem passive_open_connections (h : TcpSpec.Host) (connectionName : Nat)
   dsimp only
   repeat' first | rfl | split
 
-/-- An exact row witness for a newly received pair requires the current
-host spec's default capacities. This is a necessary condition, not an
-admission preservation theorem. -/
-theorem listener_receive_capacity_obstruction (view : B → Slice U8)
+/-- Exact row equality requires the received pair's configured capacities
+and clock. This is a consistency condition, not admission preservation. -/
+theorem listener_receive_row_configuration (view : B → Slice U8)
     (before : TcpSpec.Host) (i : TcpSpec.Incoming) (choice : TcpSpec.Choice)
     (l : TcpSpec.Listener) (noConn : before.connectionFor i = none)
     (found : before.listenerFor i = some l)
@@ -1289,14 +1295,18 @@ theorem listener_receive_capacity_obstruction (view : B → Slice U8)
     (p : host.SocketPair) (r : Usize) (row : host.Row _)
     (pair : pairOf p = i.pair) (key : keyAt s' r = some p)
     (value : rowAt s' r = some row) (live : row.retired = false) :
-    IPQ.val = 256 ∧ USERQ.val = 256 := by
-  obtain ⟨c, member, samePair, ip, user, _⟩ := rel.live_capacities view s' h p r row key value live
+    IPQ.val = before.engineIpCapacity ∧ USERQ.val = before.engineUserCapacity ∧
+      row.engine.batch_reserve.val = before.engineBatchReserve ∧
+      row.engine.tcb.now.val = before.now := by
+  obtain ⟨c, member, samePair, ip, user, batch, clock⟩ :=
+    rel.live_engine_configuration view s' h p r row key value live
   rw [received] at member
-  rcases listener_receive_capacities before i issSource choice l noConn found c member with old | caps
+  rcases listener_receive_engine_configuration before i issSource choice l noConn found c member with old | caps
   · have absent := List.find?_eq_none.mp noConn c old
     simp only [samePair, pair, beq_self_eq_true] at absent
     exact (absent trivial).elim
-  · exact ⟨ip.symm.trans caps.1, user.symm.trans caps.2⟩
+  · exact ⟨ip.symm.trans caps.1, user.symm.trans caps.2.1, batch.symm.trans caps.2.2.1,
+      clock.trans caps.2.2.2⟩
 
 /-- CLOSED never replies to a reset. -/
 theorem closed_ignores_reset {S : Type} (env : TcpEngineRefines.World B S) (i : host.Incoming B)
@@ -1413,9 +1423,9 @@ theorem closed_report_waiting_rel {S : Type} (env : TcpEngineRefines.World B S)
 #print axioms listen_syn_preallocation_losses
 #print axioms collect_connections
 #print axioms collect_pending_sources
-#print axioms listener_receive_capacities
+#print axioms listener_receive_engine_configuration
 #print axioms passive_open_connections
-#print axioms listener_receive_capacity_obstruction
+#print axioms listener_receive_row_configuration
 #print axioms closed_ignores_reset
 #print axioms connection_engine_step
 #print axioms closed_engine_step
