@@ -1266,8 +1266,9 @@ fn the_reply_header_decides_truncation_extension_failures_and_server_faults() {
     let decide = |row: &Pending<2, 4>, flags: u8, low: u8, high: Option<u8>| {
         classify_header(row, &header_reply(flags, low, high))
     };
-    // RFC 2181 section 9: TC over UDP moves to TCP; over TCP, or at the
-    // largest EDNS size, nothing larger is left.
+    // RFC 2181 section 9: TC over UDP moves to TCP, even at the largest
+    // EDNS size (the responder may have a smaller UDP limit, RFC 6891
+    // sections 6.2.3 to 6.2.5); over TCP nothing larger is left.
     assert!(matches!(decide(&udp, 0x82, 0, Some(0)), HeaderAction::Tcp));
     let tcp = Pending { tcp: true, ..udp };
     assert!(matches!(
@@ -1280,7 +1281,7 @@ fn the_reply_header_decides_truncation_extension_failures_and_server_faults() {
     };
     assert!(matches!(
         decide(&largest, 0x82, 0, Some(0)),
-        HeaderAction::Truncated
+        HeaderAction::Tcp
     ));
     // RFC 6891 sections 6.1.3 and 6.2.2: BADVERS, and FORMERR or NOTIMP
     // without OPT to an EDNS query.

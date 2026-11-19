@@ -61,9 +61,6 @@ def reply.truncation
   := do
   if p.tcp
   then ok reply.HeaderAction.Truncated
-  else
-    if p.edns && (p.udp_size = 65535#u16)
-    then ok reply.HeaderAction.Truncated
-    else ok reply.HeaderAction.Tcp
+  else ok reply.HeaderAction.Tcp
 
 end fictionet_engine_dns

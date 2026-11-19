@@ -68,55 +68,34 @@ theorem classify_header_spec {B : Type} {R : Usize} {inst : message.Octets B}
   have hopt := has_opt_spec hf
   have hpe : (pendView p).edns = p.edns := rfl
   have hpt : (pendView p).tcp = p.tcp := rfl
-  have hpu : (pendView p).udpSize.val = p.udp_size.val := rfl
   have hpr : (pendView p).request.edns = ednsView p.request.edns := rfl
   have h16 : (x = 16#u16) ↔ dm.rcode = 16 := by rw [← hxv]; exact u16_eq_iff _ rfl
   have h1 : (x = 1#u16) ↔ dm.rcode = 1 := by rw [← hxv]; exact u16_eq_iff _ rfl
   have h4 : (x = 4#u16) ↔ dm.rcode = 4 := by rw [← hxv]; exact u16_eq_iff _ rfl
   have h0 : (x = 0#u16) ↔ dm.rcode = 0 := by rw [← hxv]; exact u16_eq_iff _ rfl
   have h3 : (x = 3#u16) ↔ dm.rcode = 3 := by rw [← hxv]; exact u16_eq_iff _ rfl
-  have hsize : (p.udp_size = 65535#u16) ↔ p.udp_size.val = 65535 := u16_eq_iff _ rfl
   unfold reply.classify_header
   simp only [htc, bind_ok]
   cases htcv : dm.header.tc with
   | true =>
-    -- Truncated: the lookup fails or moves to TCP.
+    -- Truncated: over TCP the lookup fails; over UDP it moves to TCP.
     unfold reply.truncation
-    by_cases hlarge : p.tcp = true ∨ (p.edns = true ∧ p.udp_size.val = 65535)
-    · refine ⟨.Truncated, ?_, ?_, ?_⟩
-      · rcases hlarge with ht | ⟨he, hu⟩
-        · simp [ht]
-        · have : p.udp_size = 65535#u16 := hsize.mpr hu
-          simp [he, this]
+    cases ht : p.tcp with
+    | true =>
+      refine ⟨.Truncated, by simp, ?_, ?_⟩
       · intro act hact
         simp only [headerView, Option.some.injEq] at hact
         subst hact
         unfold DnsEngine.classify
-        rcases hlarge with ht | ⟨he, hu⟩
-        · simp [htcv, hpt, ht]
-        · simp [htcv, hpe, hpu, he, hu]
+        simp [htcv, hpt, ht]
       · simp [headerView, AnswerGuards, htcv]
-    · have hnt : p.tcp = false := by
-        cases h : p.tcp
-        · rfl
-        · exact absurd (Or.inl h) hlarge
-      have hns : ¬ (p.edns = true ∧ p.udp_size = 65535#u16) := fun ⟨he, hu⟩ =>
-        hlarge (Or.inr ⟨he, hsize.mp hu⟩)
-      have hnu : ¬ (p.edns = true ∧ p.udp_size.val = 65535) := fun ⟨he, hu⟩ =>
-        hns ⟨he, hsize.mpr hu⟩
-      refine ⟨.Tcp, ?_, ?_, ?_⟩
-      · simp only [hnt, Bool.false_eq_true, ↓reduceIte]
-        split
-        · rename_i hc; exact absurd (by simpa using hc) hns
-        · rfl
+    | false =>
+      refine ⟨.Tcp, by simp, ?_, ?_⟩
       · intro act hact
         simp only [headerView, Option.some.injEq] at hact
         subst hact
         unfold DnsEngine.classify
-        simp only [htcv, hpt, hnt, hpe, hpu, ↓reduceIte, Bool.false_or]
-        split
-        · rename_i hc; exact absurd (by simpa using hc) hnu
-        · rfl
+        simp [htcv, hpt, ht]
       · simp [headerView, AnswerGuards, htcv]
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, hx, bind_ok]
