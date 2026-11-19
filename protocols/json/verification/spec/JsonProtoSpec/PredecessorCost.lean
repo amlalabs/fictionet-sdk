@@ -73,6 +73,50 @@ theorem child_predecessor_eval {capacity : Usize} {input : Slice U8}
       | Alternate => exact insert_before_loop_refines object.chain NO_NODE nameSpan.start bodyStart advance decoded
     all_goals rfl
 
+private theorem member_search_ready (key : List Char) (previous : Usize)
+    (absent : ∀ entry ∈ members, entry.2 ≠ key) :
+    ∃ slot, memberSearch key previous members = .Ok slot := by
+  induction members generalizing previous with
+  | nil => exact ⟨previous, rfl⟩
+  | cons entry remaining ih =>
+    obtain ⟨slot, storedName⟩ := entry
+    simp only [memberSearch]
+    cases comparison : scalarNameOrder storedName key with
+    | Before => exact ih slot (fun entry contained => absent entry (List.mem_cons_of_mem _ contained))
+    | Equal => exact (absent (slot, storedName) (by simp) ((scalarNameOrder_equal _ _).mp comparison)).elim
+    | After => exact ⟨previous, rfl⟩
+
+/-- A fresh decoded name selects an insertion point. Canonical acceptance
+also requires the candidate to follow the names already present. -/
+theorem child_predecessor_ready {capacity : Usize} {input : Slice U8}
+    {index : parse.Index capacity} {parent : Node} {nameSpan : Span} {owner bodyStart : Usize}
+    {members : List (Usize × List Char)} {key : List Char} {mode : Spelling}
+    (isObject : parent.kind = .Object) (object : ObjectMembers input index owner parent members)
+    (advance : nameSpan.start + 1#usize = ok bodyStart) (decoded : NameScalars input bodyStart key)
+    (absent : ∀ entry ∈ members, entry.2 ≠ key)
+    (ordered : mode = .Canonical → ∀ entry ∈ members, NameBefore entry.2 key) :
+    ∃ previous, parse.child_predecessor input index parent nameSpan mode = ok (.Ok previous) := by
+  rw [child_predecessor_eval isObject object advance decoded mode]
+  unfold predecessorOutcome
+  cases ending : members.getLast? with
+  | none => exact ⟨NO_NODE, rfl⟩
+  | some entry =>
+    obtain ⟨slot, storedName⟩ := entry
+    obtain ⟨earlier, split⟩ := List.getLast?_eq_some_iff.mp ending
+    have present : (slot, storedName) ∈ members := by simp [split]
+    cases comparison : scalarNameOrder storedName key with
+    | Before => exact ⟨slot, by simp [comparison]⟩
+    | Equal => exact (absent _ present ((scalarNameOrder_equal _ _).mp comparison)).elim
+    | After =>
+      cases mode with
+      | Canonical =>
+        have follows := (scalarNameOrder_before _ _).mpr (ordered rfl _ present)
+        rw [follows] at comparison
+        cases comparison
+      | Alternate =>
+        obtain ⟨previous, result⟩ := member_search_ready key NO_NODE absent
+        exact ⟨previous, by simp [comparison, result]⟩
+
 /-- A newly scanned name on such a chain has a finite predecessor lookup.
 The worst general-mode lookup includes the last member and a full scan. -/
 theorem child_predecessor_cost {capacity : Usize} {input : Slice U8}

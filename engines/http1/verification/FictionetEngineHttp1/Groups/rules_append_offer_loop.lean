@@ -7,7 +7,7 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.RequestFacts
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.Http1_octets
 public import FictionetEngineHttp1.Groups.rules_Http1_request_field_values_loop0_loop0
 @[expose] public section

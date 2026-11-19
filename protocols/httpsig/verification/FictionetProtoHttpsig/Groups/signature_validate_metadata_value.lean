@@ -4,13 +4,10 @@ public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Truth
 public import FictionetProtoHttpsig.Groups.sf_Value
 public import FictionetProtoHttpsig.Groups.sf_NONE
-public import FictionetProtoHttpsig.Groups.sf_Reader_ows_loop
 public import FictionetProtoHttpsig.Groups.signature_Error
-public import FictionetProtoHttpsig.Groups.signature_equal_loop
 public import FictionetProtoHttpsig.Groups.signature_span
-public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
-public import FictionetProtoHttpsig.Groups.signature_SignatureInputs
-public import FictionetProtoHttpsig.Groups.signature_same_component
+public import FictionetProtoHttpsig.Groups.signature_equal_loop
+public import FictionetProtoHttpsig.Groups.signature_Component
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -176,43 +173,5 @@ def signature.validate_inputs
   Result (core.result.Result Unit signature.Error)
   := do
   signature.validate_inputs_loop input nodes member
-
-/-- [fictionet_proto_httpsig::signature::parse_signature_input]:
-    Source: 'protocols/httpsig/src/signature.rs'
-    Visibility: public -/
-def signature.parse_signature_input
-  (input : Slice Std.U8) (nodes : Slice sf.Node) :
-  Result ((core.result.Result signature.SignatureInputs signature.Error) ×
-    (Slice sf.Node))
-  := do
-  let (r, nodes1) ← sf.parse_unique_dictionary input nodes
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let nodes2 ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice sf.Node) nodes1
-        { «end» := val }
-    let n ← Slice.index_usize nodes2 0#usize
-    if n.children = sf.NONE
-    then ok (core.result.Result.Err signature.Error.Invalid, nodes1)
-    else
-      let r1 ← signature.validate_inputs input nodes2 n.children
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok { input, nodes := nodes2 }, nodes1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            signature.SignatureInputs (core.convert.FromSame signature.Error)
-            residual
-        ok (r2, nodes1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        signature.SignatureInputs signature.Error.Insts.CoreConvertFromError
-        residual
-    ok (r1, nodes1)
 
 end fictionet_proto_httpsig
