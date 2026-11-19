@@ -349,9 +349,10 @@ fn nonzero(h: &[u8], from: usize, end: usize) -> bool {
 /// Whether the options area `h[20..end]`, as it goes on the wire, may be
 /// sent (`IpSpec.SendOptions4` with the option rules of `Sendable4`): it
 /// frames, no option breaks a rule in sender mode, no kind that appears at
-/// most once appears twice, there are not two kinds of source route, the
-/// padding after End of Option List is zero, every Security option carries
-/// an assigned level, and there is no Stream Identifier.
+/// most once appears twice, there is not a second source route (RFC 1122
+/// 3.2.1.8(c)), the padding after End of Option List is zero, every
+/// Security option carries an assigned level, and there is no Stream
+/// Identifier. Each option is checked against the kinds seen before it.
 pub(crate) fn sendable_options4(h: &[u8], end: usize) -> bool {
     let mut at = 20;
     let mut seen = 0u8;
@@ -368,11 +369,12 @@ pub(crate) fn sendable_options4(h: &[u8], end: usize) -> bool {
             bad |= unsendable(h, at);
             let bit = once_bit(h, at);
             bad |= seen & bit != 0;
+            bad |= (bit & 6 != 0) & (seen & 6 != 0);
             seen |= bit;
             at = option_end(h, end, at);
         }
     }
-    !bad & (seen & 6 != 6)
+    !bad
 }
 
 /// Whether the options area `h[20..end]` holds a Strict Source Route.

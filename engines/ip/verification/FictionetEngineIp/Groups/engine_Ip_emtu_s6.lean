@@ -12,12 +12,13 @@ public import FictionetEngineIp.Groups.engine_Config_on_link6_loop
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.types_Held_is_empty
 public import FictionetEngineIp.Groups.engine_copy_route
-public import FictionetEngineIp.Groups.options_route_rule
+public import FictionetEngineIp.Groups.send_beyond
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
 public import FictionetEngineIp.Groups.send_options_of_loop
 public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
+public import FictionetEngineIp.Groups.send_uncountable
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,62 +63,68 @@ def send.Ip.send
   (self : engine.Ip B Q S F H) (r : engine.Send B) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  match r.source with
-  | types.Address.V4 s =>
-    match r.destination with
-    | types.Address.V4 d =>
-      let i ← engine.Ip.emtu_s4 bufferBufferInst self s d r.tos
-      let b ← send.Ip.sendable4 bufferBufferInst self r s d i
-      if b
-      then
-        if r.dont_fragment
+  let b ← send.uncountable bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
+  if b
+  then ok (false, self)
+  else
+    match r.source with
+    | types.Address.V4 s =>
+      match r.destination with
+      | types.Address.V4 d =>
+        let i ← engine.Ip.emtu_s4 bufferBufferInst self s d r.tos
+        let b1 ← send.Ip.sendable4 bufferBufferInst self r s d i
+        if b1
         then
-          let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
-          send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
-        else
-          let o ← send.Ip.fresh_id bufferBufferInst self s d r.protocol
-          match o with
-          | none => ok (false, self)
-          | some drawn =>
-            let (i1, i2) := drawn
-            let head ← send.Ip.head_of bufferBufferInst self r i1 i2
+          if r.dont_fragment
+          then
+            let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
             send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
-      else
-        let b1 ← send.Ip.sendable4 bufferBufferInst self r s d 65535#u64
-        if (¬ r.dont_fragment) && b1
-        then
-          let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
-          let h ←
-            types.Held.Insts.CoreCloneClone.clone
-              bufferBufferInst.corecloneCloneInst r.payload
-          let (b2, self1) ←
-            send.Ip.transmit_fragments bufferBufferInst self head h none 0#u64
-          if b2
-          then ok (true, self1)
-          else engine.Ip.emit bufferBufferInst self1 (engine.Output.Refused r)
-        else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
-    | types.Address.V6 _ =>
-      engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
-  | types.Address.V6 s =>
-    match r.destination with
-    | types.Address.V4 _ =>
-      engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
-    | types.Address.V6 d =>
-      let i ←
-        types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-          r.payload
-      if i > 65535#u64
-      then ok (false, self)
-      else
-        let b ←
-          types.Held.is_empty bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            r.options
-        let i1 ← engine.Ip.emtu_s6 bufferBufferInst self s d
-        let b1 ← send.Ip.sendable6 bufferBufferInst self r s d i1
-        if b && b1
-        then
-          let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
-          send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
-        else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+          else
+            let o ← send.Ip.fresh_id bufferBufferInst self s d r.protocol
+            match o with
+            | none => ok (false, self)
+            | some drawn =>
+              let (i1, i2) := drawn
+              let head ← send.Ip.head_of bufferBufferInst self r i1 i2
+              send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
+        else
+          let b2 ← send.Ip.sendable4 bufferBufferInst self r s d 65535#u64
+          if (¬ r.dont_fragment) && b2
+          then
+            let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
+            let h ←
+              types.Held.Insts.CoreCloneClone.clone
+                bufferBufferInst.corecloneCloneInst r.payload
+            let (b3, self1) ←
+              send.Ip.transmit_fragments bufferBufferInst self head h none
+                0#u64
+            if b3
+            then ok (true, self1)
+            else
+              engine.Ip.emit bufferBufferInst self1 (engine.Output.Refused r)
+          else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+      | types.Address.V6 _ =>
+        engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+    | types.Address.V6 s =>
+      match r.destination with
+      | types.Address.V4 _ =>
+        engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+      | types.Address.V6 d =>
+        let i ←
+          types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            r.payload
+        if i > 65535#u64
+        then ok (false, self)
+        else
+          let b1 ←
+            types.Held.is_empty
+              bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.options
+          let i1 ← engine.Ip.emtu_s6 bufferBufferInst self s d
+          let b2 ← send.Ip.sendable6 bufferBufferInst self r s d i1
+          if b1 && b2
+          then
+            let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
+            send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
+          else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
 
 end fictionet_engine_ip

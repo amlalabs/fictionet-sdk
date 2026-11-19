@@ -2,41 +2,24 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
-public import FictionetCore.Groups.entropy_ChaCha20
-public import FictionetCore.Groups.entropy_Stream
-public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.config_Local4
-public import FictionetEngineIp.Groups.config_Prefix6
-public import FictionetEngineIp.Groups.config_List
-public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.engine_Handle
-public import FictionetEngineIp.Groups.engine_IcmpOut
-public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_Key
-public import FictionetEngineIp.Groups.engine_PathMtu
-public import FictionetEngineIp.Groups.engine_Route
-public import FictionetEngineIp.Groups.engine_Fragment
-public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
-public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_push_over
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Held_len
-public import FictionetEngineIp.Groups.engine_frame_storage
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.types_Rows_push
 public import FictionetEngineIp.Groups.send_Hop
 public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.types_Rows_is_full
-public import FictionetEngineIp.Groups.send_kept_charge
 public import FictionetEngineIp.Groups.send_sent_prefix
 public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_Ip_recent_full
@@ -45,7 +28,7 @@ public import FictionetEngineIp.Groups.send_Head
 public import FictionetEngineIp.Groups.options_fresh_here
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_Ip_fragment_frame_loop
-public import FictionetEngineIp.Groups.send_fragment_room
+public import FictionetEngineIp.Groups.send_room_after
 public import FictionetEngineIp.Groups.send_copied_options_loop0_loop0
 public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
@@ -97,120 +80,43 @@ partial_fixpoint
     Source: 'engines/ip/src/send.rs' -/
 @[rust_loop]
 def send.Ip.transmit_fragments_loop1
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (i : Std.U64) (i1 : Std.U64) (i2 : Std.U8) (i3 : Std.U8)
-  (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i4 : Std.U64) (i5 : Std.U64)
-  (q : fictionet_core.queue.Queue (engine.Output B) Q)
-  (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
-  (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
-  (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-  (a : Array Std.U64 Q) (i6 : Std.U64)
-  (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
-  (l2 : types.Links (engine.Fragment B) F)
-  (d1 : fictionet_core.deque.Deque engine.Recent H)
-  (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
-  (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
-  (r2 : types.Rows types.Address H) (l3 : config.List config.Local4)
-  (l4 : config.List Std.U32) (l5 : config.List Std.U32)
-  (l6 : config.List Std.U128) (l7 : config.List Std.U128)
-  (l8 : config.List Std.U128) (l9 : config.List config.Prefix6)
-  (l10 : config.List Std.U32) (l11 : config.List Std.U128) (s1 : config.Set256)
-  (s2 : config.Set256) (s3 : config.Set256) (i7 : Std.U32) (i8 : Std.U32)
-  (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U32) (i12 : Std.U32)
-  (i13 : Std.U32) (i14 : Std.U8) (i15 : Std.U8) (i16 : Std.U32) (i17 : Std.U32)
-  (i18 : Std.U32) (b : Bool) (b1 : Bool) (b2 : Bool) (o : Option Std.U32)
-  (i19 : Std.U64) (a1 : Array Std.U8 32#usize) (body : types.Held B)
-  (icmp : Option (Array Std.U8 8#usize)) (hop : send.Hop)
-  (first : Array Std.U8 72#usize) (first_end : Std.Usize)
-  (later : Array Std.U8 72#usize) (later_end : Std.Usize) (i20 : Std.U64)
-  (i21 : Std.U64) (i22 : Std.U64) (count : Std.U64) (history : Bool)
-  (new_removed : Std.U64) (charge : Std.U64) (k : Std.U64) :
+  (hop : send.Hop) (first_end : Std.Usize) (later_end : Std.Usize)
+  (i : Std.U64) (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64)
+  (count : Std.U64) (history : Bool) (new_removed : Std.U64) (charge : Std.U64)
+  (k : Std.U64) :
   Result (send.Hop × Std.U64)
   := do
   if k < count
   then
-    let frame ←
-      send.Ip.fragment_frame bufferBufferInst
-        {
-          now := i,
-          storage := i1,
-          ttl := i2,
-          hop_limit := i3,
-          ids := s,
-          error_credit := i4,
-          error_send_credit := i5,
-          received := q,
-          transmitted := q1,
-          icmp := d,
-          delivered := l,
-          delivered_chain := c,
-          serials := a,
-          next_serial := i6,
-          slots := l1,
-          slot_chain := c1,
-          fragments := l2,
-          recent := d1,
-          sent := d2,
-          paths := r,
-          routes := r1,
-          failed := r2,
-          config :=
-            {
-              local4 := l3,
-              broadcast4 := l4,
-              groups4 := l5,
-              own6 := l6,
-              anycast6 := l7,
-              groups6 := l8,
-              on_link6 := l9,
-              gateways4 := l10,
-              gateways6 := l11,
-              upper4 := s1,
-              upper6 := s2,
-              known_option6 := s3,
-              mtu4 := i7,
-              mtu6 := i8,
-              emtu4 := i9,
-              emtu6 := i10,
-              timeout4 := i11,
-              slots := i12,
-              mdl_beyond_minute := i13,
-              default_ttl := i14,
-              default_hop_limit := i15,
-              error_rate := i16,
-              error_burst := i17,
-              probe_interval := i18,
-              unreachable6 := b,
-              discover4 := b1,
-              discover6 := b2,
-              pmtu_age := o,
-              state_budget := i19,
-              id_seed := a1
-            }
-        } hop.next first first_end later later_end icmp body
-        { length := i20, first := i21, later := i22 } k
-    let i23 ←
-      engine.frame_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-        frame
-    let i24 ← 1#u64 + i23
-    let charge1 ← charge + i24
+    let header ← if k = 0#u64
+                   then ok first_end
+                   else ok later_end
+    let i5 ← lift (UScalar.cast .U64 header)
+    let i6 ←
+      send.Plan.end
+        { length := i, whole := i1, first := i2, later := i3, last := i4 } k
+    let i7 ←
+      send.Plan.start
+        { length := i, whole := i1, first := i2, later := i3, last := i4 } k
+    let i8 ← i6 - i7
+    let wire ← i5 + i8
+    let i9 ← types.Address.octets hop.next
+    let i10 ← 1#u64 + i9
+    let i11 ← i10 + wire
+    let charge1 ← charge + i11
     let charge2 ←
       if history && (k >= new_removed)
       then
         do
-        let i25 ←
-          send.kept_charge bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            frame false
-        charge1 + i25
+        let wire1 ← if wire < 548#u64
+                      then ok wire
+                      else ok 548#u64
+        let i12 ← 1#u64 + wire1
+        charge1 + i12
       else ok charge1
     let k1 ← k + 1#u64
-    send.Ip.transmit_fragments_loop1 bufferBufferInst i i1 i2 i3 s i4 i5 q q1 d
-      l c a i6 l1 c1 l2 d1 d2 r r1 r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s1 s2 s3 i7
-      i8 i9 i10 i11 i12 i13 i14 i15 i16 i17 i18 b b1 b2 o i19 a1 body icmp hop
-      first first_end later later_end i20 i21 i22 count history new_removed
-      charge2 k1
+    send.Ip.transmit_fragments_loop1 hop first_end later_end i i1 i2 i3 i4
+      count history new_removed charge2 k1
   else ok (hop, charge)
 partial_fixpoint
 
@@ -224,15 +130,16 @@ def send.Ip.transmit_fragments_loop2
   (icmp : Option (Array Std.U8 8#usize)) (a : types.Address)
   (first : Array Std.U8 72#usize) (first_end : Std.Usize)
   (later : Array Std.U8 72#usize) (later_end : Std.Usize) (i : Std.U64)
-  (i1 : Std.U64) (i2 : Std.U64) (count : Std.U64) (history : Bool)
-  (new_removed : Std.U64) (k : Std.U64) :
+  (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (count : Std.U64)
+  (history : Bool) (new_removed : Std.U64) (k : Std.U64) :
   Result (engine.Ip B Q S F H)
   := do
   if k < count
   then
     let frame ←
       send.Ip.fragment_frame bufferBufferInst self a first first_end later
-        later_end icmp body { length := i, first := i1, later := i2 } k
+        later_end icmp body
+        { length := i, whole := i1, first := i2, later := i3, last := i4 } k
     let self1 ←
       if history && (k >= new_removed)
       then
@@ -245,7 +152,7 @@ def send.Ip.transmit_fragments_loop2
     let k1 ← k + 1#u64
     send.Ip.transmit_fragments_loop2 bufferBufferInst
       { self1 with transmitted := q } body icmp a first first_end later
-      later_end i i1 i2 count history new_removed k1
+      later_end i i1 i2 i3 i4 count history new_removed k1
   else ok self
 partial_fixpoint
 
@@ -259,15 +166,16 @@ def send.Ip.transmit_fragments_loop3
   (icmp : Option (Array Std.U8 8#usize)) (a : types.Address)
   (first : Array Std.U8 72#usize) (first_end : Std.Usize)
   (later : Array Std.U8 72#usize) (later_end : Std.Usize) (i : Std.U64)
-  (i1 : Std.U64) (i2 : Std.U64) (count : Std.U64) (history : Bool)
-  (new_removed : Std.U64) (k : Std.U64) :
+  (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (count : Std.U64)
+  (history : Bool) (new_removed : Std.U64) (k : Std.U64) :
   Result (engine.Ip B Q S F H)
   := do
   if k < count
   then
     let frame ←
       send.Ip.fragment_frame bufferBufferInst self a first first_end later
-        later_end icmp body { length := i, first := i1, later := i2 } k
+        later_end icmp body
+        { length := i, whole := i1, first := i2, later := i3, last := i4 } k
     let self1 ←
       if history && (k >= new_removed)
       then
@@ -280,7 +188,7 @@ def send.Ip.transmit_fragments_loop3
     let k1 ← k + 1#u64
     send.Ip.transmit_fragments_loop3 bufferBufferInst
       { self1 with transmitted := q } body icmp a first first_end later
-      later_end i i1 i2 count history new_removed k1
+      later_end i i1 i2 i3 i4 count history new_removed k1
   else ok self
 partial_fixpoint
 
@@ -334,27 +242,31 @@ def send.Ip.transmit_fragments
                   options_len := i1
               } 0#usize self.now
           let emtu ← engine.Ip.emtu_s4 bufferBufferInst self s d head.tos
-          let i2 ← send.fragment_room emtu first_end
-          let i3 ← send.fragment_room emtu later_end
-          if ((i2 < 8#u64) || (i3 < 8#u64)) || (length = 0#u64)
+          let i2 ← send.room_after emtu first_end
+          let i3 ← send.fragment_room emtu first_end
+          let i4 ← send.fragment_room emtu later_end
+          let i5 ← send.room_after emtu later_end
+          if ((i3 < 8#u64) || (i4 < 8#u64)) || (length = 0#u64)
           then ok (false, self)
           else
-            let count ← send.Plan.count { length, first := i2, later := i3 }
-            let i4 ← fictionet_core.queue.Queue.impl.len self.transmitted
-            let i5 ← Q - i4
-            let i6 ← lift (UScalar.cast .U64 i5)
-            if count > i6
+            let count ←
+              send.Plan.count
+                { length, whole := i2, first := i3, later := i4, last := i5 }
+            let i6 ← fictionet_core.queue.Queue.impl.len self.transmitted
+            let i7 ← Q - i6
+            let i8 ← lift (UScalar.cast .U64 i7)
+            if count > i8
             then ok (false, self)
             else
-              let i7 ← fictionet_core.deque.Deque.impl.len self.sent
-              let held ← lift (UScalar.cast .U64 i7)
-              let i8 ← held + count
-              let i9 ← lift (UScalar.cast .U64 H)
+              let i9 ← fictionet_core.deque.Deque.impl.len self.sent
+              let held ← lift (UScalar.cast .U64 i9)
+              let i10 ← held + count
+              let i11 ← lift (UScalar.cast .U64 H)
               let removed ←
-                if self.config.discover4 && (i8 > i9)
+                if self.config.discover4 && (i10 > i11)
                 then do
-                     let i10 ← lift (UScalar.cast .U64 H)
-                     i8 - i10
+                     let i12 ← lift (UScalar.cast .U64 H)
+                     i10 - i12
                 else ok 0#u64
               let old_removed ←
                 if removed < held
@@ -366,42 +278,23 @@ def send.Ip.transmit_fragments
                   old_removed 0#u64 0#usize
               let charge ← 1#u64 + 8#u64
               let (hop1, charge1) ←
-                send.Ip.transmit_fragments_loop1 bufferBufferInst self.now
-                  self.storage self.ttl self.hop_limit self.ids
-                  self.error_credit self.error_send_credit self.received
-                  self.transmitted self.icmp self.delivered
-                  self.delivered_chain self.serials self.next_serial 
-                  self.slots self.slot_chain self.fragments self.recent
-                  self.sent self.paths self.routes self.failed
-                  self.config.local4 self.config.broadcast4 self.config.groups4
-                  self.config.own6 self.config.anycast6 self.config.groups6
-                  self.config.on_link6 self.config.gateways4
-                  self.config.gateways6 self.config.upper4 self.config.upper6
-                  self.config.known_option6 self.config.mtu4 self.config.mtu6
-                  self.config.emtu4 self.config.emtu6 self.config.timeout4
-                  self.config.slots self.config.mdl_beyond_minute
-                  self.config.default_ttl self.config.default_hop_limit
-                  self.config.error_rate self.config.error_burst
-                  self.config.probe_interval self.config.unreachable6
-                  self.config.discover4 self.config.discover6
-                  self.config.pmtu_age self.config.state_budget
-                  self.config.id_seed body icmp hop first1 first_end later1
-                  later_end length i2 i3 count self.config.discover4
-                  new_removed charge 0#u64
+                send.Ip.transmit_fragments_loop1 hop first_end later_end length
+                  i2 i3 i4 i5 count self.config.discover4 new_removed charge
+                  0#u64
               let (o2, charge2) ←
                 match hop1.added with
                 | none => ok (none, charge1)
                 | some r =>
                   do
-                  let i10 ← types.Address.octets r.destination
-                  let i11 ← 1#u64 + i10
-                  let i12 ← types.Address.octets r.gateway
-                  let i13 ← i11 + i12
-                  let charge3 ← charge1 + i13
+                  let i12 ← types.Address.octets r.destination
+                  let i13 ← 1#u64 + i12
+                  let i14 ← types.Address.octets r.gateway
+                  let i15 ← i13 + i14
+                  let charge3 ← charge1 + i15
                   ok (hop1.added, charge3)
-              let i10 ← evicted + freed
+              let i12 ← evicted + freed
               let b ←
-                reassembly.Ip.fits_after bufferBufferInst self charge2 i10
+                reassembly.Ip.fits_after bufferBufferInst self charge2 i12
               if b
               then
                 let b1 ← send.Ip.recent_full bufferBufferInst self
@@ -422,12 +315,12 @@ def send.Ip.transmit_fragments
                     let self2 ←
                       send.Ip.transmit_fragments_loop2 bufferBufferInst self1
                         body icmp hop1.next first1 first_end later1 later_end
-                        length i2 i3 count self.config.discover4 new_removed
-                        0#u64
+                        length i2 i3 i4 i5 count self.config.discover4
+                        new_removed 0#u64
                     let self3 ←
                       engine.Ip.release_storage bufferBufferInst self2 evicted
-                    let i11 ← self3.storage + charge2
-                    ok (true, { self3 with storage := i11 })
+                    let i13 ← self3.storage + charge2
+                    ok (true, { self3 with storage := i13 })
                   | some r =>
                     let b2 ← types.Rows.is_full self.routes
                     if b2
@@ -446,13 +339,13 @@ def send.Ip.transmit_fragments
                       let self2 ←
                         send.Ip.transmit_fragments_loop3 bufferBufferInst self1
                           body icmp hop1.next first1 first_end later1 later_end
-                          length i2 i3 count self.config.discover4 new_removed
-                          0#u64
+                          length i2 i3 i4 i5 count self.config.discover4
+                          new_removed 0#u64
                       let self3 ←
                         engine.Ip.release_storage bufferBufferInst self2
                           evicted
-                      let i11 ← self3.storage + charge2
-                      ok (true, { self3 with storage := i11 })
+                      let i13 ← self3.storage + charge2
+                      ok (true, { self3 with storage := i13 })
               else ok (false, self)
     | types.Address.V6 _ => ok (false, self)
   | types.Address.V6 _ => ok (false, self)
