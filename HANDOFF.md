@@ -107,7 +107,7 @@ processes were still waiting for the Mac lock at 17:50, behind a main
 candidate). This round gated 481f1f592f (the definitions commit and the
 negative checks) once, at 17:47. Its log is
 `force-all/mac-gate-logs/481f1f592f8bd54d725574ba431f8e2ae487bdc4.log`; it
-was still waiting for the lock at the end of the round. It was not retried.
+was killed while still waiting for the lock (exit 143 after 3115 s, not by this lane). It was not retried.
 
 ## Next, in order (from round 28; supersedes the round 27 list below)
 1. Read the gate log of 481f1f592f (still empty at the end of round 28);
@@ -165,7 +165,7 @@ was still waiting for the lock at the end of the round. It was not retried.
   `Obligation`'s second clause.
 
 ## Next, in order (round 27, kept for reference)
-1. Read the gate log of 481f1f592f. Gate the tip once it finishes.
+1. Gate the tip once (the gate of 481f1f592f was killed with exit 143 before it ran).
 2. **`ClientMessagesInv` and `ClientRecordsInv`** (Fable's decision, "The
    client-window invariant"). Drop `.clientCertificate` from the phase list:
    it is unreachable (`reachable_not_clientCertificate`). Its phase and
