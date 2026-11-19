@@ -333,7 +333,11 @@ impl<
         if self.window.held() == 0 {
             return (out, 0);
         }
-        let count = self.report_budget(with_data) as usize;
+        // Every block is a held run and the list holds each once, so the
+        // list is full at the budget or at the number of runs, whichever
+        // is less: the walk stops there instead of scanning the rest of
+        // the window for runs that are not there.
+        let count = self.report_count(with_data) as usize;
         let floor = self.window.next();
         let limit = self.held_limit();
         if let Some(position) = self.tcb.sack_trigger {
