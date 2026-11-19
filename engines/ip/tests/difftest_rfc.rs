@@ -38,7 +38,6 @@ fn tiny_tcp_first_fragment_does_not_require_a_host_filter_policy() {
 /// RFC 5722 §4: "the entire datagram (and any constituent fragments, including those not yet received) MUST be silently discarded."
 /// RFC 8200 §4.5: "reassembly of that packet must be abandoned" for overlapping fragments.
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 5722 requires overlap rejection including later fragments; Packet6 returned false"]
 fn ipv6_overlap_poisoning_includes_fragments_received_later() {
     let mut e = engine(config());
     let data = udp6(&payload(72));
@@ -58,7 +57,6 @@ fn ipv6_overlap_poisoning_includes_fragments_received_later() {
 /// RFC 6946 §4: "MUST process that packet in isolation from any other packets/fragments";
 /// "such fragments MUST NOT be discarded upon receipt of the 'colliding' IPv6 atomic fragment".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 6946 requires independent atomic fragment handling; Packet6 returned false"]
 fn ipv6_atomic_fragment_does_not_disturb_same_identification() {
     let mut e = engine(config());
     let data = udp6(&payload(32));
@@ -74,7 +72,6 @@ fn ipv6_atomic_fragment_does_not_disturb_same_identification() {
 /// RFC 8200 §4.5: if length "is not a multiple of 8 octets and the M flag of that fragment is 1",
 /// "that fragment must be discarded and an ICMP Parameter Problem, Code 0, message should be sent" pointing to "the Payload Length field".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires discard and a Payload Length error; Packet6 returned false"]
 fn ipv6_nonfinal_fragment_length_must_be_a_multiple_of_eight() {
     let mut e = engine(config());
     let packet = fragment6(17, 29, 0, true, &udp6(&payload(7)));
@@ -85,7 +82,6 @@ fn ipv6_nonfinal_fragment_length_must_be_a_multiple_of_eight() {
 /// RFC 8200 §4.5: if reassembled length "would exceed 65,535 octets, then that fragment must be discarded"
 /// and Parameter Problem code 0 "should be sent ... pointing to the Fragment Offset field".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires discard and a Fragment Offset error; Packet6 returned false"]
 fn ipv6_reassembled_length_overflow_points_to_fragment_offset() {
     let mut e = engine(config());
     let packet = fragment6(17, 29, 65528, false, &[0x58; 8]);
@@ -96,7 +92,6 @@ fn ipv6_reassembled_length_overflow_points_to_fragment_offset() {
 /// RFC 8200 §4.5: "within 60 seconds of the reception of the first-arriving fragment" reassembly
 /// "must be abandoned"; if offset zero arrived, "an ICMP Time Exceeded -- Fragment Reassembly Time Exceeded message should be sent".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires reassembly and expiry at sixty seconds; Packet6 returned false"]
 fn ipv6_reassembly_expires_after_sixty_seconds() {
     for first in [false, true] {
         let mut e = engine(config());
@@ -128,7 +123,6 @@ fn ipv6_reassembly_expires_after_sixty_seconds() {
 /// Any resulting error "MUST be Type 4 ... MUST use Code 3" and "Pointer ... MUST be set to zero."
 /// RFC 8200 §4.5: the first fragment must include headers through an Upper-Layer header.
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 7112 requires handling the incomplete first header chain; Packet6 returned false"]
 fn ipv6_incomplete_first_header_chain_is_discarded() {
     for chain in [false, true] {
         let mut e = engine(config());

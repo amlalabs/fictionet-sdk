@@ -88,7 +88,6 @@ fn ipv4_extra_overlap_preserves_received_octets() {
 /// Linux ip_defrag.c:203,245,254,276,334 and ip_defrag.sh:56, rewritten scenario;
 /// RFC 8200 §4.5: "At the destination, fragment packets are reassembled into their original, unfragmented form".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires reassembly; the first IPv6 fragment was refused"]
 fn ipv6_defragmentation_sweep_orders_and_runs() {
     sweep(true);
 }
@@ -112,7 +111,6 @@ pub fn ipv6_overlap_is_silent() {
 /// Linux ip_defrag.c:285 and ip_defrag.sh:59, rewritten scenario;
 /// RFC 5722 §4: "the entire datagram (and any constituent fragments, including those not yet received) MUST be silently discarded."
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 5722 requires consuming and dropping overlapping fragments; Packet6 returned false"]
 fn ipv6_extra_overlap_discards_current_and_later_fragments() {
     ipv6_overlap_is_silent();
 }
@@ -194,7 +192,6 @@ fn reports_reduce_ipv4_paths_independently() {
 /// RFC 8201 §4: "it must reduce its estimate of the PMTU for the relevant path";
 /// "The precise behavior of a node in this circumstance is not specified".
 #[test]
-#[ignore = "difftest finding 2, see board: RFC 8201 requires reducing the relevant path; Packet Too Big returned false"]
 fn reports_reduce_ipv6_paths_independently() {
     reports_reduce_their_own_paths_independently(true);
 }
@@ -222,7 +219,6 @@ fn ipv4_small_mtu_reports_respect_the_protocol_floor() {
 /// "Using a PMTU estimate larger than the IPv6 minimum link MTU may continue to elicit Packet Too Big messages."
 /// RFC 8200 §5: "IPv6 requires that every link in the Internet have an MTU of 1280 octets or greater."
 #[test]
-#[ignore = "difftest finding 2, see board: RFC 8201 requires processing Packet Too Big below the link minimum; Packet6 returned false"]
 fn ipv6_subminimum_report_keeps_minimum_link_mtu() {
     let mut e = engine(discovery_config(true));
     let destination = destinations(true)[0];
@@ -257,7 +253,6 @@ fn larger_ipv4_reports_never_raise_a_path_estimate() {
 /// "A host MUST not increase its estimate of the Path MTU in response to the contents of a Datagram Too Big message."
 /// RFC 8201 §4: "A node must not increase its estimate of the Path MTU in response to the contents of a Packet Too Big message."
 #[test]
-#[ignore = "difftest finding 2, see board: RFC 8201 requires processing reports without raising PMTU; Packet6 returned false"]
 fn larger_ipv6_reports_never_raise_a_path_estimate() {
     larger_reports_never_raise_a_path_estimate(true);
 }
@@ -319,7 +314,6 @@ fn aged_ipv4_pmtu_can_increase_or_request_a_probe() {
 /// "the PMTU estimate should be set to the first-hop data-link MTU, and the packetization layers should be notified of the change."
 /// RFC 8201 §5.3: "When a PMTU value has not been decreased for a while ... it should probe to find if a larger PMTU is supported."
 #[test]
-#[ignore = "difftest finding 2, see board: RFC 8201 requires PMTU processing before aging; Packet Too Big returned false"]
 fn aged_ipv6_pmtu_can_increase_or_request_a_probe() {
     aged_pmtu_can_increase_or_request_a_probe(true);
 }
