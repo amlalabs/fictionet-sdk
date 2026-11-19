@@ -132,6 +132,55 @@ theorem parse_search_work_bound (input : Slice U8) (nodes : Slice sf.Node)
       Nat.add_le_add paramBound dictBound
     _ = input.val.length * (5 * nodes.val.length + 2) := by ring
 
+/-- Scanner and framing visits for the selected public field reader. -/
+def FieldScanRun (input : Slice U8) (nodes : Slice sf.Node) (kind : StructuredFields.Kind)
+    (result : core.result.Result Usize sf.Error) (out : Slice sf.Node) (scans : Nat) : Prop :=
+  match kind with
+  | .item => ItemFieldScanRun input nodes result out scans
+  | .list => CollectionFieldScanRun input .List nodes result out scans
+  | .dictionary => CollectionFieldScanRun input .Dictionary nodes result out scans
+
+theorem field_scan_run_erases (trace : FieldScanRun input nodes kind result out scans) :
+    sf.parse input (translatedKind kind) nodes = .ok (result, out) := by
+  cases kind with
+  | item => exact item_field_scan_run_erases trace
+  | list => exact collection_field_scan_run_erases trace
+  | dictionary => exact collection_field_scan_run_erases trace
+
+/-- All lexical, payload, and framing scans in the public translated field
+    parser have a linear bound, including Syntax and Capacity exits. -/
+theorem parse_scan_work_bound (input : Slice U8) (nodes : Slice sf.Node) (kind : StructuredFields.Kind) :
+    ∃ result out scans, FieldScanRun input nodes kind result out scans ∧ scans ≤ 32 * input.val.length + 16 := by
+  cases kind with
+  | item =>
+    obtain ⟨result, out, _, _, _, ⟨scans, run⟩, _⟩ := parse_item_refines_with_scans input nodes
+    exact ⟨result, out, scans, run, item_field_scan_run_bound run⟩
+  | list =>
+    obtain ⟨result, out, _, _, _, ⟨scans, run⟩, _⟩ := parse_list_refines_with_scans input nodes
+    exact ⟨result, out, scans, run, collection_field_scan_run_bound run⟩
+  | dictionary =>
+    obtain ⟨result, out, _, _, _, ⟨scans, run⟩, _⟩ := parse_dictionary_refines_with_scans input nodes
+    exact ⟨result, out, scans, run, collection_field_scan_run_bound run⟩
+
+/-- Combined budget for scanner visits and ordered-map work on the same
+    public parse result. Each Parameters continuation guard is charged by
+    both meters, so this sum is conservative. -/
+theorem parse_work_bound (input : Slice U8) (nodes : Slice sf.Node) (kind : StructuredFields.Kind) :
+    ∃ result out scans parameters dictionary,
+      sf.parse input (translatedKind kind) nodes = .ok (result, out) ∧
+      FieldScanRun input nodes kind result out scans ∧
+      ReaderSearchRun input nodes.val.length 0 input.val.length parameters dictionary ∧
+      scans + parameters + dictionary ≤ input.val.length * (5 * nodes.val.length + 34) + 16 := by
+  obtain ⟨result, out, scans, visits, scanBound⟩ := parse_scan_work_bound input nodes kind
+  obtain ⟨searchResult, searchOut, parameters, dictionary, run, search, searchBound⟩ :=
+    parse_search_work_bound input nodes kind
+  have exec := field_scan_run_erases visits
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective (run.symm.trans exec))
+  refine ⟨_, _, scans, parameters, dictionary, exec, visits, search, ?_⟩
+  have total : 32 * input.val.length + 16 + input.val.length * (5 * nodes.val.length + 2) =
+      input.val.length * (5 * nodes.val.length + 34) + 16 := by ring
+  omega
+
 theorem write_represented_field (input out : Slice U8) (used index : Usize) (nodes : Slice sf.Node)
     (value : StructuredFields.Field) (wire : List Char)
     (model : FieldRepresents input used nodes index value)

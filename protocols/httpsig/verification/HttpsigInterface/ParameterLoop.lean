@@ -128,19 +128,20 @@ private theorem parameter_insert_exec
     obtain ⟨rfl, rfl⟩ := update
     rfl
 
-/-- Execution of the translated Parameters loop with one charge per loop
-    guard and the measured key-search charges for each successful read. -/
-inductive ParameterSearchRun (input : Slice U8) :
+/-- Execution of the translated Parameters loop. The two counts record the
+    guards and ordered-map search, and the guards and Parameter scans.
+    Each terminating branch accounts for its final guard. -/
+inductive ParameterWorkRun (input : Slice U8) :
     sf.Reader → Slice sf.Node → sf.Chain → core.result.Result Usize sf.Error →
-    sf.Reader → Slice sf.Node → Nat → Prop where
+    sf.Reader → Slice sf.Node → Nat → Nat → Prop where
   | stop (peek : sf.Reader.peek reader input = .ok octet) (done : octet ≠ 59#u8) :
-      ParameterSearchRun input reader nodes chain (.Ok chain.first) reader nodes 1
+      ParameterWorkRun input reader nodes chain (.Ok chain.first) reader nodes 1 1
   | rejected (peek : sf.Reader.peek reader input = .ok 59#u8)
-      (read : sf.Reader.parameter reader input nodes = .ok (.Err error, next, out))
+      (read : ParameterScanRun input reader nodes (.Err error) next out scanned)
       (forward : reader.at.val ≤ next.at.val) (size : out.val.length = nodes.val.length) :
-      ParameterSearchRun input reader nodes chain (.Err error) next out 1
+      ParameterWorkRun input reader nodes chain (.Err error) next out 1 (1 + scanned)
   | inserted (peek : sf.Reader.peek reader input = .ok 59#u8)
-      (read : sf.Reader.parameter reader input nodes = .ok (.Ok index, next, out))
+      (read : ParameterScanRun input reader nodes (.Ok index) next out scanned)
       (nodeRead : Slice.index_usize out index = .ok node)
       (walk : ComponentChain out chain.first indices)
       (valid : KeySpanValid input node.key)
@@ -150,23 +151,47 @@ inductive ParameterSearchRun (input : Slice U8) :
       (size : out.val.length = nodes.val.length)
       (insert : sf.Chain.insert chain input out index .Overwrite = .ok (.Ok (), linked, final))
       (kept : final.val.length = nodes.val.length)
-      (rest : ParameterSearchRun input next final linked result stop last tests) :
-      ParameterSearchRun input reader nodes chain result stop last
-        (1 + (searchKeysWithWork input out node.key indices).2 + tests)
+      (rest : ParameterWorkRun input next final linked result stop last tests remaining) :
+      ParameterWorkRun input reader nodes chain result stop last
+        (1 + (searchKeysWithWork input out node.key indices).2 + tests) (1 + scanned + remaining)
+
+abbrev ParameterSearchRun (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node)
+    (chain : sf.Chain) (result : core.result.Result Usize sf.Error)
+    (next : sf.Reader) (out : Slice sf.Node) (tests : Nat) : Prop :=
+  ∃ scans, ParameterWorkRun input reader nodes chain result next out tests scans
+
+abbrev ParametersScanRun (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node)
+    (result : core.result.Result Usize sf.Error) (next : sf.Reader) (out : Slice sf.Node)
+    (scans : Nat) : Prop :=
+  ∃ tests, ParameterWorkRun input reader nodes ⟨sf.NONE, sf.NONE⟩ result next out tests scans
+
+theorem parameters_scans
+    (trace : ParameterSearchRun input reader nodes ⟨sf.NONE, sf.NONE⟩ result next out tests) :
+    ∃ scans, ParametersScanRun input reader nodes result next out scans := by
+  obtain ⟨scans, trace⟩ := trace
+  exact ⟨scans, tests, trace⟩
 
 theorem parameter_search_run_erases
     (trace : ParameterSearchRun input reader nodes chain result next out tests) :
     sf.Reader.params_loop reader input nodes chain = .ok (result, next, out) := by
+  obtain ⟨_, trace⟩ := trace
   induction trace with
   | stop peek done =>
     rw [sf.Reader.params_loop]
     simp [peek, done]
   | rejected peek read _ _ =>
     rw [sf.Reader.params_loop]
-    simp [peek, read, branch_error, residual_error]
+    simp [peek, read.erase, branch_error, residual_error]
   | inserted peek read _ _ _ _ _ _ insert _ _ ih =>
     rw [sf.Reader.params_loop]
-    simp [peek, read, branch_ok, insert, ih]
+    simp [peek, read.erase, branch_ok, insert, ih]
+
+theorem parameters_scan_run_erases
+    (trace : ParametersScanRun input reader nodes result next out scans) :
+    sf.Reader.params reader input nodes = .ok (result, next, out) := by
+  obtain ⟨tests, trace⟩ := trace
+  have run := parameter_search_run_erases (tests := tests) ⟨scans, trace⟩
+  simp [sf.Reader.params, sf.Chain.new, bind_ok, run]
 
 /-- The Parameters loop guards and key comparisons cost at most two
     arena-sized units per consumed octet plus the terminating guard.
@@ -175,10 +200,11 @@ theorem parameter_search_work_bound
     (trace : ParameterSearchRun input reader nodes chain result next out tests) :
     reader.at.val ≤ next.at.val ∧
       tests ≤ (next.at.val - reader.at.val) * (2 * (nodes.val.length + 1)) + 1 := by
+  obtain ⟨_, trace⟩ := trace
   induction trace with
   | stop => simp
   | rejected _ _ forward _ => exact ⟨forward, by omega⟩
-  | @inserted reader nodes index next out node indices chain linked final result stop last tests
+  | @inserted reader nodes index next out scanned node indices chain linked final result stop last tests remaining
       _ _ _ walk _ _ within size _ kept _ ih =>
     obtain ⟨start, nonempty, stopKey⟩ := within
     obtain ⟨forward, restBound⟩ := ih
@@ -204,6 +230,28 @@ theorem parameter_search_work_bound
         (next.at.val - reader.at.val) + (stop.at.val - next.at.val) := by omega
     rw [split, Nat.add_mul]
     exact ⟨by omega, by omega⟩
+
+private theorem parameter_loop_scan_bound
+    (trace : ParameterWorkRun input reader nodes chain result next out tests scans) :
+    reader.at.val ≤ next.at.val ∧ scans ≤ 32 * (next.at.val - reader.at.val) + 1 := by
+  induction trace with
+  | stop => simp
+  | rejected _ read forward _ =>
+    obtain ⟨_, _, budget⟩ := read.budget
+    exact ⟨forward, by omega⟩
+  | @inserted reader nodes index next out scanned node indices chain linked final result stop last tests remaining
+      _ read _ _ _ _ _ _ _ _ _ ih =>
+    obtain ⟨_, progress, budget⟩ := read.budget
+    obtain ⟨forward, rest⟩ := ih
+    exact ⟨by omega, by omega⟩
+
+/-- The translated Parameters loop charges each guard once and each
+    Parameter's own lexical scans, including rejection and arena exhaustion. -/
+theorem parameters_scan_run_bound
+    (trace : ParametersScanRun input reader nodes result next out scans) :
+    reader.at.val ≤ next.at.val ∧ scans ≤ 32 * (next.at.val - reader.at.val) + 1 := by
+  obtain ⟨_, trace⟩ := trace
+  exact parameter_loop_scan_bound trace
 
 /-- The loop follows the RFC Parameters parser under the explicit one-node
     arena interpretation obligation. The cursor and arena usage stay within
@@ -243,8 +291,8 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
       have mark : input.val.drop reader.at.val = 59#u8 :: body := bodyEq
       have peekSemi : sf.byte input reader.at = .ok 59#u8 := by simpa [mark] using peek
       have tagged : sf.Reader.peek reader input = .ok 59#u8 := peekSemi
-      have parameter := parameter_refines represents input reader nodes body mark arena bare implicitTrue
-      obtain ⟨result, next, out, read, advanced, bounded, usedBound, agreement⟩ := parameter
+      have parameter := parameter_refines_with_scans represents input reader nodes body mark arena bare implicitTrue
+      obtain ⟨result, next, out, read, advanced, bounded, usedBound, ⟨scanned, scan, _⟩, agreement⟩ := parameter
       have remaining : input.val.length - next.at.val < fuel := by omega
       have rfcWidth : ((input.val.drop reader.at.val).map charOf) = ';' :: body.map charOf := by
         rw [mark]
@@ -256,7 +304,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
         obtain ⟨rfl, used, unchanged⟩ := agreement
         subst out
         refine ⟨.Err .Syntax, next, nodes, 1, ?_, by omega, bounded, by simp [used], usedBound, rfl,
-          by rw [used]; omega, .rejected tagged read advanced.le rfl, ?_⟩
+          by rw [used]; omega, ⟨1 + scanned, .rejected tagged scan advanced.le rfl⟩, ?_⟩
         · rw [sf.Reader.params_loop]
           simp [sf.Reader.peek, peekSemi, read, branch_error, residual_error]
         · exact .inr rfl
@@ -278,8 +326,10 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
             ih next final linked (StructuredFields.put key value entries)
               bounded (by omega) modelNext remaining
           have writtenSize : out.val.length = nodes.val.length := by simp [updated]
+          obtain ⟨remainingScans, trace⟩ := trace
           refine ⟨res, after, resultNodes, _, ?_, by omega, endBound, by omega, usage, by omega, by omega,
-            .inserted tagged read slot walk valid keys ⟨keyStart, start, finish⟩ writtenSize inserted finalSize trace, ?_⟩
+            ⟨1 + scanned + remainingScans,
+              .inserted tagged scan slot walk valid keys ⟨keyStart, start, finish⟩ writtenSize inserted finalSize trace⟩, ?_⟩
           · rw [sf.Reader.params_loop]
             simp [sf.Reader.peek, peekSemi, read, branch_ok, inserted, run]
           · rw [tailEq, finalSize] at outcome
@@ -288,7 +338,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
           obtain ⟨rfl, used, unchanged⟩ := alloc
           subst out
           refine ⟨.Err .Capacity, next, nodes, 1, ?_, by omega, bounded, by simp [used], usedBound, rfl,
-            by rw [used]; omega, .rejected tagged read advanced.le rfl, ?_⟩
+            by rw [used]; omega, ⟨1 + scanned, .rejected tagged scan advanced.le rfl⟩, ?_⟩
           · rw [sf.Reader.params_loop]
             simp [sf.Reader.peek, peekSemi, read, branch_error, residual_error]
           · exact .inl ⟨rfl, by rw [used]; omega⟩
@@ -310,7 +360,7 @@ theorem params_loop_refines (represents : sf.Bare → StructuredFields.Bare → 
           exact isSemi ▸ shape
       have shows : sf.Reader.peek reader input = .ok (bytes.head?.getD 0#u8) := peek
       refine ⟨.Ok chain.first, reader, nodes, 1, ?_, Nat.le_refl _, cursor, Nat.le_refl _, arena, rfl, by rfl,
-        .stop shows nonSemi, ?_⟩
+        ⟨1, .stop shows nonSemi⟩, ?_⟩
       · rw [sf.Reader.params_loop]
         simp only [sf.Reader.peek, peek, bind_ok, show (input.val.drop reader.at.val).head?.getD 0#u8 ≠
           59#u8 from nonSemi, ite_false]
