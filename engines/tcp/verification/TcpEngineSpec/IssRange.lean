@@ -27,12 +27,6 @@ namespace TcpSpec
 
 set_option pp.structureInstances false
 
-/-- The ISS an event carries is the engine's representative, in the cycle
-`[2^32, 2^33)`. Its wire value alone is fixed by `Event.freshIss`. -/
-def Event.IssInCycle : Event → Prop
-  | .activeOpen iss _ | .accept iss | .segment _ iss => 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33
-  | _ => True
-
 /-- The events whose core moves no position. -/
 def Event.Still : Event → Bool
   | .activeOpen .. | .accept _ | .segment .. | .dispatch _ | .poll | .probePath _ | .close => false

@@ -508,19 +508,21 @@ theorem incoming_normalized (view : B → Slice U8) (i : host.Incoming B) :
 /-- An input rejected by the host's envelope gates is a receive step
 whose host engine is unchanged, including when it matched a listener. -/
 theorem ignored_engine_step (e : TcpSpec.HostEngine) (i : TcpSpec.Incoming) (src : TcpSpec.IssSource)
+    (iss : Int) (fresh : e.host.ReceiveFresh src i iss)
+    (cycle : (TcpSpec.Event.segment i.arrival iss).IssInCycle)
     (ignored : i.destination ∉ e.host.addresses ∨
       TcpSpec.validEnvelope { i.arrival with broadcastDestination :=
         i.arrival.broadcastDestination || i.destination.group } = false ∨
       e.host.quietUntil.any (fun d => decide (e.host.now < d)) = true) :
-    e.host.receive i src {} = e.host ∧ TcpSpec.HostEngineStep src e e := by
-  have unchanged : e.host.receive i src {} = e.host := by
+    e.host.receive i iss {} = e.host ∧ TcpSpec.HostEngineStep src e e := by
+  have unchanged : e.host.receive i iss {} = e.host := by
     unfold TcpSpec.Host.receive
     apply ite_eq_left
     simpa only [Bool.not_eq_true] using ignored
   refine ⟨unchanged, ?_⟩
   have allowed : TcpSpec.HostChoice e.host {} := by
     constructor <;> intro record member <;> simp [TcpSpec.Allowed]
-  have step := TcpSpec.HostEngineStep.receive e i {} allowed (by
+  have step := TcpSpec.HostEngineStep.receive e i iss {} allowed fresh cycle (by
     intro l _ found
     rw [unchanged]
     exact ⟨l, List.mem_of_find?_eq_some found, rfl⟩)
@@ -803,12 +805,14 @@ theorem receive_ignored {S : Type} (env : TcpEngineRefines.World B S) (h : HostV
     (ignored : addressOf i.destination ∉ h.engine.host.addresses ∨
       TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = false ∨
       h.engine.host.quietUntil.any (fun d => decide (h.engine.host.now < d)) = true)
-    (src : TcpSpec.IssSource) :
+    (src : TcpSpec.IssSource) (iss : Int)
+    (fresh : h.engine.host.ReceiveFresh src (incomingOf env.view i) iss)
+    (cycle : (TcpSpec.Event.segment (incomingOf env.view i).arrival iss).IssInCycle) :
     ∃ s', host.TcpHost.receive ip asRef asMut clone world s now i = ok s' ∧
       Rel ip E issSource env.view s' h ∧
-      h.engine.host.receive (incomingOf env.view i) src {} = h.engine.host ∧
+      h.engine.host.receive (incomingOf env.view i) iss {} = h.engine.host ∧
       TcpSpec.HostEngineStep src h.engine h.engine := by
-  have spec := ignored_engine_step h.engine (incomingOf env.view i) src (by
+  have spec := ignored_engine_step h.engine (incomingOf env.view i) src iss fresh cycle (by
     rw [← incoming_normalized env.view i]
     exact ignored)
   have same := congrArg TcpSpec.Host.quietUntil rel.host
@@ -1241,9 +1245,9 @@ theorem collect_pending_sources (h : TcpSpec.Host) (c : TcpSpec.Connection)
 /-- A connection newly made by listener receive has the host's configured
 capacities and current clock. Old connections retain their own engines. -/
 theorem listener_receive_engine_configuration (h : TcpSpec.Host) (i : TcpSpec.Incoming)
-    (source : TcpSpec.IssSource) (choice : TcpSpec.Choice) (l : TcpSpec.Listener)
+    (iss : Int) (choice : TcpSpec.Choice) (l : TcpSpec.Listener)
     (noConn : h.connectionFor i = none) (found : h.listenerFor i = some l) :
-    ∀ c ∈ (h.receive i source choice).connections,
+    ∀ c ∈ (h.receive i iss choice).connections,
       c ∈ h.connections ∨ c.engine.ipCapacity = h.engineIpCapacity ∧
         c.engine.userCapacity = h.engineUserCapacity ∧
         c.engine.batchReserve = h.engineBatchReserve ∧ c.engine.tcb.now = h.now := by
@@ -1276,9 +1280,9 @@ theorem listener_receive_engine_configuration (h : TcpSpec.Host) (i : TcpSpec.In
 /-- Passive OPEN changes no connection engine, so accept keeps the
 capacities established by listener receive. -/
 theorem passive_open_connections (h : TcpSpec.Host) (connectionName : Nat)
-    (binding : TcpSpec.Binding) (config : TcpSpec.Tcb) (source : TcpSpec.IssSource)
+    (binding : TcpSpec.Binding) (config : TcpSpec.Tcb) (iss : Int)
     (choice : TcpSpec.Choice) :
-    (h.open connectionName binding false config source choice).connections = h.connections := by
+    (h.open connectionName binding false config iss choice).connections = h.connections := by
   unfold TcpSpec.Host.open TcpSpec.Host.answer TcpSpec.Host.pendUser
   dsimp only
   repeat' first | rfl | split
@@ -1291,7 +1295,8 @@ theorem listener_receive_row_configuration (view : B → Slice U8)
     (found : before.listenerFor i = some l)
     (s' : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel ip E issSource view s' h)
-    (received : h.engine.host.connections = (before.receive i issSource choice).connections)
+    (iss : Int)
+    (received : h.engine.host.connections = (before.receive i iss choice).connections)
     (p : host.SocketPair) (r : Usize) (row : host.Row _)
     (pair : pairOf p = i.pair) (key : keyAt s' r = some p)
     (value : rowAt s' r = some row) (live : row.retired = false) :
@@ -1301,7 +1306,7 @@ theorem listener_receive_row_configuration (view : B → Slice U8)
   obtain ⟨c, member, samePair, ip, user, batch, clock⟩ :=
     rel.live_engine_configuration view s' h p r row key value live
   rw [received] at member
-  rcases listener_receive_engine_configuration before i issSource choice l noConn found c member with old | caps
+  rcases listener_receive_engine_configuration before i iss choice l noConn found c member with old | caps
   · have absent := List.find?_eq_none.mp noConn c old
     simp only [samePair, pair, beq_self_eq_true] at absent
     exact (absent trivial).elim
@@ -1326,9 +1331,11 @@ theorem closed_ignores_reset {S : Type} (env : TcpEngineRefines.World B S) (i : 
 its listener condition is vacuous because established tuples have priority. -/
 theorem connection_engine_step (e : TcpSpec.HostEngine) (i : TcpSpec.Incoming)
     (src : TcpSpec.IssSource) (choice : TcpSpec.Choice) (c : TcpSpec.Connection)
+    (iss : Int) (fresh : e.host.ReceiveFresh src i iss)
+    (cycle : (TcpSpec.Event.segment i.arrival iss).IssInCycle)
     (allowed : TcpSpec.HostChoice e.host choice) (found : e.host.connectionFor i = some c) :
-    TcpSpec.HostEngineStep src e { e with host := e.host.receive i src choice } := by
-  apply TcpSpec.HostEngineStep.receive _ _ _ allowed
+    TcpSpec.HostEngineStep src e { e with host := e.host.receive i iss choice } := by
+  apply TcpSpec.HostEngineStep.receive _ _ iss _ allowed fresh cycle
   intro l absent _
   rw [found] at absent
   cases absent
@@ -1337,9 +1344,11 @@ theorem connection_engine_step (e : TcpSpec.HostEngine) (i : TcpSpec.Incoming)
 suppression for an incoming reset. -/
 theorem closed_engine_step (e : TcpSpec.HostEngine) (i : TcpSpec.Incoming)
     (src : TcpSpec.IssSource) (choice : TcpSpec.Choice)
+    (iss : Int) (fresh : e.host.ReceiveFresh src i iss)
+    (cycle : (TcpSpec.Event.segment i.arrival iss).IssInCycle)
     (allowed : TcpSpec.HostChoice e.host choice) (absent : e.host.listenerFor i = none) :
-    TcpSpec.HostEngineStep src e { e with host := e.host.receive i src choice } := by
-  apply TcpSpec.HostEngineStep.receive _ _ _ allowed
+    TcpSpec.HostEngineStep src e { e with host := e.host.receive i iss choice } := by
+  apply TcpSpec.HostEngineStep.receive _ _ iss _ allowed fresh cycle
   intro l _ found
   rw [absent] at found
   cases found

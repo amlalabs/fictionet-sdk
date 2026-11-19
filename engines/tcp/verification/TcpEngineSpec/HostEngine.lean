@@ -68,10 +68,10 @@ made from it. -/
 def Host.listens (h : Host) (b : Binding) : Prop := ∃ l ∈ h.listeners, l.binding = b
 
 /-- Abort the listener's half-open children in their connection-list order. -/
-def Host.abortChildren (h : Host) (b : Binding) (src : IssSource) (choice : Choice) : Host :=
+def Host.abortChildren (h : Host) (b : Binding) (choice : Choice) : Host :=
   (h.connections.filter (fun c =>
     decide (c.listener = some b) && decide (c.engine.tcb.state = .synReceived))).foldl
-      (fun next c => next.command c.name .reset src choice) h
+      (fun next c => next.command c.name .reset (2 ^ 32) choice) h
 
 private theorem reset_closed (t : Tcb) (choice : Choice) (now : Tick) :
     (step t choice now .reset).1.state = .closed := by
@@ -89,10 +89,10 @@ private theorem enqueue_closed (e : Engine) (result : Tcb × List Effect)
   · exact closed
 
 /-- ABORT removes records; it never returns a passive child to LISTEN. -/
-theorem Host.command_reset_records (h : Host) (n : Nat) (src : IssSource)
+theorem Host.command_reset_records (h : Host) (n : Nat) (iss : Int)
     (choice : Choice) :
-    (∀ c ∈ (h.command n .reset src choice).connections, c ∈ h.connections) ∧
-    (∀ l ∈ (h.command n .reset src choice).listeners, l ∈ h.listeners) := by
+    (∀ c ∈ (h.command n .reset iss choice).connections, c ∈ h.connections) ∧
+    (∀ l ∈ (h.command n .reset iss choice).listeners, l ∈ h.listeners) := by
   unfold Host.command
   split
   next c found =>
@@ -110,9 +110,9 @@ theorem Host.command_reset_records (h : Host) (n : Nat) (src : IssSource)
       unfold Host.pendUser
       split <;> exact ⟨fun _ member => member, fun _ member => (List.mem_filter.mp member).1⟩
 
-private theorem reset_keeps_connection (h : Host) (n : Nat) (src : IssSource)
+private theorem reset_keeps_connection (h : Host) (n : Nat) (iss : Int)
     (choice : Choice) (d : Connection) (member : d ∈ h.connections)
-    (different : d.name ≠ n) : d ∈ (h.command n .reset src choice).connections := by
+    (different : d.name ≠ n) : d ∈ (h.command n .reset iss choice).connections := by
   unfold Host.command
   split
   next c found =>
@@ -132,11 +132,11 @@ private theorem reset_keeps_connection (h : Host) (n : Nat) (src : IssSource)
       split <;> exact member
 
 /-- An unrelated connection remains exactly the same through every abort. -/
-theorem Host.abortChildren_keeps (h : Host) (binding : Binding) (src : IssSource)
+theorem Host.abortChildren_keeps (h : Host) (binding : Binding)
     (choice : Choice) (d : Connection) (member : d ∈ h.connections)
     (unique : ∀ c ∈ h.connections, c.name = d.name → c = d)
     (past : d.listener ≠ some binding ∨ d.engine.tcb.state ≠ .synReceived) :
-    d ∈ (h.abortChildren binding src choice).connections := by
+    d ∈ (h.abortChildren binding choice).connections := by
   have different : ∀ c ∈ h.connections.filter (fun c =>
       decide (c.listener = some binding) && decide (c.engine.tcb.state = .synReceived)),
       d.name ≠ c.name := by
@@ -153,27 +153,29 @@ theorem Host.abortChildren_keeps (h : Host) (binding : Binding) (src : IssSource
   induction cs generalizing h with
   | nil => exact member
   | cons c cs ih =>
-    exact ih _ (reset_keeps_connection h c.name src choice d member
+    exact ih _ (reset_keeps_connection h c.name (2 ^ 32) choice d member
       (different c (by simp))) (fun x hx => different x (by simp [hx]))
 
 private theorem abortChildren_steps (src : IssSource) (choice : Choice)
     (cs : List Connection) (h : Host) (allowed : HostChoice h choice)
     (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false) :
-    HostSteps src h (cs.foldl (fun next c => next.command c.name .reset src choice) h) ∧
-    HostChoice (cs.foldl (fun next c => next.command c.name .reset src choice) h) choice ∧
-    (∀ c ∈ (cs.foldl (fun next c => next.command c.name .reset src choice) h).connections,
+    HostSteps src h (cs.foldl (fun next c => next.command c.name .reset (2 ^ 32) choice) h) ∧
+    HostChoice (cs.foldl (fun next c => next.command c.name .reset (2 ^ 32) choice) h) choice ∧
+    (∀ c ∈ (cs.foldl (fun next c => next.command c.name .reset (2 ^ 32) choice) h).connections,
       c.engine.tcb.batchPending = false) := by
   induction cs generalizing h with
   | nil => exact ⟨.refl _, allowed, batch⟩
   | cons c cs ih =>
-    have subset := h.command_reset_records c.name src choice
-    have nextAllowed : HostChoice (h.command c.name .reset src choice) choice :=
+    have subset := h.command_reset_records c.name (2 ^ 32) choice
+    have nextAllowed : HostChoice (h.command c.name .reset (2 ^ 32) choice) choice :=
       ⟨fun d member => allowed.1 d (subset.1 d member),
         fun l member => allowed.2 l (subset.2 l member)⟩
     have nextBatch := fun d member => batch d (subset.1 d member)
     obtain ⟨rest, lastAllowed, lastBatch⟩ := ih _ nextAllowed nextBatch
-    exact ⟨.step (.command _ c.name .reset choice rfl allowed
-      (by intros; trivial) (fun d member => Or.inl (batch d member))) rest,
+    exact ⟨.step (.command _ c.name .reset (2 ^ 32) choice rfl allowed
+      (by intros; trivial) (fun d member => Or.inl (batch d member))
+      (by rintro l _ _ ⟨span, urgent, impossible⟩; cases impossible) trivial
+      (by rintro l _ _ ⟨span, urgent, impossible⟩; cases impossible)) rest,
       lastAllowed, lastBatch⟩
 
 /-- The host engine's steps. -/
@@ -182,33 +184,39 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
   receive as it is (a connection's segment; a closed port; a segment the
   spec drops for its destination, envelope or quiet time; a reset, an
   acknowledgment or other text LISTEN answers and stays listening). -/
-  | receive (e : HostEngine) (i : Incoming) (choice : Choice)
+  | receive (e : HostEngine) (i : Incoming) (iss : Int) (choice : Choice)
       (allowed : HostChoice e.host choice)
+      (freshIss : e.host.ReceiveFresh src i iss)
+      (cycle : (Event.segment i.arrival iss).IssInCycle)
       (keeps : ∀ l, e.host.connectionFor i = none → e.host.listenerFor i = some l →
-        (e.host.receive i src choice).listens l.binding) :
-      HostEngineStep src e { e with host := e.host.receive i src choice }
+        (e.host.receive i iss choice).listens l.binding) :
+      HostEngineStep src e { e with host := e.host.receive i iss choice }
   /-- RFC 9293 sections 3.9.1.1 and 3.10.7.2: a SYN to a listener whose
   backlog still has room after it: the spec's receive makes the connection,
   and a passive OPEN under the fresh name `fresh` keeps the endpoint
   listening. -/
-  | accept (e : HostEngine) (i : Incoming) (choice : Choice) (l : Listener) (fresh : Nat)
+  | accept (e : HostEngine) (i : Incoming) (iss : Int) (choice : Choice) (l : Listener) (fresh : Nat)
       (allowed : HostChoice e.host choice)
+      (freshIss : e.host.ReceiveFresh src i iss)
+      (cycle : (Event.segment i.arrival iss).IssInCycle)
       (noConn : e.host.connectionFor i = none) (found : e.host.listenerFor i = some l)
-      (made : ¬ (e.host.receive i src choice).listens l.binding)
-      (room : (e.host.receive i src choice).halfOpen l.binding < e.backlog l.binding)
+      (made : ¬ (e.host.receive i iss choice).listens l.binding)
+      (room : (e.host.receive i iss choice).halfOpen l.binding < e.backlog l.binding)
       (settings : ValidConfig (e.config l.binding))
       (openAllowed : Allowed (e.config l.binding) choice) :
       HostEngineStep src e { e with
-        host := (e.host.receive i src choice).open fresh l.binding false
-          (e.config l.binding) src choice }
+        host := (e.host.receive i iss choice).open fresh l.binding false
+          (e.config l.binding) (2 ^ 32) choice }
   /-- The same SYN when it fills the backlog: the endpoint is parked. -/
-  | fill (e : HostEngine) (i : Incoming) (choice : Choice) (l : Listener)
+  | fill (e : HostEngine) (i : Incoming) (iss : Int) (choice : Choice) (l : Listener)
       (allowed : HostChoice e.host choice)
+      (freshIss : e.host.ReceiveFresh src i iss)
+      (cycle : (Event.segment i.arrival iss).IssInCycle)
       (noConn : e.host.connectionFor i = none) (found : e.host.listenerFor i = some l)
-      (made : ¬ (e.host.receive i src choice).listens l.binding)
-      (full : e.backlog l.binding ≤ (e.host.receive i src choice).halfOpen l.binding) :
+      (made : ¬ (e.host.receive i iss choice).listens l.binding)
+      (full : e.backlog l.binding ≤ (e.host.receive i iss choice).halfOpen l.binding) :
       HostEngineStep src e { e with
-        host := e.host.receive i src choice,
+        host := e.host.receive i iss choice,
         parked := e.parked ++ [⟨l.binding, e.config l.binding⟩] }
   /-- A parked endpoint whose backlog has room again listens again: a
   passive OPEN under the fresh name `fresh`. -/
@@ -216,7 +224,7 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
       (member : p ∈ e.parked) (room : e.host.halfOpen p.binding < e.backlog p.binding)
       (settings : ValidConfig p.config) (openAllowed : Allowed p.config choice) :
       HostEngineStep src e { e with
-        host := e.host.open fresh p.binding false p.config src choice,
+        host := e.host.open fresh p.binding false p.config (2 ^ 32) choice,
         parked := e.parked.filter (fun q => q.binding != p.binding) }
   /-- RFC 9293 section 3.10.7.3: a passive connection reset in SYN-RECEIVED
   returns to LISTEN, and `Host.collect` restores its listener record while
@@ -229,7 +237,7 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
       (other : ∃ l' ∈ e.host.listeners, l'.name ≠ l.name ∧ l'.binding = l.binding)
       (allowed : HostChoice e.host choice)
       (batch : ∀ c ∈ e.host.connections, c.engine.tcb.batchPending = false) :
-      HostEngineStep src e { e with host := e.host.command l.name .close src choice }
+      HostEngineStep src e { e with host := e.host.command l.name .close (2 ^ 32) choice }
   /-- A restored listener record on a parked endpoint: the endpoint listens
   again, so it is no longer parked. No spec step. -/
   | adopt (e : HostEngine) (p : Parked) (member : p ∈ e.parked)
@@ -242,7 +250,7 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
       (allowed : HostChoice e.host choice)
       (batch : ∀ c ∈ e.host.connections, c.engine.tcb.batchPending = false) :
       HostEngineStep src e { e with
-        host := (e.host.abortChildren l.binding src choice).command l.name .close src choice,
+        host := (e.host.abortChildren l.binding choice).command l.name .close (2 ^ 32) choice,
         parked := e.parked.filter (fun p => p.binding != l.binding) }
   /-- At a parked endpoint there is no listening record left to close. -/
   | unbindParked (e : HostEngine) (p : Parked) (choice : Choice)
@@ -250,13 +258,15 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
       (allowed : HostChoice e.host choice)
       (batch : ∀ c ∈ e.host.connections, c.engine.tcb.batchPending = false) :
       HostEngineStep src e { e with
-        host := e.host.abortChildren p.binding src choice,
+        host := e.host.abortChildren p.binding choice,
         parked := e.parked.filter (fun q => q.binding != p.binding) }
   /-- Every other spec step, as the spec takes it: OPEN, commands, ICMP,
   path MTU, ticks, probes, recovery and draining. A recovery forgets the
   parked endpoints with the listeners. -/
   | other (e : HostEngine) (h' : Host) (s : HostStep src e.host h')
-      (notReceive : ∀ i c, h' ≠ e.host.receive i src c) :
+      (notReceive : ∀ i c, h' ≠ e.host.receive i
+        ((src.forPair i.pair).at (match e.host.connectionFor i with
+          | some row => row.engine.tcb.now | none => e.host.now)) c) :
       HostEngineStep src e { e with host := h' }
 
 /-- Every host engine step is a finite run of spec host steps of the
@@ -264,17 +274,21 @@ host it carries. -/
 theorem HostEngineStep.refines {src : IssSource} {e e' : HostEngine}
     (s : HostEngineStep src e e') : HostSteps src e.host e'.host := by
   cases s with
-  | receive i choice allowed _ =>
-    exact .step (.receive _ i choice allowed) (.refl _)
-  | accept i choice l fresh allowed _ _ _ _ settings openAllowed =>
-    exact .step (.receive _ i choice allowed)
-      (.step (.open _ fresh l.binding false _ choice settings openAllowed) (.refl _))
-  | fill i choice l allowed _ _ _ _ =>
-    exact .step (.receive _ i choice allowed) (.refl _)
+  | receive i iss choice allowed fresh cycle _ =>
+    exact .step (.receive _ i iss choice allowed fresh cycle) (.refl _)
+  | accept i iss choice l fresh allowed freshIss cycle _ _ _ _ settings openAllowed =>
+    exact .step (.receive _ i iss choice allowed freshIss cycle)
+      (.step (.open _ fresh l.binding false _ (2 ^ 32) choice settings openAllowed
+        (by simp [Host.OpenFresh]) (by simp)) (.refl _))
+  | fill i iss choice l allowed fresh cycle _ _ _ _ =>
+    exact .step (.receive _ i iss choice allowed fresh cycle) (.refl _)
   | unpark p fresh choice _ _ settings openAllowed =>
-    exact .step (.open _ fresh p.binding false _ choice settings openAllowed) (.refl _)
+    exact .step (.open _ fresh p.binding false _ (2 ^ 32) choice settings openAllowed
+      (by simp [Host.OpenFresh]) (by simp)) (.refl _)
   | release l choice _ _ allowed batch =>
-    refine .step (.command _ l.name .close choice rfl allowed ?_ ?_) (.refl _)
+    refine .step (.command _ l.name .close (2 ^ 32) choice rfl allowed ?_ ?_
+      (by rintro l _ _ ⟨span, urgent, impossible⟩; cases impossible) trivial
+      (by rintro l _ _ ⟨span, urgent, impossible⟩; cases impossible)) (.refl _)
     · intro c _ _
       simp [Event.freshIss]
     · intro c hc
@@ -286,10 +300,12 @@ theorem HostEngineStep.refines {src : IssSource} {e e' : HostEngine}
       (e.host.connections.filter (fun c =>
         decide (c.listener = some l.binding) && decide (c.engine.tcb.state = .synReceived)))
       e.host allowed batch
-    have close : HostSteps src (e.host.abortChildren l.binding src choice)
-        ((e.host.abortChildren l.binding src choice).command l.name .close src choice) :=
-      .step (.command _ l.name .close choice rfl lastAllowed (by intros; trivial)
-        (fun c member => Or.inl (lastBatch c member))) (.refl _)
+    have close : HostSteps src (e.host.abortChildren l.binding choice)
+        ((e.host.abortChildren l.binding choice).command l.name .close (2 ^ 32) choice) :=
+      .step (.command _ l.name .close (2 ^ 32) choice rfl lastAllowed (by intros; trivial)
+        (fun c member => Or.inl (lastBatch c member))
+        (by rintro l _ _ ⟨span, urgent, impossible⟩; cases impossible) trivial
+        (by rintro l _ _ ⟨span, urgent, impossible⟩; cases impossible)) (.refl _)
     exact aborts.trans close
   | unbindParked p choice _ _ allowed batch =>
     exact (abortChildren_steps src choice _ e.host allowed batch).1
@@ -418,8 +434,8 @@ theorem Host.collect_clocks (h : Host) (c : Connection) (behind : h.ClocksBehind
     · exact kept
 
 theorem Host.open_clocks (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
-    (config : Tcb) (src : IssSource) (choice : Choice) (behind : h.ClocksBehind) :
-    (h.open «name» binding active config src choice).ClocksBehind := by
+    (config : Tcb) (iss : Int) (choice : Choice) (behind : h.ClocksBehind) :
+    (h.open «name» binding active config iss choice).ClocksBehind := by
   unfold Host.open
   dsimp only
   have answer (n : Nat) (e : Effect) : (h.answer n e).ClocksBehind :=
@@ -446,8 +462,8 @@ theorem Host.open_clocks (h : Host) («name» : Nat) (binding : Binding) (active
   rw [enqueue_now, (step_framed _ _ _ _).1]
   exact (Nat.max_self _).le
 
-theorem Host.receive_clocks (h : Host) (i : Incoming) (src : IssSource) (choice : Choice)
-    (behind : h.ClocksBehind) : (h.receive i src choice).ClocksBehind := by
+theorem Host.receive_clocks (h : Host) (i : Incoming) (iss : Int) (choice : Choice)
+    (behind : h.ClocksBehind) : (h.receive i iss choice).ClocksBehind := by
   unfold Host.receive
   dsimp only
   split
@@ -465,9 +481,9 @@ theorem Host.receive_clocks (h : Host) (i : Incoming) (src : IssSource) (choice 
         exact (Nat.max_self _).le
       · exact (pendIp_clocks _ _).mpr behind
 
-theorem Host.command_clocks (h : Host) («name» : Nat) (ev : Event) (src : IssSource)
+theorem Host.command_clocks (h : Host) («name» : Nat) (ev : Event) (iss : Int)
     (choice : Choice) (behind : h.ClocksBehind) :
-    (h.command «name» ev src choice).ClocksBehind := by
+    (h.command «name» ev iss choice).ClocksBehind := by
   unfold Host.command
   split
   next c found =>
@@ -481,7 +497,7 @@ theorem Host.command_clocks (h : Host) («name» : Nat) (ev : Event) (src : IssS
       split
       · have opened := Host.open_clocks
           { h with listeners := h.listeners.filter (fun old => old.name != «name») }
-          «name» l.binding true l.tcb src choice behind
+          «name» l.binding true l.tcb iss choice behind
         dsimp only
         split
         · exact opened
@@ -491,7 +507,7 @@ theorem Host.command_clocks (h : Host) («name» : Nat) (ev : Event) (src : IssS
           have clock := opened c (List.mem_of_find?_eq_some found)
           have same : (Host.open
               { h with listeners := h.listeners.filter (fun old => old.name != «name») }
-              «name» l.binding true l.tcb src choice).now = h.now := by
+              «name» l.binding true l.tcb iss choice).now = h.now := by
             unfold Host.open Host.answer Host.pendUser
             dsimp only
             repeat' first | rfl | exact Host.collect_now _ _ | split
