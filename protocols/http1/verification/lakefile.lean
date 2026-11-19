@@ -43,3 +43,7 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeFieldCursor
 @[default_target] lean_lib Http1BridgeHead
 @[default_target] lean_lib Http1BridgeDecoder
+@[default_target] lean_lib Http1BridgeEncoder
+
+
+@[default_target] lean_lib Http1BridgeEncoderBody
