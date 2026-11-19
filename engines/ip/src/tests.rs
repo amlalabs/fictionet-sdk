@@ -1953,3 +1953,59 @@ fn a_redirect_to_a_gateway_of_the_other_family_is_discarded() {
     ));
     assert_eq!(recount(&mut e), e.storage());
 }
+
+/// A Redirect from a gateway judged failed drops its mark
+/// (`IpSpec.Machine.redirect`), so the notice needs only the storage the
+/// mark does not free: 9 octets of notice less 5 of mark.
+#[test]
+fn a_redirect_from_a_failed_gateway_reuses_its_mark() {
+    let remote = [198, 51, 100, 7];
+    let destination = Address::V4(u32::from_be_bytes(remote));
+    let gateway = Address::V4(u32::from_be_bytes(GATEWAY4));
+    let next = Address::V4(u32::from_be_bytes([192, 0, 2, 253]));
+    let mut rng = Rng(0x0792_0000_0000_0005);
+    let source = remote4(&mut rng);
+    let filler = rng.bytes(1000);
+    let pad = ipv4_datagram(&mut rng, source, IpNumber::UDP, &filler);
+    let setup = |e: &mut Engine| {
+        assert!(e.step(Message::Send(udp_send(remote, false, &[1]))));
+        let _ = e.take_transmitted();
+        assert!(e.step(Message::Advise {
+            positive: false,
+            local: Address::V4(u32::from_be_bytes(HOST4)),
+            remote: destination,
+            tos: 0,
+        }));
+        assert!(e.failed_gateway(&gateway));
+        assert!(e.step(Message::Packet4(buf(pad.clone()), LinkCast::Unicast)));
+    };
+    let redirect = || Message::Redirect {
+        sender: gateway,
+        destination,
+        tos: None,
+        gateway: next,
+    };
+    let mut wide = engine();
+    setup(&mut wide);
+    let before = wide.storage();
+    assert!(MIN_STATE_BUDGET <= before);
+    let added = 1 + destination.octets() + next.octets() - (1 + gateway.octets());
+    for (budget, goes) in [(before + added, true), (before + added - 1, false)] {
+        let mut cfg = config();
+        cfg.state_budget = budget;
+        let mut e = Engine::new(cfg, 0).unwrap();
+        setup(&mut e);
+        assert_eq!(e.storage(), before);
+        assert_eq!(e.step(redirect()), goes);
+        if goes {
+            assert_eq!(e.route(&destination, 0), Some(next));
+            assert!(!e.failed_gateway(&gateway));
+            assert_eq!(e.storage(), budget);
+        } else {
+            assert_eq!(e.route(&destination, 0), Some(gateway));
+            assert!(e.failed_gateway(&gateway));
+            assert_eq!(e.storage(), before);
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
