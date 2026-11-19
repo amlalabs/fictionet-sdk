@@ -506,13 +506,35 @@ theorem OwnMessages.ownCertificate {w : Codec} {k : Crypto} {cfg : Config} {c d 
     · simp only [applyMessage]
       split <;> rfl
 
-/-- Fable's `client_flight_enabled_with`. RFC 8446 sections 4.4.2 and
+/-- At `.clientVerify` the rest of a client flight is the CertificateVerify
+and the Finished (section 4.4.3: a nonempty Certificate is followed by its
+CertificateVerify). -/
+theorem ClientFlight.at_verify {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {flight : List Body} (shape : ClientFlight flight) (client : cfg.side = .client)
+    (own : OwnMessages w k cfg c flight d) (phase : c.phase = .clientVerify) :
+    ∃ cv fin, flight = [.certificateVerify cv, .finished fin] := by
+  have none_ : ∀ (m : Body) (p : Phase), (∀ cv, m ≠ .certificateVerify cv) →
+      (∀ r, m ≠ .keyUpdate r) →
+      nextPhase w c cfg.side m ≠ some p := by
+    intro m p notVerify notUpdate order
+    rw [client] at order
+    cases m <;> simp [nextPhase, phase] at order
+    all_goals first | exact notVerify _ rfl | exact notUpdate _ rfl
+  match flight, shape, own with
+  | [.certificateVerify cv, .finished fin], _, _ => exact ⟨cv, fin, rfl⟩
+  | [.finished _], _, .cons order _ _ _ _ => exact absurd order (none_ _ _ (by simp) (by simp))
+  | [.certificate _, .finished _], _, .cons order _ _ _ _ =>
+    exact absurd order (none_ _ _ (by simp) (by simp))
+  | [.certificate _, .certificateVerify _, .finished _], _, .cons order _ _ _ _ =>
+    exact absurd order (none_ _ _ (by simp) (by simp))
+
+/-- `client_flight_enabled_with`, with the flight's shape. RFC 8446 sections 4.4.2 and
 4.4.3: a client that the server asked for a certificate, with a Certificate
 it may send (`LocalFlight`'s own premises for a first message), sends its
 last flight starting with that Certificate, then the CertificateVerify the
 Certificate promised when it is not empty (`CredentialsOk` signs it), then
 its Finished, by its own actions alone. -/
-theorem client_flight_enabled_with {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoint}
+theorem client_flight_enabled_with_verify {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoint}
     (supported : Supported w k cfg) (reach : Reachable w k cfg e)
     (owes : ClientOwes cfg e.connection) (cert : Certificate) (phase : Phase)
     (order : nextPhase w e.connection .client (.certificate cert) = some phase)
@@ -525,7 +547,8 @@ theorem client_flight_enabled_with {w : Codec} {k : Crypto} {cfg : Config} {e : 
       sends actions = [.sendFlight (.certificate cert :: rest)] ∧
       e'.connection.failed = false ∧ e'.connection.clientFinished = true ∧
       e'.connection.ownCertificate = some cert ∧
-      e'.connection.outgoing = [] ∧ e'.output = [] := by
+      e'.connection.outgoing = [] ∧ e'.output = [] ∧
+      (cert.certificateList ≠ [] → ∃ cv fin, rest = [.certificateVerify cv, .finished fin]) := by
   obtain ⟨c, out⟩ := e
   have owesCopy := owes
   obtain ⟨client, server, own, running, _⟩ := owesCopy
@@ -561,6 +584,15 @@ theorem client_flight_enabled_with {w : Codec} {k : Crypto} {cfg : Config} {e : 
     · simp only [Option.some.injEq] at this
       subst this
       split <;> simp
+    · cases this
+  have phaseIs : cert.certificateList ≠ [] → phase = .clientVerify := by
+    intro nonempty
+    have := order0
+    simp only [nextPhase, start] at this
+    split at this
+    · simp only [Option.some.injEq] at this
+      subst this
+      simp_all
     · cases this
   -- the Certificate
   let d1 := commitMessage w k cfg c0 .client (.certificate cert) phase
@@ -610,7 +642,7 @@ theorem client_flight_enabled_with {w : Codec} {k : Crypto} {cfg : Config} {e : 
     (by rw [d1Phase]; exact afterPhase) cert
   obtain ⟨actions, observations, e', path, owned, sent, same, outgoing, output⟩ :=
     flight_path supported reach0 owes0 rfl done whole (one.append messages)
-  refine ⟨_, _, e', rest, quietPath.append path, ?_, whole, ?_, ?_, ?_, ?_, outgoing, output⟩
+  refine ⟨_, _, e', rest, quietPath.append path, ?_, whole, ?_, ?_, ?_, ?_, outgoing, output, ?_⟩
   · intro a member
     rcases List.mem_append.mp member with member | member
     · rcases List.mem_append.mp member with member | member
@@ -622,7 +654,37 @@ theorem client_flight_enabled_with {w : Codec} {k : Crypto} {cfg : Config} {e : 
   · rw [same]; exact failed
   · rw [same]; exact finished
   · rw [same, messages.ownCertificate kinds, d1Own]
+  · intro nonempty
+    exact shape.at_verify client messages (by rw [d1Phase]; exact phaseIs nonempty)
 
+
+/-- Fable's `client_flight_enabled_with`. RFC 8446 sections 4.4.2 and
+4.4.3: a client that the server asked for a certificate, with a Certificate
+it may send (`LocalFlight`'s own premises for a first message), sends its
+last flight starting with that Certificate, then the CertificateVerify the
+Certificate promised when it is not empty (`CredentialsOk` signs it), then
+its Finished, by its own actions alone. -/
+theorem client_flight_enabled_with {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoint}
+    (supported : Supported w k cfg) (reach : Reachable w k cfg e)
+    (owes : ClientOwes cfg e.connection) (cert : Certificate) (phase : Phase)
+    (order : nextPhase w e.connection .client (.certificate cert) = some phase)
+    (checks : Good (handshakeChecks w k cfg e.connection .client (.certificate cert)))
+    (sender : SentCertificate w k cfg e.connection .client cert)
+    (encodable : w.encodable (.certificate cert)) :
+    ∃ actions observations e' rest,
+      Path w k cfg e actions observations e' ∧ (∀ a ∈ actions, Own a) ∧
+      ClientFlight (.certificate cert :: rest) ∧
+      sends actions = [.sendFlight (.certificate cert :: rest)] ∧
+      e'.connection.failed = false ∧ e'.connection.clientFinished = true ∧
+      e'.connection.ownCertificate = some cert ∧
+      e'.connection.outgoing = [] ∧ e'.output = [] := by
+  obtain ⟨actions, observations, e', rest, path, owned, shape, sent, failed, finished, own,
+    outgoing, output, _⟩ :=
+    client_flight_enabled_with_verify supported reach owes cert phase order checks sender encodable
+  exact ⟨actions, observations, e', rest, path, owned, shape, sent, failed, finished, own,
+    outgoing, output⟩
+
+#print axioms client_flight_enabled_with_verify
 #print axioms client_flight_enabled_with
 
 end
