@@ -1,6 +1,12 @@
 import TcpEngineRefines.Contracts
 import TcpEngineRefines.Events.Abort
 import TcpEngineRefines.Acks
+import TcpEngineRefines.Receive.TrimSyn
+import TcpEngineRefines.Events.RecentMid
+import TcpEngineRefines.Receive.Urgent
+import TcpEngineRefines.Send.Record
+import TcpEngineRefines.DecorateFlags
+import TcpEngineSpec.InnerKeep
 
 /-! # A segment in a synchronized state (unit T13, RFC 9293 section 3.10.7.4)
 
@@ -26,6 +32,15 @@ holds sequence space, other than SYN-SENT, against their contracts in
 - `receive_accepted_of`: `receive_accepted` is `TcpSpec.receiveAccepted`
   (`ReceiveAcceptedContract`) over `CompleteAckContract`. Not counted until
   that contract is discharged.
+- `receive_synchronized_of`: `receive_synchronized` is
+  `TcpSpec.receiveSynchronized` (`ReceiveSynchronizedContract`) over
+  `ReceiveResetContract`, `ReturnToListenContract` and
+  `ReceiveAcceptedContract`. Not counted until those are discharged. The
+  TCB `receive_accepted` starts from is `updateRecent`'s, with the ECN echo
+  set when ECN is on (RFC 3168 section 6.1.3): `Inside` of it is
+  `updateRecent_inner` and `updateRecent_side`, read field by field, since
+  neither `Inner` nor `Side` reads `echoCe`. The trimmed SYN is
+  `trim_syn_spec` (`Receive/TrimSyn.lean`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -497,6 +512,306 @@ theorem receive_accepted_of (W : World B S)
     rw [← hv]
     exact ⟨s', by simp only [hack, bind_ok]; exact h', m'⟩
 
+/-! ## `receive_synchronized` -/
+
+/-- A branch taken. -/
+theorem if_holds {α : Sort _} {c : Prop} [Decidable c] {x y : α} (h : c) :
+    (if c then x else y) = x := by
+  simp [h]
+
+/-- A branch not taken. -/
+theorem if_fails {α : Sort _} {c : Prop} [Decidable c] {x y : α} (h : ¬c) :
+    (if c then x else y) = y := by
+  simp [h]
+
+/-- RFC 5961 section 4: the engine's test for a SYN to challenge is the
+spec's. -/
+theorem syn_cond (y : Bool) (st : TcpSpec.State) (pv : Bool) :
+    (y && decide ¬((decide (st = .synReceived) && pv) = true)) = true ↔
+      (y = true ∧ ¬(st = .synReceived ∧ pv = true)) := by
+  cases y <;> cases pv <;> by_cases hs : st = .synReceived <;> simp [hs]
+
+/-- RFC 9293 section 3.10.7.4 (`TcpSpec.receiveSynchronized`): the
+timestamp checks (RFC 7323 sections 3.2 and 5.3), then RST (RFC 5961
+section 3), SYN (RFC 5961 section 4), the TIME-WAIT FIN retransmission,
+the sequence check, a SYN in the window of a passive SYN-RECEIVED, the
+recent timestamp and the ECN echo (RFC 3168 section 6.1.3), and the rest
+of the segment with a SYN before the window trimmed off. -/
+theorem receive_synchronized_of (W : World B S)
+    (hRR : ReceiveResetContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (hRTL : ReturnToListenContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (hRA : ReceiveAcceptedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    ReceiveSynchronizedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx p ce mid hin room4 holds notSent clip room
+  have r := mid.body.tcb
+  have pos := hin.1.positions
+  have rb : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63 := ⟨pos.base, pos.rcvHigh⟩
+  have hrn : (s.tcb.rcv_next.val : Int) = t.rcvNext + 2 ^ 32 := r.rcvNext
+  have hrw : s.tcb.rcv_window.val = t.rcvWindow := r.rcvWindow
+  have hhw : TcpSpec.honoredWindow t < 2 ^ 32 := pos.window
+  have hrwle : t.rcvWindow ≤ TcpSpec.honoredWindow t := by
+    unfold TcpSpec.honoredWindow; omega
+  have hS : (segment W.view p).seq = seq p.seq := rfl
+  have hR : (segment W.view p).rst = p.flags.val.testBit 2 := rfl
+  have hY : (segment W.view p).syn = p.flags.val.testBit 1 := rfl
+  have hF : (segment W.view p).fin = p.flags.val.testBit 0 := rfl
+  unfold rules.Tcp.receive_synchronized
+  unfold TcpSpec.receiveSynchronized at room ⊢
+  rw [missing_timestamp_spec W s r p, bind_ok]
+  by_cases hm : TcpSpec.missingTimestamp t (segment W.view p) = true
+  · simp only [hm, ↓reduceIte]
+    exact ⟨s, rfl, by simpa using mid⟩
+  simp only [hm, Bool.false_eq_true, ↓reduceIte] at room ⊢
+  rw [paws_reject_spec W s r p, bind_ok]
+  by_cases hpw : TcpSpec.pawsReject t (segment W.view p) = true
+  · simp only [hpw, ↓reduceIte] at room ⊢
+    obtain ⟨s1, h1, -, m1⟩ := emit_acknowledgment_mid W mid pos.scale (by simp at room; omega)
+    exact ⟨s1, by simp only [h1, bind_ok], m1⟩
+  simp only [hpw, Bool.false_eq_true, ↓reduceIte] at room ⊢
+  obtain ⟨position, hposE, hposv⟩ := rcv_lift_rpos_spec W s r rb p.seq
+  have hpv : (position.val : Int) = TcpSpec.liftSeq t.rcvNext (seq p.seq) + 2 ^ 32 := hposv
+  have range := TcpSpec.liftSeq_range t.rcvNext (seq p.seq)
+  simp only [hposE, has_rst, has_syn, has_fin, bind_ok]
+  simp only [hS, hR, hY, hF] at room ⊢
+  have heq : position = s.tcb.rcv_next ↔ TcpSpec.liftSeq t.rcvNext (seq p.seq) = t.rcvNext := by
+    constructor
+    · intro h; rw [h] at hpv; omega
+    · intro h
+      apply UScalar.eq_of_val_eq
+      omega
+  -- RST (RFC 5961 section 3).
+  by_cases hr : p.flags.val.testBit 2 = true
+  · simp only [hr, ↓reduceIte] at room ⊢
+    by_cases he : TcpSpec.liftSeq t.rcvNext (seq p.seq) = t.rcvNext
+    · simp only [he, ↓reduceIte, heq.mpr he, TcpSpec.quiet] at room ⊢
+      obtain ⟨s1, h1, m1⟩ := hRR s a n t fx mid hin holds notSent room
+      exact ⟨s1, by simp only [h1, bind_ok], m1⟩
+    · have hne : ¬ position = s.tcb.rcv_next := fun h => he (heq.mp h)
+      simp only [he, hne, ↓reduceIte] at room ⊢
+      rw [in_window_ok _ _ _ (by omega), bind_ok]
+      have hiw : (s.tcb.rcv_next.val ≤ position.val ∧
+          position.val < s.tcb.rcv_next.val + s.tcb.rcv_window.val) ↔
+          TcpProtoSpec.rstInCurrentWindow t.rcvNext t.rcvWindow
+            (TcpSpec.liftSeq t.rcvNext (seq p.seq)) := by
+        unfold TcpProtoSpec.rstInCurrentWindow
+        constructor <;> intro h <;> omega
+      by_cases hw : TcpProtoSpec.rstInCurrentWindow t.rcvNext t.rcvWindow
+          (TcpSpec.liftSeq t.rcvNext (seq p.seq))
+      · have hb : decide (s.tcb.rcv_next.val ≤ position.val ∧
+            position.val < s.tcb.rcv_next.val + s.tcb.rcv_window.val) = true := by
+          simpa using hiw.mpr hw
+        rw [if_holds hb]
+        rw [if_holds hw] at room ⊢
+        simp only [TcpSpec.quiet] at room ⊢
+        obtain ⟨s1, h1, m1⟩ := challenge_room W mid pos.scale room
+        exact ⟨s1, by simp only [h1, bind_ok], m1⟩
+      · have hb : ¬ decide (s.tcb.rcv_next.val ≤ position.val ∧
+            position.val < s.tcb.rcv_next.val + s.tcb.rcv_window.val) = true := by
+          simpa using fun h => hw (hiw.mp h)
+        rw [if_fails hb]
+        rw [if_fails hw]
+        exact ⟨s, rfl, by simpa using mid⟩
+  rw [if_fails hr] at room ⊢
+  rw [if_fails hr]
+  -- SYN outside a passive SYN-RECEIVED (RFC 5961 section 4).
+  have hst := r.state
+  have hp : s.tcb.passive = t.passive := r.passive
+  simp only [state_eq_spec, bind_ok]
+  have hsr : decide (state s.tcb.state = state .SynReceived) = decide (t.state = .synReceived) := by
+    rw [hst]; rfl
+  rw [hsr, hp]
+  by_cases hc : p.flags.val.testBit 1 = true ∧ ¬(t.state = .synReceived ∧ t.passive = true)
+  · have hc' := (syn_cond _ _ _).mpr hc
+    rw [if_holds hc']
+    rw [if_holds hc] at room ⊢
+    simp only [TcpSpec.quiet] at room ⊢
+    obtain ⟨s1, h1, m1⟩ := challenge_room W mid pos.scale room
+    exact ⟨s1, by simp only [h1, bind_ok], m1⟩
+  have hc' := mt (syn_cond _ _ _).mp hc
+  rw [if_fails hc']
+  rw [if_fails hc] at room ⊢
+  -- TIME-WAIT: the peer's FIN again restarts the 2 MSL timer.
+  obtain ⟨len, hlen, hlenv⟩ := segment_length_spec W p clip.2.2
+  have hlong := segmentLength_long (segment W.view p)
+  have hlenb : len.val < 2 ^ 34 := by
+    rw [hlenv]; unfold longText; split_ifs <;> omega
+  obtain ⟨i1, hi1, hi1v⟩ := add_ok position len (by omega)
+  simp only [hlen, hi1, bind_ok]
+  have htw : decide (state s.tcb.state = state .TimeWait) = decide (t.state = .timeWait) := by
+    rw [hst]; rfl
+  rw [htw]
+  have hfinEq : i1 = s.tcb.rcv_next ↔
+      TcpSpec.liftSeq t.rcvNext (seq p.seq) + (TcpSpec.segmentLength (segment W.view p) : Int) =
+        t.rcvNext := by
+    have hv : (i1.val : Int) = position.val + len.val := by exact_mod_cast hi1v
+    constructor
+    · intro h
+      have h' : (i1.val : Int) = s.tcb.rcv_next.val := by rw [h]
+      rcases hlong with e | ⟨l1, l2, l3⟩
+      · rw [← hlenv] at e; omega
+      · rw [← hlenv] at l1; omega
+    · intro h
+      apply UScalar.eq_of_val_eq
+      rcases hlong with e | ⟨l1, l2, l3⟩
+      · rw [← hlenv] at e; omega
+      · omega
+  by_cases htwc : t.state = .timeWait ∧ p.flags.val.testBit 0 = true ∧
+      TcpSpec.liftSeq t.rcvNext (seq p.seq) + (TcpSpec.segmentLength (segment W.view p) : Int) =
+        t.rcvNext
+  · have hb : (decide (t.state = .timeWait) && p.flags.val.testBit 0 &&
+        decide (i1 = s.tcb.rcv_next)) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      exact ⟨⟨htwc.1, htwc.2.1⟩, hfinEq.mpr htwc.2.2⟩
+    rw [if_holds hb]
+    rw [if_holds htwc] at room ⊢
+    obtain ⟨s1, h1, m1⟩ := update_recent_mid W mid rb p
+    have iu := TcpSpec.updateRecent_inner (segment W.view p) hin.1
+    have hus := TcpSpec.SendReach.updateRecent_state t (segment W.view p)
+    have hold' : TcpSpec.holdsSequence (TcpSpec.updateRecent t (segment W.view p)).state = true := by
+      rw [hus, htwc.1]; rfl
+    obtain ⟨s2, h2, m2⟩ := enter_time_wait_mid W m1 hold'
+    have itw := TcpSpec.enterTimeWait_inner iu hold'
+    obtain ⟨s3, h3, -, m3⟩ := emit_acknowledgment_mid W m2 itw.positions.scale
+      (by simp at room; omega)
+    exact ⟨s3, by simp only [h1, h2, h3, bind_ok], m3⟩
+  have hb : ¬ (decide (t.state = .timeWait) && p.flags.val.testBit 0 &&
+      decide (i1 = s.tcb.rcv_next)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    rw [hfinEq]
+    exact fun ⟨⟨x, y⟩, z⟩ => htwc ⟨x, y, z⟩
+  rw [if_fails hb]
+  rw [if_fails htwc] at room ⊢
+  -- The sequence check (first check), with the RCV.WND = 0 allowance.
+  obtain ⟨acc, hacc, haccv⟩ := acceptable_spec W s r pos p clip.2.2
+  simp only [hacc, has_ack, has_urg, bind_ok]
+  have hA := segment_ack W.view p
+  have hU := segment_urgent W.view p
+  have hrw0 : s.tcb.rcv_window = 0#u64 ↔ t.rcvWindow = 0 := by
+    rw [← hrw]
+    constructor
+    · intro h; rw [h]; rfl
+    · intro h; exact UScalar.eq_of_val_eq (by rw [h]; rfl)
+  have hseq : (decide ¬acc = true && decide ¬(decide (s.tcb.rcv_window = 0#u64) &&
+        (decide (position = s.tcb.rcv_next) && p.flags.val.testBit 4 || p.flags.val.testBit 5)) =
+          true) = true ↔
+      (¬TcpSpec.acceptable t (segment W.view p) ∧
+        ¬(t.rcvWindow = 0 ∧ ((TcpSpec.liftSeq t.rcvNext (seq p.seq) = t.rcvNext ∧
+          (segment W.view p).ack.isSome = true) ∨ (segment W.view p).urgent.isSome = true))) := by
+    rw [hA, hU, ← haccv]
+    simp only [heq, hrw0]
+    cases acc <;> cases p.flags.val.testBit 4 <;> cases p.flags.val.testBit 5 <;>
+      simp [imp_iff_not_or]
+  by_cases hsq : ¬TcpSpec.acceptable t (segment W.view p) ∧
+      ¬(t.rcvWindow = 0 ∧ ((TcpSpec.liftSeq t.rcvNext (seq p.seq) = t.rcvNext ∧
+        (segment W.view p).ack.isSome = true) ∨ (segment W.view p).urgent.isSome = true))
+  · rw [if_holds (hseq.mpr hsq)]
+    rw [if_holds hsq] at room ⊢
+    obtain ⟨s1, h1, -, m1⟩ := emit_acknowledgment_mid W mid pos.scale (by simp at room; omega)
+    exact ⟨s1, by simp only [h1, bind_ok], m1⟩
+  rw [if_fails (mt hseq.mp hsq)]
+  rw [if_fails hsq] at room ⊢
+  -- A SYN in the window of a passive SYN-RECEIVED returns it to LISTEN.
+  obtain ⟨hw, hwE, hwv⟩ := honored_window_spec r
+  simp only [hwE, bind_ok]
+  rw [in_window_ok _ _ _ (by omega), bind_ok]
+  have hsw : (p.flags.val.testBit 1 && decide (s.tcb.rcv_next.val ≤ position.val ∧
+        position.val < s.tcb.rcv_next.val + hw.val)) = true ↔
+      (p.flags.val.testBit 1 = true ∧ TcpSpec.inWindow t.rcvNext (TcpSpec.honoredWindow t)
+        (TcpSpec.liftSeq t.rcvNext (seq p.seq))) := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, TcpSpec.inWindow]
+    constructor <;> rintro ⟨h1, h2, h3⟩ <;> exact ⟨h1, by omega, by omega⟩
+  by_cases hsy : p.flags.val.testBit 1 = true ∧ TcpSpec.inWindow t.rcvNext
+      (TcpSpec.honoredWindow t) (TcpSpec.liftSeq t.rcvNext (seq p.seq))
+  · rw [if_holds (hsw.mpr hsy)]
+    rw [if_holds hsy] at room ⊢
+    have hsr' : t.state = .synReceived := by
+      by_contra h
+      exact hc ⟨hsy.1, fun h' => h h'.1⟩
+    obtain ⟨s1, h1, m1⟩ := hRTL s a n t fx mid hin hsr'
+    exact ⟨s1, by simp only [h1, bind_ok], by simpa using m1⟩
+  rw [if_fails (mt hsw.mp hsy)]
+  rw [if_fails hsy] at room ⊢
+  -- The recent timestamp, the ECN echo, then the rest of the segment.
+  obtain ⟨s1, h1, m1⟩ := update_recent_mid W mid rb p
+  simp only [h1, bind_ok]
+  have iu := TcpSpec.updateRecent_inner (segment W.view p) hin.1
+  obtain ⟨S', Y', D', side⟩ := hin.2
+  have su := TcpSpec.SendReach.updateRecent_side t (segment W.view p) side
+  have hus := TcpSpec.SendReach.updateRecent_state t (segment W.view p)
+  have hecn : (s.tcb.ecn_active && decide ¬p.flags.val.testBit 1 = true) =
+      (t.ecnActive && !p.flags.val.testBit 1) := by
+    rw [r.ecnActive]; cases p.flags.val.testBit 1 <;> rfl
+  rw [hecn]
+  -- The TCB `receive_accepted` starts from, and the engine there.
+  obtain ⟨s2, u, h2, m2, iu', hu2⟩ : ∃ s2 u,
+      (if (t.ecnActive && !p.flags.val.testBit 1) = true then do
+          let b7 ← types.Payload.is_empty W.asRef p.payload
+          let b8 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.CWR
+          ok { s1 with tcb := { s1.tcb with echo_ce := ((ce && decide ¬b7 = true) && acc) ||
+            (s.tcb.echo_ce && decide ¬b8 = true) } }
+        else ok s1) = ok s2 ∧
+      Mid W s2 a u [] fx ∧ Inside a.choice n u ∧
+      u = (if (t.ecnActive && !p.flags.val.testBit 1) = true then
+        { TcpSpec.updateRecent t (segment W.view p) with
+          echoCe := (ce && !(segment W.view p).data.isEmpty &&
+            decide (TcpSpec.acceptable t (segment W.view p))) ||
+            (t.echoCe && !(segment W.view p).header.flags.cwr) }
+        else TcpSpec.updateRecent t (segment W.view p)) := by
+    by_cases he : (t.ecnActive && !p.flags.val.testBit 1) = true
+    · rw [if_holds he, if_holds he]
+      rw [payload_empty_spec W p.payload clip.2.2, has_cwr]
+      simp only [bind_ok]
+      have hdec : decide (TcpSpec.acceptable t (segment W.view p)) = acc := by
+        by_cases h : TcpSpec.acceptable t (segment W.view p) <;> cases acc <;>
+          simp [h] at haccv ⊢
+      have r1 := m1.body.tcb
+      have r' : TcbRel { s1.tcb with echo_ce := ((ce && decide ¬(payload W.view p.payload).isEmpty = true) &&
+            acc) || (s.tcb.echo_ce && decide ¬p.flags.val.testBit 7 = true) }
+          { TcpSpec.updateRecent t (segment W.view p) with
+            echoCe := (ce && !(segment W.view p).data.isEmpty &&
+              decide (TcpSpec.acceptable t (segment W.view p))) ||
+              (t.echoCe && !(segment W.view p).header.flags.cwr) } :=
+        { r1 with
+          echoCe := by
+            rw [hdec, r.echoCe]
+            show _ = ((ce && !(payload W.view p.payload).isEmpty && acc) ||
+              (t.echoCe && !p.flags.val.testBit 7))
+            cases (payload W.view p.payload).isEmpty <;> cases p.flags.val.testBit 7 <;> rfl }
+      have k : Keeps (TcpSpec.updateRecent t (segment W.view p))
+          { TcpSpec.updateRecent t (segment W.view p) with
+            echoCe := (ce && !(segment W.view p).data.isEmpty &&
+              decide (TcpSpec.acceptable t (segment W.view p))) ||
+              (t.echoCe && !(segment W.view p).header.flags.cwr) } := by
+        constructor <;> rfl
+      exact ⟨_, _, rfl, mid_tcb m1 r' k (SendShape.keep k rfl),
+        ⟨⟨iu.wf, iu.allowed, iu.base, iu.capacity, iu.peerWindow, iu.within, iu.few, iu.clock,
+          iu.carried, iu.segments, iu.iss, iu.sack⟩, S', Y', D', su.of_view rfl⟩, rfl⟩
+    · rw [if_fails he, if_fails he]
+      exact ⟨s1, _, rfl, m1, ⟨iu, S', Y', D', su⟩, rfl⟩
+  have huS : u.state = t.state := by
+    rw [hu2]; split
+    · exact hus
+    · exact hus
+  rw [← hu2] at room ⊢
+  simp only [h2, bind_ok]
+  by_cases hsyn : p.flags.val.testBit 1 = true
+  · rw [if_holds hsyn]
+    obtain ⟨g, hk, hg, hclip⟩ := trim_syn_spec W t p clip position hposv (by omega)
+      (by rw [hY]; exact hsyn)
+      (fun g => rules.Tcp.receive_accepted W.asRef W.asMut W.clone W.services s2 g)
+    rw [hk]
+    rw [← hg] at room ⊢
+    exact hRA s2 a n u fx g m2 iu' room4 (by rw [huS]; exact holds) (by rw [huS]; exact notSent)
+      hclip room
+  · rw [if_fails hsyn]
+    have ht : TcpSpec.trimSyn t (segment W.view p) = segment W.view p := by
+      unfold TcpSpec.trimSyn; rw [hY]; simp [hsyn]
+    rw [ht] at room ⊢
+    exact hRA s2 a n u fx p m2 iu' room4 (by rw [huS]; exact holds) (by rw [huS]; exact notSent)
+      clip room
+
+
+
 #print axioms syn_awaited_of
 #print axioms return_to_listen_mid
 #print axioms flush_fail_tell_mid
@@ -505,5 +820,9 @@ theorem receive_accepted_of (W : World B S)
 #print axioms receive_reset_of
 #print axioms una_below
 #print axioms receive_accepted_of
+#print axioms if_holds
+#print axioms if_fails
+#print axioms syn_cond
+#print axioms receive_synchronized_of
 
 end TcpEngineRefines
