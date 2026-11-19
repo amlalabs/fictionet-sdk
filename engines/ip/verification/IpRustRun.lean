@@ -397,7 +397,7 @@ theorem source_then_take {Q S F H : Usize} (s : engine.Ip (Slice U8) Q S F H)
     rw [hcv]
     cases a <;> simp [optAddr, addr, IpSpec.storageAddress, length_a4, length_a16]
   obtain ⟨r', s1', run', -, hs1, out'⟩ := emit_spec Slice.val sliceBuffer s m rel (.Source (some a)) c
-    charge (by simp only [output, IpSpec.Output.storage]; exact hcv) small trivial trivial
+    charge (by simp only [output, IpSpec.Output.storage]; exact hcv) (by omega) trivial trivial
   rw [src, bind_ok, run'] at run
   simp only [ok.injEq, Prod.mk.injEq] at run
   obtain ⟨rt, rs⟩ := run
