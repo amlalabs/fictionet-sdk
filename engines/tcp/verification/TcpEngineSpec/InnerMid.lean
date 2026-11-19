@@ -16,8 +16,7 @@ theorem startedOf_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : In
   unfold startedOf
   split
   · exact ⟨start.wf, start.allowed, start.base, start.capacity, offeredWindow_le t p,
-      start.within.mono (Nat.le_succ n), by omega, start.clock, start.carried,
-      (start.mono (Nat.le_succ n) (by omega)).duplicateAcks⟩
+      start.within.mono (Nat.le_succ n), by omega, start.clock, start.carried⟩
   · exact start.mono (Nat.le_succ n) (by omega)
 
 theorem startedOf_side {S Y D : Nat} (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
@@ -29,23 +28,19 @@ theorem startedOf_side {S Y D : Nat} (t : Tcb) (c : Choice) (p : Segment) (ack :
   · exact start
 
 theorem clearRetainedSyn_inner {c : Choice} {n : Nat} {u : Tcb} (i : Inner c n u) :
-    Inner c n { u with retainedSyn := none } :=
-  ⟨i.wf, i.allowed, i.base, i.capacity, i.peerWindow, i.within, i.few, i.clock, i.carried,
-    i.duplicateAcks⟩
+    Inner c n { u with retainedSyn := none } := by
+  have carried : ({ u with retainedSyn := none } : Tcb).Carried :=
+    ⟨i.carried.1, i.carried.2.1, i.carried.2.2.1, i.segments, i.iss, i.sack,
+      i.deferredMore, clearRetainedSyn_scaleWord u i.scaleWord,
+      clearRetainedSyn_synText u i.synText, clearRetainedSyn_pendingSyn u,
+      clearRetainedSyn_pathMtu u i.more.2.1, clearRetainedSyn_probeMtu u i.more.2⟩
+  exact ⟨i.wf, i.allowed, i.base, i.capacity, i.peerWindow, i.within, i.few, i.clock, carried⟩
 
 theorem clearRetainedSyn_side {S Y D : Nat} {u : Tcb} (side : Side S Y D u) :
     Side S Y D { u with retainedSyn := none } := by
   exact Side.make side.capacity side.room side.chain side.idle side.syns side.fins
     side.finNone side.synSent side.order side.flight side.tsNodup side.tsLen side.tsUpper
     side.sackRange side.sackHist side.deferred side.deferredLen (fun _ h => by cases h)
-
-/-- The ECN state passed from synchronized reception to ACK processing. -/
-def synchronizedEcn (t : Tcb) (p : Segment) (ce : Bool) : Tcb :=
-  if t.ecnActive && !p.syn then
-    { updateRecent t p with
-      echoCe := (ce && !p.data.isEmpty && decide (acceptable t p)) ||
-        (t.echoCe && !p.header.flags.cwr) }
-  else updateRecent t p
 
 theorem synchronizedEcn_eq (t : Tcb) (p : Segment) (ce : Bool) :
     synchronizedEcn t p ce =
@@ -64,7 +59,7 @@ theorem synchronizedEcn_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ce
   unfold synchronizedEcn
   split
   · exact ⟨recent.wf, recent.allowed, recent.base, recent.capacity, recent.peerWindow,
-      recent.within, recent.few, recent.clock, recent.carried, recent.duplicateAcks⟩
+      recent.within, recent.few, recent.clock, recent.carried⟩
   · exact recent
 
 theorem synchronizedEcn_side {S Y D : Nat} (t : Tcb) (p : Segment) (ce : Bool)
@@ -82,7 +77,7 @@ theorem synchronizedEcn_arm_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
         (t.echoCe && !p.header.flags.cwr) } := by
   have recent := updateRecent_inner p i
   exact ⟨recent.wf, recent.allowed, recent.base, recent.capacity, recent.peerWindow,
-    recent.within, recent.few, recent.clock, recent.carried, recent.duplicateAcks⟩
+    recent.within, recent.few, recent.clock, recent.carried⟩
 
 theorem synchronizedEcn_arm_side {S Y D : Nat} (t : Tcb) (p : Segment) (ce : Bool)
     (side : Side S Y D t) :

@@ -243,11 +243,12 @@ theorem inside_route {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Insid
     TcpSpec.SendReach.Side.of_view sd rfl⟩
 
 /-- `Inside` keeps across a path update (`updatePath_inner`; the send
-side's view does not read the path). -/
+side's view does not read the path). The bound is the path word bound
+required by the carried MTU facts. -/
 theorem inside_path {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
-    (mtu : Nat) : Inside c n (TcpSpec.updatePath t mtu) := by
+    (mtu : Nat) (bound : mtu < 2 ^ 32) : Inside c n (TcpSpec.updatePath t mtu) := by
   obtain ⟨i, S', Y, D, sd⟩ := h
-  exact ⟨TcpSpec.updatePath_inner mtu i, S', Y, D, TcpSpec.SendReach.Side.of_view sd rfl⟩
+  exact ⟨TcpSpec.updatePath_inner mtu i bound, S', Y, D, TcpSpec.SendReach.Side.of_view sd rfl⟩
 
 /-- `Inside` keeps across the keep-alive reset an arrival makes. -/
 theorem inside_keep {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
@@ -557,7 +558,7 @@ theorem segment_of (W : World B S)
   obtain ⟨s1, h1, m1⟩ := update_path_mid W mid1 s.tcb.path_mtu
   have hm : s.tcb.path_mtu.val = (routed t (arrival W.view x)).pathMtu := by rw [mtu1]; exact r.pathMtu
   rw [hm] at m1
-  have ins2 := inside_path ins1 (routed t (arrival W.view x)).pathMtu
+  have ins2 := inside_path ins1 (routed t (arrival W.view x)).pathMtu ins1.1.more.2.1
   -- The scale log.
   obtain ⟨o1, s2, ho1, h2, m2⟩ := scale_mid W scale m1 x
   -- The arrival in its state.
