@@ -29,7 +29,7 @@ def earlyEnvironment : Tls.HandshakeEnvironment :=
 theorem earlyEnvironment_agrees :
     EngineEnvironment earlyCodec keyedCrypto earlyConfig earlyEnvironment :=
   ⟨rfl, rfl, rfl, rfl, engineEnvironment_clientPskHash (w := earlyCodec) (k := keyedCrypto)
-    (services := earlySupported.records) (base := exampleBase)⟩
+    (services := earlySupported.records) (base := exampleBase), rfl⟩
 
 theorem eAnswered_secrets : eAnswered.clientHandshakeSecret = handshakeSecretValue ∧
     eAnswered.serverHandshakeSecret = serverHandshakeValue ∧
