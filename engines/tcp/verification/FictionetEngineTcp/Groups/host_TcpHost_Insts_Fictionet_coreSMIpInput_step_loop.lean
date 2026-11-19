@@ -7,8 +7,9 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_TcpHost_advance
 public import FictionetEngineTcp.Groups.host_TcpHost_service_loop
-public import FictionetEngineTcp.Groups.host_TcpHost_quiet
+public import FictionetEngineTcp.Groups.host_TcpHost_ip_input_loop
 public import FictionetEngineTcp.Groups.host_TcpHost_call
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,7 +43,7 @@ def host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
   B) (WorldInst : host.World W B) (fictionet_coreSourceIIpInputInst :
   fictionet_core.Source I (host.IpInput B))
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-  USERQ DEFER) (now : fictionet_core.Time) (inputs : I) (did : Bool)
+  USERQ DEFER) (inputs : I) (now : fictionet_core.Time) (did : Bool)
   (going : Bool) :
   Result ((host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
     USERQ DEFER) × I × Bool)
@@ -55,7 +56,7 @@ def host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
       host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
         fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
-        fictionet_coreSourceIIpInputInst self now inputs1 did false
+        fictionet_coreSourceIIpInputInst self inputs1 now did false
     | some input =>
       let self1 ←
         host.TcpHost.ip_input fictionet_coreendpointsIpInst
@@ -64,7 +65,7 @@ def host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
       host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
         fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
-        fictionet_coreSourceIIpInputInst self1 now inputs1 true going
+        fictionet_coreSourceIIpInputInst self1 inputs1 now true going
   else ok (self, inputs, did)
 partial_fixpoint
 
@@ -86,29 +87,34 @@ def host.TcpHost.Insts.Fictionet_coreSMIpInput.step
   Result ((Option fictionet_core.Time) × (host.TcpHost P B W N M H SLOTS SENT
     SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) × I)
   := do
-  let (did, self1) ←
-    host.TcpHost.service fictionet_coreendpointsIpInst
+  let (now1, self1) ←
+    host.TcpHost.advance fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst WorldInst self now
-  let b := core.option.Option.is_some self1.held
-  let (self2, did1) ←
-    if b
+  let (did, self2) ←
+    host.TcpHost.service fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst WorldInst self1 now1
+  let b := core.option.Option.is_some self2.held
+  let b1 := core.option.Option.is_some self2.unbinding
+  let (self3, did1) ←
+    if b || b1
     then
       do
-      let (b1, self3) ←
+      let (b2, self4) ←
         host.TcpHost.retry fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self1 now
-      ok (self3, did || b1)
-    else ok (self1, did)
-  let (self3, inputs1, did2) ←
+          corecloneCloneInst WorldInst self2 now1
+      ok (self4, did || b2)
+    else ok (self2, did)
+  let (self4, inputs1, did2) ←
     host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
       fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
-      fictionet_coreSourceIIpInputInst self2 now inputs did1 true
+      fictionet_coreSourceIIpInputInst self3 inputs now1 did1 true
   if did2
-  then ok (some now, self3, inputs1)
-  else ok (self3.earliest, self3, inputs1)
+  then ok (some now1, self4, inputs1)
+  else ok (self4.earliest, self4, inputs1)
 
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::IpInput<B>> for fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/host/mod.rs' -/

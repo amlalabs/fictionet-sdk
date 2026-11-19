@@ -11,7 +11,7 @@ It does not assert a whole-host transition refinement.
 | Requirement | Concrete theorem and scope |
 | --- | --- |
 | RFC 9293 section 3.9.1.1, socket identities | `addressOf_injective`, `pairOf_injective`, `incoming_pair`: the actual IP addresses and codec ports identify the spec pair injectively. |
-| RFC 9293 section 3.9.1.1, passive OPEN and endpoint ownership | `bind_spec`, `bind_listeners_ok`: shared bind errors and allocation, one initialized listener row, and preserved `TcpHostSpec.ListenersOk`. `unbind_spec` identifies the exact row removed and the subsequent passive-origin detach. |
+| RFC 9293 section 3.9.1.1, passive OPEN and endpoint ownership | `bind_spec`, `bind_listeners_ok`: shared bind errors and allocation, one initialized listener row, and preserved `TcpHostSpec.ListenersOk`. `unbind_spec` and `embryonic_spec`: unbind finds the exact listener row, aborts each child it made that is still in SYN-RECEIVED, and removes the row exactly when every abort was taken (RFC 9293 section 3.10.4, CLOSE in LISTEN, T0 03:41). |
 | RFC 9293 section 3.9.1.1, active OPEN source and endpoint selection | `local_for_named_spec`: IP or the named source, family and locality checks, group and directed-broadcast refusal, and the exact named port. `suitable_spec` and `connect_port_spec`: the whole pair must be absent, no listener may overlap, and ephemeral selection is Algorithm 3. Whole connect preservation is OPEN below. |
 | RFC 9293 section 3.10.7, host demultiplexing | `locate_spec`, `find_spec`, `lookup_spec`, `listener_for_spec`, `receive_route`: cache-independent map lookup, live rows before listeners, exact endpoint lookup, backlog gating, and dispatch to that row with `Below.Segment`, LISTEN, or CLOSED. `receive_nonlocal`, `receive_invalid`, `drop_spec`: rejected envelopes change only their drop counter outside quiet time. |
 | RFC 9293 section 3.10.7.1, CLOSED | `closed_report` reuses `TcpEngineRefines.reset_reply_spec`: every newly made report carries exactly `TcpSpec.resetReply`. `closed_ignores_reset`: no reply to RST. An already occupied report slot is retained. |
@@ -20,7 +20,7 @@ It does not assert a whole-host transition refinement.
 | RFC 6056 section 3.3.3, ephemeral ports | `bind_spec`, `connect_port_spec`: the shared `EndpointsProofs.select_port_spec` supplies Algorithm 3's exact port and cursor, with the host's complete-pair and listener-overlap suitability predicate. |
 | IP service boundary, in UDP's layout | `source_address_spec`, `max_sizes_spec`, `advise_spec`: exact arguments and replies; advice occupies the pending slot and is acknowledged unchanged. |
 | RFC 9293 section 3.4.1, each connection's ISS (Steps.lean) | `keyed_iss`, `rowWorld`: the services a row is opened with satisfy `TcpEngineRefines.World.iss` for the host's source and the row's pair, `wireSeq ((source.forPair pair).at now)`, with no hypothesis. |
-| Host slots and reads (Steps.lean) | `answer_next_spec`, `advise_next_spec`, `wake_spec`, `service_quiet`, `retry_none`, `command_step_busy`, `command_step_take`: the answer is pulled once, advice goes to IP first, the wake is `earliest`, and a command step takes a command only with no answer, advice or held call waiting. |
+| Host slots and reads (Steps.lean) | `answer_next_spec`, `advise_next_spec`, `wake_spec`, `service_quiet`, `advance_spec`, `retry_idle`, `command_step_busy`, `command_step_take`: the answer is pulled once, advice goes to IP first, the wake is `earliest`, every step first moves the host clock forward (never back), and a command step takes a command only with no answer, advice, held call or waiting unbind. |
 | A connection as the host steps it (Steps.lean), over `ConnRefines` | `engine_below_spec`, `engine_above_spec`, `engine_reads`: through the host's `One` source, a row's engine step is the TCP machine's `takeBelow` or `takeAbove` on what it took, and `after`'s reads (holds, wake, the next request and notice) are the machine's. Not counted until `ConnRefines` is discharged (`conn_of_events`). |
 
 All theorem names above are in `TcpHostProofs` unless qualified otherwise.
@@ -56,9 +56,9 @@ OPEN:
   backlog adapter with parked listeners and receive followed by passive
   OPEN; its step and run refinements are proved there. Connecting these
   concrete rows to that adapter remains OPEN.
-* A full transition theorem for unbind must compose its passive-origin
-  detach with the per-row relation. `unbind_spec` exposes that operation
-  explicitly rather than pretending connections are unchanged.
+* A full transition theorem for unbind must compose the aborts of its
+  SYN-RECEIVED children (each an `above` with `Abort`) with the per-row
+  relation and H1's host engine step for unbind (the aborts, then the close).
 * The numeric ISS and port-selection results do not establish the secrecy
   or PRF security of a host's entropy source (`TcpSpec.IssSource.Keyed`).
   They use the actual shared hash computation and do not substitute an

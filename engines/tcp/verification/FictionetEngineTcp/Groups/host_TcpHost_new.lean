@@ -114,10 +114,12 @@ def host.TcpHost.new
             report_turn := false,
             pending := none,
             held := none,
+            unbinding := none,
             located := none,
             sending := q,
             earliest := none,
             quiet_until := o1,
+            now := 0#u64,
             drops := a
           }, entropy5)
 

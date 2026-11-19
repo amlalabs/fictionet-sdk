@@ -25,6 +25,7 @@ namespace fictionet_engine_tcp
 structure host.Row (E : Type _) where
   engine : E
   origin : Option fictionet_core.endpoints.Binding
+  counted : Bool
   sending : Bool
   retired : Bool
   wake : Option fictionet_core.Time
