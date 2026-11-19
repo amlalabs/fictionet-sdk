@@ -567,6 +567,11 @@ impl<
         self.tcb.state
     }
 
+    /// RFC 2474 section 3: the DSCP the connection sends with now.
+    pub fn diffserv(&self) -> u8 {
+        self.tcb.diffserv
+    }
+
     /// The connection's clock, in milliseconds.
     pub fn now(&self) -> u64 {
         self.tcb.now
