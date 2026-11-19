@@ -86,12 +86,14 @@ theorem largeSupported : Supported retryCodec crypto largeConfig := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
     _, h21, h22, h23⟩ := s
   refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
-    by decide, h21, h22, h23.withCredentials rfl rfl fun cred hc s hs => ?_⟩
-  simp only [largeConfig, List.mem_singleton] at hc
-  subst hc
-  simp only [largeCredential, List.mem_singleton] at hs
-  subst hs
-  decide
+    by decide, h21, h22, h23.1.withCredentials rfl rfl fun cred hc s hs => ?_,
+    credentialsOk_crypto _ fun cred hc s hs => ?_⟩
+  all_goals
+    simp only [largeConfig, List.mem_singleton] at hc
+    subst hc
+    simp only [largeCredential, List.mem_singleton] at hs
+    subst hs
+    decide
 
 /-- The Certificate entries: each copy of the leaf, with no extensions. -/
 def largeEntries : List CertificateEntry := largeChain.map fun d => ⟨d, []⟩
@@ -234,7 +236,7 @@ theorem largeReplyStep :
         (SendChunks.done largeShared)
   exact Step.send largeShared largeShared (.serverHello serverReply) .encryptedExtensions _
     shared.1 shared.2.1 shared.2.2 (by simp +decide)
-    checks.1 checks.2 serverReply_encodable chunk (by simp only [largeShared, largeHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    checks.1 checks.2 serverReply_encodable chunk chunk.one_record (by simp only [largeShared, largeHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem largeAnsweredIs : largeAnswered.failed = false ∧ largeAnswered.writeClosed = false ∧
     largeAnswered.writeCanceled = false ∧ largeAnswered.phase = .encryptedExtensions ∧
@@ -272,7 +274,7 @@ theorem largeExtensionsStep :
         rfl)
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.encryptedExtensionsG, Tls.extsG,
       Tls.listVec, Tls.extensionG, Tls.Bound.Holds, Tls.vec, serverExtensions, Tls.u16, Tls.be])
-    chunk (by simp only [largeAnswered, largeShared, largeHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
+    chunk chunk.one_record (by simp only [largeAnswered, largeShared, largeHeard, commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 
 theorem largeExtendedIs : largeExtended.failed = false ∧ largeExtended.writeClosed = false ∧
     largeExtended.writeCanceled = false ∧ largeExtended.phase = .serverAuth ∧
@@ -418,7 +420,8 @@ theorem largeCertificateStep : ∃ effects,
     messageEffects retryCodec crypto largeConfig largeExtended .server (.certificate largeCertificate),
     Step.send largeExtended largeSent (.certificate largeCertificate) .serverVerify effects failed
       writeClosed canceled (by simp [phase, psk, largeConfig])
-      largeChecks largeSender largeEncodable chunks largeExtended_outgoing _ _ (Emit.all _ _), ?_⟩
+      largeChecks largeSender largeEncodable chunks (by rw [len, encode_eq''', largeEncode_length])
+      largeExtended_outgoing _ _ (Emit.all _ _), ?_⟩
   simp [compatibilityEffects, messageEffects, len, largeConfig]
 
 /-! ## Why the cursor is needed -/

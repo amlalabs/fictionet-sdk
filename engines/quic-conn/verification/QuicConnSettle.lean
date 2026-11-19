@@ -966,9 +966,47 @@ theorem packet_settles_by_closed (tr : Trace) (urgent : Urgent tr) (punctual : P
   exact packet_settles_by tr urgent punctual path periods outstanding kept eligible backoff m sm m_le
     others (by omega)
 
+/-- RFC 9002 sections 6.2.1 and 6.2.4: on an urgent trace no PTO is `Stuck`. An
+expired PTO is met by a probe or a loss, or a verdict is due first
+(`pto_enabled`), and a due verdict can always be reported (`verdict_enabled`),
+so `Urgent` forbids the clock step. -/
+theorem urgent_no_stuck_pto {tr : Trace} (urgent : Urgent tr) {j : Nat} {sp : Space} :
+    ¬ Stuck tr j (.pto sp) := by
+  rintro ⟨adv, due, disabled⟩
+  have r := tr.reachable (Nat.le_of_lt adv.1)
+  rcases pto_enabled r due with en | ⟨other, n, verdict⟩
+  · exact disabled en
+  · exact urgent j adv (.verdict other n) trivial verdict (verdict_enabled verdict)
+
+/-- `packet_settles_by_closed` without the `Stuck` PTO escape, which an urgent
+trace never takes (`urgent_no_stuck_pto`). -/
+theorem packet_settles_by_urgent (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
+    {start k delay base c number : Nat} {space : Space} {record : Sent}
+    (path : AcksOneOf tr space start k delay) (periods : PeriodsWithin tr space start base)
+    (outstanding : Liveness.Outstanding (tr.state start) space number record)
+    (kept : (tr.state start).discarded space = false)
+    (eligible : space = .application → (tr.state start).phase = .confirmed)
+    (backoff : (tr.state start).ptoCount = c) :
+    ∀ m, start ≤ m → m ≤ tr.steps →
+      (∀ j, start ≤ j → j ≤ m → ∀ sp, sp ≠ space → ∀ n, ¬ SentHeld (tr.state j) (sp, n)) →
+      record.time + (2 * ((tr.state start).now - record.time) + base + 2 ^ c) * (6 * base + 6) ^ k +
+        delay + base < (tr.state m).now →
+      (∃ j, start ≤ j ∧ j < m ∧ PacketResolved tr j space number) ∨
+      (∃ j sp, start ≤ j ∧ j < m ∧ Stuck tr j (.probe sp)) ∨
+      (∃ j, start ≤ j ∧ j < m ∧ AmplificationBlocked (tr.state j)) := by
+  intro m sm m_le others late
+  rcases packet_settles_by_closed tr urgent punctual path periods outstanding kept eligible backoff
+    m sm m_le others late with done_ | ⟨j, sp, sj, jm, stuck | stuck⟩ | blocked
+  · exact .inl done_
+  · exact absurd stuck (urgent_no_stuck_pto urgent)
+  · exact .inr (.inl ⟨j, sp, sj, jm, stuck⟩)
+  · exact .inr (.inr blocked)
+
 #print axioms tracking_step
 #print axioms packet_settles_by
 #print axioms settle_span_le
 #print axioms packet_settles_by_closed
+#print axioms urgent_no_stuck_pto
+#print axioms packet_settles_by_urgent
 
 end QuicConnSpec

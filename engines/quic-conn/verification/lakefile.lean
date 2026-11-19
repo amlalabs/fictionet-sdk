@@ -43,6 +43,11 @@ package quicConnectionProofs where
 -- moves forward (`TlsQuiet`), on TLS's full client walk.
 @[default_target] lean_lib QuicTlsQuiet
 
+-- The client handshake run over TLS's full client walk: `TlsQuiet` met up to
+-- the server's Finished and broken by a held Finished; why the walk cannot
+-- complete a QUIC handshake.
+@[default_target] lean_lib QuicHandshakeRun
+
 -- The packet-number decoder as it was before it used the shared
 -- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
 -- bridge to the shared checked decoder. Nothing imports it.
@@ -84,5 +89,27 @@ package quicConnectionProofs where
 -- packet settles by a closed bound (`packet_settles_by`).
 @[default_target] lean_lib QuicConnSettle
 
+-- RFC 9000 sections 12.3 and 13.2.1; RFC 9002 sections 2 and 6.4: with no
+-- packet from the peer, the sends and the packet numbers of a space are bounded.
+@[default_target] lean_lib QuicConnQuiet
+
 -- `Punctual` met and broken on the client of QuicConnTrackedWitness.
 @[default_target] lean_lib QuicConnTimedWitness
+
+-- RFC 9000 section 13.2.1, RFC 9002 section 6.2.4: a client's owed Initial ACK at
+-- the smallest table (review 1441 QUIC-H2).
+@[default_target] lean_lib QuicConnInitialAck
+
+-- RFC 9000 section 14.1: a 1200-byte Initial ACK with no PADDING (review 1441
+-- QUIC-H2).
+@[default_target] lean_lib QuicConnInitialAckWitness
+
+-- RFC 9002 section 7.6.2: a loss interval before the first RTT sample and one after.
+@[default_target] lean_lib QuicConnCongestionWitness
+
+-- RFC 9001 sections 5.3 and 5.4: the seal at the protection boundary (review
+-- 1441 QUIC-H1).
+@[default_target] lean_lib QuicConnSeal
+
+-- RFC 9000 sections 5.1.1, 5.1.2, 19.15 and 19.16: finite connection ID inventories.
+@[default_target] lean_lib QuicConnCidInventory
