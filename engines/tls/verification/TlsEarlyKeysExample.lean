@@ -69,7 +69,7 @@ theorem earlyStates_failed (j : Nat) : (earlyStates j).failed = false := by
   · exact eConnectedIs.2.2.2
 
 /-- `KeysAgree` on `earlyRun` up to step 7, on independently written keys. -/
-theorem earlyRun_finishedKeys :
+theorem earlyRun_keys :
     ∃ r : LabeledRun earlyCodec keyedCrypto earlyConfig, r.toRun = earlyRun ∧
       KeysAgree earlyCodec keyedCrypto earlyConfig earlyEnvironment r 7 := by
   obtain ⟨r, hr⟩ := earlyRun.labeled
@@ -123,7 +123,7 @@ theorem earlyRun_finishedKeys :
     simp [earlyEnvironment, earlyStates, (eEnded_secrets s early).2]
 
 #print axioms earlyEnvironment_agrees
-#print axioms earlyRun_finishedKeys
+#print axioms earlyRun_keys
 
 end
 
