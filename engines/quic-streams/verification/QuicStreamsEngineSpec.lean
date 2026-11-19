@@ -275,6 +275,10 @@ structure Parameters where
   streamsBidi : Nat
   /-- initial_max_streams_uni (0x09). -/
   streamsUni : Nat
+  /-- RFC 9000 section 4.6: this endpoint's trusted configuration, not a
+  transport parameter; the most live stream rows of type `k` it keeps.
+  How many streams to advertise is left to the implementation. -/
+  liveCapacity : Nat → Nat := fun _ => streamBound
 
 /-- RFC 9000 sections 4.6, 16 and 18.2: the connection has validated the
 parameters; a stream count above 2^60 is a TRANSPORT_PARAMETER_ERROR there. -/
@@ -285,6 +289,7 @@ structure Parameters.Valid (p : Parameters) : Prop where
   uni : p.uni < bound
   streamsBidi : p.streamsBidi ≤ streamBound
   streamsUni : p.streamsUni ≤ streamBound
+  live : ∀ k, k < 4 → (if k < 2 then p.streamsBidi else p.streamsUni) ≤ p.liveCapacity k
 
 /-- RFC 9000 sections 2.2, 3, 4.5 and 13.3: offsets are absolute, byte
 histories persist, and sparse acknowledgement is distinct from the highest
@@ -339,8 +344,6 @@ structure Stream where
   peerStop : Option Nat := none
   /-- RFC 9000 section 3.3: also remembered when a reset signal is suppressed. -/
   resetSeen : Bool := false
-  /-- RFC 9000 section 3.4: closed notification is emitted at most once. -/
-  retired : Bool := false
   /-- RFC 9000 section 2.2: ordered delivery is always available; the
   application may opt into an additional unordered interface before reading. -/
   ordered : Bool := true
@@ -382,6 +385,9 @@ structure Machine where
   sendLimits : Limits
   /-- Connection receive capacity (RFC 9000 section 4.1). -/
   connectionWindow : UInt64
+  /-- RFC 9000 sections 4.1 and 4.5: what retired streams add to every
+  connection total; an implementation keeps one counter per total it uses. -/
+  retiredTotal : (Stream → Nat) → Nat := fun _ => 0
 
 /-- RFC 9000 section 2.1: the initiator bit is relative to the local endpoint. -/
 def Local (m : Machine) (id : Nat) : Bool := (id % 2 == 1) == m.server
@@ -493,11 +499,36 @@ def prepare (m : Machine) (id : Nat) (sending : Bool) :
       else if id / 4 ≥ m.nameLimit (id % 4) then .error .streamLimit
       else .ok (openThrough m id, initial m id, opened m id)
 
+/-- RFC 9000 sections 2.1 and 4.5: a name that was created (it is below the
+type's next name) and whose row was retired. `sending` as in `prepare`. -/
+def RetiredName (m : Machine) (id : Nat) (sending : Bool) : Prop :=
+  id < bound ∧ ¬ (id % 4 ≥ 2 ∧ Local m id ≠ sending) ∧
+    id / 4 < m.nextNames (id % 4) ∧ m.streams id = none
+
+/-- RFC 9000 sections 2.1 and 4.5: the retired-name check is decidable. -/
+instance (m : Machine) (id : Nat) (sending : Bool) : Decidable (RetiredName m id sending) := by
+  unfold RetiredName
+  infer_instance
+
+/-- RFC 9000 sections 2.1 and 3.4: the live rows of stream type `k`. -/
+noncomputable def LiveRows (m : Machine) (k : Nat) : Nat :=
+  ((Finset.range bound).filter (fun i => i % 4 = k ∧ (m.streams i).isSome)).card
+
+/-- RFC 9000 sections 4.6 and 19.11: names of type `k` the peer may still open
+under the cumulative limit. -/
+def Reserved (m : Machine) (k : Nat) : Nat := m.nameLimit k - m.nextNames k
+
+/-- RFC 9000 section 4.6: for every type the peer opens, the live rows plus the
+names it may still open fit this endpoint's row capacity. -/
+def RowsReserved (m : Machine) : Prop :=
+  ∀ k, k < 4 → Local m k = false → LiveRows m k + Reserved m k ≤ m.localParameters.liveCapacity k
+
 /-- RFC 9000 sections 4.1 and 19.9: connection totals add one quantity over all
-streams ever created. Retired streams stay in the sum. This finite sum is
+streams ever created. Retired streams stay in every total through
+`retiredTotal`. This finite sum is
 mathematical accounting; implementations can maintain it incrementally. -/
 noncomputable def total (m : Machine) (f : Stream → Nat) : Nat :=
-  ∑ i ∈ Finset.range bound, ((m.streams i).map f).getD 0
+  (∑ i ∈ Finset.range bound, ((m.streams i).map f).getD 0) + m.retiredTotal f
 
 /-- RFC 9000 sections 4.1, 4.4 and 19.9: highest offsets, not payload lengths,
 are summed. -/
@@ -714,24 +745,31 @@ inputs have an outcome. Error checking occurs before effects are released.
 MAX values use max, so values that do not increase a limit are ignored (4.1,
 4.6, 19.11 MUST). Blocked frames grant no credit and change nothing but
 stream creation. STOP_SENDING in Ready or Send MUST produce RESET_STREAM
-(3.5); in Data Sent the engine may defer it, and then records the request. -/
+(3.5); in Data Sent the engine may defer it, and then records the request.
+Frames on a retired name are ignored: section 4.5 makes FINAL_SIZE_ERROR
+after close optional; the protocol specification keeps the SHOULD. -/
 noncomputable def receiveFrame (c : Choice) (m : Machine) (f : Frame) :
     Except Error (Machine × List Effect) :=
   match f with
   | .stream id offset bytes fin =>
+      if offset + bytes.length ≥ bound then .error .encoding else
+      if RetiredName m id false then .ok (m, []) else
       match prepare m id false with
       | .error e => .error e
       | .ok (p, s, events) => commit p id events (receiveData c s offset bytes fin)
   | .resetStream id error size =>
+      if error ≥ bound ∨ size ≥ bound then .error .encoding else
       if c.ignoreUnopened = true ∧ id < bound ∧ id % 4 < 2 ∧
           Local m id = true ∧ m.streams id = none ∧ error < bound ∧ size < bound ∧
           size ≤ initialReceiveLimit m id ∧ received m + size ≤ m.receiveMaxData
       then .ok (m, []) else
+      if RetiredName m id false then .ok (m, []) else
       match prepare m id false with
       | .error e => .error e
       | .ok (p, s, events) => commit p id events (receiveReset c s error size)
   | .stopSending id error =>
       if error ≥ bound then .error .encoding else
+      if RetiredName m id true then .ok (m, []) else
       match prepare m id true with
       | .error e => .error e
       | .ok (p, s, events) =>
@@ -748,6 +786,7 @@ noncomputable def receiveFrame (c : Choice) (m : Machine) (f : Frame) :
           else .ok (replace p id s, events)
   | .maxStreamData id maximum =>
       if maximum ≥ bound then .error .encoding else
+      if RetiredName m id true then .ok (m, []) else
       match prepare m id true with
       | .error e => .error e
       | .ok (p, s, events) => .ok (replace p id { s with peerLimit := max s.peerLimit maximum }, events)
@@ -755,6 +794,7 @@ noncomputable def receiveFrame (c : Choice) (m : Machine) (f : Frame) :
       if maximum ≥ bound then .error .encoding else
       if c.ignoreUnopened = true ∧ id < bound ∧ id % 4 < 2 ∧
           Local m id = true ∧ m.streams id = none then .ok (m, []) else
+      if RetiredName m id false then .ok (m, []) else
       match prepare m id false with
       | .error e => .error e
       | .ok (p, _, events) => .ok (p, events)
@@ -777,13 +817,23 @@ theorem stop_after_loss_resets {m p : Machine} {s : Stream} {c : Choice}
     (phase : s.send = .dataSent) (lost : HasLost s) :
     ∃ next effects, receiveFrame c m (.stopSending id error) = .ok (next, effects) ∧
       ∃ resetCode size, .wire (.resetStream s.id resetCode size) ∈ effects := by
+  have active : ¬ RetiredName m id true := by
+    rintro ⟨small, direction, _, empty⟩
+    unfold prepare at prepared
+    simp only [ite_eq_right (by omega : ¬ id ≥ bound), ite_eq_right direction, empty] at prepared
+    split_ifs at prepared
+    simp_all only [Except.ok.injEq,
+      Prod.mk.injEq]
+    obtain ⟨_, rfl, _⟩ := prepared
+    simp only [initial] at phase
+    split at phase <;> cases phase
   let stopped := { s with peerStop := s.peerStop.or (some error) }
   have lost' : HasLost stopped := lost
   have phase' : stopped.send = .dataSent := phase
   have immediate : stopped.send = .ready ∨ stopped.send = .send ∨
       (stopped.send = .dataSent ∧ (c.deferReset = false ∨ HasLost stopped)) :=
     Or.inr (Or.inr ⟨phase', Or.inr lost'⟩)
-  simp only [receiveFrame, ite_eq_right (by omega : ¬ error ≥ bound), prepared]
+  simp only [receiveFrame, ite_eq_right (by omega : ¬ error ≥ bound), ite_eq_right active, prepared]
   rw [ite_eq_left immediate]
   exact ⟨_, _, rfl, c.resetCode.getD error, s.sendFinal.getD s.emitted,
     by simp [resetFrame, resetSend, phase]⟩
@@ -1266,10 +1316,14 @@ inductive MachineStep : Machine → Action → List Effect → Machine → Prop 
       (window : maximum ≤ total m released + m.connectionWindow.toNat) :
       MachineStep m (.transmit (.maxData maximum)) [.wire (.maxData maximum)]
         { m with receiveMaxData := max m.receiveMaxData maximum }
-  /-- 4.6 and 19.11: MAX_STREAMS for a type the peer opens; a smaller one has no effect. -/
+  /-- RFC 9000 sections 2.4, 4.6 and 19.11: MAX_STREAMS for a type the peer
+  opens; a smaller one has no effect. Never advertise more than the
+  application accepts, or more names than free rows. -/
   | maxStreams (live : m.closed = false)
       (kind : k = (if m.server then 0 else 1) + (if dir = .uni then 2 else 0))
-      (range : maximum ≤ streamBound) :
+      (range : maximum ≤ streamBound)
+      (accepted : maximum ≤ m.acceptLimit k)
+      (room : LiveRows m k + (maximum - m.nextNames k) ≤ m.localParameters.liveCapacity k) :
       MachineStep m (.transmit (.maxStreams dir maximum)) [.wire (.maxStreams dir maximum)]
         { m with nameLimit := fun j => if j = k then max (m.nameLimit k) maximum else m.nameLimit j }
   /-- 4.1 and 19.12: DATA_BLOCKED at the connection limit. -/
@@ -1283,13 +1337,14 @@ inductive MachineStep : Machine → Action → List Effect → Machine → Prop 
       (atLimit : m.nextNames k = m.nameLimit k) (waiting : m.openDemand dir = true) :
       MachineStep m (.transmit (.streamsBlocked dir (m.nameLimit k)))
         [.wire (.streamsBlocked dir (m.nameLimit k))] m
-  /-- 3.4: a stream whose parts are both terminal is reported closed; its
-  accounting stays (4.6 and 19.11: closed streams count toward limits). -/
+  /-- RFC 9000 sections 3.4 and 4.5: the row is deleted; its name stays used
+  (`nextNames`), its credit stays spent (`nameLimit`), and its totals stay
+  counted (`retiredTotal`). -/
   | retire (live : m.closed = false) (member : m.streams name = some s)
-      (send : SendTerminal s.send) (receive : ReceiveTerminal s.receive)
-      (first : s.retired = false) :
+      (send : SendTerminal s.send) (receive : ReceiveTerminal s.receive) :
       MachineStep m (.retire name) [.deliver (.closed name)]
-        (replace m name { s with retired := true })
+        { m with streams := Function.update m.streams name none,
+                 retiredTotal := fun f => m.retiredTotal f + f s }
   /-- 10 and 19.19: the connection reports closure (idle timeout, draining). -/
   | closed : MachineStep m .closed
       (if m.closed then [] else [.deliver (.connectionClosed none)]) { m with closed := true }
@@ -1306,12 +1361,11 @@ inductive MachineStep : Machine → Action → List Effect → Machine → Prop 
 /-! ## Safety invariants -/
 
 /-- RFC 9000 sections 2.1 and 4.6: stream IDs are bounded and each stream sits
-under its own ID, all lower names of a type exist, and each type's cumulative
+under its own ID, and each type's cumulative
 count stays within its advertised limit, itself at most 2^60. -/
 structure Names (m : Machine) : Prop where
   keyed : ∀ id s, m.streams id = some s → s.id = id ∧ id < bound ∧ id / 4 < m.nextNames (id % 4)
   limits : ∀ kind, kind < 4 → m.nextNames kind ≤ m.nameLimit kind ∧ m.nameLimit kind ≤ streamBound
-  lower : ∀ kind n, kind < 4 → n < m.nextNames kind → (m.streams (4 * n + kind)).isSome
 
 /-- RFC 9000 sections 2.2, 3.1, 3.2, 4.1 and 4.5: per-stream safety facts. -/
 structure StreamSafe (s : Stream) : Prop where
@@ -1345,6 +1399,9 @@ structure FlowControl (m : Machine) : Prop where
   claimedLimit : claimed m ≤ m.peerMaxData
   receivedLimit : received m ≤ m.receiveMaxData
   streams : ∀ id s, m.streams id = some s → StreamSafe s
+  /-- RFC 9000 sections 4.1 and 4.5: the retired totals are sums over streams
+  that were safe when their rows were deleted. -/
+  retired : ∃ ss : List Stream, (∀ s ∈ ss, StreamSafe s) ∧ ∀ f, m.retiredTotal f = (ss.map f).sum
 
 /-- RFC 9000 section 18.2: the validated parameters stay as they were. -/
 def Valid (m : Machine) : Prop := m.localParameters.Valid ∧ m.peerParameters.Valid
@@ -1633,7 +1690,7 @@ def WriteBlockedNotificationNeeded (id : Nat) (m : Machine) : Prop :=
 /-- RFC 9000 sections 2.4 and 3.4: both halves terminal means closed. -/
 def RetirementNeeded (id : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ SendTerminal s.send ∧
-    ReceiveTerminal s.receive ∧ s.retired = false
+    ReceiveTerminal s.receive
 
 /-- RFC 9000 sections 2.4, 3 and 4: the engine's own outputs, frames it sends
 and signals it delivers to the
@@ -2003,7 +2060,7 @@ example : ReceiveStep .receive .fin .sizeKnown ∧
 
 /-- RFC 9000 section 19.11: server uni limit three permits three, seven,
 and eleven but rejects fifteen at preparation, including its implicit lower streams. -/
-private def threeStreams : Parameters := ⟨100, 100, 100, 100, 3, 3⟩
+private def threeStreams : Parameters := ⟨100, 100, 100, 100, 3, 3, fun _ => streamBound⟩
 
 example : (prepare (init false threeStreams threeStreams) 11 false).isOk = true := by
   decide
