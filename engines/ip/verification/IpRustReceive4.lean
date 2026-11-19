@@ -16,6 +16,8 @@ these are the spec's checks:
 * `loopback4_spec`, `class_e4_spec`, `groups_conf`, `destined4_spec`,
   `valid_source4_spec`, `addressed4_spec`: the address checks are the
   configuration view's (`conf`).
+* `single_host4_spec`, `may_report4_spec`: whether an error about the
+  datagram may be sent is `IpSpec.mayReport4` (RFC 1122 3.2.2).
 * `packet4_malformed`, `packet4_misaddressed`: the two silent discards of
   `packet4` as `LowerStep`s (`Receive4.malformed`, `Receive4.misaddressed`):
   the engine is unchanged and the spec admits the drop, which leaves the
@@ -226,6 +228,28 @@ theorem valid_source4_spec (c : config.Config) (Q S F H : Usize) (a : U32) :
   · simp only [mx, ↓reduceIte, decide_false, Bool.not_false, Bool.true_and]
     cases decide (a ∈ listed c.broadcast4) <;> simp [Bool.and_assoc]
 
+/-- RFC 1122 3.2.2: a source that defines a single host (`IpSpec.singleHost4`). -/
+theorem single_host4_spec (c : config.Config) (Q S F H : Usize) (a : U32) :
+    engine.Config.single_host4 c a = ok (IpSpec.singleHost4 (conf c Q S F H) (a4 a)) := by
+  obtain ⟨y, hy, hv⟩ := shift24 a
+  unfold engine.Config.single_host4
+  rw [hy, bind_ok]
+  have e : IpSpec.singleHost4 (conf c Q S F H) (a4 a) =
+      (byteAt (a4 a) 0 != 0 && IpSpec.validSource4 (conf c Q S F H) (a4 a)) := by
+    simp only [IpSpec.singleHost4, IpSpec.validSource4]
+    cases IpSpec.loopback4 (a4 a) <;> cases IpSpec.limited4 (a4 a) <;>
+      cases (conf c Q S F H).broadcast4 (a4 a) <;> cases IpSpec.multicast4 (a4 a) <;>
+      cases IpSpec.classE4 (a4 a) <;> simp
+  rw [e, byte0_a4]
+  by_cases z : y = 0#u32
+  · have : a.val / 16777216 = 0 := by rw [← hv, z]; rfl
+    simp [z, this]
+  · have : a.val / 16777216 ≠ 0 := by
+      intro h; exact z (UScalar.eq_of_val_eq (by rw [hv, h]; rfl))
+    have t : (a.val / 16777216 != 0) = true := by simpa using this
+    simp only [z, ↓reduceIte]
+    rw [valid_source4_spec c Q S F H, t, Bool.true_and]
+
 section Receive
 
 variable {B : Type} (bytes : B → List U8)
@@ -264,6 +288,49 @@ theorem addresses4 (sl : Slice U8) (long : 20 ≤ sl.val.length) :
   refine ⟨src, dst, hsrc, hdst, ?_, ?_⟩
   · exact slice_a4 _ 12 src (by omega) (by rw [octets_length]; omega) (by simpa using vs)
   · exact slice_a4 _ 16 dst (by omega) (by rw [octets_length]; omega) (by simpa using vd)
+
+/-- RFC 1122 3.2.2: `may_report4` on a datagram of at least 20 octets with
+header length `ihl` is `IpSpec.mayReport4`. -/
+theorem may_report4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (d : Slice U8) (ihl : Usize) (link : types.LinkCast)
+    (long : 20 ≤ d.val.length) (hihl : ihl.val = FictionetSpec.Ip.v4Ihl (octets d.val) * 4) :
+    receive.Ip.may_report4 inst s d ihl link =
+      ok (IpSpec.mayReport4 (conf s.config Q S F H) (octets d.val) (linkCast link)) := by
+  obtain ⟨src, dst, hsrc, hdst, es, ed⟩ := addresses4 d long
+  obtain ⟨pr, hpr, hprv⟩ := byte_at_spec d 9#usize
+  obtain ⟨k, hk, hkv⟩ := byte_at_spec d ihl
+  obtain ⟨f, hf, hfv⟩ := ok_of_spec (be16_val d 6#usize (by simp))
+  have frag : (f &&& 8191#u16).val = FictionetSpec.Ip.v4FragmentOffset (octets d.val) := by
+    rw [UScalar.val_and, show (8191#u16).val = 2 ^ 13 - 1 from rfl,
+      Nat.and_two_pow_sub_one_eq_mod, hfv]
+    simp [FictionetSpec.Ip.v4FragmentOffset, FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat,
+      List.range_succ]
+  have fragb : (f &&& 8191#u16 != 0#u16) =
+      (FictionetSpec.Ip.v4FragmentOffset (octets d.val) != 0) := by
+    rw [Bool.eq_iff_iff]
+    simp only [bne_iff_ne, ne_eq, u_eq, frag]
+    rfl
+  unfold receive.Ip.may_report4
+  simp only [hpr, hk, bind_ok, hdst, broadcast_to4_spec s.config Q S F H, multicast4_spec,
+    types.LinkCast.Insts.CoreCmpPartialEqLinkCast.eq, hf, lift, hsrc,
+    single_host4_spec s.config Q S F H, u_eq, hkv, hprv, fragb, hihl, IpSpec.mayReport4, ed, es,
+    IpSpec.icmpError4, FictionetSpec.Ip.v4Protocol]
+  simp only [show (9#usize).val = 9 from rfl, show (1#u8).val = 1 from rfl,
+    show (3#u8).val = 3 from rfl, show (4#u8).val = 4 from rfl, show (5#u8).val = 5 from rfl,
+    show (11#u8).val = 11 from rfl, show (12#u8).val = 12 from rfl]
+  generalize byteAt (octets d.val) 9 = P
+  generalize byteAt (octets d.val) (FictionetSpec.Ip.v4Ihl (octets d.val) * 4) = K
+  generalize FictionetSpec.Ip.v4FragmentOffset (octets d.val) = Fo
+  generalize IpSpec.singleHost4 (conf s.config Q S F H) (a4 src) = SH
+  cases link <;>
+    cases IpSpec.broadcastTo4 (conf s.config Q S F H) (a4 dst) <;>
+    cases IpSpec.multicast4 (a4 dst) <;>
+    simp [linkCast, types.LinkCast.read_discriminant]
+  all_goals
+    have : K = 3 ∨ K = 4 ∨ K = 5 ∨ K = 11 ∨ K = 12 ∨
+        (K ≠ 3 ∧ K ≠ 4 ∧ K ≠ 5 ∧ K ≠ 11 ∧ K ≠ 12) := by omega
+    rcases this with h | h | h | h | h | ⟨h3, h4, h5, h11, h12⟩ <;>
+      by_cases hp : P = 1 <;> by_cases hf : Fo = 0 <;> cases SH <;> simp_all
 
 /-- RFC 1122 3.2.1.1, 3.2.1.2 (`Receive4.malformed`): a datagram that is not
 `WellFormed4` is silently discarded; the engine is unchanged. -/
