@@ -1893,3 +1893,30 @@ fn last_free_identification() {
     assert!(e.step(Message::Send(udp_send([192, 0, 2, 10], false, &[1]))));
     let _ = sent_id(&mut e);
 }
+
+/// With one default gateway, negative advice moves no route and queues no
+/// notice (`IpSpec.Rerouted` leaves the entry), so a full upper queue does
+/// not stop the gateway being marked failed (`Transition.adviseNegative`).
+#[test]
+fn negative_advice_with_one_gateway_needs_no_queue_room() {
+    let mut e = engine();
+    let remote = [198, 51, 100, 7];
+    assert!(e.step(Message::Send(udp_send(remote, false, &[1]))));
+    let _ = e.take_transmitted();
+    while e.received.len() < 64 {
+        assert!(e.step(Message::SetTtl(0)));
+    }
+    let gateway = Address::V4(u32::from_be_bytes(GATEWAY4));
+    assert!(!e.failed_gateway(&gateway));
+    let before = e.storage();
+    assert!(e.step(Message::Advise {
+        positive: false,
+        local: Address::V4(u32::from_be_bytes(HOST4)),
+        remote: Address::V4(u32::from_be_bytes(remote)),
+        tos: 0,
+    }));
+    assert!(e.failed_gateway(&gateway));
+    assert_eq!(e.received.len(), 64);
+    assert_eq!(e.storage(), before + 1 + gateway.octets());
+    assert_eq!(recount(&mut e), e.storage());
+}

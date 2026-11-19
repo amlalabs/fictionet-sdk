@@ -21,6 +21,7 @@ public import FictionetEngineIp.Groups.types_Fifo
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_Config_gateway_count
 public import FictionetEngineIp.Groups.engine_Config_gateway
+public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.engine_Ip_failed_gateway_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,10 +40,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::all_failed]: loop 0:
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::others_failed]: loop 0:
     Source: 'engines/ip/src/engine.rs' -/
 @[rust_loop]
-def engine.Ip.all_failed_loop
+def engine.Ip.others_failed_loop
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (i : Std.U64) (i1 : Std.U64) (i2 : Std.U8) (i3 : Std.U8)
@@ -57,13 +58,15 @@ def engine.Ip.all_failed_loop
   (l2 : types.Links (engine.Fragment B) F) (f1 : types.Fifo engine.Recent H)
   (f2 : types.Fifo (engine.Sent B) H) (r : types.Rows engine.PathMtu H)
   (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H)
-  (c2 : config.Config) (ipv6 : Bool) (n : Std.Usize) (i7 : Std.Usize) :
+  (c2 : config.Config) (ipv6 : Bool) (g : types.Address) (n : Std.Usize)
+  (i7 : Std.Usize) :
   Result Bool
   := do
   if i7 < n
   then
-    let a1 ← engine.Config.gateway c2 ipv6 i7
-    let b ←
+    let c3 ← engine.Config.gateway c2 ipv6 i7
+    let b ← types.Address.same c3 g
+    let b1 ←
       engine.Ip.failed_gateway bufferBufferInst
         {
           now := i,
@@ -89,30 +92,30 @@ def engine.Ip.all_failed_loop
           routes := r1,
           failed := r2,
           config := c2
-        } a1
-    if b
-    then
+        } c3
+    if (¬ b) && (¬ b1)
+    then ok false
+    else
       let i8 ← i7 + 1#usize
-      engine.Ip.all_failed_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 f l c
-        a i6 l1 c1 l2 f1 f2 r r1 r2 c2 ipv6 n i8
-    else ok false
+      engine.Ip.others_failed_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 f l
+        c a i6 l1 c1 l2 f1 f2 r r1 r2 c2 ipv6 g n i8
   else ok true
 partial_fixpoint
 
-/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::all_failed]:
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::others_failed]:
     Source: 'engines/ip/src/engine.rs' -/
-def engine.Ip.all_failed
+def engine.Ip.others_failed
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (ipv6 : Bool) :
+  (self : engine.Ip B Q S F H) (ipv6 : Bool) (g : types.Address) :
   Result Bool
   := do
   let n ← engine.Config.gateway_count self.config ipv6
-  engine.Ip.all_failed_loop bufferBufferInst self.now self.storage self.ttl
-    self.hop_limit self.ids self.error_credit self.error_send_credit
+  engine.Ip.others_failed_loop bufferBufferInst self.now self.storage 
+    self.ttl self.hop_limit self.ids self.error_credit self.error_send_credit
     self.received self.transmitted self.icmp self.delivered
     self.delivered_chain self.serials self.next_serial self.slots
     self.slot_chain self.fragments self.recent self.sent self.paths self.routes
-    self.failed self.config ipv6 n 0#usize
+    self.failed self.config ipv6 g n 0#usize
 
 end fictionet_engine_ip

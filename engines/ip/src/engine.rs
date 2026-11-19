@@ -1247,12 +1247,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         None
     }
 
-    /// Whether every default gateway of the family is judged failed.
-    fn all_failed(&self, ipv6: bool) -> bool {
+    /// Whether every default gateway of the family other than `g` is judged
+    /// failed: once `g` is marked, every default has failed.
+    fn others_failed(&self, ipv6: bool, g: &Address) -> bool {
         let n = self.config.gateway_count(ipv6);
         let mut i = 0;
         while i < n {
-            if !self.failed_gateway(&self.config.gateway(ipv6, i)) {
+            let c = self.config.gateway(ipv6, i);
+            if !c.same(g) & !self.failed_gateway(&c) {
                 return false;
             }
             i += 1;
@@ -1261,13 +1263,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// The gateway a route through the failed `g` moves to
-    /// (`IpSpec.Rerouted`, `IpSpec.Usable`): one not judged failed, else,
-    /// when all have failed, any other.
+    /// (`IpSpec.Rerouted`, `IpSpec.Usable`, judged as if `g` were already
+    /// marked failed): one not judged failed, else, when all have failed,
+    /// any other.
     fn replacement(&self, ipv6: bool, g: &Address) -> Option<Address> {
         match self.other_gateway(ipv6, g, true) {
             Some(c) => Some(c),
             None => {
-                if self.all_failed(ipv6) {
+                if self.others_failed(ipv6, g) {
                     self.other_gateway(ipv6, g, false)
                 } else {
                     None
@@ -1311,10 +1314,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Gateway `g` failed (RFC 1122 3.3.1.4): mark it, move every route
     /// through it to another usable default, notify the users of the moved
-    /// routes, and cancel pending probes on them.
+    /// routes, and cancel pending probes on them. With no other default
+    /// the routes stay and no notice is queued, so none is charged.
     fn gateway_failed(&mut self, g: Address) -> bool {
         let ipv6 = g.is_v6();
-        let (moved, octets) = self.routes_through(&g);
+        let next = self.replacement(ipv6, &g);
+        let charged = match next {
+            Some(_) => self.routes_through(&g),
+            None => (0, 0),
+        };
+        let moved = charged.0;
+        let octets = charged.1;
         if moved as usize > Q - self.received.len() {
             return false;
         }
@@ -1333,7 +1343,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.unfail(&g);
         let _ = self.failed.push(g);
         self.storage += 1 + g.octets();
-        let next = self.replacement(ipv6, &g);
         if let Some(n) = next {
             self.reroute(&g, n);
         }
