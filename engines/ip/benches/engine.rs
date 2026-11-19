@@ -527,6 +527,30 @@ fn send4(bencher: Bencher) {
 }
 
 #[divan::bench]
+fn send4_discover(bencher: Bencher) {
+    // As `send4`, with Path MTU Discovery on: the sent history keeps the
+    // prefix a quote can cover (548 octets), copied out of the payload's
+    // larger buffer (`sent_prefix`). A datagram over 576 octets goes only
+    // with the receiver's assurance (RFC 1122 3.3.3), so the send gives one.
+    let mut c = config(9000);
+    c.discover4 = true;
+    let mut e = Box::new(Engine::new(c, 0).expect("valid configuration"));
+    let payload = buf(data());
+    let request = || {
+        let mut r = request4(&payload, 1400, true);
+        r.receiver_limit = Some(9000);
+        r
+    };
+    let mut octets = 0usize;
+    let calls = Bench::new(bencher).bytes(1400).run(|| {
+        let e = black_box(&mut *e);
+        assert!(e.step(Message::Send(request())));
+        octets += e.take_transmitted().expect("a frame").length();
+    });
+    assert_eq!(octets as u64, 1420 * calls, "every datagram sent whole");
+}
+
+#[divan::bench]
 fn send4_fragmented(bencher: Bencher) {
     // 3000 octets over an MTU of 1500: 1480, 1480 and 40 data octets.
     let mut e = engine(1500);
