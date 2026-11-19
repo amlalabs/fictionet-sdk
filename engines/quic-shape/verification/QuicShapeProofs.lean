@@ -350,15 +350,98 @@ theorem slot_spec (s : PacketSpace) (hr : Ring s) (number : U64)
 
 attribute [step] slot_spec
 
-theorem release_spec (s : PacketSpace) (bytes : U64) :
-    s.release bytes ⦃ r => SameShape r s ∧ r.in_flight.val ≤ s.in_flight.val ⦄ := by
+theorem release_exact (s : PacketSpace) (bytes : U64) :
+    s.release bytes ⦃ r =>
+      r = { s with in_flight := r.in_flight } ∧
+        r.in_flight.val = s.in_flight.val - bytes.val ⦄ := by
   unfold PacketSpace.release
   split
   · step*
-    simp_all [SameShape]
-  · simp [SameShape]
+  · have : s.in_flight.val ≤ bytes.val := by scalar_tac
+    simp [Nat.sub_eq_zero_of_le this]
 
-attribute [step] release_spec
+attribute [step] release_exact
+
+theorem release_spec (s : PacketSpace) (bytes : U64) :
+    s.release bytes ⦃ r => SameShape r s ∧ r.in_flight.val ≤ s.in_flight.val ⦄ := by
+  apply WP.spec_mono (release_exact s bytes)
+  intro r ⟨state, charge⟩
+  refine ⟨?_, by omega⟩
+  unfold SameShape
+  rw [state]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Every visit counts once. The first ACK marks exactly its row, and only
+an outstanding row releases flight. The rest of the packet space is framed. -/
+def RowAcknowledged (s : PacketSpace) (summary : Summary) (row : Usize)
+    (space : PacketSpace) (stats : Summary) : Prop :=
+  stats = { summary with visited := stats.visited, acked := stats.acked } ∧
+  stats.visited.val = summary.visited.val + 1 ∧
+  (if s.sent_acknowledged.val.getD row.val false then
+    space = s ∧ stats.acked = summary.acked
+  else if s.sent_outstanding.val.getD row.val false then
+    space = { s with
+      sent_acknowledged := s.sent_acknowledged.set row true
+      sent_outstanding := s.sent_outstanding.set row false
+      in_flight := space.in_flight } ∧
+      stats.acked.val = summary.acked.val + 1 ∧
+      space.in_flight.val = s.in_flight.val - (s.sent_bytes.val.getD row.val 0#u64).val
+  else
+    space = { s with sent_acknowledged := s.sent_acknowledged.set row true } ∧
+      stats.acked.val = summary.acked.val + 1)
+
+theorem acknowledge_exact (s : PacketSpace) (hr : Ring s) (number : U64) (summary : Summary)
+    (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val)
+    (hv : summary.visited.val < U64.max)
+    (ha : s.sent_acknowledged.val.getD ((s.head.val + (number.val - s.base.val)) % 128) false = false →
+      summary.acked.val < U64.max) :
+    s.acknowledge number summary ⦃ r =>
+      ∃ row : Usize, row.val = (s.head.val + (number.val - s.base.val)) % 128 ∧
+        RowAcknowledged s summary row r.1 r.2 ⦄ := by
+  unfold PacketSpace.acknowledge
+  step with slot_value s hr number lo hi as ⟨row, index⟩
+  have within : row.val < 128 := index ▸ Nat.mod_lt _ (by decide)
+  step as ⟨visited, incremented⟩
+  step as ⟨acknowledged, readAck⟩
+  have ackBit : s.sent_acknowledged.val.getD row.val false = acknowledged := by
+    rw [List.getD, List.getElem?_eq_getElem (by simpa using within), ← readAck]
+    rfl
+  split
+  · rename_i seen
+    simp only [WP.spec_ok]
+    refine ⟨row, index, ?_⟩
+    unfold RowAcknowledged
+    rw [ackBit, ite_eq_left seen]
+    exact ⟨rfl, incremented, rfl, rfl⟩
+  · rename_i fresh
+    have counterFits : summary.acked.val < U64.max := by
+      apply ha
+      rw [← index, ackBit]
+      exact Bool.eq_false_iff.mpr fresh
+    step as ⟨_, writeBack, _, recorded⟩
+    step as ⟨acked, counted⟩
+    step as ⟨outstanding, readFlight⟩
+    have flightBit : s.sent_outstanding.val.getD row.val false = outstanding := by
+      rw [List.getD, List.getElem?_eq_getElem (by simpa using within), ← readFlight]
+      rfl
+    split
+    · rename_i inFlight
+      step as ⟨flightRows, marked⟩
+      step as ⟨bytes, readBytes⟩
+      step as ⟨after, exactState, exactFlight⟩
+      have charge : s.sent_bytes.val.getD row.val 0#u64 = bytes := by
+        rw [List.getD, List.getElem?_eq_getElem (by simpa using within), ← readBytes]
+        rfl
+      refine ⟨row, index, ?_⟩
+      unfold RowAcknowledged
+      rw [ackBit, ite_eq_right fresh, flightBit, ite_eq_left inFlight, charge]
+      exact ⟨rfl, incremented, by simpa [recorded, marked] using exactState, counted, exactFlight⟩
+    · rename_i noFlight
+      simp only [WP.spec_ok]
+      refine ⟨row, index, ?_⟩
+      unfold RowAcknowledged
+      rw [ackBit, ite_eq_right fresh, flightBit, ite_eq_right noFlight]
+      exact ⟨rfl, incremented, by rw [recorded], counted⟩
 
 /-- RFC 9000 section 13.1: acknowledging one tracked number visits one row
 and newly acknowledges at most one packet. -/
@@ -366,16 +449,33 @@ theorem acknowledge_spec (s : PacketSpace) (hr : Ring s) (number : U64) (summary
     (lo : s.base.val ≤ number.val) (hi : number.val < s.base.val + s.len.val)
     (hv : summary.visited.val < U64.max) (ha : summary.acked.val < U64.max) :
     s.acknowledge number summary ⦃ r => SameShape r.1 s ∧ Walked r.2 summary 1 ⦄ := by
-  unfold PacketSpace.acknowledge
-  step as ⟨row, hrow⟩
-  step as ⟨visited, incremented⟩
-  step as ⟨acknowledged, readAck⟩
-  split
-  · simp [WP.spec_ok, SameShape, Walked, incremented]
-  · step as ⟨verdict, recorded⟩
-    step as ⟨acked, counted⟩
-    step as ⟨outstanding, readFlight⟩
-    split <;> (step*; simp_all [SameShape, Walked])
+  apply WP.spec_mono (acknowledge_exact s hr number summary lo hi hv (fun _ => ha))
+  rintro ⟨space, stats⟩ ⟨row, _, observation⟩
+  obtain ⟨framed, visited, effect⟩ := observation
+  change stats = { summary with visited := stats.visited, acked := stats.acked } at framed
+  have walk : stats.acked.val ≤ summary.acked.val + 1 → Walked stats summary 1 := by
+    intro bound
+    refine ⟨visited, bound, ?_, ?_, ?_, ?_⟩
+    all_goals rw [framed]
+  split at effect
+  · obtain ⟨state, count⟩ := effect
+    refine ⟨?_, walk ?_⟩
+    · rw [show space = s from state]
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    · change stats.acked = summary.acked at count
+      rw [count]
+      omega
+  · split at effect
+    · obtain ⟨state, count, _⟩ := effect
+      refine ⟨?_, walk (Nat.le_of_eq count)⟩
+      unfold SameShape
+      rw [show space = _ from state]
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    · obtain ⟨state, count⟩ := effect
+      refine ⟨?_, walk (Nat.le_of_eq count)⟩
+      unfold SameShape
+      rw [show space = _ from state]
+      exact ⟨rfl, rfl, rfl, rfl⟩
 
 attribute [step] acknowledge_spec
 
@@ -390,25 +490,15 @@ theorem acknowledge_after_loss_spec (s : PacketSpace) (summary : Summary) (numbe
       ∃ row : Usize, row.val = (s.head.val + (number.val - s.base.val)) % 128 ∧
         r.1 = { s with sent_acknowledged := s.sent_acknowledged.set row true } ∧
         r.2.acked.val = summary.acked.val + 1 ∧ r.2.visited.val = summary.visited.val + 1 ⦄ := by
-  unfold PacketSpace.acknowledge
-  step with slot_value s ring number lo hi as ⟨row, index⟩
-  have within : row.val < 128 := index ▸ Nat.mod_lt _ (by decide)
-  step as ⟨visited, incremented⟩
-  step as ⟨acknowledged, readAck⟩
-  have unacked : acknowledged = false := by
-    apply Option.some.inj
-    rw [readAck, ← List.getElem?_eq_getElem (by simpa using within), index]
-    exact fresh
-  simp only [unacked, Bool.false_eq_true, ↓reduceIte]
-  step as ⟨verdict, writeBack, readBefore, recorded⟩
-  step as ⟨acked, counted⟩
-  step as ⟨outstanding, readFlight⟩
-  have noFlight : outstanding = false := by
-    apply Option.some.inj
-    rw [readFlight, ← List.getElem?_eq_getElem (by simpa using within), index]
-    exact lost
-  simp only [noFlight, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-  exact ⟨row, index, by rw [recorded], counted, incremented⟩
+  apply WP.spec_mono (acknowledge_exact s ring number summary lo hi visitedFits (fun _ => ackedFits))
+  rintro ⟨space, stats⟩ ⟨row, index, observation⟩
+  obtain ⟨_, visited, effect⟩ := observation
+  have unacked : s.sent_acknowledged.val.getD row.val false = false := by
+    simp only [List.getD, index, fresh, Option.getD_some]
+  have noFlight : s.sent_outstanding.val.getD row.val false = false := by
+    simp only [List.getD, index, lost, Option.getD_some]
+  rw [unacked, noFlight] at effect
+  exact ⟨row, index, effect.1, effect.2, visited⟩
 
 /-- A repeated ACK of a retained acknowledged row preserves the entire
 packet space and counts only the visit. -/
@@ -418,16 +508,17 @@ theorem acknowledge_duplicate_spec (s : PacketSpace) (summary : Summary) (number
     (visitedFits : summary.visited.val < U64.max) :
     s.acknowledge number summary ⦃ r =>
       r.1 = s ∧ r.2.acked = summary.acked ∧ r.2.visited.val = summary.visited.val + 1 ⦄ := by
-  unfold PacketSpace.acknowledge
-  step with slot_value s ring number lo hi as ⟨row, index⟩
-  have within : row.val < 128 := index ▸ Nat.mod_lt _ (by decide)
-  step as ⟨visited, incremented⟩
-  step as ⟨acknowledged, readAck⟩
-  have alreadyAcked : acknowledged = true := by
-    apply Option.some.inj
-    rw [readAck, ← List.getElem?_eq_getElem (by simpa using within), index]
-    exact seen
-  simp [alreadyAcked, incremented]
+  have alreadyAcked : s.sent_acknowledged.val.getD
+      ((s.head.val + (number.val - s.base.val)) % 128) false = true := by
+    simp only [List.getD, seen, Option.getD_some]
+  apply WP.spec_mono (acknowledge_exact s ring number summary lo hi visitedFits ?_)
+  · rintro ⟨space, stats⟩ ⟨row, index, observation⟩
+    obtain ⟨_, visited, effect⟩ := observation
+    rw [index, alreadyAcked] at effect
+    exact ⟨effect.1, effect.2, visited⟩
+  · intro first
+    rw [alreadyAcked] at first
+    contradiction
 
 theorem mark_range_loop_spec (s : PacketSpace) (hr : Ring s) (summary : Summary)
     (number top : U64) (lo : s.base.val ≤ number.val) (hi : top.val < s.base.val + s.len.val)
@@ -1583,6 +1674,7 @@ end Stand
 #print axioms record_sent_spec
 #print axioms record_sent_exact
 #print axioms acknowledge_after_loss_spec
+#print axioms acknowledge_exact
 #print axioms acknowledge_duplicate_spec
 #print axioms mark_range_spec
 #print axioms read_varint_spec
