@@ -1,4 +1,5 @@
 import IpRustFrees
+import IpRustFragment4
 import IpReassembly6
 
 /-! # The IPv6 Fragment header: `reassembly6` and the walk around it
@@ -783,6 +784,502 @@ theorem headers_included_spec (c : config.Config) (Q S F H : Usize) (p : Slice U
   simp at hat8v
   rw [hat8v]
 
+/-! ## The released rows, read directly -/
+
+/-- The row `row` is on the slot chain and holds a reassembly whose key the
+spec reads as `k`. -/
+def RowKey {Q S F H : Usize} (s : engine.Ip B Q S F H) (row : Usize) (k : IpSpec.Key) : Prop :=
+  row.val ∈ rowsOf s.slots s.slot_chain ∧
+    ∃ r, s.slots.items.val[row.val]? = some (some r) ∧ key r.key = k
+
+/-- The rows `released` records are distinct rows of the slot chain, at most
+`S` of them, and the spec state the walk stands in is `m` with their
+reassemblies removed in order (`Receive6.finish`'s `put key none`). -/
+def Released6 {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+    (released : receive6.Released S) (m1 : IpSpec.Machine) : Prop :=
+  released.count.val ≤ S.val ∧ (releasedRows released).Nodup ∧
+    ∃ ks, List.Forall₂ (RowKey s) (releasedRows released) ks ∧
+      m1 = ks.foldl (fun m k => m.put k none) m
+
+/-- Nothing is released at the start of a walk. -/
+theorem Released6.start {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
+    Released6 s m (receive6.Released.NONE S) m := by
+  refine ⟨by simp [receive6.Released.NONE], by simp [releasedRows, receive6.Released.NONE],
+    [], ?_, rfl⟩
+  simp [releasedRows, receive6.Released.NONE]
+
+/-- Freeing a held row: the spec removes its key, and every other row of the
+chain keeps its key in the freed engine. -/
+theorem free_one {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (row : Usize)
+    (k : IpSpec.Key) (rk : RowKey s row k) :
+    Frees s m row (m.put k none) ∧
+      ∀ s1, FreedAt inst s row s1 → ∀ row' k', row' ≠ row → RowKey s row' k' →
+        RowKey s1 row' k' := by
+  obtain ⟨okS, xs, holdS, okF, inSlots, rin⟩ := rel.slots
+  obtain ⟨mem, r, hr, hk⟩ := rk
+  obtain ⟨p, hpr⟩ := List.mem_iff_getElem?.mp mem
+  have rowsLen : (rowsOf s.slots s.slot_chain).length = xs.length := by
+    simp [rowsOf, chainRows_length, holdS.length]
+  have hpx : p < xs.length := by
+    rw [← rowsLen]; exact (List.getElem?_eq_some_iff.mp hpr).1
+  have len := inSlots.length_eq
+  have hpm : p < m.slots.length := by omega
+  have itemP : s.slots.items.val[row.val]? = some (some xs[p]) := by
+    obtain ⟨r', hr', item⟩ := holdS.items p hpx
+    rw [hpr] at hr'; cases hr'; exact item
+  have rx : r = xs[p] := by rw [hr] at itemP; simpa using itemP
+  have kp : m.slots[p].1 = k := by rw [slot_key bytes inSlots p hpx hpm, ← rx, hk]
+  refine ⟨.inr ⟨p, k, hpr, by rw [List.getElem?_eq_getElem hpm]; simp [kp], rfl⟩, ?_⟩
+  intro s1 freed row' k' ne rk'
+  obtain ⟨c, l, ch, f, v, hc, le, run, rfl, hv⟩ := freed
+  obtain ⟨fs, holdF, -, -⟩ := inSlots.get hpx hpm
+  have rS : row.val < S.val := by
+    obtain ⟨hlt, -⟩ := List.getElem?_eq_some_iff.mp itemP
+    have := s.slots.items.property
+    omega
+  have charge : engine.slot_storage inst.coreconvertAsRefSelfSliceU8Inst xs[p] = ok c := by
+    unfold engine.Ip.slot_charge at hc
+    rw [links_get_some s.slots row rS xs[p] itemP, bind_ok] at hc
+    exact hc
+  obtain ⟨l', ch', f', v', run', -, holdL, rowsL, -, -, -⟩ :=
+    free_slot_spec inst s xs p hpx okS holdS okF fs holdF row hpr c charge le
+  rw [run'] at run
+  simp only [ok.injEq] at run
+  have el : l' = l := by have := congrArg engine.Ip.slots run; simpa using this
+  have ech : ch' = ch := by have := congrArg engine.Ip.slot_chain run; simpa using this
+  subst el ech
+  obtain ⟨mem', r1, hr1, hk1⟩ := rk'
+  obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp mem'
+  have hqx : q < xs.length := by rw [← rowsLen]; exact (List.getElem?_eq_some_iff.mp hq).1
+  have qp : q ≠ p := by
+    intro e; subst e; rw [hpr] at hq; exact ne (UScalar.eq_of_val_eq (Option.some.inj hq).symm)
+  have itemQ : s.slots.items.val[row'.val]? = some (some xs[q]) := by
+    obtain ⟨r', hr', item⟩ := holdS.items q hqx
+    rw [hq] at hr'; cases hr'; exact item
+  have r1x : r1 = xs[q] := by rw [hr1] at itemQ; simpa using itemQ
+  obtain ⟨q', q'lt, atQ, exQ⟩ : ∃ q', ∃ h : q' < (xs.eraseIdx p).length,
+      (rowsOf l' ch')[q']? = some row'.val ∧ (xs.eraseIdx p)[q'] = xs[q] := by
+    have lenE := List.length_eraseIdx_of_lt hpx
+    by_cases hqp : q < p
+    · have h1 : q < (xs.eraseIdx p).length := by omega
+      refine ⟨q, h1, ?_, ?_⟩
+      · rw [rowsL, List.getElem?_eraseIdx, ite_eq_left hqp]; exact hq
+      · have e := List.getElem?_eraseIdx (l := xs) (i := p) (j := q)
+        rw [ite_eq_left hqp, List.getElem?_eq_getElem h1, List.getElem?_eq_getElem hqx] at e
+        exact Option.some.inj e
+    · have h1 : q - 1 < (xs.eraseIdx p).length := by omega
+      have h2 : ¬ q - 1 < p := by omega
+      refine ⟨q - 1, h1, ?_, ?_⟩
+      · rw [rowsL, List.getElem?_eraseIdx, ite_eq_right h2, show q - 1 + 1 = q by omega]
+        exact hq
+      · have e := List.getElem?_eraseIdx (l := xs) (i := p) (j := q - 1)
+        rw [ite_eq_right h2, show q - 1 + 1 = q by omega, List.getElem?_eq_getElem h1,
+          List.getElem?_eq_getElem hqx] at e
+        exact Option.some.inj e
+  obtain ⟨r2, hr2, item2⟩ := holdL.items q' q'lt
+  rw [atQ] at hr2
+  cases hr2
+  refine ⟨List.mem_of_getElem? atQ, xs[q], ?_, by rw [← r1x, hk1]⟩
+  rw [exQ] at item2
+  exact item2
+
+/-- A list relation kept by a change that keeps it on members. -/
+theorem forall₂_imp_mem {α β : Type} {R R' : α → β → Prop} :
+    ∀ {xs : List α} {ys : List β}, List.Forall₂ R xs ys →
+      (∀ x ∈ xs, ∀ y, R x y → R' x y) → List.Forall₂ R' xs ys
+  | [], [], .nil, _ => .nil
+  | _ :: _, _ :: _, .cons h t, f =>
+    .cons (f _ (List.mem_cons_self) _ h)
+      (forall₂_imp_mem t (fun x hx y r => f x (List.mem_cons_of_mem _ hx) y r))
+
+/-- Distinct held rows with their keys are freed in order as `FreesAll`
+says, to the spec state with those keys removed. -/
+theorem frees_of_rows {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft) :
+    ∀ (rows : List Usize) (ks : List IpSpec.Key) (s : engine.Ip B Q S F H) (m : IpSpec.Machine),
+      Rel bytes s m → rows.Nodup → List.Forall₂ (RowKey s) rows ks →
+      FreesAll inst s m rows (ks.foldl (fun m k => m.put k none) m) := by
+  intro rows
+  induction rows with
+  | nil =>
+    intro ks s m _ _ h
+    cases h
+    rfl
+  | cons row rows ih =>
+    intro ks s m rel nd h
+    cases h with
+    | cons rk rest =>
+      rename_i k ks
+      obtain ⟨fr, keep⟩ := free_one bytes inst s m rel row k rk
+      refine ⟨m.put k none, fr, fun s1 freed => ?_⟩
+      obtain ⟨s1', freed', rel1⟩ := frees_rel bytes inst s m rel row _ fr
+      have e : s1' = s1 := by
+        obtain ⟨-, -, -, -, -, -, -, r1, -, -⟩ := freed
+        obtain ⟨-, -, -, -, -, -, -, r2, -, -⟩ := freed'
+        rw [r1] at r2; simp only [ok.injEq] at r2; exact r2.symm
+      subst e
+      have nd' := List.nodup_cons.mp nd
+      exact ih ks s1' (m.put k none) rel1 nd'.2
+        (forall₂_imp_mem rest (fun x hx y r => keep s1' freed x y
+          (by rintro rfl; exact nd'.1 hx) r))
+
+/-- The released rows, read directly, are freed in order as `FreesAll` says. -/
+theorem Released6.frees {Draft : Type} {Q S F H : Usize} {s : engine.Ip B Q S F H}
+    {m m1 : IpSpec.Machine} {released : receive6.Released S}
+    (h : Released6 s m released m1) (inst : buffer.Buffer B Draft) (rel : Rel bytes s m) :
+    FreesAll inst s m (releasedRows released) m1 := by
+  obtain ⟨-, nd, ks, rows, rfl⟩ := h
+  exact frees_of_rows bytes inst _ ks s m rel nd rows
+
+/-! ## The spec state the walk stands in -/
+
+
+/-- Removing the keys `ks` in order keeps everything but the slots, and the
+slots lose exactly those keys. -/
+theorem fold_put_none (ks : List IpSpec.Key) (m : IpSpec.Machine) :
+    ks.foldl (fun m k => m.put k none) m =
+      { m with slots := m.slots.filter (fun e => decide (e.1 ∉ ks)) } := by
+  induction ks generalizing m with
+  | nil => simp
+  | cons k ks ih =>
+    rw [List.foldl_cons, ih]
+    simp only [IpSpec.Machine.put_eq, List.append_nil, List.filter_filter]
+    congr 1
+    apply List.filter_congr
+    intro e _
+    by_cases h1 : e.1 = k <;> by_cases h2 : e.1 ∈ ks <;> simp [h1, h2]
+
+set_option linter.unusedSimpArgs false in
+theorem lookup_filter (l : List (IpSpec.Key × IpSpec.Reassembly)) (ks : List IpSpec.Key)
+    (k : IpSpec.Key) :
+    ((l.filter (fun e => decide (e.1 ∉ ks))).find? (fun e => e.1 == k)).map (·.2) =
+      if k ∈ ks then none else (l.find? (fun e => e.1 == k)).map (·.2) := by
+  induction l with
+  | nil => split <;> rfl
+  | cons e l ih =>
+    rw [List.filter_cons]
+    by_cases he : e.1 ∈ ks
+    · rw [ite_eq_right (by simp [he]), ih]
+      by_cases hk : k ∈ ks
+      · rw [ite_eq_left hk, ite_eq_left hk]
+      · have ne : (e.1 == k) = false := by
+          simp only [beq_eq_false_iff_ne]; rintro rfl; exact hk he
+        rw [ite_eq_right hk, ite_eq_right hk]
+        simp only [List.find?_cons, ne]
+    · rw [ite_eq_left (by simp [he])]
+      by_cases ek : e.1 = k
+      · have eq : (e.1 == k) = true := by simp [ek]
+        have hk : k ∉ ks := by rw [← ek]; exact he
+        rw [ite_eq_right hk]
+        simp only [List.find?_cons, eq]
+      · have ne : (e.1 == k) = false := by simpa using ek
+        simp only [List.find?_cons, ne]
+        exact ih
+
+/-- A key the spec state lost is looked up as absent; any other as before. -/
+theorem lookup_fold (ks : List IpSpec.Key) (m : IpSpec.Machine) (k : IpSpec.Key) :
+    (ks.foldl (fun m k => m.put k none) m).lookup k = if k ∈ ks then none else m.lookup k := by
+  rw [fold_put_none]
+  exact lookup_filter m.slots ks k
+
+/-- Removing distinct keys that the slots hold, once each, removes that many
+slots. -/
+theorem length_filter_keys :
+    ∀ (ks : List IpSpec.Key) (l : List (IpSpec.Key × IpSpec.Reassembly)),
+      (l.map Prod.fst).Nodup → ks.Nodup → (∀ k ∈ ks, k ∈ l.map Prod.fst) →
+      (l.filter (fun e => decide (e.1 ∉ ks))).length + ks.length = l.length
+  | [], l, _, _, _ => by simp
+  | k :: ks, l, nd, ndk, sub => by
+    have nk := List.nodup_cons.mp ndk
+    have eq : l.filter (fun e => decide (e.1 ∉ k :: ks)) =
+        (l.filter (fun e => e.1 != k)).filter (fun e => decide (e.1 ∉ ks)) := by
+      rw [List.filter_filter]
+      apply List.filter_congr
+      intro e _
+      by_cases h1 : e.1 = k <;> by_cases h2 : e.1 ∈ ks <;> simp [h1, h2]
+    obtain ⟨p, hp, hpk⟩ := List.getElem_of_mem (sub k (List.mem_cons_self))
+    have hpl : p < l.length := by simpa using hp
+    have hpk' : l[p].1 = k := by simpa using hpk
+    have er : l.filter (fun e => e.1 != k) = l.eraseIdx p := by
+      rw [← hpk']; exact filter_key_eraseIdx l p hpl nd
+    have nd' : ((l.filter (fun e => e.1 != k)).map Prod.fst).Nodup :=
+      nd.sublist ((List.filter_sublist).map _)
+    have sub' : ∀ k' ∈ ks, k' ∈ (l.filter (fun e => e.1 != k)).map Prod.fst := by
+      intro k' hk'
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp (sub k' (List.mem_cons_of_mem _ hk'))
+      refine List.mem_map.mpr ⟨e, List.mem_filter.mpr ⟨he, ?_⟩, rfl⟩
+      simp only [bne_iff_ne, ne_eq]
+      intro h
+      exact nk.1 (h ▸ hk')
+    have ih := length_filter_keys ks _ nd' nk.2 sub'
+    rw [eq, List.length_cons]
+    rw [er, List.length_eraseIdx_of_lt hpl] at ih
+    rw [er]
+    omega
+
+/-- Under `Rel`, a row with its key is at a position of the slot chain whose
+spec slot has that key. -/
+theorem rowKey_pos {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    (rel : Rel bytes s m) {row : Usize} {k : IpSpec.Key} (rk : RowKey s row k) :
+    ∃ p, ∃ hp : p < m.slots.length, (rowsOf s.slots s.slot_chain)[p]? = some row.val ∧
+      m.slots[p].1 = k := by
+  obtain ⟨okS, xs, holdS, okF, inSlots, rin⟩ := rel.slots
+  obtain ⟨mem, r, hr, hk⟩ := rk
+  obtain ⟨p, hpr⟩ := List.mem_iff_getElem?.mp mem
+  have rowsLen : (rowsOf s.slots s.slot_chain).length = xs.length := by
+    simp [rowsOf, chainRows_length, holdS.length]
+  have hpx : p < xs.length := by rw [← rowsLen]; exact (List.getElem?_eq_some_iff.mp hpr).1
+  have hpm : p < m.slots.length := by have := inSlots.length_eq; omega
+  obtain ⟨r', hr', item⟩ := holdS.items p hpx
+  rw [hpr] at hr'; cases hr'
+  have rx : r = xs[p] := by rw [hr] at item; simpa using item
+  exact ⟨p, hpm, hpr, by rw [slot_key bytes inSlots p hpx hpm, ← rx, hk]⟩
+
+/-- The released keys are distinct keys of `m`'s slots, and `m1` has the
+others: as many fewer slots as rows were released. -/
+theorem Released6.keys {Q S F H : Usize} {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine}
+    {released : receive6.Released S} (rel : Rel bytes s m) (h : Released6 s m released m1) :
+    ∃ ks, List.Forall₂ (RowKey s) (releasedRows released) ks ∧
+      m1 = ks.foldl (fun m k => m.put k none) m ∧
+      m1.slots.length + released.count.val = m.slots.length := by
+  obtain ⟨cnt, nd, ks, rows, rfl⟩ := h
+  refine ⟨ks, rows, rfl, ?_⟩
+  have lenR : (releasedRows released).length = released.count.val := by
+    simp [releasedRows]
+    have := released.rows.property
+    omega
+  have lenK : ks.length = released.count.val := by rw [← rows.length_eq, lenR]
+  -- Each key is a slot's, and distinct rows give distinct keys.
+  have pos : ∀ row k, RowKey s row k → ∃ p, ∃ hp : p < m.slots.length,
+      (rowsOf s.slots s.slot_chain)[p]? = some row.val ∧ m.slots[p].1 = k :=
+    fun row k rk => rowKey_pos bytes rel rk
+  have sub : ∀ k ∈ ks, k ∈ m.slots.map Prod.fst := by
+    intro k hk
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hk
+    have hir : i < (releasedRows released).length := by rw [rows.length_eq]; exact hi
+    obtain ⟨p, hp, -, kp⟩ := pos _ _ (rows.get hir hi)
+    exact List.mem_map.mpr ⟨m.slots[p], List.getElem_mem hp, kp⟩
+  have ndk : ks.Nodup := by
+    rw [List.nodup_iff_injective_get]
+    intro ⟨i, hi⟩ ⟨j, hj⟩ e
+    simp only [List.get_eq_getElem] at e
+    have hir : i < (releasedRows released).length := by rw [rows.length_eq]; exact hi
+    have hjr : j < (releasedRows released).length := by rw [rows.length_eq]; exact hj
+    obtain ⟨p, hp, hpr, kp⟩ := pos _ _ (rows.get hir hi)
+    obtain ⟨q, hq, hqr, kq⟩ := pos _ _ (rows.get hjr hj)
+    have pq : p = q := by
+      have d := rel.distinct
+      unfold IpSpec.SlotsDistinct at d
+      rw [List.nodup_iff_injective_get] at d
+      have := @d ⟨p, by simpa using hp⟩ ⟨q, by simpa using hq⟩ (by simp [kp, kq, e])
+      simpa using this
+    subst pq
+    rw [hpr] at hqr
+    have rr := Option.some.inj hqr
+    have := List.nodup_iff_injective_get.mp nd (a₁ := ⟨i, hir⟩) (a₂ := ⟨j, hjr⟩)
+      (by simp only [List.get_eq_getElem]; exact UScalar.eq_of_val_eq rr)
+    simpa using this
+  rw [fold_put_none]
+  have := length_filter_keys ks m.slots rel.distinct ndk sub
+  simp only
+  omega
+
+/-! ## The row of a key -/
+
+/-- The spec's view of reassembly keys tells keys apart. -/
+theorem key_inj {a b : engine.Key} (h : key a = key b) : a = b := by
+  cases a with
+  | V4 s d p i =>
+    cases b with
+    | V4 s' d' p' i' => exact (key_v4_eq h.symm).symm
+    | V6 s' d' i' => simp [key] at h
+  | V6 s d i =>
+    cases b with
+    | V4 s' d' p' i' => simp [key] at h
+    | V6 s' d' i' =>
+      simp only [key, IpSpec.Key.v6.injEq] at h
+      obtain ⟨hs, hd, hi⟩ := h
+      rw [a16_inj hs, a16_inj hd, UScalar.eq_of_val_eq hi]
+
+/-- `slot_of` with any key finds no row exactly when the spec has no
+reassembly of that key, and otherwise the row of the spec's reassembly. -/
+theorem slot_of_any {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (xs : List (engine.Reassembly B))
+    (okS : LinksOk s.slots [s.slot_chain]) (holdS : ChainHolds s.slots s.slot_chain xs)
+    (inSlots : List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
+      Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots)
+    (k : engine.Key) :
+    ∃ found, reassembly.Ip.slot_of inst s k = ok found ∧
+      ((found = types.END ∧ m.lookup (key k) = none) ∨
+        ∃ p, ∃ hp : p < xs.length, ∃ hpm : p < m.slots.length,
+          (rowsOf s.slots s.slot_chain)[p]? = some found.val ∧
+          xs[p].key = k ∧ m.slots[p].1 = key k ∧ m.lookup (key k) = some m.slots[p].2) := by
+  classical
+  obtain ⟨found, hfound, where_⟩ := slot_of_spec inst s xs okS holdS k
+  refine ⟨found, hfound, ?_⟩
+  have len := inSlots.length_eq
+  rcases where_ with ⟨rfl, absent⟩ | ⟨p, hp, hrow, hkey, before⟩
+  · refine .inl ⟨rfl, ?_⟩
+    simp only [IpSpec.Machine.lookup, Option.map_eq_none_iff, List.find?_eq_none, beq_iff_eq]
+    intro e he same
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem he
+    have hjx : j < xs.length := by rw [len]; exact hj
+    rw [slot_key bytes inSlots j hjx hj] at same
+    exact absent _ (List.getElem_mem hjx) (key_inj same)
+  · have hpm : p < m.slots.length := by rw [← len]; exact hp
+    have kp : m.slots[p].1 = key k := by rw [slot_key bytes inSlots p hp hpm, hkey]
+    refine .inr ⟨p, hp, hpm, hrow, hkey, kp, ?_⟩
+    have find : m.slots.find? (fun e => e.1 == key k) = some m.slots[p] := by
+      rw [List.find?_eq_some_iff_append]
+      refine ⟨by simp [kp], m.slots.take p, m.slots.drop (p + 1), ?_, ?_⟩
+      · rw [← List.drop_eq_getElem_cons hpm, List.take_append_drop]
+      · intro a ha
+        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ha
+        have hjp : j < p := by simp at hj; omega
+        rw [List.getElem_take]
+        have hjx : j < xs.length := by omega
+        rw [slot_key bytes inSlots j hjx (by omega)]
+        simp only [Bool.not_eq_true']
+        rw [beq_eq_false_iff_ne]
+        intro same
+        exact before j hjp (key_inj same)
+    simp [IpSpec.Machine.lookup, find]
+
+/-- `Released::holds`: whether `row` is one of the released rows. -/
+theorem holds_spec {S : Usize} (released : receive6.Released S) (cnt : released.count.val ≤ S.val)
+    (row : Usize) :
+    receive6.Released.holds released row = ok (decide (row ∈ releasedRows released)) := by
+  have len : released.rows.val.length = S.val := released.rows.property
+  have loop : ∀ (n : Nat) (i : Usize) (found : Bool), i.val + n = released.count.val →
+      receive6.Released.holds_loop released row i found =
+        ok (found || decide (row ∈ (releasedRows released).drop i.val)) := by
+    intro n
+    induction n with
+    | zero =>
+      intro i found hi
+      rw [receive6.Released.holds_loop]
+      have stop : ¬ i < released.count := fun h => by have := (UScalar.lt_equiv _ _).mp h; omega
+      rw [ite_eq_right stop]
+      have e : (releasedRows released).drop i.val = [] := by simp [releasedRows]; omega
+      simp [e]
+    | succ n ih =>
+      intro i found hi
+      rw [receive6.Released.holds_loop]
+      have go : i < released.count := (UScalar.lt_equiv _ _).mpr (by omega)
+      have iS : i < S := (UScalar.lt_equiv _ _).mpr (by omega)
+      have inside : i.val < released.rows.length := by simp only [Array.length]; omega
+      obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec released.rows i inside)
+      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+        (by scalar_tac))
+      rw [ite_eq_left go, ite_eq_left iS]
+      simp only [hx, bind_ok, hi1]
+      rw [ih i1 _ (by simp at hi1v; omega)]
+      have e : (releasedRows released).drop i.val =
+          x :: (releasedRows released).drop (i.val + 1) := by
+        unfold releasedRows
+        rw [take_count_drop_cons _ _ _ (by omega) (by omega), hxv]
+      simp only [hi1v, show (1#usize).val = 1 from rfl, e, List.mem_cons]
+      by_cases h : row = x
+      · simp [h]
+      · have h' : ¬ x = row := fun e => h e.symm
+        simp [h, h']
+  rw [receive6.Released.holds, loop released.count.val 0#usize false (by simp)]
+  simp
+
+/-- Every row the walk released is a row of the slot chain, so below `S`. -/
+theorem released_row_lt {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    (rel : Rel bytes s m) {row : Usize} {k : IpSpec.Key} (rk : RowKey s row k) :
+    row.val < S.val := by
+  obtain ⟨okS, -, -, -, -, -⟩ := rel.slots
+  have rows1 : [s.slot_chain].flatMap (rowsOf s.slots) = rowsOf s.slots s.slot_chain := by simp
+  have := okS.below row.val (by rw [rows1]; exact rk.1)
+  have := okS.fresh
+  omega
+
+/-- `live_slot` in the walk's spec state `m1`: no live row exactly when `m1`
+has no reassembly of the key (a released one counts as gone); otherwise the
+row holds the reassembly `m1` has, its fragments held along their chain. -/
+theorem live_slot_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (released : receive6.Released S) (rd : Released6 s m released m1) (k : engine.Key) :
+    ∃ found, reassembly6.Ip.live_slot inst s k released = ok found ∧
+      ((S.val ≤ found.val ∧ m1.lookup (key k) = none) ∨
+        (found.val < S.val ∧ found ∉ releasedRows released ∧
+          ∃ r e, s.slots.items.val[found.val]? = some (some r) ∧ r.key = k ∧
+            m1.lookup (key k) = some e ∧
+            ∃ fs, ChainHolds s.fragments r.fragments fs ∧ Arranged bytes r fs (key k, e) ∧
+              (∀ f ∈ fs, FragmentIn bytes f) ∧ ReassemblyIn bytes r ∧ (key k, e) ∈ m.slots)) := by
+  obtain ⟨ks, rows, m1eq, -⟩ := Released6.keys bytes rel rd
+  obtain ⟨okS, xs, holdS, okF, inSlots, rin⟩ := rel.slots
+  obtain ⟨found0, hfound, where_⟩ := slot_of_any bytes inst s m xs okS holdS inSlots k
+  have endBig : types.END ≥ S := end_ge rel
+  have endNot : types.END ∉ releasedRows released := by
+    intro h
+    obtain ⟨i, hi, hie⟩ := List.getElem_of_mem h
+    have rk := rows.get hi (by rw [← rows.length_eq]; exact hi)
+    simp only [List.get_eq_getElem] at rk
+    rw [hie] at rk
+    have := released_row_lt bytes rel rk
+    have := (UScalar.le_equiv _ _).mp endBig
+    omega
+  unfold reassembly6.Ip.live_slot
+  rw [hfound, bind_ok, holds_spec released rd.1 found0]
+  rcases where_ with ⟨rfl, absent⟩ | ⟨p, hp, hpm, hrow, hkey, kp, look⟩
+  · refine ⟨types.END, by simp [endNot], .inl ⟨(UScalar.le_equiv _ _).mp endBig, ?_⟩⟩
+    rw [m1eq, lookup_fold]
+    split <;> simp [absent]
+  · obtain ⟨r, hr, item⟩ := holdS.items p hp
+    rw [hrow] at hr
+    cases hr
+    have rk0 : RowKey s found0 (key k) :=
+      ⟨List.mem_of_getElem? hrow, xs[p], item, by rw [hkey]⟩
+    by_cases mem : found0 ∈ releasedRows released
+    · -- A released row: its key is gone from `m1`.
+      refine ⟨types.END, by simp [mem], .inl ⟨(UScalar.le_equiv _ _).mp endBig, ?_⟩⟩
+      obtain ⟨i, hi, hie⟩ := List.getElem_of_mem mem
+      have hik : i < ks.length := by rw [← rows.length_eq]; exact hi
+      have rk := rows.get hi hik
+      simp only [List.get_eq_getElem] at rk
+      rw [hie] at rk
+      have same : ks[i] = key k := by
+        obtain ⟨-, r1, h1, k1⟩ := rk
+        rw [item] at h1
+        cases h1
+        rw [← k1, hkey]
+      rw [m1eq, lookup_fold, ite_eq_left (by rw [← same]; exact List.getElem_mem hik)]
+    · -- A live row: its key is not among the released ones.
+      have notK : key k ∉ ks := by
+        intro hk
+        obtain ⟨i, hik, hie⟩ := List.getElem_of_mem hk
+        have hi : i < (releasedRows released).length := by rw [rows.length_eq]; exact hik
+        have rk := rows.get hi hik
+        simp only [List.get_eq_getElem] at rk
+        rw [hie] at rk
+        obtain ⟨q, hq, hqr, kq⟩ := rowKey_pos bytes rel rk
+        have pq : p = q := by
+          have d := rel.distinct
+          unfold IpSpec.SlotsDistinct at d
+          rw [List.nodup_iff_injective_get] at d
+          have := @d ⟨p, by simpa using hpm⟩ ⟨q, by simpa using hq⟩ (by simp [kp, kq])
+          simpa using this
+        subst pq
+        rw [hrow] at hqr
+        apply mem
+        have e : (releasedRows released)[i] = found0 :=
+          UScalar.eq_of_val_eq (Option.some.inj hqr).symm
+        rw [← e]
+        exact List.getElem_mem hi
+      have below : found0.val < S.val := released_row_lt bytes rel rk0
+      obtain ⟨fs, holdF, arr, inside⟩ := inSlots.get hp hpm
+      simp only [List.get_eq_getElem] at holdF arr inside
+      have eSlot : m.slots[p] = (key k, m.slots[p].2) := by
+        rw [← kp]
+      refine ⟨found0, by simp [mem], .inr ⟨below, mem, xs[p], m.slots[p].2, item, hkey, ?_, fs,
+        holdF, ?_, inside, rin _ (List.getElem_mem hp), ?_⟩⟩
+      · rw [m1eq, lookup_fold, ite_eq_right notK, look]
+      · rw [← eSlot]; exact arr
+      · rw [← eSlot]; exact List.getElem_mem hpm
+
 /-! ## The arms of `fragment6` -/
 
 /-- What every arm of `fragment6` takes: the engine `s` related to `m`, the
@@ -794,8 +1291,7 @@ structure Fragment6Call {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
     (at_ : receive6.Walking) (fp field : Usize) (released : receive6.Released S) : Prop where
   rel : Rel bytes s m
   walk : Walk6 (conf s.config Q S F H) m p0 lm m1 (octets (bytes packet)) at_
-  frees : FreesAll inst s m (releasedRows released) m1
-  count : released.count.val ≤ S.val
+  released : Released6 s m released m1
   walked : WalkedFragment (conf s.config Q S F H) (octets (bytes packet)) at_ fp field
 
 /-- `fragment6` takes the fragment and ends the walk: a `LowerStep` of the
@@ -834,7 +1330,8 @@ theorem fragment6_drop_of {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer
         ok (receive6.Next6.Done, s')) :
     Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
   obtain ⟨s', hs', rel', fr'⟩ :=
-    free_released_spec bytes inst s m call.rel released call.count m1 call.frees
+    free_released_spec bytes inst s m call.rel released call.released.1 m1
+      (call.released.frees bytes inst call.rel)
   exact ⟨s', run s' hs', walk6_drop bytes call.walk here rel' fr'⟩
 
 /-- RFC 8200 5 (`Receive6.oversizeDrop`): a fragment that passes the checks
@@ -1114,6 +1611,171 @@ theorem collision_spec {Draft : Type} {draft : Draft → List U8} {F : Usize}
           · rw [List.mem_singleton.mp h'] at h; exact absurd h o
   exact walk fs.length 0#usize chain.head false (by simp) (by simp) (by simp) (by simp)
 
+/-! ## `queue6`: the rows of a queueable fragment -/
+
+theorem be32_any (p : Slice U8) (i : Usize) (hi : i.val + 3 ≤ Usize.max) :
+    wire.be32 p i ⦃ v => v.val = byteAt (octets p.val) i.val * 16777216 +
+      byteAt (octets p.val) (i.val + 1) * 65536 + byteAt (octets p.val) (i.val + 2) * 256 +
+      byteAt (octets p.val) (i.val + 3) ⦄ := by
+  unfold wire.be32
+  step*
+  have h1 := i1.hBounds; have h3 := i3.hBounds; have h5 := i5.hBounds; have h7 := i7.hBounds
+  simp only [UScalar.val_or]
+  rw [i12_post, UScalar.val_or, i10_post, UScalar.val_or, i8_post, i9_post, i11_post,
+    a_post, b_post, c_post, d_post, cast8_32, cast8_32, cast8_32, cast8_32,
+    small_shift _ _ (by simpa using h1) (by omega), small_shift _ _ (by simpa using h3) (by omega),
+    small_shift _ _ (by simpa using h5) (by omega),
+    bytes4_or _ _ _ _ (by simpa using h3) (by simpa using h5) (by simpa using h7),
+    i1_post, i3_post, i5_post, i7_post, i2_post, i4_post, i6_post]
+
+/-- A fragment that passes RFC 8200 4.5's checks and fits EMTU_R is queued. -/
+theorem fragment6_queues {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
+    (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      fp.val)
+    (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val) :
+    reassembly6.Ip.fragment6 inst s packet at_ fp field released =
+      reassembly6.Ip.queue6 inst s packet at_ fp field released := by
+  obtain ⟨room, inside, small, f40⟩ := call.sizes
+  obtain ⟨sl, two, eight, finish, nh, hv, twov, eightv, finishv, nhv, front⟩ :=
+    fragment6_front bytes laws s packet at_ fp field released room inside small f40
+  obtain ⟨aligned, short, headers, notWhole⟩ := queueable
+  have len := piece6_length (octets (bytes packet)) at_.limit.val fp.val
+    (by rw [octets_length]; exact inside)
+  have a1 : ¬ (IpSpec.fragMore (octets (bytes packet)) fp.val = true ∧
+      (at_.limit.val - (fp.val + 8)) % 8 ≠ 0) := by
+    rintro ⟨more, odd⟩
+    have := aligned (by rw [piece6_more]; exact more)
+    rw [len] at this
+    exact odd this
+  have fits' : ¬ s.config.emtu6.val < 40 + finish.val := by
+    unfold IpSpec.Fits6 at fits
+    rw [finishv]
+    simp only [conf] at fits
+    omega
+  rw [front, ite_eq_right a1, ite_eq_right (by rw [← finishv] at short; omega)]
+  by_cases o : IpSpec.fragOffset (octets (bytes packet)) fp.val = 0
+  · have more : IpSpec.fragMore (octets (bytes packet)) fp.val = true := by
+      cases h : IpSpec.fragMore (octets (bytes packet)) fp.val
+      · exact absurd ⟨o, h⟩ notWhole
+      · rfl
+    have hl : at_.limit.val ≤ sl.val.length := by rw [hv]; exact inside
+    rw [ite_eq_left o, ite_eq_left more,
+      headers_included_spec s.config Q S F H sl at_.limit fp hl small room, hv, headers o,
+      bind_ok, ite_eq_left rfl, ite_eq_right fits']
+  · rw [ite_eq_right o, ite_eq_right fits']
+
+/-- What `queue6` reads first: the fragment's key (RFC 8200 4.5: Source,
+Destination, Identification), and the live row of that key in the walk's
+spec state. -/
+theorem queue6_front {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released) :
+    ∃ (sl : Slice U8) (a b : U128) (four : Usize) (i : U32),
+      inst.coreconvertAsRefSelfSliceU8Inst.as_ref packet = ok sl ∧ sl.val = bytes packet ∧
+      wire.be128 sl 8#usize = ok a ∧ wire.be128 sl 24#usize = ok b ∧
+      fp + 4#usize = ok four ∧ wire.be32 sl four = ok i ∧
+      key (.V6 a b i) = IpSpec.key6 (octets (bytes packet)) fp.val := by
+  obtain ⟨room, inside, small, f40⟩ := call.sizes
+  obtain ⟨sl, hsl, hv⟩ := laws.read packet
+  have len : 40 ≤ sl.val.length := by rw [hv]; omega
+  obtain ⟨a, ha, hav⟩ := be128_spec sl 8#usize (by simp) (by simp; omega)
+  obtain ⟨b, hb, hbv⟩ := be128_spec sl 24#usize (by simp) (by simp; omega)
+  obtain ⟨four, hfour, hfourv⟩ := ok_of_spec (Usize.add_spec (x := fp) (y := 4#usize)
+    (by scalar_tac))
+  have fourv : four.val = fp.val + 4 := by simpa using hfourv
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (be32_any sl four (by rw [fourv]; scalar_tac))
+  refine ⟨sl, a, b, four, i, hsl, hv, ha, hb, hfour, hi, ?_⟩
+  have e1 : a16 a = IpSpec.source6 (octets (bytes packet)) := by rw [hav, hv]; rfl
+  have e2 : a16 b = IpSpec.destination6 (octets (bytes packet)) := by rw [hbv, hv]; rfl
+  have e3 : i.val = IpSpec.fragId (octets (bytes packet)) fp.val := by
+    rw [hiv, fourv, hv]
+    unfold IpSpec.fragId
+    simp only [FictionetSpec.Ip.be32, FictionetSpec.Ip.beNat, List.range_succ]
+    simp
+    omega
+  show IpSpec.Key.v6 (a16 a) (a16 b) i.val = _
+  rw [e1, e2, e3]
+  rfl
+
+/-- RFC 8200 4.5, RFC 1122 3.2.2.3 (`Receive6.full`): a fragment of a new
+packet with every reassembly slot of the walk's spec state taken is
+dropped; the walk ends with the released rows freed. -/
+theorem fragment6_full {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
+    (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      fp.val)
+    (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val)
+    (absent : m1.lookup (IpSpec.key6 (octets (bytes packet)) fp.val) = none)
+    (occupied : (conf s.config Q S F H).slots ≤ m1.slots.length) :
+    Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
+  refine fragment6_drop_of bytes call (.full _ _ _ _ _ _ _ _ _ fp.val field.val
+    call.walked queueable fits absent occupied) (fun s' hs' => ?_)
+  rw [fragment6_queues bytes laws call queueable fits]
+  obtain ⟨sl, a, b, four, i, hsl, hv, ha, hb, hfour, hi, hk⟩ := queue6_front bytes laws call
+  obtain ⟨found, hfound, where_⟩ :=
+    live_slot_spec bytes inst s m m1 call.rel released call.released (.V6 a b i)
+  rw [hk] at where_
+  obtain ⟨ks, -, -, lenEq⟩ := Released6.keys bytes call.rel call.released
+  have chainLen : s.slot_chain.len.val = m.slots.length := by
+    obtain ⟨-, xs, holdS, -, inSlots, -⟩ := call.rel.slots
+    rw [holdS.length, inSlots.length_eq]
+  rcases where_ with ⟨big, -⟩ | ⟨below, -, r, e, -, -, live, -⟩
+  · have ge : found ≥ S := (UScalar.le_equiv _ _).mpr big
+    obtain ⟨held, hheld, hheldv⟩ := ok_of_spec (Usize.sub_spec (x := s.slot_chain.len)
+      (y := released.count) (by omega))
+    obtain ⟨lim, hlim, hlimv⟩ := slot_limit_spec inst s
+    have full : held ≥ lim := (UScalar.le_equiv _ _).mpr (by rw [hlimv, hheldv.1]; omega)
+    unfold reassembly6.Ip.queue6
+    simp only [hsl, bind_ok, ha, hb, hfour, hi, hfound, ge, ↓reduceIte, hheld, hlim, full, hs']
+  · rw [absent] at live
+    cases live
+
+/-- RFC 5722 4 (`Receive6.abandoned`): a fragment of a packet given up after
+an overlap is silently discarded, "including those not yet received"; the
+walk ends with the released rows freed. -/
+theorem fragment6_abandoned {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
+    (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      fp.val)
+    (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val)
+    (r : IpSpec.Reassembly) (found : m1.lookup (IpSpec.key6 (octets (bytes packet)) fp.val) = some r)
+    (gone : r.abandoned = true) :
+    Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
+  refine fragment6_drop_of bytes call (.abandoned _ _ _ _ _ _ _ _ _ fp.val field.val r
+    call.walked queueable fits found gone) (fun s' hs' => ?_)
+  rw [fragment6_queues bytes laws call queueable fits]
+  obtain ⟨sl, a, b, four, i, hsl, hv, ha, hb, hfour, hi, hk⟩ := queue6_front bytes laws call
+  obtain ⟨row, hrow, where_⟩ :=
+    live_slot_spec bytes inst s m m1 call.rel released call.released (.V6 a b i)
+  rw [hk] at where_
+  rcases where_ with ⟨-, none_⟩ | ⟨below, -, r', e, item, -, live, fs, -, arr, -, -, -⟩
+  · rw [found] at none_; cases none_
+  · rw [found] at live
+    cases live
+    have ab : r'.abandoned = true := by
+      obtain ⟨-, gs, -, -, -, ej⟩ := arr
+      have := congrArg (fun x => x.2.abandoned) ej
+      simp only [slot] at this
+      rw [← this]; exact gone
+    have lt : ¬ row ≥ S := fun g => by have := (UScalar.le_equiv _ _).mp g; omega
+    have abd : reassembly6.Ip.abandoned_at inst s row = ok true := by
+      unfold reassembly6.Ip.abandoned_at
+      rw [links_get_some s.slots row below r' item, bind_ok]; simp only [ab]
+    unfold reassembly6.Ip.queue6
+    simp only [hsl, bind_ok, ha, hb, hfour, hi, hrow, lt, ↓reduceIte, abd, hs']
+
 end Reassembly6
 
 end IpRust
@@ -1126,3 +1788,9 @@ end IpRust
 #print axioms IpRust.headers_included_spec
 #print axioms IpRust.fragment6_oversizeDrop
 #print axioms IpRust.collision_spec
+#print axioms IpRust.Released6.keys
+#print axioms IpRust.slot_of_any
+#print axioms IpRust.holds_spec
+#print axioms IpRust.live_slot_spec
+#print axioms IpRust.fragment6_full
+#print axioms IpRust.fragment6_abandoned

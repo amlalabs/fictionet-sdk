@@ -2849,3 +2849,74 @@ fn send_sizes_are_compared_without_overflow() {
         assert_eq!(uncountable(&request), charge > u64::MAX as u128);
     }
 }
+
+/// `IpSpec.quotedUpper` with `p.len() + 1` steps, its sums taken in 128
+/// bits.
+fn quoted_upper_model(p: &[u8], first: u8, start: usize) -> Option<(u8, usize)> {
+    let length = p.len() as u128;
+    let (mut nh, mut position) = (first, start as u128);
+    for _ in 0..=p.len() {
+        if matches!(nh, 0 | 43 | 60 | 51) {
+            if position + 2 > length {
+                return None;
+            }
+            let units = p[position as usize + 1] as u128;
+            let size = if nh == 51 {
+                4 * (units + 2)
+            } else {
+                8 * (units + 1)
+            };
+            if nh == 51 && (size < 12 || size % 8 != 0) {
+                return None;
+            }
+            if position + size > length {
+                return None;
+            }
+            nh = p[position as usize];
+            position += size;
+        } else if nh == 44 {
+            let at = position as usize;
+            if position + 8 > length || u16::from_be_bytes([p[at + 2], p[at + 3]]) / 8 != 0 {
+                return None;
+            }
+            nh = p[at];
+            position += 8;
+        } else if nh == 50 || nh == 59 {
+            return None;
+        } else {
+            return Some((nh, position as usize));
+        }
+    }
+    None
+}
+
+/// The walk of a quoted IPv6 header chain compares every bound without a
+/// sum that can pass `usize::MAX`: it agrees with the spec's walk for any
+/// start, including starts near `usize::MAX`, where `position + 2` and
+/// `position + size` would overflow.
+#[test]
+fn quoted_upper_walks_without_overflow() {
+    let mut rng = Rng(0x0907_ed09);
+    let kinds = [0u8, 43, 60, 51, 44, 50, 59, 6, 17, 58];
+    for _ in 0..50_000 {
+        let length = rng.below(120) as usize;
+        let mut p = rng.bytes(length);
+        for octet in p.iter_mut() {
+            match rng.below(4) {
+                0 => *octet = kinds[rng.below(kinds.len() as u64) as usize],
+                1 => *octet = rng.below(3) as u8,
+                _ => {}
+            }
+        }
+        let first = kinds[rng.below(kinds.len() as u64) as usize];
+        let start = match rng.below(4) {
+            0 => usize::MAX - rng.below(16) as usize,
+            1 => length + rng.below(4) as usize,
+            _ => rng.below(length as u64 + 1) as usize,
+        };
+        assert_eq!(
+            crate::receive::quoted_upper(&p, first, start),
+            quoted_upper_model(&p, first, start)
+        );
+    }
+}
