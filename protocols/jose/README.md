@@ -74,10 +74,9 @@ the same translated endpoint and exact NumericDate rational. For every
 successful object snapshot, the original bytes satisfy the independent
 UTF-8 lexer and give a unique source-order object derivation. The returned
 index's semantic tree stays within the configured node, depth, string and
-member bounds. The shared JSON proof relates the source-order and indexed
-values recursively. Arrays retain their order, and object members may be
-permuted. Public decoder completeness for the entire bounded JSON grammar
-remains open in the shared JSON proof.
+member bounds. The shared JSON proofs give soundness and completeness for
+the configured wire grammar and relate the source-order and indexed values
+recursively. Arrays retain their order, and object members may be permuted.
 
 Member names occupy disjoint source spans. Translated root lookup uses
 at most one visit or comparator entry per source byte plus its final
@@ -125,13 +124,23 @@ wire input under the verifier contract. Success and refusal both preserve
 the caller's header and payload capacities and JSON limits. A successful
 payload length selects an in-bounds prefix.
 
+`shared_jws_wire_acceptance` and `shared_jwt_wire_acceptance` characterize
+success directly in terms of the independent bounded wire grammar and the
+core verdict. The two characterizations also give the exact payload length
+and bytes. `wire_header_type_unambiguous` and `wire_claims_unambiguous`
+give a unique decoded `typ` and registered claim projection for those bytes.
+The OpenSSL fixture proves that the translated object reader and header
+checker accept the escaped protected header with three JSON slots.
+
 A successful key copy preserves the decoded ASCII spelling. The shared
 base64url decoder relates that spelling to the 32 returned bytes of the
 public key or optional seed. The translated JWK entry points accept exactly
 the typed OKP grammar over the configured JSON object's semantic members.
 `shared_decoded_jwk_wire_refines` proves the RFC 8037 grammar directly
 over the source bytes with the same public key and optional seed.
-The public-only entry point requires the private member to be absent.
+`shared_jwk_wire_acceptance` and `shared_public_jwk_wire_acceptance`
+characterize acceptance over the independent bounded wire grammar. The
+public-only entry point requires the private member to be absent.
 Both entry points return a Rust result for every input and JSON capacity,
 including oversized and malformed key strings. Each key-string copy
 uses at most 44 loop checks for its 43-byte output array.
