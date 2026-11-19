@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Value
+public import FictionetEngineDhcp.Groups.U8_Insts_Fictionet_engine_dhcpSame_same
 public import FictionetEngineDhcp.Groups.same_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,7 +34,7 @@ def server.reply.class_parameters_loop
   then
     let (v, v1) ← Slice.index_usize rows i
     let s := alloc.vec.Vec.deref v
-    let b ← same s «class»
+    let b ← same U8.Insts.Fictionet_engine_dhcpSame s «class»
     if b
     then ok (alloc.vec.Vec.deref v1)
     else

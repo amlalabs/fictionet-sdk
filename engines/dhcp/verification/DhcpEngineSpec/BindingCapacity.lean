@@ -48,9 +48,9 @@ theorem release_addresses (s : ServerState) (m : Message) :
   split <;> rfl
 
 theorem commit_inv {c : ServerConfig} {committed : List Binding} {s : ServerState}
-    {request reply : Message} {pool : Nat} {duration : Dhcp.Duration} {dest : Dest}
+    {request reply : Message} {pool : Nat} {expires : Option Nat} {dest : Dest}
     (h : Inv c committed s) (known : reply.yiaddr ∈ addresses c committed) :
-    Inv c committed (commitBinding s request reply pool duration dest) := by
+    Inv c committed (commitBinding s request reply pool expires dest) := by
   let keep := fun old : Binding => old.key != clientKey request && old.address != reply.yiaddr
   have filtered : ((s.bindings.filter keep).map (·.address)).Subperm
       (s.bindings.map (·.address)) := (List.filter_sublist (p := keep)).map (·.address) |>.subperm
@@ -82,11 +82,11 @@ theorem binding_member {s : ServerState} {key : ClientKey} {b : Binding}
 client's live allocation. The selected address is already required to be
 available by the ACK eligibility rules. -/
 theorem live_binding_preserved {s : ServerState} {request reply : Message}
-    {pool : Nat} {duration : Dhcp.Duration} {dest : Dest} {b : Binding}
+    {pool : Nat} {expires : Option Nat} {dest : Dest} {b : Binding}
     (usable : available s (clientKey request) reply.yiaddr = true)
     (member : b ∈ s.bindings) (active : b.active = true)
     (different : b.key ≠ clientKey request) :
-    b ∈ (commitBinding s request reply pool duration dest).bindings := by
+    b ∈ (commitBinding s request reply pool expires dest).bindings := by
   have otherAddress : b.address ≠ reply.yiaddr := by
     intro same
     have conflict : s.bindings.any (fun old =>

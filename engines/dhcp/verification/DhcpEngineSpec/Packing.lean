@@ -163,7 +163,7 @@ private theorem reply_fits : Fits reply 576 := by
 private theorem reply_allowed : InformReply config request 0 reply := by
   refine ⟨0xc0000201, by decide, ?_⟩
   change Packed [bad] request.message (replyBase config request.message .ack 0xc0000201) reply
-  refine ⟨rfl, Or.inl rfl, Or.inl rfl, .refl _, Or.inl rfl, reply_fits, ?_⟩
+  refine ⟨rfl, Or.inl rfl, Or.inl rfl, ⟨[bad], .refl _, by decide⟩, Or.inl rfl, reply_fits, ?_⟩
   intro other _ _ _ sub _ _
   have hl : other.parameters.length ≤ 1 := sub.length_le
   change (other.parameters.filter (fun p => ([1] : List UInt8).contains p.code)).length ≤ 1 ∧

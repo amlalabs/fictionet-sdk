@@ -47,7 +47,7 @@ def reply (seconds : Nat) : Message :=
     bootFile := [] }
 
 def state (seconds : Nat) : ServerState :=
-  commitBinding {} requestReceived.message (reply seconds) 0 (.seconds 3600) offerDest
+  commitBinding {} requestReceived.message (reply seconds) 0 (deadline 0 (.seconds 3600)) offerDest
 
 def requestWire : Dhcp.Message := {
   discoverWire with opts := Dhcp.collect [
@@ -191,14 +191,14 @@ theorem persisted_records_distinct : (state 3000).bindings ≠ (state 3600).bind
   decide
 
 theorem committed_intervals (s : ServerState) (request reply : Message) (pool : Nat)
-    (duration : Dhcp.Duration) (dest : Dest) :
-    ∃ b, bindingFor (commitBinding s request reply pool duration dest) (clientKey request) = some b ∧
+    (expires : Option Nat) (dest : Dest) :
+    ∃ b, bindingFor (commitBinding s request reply pool expires dest) (clientKey request) = some b ∧
       b.committedAt = s.now ∧ b.renewalTime = reply.renewalTime ∧
-      b.rebindingTime = reply.rebindingTime ∧ b.expires = deadline s.now duration ∧
+      b.rebindingTime = reply.rebindingTime ∧ b.expires = expires ∧
       b.parameters = reply.parameters := by
   refine ⟨{
     key := clientKey request, address := reply.yiaddr, pool,
-    committedAt := s.now, expires := deadline s.now duration,
+    committedAt := s.now, expires,
     renewalTime := reply.renewalTime, rebindingTime := reply.rebindingTime,
     active := true, parameters := reply.parameters }, ?_, rfl, rfl, rfl, rfl, rfl⟩
   simp [bindingFor, commitBinding]

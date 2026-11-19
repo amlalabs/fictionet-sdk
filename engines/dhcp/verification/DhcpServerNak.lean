@@ -273,6 +273,47 @@ theorem should_nak_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerStat
       rw [ge_iff_le, UScalar.le_equiv, hlen]; omega
     simp only [hge, ↓reduceIte, pool_none hc index hi]
 
+/-- `ack_expiry` is `ackExpiry` (RFC 2131 sections 3.3 and 4.3.2): a
+renewal without authority keeps the client's binding's own expiry, every
+other ACK commits `committed` from now. -/
+theorem ack_expiry_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
+    (h : Related msg c s a) (hi : Inv c a) (index : Usize) (k : server.ClientKey)
+    (kind : Option server.receive.RequestKind) (committed : Duration)
+    (m : DhcpEngineSpec.Message) (hk : key k = DhcpEngineSpec.clientKey m)
+    (hkind : kind.map kindOf = DhcpEngineSpec.requestKind m) :
+    ∃ e, server.receive.Server.ack_expiry s index k kind committed = ok e ∧
+      e.map (·.val) = DhcpEngineSpec.ackExpiry c a m index.val (DhcpClient.dur committed) := by
+  have hc := h.config
+  have hrow := binding_row h k
+  obtain ⟨xs, -, rfl⟩ := h.queue
+  have hnow : s.now.val ≤ DhcpClient.limit := hi.now
+  obtain ⟨d, hd, hdv, -⟩ := DhcpClient.deadline_spec s.now committed hnow
+  replace hdv : d.map (·.val) =
+      DhcpEngineSpec.deadline (view msg s xs).now (DhcpClient.dur committed) := hdv
+  unfold server.receive.Server.ack_expiry DhcpEngineSpec.ackExpiry
+  rw [keeps_expiry_spec hc, bind_ok, ← hk, ← hkind]
+  rcases kind with _ | (⟨_, _⟩ | _ | x)
+  · exact ⟨d, by simpa [keepsOf] using hd, by simpa using hdv⟩
+  · exact ⟨d, by simpa [keepsOf] using hd, by simpa [kindOf] using hdv⟩
+  · exact ⟨d, by simpa [keepsOf] using hd, by simpa [kindOf] using hdv⟩
+  · simp only [keepsOf, Option.map_some, kindOf]
+    by_cases ha : index.val ∈ c.renewalAuthority
+    · have hca : c.renewalAuthority.contains index.val = true := List.elem_iff.mpr ha
+      simp only [hca, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ha]
+      exact ⟨d, hd, hdv⟩
+    · have hca : c.renewalAuthority.contains index.val = false := by
+        cases e : c.renewalAuthority.contains index.val
+        · rfl
+        · exact absurd (List.elem_iff.mp e) ha
+      simp only [hca, Bool.not_false, ↓reduceIte, ha]
+      rcases hrow with ⟨hres, hb⟩ | ⟨j, hres, hj, hb⟩
+      · simp only [hres, bind_ok, hb]
+        exact ⟨d, hd, hdv⟩
+      · simp only [hres, bind_ok, hb]
+        rw [binding_life_spec s j hj]
+        exact ⟨(s.bindings.val[j.val]).expires, by simp, by simp [binding]⟩
+
+#print axioms ack_expiry_spec
 #print axioms may_select_spec
 #print axioms may_reboot_spec
 #print axioms extendable_spec

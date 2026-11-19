@@ -17,10 +17,13 @@ open TableProofs (ok_of_spec)
 
 namespace DhcpClient
 
-/-- The loop of `same` from octet `i`. -/
-theorem same_loop_spec (a b : Slice U8) (hab : a.val.length = b.val.length) :
+/-- The loop of `same` from element `i`, for an element equality `inst`
+that decides equality. -/
+theorem same_loop_spec {T : Type} [DecidableEq T] (inst : Same T)
+    (hs : ∀ x y, inst.same x y = ok (decide (x = y))) (a b : Slice T)
+    (hab : a.val.length = b.val.length) :
     ∀ (k : Nat) (eq : Bool) (i : Usize), a.val.length - i.val ≤ k → i.val ≤ a.val.length →
-      same_loop a b eq i = ok (eq && decide (a.val.drop i.val = b.val.drop i.val)) := by
+      same_loop inst a b eq i = ok (eq && decide (a.val.drop i.val = b.val.drop i.val)) := by
   have hlen : (Slice.len a).val = a.val.length := by simp
   intro k
   induction k with
@@ -47,7 +50,7 @@ theorem same_loop_spec (a b : Slice U8) (hab : a.val.length = b.val.length) :
       have hdb : b.val.drop i.val = y :: b.val.drop (i.val + 1) := by
         rw [List.drop_eq_getElem_cons (by omega), ← hyv]
       rw [same_loop]
-      simp only [hlt, ↓reduceIte, hx, hy, bind_ok, hi2]
+      simp only [hlt, ↓reduceIte, hx, hy, bind_ok, hs, hi2]
       rw [ih _ i2 (by omega) (by omega), hda, hdb, hi2']
       simp only [List.cons.injEq, Bool.decide_and, Bool.and_assoc]
     · have hge : ¬ i < Slice.len a := by rw [UScalar.lt_equiv, hlen]; omega
@@ -57,14 +60,16 @@ theorem same_loop_spec (a b : Slice U8) (hab : a.val.length = b.val.length) :
       have hb : b.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
       simp [ha, hb]
 
-/-- `same`: the two slices hold the same octets. -/
-theorem same_spec (a b : Slice U8) : same a b = ok (decide (a.val = b.val)) := by
+/-- `same`: the two slices hold the same elements. -/
+theorem same_eq {T : Type} [DecidableEq T] (inst : Same T)
+    (hs : ∀ x y, inst.same x y = ok (decide (x = y))) (a b : Slice T) :
+    same inst a b = ok (decide (a.val = b.val)) := by
   unfold same
   by_cases hl : a.val.length = b.val.length
   · have heq : Slice.len a = Slice.len b := UScalar.eq_of_val_eq (by simp [hl])
     have hne : ¬ (Slice.len a != Slice.len b) = true := by simp [heq]
     simp only [hne, Bool.false_eq_true, ↓reduceIte]
-    rw [same_loop_spec a b hl a.val.length true 0#usize (by simp) (by simp)]
+    rw [same_loop_spec inst hs a b hl a.val.length true 0#usize (by simp) (by simp)]
     simp
   · have hne : (Slice.len a != Slice.len b) = true := by
       simp only [bne_iff_ne, ne_eq]
@@ -75,6 +80,26 @@ theorem same_spec (a b : Slice U8) : same a b = ok (decide (a.val = b.val)) := b
     simp only [hne, ↓reduceIte]
     have : a.val ≠ b.val := fun e => hl (by rw [e])
     simp [this]
+
+theorem same_u8 (x y : U8) : U8.Insts.Fictionet_engine_dhcpSame.same x y = ok (decide (x = y)) :=
+  rfl
+
+theorem same_u16 (x y : U16) : U16.Insts.Fictionet_engine_dhcpSame.same x y = ok (decide (x = y)) :=
+  rfl
+
+theorem same_u32 (x y : U32) : U32.Insts.Fictionet_engine_dhcpSame.same x y = ok (decide (x = y)) :=
+  rfl
+
+theorem same_pair (x y : U32 × U32) :
+    PairU32U32.Insts.Fictionet_engine_dhcpSame.same x y = ok (decide (x = y)) := by
+  obtain ⟨a, b⟩ := x
+  obtain ⟨c, d⟩ := y
+  simp [PairU32U32.Insts.Fictionet_engine_dhcpSame.same]
+
+/-- `same` of octets. -/
+theorem same_spec (a b : Slice U8) :
+    same U8.Insts.Fictionet_engine_dhcpSame a b = ok (decide (a.val = b.val)) :=
+  same_eq _ same_u8 a b
 
 /-- The `hlen` of a decoded message is at most 16 (RFC 2131 section 2,
 Figure 1; the decoder rejects more). -/
@@ -141,7 +166,7 @@ theorem identified_spec {c : DhcpEngineSpec.ClientConfig} (hb : AsBytes inst byt
         let i ← lift (UScalar.cast .Usize m.reading.header.hlen)
         let s1 ← core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice U8) hw { «end» := i }
-        let b ← same s1 (alloc.vec.Vec.deref s.config.hw_addr)
+        let b ← same U8.Insts.Fictionet_engine_dhcpSame s1 (alloc.vec.Vec.deref s.config.hw_addr)
         ok (b, { s with scratch := sc' })) =
         ok ((msgOf bytes m).htype == c.htype && (msgOf bytes m).hwAddr == c.hwAddr,
           { s with scratch := sc' }) := by

@@ -61,9 +61,9 @@ identifier uniqueness is an external population obligation, stated by
 | 2131 §4.4.5 | T1 precedes T2, which precedes expiry | `Dhcp.ltT`, `leaseFrom`, `serverTimers` |
 | 2131 §4.4.5 | Expiry immediately stops address use; replacement cannot retain old address | `timerKind`, `ClientTimer.expire`, `expireClient`, `bindClient`, `ClientState.addresses` |
 | 2131 §4.4.6 | RELEASE is sent for the released address | `releaseClient`, `ClientState.releasing`, `ClientState.addresses` |
-| 2132 §3.3 | Subnet mask precedes router | `optionOrder` in `Packed`; byte obligation is `Dhcp.ServerBytesMust` |
+| 2132 §3.3 | Subnet mask precedes router | `optionOrder` in `Subselection`; byte obligation is `Dhcp.ServerBytesMust` |
 | 2132 §8.4, §9.13 | Ignore unrecognized vendor data and class information | `selectParameters`, `configured`, `vendorNotices` |
-| 2132 §9.8 | Try requested option order | `optionOrder`, `Packed` |
+| 2132 §9.8 | Try requested option order | `optionOrder`, `Subselection`, `Packed` |
 | 6842 §3 | Echo supplied identifier unchanged in every reply; omit when absent | `replyBase`, `LeaseReply`, `InformReply`, `nakMessage` |
 | 6842 §3 | Compare reply identifier to configured value and silently discard mismatch | `replyMatches`, `actionable`, `ClientInputStep.discard` |
 
@@ -1472,11 +1472,70 @@ def Fits (m : Message) (maximumIpSize : Nat) : Prop :=
     28 + 240 + fieldLength p.options + 1 +
       (if p.file.isEmpty && p.sname.isEmpty then 0 else 3) ≤ maximumIpSize
 
-/-- RFC 2131 section 4.3.1: a candidate packing contains only selected
-values, no duplicates, and keeps the client's requested order whenever it
-can be encoded (the supplied order is always realizable by the codec). -/
+/-- RFC 2132 sections 3.3 and 9.8: subnet mask precedes router option;
+requested parameters otherwise retain their requested order. -/
+def optionOrder (ps : List Parameter) : List Parameter :=
+  if ps.any (fun p => p.code == 3) then
+    ps.filter (fun p => p.code == 1) ++ ps.filter (fun p => p.code != 1)
+  else ps
+
+/-- `optionOrder` only reorders. -/
+theorem optionOrder_perm (ps : List Parameter) : (optionOrder ps).Perm ps := by
+  unfold optionOrder
+  split
+  · exact List.filter_append_perm (fun p => p.code == 1) ps
+  · exact .refl ps
+
+/-- RFC 2131 section 4.3.1, RFC 2132 sections 3.3 and 9.8: a candidate
+packing takes a sublist of the selected values, so no duplicates and the
+client's requested order, and then puts the subnet mask first only when
+the router option is among the options it took (Astra 2307 DHCP-H2).
+Ordering the whole selection first would force the mask ahead of an
+earlier-requested option even when the router does not fit and so is not
+in the reply, where section 9.8 asks for the requested order. -/
 def Subselection (wanted chosen : List Parameter) : Prop :=
-  chosen.Sublist wanted
+  ∃ raw, raw.Sublist wanted ∧ chosen = optionOrder raw
+
+theorem Subselection.length_le {wanted chosen : List Parameter}
+    (h : Subselection wanted chosen) : chosen.length ≤ wanted.length := by
+  obtain ⟨raw, hs, rfl⟩ := h
+  exact (optionOrder_perm raw).length_eq ▸ hs.length_le
+
+theorem Subselection.of_nil {chosen : List Parameter} (h : Subselection [] chosen) :
+    chosen = [] := by
+  obtain ⟨raw, hs, rfl⟩ := h
+  rw [List.sublist_nil.mp hs]
+  rfl
+
+theorem Subselection.nil (wanted : List Parameter) : Subselection wanted [] :=
+  ⟨[], List.nil_sublist _, rfl⟩
+
+/-- A selection kept whole: the codes are those of `wanted`, ordered. -/
+theorem Subselection.whole (wanted : List Parameter) :
+    Subselection wanted (optionOrder wanted) :=
+  ⟨wanted, .refl _, rfl⟩
+
+section SubselectionExample
+
+private def forwardParam : Parameter := ⟨19, .flag true⟩
+private def maskParam : Parameter := ⟨1, .addr 0xffffff00⟩
+private def routerParam : Parameter := ⟨3, .addrs [0xc0000201]⟩
+
+/-- With the router in the reply, the mask goes first. -/
+example : optionOrder [forwardParam, maskParam, routerParam] =
+    [maskParam, forwardParam, routerParam] := by decide
+
+/-- Without the router, the requested order stays, and it is a
+subselection of the three. -/
+example : Subselection [forwardParam, maskParam, routerParam] [forwardParam, maskParam] :=
+  ⟨[forwardParam, maskParam], by decide, by decide⟩
+
+/-- The mask-first order of the whole selection, which the former
+definition forced, is not the only choice any more. -/
+example : ¬ [forwardParam, maskParam].Sublist
+    (optionOrder [forwardParam, maskParam, routerParam]) := by decide
+
+end SubselectionExample
 
 /-- RFC 2131 section 4.3.1 and RFC 2132 section 9.8: maximize requested
 parameters, then remaining required parameters. Optional diagnostics may be
@@ -1497,13 +1556,6 @@ def Packed (wanted : List Parameter) (request base reply : Message) : Prop :=
     let count := fun ps => (ps.filter (fun p => (request.prl.getD []).contains p.code)).length
     count other.parameters ≤ count reply.parameters ∧
     (count other.parameters = count reply.parameters → other.parameters.length ≤ reply.parameters.length)
-
-/-- RFC 2132 sections 3.3 and 9.8: subnet mask precedes router option;
-requested parameters otherwise retain their requested order. -/
-def optionOrder (ps : List Parameter) : List Parameter :=
-  if ps.any (fun p => p.code == 3) then
-    ps.filter (fun p => p.code == 1) ++ ps.filter (fun p => p.code != 1)
-  else ps
 
 /-- RFC 2131 section 4.1: select only an own reachable server identifier.
 The receiving interface is preferred if it is among those known reachable. -/
@@ -1589,10 +1641,14 @@ former key-only replacement accumulated an inactive record for every new
 client of one address. Availability excludes removing another live lease.
 The address pool is the only limit on allocation: records created from
 the network never exceed one per configured address, so no separate record
-budget refuses a client while an address is free. -/
+budget refuses a client while an address is free. The binding expires at
+`expires`, the absolute time the ACK rule chose (`ackExpiry`): a new
+deadline, or the existing binding's own expiry when the server does not
+extend it (sections 3.3 and 4.3.2), never one rounded to the advertised
+seconds. -/
 def commitBinding (s : ServerState) (request reply : Message) (pool : Nat)
-    (committedDuration : Duration) (dest : Dest) : ServerState :=
-  let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, renewalTime := reply.renewalTime, rebindingTime := reply.rebindingTime, active := true, parameters := reply.parameters }
+    (expires : Option Nat) (dest : Dest) : ServerState :=
+  let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires, renewalTime := reply.renewalTime, rebindingTime := reply.rebindingTime, active := true, parameters := reply.parameters }
   let bindings := b :: s.bindings.filter (fun old => old.key != b.key && old.address != b.address)
   { s with bindings, entropyIndex := s.entropyIndex + 1, offers := s.offers.filter (fun o => o.key != b.key), checks := s.checks.filter (fun o => clientKey o.request != b.key), storage := .queued, afterStored := [.send ⟨reply, dest⟩], outputs := s.outputs ++ [.persist bindings s.unavailable] }
 
@@ -1671,8 +1727,23 @@ def shouldNak (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat) : 
         (bindingFor s (clientKey m)).any (fun b => b.address != a))
   | _, _ => false
 
-/-- RFC 2131 sections 4.3.1 and 4.4.5: a lease reply advertises coherent
-timers, selected parameters and an offered or requested address. -/
+/-- RFC 2131 section 3.1: the configuration parameters of a DHCPACK
+should not conflict with those of the DHCPOFFER the client accepts. `p`
+agrees with every held offer of `offers` the request selects (the offer
+for its client key, from the server it names, of the address it
+requests): no parameter of that offer has `p`'s code and another value.
+The selection alone can differ from the offer, since a DHCPREQUEST may
+carry another parameter request list or vendor class than its DISCOVER;
+a parameter that would contradict the offer is left out. -/
+def offerAgrees (offers : List Offer) (request : Message) (p : Parameter) : Bool :=
+  offers.all (fun o =>
+    !(request.serverId == o.message.serverId && request.requestedIp == some o.address &&
+      o.key == clientKey request) ||
+    o.message.parameters.all (fun prior => prior.code != p.code || prior.value == p.value))
+
+/-- RFC 2131 sections 3.1, 4.3.1 and 4.4.5: a lease reply advertises
+coherent timers, selected parameters that agree with the offer the request
+accepts, and an offered or requested address. -/
 def LeaseReply (c : ServerConfig) (s : ServerState) (r : Received) (pool : Nat)
     (address : IPv4) (kind : MessageType) (duration : Duration)
     (word : UInt32) (reply : Message) : Prop :=
@@ -1681,7 +1752,8 @@ def LeaseReply (c : ServerConfig) (s : ServerState) (r : Received) (pool : Nat)
       ((c.pools[pool]?).bind (·.rebindingTime)) word
     let base := { replyBase c r.message kind server with yiaddr := address, leaseTime := some duration, renewalTime := times.1, rebindingTime := times.2 }
     let existing := (bindingFor s (clientKey r.message)).map (·.parameters) |>.getD []
-    let wanted := optionOrder (selectParameters c existing r.message pool)
+    let wanted := (selectParameters c existing r.message pool).filter
+      (offerAgrees s.offers r.message)
     Packed wanted r.message base reply ∧ (leaseFrom s.now reply).isSome = true
 
 /-- RFC 2131 sections 4.3.1 and 4.3.2: address requested by each state. -/
@@ -1704,6 +1776,34 @@ def AckDuration (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat)
     (∃ b, bindingFor s (clientKey m) = some b ∧ b.active = true ∧
       committed = remaining s.now b.expires))
 
+/-- RFC 2131 sections 3.3 and 4.3.2: the absolute expiry an ACK commits.
+A renewal the server has no authority for keeps the existing binding's
+own expiry, to the millisecond: the seconds an ACK advertises are rounded
+down (`remaining`), and a database rounded the same way would end the
+lease early, before the client's last granted lease ends if the ACK is
+lost. Every other ACK commits `committed` from now. -/
+def ackExpiry (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat)
+    (committed : Duration) : Option Nat :=
+  match requestKind m with
+  | some (.extending _) =>
+    if pool ∈ c.renewalAuthority then deadline s.now committed else
+      match bindingFor s (clientKey m) with
+      | some b => b.expires
+      | none => deadline s.now committed
+  | _ => deadline s.now committed
+
+/-- The kept expiry is the binding's own, not its rounded remainder. -/
+theorem ackExpiry_kept (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat)
+    (committed : Duration) (b : Binding) (kind : requestKind m = some (.extending b.address))
+    (authority : pool ∉ c.renewalAuthority) (found : bindingFor s (clientKey m) = some b) :
+    ackExpiry c s m pool committed = b.expires := by
+  simp [ackExpiry, kind, authority, found]
+
+/-- Astra 2307 DHCP-H1's case: 120.5 s left advertises 120 s, and the
+binding keeps 1,120,500, where the rounded deadline would be 1,120,000. -/
+example : remaining 1000000 (some 1120500) = .seconds 120 ∧
+    deadline 1000000 (.seconds 120) = some 1120000 := by decide
+
 /-- RFC 2131 section 4.3.2: a NAK has no configuration/lease options;
 reboot NAKs through a relay explicitly set the broadcast bit. -/
 def nakMessage (c : ServerConfig) (request : Message) (server : IPv4) : Message :=
@@ -1716,7 +1816,7 @@ def nakMessage (c : ServerConfig) (request : Message) (server : IPv4) : Message 
 database argument. Consistency uses subnet data, never a lease lookup. -/
 def InformReply (c : ServerConfig) (r : Received) (pool : Nat) (reply : Message) : Prop :=
   ∃ server ∈ serverIdentifiers c pool r, let base := replyBase c r.message .ack server
-    Packed (optionOrder (selectParameters c [] r.message pool)) r.message base reply
+    Packed (selectParameters c [] r.message pool) r.message base reply
 
 /-- RFC 2131 sections 3.1 and 4.3.2: a selected ACK cannot contradict
 configuration in the offer it accepts. Timers and lease duration are
@@ -1725,6 +1825,27 @@ def ConsistentOffer (s : ServerState) (request reply : Message) : Prop :=
   ∀ o ∈ s.offers, o.key = clientKey request →
     request.serverId = o.message.serverId → request.requestedIp = some o.address →
     ∀ p ∈ reply.parameters, ∀ prior ∈ o.message.parameters,   p.code = prior.code → p.value = prior.value
+
+/-- Every lease reply is consistent with the offer its request accepts:
+its parameters come from the selection less those `offerAgrees` rejects.
+So an ACK the `acknowledge` rule allows always meets `ConsistentOffer`,
+and no consistent request is left without a rule. -/
+theorem leaseReply_consistent {c : ServerConfig} {s : ServerState} {r : Received} {pool : Nat}
+    {address : IPv4} {kind : MessageType} {duration : Duration} {word : UInt32}
+    {reply : Message} (h : LeaseReply c s r pool address kind duration word reply) :
+    ConsistentOffer s r.message reply := by
+  obtain ⟨_, _, packed, _⟩ := h
+  obtain ⟨raw, hsub, heq⟩ := packed.2.2.2.1
+  intro o ho hkey hserver hip p hp prior hprior hcode
+  rw [heq] at hp
+  have hraw := (optionOrder_perm raw).mem_iff.mp hp
+  have hagree := (List.mem_filter.mp (hsub.subset hraw)).2
+  have hall := List.all_eq_true.mp hagree o ho
+  simp only [hserver, hip, hkey, beq_self_eq_true, Bool.and_self, Bool.not_true,
+    Bool.false_or, List.all_eq_true] at hall
+  have := hall prior hprior
+  simp only [hcode, bne_self_eq_false, Bool.false_or, beq_iff_eq] at this
+  exact this.symm
 
 /-- RFC 2131 sections 4.2 through 4.3.5: every inbound message has one of
 these responses. DECLINE and RELEASE do not wait for another packet/ACK. -/
@@ -1778,7 +1899,8 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
       LeaseReply c s r pool (requestAddress r.message) .ack advertised word reply →
       ConsistentOffer s r.message reply →
       ReplyRoute r.message reply r.directUnicastPossible dest →
-      ServerReceive c entropy s r (commitBinding s r.message reply pool committed dest)
+      ServerReceive c entropy s r
+        (commitBinding s r.message reply pool (ackExpiry c s r.message pool committed) dest)
   | negative (s : ServerState) (r : Received) (pool : Nat) (server : IPv4) :
       r.message.msgType = .request → registered c r.message = true → receivePool c r = some pool →
       shouldNak c s r.message pool = true → server ∈ serverIdentifiers c pool r →
@@ -2281,7 +2403,7 @@ def ofWire (m : Dhcp.Message) : Option Message :=
 /-- The wire message `w` means the engine message `m`: `ofWire` reads `m`
 from `w` up to the order of `parameters`. `Dhcp.Message` keeps no option
 order, so `ofWire` lists parameters by code. The engine orders a reply's
-parameters on purpose (`optionOrder` in `Packed`, RFC 2132 §3.3 and
+parameters on purpose (`optionOrder` in `Subselection`, RFC 2132 §3.3 and
 §9.8); on the wire that order is the encoding's (`Dhcp.ServerOrderMust`,
 `Dhcp.ServerBytesMust`). -/
 def Means (w : Dhcp.Message) (m : Message) : Prop :=

@@ -657,10 +657,23 @@ mod tests {
         let selecting = request_kind(dhcp::MessageType::Request, Some(1), Some(ADDRESS), 0);
         assert!(selecting == Some(RequestKind::Selecting(1, ADDRESS)));
         assert!(s.ack_duration(0, &key, None, selecting) == Some(Duration::Seconds(3600)));
+        // The committed expiry is the binding's own, 120.5 s ahead, not
+        // the advertised 120 s from now (Astra 2307 DHCP-H1).
+        let kept = Duration::Seconds(120);
+        assert!(s.ack_expiry(0, &key, renewing, kept) == Some(now + 120_500));
+        assert!(s.ack_expiry(0, &key, selecting, kept) == Some(now + 120_000));
+        let stranger = ClientKey::ClientId(vec![9]);
+        assert!(s.ack_expiry(0, &stranger, renewing, kept) == Some(now + 120_000));
+        assert!(
+            s.ack_expiry(0, &key, selecting, Duration::Infinity)
+                .is_none()
+        );
         let mut c = config();
         c.renewal_authority = vec![0];
         let s = S::new(c, now, vec![binding(Some(now + 120_500))], vec![]).unwrap();
         assert!(s.ack_duration(0, &key, None, renewing) == Some(Duration::Seconds(3600)));
+        let policy = Duration::Seconds(3600);
+        assert!(s.ack_expiry(0, &key, renewing, policy) == Some(now + 3_600_000));
         assert!(request_kind(dhcp::MessageType::Request, Some(1), None, 0).is_none());
         assert!(request_kind(dhcp::MessageType::Request, None, None, 0).is_none());
         assert!(request_kind(dhcp::MessageType::Discover, None, None, ADDRESS).is_none());
@@ -926,5 +939,56 @@ mod tests {
         // No pool, no kind: neither.
         assert!(!s.may_acknowledge(&key, None, 0));
         assert!(!s.should_nak(&key, Some(Selecting(me, ADDRESS)), 1));
+    }
+
+    #[test]
+    fn an_ack_keeps_to_the_offer_it_accepts() {
+        // RFC 2131 section 3.1: a DHCPREQUEST with another vendor class
+        // than its DISCOVER selects another option 43; the ACK drops it.
+        let p = |code, value| Parameter { code, value };
+        let key = binding(None).key;
+        let me = 0xc000_0201;
+        let q = request(dhcp::MessageType::Request, 0, 0);
+        let mut message = reply::reply_base(&config(), &q, ReplyType::Offer, me);
+        message.parameters = vec![
+            p(43, Value::Opaque(vec![1])),
+            p(6, Value::Addrs(vec![1, 2])),
+            p(46, Value::NodeType(3)),
+            p(21, Value::AddrPairs(vec![(1, 2)])),
+        ];
+        let offer = HeldOffer {
+            key: key.clone(),
+            address: ADDRESS,
+            pool: 0,
+            held_until: 1,
+            message,
+            hold: Hold::Reserves,
+        };
+        let selection = || {
+            vec![
+                p(43, Value::Opaque(vec![2])),
+                p(6, Value::Addrs(vec![1, 2])),
+                p(15, Value::Text(b"example".to_vec())),
+                p(46, Value::NodeType(1)),
+                p(21, Value::AddrPairs(vec![(1, 3)])),
+            ]
+        };
+        let codes = |ps: Vec<Parameter>| ps.iter().map(|x| x.code).collect::<Vec<u8>>();
+        let offers = [offer];
+        let kept = reply::agreeing(&offers, &key, Some(me), Some(ADDRESS), selection());
+        // 43 and 21 conflict; 6 agrees; 15 is not offered; node types 3 and
+        // 1 are both B node (RFC 2132 section 8.7).
+        assert!(codes(kept) == vec![6, 15, 46]);
+        // Another server, address or client: the offer is not accepted.
+        let other = ClientKey::ClientId(vec![9]);
+        for (k, server, address) in [
+            (&key, Some(me + 1), Some(ADDRESS)),
+            (&key, None, Some(ADDRESS)),
+            (&key, Some(me), Some(ADDRESS + 1)),
+            (&other, Some(me), Some(ADDRESS)),
+        ] {
+            let all = reply::agreeing(&offers, k, server, address, selection());
+            assert!(codes(all) == vec![43, 6, 15, 46, 21]);
+        }
     }
 }

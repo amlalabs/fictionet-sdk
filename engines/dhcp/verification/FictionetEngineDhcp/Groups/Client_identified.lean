@@ -5,6 +5,7 @@ public import FictionetProtoDhcp.Groups.dhcp_Located
 public import FictionetProtoDhcp.Groups.dhcp_chaddr
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.U8_Insts_Fictionet_engine_dhcpSame_same
 public import FictionetEngineDhcp.Groups.same_loop
 public import FictionetEngineDhcp.Groups.Client_locate
 @[expose] public section
@@ -49,7 +50,7 @@ def Client.identified
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) hw
           { «end» := i }
       let s1 := alloc.vec.Vec.deref self1.config.hw_addr
-      let b ← same s s1
+      let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
       ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
     match self1.config.client_id with
@@ -62,7 +63,7 @@ def Client.identified
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s1
           { start := «at», «end» := i }
-      let b ← same s s2
+      let b ← same U8.Insts.Fictionet_engine_dhcpSame s s2
       ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.Held n =>
     match self1.config.client_id with
@@ -72,7 +73,7 @@ def Client.identified
       let s1 ←
         alloc.vec.Vec.index (core.slice.index.SliceIndexRangeToUsizeSlice
           Std.U8) self1.scratch { «end» := n }
-      let b ← same s s1
+      let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
       ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.NoRoom =>
     if message.reading.header.htype != self1.config.htype
@@ -86,7 +87,7 @@ def Client.identified
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) hw
           { «end» := i }
       let s1 := alloc.vec.Vec.deref self1.config.hw_addr
-      let b ← same s s1
+      let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
       ok (b, self1)
 
 end fictionet_engine_dhcp

@@ -1129,7 +1129,7 @@ theorem packed_of_nil {wanted : List Parameter} {req base reply : Message} (hw :
     (reply.diagnostic = base.diagnostic ∨ reply.diagnostic = none) := by
   obtain ⟨heq, hsn, hbf, hsub, hd, _, _⟩ := h
   subst hw
-  have hp : reply.parameters = [] := List.sublist_nil.1 hsub
+  have hp : reply.parameters = [] := hsub.of_nil
   refine ⟨?_, hsn, hbf, hd⟩
   rw [← hp]
   exact heq
@@ -1141,9 +1141,9 @@ theorem packed_nil_intro {wanted : List Parameter} {req base : Message} (d : Opt
     Packed wanted req base
       { base with parameters := [], diagnostic := d, serverName := [], bootFile := [] } := by
   subst hw
-  refine ⟨rfl, .inr rfl, .inr rfl, List.Sublist.slnil, hd, hfit, ?_⟩
+  refine ⟨rfl, .inr rfl, .inr rfl, Subselection.nil _, hd, hfit, ?_⟩
   intro other _ _ _ hsub _ _
-  have hp : other.parameters = [] := List.sublist_nil.1 hsub
+  have hp : other.parameters = [] := hsub.of_nil
   simp [hp]
 
 /-- The DHCPOFFER before the open choices: Table 3's fields, the address,
@@ -1261,7 +1261,8 @@ def ackReply : Message :=
 
 /-- The lease committed on the DHCPREQUEST, before the DHCPACK. -/
 def svAcking (d : Option Bytes) (reply : Message) : ServerState :=
-  commitBinding (serverTick (svOfferDrained d) 0) requestReceived.message reply 0 (.seconds 3600)
+  commitBinding (serverTick (svOfferDrained d) 0) requestReceived.message reply 0
+    (deadline (serverTick (svOfferDrained d) 0).now (.seconds 3600))
     offerDest
 
 theorem request_kind :

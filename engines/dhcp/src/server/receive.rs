@@ -735,6 +735,27 @@ impl<B, const OUT: usize> Server<B, OUT> {
         (b.pool, b.address)
     }
 
+    /// `ackExpiry`: the absolute expiry an ACK commits (RFC 2131 sections
+    /// 3.3 and 4.3.2). A renewal the server has no authority for keeps the
+    /// client's binding's own expiry to the millisecond, not the seconds
+    /// the ACK advertises rounded down; every other ACK commits
+    /// `committed` from now. `None` is an infinite lease.
+    pub(super) fn ack_expiry(
+        &self,
+        index: usize,
+        key: &ClientKey,
+        kind: Option<RequestKind>,
+        committed: Duration,
+    ) -> Option<u64> {
+        if keeps_expiry(&self.config, index, kind) {
+            if let Some(j) = binding_for(&self.bindings, key) {
+                let (_, expires) = self.binding_life(j);
+                return expires;
+            }
+        }
+        crate::deadline(self.now, committed)
+    }
+
     /// What is left of `key`'s binding, `None` without one.
     fn kept_duration(&self, key: &ClientKey) -> Option<Duration> {
         let row = match binding_for(&self.bindings, key) {
