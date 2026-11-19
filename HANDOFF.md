@@ -2,7 +2,7 @@
 
 Branch `rebuild/engine-http2`, worktree
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2`. Main
-`64c137f81d` is merged (main has not moved since; checked in round 16). Cargo target dir:
+`64c137f81d` is merged (main has not moved since; checked in round 17). Cargo target dir:
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2-target`.
 
 The brief is `crm/ideas/lane-briefs-fable-20261118/http2.md` (Fable,
@@ -152,6 +152,80 @@ Classical.choice, Quot.sound). The classify law, bottom up:
   (`run0`, `run_refused`, `run_room` with `pingClosed`), `Unique`
   (`Represents.unique`, `view`, `view_eq`), `Steps`/`Drains`/`Fail`/
   `Fits`/`Find`/`Sweep`/`Table`/`Arena`/`Starts`/`Codec`.
+
+## Round 17
+
+Fable check of round 16, three findings (all from `SendHeaders` landing in
+Rust before its proof):
+1. `proved_steps (hi : Proved i)` replaced `step_refines : ∀ i` (weakening):
+   confirmed, open. It closes only with `send_headers_steps` (step 3.4),
+   which then restores `step_refines` over every input and deletes `Proved`.
+   This round did the relation it stands on (3.3) and the stored-list lemma.
+2. `lengthsAgree (.Headers ..) = False` and `Represents.wireFields` (empty
+   storage) pinned the relation so no state queueing HEADERS was
+   represented: fixed in `bc61b5bdde`. `Represents.wire` is now `∃ ws os fs,
+   RingHolds x.wire ws ∧ OctetsHold x.wire_fields.octets os ∧ RingHolds
+   x.wire_fields.fields fs ∧ a.wire = transmissionsOf bytes x.role ws os fs ∧
+   wireCarried ws = (os.length, fs.length) ∧ WireAgrees bytes ws fs`, the
+   `events` pattern. `lengthsAgree bytes fs (.Headers _ _ n b)` = `n ≤
+   fs.length ∧ b = fieldOctets (fs.take n) + 32 n` (count and octets match
+   the stored run). `wireFields` is deleted; `wireFieldsRoom` records the
+   storage sizes `new` allocates (`output_bytes` octets, `output_bytes / 32`
+   lengths). The four pinned lemmas are restated, not kept:
+   - `carried_spec` returns `carriedW t` (the real count), `release_zero` is
+     deleted, `wire_release_spec` pops what the head carries, and
+     `drain_wire_refines` releases it;
+   - `fields_before_spec` = `wireCarried (ws.take keep)`; `keep_empty` and
+     `byte_keep_empty` are deleted for `keep_spec`/`byte_keep_spec`, and
+     `fail_spec` keeps the field storage of the kept prefix
+     (`transmissionsOf_take`).
+   Starts, Ping, Fits, Sweep, Unique re-proved. New file
+   `Http2EngineWire.lean` (append, prefix, length, `wire_bytes`: the spec's
+   `transmissionBytes` sum is the engine's `wireOctets`).
+3. `transmission`'s `.Headers id last _ _ => .headers id.val last []`: fixed
+   with 2: a HEADERS is `.headers id.val last (fieldsOf (fs.take n) os)`, its
+   stored list. `9edfc0dc3e` adds `Http2EngineSendFields.lean`:
+   `stored_fieldsOf`: the lengths `WireFields::push` stores (`cutsOf`), read
+   from `octets[..stopOf]`, are `Http2EngineClassify.fieldsOf octets
+   lengths`, the list `Http2EngineSteps.input` gives the spec;
+   `end_spec` (`fields::end` = `stopOf`) and `push_loop_spec` (the lengths
+   loop appends exactly `cutsOf`). Remaining for `WireFields::push`: a
+   `ByteRing::push` spec (two `copy_from_slice` runs around the wrap; Aeneas
+   has `Vec.index_mut_Range_spec`, `Vec.index_mut_RangeTo_spec`,
+   `copy_from_slice.step_spec`).
+
+Astra: `rebuild-engine-http2.md` has no new finding section since 1709
+(verdicts in round 15). Two owner requests were added at 18:50 and 18:55:
+- Differential tests: RFC 7541 Appendix C (C.2 to C.6) ported as
+  `tests/rfc7541_examples.rs`, all 8 pass against `hpack::Table::decode`
+  (decoded list, never-indexed flag, dynamic table entries and size). No
+  (a)/(b) rows. h2spec (RFC 9113 cases) and the h2 crate's tests drive
+  received frames and a client/server API; the engine has no
+  `Input::Receive` and no frame reader yet (steps 4 and 7), so none of them
+  can run. Port them as each receive frame type lands, before its proof.
+- Performance as must-fix: not measured this round. The comparable piece
+  today is HPACK decode (385 instructions per indexed field, round 7);
+  benchmark it against h2's decoder on the Appendix C blocks with
+  bench-support/divan (now in the crate's dev-dependencies). The Fable
+  brief deferred HPACK speed; the owner's 18:55 request makes a gap there
+  must-fix, owned by the step-7 fork. Open.
+
+Beyond content-length (3.4 blocker): owner decision 1 is approved ("the
+engine refuses any input that would leave the domain ... clocks and
+counters below 2^64"). The send-only `Input.supported` clause fits it
+(a declared length of 2^64 or more that `send` would store is past the
+64-bit `sentContent` counter). Not implemented this round: the brief left
+the choice of form to the spec owner or Fable, and received HEADERS need
+the saturating form anyway. Ask the coordinator to settle it with Fable
+before 3.4's statement is written.
+
+Checks at `9edfc0dc3e`: `lake build --wfail` (4589 jobs; no sorry, every
+axiom list propext, Classical.choice, Quot.sound), cargo test (43 unit + 8
+RFC 7541), clippy `--all-targets --no-deps -D warnings`, fmt, `cargo xtask
+aeneas --check` (unchanged; no Rust source changed). No spec file changed.
+
+No input was added to the proved list: Fable's finding 2 (statement level)
+came first and needed the new relation (3.3), then the stored-list lemma.
 
 ## Round 16
 
@@ -771,19 +845,13 @@ Step 3 (`sendHeaders`, client side first), in this order:
 2. Rust `Input::SendHeaders`: done in round 16 (`2ee13c26bb`, see
    "Round 16"). It refuses a declared content-length of 2^64 or more on a
    message that goes on, where the spec stores it (the decision below).
-3. `Represents.wire` over the new storage, the next step. Replace
-   `lengthsAgree (.Headers ..) = False` and `Represents.wireFields` with
-   the relation `events` uses for the notice rings: `∃ ws os fs,
-   RingHolds x.wire ws ∧ OctetsHold x.wire_fields.octets os ∧ RingHolds
-   x.wire_fields.fields fs ∧ a.wire = transmissionsOf ws os fs ∧
-   wireCarried ws fs = (os.length, fs.length)`, a HEADERS taking its list
-   (`Http2EngineView.fieldsOf`) from the front, `bytes` its `fieldBytes`
-   and `fields` its length. Re-prove `drain_wire` (`WireFields.release`
-   drops the head's list), `fail` (`fields_before` counts the kept
-   prefix; `Ring.keep`/`ByteRing.keep` keep its list), `ping`, `starts`,
-   `unique` for it. Needs a lemma that `Http2EngineView.fieldsOf` of the
-   cut lengths (`fields::cut`) and `octets[..end]` is
-   `Http2EngineClassify.fieldsOf octets lengths`.
+3. `Represents.wire` over the new storage: done in round 17 (see "Round
+   17"), with `stored_fieldsOf`. Left: a `ByteRing::push` spec, then
+   `WireFields::push`'s whole spec (`push_loop_spec` + it), stated as
+   "appends `cutsOf` to the field ring and `octets[..stopOf]` to the octet
+   ring", with room from `wireFieldsRoom` and `fits` (stored octets plus 32
+   per field are at most the queued octets, `carried_le_wireOctets`, which
+   `fits` bounds by `output_bytes`).
 4. `send_headers_steps`, two-sided through `of_local`; then
    `proved_steps` becomes `step_refines : ∀ i` again. Discharge `hsize`,
    `hmax`, `hsmax` of the classify theorems from `scratch`'s length and
@@ -810,7 +878,8 @@ responses and trailers), local sends, controls, reader/writer/HPACK
 
 Coverage now (spec input constructors). Rounds 10 to 14 went to the
 classify law, round 15 to Astra 1709 HTTP2-H1, round 16 to the Fable
-round-15 finding and the `sendHeaders` Rust:
+round-15 finding and the `sendHeaders` Rust, round 17 to the Fable round-16
+findings (step 3.3, the stored-list lemma) and the RFC 7541 tests:
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.
