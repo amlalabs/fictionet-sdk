@@ -107,6 +107,33 @@ fn options_of(bytes: &[u8]) -> ([u8; 40], usize) {
     (out, len)
 }
 
+/// Whether a datagram of `head` header octets and `payload` data octets is
+/// longer than `limit`, without adding the two: the payload of a request is
+/// any range of the caller's buffer.
+pub(crate) fn beyond(head: u64, payload: u64, limit: u64) -> bool {
+    if payload > limit {
+        true
+    } else {
+        head > limit - payload
+    }
+}
+
+/// Whether the refusal of `r` (one upper-queue row with the request's
+/// addresses, options and payload, `IpSpec.Output.storage`) would count more
+/// than `u64::MAX` octets. No budget holds that refusal, and no send of it is
+/// `Sendable4` or `Sendable6` (its options pass 40 octets or its payload
+/// passes 2^32), so the spec admits nothing: the engine is busy, and counts
+/// nothing that would overflow.
+pub(crate) fn uncountable<B: AsRef<[u8]>>(r: &Send<B>) -> bool {
+    let fixed = 1 + r.source.octets() + r.destination.octets();
+    let payload = r.payload.len();
+    if payload > u64::MAX - fixed {
+        true
+    } else {
+        r.options.len() > u64::MAX - fixed - payload
+    }
+}
+
 /// An ICMP message ready to go: its IP header fields, its data, its ICMP
 /// header, the storage it frees from the queue, whether it spends the IPv6
 /// error send credit, and whether it goes whole (else in IPv4 fragments).
@@ -268,13 +295,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Some(end) => end,
             None => return false,
         };
-        let length = end as u64 + r.payload.len();
+        let payload = r.payload.len();
         let cap = if emtu < 65535 { emtu } else { 65535 };
         let assured = match r.receiver_limit {
             Some(v) => v as u64,
             None => 576,
         };
-        if (length > cap) | (self.config.discover4 & (length > assured)) {
+        if beyond(end as u64, payload, cap)
+            | (self.config.discover4 & beyond(end as u64, payload, assured))
+        {
             return false;
         }
         // `IpSpec.Routable`.
@@ -446,6 +475,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// A send from the transport (`Message.send`): out whole when it may,
     /// refused when it may not. Not taken yet: one that needs fragmenting.
     pub(crate) fn send(&mut self, r: Send<B>) -> bool {
+        if uncountable(&r) {
+            return false;
+        }
         match (r.source, r.destination) {
             (Address::V4(s), Address::V4(d)) => {
                 if self.sendable4(&r, s, d, self.emtu_s4(s, d, r.tos)) {
