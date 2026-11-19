@@ -49,7 +49,7 @@ theorem ipv6Walk_take (cfg : Ipv6Config) (p : Bytes) (n : Nat)
   have payload : v6Payload (p.take n) = v6Payload p := by
     simp only [v6Payload, packetLength]
     exact slice_take_inside p n 40 _ packet
-  simp only [ipv6Walk, next, baseLength, extLength, jumboField_take p n header,
+  simp only [ipv6Walk, next, baseLength, extLength, v6ValidJumboField, jumboField_take p n header,
     bound, area, payload]
   rw [packetLength]
 
