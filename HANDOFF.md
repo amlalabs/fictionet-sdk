@@ -55,7 +55,65 @@ Round 19 changed neither `Rel` nor the spec's transitions. Round 20 changed
 neither either (new spec definitions `choice`, `Machine.movedTo` only) and
 one Rust check (`redirect_freeing`). Round 21 changed neither `Rel` nor the
 spec's transitions (new spec definitions `redirectTo`, `clearedPaths`); it
-reshaped `redirect_freeing` (one move loop, the mark first).
+reshaped `redirect_freeing` (one move loop, the mark first). Round 22
+changed neither (new Lean files only, no Rust change).
+
+## Round 22: what changed
+
+- **b9e942dce5, Fable round-21 finding, spec side** (new spec-only
+  `IpRedirectRuns.lean`). Placed in its own file rather than
+  `IpSatisfiable.lean`: the reached state with a route is
+  `IpProbeRuns.sent0`, and `redirect_admitted` is in `IpReroute`, so the
+  witness imports both; `IpSatisfiable` imports only `IpEngineSpec`. Both
+  arms are on states reached from `RfcExamples.start`, stronger than the
+  hand-built state Fable allowed. The DF send through the default
+  198.51.100.254 (`step_send0`) builds the route for 192.0.2.1; a Host
+  Redirect from that gateway naming 198.51.100.253 (on the host's /24) is
+  `RedirectValid` (`sent0_valid`) and admitted (`redirected_admitted`,
+  through `redirect_admitted`); after it the one route goes through
+  198.51.100.253 (`redirected_routes`) and `received` is exactly
+  `[.routeChanged false dst 0 gateway2]` (`redirected_received`);
+  `redirected_run` is the whole run. Refused: `config1` is the same
+  configuration with `receivedRows := 1` (`config1_valid`); the same send
+  (`step_send0_1`) and a refused TTL 0 fill the one upper-queue row
+  (`full_run`, `full_received`: `received.length = receivedRows`), the
+  Redirect is still valid (`full_valid`) and `full_refused : ¬ ∃ m',
+  Admitted config1 full redirectMsg m'`.
+- **1a75871eeb, the next hop of a send** (new `IpRustNextHop.lean`, first
+  leaf of item 2a). `multicast4_spec`, `multicast6_spec`, `direct_spec`
+  (same-family pair: `IpSpec.direct`), `working_gateway_loop_spec`,
+  `default_gateway_spec` (none iff the family has no default, else a
+  `Usable` gateway of the family), `route_gateway_isV6` (from
+  `Rel.routeFamily`), `next_hop_spec`: under `Rel`, `some h` gives
+  `NextHop cfg m (isV6 dst) (addr src) (addr dst) t (addr h.next)
+  (m.routes ++ (h.added.map route).toList)`, the next hop of the
+  destination's family, and an added entry for `dst` through `h.next`;
+  `none` gives `¬ Routable`.
+- **b4a0213055, `put_options4_spec`** (new `IpRustPutOptions.lean`, the
+  round-1 draft from `engine-ip-scratch/wip/` brought back and finished;
+  the brief: "Finish `put_options4` since it is in flight"). `stamp_fresh_spec`
+  (every flag and both overflow arms against `reflectOption4`),
+  `reflect_fresh`, `reflect_keeps`, `ow_keep`, `slice4_eq`, `loop0_spec`,
+  `loop1_spec` (the stamping walk is `stampArea now (some me) true` over any
+  area that frames with no sender-mode rule broken), `put_options4_spec`:
+  for options of at most 40 octets that frame and break no sender rule, the
+  header ends at `20 + 4 * ((len + 3) / 4)` and octets 20 onward are
+  `stampArea .. ++ zeros`, i.e. `wireOptions4` with `me` the source. Its
+  framing hypotheses are what `SendOptions4` gives on the accept side; the
+  refusal side (options that do not frame) still needs "agree up to the
+  first framing fault" (next item 2a).
+
+## Fable check of round 21: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | `redirect_refines`, `CallStep.of_redirect`: the valid arms are met by no exhibited state | Confirmed (`IpRustRun.lean` has no Redirect; `IpSatisfiable` had no `RedirectValid` state; only a send creates a route). Spec side fixed (b9e942dce5) as Fable asked, on reached states: `IpRedirectRuns.redirected_admitted`/`redirected_routes`/`redirected_received`/`redirected_run` (taken) and `full_run`/`full_refused` (refused, `received.length = receivedRows`). The statement of `redirect_refines` is unchanged. Engine side open, recorded as next item 2c: it needs the IPv4 atomic arm of `send_refines` (item 2a), then the `CallRun` Fable gave. |
+
+## Astra review findings: round 22
+
+Re-read `reviews-62b/findings/rebuild-engine-ip.md` (last changed 17:26):
+the newest section is the hourly review 20261118-1709, whose findings have
+verdicts below (round 21). No new verdicts.
 
 ## Round 21: what changed
 
@@ -822,6 +880,14 @@ Re-read in round 13: the new section is the hourly review 20261118-1318 (verdict
   `portUnreachable4`, `portUnreachable6`.
 - Neither: none.
 
+Round 22 added none to the first list. In the order the round rules set
+it went first to the Fable round-21 finding (a statement-level witness
+gap, spec side fixed on reached states), then to item 2a, the IPv4 atomic
+arm of `send_refines`: its next-hop leaf (`next_hop_spec`) and the
+options writer `write_head` and `header_end4` both call
+(`put_options4_spec`). `send_refines` itself needs the leaves still listed
+under item 2a below.
+
 Round 21 added `redirect` (next item 1 of round 20), after reshaping its
 Rust so the end state is the only one the room check bounds.
 
@@ -907,6 +973,28 @@ domain (step 8).
       (deliveries untouched). The refusal side (`Sendable4` fails, or the
       result does not fit) as `send_refines` states it, so this is the
       first part of item 7, not a separate statement.
+      Done in round 22: `next_hop_spec` (`IpRustNextHop.lean`; every
+      `NextHop.default` choice is a gateway of the family, so the added
+      row's storage `1 + 4 + 4` is the same whichever usable default is
+      chosen, which the refusal side needs) and `put_options4_spec`
+      (`IpRustPutOptions.lean`, accept side). Left, in order:
+      (1) `put_options4` on options that do not frame or break a sender
+      rule: the Rust and `wireOptions4` agree up to the first framing
+      fault, so `sendable_options4` refuses exactly when `SendOptions4`
+      fails (the Rust stops the walk at a bad length, `stampArea` goes on;
+      only octets after the fault can differ);
+      (2) `header_end4_spec` (`sendable_options4`, `strict_route4` against
+      `SendOptions4` and the 137 rule; `IpRustOptions` has the fault
+      walk) and `sendable4_spec` (`= decide (Sendable4 ..)` under `Rel`,
+      with `emtu_s4_spec` and `next_hop_spec`'s `Routable`);
+      (3) `write_head_spec` (IPv4: `Emits4` of the head and body for the
+      request, through `put_options4_spec`, `put16`/`put32`, the checksum);
+      (4) `transmit_spec` for `icmp = none`, `freed = 0`, DF: the frame
+      pushed, the route row pushed (`Rel.routeFamily`, `oneRoute` from
+      `NextHop.default`'s `absent`), `record` (`sent_prefix`, `push_over`
+      and the evicted charge against `keepNewest`), storage, the room check
+      against `Fits` of the spec successor;
+      (5) `send_refines` for V4 pairs with DF set, both sides.
    b. The witness, a `CallRun` from `new` on a host with two IPv4
       defaults: that send through default `g`; negative advice through
       `CallStep.of_advise` (taken: `m'.failed = [(false, g)]`, the route at
@@ -918,6 +1006,14 @@ domain (step 8).
       negative advice for the other default refused with `gateway_failed`
       returning `(false, s)` and `adviseNegative_admitted` admitting
       nothing.
+   c. Fable round-21 finding, engine side: extend the `CallRun` of 2b.
+      After the send through default `g`, a `.step (.Redirect g d none
+      g2)` through `CallStep.of_redirect` with `send.Ip.redirect = ok
+      (true, s')`, the stated `m'` whose route has gateway `g2` and one
+      `routeChanged` in `received`; then on a reached state with
+      `received` full, `send.Ip.redirect = ok (false, s)` with
+      `redirect_refines` giving `¬ ∃ m', Admitted ..`. The spec side is
+      `IpRedirectRuns` (round 22).
 3. Background: `redirect` and `advise` are done; the `Links` lemmas
    `insert_after` and `move_to_back` still owe `LinksOk`/`ChainHolds` and
    the rows after (as `remove_chain` does), so steps that touch the
@@ -990,6 +1086,21 @@ domain (step 8).
   it as a nested pattern.
 
 ## Open
+
+- Gate, round 22 (`engine-ip-scratch/gate-r22.log`, record
+  `engine-ip-target/verify-runs/1795054604243659935.json`, this worktree at
+  b4a0213055): translations pass; `engines/ip/verification`,
+  `engines/link/ip-verification`, `engines/udp/verification`,
+  `engines/dhcp/udp-verification`, `engines/dns/verification/layers` build;
+  `specs/endtoend` fails in `ControlRun.lean:36`, `:55`, `:69` and
+  `HttpPhysical.lean:68`, the same four as rounds 8 to 21 (end-to-end
+  lane's files, not edited). cargo test (35 passed), clippy `-D warnings`,
+  fmt, `cargo xtask aeneas --check` (unchanged) and `lake build --wfail`
+  (5696 jobs) clean. Main unchanged (64c137f81d), no merge needed.
+- Rule slip, round 22: one command ran `python3 -I /dev/stdin < /dev/null`
+  (a no-op reading empty input) in the verification folder. It wrote
+  nothing.
+- No Agent tool this round either, so forks A to C have not started.
 
 - Gate, round 21 (`engine-ip-scratch/gate-r21.log`, record
   `engine-ip-target/verify-runs/1795053351087903920.json`, this worktree at
