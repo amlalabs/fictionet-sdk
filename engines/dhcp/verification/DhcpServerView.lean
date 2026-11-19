@@ -1,6 +1,7 @@
 import DhcpClientTimer
 import DhcpEngineSpec.Capacity
 import DhcpEngineSpec.ServerProgress
+import DhcpEngineSpec.ServerExpiries
 
 /-! # The translated DHCP server as the spec's server state
 
@@ -214,7 +215,9 @@ durable write queued only while storage says so
 write within the output capacity (`Capacity.outputSize`), a reply
 waiting exactly while a write is outstanding, and every binding's seconds
 left within 32 bits (`ExpiriesFit`, the width of a lease time on the
-wire, RFC 2132 section 9.2). -/
+wire, RFC 2132 section 9.2), also in every durable write queued or held
+back (`ServerExpiries.PersistsFit`). Every spec step keeps the last two
+(`ServerExpiries.transition_fit`). -/
 structure Inv (c : DhcpEngineSpec.ServerConfig) (a : DhcpEngineSpec.ServerState) : Prop where
   now : a.now ≤ limit
   entropy : a.entropyIndex ≤ limit
@@ -222,6 +225,7 @@ structure Inv (c : DhcpEngineSpec.ServerConfig) (a : DhcpEngineSpec.ServerState)
   charge : DhcpEngineSpec.Capacity.outputSize a ≤ c.outputCapacity
   waiting : a.storage = .ready ↔ a.afterStored = []
   remaining : DhcpEngineSpec.Interface.ExpiriesFit a.now a.bindings
+  persists : DhcpEngineSpec.ServerExpiries.PersistsFit a
 
 /-- A durable write at the head of the queue of a storage-safe state means
 storage is `queued`. -/
@@ -231,5 +235,24 @@ theorem queued_of_head {a : DhcpEngineSpec.ServerState}
   rcases h.1 with h0 | ⟨_, hq'⟩
   · simp [hq, DhcpEngineSpec.ServerProgress.isPersist] at h0
   · exact hq'
+
+/-- A Rust duration is 32-bit seconds or infinity. -/
+theorem dur_fits (d : Duration) : DhcpEngineSpec.Interface.DurationFits (dur d) := by
+  cases d with
+  | Seconds n => exact n.hBounds
+  | Infinity => trivial
+
+/-- A configuration a Rust configuration stands for has 32-bit lease
+durations: the Rust holds them as `u32` seconds. -/
+theorem Corresponds.leaseDurationsFit {OUT : Usize} {cfg : server.ServerConfig}
+    {c : DhcpEngineSpec.ServerConfig} (h : Corresponds OUT cfg c) :
+    DhcpEngineSpec.ServerExpiries.LeaseDurationsFit c := by
+  refine ⟨fun p hp => ?_, fun e he => ?_⟩
+  · rw [h.pools, List.mem_map] at hp
+    obtain ⟨q, _, rfl⟩ := hp
+    exact ⟨dur_fits _, dur_fits _⟩
+  · rw [h.clientLeaseDurations, List.mem_map] at he
+    obtain ⟨q, _, rfl⟩ := he
+    exact dur_fits _
 
 end DhcpServer
