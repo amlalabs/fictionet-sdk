@@ -63,8 +63,8 @@ theorem nextHop_routes_storage {cfg : Config} {s : Machine} {v : Bool} {src dst 
 budget is full to the octet with no sent history and no remembered
 Identification to expire. Then `.emitIcmp` has no admitted step: sent, the
 datagram holds the queued octets and twenty-eight header octets more; with
-no route, the refusal holds the encoded message, at least four octets more
-than the queue entry. -/
+no route or too large to go whole, the refusal holds the encoded message, at
+least four octets more than the queue entry. -/
 theorem emitIcmp_budget_full {cfg : Config} {s : Machine} {o : IcmpOutgoing}
     {rest : List IcmpOutgoing} (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
     (whole : o.fragment = false) (full : s.storage = cfg.stateBudget) (sent : s.sent = [])
@@ -127,6 +127,15 @@ theorem emitIcmp_budget_full {cfg : Config} {s : Machine} {o : IcmpOutgoing}
       cases head'
       rw [whole] at fragment
       cases fragment
+    | emitIcmpTooLarge _ _ payload _ _ head' _ encoded _ _ _ =>
+      rw [head] at head'
+      cases head'
+      have ms := icmpEncoded_storage encoded
+      have octets : (Output.refused (o.request payload)).storage =
+          o.source.length + o.destination.length + o.options.length + payload.length := rfl
+      rw [emit_storage, octets] at budget
+      simp only [Machine.storage, Frame.nextHop, Frame.bytes] at budget
+      omega
 
 end IpSpec
 

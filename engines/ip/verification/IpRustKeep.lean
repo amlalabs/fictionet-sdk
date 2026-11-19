@@ -151,7 +151,7 @@ theorem zero_charge_spec (inst : core.convert.AsRef B (Slice U8))
     (hin : ∀ zr, z = some zr → HeldIn bytes zr.header ∧ HeldIn bytes zr.invoking)
     (size : ∀ zr, z = some zr →
       0 < (held bytes zr.header).length + (held bytes zr.invoking).length ∧
-      (held bytes zr.header).length + (held bytes zr.invoking).length ≤ 131072) :
+      (held bytes zr.header).length + (held bytes zr.invoking).length ≤ 262144) :
     ∃ c : U64,
       (match (generalizing := false) z with
       | none => ok (none, 0#u64)
@@ -162,7 +162,7 @@ theorem zero_charge_spec (inst : core.convert.AsRef B (Slice U8))
         ok (z, charge)) = ok (z, c) ∧
       c.val = (match z.map (zero bytes) with
         | none => 0 | some zr => zr.header.length + zr.invoking.length) ∧
-      c.val ≤ 131072 ∧ (c.val = 0 ↔ z = none) := by
+      c.val ≤ 262144 ∧ (c.val = 0 ↔ z = none) := by
   cases z with
   | none => exact ⟨0#u64, rfl, rfl, by decide, by simp⟩
   | some zr =>
@@ -469,7 +469,7 @@ theorem keep_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft
     (zeroIn : ∀ zr, zero = some zr → HeldIn bytes zr.header ∧ HeldIn bytes zr.invoking)
     (zeroSize : ∀ zr, zero = some zr →
       0 < (held bytes zr.header).length + (held bytes zr.invoking).length ∧
-      (held bytes zr.header).length + (held bytes zr.invoking).length ≤ 131072)
+      (held bytes zr.header).length + (held bytes zr.invoking).length ≤ 262144)
     (arrival : piece.arrival.val = (((m.lookup (key k)).map (·.fragments)).getD []).length)
     (lastV : last.map (·.val) =
       IpSpec.FinalEnd ((m.lookup (key k)).bind (·.last)) (fragment bytes piece))

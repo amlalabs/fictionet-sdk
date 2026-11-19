@@ -29,9 +29,10 @@ that writes only the clock and the credits.
   from one moved at every moment.
 
 One more thing waits on time, outside `tick`: an ICMPv6 error at the head of
-the outgoing queue needs 1000 of `errorSendCredit` (`Transition.emitIcmp6`,
-RFC 4443 2.4(f)). `Machine.creditDue` is the moment a tick first refills
-that much, and `credit_iff` says so in both directions.
+the outgoing queue needs 1000 of `errorSendCredit` (`Transition.emitIcmp6`
+and `emitIcmp6Fragments`, RFC 4443 2.4(f)). `Machine.creditDue` is the
+moment a tick first refills that much, and `credit_iff` says so in both
+directions.
 -/
 
 namespace IpSpec
@@ -447,8 +448,8 @@ theorem rest_tick {cfg : Config} {s : Machine} {t now : Nat} (later : s.now ≤ 
 
 /-- The moment the head of the outgoing ICMP queue stops waiting for error
 send credit: for a head that is an ICMPv6 error with less than one whole
-error of credit (`Transition.emitIcmp6`'s `credit`), the first moment the
-refill reaches 1000. None when the queue is empty or its head does not wait
+error of credit (the `credit` of `Transition.emitIcmp6` and
+`emitIcmp6Fragments`), the first moment the refill reaches 1000. None when the queue is empty or its head does not wait
 for credit. -/
 def Machine.creditDue (cfg : Config) (s : Machine) : Option Nat :=
   match s.icmpTransmitted with

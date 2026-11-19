@@ -578,6 +578,17 @@ theorem fresh_id_past_end {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
   simp only [id_octets_spec, EntropyProofs.can_draw_spec, id_octets_val, decide_eq_false past,
     bind_ok, Bool.false_eq_true, ↓reduceIte]
 
+/-- Past the stream's room for `ID_DRAWS` draws, `fresh_id6` finds no
+Fragment Identification and draws nothing, as `fresh_id` does: an IPv6 send
+or ICMPv6 message that needs fragments is refused there with the engine as
+it was. -/
+theorem fresh_id6_past_end {Q S F H : Usize} (s : engine.Ip B Q S F H) (source destination : U128)
+    (past : ¬ (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength) :
+    send6.Ip.fresh_id6 s source destination = ok none := by
+  unfold send6.Ip.fresh_id6
+  simp only [id_octets_spec, EntropyProofs.can_draw_spec, id_octets_val, decide_eq_false past,
+    bind_ok, Bool.false_eq_true, ↓reduceIte]
+
 /-! ## The stream after the datagram goes out -/
 
 /-- `skip_ids` from count `k`: the stream moves on by four octets per draw

@@ -79,12 +79,13 @@ theorem emitFragments4_plannable {cfg : Config} {m : Machine} {req : Send} {id :
   omega
 
 /-- With a next hop for the IPv4 head `o` of the ICMP queue and a message too
-large to go whole, every admitted `emitIcmp` sends it in fragments on the
-host's plan (`Transition.emitIcmp4Fragments`) or, when the plan cannot be
+large to go whole and marked to go in fragments, every admitted `emitIcmp`
+sends it in fragments on the host's plan (`Transition.emitIcmp4Fragments`) or, when the plan cannot be
 cut, hands it up refused (`Transition.emitIcmpTooMany`), with some encoding of
 the message as the payload. -/
 theorem admitted_emit4_frag {cfg : Config} {m m' : Machine} {o : IcmpOutgoing}
     {rest : List IcmpOutgoing} (head : m.icmpTransmitted = o :: rest) (v4 : o.ipv6 = false)
+    (frag : o.fragment = true)
     (routable : ∃ hop rs, IcmpRoute cfg m o hop rs)
     (large : ∀ payload, IcmpEncoded o payload →
       emtuS4 cfg m o.source o.destination o.tos <
@@ -133,6 +134,11 @@ theorem admitted_emit4_frag {cfg : Config} {m m' : Machine} {o : IcmpOutgoing}
       rw [head] at head2
       cases head2
       exact ⟨payload, encoded, .inr ⟨unplanned, rfl, room⟩⟩
+    | emitIcmpTooLarge o2 rest2 _ hop rs head2 _ _ whole =>
+      rw [head] at head2
+      cases head2
+      rw [frag] at whole
+      cases whole
     | emitIcmpNoRoute o2 rest2 _ head2 _ missing =>
       rw [head] at head2
       cases head2
@@ -251,6 +257,7 @@ theorem emit_icmp_frag4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
     encode_icmp4_frag bytes inst laws s m rel o oin o40 sa d hs hd clean big frag
   have get0 : fictionet_core.deque.Deque.get s.icmp 0#usize = ok (some o) := by
     rw [DequeProofs.get_spec s.icmp (o :: xs) holds]; rfl
+  have tl := first_too_large_frag inst s o xs holds frag
   have src4 : ∀ p, ((outgoing bytes o).request p).source.length = 4 := by
     intro p; show (outgoing bytes o).source.length = 4; rw [vs]; exact length_a4 sa
   have opts : ∀ p, (IpSpec.originOptions4 m ((outgoing bytes o).request p)).length =
@@ -297,7 +304,7 @@ theorem emit_icmp_frag4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
     obtain ⟨id, packets, hop, routes, -, fr, pl, nh, fits, rel', -⟩ := out
     have go : send.Ip.emit_icmp inst s = ok (true, { s' with icmp := dq }) := by
       unfold send.Ip.emit_icmp send.Ip.first_routable send.Ip.encode_first
-      simp [get0, hb, henc, is_v6_spec, v6d, run, icmpSame, hpop]
+      simp [get0, hb, tl, henc, is_v6_spec, v6d, run, icmpSame, hpop]
     refine ⟨true, { s' with icmp := dq }, go, cfgEq,
       handles.then_same rfl rfl rfl rfl, ?_⟩
     simp only [↓reduceIte]
@@ -327,11 +334,11 @@ theorem emit_icmp_frag4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
     obtain ⟨same, plannable, none⟩ := out
     have go : send.Ip.emit_icmp inst s = ok (false, s') := by
       unfold send.Ip.emit_icmp send.Ip.first_routable send.Ip.encode_first
-      simp [get0, hb, henc, is_v6_spec, v6d, run]
+      simp [get0, hb, tl, henc, is_v6_spec, v6d, run]
     refine ⟨false, s', go, cfgEq, handles, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine ⟨same, fun ⟨m', adm⟩ => ?_⟩
-    obtain ⟨p, encp, cases⟩ := IpSpec.admitted_emit4_frag head v4 routable' largeSpec adm
+    obtain ⟨p, encp, cases⟩ := IpSpec.admitted_emit4_frag head v4 fragS routable' largeSpec adm
     have pe := IpSpec.Interface.icmpEncoded_unique (outgoing_queued bytes o oin) encp enc
     subst pe
     rcases cases with ⟨id, packets, hop, rs, fr, pl, nh, rfl, fits⟩ | ⟨unplanned, -⟩
@@ -362,13 +369,13 @@ theorem emit_icmp_frag4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
     subst pe
     have go : send.Ip.emit_icmp inst s = send.Ip.refuse_first inst s := by
       unfold send.Ip.emit_icmp send.Ip.first_routable send.Ip.encode_first
-      simp [get0, hb, henc, is_v6_spec, v6d, run]
+      simp [get0, hb, tl, henc, is_v6_spec, v6d, run]
     refine ⟨r, s'', by rw [go, hr], cfgEq', handles', ?_⟩
     cases r
     · simp only [Bool.false_eq_true, ↓reduceIte] at cases ⊢
       obtain ⟨same', nofit⟩ := cases
       refine ⟨same', fun ⟨m', adm⟩ => ?_⟩
-      obtain ⟨p', encp', cases'⟩ := IpSpec.admitted_emit4_frag head v4 routable' largeSpec adm
+      obtain ⟨p', encp', cases'⟩ := IpSpec.admitted_emit4_frag head v4 fragS routable' largeSpec adm
       have pe' := IpSpec.Interface.icmpEncoded_unique (outgoing_queued bytes o oin) encp' enc
       subst pe'
       rcases cases' with ⟨id, packets, hop, rs, fr, pl, -, rfl, fits⟩ | ⟨-, rfl, fits⟩
