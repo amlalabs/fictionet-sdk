@@ -1,4 +1,5 @@
 import UdpEngineSpec
+import UdpSpecDone
 import Machine
 
 /-! # UDP as one machine of a stack
@@ -188,23 +189,166 @@ def downOut : Outlet Shell IpOutput where
     unfold ipOutput at ho ⊢
     cases hp : s.pending <;> cases hr : s.verdict <;> cases ht : s.ipTurn <;> simp_all
 
+/-! ## What UDP assumes of IP and promises it -/
+
+/-- What UDP assumes of IP's inputs: what IP hands up with each one
+(`IpInput.FromIp`), within the sizes IP can carry (`ipOctets`). -/
+def BelowAssumed (addresses : List Address) (tr : List IpInput) : Prop :=
+  ∀ i ∈ tr, i.FromIp addresses ∧ (Action.ipStep (some i)).Carries ipOctets
+
+/-- A send UDP gives IP: from one of the host's addresses, of the
+destination's family (RFC 1122 4.1.3.6), and no longer than the UDP Length
+field can say (RFC 768 Fields). -/
+def SendOk (addresses : List Address) (o : Outgoing) : Prop :=
+  o.source ∈ addresses ∧ sameFamily o.source o.destination = true ∧ o.bytes.length ≤ 65535
+
+/-- What UDP promises IP: every send is `SendOk`, when IP's GET_SRCADDR
+answers one of the host's addresses, of the remote's family
+(`SourceSound`). That is IP's own fact about its configuration, so the
+promise is stated over it. -/
+def DownGuaranteed (addresses : List Address) (ip : IpServices) (tr : List IpOutput) : Prop :=
+  SourceSound ip addresses → ∀ o, IpOutput.send o ∈ tr → SendOk addresses o
+
+/-- The datagrams among IP's inputs, in order. -/
+def taken (tr : List IpInput) : List Datagram :=
+  tr.filterMap fun i => datagramIn (.ipStep (some i)) (.stepped true)
+
+/-- The verdicts among the outputs to IP, in order. -/
+def given (tr : List IpOutput) : List Verdict :=
+  tr.filterMap fun o => (Observation.ip (some o)).verdictOut
+
+theorem taken_append (l₁ l₂ : List IpInput) : taken (l₁ ++ l₂) = taken l₁ ++ taken l₂ :=
+  List.filterMap_append
+
+theorem given_append (l₁ l₂ : List IpOutput) : given (l₁ ++ l₂) = given l₁ ++ given l₂ :=
+  List.filterMap_append
+
+/-- A request waiting for IP, when it is a send, is `SendOk`. -/
+def PendingOk (addresses : List Address) (s : State) : Prop :=
+  ∀ o, s.pending = some (.send o) → SendOk addresses o
+
+/-- What holds in every state the machine reaches. The view of IP is the one
+it started with; the engine's bounds hold (`Bounded`: an unbound endpoint
+holds no delivery); the sends waiting or given are `SendOk` over a sound
+GET_SRCADDR; and the datagrams taken from IP and the verdicts given it, with
+the one still waiting, pair up in order, one verdict each (`Matched`). -/
+structure Reached (addresses : List Address) (ip : IpServices) (m : Shell) : Prop where
+  view_addresses : m.state.addresses = addresses
+  view_ip : m.state.ip = ip
+  bounded : Bounded m.state
+  sends : SourceSound ip addresses →
+    PendingOk addresses m.state ∧ ∀ o, IpOutput.send o ∈ m.trace.down → SendOk addresses o
+  verdicts : Matched (taken m.trace.below) (given m.trace.down ++ m.state.verdict.toList)
+
 /-! ## The machine -/
 
 /-- The UDP machine, started with settings `c` on a host with unicast
 addresses `addresses` and IP's calls `ip`. Every input it takes and every
-item it gives is in its ghost trace. It assumes nothing of what it takes and
-promises nothing beyond its transitions. -/
+item it gives is in its ghost trace. It assumes of IP what `BelowAssumed`
+says and promises IP what `DownGuaranteed` says. -/
 def machine (c : Config) (addresses : List Address) (ip : IpServices) :
     Machines.Spec Shell IpInput Up Command IpOutput :=
   Spec.ofTransitions takeInput (fun _ i => .ipStep (some i)) (fun _ x => .userStep (some x)) tick
     (fun m => m.state = c.start addresses ip ∧ m.trace = ⟨[], [], [], []⟩)
-    (fun _ => True)
+    (Reached addresses ip)
     (fun m => ipRoom m.state = true)
     (fun m => userRoom m.state = true)
     (fun _ => none)
     (fun _ => False)
     upOut downOut Shell.trace
-    (fun _ => True) (fun _ => True) (fun _ => True) (fun _ => True)
+    (BelowAssumed addresses) (fun _ => True) (fun _ => True) (DownGuaranteed addresses ip)
+
+/-! ## What each step keeps -/
+
+theorem lengthLimit_le (v4 : Bool) (n : Nat) : lengthLimit v4 n ≤ 65535 := by
+  unfold lengthLimit
+  split <;> omega
+
+/-- A transition other than a new view keeps a sound waiting send sound, and
+a send it gives IP is the one that waited, so it is sound too. -/
+theorem Transition.pendingOk {s s' : State} {a : Action} {o : Observation}
+    (t : Transition s a o s') (keeps : ∀ v, a ≠ .setHost v) (sound : SourceSound s.ip s.addresses)
+    (h : PendingOk s.addresses s) :
+    PendingOk s.addresses s' ∧ ∀ x, o = .ip (some (.send x)) → SendOk s.addresses x := by
+  cases t with
+  | ipEmpty => exact ⟨h, fun _ e => by cases e⟩
+  | ipFull => exact ⟨h, fun _ e => by cases e⟩
+  | ipInput i _ =>
+    refine ⟨fun x hx => h x ?_, fun _ e => by cases e⟩
+    rw [← (ipInput_keeps_pending s i).1]
+    exact hx
+  | userEmpty => exact ⟨h, fun _ e => by cases e⟩
+  | userFull => exact ⟨h, fun _ e => by cases e⟩
+  | userBind => exact ⟨fun x hx => h x hx, fun _ e => by cases e⟩
+  | userUnbind => exact ⟨fun x hx => h x hx, fun _ e => by cases e⟩
+  | userSend c result _ allowed =>
+    refine ⟨fun x hx => ?_, fun _ e => by cases e⟩
+    cases result with
+    | error _ => cases hx
+    | ok a =>
+      simp only [send, Option.some.injEq, Request.send.injEq] at hx
+      subst hx
+      obtain ⟨mem, fam⟩ := send_source_local s c a sound allowed
+      have fits := (sent_fits s c a allowed).1
+      have lim := lengthLimit_le c.destination.isV4 c.options.length
+      refine ⟨mem, fam, ?_⟩
+      show (datagramFor c a).length ≤ 65535
+      rw [datagramFor_length]
+      omega
+  | userSource => exact ⟨fun x hx => h x hx, fun _ e => by cases e⟩
+  | userMaxSizes => exact ⟨fun x hx => h x hx, fun _ e => by cases e⟩
+  | userAdvise => exact ⟨fun x hx => by simp [advise] at hx, fun _ e => by cases e⟩
+  | drainUser b =>
+    refine ⟨fun x hx => h x ?_, fun _ e => by cases e⟩
+    have : (userOutput s b).2.pending = s.pending := by unfold userOutput; split <;> rfl
+    rw [← this]
+    exact hx
+  | drainAnswer => exact ⟨fun x hx => h x hx, fun _ e => by cases e⟩
+  | drainIp =>
+    refine ⟨fun x hx => ?_, fun x e => h x (ipOutput_send s x (by injection e))⟩
+    rcases ipOutput_pending s with e | e
+    · rw [e] at hx; cases hx
+    · rw [e] at hx; exact h x hx
+  | setHost v => exact absurd rfl (keeps v)
+
+/-- Only a new view changes the host's addresses or IP's services. -/
+theorem Transition.keepsView {s s' : State} {a : Action} {o : Observation}
+    (t : Transition s a o s') (keeps : ∀ v, a ≠ .setHost v) :
+    s'.addresses = s.addresses ∧ s'.ip = s.ip := by
+  have hv := t.view
+  have e : a.viewAfter s.view = s.view := by
+    cases a with
+    | setHost v => exact absurd rfl (keeps v)
+    | _ => rfl
+  rw [e] at hv
+  exact ⟨congrArg (·.addresses) hv, congrArg (·.services) hv⟩
+
+/-- One transition of the machine keeps `Reached`, given how it extends the
+ghost trace: the inputs from IP it took (`ins`) and the outputs to IP it gave
+(`outs`), as its action and observation say. -/
+theorem Reached.step {addresses : List Address} {ip : IpServices} {m m' : Shell} {a : Action}
+    {o : Observation} (h : Reached addresses ip m) (t : Transition m.state a o m'.state)
+    (keeps : ∀ v, a ≠ .setHost v) {ins : List IpInput} {outs : List IpOutput}
+    (below : m'.trace.below = m.trace.below ++ ins) (down : m'.trace.down = m.trace.down ++ outs)
+    (hins : taken ins = (datagramIn a o).toList) (houts : given outs = o.verdictOut.toList)
+    (hsend : ∀ x, IpOutput.send x ∈ outs → o = .ip (some (.send x))) :
+    Reached addresses ip m' := by
+  obtain ⟨ea, ei⟩ := t.keepsView keeps
+  refine ⟨ea.trans h.view_addresses, ei.trans h.view_ip, t.bounded h.bounded,
+    fun sound => ?_, ?_⟩
+  · obtain ⟨pend, sent⟩ := h.sends sound
+    have sound' : SourceSound m.state.ip m.state.addresses := by
+      rw [h.view_addresses, h.view_ip]; exact sound
+    rw [← h.view_addresses] at pend
+    obtain ⟨pend', out⟩ := t.pendingOk keeps sound' pend
+    rw [h.view_addresses] at pend' out
+    refine ⟨pend', fun x mem => ?_⟩
+    rw [down, List.mem_append] at mem
+    rcases mem with old | new
+    · exact sent x old
+    · exact out x (hsend x new)
+  · rw [below, down, taken_append, given_append, hins, houts]
+    exact t.matched h.verdicts
 
 /-! ## Laws -/
 
@@ -232,6 +376,77 @@ theorem upGive_trace {m m' : Shell} {o : Option Up} (h : upGive m o m') :
     m'.trace = { m.trace with up := m.trace.up ++ o.toList } := by
   cases h <;> simp
 
+/-! ## What every reached state keeps -/
+
+theorem Reached.start (c : Config) (addresses : List Address) (ip : IpServices) {m : Shell}
+    (h : m.state = c.start addresses ip ∧ m.trace = ⟨[], [], [], []⟩) :
+    Reached addresses ip m := by
+  obtain ⟨hs, ht⟩ := h
+  refine ⟨by rw [hs]; rfl, by rw [hs]; rfl, by rw [hs]; exact start_bounded c addresses ip,
+    fun _ => ⟨fun o ho => ?_, fun o ho => ?_⟩, ?_⟩
+  · simp [hs, Config.start, initial] at ho
+  · simp [ht] at ho
+  · simp [hs, ht, Config.start, initial, taken, given, Matched]
+
+/-- The verdicts among what one pull gives IP are the observation's. -/
+theorem given_toList (o : Option IpOutput) : given o.toList = (Observation.ip o).verdictOut.toList := by
+  rcases o with _ | (x | a | p | _) <;> rfl
+
+theorem send_mem_toList {o : Option IpOutput} {x : Outgoing} (h : IpOutput.send x ∈ o.toList) :
+    Observation.ip o = .ip (some (.send x)) := by
+  rcases o with _ | y
+  · cases h
+  · simp only [Option.toList_some, List.mem_singleton] at h
+    rw [h]
+
+theorem Reached.takesBelow {addresses : List Address} {ip : IpServices} {room : Shell → Prop}
+    {now : U64} {m m' : Shell} {xs : List IpInput} {did : Bool}
+    (h : Spec.Takes takeInput (fun _ i => Action.ipStep (some i)) room tick now m xs did m')
+    (r : Reached addresses ip m) : Reached addresses ip m' := by
+  induction h with
+  | done t => obtain ⟨-, rfl⟩ := t; exact r
+  | @take _ _ _ x _ _ _ t _ ih =>
+    apply ih
+    refine r.step t.1 (fun _ e => by cases e) (ins := [x]) (outs := []) ?_ ?_ ?_ rfl
+      (fun _ e => by cases e)
+    · rw [t.2]; simp [Action.record]
+    · rw [t.2]; simp [Action.record]
+    · unfold taken
+      cases e : datagramIn (.ipStep (some x)) (.stepped true) <;> simp [e]
+
+theorem Reached.takesAbove {addresses : List Address} {ip : IpServices} {room : Shell → Prop}
+    {now : U64} {m m' : Shell} {ws : List Command} {did : Bool}
+    (h : Spec.Takes takeInput (fun _ x => Action.userStep (some x)) room tick now m ws did m')
+    (r : Reached addresses ip m) : Reached addresses ip m' := by
+  induction h with
+  | done t => obtain ⟨-, rfl⟩ := t; exact r
+  | take _ t _ ih =>
+    apply ih
+    refine r.step t.1 (fun _ e => by cases e) (ins := []) (outs := []) ?_ ?_ rfl rfl
+      (fun _ e => by cases e)
+    · rw [t.2]; simp [Action.record]
+    · rw [t.2]; simp [Action.record]
+
+theorem Reached.giveUp {addresses : List Address} {ip : IpServices} {m m' : Shell}
+    {o : Option Up} (h : upGive m o m') (r : Reached addresses ip m) :
+    Reached addresses ip m' := by
+  cases h with
+  | answer _ =>
+    exact r.step (Transition.drainAnswer m.state) (fun _ e => by cases e) (ins := []) (outs := [])
+      (by simp) (by simp) rfl rfl (fun _ e => by cases e)
+  | delivery _ _ =>
+    exact r.step (Transition.drainUser m.state _) (fun _ e => by cases e) (ins := []) (outs := [])
+      (by simp) (by simp) rfl rfl (fun _ e => by cases e)
+  | none _ => exact r
+
+theorem Reached.giveDown {addresses : List Address} {ip : IpServices} {m m' : Shell}
+    {o : Option IpOutput} (h : downOut.give m o m') (r : Reached addresses ip m) :
+    Reached addresses ip m' := by
+  obtain ⟨rfl, rfl⟩ := h
+  exact r.step (Transition.drainIp m.state) (fun _ e => by cases e) (ins := [])
+    (outs := (ipOutput m.state).1.toList) (by simp) rfl rfl (given_toList _)
+    (fun _ mem => send_mem_toList mem)
+
 theorem machine_laws (c : Config) (addresses : List Address) (ip : IpServices) :
     (machine c addresses ip).Laws where
   init_trace h := h.2
@@ -239,12 +454,12 @@ theorem machine_laws (c : Config) (addresses : List Address) (ip : IpServices) :
   takeAbove h := takes_trace_above h
   giveUp h := upGive_trace h
   giveDown h := by rw [h.2]; rfl
-  inv_init _ := trivial
-  inv_takeBelow _ _ := trivial
-  inv_takeAbove _ _ := trivial
-  inv_giveUp _ _ := trivial
-  inv_giveDown _ _ := trivial
-  guarantees _ := ⟨trivial, trivial⟩
+  inv_init h := Reached.start c addresses ip h
+  inv_takeBelow i h := Reached.takesBelow h i
+  inv_takeAbove i h := Reached.takesAbove h i
+  inv_giveUp i h := Reached.giveUp h i
+  inv_giveDown i h := Reached.giveDown h i
+  guarantees i := ⟨trivial, fun sound o mem => (i.sends sound).2 o mem⟩
 
 /-! ## Progress -/
 
@@ -295,5 +510,11 @@ theorem machine_progress (c : Config) (addresses : List Address) (ip : IpService
       | none => exact absurd h a
       | some _ => rfl
   live _ := id
+
+#print axioms Transition.pendingOk
+#print axioms Reached.step
+#print axioms Reached.start
+#print axioms machine_laws
+#print axioms machine_progress
 
 end UdpSpec

@@ -1,8 +1,9 @@
 //! The engine as one machine of a stack (`fictionet_core::Stack`): IP below,
 //! the applications above. From below it takes IP's datagrams and ICMP
 //! errors; it gives IP its sends, delivery advice and one verdict for each
-//! datagram it took (a Port Unreachable request or a release). From above it takes commands; it gives up each command's answer
-//! and each binding's deliveries, with the binding they are for.
+//! datagram it took (a Port Unreachable request or a release). From above it
+//! takes commands; it gives up each command's answer and each binding's
+//! deliveries, with the binding they are for.
 
 use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
 
