@@ -365,3 +365,9 @@ package tlsSpec where
 @[default_target] lean_lib TlsQuietServer
 
 @[default_target] lean_lib TlsQuietServerWitness
+
+-- The sent side of the frames is total (R3).
+@[default_target] lean_lib TlsReceiveFramesSent
+
+-- R3 witness: the sent records of earlyClientRun's frames, with their keys.
+@[default_target] lean_lib TlsReceiveFramesSentExample
