@@ -780,13 +780,14 @@ impl<const W: usize> Scoreboard<W> {
             // not covered.
             return left >= right;
         }
-        let bits = 64 * W as u64;
+        // Position `at` is bit `at mod 64 W`: word `(at / 64) mod W`, offset
+        // `at mod 64`. Taken this way, no product of `W` can overflow.
+        let words = W as u64;
         let mut all = true;
         let mut at = left;
         while at < right {
-            let bit = at % bits;
-            let word = (bit / 64) as usize;
-            let offset = bit % 64;
+            let word = ((at / 64) % words) as usize;
+            let offset = at % 64;
             let room = 64 - offset;
             let n = min64(room, right - at);
             let m = mask(offset, n);
