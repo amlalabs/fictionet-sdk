@@ -3720,11 +3720,53 @@ theorem ack_largest_monotone (tr : Trace) {i j : Nat} (order : i ≤ j) (j_lt : 
 /-! ## The congestion controller (RFC 9002 section 7.6.2) -/
 
 /-- RFC 9002 section 7.6.2: at state `n` the lost packets show persistent
-congestion, against the connection's own RTT estimate. -/
+congestion, against the connection's own RTT estimate. "The persistent
+congestion period SHOULD NOT start until there is at least one RTT sample"
+(adopted): step `sample`, before `n`, takes the estimator's first sample (it
+moves from no sample to a sample, which only an ACK frame's `RttUpdate` does),
+and no estimator reset (RFC 9000 section 9.4, a Retry) comes between it and
+`n`. Everything read is in the trace's prefix through state `n`
+(`congestion_shown_prefix`). -/
 def CongestionShown (tr : Trace) (n : Nat) : Prop :=
-  ∃ sample start finish, (tr.state sample).rtt.sampled = true ∧
+  ∃ sample start finish, sample < n ∧ (tr.state sample).rtt.sampled = false ∧
+    (∀ i, sample < i → i ≤ n → (tr.state i).rtt.sampled = true) ∧
     PersistentCongestion (tr.state n) (tr.state n).rtt (tr.state sample).now
       (peerMaxAckDelay (tr.state n)) start finish
+
+/-- `CongestionShown` reads only the trace's states through `n`: two traces
+that agree there give the same judgment. -/
+theorem congestion_shown_prefix (tr tr' : Trace) (n : Nat)
+    (agree : ∀ i, i ≤ n → tr.state i = tr'.state i) :
+    CongestionShown tr n ↔ CongestionShown tr' n := by
+  constructor
+  · rintro ⟨sample, start, finish, lt, before, after, pc⟩
+    refine ⟨sample, start, finish, lt, ?_, fun i si i_le => ?_, ?_⟩
+    · rw [← agree sample (by omega)]; exact before
+    · rw [← agree i i_le]; exact after i si i_le
+    · rw [← agree sample (by omega), ← agree n (Nat.le_refl _)]; exact pc
+  · rintro ⟨sample, start, finish, lt, before, after, pc⟩
+    refine ⟨sample, start, finish, lt, ?_, fun i si i_le => ?_, ?_⟩
+    · rw [agree sample (by omega)]; exact before
+    · rw [agree i i_le]; exact after i si i_le
+    · rw [agree sample (by omega), agree n (Nat.le_refl _)]; exact pc
+
+/-- RFC 9002 section 7.6.2: persistent congestion shows only after a real
+first sample, taken at a step of the prefix before both lost packets were
+sent. -/
+theorem congestion_shown_sample {tr : Trace} {n : Nat} (shown : CongestionShown tr n) :
+    ∃ sample start, sample < n ∧ (tr.state sample).rtt.sampled = false ∧
+      (tr.state (sample + 1)).rtt.sampled = true ∧ (tr.state sample).now < start ∧
+      ∃ space number record, (tr.state n).sent space number = some record ∧
+        record.time = start ∧ record.lost = true := by
+  obtain ⟨sample, start, finish, lt, before, after, pc⟩ := shown
+  obtain ⟨early, -, -, ⟨space, number, record, row, time, lost, -⟩, -⟩ := pc
+  exact ⟨sample, start, lt, before, after (sample + 1) (by omega) (by omega), early,
+    space, number, record, row, time, lost⟩
+
+#print axioms congestion_shown_prefix
+#print axioms congestion_shown_sample
+#print axioms discard_again_recovery
+#print axioms send_keeps_backoff
 
 /-- RFC 9002 section 7.6.2: "When persistent congestion is declared, the
 sender's congestion window MUST be reduced to the minimum congestion window
