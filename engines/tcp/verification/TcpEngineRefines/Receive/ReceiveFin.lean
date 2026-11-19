@@ -74,11 +74,12 @@ theorem fin_end_mid (W : World B S)
 sides: `receive_fin` returns normally, its ACK need is the spec's, and the
 engine after it is the spec TCB after it, with the end-of-stream notice
 staged when the spec emits it, for every segment. -/
-theorem receive_fin_mid (W : World B S)
+theorem receive_fin_room (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
-    (pos : Positions t) (room : fx.length < 24) (p : types.Segment B)
-    (exact : PayloadExact W.view p.payload) :
+    (pos : Positions t) (p : types.Segment B)
+    (exact : PayloadExact W.view p.payload)
+    (room : (fx ++ (TcpSpec.receiveFin t (segment W.view p)).2.1).length ≤ 24) :
     ∃ need s', rules.Tcp.receive_fin W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
       ackNeed need = (TcpSpec.receiveFin t (segment W.view p)).2.2 ∧
       Mid W s' a (TcpSpec.receiveFin t (segment W.view p)).1 rel
@@ -215,7 +216,7 @@ theorem receive_fin_mid (W : World B S)
       else if seg.fin && t.state == .timeWait then (TcpSpec.enterTimeWait t, [], .immediate)
       else if seg.fin && TcpSpec.synchronized t.state then (t, [], .immediate)
       else (t, [], .none) := rfl
-  rw [hs]
+  rw [hs] at room ⊢
   by_cases ht : (TcpSpec.readable t.state && !t.peerFin && (finAt == some t.rcvNext) &&
       decide (TcpSpec.honoredWindow t > 0)) = true
   · simp only [ht, ↓reduceIte, receive.Window.impl.ready, bind_ok]
@@ -230,7 +231,8 @@ theorem receive_fin_mid (W : World B S)
         simp only [Bool.and_eq_true, decide_eq_true_eq, hready, r.endSent]
         exact ⟨he.1, by simp [he.2]⟩
       simp only [hc, he.1, he.2, Bool.not_false, Bool.true_and, ↓reduceIte]
-      obtain ⟨s2, h2, -, m2⟩ := tell_mid W (fin_end_mid W m1) .EndOfStream room
+      obtain ⟨s2, h2, -, m2⟩ := tell_mid W (fin_end_mid W m1) .EndOfStream
+        (by simp [ht, he.1, he.2] at room; omega)
       exact ⟨.Immediate, s2, by simp only [h2, bind_ok], rfl, by simpa [notice] using m2⟩
     · have hc : ((decide (s.window.ready = 0#u64)) && (¬ s.tcb.end_sent)) = false := by
         rw [Bool.eq_false_iff]
@@ -269,6 +271,28 @@ theorem receive_fin_mid (W : World B S)
     · simp only [↓reduceIte, List.append_nil]
       exact ⟨_, _, rfl, rfl, fin_held_mid W mid o finAt hov⟩
 
+/-- `receiveFin` stages at most the end-of-stream notice. -/
+theorem receiveFin_effects (t : TcpSpec.Tcb) (p : TcpSpec.Segment) :
+    (TcpSpec.receiveFin t p).2.1.length ≤ 1 := by
+  unfold TcpSpec.receiveFin
+  dsimp only
+  split_ifs <;> simp
+
+/-- `receive_fin_room` with room for one staged effect. -/
+theorem receive_fin_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
+    (pos : Positions t) (room : fx.length < 24) (p : types.Segment B)
+    (exact : PayloadExact W.view p.payload) :
+    ∃ need s', rules.Tcp.receive_fin W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
+      ackNeed need = (TcpSpec.receiveFin t (segment W.view p)).2.2 ∧
+      Mid W s' a (TcpSpec.receiveFin t (segment W.view p)).1 rel
+        (fx ++ (TcpSpec.receiveFin t (segment W.view p)).2.1) :=
+  receive_fin_room W mid pos p exact (by
+    have := receiveFin_effects t (segment W.view p)
+    simp only [List.length_append]; omega)
+
+#print axioms receive_fin_room
 #print axioms receive_fin_mid
 
 end TcpEngineRefines

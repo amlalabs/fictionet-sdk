@@ -1,5 +1,6 @@
 import TcpEngineRefines.Send.Write
 import TcpEngineRefines.Events.Keeps
+import TcpEngineRefines.Clip
 
 /-! # The SEND call (`.write`), both sides
 
@@ -72,7 +73,7 @@ theorem answer_core (W : World B S)
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (n : types.Notice B) :
     ∃ s', rules.Tcp.tell W.asRef W.asMut W.clone W.services s n = ok s' ∧
       Mid W s' a t [] [notice W.view n] := by
-  obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice n) (by simp)
+  obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice n) (by simp) (by simp)
   exact ⟨s', by simp only [rules.Tcp.tell, hp], m⟩
 
 /-- A taken write: the engine with the pushed ranges, the larger unsent
@@ -124,8 +125,10 @@ theorem write_mid (W : World B S)
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
           deferred := b.deferred
+          deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits
@@ -152,6 +155,7 @@ theorem write_core (W : World B S)
         (TcpSpec.releasedBy t c (.write (range W.view data) urgent))
         (TcpSpec.stepCore t c (.write (range W.view data) urgent)).2.1 := by
   have r := mid.body.tcb
+  have hn := octets_normalize_formed W data formed
   have hL : types.State.Insts.CoreCmpPartialEqState.eq s.tcb.state .Listen =
       ok (decide (t.state = .listen)) := state_is r.state
   have hP : types.State.Insts.CoreCmpPartialEqState.eq s.tcb.state .Pending =
@@ -167,7 +171,7 @@ theorem write_core (W : World B S)
     have hb : (decide (t.state = .listen) || decide (t.state = .pending)) = true := by
       simpa using h1
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.write, hL, hP, bind_ok, hb, ↓reduceIte,
+    · simp only [rules.Tcp.command_core, hn, rules.Tcp.write, hL, hP, bind_ok, hb, ↓reduceIte,
         rules.Tcp.fail, hp, TcpSpec.stepCore, h1]
     · simp only [TcpSpec.stepCore, h1, ↓reduceIte, TcpSpec.releasedBy]
       exact m
@@ -231,7 +235,7 @@ theorem write_core (W : World B S)
           and_false, ↓reduceIte]
       refine ⟨s', ?_, ?_⟩
       · rw [hst]
-        simp [rules.Tcp.command_core, rules.Tcp.write, hL, hP, hw, hcq, hwr, hq, h1,
+        simp [rules.Tcp.command_core, hn, rules.Tcp.write, hL, hP, hw, hcq, hwr, hq, h1,
           OctetsProofs.len_spec, h0, hp, lift]
       · rw [hst]; exact m
     · obtain ⟨s', hp, m⟩ := answer_core W mid (.Error .Invalid)
@@ -240,7 +244,7 @@ theorem write_core (W : World B S)
         simp [TcpSpec.stepCore, h1, hwr, hq, hbytes, hz]
       refine ⟨s', ?_, ?_⟩
       · rw [hst]
-        simp [rules.Tcp.command_core, rules.Tcp.write, hL, hP, hw, hcq, hwr, hq, h1,
+        simp [rules.Tcp.command_core, hn, rules.Tcp.write, hL, hP, hw, hcq, hwr, hq, h1,
           OctetsProofs.len_spec, h0, hp, lift, rules.Tcp.fail]
       · rw [hst]; exact m
   -- A nonempty write: the guard, then the push.
@@ -275,7 +279,7 @@ theorem write_core (W : World B S)
       rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
         ok (false, s1) := by
     intro s1 h
-    simp only [rules.Tcp.command_core, h, bind_ok]
+    simp only [rules.Tcp.command_core, hn, h, bind_ok]
   have hcond : (TcpSpec.writable t.state && decide ¬ (s.tcb.close_queued = true)) = true := by
     simp [hwr, hcq, hq]
   by_cases hbig : UScalar.cast .U64 (OctetsProofs.length data) > i2
