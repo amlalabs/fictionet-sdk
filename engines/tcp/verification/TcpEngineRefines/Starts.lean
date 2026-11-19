@@ -153,6 +153,7 @@ theorem initial_tcb_rel (W : World B S) (SENT : Usize) (c : Config) (rc : rtt.Tc
         rtt := rtt _
         rttInitial := cg2
         sackHistoryLen := by simp
+        tsClockRange := by simp
         sendFraction := fs
         receiveFraction := fr } ?_
   all_goals first

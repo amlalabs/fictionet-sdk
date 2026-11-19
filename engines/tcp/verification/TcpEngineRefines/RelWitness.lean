@@ -106,7 +106,7 @@ def tcb (tab : timers.TimerTable 8#usize 8#usize) : control.Tcb :=
                     maximum := none },
     ceiling := none, ts_recent := some (55#u32, 9#u64), last_peer_timestamp := some 55#u32,
     ts_last_sent := 77#u32,
-    ts_clock_start := 0#u64, echo_ce := false, cwr_pending := false,
+    ts_clock_start := 0#i128, echo_ce := false, cwr_pending := false,
     congestion_end := 100#u64, ecn_blocked_until := none, sack_trigger := none,
     sack_history := Array.repeat 4#usize (0#u64, 0#u64), sack_history_len := 0#usize,
     keep_probes := 0#u64, last_received := 10#u64, quiet_until := none, source_route := none,
@@ -424,6 +424,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         · simp [tcb] at h
       rttInitial := rfl
       sackHistoryLen := by simp [tcb]
+      tsClockRange := by simp [tcb]
       sendFraction := by simp [tcb]
       receiveFraction := by simp [tcb] }
   have live : liveStamps (shell W tab w3).engine.tcb = [(seq 77#u32, 5, 104)] := by

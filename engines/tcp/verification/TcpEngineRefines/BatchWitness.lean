@@ -213,6 +213,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         · simp [tcbB, tcb] at h
       rttInitial := rfl
       sackHistoryLen := by simp [tcbB, tcb]
+      tsClockRange := by simp [tcbB, tcb]
       sendFraction := by simp [tcbB, tcb]
       receiveFraction := by simp [tcbB, tcb] }
   have live : liveStamps (shellB W tab w3).engine.tcb = [(seq 77#u32, 5, 104)] := by
