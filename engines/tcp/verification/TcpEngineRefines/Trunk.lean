@@ -296,7 +296,7 @@ theorem push_fx_mid (W : World B S)
   have f := mid.frame
   exact
     { body := ⟨b.tcb, b.window, b.send, b.gather, b.board, b.deferredLen, b.deferredFull,
-        b.deferred, b.retained, b.options, b.sentCapacity, b.clock, b.recvFits, b.sackFits⟩
+        b.deferred, b.retained, b.retainedExact, b.options, b.sentCapacity, b.clock, b.recvFits, b.sackFits⟩
       outlets := ⟨o.ip, o.user⟩
       frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
         f.recv, f.deferFits⟩
@@ -491,6 +491,7 @@ theorem advise_spec (W : World B S)
             deferredFull := b1.deferredFull
             deferred := b1.deferred
             retained := b1.retained
+            retainedExact := b1.retainedExact
             options := b1.options
             sentCapacity := b1.sentCapacity
             recvFits := b1.recvFits

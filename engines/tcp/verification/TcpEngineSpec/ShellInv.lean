@@ -156,6 +156,7 @@ structure Mid (P : SocketPair) (L : UInt64) (c : Choice) (e : Engine) : Prop whe
   down : ∀ o ∈ e.ipQueue, o.Promised P
   up : ∀ u ∈ e.userQueue, u.Promised L
   batched : e.tcb.Batched
+  carried : e.tcb.Carried
 
 theorem advance_wf {t : Tcb} (h : t.Wf) (time : Tick) : (advance t time).Wf :=
   h.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -173,6 +174,7 @@ theorem Mid.advance {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h :
   down := h.down
   up := h.up
   batched := h.batched
+  carried := advance_carried _ time h.carried
 
 /-- Queueing a step's result keeps `Mid` when it fits and leaves deferred
 segments only with a batch pending. -/
@@ -187,7 +189,7 @@ theorem Mid.queue {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : M
   obtain ⟨pair, ip, user⟩ := enqueue_queues e (step e.tcb c time ev)
   have good := step_good e.tcb c time ev
   refine ⟨enqueue_wf e _ h.wf (step_wf e.tcb c time ev h.wf.1), fits, ?_, ?_,
-    enqueue_noReopen e c time ev h.clear off, pair.trans h.pair, ?_, ?_, ?_, ?_⟩
+    enqueue_noReopen e c time ev h.clear off, pair.trans h.pair, ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨s1, s2⟩ := h.sized
     exact ⟨by rw [caps.1, caps.2.2]; exact s1, by rw [caps.2.1]; exact s2⟩
   · intro d hd
@@ -207,6 +209,8 @@ theorem Mid.queue {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : M
       exact good u m
   · rw [tcb]
     exact batched
+  · rw [tcb]
+    exact step_carried e.tcb c time ev h.wf.1 h.carried
 
 /-- Ending a batch keeps `Mid` and clears the batch. -/
 theorem Mid.endBatch {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : Mid P L c e)
