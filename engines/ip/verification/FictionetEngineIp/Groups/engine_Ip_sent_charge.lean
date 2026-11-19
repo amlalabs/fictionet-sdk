@@ -5,8 +5,8 @@ public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.types_Fifo_pop
-public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.types_Fifo_get
+public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.engine_Ip_sent_expired
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
