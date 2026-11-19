@@ -590,26 +590,26 @@ theorem enqueue_closed (before : TcpSpec.Engine) (result : TcpSpec.Tcb × List T
 
 /-- The connection engine TCP's active OPEN makes for `pair` (the last
 branch of `TcpSpec.Host.open`): a TCB configured from the host, stepped by
-the active OPEN with the pair's ISS. -/
+the active OPEN with its ISS. -/
 def openEngine (host : TcpSpec.Host) (pair : TcpSpec.SocketPair) (config : TcpSpec.Tcb)
-    (src : TcpSpec.IssSource) (choice : TcpSpec.Choice) : TcpSpec.Engine :=
+    (iss : Int) (choice : TcpSpec.Choice) : TcpSpec.Engine :=
   let t := host.configured pair config
   TcpSpec.enqueue { pair, tcb := t, ipCapacity := host.engineIpCapacity,
                     userCapacity := host.engineUserCapacity, batchReserve := host.engineBatchReserve }
-    (TcpSpec.step t choice host.now (.activeOpen ((src.forPair pair).at host.now) false))
+    (TcpSpec.step t choice host.now (.activeOpen iss false))
 
 /-- Outside quiet time, the engine of an active OPEN is in SYN-SENT and has
 the OPEN's pair. -/
 theorem openEngine_synSent (host : TcpSpec.Host) (pair : TcpSpec.SocketPair) (config : TcpSpec.Tcb)
-    (src : TcpSpec.IssSource) (choice : TcpSpec.Choice)
+    (iss : Int) (choice : TcpSpec.Choice)
     (hquiet : host.quietUntil.any (fun d => decide (host.now < d)) = false) :
-    (openEngine host pair config src choice).tcb.state = .synSent ∧
-      (openEngine host pair config src choice).pair = pair := by
+    (openEngine host pair config iss choice).tcb.state = .synSent ∧
+      (openEngine host pair config iss choice).pair = pair := by
   obtain ⟨htcb, hpair⟩ := enqueue_closed
     { pair, tcb := host.configured pair config, ipCapacity := host.engineIpCapacity,
       userCapacity := host.engineUserCapacity, batchReserve := host.engineBatchReserve }
     (TcpSpec.step (host.configured pair config) choice host.now
-      (.activeOpen ((src.forPair pair).at host.now) false)) rfl
+      (.activeOpen iss false)) rfl
   refine ⟨?_, hpair⟩
   dsimp only [openEngine]
   rw [htcb]
@@ -633,7 +633,7 @@ theorem reachable_connect_opens {cfg : Config} (hc : cfg.Valid) (hu : UnicastVal
     ∃ la rs, destination (.connect l r) out =
         some (.tcp (.connect ⟨some la, UInt16.ofNat l.port.val, some rs⟩)) ∧
       la.isV6 = rs.address.isV6 ∧
-      ∀ (host : TcpSpec.Host) (key : Nat) (config : TcpSpec.Tcb) (src : TcpSpec.IssSource)
+      ∀ (host : TcpSpec.Host) (key : Nat) (config : TcpSpec.Tcb) (iss : Int)
         (choice : TcpSpec.Choice), host.nameUsed key = false →
         host.quietUntil.any (fun d => decide (host.now < d)) = false →
         la ∈ host.addresses → la.group = false → rs.address.group = false →
@@ -641,10 +641,10 @@ theorem reachable_connect_opens {cfg : Config} (hc : cfg.Valid) (hu : UnicastVal
         host.connections.any (fun c => c.engine.pair ==
           TcpSpec.SocketPair.mk ⟨la, UInt16.ofNat l.port.val⟩ rs) = false →
         let pair := TcpSpec.SocketPair.mk ⟨la, UInt16.ofNat l.port.val⟩ rs
-        host.open key ⟨some la, UInt16.ofNat l.port.val, some rs⟩ true config src choice =
-            host.collect ⟨key, openEngine host pair config src choice, none⟩ ∧
-          (openEngine host pair config src choice).tcb.state = .synSent ∧
-          (host.open key ⟨some la, UInt16.ofNat l.port.val, some rs⟩ true config src
+        host.open key ⟨some la, UInt16.ofNat l.port.val, some rs⟩ true config iss choice =
+            host.collect ⟨key, openEngine host pair config iss choice, none⟩ ∧
+          (openEngine host pair config iss choice).tcb.state = .synSent ∧
+          (host.open key ⟨some la, UInt16.ofNat l.port.val, some rs⟩ true config iss
             choice).connections.any (fun c => c.name == key && c.engine.pair == pair) = true := by
   obtain ⟨hl, hr, hfam⟩ := reachable_emitted_valid hc hu hs h
   obtain ⟨la, hla⟩ := tcpAddress_some hl.1
@@ -655,19 +655,19 @@ theorem reachable_connect_opens {cfg : Config} (hc : cfg.Valid) (hu : UnicastVal
     rw [hfam]
   refine ⟨la, ⟨ra, UInt16.ofNat r.port.val⟩, ?_, hsame, ?_⟩
   · simp only [destination, tcpSocket, hla, hra, Option.map_some]
-  · intro host key config src choice hname hquiet hmem hgroup hrgroup hbcast hpair pair
+  · intro host key config iss choice hname hquiet hmem hgroup hrgroup hbcast hpair pair
     simp only at hrgroup hbcast
     have hbind : (some la).any (fun a => decide (a ∉ host.addresses) || a.group) = false := by
       simp [hmem, hgroup]
     have hloc : ¬ (la ∉ host.addresses ∨ la.group = true ∨ la.isV6 ≠ ra.isV6) := by
       simp [hmem, hgroup, hsame]
     have hopen : host.open key ⟨some la, UInt16.ofNat l.port.val, some ⟨ra, UInt16.ofNat r.port.val⟩⟩
-        true config src choice = host.collect ⟨key, openEngine host pair config src choice, none⟩ := by
+        true config iss choice = host.collect ⟨key, openEngine host pair config iss choice, none⟩ := by
       unfold TcpSpec.Host.open
       simp only [hname, hquiet, Bool.true_and, Bool.false_eq_true, ↓reduceIte, hbind,
         Bool.not_true, hrgroup, hbcast, Bool.or_false, Option.some_or, hloc, hpair]
       rfl
-    obtain ⟨hsyn, hepair⟩ := openEngine_synSent host pair config src choice hquiet
+    obtain ⟨hsyn, hepair⟩ := openEngine_synSent host pair config iss choice hquiet
     refine ⟨hopen, hsyn, ?_⟩
     rw [hopen]
     have hne : (TcpSpec.State.synSent = TcpSpec.State.listen) = False := by simp
@@ -693,37 +693,52 @@ theorem udp_send_answer (u : UdpSpec.State) (c : UdpSpec.Send) :
 
 /-- TCP's host takes every call: an active OPEN under a new name, or a
 SEND, CLOSE, accept or reject on a named connection. `choice`, `config` and
-the accepted connection's `iss` are TCP's own; the premises are the ones
-TCP's step relation asks. -/
+the call's ISS `iss` are TCP's own: the ISS an active OPEN draws (a SEND on
+a listener opens actively), or the accepted connection's. The premises are
+the ones TCP's step relation asks: the ISS in its cycle, fresh for the pair
+an active OPEN resolves (`OpenFresh`, `CommandFresh`), and fresh for the
+connection an accept admits. -/
 theorem tcp_takes_call (src : TcpSpec.IssSource) (h : TcpSpec.Host) (fresh : Nat)
     (call : TcpCall) (config : TcpSpec.Tcb) (choice : TcpSpec.Choice) (iss : Int)
     (settings : TcpSpec.ValidConfig config) (allowed : TcpSpec.Allowed config choice)
     (hchoice : TcpSpec.HostChoice h choice)
     (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false)
+    (hcycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33)
+    (hopen : ∀ binding, call = .connect binding → h.OpenFresh src binding true iss)
+    (hwrite : ∀ key range, call = .write key range →
+      h.CommandFresh src key (.write range false) iss)
     (hiss : ∀ c ∈ h.connections,
       (TcpSpec.Event.accept iss).freshIss (src.forPair c.engine.pair) c.engine.tcb.now) :
     TcpSpec.HostStep src h
       (match call with
-      | .connect binding => h.open fresh binding true config src choice
-      | .write key range => h.command key (.write range false) src choice
-      | .close key => h.command key .close src choice
-      | .accept key => h.command key (.accept iss) src choice
-      | .reject key => h.command key .reject src choice) := by
+      | .connect binding => h.open fresh binding true config iss choice
+      | .write key range => h.command key (.write range false) iss choice
+      | .close key => h.command key .close iss choice
+      | .accept key => h.command key (.accept iss) iss choice
+      | .reject key => h.command key .reject iss choice) := by
+  have noWrite : ∀ (key : Nat) (e : TcpSpec.Event), (∀ span urgent, e ≠ .write span urgent) →
+      h.CommandFresh src key e iss :=
+    fun _ _ ne _ _ _ ⟨span, urgent, he⟩ => absurd he (ne span urgent)
   cases call with
-  | connect binding => exact .open h fresh binding true config choice settings allowed
+  | connect binding =>
+    exact .open h fresh binding true config iss choice settings allowed (hopen binding rfl)
+      (fun _ => hcycle)
   | write key range =>
-    exact .command h key (.write range false) choice rfl hchoice
-      (fun _ _ _ => True.intro)
-      (fun c member => .inl (batch c member))
+    exact .command h key (.write range false) iss choice rfl hchoice
+      (fun _ _ _ => True.intro) (fun c member => .inl (batch c member))
+      (hwrite key range rfl) trivial (fun _ _ _ _ => hcycle)
   | close key =>
-    exact .command h key .close choice rfl hchoice (fun _ _ _ => True.intro)
-      (fun c member => .inl (batch c member))
+    exact .command h key .close iss choice rfl hchoice (fun _ _ _ => True.intro)
+      (fun c member => .inl (batch c member)) (noWrite key _ (fun _ _ => nofun)) trivial
+      (fun _ _ _ ⟨_, _, he⟩ => nomatch he)
   | accept key =>
-    exact .command h key (.accept iss) choice rfl hchoice (fun c member _ => hiss c member)
-      (fun c member => .inl (batch c member))
+    exact .command h key (.accept iss) iss choice rfl hchoice (fun c member _ => hiss c member)
+      (fun c member => .inl (batch c member)) (noWrite key _ (fun _ _ => nofun)) hcycle
+      (fun _ _ _ ⟨_, _, he⟩ => nomatch he)
   | reject key =>
-    exact .command h key .reject choice rfl hchoice (fun _ _ _ => True.intro)
-      (fun c member => .inl (batch c member))
+    exact .command h key .reject iss choice rfl hchoice (fun _ _ _ => True.intro)
+      (fun c member => .inl (batch c member)) (noWrite key _ (fun _ _ => nofun)) trivial
+      (fun _ _ _ ⟨_, _, he⟩ => nomatch he)
 
 /-- TCP accepts a segment of a DNS write by taking its owned range: on a
 connection that takes SENDs, a nonempty segment with send-buffer room is
