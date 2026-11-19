@@ -4,6 +4,8 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
+use fictionet_core::byte_stream::Credit;
+
 use crate::engine::{
     Channel, Opening, PROTOCOL_ERROR, PendingGlobal, PendingRequest, Segment, Spare, Ssh,
 };
@@ -17,13 +19,13 @@ pub const WINDOW_LIMIT: u64 = 0xFFFF_FFFF;
 
 /// RFC 4254 section 5.2: `window` grown by `bytes`, or `None` past
 /// `WINDOW_LIMIT`. Both window grants, the peer's WINDOW_ADJUST and the
-/// application's, go through it.
+/// application's, go through it, and it is core's flow-control account
+/// (`Credit::grant`) with nothing counted against the window.
 pub fn grant_window(window: u32, bytes: u32) -> Option<u32> {
-    let grown = window as u64 + bytes as u64;
-    if grown > WINDOW_LIMIT {
-        return None;
+    match Credit::new(window as i64).grant(bytes as u64, WINDOW_LIMIT) {
+        Some(next) => Some(next.limit() as u32),
+        None => None,
     }
-    Some(grown as u32)
 }
 
 /// RFC 4254 section 5.1 open failure reasons.
