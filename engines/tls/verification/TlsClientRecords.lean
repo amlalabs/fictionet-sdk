@@ -1,0 +1,379 @@
+import TlsClientMessages
+
+/-! # The client window's record invariant
+
+Fable's `client_flight_enabled` decision (2026-11-18), "The client-window
+invariant", second half: `ClientRecordsInv`, the write keys and their
+counters. A reachable client keeps:
+
+- **Shape** (`RecordsShape`): the suites of its own hello are configured
+  ones; its handshake phases write under the handshake key of a configured
+  suite (RFC 8446 sections 4.1.3 and 7.3); an early write key is an early
+  key of a configured suite (section 4.2.10); it holds no early write key
+  before its first hello is answered or once EndOfEarlyData or its Finished
+  is sent; and an early write key after the EncryptedExtensions means early
+  data was accepted (section 4.2.10).
+- **Budget** (`RecordsBudget`): while the write side is open, the handshake
+  key's sequence number leaves room for the messages still owed, 1025
+  records each (`clientOwed`), out of `4 * 1025`; an early write key is below its
+  suite's record limit (section 5.5).
+
+Records under these keys come only from handshake sends, which use the
+fewest records (change A), early application records, which keep one record
+in reserve (`Step.earlyApplication`), and the alerts of `.close` and
+`.cancel`, which set a write flag the budget excludes.
+
+The budget is `4 * 1025`, not Fable's `3 * 1025`: the budget is proved
+without first proving that accepted early data has an early write key, so
+EndOfEarlyData is counted as if it could go under the handshake key.
+`handshakeRecords` (`5 * 1025`) is above either.
+-/
+
+namespace TlsEngine
+
+noncomputable section
+
+/-- The phases a client writes under its handshake key: from the
+ServerHello to its own Finished. -/
+def HsPhase (p : Phase) : Prop :=
+  p = .encryptedExtensions ∨ p = .serverAuth ∨ p = .serverCertificate ∨ p = .serverVerify ∨
+    p = .serverFinished ∨ p = .clientStart ∨ p = .clientCertificate ∨ p = .clientVerify ∨
+    p = .clientFinished
+
+/-- The phases after the EncryptedExtensions and before EndOfEarlyData can
+have been sent. -/
+def AfterEE (p : Phase) : Prop :=
+  p = .serverAuth ∨ p = .serverCertificate ∨ p = .serverVerify ∨ p = .serverFinished ∨
+    p = .clientStart
+
+/-- The handshake messages a client still owes, counted as EndOfEarlyData,
+Certificate, CertificateVerify and Finished. -/
+def clientOwed : Phase → Nat
+  | .clientCertificate => 3
+  | .clientVerify => 2
+  | .clientFinished => 1
+  | _ => 4
+
+/-! ## How a record moves the write counters -/
+
+theorem bumpWrite_shape (cfg : Config) (c : State) (kind : UInt8) :
+    (∃ t, c.earlyWrite = some t ∧ recordTraffic cfg c kind = t ∧
+      bumpWrite cfg c kind = { c with earlyWrite := some (bump t) }) ∨
+    (recordTraffic cfg c kind = c.write ∧ bumpWrite cfg c kind = { c with write := bump c.write }) := by
+  unfold bumpWrite recordTraffic writeTraffic
+  cases hw : c.earlyWrite with
+  | none => right; simp
+  | some t =>
+    by_cases early : ((kind ≠ 21 ∨ (cfg.side = .client ∧ c.earlyAccepted = true)) ∧
+        cfg.side = .client ∧ c.earlyOffered = true ∧ c.retry = none ∧ c.earlyEnded = false)
+    · left
+      obtain ⟨k21, side, offered, retry, ended⟩ := early
+      refine ⟨t, rfl, ?_, ?_⟩
+      · rcases k21 with k21 | ⟨_, acc⟩ <;> simp_all
+      · simp only [side, offered, retry, ended, Option.isSome_some]
+        rcases k21 with k21 | ⟨_, acc⟩ <;> simp_all
+    · right
+      constructor
+      · split_ifs <;> simp_all
+      · simp only [Option.isSome_some, and_true]
+        simp only [early, ↓reduceIte]
+
+/-- What one record keeps: the write key's epoch, the epochs of the early
+write key, and that no early key appears. -/
+def CountersMove (c d : State) (n : Nat) : Prop :=
+  SameButWrite c d ∧ d.write.epoch = c.write.epoch ∧
+  (∀ t', d.earlyWrite = some t' → ∃ t, c.earlyWrite = some t ∧ t'.epoch = t.epoch) ∧
+  (c.earlyWrite = none → d.earlyWrite = none) ∧
+  d.write.sequence ≤ c.write.sequence + n
+
+theorem CountersMove.refl (c : State) : CountersMove c c 0 :=
+  ⟨SameButWrite.refl c, rfl, fun t h => ⟨t, h, rfl⟩, id, by omega⟩
+
+theorem CountersMove.trans {a b c : State} {m n : Nat} (first : CountersMove a b m)
+    (second : CountersMove b c n) : CountersMove a c (m + n) := by
+  obtain ⟨s1, e1, t1, n1, q1⟩ := first
+  obtain ⟨s2, e2, t2, n2, q2⟩ := second
+  refine ⟨s1.trans s2, e2.trans e1, fun t' h => ?_, fun h => n2 (n1 h), by omega⟩
+  obtain ⟨u, hu, eu⟩ := t2 t' h
+  obtain ⟨v, hv, ev⟩ := t1 u hu
+  exact ⟨v, hv, eu.trans ev⟩
+
+theorem bump_sequence_le (t : Traffic) : (bump t).sequence ≤ t.sequence + 1 := by
+  unfold bump; split <;> simp
+
+theorem CountersMove.bumpWrite (cfg : Config) (c : State) (kind : UInt8) :
+    CountersMove c (bumpWrite cfg c kind) 1 := by
+  rcases bumpWrite_shape cfg c kind with ⟨t, ht, _, eq⟩ | ⟨_, eq⟩
+  · refine ⟨sameButWrite_bumpWrite cfg c kind, by rw [eq], fun t' h => ?_, fun h => ?_, ?_⟩
+    · rw [eq] at h
+      simp only [Option.some.injEq] at h
+      exact ⟨t, ht, by rw [← h, bump_epoch]⟩
+    · rw [ht] at h; cases h
+    · rw [eq]; exact Nat.le_succ _
+  · refine ⟨sameButWrite_bumpWrite cfg c kind, by rw [eq, bump_epoch], fun t' h => ?_, fun h => ?_, ?_⟩
+    · rw [eq] at h; exact ⟨t', h, rfl⟩
+    · rw [eq]; exact h
+    · rw [eq]; exact bump_sequence_le _
+
+theorem SendRecord.counters {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {kind : UInt8} {bytes wire : Bytes} (sent : SendRecord w k cfg c kind bytes d wire) :
+    CountersMove c d 1 := by
+  rcases sent.frame with h | h <;> rw [h]
+  · exact ⟨SameButWrite.refl c, rfl, fun t h => ⟨t, h, rfl⟩, id, by omega⟩
+  · exact CountersMove.bumpWrite cfg c kind
+
+theorem SendChunks.counters {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {bytes : Bytes} {effects : List Effect} (sent : SendChunks w k cfg c bytes d effects) :
+    CountersMove c d effects.length := by
+  induction sent with
+  | done c => exact CountersMove.refl c
+  | more _ _ _ _ _ _ _ _ record _ ih =>
+    have := record.counters.trans ih
+    simpa [Nat.add_comm] using this
+
+/-! ## The shape of the write keys -/
+
+/-- What every reachable client keeps about its write keys, apart from
+their counters. -/
+def RecordsShape (cfg : Config) (c : State) : Prop :=
+  cfg.side = .client →
+    (∀ ch, c.hello = some ch → ∀ s ∈ ch.cipherSuites, s ∈ cfg.suites) ∧
+    (c.clientFinished = true → c.phase = .connected) ∧
+    (HsPhase c.phase → c.write.epoch = .handshake ∧ c.suite ∈ cfg.suites) ∧
+    (∀ t, c.earlyWrite = some t → t.epoch = .early ∧ c.earlySuite ∈ cfg.suites) ∧
+    (c.phase = .start ∨ c.phase = .retryHello ∨ LaterPhase c.phase → c.earlyWrite = none) ∧
+    (AfterEE c.phase → c.earlyWrite.isSome → c.earlyAccepted = true)
+
+theorem RecordsShape.start (cfg : Config) (now : Nat) :
+    RecordsShape cfg ({ nowMs := now } : State) := by
+  intro _
+  simp [HsPhase, AfterEE]
+
+theorem RecordsShape.erase (cfg : Config) (c : State) : RecordsShape cfg (erase c) := by
+  intro _
+  simp [TlsEngine.erase, HsPhase, AfterEE]
+
+theorem RecordsShape.abort {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
+    {effects : List Effect} (abort : Abort w k cfg c a d effects) : RecordsShape cfg d := by
+  rw [abort.erased]
+  exact RecordsShape.erase cfg c
+
+/-- The shape survives any counter move. -/
+theorem RecordsShape.move {cfg : Config} {c d : State} {n : Nat} (move : CountersMove c d n)
+    (h : RecordsShape cfg c) : RecordsShape cfg d := by
+  intro client
+  obtain ⟨same, epoch, early, none_, _⟩ := move
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h client
+  have sameFields := same
+  unfold SameButWrite at sameFields
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [sameFields]; exact h1
+  · rw [sameFields]; exact h2
+  · intro hs
+    rw [sameFields] at hs ⊢
+    exact ⟨epoch.trans (h3 hs).1, (h3 hs).2⟩
+  · intro t' ht'
+    obtain ⟨t, ht, et⟩ := early t' ht'
+    rw [sameFields]
+    exact ⟨et.trans (h4 t ht).1, (h4 t ht).2⟩
+  · intro ph
+    rw [sameFields] at ph
+    exact none_ (h5 ph)
+  · intro ph some_
+    rw [sameFields] at ph ⊢
+    obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.mp some_
+    obtain ⟨t, ht, _⟩ := early t' ht'
+    exact h6 ph (by simp [ht])
+
+theorem RecordsShape.bumpRead {cfg : Config} {c : State} (h : RecordsShape cfg c) :
+    RecordsShape cfg (bumpRead cfg c) := by
+  unfold TlsEngine.bumpRead
+  split <;> exact h
+
+/-- What the checks and sender checks of one message give the shape. -/
+def ShapeFacts (w : Codec) (cfg : Config) (c : State) (s : Side) (m : Body) : Prop :=
+  (∀ sh, m = .serverHello sh → sh.cipherSuite ∈ (helloOf c).cipherSuites) ∧
+  (s = cfg.side → ∀ ch, m = .clientHello ch → (∀ x ∈ ch.cipherSuites, x ∈ cfg.suites) ∧
+    (Has ch.exts 42 → ∀ q, earlyPsk w cfg ch = some q → q.suite ∈ cfg.suites))
+
+theorem ShapeFacts.same {w : Codec} {cfg : Config} {c d : State} {s : Side}
+    {m : Body} (same : SameButWrite c d) (facts : ShapeFacts w cfg c s m) :
+    ShapeFacts w cfg d s m := by
+  rw [same]
+  exact facts
+
+/-- RFC 8446 section 4.2.10: the PSK of a sent early_data offer is the
+first identity's, and its suite is one the hello offers. -/
+theorem SentHello.earlySuite {w : Codec} {k : Crypto} {cfg : Config} {now : Nat} {c : State}
+    {ch : ClientHello} (sent : SentHello w k cfg now c ch) (has : Has ch.exts 42) (q : Psk)
+    (known : earlyPsk w cfg ch = some q) : q.suite ∈ cfg.suites := by
+  unfold SentHello at sent
+  have suites := sent.2.2.2.2.1
+  have early := sent.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  obtain ⟨o, p, ⟨bytes, found, parsed⟩, first, byIdentity, _, inHello, _⟩ := early has
+  apply suites
+  have psk : earlyPsk w cfg ch = some p := by
+    have parsed' : w.extension .ch 41 bytes = some (.offeredPsks o) := parsed
+    have sel : selectedIdentity w ch 0 = o.identities[0]? := by
+      unfold selectedIdentity
+      rw [found, Option.bind_some, parsed']
+    cases hi : o.identities with
+    | nil => rw [hi] at first; cases first
+    | cons i is =>
+      rw [hi] at first
+      simp only [List.head?_cons, Option.map_some, Option.some.injEq] at first
+      unfold earlyPsk
+      rw [sel, hi]
+      show pskByIdentity cfg i.identity = some p
+      rw [first]; exact byIdentity
+  rw [known] at psk
+  simp only [Option.some.injEq] at psk
+  rw [psk]
+  exact inHello
+
+theorem shapeFacts_of_checks {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side}
+    {m : Body} (checked : Good (handshakeChecks w k cfg c s m))
+    (sender : s = cfg.side → SenderChecks w k cfg c.nowMs c s m) : ShapeFacts w cfg c s m := by
+  refine ⟨?_, ?_⟩
+  · rintro sh rfl
+    exact checked (sh.cipherSuite ∈ (helloOf c).cipherSuites, 47)
+      (by simp [handshakeChecks, messageChecks, commonHelloChecks])
+  · rintro own ch rfl
+    have sent : SentHello w k cfg c.nowMs c ch := sender own
+    exact ⟨sent.2.2.2.2.1, fun has q known => sent.earlySuite has q known⟩
+
+section Fields
+
+variable (w : Codec) (k : Crypto) (cfg : Config) (c : State)
+
+@[simp] theorem installEarly_write (ch : ClientHello) :
+    (installEarly w k cfg c ch).write = c.write := by
+  unfold installEarly; split <;> rfl
+@[simp] theorem installApplication_write_client (m : Body) (client : cfg.side = .client) :
+    (installApplication w k cfg c m).write = c.write := by
+  unfold installApplication setTraffic; simp [client]
+@[simp] theorem installApplication_suite (m : Body) :
+    (installApplication w k cfg c m).suite = c.suite := by
+  unfold installApplication setTraffic; dsimp only; split <;> rfl
+@[simp] theorem installApplication_earlyWrite (m : Body) :
+    (installApplication w k cfg c m).earlyWrite = c.earlyWrite := by
+  unfold installApplication setTraffic; dsimp only; split <;> rfl
+@[simp] theorem installApplication_earlySuite (m : Body) :
+    (installApplication w k cfg c m).earlySuite = c.earlySuite := by
+  unfold installApplication setTraffic; dsimp only; split <;> rfl
+@[simp] theorem installApplication_hello (m : Body) :
+    (installApplication w k cfg c m).hello = c.hello := by
+  unfold installApplication setTraffic; dsimp only; split <;> rfl
+@[simp] theorem installHandshake_earlyWrite (sh : ServerHello) :
+    (installHandshake w k cfg c sh).earlyWrite = c.earlyWrite := by
+  unfold installHandshake; split <;> rfl
+@[simp] theorem setTraffic_earlyWrite (s : Side) (t : Traffic) :
+    (setTraffic cfg c s t).earlyWrite = c.earlyWrite := by
+  unfold setTraffic; split <;> rfl
+@[simp] theorem startResponse_write (s : Side) (cert : Certificate) :
+    (startResponse w k cfg c s cert).write = c.write := by
+  unfold startResponse; split <;> rfl
+@[simp] theorem startResponse_earlyWrite (s : Side) (cert : Certificate) :
+    (startResponse w k cfg c s cert).earlyWrite = c.earlyWrite := by
+  unfold startResponse; split <;> rfl
+
+end Fields
+
+/-- The write key after a committed message, for a client. -/
+theorem commit_write_client {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side}
+    {m : Body} {p : Phase} (client : cfg.side = .client) :
+    (commitMessage w k cfg c s m p).write = c.write ∨
+    (∃ sh info, m = .serverHello sh ∧ sh.random ≠ w.retryRandom ∧
+      k.suite sh.cipherSuite = some info ∧
+      (commitMessage w k cfg c s m p).write.epoch = .handshake ∧
+      (commitMessage w k cfg c s m p).write.sequence = 0 ∧
+      (commitMessage w k cfg c s m p).suite = sh.cipherSuite) ∨
+    (s = .client ∧ ((∃ v, m = .finished v) ∨ (∃ r, m = .keyUpdate r))) := by
+  rw [commitMessage_proj State.write (fun _ _ => rfl) (fun _ _ _ => rfl),
+    commitMessage_proj State.suite (fun _ _ => rfl) (fun _ _ _ => rfl)]
+  cases m
+  case serverHello sh =>
+    simp only [applyMessage]
+    by_cases retry : sh.random = w.retryRandom
+    · left; simp [retry]
+    · simp only [retry, ↓reduceIte]
+      unfold installHandshake
+      cases hs : k.suite sh.cipherSuite with
+      | none => left; rfl
+      | some info => right; left; exact ⟨sh, info, rfl, retry, hs, rfl, rfl, rfl⟩
+  case finished v =>
+    cases s
+    · right; right; exact ⟨rfl, Or.inl ⟨v, rfl⟩⟩
+    · left
+      simp only [applyMessage, ↓reduceIte]
+      split
+      · rfl
+      · simp [client]
+  case keyUpdate r =>
+    cases s
+    · right; right; exact ⟨rfl, Or.inr ⟨r, rfl⟩⟩
+    · left
+      simp [applyMessage, setTraffic, client]
+  case clientHello ch =>
+    left; simp only [applyMessage]; split <;> simp
+  case certificate cert =>
+    left; simp only [applyMessage]; (repeat' split) <;> simp
+  all_goals (left; simp only [applyMessage]; try ((repeat' split) <;> rfl))
+
+/-- The early write key after a committed message: the one before, a new
+key at sequence 0 from the first ClientHello, or none. -/
+theorem commit_earlyWrite {w : Codec} {k : Crypto} {cfg : Config} {c : State} {s : Side}
+    {m : Body} {p : Phase} {t : Traffic} (h : (commitMessage w k cfg c s m p).earlyWrite = some t) :
+    c.earlyWrite = some t ∨
+    (∃ ch q, m = .clientHello ch ∧ earlyPsk w cfg ch = some q ∧ Has ch.exts 42 ∧
+      t.epoch = .early ∧ t.sequence = 0 ∧ (commitMessage w k cfg c s m p).earlySuite = q.suite) := by
+  rw [commitMessage_proj State.earlyWrite (fun _ _ => rfl) (fun _ _ _ => rfl)] at h
+  rw [commitMessage_proj State.earlySuite (fun _ _ => rfl) (fun _ _ _ => rfl)]
+  cases m
+  case clientHello ch =>
+    simp only [applyMessage] at h ⊢
+    split at h
+    · left; simpa using h
+    · rename_i retry
+      simp only [retry, Bool.false_eq_true, ↓reduceIte]
+      unfold installEarly at h ⊢
+      cases hq : earlyPsk w cfg ch with
+      | none => rw [hq] at h; left; simpa using h
+      | some q =>
+        rw [hq] at h
+        simp only at h ⊢
+        split at h
+        · rename_i cond
+          simp only [Option.some.injEq] at h
+          right
+          exact ⟨ch, q, rfl, hq, cond.2, by rw [← h], by rw [← h], rfl⟩
+        · cases h
+  case serverHello sh =>
+    simp only [applyMessage] at h
+    split at h
+    · cases h
+    · left; simpa using h
+  case encryptedExtensions es =>
+    simp only [applyMessage] at h
+    split at h
+    · left; exact h
+    · cases h
+  case finished v =>
+    simp only [applyMessage] at h
+    split at h
+    · left; exact h
+    · split at h
+      · left; simpa using h
+      · simp [setTraffic] at h
+        split at h <;> cases h
+  case endOfEarlyData =>
+    simp [applyMessage] at h
+  case certificate cert =>
+    left; simp only [applyMessage] at h; (repeat' split at h) <;> simpa using h
+  case keyUpdate r =>
+    left; simp only [applyMessage, setTraffic] at h; split at h <;> exact h
+  all_goals left; simp only [applyMessage] at h; (repeat' split at h) <;> exact h
+
+end
+
+end TlsEngine
