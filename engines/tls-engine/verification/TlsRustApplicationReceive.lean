@@ -1,4 +1,5 @@
 import TlsRustCloseReceive
+import TlsRustReadBody
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_tls control delivery read record transport write
@@ -255,7 +256,7 @@ private theorem application_no_room (w : Codec) (k : Crypto) (cfg : Config) (spe
       have eq := Except.ok.inj (decoded'.symm.trans decoded)
       subst r
       obtain ⟨stillLive, slots⟩ := application_demand w k cfg prepared _ payload _ reading good (deliver _ _ received)
-      exact noRoom (by simpa [stillLive, preparedLive, slots] using capacity)
+      exact noRoom (by simpa [TlsEngine.queueAfter, stillLive, preparedLive, slots] using capacity)
 
 variable {A B S P : Type} {T N : Usize}
   {reader : core.convert.AsRef B (Slice U8)} {writer : core.convert.AsMut B (Slice U8)}
@@ -274,7 +275,9 @@ theorem protected_close_step (w : Codec) (k : Crypto)
     (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
     (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
       ok (.Ready ready, rust))
-    (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
+    (restored : ¬ spec.output.length + 2 ≤ cfg.outputLimit →
+      TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+        inst reader writer ready.wire ready.saved = ok wire)
     (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
     (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
     (peeked : ready.payload reader = ok payload) (shape : payload.val = [level, 0#u8])
@@ -297,7 +300,7 @@ theorem protected_close_step (w : Codec) (k : Crypto)
           ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
       | .Handshake _ => False := by
   refine CloseReceive.close_step_after_open w k inst reader writer rep session open_ reading wire visible
-    ready staged deferred raw level payload decoded peeked shape kind ?_ advanced committed noFragment fragment retained
+    ready staged restored raw level payload decoded peeked shape kind ?_ advanced committed noFragment fragment retained
   intro d out
   cases selection : ready.content.opened_with with
   | Plaintext => exact (selected selection).elim
@@ -316,7 +319,9 @@ theorem regular_close_step (w : Codec) (k : Crypto)
     (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
     (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
       ok (.Ready ready, rust))
-    (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
+    (restored : ¬ spec.output.length + 2 ≤ cfg.outputLimit →
+      TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+        inst reader writer ready.wire ready.saved = ok wire)
     (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
     (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
     (peeked : ready.payload reader = ok payload) (shape : payload.val = [level, 0#u8])
@@ -339,7 +344,7 @@ theorem regular_close_step (w : Codec) (k : Crypto)
           ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
       | .Handshake _ => False := by
   refine CloseReceive.close_step_after_open w k inst reader writer rep session open_ reading wire visible
-    ready staged deferred raw level payload decoded peeked shape kind ?_ advanced ?_ noFragment fragment ?_
+    ready staged restored raw level payload decoded peeked shape kind ?_ advanced ?_ noFragment fragment ?_
   · intro d out
     simpa only [selected] using regular_receive_iff w k cfg spec.connection d raw 21 [byte level, 0] out authenticated
   · simpa only [selected] using committed
@@ -357,7 +362,9 @@ theorem regular_application_step (w : Codec) (k : Crypto)
     (wire : Piece B) (ready : ReadyRecord B)
     (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
       ok (.Ready ready, rust))
-    (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
+    (restored : ¬ spec.output.length + 1 ≤ cfg.outputLimit →
+      TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+        inst reader writer ready.wire ready.saved = ok wire)
     (held : Owned.RangeBorrow reader writer wire) (payload : Slice U8)
     (peeked : ready.payload reader = ok payload) (owned : Piece B)
     (extracted : ReadyRecord.into_content reader ready = ok (ready.content, owned))
@@ -404,15 +411,16 @@ theorem regular_application_step (w : Codec) (k : Crypto)
     let afterCommit : Endpoint B A S P T N := { rust with read := .Open updated }
     have adjusted : Control.Related octets rest (CloseReceive.effect view) cfg afterCommit ⟨c, spec.output⟩ := by
       obtain ⟨cap, enough, ⟨time, _⟩, items, queued, order, cursor⟩ := rep
-      obtain ⟨side, first, client, server, closed, exports, other⟩ := live.2.2
+      obtain ⟨side, first, client, server, closed, owed, exports, other⟩ := live.2.2
       refine ⟨cap, enough, ⟨?_, ?_⟩, items, queued, order, ?_⟩
       · simpa only [c, state] using time
       · refine ⟨by simpa only [c, state] using live.1, by simpa only [c, state] using live.2.1,
-          side, ?_, ?_, ?_, ?_, ?_, retained other⟩
+          side, ?_, ?_, ?_, ?_, ?_, ?_, retained other⟩
         · simpa only [c, state, updated] using first
         · simpa only [c, state, updated] using client
         · simpa only [c, state, updated] using server
         · simpa only [c, state, updated] using closed
+        · simpa only [c, state, updated, Control.HelloOwed] using owed
         · simpa only [c, state, updated, Control.ExportKeys] using exports
       · simpa only [c, state] using cursor
     obtain ⟨next, emitted, final⟩ := (Control.emit adjusted (by simpa only [c, state] using live.1)
@@ -432,10 +440,12 @@ theorem regular_application_step (w : Codec) (k : Crypto)
         ReadyRecord.impl.content, peeked, classified, delivery.Delivery.slots, room, outputRoom, commit]
     · have received := (regular_receive_iff w k cfg _ c _ _ _ _ authenticated).mpr appDelivered
       have step := TlsEngine.Step.receive _ _ (bytes held.wire) raw _ live.1 live.2.1 reading decoded received
-      simpa [c, state, live.1] using (Transition.input _ _ spec.output _ _ step (by simpa [c, state, live.1] using room))
+      simpa [TlsEngine.queueAfter, c, state, live.1] using
+        (Transition.input _ _ spec.output _ _ step
+          (by simpa [TlsEngine.queueAfter, c, state, live.1] using room))
     · simpa [Control.Related, TransportProofs.effect, Control.output, CloseReceive.effect,
         payloadView owned payload ownedView] using final
-  · have refused := Delivery.receive_content_defers (writer := writer) wire ready staged deferred
+  · have refused := Delivery.receive_content_defers (writer := writer) wire ready staged (restored room)
       session open_ payload peeked .Application classified 1#usize rfl (by decide) (by simpa [room] using outputRoom)
     exact ⟨.Blocked wire, rust, refused, rfl, rfl,
       application_no_room w k cfg spec _ raw c _ decoded
@@ -453,7 +463,9 @@ theorem early_application_step (w : Codec) (k : Crypto)
     (wire : Piece B) (ready : ReadyRecord B)
     (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
       ok (.Ready ready, rust))
-    (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
+    (restored : ¬ spec.output.length + 1 ≤ cfg.outputLimit →
+      TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+        inst reader writer ready.wire ready.saved = ok wire)
     (held : Owned.RangeBorrow reader writer wire) (payload : Slice U8)
     (peeked : ready.payload reader = ok payload) (owned : Piece B)
     (extracted : ReadyRecord.into_content reader ready = ok (ready.content, owned))
@@ -505,15 +517,16 @@ theorem early_application_step (w : Codec) (k : Crypto)
     let afterCommit : Endpoint B A S P T N := { rust with read := .Open updated }
     have adjusted : Control.Related octets rest (CloseReceive.effect view) cfg afterCommit ⟨after, spec.output⟩ := by
       obtain ⟨cap, enough, ⟨time, _⟩, items, queued, order, cursor⟩ := rep
-      obtain ⟨side, first, client, server, closed, exports, other⟩ := live.2.2
+      obtain ⟨side, first, client, server, closed, owed, exports, other⟩ := live.2.2
       refine ⟨cap, enough, ⟨?_, ?_⟩, items, queued, order, ?_⟩
       · simpa only [after, c, state] using time
       · refine ⟨livePrepared, by simpa only [after, c, state] using live.2.1,
-          side, ?_, ?_, ?_, ?_, ?_, retained other⟩
+          side, ?_, ?_, ?_, ?_, ?_, ?_, retained other⟩
         · simpa only [after, c, state, updated] using first
         · simpa only [after, c, state, updated] using client
         · simpa only [after, c, state, updated] using server
         · simpa only [after, c, state, updated] using closed
+        · simpa only [after, c, state, updated, Control.HelloOwed] using owed
         · simpa only [after, c, state, updated, Control.ExportKeys] using exports
       · simpa only [after, c, state] using cursor
     obtain ⟨next, emitted, final⟩ := (Control.emit adjusted livePrepared
@@ -533,11 +546,11 @@ theorem early_application_step (w : Codec) (k : Crypto)
         ReadyRecord.impl.content, peeked, classified, delivery.Delivery.slots, room, outputRoom, commit]
     · have received := (authenticated_receive_iff w k cfg _ after _ _ _ _ authenticated).mpr appDelivered
       have step := TlsEngine.Step.receive _ _ (bytes held.wire) raw _ live.1 live.2.1 reading decoded received
-      simpa [after, c, state, live.1] using (Transition.input _ _ spec.output _ _ step
-        (by simpa [after, c, state, live.1] using room))
+      simpa [TlsEngine.queueAfter, after, c, state, live.1] using (Transition.input _ _ spec.output _ _ step
+        (by simpa [TlsEngine.queueAfter, after, c, state, live.1] using room))
     · simpa [Control.Related, TransportProofs.effect, Control.output, CloseReceive.effect,
         payloadView owned payload ownedView] using final
-  · have refused := Delivery.receive_content_defers (writer := writer) wire ready staged deferred
+  · have refused := Delivery.receive_content_defers (writer := writer) wire ready staged (restored room)
       session open_ payload peeked (.EarlyApplication count) classified 1#usize rfl (by decide) (by simpa [room] using outputRoom)
     exact ⟨.Blocked wire, rust, refused, rfl, rfl,
       application_no_room w k cfg spec _ raw c _ decoded

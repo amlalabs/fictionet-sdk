@@ -52,10 +52,21 @@ impl<A: Aead, S> Write<A, S> {
             _ => self.key.alert(level, description),
         }
     }
+
+    const fn alert_available(&self) -> bool {
+        match &self.early {
+            EarlyWrite::Accepted(traffic) => traffic.write_available(21),
+            _ => match &self.key {
+                WriteKey::Plaintext => true,
+                WriteKey::Protected(traffic) => traffic.write_available(21),
+            },
+        }
+    }
 }
 
 enum FatalAlert {
     Closed,
+    Held,
     Exhausted,
     Wire(AlertRecord),
 }
@@ -114,13 +125,22 @@ impl<B, A: Aead, S> Connection<B, Write<A, S>> {
         Some(alert)
     }
 
-    fn fatal_alert(&mut self, description: u8) -> FatalAlert {
+    /// The fatal alert of an abort, or none when its record would not fit
+    /// behind the queued records (`room` false). A held record was never
+    /// emitted, so the peer could not open an alert sealed after it.
+    fn fatal_alert(&mut self, description: u8, held: bool, room: bool) -> Option<FatalAlert> {
         if self.progress.write_closed {
-            return FatalAlert::Closed;
+            return Some(FatalAlert::Closed);
+        }
+        if held {
+            return Some(FatalAlert::Held);
+        }
+        if !room & self.state.alert_available() {
+            return None;
         }
         match self.state.alert(2, description) {
-            Some(alert) => FatalAlert::Wire(alert),
-            None => FatalAlert::Exhausted,
+            Some(alert) => Some(FatalAlert::Wire(alert)),
+            None => Some(FatalAlert::Exhausted),
         }
     }
 }
@@ -174,7 +194,8 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         self.warning_alert(warning)
     }
 
-    /// Terminate and discard all undrained protocol effects.
+    /// Terminate. Queued records stay ahead of the fatal alert; every other
+    /// undrained effect is dropped. Refused when the alert does not fit.
     pub fn internal_failure(&mut self) -> bool {
         self.abort(80)
     }
@@ -188,11 +209,11 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         match self.frame_record(wire) {
             FramedRecord::Ignored => RecordIntake::Taken,
             FramedRecord::Blocked(wire) => RecordIntake::Blocked(wire),
-            FramedRecord::Malformed(description) => {
+            FramedRecord::Malformed { description, wire } => {
                 if self.abort(description) {
                     RecordIntake::Taken
                 } else {
-                    unreachable!("the decoder only admits live connections")
+                    RecordIntake::Blocked(wire)
                 }
             }
             FramedRecord::Complete { header, wire } => RecordIntake::Body { header, wire },
@@ -224,7 +245,7 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         if self.abort(10) {
             RecordIntake::Taken
         } else {
-            unreachable!("only a live endpoint can admit a framed record")
+            RecordIntake::Blocked(wire)
         }
     }
 
@@ -241,23 +262,30 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         }
     }
 
+    /// Fail the connection (RFC 8446 section 6.2). Returns false, changing
+    /// nothing, on a failed endpoint or when the alert does not fit.
     pub(crate) fn abort(&mut self, description: u8) -> bool {
+        let held = self.outgoing.holds_record();
+        let room = self.alert_room();
         let alert = match self.live_mut() {
-            Some(session) => session.state.fatal_alert(description),
+            Some(session) => session.state.fatal_alert(description, held, room),
             None => return false,
+        };
+        let Some(alert) = alert else {
+            return false;
         };
         self.finish_abort(description, alert);
         true
     }
 
     fn finish_abort(&mut self, description: u8, alert: FatalAlert) {
-        let mut output = Queue::new();
-        let close = match alert {
-            FatalAlert::Closed => false,
-            FatalAlert::Exhausted => true,
+        let (mut output, close) = match alert {
+            FatalAlert::Closed => (Queue::new(), false),
+            FatalAlert::Held | FatalAlert::Exhausted => (Queue::new(), true),
             FatalAlert::Wire(alert) => {
+                let mut output = self.take_records();
                 push_terminal(&mut output, Effect::Protocol(Output::Alert(alert)));
-                true
+                (output, true)
             }
         };
         push_terminal(&mut output, Effect::Protocol(Output::Log(description)));

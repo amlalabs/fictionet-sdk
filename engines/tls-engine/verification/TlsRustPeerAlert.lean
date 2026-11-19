@@ -110,18 +110,20 @@ theorem receive_canceled_application_step (w : Codec) (k : Crypto)
       opened, ReadyRecord.impl.content, peeked, classified, delivery.Delivery.slots, room, finished]
   · have taken := TlsEngine.Step.receive spec.connection prepared (bytes visible) raw [] live.1 live.2.1 reading decoded
       (receive _ _ (.canceledData _ _ _ specCanceled (by decide)))
-    simpa [active] using (Transition.input _ _ spec.output _ _ taken (by simpa [active] using bounded))
+    simpa [TlsEngine.queueAfter, active] using
+      (Transition.input _ _ spec.output _ _ taken (by simpa [TlsEngine.queueAfter, active] using bounded))
   · change Control.Related octets rest (CloseReceive.effect view) cfg next ⟨prepared, spec.output⟩
     obtain ⟨capacity, enough, ⟨clock, _⟩, items, pending, order, cursor⟩ := rep
-    obtain ⟨side, first, client, server, closed, exports, component⟩ := live.2.2
+    obtain ⟨side, first, client, server, closed, owed, exports, component⟩ := live.2.2
     refine ⟨capacity, enough, ⟨?_, ?_⟩, items, pending, order, ?_⟩
     · simpa only [next, directions] using clock
-    · refine ⟨active, ?_, side, ?_, ?_, ?_, ?_, ?_, retained component⟩
+    · refine ⟨active, ?_, side, ?_, ?_, ?_, ?_, ?_, ?_, retained component⟩
       · simpa only [directions] using live.2.1
       · simpa only [directions] using first
       · simpa only [directions] using client
       · simpa only [directions] using server
       · simpa only [directions] using closed
+      · simpa only [directions, Control.HelloOwed] using owed
       · simpa only [directions, Control.ExportKeys] using exports
     · simpa only [next, directions] using cursor
 
@@ -167,7 +169,7 @@ private theorem cancel_full (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsE
     | receive _ _ parsed _ _ _ _ exactFrame taken =>
       cases Except.ok.inj (exactFrame.symm.trans decoded)
       obtain ⟨rfl, rfl⟩ := cancel_delivery_exact w k cfg prepared _ level _ noFragment (receive _ _ taken)
-      exact full (by simpa [canceled, stillActive] using capacity)
+      exact full (by simpa [TlsEngine.queueAfter, canceled, stillActive] using capacity)
 
 /-- A staged user_canceled alert takes one output slot. It advances the
 selected read direction, suppresses later data delivery, and keeps both
@@ -180,7 +182,9 @@ theorem receive_peer_cancel_step (w : Codec) (k : Crypto)
     (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
     (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
       ok (.Ready ready, rust))
-      (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
+    (restored : ¬ spec.output.length + 1 ≤ cfg.outputLimit →
+      TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+        inst reader writer ready.wire ready.saved = ok wire)
     (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
     (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
     (peeked : ready.payload reader = ok payload) (shape : payload.val = [level, 90#u8])
@@ -228,20 +232,23 @@ theorem receive_peer_cancel_step (w : Codec) (k : Crypto)
         .canceled _ _ ⟨byte level, 90⟩ (good_cancel w cfg _ _ emptyFragment) rfl rfl
       have step := TlsEngine.Step.receive spec.connection _ (bytes visible) raw _ live.1 live.2.1 reading
         decoded ((receive _ _).mpr delivery)
-      simpa [canceled, stillActive] using
-        (Transition.input _ _ spec.output _ _ step (by simpa [canceled, stillActive] using fits))
+      simpa [TlsEngine.queueAfter, canceled, stillActive] using
+        (Transition.input _ _ spec.output _ _ step
+          (by simpa [TlsEngine.queueAfter, canceled, stillActive] using fits))
     · refine ⟨capacity, enough, ⟨by simpa only [canceled, now, readFields] using clock, ?_⟩, _, held, ?_, ?_⟩
       · rw [stays]
-        obtain ⟨side, first, client, server, writeClosed, exports, more⟩ := live.2.2
-        refine ⟨stillActive, by simpa only [canceled, readFields] using live.2.1, side, ?_, ?_, ?_, ?_, ?_, retained more⟩
+        obtain ⟨side, first, client, server, writeClosed, owed, exports, more⟩ := live.2.2
+        refine ⟨stillActive, by simpa only [canceled, readFields] using live.2.1,
+          side, ?_, ?_, ?_, ?_, ?_, ?_, retained more⟩
         · simpa only [canceled, readFields] using first
         · simpa only [canceled, readFields] using client
         · simpa only [canceled, readFields] using server
         · simpa only [canceled, readFields] using writeClosed
+        · simpa only [canceled, readFields, Control.HelloOwed] using owed
         · simpa only [canceled, readFields, Control.ExportKeys] using exports
       · simp [listed, TransportProofs.effect, Control.output, CloseReceive.effect, byte]
       · simpa only [canceled, readFields, outgoing] using cursor
-  · have ran := Delivery.receive_content_defers (writer := writer) wire ready staged deferred session opened
+  · have ran := Delivery.receive_content_defers (writer := writer) wire ready staged (restored fits) session opened
       payload peeked .Cancel classified 1#usize rfl (by decide) (by simpa [fits] using queueRoom)
     exact ⟨.Blocked wire, rust, ran, rfl, rfl,
       cancel_full w k cfg spec _ raw (byte level) c decoded (fun d out => (receive d out).mp)
@@ -314,8 +321,9 @@ theorem receive_peer_fatal_step (w : Codec) (k : Crypto)
       have six := rep.2.1
       simp only [effects, List.length_cons, List.length_nil, rep.1]
       omega
-    simpa [TlsEngine.erase, live.1] using
-      (Transition.input _ _ spec.output _ _ moved (by simpa [TlsEngine.erase, live.1] using capacity))
+    simpa [TlsEngine.queueAfter, TlsEngine.erase, effects, TlsEngine.Effect.isWire, live.1] using
+      (Transition.input _ _ spec.output _ _ moved (by
+        simpa [TlsEngine.queueAfter, TlsEngine.erase, effects, TlsEngine.Effect.isWire, live.1] using capacity))
   · refine ⟨rep.1, rep.2.1, ⟨rep.2.2.1.1, rfl⟩, terminal description, exactQueue, ?_, ?_⟩
     · simp [terminal, effects, TransportProofs.effect, Control.output, CloseReceive.effect, byte]
     · exact TransportProofs.cursor_starts _

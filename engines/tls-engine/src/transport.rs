@@ -27,6 +27,23 @@ pub enum Effect<E> {
     CloseWrite,
 }
 
+/// Separates sealed records from notifications. Records leave in the order
+/// they were sealed (RFC 8446 section 5.3), so a fatal alert can follow only
+/// records the peer will receive first.
+pub trait Sealed {
+    /// Whether this effect is a sealed record on the wire.
+    fn is_record(&self) -> bool;
+}
+
+impl<E: Sealed> Sealed for Effect<E> {
+    fn is_record(&self) -> bool {
+        match self {
+            Self::Protocol(effect) => effect.is_record(),
+            Self::TruncatedEnd | Self::Failed(_) | Self::CloseWrite => false,
+        }
+    }
+}
+
 /// Sealed effects held behind the fixed-capacity output queue.
 pub(crate) struct SendCursor<E> {
     effects: Vec<Option<Effect<E>>>,
@@ -54,6 +71,23 @@ impl<E> SendCursor<E> {
             *self = Self::new();
         }
         effect
+    }
+}
+
+impl<E: Sealed> SendCursor<E> {
+    /// Whether a sealed record is still held. A fatal alert sealed now
+    /// would reach the peer before it, so none is sent (RFC 8446 section 6.2).
+    pub(crate) fn holds_record(&self) -> bool {
+        let mut index = self.next;
+        while index < self.effects.len() {
+            if let Some(effect) = &self.effects[index] {
+                if effect.is_record() {
+                    return true;
+                }
+            }
+            index += 1;
+        }
+        false
     }
 }
 
@@ -184,6 +218,48 @@ impl<S, E, const N: usize> Transport<S, E, N> {
         self.output = output;
         self.outgoing = SendCursor::new();
         self.read = ReadState::Failed;
+    }
+}
+
+impl<S, E: Sealed, const N: usize> Transport<S, E, N> {
+    fn queued_records(&self) -> usize {
+        let mut records = 0;
+        let mut index = 0;
+        while index < self.output.len() {
+            if let Some(effect) = self.output.get(index) {
+                if effect.is_record() {
+                    records += 1;
+                }
+            }
+            index += 1;
+        }
+        records
+    }
+
+    /// Whether a fatal alert and its three terminal effects fit behind the
+    /// queued records, which stay ahead of it (RFC 8446 section 5.3). The
+    /// count is needed only when the queue is nearly full.
+    pub(crate) fn alert_room(&self) -> bool {
+        if self.output.len() <= N - 4 {
+            return true;
+        }
+        self.queued_records() <= N - 4
+    }
+
+    /// A fresh queue holding the queued records in order; the notifications
+    /// are dropped.
+    pub(crate) fn take_records(&mut self) -> Queue<Effect<E>, N> {
+        let mut kept = Queue::new();
+        let mut remaining = self.output.len();
+        while remaining > 0 {
+            if let Some(effect) = self.output.pop() {
+                if effect.is_record() {
+                    push_terminal(&mut kept, effect);
+                }
+            }
+            remaining -= 1;
+        }
+        kept
     }
 }
 

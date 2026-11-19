@@ -34,6 +34,15 @@ pub enum Digest {
 }
 
 impl Digest {
+    /// The hash this digest is an output of.
+    #[must_use]
+    pub const fn hash(&self) -> Hash {
+        match self {
+            Self::Sha256(_) => Hash::Sha256,
+            Self::Sha384(_) => Hash::Sha384,
+        }
+    }
+
     const fn bytes(&self) -> &[u8] {
         match self {
             Self::Sha256(digest) => digest,
@@ -61,20 +70,14 @@ pub trait Hkdf {
     ) -> Vec<u8>;
 }
 
-/// Installed exporter secret and its hash algorithm.
-pub struct ExportKey {
-    /// Negotiated hash algorithm.
-    pub hash: Hash,
-    /// Secret when the corresponding exporter is available.
-    pub secret: Option<Digest>,
-}
-
-/// Normal and early exporter secrets for one connection.
+/// Normal and early exporter secrets for one connection, each installed by
+/// the handshake. A secret's hash is the hash of its digest, so the two
+/// cannot disagree.
 pub struct Exporters {
-    /// Exporter for the completed main handshake.
-    pub normal: ExportKey,
-    /// Exporter for early data.
-    pub early: ExportKey,
+    /// `exporter_master_secret`, once the server's Finished is in the transcript.
+    pub normal: Option<Digest>,
+    /// `early_exporter_master_secret`, when the `ClientHello` offered a PSK.
+    pub early: Option<Digest>,
 }
 
 impl Exporters {
@@ -82,14 +85,8 @@ impl Exporters {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            normal: ExportKey {
-                hash: Hash::Sha256,
-                secret: None,
-            },
-            early: ExportKey {
-                hash: Hash::Sha256,
-                secret: None,
-            },
+            normal: None,
+            early: None,
         }
     }
 }
@@ -112,7 +109,7 @@ const fn label_ascii(label: &[u8]) -> bool {
     true
 }
 
-impl ExportKey {
+impl Digest {
     fn derive<C: Hkdf>(
         &self,
         crypto: &C,
@@ -120,19 +117,15 @@ impl ExportKey {
         context: Option<&[u8]>,
         len: usize,
     ) -> Vec<u8> {
-        let empty_hash = crypto.hash(self.hash, &[]);
-        let derived = match &self.secret {
-            Some(secret) => {
-                crypto.expand_digest(self.hash, secret.bytes(), label, empty_hash.bytes())
-            }
-            None => crypto.expand_digest(self.hash, &[], label, empty_hash.bytes()),
-        };
+        let hash = self.hash();
+        let empty_hash = crypto.hash(hash, &[]);
+        let derived = crypto.expand_digest(hash, self.bytes(), label, empty_hash.bytes());
         let context_hash = match context {
-            Some(context) => crypto.hash(self.hash, context),
+            Some(context) => crypto.hash(hash, context),
             None => empty_hash,
         };
         crypto.expand(
-            self.hash,
+            hash,
             derived.bytes(),
             b"exporter",
             context_hash.bytes(),
@@ -147,7 +140,7 @@ impl ExportKey {
         context: Option<&[u8]>,
         len: usize,
     ) -> Option<Vec<u8>> {
-        if len > 255 * self.hash.output_len() {
+        if len > 255 * self.hash().output_len() {
             return None;
         }
         if label.is_empty() | (label.len() > 249) {
@@ -169,16 +162,18 @@ impl<B, S> Connection<B, S> {
         context: Option<&[u8]>,
         len: usize,
     ) -> Option<Vec<u8>> {
-        if early {
-            if self.exporters.early.secret.is_none() {
+        let secret = if early {
+            &self.exporters.early
+        } else {
+            if !self.progress.client_finished {
                 return None;
             }
-            return self.exporters.early.checked(crypto, label, context, len);
+            &self.exporters.normal
+        };
+        match secret {
+            Some(secret) => secret.checked(crypto, label, context, len),
+            None => None,
         }
-        if !self.progress.client_finished {
-            return None;
-        }
-        self.exporters.normal.checked(crypto, label, context, len)
     }
 }
 

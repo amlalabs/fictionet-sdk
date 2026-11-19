@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineTls.Groups.record_UsageLimit
 public import FictionetEngineTls.Groups.record_Aead
+public import FictionetEngineTls.Groups.write_EarlyWrite
+public import FictionetEngineTls.Groups.record_WriteKey
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,5 +54,26 @@ def record.Traffic.write_available
       let i ← record.write_reserve kind
       let i1 ← core.num.U64.MAX - i
       ok (self.sequence <= i1)
+
+/-- [fictionet_engine_tls::write::{fictionet_engine_tls::write::Write<A, S>}::alert_available]:
+    Source: 'engines/tls-engine/src/write.rs' -/
+def write.Write.alert_available
+  {A : Type _} {S : Type _} (recordAeadInst : record.Aead A)
+  (self : write.Write A S) :
+  Result Bool
+  := do
+  match self.early with
+  | write.EarlyWrite.Unavailable =>
+    match self.key with
+    | record.WriteKey.Plaintext => ok true
+    | record.WriteKey.Protected traffic =>
+      record.Traffic.write_available recordAeadInst traffic 21#u8
+  | write.EarlyWrite.Offered _ =>
+    match self.key with
+    | record.WriteKey.Plaintext => ok true
+    | record.WriteKey.Protected traffic =>
+      record.Traffic.write_available recordAeadInst traffic 21#u8
+  | write.EarlyWrite.Accepted traffic =>
+    record.Traffic.write_available recordAeadInst traffic 21#u8
 
 end fictionet_engine_tls

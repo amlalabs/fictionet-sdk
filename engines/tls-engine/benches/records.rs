@@ -9,7 +9,7 @@ use fictionet_core::{Piece, Source, Time, byte_stream::octets::Octets};
 use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
 use fictionet_engine_tls::control::{CCS_RECORD, Connection, Output, Progress, Side};
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
-use fictionet_engine_tls::exporter::{Digest, ExportKey, Exporters, Hash};
+use fictionet_engine_tls::exporter::{Digest, Exporters};
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Reassembly, Receiver};
 use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey, RecordDelivery};
 use fictionet_engine_tls::record::{
@@ -76,12 +76,6 @@ enum Fragmentation {
 enum TicketAction {
     Expire,
     Replace,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum Reception {
-    Delivery,
-    Defer,
 }
 
 fn roundtrips<A: Aead>(
@@ -331,13 +325,14 @@ fn receive_fixture<B, A>(traffic: Traffic<A>) -> Receiving<B, A> {
         0,
     )
     .unwrap();
-    for _ in 0..16 {
+    // Room for any delivery and a fatal alert: the record is opened without a copy.
+    for _ in 0..14 {
         assert!(tls.emit(Output::Protocol(())).is_ok());
     }
     tls
 }
 
-fn receive_body(bencher: Bencher<'_, '_>, content_bytes: usize, reception: Reception) {
+fn receive_body(bencher: Bencher<'_, '_>, content_bytes: usize) {
     let nonce = [9; NONCE];
     let peer = cipher();
     let mut tls =
@@ -349,27 +344,13 @@ fn receive_body(bencher: Bencher<'_, '_>, content_bytes: usize, reception: Recep
     let mut record = vec![121; HEADER + fragment_bytes];
     record[..HEADER].copy_from_slice(&[23, 3, 3, high, low]);
     record[HEADER + content_bytes] = 23;
-    if matches!(reception, Reception::Defer) {
-        peer.seal(&nonce, &mut record, inner_bytes);
-    }
     let mut wire = Some(Piece::new(&mut record[..]));
     Bench::new(bencher)
         .steady_state()
-        .case(format_args!("{reception:?} {content_bytes}"))
+        .case(format_args!("{content_bytes}"))
         .bytes(content_bytes)
         .run(|| {
             let mut next = wire.take().unwrap();
-            if matches!(reception, Reception::Defer) {
-                // Open in place, then reseal for a delivery that must wait.
-                let RecordDelivery::Ready(ready) =
-                    black_box(&mut tls).receive_record_for_delivery(black_box(next))
-                else {
-                    panic!("the fixture ciphertext must authenticate");
-                };
-                black_box(ready.payload());
-                wire = Some(tls.defer_record(ready));
-                return;
-            }
             // Restore the identical fixture ciphertext for the next uncommitted trial.
             peer.seal(&nonce, black_box(next.as_mut()), inner_bytes);
             let RecordDelivery::Ready(ready) =
@@ -556,10 +537,7 @@ fn exporter(bencher: Bencher<'_, '_>) {
             state: Connection {
                 progress,
                 exporters: Exporters {
-                    normal: ExportKey {
-                        hash: Hash::Sha384,
-                        secret: Some(Digest::Sha384([27; 48])),
-                    },
+                    normal: Some(Digest::Sha384([27; 48])),
                     ..Exporters::new()
                 },
                 state: (),
@@ -639,12 +617,7 @@ fn replace_tickets(bencher: Bencher<'_, '_>) {
 
 #[divan::bench(args = [0, 1460, 16384])]
 fn receive_body_owned(bencher: Bencher<'_, '_>, content_bytes: usize) {
-    receive_body(bencher, content_bytes, Reception::Delivery);
-}
-
-#[divan::bench(args = [0, 1460, 16384])]
-fn receive_defer(bencher: Bencher<'_, '_>, content_bytes: usize) {
-    receive_body(bencher, content_bytes, Reception::Defer);
+    receive_body(bencher, content_bytes);
 }
 
 #[divan::bench]

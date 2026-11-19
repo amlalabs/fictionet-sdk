@@ -36,6 +36,26 @@ impl<T, const N: usize> Queue<T, N> {
         self.len == 0
     }
 
+    /// The item `index` places after the oldest, if the queue holds that many.
+    #[must_use]
+    pub const fn get(&self, index: usize) -> Option<&T> {
+        if index >= self.len {
+            return None;
+        }
+        // The same wrap as `push`: past the end, count on from the start.
+        let room = N - self.head;
+        let at = if index < room {
+            self.head + index
+        } else {
+            index - room
+        };
+        // `Option::as_ref` is an axiom in Aeneas's library.
+        match &self.slots[at] {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
     /// Puts `item` after the newest, or hands it back when the queue is full.
     ///
     /// # Errors

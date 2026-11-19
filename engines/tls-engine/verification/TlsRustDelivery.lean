@@ -1,10 +1,16 @@
-import TlsRustRecordIntake
+import TlsRustAlerts
+import TlsRustOwned
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_tls control delivery read record
 open TableProofs (ok_of_spec)
 open TlsEngine (State Config Codec Crypto Deliver Effect Good fault contentChecks
   earlyAllowed earlyLimit appAllowed decodeAlert bump)
+
+def TlsRust.RecordIntake.deliveryState (cfg : TlsEngine.Config) (c : TlsEngine.State) :
+    OpenedWith → TlsEngine.State
+  | .Plaintext => c
+  | .Regular | .Early => TlsEngine.bumpRead cfg { c with earlySkipEnded := true }
 
 namespace TlsRust.Delivery
 
@@ -319,7 +325,7 @@ theorem commit_plaintext (inst : Aead A) (rx : Read A (Receive S)) :
     ReadAReceive.commit inst rx .Plaintext = ok rx := rfl
 
 abbrev Endpoint (B A S P : Type) (T N : Usize) :=
-  ReadHeader.Endpoint B A (Receive S) P (Received B) T N
+  Alerts.Endpoint B A (read.Read A (Receive S)) P (Received B) T N
 
 section Endpoint
 
@@ -333,9 +339,8 @@ variable {P : Type} {T N : Usize}
 private abbrev LiveSession (B A S P : Type) (T : Usize) :=
   Session (Connection B (Write A (Read A (Receive S)))) P T
 
-/-- When exact room checking refuses an application or alert plan, the
-translated delivery reseals the record in place and returns the unchanged
-endpoint with the owner the deferral yields. -/
+/-- Room refusal restores the saved record and returns the original owner
+with the endpoint unchanged. -/
 theorem delivery_defers (ready : ReadyRecord B) (session : LiveSession B A S P T)
     (opened : rust.read = .Open session) (payload : Slice U8)
     (peeked : ready.payload reader = ok payload) (plan : delivery.Delivery)
@@ -343,8 +348,8 @@ theorem delivery_defers (ready : ReadyRecord B) (session : LiveSession B A S P T
       ready.content.opened_with ready.content.kind payload = ok plan)
     (slots : Usize) (count : plan.slots = ok slots) (positive : 0 < slots.val)
     (noRoom : Transport.output_room rust slots = ok false) (original : Piece B)
-    (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready =
-      ok original) :
+    (deferred : read.TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+      inst reader writer ready.wire ready.saved = ok original) :
     TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver reader writer inst rust ready =
       ok (.Blocked original, rust) := by
   unfold TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver
@@ -352,16 +357,16 @@ theorem delivery_defers (ready : ReadyRecord B) (session : LiveSession B A S P T
   cases plan <;> simp only [delivery.Delivery.slots, Result.ok.injEq] at count <;> subst slots
   all_goals simp at positive
   all_goals simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room,
-      delivery.Delivery.slots, noRoom, deferred]
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.received,
+      ReadyRecord.into_saved, delivery.Delivery.slots, noRoom, deferred]
 
-/-- The public receive entry returns the exact received record and endpoint
-on room refusal after authenticating and classifying it: the record opened
-in place is resealed to the caller's bytes. -/
+/-- Room refusal after authentication and classification restores the exact
+received record and preserves the endpoint. -/
 theorem receive_content_defers (wire : Piece B) (ready : ReadyRecord B)
     (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer
       rust wire = ok (.Ready ready, rust))
-    (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready =
-      ok wire)
+    (deferred : read.TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+      inst reader writer ready.wire ready.saved = ok wire)
     (session : LiveSession B A S P T) (opened : rust.read = .Open session)
     (payload : Slice U8) (peeked : ready.payload reader = ok payload)
     (plan : delivery.Delivery)
@@ -374,6 +379,16 @@ theorem receive_content_defers (wire : Piece B) (ready : ReadyRecord B)
   have waits := delivery_defers (reader := reader) (writer := writer) (inst := inst)
     ready session opened payload peeked plan classified slots count positive noRoom wire deferred
   simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, staged, waits]
+
+theorem restore_ready_saved (wire : Piece B) (ready : ReadyRecord B)
+    (held : Owned.RangeBorrow reader writer wire) (edited : Slice U8)
+    (width : edited.length = held.wire.length) (saved : alloc.vec.Vec U8)
+    (snapshot : saved.val = held.wire.val) (readyWire : ready.wire = held.commit edited)
+    (readySaved : ready.saved = some saved) :
+    read.TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+      inst reader writer ready.wire ready.saved = ok wire := by
+  rw [readyWire, readySaved]
+  exact Owned.restore_saved inst held edited width saved snapshot
 
 private theorem queue_received (rx : Endpoint B A S P T N)
     (live : Transport.failed rx = ok false)
@@ -488,6 +503,7 @@ end Endpoint
 #print axioms commit_regular
 #print axioms commit_early
 #print axioms receive_content_defers
+#print axioms restore_ready_saved
 #print axioms deliver_close
 #print axioms deliver_cancel
 

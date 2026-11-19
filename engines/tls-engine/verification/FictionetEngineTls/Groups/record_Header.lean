@@ -34,7 +34,10 @@ structure record.Header where
 inductive control.FramedRecord (B : Type _) where
 | Ignored : control.FramedRecord B
 | Blocked : fictionet_core.piece.Piece B → control.FramedRecord B
-| Malformed : Std.U8 → control.FramedRecord B
+| Malformed :
+  Std.U8 →
+  fictionet_core.piece.Piece B →
+  control.FramedRecord B
 | Complete :
   record.Header →
   fictionet_core.piece.Piece B →

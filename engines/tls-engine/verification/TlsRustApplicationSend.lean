@@ -548,7 +548,7 @@ private theorem transition_admission (w : Codec) (k : Crypto) (cfg : Config) (mo
     obtain ⟨wire, send, rfl, rfl⟩ := (step_shape w k cfg c _ mode bytes _).mp moved
     obtain ⟨_, targetEq⟩ := target_other cfg c mode bytes
     have stays : (target cfg c mode bytes).failed = false := by simpa only [targetEq] using send.1
-    exact ⟨⟨wire, send⟩, by simpa [stays] using capacity⟩
+    exact ⟨⟨wire, send⟩, by simpa [TlsEngine.queueAfter, stays] using capacity⟩
 
 private def withLive (rust : Endpoint B A S P E T N) (s : Session (Connection B (Directions A S)) P T) :
     Endpoint B A S P E T N :=
@@ -576,11 +576,12 @@ private theorem after_seal (mode : Application) (payload : Tls.Bytes)
   · simpa only [withLive, targetEq] using clock
   · rcases live with h | h <;>
       simp only [h, withLive] at read ⊢ <;>
-      obtain ⟨active, closed, side, hello, client, server, writeClosed, exporterState, component⟩ := read <;>
+      obtain ⟨active, closed, side, hello, client, server, writeClosed, reply, exporterState, component⟩ := read <;>
       exact ⟨by simpa only [targetEq] using active, by simpa only [targetEq] using closed,
         by simpa only [progress] using side, by simpa only [progress, targetEq] using hello,
         by simpa only [progress, targetEq] using client, by simpa only [progress, targetEq] using server,
         by simpa only [progress, targetEq] using writeClosed,
+        by simpa only [progress, targetEq, Control.HelloOwed] using reply,
         by simpa only [exports, targetEq, Control.ExportKeys] using exporterState, restNext component⟩
   · simpa only [withLive, targetEq] using cursor
 
@@ -658,7 +659,9 @@ theorem send_step (w : Codec) (k : Crypto) (inst : Aead A)
             isEmpty, cursor, count, fits, Transport.live_mut, opened, viewed, sealed, pushed]
         · have move := (step_shape w k cfg spec.connection final mode (bytes payload) _).mpr
             ⟨wireBytes record, sends, rfl, rfl⟩
-          simpa [remains] using (TlsEngine.Transition.input _ _ spec.output _ _ move (by simpa [remains] using fits))
+          simpa [TlsEngine.queueAfter, remains] using
+            (TlsEngine.Transition.input _ _ spec.output _ _ move
+              (by simpa [TlsEngine.queueAfter, remains] using fits))
         · simpa only [final, Control.Related, TransportProofs.effect, Control.output, wireBytes] using finalRep
 
 #print axioms buffer_starts
