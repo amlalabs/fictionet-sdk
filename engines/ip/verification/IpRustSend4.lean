@@ -131,16 +131,17 @@ theorem send4_df_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
         rw [hhop, rel.ttl]; simp only [send]; cases r'.hop_limit <;> rfl
       obtain ⟨t, s', P, run, cfg, handles, emits, ident, out⟩ :=
         transmit4_spec bytes inst laws s m rel h r'.payload hin.2 src dst (by rw [hsrc, hs'])
-          (by rw [hdst, hd']) (by rw [hdf, df']) hlen (send bytes r')
+          (by rw [hdst, hd']) hlen (send bytes r')
           (by simp [send, hs', addr]) (by simp [send, hd', addr]) (by rw [htos]; rfl)
-          (by rw [hproto]; rfl) dfs rttl ropt sender rfl total
+          (by rw [hproto]; rfl) (by rw [dfs, hdf, df']) rttl ropt sender rfl total
+          (fun e => by rw [hdf, df'] at e; cases e)
       refine ⟨t, s', hc, ?_, cfg, handles, ?_⟩
       · unfold send.Ip.send
         rw [hu]; simp only [decide_eq_false big, bind_ok, Bool.false_eq_true, ↓reduceIte]
         simp [hs', hd', he, hb1, b1t, df', hh, run]
       · by_cases taken : t = true
         · rw [ite_yes taken] at out ⊢
-          obtain ⟨hop, routes, nh, fits, rel'⟩ := out
+          obtain ⟨hop, routes, nh, fits, rel', -⟩ := out
           exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.send4 m _ P hop routes sb emits
             (.inl (by rw [emits.2.2.2.2.2.1, dfs])) nh) fits, rel'⟩
         · rw [ite_no taken] at out ⊢
@@ -166,7 +167,8 @@ theorem send4_df_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
       · by_cases taken : t = true
         · rw [ite_yes taken] at out ⊢
           obtain ⟨fits, rel'⟩ := out
-          exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.refuse m _ ⟨sb, not6⟩) fits, rel'⟩
+          exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.refuse m _ ⟨sb, not6⟩
+            (fun f => absurd f.2.1 (by rw [dfs]; simp))) fits, rel'⟩
         · rw [ite_no taken] at out ⊢
           obtain ⟨same, nofit⟩ := out
           refine ⟨same, fun ⟨m', adm⟩ => ?_⟩

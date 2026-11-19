@@ -11,15 +11,15 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_push_over
 public import FictionetEngineIp.Groups.types_Address_octets
-public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.types_Rows_push
 public import FictionetEngineIp.Groups.send_Hop
-public import FictionetEngineIp.Groups.types_Rows_is_full
-public import FictionetEngineIp.Groups.send_sent_prefix
-public import FictionetEngineIp.Groups.send_Ip_recent_full
-public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
 public import FictionetEngineIp.Groups.send_Ext6
+public import FictionetEngineIp.Groups.send_Ip_account
+public import FictionetEngineIp.Groups.send_sent_prefix
+public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
+public import FictionetEngineIp.Groups.types_Rows_is_full
+public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send6_Plan6
 public import FictionetEngineIp.Groups.send6_fragment_frame6_loop
 public import FictionetEngineIp.Groups.send6_Ip_oldest_charges_loop
@@ -234,9 +234,9 @@ def send6.Ip.commit_fragments6
             i1 head.source head.destination head.protocol head.tos
             head.hop_limit head.dont_fragment head.id head.draws head.options
             head.options_len i3 0#u64
-        let self3 ← engine.Ip.release_storage bufferBufferInst self2 evicted
-        let i5 ← self3.storage + charge2
-        ok (true, { self3 with storage := i5 })
+        let i5 ← evicted + freed
+        let self3 ← send.Ip.account bufferBufferInst self2 i5 charge2
+        ok (true, self3)
       | some r =>
         let b2 ← types.Rows.is_full self.routes
         if b2
@@ -269,10 +269,9 @@ def send6.Ip.commit_fragments6
               i1 head.source head.destination head.protocol head.tos
               head.hop_limit head.dont_fragment head.id head.draws head.options
               head.options_len i3 0#u64
-          let self3 ←
-            engine.Ip.release_storage bufferBufferInst self2 evicted
-          let i5 ← self3.storage + charge2
-          ok (true, { self3 with storage := i5 })
+          let i5 ← evicted + freed
+          let self3 ← send.Ip.account bufferBufferInst self2 i5 charge2
+          ok (true, self3)
   else ok (false, self)
 
 end fictionet_engine_ip

@@ -409,8 +409,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             let _ = self.transmitted.push(frame);
             k += 1;
         }
-        self.release_storage(evicted);
-        self.storage += charge;
+        self.account(evicted + freed, charge);
         true
     }
 

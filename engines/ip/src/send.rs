@@ -57,6 +57,21 @@ pub(crate) struct Head {
     pub(crate) ext6: Ext6,
 }
 
+/// What `transmit_fragments` did with a datagram.
+#[derive(Clone, Copy)]
+pub(crate) enum Fragmented {
+    /// The fragments are queued.
+    Sent,
+    /// The fragments do not fit now (no Identification free for the tuple,
+    /// no room in the transmit queue, the storage budget or a table): the
+    /// engine is unchanged and the datagram waits.
+    Busy,
+    /// The datagram has no next hop, or RFC 791 3.2's procedure has no
+    /// room for eight data octets after a header (`IpSpec.Fragmentable4`
+    /// fails): the engine is unchanged and the datagram cannot go.
+    Unplanned,
+}
+
 /// Draws of the identification stream before `fresh_id` searches upward
 /// from the last one.
 pub(crate) const ID_DRAWS: u32 = 8;
@@ -507,7 +522,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// A send from the transport (`Message.send`): out whole when it may,
-    /// refused when it may not. Not taken yet: one that needs fragmenting.
+    /// in fragments when it is too large, refused when it can go neither way.
     pub(crate) fn send(&mut self, r: Send<B>) -> bool {
         if uncountable(&r) {
             return false;
@@ -530,13 +545,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                     return self.transmit(head, r.payload, None, 0);
                 }
                 // `Transition.sendFragments4`: Don't Fragment clear, too
-                // large for EMTU_S whole. When the fragments do not fit,
-                // the send is refused (`Transition.refuse`: it is not
-                // `Sendable4` as it stands).
+                // large for EMTU_S whole. A send the host can fragment is
+                // never refused (`IpSpec.Fragmentable4`): when its fragments
+                // do not fit now, it waits. One it cannot is refused
+                // (`Transition.refuse`).
                 if !r.dont_fragment & self.sendable4(&r, s, d, 65535) {
                     let head = self.head_of(&r, 0, 0);
-                    if self.transmit_fragments(head, r.payload.clone(), None, 0) {
-                        return true;
+                    match self.transmit_fragments(head, r.payload.clone(), None, 0) {
+                        Fragmented::Sent => return true,
+                        Fragmented::Busy => return false,
+                        Fragmented::Unplanned => {}
                     }
                 }
             }
@@ -550,9 +568,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// remembering the packet and, for a non-atomic IPv4 datagram, its
     /// identification. `icmp` is the ICMP header written after the IP header.
     /// `freed` is the storage the caller releases in the same step when this
-    /// returns true (the ICMP message the frame replaces): room is checked
-    /// for the successor state. Changes nothing and refuses when there is no
-    /// next hop or no room.
+    /// returns true (the ICMP message the frame replaces): it is released
+    /// here, before the charge is added, and room is checked for the
+    /// successor state. Changes nothing and refuses when there is no next hop
+    /// or no room.
     pub(crate) fn transmit(
         &mut self,
         head: Head,
@@ -565,31 +584,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             None => return false,
         };
         let ipv6 = head.destination.is_v6();
-        let extra = match icmp {
-            Some(_) => 8usize,
-            None => 0,
-        };
-        let mut frame = Frame {
-            next_hop: hop.next,
-            head: [0u8; 72],
-            head_len: 0,
-            body,
-        };
-        let length = write_head(
-            &mut frame.head,
-            &head,
-            extra + frame.body.len() as usize,
-            self.now,
-        );
-        if let Some(header) = icmp {
-            let mut k = 0;
-            while k < 8 {
-                frame.head[length + k] = header[k];
-                k += 1;
-            }
-        }
-        frame.head_len = (length + extra) as u8;
-        let remember = !ipv6 & !head.dont_fragment;
+        let frame = frame_of(hop.next, &head, body, icmp, self.now);
+        let key = taken_key(&head);
         // `IpSpec.Machine.record`: with discovery on for the family, the
         // prefix of the packet a quote can cover, the oldest entry going
         // when the history is full.
@@ -610,51 +606,78 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         } else {
             0
         };
-        let charge = 1
-            + frame_storage(&frame)
-            + kept
-            + match hop.added {
-                Some(r) => 1 + r.destination.octets() + r.gateway.octets(),
-                None => 0,
-            }
-            + if remember { 1 + 8 } else { 0 };
-        if !self.fits_after(charge, evicted + freed) {
+        let charge = 1 + frame_storage(&frame) + kept + route_charge(&hop.added) + key_charge(&key);
+        let released = evicted + freed;
+        if !self.room_for(charge, released, 1, key.is_some(), hop.added.is_some()) {
             return false;
         }
-        if self.transmitted.len() >= Q {
-            return false;
-        }
-        if remember & self.recent_full() {
-            return false;
-        }
-        if let Some(r) = hop.added {
-            if self.routes.is_full() {
-                return false;
-            }
-            let _ = self.routes.push(r);
-        }
-        if remember {
-            if let (Address::V4(s), Address::V4(d)) = (head.source, head.destination) {
-                let _ = self.recent.push_back(Recent {
-                    key: Key::V4 {
-                        source: s,
-                        destination: d,
-                        protocol: head.protocol,
-                        id: head.id,
-                    },
-                    at: self.now,
-                });
-                self.skip_ids(head.draws);
-            }
-        }
+        self.add_route(hop.added);
+        self.take_id(key, head.draws);
         if history {
-            let p = sent_prefix(&frame, ipv6, self.now);
-            let _ = push_over(&mut self.sent, p);
-            self.release_storage(evicted);
+            self.keep_sent(&frame, ipv6);
         }
         let _ = self.transmitted.push(frame);
-        self.storage += charge;
+        self.account(released, charge);
         true
+    }
+
+    /// Whether a send that queues `frames` frames, adds `charge` and
+    /// releases `released` fits (`IpSpec.Machine.Fits` of its successor):
+    /// the storage budget, the transmit queue, the identification history
+    /// when it takes an Identification, and the route cache when it adds a
+    /// route.
+    pub(crate) fn room_for(
+        &self,
+        charge: u64,
+        released: u64,
+        frames: u64,
+        takes_id: bool,
+        adds_route: bool,
+    ) -> bool {
+        if !self.fits_after(charge, released) {
+            return false;
+        }
+        if frames > (Q - self.transmitted.len()) as u64 {
+            return false;
+        }
+        if takes_id & self.recent_full() {
+            return false;
+        }
+        !(adds_route & self.routes.is_full())
+    }
+
+    /// Adds the route a next hop chose, if any (`room_for` checked the room).
+    pub(crate) fn add_route(&mut self, added: Option<Route>) {
+        if let Some(r) = added {
+            let _ = self.routes.push(r);
+        }
+    }
+
+    /// Takes the Identification `key`, if any, for one MDL from now
+    /// (`IpSpec.remember`), and moves the identification stream on by the
+    /// `draws` draws `fresh_id` took for it.
+    pub(crate) fn take_id(&mut self, key: Option<Key>, draws: u32) {
+        if let Some(k) = key {
+            let _ = self.recent.push_back(Recent {
+                key: k,
+                at: self.now,
+            });
+            self.skip_ids(draws);
+        }
+    }
+
+    /// Keeps the prefix of `frame` a quote can cover in the sent history,
+    /// the oldest entry going when it is full (`IpSpec.Machine.record`).
+    pub(crate) fn keep_sent(&mut self, frame: &Frame<B>, ipv6: bool) {
+        let p = sent_prefix(frame, ipv6, self.now);
+        let _ = push_over(&mut self.sent, p);
+    }
+
+    /// The storage after a send: `released` octets go and `charge` come
+    /// (`room_for` checked that the result is within the budget).
+    pub(crate) fn account(&mut self, released: u64, charge: u64) {
+        self.release_storage(released);
+        self.storage += charge;
     }
 
     /// The storage of the oldest sent packet kept.
@@ -693,13 +716,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             self.transmit_fragments6(head, data, Some(header), charge)
         } else {
             // `Transition.emitIcmp4Fragments`.
-            self.transmit_fragments(head, data, Some(header), charge)
+            match self.transmit_fragments(head, data, Some(header), charge) {
+                Fragmented::Sent => true,
+                Fragmented::Busy | Fragmented::Unplanned => false,
+            }
         };
         if !sent {
             return false;
         }
+        // The transmit helpers released the message's storage (`freed`).
         let _ = self.icmp.pop_front();
-        self.release_storage(charge);
         if error6 {
             self.error_send_credit -= 1000;
         }
@@ -1258,25 +1284,29 @@ fn place_fragment(out: &mut [u8; 72], end: usize, data: u64, more: bool, offset:
 #[derive(Clone, Copy)]
 struct Plan {
     length: u64,
-    whole: u64,
     first: u64,
     later: u64,
-    last: u64,
+    /// How many fragments the plan makes.
+    count: u64,
 }
 
 impl Plan {
-    /// How many fragments the plan makes.
-    fn count(&self) -> u64 {
-        if self.length <= self.whole {
+    /// The plan for `length` octets with `whole` octets of room after the
+    /// first header and `last` after a later one. `later` is not zero when
+    /// the data does not fit whole.
+    fn new(length: u64, whole: u64, first: u64, later: u64, last: u64) -> Plan {
+        let count = if length <= whole {
             1
         } else {
-            let rest = self.length - self.first;
-            let over = if rest > self.last {
-                rest - self.last
-            } else {
-                0
-            };
-            2 + over.div_ceil(self.later)
+            let rest = length - first;
+            let over = if rest > last { rest - last } else { 0 };
+            2 + over.div_ceil(later)
+        };
+        Plan {
+            length,
+            first,
+            later,
+            count,
         }
     }
 
@@ -1291,7 +1321,7 @@ impl Plan {
 
     /// Where fragment `k` ends in the data: the last ends with it.
     fn end(&self, k: u64) -> u64 {
-        if k + 1 >= self.count() {
+        if k + 1 >= self.count {
             return self.length;
         }
         let size = if k == 0 { self.first } else { self.later };
@@ -1319,7 +1349,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     ) -> Frame<B> {
         let start = plan.start(k);
         let end = plan.end(k);
-        let more = k + 1 < plan.count();
+        let more = k + 1 < plan.count;
         let mut head = if k == 0 { *first } else { *later };
         let header = if k == 0 { first_end } else { later_end };
         place_fragment(&mut head, header, end - start, more, start);
@@ -1363,34 +1393,31 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// with every option and later ones with the copied ones, under one
     /// fresh Identification held for one MDL. Every fragment is kept in the
     /// sent history as one packet. `freed` is the storage the caller
-    /// releases in the same step. Changes nothing and refuses when there is
-    /// no next hop, no Identification, no plan within EMTU_S, or no room.
+    /// releases in the same step. Changes nothing when it does not send them:
+    /// `Unplanned` when there is no next hop or no plan within EMTU_S, else
+    /// `Busy` (no Identification free, no room).
     fn transmit_fragments(
         &mut self,
         head: Head,
         body: Held<B>,
         icmp: Option<[u8; 8]>,
         freed: u64,
-    ) -> bool {
+    ) -> Fragmented {
         let (source, destination) = match (head.source, head.destination) {
             (Address::V4(s), Address::V4(d)) => (s, d),
-            _ => return false,
+            _ => return Fragmented::Unplanned,
         };
         let hop = match self.next_hop(&head.source, &head.destination, head.tos) {
             Some(hop) => hop,
-            None => return false,
+            None => return Fragmented::Unplanned,
         };
-        let drawn = match self.fresh_id(source, destination, head.protocol) {
-            Some(drawn) => drawn,
-            None => return false,
-        };
-        let id = drawn.0;
-        let draws = drawn.1;
         let lead = match icmp {
             Some(_) => 8u64,
             None => 0,
         };
         let length = lead + body.len();
+        // The headers are written with Identification zero; the one drawn
+        // goes in once the plan is known to have room.
         let fragmented = Head {
             source: head.source,
             destination: head.destination,
@@ -1398,7 +1425,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             tos: head.tos,
             hop_limit: head.hop_limit,
             dont_fragment: false,
-            id,
+            id: 0,
             draws: 0,
             options: head.options,
             options_len: head.options_len,
@@ -1414,7 +1441,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             tos: head.tos,
             hop_limit: head.hop_limit,
             dont_fragment: false,
-            id,
+            id: 0,
             draws: 0,
             options: copied.0,
             options_len: copied.1,
@@ -1423,20 +1450,30 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let mut later = [0u8; 72];
         let later_end = write_head(&mut later, &later_head, 0, self.now);
         let emtu = self.emtu_s4(source, destination, head.tos);
-        let plan = Plan {
-            length,
-            whole: room_after(emtu, first_end),
-            first: fragment_room(emtu, first_end),
-            later: fragment_room(emtu, later_end),
-            last: room_after(emtu, later_end),
-        };
+        let first_room = fragment_room(emtu, first_end);
+        let later_room = fragment_room(emtu, later_end);
         // The first fragment holds the ICMP header; every one holds data.
-        if (plan.first < 8) | (plan.later < 8) | (length == 0) {
-            return false;
+        if (first_room < 8) | (later_room < 8) | (length == 0) {
+            return Fragmented::Unplanned;
         }
-        let count = plan.count();
+        let plan = Plan::new(
+            length,
+            room_after(emtu, first_end),
+            first_room,
+            later_room,
+            room_after(emtu, later_end),
+        );
+        let drawn = match self.fresh_id(source, destination, head.protocol) {
+            Some(drawn) => drawn,
+            None => return Fragmented::Busy,
+        };
+        let id = drawn.0;
+        let draws = drawn.1;
+        put16(&mut first, 4, id);
+        put16(&mut later, 4, id);
+        let count = plan.count;
         if count > (Q - self.transmitted.len()) as u64 {
-            return false;
+            return Fragmented::Busy;
         }
         // `IpSpec.Machine.record`: with discovery on, the history keeps the
         // newest H of its packets and the fragments. Old rows pushed out are
@@ -1477,14 +1514,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             charge += 1 + r.destination.octets() + r.gateway.octets();
         }
         if !self.fits_after(charge, evicted + freed) {
-            return false;
+            return Fragmented::Busy;
         }
         if self.recent_full() {
-            return false;
+            return Fragmented::Busy;
         }
         if let Some(r) = hop.added {
             if self.routes.is_full() {
-                return false;
+                return Fragmented::Busy;
             }
             let _ = self.routes.push(r);
         }
@@ -1510,9 +1547,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             let _ = self.transmitted.push(frame);
             k += 1;
         }
-        self.release_storage(evicted);
-        self.storage += charge;
-        true
+        self.account(evicted + freed, charge);
+        Fragmented::Sent
     }
 }
 
@@ -1529,4 +1565,71 @@ fn kept_charge<B: AsRef<[u8]>>(frame: &Frame<B>, ipv6: bool) -> u64 {
         body_room
     };
     1 + head + kept
+}
+
+/// The Identification a datagram of `head` takes for one MDL (RFC 6864
+/// 4.3, `IpSpec.remember`): its tuple and Identification for a non-atomic
+/// IPv4 datagram; none for an atomic one (RFC 6864 4.1) or IPv6.
+pub(crate) fn taken_key(head: &Head) -> Option<Key> {
+    match (head.source, head.destination) {
+        (Address::V4(source), Address::V4(destination)) => {
+            if head.dont_fragment {
+                None
+            } else {
+                Some(Key::V4 {
+                    source,
+                    destination,
+                    protocol: head.protocol,
+                    id: head.id,
+                })
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The storage of the route a next hop adds, if any.
+pub(crate) fn route_charge(added: &Option<Route>) -> u64 {
+    match added {
+        Some(r) => 1 + r.destination.octets() + r.gateway.octets(),
+        None => 0,
+    }
+}
+
+/// The storage of the Identification row a send takes, if any.
+pub(crate) fn key_charge(key: &Option<Key>) -> u64 {
+    match key {
+        Some(k) => 1 + k.storage(),
+        None => 0,
+    }
+}
+
+/// The frame for `next` of the datagram of `head` at `now`: its headers
+/// (`write_head`), the eight octets `icmp` (if any) after them, then `body`.
+pub(crate) fn frame_of<B: AsRef<[u8]>>(
+    next: Address,
+    head: &Head,
+    body: Held<B>,
+    icmp: Option<[u8; 8]>,
+    now: u64,
+) -> Frame<B> {
+    let extra = match icmp {
+        Some(_) => 8usize,
+        None => 0,
+    };
+    let mut out = [0u8; 72];
+    let length = write_head(&mut out, head, extra + body.len() as usize, now);
+    if let Some(header) = icmp {
+        let mut k = 0;
+        while k < 8 {
+            out[length + k] = header[k];
+            k += 1;
+        }
+    }
+    Frame {
+        next_hop: next,
+        head: out,
+        head_len: (length + extra) as u8,
+        body,
+    }
 }
