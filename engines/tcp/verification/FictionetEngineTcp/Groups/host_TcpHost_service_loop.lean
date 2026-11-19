@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetEngineTcp.Groups.host_Ip
+public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_sooner
@@ -36,10 +36,11 @@ def host.TcpHost.service_loop
   {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
   Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
   {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
+  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) (now : fictionet_core.Time)
   (earliest : Option fictionet_core.Time) (did : Bool) («at» : Std.Usize) :
@@ -49,27 +50,29 @@ def host.TcpHost.service_loop
   if «at» < M
   then
     let o ←
-      host.TcpHost.wake_of IpInst coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self «at»
+      host.TcpHost.wake_of fictionet_coreendpointsIpInst
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst WorldInst self «at»
     let b ← host.due o now
     let (self1, did1) ←
       if b
       then
         do
         let (_, self2) ←
-          host.TcpHost.below IpInst coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self
-            «at» now none
+          host.TcpHost.below fictionet_coreendpointsIpInst
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            corecloneCloneInst WorldInst self «at» now none
         ok (self2, true)
       else ok (self, did)
     let o1 ←
-      host.TcpHost.wake_of IpInst coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self1 «at»
+      host.TcpHost.wake_of fictionet_coreendpointsIpInst
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst WorldInst self1 «at»
     let earliest1 ← host.sooner earliest o1
     let at1 ← «at» + 1#usize
-    host.TcpHost.service_loop IpInst coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self1 now
-      earliest1 did1 at1
+    host.TcpHost.service_loop fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst WorldInst self1 now earliest1 did1 at1
   else ok (self, earliest, did)
 partial_fixpoint
 
@@ -79,10 +82,11 @@ def host.TcpHost.service
   {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
   Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
   {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
-  Std.Usize} {DEFER : Std.Usize} (IpInst : host.Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (WorldInst : host.World W B)
+  Std.Usize} {DEFER : Std.Usize} (fictionet_coreendpointsIpInst :
+  fictionet_core.endpoints.Ip P) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) (now : fictionet_core.Time) :
   Result (Bool × (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV
@@ -92,9 +96,9 @@ def host.TcpHost.service
   if b
   then
     let (self1, earliest, did) ←
-      host.TcpHost.service_loop IpInst coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self now none
-        false 0#usize
+      host.TcpHost.service_loop fictionet_coreendpointsIpInst
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst WorldInst self now none false 0#usize
     ok (did, { self1 with earliest })
   else ok (false, self)
 

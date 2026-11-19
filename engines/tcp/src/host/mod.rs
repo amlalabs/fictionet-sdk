@@ -30,6 +30,7 @@ mod tests;
 
 pub mod index;
 
+pub use fictionet_core::endpoints::{Advice, Ip};
 use fictionet_core::endpoints::{
     BindError, Binding, Endpoints, One, PortRange, Suitable, isn_hash, port_hash, select_port,
 };
@@ -82,19 +83,6 @@ impl PartialEq for SocketPair {
 }
 
 impl Eq for SocketPair {}
-
-/// What IP fixes and the host only reads (RFC 1122 3.4, the view UDP's
-/// `Ip` gives, and RFC 9293 section 3.9.1.1's directed broadcasts).
-pub trait Ip {
-    /// Whether `address` is one of this host's unicast addresses.
-    fn is_local(&self, address: &Address) -> bool;
-    /// `GET_SRCADDR(remote, TOS)`: a local address of the remote's family.
-    fn source(&self, remote: &Address, tos: u8) -> Option<Address>;
-    /// `GET_MAXSIZES(local, remote, TOS)`: `MMS_R` and `MMS_S`.
-    fn max_sizes(&self, local: &Address, remote: &Address, tos: u8) -> (usize, usize);
-    /// Whether IP knows `address` as a directed broadcast.
-    fn directed_broadcast(&self, address: &Address) -> bool;
-}
 
 /// What the world gives each connection besides its inputs: buffers for
 /// delivered text, and what IP options cost.
@@ -240,6 +228,8 @@ pub enum Command<B> {
         /// Requested type of service.
         tos: u8,
     },
+    /// Pass a delivery problem indication to IP (RFC 1122 3.4), as UDP's.
+    Advise(Advice),
 }
 
 /// Why an active OPEN failed.
@@ -310,6 +300,8 @@ pub enum Answer {
         /// `MMS_S`.
         send: usize,
     },
+    /// The delivery problem indication queued for IP.
+    Advised(Advice),
 }
 
 /// What goes to IP (UDP's `IpOutput`): a connection's request with its
@@ -322,6 +314,8 @@ pub enum IpOutput<B> {
         /// The request.
         request: Request<B>,
     },
+    /// Update IP with an application's delivery problem indication.
+    Advise(Advice),
 }
 
 /// Why the host discarded a segment or a report (UDP's `DropReason`).
@@ -431,6 +425,11 @@ pub struct TcpHost<
     report: Option<IpOutput<B>>,
     /// The reset goes before a connection's request (UDP: `report_turn`).
     report_turn: bool,
+    /// An application's advice waiting for IP (UDP's pending request).
+    pending: Option<Advice>,
+    /// The pair and row last located, checked against the table's key
+    /// before use, so a repeated lookup skips the hash.
+    located: Option<(SocketPair, usize)>,
     /// Rows with requests for IP, each once, in turn.
     sending: Queue<usize, M>,
     /// No connection wakes before this.
@@ -534,6 +533,8 @@ impl<
             answer: None,
             report: None,
             report_turn: false,
+            pending: None,
+            located: None,
             sending: Queue::new(),
             earliest: None,
             drops: [0; 6],
@@ -578,7 +579,7 @@ impl<
     /// `read` of a binding). A closed connection is collected once its
     /// application has read all it held.
     pub fn read(&mut self, pair: &SocketPair) -> Option<Notice<B>> {
-        let Some(at) = self.index.find(pair) else {
+        let Some(at) = self.locate(pair) else {
             return None;
         };
         let notice = match self.connections.get_mut(at) {
@@ -592,9 +593,29 @@ impl<
         notice
     }
 
+    /// The row of `pair`: the last one located when the table still holds
+    /// `pair` there, else the index's answer, which is kept. A row's key is
+    /// the pair the index maps to it, so both answers agree.
+    fn locate(&mut self, pair: &SocketPair) -> Option<usize> {
+        if let Some((last, at)) = self.located {
+            if last.same(pair) {
+                if let Some(key) = self.connections.key(at) {
+                    if key.same(pair) {
+                        return Some(at);
+                    }
+                }
+            }
+        }
+        let found = self.index.find(pair);
+        if let Some(at) = found {
+            self.located = Some((*pair, at));
+        }
+        found
+    }
+
     /// The live connection with `pair`: in the index and not retired.
-    fn find(&self, pair: &SocketPair) -> Option<usize> {
-        match self.index.find(pair) {
+    fn find(&mut self, pair: &SocketPair) -> Option<usize> {
+        match self.locate(pair) {
             Some(at) => {
                 if self.retired(at) {
                     None
@@ -1175,6 +1196,10 @@ impl<
                 remote,
                 tos,
             } => self.max_sizes(local_address, remote, tos),
+            Command::Advise(a) => {
+                self.pending = Some(a);
+                self.answer = Some(Answer::Advised(a));
+            }
         }
     }
 }
@@ -1273,7 +1298,7 @@ impl<
 {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let serviced = self.service(now);
-        if self.answer.is_some() {
+        if self.answer.is_some() | self.pending.is_some() {
             return if serviced { Some(now) } else { self.earliest };
         }
         match inputs.next() {
@@ -1339,6 +1364,9 @@ impl<
     for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn next(&mut self) -> Option<IpOutput<B>> {
+        if let Some(a) = self.pending.take() {
+            return Some(IpOutput::Advise(a));
+        }
         let report_first = self.report_turn | self.sending.is_empty();
         if report_first {
             if let Some(r) = self.report.take() {

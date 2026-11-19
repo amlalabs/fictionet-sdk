@@ -157,14 +157,14 @@ impl World<Buf> for Heap {
 struct Net(Address);
 
 impl Ip for Net {
+    fn directed_broadcast(&self, _: &Address) -> bool {
+        false
+    }
     fn is_local(&self, address: &Address) -> bool {
         address.same(&self.0)
     }
     fn source(&self, _: &Address, _: u8) -> Option<Address> {
         Some(self.0)
-    }
-    fn directed_broadcast(&self, _: &Address) -> bool {
-        false
     }
     fn max_sizes(&self, _: &Address, _: &Address, _: u8) -> (usize, usize) {
         (1480, 1480)
@@ -229,7 +229,9 @@ fn command<const M: usize, const H: usize>(
 }
 
 fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
-    let Output::Send { pair, request } = sent;
+    let Output::Send { pair, request } = sent else {
+        return None;
+    };
     match request {
         IpOutput::Send(out) => Some(IpInput::Segment(Incoming {
             source: pair.local.address,

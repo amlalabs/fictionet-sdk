@@ -24,7 +24,7 @@ use fictionet_codec::checksum::Internet;
 use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Fed, Layout};
-pub use fictionet_core::endpoints::{BindError, Binding};
+pub use fictionet_core::endpoints::{Advice, BindError, Binding, Ip};
 use fictionet_core::endpoints::{Endpoints, PortRange};
 pub use fictionet_core::net::Address;
 use fictionet_core::{Piece, Queue, SM, Source, Time};
@@ -123,19 +123,6 @@ pub struct Send<B> {
     pub dont_fragment: bool,
     /// Whether to compute the UDP checksum.
     pub checksum: bool,
-}
-
-/// RFC 1122 3.4 `ADVISE_DELIVPROB(sense`, local, remote, TOS).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Advice {
-    /// Whether delivery appears possible.
-    pub positive: bool,
-    /// Local address this advice concerns.
-    pub local_address: Address,
-    /// Remote address this advice concerns.
-    pub remote: Address,
-    /// Type of service this advice concerns.
-    pub tos: u8,
 }
 
 /// One application request to the UDP engine.
@@ -367,18 +354,6 @@ impl DropReason {
             Self::SourceWithdrawn => 13,
         }
     }
-}
-
-/// What IP fixes and the engine only reads (RFC 1122 3.4, 4.1.4). Each
-/// answer depends only on the arguments; the host changes the view with
-/// `Udp::set_ip`.
-pub trait Ip {
-    /// Whether `address` is one of this host's unicast addresses.
-    fn is_local(&self, address: &Address) -> bool;
-    /// `GET_SRCADDR(remote`, TOS): a local address of the remote's family.
-    fn source(&self, remote: &Address, tos: u8) -> Option<Address>;
-    /// `GET_MAXSIZES(local`, remote, TOS): `MMS_R` and `MMS_S`.
-    fn max_sizes(&self, local: &Address, remote: &Address, tos: u8) -> (usize, usize);
 }
 
 /// The engine's settings: the RFCs leave each of these open.

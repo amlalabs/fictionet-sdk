@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.endpoints_Advice
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,12 +45,32 @@ def net.header.Address.Insts.CoreCmpPartialEqAddress.eq
         lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
   else ok false
 
-/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Address> for fictionet_core::net::header::Address}]
-    Source: 'core/src/net/header.rs' -/
+/-- [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Advice> for fictionet_core::endpoints::Advice}::eq]:
+    Source: 'core/src/endpoints.rs'
+    Visibility: public -/
+def endpoints.Advice.Insts.CoreCmpPartialEqAdvice.eq
+  (self : endpoints.Advice) (other : endpoints.Advice) : Result Bool := do
+  if self.positive = other.positive
+  then
+    if self.tos = other.tos
+    then
+      let b ←
+        net.header.Address.Insts.CoreCmpPartialEqAddress.eq self.local_address
+          other.local_address
+      if b
+      then
+        net.header.Address.Insts.CoreCmpPartialEqAddress.eq self.remote
+          other.remote
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Advice> for fictionet_core::endpoints::Advice}]
+    Source: 'core/src/endpoints.rs' -/
 @[reducible]
-def net.header.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
-  net.header.Address net.header.Address := {
-  eq := net.header.Address.Insts.CoreCmpPartialEqAddress.eq
+def endpoints.Advice.Insts.CoreCmpPartialEqAdvice : core.cmp.PartialEq
+  endpoints.Advice endpoints.Advice := {
+  eq := endpoints.Advice.Insts.CoreCmpPartialEqAdvice.eq
 }
 
 end fictionet_core

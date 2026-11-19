@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_BindError
+public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.table_Table
-public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.Udp_foreign
 public import FictionetEngineUdp.Groups.Udp_ephemeral_ports
@@ -28,15 +28,20 @@ namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::bind_result]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.bind_result
-  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
+  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize}
+  (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (self : Udp P B N M) (address : Option fictionet_core.net.header.Address)
   (port : Std.U16) :
   Result (core.result.Result fictionet_core.endpoints.Binding
     fictionet_core.endpoints.BindError)
   := do
-  let foreign ← Udp.foreign IpInst coreconvertAsRefBSliceU8Inst self address
-  let range ← Udp.ephemeral_ports IpInst coreconvertAsRefBSliceU8Inst self
+  let foreign ←
+    Udp.foreign fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
+      address
+  let range ←
+    Udp.ephemeral_ports fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst self
   let (result, _) ←
     fictionet_core.endpoints.Endpoints.bind_result self.bindings address port
       foreign range 0#u32 0#u32

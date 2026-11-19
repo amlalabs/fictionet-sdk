@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
+public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.host_Socket
@@ -82,5 +83,6 @@ inductive host.Command (B : Type _) where
   fictionet_core.net.header.Address →
   Std.U8 →
   host.Command B
+| Advise : fictionet_core.endpoints.Advice → host.Command B
 
 end fictionet_engine_tcp

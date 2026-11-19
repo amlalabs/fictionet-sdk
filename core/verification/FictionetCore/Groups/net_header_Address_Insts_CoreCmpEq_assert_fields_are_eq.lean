@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.net_header_Address_Insts_CoreCmpPartialEqAddress_eq
+public import FictionetCore.Groups.net_header_Address_Insts_CoreCmpPartialEqAddress
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.endpoints_Advice
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.control_Choice
@@ -97,6 +98,8 @@ structure host.TcpHost (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize)
   answer : Option host.Answer
   report : Option (host.IpOutput B)
   report_turn : Bool
+  pending : Option fictionet_core.endpoints.Advice
+  located : Option (host.SocketPair × Std.Usize)
   sending : fictionet_core.queue.Queue Std.Usize M
   earliest : Option fictionet_core.Time
   drops : Array Std.U64 6#usize
