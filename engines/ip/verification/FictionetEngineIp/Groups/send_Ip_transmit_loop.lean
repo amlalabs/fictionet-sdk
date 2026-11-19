@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Frame
@@ -151,13 +150,11 @@ def send.Ip.transmit
                     match head.destination with
                     | types.Address.V4 d =>
                       do
-                      let i14 ← config.Config.mdl self.config
-                      let i15 ← self.now + i14
                       let (_, f) ←
                         types.Fifo.push self.recent
                           ({
                              key := (engine.Key.V4 s d head.protocol head.id),
-                             expires := i15
+                             «at» := self.now
                            } : engine.Recent)
                       send.Ip.skip_ids bufferBufferInst
                         { self with recent := f } head.draws
@@ -168,13 +165,10 @@ def send.Ip.transmit
                 if history
                 then
                   do
-                  let i14 ← config.Config.mdl self1.config
-                  let i15 ← 2#u64 * i14
-                  let i16 ← self1.now + i15
                   let p ←
                     send.sent_prefix bufferBufferInst
                       { next_hop := hop.next, head := a1, head_len := i4, body
-                      } ipv6 i16
+                      } ipv6 self1.now
                   let (_, f) ← types.Fifo.push_over self1.sent p
                   engine.Ip.release_storage bufferBufferInst
                     { self1 with sent := f } evicted
@@ -199,13 +193,11 @@ def send.Ip.transmit
                       match head.destination with
                       | types.Address.V4 d =>
                         do
-                        let i14 ← config.Config.mdl self.config
-                        let i15 ← self.now + i14
                         let (_, f) ←
                           types.Fifo.push self.recent
                             ({
                                key := (engine.Key.V4 s d head.protocol head.id),
-                               expires := i15
+                               «at» := self.now
                              } : engine.Recent)
                         send.Ip.skip_ids bufferBufferInst
                           { self with recent := f, routes := r1 } head.draws
@@ -216,9 +208,6 @@ def send.Ip.transmit
                   if history
                   then
                     do
-                    let i14 ← config.Config.mdl self1.config
-                    let i15 ← 2#u64 * i14
-                    let i16 ← self1.now + i15
                     let p ←
                       send.sent_prefix bufferBufferInst
                         {
@@ -226,7 +215,7 @@ def send.Ip.transmit
                           head := a1,
                           head_len := i4,
                           body
-                        } ipv6 i16
+                        } ipv6 self1.now
                     let (_, f) ← types.Fifo.push_over self1.sent p
                     engine.Ip.release_storage bufferBufferInst
                       { self1 with sent := f } evicted
@@ -299,13 +288,11 @@ def send.Ip.transmit
                     match head.destination with
                     | types.Address.V4 d =>
                       do
-                      let i14 ← config.Config.mdl self.config
-                      let i15 ← self.now + i14
                       let (_, f) ←
                         types.Fifo.push self.recent
                           ({
                              key := (engine.Key.V4 s d head.protocol head.id),
-                             expires := i15
+                             «at» := self.now
                            } : engine.Recent)
                       send.Ip.skip_ids bufferBufferInst
                         { self with recent := f } head.draws
@@ -316,13 +303,10 @@ def send.Ip.transmit
                 if history
                 then
                   do
-                  let i14 ← config.Config.mdl self1.config
-                  let i15 ← 2#u64 * i14
-                  let i16 ← self1.now + i15
                   let p ←
                     send.sent_prefix bufferBufferInst
                       { next_hop := hop.next, head := a2, head_len := i4, body
-                      } ipv6 i16
+                      } ipv6 self1.now
                   let (_, f) ← types.Fifo.push_over self1.sent p
                   engine.Ip.release_storage bufferBufferInst
                     { self1 with sent := f } evicted
@@ -347,13 +331,11 @@ def send.Ip.transmit
                       match head.destination with
                       | types.Address.V4 d =>
                         do
-                        let i14 ← config.Config.mdl self.config
-                        let i15 ← self.now + i14
                         let (_, f) ←
                           types.Fifo.push self.recent
                             ({
                                key := (engine.Key.V4 s d head.protocol head.id),
-                               expires := i15
+                               «at» := self.now
                              } : engine.Recent)
                         send.Ip.skip_ids bufferBufferInst
                           { self with recent := f, routes := r1 } head.draws
@@ -364,9 +346,6 @@ def send.Ip.transmit
                   if history
                   then
                     do
-                    let i14 ← config.Config.mdl self1.config
-                    let i15 ← 2#u64 * i14
-                    let i16 ← self1.now + i15
                     let p ←
                       send.sent_prefix bufferBufferInst
                         {
@@ -374,7 +353,7 @@ def send.Ip.transmit
                           head := a2,
                           head_len := i4,
                           body
-                        } ipv6 i16
+                        } ipv6 self1.now
                     let (_, f) ← types.Fifo.push_over self1.sent p
                     engine.Ip.release_storage bufferBufferInst
                       { self1 with sent := f } evicted

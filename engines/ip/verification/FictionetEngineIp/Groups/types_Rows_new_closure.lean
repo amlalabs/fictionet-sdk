@@ -17,7 +17,6 @@ public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.engine_TIME_LIMIT
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.types_Fifo_new_closure
 @[expose] public section
@@ -108,59 +107,56 @@ def engine.Ip.new
   let b ← config.valid host S Q F H
   if b
   then
-    if now >= engine.TIME_LIMIT
+    if Q > types.END
     then ok none
     else
-      if Q > types.END
+      if S > types.END
       then ok none
       else
-        if S > types.END
+        if F > types.END
         then ok none
         else
-          if F > types.END
-          then ok none
-          else
-            let i ← lift (UScalar.cast .U64 host.error_burst)
-            let credit ← i * 1000#u64
-            let s ← fictionet_core.entropy.StreamChaCha20.new host.id_seed
-            let q ← fictionet_core.queue.Queue.new (engine.Output B) Q
-            let q1 ← fictionet_core.queue.Queue.new (engine.Frame B) Q
-            let f ← types.Fifo.new (engine.IcmpOutgoing B) Q
-            let l ← types.Links.new (engine.Delivery B) Q
-            let a := Array.repeat Q 0#u64
-            let l1 ← types.Links.new (engine.Reassembly B) S
-            let l2 ← types.Links.new (engine.Fragment B) F
-            let f1 ← types.Fifo.new engine.Recent H
-            let f2 ← types.Fifo.new (engine.Sent B) H
-            let r ← types.Rows.new engine.PathMtu H
-            let r1 ← types.Rows.new engine.Route H
-            let r2 ← types.Rows.new types.Address H
-            ok (some
-              {
-                now,
-                storage := 0#u64,
-                ttl := host.default_ttl,
-                hop_limit := host.default_hop_limit,
-                ids := s,
-                error_credit := credit,
-                error_send_credit := credit,
-                received := q,
-                transmitted := q1,
-                icmp := f,
-                delivered := l,
-                delivered_chain := types.Chain.EMPTY,
-                serials := a,
-                next_serial := 0#u64,
-                slots := l1,
-                slot_chain := types.Chain.EMPTY,
-                fragments := l2,
-                recent := f1,
-                sent := f2,
-                paths := r,
-                routes := r1,
-                failed := r2,
-                config := host
-              })
+          let i ← lift (UScalar.cast .U64 host.error_burst)
+          let credit ← i * 1000#u64
+          let s ← fictionet_core.entropy.StreamChaCha20.new host.id_seed
+          let q ← fictionet_core.queue.Queue.new (engine.Output B) Q
+          let q1 ← fictionet_core.queue.Queue.new (engine.Frame B) Q
+          let f ← types.Fifo.new (engine.IcmpOutgoing B) Q
+          let l ← types.Links.new (engine.Delivery B) Q
+          let a := Array.repeat Q 0#u64
+          let l1 ← types.Links.new (engine.Reassembly B) S
+          let l2 ← types.Links.new (engine.Fragment B) F
+          let f1 ← types.Fifo.new engine.Recent H
+          let f2 ← types.Fifo.new (engine.Sent B) H
+          let r ← types.Rows.new engine.PathMtu H
+          let r1 ← types.Rows.new engine.Route H
+          let r2 ← types.Rows.new types.Address H
+          ok (some
+            {
+              now,
+              storage := 0#u64,
+              ttl := host.default_ttl,
+              hop_limit := host.default_hop_limit,
+              ids := s,
+              error_credit := credit,
+              error_send_credit := credit,
+              received := q,
+              transmitted := q1,
+              icmp := f,
+              delivered := l,
+              delivered_chain := types.Chain.EMPTY,
+              serials := a,
+              next_serial := 0#u64,
+              slots := l1,
+              slot_chain := types.Chain.EMPTY,
+              fragments := l2,
+              recent := f1,
+              sent := f2,
+              paths := r,
+              routes := r1,
+              failed := r2,
+              config := host
+            })
   else ok none
 
 end fictionet_engine_ip

@@ -1840,6 +1840,66 @@ fn time_moves_when_its_reports_do_not_fit() {
     assert!(!e.step(Message::Tick(29_999)));
 }
 
+/// Any 64-bit clock works (owner decision 1): no time is added to, so a
+/// reassembly, an Identification and a sent packet written one MDL before
+/// 2^62, or before `u64::MAX`, each live exactly their lifetimes, the sent
+/// packet across the tick to that clock.
+#[test]
+fn rows_live_their_lifetimes_up_to_the_last_clock() {
+    let mut cfg = config();
+    cfg.discover4 = true;
+    let mdl = cfg.mdl();
+    let source = [198, 51, 100, 7];
+    let payload = std::vec![5u8; 64];
+    let parts = fragments_at(9, source, &payload, &[0, 32, 64]);
+    for last in [1u64 << 62, u64::MAX] {
+        let start = last - mdl;
+        let mut e: Engine = Ip::new(cfg, start).unwrap();
+        assert!(e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[1]))));
+        assert!(e.take_transmitted().is_some());
+        assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
+        let rows = |e: &Engine| (e.slots.len(), e.recent.len(), e.sent.len());
+        assert_eq!(rows(&e), (1, 1, 1));
+        assert!(e.step(Message::Tick(start + 29_999)));
+        assert_eq!(rows(&e), (1, 1, 1));
+        // The reassembly's timeout: it goes with its Time Exceeded.
+        assert!(e.step(Message::Tick(start + 30_000)));
+        assert_eq!(rows(&e), (0, 1, 1));
+        assert!(e.emit_icmp());
+        let frame = e.take_transmitted().unwrap();
+        let bytes = frame_bytes(&frame);
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        assert_eq!(ip.header().destination(), source);
+        // The report is a datagram of its own, with its own two rows.
+        assert_eq!(rows(&e), (0, 2, 2));
+        assert!(e.step(Message::Tick(last - 1)));
+        assert_eq!(rows(&e), (0, 2, 2));
+        // One MDL after the send its Identification is free; its sent
+        // packet lives on across the tick to `last`.
+        assert!(e.step(Message::Tick(last)));
+        assert_eq!(rows(&e), (0, 1, 2));
+        assert_eq!(e.now(), last);
+        if last < u64::MAX {
+            assert!(e.step(Message::Tick(last + 30_000 - 1)));
+            assert_eq!(rows(&e), (0, 1, 2));
+            assert!(e.step(Message::Tick(last + 30_000)));
+            assert_eq!(rows(&e), (0, 0, 2));
+            assert!(e.step(Message::Tick(last + mdl - 1)));
+            assert_eq!(rows(&e), (0, 0, 2));
+            assert!(e.step(Message::Tick(last + mdl)));
+            assert_eq!(rows(&e), (0, 0, 1));
+            assert!(e.step(Message::Tick(last + mdl + 30_000)));
+            assert_eq!(rows(&e), (0, 0, 0));
+        } else {
+            // The clock stays at its last value; time does not go back.
+            assert!(e.step(Message::Tick(last)));
+            assert!(!e.step(Message::Tick(last - 1)));
+            assert_eq!(rows(&e), (0, 1, 2));
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
 /// `paths` paths lowered by a Too Big at 0; a one-octet send at 300000
 /// whose history row expires at 540000; with `due_slot`, a lone later
 /// fragment at 450000 whose reassembly is due at 570000 (no report: it has
@@ -2166,7 +2226,7 @@ fn last_free_identification() {
                         protocol: 17,
                         id,
                     },
-                    expires: 1000,
+                    at: 0,
                 };
                 assert!(e.recent.push(kept).is_ok());
             }

@@ -18,9 +18,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::engine::TIME_LIMIT]
+/-- [fictionet_engine_ip::engine::passed]:
     Source: 'engines/ip/src/engine.rs' -/
-@[global_simps, irreducible]
-def engine.TIME_LIMIT : Std.U64 := 4611686018427387904#u64
+def engine.passed
+  («at» : Std.U64) (life : Std.U64) (now : Std.U64) : Result Bool := do
+  if «at» > now
+  then ok false
+  else let i ← now - «at»
+       ok (i >= life)
 
 end fictionet_engine_ip
