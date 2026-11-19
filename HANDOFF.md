@@ -1,88 +1,140 @@
 # IP engine lane: handoff
 
-## Split status (supervisor, IP workflow iteration 1, 2026-11-18 23:45)
+## Split status (supervisor, IP workflow iteration 2, 2026-11-19 01:10)
 
-The lane is split into three forks with a supervisor that merges, reviews
+The lane is split into four forks with a supervisor that merges, reviews
 and relays. The board is
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/ip-split/board.md`;
-the decisions and each fork's next list are under "Supervisor, iteration 1
-(IP workflow)". Fork A has `send`, fork B has `packet4` and `packet6`, fork
-C has `tick`, `emitIcmp`, `probe`, `portUnreachable4` and
-`portUnreachable6`.
+the decisions and each fork's next list are under "Supervisor, iteration 2
+(IP workflow)". Fork A has everything through `transmit` (`send`,
+`emitIcmp`), fork B everything through `dispatch` (`packet4`, `packet6`),
+fork C the reassembly tables and timers (`portUnreachable6`, `probe`,
+`fragment4`), fork D the IPv6 Rust. A difftest lane
+(`rebuild/difftest-ip`) owns the differential tests and paired benchmarks.
 
-Merged in this iteration: fork A e4e4ed53b1, fork B d6b79658ca, fork C
-a2c0eee551 (313f6bed14), then main f1fecf0200. The merged tip is
-0e3e713b5a. On it: cargo test (45), clippy `-D warnings`, fmt,
+Merged in this iteration: fork A d0baa70fe0, fork B b5a806dbf5, fork C
+c338b1d27e (9144628775), then fork D 91565a8041 with the difftest lane's
+d2c4ec53f6 (4f70f4ce5c). Main is still f1fecf0200. On 4f70f4ce5c: cargo
+test (67 unit with 1 ignored, 84 difftest), clippy `-D warnings`, fmt,
 `cargo xtask aeneas --check`, and `lake build --wfail` of
-`engines/ip/verification` (5796 jobs) all pass. The package has no sorry,
-admit, axiom, native_decide or bv_decide.
+`engines/ip/verification` (5959 jobs) all pass. The package has no sorry,
+admit, axiom, native_decide or bv_decide. One proof line changed in the
+fork D merge (`head_of4_spec` builds `Head` with the new `ext6` field);
+no statement changed.
 
-Coverage (19 spec inputs): 12, one more than before.
+Coverage (19 spec inputs): 13, one more than before.
 
-- Rust and a two-sided step theorem (12): `setTtl`, `setHopLimit`,
+- Rust and a two-sided step theorem (13): `setTtl`, `setHopLimit`,
   `takeReceived`, `takeTransmitted`, `releaseDelivery`, `sourceFor`,
-  `probeSucceeded`, `maxSizes`, `advise`, `linkFailure`, `redirect`, and
-  now `portUnreachable4` (`port_unreachable4_refines`).
-- Rust only (7): `send`, `packet4`, `packet6`, `tick`, `emitIcmp`, `probe`,
-  `portUnreachable6`.
-- Parts proved under those seven:
-  - `send`: `sendable4_at`/`_whole`/`_set` (an iff against `Sendable4`
-    for any EMTU, under `Rel` and `SendIn` only), `header_end4_spec` and
-    `sendable_options4_spec` with no framing premise, `write_head4_spec`
-    (the IPv4 header is `Emits4`), `sent4_fits_iff` (every choice of a
-    whole IPv4 send fits alike), the history leaves of `transmit`.
-  - `packet4`: four arms two-sided (malformed, misaddressed, badOption,
-    sourceRouteFailed), `deliver_spec` two-sided, `stamped4_spec`,
-    `spec_dest4_spec`, `push_back_spec`.
-  - `tick`: both history expiry loops, aging, the due test, progress at
-    the offered clock, and the per-reassembly leaves (`expiry_spec`,
-    `expiry_report_spec`, the storage leaves).
-- The whole-engine refinement theorem is not proved.
+  `probeSucceeded`, `maxSizes`, `advise`, `linkFailure`, `redirect`,
+  `portUnreachable4`, and now `tick` (`tick_refines`, under `Rel` and
+  `BufferLaws` only, for every 64-bit clock).
+- Rust only (6): `send`, `packet4`, `packet6`, `emitIcmp`, `probe`,
+  `portUnreachable6`. The IPv6 Rust for all of them is now written
+  (`walk6.rs`, `receive6.rs`, `reassembly6.rs`, `send6.rs`, `too_big6`).
+- Parts proved under those six:
+  - `send`: `send4_df_refines` (any IPv4 to IPv4 request with Don't
+    Fragment, two-sided under `Rel` only: uncountable, whole, refused),
+    `transmit4_spec` (a whole DF datagram, `icmp = none`, `freed = 0`),
+    `admitted_send4_df`, `head_of4_spec`, `uncountable_spec`, and the
+    iteration-1 leaves (`sendable4_at`, `write_head4_spec`,
+    `sent4_fits_iff`).
+  - `packet4`: four option arms two-sided, `deliver_spec` and
+    `deliver_exhausted`, five `Dispatch4` arms with `release = END`
+    (`upper`, `ipsec`, `unknown`, `echoBroadcast`, `icmpBad`),
+    `packet4_whole` (a whole datagram, given the dispatch arms, up to the
+    reassembly retry), `slot_of_spec`, `free_slot_spec`.
+  - `tick` pieces reusable elsewhere: `IpTickLeast` (`raiseAll`,
+    `drain_raised`, `raiseAll_least`), `expire_slots_loop_spec`,
+    `due_reports_spec`.
+- The whole-engine refinement theorem is not proved and has no owner.
+  `IpGood.lean`, `IpRustFrame.lean` (`Rep`, `Rel.close`, the two
+  `of_choice` lemmas) and the closing theorem (`supports`, `takes`, the
+  engine instance, `obligations_of_steps`, `CallRun` with the result and
+  label) from the Fable audit do not exist. Fork C starts `IpGood.lean` as a
+  Sol job next iteration. The rest needs its own fork; the coordinator has
+  been asked.
 
-Next public theorems, one per fork (coordinator, 23:50): fork A
-`send_refines` for IPv4 with DF, fork B `packet4_refines` for whole
-datagrams, fork C `tick_refines`.
+Next public theorems: fork C `port_unreachable6_refines` (input 14), fork
+B `packet4_refines`, fork A `send4_refines` for every IPv4 request.
 
 Open must-fix items (each owner re-confirms first; details on the board):
 
-1. Fork B: `deliver_spec` covers only the side below the serial limit. Add
-   the refusal at `next_serial = u64::MAX` (owner decision 1), and let
-   `packet4_refines` carry the serial bound as its one run hypothesis.
-2. Fork A: RFC 3927 2.6.2 in `direct4` and `direct` (link-local
-   destinations and sources go straight to the link). The spec change is
-   decided; core's `must_send_direct4` is used.
-3. Fork A: `Transition.refuse` lets a fragmentable send be refused. The
-   IPv4 fragment transitions name RFC 791 3.2's one plan, and `refuse`
-   requires that the request is not fragmentable.
-4. Fork B: the stored header and ECN invariant for IPv4 completion
-   (`Zero4Stored`, `ecn < 4`), with `fragment4`.
-5. Fork B: the IPv6 Packet Too Big test runs before ICMP validation and
-   reads past the declared datagram (`receive.rs:802`).
-6. Fork A, then C: a Jumbo send with a caller-supplied Hop-by-Hop header
-   (RFC 2675 2 and 3).
-7. Fork B: `OutgoingIn` caps a queued ICMP body below a Jumbo Echo reply.
+1. Fork B: the dispatch arms are stated for `release = END` from `m` only.
+   Restate `Dispatched` over the spec start state and prove the action
+   lemmas for a held row before more arms are proved.
+2. Fork C: `unreachable_ok6` refuses every Jumbo delivery, so the refusal
+   side of `portUnreachable6` is false as the code stands.
+3. Fork D: RFC 2675 3. `IpSpec.walk` drops a packet whose Jumbo value is
+   below its Hop-by-Hop header's length; the RFC asks for Parameter
+   Problem code 0. The spec changes (one test is ignored until then).
+4. Fork A: `Transition.refuse` lets a fragmentable send be refused; the
+   IPv4 fragment transitions name RFC 791 3.2's one plan.
+5. Fork A: the intermediate sum in `transmit` with an ICMP header (Astra
+   23:07 item 1), and the sender checksum conjunct in `Fragments4` (item
+   2).
+6. Fork C, with `fragment4`: the stored header and ECN invariant
+   (`Zero4Stored`, `ecn < 4`).
+7. Fork B, at `echo6`: `OutgoingIn` caps a queued ICMP body below a Jumbo
+   Echo reply, which fork D's Rust now queues whole.
+8. Fork C, at `probe`: the `uncountable` guard on the public probe, and
+   the IPv6 probe measured against its complete wire length (Astra 23:07
+   items 9 and 10).
+9. `packet4_refines` carries `next_serial + 1 < 2^64` as its one run
+   hypothesis (`deliver_exhausted` is the other side; owner decision 1).
+10. Supervisor or the new fork: an accepted `CallRun` certifies the result
+    and the label (Astra 23:07 item 7).
+
+Design points to settle when their proofs start:
+
+- Nested IPv6 reassembly (`lend` and `settle` in `receive6.rs`) leaves
+  the storage counter below the tables between the two calls. Arms are
+  proved first for fewer than two completed rows, where both are the
+  identity. If the lowered-counter form of the action lemmas is not a
+  plain generalization, the shared actions take `&Released` instead.
+- The two `receive6` pairings with smoltcp disagree (fork D 2.44, difftest
+  lane 0.40 in instructions). No change to `deliver` until they are
+  reconciled.
+
+Closed in this iteration: RFC 3927 2.6.2 in `direct4` and `direct`
+(ba340cee4e), `deliver_exhausted`, IPv6 Packet Too Big after validation
+(fork D's `control6`), the Rust for a Jumbo send with a supplied
+Hop-by-Hop header, difftest findings 1 to 3 (IPv6 extension headers,
+Packet Too Big with discovery on, a large IPv6 Echo reply in fragments).
 
 Backlog (quality and speed, after the step theorems):
 
-- `Plan::count` is recomputed per fragment (a division each time); compute
-  it once.
+- Difftest P1: `fresh_id` walks every `recent` row per draw; echo4 costs
+  8.75 times smoltcp's instructions and a fragmented IPv4 send 3.9 times.
+  The fix is a count table, a new engine field with a `Rel` clause, so it
+  waits for `Rep`. Fork A proves `fresh_id` over `id_taken_spec` alone so
+  the fix changes one proof.
+- Difftest P2 (the reassembly chain is walked per fragment) and P3 (the
+  Echo reply checksum by RFC 1624).
+- `Released<S>` is passed by value through the IPv6 receive path; pass a
+  reference (fork D).
+- `Plan::count` is recomputed per fragment; compute it once before
+  `transmit_fragments` is proved (fork A).
 - The literals 548 and 1232 in `send.rs` and `engine.rs` become one pair
   of constants (`pmtu.rs` has `QUOTE_ROOM4`).
 - A lemma that a `Transition.send4` successor is `Machine.sent4`.
-- `fits_after_spec`, `ok_of_bind_ok`, `links_get_some` and `links_get_end`
-  move from `IpRustPortUnreachable` to `IpRustCharge` and `IpRustLinks`.
+- `too_big4`'s commit tail is the same as `put_estimate`; call it after
+  `too_big4` is proved.
 - Budget test before drafting a refusal; stop the sent-history search at
   the first match (Astra 21:07 speedups 2 and 3).
 - Share prefix and address classification with core's routes (Astra 21:07
   item 5); the crate docs on allocation (speedup 4).
-- Benchmarks against smoltcp for each slice. Fork C has rows for the tick
-  and Packet Too Big; no smoltcp side is measured yet.
 
-Gate: the iteration-2 gate for 28605feb70 passed (`mac gate exit 0 after
-4731 s`; ip, link/ip, udp, dhcp/udp). Lane gates are off since then:
-`mac-gate.sh` answered exit 75 for 0e3e713b5a. The coordinator merges the
-lane tip into the next main candidate and gates that. The local checks
-above are the lane's record.
+Gate: lane gates are off. `mac-gate.sh` answered exit 75 for 4f70f4ce5c.
+The last lane gate that ran was for 28605feb70 and passed. The coordinator
+merges the lane tip into the next main candidate and gates that. The local
+checks above are the lane's record.
+
+Lake note: after a merge that adds a `require`, do not run `lake update`
+without checking the private `.lake/packages` link afterwards. In this
+worktree it replaced the link with a fresh clone once (2026-11-19); the
+link was restored. Copying `lake-manifest.json` from a worktree that
+builds and fixing its `packagesDir` line is the safe way.
 
 Branch `rebuild/engine-ip` in this worktree. The brief is
 `fictionet/crm/ideas/lane-briefs-fable-20261118/ip.md` (Fable, 2026-11-18).
