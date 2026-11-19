@@ -348,12 +348,12 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
   case malformedRecord => exact Inv.abort (by assumption)
   case ignored => exact inv
   case send =>
-    rename_i sent _ _ _ _ order checked _ _ chunks _ emit
+    rename_i sent _ _ _ _ order checked _ _ chunks _ _ emit
     have same := chunks.same
     exact emit.inv (Inv.commit (inv.same same) ((nextPhase_same same _ _).trans order)
       ((commitFacts_of_checks checked).same same))
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
+    rename_i planned sent _ _ _ _ _ _ flight _ _ _ emit
     have after := inv.localFlight flight
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
     exact emit.inv (after.same same)

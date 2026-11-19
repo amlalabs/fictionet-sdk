@@ -426,12 +426,12 @@ theorem StepL.authHeld {c d : State} {input : Input} {effects : List Effect}
     exact received.authHeld framing ext retryRandom rep tinv inv running snap
   | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
   | ignored => exact inv.quiet rfl (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
-  | send sent m phase _ running _ _ order checked _ enc chunks _ _ _ emit =>
+  | send sent m phase _ running _ _ order checked _ enc chunks _ _ _ _ emit =>
     refine emit.preserve (fun s => AuthHeld w cfg s _) (fun _ _ h => h.keep (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)) ?_
     have committed := inv.committed ext tinv running order checked snap
     have v := commit_akeeps (w := w) (k := k) (cfg := cfg) cfg.side m phase chunks.same
     exact committed.keep (fun _ => ⟨by rw [commit_failed]; exact running, v⟩)
-  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ emit =>
+  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ _ emit =>
     refine emit.preserve (fun s => AuthHeld w cfg s _) (fun _ _ h => h.keep (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)) ?_
     have held := flight.authHeld ext retryRandom rep tinv inv running snap
     exact held.keep (d := sentFlight c planned sent) (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)

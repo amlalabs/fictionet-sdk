@@ -20,13 +20,13 @@ and room in the output queue, one `.sendFlight` input reaches
    epoch (`boundaryMessage`), so it is the last message of its flight, and
    no flight from `.clientStart` with early data accepted sets
    `clientFinished` (`Step.sendFlight_eoed_owed`).
-3. **Record room.** Section 5.5 and `Supported`: a suite may have
-   `recordLimit = 2`. The handshake write key has no update (section 4.6.3
-   updates only application keys), so once the client has sent
-   `recordLimit` records under it (a Certificate and a CertificateVerify
-   in two records), no handshake message has a record
-   (`Step.sendFlight_exhausted`). This case is not reached on a run here:
-   every example crypto has `recordLimit = 1024`.
+3. **Record room.** Section 5.5: the handshake write key has no update
+   (section 4.6.3 updates only application keys), so once a client has
+   sent `recordLimit` records under it, no handshake message has a record
+   (`Step.sendFlight_exhausted`). `Supported` used to allow
+   `recordLimit = 2`. Since Fable's decision it asks
+   `handshakeRecords < recordLimit`, and `Step` sends each message in the
+   fewest records, so a full flight always fits under the key.
 -/
 
 namespace TlsEngine
@@ -237,7 +237,7 @@ theorem heldStep :
     (by simp) (by simp) (by simp) (by simp +decide) (by simp +decide) (by simp +decide)
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.certificateG, Tls.listVec,
       Tls.Bound.Holds, Tls.vec, Tls.be])
-    chunk (by simp) mHeld [] (Emit.held _ [] heldEffects (by simp [heldEffects]))
+    chunk chunk.one_record (by simp) mHeld [] (Emit.held _ [] heldEffects (by simp [heldEffects]))
 
 theorem mainEffects_fit : ∀ i < 8, (mainAuthRun.effects i).length ≤ postConfig.outputLimit := by
   intro i lt
