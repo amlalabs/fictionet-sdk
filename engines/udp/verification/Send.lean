@@ -13,6 +13,7 @@ command, and a user step that takes one, as its spec transition. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine Wire UdpChecksum
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpSend
 

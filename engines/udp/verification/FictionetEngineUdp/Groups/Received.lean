@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetEngineUdp.Groups.Address
+public import FictionetCore.Groups.net_header_Address
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,10 +24,10 @@ namespace fictionet_engine_udp
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
 structure Received (B : Type _) where
-  source : Address
+  source : fictionet_core.net.header.Address
   source_port : Std.U16
-  destination : Address
-  specific_destination : Address
+  destination : fictionet_core.net.header.Address
+  specific_destination : fictionet_core.net.header.Address
   destination_port : Std.U16
   bytes : B
   data : fictionet_codec.parse.Span
