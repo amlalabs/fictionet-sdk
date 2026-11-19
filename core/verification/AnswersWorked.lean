@@ -131,15 +131,10 @@ theorem down_feed (h : X → List U × List D) (xs : List X) (none : ∀ x ∈ x
     xs.flatMap (fun x => (h x).2) = [] :=
   List.flatMap_eq_nil_iff.mpr none
 
-/-- A machine of two queues answers when a command from above queues no
-news upward, and a reply from below queues no news upward and nothing
-downward. `news` counts the news queued upward, `answers` the other items
-queued upward, and `calls` the items queued downward. -/
-def deskAnswers (below : B → List U × List D) (above : W → List U × List D)
-    (isNews : U → Bool) (reply : B → Prop)
-    (asked : ∀ w, ∀ u ∈ (above w).1, isNews u = false)
-    (quiet : ∀ b, reply b → (∀ u ∈ (below b).1, isNews u = false) ∧ (below b).2 = []) :
-    Answers (desk below above) where
+/-- The rank of a machine of two queues. `news` counts the news queued
+upward, `answers` the other items queued upward, and `calls` the items
+queued downward. -/
+def deskTiers (isNews : U → Bool) : Tiers (Desk B U W D) where
   Knews := Nat
   Kcalls := Nat
   Kanswers := Nat
@@ -152,6 +147,15 @@ def deskAnswers (below : B → List U × List D) (above : W → List U × List D
   calls a := a.down.length
   answers a := a.up.countP (fun u => !isNews u)
   rest _ := ()
+
+/-- A machine of two queues answers when a command from above queues no
+news upward, and a reply from below queues no news upward and nothing
+downward. -/
+def deskAnswers (below : B → List U × List D) (above : W → List U × List D)
+    (isNews : U → Bool) (reply : B → Prop)
+    (asked : ∀ w, ∀ u ∈ (above w).1, isNews u = false)
+    (quiet : ∀ b, reply b → (∀ u ∈ (below b).1, isNews u = false) ∧ (below b).2 = []) :
+    Answers (desk below above) (deskTiers isNews) where
   unasked u := isNews u = true
   reply := reply
   takeBelow := by
@@ -270,7 +274,7 @@ theorem host_not_calm (c : Calm host) : False :=
   desk_not_calm _ _ 0 (by simp) c
 
 /-- `post` answers: a refusal is not news. It takes no replies. -/
-def postAnswers (limit : Nat) : Answers (post limit) :=
+def postAnswers (limit : Nat) : Answers (post limit) (deskTiers Up.isNews) :=
   deskAnswers _ _ Up.isNews (fun _ => False)
     (by
       intro w u hu
@@ -283,7 +287,7 @@ def postAnswers (limit : Nat) : Answers (post limit) :=
 
 /-- `host` answers: its answer to a command is not news, and a refusal from
 below is a reply that causes no call. -/
-def hostAnswers : Answers host :=
+def hostAnswers : Answers host (deskTiers Up.isNews) :=
   deskAnswers _ _ Up.isNews (fun b => b.isNews = false)
     (by
       intro w u hu
@@ -301,7 +305,7 @@ def hostAnswers : Answers host :=
 
 /-- What a lower machine of these does not give unasked is a reply for a
 `host`. -/
-theorem fits {A B W D : Type} {Sp : Spec A B Up W D} (c : Answers Sp)
+theorem fits {A B W D : Type} {Sp : Spec A B Up W D} {t : Tiers A} (c : Answers Sp t)
     (same : ∀ u, c.unasked u ↔ u.isNews = true) : Fits id c hostAnswers := by
   intro x h
   show x.isNews = false
@@ -313,8 +317,9 @@ theorem fits {A B W D : Type} {Sp : Spec A B Up W D} (c : Answers Sp)
 def twoJoint (limit : Nat) : Joint (post limit) host id id :=
   joint id (fits (postAnswers limit) (fun _ => Iff.rfl))
 
-/-- The pair answers. -/
-noncomputable def twoAnswers (limit : Nat) : Answers (Spec.stack (twoJoint limit)) :=
+/-- The pair answers, with the pair's rank. -/
+noncomputable def twoAnswers (limit : Nat) :
+    Answers (Spec.stack (twoJoint limit)) ((deskTiers Up.isNews).pair (deskTiers Up.isNews)) :=
   stack id (fits (postAnswers limit) (fun _ => Iff.rfl))
 
 /-- The pair under another `host` has a joint rank. -/
@@ -322,7 +327,9 @@ noncomputable def threeJoint (limit : Nat) : Joint (Spec.stack (twoJoint limit))
   joint id (fits (twoAnswers limit) (fun _ => Iff.rfl))
 
 /-- The tower of three answers. -/
-noncomputable def threeAnswers (limit : Nat) : Answers (Spec.stack (threeJoint limit)) :=
+noncomputable def threeAnswers (limit : Nat) :
+    Answers (Spec.stack (threeJoint limit))
+      (((deskTiers Up.isNews).pair (deskTiers Up.isNews)).pair (deskTiers Up.isNews)) :=
   stack id (fits (twoAnswers limit) (fun _ => Iff.rfl))
 
 /-! The tower's spec keeps `Laws` and `Progress`, with the joints the law
@@ -510,19 +517,21 @@ at tick one a byte held upward is returned downward. It meets the law, with
 /-- The echo's timer work lowers `news` when it does something. -/
 theorem timer_falls {a a' : Example.Held} {now : U64} {did : Bool}
     (t : Example.echoTick a now did a') :
-    (Rank.tier Example.natRank Example.natRank Rank.unit Rank.unit).Falls (did = true)
+    (Rank.four Example.natRank Example.natRank Rank.unit Rank.unit).Falls (did = true)
       (Example.occupied a'.up, ((Example.occupied a'.down, ()), ()))
       (Example.occupied a.up, ((Example.occupied a.down, ()), ())) := by
   unfold Example.echoTick at t
   split at t
   · rename_i pending
     obtain ⟨rfl, rfl⟩ := t
-    refine Rank.Falls.of_lt (Rank.tier_lt_news ?_)
+    refine Rank.Falls.of_lt (Rank.four_lt_news ?_)
     exact (Example.emptied a.up).2 (Option.isSome_iff_ne_none.mpr pending.1)
   · obtain ⟨rfl, rfl⟩ := t
     exact Rank.Falls.same _ _ (by simp)
 
-def timerAnswers : Answers Example.echoSpec where
+/-- The echo's rank: the byte held upward is news, the byte held downward a
+call. -/
+def timerTiers : Tiers Example.Held where
   Knews := Nat
   Kcalls := Nat
   Kanswers := Unit
@@ -535,12 +544,14 @@ def timerAnswers : Answers Example.echoSpec where
   calls a := Example.occupied a.down
   answers _ := ()
   rest _ := ()
+
+def timerAnswers : Answers Example.echoSpec timerTiers where
   unasked _ := True
   reply _ := False
   takeBelow h := timer_falls (Spec.Takes.ticks h)
   takeAbove h := timer_falls (Spec.Takes.ticks h)
   above_news h :=
-    Spec.Takes.le (r := Example.natRank) (μ := fun a => Example.occupied a.up) (fun _ => True)
+    Spec.Takes.le (r := timerTiers.rnews) (μ := timerTiers.news) (fun _ => True)
       (fun _ _ one => by
         obtain ⟨-, rfl⟩ := one
         exact Or.inr rfl)
