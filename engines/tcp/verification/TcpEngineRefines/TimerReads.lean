@@ -79,10 +79,10 @@ theorem live_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t) :
 
 /-- RFC 9293 section 3.8.6.2.1: the usable right edge, SND.UNA plus the
 smaller of SND.WND and cwnd plus the limited transmit allowance. The sum
-fits a word by `Positions.sendWindow`. -/
+fits a word by `Positions.sendWindow`; the allowance saturates, which the
+minimum with SND.WND hides, so cwnd needs no bound. -/
 theorem usable_right_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
-    (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64)
-    (cwnd : t.congestion.cwnd + TcpSpec.limitedTransmit t.congestion < 2 ^ 64) :
+    (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64) :
     ∃ x, control.Tcb.usable_right tc = ok x ∧
       (x.val : Int) = t.sndUna +
         (min t.sndWindow (t.congestion.cwnd + TcpSpec.limitedTransmit t.congestion) : Nat) := by
@@ -92,18 +92,21 @@ theorem usable_right_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
   obtain ⟨l, hl, hlv⟩ := TableProofs.ok_of_spec (limited_transmit_spec tc.congestion)
   have hcw : tc.congestion.cwnd.val = t.congestion.cwnd := by rw [← hc]; rfl
   rw [hc] at hlv
-  have sum1 : tc.congestion.cwnd.val + l.val ≤ U64.max := by rw [hcw, hlv, U64.max_eq]; omega
-  obtain ⟨al, hal, halv⟩ := TableProofs.ok_of_spec (U64.add_spec sum1)
-  obtain ⟨m, hm, hmv⟩ := TableProofs.ok_of_spec (min64_spec tc.snd_window al)
+  have hal := core.num.U64.saturating_add_val_eq tc.congestion.cwnd l
+  obtain ⟨m, hm, hmv⟩ := TableProofs.ok_of_spec
+    (min64_spec tc.snd_window (core.num.U64.saturating_add tc.congestion.cwnd l))
+  have wmax : tc.snd_window.val ≤ UScalar.max .U64 := by
+    have := tc.snd_window.hBounds; simp only [UScalar.max, UScalarTy.numBits] at *; omega
   have hmv' : m.val = min t.sndWindow (t.congestion.cwnd + TcpSpec.limitedTransmit t.congestion) := by
-    rw [hmv, wnd, halv, hcw, hlv]
+    rw [hmv, hal, hcw, hlv, ← wnd]
+    omega
   have le := Nat.min_le_left t.sndWindow (t.congestion.cwnd + TcpSpec.limitedTransmit t.congestion)
   have wide : (tc.snd_una.val : Int) + (m.val : Int) < 2 ^ 64 := by rw [una, hmv']; omega
   have sum2 : tc.snd_una.val + m.val ≤ U64.max := by rw [U64.max_eq]; omega
   obtain ⟨x, hx, hxv⟩ := TableProofs.ok_of_spec (U64.add_spec sum2)
   refine ⟨x, ?_, ?_⟩
   · unfold control.Tcb.usable_right
-    simp only [hl, bind_ok, hal, hm, hx]
+    simp only [hl, bind_ok, lift, hm, hx]
   · rw [hxv, Nat.cast_add, una, hmv']
 
 /-- RFC 9293 section 3.8.6.1: a zero send window with text or a FIN waiting,

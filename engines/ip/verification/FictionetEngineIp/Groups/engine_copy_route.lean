@@ -7,7 +7,6 @@ public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Route
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
@@ -16,6 +15,8 @@ public import FictionetEngineIp.Groups.engine_Config_own6
 public import FictionetEngineIp.Groups.engine_route_tos
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_Rows_get
+public import FictionetEngineIp.Groups.send6_send_payload_length6
+public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.send_Ip_direct
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.send_Hop
@@ -155,18 +156,27 @@ def send.Ip.sendable6
               if b2 && (i1 = 0#u128)
               then ok false
               else
-                let i2 ←
-                  types.Held.len
-                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
-                    r.payload
-                let i3 ← 40#u64 + i2
-                if i3 > emtu
+                let length ←
+                  send6.send_payload_length6
+                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
+                let i2 ← 1#u64 <<< 32#i32
+                if length >= i2
                 then ok false
                 else
-                  let o ←
-                    send.Ip.next_hop bufferBufferInst self r.source
-                      r.destination r.tos
-                  ok (core.option.Option.is_some o)
+                  let b3 ←
+                    send6.supplied_jumbo_ok
+                      bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
+                  if b3
+                  then
+                    let i3 ← 40#u64 + length
+                    if i3 > emtu
+                    then ok false
+                    else
+                      let o ←
+                        send.Ip.next_hop bufferBufferInst self r.source
+                          r.destination r.tos
+                      ok (core.option.Option.is_some o)
+                  else ok false
   else ok false
 
 end fictionet_engine_ip

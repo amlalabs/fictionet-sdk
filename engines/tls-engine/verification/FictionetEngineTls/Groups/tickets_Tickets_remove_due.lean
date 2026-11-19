@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.table_Table_remove
+public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.tickets_Tickets_retained

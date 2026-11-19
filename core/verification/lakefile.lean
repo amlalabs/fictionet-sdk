@@ -45,6 +45,8 @@ package coreProofs where
 
 @[default_target] lean_lib Table
 
+@[default_target] lean_lib Endpoints
+
 @[default_target] lean_lib QueueFacts
 
 @[default_target] lean_lib Queue

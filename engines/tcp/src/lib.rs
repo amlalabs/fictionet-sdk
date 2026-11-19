@@ -45,6 +45,7 @@
 extern crate alloc;
 
 pub mod control;
+pub mod host;
 pub mod receive;
 pub mod rules;
 pub mod send;
@@ -267,14 +268,14 @@ fn valid_retries(c: &Config) -> bool {
         if r2 < 100000 {
             return false;
         }
-        if !retry_below(c.initial_rto, c.ceiling, c.r1, r2) {
+        if !retry_below(c.initial_rto as u128, c.ceiling, c.r1, r2) {
             return false;
         }
     }
     if c.r2_syn < 180000 {
         return false;
     }
-    if !retry_below(c.initial_rto, c.ceiling, c.r1, c.r2_syn) {
+    if !retry_below(c.initial_rto as u128, c.ceiling, c.r1, c.r2_syn) {
         return false;
     }
     if c.granularity == 0 {
@@ -407,6 +408,7 @@ fn initial_tcb(c: &Config, rtt_config: TcpConfig) -> Tcb {
         scaling: false,
         timestamps_active: false,
         sack_peer: false,
+        sack_reported: false,
         ecn_active: false,
         batch_pending: false,
         peer_fin: false,
@@ -684,7 +686,7 @@ impl<
             self.finish_batch_event();
         }
         let before = self.before();
-        let refresh = self.below_core(&below);
+        let refresh = self.below_core(below);
         self.finalize(&before, refresh);
     }
 

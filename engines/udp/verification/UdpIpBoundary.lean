@@ -18,31 +18,26 @@ inductive HandoffError where
   | otherProtocol
   | addressWidth
   | noSpecificDestination
-  | identificationUnsupported
   deriving DecidableEq
 
-/-- IP has no SEND Id parameter, whereas UDP exposes one. Until that API is
-reconciled this diagnostic adapter fails explicitly for a requested Id; it
-does not add a refusal rule to either engine's transition relation. -/
+/-- A UDP datagram as IP's SEND. UDP passes no Identification (RFC 1122 3.4:
+"Passing an Id parameter is optional"), so IP chooses it. -/
 def send (o : UdpSpec.Outgoing) : Except HandoffError StackBoundary.IpSend :=
-  match o.id with
-  | some _ => .error .identificationUnsupported
-  | none => .ok {
-      ipv6 := !o.source.isV4
-      source := o.source.octets.map UdpSpec.toU
-      destination := o.destination.octets.map UdpSpec.toU
-      protocol := 17
-      tos := (o.tos.map Fin.val).getD 0
-      hopLimit := o.ttl.map Fin.val
-      dontFragment := o.dontFragment
-      options := o.options.map UdpSpec.toU
-      payload := o.bytes.map UdpSpec.toU }
+  .ok {
+    ipv6 := !o.source.isV4
+    source := o.source.octets.map UdpSpec.toU
+    destination := o.destination.octets.map UdpSpec.toU
+    protocol := 17
+    tos := (o.tos.map Fin.val).getD 0
+    hopLimit := o.ttl.map Fin.val
+    dontFragment := o.dontFragment
+    options := o.options.map UdpSpec.toU
+    payload := o.bytes.map UdpSpec.toU }
 
-/-- A successful SEND conversion preserves its parameters and has no
-requested Identification to lose. This is not total SEND agreement. -/
+/-- The SEND conversion preserves every parameter. -/
 theorem send_parameters (o : UdpSpec.Outgoing) (request : StackBoundary.IpSend)
     (converted : send o = .ok request) :
-    o.id = none ∧ request.ipv6 = !o.source.isV4 ∧ request.protocol = 17 ∧
+    request.ipv6 = !o.source.isV4 ∧ request.protocol = 17 ∧
     request.source = o.source.octets.map UdpSpec.toU ∧
     request.destination = o.destination.octets.map UdpSpec.toU ∧
     request.tos = (o.tos.map Fin.val).getD 0 ∧
@@ -51,14 +46,8 @@ theorem send_parameters (o : UdpSpec.Outgoing) (request : StackBoundary.IpSend)
     request.options = o.options.map UdpSpec.toU ∧
     request.payload = o.bytes.map UdpSpec.toU := by
   unfold send at converted
-  cases h : o.id <;> rw [h] at converted
-  · cases converted
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases converted
-
-theorem requested_identification_unsupported (o : UdpSpec.Outgoing) (id : UdpSpec.Word)
-    (requested : o.id = some id) : send o = .error .identificationUnsupported := by
-  simp only [send, requested]
+  cases converted
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Width checking converts the representation, without padding, truncation
 or choosing a host address in place of IP's specific destination. -/
@@ -166,7 +155,7 @@ theorem initializing_send_parameters (s : UdpSpec.State) (c : UdpSpec.Send)
       rw [converted] at sent
       injection sent with mapped
       subst request
-      obtain ⟨_, family, protocol, source, destination, _⟩ := send_parameters output ip converted
+      obtain ⟨family, protocol, source, destination, _⟩ := send_parameters output ip converted
       refine ⟨rfl, ?_, ?_, ?_, protocol⟩
       · simpa [h.2.2.2.2.1, UdpSpec.outgoing, UdpSpec.Address.isV4] using family
       · simpa [h.2.2.2.2.1, UdpSpec.outgoing, UdpSpec.Address.octets, UdpSpec.toU] using source
@@ -180,12 +169,13 @@ def step (cfg : IpSpec.Config) (s : UdpSpec.State) (d : StackBoundary.IpDelivery
   | .error e => .error e
   | .ok (p, context) => .ok (UdpSpec.ipInput s (.datagram p), context)
 
-/-- Every successful adapter call is UDP's actual input transition and
-returns the original IP context. This includes malformed UDP payloads, which
-UDP itself validates and handles. -/
+/-- Every successful adapter call, when no verdict waits, is UDP's actual input
+transition and returns the original IP context. This includes malformed UDP
+payloads, which UDP itself validates and handles. -/
 theorem step_transition (cfg : IpSpec.Config) (s : UdpSpec.State)
     (d : StackBoundary.IpDelivery) (after : UdpSpec.State)
-    (context : StackBoundary.IpDelivery) (taken : step cfg s d = .ok (after, context)) :
+    (context : StackBoundary.IpDelivery) (taken : step cfg s d = .ok (after, context))
+    (room : UdpSpec.ipRoom s = true) :
     context = d ∧ ∃ p, receive cfg d = .ok (p, d) ∧
       UdpSpec.Transition s (.ipStep (some (.datagram p))) (.stepped true) after := by
   cases converted : receive cfg d with
@@ -196,7 +186,7 @@ theorem step_transition (cfg : IpSpec.Config) (s : UdpSpec.State)
     subst original
     simp [step, converted] at taken
     obtain ⟨rfl, rfl⟩ := taken
-    exact ⟨rfl, p, rfl, .ipInput s (.datagram p)⟩
+    exact ⟨rfl, p, rfl, .ipInput s (.datagram p) room⟩
 
 /-- No invented specific destination can hide the initialization gap: the
 current UDP input type requires an address even when IP has none to supply. -/
@@ -210,7 +200,6 @@ theorem missing_specific_destination (cfg : IpSpec.Config) (d : StackBoundary.Ip
 
 #print axioms octet_roundtrip
 #print axioms send_parameters
-#print axioms requested_identification_unsupported
 #print axioms receive_preserves
 #print axioms step_transition
 #print axioms missing_specific_destination

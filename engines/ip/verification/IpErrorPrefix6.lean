@@ -46,7 +46,7 @@ set_option linter.unusedSimpArgs false in
 theorem walk_fragment_prefix (cfg : Config) (p : Bytes) (limit : Nat) (mc : Bool)
     (fuel nh position field : Nat) (first : Bool) (bounded : limit ≤ p.length)
     (ordered : position ≤ limit)
-    (normal : ¬ (first = true ∧ nh = 0 ∧ v6PayloadLength p = 0 ∧ jumboField6 p = none))
+    (normal : ¬ (first = true ∧ nh = 0 ∧ v6PayloadLength p = 0 ∧ validJumbo6 p = none))
     (fp ff : Nat) (walked : walk cfg p limit mc fuel nh position field first = .fragment fp ff) :
     ChainIncludes
       (walkChain (protocolConfig6 cfg) (payloadLength6 p) nh field first position
@@ -88,7 +88,7 @@ theorem walk_fragment_prefix (cfg : Config) (p : Bytes) (limit : Nat) (mc : Bool
         · simp only [fragment, ite_false] at walked
           by_cases extension : nh = 0 ∨ nh = 60 ∨ nh = 43
           · simp only [extension, ite_true] at walked
-            have missing : (first && nh == 0 && v6PayloadLength p == 0 && (jumboField6 p).isNone) = false := by
+            have missing : (first && nh == 0 && v6PayloadLength p == 0 && (validJumbo6 p).isNone) = false := by
               apply Bool.eq_false_iff.mpr
               simpa [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] using normal
             simp only [missing, Bool.false_eq_true, ite_false] at walked
@@ -203,20 +203,19 @@ theorem reported_chain_has_error (cfg : Ipv6Config) (p : Bytes) (e : Ipv6Error)
 set_option linter.unusedSimpArgs false in
 theorem missing_jumbo_problem (cfg : Config) (p : Bytes) (ok : WellFormed6 p)
     (base : v6PayloadLength p = 0) (nextHeader : byteAt p 6 = 0)
-    (jumbo : jumboField6 p = none) (code pointer : Nat) (exempt : Bool)
+    (jumbo : validJumbo6 p = none) (code pointer : Nat) (exempt : Bool)
     (walked : walkFrom cfg p (40 + payloadLength6 p) (byteAt p 6) 40 6 true =
       .problem code pointer exempt) :
     ∃ e, Ipv6HasError (protocolConfig6 cfg) p e ∧ e.report = .parameterProblem code pointer := by
-  have missing : v6JumboField p = none := by
-    cases found : v6JumboField p with
+  have missing : v6ValidJumboField p = none := by
+    cases found : v6ValidJumboField p with
     | none => rfl
-    | some value => simp [jumboField6, found] at jumbo
-  have length : payloadLength6 p = 0 := by simp [payloadLength6, v6PacketPayloadLength, base, missing]
-  have condition : v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6JumboField p = none :=
+    | some value => simp [validJumbo6, found] at jumbo
+  have condition : v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none :=
     ⟨base, nextHeader, missing⟩
   have good : 40 + v6PacketPayloadLength p ≤ p.length := ok.2.2
   have version : v6Version p = 6 := ok.2.1
-  simp [walkFrom, walk, length, nextHeader, base, jumbo] at walked
+  simp [walkFrom, walk, nextHeader, base, jumbo] at walked
   have sizeEq : 8 + 8 * byteAt p 41 - 2 = 6 + 8 * byteAt p 41 := by omega
   have finishEq : 40 + (8 + 8 * byteAt p 41) = 48 + 8 * byteAt p 41 := by omega
   rw [sizeEq, finishEq] at walked
@@ -269,13 +268,13 @@ theorem missing_jumbo_problem (cfg : Config) (p : Bytes) (ok : WellFormed6 p)
 
 theorem root_problem_header_fits (cfg : Config) (p : Bytes) (code pointer : Nat) (exempt : Bool)
     (next : byteAt p 6 = 0)
-    (normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none))
+    (normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ validJumbo6 p = none))
     (walked : walkFrom cfg p (40 + payloadLength6 p) (byteAt p 6) 40 6 true =
       .problem code pointer exempt) :
     48 + 8 * byteAt p 41 ≤ 40 + payloadLength6 p := by
-  have missing : ¬ (v6PayloadLength p = 0 ∧ jumboField6 p = none) :=
+  have missing : ¬ (v6PayloadLength p = 0 ∧ validJumbo6 p = none) :=
     fun h => normal ⟨h.1, next, h.2⟩
-  have flag : (v6PayloadLength p == 0 && (jumboField6 p).isNone) = false := by
+  have flag : (v6PayloadLength p == 0 && (validJumbo6 p).isNone) = false := by
     apply Bool.eq_false_iff.mpr
     simpa [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] using missing
   by_contra no
@@ -290,19 +289,19 @@ theorem initial_problem_has_error (cfg : Config) (p : Bytes) (ok : WellFormed6 p
       (problem6 p (40 + payloadLength6 p) code pointer).invoking e ∧
       e.report = .parameterProblem code pointer := by
   classical
-  by_cases missing : v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none
+  by_cases missing : v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ validJumbo6 p = none
   · obtain ⟨e, has, report⟩ := missing_jumbo_problem cfg p ok missing.1 missing.2.1 missing.2.2
       code pointer exempt walked
     exact ⟨e, by simpa [problem6, errorLimit6, missing] using has, report⟩
-  · have normal : ¬ (true = true ∧ byteAt p 6 = 0 ∧ v6PayloadLength p = 0 ∧ jumboField6 p = none) := by
+  · have normal : ¬ (true = true ∧ byteAt p 6 = 0 ∧ v6PayloadLength p = 0 ∧ validJumbo6 p = none) := by
       rintro ⟨_, next, base, jumbo⟩
       exact missing ⟨base, next, jumbo⟩
     obtain ⟨e, has, report⟩ := walk_problem_sound cfg p (40 + payloadLength6 p)
       (multicast6 (destination6 p)) (40 + payloadLength6 p + 1) (byteAt p 6) 40 6 true
       ok.2.2 (by omega) normal code pointer exempt walked
-    have notSpecial : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6JumboField p = none) := by
+    have notSpecial : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none) := by
       rintro ⟨base, next, field⟩
-      exact missing ⟨base, next, by simp only [jumboField6, field, Option.map_none]⟩
+      exact missing ⟨base, next, by simp only [validJumbo6, field, Option.map_none]⟩
     simp only [v6NextHeader] at notSpecial
     have rootWalk : ipv6Walk (protocolConfig6 cfg) p =
         walkChain (protocolConfig6 cfg) (payloadLength6 p) (byteAt p 6) 6 true 40

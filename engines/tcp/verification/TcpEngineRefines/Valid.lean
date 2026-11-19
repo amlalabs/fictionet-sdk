@@ -97,11 +97,11 @@ theorem valid_settings_spec (c : Config) :
 
 theorem valid_retries_spec (c : Config) :
     valid_retries c ⦃ b => (b = true ↔ RetriesOk c) ⦄ := by
-  have hrb : ∀ x, control.retry_below c.initial_rto c.ceiling c.r1 x =
+  have hrb : ∀ x, control.retry_below (UScalar.cast .U128 c.initial_rto) c.ceiling c.r1 x =
       ok (decide (TcpSpec.retryDuration (rttOfConfig c) c.r1.val < x.val)) :=
-    fun x => retry_below_spec _ _ _ _ (rttOfConfig c) rfl rfl
+    fun x => retry_below_spec _ _ _ _ (rttOfConfig c) (by rw [U64.cast_U128_val_eq]; rfl) rfl
   unfold valid_retries
-  simp only [hrb]
+  simp only [lift, bind_ok, hrb]
   step* by scalar_tac
   all_goals (simp_all [RetriesOk]; try (intros; scalar_tac))
 

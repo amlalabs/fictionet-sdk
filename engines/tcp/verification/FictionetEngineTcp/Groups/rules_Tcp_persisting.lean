@@ -2,13 +2,20 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_FAR
+public import FictionetEngineTcp.Groups.control_RETRANSMIT
+public import FictionetEngineTcp.Groups.control_ACK_DUE
 public import FictionetEngineTcp.Groups.control_PROBE
+public import FictionetEngineTcp.Groups.control_OVERRIDE
 public import FictionetEngineTcp.Groups.control_KEEP
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_Before
+public import FictionetEngineTcp.Groups.rules_Tcp_retransmit_at
+public import FictionetEngineTcp.Groups.rules_Tcp_override_deadline
 public import FictionetEngineTcp.Groups.rules_Tcp_keep_alive_eligible
+public import FictionetEngineTcp.Groups.rules_Tcp_persist_interval
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,9 +51,9 @@ def rules.Tcp.persisting
     self.tcb.snd_next)) && ((self.unsent > 0#u64) || (self.tcb.close_queued &&
     b)))
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::probe_and_keep]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::persist_deadline]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.probe_and_keep
+def rules.Tcp.persist_deadline
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
@@ -54,48 +61,103 @@ def rules.Tcp.probe_and_keep
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (before : rules.Before) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (rto : Std.U64) :
+  Result (Option Std.U64)
   := do
-  let rto ← control.Tcb.rto self.tcb
   let b ←
     rules.Tcp.persisting coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  if b
+  then
+    let o ← control.Tcb.deadline self.tcb control.PROBE
+    match o with
+    | none => let i ← control.later self.tcb.now rto
+              ok (some i)
+    | some _ => ok o
+  else ok none
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::other_timers]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.other_timers
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (before : rules.Before) (acked : Bool) :
+  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  := do
+  let rto ← control.Tcb.rto self.tcb
   let probe ←
-    if b
+    rules.Tcp.persist_deadline coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      rto
+  let interval ←
+    rules.Tcp.persist_interval coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      before rto
+  let t ← control.Tcb.set_deadline self.tcb control.PROBE probe
+  let keep ←
+    rules.Tcp.keep_deadline coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      { self with tcb := { t with probe_interval := interval } }
+  let t1 ←
+    control.Tcb.set_deadline { t with probe_interval := interval } control.KEEP
+      keep
+  let override_at ←
+    rules.Tcp.override_deadline coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+      { self with tcb := t1 } before
+  let t2 ← control.Tcb.set_deadline t1 control.OVERRIDE override_at
+  if acked
+  then
+    let t3 ← control.Tcb.set_deadline t2 control.ACK_DUE none
+    ok
+      {
+        self
+          with
+          tcb := { t3 with unacked_bytes := 0#u64, unacked_segments := 0#u64 }
+      }
+  else ok { self with tcb := t2 }
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::timers]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.timers
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (before : rules.Before) (refresh : Bool) (resent : Bool) (acked : Bool) :
+  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  := do
+  let running ← control.Tcb.live self.tcb
+  let b ← control.holds_sequence before.state
+  let retransmit ←
+    if running
     then
       do
-      let o ← control.Tcb.deadline self.tcb control.PROBE
       let i ←
-        match o with
-        | none => control.later self.tcb.now rto
-        | some «at» => ok «at»
+        rules.Tcp.retransmit_at coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          self (((¬ b) || (before.snd_una < self.tcb.snd_una)) || resent)
       ok (some i)
     else ok none
-  let t ← control.Tcb.set_deadline self.tcb control.PROBE probe
-  let b1 := core.option.Option.is_none before.probe_at
-  let t1 ← if b1
-             then ok { t with probe_interval := rto }
-             else ok t
-  let b2 ←
-    rules.Tcp.keep_alive_eligible coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      { self with tcb := t1 }
-  let (t2, keep) ←
-    if b2
+  let t ← control.Tcb.set_deadline self.tcb control.RETRANSMIT retransmit
+  let o ←
+    if running
     then
-      do
-      let o ← control.Tcb.deadline t1 control.KEEP
-      let (t3, i) ←
-        match o with
-        | none =>
-          do
-          let i1 ← control.later t1.last_received t1.keep_idle
-          ok (t1, i1)
-        | some «at» => ok (t1, «at»)
-      ok (t3, some i)
-    else ok (t1, none)
-  let t3 ← control.Tcb.set_deadline t2 control.KEEP keep
-  ok { self with tcb := t3 }
+      rules.Tcp.user_deadline_at coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        { self with tcb := t } before refresh ((¬ b) || (before.snd_una <
+        self.tcb.snd_una)) retransmit
+    else ok none
+  rules.Tcp.other_timers coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+    { self with tcb := { t with user_deadline := o } } before acked
 
 end fictionet_engine_tcp

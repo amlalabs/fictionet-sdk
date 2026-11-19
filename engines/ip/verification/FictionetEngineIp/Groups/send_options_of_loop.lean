@@ -6,7 +6,7 @@ public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
-public import FictionetEngineIp.Groups.send_Head
+public import FictionetEngineIp.Groups.send_Ext6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -84,7 +84,8 @@ def send.Ip.head_of
       id,
       draws,
       options := a,
-      options_len := i1
+      options_len := i1,
+      ext6 := send.Ext6.None
     }
 
 end fictionet_engine_ip

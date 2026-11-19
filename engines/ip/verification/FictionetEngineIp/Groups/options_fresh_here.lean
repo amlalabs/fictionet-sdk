@@ -7,7 +7,7 @@ public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.options_pad_options4_loop
 public import FictionetEngineIp.Groups.options_option_end
 public import FictionetEngineIp.Groups.wire_put16
-public import FictionetEngineIp.Groups.send_Head
+public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.options_octets
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -125,20 +125,6 @@ def send.write_head
     match h.destination with
     | types.Address.V4 _ => ok (0#usize, out)
     | types.Address.V6 destination =>
-      let i ← h.tos >>> 4#i32
-      let i1 ← lift (96#u8 ||| i)
-      let out1 ← Array.update out 0#usize i1
-      let i2 ← lift (h.tos &&& 15#u8)
-      let i3 ← i2 <<< 4#i32
-      let out2 ← Array.update out1 1#usize i3
-      let out3 ← Array.update out2 2#usize 0#u8
-      let out4 ← Array.update out3 3#usize 0#u8
-      let i4 ← lift (UScalar.cast .U16 body)
-      let out5 ← wire.put16 out4 4#usize i4
-      let out6 ← Array.update out5 6#usize h.protocol
-      let out7 ← Array.update out6 7#usize h.hop_limit
-      let out8 ← wire.put128 out7 8#usize source
-      let out9 ← wire.put128 out8 24#usize destination
-      ok (40#usize, out9)
+      send6.write_head6 out h source destination body
 
 end fictionet_engine_ip

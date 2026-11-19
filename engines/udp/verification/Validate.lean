@@ -13,6 +13,7 @@ datagram: drop, delivery within the receive buffer, `full`, or `unreachable`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine Wire
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpValidate
 
@@ -193,17 +194,19 @@ theorem validate_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
 4.1.1, 4.1.3): an invalid one is dropped under its first failing reason; a
 valid one goes, whole, to the endpoint demultiplexing finds when its receive
 buffer has room for its Length, is dropped as `full` otherwise, and with no
-endpoint goes to `unreachable`. -/
+endpoint goes to `unreachable`. Every datagram leaves its verdict: the
+engine's, set as `ip_input` sets it, is the spec's. -/
 theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
     (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a) (p : Datagram B) :
-    ∃ s', Udp.receive ipI asRef s p = ok s' ∧
-      Rel bytes s' (UdpSpec.receive a (datagram bytes p)) ∧ s'.ip = s.ip := by
+    ∃ v s', Udp.receive ipI asRef s p = ok (v, s') ∧
+      Rel bytes { s' with verdict := some v } (UdpSpec.receive a (datagram bytes p)) ∧
+        s'.ip = s.ip := by
   obtain ⟨r, hr, hrv⟩ := validate_refines bytes ipI asRef hasRef s p
   unfold Udp.receive UdpSpec.receive
   rw [hr, bind_ok, h.checksum, ← hrv]
   cases r with
-  | Err e => exact h.drop bytes ipI asRef e
+  | Err e => exact h.release bytes ipI asRef e
   | Ok v =>
     have hval := UdpSpec.validated_length _ _ _ hrv.symm
     simp only [valRes, hdr] at hval ⊢
@@ -215,22 +218,22 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     | none => exact UdpOutputs.unreachable_refines bytes ipI asRef s a h p
     | some i =>
       obtain ⟨hi, k, hk⟩ := hoo i rfl
-      cases hrow : s.bindings.rows.val[i.val] with
+      cases hrow : s.bindings.table.rows.val[i.val] with
       | none => rw [hrow] at hk; cases hk
       | some kv =>
         rcases kv with ⟨k', w⟩
         rw [hrow] at hk
         simp only [TableProofs.keyOf, Option.some.injEq] at hk
         subst hk
-        have hrb' : rowBinding s.bindings (some i) = some (binding k') := by
+        have hrb' : rowBinding s.bindings.table (some i) = some (binding k') := by
           simp [rowBinding, List.getElem?_eq_getElem hi, hrow, TableProofs.keyOf]
         rw [hrb']
         simp only
         have hii : i.val < s.inboxes.val.length := by rw [inboxes_length]; exact hi
-        have hgetv : fictionet_core.table.Table.get s.bindings i = ok (some w) := by
-          rw [TableProofs.get_spec, List.getElem?_eq_getElem hi, hrow]; rfl
-        obtain ⟨gback, hget, hgb⟩ := TableProofs.get_mut_spec s.bindings i
-        have hgv : (s.bindings.rows.val[i.val]?).bind TableProofs.valueOf = some w := by
+        have hgetv : Endpoints.get s.bindings i = ok (some w) := by
+          rw [EndpointsProofs.get_spec, List.getElem?_eq_getElem hi, hrow]; rfl
+        obtain ⟨gback, hget, hgb⟩ := EndpointsProofs.get_mut_spec s.bindings i
+        have hgv : (s.bindings.table.rows.val[i.val]?).bind TableProofs.valueOf = some w := by
           rw [List.getElem?_eq_getElem hi, hrow]; rfl
         rw [hgv] at hget
         obtain ⟨⟨sel, ibk⟩, hacc, hsel, hibk⟩ :=
@@ -257,8 +260,8 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           (x := s.config.receive_buffer) (y := w.used) (by rw [huv, ← hbuf]; exact hwithin))
         by_cases hfull : a.receiveBuffer < UdpSpec.used a (binding k') + v.length.val
         · simp only [hfull, ↓reduceIte]
-          obtain ⟨s', hd', hrel, hsip⟩ := h.drop bytes ipI asRef .Full
-          refine ⟨s', ?_, hrel, hsip⟩
+          obtain ⟨vr, s', hd', hrel, hsip⟩ := h.release bytes ipI asRef .Full
+          refine ⟨vr, s', ?_, hrel, hsip⟩
           have hltv : room.val < v.length.val := by rw [hroomv.1, huv, ← hbuf]; omega
           simp [lift, hgetv, hroom, hltv, hd']
         · have hgev : ¬ room.val < v.length.val := by rw [hroomv.1, huv, ← hbuf]; omega
@@ -299,7 +302,12 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             exact ⟨hs, by rw [he]; exact hv8, by rw [he, hb]; exact hvb⟩
           let s' : Udp P B N M :=
             { s with bindings := gback (some { w with used := u }), inboxes := s.inboxes.set i q }
-          refine ⟨s', by simp [lift, hgetv, hroom, hgev, hacc, hpush, hget, hu, rcv, s'], ?_, rfl⟩
+          refine ⟨.Release, s', by simp [lift, hgetv, hroom, hgev, hacc, hpush, hget, hu, rcv, s'],
+            ?_, rfl⟩
+          suffices hset : Rel bytes s' (UdpSpec.enqueue a (binding k') (.datagram
+              (UdpSpec.received (datagram bytes p)
+                ⟨v.source.val, v.destination.val, v.length.val, v.checksum.val⟩))) from
+            hset.setVerdict bytes .Release
           rw [enqueue_eq]
           have hused' : UdpSpec.used (setInbox a (binding k') (a.inbox (binding k') ++
               [delivery bytes (.Datagram rcv)])) (binding k') =
@@ -364,10 +372,10 @@ theorem receive_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a) (p : Datagram B) (c : Binding)
     (hc : ∀ hd, UdpSpec.validate a.requireChecksum (datagram bytes p) = .ok hd →
       UdpSpec.lookup a (addr p.specific_destination) hd.dstPort ≠ some (binding c)) :
-    ∃ s', Udp.receive ipI asRef s p = ok s' ∧ Holding bytes s' c (a.inbox (binding c)) := by
-  obtain ⟨s', hs', hrel, -⟩ := receive_refines bytes ipI asRef hasRef s a h p
-  refine ⟨s', hs', ?_⟩
-  have := holding_of_rel bytes s' _ hrel c
+    ∃ v s', Udp.receive ipI asRef s p = ok (v, s') ∧ Holding bytes s' c (a.inbox (binding c)) := by
+  obtain ⟨v, s', hs', hrel, -⟩ := receive_refines bytes ipI asRef hasRef s a h p
+  refine ⟨v, s', hs', ?_⟩
+  have : Holding bytes s' c _ := holding_of_rel bytes _ _ hrel c
   suffices he : (UdpSpec.receive a (datagram bytes p)).inbox (binding c) = a.inbox (binding c) by
     rwa [he] at this
   unfold UdpSpec.receive
@@ -380,15 +388,13 @@ theorem receive_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       dsimp only
       split
       · rfl
-      · simp only [UdpSpec.enqueue]
+      · simp only [UdpSpec.release, UdpSpec.enqueue]
         have : binding c ≠ k := fun e' => hl (by
           have hk' : UdpSpec.lookup a (addr p.specific_destination) hd.dstPort = some k := hk
           rw [hk', e'])
         simp [this]
     · unfold UdpSpec.unreachable
-      split
-      · split <;> rfl
-      · rfl
+      split <;> rfl
 
 #print axioms validate_refines
 #print axioms validate_wire

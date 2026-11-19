@@ -17,13 +17,13 @@ order on states can fall on every pull without rising on some call.
 
 **UDP's own rank** (`work`, `Transition.work`, `run_outputs_le`). What UDP
 can still hand out is counted by `work`: the answer slot, the request
-waiting for IP, the Port Unreachable request, and every unread delivery of
+waiting for IP, the verdict waiting for IP, and every unread delivery of
 every bound endpoint. A step changes it only as its exterior call allows:
 a taken command adds at most two (an answer and a request for IP), an input
-from IP at most one (a delivery or a Port Unreachable request), every pull
+from IP at most two (a datagram's verdict and a delivery), every pull
 that hands out an item takes exactly one away (`drain_falls`), and nothing
 else adds any. So over any run, the items handed out plus what is still
-held is at most twice the commands plus the IP inputs. This is a rank in
+held is at most twice the commands plus twice the IP inputs. This is a rank in
 terms of exterior calls: an upper machine that issues finitely many
 commands at one `now` gets finitely many items back, so the joint rank of a
 pair (core's `Joint`) can be built from the neighbour's own finite work.
@@ -96,10 +96,10 @@ def filled {α : Type} (o : Option α) : Nat := if o.isSome then 1 else 0
 theorem filled_le_one {α : Type} (o : Option α) : filled o ≤ 1 := by
   cases o <;> simp
 
-/-- What UDP can still hand out: the answer, the request for IP, the Port
-Unreachable request, and the unread deliveries of every bound endpoint. -/
+/-- What UDP can still hand out: the answer, the request for IP, the
+verdict for IP, and the unread deliveries of every bound endpoint. -/
 def work (s : State) : Nat :=
-  filled s.answer + filled s.pending + filled s.report + deliveries s
+  filled s.answer + filled s.pending + filled s.verdict + deliveries s
 
 /-- One when an observation hands out an item. -/
 def Observation.handsOut : Observation → Nat
@@ -112,7 +112,7 @@ def Observation.handsOut : Observation → Nat
 and a request for IP), one for an input from IP. -/
 def Action.calls : Action → Nat
   | .userStep (some _) => 2
-  | .ipStep (some _) => 1
+  | .ipStep (some _) => 2
   | _ => 0
 
 /-! ### Sums over the bound endpoints -/
@@ -171,42 +171,64 @@ theorem work_enqueue (s : State) (nd : s.bound.Nodup) (k : Binding) (d : Deliver
   have h := deliveries_change s (enqueue s k d) rfl nd k (fun x hx => by simp [enqueue, hx])
   have hk : ((enqueue s k d).inbox k).length = (s.inbox k).length + 1 := by simp [enqueue]
   rw [hk] at h
-  show filled s.answer + filled s.pending + filled s.report + deliveries (enqueue s k d) ≤
-    filled s.answer + filled s.pending + filled s.report + deliveries s + 1
+  show filled s.answer + filled s.pending + filled s.verdict + deliveries (enqueue s k d) ≤
+    filled s.answer + filled s.pending + filled s.verdict + deliveries s + 1
   split at h <;> omega
 
-theorem work_unreachable (s : State) (p : Datagram) : work (unreachable s p) ≤ work s + 1 := by
+theorem work_release (s : State) : work (release s) ≤ work s + 1 := by
+  show filled s.answer + filled s.pending + filled (some Verdict.release) + deliveries s ≤
+    filled s.answer + filled s.pending + filled s.verdict + deliveries s + 1
+  simp only [filled_some]
+  omega
+
+theorem work_release_drop (s : State) (r : DropReason) :
+    work (release (drop s r)) ≤ work s + 2 := by
+  have := work_release (drop s r)
+  have := work_drop_le s r
+  omega
+
+theorem work_release_enqueue (s : State) (nd : s.bound.Nodup) (k : Binding) (d : Delivery) :
+    work (release (enqueue s k d)) ≤ work s + 2 := by
+  have := work_release (enqueue s k d)
+  have := work_enqueue s nd k d
+  omega
+
+theorem work_drop_le_two (s : State) (r : DropReason) : work (drop s r) ≤ work s + 2 := by
+  have := work_drop_le s r
+  omega
+
+theorem work_enqueue_two (s : State) (nd : s.bound.Nodup) (k : Binding) (d : Delivery) :
+    work (enqueue s k d) ≤ work s + 2 := by
+  have := work_enqueue s nd k d
+  omega
+
+theorem work_unreachable (s : State) (p : Datagram) : work (unreachable s p) ≤ work s + 2 := by
   unfold unreachable
   split
-  · split
-    · rename_i free
-      have hr : s.report = none := by simpa using free
-      show filled s.answer + filled s.pending + filled (some p) + deliveries s ≤
-        filled s.answer + filled s.pending + filled s.report + deliveries s + 1
-      rw [hr]
-      simp only [filled_none, filled_some]
-      omega
-    · exact work_drop_le s _
-  · exact work_drop_le s _
+  · show filled s.answer + filled s.pending + filled (some (Verdict.portUnreachable p)) +
+        deliveries s ≤ filled s.answer + filled s.pending + filled s.verdict + deliveries s + 2
+    simp only [filled_some]
+    omega
+  · exact work_release_drop s .noPort
 
-/-- An input from IP adds at most one item: a delivery or a Port Unreachable
-request. -/
+/-- An input from IP adds at most two items: for a datagram, its verdict
+and a delivery; for an ICMP error, a delivery. -/
 theorem ipInput_work (s : State) (nd : s.bound.Nodup) (i : IpInput) :
-    work (ipInput s i) ≤ work s + 1 := by
+    work (ipInput s i) ≤ work s + 2 := by
   cases i with
   | datagram p =>
     simp only [ipInput, receive]
     repeat' split
     all_goals first
-      | exact work_drop_le s _
-      | exact work_enqueue s nd _ _
+      | exact work_release_drop s _
+      | exact work_release_enqueue s nd _ _
       | exact work_unreachable s p
   | icmp e =>
     simp only [ipInput, receiveIcmp]
     repeat' split
     all_goals first
-      | exact work_drop_le s _
-      | exact work_enqueue s nd _ _
+      | exact work_drop_le_two s _
+      | exact work_enqueue_two s nd _ _
 
 /-- A binding granted is not bound yet. -/
 theorem bind_fresh {s : State} {address : Option Address} {port : Word} {b : Binding}
@@ -242,8 +264,8 @@ theorem deliveries_unbind (s : State) (b : Binding) :
   exact sum_filter_le _ _ _
 
 /-- A command taken from an idle engine adds at most an answer and a request
-for IP: it keeps the Port Unreachable request and adds no delivery. -/
-theorem command_work {s s' : State} (room : userRoom s = true) (hr : s'.report = s.report)
+for IP: it keeps the verdict and adds no delivery. -/
+theorem command_work {s s' : State} (room : userRoom s = true) (hr : s'.verdict = s.verdict)
     (hd : deliveries s' ≤ deliveries s) : work s' ≤ work s + 2 := by
   simp only [userRoom, Bool.and_eq_true, Option.isNone_iff_eq_none] at room
   have h1 := filled_le_one s'.answer
@@ -267,17 +289,17 @@ theorem drainUser_work {s : State} (h : Bounded s) (nd : s.bound.Nodup) (b : Bin
     have e := deliveries_change s { s with inbox := fun x => if x = b then rest else s.inbox x }
       rfl nd b (fun x hx => by simp [hx])
     simp only [hm, ↓reduceIte, hq, List.length_cons] at e
-    show filled s.answer + filled s.pending + filled s.report +
+    show filled s.answer + filled s.pending + filled s.verdict +
         deliveries { s with inbox := fun x => if x = b then rest else s.inbox x } + 1 =
-      filled s.answer + filled s.pending + filled s.report + deliveries s
+      filled s.answer + filled s.pending + filled s.verdict + deliveries s
     omega
   · rfl
 
 theorem drainAnswer_work (s : State) :
     work (answerOutput s).2 + (Observation.answer (answerOutput s).1).handsOut = work s := by
-  show filled none + filled s.pending + filled s.report + deliveries s +
+  show filled none + filled s.pending + filled s.verdict + deliveries s +
       (Observation.answer s.answer).handsOut =
-    filled s.answer + filled s.pending + filled s.report + deliveries s
+    filled s.answer + filled s.pending + filled s.verdict + deliveries s
   rcases s.answer with _ | x <;> simp only [filled_none, filled_some, Observation.handsOut] <;> omega
 
 theorem drainIp_work (s : State) :
@@ -289,7 +311,7 @@ theorem drainIp_work (s : State) :
     all_goals rfl
   unfold work
   rw [hd]
-  rcases hp : s.pending with _ | q <;> rcases hr : s.report with _ | r <;>
+  rcases hp : s.pending with _ | q <;> rcases hr : s.verdict with _ | r <;>
     cases ht : s.ipTurn <;> simp [ipOutput, hp, hr, ht, Observation.handsOut] <;> omega
 
 /-- A new view adds nothing: it may only take a waiting send away. -/
@@ -334,6 +356,7 @@ theorem Transition.work {s s' : State} {a : Action} {o : Observation}
     work s' + o.handsOut ≤ work s + a.calls := by
   cases t with
   | ipEmpty => simp [Observation.handsOut, Action.calls]
+  | ipFull => simp [Observation.handsOut, Action.calls]
   | ipInput i =>
     have := ipInput_work s nd i
     simp only [Observation.handsOut, Action.calls]
@@ -413,9 +436,10 @@ theorem Run.work {s t : State} {acts : List Action} {obs : List Observation}
     omega
 
 /-- From the start, at one `now` or across any times: the items UDP hands
-out (answers, requests for IP, deliveries to any endpoint) plus what it
-still holds are at most twice the commands offered plus the inputs IP
-handed up. Finitely many exterior calls get finitely many items back. -/
+out (answers, requests and verdicts for IP, deliveries to any endpoint) plus
+what it still holds are at most twice the commands offered plus twice the
+inputs IP handed up. Finitely many exterior calls get finitely many items
+back. -/
 theorem run_outputs_le (c : Config) (addresses : List Address) (ip : IpServices)
     {acts : List Action} {obs : List Observation} {t : State}
     (run : Run (c.start addresses ip) acts obs t) :

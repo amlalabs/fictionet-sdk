@@ -7,19 +7,18 @@ public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.control_Choice
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.send_Scoreboard
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.send_SentRing_push_front
-public import FictionetEngineTcp.Groups.rules_Tcp_may_dispatch
-public import FictionetEngineTcp.Groups.rules_Tcp_ack_before
-public import FictionetEngineTcp.Groups.rules_Tcp_ack_fin
+public import FictionetEngineTcp.Groups.send_Ranges_locate_loop
+public import FictionetEngineTcp.Groups.send_Sent_after
+public import FictionetEngineTcp.Groups.rules_AckBefore
 public import FictionetEngineTcp.Groups.rules_Tcp_offered_window
 public import FictionetEngineTcp.Groups.rules_Tcp_react_ecn
 public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
@@ -98,8 +97,9 @@ def rules.Tcp.ack_advance
       then
         do
         let i ← control.sub0 self.tcb.snd_next self.tcb.snd_una
-        control.duplicate_ack self1.tcb.congestion self1.choice i ((¬
-          self1.tcb.sack_enabled) || fresh)
+        control.duplicate_ack self1.tcb.congestion self1.choice i (((¬
+          self1.tcb.sack_enabled) || fresh) || ((¬ self1.tcb.sack_peer) && (¬
+          (self1.tcb.sack_reported || (p.options.sack_len != 0#u8)))))
       else ok self1.tcb.congestion
   let s ← rules.Tcp.ack_advance_loop self1.peer blocks count 0#usize
   if (self.tcb.snd_una < ack) && (ack <= self.tcb.snd_next)
@@ -108,8 +108,34 @@ def rules.Tcp.ack_advance
       rules.Tcp.take_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         { self1 with peer := s } p self.tcb.snd_una ack
-    ok { self2 with tcb := { self2.tcb with congestion := c } }
-  else ok { self1 with tcb := { self1.tcb with congestion := c }, peer := s }
+    ok
+      {
+        self2
+          with
+          tcb :=
+            {
+              self2.tcb
+                with
+                congestion := c,
+                sack_reported :=
+                  (self1.tcb.sack_reported || (p.options.sack_len != 0#u8))
+            }
+      }
+  else
+    ok
+      {
+        self1
+          with
+          tcb :=
+            {
+              self1.tcb
+                with
+                congestion := c,
+                sack_reported :=
+                  (self1.tcb.sack_reported || (p.options.sack_len != 0#u8))
+            },
+          peer := s
+      }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_ack]:
     Source: 'engines/tcp/src/rules.rs' -/

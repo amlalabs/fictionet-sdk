@@ -7,6 +7,11 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_multicast6
 public import FictionetEngineIp.Groups.engine_Config_own6
 public import FictionetEngineIp.Groups.engine_Config_solicited_loop
+public import FictionetEngineIp.Groups.wire_be128
+public import FictionetEngineIp.Groups.walk6_be32_before_loop
+public import FictionetEngineIp.Groups.walk6_Order
+public import FictionetEngineIp.Groups.reassembly_Piece
+public import FictionetEngineIp.Groups.receive6_Released_NONE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,5 +56,47 @@ def receive.Ip.addressed6
           let i1 ← lift (i &&& 15#u128)
           ok (¬ (b1 && (i1 = 0#u128)))
     else ok false
+
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::packet6]:
+    Source: 'engines/ip/src/receive6.rs' -/
+def receive6.Ip.packet6
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (packet : B) (group : Bool) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let p ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
+  let i := Slice.len p
+  if i < 40#usize
+  then ok (true, self)
+  else
+    let i1 ← Slice.index_usize p 0#usize
+    let i2 ← i1 >>> 4#i32
+    if i2 != 6#u8
+    then ok (true, self)
+    else
+      let i3 ← walk6.payload_length6 p
+      let limit ← 40#usize + i3
+      let i4 := Slice.len p
+      if limit > i4
+      then ok (true, self)
+      else
+        let i5 ← wire.be128 p 8#usize
+        let i6 ← wire.be128 p 24#usize
+        let b ← receive.Ip.addressed6 bufferBufferInst self i5 i6
+        if b
+        then
+          let i7 ← Slice.index_usize p 6#usize
+          receive6.Ip.receive6 bufferBufferInst self packet
+            {
+              limit,
+              nh := i7,
+              position := 40#usize,
+              field := 6#usize,
+              order := walk6.Order.First,
+              group,
+              fragmented := false
+            } (receive6.Released.NONE S)
+        else ok (true, self)
 
 end fictionet_engine_ip

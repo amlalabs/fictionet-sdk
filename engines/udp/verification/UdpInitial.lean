@@ -2,6 +2,7 @@ import Engine
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpInitial
 
@@ -21,11 +22,11 @@ theorem new_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
     ∃ o, Udp.new N M ipI asRef c ip = ok o ∧
       (o.isSome = true ↔ Valid c M) ∧
       ∀ s, o = some s → s.ip = ip ∧ s.config = c ∧
-        s.bindings.rows.val = List.replicate N.val none ∧
+        s.bindings.table.rows.val = List.replicate N.val none ∧
         (∀ (j : Nat) (q : fictionet_core.queue.Queue (Delivery B) M), s.inboxes.val[j]? = some q →
           QueueProofs.Holds q []) ∧
-        s.answer = none ∧ s.pending = none ∧ s.report = none ∧
-        s.report_turn = false ∧ s.drops.val = List.replicate 14 0#u64 := by
+        s.answer = none ∧ s.pending = none ∧ s.verdict = none ∧
+        s.verdict_turn = false ∧ s.drops.val = List.replicate 13 0#u64 := by
   unfold Udp.new
   by_cases hlo : c.ephemeral_low < 1024#u16
   · have hv := (UScalar.lt_equiv _ _).mp hlo
@@ -82,7 +83,7 @@ theorem new_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
           · have hr : c.receive_buffer.val / 8 + c.report_capacity.val ≤ M.val := by
               have hn : ¬ m.val < q.val := fun h => hroom ((UScalar.lt_equiv _ _).mpr h)
               omega
-            obtain ⟨t, ht, htv⟩ := TableProofs.new_spec Binding Counts N
+            obtain ⟨t, ht, htv⟩ := EndpointsProofs.new_spec Counts N
             have hs := core.array.from_fn.spec N
               (Udp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueueDeliveryM N M ipI asRef) ()
               (fun _ _ => True) (fun _ q => QueueProofs.Holds q []) trivial
@@ -116,8 +117,8 @@ theorem new_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   | some s =>
     obtain ⟨hip, hcfg, ht, hboxes, ha, hp, hr, hturn, hd⟩ := hs s rfl
     refine ⟨s, ho, hip, ?_⟩
-    have hrows : ∀ x ∈ s.bindings.rows.val, x = none := by simp [ht]
-    have hb : BoundRel s.bindings [] := by
+    have hrows : ∀ x ∈ s.bindings.table.rows.val, x = none := by simp [ht]
+    have hb : BoundRel s.bindings.table [] := by
       refine ⟨fun b => ?_, ?_, by simp⟩
       · simp only [List.not_mem_nil, iff_false]
         rintro ⟨i, hi, hk⟩

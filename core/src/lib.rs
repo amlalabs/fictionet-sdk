@@ -31,6 +31,7 @@ pub mod byte_stream;
 pub mod crypto;
 mod deque;
 pub mod domain_names;
+pub mod endpoints;
 mod entropy;
 mod heap;
 pub mod net;
