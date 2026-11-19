@@ -780,3 +780,118 @@ fn recover_forgets_everything_and_keeps_quiet() {
         assert_eq!(sent(&mut b).len(), 1);
     });
 }
+
+/// The SYN-ACK the host sent to remote port `port`: its sequence number.
+fn syn_ack_seq(out: &[Sent], port: u16) -> u32 {
+    out.iter()
+        .find_map(|s| match &s.output {
+            Request::Send(o) if s.pair.remote.port == port && o.segment.flags & flags::SYN != 0 => {
+                Some(o.segment.seq)
+            }
+            _ => None,
+        })
+        .expect("a SYN-ACK")
+}
+
+#[test]
+fn an_old_child_never_frees_a_new_listener_s_backlog() {
+    big(|| {
+        let mut b = host(&[B], 17);
+        let first = listen(&mut b, None, 80, 1);
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 1000, B, 80, peer(100, None, flags::SYN, &[]))],
+        );
+        let iss = syn_ack_seq(&sent(&mut b), 1000);
+        let mut one = One(Some(Command::Unbind(first)));
+        let _ = SM::<Command<Buf>>::step(&mut *b, Time(0), &mut one);
+        listen(&mut b, None, 80, 1);
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 1001, B, 80, peer(200, None, flags::SYN, &[]))],
+        );
+        let _ = sent(&mut b);
+        // The old child completes its handshake.
+        deliver(
+            &mut b,
+            1,
+            std::vec![from(
+                A,
+                1000,
+                B,
+                80,
+                peer(101, Some(iss.wrapping_add(1)), 0, &[])
+            )],
+        );
+        let _ = sent(&mut b);
+        // The new listener's one slot is still taken: a third SYN is refused.
+        deliver(
+            &mut b,
+            2,
+            std::vec![from(A, 1002, B, 80, peer(300, None, flags::SYN, &[]))],
+        );
+        let out = sent(&mut b);
+        assert!(out.iter().all(|s| matches!(&s.output,
+            Request::Send(o) if o.segment.flags & flags::RST != 0)));
+        assert_eq!(out.len(), 1);
+    });
+}
+
+#[test]
+fn a_call_without_room_stays_with_the_host_until_taken() {
+    big(|| {
+        let mut a = host(&[A], 18);
+        let mut b = host(&[B], 19);
+        listen(&mut b, None, 80, 4);
+        let server = Socket {
+            address: B,
+            port: 80,
+        };
+        let pair = connect(&mut a, 0, 0, server).expect("a connection");
+        exchange(&mut a, &mut b, 0);
+        let theirs = mirror(&pair);
+        let _ = read_all(&mut b, &theirs);
+        // The client writes until the server's application, which reads
+        // nothing, has a full queue of notices.
+        for now in 1..40u64 {
+            assert_eq!(
+                call(
+                    &mut a,
+                    now,
+                    pair,
+                    Call::Write {
+                        data: octets(&[7; 10]),
+                        urgent: false,
+                    }
+                ),
+                Ok(())
+            );
+            exchange(&mut a, &mut b, now);
+        }
+        let mut one = One(Some(Command::Call {
+            pair: theirs,
+            call: Call::Write {
+                data: octets(b"kept"),
+                urgent: false,
+            },
+        }));
+        let _ = SM::<Command<Buf>>::step(&mut *b, Time(50), &mut one);
+        assert!(one.0.is_none(), "the host took the command");
+        assert!(
+            Source::<Answer>::next(&mut *b).is_none(),
+            "held, not answered"
+        );
+        // Reading makes room; the next step gives the call to the connection.
+        let _ = read_all(&mut b, &theirs);
+        let mut none: One<Command<Buf>> = One(None);
+        let _ = SM::<Command<Buf>>::step(&mut *b, Time(51), &mut none);
+        assert!(matches!(
+            Source::<Answer>::next(&mut *b),
+            Some(Answer::Called { result: Ok(()), .. })
+        ));
+        exchange(&mut a, &mut b, 52);
+        assert!(data(&mut a, &pair).ends_with(b"kept"));
+    });
+}

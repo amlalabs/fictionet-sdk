@@ -269,7 +269,7 @@ public import FictionetEngineTcp.Groups.host_TcpHost_listener_for
 public import FictionetEngineTcp.Groups.host_TcpHost_quiet
 public import FictionetEngineTcp.Groups.host_TcpHost_recover_loop0
 public import FictionetEngineTcp.Groups.host_TcpHost_bind
-public import FictionetEngineTcp.Groups.host_TcpHost_unbind
+public import FictionetEngineTcp.Groups.host_TcpHost_detach_loop
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreEndpointsSuitableOutbound_suitable
 public import FictionetEngineTcp.Groups.host_TcpHost_call
 public import FictionetEngineTcp.Groups.host_TcpHost_max_sizes

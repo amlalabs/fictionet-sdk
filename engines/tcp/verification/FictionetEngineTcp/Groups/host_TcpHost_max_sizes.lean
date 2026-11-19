@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_TcpHost_recover_loop0
 public import FictionetEngineTcp.Groups.host_TcpHost_bind
-public import FictionetEngineTcp.Groups.host_TcpHost_unbind
+public import FictionetEngineTcp.Groups.host_TcpHost_detach_loop
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreEndpointsSuitableOutbound_suitable
 public import FictionetEngineTcp.Groups.host_TcpHost_call
 @[expose] public section

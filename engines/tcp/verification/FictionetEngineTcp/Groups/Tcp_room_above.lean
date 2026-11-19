@@ -150,31 +150,32 @@ def host.TcpHost.above
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) («at» : Std.Usize) (now : fictionet_core.Time)
   (call : types.Command B) :
-  Result (Bool × (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV
-    RECV_WORDS IPQ USERQ DEFER))
+  Result ((Option (types.Command B)) × (host.TcpHost P B W N M H SLOTS SENT
+    SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
   := do
   let (o, get_mut_back) ←
     fictionet_core.table.Table.get_mut self.connections «at»
-  let (t, taken) ←
+  let (t, one) ←
     match o with
     | none => let t1 := get_mut_back none
-              ok (t1, false)
+              ok (t1, some call)
     | some row =>
       do
-      let (_, t1, one) ←
+      let (_, t1, one1) ←
         Tcp.Insts.Fictionet_coreSMDownCommand.step coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst
           (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
           (fictionet_core.endpoints.One.Insts.Fictionet_coreSource
           (fictionet_core.stack.Down (types.Command B))) row.engine now (some
           call)
-      let taken1 := core.option.Option.is_none one
       let t2 := get_mut_back (some { row with engine := t1 })
-      ok (t2, taken1)
+      ok (t2, one1)
   let self1 ←
     host.TcpHost.after fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst WorldInst { self with connections := t } «at»
-  ok (taken, self1)
+  match one with
+  | none => ok (none, self1)
+  | some d => ok (some d, self1)
 
 end fictionet_engine_tcp

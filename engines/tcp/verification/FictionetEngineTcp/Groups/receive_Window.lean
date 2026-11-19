@@ -12,6 +12,7 @@ public import FictionetEngineTcp.Groups.host_index_Hashed
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.types_Outgoing
 public import FictionetEngineTcp.Groups.host_Config
@@ -96,6 +97,7 @@ structure host.TcpHost (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize)
   report : Option (host.IpOutput B)
   report_turn : Bool
   pending : Option fictionet_core.endpoints.Advice
+  held : Option (host.SocketPair × (types.Command B))
   located : Option (host.SocketPair × Std.Usize)
   sending : fictionet_core.queue.Queue Std.Usize M
   earliest : Option fictionet_core.Time
