@@ -143,6 +143,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustLinksRemove
 @[default_target] lean_lib IpRustFreeSlot
 @[default_target] lean_lib IpRustTickHistories
+@[default_target] lean_lib IpRustDueReports
 @[default_target] lean_lib IpRustClip
 @[default_target] lean_lib IpRustSendHead
 @[default_target] lean_lib IpRustSendOptions
