@@ -1,4 +1,5 @@
 import Http2EngineTable
+import Http2EngineWire
 
 /-! # The translated sweep is the spec's `sweep`
 
@@ -103,11 +104,11 @@ theorem retirable_eq (bytes : B → List UInt8) (h : Represents bytes x a) (k : 
       cases e : octetsOf x.arena (heldOf x.streams s) with
       | nil => rw [e] at hlen; simp at hlen ⊢; omega
       | cons b bs => rw [e] at hlen; simp at hlen ⊢; omega
-    obtain ⟨ws, hw, haw, -⟩ := h.wire
+    obtain ⟨ws, wos, wfs, hw, -, -, haw, -⟩ := h.wire
     obtain ⟨es, os, fs, is, he, -, -, -, hae, -⟩ := h.events
     obtain ⟨bs, hb, hab⟩ := h.processFields
     have hwire : a.wire.isEmpty = decide (x.wire.len.val = 0) := by
-      rw [haw, hw.len]; cases ws <;> simp
+      rw [haw, Http2EngineWire.isEmpty_transmissionsOf, hw.len]; cases ws <;> simp
     have hev : a.events.isEmpty = decide (x.events.len.val = 0) := by
       rw [hae, isEmpty_noticesOf, he.len]; cases es <;> simp
     have hpf : a.processFields.isEmpty = decide (x.blocks.len.val = 0) := by

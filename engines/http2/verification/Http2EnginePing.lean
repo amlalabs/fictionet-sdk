@@ -795,12 +795,12 @@ theorem ping_steps (bytes : B → List UInt8) (d : Std.Array U8 8#usize) :
       have hp := (hstep _).mp rfl
       simp only [hfit, Bool.false_eq_true, ↓reduceIte] at hp
       simp [fictionet_engine_http2.Http2.step, ← hp, hfit]
-    · obtain ⟨ws, hws, haw, hlen⟩ := h.wire
+    · obtain ⟨ws, wos, wfs, hws, hwos, hwfs, haw, hwc, hag⟩ := h.wire
       have hd' := fits_descriptors a a' hfit
       simp only [descriptorsFit, Bool.and_eq_true, decide_eq_true_eq] at hd'
       have hwk := hd'.1.1.1
       rw [h.outputLimit] at hwk
-      have hwl : a'.wire.length = ws.length + 1 := by simp [a', haw]
+      have hwl : a'.wire.length = ws.length + 1 := by simp [a', haw, Http2EngineWire.length_transmissionsOf]
       have hroom : ws.length < x.wire.slots.val.length := by
         rw [h.wireRoom]; unfold queueCapacity; simp only [outputWork] at hwk; omega
       have hres := fits_resources a a' hfit
@@ -822,13 +822,14 @@ theorem ping_steps (bytes : B → List UInt8) (d : Std.Array U8 8#usize) :
           pingRoom := hpa.room
           pings := hpa.pings
           pingClosed := hpa.closed
-          wire := ⟨ws ++ [.Ping false d], hrh, by simp [a', haw, Http2EngineView.transmission, bs],
+          wire := ⟨ws ++ [.Ping false d], wos, wfs, hrh, hwos, hwfs,
             by
-              intro w hw
-              simp only [List.mem_append, List.mem_singleton] at hw
-              rcases hw with hw | hw
-              · exact hlen w hw
-              · subst hw; trivial⟩
+              rw [Http2EngineWire.transmissionsOf_snoc bytes x.role ws wos wfs _ hag hwc]
+              simp [a', haw, Http2EngineView.transmission, bs],
+            by rw [Http2EngineWire.wireCarried_append, hwc]; rfl,
+            by simpa using (Http2EngineWire.wireAgrees_append bytes [.Ping false d] []
+              (by exact ⟨trivial, trivial⟩) ws wfs hag (congrArg Prod.snd hwc))⟩
+          wireFieldsRoom := h.wireFieldsRoom
           queuedBytes := by
             show q.val = queuedBytes a'
             rw [hqv, hqa, h.queuedBytes]; rfl

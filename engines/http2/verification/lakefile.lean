@@ -20,6 +20,8 @@ package http2Spec where
 @[default_target] lean_lib FictionetEngineHttp2
 -- The translated engine against the spec: the relation, the table and the steps.
 @[default_target] lean_lib Http2EngineView
+-- The queued transmissions and the field lists the wire keeps for them.
+@[default_target] lean_lib Http2EngineWire
 @[default_target] lean_lib Http2EngineArena
 @[default_target] lean_lib Http2EngineTable
 @[default_target] lean_lib Http2EngineSweep
