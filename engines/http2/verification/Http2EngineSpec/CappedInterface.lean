@@ -100,7 +100,6 @@ theorem contentAfter_capState (s : Interface.State) (input : Interface.Input) (n
   unfold contentAfter
   simp only [capConn_streams, capRec_received, capRec_failed, capRec_delivered, lookup_capConn,
     capState_engine, capState_content]
-  all_goals rfl
 
 @[simp] theorem enqueue_capState (s : Interface.State) (input : Interface.Input) (c' : Connection)
     (new : List Transmission) :
