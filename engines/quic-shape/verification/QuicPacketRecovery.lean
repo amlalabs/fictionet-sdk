@@ -340,25 +340,29 @@ theorem receive_with_recovery_spec {A R S : Type} (crypto : Aead A) (inst : Stre
 /-- Successful frame processing passes the draft directly to the next frame.
 The retirement at the end of the loop cannot run between these two calls. -/
 theorem frame_walk_continue (space : PacketSpace) (streams : Streams) (peer : PeerIds)
-    (payload : Slice U8) (now delay : U64) (summary : Summary) (position next : Usize)
+    (walk : Walk) (payload : Slice U8) (context : AckContext) (position next : Usize)
     (more : position < Slice.len payload)
-    (space' : PacketSpace) (streams' : Streams) (peer' : PeerIds) (summary' : Summary)
-    (decoded : read_frame space streams peer payload position ⟨now, delay⟩ summary =
-      ok (.Ok next, space', streams', peer', summary')) :
-    read_frames_in_order_loop space streams peer payload now delay summary position =
-      read_frames_in_order_loop space' streams' peer' payload now delay summary' next := by
+    (space' : PacketSpace) (streams' : Streams) (peer' : PeerIds) (walk' : Walk)
+    (decoded : read_frame space streams peer walk payload position context =
+      ok (.Ok next, space', streams', peer', walk')) :
+    read_frames_in_order_loop space streams peer walk payload context position =
+      read_frames_in_order_loop space' streams' peer' walk' payload context next := by
   rw [read_frames_in_order_loop.eq_1]
   simp [more, decoded]
 
 /-- Retirement happens after the last frame, and only if an ACK was read. -/
 theorem frame_walk_finish (space : PacketSpace) (streams : Streams) (peer : PeerIds)
-    (payload : Slice U8) (now delay : U64) (summary : Summary) (position : Usize)
+    (walk : Walk) (payload : Slice U8) (context : AckContext) (position : Usize)
     (done : ¬ position < Slice.len payload) :
-    read_frames_in_order_loop space streams peer payload now delay summary position =
-      if summary.ranges.val = 0 then ok (core.result.Result.Ok summary, space, streams, peer)
+    read_frames_in_order_loop space streams peer walk payload context position =
+      if walk.summary.ranges.val = 0 then ok (core.result.Result.Ok (), space, streams, peer, walk)
       else (do
-        let retired ← space.retire
-        ok (core.result.Result.Ok summary, retired, streams, peer)) := by
+        let delay ← rtt_loss_delay walk.recovery.rtt
+        let (detected, ready, stats) ← space.detect_lost streams context.now_ms delay walk.summary
+        let timer ← if stats.lost != walk.summary.lost then ok context.now_ms else ok walk.recovery.timer_set
+        let retired ← detected.retire
+        ok (core.result.Result.Ok (), retired, ready, peer,
+          { recovery := { walk.recovery with timer_set := timer }, summary := stats })) := by
   rw [read_frames_in_order_loop.eq_1]
   simp [done]
 
@@ -438,27 +442,30 @@ delivers its precise range and FIN. Re-observing the settled row delivers
 nothing. The other packet remains outstanding. -/
 theorem late_ack_run (s : PacketSpace) :
     ∃ stats repeatedStats,
-      (retained s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+      (retained s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
         ok (settled s, stats) ∧
       stats.acked = 1#u64 ∧
-      (settled s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+      (settled s).acknowledge 41#u64 ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
         ok (settled s, repeatedStats) ∧ repeatedStats.acked = 0#u64 ∧
       (snapshot (retained s)).deliver sink (settled s) [] =
         ok [⟨41, 0, 6#u64, 2#u64, true, .Acknowledged⟩] ∧
-      (snapshot (settled s)).deliver sink (settled s) [] = ok [] := by
-  obtain ⟨⟨after, stats⟩, ran, row, atSlot, updated, counted, _⟩ := TableProofs.ok_of_spec
+      (snapshot (settled s)).deliver sink (settled s) [] = ok [] ∧
+      stats.acked_eliciting.val = (if s.sent_eliciting.val.getD 127 false then 1 else 0) ∧
+      stats.newly = 41#u64 ∧ repeatedStats.acked_eliciting = 0#u64 ∧ repeatedStats.newly = 0#u64 := by
+  obtain ⟨⟨after, stats⟩, ran, row, atSlot, updated, counted, _, eliciting, newly⟩ := TableProofs.ok_of_spec
     (QuicShapeProofs.acknowledge_after_loss_spec (retained s)
-      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (retained_ring s)
+      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (retained_ring s)
       (by change (41 : Nat) ≤ 41; decide) (by change (41 : Nat) < 41 + 2; decide)
       (by simp [retained, Array.repeat]) (by simp [retained, Array.repeat])
-      (by change (0 : Nat) < U64.max; scalar_tac) (by change (0 : Nat) < U64.max; scalar_tac))
+      (by change (0 : Nat) < U64.max; scalar_tac) (by change (0 : Nat) < U64.max; scalar_tac)
+      (fun _ => by change (0 : Nat) < U64.max; scalar_tac))
   have slot : row = 127#usize := UScalar.eq_of_val_eq (by simpa [retained] using atSlot)
   subst row
   change after = settled s at updated
   subst after
-  obtain ⟨⟨after, repeatedStats⟩, duplicate, unchanged, duplicateCount, _⟩ :=
+  obtain ⟨⟨after, repeatedStats⟩, duplicate, unchanged, duplicateCount, _, duplicateEliciting, duplicateNewly⟩ :=
     TableProofs.ok_of_spec (QuicShapeProofs.acknowledge_duplicate_spec (settled s)
-      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (settled_ring s)
+      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ 41#u64 (settled_ring s)
       (by change (41 : Nat) ≤ 41; decide) (by change (41 : Nat) < 41 + 2; decide)
       (by simp [settled, retained, Array.repeat]) (by change (0 : Nat) < U64.max; scalar_tac))
   change after = settled s at unchanged
@@ -473,7 +480,8 @@ theorem late_ack_run (s : PacketSpace) :
     simpa [late_events, record] using firstEvents
   have secondExact : second = [] := by simpa [settled_events] using secondEvents
   exact ⟨stats, repeatedStats, ran, UScalar.eq_of_val_eq counted, duplicate, duplicateCount,
-    firstExact ▸ delivered, secondExact ▸ repeated⟩
+    firstExact ▸ delivered, secondExact ▸ repeated, by simpa [retained] using eliciting,
+    newly, duplicateEliciting, duplicateNewly⟩
 
 #print axioms late_ack_run
 

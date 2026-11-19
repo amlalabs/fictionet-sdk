@@ -39,9 +39,12 @@
 
 extern crate alloc;
 
-use fictionet_core::rtt::quic::{Config as RttConfig, Quic as Rtt};
+use fictionet_core::rtt::quic::{
+    Ack as RttAck, Choice as RttChoice, Config as RttConfig, Packet as RttPacket, Quic as Rtt,
+    decode_ack_delay,
+};
 use fictionet_core::rtt::{TimerOutcome, quic::Space as RttSpace};
-use fictionet_core::{Time, TimerTable, serial};
+use fictionet_core::{Table, Time, TimerTable, serial};
 
 mod recovery;
 pub mod stream;
@@ -298,11 +301,17 @@ fn fits_window(acked: bool, largest_acked: u64, number: u64, window: u64) -> boo
 }
 
 /// What processing a packet's frames found.
+#[derive(Clone, Copy)]
 pub struct Summary {
     pub eliciting: bool,
     pub stream_bytes: u64,
     /// Sent packets newly acknowledged.
     pub acked: u64,
+    /// Sent ack-eliciting packets newly acknowledged.
+    pub acked_eliciting: u64,
+    /// The packet number most recently acknowledged for the first time,
+    /// meaningful once `acked` is nonzero.
+    pub newly: u64,
     /// Sent packets declared lost.
     pub lost: u64,
     /// Sent-packet rows the ACK and loss walks looked at (RFC 9000 section
@@ -318,6 +327,8 @@ impl Summary {
             eliciting: false,
             stream_bytes: 0,
             acked: 0,
+            acked_eliciting: 0,
+            newly: 0,
             lost: 0,
             visited: 0,
             ranges: 0,
@@ -347,9 +358,122 @@ struct ShortPacket {
     stream_budget_bytes: usize,
 }
 
-struct AckTiming {
-    now_ms: u64,
-    loss_delay_ms: u64,
+/// What one well-formed ACK frame decoded to, after its ranges were marked.
+struct AckRead {
+    /// The position after the frame.
+    end: usize,
+    /// The Largest Acknowledged field.
+    largest: u64,
+    /// The ACK Delay field, before scaling.
+    delay: u64,
+    /// The send time of the largest acknowledged packet when this frame
+    /// acknowledged it for the first time (RFC 9002 section 5.1).
+    fresh_largest: Option<u64>,
+}
+
+/// The facts an ACK frame's recovery update reads (RFC 9002 sections 5.3
+/// and 6.2.1, Appendix A.7): the clock, and the peer's ACK delay encoding.
+pub struct AckContext {
+    pub now_ms: u64,
+    /// The peer's ack_delay_exponent (RFC 9000 section 18.2).
+    pub ack_delay_exponent: u8,
+    /// The peer's max_ack_delay in milliseconds.
+    pub max_ack_delay: u64,
+    pub confirmed: bool,
+    pub client: bool,
+    /// A client knows the server validated its address (RFC 9002 Appendix
+    /// A.8, PeerCompletedAddressValidation).
+    pub peer_validated: bool,
+}
+
+/// RFC 9002 sections 5 and 6.2: the RTT estimates with the PTO backoff
+/// (core's `Quic`), and when the PTO timer was last set. A packet's frame
+/// walk updates a copy, kept only if every frame is accepted.
+#[derive(Clone, Copy)]
+pub struct Recovery {
+    pub rtt: Rtt,
+    /// The `timerSet` of the connection spec: when the loss detection timer
+    /// was last set by a send, an ACK that newly acknowledged a packet, or a
+    /// loss.
+    pub timer_set: u64,
+}
+
+/// RFC 9002 sections 6.1.1 and 6.1.2: nine eighths of the larger of the
+/// latest and smoothed RTT, at least one millisecond (`LossDelay`).
+pub fn rtt_loss_delay(rtt: &Rtt) -> u64 {
+    let smoothed = rtt.smoothed_rtt();
+    let larger = match rtt.latest_rtt() {
+        Some(latest) => {
+            if latest > smoothed {
+                latest
+            } else {
+                smoothed
+            }
+        }
+        None => smoothed,
+    };
+    let delay = larger.saturating_add(larger / 8);
+    if delay == 0 { 1 } else { delay }
+}
+
+/// RFC 9002 sections 5.1 to 5.3 and 6.2.1, Appendix A.7 (OnAckReceived),
+/// the connection spec's `AckRecovery`: after an ACK frame whose ranges are
+/// marked, take an RTT sample if the frame newly acknowledged its largest
+/// packet and an ack-eliciting one, and if it newly acknowledged anything,
+/// set the timer again and reset the backoff unless the client is unsure
+/// that the server validated its address. `before` is the walk's summary
+/// before the frame.
+fn ack_recovery(
+    recovery: &mut Recovery,
+    space: &PacketSpace,
+    read: &AckRead,
+    before: &Summary,
+    after: &Summary,
+    timing: &AckContext,
+) {
+    if after.acked == before.acked {
+        return;
+    }
+    let (number, sent_at) = match read.fresh_largest {
+        Some(sent_at) => (read.largest, sent_at),
+        None => (after.newly, space.sent_time[space.slot(after.newly)]),
+    };
+    let mut newly: Table<u64, RttPacket, 1> = Table::new();
+    // A one-row table always has room.
+    let _ = newly.insert(
+        number,
+        RttPacket {
+            path: 0,
+            sent_at,
+            eliciting: after.acked_eliciting != before.acked_eliciting,
+        },
+    );
+    // `Connection::new` refuses an exponent above 20 and a varint is below
+    // 2^62, so the decode always succeeds.
+    let delay = match decode_ack_delay(timing.ack_delay_exponent, read.delay) {
+        Some(delay) => delay,
+        None => return,
+    };
+    let ack = RttAck {
+        space: RttSpace::Application,
+        path: 0,
+        largest: read.largest,
+        newly: &newly,
+        received_at: timing.now_ms,
+        processed_at: timing.now_ms,
+        delayed_for_keys: false,
+        confirmed: timing.confirmed,
+        delay,
+        max_ack_delay: timing.max_ack_delay,
+        client: timing.client,
+        peer_validated: timing.peer_validated,
+    };
+    let choice = RttChoice {
+        ignore_initial_delay: false,
+        skip_undercut: false,
+    };
+    recovery.rtt = Rtt::receive(recovery.rtt, &choice, &ack);
+    recovery.timer_set = timing.now_ms;
 }
 
 /// RFC 9000 section 12.3 and RFC 9002 section 2: one packet number space.
@@ -545,6 +669,10 @@ impl PacketSpace {
         }
         self.sent_acknowledged[row] = true;
         summary.acked += 1;
+        summary.newly = number;
+        if self.sent_eliciting[row] {
+            summary.acked_eliciting += 1;
+        }
         if self.sent_outstanding[row] {
             self.sent_outstanding[row] = false;
             let bytes = self.sent_bytes[row];
@@ -565,32 +693,46 @@ impl PacketSpace {
         loss_delay: u64,
         summary: &mut Summary,
     ) -> Result<usize, Error> {
-        let timing = AckTiming {
-            now_ms: now,
-            loss_delay_ms: loss_delay,
-        };
-        let end = match self.read_ack_frame(streams, payload, at, ecn, &timing, summary) {
-            Ok(end) => end,
+        let read = match self.read_ack_frame(streams, payload, at, ecn, summary) {
+            Ok(read) => read,
             Err(error) => return Err(error),
         };
+        self.detect_lost(streams, now, loss_delay, summary);
         self.retire();
-        Ok(end)
+        Ok(read.end)
     }
 
+    /// The send time of `number` if it is tracked and not yet acknowledged.
+    fn unacknowledged_sent_at(&self, number: u64) -> Option<u64> {
+        if number < self.base {
+            return None;
+        }
+        if number - self.base >= self.len as u64 {
+            return None;
+        }
+        let row = self.slot(number);
+        if self.sent_acknowledged[row] {
+            return None;
+        }
+        Some(self.sent_time[row])
+    }
+
+    /// Decodes and validates one ACK frame, marks what it covers and
+    /// settles acknowledged FINs. Loss detection is the caller's, after
+    /// the recovery update (RFC 9002 Appendix A.7).
     fn read_ack_frame(
         &mut self,
         streams: &mut Streams,
         payload: &[u8],
         at: usize,
         ecn: bool,
-        timing: &AckTiming,
         summary: &mut Summary,
-    ) -> Result<usize, Error> {
+    ) -> Result<AckRead, Error> {
         let (largest, at) = match read_varint(payload, at) {
             Some(v) => v,
             None => return Err(Error::FrameEncoding),
         };
-        let (_delay, at) = match read_varint(payload, at) {
+        let (delay, at) = match read_varint(payload, at) {
             Some(v) => v,
             None => return Err(Error::FrameEncoding),
         };
@@ -618,14 +760,19 @@ impl PacketSpace {
         if largest >= self.next {
             return Err(Error::ProtocolViolation);
         }
+        let fresh_largest = self.unacknowledged_sent_at(largest);
         match self.read_ranges(payload, at, largest - first, largest, count, summary) {
             Ok(_) => {}
             Err(e) => return Err(e),
         }
         self.note_largest_acked(largest);
         self.acknowledge_fins(streams, summary);
-        self.detect_lost(streams, timing.now_ms, timing.loss_delay_ms, summary);
-        Ok(frame_end)
+        Ok(AckRead {
+            end: frame_end,
+            largest,
+            delay,
+            fresh_largest,
+        })
     }
 
     fn acknowledge_fins(&self, streams: &mut Streams, summary: &mut Summary) {
@@ -1623,15 +1770,49 @@ fn read_max_stream_data(streams: &mut Streams, payload: &[u8], at: usize) -> Res
     }
 }
 
+/// The state a packet's frame walk carries besides the tables: the staged
+/// recovery estimates and what the frames found so far.
+struct Walk {
+    recovery: Recovery,
+    summary: Summary,
+}
+
+/// One ACK frame at `at` (after its type): mark what it covers, then apply
+/// its recovery update (`AckRecovery`). Returns the position after it.
+fn read_ack_step(
+    space: &mut PacketSpace,
+    streams: &mut Streams,
+    walk: &mut Walk,
+    payload: &[u8],
+    at: usize,
+    ecn: bool,
+    context: &AckContext,
+) -> Result<usize, Error> {
+    let before = walk.summary;
+    let read = match space.read_ack_frame(streams, payload, at, ecn, &mut walk.summary) {
+        Ok(read) => read,
+        Err(error) => return Err(error),
+    };
+    ack_recovery(
+        &mut walk.recovery,
+        space,
+        &read,
+        &before,
+        &walk.summary,
+        context,
+    );
+    Ok(read.end)
+}
+
 /// One frame at `at`. Returns the position after it.
 fn read_frame(
     space: &mut PacketSpace,
     streams: &mut Streams,
     peer: &mut PeerIds,
+    walk: &mut Walk,
     payload: &[u8],
     at: usize,
-    timing: &AckTiming,
-    summary: &mut Summary,
+    context: &AckContext,
 ) -> Result<usize, Error> {
     let kind = payload[at];
     let after = at + 1;
@@ -1639,18 +1820,18 @@ fn read_frame(
         return Ok(after);
     }
     if kind == 0x02 {
-        return space.read_ack_frame(streams, payload, after, false, timing, summary);
+        return read_ack_step(space, streams, walk, payload, after, false, context);
     }
     if kind == 0x03 {
-        return space.read_ack_frame(streams, payload, after, true, timing, summary);
+        return read_ack_step(space, streams, walk, payload, after, true, context);
     }
-    summary.eliciting = true;
+    walk.summary.eliciting = true;
     if kind == 0x01 {
         return Ok(after);
     }
     if kind >= 0x08 {
         if kind <= 0x0f {
-            return read_stream(streams, payload, after, kind, summary);
+            return read_stream(streams, payload, after, kind, &mut walk.summary);
         }
     }
     if kind == 0x10 {
@@ -1665,14 +1846,15 @@ fn read_frame(
     Err(Error::Unsupported)
 }
 
-/// RFC 9000 section 12.4: the frames of a payload, in order.
+/// RFC 9000 section 12.4: the frames of a payload, in order. The tables
+/// and `recovery` change only if every frame is accepted.
 pub fn read_frames(
     space: &mut PacketSpace,
     streams: &mut Streams,
     peer: &mut PeerIds,
+    recovery: &mut Recovery,
     payload: &[u8],
-    now: u64,
-    loss_delay: u64,
+    context: &AckContext,
 ) -> Result<Summary, Error> {
     if !payload.is_empty() {
         let kind = payload[0];
@@ -1693,19 +1875,24 @@ pub fn read_frames(
     let mut space_draft = *space;
     let mut stream_draft = *streams;
     let mut peer_draft = *peer;
+    let mut walk = Walk {
+        recovery: *recovery,
+        summary: Summary::new(),
+    };
     match read_frames_in_order(
         &mut space_draft,
         &mut stream_draft,
         &mut peer_draft,
+        &mut walk,
         payload,
-        now,
-        loss_delay,
+        context,
     ) {
-        Ok(summary) => {
+        Ok(()) => {
             *space = space_draft;
             *streams = stream_draft;
             *peer = peer_draft;
-            Ok(summary)
+            *recovery = walk.recovery;
+            Ok(walk.summary)
         }
         Err(error) => Err(error),
     }
@@ -1715,28 +1902,33 @@ fn read_frames_in_order(
     space: &mut PacketSpace,
     streams: &mut Streams,
     peer: &mut PeerIds,
+    walk: &mut Walk,
     payload: &[u8],
-    now: u64,
-    loss_delay: u64,
-) -> Result<Summary, Error> {
-    let timing = AckTiming {
-        now_ms: now,
-        loss_delay_ms: loss_delay,
-    };
-    let mut summary = Summary::new();
+    context: &AckContext,
+) -> Result<(), Error> {
     let mut at = 0;
     while at < payload.len() {
-        at = match read_frame(space, streams, peer, payload, at, &timing, &mut summary) {
+        at = match read_frame(space, streams, peer, walk, payload, at, context) {
             Ok(next) => next,
             Err(e) => return Err(e),
         };
     }
-    // A later ACK frame in this packet can still settle a packet that an
-    // earlier frame declared lost. Retire only once the frame sequence ends.
-    if summary.ranges != 0 {
+    if walk.summary.ranges != 0 {
+        // RFC 9002 Appendix A.7: losses are detected after every ACK frame's
+        // RTT update, with the threshold of the updated estimates
+        // (`LossAllowed` reads the RTT after the packet). A later ACK frame
+        // in this packet can still settle a packet an earlier frame left
+        // outstanding, so detection and retirement wait for the sequence.
+        let lost = walk.summary.lost;
+        let delay = rtt_loss_delay(&walk.recovery.rtt);
+        space.detect_lost(streams, context.now_ms, delay, &mut walk.summary);
+        if walk.summary.lost != lost {
+            // `Step.lost` sets the timer again (Appendix A.9).
+            walk.recovery.timer_set = context.now_ms;
+        }
         space.retire();
     }
-    Ok(summary)
+    Ok(())
 }
 
 /// What a received packet's protection removal yields.
@@ -1846,7 +2038,10 @@ pub struct Config {
     pub local_cid_len: usize,
     pub peer_cid: [u8; CID],
     pub peer_cid_len: usize,
+    /// The peer's max_ack_delay in milliseconds; also this endpoint's ACK delay.
     pub max_ack_delay: u64,
+    /// The peer's ack_delay_exponent (RFC 9000 section 18.2), at most 20.
+    pub ack_delay_exponent: u8,
     /// Negotiated idle timeout in milliseconds, or zero if disabled.
     pub idle_timeout: u64,
     pub active_cid_limit: usize,
@@ -1883,11 +2078,13 @@ pub struct Connection<A> {
     pub peer_ids: PeerIds,
     pub streams: Streams,
     pub timers: TimerTable<TIMER_ROWS>,
-    pub rtt: Rtt,
+    pub recovery: Recovery,
     pub auth_failures: u64,
     pub integrity_limit: u64,
     pub close_error: Option<Error>,
     pub max_ack_delay: u64,
+    /// The peer's ack_delay_exponent.
+    pub peer_ack_delay_exponent: u8,
     pub idle_timeout: u64,
     pub idle_armed_by_send: bool,
 }
@@ -1921,6 +2118,9 @@ impl<A: Aead> Connection<A> {
             return None;
         }
         if config.active_cid_limit < 2 {
+            return None;
+        }
+        if config.ack_delay_exponent > 20 {
             return None;
         }
         if config.peer_bidi_limit.saturating_add(config.peer_uni_limit) > STREAMS as u64 {
@@ -1979,11 +2179,15 @@ impl<A: Aead> Connection<A> {
             ),
             streams,
             timers: TimerTable::new(),
-            rtt: Rtt::new(&RttConfig::default()),
+            recovery: Recovery {
+                rtt: Rtt::new(&RttConfig::default()),
+                timer_set: 0,
+            },
             auth_failures: 0,
             integrity_limit: config.integrity_limit,
             close_error: None,
             max_ack_delay: config.max_ack_delay,
+            peer_ack_delay_exponent: config.ack_delay_exponent,
             idle_timeout: config.idle_timeout,
             idle_armed_by_send: false,
         })
@@ -2000,25 +2204,31 @@ impl<A: Aead> Connection<A> {
     /// RFC 9002 section 6.1.2: nine eighths of the larger of the latest
     /// and smoothed RTT, at least one millisecond.
     pub fn loss_delay(&self) -> u64 {
-        let smoothed = self.rtt.smoothed_rtt();
-        let larger = match self.rtt.latest_rtt() {
-            Some(latest) => {
-                if latest > smoothed {
-                    latest
-                } else {
-                    smoothed
-                }
-            }
-            None => smoothed,
+        rtt_loss_delay(&self.recovery.rtt)
+    }
+
+    /// What an ACK frame of this connection's 1-RTT space is processed
+    /// against at `now`. This connection is confirmed, so the client knows
+    /// the server validated its address (RFC 9002 Appendix A.8).
+    fn ack_context(&self, now: Time) -> AckContext {
+        let client = match self.role {
+            Role::Client => true,
+            Role::Server => false,
         };
-        let delay = larger.saturating_add(larger / 8);
-        if delay == 0 { 1 } else { delay }
+        AckContext {
+            now_ms: now.0,
+            ack_delay_exponent: self.peer_ack_delay_exponent,
+            max_ack_delay: self.max_ack_delay,
+            confirmed: self.confirmed(),
+            client,
+            peer_validated: self.confirmed(),
+        }
     }
 
     /// RFC 9002 section 6.2.1: the PTO period without backoff.
     pub fn pto(&self) -> u64 {
         let confirmed = self.confirmed();
-        let period_ms = self.rtt.base_pto(
+        let period_ms = self.recovery.rtt.base_pto(
             &RttConfig::default(),
             RttSpace::Application,
             confirmed,
@@ -2107,15 +2317,15 @@ impl<A: Aead> Connection<A> {
         if self.application.is_duplicate(opened.number) {
             return Err(ReceiveError::Discard(Discard::Duplicate));
         }
-        let loss_delay = self.loss_delay();
+        let context = self.ack_context(now);
         let payload = &packet[opened.start..opened.start + opened.payload];
         let summary = match read_frames(
             &mut self.application,
             &mut self.streams,
             &mut self.peer_ids,
+            &mut self.recovery,
             payload,
-            now.0,
-            loss_delay,
+            &context,
         ) {
             Ok(s) => s,
             Err(e) => return Err(self.close(e)),
@@ -2205,7 +2415,7 @@ impl<A: Aead> Connection<A> {
             Some(deadline) => deadline.0,
             None => u64::MAX,
         };
-        match self.rtt.pto(
+        match self.recovery.rtt.pto(
             &RttConfig::default(),
             RttSpace::Application,
             true,
@@ -2439,6 +2649,8 @@ impl<A: Aead> Connection<A> {
     fn after_send(&mut self, stream: &SentStream, total: usize, now: Time) -> usize {
         self.application.reclaim_for_send();
         self.application.record_packet(now.0, total as u64, stream);
+        // `recordSend`: a tracked send sets the timer again.
+        self.recovery.timer_set = now.0;
         let row = stream.row as usize;
         if stream.fin {
             self.streams.sent_fin(row);

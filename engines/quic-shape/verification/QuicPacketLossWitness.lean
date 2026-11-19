@@ -4,6 +4,7 @@ public import QuicPacketLoss
 public import QuicAckSyntaxWitness
 import Table
 import QuicStreamSend
+import QuicPacketAckRecovery
 
 @[expose] public section
 
@@ -48,13 +49,13 @@ def second : PacketSpace := added first 1#usize 2#usize 2#u64 10#u64 64#u64 data
 def third : PacketSpace := added second 2#usize 3#usize 3#u64 45#u64 96#u64 data
 def fourth : PacketSpace := added third 3#usize 4#usize 4#u64 50#u64 128#u64 data
 
-private theorem addU64 (left right out : U64) (sum : left.val + right.val = out.val) :
+theorem addU64 (left right out : U64) (sum : left.val + right.val = out.val) :
     left + right = ok out := by
   have fits : left.val + right.val ≤ U64.max := by rw [sum]; scalar_tac
   obtain ⟨result, ran, exactSum⟩ := TableProofs.ok_of_spec (U64.add_spec fits)
   rwa [UScalar.eq_of_val_eq (exactSum.trans sum)] at ran
 
-private theorem addUsize (left right out : Usize) (sum : left.val + right.val = out.val) :
+theorem addUsize (left right out : Usize) (sum : left.val + right.val = out.val) :
     left + right = ok out := by
   have fits : left.val + right.val ≤ Usize.max := by rw [sum]; scalar_tac
   obtain ⟨result, ran, exactSum⟩ := TableProofs.ok_of_spec (Usize.add_spec fits)
@@ -69,13 +70,13 @@ private theorem ringSlot (row : Usize) (within : row.val < 128) :
   rw [Nat.mod_eq_of_lt within] at exactMod
   rwa [UScalar.eq_of_val_eq exactMod] at ran
 
-private theorem writeRow {T : Type} (rows : Array T 128#usize) (row : Usize) (value : T)
+theorem writeRow {T : Type} (rows : Array T 128#usize) (row : Usize) (value : T)
     (inside : row.val < 128) : rows.update row value = ok (rows.set row value) := by
   have present : row.val < rows.val.length := by simpa using inside
   simp [Array.update, List.getElem?_eq_getElem present]
   rfl
 
-private theorem record (space : PacketSpace) (sent : SentStream) (row size : Usize)
+theorem record (space : PacketSpace) (sent : SentStream) (row size : Usize)
     (next time flight : U64) (inside : row.val < 128)
     (tail : space.head.val + space.len.val = row.val)
     (sizeStep : space.len.val + 1 = size.val) (nextStep : space.next.val + 1 = next.val)
@@ -93,9 +94,10 @@ private theorem record (space : PacketSpace) (sent : SentStream) (row size : Usi
     rw [addUsize _ _ 1#usize fins, bind_ok]
 
 def ack : Slice U8 := Slice.from [3#u8, 0#u8, 0#u8, 0#u8] (by scalar_tac)
-def timing : AckTiming := ⟨55#u64, 40#u64⟩
+def now : U64 := 55#u64
+def delay : U64 := 40#u64
 
-def tally : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
+def tally : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
 
 private theorem readOctet (pos next : Usize) (octet : U8) (value : U64)
     (inside : pos.val < ack.length) (read : ack.index_usize pos = ok octet)
@@ -117,7 +119,7 @@ def marked : PacketSpace :=
     in_flight := 96#u64 }
 
 def noted : PacketSpace := { marked with acked_any := true, largest_acked := 3#u64 }
-def markedSummary : Summary := { tally with acked := 1#u64, visited := 1#u64, ranges := 1#u64 }
+def markedSummary : Summary := { tally with acked := 1#u64, acked_eliciting := 1#u64, newly := 3#u64, visited := 1#u64, ranges := 1#u64 }
 def lossSummary : Summary := { markedSummary with visited := 5#u64 }
 
 private theorem fourthRing : QuicShapeProofs.Ring fourth := by
@@ -127,19 +129,21 @@ private theorem fourthRing : QuicShapeProofs.Ring fourth := by
 private theorem markOne : fourth.acknowledge 3#u64 tally =
     ok (marked, { markedSummary with ranges := 0#u64 }) := by
   have counterFits : 0 < U64.max := by scalar_tac
-  obtain ⟨⟨space, stats⟩, ran, row, rowEq, framed, visits, effect⟩ := TableProofs.ok_of_spec
+  obtain ⟨⟨space, stats⟩, ran, row, rowEq, framed, visits, effect, counters⟩ := TableProofs.ok_of_spec
     (QuicShapeProofs.acknowledge_exact fourth fourthRing 3#u64 tally (by decide) (by decide)
-      counterFits (fun _ => counterFits))
+      counterFits (fun _ => counterFits) (fun _ _ => counterFits))
   have last : row = 3#usize := UScalar.eq_of_val_eq rowEq
   subst row
-  dsimp only at effect
+  dsimp only at effect counters
   obtain ⟨state, count, charge⟩ := effect
+  obtain ⟨eliciting, newly⟩ := counters
   have exactFlight : space.in_flight = 96#u64 := UScalar.eq_of_val_eq charge
   have exactCount : stats.acked = 1#u64 := UScalar.eq_of_val_eq count
   have exactVisits : stats.visited = 1#u64 := UScalar.eq_of_val_eq visits
+  have exactEliciting : stats.acked_eliciting = 1#u64 := UScalar.eq_of_val_eq eliciting
   rw [exactFlight] at state
-  change stats = { tally with visited := stats.visited, acked := stats.acked } at framed
-  rw [exactCount, exactVisits] at framed
+  change stats = { tally with visited := stats.visited, acked := stats.acked, acked_eliciting := stats.acked_eliciting, newly := stats.newly } at framed
+  rw [exactCount, exactVisits, exactEliciting, newly] at framed
   rwa [state, framed] at ran
 
 private theorem markRange : fourth.mark_range 3#u64 3#u64 tally =
@@ -221,10 +225,17 @@ theorem loss_after_ack_run (streams : Streams)
     second.record_packet 45#u64 32#u64 data = ok (2#u64, third) ∧
     third.record_packet 50#u64 32#u64 data = ok (3#u64, fourth) ∧
     ∃ after ready stats,
-      fourth.read_ack_frame streams ack 0#usize false timing tally =
+      (do
+        let (out, marked, ready, stats) ← fourth.read_ack_frame streams ack 0#usize false tally
+        match out with
+        | .Err error => ok (core.result.Result.Err error, marked, ready, stats)
+        | .Ok read =>
+          let (after, ready, stats) ← marked.detect_lost ready now delay stats
+          ok (core.result.Result.Ok read.end, after, ready, stats)) =
         ok (.Ok 4#usize, after, ready, stats) ∧
       after.in_flight.val = 32 ∧ after.loss_time_ms = some 85#u64 ∧
       stats.acked.val = 1 ∧ stats.lost.val = 2 ∧ stats.visited.val = 8 ∧
+      stats.acked_eliciting.val = 1 ∧ stats.newly.val = 3 ∧
       (List.range 4).map (fun i => after.sent_outstanding.val.getD i false) = [false, false, true, false] ∧
       ready.send_fin_pending.val.getD 0 false = true := by
   refine ⟨rfl, ?_, ?_, ?_, ?_, ?_⟩
@@ -232,9 +243,15 @@ theorem loss_after_ack_run (streams : Streams)
   · exact record first data 1#usize 2#usize 2#u64 10#u64 64#u64 (by decide) rfl rfl rfl rfl rfl
   · exact record second data 2#usize 3#usize 3#u64 45#u64 96#u64 (by decide) rfl rfl rfl rfl rfl
   · exact record third data 3#usize 4#usize 4#u64 50#u64 128#u64 (by decide) rfl rfl rfl rfl rfl
-  have decoded : fourth.read_ack_frame streams ack 0#usize false timing tally = (do
-      let (after, ready, stats) ← noted.detect_lost streams timing.now_ms timing.loss_delay_ms lossSummary
-      ok (.Ok 4#usize, after, ready, stats)) := by
+  have decoded : fourth.read_ack_frame streams ack 0#usize false tally =
+      ok (.Ok ⟨4#usize, 3#u64, 0#u64, some 50#u64⟩, noted, streams, lossSummary) := by
+    obtain ⟨fresh, freshRun, freshEq⟩ := TableProofs.ok_of_spec
+      (QuicPacketAckRecovery.unacknowledged_sent_at_spec fourth 3#u64 fourthRing)
+    have freshExact : fresh = some 50#u64 := by
+      simpa [QuicPacketAckRecovery.unacknowledged, QuicPacketAckRecovery.sentAt,
+        QuicPacketAckRecovery.physicalSlot, QuicShapeProofs.ackSlot, fourth, third, second, first, added, empty,
+        Array.set_val_eq, Array.repeat_val, List.getD] using freshEq
+    rw [freshExact] at freshRun
     unfold PacketSpace.read_ack_frame
     have preflight : validate_ack_ranges ack 4#usize 3#u64 0#u64 = ok (some 4#usize) := by
       unfold validate_ack_ranges
@@ -246,21 +263,21 @@ theorem loss_after_ack_run (streams : Streams)
       readOctet 2#usize 3#usize 0#u8 0#u64 (by decide) rfl (by decide) rfl rfl,
       readOctet 3#usize 4#usize 0#u8 0#u64 (by decide) rfl (by decide) rfl rfl,
       subU64 3#u64 0#u64 3#u64 (by decide) rfl, ↓reduceIte, skip_ecn,
-      preflight, rangesRead, finsRead,
+      preflight, rangesRead, finsRead, freshRun,
       show marked.note_largest_acked 3#u64 = ok noted by rfl]
-  have ran := detect_lost_spec noted streams timing.now_ms timing.loss_delay_ms lossSummary
+  have ran := detect_lost_spec noted streams now delay lossSummary
     fourthRing (by change 8 ≤ U64.max; scalar_tac) (by change 3 ≤ U64.max; scalar_tac)
-  rw [decoded, ran]
-  rw [bind_ok]
-  refine ⟨(reference noted streams timing.now_ms timing.loss_delay_ms lossSummary).1,
-    (reference noted streams timing.now_ms timing.loss_delay_ms lossSummary).2.1,
-    (reference noted streams timing.now_ms timing.loss_delay_ms lossSummary).2.2, rfl, ?_⟩
+  simp (config := { autoUnfold := true }) only [decoded, bind_ok]
+  rw [ran, bind_ok]
+  refine ⟨(reference noted streams now delay lossSummary).1,
+    (reference noted streams now delay lossSummary).2.1,
+    (reference noted streams now delay lossSummary).2.2, rfl, ?_⟩
   have finBit : streams.send_fin_acknowledged.val[0]'(by simp) = false := by
     simpa [List.getD] using finUnacknowledged
   simp [reference, scanEnd, scanPrefix, scanOne, slotAt, slot, physicalSlot, scanOutstanding,
     lostRow, visit, retryFin, QuicPacketTimers.lossCandidate, clockWord,
     noted, marked, fourth, third, second, first, added, empty, lossSummary, markedSummary, tally,
-    timing, fin, data, finBit, U64.max_eq, Array.set_val_eq, Array.repeat_val,
+    now, delay, fin, data, finBit, U64.max_eq, Array.set_val_eq, Array.repeat_val,
     UScalar.ofNatCore_val_eq, List.getD]
   rfl
 
@@ -277,13 +294,20 @@ theorem initialized_loss_run :
       first.record_packet 10#u64 32#u64 data = ok (1#u64, second) ∧
       second.record_packet 45#u64 32#u64 data = ok (2#u64, third) ∧
       third.record_packet 50#u64 32#u64 data = ok (3#u64, fourth) ∧
-      fourth.read_ack_frame initial.streams ack 0#usize false timing tally =
+      (do
+        let (out, marked, ready, stats) ← fourth.read_ack_frame initial.streams ack 0#usize false tally
+        match out with
+        | .Err error => ok (core.result.Result.Err error, marked, ready, stats)
+        | .Ok read =>
+          let (after, ready, stats) ← marked.detect_lost ready now delay stats
+          ok (core.result.Result.Ok read.end, after, ready, stats)) =
         ok (.Ok 4#usize, after, ready, stats) ∧
       after.in_flight.val = 32 ∧ after.loss_time_ms = some 85#u64 ∧
       stats.acked.val = 1 ∧ stats.lost.val = 2 ∧ stats.visited.val = 8 ∧
+      stats.acked_eliciting.val = 1 ∧ stats.newly.val = 3 ∧
       (List.range 4).map (fun i => after.sent_outstanding.val.getD i false) = [false, false, true, false] ∧
       ready.send_fin_pending.val.getD 0 false = true := by
-  obtain ⟨initial, started, _, _, _, initialSpace, initialFin⟩ :=
+  obtain ⟨initial, started, _, _, _, initialSpace, initialFin, _⟩ :=
     QuicPacketTransitions.confirmed_constructor_run
   obtain ⟨emptySpace, sentFirst, sentSecond, sentThird, sentFourth, after, ready, stats, observed⟩ :=
     loss_after_ack_run initial.streams initialFin

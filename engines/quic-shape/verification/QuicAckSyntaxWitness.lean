@@ -35,8 +35,8 @@ private def ackFields : Prefix truncated 0#usize where
   countRead := readOctet truncated 2#usize 3#usize 1#u8 1#u64 (by decide) rfl (by decide) rfl rfl
   firstRead := readOctet truncated 3#usize 4#usize 0#u8 0#u64 (by decide) rfl (by decide) rfl rfl
 
-public def timing : AckTiming := ⟨2#u64, 375#u64⟩
-public def summary : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
+public def timing : AckContext := ⟨2#u64, 3#u8, 25#u64, true, true, true⟩
+public def summary : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
 
 private def AllPending (s : PacketSpace) : Prop :=
   ∀ n, tracked s n → s.sent_acknowledged.val.getD (ackSlot s n) false = false ∧
@@ -91,7 +91,7 @@ public theorem ack_range_validation_run (streams : Streams) :
       fresh.record_sent 1#u64 32#u64 core.num.U64.MAX 0#u64 = ok (some 0#u64, first) ∧
       first.record_sent 1#u64 32#u64 core.num.U64.MAX 0#u64 = ok (some 1#u64, second) ∧
       second.record_sent 1#u64 32#u64 core.num.U64.MAX 0#u64 = ok (some 2#u64, sent) ∧
-      sent.read_ack_frame streams truncated 0#usize false timing summary =
+      sent.read_ack_frame streams truncated 0#usize false summary =
         ok (.Err .FrameEncoding, sent, streams, summary) ∧
       ∃ marked checked,
         sent.read_ranges twoFields 0#usize 2#u64 2#u64 1#u64 summary =
@@ -118,7 +118,7 @@ public theorem ack_range_validation_run (streams : Streams) :
         (by rw [flightTwo, flightOne, flight]; scalar_tac) secondPending
     refine ⟨fresh, first, second, sent, started, next ▸ sentZero, one ▸ sentOne, two ▸ sentTwo,
       ?_, ?_⟩
-    · apply read_ack_rejects_bad_ranges _ _ _ _ _ _ _ ackFields (by decide)
+    · apply read_ack_rejects_bad_ranges _ _ _ _ _ _ ackFields (by decide)
       intro stop invalid
       change Ranges truncated 4#usize 2 1 stop at invalid
       obtain ⟨gap, length, gapEnd, lengthEnd, gapRead, lengthRead, _, _, _⟩ := invalid
@@ -132,10 +132,11 @@ public theorem ack_range_validation_run (streams : Streams) :
         exact ite_eq_left (by decide)
       rw [missing] at lengthRead
       simp at lengthRead
-    · obtain ⟨⟨result, marked, checked⟩, ran, shape, _, _, _, _, _, _, exactEnd, counted, marks⟩ :=
+    · obtain ⟨⟨result, marked, checked⟩, ran, shape, _, _, _, _, _, _, exactEnd, counted, marks, _⟩ :=
         TableProofs.ok_of_spec (read_ranges_refines sent ringThree twoFields 0#usize 2#u64 2#u64
           1#u64 summary (by decide) (by decide) (by change 256 ≤ U64.max; scalar_tac)
-          (by change 256 ≤ U64.max; scalar_tac) (by change 3 ≤ U64.max; scalar_tac))
+          (by change 256 ≤ U64.max; scalar_tac) (by change 3 ≤ U64.max; scalar_tac)
+          (by change 256 ≤ U64.max; scalar_tac))
       have parsed := (exactEnd 2#usize).mpr two_fields_valid
       change result = .Ok 2#usize at parsed
       have consistent : AckConsistent sent := by
@@ -206,7 +207,8 @@ public theorem ack_fin_run (streams : Streams) : ∃ fresh sent marked checked a
     contradiction
   obtain ⟨⟨marked, checked⟩, markRun, shape, walk, applyMark⟩ := TableProofs.ok_of_spec
     (mark_range_refines sent sentRing 0#u64 0#u64 summary
-      (by change 128 ≤ U64.max; scalar_tac) (by change 128 ≤ U64.max; scalar_tac))
+      (by change 128 ≤ U64.max; scalar_tac) (by change 128 ≤ U64.max; scalar_tac)
+      (by change 128 ≤ U64.max; scalar_tac))
   have marks := applyMark consistent
   change Marks marked sent (fun n => (0 : Nat) ≤ n ∧ n ≤ 0) at marks
   change SameShape marked sent at shape
@@ -280,14 +282,14 @@ private def ecnFields : Prefix missingCe 1#usize where
 /-- The translated ECN preflight stops before a following PING. With
 the CE count missing, the public frame walk refuses an ACK of a real
 outstanding packet and preserves the initial flight charge. -/
-public theorem ack_ecn_validation_run (streams : Streams) (peer : PeerIds) :
+public theorem ack_ecn_validation_run (streams : Streams) (peer : PeerIds) (recovery : Recovery) :
     skip_ecn countsThenPing 0#usize true = ok (some 3#usize) ∧
     ∃ fresh sent,
       PacketSpace.new = ok fresh ∧
       fresh.record_sent 1#u64 32#u64 core.num.U64.MAX 0#u64 = ok (some 0#u64, sent) ∧
       sent.in_flight.val = 32 ∧
-      read_frames sent streams peer missingCe 2#u64 375#u64 =
-        ok (.Err .FrameEncoding, sent, streams, peer) := by
+      read_frames sent streams peer recovery missingCe timing =
+        ok (.Err .FrameEncoding, sent, streams, peer, recovery) := by
   constructor
   · obtain ⟨_, ran, tail, _⟩ := TableProofs.ok_of_spec
       (skip_ecn_spec countsThenPing 0#usize true (by decide))
@@ -311,9 +313,9 @@ public theorem ack_ecn_validation_run (streams : Streams) (peer : PeerIds) :
         unfold read_varint
         exact ite_eq_left (by decide)
       simp [EcnTail, read0, read1, absent]
-    have refused := read_ack_rejects_bad_ecn sent streams missingCe 1#usize timing summary
+    have refused := read_ack_rejects_bad_ecn sent streams missingCe 1#usize summary
       ecnFields 5#usize (by decide) rfl invalid
-    exact read_frames_first_ack_refusal sent streams peer missingCe true 2#u64 375#u64
+    exact read_frames_first_ack_refusal sent streams peer recovery missingCe true timing
       (by decide) rfl .FrameEncoding refused
 
 end QuicAckSyntax.Witness
