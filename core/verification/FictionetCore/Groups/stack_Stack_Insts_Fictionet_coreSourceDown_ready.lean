@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_example_Evens
+public import FictionetCore.Groups.stack_Down_constructor
 public import FictionetCore.Groups.stack_example_Slot
 public import FictionetCore.Groups.stack_example_Clear
 public import FictionetCore.Groups.stack_Side

@@ -12,7 +12,7 @@ open indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject
 
 namespace JoseIndexedAgreement
 
-private theorem SiblingChain.unique {capacity : Usize} {doc : indexed.IndexedObject capacity}
+theorem SiblingChain.unique {capacity : Usize} {doc : indexed.IndexedObject capacity}
     {cursor lhs rhs} (left : SiblingChain doc cursor lhs) (right : SiblingChain doc cursor rhs) :
     lhs = rhs := by
   induction left generalizing rhs with

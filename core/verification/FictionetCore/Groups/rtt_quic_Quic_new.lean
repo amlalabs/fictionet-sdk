@@ -28,16 +28,15 @@ namespace fictionet_core
     Visibility: public -/
 def rtt.quic.Quic.new (cfg : rtt.quic.Config) : Result rtt.quic.Quic := do
   let i ← lift (UScalar.cast .U128 cfg.initial_rtt)
-  let i1 ← i + 1#u128
-  let i2 ← i1 / 2#u128
-  let i3 ← lift (UScalar.cast .U64 i2)
+  let i1 ← core.num.U128.div_ceil i 2#u128
+  let i2 ← lift (UScalar.cast .U64 i1)
   ok
     {
       sampled := false,
       latest := 0#u64,
       minimum := 0#u64,
       smoothed := cfg.initial_rtt,
-      variation := i3,
+      variation := i2,
       count := 0#u8
     }
 

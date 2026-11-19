@@ -75,6 +75,13 @@ def digestWire (digest : String) : String :=
 
 example : signatureBase noStructuredFields demoRequest digestInput = .ok (digestWire "sha-256=:AA==:") := by cbv
 
+/-- RFC 9421 §2.1 canonicalizes leading and trailing whitespace in a covered field. -/
+theorem coveredWhitespace_preservesBase : signatureBase noStructuredFields
+    { demoRequest with target := { demoRequest.target with
+        headers := demoRequest.target.headers.map fun (name, value) =>
+          (name, if name == "Content-Digest" then octets "\tsha-256=:AA==: " else value) } }
+    digestInput = signatureBase noStructuredFields demoRequest digestInput := by cbv
+
 example : signatureBase noStructuredFields
     { demoRequest with target := { demoRequest.target with
         headers := demoRequest.target.headers ++ [("Authorization", octets "AAuth session")] } }

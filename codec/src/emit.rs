@@ -50,9 +50,10 @@ impl<const N: usize, E> PutUint<N, E> {
     const WIDTH: () = assert!(N >= 1 && N <= 8, "a number has 1 to 8 bytes");
 
     /// An emitter with all of the number left to write.
+    #[must_use]
     pub const fn new(value: u64) -> Self {
         let () = Self::WIDTH;
-        PutUint {
+        Self {
             value,
             at: 0,
             order: PhantomData,
@@ -84,6 +85,7 @@ pub struct PutBytes<'a> {
 
 impl<'a> PutBytes<'a> {
     /// An emitter with all of `bytes` left to write.
+    #[must_use]
     pub const fn new(bytes: &'a [u8]) -> Self {
         PutBytes { rest: bytes }
     }
@@ -94,13 +96,11 @@ impl Emit for PutBytes<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let count = self.rest.len().min(out.len());
         let rest = self.rest;
-        let now = match rest.get(..count) {
-            Some(now) => now,
-            None => return (0, rest.is_empty()),
+        let Some(now) = rest.get(..count) else {
+            return (0, rest.is_empty());
         };
-        let later = match rest.get(count..) {
-            Some(later) => later,
-            None => return (0, rest.is_empty()),
+        let Some(later) = rest.get(count..) else {
+            return (0, rest.is_empty());
         };
         if let Some(to) = out.get_mut(..count) {
             to.copy_from_slice(now);
@@ -119,8 +119,9 @@ pub struct PutArray<const N: usize> {
 
 impl<const N: usize> PutArray<N> {
     /// An emitter with all of `bytes` left to write.
+    #[must_use]
     pub const fn new(bytes: [u8; N]) -> Self {
-        PutArray { bytes, at: 0 }
+        Self { bytes, at: 0 }
     }
 }
 
@@ -153,6 +154,10 @@ impl<'a, const DELIM: u8> PutLine<'a, DELIM> {
     /// An emitter with all of `line` and its delimiter left to write. A
     /// line that holds the delimiter would read back as two lines, so it is
     /// refused.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HoldsDelimiter`] when `line` holds the byte `DELIM`.
     pub fn new(line: &'a [u8]) -> Result<Self, HoldsDelimiter> {
         if line.contains(&DELIM) {
             return Err(HoldsDelimiter);
@@ -214,7 +219,7 @@ where
     I::Item: Clone,
 {
     fn clone(&self) -> Self {
-        Each {
+        Self {
             rest: self.rest.clone(),
             now: match &self.now {
                 Some(item) => Some(item.clone()),
@@ -229,8 +234,8 @@ where
     I::Item: Emit,
 {
     /// An emitter with every item of `items` left to write.
-    pub fn new(items: I) -> Self {
-        Each {
+    pub const fn new(items: I) -> Self {
+        Self {
             rest: items,
             now: None,
         }
@@ -250,20 +255,17 @@ where
             if self.now.is_none() {
                 self.now = self.rest.next();
             }
-            match &mut self.now {
-                Some(emitter) => {
-                    let (count, done) = emitter.emit(room(out, written));
-                    written = written.saturating_add(count);
-                    if done {
-                        self.now = None;
-                    } else {
-                        stopped = true;
-                    }
-                }
-                None => {
+            if let Some(emitter) = &mut self.now {
+                let (count, done) = emitter.emit(room(out, written));
+                written = written.saturating_add(count);
+                if done {
+                    self.now = None;
+                } else {
                     stopped = true;
-                    finished = true;
                 }
+            } else {
+                stopped = true;
+                finished = true;
             }
         }
         (written, finished)

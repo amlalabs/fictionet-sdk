@@ -8,39 +8,68 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
 
+/// Maximum encoded size accepted for one element, in bytes.
 pub const MAX_INPUT: usize = 1 << 20;
+/// Maximum nesting depth for constructed elements.
 pub const MAX_DEPTH: usize = 32;
+/// Maximum number of octets in the long form of a definite length.
 pub const MAX_LENGTH_OCTETS: usize = 4;
+/// Maximum encoded object identifier length, in bytes.
 pub const MAX_OID_LEN: usize = 255;
+/// Maximum encoded time length, in bytes.
 pub const MAX_TIME_LEN: usize = 64;
+/// Capacity of the header emitter buffer, in bytes.
 pub const HEADER_ROOM: usize = 16;
 pub use fictionet_codec::ber::Extent as Length;
 
+/// Encoding rules used to parse or emit an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rules {
+    /// Basic Encoding Rules, including constructed and indefinite-length forms.
     Ber,
+    /// Distinguished Encoding Rules, requiring canonical encodings.
     Der,
 }
+/// ASN.1 encoding or validation error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// Input ended before an element was complete.
     Truncated,
+    /// An element exceeded a configured size limit.
     TooLong,
+    /// Constructed values exceeded the nesting limit.
     TooDeep,
+    /// An identifier octet sequence was invalid.
     Tag,
+    /// A length encoding or calculation was invalid.
     Length,
+    /// DER required a shorter length encoding.
     NonMinimalLength,
+    /// The encoding rules or the tag do not allow an indefinite length.
     Indefinite,
+    /// An end-of-contents marker was invalid or appeared outside an indefinite value.
     Eoc,
+    /// The value or parser state did not match the expected structure.
     Unexpected,
+    /// A tag requiring constructed form was encoded as primitive.
     Primitive,
+    /// A tag requiring primitive form was encoded as constructed.
     Constructed,
+    /// A boolean value had an invalid encoding.
     Boolean,
+    /// An integer or enumerated value had an invalid encoding.
     Integer,
+    /// A null value had nonempty contents.
     Null,
+    /// A bit string had invalid padding or an invalid segment.
     Bits,
+    /// An object identifier arc was invalid or incomplete.
     Oid,
+    /// A character string contained an invalid code unit or sequence.
     Charset,
+    /// A time value had an invalid syntax or calendar value.
     Time,
+    /// DER SET components were not in tag order.
     SetOrder,
 }
 impl core::fmt::Display for Error {
@@ -50,42 +79,75 @@ impl core::fmt::Display for Error {
 }
 impl core::error::Error for Error {}
 
+/// Tag class encoded in the high two bits of the identifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
+    /// Type defined by ASN.1.
     Universal,
+    /// Type defined by the application.
     Application,
+    /// Type interpreted in the context of its enclosing value.
     ContextSpecific,
+    /// Type defined by a private agreement.
     Private,
 }
+/// ASN.1 identifier, consisting of a class, encoding form, and tag number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tag {
+    /// Class encoded in the identifier.
     pub class: Class,
+    /// Whether the contents consist of encoded child elements.
     pub constructed: bool,
+    /// Tag number within the class.
     pub number: u32,
 }
 impl Tag {
+    /// Universal `BOOLEAN` tag.
     pub const BOOLEAN: Self = Self::universal(1);
+    /// Universal `INTEGER` tag.
     pub const INTEGER: Self = Self::universal(2);
+    /// Universal `BIT STRING` tag.
     pub const BIT_STRING: Self = Self::universal(3);
+    /// Universal `OCTET STRING` tag.
     pub const OCTET_STRING: Self = Self::universal(4);
+    /// Universal `NULL` tag.
     pub const NULL: Self = Self::universal(5);
+    /// Universal `OBJECT IDENTIFIER` tag.
     pub const OID: Self = Self::universal(6);
+    /// Universal `ENUMERATED` tag.
     pub const ENUMERATED: Self = Self::universal(10);
+    /// Universal `UTF8String` tag.
     pub const UTF8_STRING: Self = Self::universal(12);
+    /// Universal `SEQUENCE` tag.
     pub const SEQUENCE: Self = Self::universal(16).as_constructed();
+    /// Universal `SET` tag.
     pub const SET: Self = Self::universal(17).as_constructed();
+    /// Universal `NumericString` tag.
     pub const NUMERIC_STRING: Self = Self::universal(18);
+    /// Universal `PrintableString` tag.
     pub const PRINTABLE_STRING: Self = Self::universal(19);
+    /// Universal `TeletexString` tag.
     pub const TELETEX_STRING: Self = Self::universal(20);
+    /// Universal `VideotexString` tag.
     pub const VIDEOTEX_STRING: Self = Self::universal(21);
+    /// Universal `IA5String` tag.
     pub const IA5_STRING: Self = Self::universal(22);
+    /// Universal `UTCTime` tag.
     pub const UTC_TIME: Self = Self::universal(23);
+    /// Universal `GeneralizedTime` tag.
     pub const GENERALIZED_TIME: Self = Self::universal(24);
+    /// Universal `GraphicString` tag.
     pub const GRAPHIC_STRING: Self = Self::universal(25);
+    /// Universal `VisibleString` tag.
     pub const VISIBLE_STRING: Self = Self::universal(26);
+    /// Universal `GeneralString` tag.
     pub const GENERAL_STRING: Self = Self::universal(27);
+    /// Universal `UniversalString` tag.
     pub const UNIVERSAL_STRING: Self = Self::universal(28);
+    /// Universal `BMPString` tag.
     pub const BMP_STRING: Self = Self::universal(30);
+    /// Creates a primitive universal tag.
+    #[must_use]
     pub const fn universal(number: u32) -> Self {
         Self {
             class: Class::Universal,
@@ -93,24 +155,32 @@ impl Tag {
             number,
         }
     }
+    /// Creates a primitive application tag.
+    #[must_use]
     pub const fn application(number: u32) -> Self {
         Self {
             class: Class::Application,
             ..Self::universal(number)
         }
     }
+    /// Creates a primitive context-specific tag.
+    #[must_use]
     pub const fn context(number: u32) -> Self {
         Self {
             class: Class::ContextSpecific,
             ..Self::universal(number)
         }
     }
+    /// Creates a primitive private tag.
+    #[must_use]
     pub const fn private(number: u32) -> Self {
         Self {
             class: Class::Private,
             ..Self::universal(number)
         }
     }
+    /// Returns the tag with the constructed bit set.
+    #[must_use]
     pub const fn as_constructed(self) -> Self {
         Self {
             constructed: true,
@@ -136,12 +206,17 @@ impl Tag {
     }
 }
 
+/// Identifier and encoded length at the start of an ASN.1 element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Header {
+    /// Identifier of the element.
     pub tag: Tag,
+    /// Definite contents length or the indefinite-length marker.
     pub length: Length,
 }
 impl Header {
+    /// Creates an incremental parser for one header.
+    #[must_use]
     pub const fn parser(rules: Rules) -> GetHeader {
         GetHeader {
             rules,
@@ -153,6 +228,11 @@ impl Header {
             out: None,
         }
     }
+    /// Creates an incremental emitter for this header.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the length or identifier cannot be encoded under the selected rules.
     pub fn emitter(self, rules: Rules) -> Result<PutHeader, Error> {
         if self.length == Length::Indefinite && (rules == Rules::Der || !self.tag.constructed) {
             return Err(Error::Indefinite);
@@ -231,6 +311,7 @@ fn put(bytes: &mut [u8], used: &mut usize, byte: u8) -> Result<(), Error> {
     Ok(())
 }
 
+/// Incremental parser for one ASN.1 identifier and length.
 #[derive(Clone, Debug)]
 pub struct GetHeader {
     rules: Rules,
@@ -294,7 +375,7 @@ impl GetHeader {
         }
     }
 
-    fn finish_header(&mut self, length: Length) -> Result<Option<Header>, Error> {
+    const fn finish_header(&mut self, length: Length) -> Result<Option<Header>, Error> {
         if matches!(length, Length::Definite(n) if n > MAX_INPUT) {
             return Err(Error::TooLong);
         }
@@ -305,7 +386,7 @@ impl GetHeader {
         }))
     }
 }
-impl fictionet_codec::parse::Bytewise for GetHeader {
+impl Bytewise for GetHeader {
     fn full(&self) -> bool {
         self.phase == 3 || self.out.is_some()
     }
@@ -336,7 +417,7 @@ impl Source<Result<Fed<Header>, Error>> for GetHeader {
     }
 }
 
-fn class_label(class: Class) -> &'static str {
+const fn class_label(class: Class) -> &'static str {
     match class {
         Class::Universal => "universal",
         Class::Application => "application",
@@ -345,7 +426,7 @@ fn class_label(class: Class) -> &'static str {
     }
 }
 
-fn length_value(length: Length) -> ViewValue<'static> {
+const fn length_value(length: Length) -> ViewValue<'static> {
     match length {
         Length::Definite(n) => ViewValue::Number(n as u128),
         Length::Indefinite => ViewValue::Word("indefinite"),
@@ -386,6 +467,7 @@ impl Parse for GetHeader {
         view.close();
     }
 }
+/// Incremental emitter for an ASN.1 identifier and length.
 #[derive(Clone, Debug)]
 pub struct PutHeader {
     bytes: [u8; HEADER_ROOM],
@@ -412,17 +494,27 @@ impl Emit for PutHeader {
     }
 }
 
+/// A header, primitive contents span, or element boundary reported by the parser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
+    /// Start of an element once its header is complete.
     Header {
+        /// Decoded identifier and length.
         header: Header,
+        /// Range occupied by the header.
         span: Span,
+        /// Number of enclosing elements.
         depth: usize,
     },
+    /// Range occupied by primitive contents bytes.
     Contents(Span),
+    /// End of an element, including its outermost end-of-contents marker when present.
     End {
+        /// Identifier of the completed element.
         tag: Tag,
+        /// Range occupied by the complete element.
         span: Span,
+        /// Number of enclosing elements.
         depth: usize,
     },
 }
@@ -562,7 +654,7 @@ impl Check {
             self.code = code;
             self.minimum = minimum;
         } else {
-            if byte & 192 != 128 {
+            if byte & 0xC0 != 0x80 {
                 return Err(Error::Charset);
             }
             self.code = self
@@ -628,9 +720,11 @@ impl Check {
     fn time_mark(&mut self, byte: u8, rules: Rules, utc: bool) -> Result<(), Error> {
         match byte {
             b'.' | b',' => {
-                // DER takes only a period as the fraction mark; BER also takes a comma.
-                let allowed = (rules == Rules::Ber) | (byte == b'.');
-                if (self.time_phase != 0) | utc | !allowed {
+                if self.time_phase != 0 || utc {
+                    return Err(Error::Time);
+                }
+                // DER takes only a period as the fraction mark.
+                if rules == Rules::Der && byte == b',' {
                     return Err(Error::Time);
                 }
                 self.time_phase = 1;
@@ -639,9 +733,13 @@ impl Check {
                 if self.time_phase > 1 {
                     return Err(Error::Time);
                 }
-                let trailing_zero = (rules == Rules::Der) & (self.last == b'0');
-                if (self.time_phase == 1) & ((self.fraction == 0) | trailing_zero) {
-                    return Err(Error::Time);
+                if self.time_phase == 1 {
+                    if self.fraction == 0 {
+                        return Err(Error::Time);
+                    }
+                    if rules == Rules::Der && self.last == b'0' {
+                        return Err(Error::Time);
+                    }
                 }
                 self.time_phase = 3;
             }
@@ -673,7 +771,7 @@ impl Check {
                 } else {
                     (self.offset / 100, self.offset % 100)
                 };
-                if (hours <= 23) & (minutes <= 59) {
+                if hours <= 23 && minutes <= 59 {
                     Ok(())
                 } else {
                     Err(Error::Time)
@@ -687,13 +785,13 @@ impl Check {
         if self.time_digits > full {
             return Err(Error::Time);
         }
-        if self.time_digits % 2 != 0 {
+        if !self.time_digits.is_multiple_of(2) {
             return Err(Error::Time);
         }
         if self.time_digits < 10 {
             return Err(Error::Time);
         }
-        if (rules == Rules::Der) & (self.time_digits != full) {
+        if rules == Rules::Der && self.time_digits != full {
             return Err(Error::Time);
         }
         Ok(())
@@ -739,7 +837,7 @@ impl Check {
         }
     }
 }
-/// UTCTime writes two digits of the year: 50 to 99 are 1950 to 1999, 00 to 49 are 2000 to 2049.
+/// `UTCTime` writes two digits of the year: 50 to 99 are 1950 to 1999, 00 to 49 are 2000 to 2049.
 fn full_year(year: u32, utc: bool) -> Result<u32, Error> {
     if !utc {
         return Ok(year);
@@ -747,8 +845,8 @@ fn full_year(year: u32, utc: bool) -> Result<u32, Error> {
     let century = if year >= 50 { 1900 } else { 2000 };
     year.checked_add(century).ok_or(Error::Time)
 }
-fn days_in_month(year: u32, month: u32) -> Result<u32, Error> {
-    let leap = year.is_multiple_of(4) & (!year.is_multiple_of(100) | year.is_multiple_of(400));
+const fn days_in_month(year: u32, month: u32) -> Result<u32, Error> {
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => Ok(31),
         4 | 6 | 9 | 11 => Ok(30),
@@ -808,6 +906,10 @@ impl Open {
         Ok(())
     }
 }
+/// Incremental parser for one ASN.1 element and its children.
+///
+/// Use the universal tag number to constrain the outer element, or
+/// use the default to accept any tag. The ordering flag selects DER SET ordering.
 #[derive(Clone, Debug)]
 pub struct Value<const UNIVERSAL: u32 = { u32::MAX }, const ORDERED: bool = false> {
     rules: Rules,
@@ -818,9 +920,13 @@ pub struct Value<const UNIVERSAL: u32 = { u32::MAX }, const ORDERED: bool = fals
     given: bool,
     out: Option<Result<Fed<Event>, Error>>,
 }
+/// Parser for a SET whose components are ordered by tag in DER.
 pub type Set = Value<17, true>;
+/// Parser for a SET OF without the SET tag-order check.
 pub type SetOf = Value<17, false>;
 impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
+    /// Creates a parser using the supplied encoding rules.
+    #[must_use]
     pub const fn new(rules: Rules) -> Self {
         Self {
             rules,
@@ -832,6 +938,11 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
             out: None,
         }
     }
+    /// Enables DER SET tag ordering for the innermost open element.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error unless a SET is open and parsing its first child has yet to begin.
     pub fn order_set(&mut self) -> Result<(), Error> {
         let index = self.depth.checked_sub(1).ok_or(Error::Unexpected)?;
         let Some(frame) = self.open.get_mut(index) else {
@@ -847,10 +958,10 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         let mut bound = MAX_INPUT;
         let mut index = 0;
         while index < self.depth.min(self.open.len()) {
-            if let Some(frame) = self.open.get(index) {
-                if let Some(end) = frame.end {
-                    bound = bound.min(end);
-                }
+            if let Some(frame) = self.open.get(index)
+                && let Some(end) = frame.end
+            {
+                bound = bound.min(end);
             }
             index += 1;
         }
@@ -865,10 +976,10 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         if frame.tag == Tag::BIT_STRING {
             let mut index = 0;
             while index < self.depth.min(self.open.len()) {
-                if let Some(parent) = self.open.get_mut(index) {
-                    if parent.tag == Tag::BIT_STRING.as_constructed() {
-                        parent.unused = frame.check.first;
-                    }
+                if let Some(parent) = self.open.get_mut(index)
+                    && parent.tag == Tag::BIT_STRING.as_constructed()
+                {
+                    parent.unused = frame.check.first;
                 }
                 index += 1;
             }
@@ -929,14 +1040,14 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         }
         let start_byte = self.position;
         self.position = self.position.checked_add(1).ok_or(Error::TooLong)?;
-        if let Some(top) = self.depth.checked_sub(1) {
-            if !self.open.get(top).ok_or(Error::TooDeep)?.tag.constructed {
-                self.contents_byte(byte, top)?;
-                return Ok(Some(Fed::More(Event::Contents(Span {
-                    start: start_byte,
-                    end: self.position,
-                }))));
-            }
+        if let Some(top) = self.depth.checked_sub(1)
+            && !self.open.get(top).ok_or(Error::TooDeep)?.tag.constructed
+        {
+            self.contents_byte(byte, top)?;
+            return Ok(Some(Fed::More(Event::Contents(Span {
+                start: start_byte,
+                end: self.position,
+            }))));
         }
         self.header_byte(byte)
     }
@@ -952,14 +1063,15 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         let mut at = 0usize;
         let mut result = Ok(());
         while at < top && result.is_ok() {
-            if let Some(parent) = self.open.get_mut(at) {
-                if parent.tag.string() && parent.tag.number != 3 {
-                    parent.check.step(
-                        Time(0),
-                        &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
-                    );
-                    result = parent.check.result;
-                }
+            if let Some(parent) = self.open.get_mut(at)
+                && parent.tag.string()
+                && parent.tag.number != 3
+            {
+                parent.check.step(
+                    Time(0),
+                    &mut fictionet_core::FromIter(core::iter::once((byte, self.rules))),
+                );
+                result = parent.check.result;
             }
             at = at.saturating_add(1);
         }
@@ -1091,6 +1203,11 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         }
         result
     }
+    /// Validates the element with this parser and creates an incremental emitter.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the tag, length, or contents violate the selected rules or parser constraints.
     pub fn emitter(element: Element<'_>, rules: Rules) -> Result<PutElement<'_>, Error> {
         let header = Header {
             tag: element.tag,
@@ -1118,7 +1235,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
         })
     }
 }
-impl<const U: u32, const O: bool> fictionet_codec::parse::Bytewise for Value<U, O> {
+impl<const U: u32, const O: bool> Bytewise for Value<U, O> {
     fn full(&self) -> bool {
         self.given || self.out.is_some() || self.ends_here() || self.position >= self.bound()
     }
@@ -1201,17 +1318,27 @@ impl<const U: u32, const O: bool> Parse for Value<U, O> {
     }
 }
 
+/// ASN.1 element ready to validate and emit from borrowed contents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Element<'a> {
+    /// Identifier to emit.
     pub tag: Tag,
+    /// Encoded contents excluding the header and any end-of-contents marker.
     pub contents: &'a [u8],
+    /// Whether to use indefinite length and append an end-of-contents marker.
     pub indefinite: bool,
 }
 impl<'a> Element<'a> {
+    /// Validates and prepares the element for incremental emission.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the element violates the selected encoding rules.
     pub fn emitter(self, rules: Rules) -> Result<PutElement<'a>, Error> {
         Value::<{ u32::MAX }>::emitter(self, rules)
     }
 }
+/// Incremental emitter for a complete ASN.1 element.
 #[derive(Clone, Debug)]
 pub struct PutElement<'a> {
     header: PutHeader,
@@ -1266,7 +1393,6 @@ mod tests {
         let wire = emit_in(value.emitter(rules)?, 7);
         let events = run(Value::<{ u32::MAX }>::new(rules), &[&wire])?;
         let mut stack = Vec::new();
-        let mut contents = Vec::new();
         for event in events {
             match event.found() {
                 Event::Header {
@@ -1278,7 +1404,7 @@ mod tests {
                     stack.push((header, span));
                 }
                 Event::Contents(span) => {
-                    contents.extend_from_slice(span.of(&wire).ok_or(Error::Truncated)?);
+                    assert!(span.of(&wire).is_some());
                 }
                 Event::End { tag, span, depth } => {
                     let (header, head) = stack.pop().ok_or(Error::Unexpected)?;
@@ -1299,11 +1425,11 @@ mod tests {
                 }
             }
         }
-        assert!(stack.is_empty());
+        assert_eq!(stack, []);
         for cut in 0..=wire.len() {
-            let (a, b) = wire.split_at(cut);
+            let pieces: [&[u8]; 2] = wire.split_at(cut).into();
             assert_eq!(
-                run(Value::<{ u32::MAX }>::new(rules), &[a, b])?,
+                run(Value::<{ u32::MAX }>::new(rules), &pieces)?,
                 run(Value::<{ u32::MAX }>::new(rules), &[&wire])?
             );
         }
@@ -1328,8 +1454,8 @@ mod tests {
             wire.extend_from_slice(&[0, 0]);
         }
         for cut in 0..=wire.len() {
-            let (a, b) = wire.split_at(cut);
-            assert!(run(Value::<{ u32::MAX }>::new(rules), &[a, b]).is_err());
+            let pieces: [&[u8]; 2] = wire.split_at(cut).into();
+            assert!(run(Value::<{ u32::MAX }>::new(rules), &pieces).is_err());
         }
         Ok(())
     }
@@ -1354,8 +1480,8 @@ mod tests {
                             let header = Header {
                                 tag: Tag {
                                     class,
-                                    number,
                                     constructed,
+                                    number,
                                 },
                                 length,
                             };
@@ -1445,7 +1571,7 @@ mod tests {
         }
         for byte in 1..255 {
             let wire = roundtrip(element(Tag::BOOLEAN, &[byte]), Rules::Ber)?;
-            assert!(!wire.is_empty());
+            assert_ne!(wire, []);
             refused(element(Tag::BOOLEAN, &[byte]), Rules::Der)?;
         }
         for unused in 1..=7 {
@@ -1725,13 +1851,13 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn utf8_validation_agrees_with_rust_and_errors_do_not_depend_on_cuts() -> Result<(), Error> {
+    fn utf8_validation_agrees_with_rust_and_errors_do_not_depend_on_cuts() {
         let mut seed = 23u32;
         for length in 0..64 {
             for _ in 0..8 {
                 let mut bytes = Vec::new();
                 for _ in 0..length {
-                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     bytes.push((seed >> 24) as u8);
                 }
                 let ours = element(Tag::UTF8_STRING, &bytes).emitter(Rules::Der);
@@ -1747,11 +1873,10 @@ mod tests {
             ] {
                 let whole = run(Value::<{ u32::MAX }>::new(rules), &[bytes]);
                 for cut in 0..=bytes.len() {
-                    let (a, b) = bytes.split_at(cut);
-                    assert_eq!(run(Value::<{ u32::MAX }>::new(rules), &[a, b]), whole);
+                    let pieces: [&[u8]; 2] = bytes.split_at(cut).into();
+                    assert_eq!(run(Value::<{ u32::MAX }>::new(rules), &pieces), whole);
                 }
             }
         }
-        Ok(())
     }
 }

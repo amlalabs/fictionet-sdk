@@ -9,33 +9,54 @@ use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 use fictionet_core::{SM, Source, Time};
 
+/// Literal client connection preface from RFC 9113 §3.4.
 pub const PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+/// Wire length of a frame header, in octets.
 pub const HEADER_LEN: usize = 9;
+/// Largest payload the 24-bit length field can represent, in octets.
 pub const MAX_FRAME_SIZE: usize = 0xff_ffff;
+/// Initial maximum frame payload size, in octets.
 pub const DEFAULT_FRAME_SIZE: usize = 16384;
+/// Largest flow-control window or stream identifier.
 pub const MAX_WINDOW: u32 = 0x7fff_ffff;
 
+/// Registered HTTP/2 error codes from RFC 9113 §7.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum ErrorCode {
+    /// Graceful operation without a protocol error.
     NoError,
+    /// An unspecific protocol violation.
     ProtocolError,
+    /// An internal endpoint failure.
     InternalError,
+    /// The peer violated flow-control rules.
     FlowControlError,
+    /// A settings acknowledgement timed out.
     SettingsTimeout,
+    /// A frame arrived on a closed stream.
     StreamClosed,
+    /// The frame size was invalid.
     FrameSizeError,
+    /// The endpoint refused the stream before processing it.
     RefusedStream,
+    /// The endpoint cancelled the stream.
     Cancel,
+    /// The endpoint could not maintain the field compression context.
     CompressionError,
+    /// A connection established by CONNECT was reset or closed abnormally.
     ConnectError,
+    /// The peer is producing excessive load.
     EnhanceYourCalm,
+    /// The connection did not meet HTTP/2 security requirements.
     InadequateSecurity,
+    /// The endpoint requires HTTP/1.1.
     Http11Required,
 }
 impl ErrorCode {
     /// The registered name of an error code, RFC 9113 section 7.
-    pub fn name(code: u32) -> Option<&'static str> {
+    #[must_use]
+    pub const fn name(code: u32) -> Option<&'static str> {
         match code {
             0 => Some("NO_ERROR"),
             1 => Some("PROTOCOL_ERROR"),
@@ -55,19 +76,32 @@ impl ErrorCode {
         }
     }
 }
+/// HTTP/2 wire parsing or emission error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// The input ended inside a preface or frame.
     Cut,
+    /// The client connection preface bytes were invalid.
     Preface,
+    /// A frame or field length was invalid.
     Length,
+    /// The stream identifier was invalid for the frame.
     Stream,
+    /// The padding length and flag were inconsistent or exceeded the frame.
     Padding,
+    /// Padding contained a nonzero octet.
     PaddingOctets,
+    /// The priority fields and flag were inconsistent.
     Priority,
+    /// The frame used a flag outside the defined mask.
     Flags,
+    /// A setting value was invalid for its identifier.
     Setting,
+    /// The flow-control increment was zero or too large.
     Window,
+    /// An opaque payload used a known frame type.
     Kind,
+    /// The frame contained a field with an invalid wire shape or span.
     Shape(Flaw),
 }
 impl From<Flaw> for Error {
@@ -103,10 +137,32 @@ impl core::fmt::Display for Error {
 }
 impl core::error::Error for Error {}
 
-layout! { pub struct Preface else Error { magic: [u8; 24] where { magic == *PREFACE, else Error::Preface }, } }
-layout! { pub struct DependencyWord: u32 be { exclusive: 1, stream: 31, } }
-layout! { pub struct Dependency { node: DependencyWord, weight: u8, } }
-fn valid_setting(id: u16, value: u32) -> bool {
+layout! {
+    /// The literal 24-octet client connection preface.
+    pub struct Preface else Error {
+        /// Preface bytes, which must match `PREFACE`.
+        magic: [u8; 24] where { magic == *PREFACE, else Error::Preface },
+    }
+}
+layout! {
+    /// The bit field at the start of a priority dependency.
+    pub struct DependencyWord: u32 be {
+        /// Whether the dependency is exclusive.
+        exclusive: 1,
+        /// Stream identifier that this stream depends on.
+        stream: 31,
+    }
+}
+layout! {
+    /// Priority dependency followed by the encoded weight.
+    pub struct Dependency {
+        /// Parent stream and exclusivity bit.
+        node: DependencyWord,
+        /// Encoded weight, one less than the weight from 1 through 256.
+        weight: u8,
+    }
+}
+const fn valid_setting(id: u16, value: u32) -> bool {
     match id {
         2 | 8 => value <= 1,
         4 => value <= MAX_WINDOW,
@@ -114,18 +170,29 @@ fn valid_setting(id: u16, value: u32) -> bool {
         _ => true,
     }
 }
-layout! { pub struct Setting else Error {
-    id: u16 be, value: u32 be where { valid_setting(id, value), else Error::Setting },
-} }
+layout! {
+    /// A setting identifier and its validated value.
+    pub struct Setting else Error {
+        /// Registered or unrecognized setting identifier.
+        id: u16 be,
+        /// Value interpreted according to the identifier.
+        value: u32 be where { valid_setting(id, value), else Error::Setting },
+    }
+}
 
+/// Decoded nine-octet frame header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameHeader {
+    /// Payload length in octets, excluding the frame header.
     pub length: u32,
+    /// Wire frame type.
     pub kind: u8,
+    /// Wire flags for this frame type.
     pub flags: u8,
+    /// Stream identifier, or zero for a connection-level frame.
     pub stream: u32,
 }
-fn defined_flags(kind: u8) -> u8 {
+const fn defined_flags(kind: u8) -> u8 {
     match kind {
         0 => 9,
         1 => 45,
@@ -137,6 +204,8 @@ fn defined_flags(kind: u8) -> u8 {
     }
 }
 impl FrameHeader {
+    /// Creates an incremental frame header reader.
+    #[must_use]
     pub const fn parser() -> HeaderParser {
         HeaderParser {
             header: Self {
@@ -150,7 +219,12 @@ impl FrameHeader {
             out: None,
         }
     }
-    pub fn emitter(&self) -> Result<PutArray<HEADER_LEN>, Error> {
+    /// Prepares the fixed header octets for emission.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the payload length, stream identifier, or flags are invalid.
+    pub const fn emitter(&self) -> Result<PutArray<HEADER_LEN>, Error> {
         if self.length > MAX_FRAME_SIZE as u32 {
             return Err(Error::Length);
         }
@@ -206,6 +280,7 @@ impl FrameHeader {
     }
 }
 
+/// Incremental reader for one frame header.
 pub struct HeaderParser {
     header: FrameHeader,
     read: u8,
@@ -239,9 +314,6 @@ impl Bytewise for HeaderParser {
         }
 
         self.advance_byte(byte);
-        if self.given {
-            return;
-        }
     }
 }
 impl SM<u8> for HeaderParser {
@@ -273,43 +345,72 @@ impl Parse for HeaderParser {
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Decoded frame payload. Spans are relative to the start of the frame.
 #[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum Payload {
+    /// Stream data and optional padding.
     Data {
+        /// Data octets excluding padding.
         data: Span,
+        /// Padding bytes, if the PADDED flag was set.
         padding: Option<Span>,
     },
+    /// Fragment of a compressed field block with optional priority and padding.
     Headers {
+        /// Compressed field block fragment.
         fragment: Span,
+        /// Priority data, if the PRIORITY flag was set.
         priority: Option<Dependency>,
+        /// Padding bytes, if the PADDED flag was set.
         padding: Option<Span>,
     },
+    /// Priority information for a stream.
     Priority(Dependency),
+    /// The error code of a stream reset.
     Reset(u32),
+    /// The settings carried by the frame in wire order.
     Settings(List<Setting>),
+    /// Promised stream and the first fragment of its request field block.
     PushPromise {
+        /// Identifier of the promised stream.
         promised: u32,
+        /// Compressed field block fragment.
         fragment: Span,
+        /// Padding bytes, if the PADDED flag was set.
         padding: Option<Span>,
     },
+    /// Eight opaque octets echoed in a PING acknowledgement.
     Ping([u8; 8]),
+    /// Connection shutdown information.
     GoAway {
+        /// Highest stream identifier the sender may have processed.
         last_stream: u32,
+        /// Error code explaining the shutdown.
         code: u32,
+        /// Optional debug octets as a span.
         debug: Span,
     },
+    /// Increment to a flow-control window, in octets.
     WindowUpdate(u32),
+    /// Continuation of a compressed field block.
     Continuation(Span),
+    /// Uninterpreted payload for an unrecognized frame type.
     Unknown {
+        /// Wire frame type.
         kind: u8,
+        /// Span of the opaque payload.
         bytes: Span,
     },
 }
 #[derive(Clone, Copy, Debug)]
+/// One HTTP/2 frame with a frame-relative payload.
 #[cfg_attr(test, derive(PartialEq, Eq))]
 pub struct Frame {
+    /// Stream identifier. Connection-level frames use zero.
     pub stream: u32,
+    /// Wire flags.
     pub flags: u8,
+    /// Decoded payload fields and backing spans.
     pub payload: Payload,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -321,6 +422,7 @@ enum State {
     Given,
 }
 
+/// Incremental reader for a complete HTTP/2 frame.
 pub struct FrameParser {
     header: HeaderParser,
     seen: FrameHeader,
@@ -337,6 +439,8 @@ pub struct FrameParser {
     out: Option<Result<Fed<Frame>, Error>>,
 }
 impl Frame {
+    /// Creates a reader for one complete frame.
+    #[must_use]
     pub const fn parser() -> FrameParser {
         FrameParser {
             header: FrameHeader::parser(),
@@ -360,7 +464,7 @@ impl Frame {
         }
     }
 }
-fn dependency(value: u64) -> Dependency {
+const fn dependency(value: u64) -> Dependency {
     let word = (value >> 8) as u32;
     Dependency {
         node: DependencyWord {
@@ -518,9 +622,6 @@ impl Bytewise for FrameParser {
             self.state = State::Given;
             self.out = Some(Err(error));
         }
-        if self.out.is_some() {
-            return;
-        }
     }
 
     fn run(&mut self, bytes: &[u8]) -> usize {
@@ -586,77 +687,7 @@ impl Parse for FrameParser {
                     ..
                 }
             )));
-        let padding = match found.payload {
-            Payload::Data { data, padding } => {
-                show_bytes("data", data, bytes, place.fed, view);
-                padding
-            }
-            Payload::Headers {
-                fragment,
-                priority,
-                padding,
-            } => {
-                if let Some(priority) = priority {
-                    Dependency::show(&priority, Name::Is("priority"), at, bytes, view);
-                }
-                show_bytes("fragment", fragment, bytes, place.fed, view);
-                padding
-            }
-            Payload::PushPromise {
-                promised,
-                fragment,
-                padding,
-            } => {
-                show_number("promised stream", promised, at, 4, view);
-                show_bytes("fragment", fragment, bytes, place.fed, view);
-                padding
-            }
-            Payload::Priority(p) => {
-                Dependency::show(&p, Name::Is("priority"), at, bytes, view);
-                None
-            }
-            Payload::Reset(code) => {
-                show_number("error code", code, at, 4, view);
-                None
-            }
-            Payload::Settings(list) => {
-                ListOf::<Setting>::show(&list, Name::Is("settings"), at, bytes, view);
-                None
-            }
-            Payload::Ping(opaque) => {
-                view.field(
-                    Name::Is("opaque"),
-                    Span {
-                        start: at,
-                        end: at.saturating_add(8),
-                    },
-                    Value::Bytes(&opaque),
-                );
-                None
-            }
-            Payload::GoAway {
-                last_stream,
-                code,
-                debug,
-            } => {
-                show_number("last stream", last_stream, at, 4, view);
-                show_number("error code", code, at.saturating_add(4), 4, view);
-                show_bytes("debug", debug, bytes, place.fed, view);
-                None
-            }
-            Payload::WindowUpdate(n) => {
-                show_number("increment", n, at, 4, view);
-                None
-            }
-            Payload::Continuation(s) => {
-                show_bytes("fragment", s, bytes, place.fed, view);
-                None
-            }
-            Payload::Unknown { bytes: s, .. } => {
-                show_bytes("payload", s, bytes, place.fed, view);
-                None
-            }
-        };
+        let padding = show_payload(found.payload, bytes, place.fed, at, view);
         if let Some(padding) = padding {
             show_number(
                 "pad length",
@@ -670,6 +701,81 @@ impl Parse for FrameParser {
     }
 }
 
+fn show_payload<V: View>(
+    payload: Payload,
+    bytes: &[u8],
+    fed: usize,
+    at: usize,
+    view: &mut V,
+) -> Option<Span> {
+    match payload {
+        Payload::Data { data, padding } => {
+            show_bytes("data", data, bytes, fed, view);
+            padding
+        }
+        Payload::Headers {
+            fragment,
+            priority,
+            padding,
+        } => {
+            if let Some(priority) = priority {
+                Dependency::show(&priority, Name::Is("priority"), at, bytes, view);
+            }
+            show_bytes("fragment", fragment, bytes, fed, view);
+            padding
+        }
+        Payload::PushPromise {
+            promised,
+            fragment,
+            padding,
+        } => {
+            show_number("promised stream", promised, at, 4, view);
+            show_bytes("fragment", fragment, bytes, fed, view);
+            padding
+        }
+        Payload::Priority(p) => {
+            Dependency::show(&p, Name::Is("priority"), at, bytes, view);
+            None
+        }
+        Payload::Reset(code) => {
+            show_number("error code", code, at, 4, view);
+            None
+        }
+        Payload::Settings(list) => {
+            ListOf::<Setting>::show(&list, Name::Is("settings"), at, bytes, view);
+            None
+        }
+        Payload::Ping(opaque) => {
+            let span = Span { start: 0, end: 8 };
+            show_bytes("opaque", span, &opaque, at, view);
+            None
+        }
+        Payload::GoAway {
+            last_stream,
+            code,
+            debug,
+        } => {
+            show_number("last stream", last_stream, at, 4, view);
+            show_number("error code", code, at.saturating_add(4), 4, view);
+            show_bytes("debug", debug, bytes, fed, view);
+            None
+        }
+        Payload::WindowUpdate(n) => {
+            show_number("increment", n, at, 4, view);
+            None
+        }
+        Payload::Continuation(s) => {
+            show_bytes("fragment", s, bytes, fed, view);
+            None
+        }
+        Payload::Unknown { bytes: s, .. } => {
+            show_bytes("payload", s, bytes, fed, view);
+            None
+        }
+    }
+}
+
+/// Incremental emitter for a validated frame and its borrowed payload.
 pub struct PutFrame<'a> {
     header: PutArray<HEADER_LEN>,
     fields: [u8; 8],
@@ -723,10 +829,30 @@ fn put_dependency(
     put_fields(fields, len, &[dependency.weight])
 }
 impl Frame {
+    /// Prepares the frame header and borrowed payload for incremental emission.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the flags, stream, payload fields, or their backing spans
+    /// cannot form a valid frame.
     pub fn emitter<'a>(&self, storage: &'a [u8]) -> Result<PutFrame<'a>, Error> {
         let mut fields = [0; 8];
         let mut len = 0usize;
-        let mut content = &[][..];
+        let padding = self.emit_padding(storage, &mut fields, &mut len)?;
+        let (kind, span) = self.emit_payload(storage, &mut fields, &mut len)?;
+        let content = match span {
+            Some(span) => span.of(storage).ok_or(Error::Shape(Flaw::Span))?,
+            None => &[],
+        };
+        self.finish_emitter(kind, fields, len, content, padding)
+    }
+
+    fn emit_padding<'a>(
+        &self,
+        storage: &'a [u8],
+        fields: &mut [u8; 8],
+        len: &mut usize,
+    ) -> Result<&'a [u8], Error> {
         let mut padding = &[][..];
         let padded = match self.payload {
             Payload::Data { padding, .. }
@@ -751,14 +877,20 @@ impl Frame {
                 if nonzero {
                     return Err(Error::PaddingOctets);
                 }
-                put_fields(&mut fields, &mut len, &[n])?;
+                put_fields(fields, len, &[n])?;
             }
         }
-        let kind = match self.payload {
-            Payload::Data { data, .. } => {
-                content = data.of(storage).ok_or(Error::Shape(Flaw::Span))?;
-                0
-            }
+        Ok(padding)
+    }
+
+    fn emit_payload(
+        &self,
+        storage: &[u8],
+        fields: &mut [u8; 8],
+        len: &mut usize,
+    ) -> Result<(u8, Option<Span>), Error> {
+        Ok(match self.payload {
+            Payload::Data { data, .. } => (0, Some(data)),
             Payload::Headers {
                 fragment, priority, ..
             } => {
@@ -766,23 +898,21 @@ impl Frame {
                     return Err(Error::Priority);
                 }
                 if let Some(priority) = priority {
-                    put_dependency(&mut fields, &mut len, priority)?;
+                    put_dependency(fields, len, priority)?;
                 }
-                content = fragment.of(storage).ok_or(Error::Shape(Flaw::Span))?;
-                1
+                (1, Some(fragment))
             }
             Payload::Priority(p) => {
-                put_dependency(&mut fields, &mut len, p)?;
-                2
+                put_dependency(fields, len, p)?;
+                (2, None)
             }
             Payload::Reset(code) => {
-                put_fields(&mut fields, &mut len, &code.to_be_bytes())?;
-                3
+                put_fields(fields, len, &code.to_be_bytes())?;
+                (3, None)
             }
             Payload::Settings(entries) => {
                 let _ = ListOf::<Setting>::emitter(&entries, storage)?;
-                content = entries.span.of(storage).ok_or(Error::Shape(Flaw::Span))?;
-                4
+                (4, Some(entries.span))
             }
             Payload::PushPromise {
                 promised, fragment, ..
@@ -790,13 +920,12 @@ impl Frame {
                 if promised == 0 || promised > MAX_WINDOW {
                     return Err(Error::Stream);
                 }
-                put_fields(&mut fields, &mut len, &promised.to_be_bytes())?;
-                content = fragment.of(storage).ok_or(Error::Shape(Flaw::Span))?;
-                5
+                put_fields(fields, len, &promised.to_be_bytes())?;
+                (5, Some(fragment))
             }
             Payload::Ping(opaque) => {
-                put_fields(&mut fields, &mut len, &opaque)?;
-                6
+                put_fields(fields, len, &opaque)?;
+                (6, None)
             }
             Payload::GoAway {
                 last_stream,
@@ -806,31 +935,25 @@ impl Frame {
                 if last_stream > MAX_WINDOW {
                     return Err(Error::Stream);
                 }
-                put_fields(&mut fields, &mut len, &last_stream.to_be_bytes())?;
-                put_fields(&mut fields, &mut len, &code.to_be_bytes())?;
-                content = debug.of(storage).ok_or(Error::Shape(Flaw::Span))?;
-                7
+                put_fields(fields, len, &last_stream.to_be_bytes())?;
+                put_fields(fields, len, &code.to_be_bytes())?;
+                (7, Some(debug))
             }
             Payload::WindowUpdate(n) => {
                 if n == 0 || n > MAX_WINDOW {
                     return Err(Error::Window);
                 }
-                put_fields(&mut fields, &mut len, &n.to_be_bytes())?;
-                8
+                put_fields(fields, len, &n.to_be_bytes())?;
+                (8, None)
             }
-            Payload::Continuation(s) => {
-                content = s.of(storage).ok_or(Error::Shape(Flaw::Span))?;
-                9
-            }
+            Payload::Continuation(s) => (9, Some(s)),
             Payload::Unknown { kind, bytes } => {
                 if kind <= 9 {
                     return Err(Error::Kind);
                 }
-                content = bytes.of(storage).ok_or(Error::Shape(Flaw::Span))?;
-                kind
+                (kind, Some(bytes))
             }
-        };
-        self.finish_emitter(kind, fields, len, content, padding)
+        })
     }
 
     fn finish_emitter<'a>(
@@ -942,7 +1065,7 @@ mod tests {
             (255, 3, &[9; 16]),
         ] {
             let header = FrameHeader {
-                length: payload.len() as u32,
+                length: u32::try_from(payload.len()).map_err(|_| Error::Length)?,
                 kind,
                 flags: 0,
                 stream,
@@ -950,12 +1073,12 @@ mod tests {
             let bytes = wire(header, payload)?;
             for cut in 0..=bytes.len() {
                 let frame = read(&bytes, cut)?;
-                assert!(frame.stream == stream);
+                assert_eq!(frame.stream, stream);
                 let mut encoded = [0; 64];
                 let (n, done) = frame.emitter(&bytes)?.emit(&mut encoded);
                 assert!(done && n == bytes.len());
                 let rebuilt = read(encoded.get(..n).ok_or(Error::Length)?, 0)?;
-                assert!(rebuilt == frame);
+                assert_eq!(rebuilt, frame);
             }
         }
         Ok(())
@@ -978,7 +1101,7 @@ mod tests {
         ] {
             let bytes = wire(
                 FrameHeader {
-                    length: payload.len() as u32,
+                    length: u32::try_from(payload.len()).map_err(|_| Error::Length)?,
                     kind,
                     flags,
                     stream,
@@ -1007,12 +1130,12 @@ mod tests {
         let mut input = Piece::new(pair);
         let mut parser = Frame::parser();
         parser.step(Time(0), &mut input);
-        assert!(input.as_ref().len() == bytes.len());
+        assert_eq!(input.as_ref().len(), bytes.len());
         assert!(parser.step(Time(0), &mut input).is_none());
         assert!(parser.next().is_some());
         parser.reset();
         parser.step(Time(0), &mut input);
-        assert!(input.as_ref().is_empty());
+        assert_eq!(input.as_ref(), []);
         assert!(parser.next().is_some());
         Ok(())
     }

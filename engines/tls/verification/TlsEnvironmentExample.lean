@@ -100,6 +100,8 @@ def exampleBase : Tls.HandshakeEnvironment where
   earlyIv _ _ := []
   chainResult _ _ := .acceptable
   ocspSatisfactory _ _ := True
+  transport := .stream
+  quicCapable := false
 
 /-- The handshake environment of the example server `helloRun`. -/
 def helloEnvironment : Tls.HandshakeEnvironment :=

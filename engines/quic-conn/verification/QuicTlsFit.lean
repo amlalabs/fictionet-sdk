@@ -1,5 +1,6 @@
 import QuicConnEngineSpec
 import TlsQuicInterface
+import TlsQuicServiceExample
 import TlsGrammarPrefix
 import TlsHandshakeFraming
 
@@ -1249,7 +1250,45 @@ theorem alert_closes (h : Step s (.alert alert) out t) :
     t.phase = .closing ∧ t.now = s.now ∧ ∃ sent, sent < 256 ∧ out = [.closed (.crypto sent), .streamClosed] ∧
       (Error.crypto sent).code = 0x100 + sent := by
   cases h with
-  | alert _ _ generic => exact ⟨rfl, rfl, _, generic, rfl, rfl⟩
+  | alert _ valid generic =>
+    refine ⟨rfl, rfl, _, ?_, rfl, rfl⟩
+    rcases generic with rfl | ⟨rfl, _⟩
+    · exact valid
+    · decide
+
+/-- RFC 9001 section 4.8: the close carries the alert TLS raised or the
+generic handshake_failure (40), the one generic alert the RFC names. -/
+theorem alert_code (h : Step s (.alert a) out t) :
+    ∃ sent, (sent = a ∨ sent = 40) ∧ out = [.closed (.crypto sent), .streamClosed] ∧
+      t.closeError = .crypto sent := by
+  cases h with
+  | alert _ _ generic =>
+    exact ⟨_, generic.imp id (fun g => g.1), rfl, rfl⟩
+
+/-- RFC 9001 section 8.2: missing_extension is never replaced; the
+connection closes with CRYPTO_ERROR 0x016d. -/
+theorem missing_extension_close (h : Step s (.alert 109) out t) :
+    out = [.closed (.crypto 109), .streamClosed] ∧ t.closeError = .crypto 109 := by
+  cases h with
+  | alert _ _ generic =>
+    rcases generic with rfl | ⟨_, ne, _⟩
+    · exact ⟨rfl, rfl⟩
+    · exact absurd rfl ne
+
+/-- RFC 9001 section 8.2: every CONNECTION_CLOSE frame that carries that
+close has error code 0x016d. -/
+theorem missing_extension_frame (f : CloseFrame space (.crypto 109) reason frame) :
+    ∃ ft phrase, frame = .connectionCloseQuic 0x016d ft phrase := by
+  cases frame with
+  | connectionCloseQuic code ft phrase =>
+    refine ⟨ft, phrase, ?_⟩
+    rcases f with ⟨_, codeOk, _⟩ | ⟨app, e, _⟩
+    · rcases codeOk with e | ⟨_, ne, _⟩
+      · rw [e]; rfl
+      · exact absurd rfl ne
+    · cases e
+  | connectionCloseApp code phrase => exact absurd f.2.1 (by simp)
+  | _ => exact f.elim
 
 /-- RFC 9001 section 4.1.3: "When TLS provides keys for a higher encryption
 level, if there is data from a previous encryption level that TLS has not
@@ -1269,6 +1308,24 @@ theorem writeSecret_unread_closes (h : Step s (.writeSecret space) out t)
   cases h with
   | writeSecret _ _ _ _ consumed => have := consumed older old; omega
   | unreadWrite => exact ⟨rfl, rfl⟩
+
+/-- RFC 9001 section 4.1.3: TLS bytes join the current sending level only. -/
+theorem write_level (h : Step s (.write space data) out t) : space = s.tlsWriteLevel := by
+  cases h with
+  | write _ level => exact level
+
+/-- RFC 9001 sections 4.1.3 and 4.1.4 (review S10): once the 1-RTT write
+secret is installed, no handshake bytes can be written. A client's Finished
+must be written at the Handshake level before `.writeSecret .application`. -/
+theorem handshake_write_after_application (h : Step s (.writeSecret .application) out t) :
+    ¬ ∃ out' u, Step t (.write .handshake data) out' u := by
+  rintro ⟨out', u, w⟩
+  have level := write_level w
+  cases w with
+  | write live =>
+    cases h with
+    | writeSecret => cases level
+    | unreadWrite => simp [closing, Live] at live
 
 /-- RFC 9001 section 4.1.3: "If the packet is from a previously installed
 encryption level, it MUST NOT contain data that extends past the end of
@@ -1355,12 +1412,13 @@ theorem service_secret_space (c : TlsEngine.State) (fromClient : Bool) (secret :
 /-- Check 3, secrets: every secret a QUIC-mode TLS hands the connection
 (`QuicTlsService.secrets`) is for a Handshake or 1-RTT level, so it is an
 `Event.readSecret` or `Event.writeSecret` of a non-Initial space. The TLS
-side holds no early keys (`QuicTlsService.noEarlyKeys`). -/
-theorem service_secrets_space {w : Codec} (svc : QuicTlsService w)
+side holds no early keys (`QuicTlsService.noEarlyKeys`) since its mode offers
+no 0-RTT (`zeroRtt = false`; the connection has no 0-RTT space). -/
+theorem service_secrets_space {w : Codec} (svc : QuicTlsService w) (off : svc.zeroRtt = false)
     (mem : (l, fromClient, secret) ∈ svc.secrets) :
     ∃ space, space? l = some space ∧ space ≠ .initial := by
   obtain ⟨c, held, agree⟩ := svc.secretsAgree l fromClient secret mem
-  exact service_secret_space c fromClient secret agree (svc.noEarlyKeys c held)
+  exact service_secret_space c fromClient secret agree (svc.noEarlyKeys off c held)
 
 /-- Check 3, secrets: while live, the connection takes every Handshake or
 1-RTT read secret TLS reports for a level it has not yet installed or
@@ -1572,6 +1630,29 @@ theorem service_no_compatibility {w : Codec} (svc : QuicTlsService w) (run : Run
       Tls.HsType.certificate, Tls.HsType.certificateVerify, Tls.HsType.finished,
       Tls.HsType.newSessionTicket, Tls.HsType.keyUpdate] at hello
 
+/-- RFC 9001 section 4.6.1: "Servers MUST NOT send the early_data extension
+with a max_early_data_size field set to any value other than 0xffffffff".
+With TLS's `QuicTlsService.ticketEarlyData`, every NewSessionTicket the
+connection carries, however it is parsed, has early_data absent or set to
+the sentinel: the ticket clause of `TlsSendOk`, which `TlsContract.sends`
+requires. -/
+theorem service_ticket_ok {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (writes : WritesFrom svc run) (at_ : TlsMessageAt (TlsSent run space n) k m)
+    (ticket : m.msgType = Tls.HsType.newSessionTicket) :
+    ∀ t, Tls.newSessionTicketG.Parses m.body t → ∀ limit,
+      Tls.ExtIs t.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit → limit = 0xffffffff := by
+  intro t parsed limit ext
+  obtain ⟨b, connected, rfl, level, entry⟩ := service_messages svc run writes at_
+  cases b with
+  | newSessionTicket sent =>
+      refine (svc.ticketEarlyData _ _ t entry ?_ parsed.1).2 limit ext
+      have body : Tls.newSessionTicketG.enc t = Tls.newSessionTicketG.enc sent := parsed.2
+      simp [TlsEngine.Codec.encode, Tls.Body.enc, Tls.Body.msgType, body]
+  | _ => simp [Tls.Body.msgType, Tls.HsType.clientHello, Tls.HsType.serverHello,
+      Tls.HsType.endOfEarlyData, Tls.HsType.encryptedExtensions, Tls.HsType.certificateRequest,
+      Tls.HsType.certificate, Tls.HsType.certificateVerify, Tls.HsType.finished,
+      Tls.HsType.newSessionTicket, Tls.HsType.keyUpdate] at ticket
+
 /-- RFC 9001 section 4.4: "A server MUST NOT use post-handshake client
 authentication". With TLS's `QuicTlsService.noPostHandshakeAuth`, no message
 the connection carries in its Application space is a CertificateRequest: the
@@ -1589,13 +1670,29 @@ theorem service_no_post_handshake_auth {w : Codec} (svc : QuicTlsService w) (run
         Tls.HsType.certificate, Tls.HsType.certificateVerify, Tls.HsType.finished,
         Tls.HsType.newSessionTicket, Tls.HsType.keyUpdate]
 
-/-- RFC 9001 section 4.1.3, on the connection's run: a handshake message the
-connection delivered at a level no handshake state allows it at ends the
-connection by a TLS alert at the same clock value. -/
-def ReceiveLevelOk (run : Run) : Prop :=
-  ∀ space n k (b : TlsEngine.Body), TlsDelivered run space n k ⟨b.msgType, b.enc⟩ →
-    (∀ connected, messageLevel connected b ≠ some (levelOf space)) →
+/-- RFC 9001 section 4.1.3, on the connection's run: a well-formed handshake
+message the connection delivered at a level, which TLS's walk did not take at
+that level, ends the connection by a TLS alert at the same clock value.
+The connection frames handshake messages (`Tls.StreamSplits`: type and
+24-bit length) and parses nothing inside them, so a delivery says nothing
+about the body's well-formedness; that is a premise on the message
+(`Tls.Body.syn`), as in TLS's `QuicTlsService.receiveLevel`. A malformed
+body is TLS's decode_error, which `QuicTlsService` does not state. -/
+def ReceiveLevelOk {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ space n k (b : TlsEngine.Body), (∃ h, Tls.Body.syn h b) →
+    TlsDelivered run space n k ⟨b.msgType, b.enc⟩ →
+    TlsEngine.QuicEvent.took (levelOf space) b ∉ svc.events →
     EndsNow run (n + 1) (fun e => ∃ alert, e = .alert alert)
+
+/-- RFC 9001 section 4.1.3: a message no handshake state allows at a level
+is never taken at that level by a walk of the engine. -/
+theorem not_taken_of_level {w : Codec} (svc : QuicTlsService w) {b : TlsEngine.Body}
+    {level : TlsEngine.Level} (wrong : ∀ connected, messageLevel connected b ≠ some level) :
+    TlsEngine.QuicEvent.took level b ∉ svc.events := by
+  intro mem
+  obtain ⟨i, hi, at_⟩ := List.getElem_of_mem mem
+  obtain ⟨c, _, lvl⟩ := svc.walk_level_took (i := i) (by rw [List.getElem?_eq_getElem hi, at_])
+  exact wrong _ lvl
 
 /-- The receive half of the fit: every handshake message the connection's
 deliveries complete at a space is an entry of `QuicTlsService.received` at
@@ -1627,9 +1724,9 @@ state allows is rejected), given that the connection's deliveries reach
 that TLS (`ReadsInto`) and that the stack turns its rejections into alerts
 (`AlertsOn`). -/
 theorem service_receive_level {w : Codec} (svc : QuicTlsService w) (run : Run)
-    (reads : ReadsInto svc run) (alerts : AlertsOn svc run) : ReceiveLevelOk run := by
-  intro space n k b delivered wrong
-  have rejected := svc.receiveLevel _ b (reads space n k b delivered) wrong
+    (reads : ReadsInto svc run) (alerts : AlertsOn svc run) : ReceiveLevelOk svc run := by
+  intro space n k b syn delivered wrong
+  have rejected := svc.receiveLevel _ b syn (reads space n k b delivered) wrong
   obtain ⟨a, some_⟩ := Option.isSome_iff_exists.mp rejected
   exact EndsNow.weaken (alerts space n k b a delivered some_) (fun e same => ⟨_, same⟩)
 
@@ -1714,11 +1811,13 @@ theorem service_secret_events {w : Codec} (svc : QuicTlsService w) (run : Run)
 delivered at the wrong level ends the connection at that clock value: the
 TLS alert closes it with CRYPTO_ERROR (`alert_closes`), unless it had already
 stopped being live. -/
-theorem wrong_level_ends (run : Run) (ok : ReceiveLevelOk run)
+theorem wrong_level_ends {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (ok : ReceiveLevelOk svc run) (syn : ∃ h, Tls.Body.syn h b)
     (delivered : TlsDelivered run space n k ⟨b.msgType, b.enc⟩)
     (wrong : ∀ connected, messageLevel connected b ≠ some (levelOf space)) :
     ∃ j, n < j ∧ (run.state j).now = (run.state (n + 1)).now ∧ ¬ Live (run.state j).phase := by
-  obtain ⟨k, order, now, ends, _⟩ := ok space n _ b delivered wrong
+  obtain ⟨k, order, now, ends, _⟩ :=
+    ok space n _ b syn delivered (not_taken_of_level svc wrong)
   rcases ends with ⟨alert, event⟩ | dead
   · by_cases live : Live (run.state k).phase
     · have open_ : (run.state k).phase ≠ .closed := by
@@ -1737,7 +1836,7 @@ end Agreement
 
 A concrete client run whose TLS hands the connection one ClientHello at the
 Initial level, and TLS's concrete `QuicTlsService` that sent it
-(`TlsEngine.QuicExample.service`, which meets every field), meet
+(`TlsEngine.QuicExample.clientService`, a walk of the engine), meet
 `WritesFrom`, and the run carries that ClientHello as a message of its
 Initial sending stream, so `service_no_compatibility` and
 `service_sends_ok` apply to a real message. -/
@@ -1747,23 +1846,25 @@ section Example
 open TlsEngine (Codec QuicTlsService)
 
 /-- TLS's example codec; the handshake encoding does not depend on its fields. -/
-abbrev exampleCodec : Codec := TlsEngine.HandshakeExample.codec
+abbrev exampleCodec : Codec := TlsEngine.HandshakeExample.retryCodec
 
-/-- TLS's example ClientHello: TLS 1.3 style, an empty legacy_session_id and
-an empty quic_transport_parameters extension. -/
-abbrev exampleHello : Tls.ClientHello := TlsEngine.QuicExample.hello
+/-- TLS's shared QUIC ClientHello (`HandshakeExample.quicHello`, the one
+encoding used on both sides): supported_versions [TLS 1.3],
+signature_algorithms, supported_groups, key_share, server_certificate_type
+and quic_transport_parameters (57), with an empty legacy_session_id. -/
+abbrev exampleHello : Tls.ClientHello := TlsEngine.HandshakeExample.quicHello
 
-theorem exampleHello_syn : Tls.clientHelloG.syn exampleHello := TlsEngine.QuicExample.hello_syn
+theorem exampleHello_syn : Tls.clientHelloG.syn exampleHello := TlsEngine.QuicExample.quicHello_syn
 
 /-- The bytes of that ClientHello. -/
 def exampleBytes : List UInt8 := exampleCodec.encode (.clientHello exampleHello)
 
 /-- TLS's example QUIC-mode service; it sent `exampleBytes` at the Initial
 level. -/
-abbrev exampleService : QuicTlsService exampleCodec := TlsEngine.QuicExample.service
+noncomputable abbrev exampleService : QuicTlsService exampleCodec := TlsEngine.QuicExample.clientService
 
 theorem exampleService_sent : (TlsEngine.Level.initial, exampleBytes) ∈ exampleService.sent :=
-  List.mem_singleton.mpr rfl
+  by simp [exampleBytes, TlsEngine.QuicExample.service_nonvacuous.1]
 
 /-- A TLS service that sent one ClientHello at the Initial level. The opaque
 `Prop` fields are the ones this file replaces by concrete statements; the
@@ -1831,7 +1932,7 @@ theorem example_fits :
   exampleService.sentFits
 
 theorem exampleHello_short : (Tls.clientHelloG.enc exampleHello).length < 2 ^ 24 :=
-  TlsEngine.QuicExample.hello_short
+  TlsEngine.QuicExample.quicHello_short
 
 /-- The example service sends no compatibility-mode ClientHello (TLS's
 `QuicTlsService.noCompatibility`). -/
@@ -1860,11 +1961,33 @@ example : exampleHello.legacySessionId = [] ∧
       ⟨exampleHello_syn, rfl⟩,
     service_sends_ok exampleService exampleRun example_writes example_message⟩
 
+/-- RFC 9001 sections 4.2 and 8.4 (TLS S2): the shared ClientHello meets the
+connection's `TlsSendOk` for a client at the Initial level: however its body
+parses, it offers TLS 1.3 and nothing older through supported_versions, and
+its legacy_session_id is empty. -/
+theorem example_send_ok :
+    TlsSendOk .client .initial ⟨Tls.HsType.clientHello, Tls.clientHelloG.enc exampleHello⟩ := by
+  refine ⟨?_, fun server => absurd server (by decide), fun server => absurd server (by decide),
+    by decide, fun _ => by decide⟩
+  intro _ _ ch parsed
+  have same : ch = exampleHello := TlsEngine.QuicExample.quicHello_unique parsed.1 (by
+    have body : Tls.clientHelloG.enc ch = Tls.clientHelloG.enc exampleHello := parsed.2
+    simp [TlsEngine.Codec.encode, Tls.Body.enc, Tls.Body.msgType, body])
+  subst same
+  refine ⟨⟨[0x0304], ⟨[2, 3, 4], ?_, ?_⟩, ?_⟩, rfl⟩
+  · simp [TlsEngine.HandshakeExample.quicHello, TlsEngine.HandshakeExample.clientHello,
+      Tls.ClientHello.exts, Tls.findExt, Tls.ExtType.supportedVersions]
+  · simp [Tls.Grammar.Parses, Tls.supportedVersionsCH, Tls.u16Vec, Tls.Bound.Holds, Tls.u16,
+      Tls.be, Tls.vec, Tls.lenWidth, List.range_succ]
+  · intro v mem
+    simp only [List.mem_singleton] at mem
+    subst mem
+    simp [OlderTls, Tls.Version.tls13]
+
 /-- `ReceiveLevelOk` holds for the example run, which delivers nothing to
-TLS. A run that delivers a message needs a received packet; that example is
-not built yet. -/
-theorem example_receive_level : ReceiveLevelOk exampleRun := by
-  intro space n k b delivered _
+TLS. -/
+theorem example_receive_level : ReceiveLevelOk exampleService exampleRun := by
+  intro space n k b _ delivered _
   exfalso
   obtain ⟨⟨msgs, pending, ⟨_, stream, _⟩, at_⟩, _⟩ := delivered
   have none_ : ∀ j, TlsReceived exampleRun space j = [] := by
@@ -1936,6 +2059,11 @@ theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
 #print axioms confirmed_after_established
 #print axioms step_confirms
 #print axioms alert_closes
+#print axioms alert_code
+#print axioms write_level
+#print axioms handshake_write_after_application
+#print axioms missing_extension_close
+#print axioms missing_extension_frame
 #print axioms readSecret_unread_closes
 #print axioms writeSecret_unread_closes
 #print axioms old_level_extension_rejected
@@ -1961,6 +2089,9 @@ theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
 #print axioms service_secret_events
 #print axioms wrong_level_ends
 #print axioms example_writes
+#print axioms example_send_ok
+#print axioms service_ticket_ok
+#print axioms not_taken_of_level
 #print axioms example_fits
 #print axioms example_no_compatibility
 #print axioms example_message

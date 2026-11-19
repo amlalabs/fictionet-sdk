@@ -45,21 +45,16 @@ def http2.FrameParser.Insts.Fictionet_codecParseBytewise.byte
   then ok self
   else
     let (r, self1) ← http2.FrameParser.advance_byte self byte
-    let self2 ←
-      match r with
-      | core.result.Result.Ok _ => ok self1
-      | core.result.Result.Err error =>
-        ok
-          {
-            self1
-              with
-              state := http2.State.Given,
-              out := (some (core.result.Result.Err error))
-          }
-    let b1 := core.option.Option.is_some self2.out
-    if b1
-    then ok self2
-    else ok self2
+    match r with
+    | core.result.Result.Ok _ => ok self1
+    | core.result.Result.Err error =>
+      ok
+        {
+          self1
+            with
+            state := http2.State.Given,
+            out := (some (core.result.Result.Err error))
+        }
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http2::http2::FrameParser}::run]:
     Source: 'protocols/http2/src/http2.rs'

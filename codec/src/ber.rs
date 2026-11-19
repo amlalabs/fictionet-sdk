@@ -4,20 +4,34 @@ use crate::view::{Name, Place, Value, View};
 use crate::{Emit, Fed, Parse};
 use fictionet_core::{SM, Source, Time};
 
+/// What a BER length says about the contents that follow it (X.690
+/// section 8.1.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Extent {
+    /// The contents are this many bytes long.
     Definite(usize),
+    /// The length is the single byte 0x80: an end-of-contents marker ends
+    /// the contents.
     Indefinite,
 }
+/// Why bytes are not a BER length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LengthError {
+    /// The first byte is 0xff, which X.690 section 8.1.3.5 reserves.
     Reserved,
+    /// The long form has more length bytes than the parser allows.
     Octets,
+    /// The length does not fit a `usize`.
     Large,
+    /// The parser wants the shortest form, and the long form starts with a
+    /// zero byte or holds a length below 128.
     Padded,
+    /// The input ended inside the length.
     Cut,
 }
 
+/// Reads one BER length in the short, long or indefinite form (X.690
+/// section 8.1.3).
 #[derive(Clone, Copy, Debug)]
 pub struct Length {
     most_octets: u8,
@@ -29,6 +43,11 @@ pub struct Length {
     out: Option<Result<Fed<Extent>, LengthError>>,
 }
 impl Length {
+    /// A parser at the start of a length. The long form may have at most
+    /// `most_octets` length bytes after the first byte. With `shortest`,
+    /// only the shortest form of each length is taken, as DER requires
+    /// (X.690 section 10.1).
+    #[must_use]
     pub const fn new(most_octets: u8, shortest: bool) -> Self {
         Self {
             most_octets,
@@ -128,13 +147,23 @@ impl Parse for Length {
     }
 }
 
+/// Why bytes are not a base-128 number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Base128Error {
+    /// The first byte is 0x80, a leading zero digit.
     Padded,
+    /// The number is larger than the limit.
     Large,
+    /// The input ended before the last digit, the one with the top bit
+    /// clear.
     Cut,
 }
 
+/// Reads one base-128 number.
+///
+/// Each byte carries seven bits, most significant first, with the top bit
+/// set on every byte but the last. BER writes tag numbers and object
+/// identifier parts this way (X.690 sections 8.1.2.4 and 8.19.2).
 #[derive(Clone, Copy, Debug)]
 pub struct Base128 {
     most: u128,
@@ -144,6 +173,8 @@ pub struct Base128 {
     out: Option<Result<Fed<u128>, Base128Error>>,
 }
 impl Base128 {
+    /// A parser at the start of a number that is at most `most`.
+    #[must_use]
     pub const fn new(most: u128) -> Self {
         Self {
             most,
@@ -233,13 +264,17 @@ pub struct PutBase128 {
 impl PutBase128 {
     /// An emitter with all of `value` left to write, if it is at most
     /// `most`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Base128Error::Large`] when `value` is more than `most`.
     pub fn new(value: u128, most: u128) -> Result<Self, Base128Error> {
         if value > most {
             return Err(Base128Error::Large);
         }
         let bits = 128u32.saturating_sub(value.leading_zeros());
         let left = bits.div_ceil(7).max(1) as u8;
-        Ok(PutBase128 { value, left })
+        Ok(Self { value, left })
     }
 }
 

@@ -78,43 +78,40 @@ def dns_message.copy_span
     Visibility: public -/
 @[rust_loop]
 def dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop
-  (s : Slice Std.U8) (c : dns_message.Chains) (c1 : dns_message.Cursor)
-  (o : Option fictionet_codec.parse.Span) (i : Std.Usize) (out : Slice Std.U8)
-  (written : Std.Usize) (running : Bool) (done1 : Bool) :
-  Result (dns_message.Cursor × (Option fictionet_codec.parse.Span) ×
-    Std.Usize × (Slice Std.U8) × Std.Usize × Bool)
+  (o : Option fictionet_codec.parse.Span) (s : Slice Std.U8)
+  (c : dns_message.Chains) (c1 : dns_message.Cursor) (i : Std.Usize)
+  (out : Slice Std.U8) (written : Std.Usize) :
+  Result (Std.Usize × Bool × dns_message.Cursor × (Option
+    fictionet_codec.parse.Span) × Std.Usize × (Slice Std.U8))
   := do
-  if running
-  then
-    let (o1, o2) := core.option.Option.take o
-    let (c2, o3, i1, span) ←
-      match o1 with
-      | none =>
-        do
-        let (r, c3) ← dns_message.Cursor.next c1 s c
-        let o4 ←
-          match r with
-          | core.result.Result.Ok span1 => ok span1
-          | core.result.Result.Err _ => ok none
-        ok (c3, o2, 0#usize, o4)
-      | some _ => ok (c1, o2, i, o1)
-    match span with
-    | none =>
-      dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop s c c2 o3
-        i1 out written false true
-    | some span1 =>
-      let ((take, complete), out1) ←
-        dns_message.copy_span s span1 i1 out written
-      let i2 ← i1 + take
-      let written1 ← written + take
-      if complete
-      then
-        dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop s c c2 o3
-          i2 out1 written1 running done1
-      else
-        dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop s c c2
-          span i2 out1 written1 false done1
-  else ok (c1, o, i, out, written, done1)
+  let (o1, o2) := core.option.Option.take o
+  match o1 with
+  | none =>
+    let (r, c2) ← dns_message.Cursor.next c1 s c
+    match r with
+    | core.result.Result.Ok span =>
+      match span with
+      | none => ok (written, true, c2, o2, 0#usize, out)
+      | some span1 =>
+        let ((take, complete), out1) ←
+          dns_message.copy_span s span1 0#usize out written
+        let i1 ← 0#usize + take
+        let written1 ← written + take
+        if complete
+        then
+          dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop o2 s c
+            c2 i1 out1 written1
+        else ok (written1, false, c2, span, i1, out1)
+    | core.result.Result.Err _ => ok (written, true, c2, o2, 0#usize, out)
+  | some span =>
+    let ((take, complete), out1) ← dns_message.copy_span s span i out written
+    let i1 ← i + take
+    let written1 ← written + take
+    if complete
+    then
+      dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop o2 s c c1
+        i1 out1 written1
+    else ok (written1, false, c1, o1, i1, out1)
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteName<'_0>}::emit]:
@@ -124,11 +121,10 @@ def dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit
   (self : dns_message.WriteName) (out : Slice Std.U8) :
   Result ((Std.Usize × Bool) × dns_message.WriteName × (Slice Std.U8))
   := do
-  let (c, o, i, out1, written, done1) ←
-    dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop self.bytes
-      self.chains self.cursor self.current self.at out 0#usize true false
-  ok ((written, done1), { self with cursor := c, current := o, «at» := i },
-    out1)
+  let (i, b, c, o, i1, out1) ←
+    dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop self.current
+      self.bytes self.chains self.cursor self.at out 0#usize
+  ok ((i, b), { self with cursor := c, current := o, «at» := i1 }, out1)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteName<'_0>}]
     Source: 'protocols/dns/src/dns/message.rs' -/

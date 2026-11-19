@@ -340,27 +340,28 @@ theorem TranscriptBound.step {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
     rename_i received
     exact bound.receiveRecord framing digests received
   case send =>
-    rename_i sent _ _ _ _ order _ _ valid chunks
+    rename_i sent _ _ _ _ order _ _ valid chunks _ emit
     have same := chunks.same
-    exact (bound.same same).commit digests ((nextPhase_same same _ _).trans order) valid.2
+    exact emit.preserve _ (fun _ _ h => h)
+      ((bound.same same).commit digests ((nextPhase_same same _ _).trans order) valid.2)
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _
+    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
     have after := bound.localFlight digests flight
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
-    exact after.same same
+    exact emit.preserve _ (fun _ _ h => h) (after.same same)
   case application =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     exact bound.same record.same
   case earlyApplication =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := bound.same record.same
     exact after
   case close =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := bound.same record.same
     exact after
   case cancel =>
-    rename_i record
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := bound.same record.same
     exact after
   case truncatedEnd => exact TranscriptBound.erase c
@@ -372,6 +373,7 @@ theorem TranscriptBound.step {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
   case tick => exact bound
   case exporter => exact bound
   case earlyExporter => exact bound
+  case flush => exact bound
   all_goals exact TranscriptBound.abort (by assumption)
 
 /-- Spec done check 1, the transcripts: for every input sequence, from the
