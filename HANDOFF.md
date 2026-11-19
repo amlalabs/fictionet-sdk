@@ -95,6 +95,18 @@ for the server side, the held-question part of step 4's design commit:
   `Answer` case; `Covered`, `InputFits` (`handle < 2^64`), `encode` and
   `encode_view` have `answer`; `ClosingRun.engine_stale_answer_run`
   takes `.answer 7` through `rustEngine` from its start.
+- `d201a39f88`, the `qr = false` write: Rust `Config.server_hold_ms`
+  (`serverHold`) and `Config.held_max` (`maxPending`), checked by
+  `Dns::new`; `Dns::keep_question` (refused, no change, at the `u64`
+  handle limit); `Dns::serve_query` (`server_action` with `full = held >=
+  held_max`, then `write_action`), no caller until `Input::Message`.
+  Rust test `a_query_to_a_listener_is_held_answered_at_once_or_refused_when_full`.
+  Lean: `Agrees.serverHold`, `Agrees.maxPending`, the three `Accepts`
+  bounds (before `TablesValid`), `Rel.hold`; config fields in every
+  witness configuration (`Witness.config` has `held_max` 1, as
+  `modelConfig`). `Serve.lean`: `msgOf_of_fits`,
+  `immediateError_none_one`, `specAct_listening`, `specAct_keep_none`,
+  `keep_question_spec`, `keep_question_refused`, `serve_query_spec`.
 
 Round 22 (main had not moved, `64c137f81d`; no Fable finding, no Astra
 finding without a verdict), step 4's `qr = false` side, every piece that
@@ -811,38 +823,18 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    under Done): `Origin::Query`, the `Asked` rows in a `Q`-row queue,
    `next_handle`, `Rel.asked`/`Rel.nextHandle` as views, expiry,
    `AnswerAll` and `Input::Answer` proved over arbitrary rows.
-   Next, the `qr = false` write (not started; design checked against the
-   code this round):
-   - `Config` gains `server_hold_ms: u64` (`serverHold`, positive, below
-     `CLOCK_LIMIT`, so `now + server_hold_ms` fits) and `held_max: u32`
-     (`maxPending`, positive); `Dns::new` checks both, `Agrees` gains
-     `serverHold` and `maxPending`, `Accepts` the three bounds. Every
-     positional `obtain ⟨-, …, htab⟩ := hacc` in `Refines.lean` and the
-     `pre` if-chain of `new_starts` move with it; `default_fits`,
-     `Witness.config`, `Run.lean`'s config, the Rust tests and the bench
-     give the two fields.
-   - `Dns::keep_question(reply, octets)`: push `Asked { next_handle,
-     reply, octets, now + server_hold_ms }`, then `next_handle += 1`.
-     The counter is a machine limit (owner decision 1): refuse, with no
-     change, when `next_handle` is `u64::MAX`, and put `s.nextHandle + 1 <
-     2^64` in `InputFits` for `message`. Its theorem: `Rel cfg st'
-     (keepQuestion cfg s (routeView reply) dm)`; the new row's view is
-     `⟨nextHandle, reply, msgOf octets = dm, s.zones = [], now +
-     serverHold⟩`; `askedOne` from `immediateError dm = none` (its last
-     clause gives one question); `askedHandles`/`askedBelow` from the new
-     handle being `nextHandle`. Room: `ServerRoom` gives `retainedCredits
-     < maxRetained ≤ Q` and the table holds at most `retainedCredits`
-     rows (`retained_eq`).
-   - `Dns::serve_query(route, msg, size)`: `full = asked.len() >=
-     held_max`, `server_action`, then `Drop`: nothing; `Respond { rcode
-     }`: enqueue `Respond { reply, Query { msg.octets, rcode } }`;
-     `Keep`: `keep_question(reply, msg.octets)`, with `reply` from
-     `reply_route` (never `None` on a listening route: `Rel.replies`).
-     Its theorem is the `qr = false` half of `message_step`: `Receive cfg
-     (routeView route) dm size (touch s r) s'` through `specAct_drop`,
-     `specAct_respond`, `specAct_keep` and `server_action_spec`;
-     `msgOf octets = dm` from `MessageFits`. `message_step` itself is
-     `connected` (else `staleMessage`), `touch`, then cases on QR.
+   Since round 23 the `qr = false` write is done too (`d201a39f88`, under
+   Done): `serve_query_spec` is a `Receive` step for every decision, on
+   any related state, with `ServerRoom` and `next_handle + 1 < 2^64`.
+   What the server side still needs is only its caller: `message_step` is
+   `connected` (else `staleMessage`), `touch` (`touch_spec`; `ServerRoom`
+   is unchanged by it, `retained_touch`), then cases on QR, with
+   `serve_query_spec` on the touched state for `qr = false`. When
+   `Input::Message` lands, `InputFits` for `message` takes `MessageFits`
+   (with `R = message::RECORDS`), the route endpoints and `s.nextHandle +
+   1 < 2^64`; remove the `dead_code` allowance on `serve_query`. The
+   `qr = true` side (classify with `chase`, the alias area,
+   `consumeAttempt`) is what holds `message` back (open item 4).
    - Step 5 (Astra 17:09 DNS-H2, verdict below): the zone snapshot is
      not only the plan. `answerQuestion` passes `a.zones` to
      `serverOutput`, whose `availableAddresses` does not depend on the
@@ -995,15 +987,16 @@ draw slot) left as it is.
 
 ## Checks at the end of round 23
 
-cargo test (41 pass), clippy `-D warnings` (`--no-deps`, all targets),
+cargo test (42 pass), clippy `-D warnings` (`--no-deps`, all targets),
 fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
 `^axiom` in the translation, full `lake build --wfail` of the package
-(4914 jobs, no `sorryAx`), `#print axioms` on `connected_spec`,
+(4918 jobs, no `sorryAx`), `#print axioms` on `connected_spec`,
 `expire_asked_loop_spec`, `expire_asked_spec`, `advance_spec`,
 `plan_no_zone`, `answerQuestion_no_zone`, `answer_row_spec`,
 `answer_all_loop_spec`, `answer_all_spec`, `answer_step`, `tick_step`,
 `step_refines`, `rust_refines`, `engine_send_run`,
-`engine_malformed_run`, `engine_stale_answer_run`: `propext`,
+`engine_malformed_run`, `engine_stale_answer_run`, `keep_question_spec`,
+`keep_question_refused`, `serve_query_spec`: `propext`,
 `Classical.choice`, `Quot.sound` only. Gate (`gate.sh`, once, record
 `verify-runs/1795055046878302289.json`, path of this worktree, commit
 `f402578421`, translations unchanged): the same pin-check refusal as
