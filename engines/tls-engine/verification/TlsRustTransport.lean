@@ -455,7 +455,7 @@ theorem zero_tick_scheduler_counterexample :
   have emptyTimers : session.tickets.deadlines.len = 0#usize := by
     change deadlines.len = 0#usize
     scalar_tac
-  have fits : TlsEngine.HandshakeExample.config.Fits := ⟨by decide⟩
+  have fits : TlsEngine.HandshakeExample.config.Fits := TlsEngine.config_fits
   exact ⟨session, rust, by simp [tickets.Tickets.new, rs, made, session, cache], started, related,
     zero_tick_stays rust session read emptyTimers, zeroTickRun _ _ _ TlsEngine.HandshakeExample.supported fits,
     fun _ => ⟨rfl, rfl⟩, zero_ticks_do_not_establish_obligation _ _ _ _ fits rfl⟩

@@ -218,7 +218,8 @@ theorem tick_limit_witness :
   have overflow : U64.max < start.now_ms.val + (1#u64).val := by rw [← clock, U64.max_eq]; decide
   have refused := TransportProofs.tick_overflow_refused live effect TlsEngine.HandshakeExample.codec
     TlsEngine.HandshakeExample.crypto cfg start (TlsEngine.initial cfg) rep 1#u64 overflow
-  exact ⟨⟨by decide⟩, cache, start, created, built, refused.1, refused.2⟩
+  have fit : cfg.Fits := ⟨by decide, TlsEngine.config_fits.earlySkip, TlsEngine.config_fits.earlyLimits⟩
+  exact ⟨fit, cache, start, created, built, refused.1, refused.2⟩
 
 #print axioms step
 #print axioms wake
