@@ -17,8 +17,7 @@ for every queue entry, with or without text (RFC 9293 sections 3.8 and
   from `position`, on each of its paths (one range, two ranges, a copy
   across ranges, a copy that ends in the gather ring), as a payload whose
   length fields count its octets, for a count that fits a `usize`. Only
-  the world's services move. `span_of_64`: `SpanContract` where `usize`
-  has 64 bits.
+  the world's services move. `span_of`: `SpanContract` word for word.
 - `render_mid`, `render_of`: in the middle of an event, rendering an
   entry related to a spec entry gives the spec's `render t sp`, with an
   exact payload and no SACK option, and keeps `Mid`. `render_of` is
@@ -1277,18 +1276,9 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
           rw [hpl, htarget0]
         exact ⟨pl, st', hs, hpv, exact_of pl hf1 hf2 hpv, hserv⟩
 
-/-- `SpanContract` (`Contracts.lean`) where `usize` has 64 bits: every
-`u64` count then fits a `usize`. With 32 bits it needs that premise (the
-T5 ledger counterexample of 03:13). -/
-theorem span_of_64 (W : World B S) (h64 : System.Platform.numBits = 64) :
-    SpanContract W SLOTS := by
-  intro r base text st position count view serves hb hfit
-  have hc : count.val ≤ Usize.max := by
-    have hb' := count.hBounds
-    rw [Usize.max_def, Usize.numBits_def, UScalarTy.Usize_numBits_eq, h64]
-    simp only [UScalarTy.numBits] at hb'
-    omega
-  exact span_spec W r view position count st serves (fun _ => hb) (fun _ => by omega) hc
+/-- `SpanContract` (`Contracts.lean`), word for word. -/
+theorem span_of (W : World B S) : SpanContract W SLOTS :=
+  fun r base text st p c v s hb hf hc => span_spec W r v p c st s (fun _ => hb) (fun _ => by omega) hc
 
 end SpanAll
 
@@ -1451,7 +1441,7 @@ theorem render_of (W : World B S) :
 #print axioms span_spec
 #print axioms render_mid
 #print axioms render_of
-#print axioms span_of_64
+#print axioms span_of
 
 end RenderAny
 
