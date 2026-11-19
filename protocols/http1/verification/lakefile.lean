@@ -103,3 +103,11 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1BridgeLinesModel
 
+
+@[default_target] lean_lib Http1BridgeFieldListRef
+
+@[default_target] lean_lib Http1BridgeFieldList
+
+@[default_target] lean_lib Http1BridgeFieldMember
+
+@[default_target] lean_lib Http1BridgeFieldKnown
