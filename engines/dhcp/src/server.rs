@@ -666,6 +666,65 @@ mod tests {
         assert!(!reply::is_host_default(&c, 0, &forwarding_on));
     }
 
+    fn codes(ps: &[Parameter]) -> Vec<u8> {
+        ps.iter().map(|p| p.code).collect()
+    }
+
+    #[test]
+    fn selection_keeps_rule_order_and_requested_absences() {
+        // The spec's example after `selectParameters`: a recognized requested
+        // default wins over the old binding, a requested code without a
+        // default stays absent although the binding has it, and option 28
+        // is the client's own subnet broadcast (RFC 2131 section 4.3.1).
+        let mut c = config();
+        c.recognized = Codes([u64::MAX; 4]);
+        let existing = [
+            Parameter {
+                code: 19,
+                value: Value::Flag(true),
+            },
+            Parameter {
+                code: 22,
+                value: Value::U16(1500),
+            },
+        ];
+        let key = ClientKey::ClientId(vec![7]);
+        let ps = reply::select_parameters(&c, &existing, &[19, 22, 28], None, &key, 0);
+        assert!(codes(&ps) == [19, 28]);
+        assert!(matches!(ps[0].value, Value::Flag(false)));
+        assert!(matches!(ps[1].value, Value::Addr(0xc000_02ff)));
+
+        // Unrequested codes: the binding's, then the client's, the class's
+        // and the subnet's, the first value of each code; duplicates in the
+        // request list are taken once; control options never.
+        let mut c = config();
+        let p = |code, n| Parameter {
+            code,
+            value: Value::U32(n),
+        };
+        c.explicit_defaults = vec![p(42, 1), p(42, 2)];
+        c.client_parameters = vec![(key.clone(), vec![p(3, 10), p(4, 11)])];
+        c.class_parameters = vec![(vec![9, 9], vec![p(4, 20), p(5, 21)])];
+        c.subnet_parameters = vec![
+            (1, vec![p(7, 30)]),
+            (0, vec![p(5, 31), p(6, 32), p(51, 33)]),
+        ];
+        let existing = [p(3, 0), p(42, 0)];
+        let ps = reply::select_parameters(&c, &existing, &[42, 1, 42], Some(&[9, 9]), &key, 0);
+        assert!(codes(&ps) == [42, 3, 4, 5, 6]);
+        let values: Vec<_> = ps
+            .iter()
+            .map(|q| match q.value {
+                Value::U32(n) => n,
+                _ => u32::MAX,
+            })
+            .collect();
+        assert!(values == [1, 0, 11, 21, 32]);
+        let other = ClientKey::ClientId(vec![8]);
+        let ps = reply::select_parameters(&c, &[], &[], Some(&[9]), &other, 1);
+        assert!(codes(&ps) == [7]);
+    }
+
     #[test]
     fn room_counts_the_waiting_reply() {
         let mut s: Server<[u8; 4], 2> = Server::new(config(), 0, vec![], vec![]).unwrap();

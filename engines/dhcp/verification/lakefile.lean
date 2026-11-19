@@ -249,6 +249,9 @@ client, under the supported domain of decision 1. -/
 /-- The Host Requirements defaults of a reply (`hostDefaults`), and `Clone`. -/
 @[default_target] lean_lib DhcpServerParameters
 
+/-- The parameters of a reply (`selectParameters`). -/
+@[default_target] lean_lib DhcpServerSelect
+
 -- The recommended retransmission delay as it was before it used the shared
 -- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
 -- the shared randomized exponential backoff. Nothing imports it.
