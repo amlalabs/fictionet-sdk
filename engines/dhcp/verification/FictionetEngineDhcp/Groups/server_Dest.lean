@@ -254,7 +254,7 @@ def server.receive.Server.pool_address_loop
     let address ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32)
         pool.addresses i
-    let b ← server.receive.Server.usable self pool key address
+    let b ← server.receive.Server.available self key address
     if b
     then ok (some address)
     else

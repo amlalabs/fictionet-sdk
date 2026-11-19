@@ -2564,11 +2564,20 @@ def _root_.DhcpEngineSpec.Binding.Fits (b : Binding) : Prop :=
   (∀ d ∈ b.renewalTime, DurationFits d) ∧ (∀ d ∈ b.rebindingTime, DurationFits d) ∧
   ParametersFit b.parameters
 
+/-- Every binding expires less than 2^32 seconds after `now`, so its whole
+seconds left (`remaining`) fit the 32-bit lease time field (RFC 2132
+section 9.2). A server's own bindings are of this kind: each expiry is a
+commit time plus a lease time of 32-bit seconds, and the clock only
+grows. -/
+def ExpiriesFit (now : Nat) (bindings : List Binding) : Prop :=
+  ∀ b ∈ bindings, ∀ t ∈ b.expires, t < now + 2 ^ 32 * 1000
+
 /-- A restored database a machine holds (decision 1): the clock is within
-the realistic horizon (`ServerRealistic`), the lists fit and every
-binding fits. -/
+the realistic horizon (`ServerRealistic`), the lists fit, every binding
+fits, and every expiry is less than 2^32 seconds ahead (`ExpiriesFit`). -/
 def DatabaseFits (now : Nat) (committed : List Binding) (unavailable : List IPv4) : Prop :=
-  now ≤ 2 ^ 61 ∧ ListFits committed ∧ ListFits unavailable ∧ ∀ b ∈ committed, b.Fits
+  now ≤ 2 ^ 61 ∧ ListFits committed ∧ ListFits unavailable ∧ (∀ b ∈ committed, b.Fits) ∧
+    ExpiriesFit now committed
 
 /-- An address pool a machine holds. -/
 def _root_.DhcpEngineSpec.Pool.Fits (p : Pool) : Prop :=

@@ -13,8 +13,8 @@ For the translated `engines/dhcp/src/server/receive.rs`:
 * `remaining_spec`: `remaining` (RFC 2131 section 3.3) when the seconds
   left fit 32 bits;
 * `offer_duration_spec`: `offer_duration` is `offerDuration` (RFC 2131
-  section 4.3.1) when every live binding's seconds left fit 32 bits
-  (`RemainingFits`). -/
+  section 4.3.1) at every state the invariant holds in (`Inv.remaining`
+  keeps every binding's seconds left within 32 bits). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -255,7 +255,12 @@ theorem pool_address_loop_spec {s : server.Server B OUT} {a : DhcpEngineSpec.Ser
         (by scalar_tac))
       have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
       obtain ⟨res, hres, hv⟩ := ih i2 (by omega) (by omega)
-      have hu := usable_spec h p k y
+      -- The address is the pool's own, so `Usable` is availability alone.
+      have hu : server.receive.Server.available s k y = ok (Usable a (key k) (pool p) (w32 y)) := by
+        have hin : (pool p).addresses.contains (w32 y) = true := by
+          rw [List.contains_iff_mem]
+          exact List.mem_map_of_mem (by rw [hyv]; exact List.getElem_mem hi)
+        rw [available_spec h, Usable, hin, Bool.true_and]
       rw [hdrop, List.map_cons, List.find?_cons]
       by_cases hus : Usable a (key k) (pool p) (w32 y) = true
       · refine ⟨some y, ?_, by simp [hus]⟩
@@ -471,10 +476,20 @@ theorem remaining_spec (now : U64) (expires : Option U64)
       simp only [hleft, bind_ok, hq, lift]
     · simp only [dur, DhcpEngineSpec.remaining, Option.map_some, hc]
 
-/-- Every live binding's whole seconds left fit 32 bits, the width of a
-lease time on the wire (RFC 2132 section 9.2). -/
-def RemainingFits (a : DhcpEngineSpec.ServerState) : Prop :=
-  ∀ b ∈ a.bindings, b.active = true → ∀ t ∈ b.expires, (t - a.now) / 1000 < 2 ^ 32
+/-- What is left of a finite lease can be put in a lease time option
+exactly when its seconds are below the four-octet infinity sentinel (RFC
+2131 section 3.3, RFC 2132 section 9.2). `Inv.remaining` gives fewer than
+2^32 seconds, one more than this allows: the boundary value is open
+(HANDOFF.md, Astra 1907 DHCP-H1). -/
+theorem remaining_wire (now t : Nat) :
+    DhcpEngineSpec.wireDuration (DhcpEngineSpec.remaining now (some t)) = true ↔
+      (t - now) / 1000 < 4294967295 := by
+  simp [DhcpEngineSpec.remaining, DhcpEngineSpec.wireDuration]
+
+example : DhcpEngineSpec.remaining 0 (some (4294967295 * 1000)) = .seconds 4294967295 ∧
+    DhcpEngineSpec.wireDuration (DhcpEngineSpec.remaining 0 (some (4294967295 * 1000))) =
+      false := by
+  decide
 
 section Duration
 
@@ -493,9 +508,10 @@ theorem binding_life_spec (s : server.Server B OUT) (j : Usize)
 
 /-- `offer_duration` is `offerDuration` of a message whose client key is
 `k`'s and whose lease time option is `lease`, in the state a related
-server stands for, when every live binding's seconds left fit 32 bits. -/
+server stands for. The invariant keeps every expiry less than 2^32
+seconds ahead (`Inv.remaining`), so the seconds left fit 32 bits. -/
 theorem offer_duration_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
-    (h : Related msg c s a) (hf : RemainingFits a) (index : Usize) (k : server.ClientKey)
+    (h : Related msg c s a) (hi : Inv c a) (index : Usize) (k : server.ClientKey)
     (lease : Option Duration) (m : DhcpEngineSpec.Message)
     (hk : key k = DhcpEngineSpec.clientKey m) (hl : lease.map dur = m.leaseTime) :
     ∃ d, server.receive.Server.offer_duration s index k lease = ok d ∧
@@ -533,10 +549,11 @@ theorem offer_duration_spec {s : server.Server B OUT} {a : DhcpEngineSpec.Server
           List.mem_map_of_mem (List.getElem_mem hjl)
         cases hact : (s.bindings.val[j.val]).activity with
         | Active =>
-          have hbact : (binding (s.bindings.val[j.val])).active = true := by
-            simp [binding, active, hact]
           obtain ⟨d, hd, hdv⟩ := remaining_spec s.now (s.bindings.val[j.val]).expires
-            (fun t ht => hf _ hmem hbact t.val (by simp [binding, Option.mem_def.mp ht]))
+            (fun t ht => by
+              have hx := hi.remaining _ hmem t.val (by simp [binding, Option.mem_def.mp ht])
+              simp only [view] at hx
+              omega)
           refine ⟨d, by simpa using hd, ?_⟩
           rw [hdv]
           simp [binding, active, hact, view]

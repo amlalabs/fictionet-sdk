@@ -558,7 +558,7 @@ theorem exampleServer_fits : exampleServer.Fits := by
 
 /-- The empty restored database fits a machine (decision 1). -/
 theorem empty_database_fits : Interface.DatabaseFits 0 [] [] := by
-  simp [Interface.DatabaseFits, Interface.ListFits]
+  simp [Interface.DatabaseFits, Interface.ListFits, Interface.ExpiriesFit]
 
 /-! ### Computing the client's steps
 

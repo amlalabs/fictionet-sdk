@@ -211,14 +211,17 @@ theorem related_unique {B : Type} {OUT : Usize} {c : DhcpEngineSpec.ServerConfig
 and the entropy count within `LIMIT` (the machine domain, decision 1), a
 durable write queued only while storage says so
 (`ServerProgress.StorageSafe`), the outputs and the reply waiting on a
-write within the output capacity (`Capacity.outputSize`), and a reply
-waiting exactly while a write is outstanding. -/
+write within the output capacity (`Capacity.outputSize`), a reply
+waiting exactly while a write is outstanding, and every binding's seconds
+left within 32 bits (`ExpiriesFit`, the width of a lease time on the
+wire, RFC 2132 section 9.2). -/
 structure Inv (c : DhcpEngineSpec.ServerConfig) (a : DhcpEngineSpec.ServerState) : Prop where
   now : a.now ≤ limit
   entropy : a.entropyIndex ≤ limit
   safe : DhcpEngineSpec.ServerProgress.StorageSafe a
   charge : DhcpEngineSpec.Capacity.outputSize a ≤ c.outputCapacity
   waiting : a.storage = .ready ↔ a.afterStored = []
+  remaining : DhcpEngineSpec.Interface.ExpiriesFit a.now a.bindings
 
 /-- A durable write at the head of the queue of a storage-safe state means
 storage is `queued`. -/

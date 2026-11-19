@@ -1,5 +1,27 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 25 in one paragraph: the Fable finding on `offer_duration_spec`
+(premise `RemainingFits` never established) is fixed by strengthening, as
+the finding asked. Spec: `Interface.ExpiriesFit now bindings` (every
+expiry less than 2^32 seconds after `now`) is new and is a conjunct of
+`DatabaseFits`. Rust: `Server::new` refuses a database with an expiry
+2^32 seconds or more ahead (`too_late`, `expires_too_late`, constant
+`REMAINING`), so `remaining`'s cast to `u32` is exact. Lean: `Inv` gains
+`remaining : ExpiriesFit a.now a.bindings` (all bindings, not only live
+ones); `new_spec` gives it and refuses exactly on the new disjunct too;
+`new_of_sound` takes `ExpiriesFit` (the `DatabaseFits` conjunct);
+`Inv.step` takes it as a premise, as it takes the clock; `tick_spec`
+keeps it (`expiriesFit_serverTick`: the clock only grows), `stored` and
+`drain` change no binding; `offer_duration_spec` takes `Inv c a` and
+uses `hi.remaining`; `RemainingFits` is gone. Astra 1907 DHCP-H2 fixed:
+`pool_address` tests `available` alone (no pool membership scan per
+candidate), `pool_address_loop_spec` re-proved with the same statement.
+Astra 1907 DHCP-H1: the truncation is fixed by the above; the 4294967295
+boundary is confirmed and open (verdicts below). Main moved to
+5a98eb194c (with `rebuild/lints`); merged after this commit. Rule slip,
+round 25: one Bash call used an empty heredoc to make a scratch file
+outside the repository, removed at once; nothing ran from it.
+
 Round 24 in one paragraph: the Fable finding on `binding_for_spec` is
 fixed by strengthening (8fd1a923c4, see the verdicts below). Receive
 step (b) goes on in `src/server/receive.rs` and the new
@@ -305,6 +327,80 @@ the 18:25 note, none a finding against the code:
   row; the server's numbers come with `Server::receive`.
 - 19:00 Sol for bulk: followed (the differential job above).
 - 19:05 coordinator note: nothing to act on.
+
+## Round 25 verdicts (Fable check of round 24, Astra findings)
+
+Fable check of round 24, one finding: `offer_duration_spec` and
+`remaining_spec` rest on `RemainingFits`, which nothing established, and
+a restored binding with `(t - now) / 1000 ≥ 2^32` was a reachable
+`Related ∧ Inv` state where the Rust truncated. Confirmed (the cast in
+`remaining`, `DatabaseFits` bounding a restored expiry only by 2^64).
+Fixed by the finding's steps 1 to 5: `ExpiriesFit` in `DatabaseFits`,
+`Inv.remaining`, proved at `new_spec` (the Rust refuses such a database,
+so `Inv` holds after every `new`), kept by `tick_spec`, `stored_spec`,
+`drain_spec`, and `offer_duration_spec` takes `Inv`. Every later rule
+that writes a binding passes `Inv.step` the fact for its new state: the
+receive rules (`commitBinding` with a 32-bit committed duration, from
+`DurationFits` of the configuration or `remaining` of an existing
+binding) prove it when their Rust lands. `remaining_spec` keeps its
+premise: it is a function on two numbers, and its callers discharge it
+from `Inv`.
+
+Astra file re-read. New since round 23: the hourly 20261118-1907 section
+(DHCP-H1, DHCP-H2, CROSS-H1, CROSS-H2), the 18:50 to 19:05 notes
+(verdicted in round 24), and "Main moved (19:30)".
+
+1. DHCP-H1 (1907, must-fix, `remaining` truncation and the wire
+   boundary). Re-confirmed against `receive.rs:279-285` and
+   `DhcpEngineSpec.lean`: a remainder of 2^32 seconds became 0, which
+   could select `discoverShortLease`. Fixed (this round): `Server::new`
+   refuses an expiry 2^32 seconds or more ahead, and `Inv.remaining`
+   keeps every expiry below it, so the cast is exact. The reviewer's
+   claim that bounding restored rows in `DatabaseFits` "would lose
+   required behavior" is rejected: every expiry a server writes is a
+   commit time plus a lease time of 32-bit seconds (`commitBinding`,
+   `deadline s.now d`), and the persistent clock only grows, so no
+   database this server persisted has such a row; the domain refuses
+   only databases no server produced (decision 1, as the client's saved
+   leases). The second point, the boundary value, is confirmed and open:
+   `wireDuration` (`DhcpEngineSpec.lean:165`) allows finite seconds below
+   4294967295, while `DurationFits` and `ExpiriesFit` allow 4294967295
+   itself, which the wire reads as infinity (RFC 2132 section 9.2). A
+   configured pool lease of `.seconds 4294967295` reaches `LeaseReply`'s
+   `leaseTime` today, independent of `remaining`; `remaining_wire` (new,
+   `DhcpServerOffer.lean`) states the exact boundary. Close it before the
+   send obligations of the server: (i) `ServerConfig.Fits` and
+   `Pool.Fits` take `wireDuration` for the lease durations
+   (`defaultLease`, `maximumLease`, `clientLeaseDurations`), (ii)
+   `ExpiriesFit` tightens to `t < now + 4294967295 * 1000`, and the Rust
+   `REMAINING` with it, (iii) the receive rules keep it from (i) and from
+   a decoded lease time (`Duration.ofWord` gives finite seconds below
+   4294967295). Not done this round: (i) needs the Rust configuration to
+   hold only wire durations (or `new` to refuse others), and the committed
+   duration's proof lives in the `commitBinding` step.
+2. DHCP-H2 (1907, must-fix to measure, quadratic fallback scan).
+   Re-confirmed: `pool_address` called `usable`, which scans
+   `pool.addresses` for membership on every candidate. Fixed (this
+   round): it calls `available`; the membership of `pool.addresses[i]`
+   follows from indexing (`pool_address_loop_spec`, same statement). The
+   second pass over overrides (`overridden`, then `override_address`)
+   stays: both are linear in the override table, and the semantics
+   (an unusable override suppresses the fallback, as `offerAddresses`
+   says) are proved (`offer_address_spec`). `available` itself scans the
+   bindings, offers and checks per candidate: that cost is measured with
+   the server's benchmarks, once `Server::receive` exists ("Remaining"
+   1(b)), against a populated database.
+3. CROSS-H1 (1907, benchmark boundaries): the DHCP row (DISCOVER
+   candidate selection on a populated database, then DISCOVER to OFFER,
+   against Kea) is the server benchmark of "Remaining" 1(b); the client
+   numbers in round 24 are labeled as the client's.
+4. CROSS-H2 (1907, `Pulls.append_runs`): applies to the server adapter
+   (persist, then the deferred reply), which does not exist yet; use it
+   there ("Remaining" 1(e)).
+5. Main moved (19:30): merged. `rebuild/lints` is in main, but main's
+   CONTRIBUTING.md ("Lints") keeps an engine crate on its own
+   `[lints.rust]` table until its refinement proof is done; the server's
+   is not, so the strict lints wait for it.
 
 ## Round 23 verdicts (Fable check of round 22, Astra findings)
 
@@ -1392,22 +1488,18 @@ several. What remains is outside the client:
       Done in round 24 (`DhcpServerOffer.lean`): `offerAddresses`
       (`offer_address` returns its head; `offer_address_mem`,
       `offer_address_none`), `remaining` and `offerDuration`
-      (`offer_duration_spec`, under `RemainingFits a`).
-      Next, first: discharge `RemainingFits`. `remaining now (some t)`
-      is `.seconds ((t - now) / 1000)`, and `Binding.Fits` bounds a
-      restored `t` only by 2^64, so without a bound the seconds pass
-      2^32 and do not fit `Duration::Seconds(u32)` (a lease time on the
-      wire is 32 bits, RFC 2132 section 9.2). Round 24's choice, within
-      approved decision 1 (machine limits in the domain): add to
-      `DatabaseFits` that every restored binding's expiry is less than
-      `now + 2^32 * 1000` ms, add `RemainingFits` as a field of `Inv`,
-      prove it at `new_spec` from that bound, keep it through `tick`
-      (the clock only grows) and through the receive rules that write a
-      binding (`commitBinding` sets an expiry from a duration that fits
-      32 bits, from `ServerConfig.Fits` and the message), and pass
-      `hi.remaining` to `offer_duration_spec`. If a spec-side proof of
-      the receive rules is too long for one round, prove it per rule as
-      each rule's Rust lands. Then the rest, in order:
+      (`offer_duration_spec`).
+      Done in round 25: `Inv.remaining` (`ExpiriesFit`, also in
+      `DatabaseFits`), established by `new_spec` (the Rust refuses a
+      database with an expiry 2^32 seconds or more ahead), kept by
+      tick, stored and drain; `offer_duration_spec` takes `Inv`.
+      `pool_address` tests `available` alone (Astra 1907 DHCP-H2).
+      Each receive rule that writes a binding must give `Inv.step` the
+      `ExpiriesFit` of its new state (`commitBinding`: expiry `now + 1000
+      * d` with `d` of 32 bits). Before the server's send obligations,
+      close the 4294967295 boundary (round 25 verdicts, DHCP-H1 point 2:
+      `wireDuration` for configured lease durations, `ExpiriesFit`
+      tightened by one second). Then the rest, in order:
       `selectParameters`
       (`firstParameters`, `lookupParameters`, `hostDefaults` from the
       client's catalog code), `optionOrder`, `serverTimers` (one entropy
