@@ -2,13 +2,12 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_max64
-public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.rules_Before
-public import FictionetEngineTcp.Groups.send_SentRing_front
+public import FictionetEngineTcp.Groups.rules_HeadCounts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -84,35 +83,19 @@ def rules.Tcp.advise
   Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
     DEFER))
   := do
-  let head ← send.SentRing.front self.sent
-  let count ←
-    match head with
-    | none => ok 0#u64
-    | some s => control.sub0 s.transmissions 1#u64
-  let (o, old_count) ←
-    match before.head with
-    | none => ok (none, 0#u64)
-    | some s =>
-      do
-      let old_count1 ← control.sub0 s.transmissions 1#u64
-      ok (before.head, old_count1)
-  let resent ←
-    match o with
-    | none => ok false
-    | some s =>
-      match head with
-      | none => ok false
-      | some s2 =>
-        ok ((s.start = s2.start) && (s.transmissions < s2.transmissions))
+  let h ←
+    rules.Tcp.head_counts coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      before
   let self1 ←
-    if resent && (self.tcb.r1 <= count)
+    if h.resent && (self.tcb.r1 <= h.count)
     then
       do
       let self2 ←
         rules.Tcp.push_fx coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self rules.Fx.NegativeAdvice
-      if (old_count < self2.tcb.r1) && self2.tcb.report_delivery
+      if (h.old_count < self2.tcb.r1) && self2.tcb.report_delivery
       then
         rules.Tcp.tell coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -122,12 +105,12 @@ def rules.Tcp.advise
   if self1.tcb.ecn_active && (self1.tcb.congestion.cwnd < before.cwnd)
   then
     let i ← control.max64 self1.tcb.snd_next self1.tcb.congestion_end
-    ok (resent,
+    ok (h.resent,
       {
         self1
           with
           tcb := { self1.tcb with cwr_pending := true, congestion_end := i }
       })
-  else ok (resent, self1)
+  else ok (h.resent, self1)
 
 end fictionet_engine_tcp

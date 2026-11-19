@@ -265,4 +265,202 @@ theorem push_fx_mid (W : World B S)
       staged := ⟨by simp only; omega, hfull full, by rw [ht, hfx, List.map_append]; rfl⟩
       owed := mid.owed }
 
+
+/-! ## The advice (`Tcp::advise`) -/
+
+theorem opt_forall₂ {α β : Type} {R : α → β → Prop} {o : Option α} {p : Option β}
+    (h : List.Forall₂ R o.toList p.toList) :
+    (o = none ∧ p = none) ∨ ∃ x y, o = some x ∧ p = some y ∧ R x y := by
+  cases o <;> cases p <;> simp_all
+
+/-- How many times the head entry has been retransmitted (`finalize`'s
+`count` and `oldCount`). -/
+def countOf (t : TcpSpec.Tcb) : Nat :=
+  (t.outstanding.head?.map (fun s => s.transmissions - 1)).getD 0
+
+/-- RFC 6298 section 5: the translated `head_counts` is `TcpSpec.resent`
+and the head's retransmission counts after and before the event. -/
+theorem head_counts_spec (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t t0 : TcpSpec.Tcb} {fx : List TcpSpec.Effect} {base : Int} {text : List UInt8}
+    {b : rules.Before} (mid : Mid W s a t fx) (before : BeforeRel base text b t0) :
+    ∃ c oc : U64, rules.Tcp.head_counts W.asRef W.asMut W.clone W.services s b =
+        ok ⟨TcpSpec.resent t0 t, c, oc⟩ ∧ c.val = countOf t ∧ oc.val = countOf t0 := by
+  obtain ⟨base1, text1, -, view, -⟩ := mid.body.send
+  have hf := front_spec s.sent view.head
+  unfold rules.Tcp.head_counts
+  rw [hf, bind_ok]
+  rcases opt_forall₂ (forall₂_head view.entries) with ⟨he, ht⟩ | ⟨e, x, he, ht, rx⟩ <;>
+    rcases opt_forall₂ before.head with ⟨hb, ht0⟩ | ⟨e0, x0, hb, ht0, rx0⟩
+  · refine ⟨0#u64, 0#u64, ?_, ?_, ?_⟩
+    · simp [he, hb, TcpSpec.resent, ht, ht0]
+    · simp [countOf, ht]
+    · simp [countOf, ht0]
+  · obtain ⟨oc, hoc, hocv⟩ := TableProofs.ok_of_spec (sub0_spec e0.transmissions 1#u64)
+    refine ⟨0#u64, oc, ?_, ?_, ?_⟩
+    · simp [he, hb, hoc, TcpSpec.resent, ht, ht0]
+    · simp [countOf, ht]
+    · simp [countOf, ht0, hocv, rx0.transmissions]
+  · obtain ⟨c, hc, hcv⟩ := TableProofs.ok_of_spec (sub0_spec e.transmissions 1#u64)
+    refine ⟨c, 0#u64, ?_, ?_, ?_⟩
+    · simp [he, hb, hc, TcpSpec.resent, ht, ht0]
+    · simp [countOf, ht, hcv, rx.transmissions]
+    · simp [countOf, ht0]
+  · obtain ⟨c, hc, hcv⟩ := TableProofs.ok_of_spec (sub0_spec e.transmissions 1#u64)
+    obtain ⟨oc, hoc, hocv⟩ := TableProofs.ok_of_spec (sub0_spec e0.transmissions 1#u64)
+    refine ⟨c, oc, ?_, ?_, ?_⟩
+    · have st : (e0.start = e.start) ↔ x0.start = x.start := by
+        have h1 := rx0.start
+        have h2 := rx.start
+        unfold spos at h1 h2
+        constructor
+        · intro h; rw [← h1, ← h2, h]
+        · intro h; apply UScalar.eq_of_val_eq; omega
+      simp only [he, hb, hc, hoc, bind_ok, TcpSpec.resent, ht, ht0]
+      simp [st, rx0.transmissions, rx.transmissions]
+    · simp [countOf, ht, hcv, rx.transmissions]
+    · simp [countOf, ht0, hocv, rx0.transmissions]
+
+
+/-- The staged advice: with room for two effects, the translated R1 advice
+is `adviceFx`, and the TCB is unchanged. -/
+theorem advice_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t t0 : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t fx) (c oc : U64)
+    (hc : c.val = countOf t) (hoc : oc.val = countOf t0) (room : fx.length + 2 ≤ 24) :
+    ∃ s1, (if TcpSpec.resent t0 t && decide (s.tcb.r1 ≤ c) then
+        do
+        let s2 ← rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s rules.Fx.NegativeAdvice
+        if decide (oc < s2.tcb.r1) && s2.tcb.report_delivery then
+          rules.Tcp.tell W.asRef W.asMut W.clone W.services s2 types.Notice.DeliveryProblem
+        else ok s2
+      else ok s) = ok s1 ∧ s1.tcb = s.tcb ∧ Mid W s1 a t (fx ++ adviceFx t0 t) := by
+  have r1 := mid.body.tcb.r1
+  have rd := mid.body.tcb.reportDelivery
+  have advice : (TcpSpec.resent t0 t && decide (s.tcb.r1 ≤ c)) = adviceOf t0 t := by
+    have hle : decide (s.tcb.r1 ≤ c) = decide (t.r1 ≤ countOf t) := by
+      rw [decide_eq_decide, ← hc, ← r1]
+      constructor <;> intro h <;> scalar_tac
+    rw [hle]
+    rfl
+  rw [advice]
+  by_cases ha : adviceOf t0 t = true
+  · simp only [ha, ↓reduceIte]
+    obtain ⟨s2, h2, t2, m2⟩ := push_fx_mid W mid rules.Fx.NegativeAdvice (by omega)
+    rw [h2, bind_ok]
+    have user : (decide (oc < s2.tcb.r1) && s2.tcb.report_delivery) =
+        (decide (countOf t0 < t.r1) && t.reportDelivery) := by
+      rw [t2, ← hoc, ← r1, ← rd]
+      rfl
+    rw [user]
+    by_cases hu : (decide (countOf t0 < t.r1) && t.reportDelivery) = true
+    · simp only [hu, ↓reduceIte]
+      obtain ⟨s3, h3, t3, m3⟩ := push_fx_mid W m2 (rules.Fx.Notice types.Notice.DeliveryProblem)
+        (by simp only [List.length_append, List.length_singleton]; omega)
+      refine ⟨s3, by unfold rules.Tcp.tell; exact h3, by rw [t3, t2], ?_⟩
+      have e : adviceFx t0 t = [.negativeAdvice, .deliveryProblem] := by
+        unfold adviceFx adviceIp adviceUser
+        simp only [ha, ↓reduceIte, Bool.true_and]
+        unfold countOf at hu
+        simp only [hu, ↓reduceIte]
+        rfl
+      rw [e]
+      simpa [effect, notice] using m3
+    · simp only [hu, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨s2, rfl, t2, ?_⟩
+      have e : adviceFx t0 t = [.negativeAdvice] := by
+        unfold adviceFx adviceIp adviceUser
+        simp only [ha, ↓reduceIte, Bool.true_and]
+        unfold countOf at hu
+        simp only [hu, Bool.false_eq_true, ↓reduceIte]
+        rfl
+      rw [e]
+      simpa [effect] using m2
+  · simp only [ha, Bool.false_eq_true, ↓reduceIte]
+    refine ⟨s, rfl, rfl, ?_⟩
+    have e : adviceFx t0 t = [] := by
+      unfold adviceFx adviceIp adviceUser
+      simp [ha]
+    rw [e, List.append_nil]
+    exact mid
+
+/-- RFC 9293 section 3.8.3 and RFC 3168 section 6.1.2: the translated
+`advise` is the first part of `TcpSpec.finalize` (`finalize_split`): it
+stages `adviceFx` after the event's effects, marks CWR after a window
+reduction (`advised`), and answers `TcpSpec.resent`. With room for two
+effects (the event's effects are bounded by `effects_bound`). -/
+theorem advise_spec (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t t0 : TcpSpec.Tcb} {fx : List TcpSpec.Effect} {base : Int} {text : List UInt8}
+    {b : rules.Before} (mid : Mid W s a t fx) (before : BeforeRel base text b t0)
+    (room : fx.length + 2 ≤ 24) :
+    ∃ s', rules.Tcp.advise W.asRef W.asMut W.clone W.services s b =
+        ok (TcpSpec.resent t0 t, s') ∧ Mid W s' a (advised t0 t) (fx ++ adviceFx t0 t) := by
+  obtain ⟨c, oc, hh, hc, hoc⟩ := head_counts_spec W mid before
+  obtain ⟨s1, h1, t1, m1⟩ := advice_mid W mid c oc hc hoc room
+  have b1 := m1.body
+  have ecn := b1.tcb.ecnActive
+  have cw := congrArg TcpSpec.Congestion.cwnd b1.tcb.congestion
+  simp only [cong] at cw
+  have reduced : (s1.tcb.ecn_active && decide (s1.tcb.congestion.cwnd < b.cwnd)) =
+      (t.ecnActive && decide (t.congestion.cwnd < t0.congestion.cwnd)) := by
+    rw [ecn, decide_eq_decide.mpr (show s1.tcb.congestion.cwnd < b.cwnd ↔
+      t.congestion.cwnd < t0.congestion.cwnd by rw [← cw, ← before.cwnd]; exact Iff.rfl)]
+  -- The translated `advise`, up to its last test.
+  have run : ∀ (k : Bool × Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
+      (if (s1.tcb.ecn_active && decide (s1.tcb.congestion.cwnd < b.cwnd)) = true then
+        do
+        let i ← control.max64 s1.tcb.snd_next s1.tcb.congestion_end
+        ok (TcpSpec.resent t0 t,
+          { s1 with tcb := { s1.tcb with cwr_pending := true, congestion_end := i } })
+      else ok (TcpSpec.resent t0 t, s1)) = ok k →
+      rules.Tcp.advise W.asRef W.asMut W.clone W.services s b = ok k := by
+    intro k hk
+    unfold rules.Tcp.advise
+    simp only [hh, bind_ok]
+    rw [h1, bind_ok]
+    exact hk
+  by_cases hr : (t.ecnActive && decide (t.congestion.cwnd < t0.congestion.cwnd)) = true
+  · obtain ⟨i, hi, hiv⟩ := TableProofs.ok_of_spec (max64_spec s1.tcb.snd_next s1.tcb.congestion_end)
+    refine ⟨_, run _ (by rw [reduced]; simp only [hr, ↓reduceIte, hi, bind_ok]; rfl), ?_⟩
+    have w := b1.window
+    have q := b1.board
+    have nx := b1.tcb.sndNext
+    have ce := b1.tcb.congestionEnd
+    unfold spos at nx ce
+    exact
+      { body :=
+          { tcb := { b1.tcb with
+                     cwrPending := by simp only [advised, hr, Bool.or_true]
+                     congestionEnd := by
+                       unfold spos
+                       simp only [advised, hr, ↓reduceIte]
+                       rw [hiv, ← nx, ← ce]
+                       omega }
+            window := ⟨w.shape, w.runs, w.next, w.ready, w.held⟩
+            send := b1.send
+            gather := b1.gather
+            stale := b1.stale
+            board := ⟨q.words, q.span, q.una, q.marked, q.clear, q.count⟩
+            deferredLen := b1.deferredLen
+            deferredFull := b1.deferredFull
+            deferred := b1.deferred
+            retained := b1.retained
+            options := b1.options
+            sentCapacity := b1.sentCapacity
+            clock := b1.clock }
+        outlets := ⟨m1.outlets.ip, m1.outlets.user⟩
+        frame := ⟨m1.frame.pair, m1.frame.ipCapacity, m1.frame.userCapacity, m1.frame.batchReserve,
+          m1.frame.choice, m1.frame.serves⟩
+        staged := m1.staged
+        owed := m1.owed }
+  · refine ⟨s1, run _ (by rw [reduced]; simp only [hr, Bool.false_eq_true, ↓reduceIte]), ?_⟩
+    have e : advised t0 t = t := by
+      unfold advised
+      simp only [hr, Bool.false_eq_true, ↓reduceIte, Bool.or_false]
+    rw [e]
+    exact m1
+
+#print axioms advise_spec
+
 end TcpEngineRefines

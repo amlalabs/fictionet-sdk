@@ -74,6 +74,18 @@ pub struct Before {
     pub ts_recent: Option<(u32, u64)>,
 }
 
+/// What `finalize` reads of the head of the retransmission queue
+/// (`TcpSpec.resent` and the R1 counts).
+#[derive(Clone, Copy)]
+pub struct HeadCounts {
+    /// The event sent the head entry again.
+    pub resent: bool,
+    /// Retransmissions of the head entry after the event.
+    pub count: u64,
+    /// Retransmissions of the head entry before the event.
+    pub old_count: u64,
+}
+
 fn has(flags: u8, bit: u8) -> bool {
     flags & bit != 0
 }
@@ -2886,10 +2898,10 @@ impl<
         self.timers(before, refresh, resent, acked);
     }
 
-    /// The first part of `finalize`: RFC 9293 section 3.8.3's R1 advice
-    /// after a retransmission of the head entry, and RFC 3168 section 6.1.2's
-    /// CWR after a window reduction. Returns whether the head was resent.
-    fn advise(&mut self, before: &Before) -> bool {
+    /// RFC 6298 section 5 and RFC 9293 section 3.8.3 (`TcpSpec.resent`):
+    /// whether the event sent the head entry again, and how many times the
+    /// head has been retransmitted, now and before the event.
+    fn head_counts(&self, before: &Before) -> HeadCounts {
         let head = self.sent.front();
         let count = match head {
             Some(s) => sub0(s.transmissions, 1),
@@ -2903,10 +2915,22 @@ impl<
             (Some(s), Some(s2)) => (s.start == s2.start) & (s.transmissions < s2.transmissions),
             _ => false,
         };
-        let advice = resent & (self.tcb.r1 <= count);
+        HeadCounts {
+            resent,
+            count,
+            old_count,
+        }
+    }
+
+    /// The first part of `finalize`: RFC 9293 section 3.8.3's R1 advice
+    /// after a retransmission of the head entry, and RFC 3168 section 6.1.2's
+    /// CWR after a window reduction. Returns whether the head was resent.
+    fn advise(&mut self, before: &Before) -> bool {
+        let h = self.head_counts(before);
+        let advice = h.resent & (self.tcb.r1 <= h.count);
         if advice {
             self.push_fx(Fx::NegativeAdvice);
-            if (old_count < self.tcb.r1) & self.tcb.report_delivery {
+            if (h.old_count < self.tcb.r1) & self.tcb.report_delivery {
                 self.tell(Notice::DeliveryProblem);
             }
         }
@@ -2915,7 +2939,7 @@ impl<
             self.tcb.cwr_pending = true;
             self.tcb.congestion_end = max64(self.tcb.snd_next, self.tcb.congestion_end);
         }
-        resent
+        h.resent
     }
 
     /// The timer bookkeeping of `finalize`.
