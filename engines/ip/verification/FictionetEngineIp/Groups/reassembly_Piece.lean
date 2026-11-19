@@ -6,26 +6,37 @@ public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Fragment
 public import FictionetEngineIp.Groups.engine_Zero
 public import FictionetEngineIp.Groups.types_Chain
-public import FictionetEngineIp.Groups.types_LinkCast
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_len
-public import FictionetEngineIp.Groups.engine_Config_limit4
+public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.wire_be16
-public import FictionetEngineIp.Groups.receive_Ip_may_report4
-public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast
-public import FictionetEngineIp.Groups.types_Links_impl_next
-public import FictionetEngineIp.Groups.reassembly_Scan
-public import FictionetEngineIp.Groups.reassembly_Ip_finish4_loop
-public import FictionetEngineIp.Groups.reassembly_Ip_zero_storage
+public import FictionetEngineIp.Groups.wire_be128
+public import FictionetEngineIp.Groups.walk6_Order
+public import FictionetEngineIp.Groups.walk6_Walk
+public import FictionetEngineIp.Groups.walk6_fragment_step
+public import FictionetEngineIp.Groups.receive6_Released
+public import FictionetEngineIp.Groups.walk6_error_limit6
+public import FictionetEngineIp.Groups.receive6_Walking
+public import FictionetEngineIp.Groups.receive_Ip_may_report6
+public import FictionetEngineIp.Groups.receive_Ip_spec_dest6
+public import FictionetEngineIp.Groups.engine_Ip_error_source
+public import FictionetEngineIp.Groups.receive6_Next6
+public import FictionetEngineIp.Groups.walk6_upper_header_size
 public import FictionetEngineIp.Groups.reassembly_Hold
-public import FictionetEngineIp.Groups.reassembly_Ip_slot_limit
+public import FictionetEngineIp.Groups.types_Links_impl_next
+public import FictionetEngineIp.Groups.types_Links_get_mut
+public import FictionetEngineIp.Groups.reassembly6_Ip_abandoned_at
 public import FictionetEngineIp.Groups.reassembly_Ip_slot_is
+public import FictionetEngineIp.Groups.reassembly6_Collision
+public import FictionetEngineIp.Groups.reassembly_NO_HOLD
+public import FictionetEngineIp.Groups.reassembly_Ip_slot_limit
 public import FictionetEngineIp.Groups.reassembly_reach_over
+public import FictionetEngineIp.Groups.reassembly_Scan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -181,239 +192,490 @@ def reassembly.scan
   then ok s
   else reassembly.place s start finish
 
-/-- [fictionet_engine_ip::reassembly::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::fragment4]:
-    Source: 'engines/ip/src/reassembly.rs' -/
-def reassembly.Ip.fragment4
+/-- [fictionet_engine_ip::reassembly6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::queue6]:
+    Source: 'engines/ip/src/reassembly6.rs' -/
+def reassembly6.Ip.queue6
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (packet : B) (ihl : Std.Usize)
-  (total : Std.Usize) (link : types.LinkCast) :
-  Result (Bool × (engine.Ip B Q S F H))
+  (self : engine.Ip B Q S F H) (packet : B) («at» : receive6.Walking)
+  (fp : Std.Usize) (field : Std.Usize) (released : receive6.Released S) :
+  Result ((receive6.Next6 B S) × (engine.Ip B Q S F H))
   := do
   let p ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
-  let flags ← wire.be16 p 6#usize
-  let i ← lift (flags &&& 8192#u16)
-  let i1 ← lift (flags &&& 8191#u16)
-  let i2 ← lift (UScalar.cast .U32 i1)
-  let start ← i2 * 8#u32
-  let length ← total - ihl
-  let i3 ← lift (UScalar.cast .U32 length)
-  let finish ← start + i3
-  let i4 ← wire.be32 p 12#usize
-  let i5 ← wire.be32 p 16#usize
-  let i6 ← Slice.index_usize p 9#usize
-  let i7 ← wire.be16 p 4#usize
+  let i ← wire.be128 p 8#usize
+  let i1 ← wire.be128 p 24#usize
+  let i2 ← fp + 4#usize
+  let i3 ← wire.be32 p i2
   let found ←
-    reassembly.Ip.slot_of bufferBufferInst self (engine.Key.V4 i4 i5 i6 i7)
-  let i8 ← length % 8#usize
-  if (i != 0#u16) && (i8 != 0#usize)
-  then ok (true, self)
-  else
-    let i9 ← lift (UScalar.cast .U64 finish)
-    let i10 ← 20#u64 + i9
-    let i11 ← engine.Config.limit4 self.config
-    if i10 > i11
-    then ok (true, self)
+    reassembly6.Ip.live_slot bufferBufferInst self (engine.Key.V6 i i1 i3)
+      released
+  if found >= S
+  then
+    let held_slots ← self.slot_chain.len - released.count
+    let i4 ← reassembly.Ip.slot_limit bufferBufferInst self
+    if held_slots >= i4
+    then
+      let self1 ← receive6.Ip.free_released bufferBufferInst self released
+      ok (receive6.Next6.Done, self1)
     else
-      let i12 ← reassembly.Ip.slot_limit bufferBufferInst self
-      if (found >= S) && (self.slot_chain.len >= i12)
-      then ok (true, self)
+      let b ← reassembly6.Ip.abandoned_at bufferBufferInst self found
+      if b
+      then
+        let self1 ← receive6.Ip.free_released bufferBufferInst self released
+        ok (receive6.Next6.Done, self1)
       else
+        let i5 ← fp + 2#usize
+        let word ← wire.be16 p i5
+        let i6 ← lift (word &&& 1#u16)
+        let i7 ← word >>> 3#i32
+        let i8 ← lift (UScalar.cast .U32 i7)
+        let start ← i8 * 8#u32
+        let data_start ← fp + 8#usize
+        let i9 ← «at».limit - data_start
+        let i10 ← lift (UScalar.cast .U32 i9)
+        let finish ← start + i10
         let held ← reassembly.Ip.hold bufferBufferInst self found
-        let i13 ← Slice.index_usize p 1#usize
-        let code ← lift (i13 &&& 3#u8)
-        let i14 ← lift (UScalar.cast .U64 start)
-        let i15 ← lift (UScalar.cast .U64 finish)
+        let i11 ← lift (UScalar.cast .U64 start)
         let s ←
-          reassembly.scan bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            self.fragments held.chain i14 i15 code
-        match held.last with
-        | none =>
-          let i16 ← lift (UScalar.cast .U64 finish)
-          if (¬ (i != 0#u16)) && (s.held_end > i16)
-          then ok (true, self)
-          else
-            let i17 ← lift (s.seen &&& 9#u8)
-            if i17 = 9#u8
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+            { start := data_start, «end» := «at».limit }
+        let c ←
+          reassembly6.collision
+            bufferBufferInst.coreconvertAsRefSelfSliceU8Inst self.fragments
+            held.chain i11 (i6 = 1#u16) s
+        match c with
+        | reassembly6.Collision.Clear =>
+          let i12 ← Slice.index_usize p 1#usize
+          let i13 ← i12 >>> 4#i32
+          let code ← lift (i13 &&& 3#u8)
+          let i14 ← lift (UScalar.cast .U64 start)
+          let i15 ← lift (UScalar.cast .U64 finish)
+          let s1 ←
+            reassembly.scan bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+              self.fragments held.chain i14 i15 code
+          let b1 ← reassembly6.ends_fit held s1.held_end finish (i6 = 1#u16)
+          if b1
+          then
+            let i16 ← lift (s1.seen &&& 9#u8)
+            if i16 = 9#u8
             then
-              let self1 ← reassembly.Ip.free_slot bufferBufferInst self found
-              ok (true, self1)
+              let self1 ←
+                receive6.Ip.free_released bufferBufferInst self released
+              let self2 ←
+                reassembly.Ip.free_slot bufferBufferInst self1 found
+              ok (receive6.Next6.Done, self2)
             else
               let zero ←
                 if start = 0#u32
                 then
                   do
-                  let s1 ←
-                    core.slice.index.Slice.index
-                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-                      { «end» := total }
+                  let i17 ← walk6.error_limit6 p «at».limit
                   let reportable ←
-                    receive.Ip.may_report4 bufferBufferInst self s1 ihl link
+                    receive.Ip.may_report6 bufferBufferInst self p i17
+                      «at».group false
                   let t ← bufferBufferInst.corecloneCloneInst.clone packet
-                  let b ←
-                    core.cmp.PartialEq.ne.trait_default
-                      types.LinkCast.Insts.CoreCmpPartialEqLinkCast link
-                      types.LinkCast.Unicast
+                  let i18 ← lift (UScalar.cast .U32 field)
+                  let i19 ← wire.byte_at p fp
                   ok (some
                     ({
                        header :=
                          {
                            buf := t,
-                           span := { start := 0#usize, «end» := ihl }
+                           span := { start := 0#usize, «end» := fp }
                          },
-                       next_header_field := 9#u16,
-                       next_header := i6,
+                       next_header_field := i18,
+                       next_header := i19,
                        invoking :=
                          {
                            buf := t,
-                           span := { start := 0#usize, «end» := total }
+                           span :=
+                             { start := 0#usize, «end» := «at».limit }
                          },
                        reportable,
-                       link_group := b
+                       link_group := «at».group
                      } : engine.Zero B))
                 else ok none
-              let last ← if i != 0#u16
-                           then ok none
-                           else ok (some finish)
+              let last ←
+                if i6 = 1#u16
+                then ok held.last
+                else ok (some finish)
               let has_zero ←
                 match zero with
                 | none => ok held.has_zero
                 | some _ => ok true
-              let i18 ← lift (UScalar.cast .U32 held.chain.len)
+              let i17 ← lift (UScalar.cast .U32 held.chain.len)
               match last with
               | none =>
-                reassembly.Ip.keep bufferBufferInst self found (engine.Key.V4
-                  i4 i5 i6 i7)
+                let self1 ←
+                  reassembly6.Ip.keep6 bufferBufferInst self found
+                    (engine.Key.V6 i i1 i3)
+                    {
+                      start,
+                      more := (i6 = 1#u16),
+                      ecn := code,
+                      arrival := i17,
+                      data :=
+                        {
+                          buf := packet,
+                          span :=
+                            { start := data_start, «end» := «at».limit }
+                        }
+                    } zero none s1.after released
+                ok (receive6.Next6.Done, self1)
+              | some n =>
+                let i18 ← lift (UScalar.cast .U64 n)
+                if (s1.reach >= i18) && has_zero
+                then
+                  let i19 ← lift (s1.seen &&& 8#u8)
+                  let ecn ← if i19 != 0#u8
+                              then ok 3#u8
+                              else ok s1.first_code
+                  reassembly6.Ip.finish6 bufferBufferInst self found
+                    {
+                      start,
+                      more := (i6 = 1#u16),
+                      ecn := code,
+                      arrival := i17,
+                      data :=
+                        {
+                          buf := packet,
+                          span :=
+                            { start := data_start, «end» := «at».limit }
+                        }
+                    } zero n ecn released
+                else
+                  let self1 ←
+                    reassembly6.Ip.keep6 bufferBufferInst self found
+                      (engine.Key.V6 i i1 i3)
+                      {
+                        start,
+                        more := (i6 = 1#u16),
+                        ecn := code,
+                        arrival := i17,
+                        data :=
+                          {
+                            buf := packet,
+                            span :=
+                              { start := data_start, «end» := «at».limit }
+                          }
+                      } zero last s1.after released
+                  ok (receive6.Next6.Done, self1)
+          else
+            let self1 ←
+              receive6.Ip.free_released bufferBufferInst self released
+            ok (receive6.Next6.Done, self1)
+        | reassembly6.Collision.Overlap =>
+          let self1 ←
+            receive6.Ip.free_released bufferBufferInst self released
+          let self2 ← reassembly6.Ip.abandon6 bufferBufferInst self1 found
+          ok (receive6.Next6.Done, self2)
+        | reassembly6.Collision.Duplicate =>
+          let self1 ←
+            receive6.Ip.free_released bufferBufferInst self released
+          ok (receive6.Next6.Done, self1)
+  else
+    let b ← reassembly6.Ip.abandoned_at bufferBufferInst self found
+    if b
+    then
+      let self1 ← receive6.Ip.free_released bufferBufferInst self released
+      ok (receive6.Next6.Done, self1)
+    else
+      let i4 ← fp + 2#usize
+      let word ← wire.be16 p i4
+      let i5 ← lift (word &&& 1#u16)
+      let i6 ← word >>> 3#i32
+      let i7 ← lift (UScalar.cast .U32 i6)
+      let start ← i7 * 8#u32
+      let data_start ← fp + 8#usize
+      let i8 ← «at».limit - data_start
+      let i9 ← lift (UScalar.cast .U32 i8)
+      let finish ← start + i9
+      let held ← reassembly.Ip.hold bufferBufferInst self found
+      let i10 ← lift (UScalar.cast .U64 start)
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+          { start := data_start, «end» := «at».limit }
+      let c ←
+        reassembly6.collision bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+          self.fragments held.chain i10 (i5 = 1#u16) s
+      match c with
+      | reassembly6.Collision.Clear =>
+        let i11 ← Slice.index_usize p 1#usize
+        let i12 ← i11 >>> 4#i32
+        let code ← lift (i12 &&& 3#u8)
+        let i13 ← lift (UScalar.cast .U64 start)
+        let i14 ← lift (UScalar.cast .U64 finish)
+        let s1 ←
+          reassembly.scan bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            self.fragments held.chain i13 i14 code
+        let b1 ← reassembly6.ends_fit held s1.held_end finish (i5 = 1#u16)
+        if b1
+        then
+          let i15 ← lift (s1.seen &&& 9#u8)
+          if i15 = 9#u8
+          then
+            let self1 ←
+              receive6.Ip.free_released bufferBufferInst self released
+            let self2 ← reassembly.Ip.free_slot bufferBufferInst self1 found
+            ok (receive6.Next6.Done, self2)
+          else
+            let zero ←
+              if start = 0#u32
+              then
+                do
+                let i16 ← walk6.error_limit6 p «at».limit
+                let reportable ←
+                  receive.Ip.may_report6 bufferBufferInst self p i16
+                    «at».group false
+                let t ← bufferBufferInst.corecloneCloneInst.clone packet
+                let i17 ← lift (UScalar.cast .U32 field)
+                let i18 ← wire.byte_at p fp
+                ok (some
+                  ({
+                     header :=
+                       { buf := t, span := { start := 0#usize, «end» := fp }
+                       },
+                     next_header_field := i17,
+                     next_header := i18,
+                     invoking :=
+                       {
+                         buf := t,
+                         span := { start := 0#usize, «end» := «at».limit }
+                       },
+                     reportable,
+                     link_group := «at».group
+                   } : engine.Zero B))
+              else ok none
+            let last ← if i5 = 1#u16
+                         then ok held.last
+                         else ok (some finish)
+            let has_zero ←
+              match zero with
+              | none => ok held.has_zero
+              | some _ => ok true
+            let i16 ← lift (UScalar.cast .U32 held.chain.len)
+            match last with
+            | none =>
+              let self1 ←
+                reassembly6.Ip.keep6 bufferBufferInst self found (engine.Key.V6
+                  i i1 i3)
                   {
                     start,
-                    more := (i != 0#u16),
+                    more := (i5 = 1#u16),
                     ecn := code,
-                    arrival := i18,
+                    arrival := i16,
                     data :=
                       {
                         buf := packet,
-                        span := { start := ihl, «end» := total }
+                        span :=
+                          { start := data_start, «end» := «at».limit }
                       }
-                  } zero none s.after
-              | some n =>
-                let i19 ← lift (UScalar.cast .U64 n)
-                if (s.reach >= i19) && has_zero
-                then
-                  reassembly.Ip.finish4 bufferBufferInst self found
-                    {
-                      start,
-                      more := (i != 0#u16),
-                      ecn := code,
-                      arrival := i18,
-                      data :=
-                        {
-                          buf := packet,
-                          span := { start := ihl, «end» := total }
-                        }
-                    } zero n s
-                else
-                  reassembly.Ip.keep bufferBufferInst self found (engine.Key.V4
-                    i4 i5 i6 i7)
-                    {
-                      start,
-                      more := (i != 0#u16),
-                      ecn := code,
-                      arrival := i18,
-                      data :=
-                        {
-                          buf := packet,
-                          span := { start := ihl, «end» := total }
-                        }
-                    } zero last s.after
-        | some n =>
-          if finish > n
-          then ok (true, self)
-          else
-            if (¬ (i != 0#u16)) && (finish != n)
-            then ok (true, self)
-            else
-              let i16 ← lift (UScalar.cast .U64 finish)
-              if (¬ (i != 0#u16)) && (s.held_end > i16)
-              then ok (true, self)
+                  } zero none s1.after released
+              ok (receive6.Next6.Done, self1)
+            | some n =>
+              let i17 ← lift (UScalar.cast .U64 n)
+              if (s1.reach >= i17) && has_zero
+              then
+                let i18 ← lift (s1.seen &&& 8#u8)
+                let ecn ← if i18 != 0#u8
+                            then ok 3#u8
+                            else ok s1.first_code
+                reassembly6.Ip.finish6 bufferBufferInst self found
+                  {
+                    start,
+                    more := (i5 = 1#u16),
+                    ecn := code,
+                    arrival := i16,
+                    data :=
+                      {
+                        buf := packet,
+                        span :=
+                          { start := data_start, «end» := «at».limit }
+                      }
+                  } zero n ecn released
               else
-                let i17 ← lift (s.seen &&& 9#u8)
-                if i17 = 9#u8
-                then
-                  let self1 ←
-                    reassembly.Ip.free_slot bufferBufferInst self found
-                  ok (true, self1)
-                else
-                  let zero ←
-                    if start = 0#u32
-                    then
-                      do
-                      let s1 ←
-                        core.slice.index.Slice.index
-                          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-                          p { «end» := total }
-                      let reportable ←
-                        receive.Ip.may_report4 bufferBufferInst self s1 ihl
-                          link
-                      let t ←
-                        bufferBufferInst.corecloneCloneInst.clone packet
-                      let b ←
-                        core.cmp.PartialEq.ne.trait_default
-                          types.LinkCast.Insts.CoreCmpPartialEqLinkCast link
-                          types.LinkCast.Unicast
-                      ok (some
-                        ({
-                           header :=
-                             {
-                               buf := t,
-                               span := { start := 0#usize, «end» := ihl }
-                             },
-                           next_header_field := 9#u16,
-                           next_header := i6,
-                           invoking :=
-                             {
-                               buf := t,
-                               span := { start := 0#usize, «end» := total }
-                             },
-                           reportable,
-                           link_group := b
-                         } : engine.Zero B))
-                    else ok none
-                  let n1 ← if i != 0#u16
-                             then ok n
-                             else ok finish
-                  let has_zero ←
-                    match zero with
-                    | none => ok held.has_zero
-                    | some _ => ok true
-                  let i18 ← lift (UScalar.cast .U32 held.chain.len)
-                  let i19 ← lift (UScalar.cast .U64 n1)
-                  if (s.reach >= i19) && has_zero
-                  then
-                    reassembly.Ip.finish4 bufferBufferInst self found
-                      {
-                        start,
-                        more := (i != 0#u16),
-                        ecn := code,
-                        arrival := i18,
-                        data :=
-                          {
-                            buf := packet,
-                            span := { start := ihl, «end» := total }
-                          }
-                      } zero n1 s
-                  else
-                    reassembly.Ip.keep bufferBufferInst self found
-                      (engine.Key.V4 i4 i5 i6 i7)
-                      {
-                        start,
-                        more := (i != 0#u16),
-                        ecn := code,
-                        arrival := i18,
-                        data :=
-                          {
-                            buf := packet,
-                            span := { start := ihl, «end» := total }
-                          }
-                      } zero (some n1) s.after
+                let self1 ←
+                  reassembly6.Ip.keep6 bufferBufferInst self found
+                    (engine.Key.V6 i i1 i3)
+                    {
+                      start,
+                      more := (i5 = 1#u16),
+                      ecn := code,
+                      arrival := i16,
+                      data :=
+                        {
+                          buf := packet,
+                          span :=
+                            { start := data_start, «end» := «at».limit }
+                        }
+                    } zero last s1.after released
+                ok (receive6.Next6.Done, self1)
+        else
+          let self1 ←
+            receive6.Ip.free_released bufferBufferInst self released
+          ok (receive6.Next6.Done, self1)
+      | reassembly6.Collision.Overlap =>
+        let self1 ← receive6.Ip.free_released bufferBufferInst self released
+        let self2 ← reassembly6.Ip.abandon6 bufferBufferInst self1 found
+        ok (receive6.Next6.Done, self2)
+      | reassembly6.Collision.Duplicate =>
+        let self1 ← receive6.Ip.free_released bufferBufferInst self released
+        ok (receive6.Next6.Done, self1)
+
+/-- [fictionet_engine_ip::reassembly6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::fragment6]:
+    Source: 'engines/ip/src/reassembly6.rs' -/
+def reassembly6.Ip.fragment6
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (packet : B) («at» : receive6.Walking)
+  (fp : Std.Usize) (field : Std.Usize) (released : receive6.Released S) :
+  Result ((receive6.Next6 B S) × (engine.Ip B Q S F H))
+  := do
+  let p ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
+  let i ← fp + 2#usize
+  let word ← wire.be16 p i
+  let i1 ← word >>> 3#i32
+  let offset ← lift (UScalar.cast .U32 i1)
+  let i2 ← lift (word &&& 1#u16)
+  let start ← offset * 8#u32
+  let i3 ← fp + 8#usize
+  let length ← «at».limit - i3
+  let i4 ← lift (UScalar.cast .Usize start)
+  let finish ← i4 + length
+  let i5 ← length % 8#usize
+  if (i2 = 1#u16) && (i5 != 0#usize)
+  then
+    let (_, self1) ←
+      receive6.Ip.problem6 bufferBufferInst self packet «at» 0#u8 4#usize
+        false released
+    ok (receive6.Next6.Done, self1)
+  else
+    let headers ← if offset = 0#u32
+                    then fp - 40#usize
+                    else ok 0#usize
+    let i6 ← headers + finish
+    if i6 > 65535#usize
+    then
+      let (_, self1) ←
+        receive6.Ip.problem6 bufferBufferInst self packet «at» 0#u8 i false
+          released
+      ok (receive6.Next6.Done, self1)
+    else
+      if offset = 0#u32
+      then
+        if i2 = 1#u16
+        then
+          let b ← walk6.headers_included p «at».limit fp
+          if b
+          then
+            let i7 ← lift (UScalar.cast .U64 finish)
+            let i8 ← 40#u64 + i7
+            let i9 ← lift (UScalar.cast .U64 self.config.emtu6)
+            if i8 > i9
+            then
+              let self1 ←
+                receive6.Ip.free_released bufferBufferInst self released
+              ok (receive6.Next6.Done, self1)
+            else
+              reassembly6.Ip.queue6 bufferBufferInst self packet «at» fp
+                field released
+          else
+            let (_, self1) ←
+              receive6.Ip.problem6 bufferBufferInst self packet «at» 3#u8
+                0#usize false released
+            ok (receive6.Next6.Done, self1)
+        else
+          let i7 ← wire.byte_at p fp
+          ok (receive6.Next6.Again packet
+            {
+              «at»
+                with
+                nh := i7,
+                position := i3,
+                field := fp,
+                order := walk6.Order.Later,
+                fragmented := true
+            } released, self)
+      else
+        let i7 ← lift (UScalar.cast .U64 finish)
+        let i8 ← 40#u64 + i7
+        let i9 ← lift (UScalar.cast .U64 self.config.emtu6)
+        if i8 > i9
+        then
+          let self1 ←
+            receive6.Ip.free_released bufferBufferInst self released
+          ok (receive6.Next6.Done, self1)
+        else
+          reassembly6.Ip.queue6 bufferBufferInst self packet «at» fp field
+            released
+
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::step6]:
+    Source: 'engines/ip/src/receive6.rs' -/
+def receive6.Ip.step6
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (packet : B) («at» : receive6.Walking)
+  (released : receive6.Released S) :
+  Result ((receive6.Next6 B S) × (engine.Ip B Q S F H))
+  := do
+  let s ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
+  let walked ←
+    walk6.Config.walk6 self.config s «at».limit «at».nh «at».position
+      «at».field «at».order
+  match walked with
+  | walk6.Walk.Upper protocol position =>
+    let (_, self1) ←
+      receive6.Ip.dispatch6 bufferBufferInst self packet «at» protocol
+        position released
+    ok (receive6.Next6.Done, self1)
+  | walk6.Walk.NoNext =>
+    let self1 ← receive6.Ip.free_released bufferBufferInst self released
+    ok (receive6.Next6.Done, self1)
+  | walk6.Walk.Fragment position field =>
+    reassembly6.Ip.fragment6 bufferBufferInst self packet «at» position field
+      released
+  | walk6.Walk.Problem code pointer exempt =>
+    let (_, self1) ←
+      receive6.Ip.problem6 bufferBufferInst self packet «at» code pointer
+        exempt released
+    ok (receive6.Next6.Done, self1)
+  | walk6.Walk.Discard =>
+    let self1 ← receive6.Ip.free_released bufferBufferInst self released
+    ok (receive6.Next6.Done, self1)
+  | walk6.Walk.Truncated =>
+    let self1 ← receive6.Ip.free_released bufferBufferInst self released
+    ok (receive6.Next6.Done, self1)
+
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::receive6]: loop 0:
+    Source: 'engines/ip/src/receive6.rs' -/
+@[rust_loop]
+def receive6.Ip.receive6_loop
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (done1 : receive6.Released S) (self : engine.Ip B Q S F H) (current : B)
+  (here : receive6.Walking) :
+  Result (engine.Ip B Q S F H)
+  := do
+  let (n, self1) ← receive6.Ip.step6 bufferBufferInst self current here done1
+  match n with
+  | receive6.Next6.Done => ok self1
+  | receive6.Next6.Again packet «at» released =>
+    receive6.Ip.receive6_loop bufferBufferInst released self1 packet «at»
+partial_fixpoint
+
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::receive6]:
+    Source: 'engines/ip/src/receive6.rs' -/
+def receive6.Ip.receive6
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (packet : B) («at» : receive6.Walking)
+  (released : receive6.Released S) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let self1 ←
+    receive6.Ip.receive6_loop bufferBufferInst released self packet «at»
+  ok (true, self1)
 
 end fictionet_engine_ip

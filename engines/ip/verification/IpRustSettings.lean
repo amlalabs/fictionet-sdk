@@ -59,9 +59,9 @@ theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (rel : Rel bytes s m) (o : engine.Output B) (c : U64)
     (charge : engine.output_storage inst.coreconvertAsRefSelfSliceU8Inst o = ok c)
-    (cv : c.val = (output bytes o).storage) (small : c.val < 2 ^ 32)
-    (inside : OutputIn bytes o) (fresh : HandleFresh s o) :
-    ∃ r s', engine.Ip.emit inst s o = ok (r, s') ∧ s'.config = s.config ∧ HandlesKept s s' ∧
+    (cv : c.val = (output bytes o).storage) (small : c.val + 1 < 2 ^ 64)
+    (inside : OutputIn bytes o) (fresh : HandleFresh bytes s o) :
+    ∃ r s', engine.Ip.emit inst s o = ok (r, s') ∧ s'.config = s.config ∧ HandlesStep s s' ∧
       if r = true then
         (m.emit (output bytes o)).Fits (conf s.config Q S F H) ∧
           Rel bytes s' (m.emit (output bytes o))
@@ -78,7 +78,7 @@ theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
   rw [hn, bind_ok]
   by_cases full : n ≥ Q
   · simp only [full, ↓reduceIte]
-    refine ⟨false, s, rfl, rfl, HandlesKept.refl s, ?_⟩
+    refine ⟨false, s, rfl, rfl, HandlesStep.refl s, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine ⟨by trivial, fun fit => ?_⟩
     have row := fit.2.1
@@ -114,7 +114,7 @@ theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     · obtain ⟨total, ht, htv⟩ := ok_of_spec
         (UScalar.add_spec (x := s.storage) (y := total1) (by scalar_tac))
       simp only [ht, bind_ok]
-      refine ⟨true, _, rfl, rfl, HandlesKept.of_same rfl rfl rfl rfl, ?_⟩
+      refine ⟨true, _, rfl, rfl, HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
       have storage : (m.emit (output bytes o)).storage = total.val := by
         rw [storage_emit, rel.storage, htv, hcv', cv]
       simp only [↓reduceIte]
@@ -143,11 +143,13 @@ theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
           slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage, fits := fit, distinct := rel.distinct
-          oneRoute := rel.oneRoute, onePath := rel.onePath, clock := rel.clock }
+          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
+          freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
+          ids := rel.ids, issued := rel.issued }
     · exfalso
       omega
   · simp only [fits, decide_false, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨false, s, rfl, rfl, HandlesKept.refl s, ?_⟩
+    refine ⟨false, s, rfl, rfl, HandlesStep.refl s, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine ⟨by trivial, fun fit => fits ((UScalar.le_equiv _ _).mpr ?_)⟩
     have budget := fit.1
@@ -160,7 +162,7 @@ theorem emit_refused {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (rel : Rel bytes s m) (v : U32) :
     ∃ r s', engine.Ip.emit inst s (.RefusedSetting v) = ok (r, s') ∧ s'.config = s.config ∧
-      HandlesKept s s' ∧
+      HandlesStep s s' ∧
       if r = true then
         (m.emit (.refusedSetting v.val)).Fits (conf s.config Q S F H) ∧
           Rel bytes s' (m.emit (.refusedSetting v.val))
@@ -205,7 +207,7 @@ theorem set_ttl_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → List U
     have small : v ≤ 255#u32 := (UScalar.le_equiv _ _).mpr (by simpa using inRange.2)
     obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.cast_inBounds_spec .U8 v (by scalar_tac))
     simp only [pos, small, ↓reduceIte, hc, bind_ok]
-    refine ⟨true, _, rfl, rfl, HandlesKept.of_same rfl rfl rfl rfl, ?_⟩
+    refine ⟨true, _, rfl, rfl, HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
     simp only [↓reduceIte]
     refine ⟨{ m with ttl := v.val }, .accept (.setTtl m v.val inRange) ?_, ?_⟩
     · exact rel.fits
@@ -218,7 +220,9 @@ theorem set_ttl_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → List U
           sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
           controls := rel.controls, errors := rel.errors, storage := rel.storage
           fits := rel.fits, distinct := rel.distinct, oneRoute := rel.oneRoute
-          onePath := rel.onePath, clock := rel.clock }
+          onePath := rel.onePath, pathFamily := rel.pathFamily, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
+          freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
+          ids := rel.ids, issued := rel.issued }
   · have refused : ¬ (v > 0#u32 ∧ v ≤ 255#u32) := by
       intro h
       exact inRange ⟨(UScalar.lt_equiv _ _).mp h.1, (UScalar.le_equiv _ _).mp h.2⟩
@@ -252,7 +256,7 @@ theorem set_hop_limit_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → 
   · have small : v ≤ 255#u32 := (UScalar.le_equiv _ _).mpr (by simpa using inRange)
     obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.cast_inBounds_spec .U8 v (by scalar_tac))
     simp only [small, ↓reduceIte, hc, bind_ok]
-    refine ⟨true, _, rfl, rfl, HandlesKept.of_same rfl rfl rfl rfl, ?_⟩
+    refine ⟨true, _, rfl, rfl, HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
     simp only [↓reduceIte]
     refine ⟨{ m with hopLimit := v.val }, .accept (.setHopLimit m v.val inRange) ?_, ?_⟩
     · exact rel.fits
@@ -265,7 +269,9 @@ theorem set_hop_limit_refines {B Draft : Type} {Q S F H : Usize} (bytes : B → 
           sent := rel.sent, paths := rel.paths, routes := rel.routes, failed := rel.failed
           controls := rel.controls, errors := rel.errors, storage := rel.storage
           fits := rel.fits, distinct := rel.distinct, oneRoute := rel.oneRoute
-          onePath := rel.onePath, clock := rel.clock }
+          onePath := rel.onePath, pathFamily := rel.pathFamily, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
+          freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
+          ids := rel.ids, issued := rel.issued }
   · have big : ¬ v ≤ 255#u32 := fun h => inRange ((UScalar.le_equiv _ _).mp h)
     simp only [big, ↓reduceIte]
     obtain ⟨r, s', e, cfg, kept, out⟩ := emit_refused bytes inst s m rel v

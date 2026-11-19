@@ -2,16 +2,17 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.types_Held_clipped
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_LinkCast
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_slot_storage
-public import FictionetEngineIp.Groups.send_Ip_probe
-public import FictionetEngineIp.Groups.send_Ip_redirect_freeing_loop0
-public import FictionetEngineIp.Groups.send_options_of_loop
+public import FictionetEngineIp.Groups.pmtu_Ip_path_index_loop
+public import FictionetEngineIp.Groups.send_Ip_redirect_freeing_loop
+public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
+public import FictionetEngineIp.Groups.receive_Ip_addressed6
 public import FictionetEngineIp.Groups.engine_Ip_delivered_at
 public import FictionetEngineIp.Groups.receive_well_formed4
-public import FictionetEngineIp.Groups.receive_Ip_report
 public import FictionetEngineIp.Groups.options_earlier
 public import FictionetEngineIp.Groups.engine_max3
 public import FictionetEngineIp.Groups.engine_Ip_raise_paths_loop
@@ -68,15 +69,26 @@ def engine.Ip.step
   := do
   match message with
   | engine.Message.Packet4 bytes link =>
-    receive.Ip.packet4 bufferBufferInst self bytes link
+    if self.next_serial = core.num.U64.MAX
+    then ok (false, self)
+    else receive.Ip.packet4 bufferBufferInst self bytes link
   | engine.Message.Packet6 bytes group =>
-    receive.Ip.packet6 bufferBufferInst self bytes group
+    if self.next_serial = core.num.U64.MAX
+    then ok (false, self)
+    else receive6.Ip.packet6 bufferBufferInst self bytes group
   | engine.Message.LinkFailure failure =>
     engine.Ip.link_failure bufferBufferInst self failure
   | engine.Message.Tick now => engine.Ip.tick bufferBufferInst self now
-  | engine.Message.Send request => send.Ip.send bufferBufferInst self request
+  | engine.Message.Send request =>
+    let s ←
+      engine.Send.clipped bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        request
+    send.Ip.send bufferBufferInst self s
   | engine.Message.Probe request mtu =>
-    send.Ip.probe bufferBufferInst self request mtu
+    let s ←
+      engine.Send.clipped bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        request
+    send.Ip.probe bufferBufferInst self s mtu
   | engine.Message.PortUnreachable4 handle link =>
     receive.Ip.port_unreachable4 bufferBufferInst self handle link
   | engine.Message.PortUnreachable6 handle group =>

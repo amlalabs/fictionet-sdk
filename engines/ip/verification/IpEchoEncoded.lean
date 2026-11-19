@@ -1,4 +1,5 @@
 import IpIcmpResponder
+import IpIcmpEncodable
 import IpReassembly4
 
 /-!
@@ -114,16 +115,15 @@ theorem echo4_encoded_no_options (cfg : Config) (codec : FictionetSpec.Ip.Interf
     (message : icmp4Message c.bytes = .echo code id sq data)
     (replyable : singleHost4 cfg c.source = true) (ttlPositive : 0 < queued.ttl)
     (controlOptions : options4 c.header = []) (requestOptions : request.header.options = [])
-    (room : 28 ≤ min 65535 (emtuS4 cfg queued specific c.source 0))
     (encoded : encodeIcmp codec (echoReply4 cfg queued c specific id sq data) = some body)
     (emits : Emits4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes) :
     EchoReplyFor (addr4 specific)
-      (some (min 65535 (emtuS4 cfg queued specific c.source 0))) request
+      (some 65535) request
       (Reassembly4.datagramOf bytes []) := by
-  let n := min 65535 (emtuS4 cfg queued specific c.source 0)
+  let n := 65535
   let kept := data.take (n - 28)
   have reply : echoReply4 cfg queued c specific id sq data =
-      ⟨specific, c.source, 0, queued.ttl, [], .v4 (.echoReply 0 id sq kept), false⟩ := by
+      ⟨specific, c.source, 0, queued.ttl, [], .v4 (.echoReply 0 id sq kept), true⟩ := by
     simp [echoReply4, echoOptions4, returnRoute4, controlOptions, n, kept]
   have payloadContract := encodeIcmp4_contract codec contract _ (.echoReply 0 id sq kept)
     body (by rw [reply]) encoded
@@ -186,7 +186,7 @@ theorem echo4_encoded_no_options (cfg : Config) (codec : FictionetSpec.Ip.Interf
       change v4TotalLength bytes % 65536 = n
       rw [Nat.mod_eq_of_lt size, total, len]
       have keptLength : kept.length = min (n - 28) data.length := List.length_take
-      change 28 ≤ n at room
+      have room : 28 ≤ n := by decide
       omega
   · simp [ReturnRouteRule, requestOptions, outDestination, received.src]
 
@@ -307,8 +307,10 @@ theorem emits6_jumbo (cfg : Ipv6Config) (s : Machine) (req : Send) (bytes : List
       { exts := [⟨40, .hopByHop [.jumboPayload
           (BitVec.ofNat 32 (req.payload.length + 8))], 58⟩],
         soft := [], result := .ok (.upper 58 48) } := by
+    have validJumbo : v6ValidJumboField bytes = some (42, req.payload.length + 8) := by
+      simp [v6ValidJumboField, jumbo, Option.filter, show 65535 < req.payload.length + 8 by omega]
     unfold ipv6Walk
-    rw [base, show v6NextHeader bytes = 0 from next, jumbo, plen, full]
+    rw [base, show v6NextHeader bytes = 0 from next, validJumbo, plen, full]
     simp only [nhHopByHop, Option.some_ne_none, and_false, ite_false]
     rw [walkChain]
     simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, byteAt, areaLen, slice, tailWalk]
@@ -581,16 +583,90 @@ theorem zero_return_gateway_received :
   unfold WellFormed4 Addressed4 Clean4 ValidIcmp ValidChecksum ChecksumVerifies
   decide +kernel
 
+/-- The control `Dispatch4.icmp` hands the ICMP layer for `zeroGatewayRequest`
+at the start state. -/
+def zeroGatewayControl : Control :=
+  control4 (stampHeader4 0 (some [198, 51, 100, 2]) (header4 zeroGatewayRequest))
+    (payload4 zeroGatewayRequest) false (some [198, 51, 100, 2])
+
+/-- The start state with that control waiting. -/
+def zeroGatewayMiddle : Machine :=
+  { start IpSpec.RfcExamples.config 0 with controls := [zeroGatewayControl] }
+
+/-- The Echo Reply the responder queues for it. -/
+def zeroGatewayReply : IcmpOutgoing :=
+  echoReply4 IpSpec.RfcExamples.config zeroGatewayMiddle zeroGatewayControl
+    [198, 51, 100, 2] 1 2 []
+
+/-- The state after the request is received: the reply waits alone. -/
+def zeroGatewayQueued : Machine :=
+  ({ outgoing := [zeroGatewayReply] } : IcmpEffect).apply { zeroGatewayMiddle with controls := [] }
+
+/-- A reachable state whose ICMP queue head is an IPv4 message to 0.0.0.0:
+from the start state, `zeroGatewayRequest` is received (`Transition.packet4`:
+a whole datagram, dispatched to ICMP, answered by the Echo responder), and
+its Echo Reply, addressed along the recorded return route, waits at the head
+of the queue. So `invalid_icmp4_route_refused` applies to a state the engine
+reaches. -/
+theorem zero_gateway_queued :
+    ∃ s, Run IpSpec.RfcExamples.config (start IpSpec.RfcExamples.config 0) s ∧
+      ∃ o rest, s.icmpTransmitted = o :: rest ∧ o.ipv6 = false ∧ o.destination = [0, 0, 0, 0] := by
+  have t : Transition IpSpec.RfcExamples.config (start IpSpec.RfcExamples.config 0)
+      (.packet4 zeroGatewayRequest .unicast) zeroGatewayQueued := by
+    apply Transition.packet4 _ zeroGatewayMiddle zeroGatewayQueued zeroGatewayRequest .unicast
+    · apply Receive4.whole _ (start IpSpec.RfcExamples.config 0) zeroGatewayMiddle
+      · unfold WellFormed4 ChecksumVerifies; decide +kernel
+      · unfold Addressed4; decide +kernel
+      · unfold Clean4; decide +kernel
+      · decide +kernel
+      · exact Or.inl rfl
+      · exact Dispatch4.icmp _ (some [198, 51, 100, 2]) (by decide +kernel)
+          (by
+            unfold SpecDest
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            split
+            · rename_i group
+              exact absurd group (by decide +kernel)
+            · decide +kernel)
+          (by unfold ValidIcmp ValidChecksum ChecksumVerifies; decide +kernel)
+    · apply IcmpDrain.control zeroGatewayMiddle zeroGatewayQueued zeroGatewayControl [] _ rfl
+      · exact IcmpAction.echo4 0 1 2 [] [198, 51, 100, 2] rfl (by decide +kernel) rfl
+          (by decide +kernel)
+      · apply IcmpDrain.done <;> rfl
+  exact ⟨zeroGatewayQueued, .step _ .refl t, zeroGatewayReply, [], rfl, rfl, by decide +kernel⟩
+
+/-- `invalid_icmp4_route_refused` for every state, given an encoding of the
+head: the refusal is a transition. -/
+theorem invalid_icmp4_route_encoded (cfg : Config) (s : Machine) (o : IcmpOutgoing)
+    (rest : List IcmpOutgoing) (payload : List UInt8)
+    (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
+    (encoded : IcmpEncoded o payload)
+    (invalid : thisNetwork4 o.destination = true ∨ loopback4 o.destination = true) :
+    Transition cfg s .emitIcmp
+      ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload))) := by
+  apply Transition.emitIcmpNoRoute s o rest payload head encoded
+  rintro ⟨hop, routes, route⟩
+  obtain ⟨specified, notLoopback⟩ := route.2.2 family
+  rcases invalid with invalid | invalid
+  · rw [invalid] at specified
+    cases specified
+  · rw [invalid] at notLoopback
+    cases notLoopback
+
 /-- A reflected unusable IPv4 hop fails through the ordinary observable
 send refusal, releasing the pending response instead of sending an illegal
-destination or leaving the queue stuck. -/
-theorem invalid_icmp4_route_refused (cfg : Config) (s : Machine) (o : IcmpOutgoing)
-    (rest : List IcmpOutgoing) (body : List UInt8) (packets : List (List UInt8))
+destination or leaving the queue stuck. In every state the engine reaches,
+the refusal is enabled and its payload is the message's one encoding
+(`no_route_refused`, `IpIcmpEncodable.lean`). -/
+theorem invalid_icmp4_route_refused (cfg : Config) (now : Nat) (s : Machine)
+    (run : Run cfg (start cfg now) s) (o : IcmpOutgoing) (rest : List IcmpOutgoing)
     (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
     (invalid : thisNetwork4 o.destination = true ∨ loopback4 o.destination = true) :
-    Transition cfg s (.emitIcmp body packets)
-      ({ s with icmpTransmitted := rest }.emit (.refused (o.request body))) := by
-  apply Transition.emitIcmpNoRoute s o rest body packets head
+    ∃ payload, IcmpEncoded o payload ∧
+      Transition cfg s .emitIcmp
+        ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload))) ∧
+      ∀ other, IcmpEncoded o other → other = payload := by
+  apply no_route_refused run o rest head
   rintro ⟨hop, routes, route⟩
   obtain ⟨specified, notLoopback⟩ := route.2.2 family
   rcases invalid with invalid | invalid
@@ -604,6 +680,8 @@ theorem invalid_icmp4_route_refused (cfg : Config) (s : Machine) (o : IcmpOutgoi
 #print axioms duplicate_record_reflected_once
 #print axioms zero_return_gateway_received
 #print axioms invalid_icmp4_route_refused
+#print axioms invalid_icmp4_route_encoded
+#print axioms zero_gateway_queued
 #print axioms encodeIcmp4_contract
 #print axioms encodeIcmp6_contract
 #print axioms return_route_bytes_sound

@@ -113,7 +113,7 @@ theorem remove_chain (l l' : types.Links T N) (c c' : types.Chain) (xs : List T)
     (head : c'.head.val = if prevOf l r < N.val then c.head.val else nextOf l r)
     (tail : c'.tail.val = if nextOf l r < N.val then c.tail.val else prevOf l r)
     (clen : c'.len.val = c.len.val - 1) :
-    LinksOk l' [c'] ∧ ChainHolds l' c' (xs.eraseIdx k) := by
+    LinksOk l' [c'] ∧ ChainHolds l' c' (xs.eraseIdx k) ∧ rowsOf l' c' = (rowsOf l c).eraseIdx k := by
   -- The old chain `R`, its length and its rows.
   have rows1 : [c].flatMap (rowsOf l) = rowsOf l c := by simp
   have nd : (rowsOf l c).Nodup := by rw [← rows1]; exact ok.disjoint
@@ -370,7 +370,8 @@ theorem remove_chain (l l' : types.Links T N) (c c' : types.Chain) (xs : List T)
     rw [List.length_eraseIdx_of_lt hk]
   refine ⟨{ fresh := ?_, disjoint := ?_, count := ?_, held := ?_, below := ?_, unused := ?_
             freeDistinct := ?_, freeUsed := ?_, freeEnds := ?_, lenFresh := ?_ },
-          { length := ?_, items := ?_, ends := ?_, tail := ?_, first := ?_, prev := ?_ }⟩
+          { length := ?_, items := ?_, ends := ?_, tail := ?_, first := ?_, prev := ?_ },
+          rowsR'.trans hR'⟩
   · rw [rem.fresh]; exact ok.fresh
   · simpa [rowsR'] using ndR'
   · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
@@ -579,6 +580,22 @@ theorem remove_spec (l : types.Links T N) (c : types.Chain) (r : Usize) (x : T)
     all_goals simp [nextOf, prevOf, Aeneas.Std.Array.set_val_eq, getD_set_usize,
       nextN, prevN, hr, end_val, List.getElem?_set, hcl1v, hll1v, bv, av, bN, aN]
   all_goals (clear bv av ip ho; (try clear up); (try clear up' ipb); (try split_ifs) <;> (try omega) <;> (first | rfl | simp [Option.getD_some, end_val]))
+
+
+theorem links_get_some {T : Type} {N : Usize} (l : types.Links T N) (row : Usize)
+    (rq : row.val < N.val) (e : T) (h : l.items.val[row.val]? = some (some e)) :
+    types.Links.get l row = ok (some e) := by
+  unfold types.Links.get
+  have notN : ¬ row ≥ N := fun g => by have := (UScalar.le_equiv _ _).mp g; omega
+  obtain ⟨o, ho, hov⟩ := index_ok l.items row rq
+  rw [h] at hov
+  cases hov
+  simp [notN, ho]
+
+theorem links_get_end {T : Type} {N : Usize} (l : types.Links T N) (row : Usize)
+    (big : row ≥ N) : types.Links.get l row = ok none := by
+  unfold types.Links.get
+  simp [big]
 
 end Remove
 

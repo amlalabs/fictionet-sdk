@@ -69,7 +69,7 @@ inductive ParsedPrefix6 (cfg : Config) (p : Bytes) (limit : Nat) : Nat → Nat �
       (earlier : ParsedPrefix6 cfg p limit position field first)
       (kind : (byteAt p field = 0 ∧ first = true) ∨ byteAt p field = 60)
       (room : position + (8 + 8 * byteAt p (position + 1)) ≤ limit)
-      (normal : ¬ (first = true ∧ byteAt p field = 0 ∧ v6PayloadLength p = 0 ∧ jumboField6 p = none))
+      (normal : ¬ (first = true ∧ byteAt p field = 0 ∧ v6PayloadLength p = 0 ∧ validJumbo6 p = none))
       (valid : (walkOptions (protocolConfig6 cfg) (byteAt p field == 0) position
         (v6PayloadLength p) (position + 2) (slice p (position + 2) (6 + 8 * byteAt p (position + 1)))).stop = none) :
       ParsedPrefix6 cfg p limit (position + (8 + 8 * byteAt p (position + 1))) position false
@@ -117,7 +117,7 @@ theorem ParsedPrefix6.field_lower {cfg : Config} {p : Bytes} {limit position fie
 theorem walk_fragment_no_missing (cfg : Config) (p : Bytes) (limit : Nat) (mc : Bool)
     (fuel nh position field : Nat) (first : Bool) (fp ff : Nat)
     (walked : walk cfg p limit mc fuel nh position field first = .fragment fp ff) :
-    ¬ (first = true ∧ nh = 0 ∧ v6PayloadLength p = 0 ∧ jumboField6 p = none) := by
+    ¬ (first = true ∧ nh = 0 ∧ v6PayloadLength p = 0 ∧ validJumbo6 p = none) := by
   rintro ⟨firstTrue, zero, base, missing⟩
   cases fuel with
   | zero => cases walked
@@ -160,7 +160,7 @@ theorem ParsedPrefix6.fragment {cfg : Config} {p : Bytes} {limit position field 
         · simp only [fragment, ite_false] at walked
           by_cases extension : nh = 0 ∨ nh = 60 ∨ nh = 43
           · simp only [extension, ite_true] at walked
-            have missing : (first && nh == 0 && v6PayloadLength p == 0 && (jumboField6 p).isNone) = false := by
+            have missing : (first && nh == 0 && v6PayloadLength p == 0 && (validJumbo6 p).isNone) = false := by
               apply Bool.eq_false_iff.mpr
               simpa [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] using normal
             simp only [missing, Bool.false_eq_true, ite_false] at walked
@@ -206,7 +206,7 @@ theorem ParsedPrefix6.fragment {cfg : Config} {p : Bytes} {limit position field 
                         (slice p (position + 2) (6 + 8 * byteAt p (position + 1)))).stop = none := by
                       simpa only [optionResult, OptionReportSound] using opts
                     simpa only [named] using stopped
-                  have normal' : ¬ (first = true ∧ byteAt p field = 0 ∧ v6PayloadLength p = 0 ∧ jumboField6 p = none) := by
+                  have normal' : ¬ (first = true ∧ byteAt p field = 0 ∧ v6PayloadLength p = 0 ∧ validJumbo6 p = none) := by
                     simpa only [named] using normal
                   have next : ParsedPrefix6 cfg p limit (position + size) position false :=
                     .options parsed kind sized normal' valid
@@ -276,7 +276,7 @@ theorem ParsedPrefix6.transplant {cfg : Config} {p : Bytes} {limit position fiel
       (fun h => positive (by omega)) current
     have roomQ : position + (8 + 8 * byteAt q (position + 1)) ≤ newLimit := by rw [← lenEq]; exact room
     obtain ⟨baseP, baseQ⟩ := positive (by omega)
-    have normalQ : ¬ (first = true ∧ byteAt q field = 0 ∧ v6PayloadLength q = 0 ∧ jumboField6 q = none) :=
+    have normalQ : ¬ (first = true ∧ byteAt q field = 0 ∧ v6PayloadLength q = 0 ∧ validJumbo6 q = none) :=
       fun h => baseQ h.2.2.1
     have areaEq : slice p (position + 2) (6 + 8 * byteAt p (position + 1)) =
         slice q (position + 2) (6 + 8 * byteAt p (position + 1)) := by

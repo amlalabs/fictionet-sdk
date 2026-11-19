@@ -24,6 +24,7 @@ structure send.Plan where
   length : Std.U64
   first : Std.U64
   later : Std.U64
+  count : Std.U64
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::send::Plan}::start]:
     Source: 'engines/ip/src/send.rs' -/
@@ -37,23 +38,14 @@ def send.Plan.start (self : send.Plan) (k : Std.U64) : Result Std.U64 := do
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::send::Plan}::end]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Plan.end (self : send.Plan) (k : Std.U64) : Result Std.U64 := do
-  let size ← if k = 0#u64
-               then ok self.first
-               else ok self.later
-  let i ← send.Plan.start self k
-  let «end» ← i + size
-  if «end» < self.length
-  then ok «end»
-  else ok self.length
-
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::send::Plan}::count]:
-    Source: 'engines/ip/src/send.rs' -/
-def send.Plan.count (self : send.Plan) : Result Std.U64 := do
-  if self.length <= self.first
-  then ok 1#u64
+  let i ← k + 1#u64
+  if i >= self.count
+  then ok self.length
   else
-    let i ← self.length - self.first
-    let i1 ← core.num.U64.div_ceil i self.later
-    1#u64 + i1
+    let size ← if k = 0#u64
+                 then ok self.first
+                 else ok self.later
+    let i1 ← send.Plan.start self k
+    i1 + size
 
 end fictionet_engine_ip

@@ -160,12 +160,22 @@ pub struct Config {
     pub pmtu_age: Option<u32>,
     /// Engine storage budget, counting retained records and octets.
     pub state_budget: u64,
+    /// The seed of the stream the engine draws the Identification of each
+    /// non-atomic IPv4 datagram from, so that it is unpredictable (RFC 7739
+    /// 5; RFC 6864 4.3 asks only that it not repeat). The stack draws it
+    /// from its own entropy source, a fresh seed for each engine.
+    pub id_seed: [u8; 32],
 }
 
 impl Config {
     /// The MDL in milliseconds.
     pub fn mdl(&self) -> u64 {
         60000 + self.mdl_beyond_minute as u64
+    }
+
+    /// How long a sent packet is kept for Path MTU reports: two MDLs.
+    pub fn sent_life(&self) -> u64 {
+        2 * self.mdl()
     }
 }
 
@@ -262,8 +272,20 @@ fn age_valid(age: Option<u32>) -> bool {
 /// gateways (RFC 1122 3.3.1.2, 3.3.1.4), paths and the sent history (RFC
 /// 1191 3, RFC 8201 4).
 fn tables_valid(rows: usize, fragments: usize, history: usize) -> bool {
-    (rows != 0) & (fragments != 0) & (history != 0)
+    (rows != 0) & (fragments >= MIN_FRAGMENT_ROWS) & (history != 0)
 }
+
+/// RFC 791 3.2 and RFC 1122 3.3.2: every host reassembles a 576-octet
+/// datagram; its 556 octets after a 20-octet header can come in 8-octet
+/// fragments, ceil(556 / 8) of them (`IpSpec.Config.Valid.fragments`).
+pub const MIN_FRAGMENT_ROWS: usize = 70;
+
+/// RFC 791 3.2 and RFC 1122 3.3.2: the state budget holds one 576-octet
+/// datagram from its first fragment to its delivery, which is kept twice
+/// (handed up and outstanding): 2 * (1 + 4 + 4 + 4 + 576 + 576), for the
+/// row, the two addresses, the specific destination, header and payload,
+/// and the invoking datagram (`IpSpec.datagramBudget`).
+pub const MIN_STATE_BUDGET: u64 = 2330;
 
 /// `IpSpec.Config.Valid` for the configuration this value describes, with
 /// `capacity` reassemblies at most (the engine holds `min(slots, capacity)`),
@@ -290,7 +312,8 @@ pub fn valid(
         & (host.default_ttl != 0)
         & (host.error_rate != 0)
         & (host.error_burst != 0)
-        & (host.probe_interval >= 60000);
+        & (host.probe_interval >= 60000)
+        & (host.state_budget >= MIN_STATE_BUDGET);
     let age = age_valid(host.pmtu_age);
     let locals = locals4_valid(host);
     let owns = own6_valid(host);

@@ -2,12 +2,13 @@
 //! and the steps that do not read packets: settings, queries, route and
 //! Path MTU advice, the clock, and the queue drains.
 
-use fictionet_core::Queue;
+use fictionet_core::Stream;
+use fictionet_core::{Deque, Queue};
 
 use crate::buffer::Buffer;
 use crate::config::{self, Config, LOOPBACK6};
 use crate::send::sent_storage;
-use crate::types::{Address, Chain, END, Fifo, Held, LinkCast, Links, Rows};
+use crate::types::{Address, Chain, END, Held, LinkCast, Links, Rows};
 use crate::wire::{be32, be128, byte_at};
 
 /// A datagram for an upper layer (`StackBoundary.IpDelivery`). `header` is
@@ -77,6 +78,26 @@ pub struct Report<B> {
     pub invoking: Held<B>,
 }
 
+/// How much of the invoking datagram an IPv4 error quotes
+/// (`IpSpec.ErrorAction.send`). An IPv6 error always quotes what fits the
+/// minimum MTU (RFC 4443 2.4(c)).
+#[derive(Clone, Copy)]
+pub(crate) enum Quote {
+    /// The datagram up to 548 octets, 576 in all (RFC 1122 3.2.2).
+    Longest,
+    /// Its header and first eight data octets (RFC 792), the least allowed.
+    Shortest,
+}
+
+/// What removing a due reassembly sends (`IpSpec.Machine.tick`,
+/// `IpSpec.Machine.expire`): its Time Exceeded report with that quote, or
+/// nothing.
+#[derive(Clone, Copy)]
+pub(crate) enum Reports {
+    Send(Quote),
+    Silent,
+}
+
 /// A received ICMP error for the transport named by its quote
 /// (`StackBoundary.TransportError`). The message is the control's octets.
 pub struct TransportError<B> {
@@ -108,6 +129,25 @@ pub struct Send<B> {
     pub payload: Held<B>,
     pub receiver_limit: Option<u32>,
     pub initializing: bool,
+}
+
+impl<B: AsRef<[u8]>> Send<B> {
+    /// The same request with both ranges cut to their buffers
+    /// (`Held::clipped`): the engine takes any range the caller gives.
+    fn clipped(self) -> Self {
+        Send {
+            source: self.source,
+            destination: self.destination,
+            protocol: self.protocol,
+            tos: self.tos,
+            hop_limit: self.hop_limit,
+            dont_fragment: self.dont_fragment,
+            options: self.options.clipped(),
+            payload: self.payload.clipped(),
+            receiver_limit: self.receiver_limit,
+            initializing: self.initializing,
+        }
+    }
 }
 
 /// The name of a delivery handed up: its row in the delivery table and its
@@ -281,7 +321,7 @@ pub struct Fragment<B> {
 /// header's octet at `next_header_field` reads as `next_header`.
 pub struct Zero<B> {
     pub header: Held<B>,
-    pub next_header_field: u16,
+    pub next_header_field: u32,
     pub next_header: u8,
     pub invoking: Held<B>,
     pub reportable: bool,
@@ -307,14 +347,16 @@ pub struct Sent<B> {
     pub head: [u8; 72],
     pub head_len: u8,
     pub body: Held<B>,
-    pub expires: u64,
+    /// When it was sent; it is released two MDLs later (`Config::sent_life`).
+    pub at: u64,
 }
 
 /// An identification in use (`IpSpec.Machine.recent`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Recent {
     pub key: Key,
-    pub expires: u64,
+    /// When the identification was taken; it is released one MDL later.
+    pub at: u64,
 }
 
 /// What the engine takes (`IpSpec.Message`), less the queue drains, which are
@@ -382,12 +424,14 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) storage: u64,
     pub(crate) ttl: u8,
     pub(crate) hop_limit: u8,
-    pub(crate) next_id4: u16,
+    /// The stream non-atomic IPv4 Identifications are drawn from
+    /// (`Config::id_seed`). It moves on only when a datagram goes out.
+    pub(crate) ids: Stream,
     pub(crate) error_credit: u64,
     pub(crate) error_send_credit: u64,
     pub(crate) received: Queue<Output<B>, Q>,
     pub(crate) transmitted: Queue<Frame<B>, Q>,
-    pub(crate) icmp: Fifo<IcmpOutgoing<B>, Q>,
+    pub(crate) icmp: Deque<IcmpOutgoing<B>, Q>,
     /// Outstanding deliveries, oldest first along `delivered_chain`. A
     /// delivery's handle is its row and its serial (`serials`).
     pub(crate) delivered: Links<Delivery<B>, Q>,
@@ -402,16 +446,34 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) slot_chain: Chain,
     /// The fragments of every reassembly.
     pub(crate) fragments: Links<Fragment<B>, F>,
-    pub(crate) recent: Fifo<Recent, H>,
-    pub(crate) sent: Fifo<Sent<B>, H>,
+    pub(crate) recent: Deque<Recent, H>,
+    pub(crate) sent: Deque<Sent<B>, H>,
     pub(crate) paths: Rows<PathMtu, H>,
     pub(crate) routes: Rows<Route, H>,
     pub(crate) failed: Rows<Address, H>,
     pub(crate) config: Config,
 }
 
-/// Times stay below this, so adding a lifetime never overflows.
-pub(crate) const TIME_LIMIT: u64 = 4_611_686_018_427_387_904;
+/// Whether `life` has passed since `at` by the clock `now`: `at + life <=
+/// now`, computed without adding to a time, so every 64-bit clock works.
+pub(crate) fn passed(at: u64, life: u64, now: u64) -> bool {
+    if at > now { false } else { now - at >= life }
+}
+
+/// Puts `item` at the back of a history ring; when the ring is full its
+/// oldest item goes first and is handed back (`IpSpec.Machine.record` keeps
+/// the newest `historyRows`). Only a ring with no slot hands `item` back.
+pub(crate) fn push_over<T, const N: usize>(ring: &mut Deque<T, N>, item: T) -> Option<T> {
+    let evicted = if ring.len() >= N {
+        ring.pop_front()
+    } else {
+        None
+    };
+    match ring.push_back(item) {
+        Ok(()) => evicted,
+        Err(item) => Some(item),
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Storage (`IpSpec.Machine.storage`): every retained list cell is one, plus
@@ -623,18 +685,33 @@ impl Config {
         self.broadcast_to4(destination)
     }
 
-    /// Whether `g` is on the network of one of the host's addresses
-    /// (`IpSpec.sameNet4`).
-    pub(crate) fn on_local_net4(&self, g: u32) -> bool {
+    /// Whether `sender` and `g` are both on the network of one of the
+    /// host's addresses, the same one (`IpSpec.sameNet4`, its mask).
+    pub(crate) fn shares_local_net4(&self, sender: u32, g: u32) -> bool {
         let n = self.local4.count();
         let mut i = 0;
         while i < n {
-            if self.same_net4(self.local4.items[i].address, g) {
+            let a = self.local4.items[i].address;
+            if self.same_net4(a, sender) & self.same_net4(a, g) {
                 return true;
             }
             i += 1;
         }
         false
+    }
+
+    /// The on-link clause of `IpSpec.RedirectValid`: an IPv4 Redirect's new
+    /// gateway is on the connected network the Redirect arrived through,
+    /// which is the network its sender is on (RFC 1122 3.2.2.2); the link
+    /// service checks an IPv6 target (RFC 4861 8.1).
+    pub(crate) fn redirect_on_net(&self, sender: &Address, gateway: &Address) -> bool {
+        match gateway {
+            Address::V4(g) => match sender {
+                Address::V4(s) => self.shares_local_net4(*s, *g),
+                Address::V6(_) => false,
+            },
+            Address::V6(_) => true,
+        }
     }
 
     pub(crate) fn own6(&self, a: u128) -> bool {
@@ -766,13 +843,10 @@ pub(crate) fn route_on(r: &Route, destination: &Address, tos: u8) -> bool {
 
 impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q, S, F, H> {
     /// An engine for `host` at time `now`, or none when the configuration
-    /// breaks a limit of the RFCs (`IpSpec.Config.Valid`), the clock is at or
-    /// past `TIME_LIMIT`, or a table has more than `END` rows.
+    /// breaks a limit of the RFCs (`IpSpec.Config.Valid`) or a table has more
+    /// than `END` rows.
     pub fn new(host: Config, now: u64) -> Option<Self> {
         if !config::valid(&host, S, Q, F, H) {
-            return None;
-        }
-        if now >= TIME_LIMIT {
             return None;
         }
         // Row numbers lie below `END`, which marks no row.
@@ -791,12 +865,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             storage: 0,
             ttl: host.default_ttl,
             hop_limit: host.default_hop_limit,
-            next_id4: 0,
+            ids: Stream::new(host.id_seed),
             error_credit: credit,
             error_send_credit: credit,
             received: Queue::new(),
             transmitted: Queue::new(),
-            icmp: Fifo::new(),
+            icmp: Deque::new(),
             delivered: Links::new(),
             delivered_chain: Chain::EMPTY,
             serials: [0; Q],
@@ -804,8 +878,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             slots: Links::new(),
             slot_chain: Chain::EMPTY,
             fragments: Links::new(),
-            recent: Fifo::new(),
-            sent: Fifo::new(),
+            recent: Deque::new(),
+            sent: Deque::new(),
             paths: Rows::new(),
             routes: Rows::new(),
             failed: Rows::new(),
@@ -835,7 +909,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Whether an ICMP message waits for the encoder.
     pub fn holds_icmp(&self) -> bool {
-        !self.icmp.is_empty()
+        self.icmp.len() != 0
     }
 
     /// Whether `delta` more octets and records fit the storage budget.
@@ -901,12 +975,24 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// engine is as it was (busy, or an input the engine does not take).
     pub fn step(&mut self, message: Message<B>) -> bool {
         match message {
-            Message::Packet4(bytes, link) => self.packet4(bytes, link),
-            Message::Packet6(bytes, group) => self.packet6(bytes, group),
+            // Every delivery takes a serial (`Handle`); with none left, a
+            // received packet is not taken and nothing changes.
+            Message::Packet4(bytes, link) => {
+                if self.next_serial == u64::MAX {
+                    return false;
+                }
+                self.packet4(bytes, link)
+            }
+            Message::Packet6(bytes, group) => {
+                if self.next_serial == u64::MAX {
+                    return false;
+                }
+                self.packet6(bytes, group)
+            }
             Message::LinkFailure(failure) => self.link_failure(failure),
             Message::Tick(now) => self.tick(now),
-            Message::Send(request) => self.send(request),
-            Message::Probe(request, mtu) => self.probe(request, mtu),
+            Message::Send(request) => self.send(request.clipped()),
+            Message::Probe(request, mtu) => self.probe(request.clipped(), mtu),
             Message::PortUnreachable4(handle, link) => self.port_unreachable4(handle, link),
             Message::PortUnreachable6(handle, group) => self.port_unreachable6(handle, group),
             Message::ReleaseDelivery(handle) => self.release(handle),
@@ -1244,12 +1330,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         None
     }
 
-    /// Whether every default gateway of the family is judged failed.
-    fn all_failed(&self, ipv6: bool) -> bool {
+    /// Whether every default gateway of the family other than `g` is judged
+    /// failed: once `g` is marked, every default has failed.
+    fn others_failed(&self, ipv6: bool, g: &Address) -> bool {
         let n = self.config.gateway_count(ipv6);
         let mut i = 0;
         while i < n {
-            if !self.failed_gateway(&self.config.gateway(ipv6, i)) {
+            let c = self.config.gateway(ipv6, i);
+            if !c.same(g) & !self.failed_gateway(&c) {
                 return false;
             }
             i += 1;
@@ -1258,13 +1346,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// The gateway a route through the failed `g` moves to
-    /// (`IpSpec.Rerouted`, `IpSpec.Usable`): one not judged failed, else,
-    /// when all have failed, any other.
+    /// (`IpSpec.Rerouted`, `IpSpec.Usable`, judged as if `g` were already
+    /// marked failed): one not judged failed, else, when all have failed,
+    /// any other.
     fn replacement(&self, ipv6: bool, g: &Address) -> Option<Address> {
         match self.other_gateway(ipv6, g, true) {
             Some(c) => Some(c),
             None => {
-                if self.all_failed(ipv6) {
+                if self.others_failed(ipv6, g) {
                     self.other_gateway(ipv6, g, false)
                 } else {
                     None
@@ -1274,7 +1363,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// How many failed marks `g` has.
-    fn marks(&self, g: &Address) -> usize {
+    pub(crate) fn marks(&self, g: &Address) -> usize {
         let mut n = 0;
         let mut i = 0;
         while i < self.failed.len() {
@@ -1308,10 +1397,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Gateway `g` failed (RFC 1122 3.3.1.4): mark it, move every route
     /// through it to another usable default, notify the users of the moved
-    /// routes, and cancel pending probes on them.
+    /// routes, and cancel pending probes on them. With no other default
+    /// the routes stay and no notice is queued, so none is charged.
     fn gateway_failed(&mut self, g: Address) -> bool {
         let ipv6 = g.is_v6();
-        let (moved, octets) = self.routes_through(&g);
+        let next = self.replacement(ipv6, &g);
+        let charged = match next {
+            Some(_) => self.routes_through(&g),
+            None => (0, 0),
+        };
+        let moved = charged.0;
+        let octets = charged.1;
         if moved as usize > Q - self.received.len() {
             return false;
         }
@@ -1324,13 +1420,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if (mark > 0) & self.failed.is_full() {
             return false;
         }
-        if !self.fits(mark + octets) {
+        // The two charges are tested one after the other: their sum could
+        // pass `u64::MAX` on a host whose budget is near it.
+        if !self.fits(octets) {
+            return false;
+        }
+        if mark > self.config.state_budget - self.storage - octets {
             return false;
         }
         self.unfail(&g);
         let _ = self.failed.push(g);
         self.storage += 1 + g.octets();
-        let next = self.replacement(ipv6, &g);
         if let Some(n) = next {
             self.reroute(&g, n);
         }
@@ -1367,16 +1467,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if self.received.push(notice).is_ok() {
             self.storage += charge;
         }
-        self.clear_probes(&r.destination, r.tos);
+        self.clear_probes(&r);
     }
 
     /// The paths of a route whose gateway changed lose their pending probe
-    /// (`IpSpec.pathsAfterRoutes`).
-    pub(crate) fn clear_probes(&mut self, destination: &Address, tos: u8) {
+    /// (`IpSpec.pathsAfterRoutes`): those the route is for (`Route.on`, so
+    /// an IPv6 path matches its route whatever its TOS, RFC 8201 5.2).
+    pub(crate) fn clear_probes(&mut self, r: &Route) {
         let mut i = 0;
         while i < self.paths.len() {
             let (present, e) = self.path_at(i);
-            if present & e.destination.same(destination) & (e.tos == tos) {
+            if present & route_on(r, &e.destination, e.tos) {
                 let cleared = PathMtu {
                     probe_mtu: None,
                     ..e
@@ -1532,15 +1633,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         let now = self.now;
         let error = match e.last_error {
-            Some(t) => t + 300000 > now,
+            Some(t) => !passed(t, 300000, now),
             None => false,
         };
         let probe = match e.last_probe {
-            Some(t) => !(cleared & on) & (t + self.config.probe_interval as u64 > now),
+            Some(t) => !(cleared & on) & !passed(t, self.config.probe_interval as u64, now),
             None => false,
         };
         let increase = match e.last_increase {
-            Some(t) => !ipv6 & (t + 60000 > now),
+            Some(t) => !ipv6 & !passed(t, 60000, now),
             None => false,
         };
         error | probe | increase
@@ -1579,7 +1680,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// The aging notices due from the clock at `now`: how many, and their
     /// octets.
-    fn aging_due(&self, now: u64) -> (usize, u64) {
+    fn aging_due(&self, now: u64) -> Notices {
         let mut notices = 0usize;
         let mut octets = 0u64;
         let mut i = 0;
@@ -1592,7 +1693,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             i += 1;
         }
-        (notices, octets)
+        Notices { notices, octets }
     }
 
     /// Queues the aging notice of every path due between `old` and `now`.
@@ -1617,44 +1718,59 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// The clock moves to `now` (`IpSpec.Machine.tick`, then the drain of
-    /// the reports it makes). Never refused for a clock that moves forward
-    /// below `TIME_LIMIT`: when the reports and notices do not fit even with
-    /// the shortest quotes, the clock still moves and everything due is
-    /// released, with nothing queued (`Transition.tickFull`,
-    /// `IpSpec.Machine.expire`).
+    /// the reports it makes). Never refused for a clock that moves forward:
+    /// when the reports and notices do not fit even with the shortest
+    /// quotes, the clock still moves and everything due is released, with
+    /// nothing queued (`Transition.tickFull`, `IpSpec.Machine.expire`).
     pub(crate) fn tick(&mut self, now: u64) -> bool {
         if now < self.now {
             return false;
         }
-        if now >= TIME_LIMIT {
-            return false;
-        }
+        // The histories go first: what fits is decided with the storage
+        // they free (`Machine.tick` releases them before anything is queued).
+        self.expire_recent(now);
+        self.expire_sent(now);
         let aging = self.aging_due(now);
-        let long = self.due_reports(now, false);
-        let shortest = self.due_reports(now, true);
-        let notice_rows = aging.0 <= Q - self.received.len();
-        let report_rows = long.0 <= Q - self.icmp.len();
-        let rows = notice_rows & report_rows;
-        let fits_long = rows & self.fits_after(aging.1 + long.1, long.2);
-        let fits_short = rows & self.fits_after(aging.1 + shortest.1, shortest.2);
+        let reports = self.tick_reports(now, aging);
         // Credits refill first: the drain of the reports reads them.
         let elapsed = now - self.now;
         self.error_credit = self.refill(self.error_credit, elapsed);
         self.error_send_credit = self.refill(self.error_send_credit, elapsed);
         let old = self.now;
         self.now = now;
-        self.expire_recent(now);
-        self.expire_sent(now);
-        if fits_long {
-            self.announce_aging(old, now);
-            self.expire_slots(now, true, false);
-        } else if fits_short {
-            self.announce_aging(old, now);
-            self.expire_slots(now, true, true);
-        } else {
-            self.expire_slots(now, false, false);
+        // The due reassemblies go first: each report is no larger than the
+        // reassembly it replaces (its quote is a prefix of the kept
+        // datagram), so the storage never rises above where it was until the
+        // notices, which the preflight fits in what is left.
+        self.expire_slots(now, reports);
+        match reports {
+            Reports::Send(_) => self.announce_aging(old, now),
+            Reports::Silent => {}
         }
         true
+    }
+
+    /// What a tick to `now` sends for its due reassemblies, with the aging
+    /// notices `aging` (`Transition.tick` with the longest quotes that fit,
+    /// else `tickFull`): the longest quotes when the reports and notices fit
+    /// with them, else the shortest when those fit, else nothing. The
+    /// shortest are sized only when the longest do not fit.
+    fn tick_reports(&self, now: u64, aging: Notices) -> Reports {
+        let long = self.due_reports(now, Quote::Longest);
+        let notice_rows = aging.notices <= Q - self.received.len();
+        let report_rows = long.reports <= Q - self.icmp.len();
+        if !(notice_rows & report_rows) {
+            return Reports::Silent;
+        }
+        if self.fits_after(aging.octets + long.added, long.freed) {
+            return Reports::Send(Quote::Longest);
+        }
+        let shortest = self.due_reports(now, Quote::Shortest);
+        if self.fits_after(aging.octets + shortest.added, shortest.freed) {
+            Reports::Send(Quote::Shortest)
+        } else {
+            Reports::Silent
+        }
     }
 
     /// `min(full, credit + elapsed * rate)` without overflow.
@@ -1687,9 +1803,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
+    /// Identifications stay taken one MDL (RFC 6864 4.3).
     fn recent_expired(&self, now: u64) -> bool {
         match self.recent.get(0) {
-            Some(e) => e.expires <= now,
+            Some(e) => passed(e.at, self.config.mdl(), now),
             None => false,
         }
     }
@@ -1699,14 +1816,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     fn expire_recent(&mut self, now: u64) {
         while self.recent_expired(now) {
             let charge = self.recent_charge();
-            let _ = self.recent.pop();
+            let _ = self.recent.pop_front();
             self.release_storage(charge);
         }
     }
 
     fn sent_expired(&self, now: u64) -> bool {
         match self.sent.get(0) {
-            Some(p) => p.expires <= now,
+            Some(p) => passed(p.at, self.config.sent_life(), now),
             None => false,
         }
     }
@@ -1715,7 +1832,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     fn expire_sent(&mut self, now: u64) {
         while self.sent_expired(now) {
             let charge = self.sent_charge();
-            let _ = self.sent.pop();
+            let _ = self.sent.pop_front();
             self.release_storage(charge);
         }
     }
@@ -1765,9 +1882,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// For the reassemblies due at `now`: how many reports go out, the
-    /// octets they add with the longest quotes (`short` false) or the
-    /// shortest (`short` true), and the octets their removal frees.
-    fn due_reports(&self, now: u64, short: bool) -> (usize, u64, u64) {
+    /// octets they add with the quotes `quote` says, and the octets their
+    /// removal frees.
+    fn due_reports(&self, now: u64, quote: Quote) -> DueReports {
         let mut reports = 0usize;
         let mut added = 0u64;
         let mut freed = 0u64;
@@ -1775,7 +1892,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let mut row = self.slot_chain.head;
         let mut k = 0;
         while k < self.slot_chain.len {
-            let e = self.expiry_at(row, now, credit, short);
+            let e = self.expiry_at(row, now, credit, quote);
             if e.due {
                 freed += e.size;
                 if e.goes {
@@ -1789,13 +1906,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             row = self.slots.next(row);
             k += 1;
         }
-        (reports, added, freed)
+        DueReports {
+            reports,
+            added,
+            freed,
+        }
     }
 
     /// `expiry` of the reassembly in row `row`.
-    fn expiry_at(&self, row: usize, now: u64, credit: u64, short: bool) -> Expiry {
+    fn expiry_at(&self, row: usize, now: u64, credit: u64, quote: Quote) -> Expiry {
         match self.slots.get(row) {
-            Some(r) => self.expiry(r, now, credit, short),
+            Some(r) => self.expiry(r, now, credit, quote),
             None => NO_EXPIRY,
         }
     }
@@ -1808,18 +1929,21 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// For a reassembly: whether it is due, its storage, whether its report
+    /// For a reassembly due at `now`: its storage, whether its report
     /// goes out with error credit `credit`, the octets that report takes,
-    /// and whether it is IPv6.
-    fn expiry(&self, r: &Reassembly<B>, now: u64, credit: u64, short: bool) -> Expiry {
+    /// and whether it is IPv6. A reassembly not due gives `NO_EXPIRY`.
+    fn expiry(&self, r: &Reassembly<B>, now: u64, credit: u64, quote: Quote) -> Expiry {
         let due = self.slot_due(r, now);
+        if !due {
+            return NO_EXPIRY;
+        }
         let size = slot_storage(r);
         let ipv6 = match r.key {
             Key::V4 { .. } => false,
             Key::V6 { .. } => true,
         };
         let octets = match expiry_report(r) {
-            Some(report) => self.error_goes(&report, credit, short),
+            Some(report) => self.error_goes(&report, credit, quote),
             None => None,
         };
         match octets {
@@ -1845,7 +1969,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Key::V4 { .. } => self.config.timeout4 as u64,
             Key::V6 { .. } => 60000,
         };
-        r.first + timeout <= now
+        passed(r.first, timeout, now)
     }
 
     fn slot_due_at(&self, row: usize, now: u64) -> bool {
@@ -1855,31 +1979,36 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// Removes the reassemblies due at `now` in order. With `reports`, each
-    /// sends its Time Exceeded report, quoting as `short` says.
-    fn expire_slots(&mut self, now: u64, reports: bool, short: bool) {
+    /// Removes the reassemblies due at `now` in order, each sending what
+    /// `reports` says.
+    fn expire_slots(&mut self, now: u64, reports: Reports) {
         let mut row = self.slot_chain.head;
         let mut k = 0;
         let n = self.slot_chain.len;
         while k < n {
             let next = self.slots.next(row);
             if self.slot_due_at(row, now) {
-                self.expire_slot(row, reports, short);
+                self.expire_slot(row, reports);
             }
             row = next;
             k += 1;
         }
     }
 
-    /// Removes the reassembly in row `row`; with `reports`, sends its Time
-    /// Exceeded report.
-    fn expire_slot(&mut self, row: usize, reports: bool, short: bool) {
+    /// Removes the reassembly in row `row`; with `Reports::Send`, sends its
+    /// Time Exceeded report with that quote.
+    fn expire_slot(&mut self, row: usize, reports: Reports) {
+        let quote = match reports {
+            Reports::Send(quote) => quote,
+            Reports::Silent => {
+                self.free_slot(row);
+                return;
+            }
+        };
         let report = self.slot_report(row);
         self.free_slot(row);
-        if reports {
-            if let Some(report) = report {
-                self.error_action(report, short);
-            }
+        if let Some(report) = report {
+            self.error_action(report, quote);
         }
     }
 
@@ -1906,7 +2035,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// When the report about `r` goes out with error credit `credit`, the
     /// octets its outgoing message takes (`IpSpec.ErrorAction.send`).
-    pub(crate) fn error_goes(&self, r: &Report<B>, credit: u64, short: bool) -> Option<u64> {
+    pub(crate) fn error_goes(&self, r: &Report<B>, credit: u64, quote: Quote) -> Option<u64> {
         if r.ipv6 {
             if (r.kind == 1) & !self.config.unreachable6 {
                 return None;
@@ -1916,7 +2045,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
         }
         match self.error_source(r) {
-            Some(source) => Some(1 + 2 * source.octets() + quote_length(r, short)),
+            Some(source) => Some(1 + 2 * source.octets() + quote_length(r, quote)),
             None => None,
         }
     }
@@ -1924,7 +2053,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// RFC 1122 3.2.2 and RFC 4443 2.4: send an error about `r` when the rate
     /// limit, the configuration and the host's addresses allow
     /// (`IpSpec.ErrorAction`). The caller has checked it fits.
-    pub(crate) fn error_action(&mut self, r: Report<B>, short: bool) {
+    pub(crate) fn error_action(&mut self, r: Report<B>, quote: Quote) {
         if r.ipv6 {
             if (r.kind == 1) & !self.config.unreachable6 {
                 return;
@@ -1943,14 +2072,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         } else {
             Address::V4(be32(invoking, 12))
         };
-        let length = quote_length(&r, short) as usize;
-        let rest = if r.ipv6 {
-            if r.kind == 4 { r.pointer } else { 0 }
-        } else if r.kind == 12 {
-            (r.pointer & 0xff) << 24
-        } else {
-            0
-        };
+        let length = quote_length(&r, quote) as usize;
         let start = r.invoking.span.start;
         let data = Held {
             buf: r.invoking.buf,
@@ -1968,20 +2090,69 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 buf: data.buf.clone(),
                 span: fictionet_codec::parse::Span { start: 0, end: 0 },
             },
-            message: IcmpOut {
-                kind: r.kind,
-                code: r.code,
-                rest,
-                data,
-            },
+            message: error_message(r.ipv6, r.kind, r.code, r.pointer, data),
             fragment: !r.ipv6,
         };
         let charge = 1 + outgoing_storage(&outgoing);
-        if self.icmp.push(outgoing).is_ok() {
+        if self.icmp.push_back(outgoing).is_ok() {
             self.storage += charge;
             if r.ipv6 {
                 self.error_credit -= 1000;
             }
+        }
+    }
+}
+
+/// The message an error report carries, quoting `data`
+/// (`IpSpec.errorMessage`). The types are RFC 792's and RFC 4443 3's; a
+/// kind the spec does not name is a Parameter Problem, as there.
+fn error_message<B>(ipv6: bool, kind: u8, code: u8, pointer: u32, data: Held<B>) -> IcmpOut<B> {
+    if ipv6 {
+        match kind {
+            1 | 3 => IcmpOut {
+                kind,
+                code,
+                rest: 0,
+                data,
+            },
+            // RFC 4443 3.2: code 0, the next-hop MTU in the second word.
+            2 => IcmpOut {
+                kind: 2,
+                code: 0,
+                rest: pointer,
+                data,
+            },
+            // RFC 4443 3.4: the pointer in the second word.
+            _ => IcmpOut {
+                kind: 4,
+                code,
+                rest: pointer,
+                data,
+            },
+        }
+    } else {
+        match kind {
+            // RFC 1191 4: Fragmentation Needed carries the next-hop MTU in
+            // the low 16 bits; the other codes leave the word zero.
+            3 => IcmpOut {
+                kind: 3,
+                code,
+                rest: if code == 4 { pointer & 0xffff } else { 0 },
+                data,
+            },
+            11 => IcmpOut {
+                kind: 11,
+                code,
+                rest: 0,
+                data,
+            },
+            // RFC 792: the pointer in the first octet of the second word.
+            _ => IcmpOut {
+                kind: 12,
+                code,
+                rest: (pointer & 0xff) << 24,
+                data,
+            },
         }
     }
 }
@@ -2051,18 +2222,36 @@ pub(crate) const NO_PATH: PathMtu = PathMtu {
 
 /// The quote an error carries (`IpSpec.ErrorAction.send`). IPv6: as much as
 /// fits the minimum MTU (RFC 4443 2.4(c)). IPv4: the invoking datagram up to
-/// 548 octets (576 in all), or with `short` only its header and eight data
+/// 548 octets (576 in all), or with `Quote::Shortest` only its header and eight data
 /// octets (RFC 792; RFC 1122 3.2.2), the least the spec permits.
-pub(crate) fn quote_length<B: AsRef<[u8]>>(r: &Report<B>, short: bool) -> u64 {
+pub(crate) fn quote_length<B: AsRef<[u8]>>(r: &Report<B>, quote: Quote) -> u64 {
     let length = r.invoking.len();
     let cap = if r.ipv6 {
         1232
-    } else if short {
-        (byte_at(r.invoking.bytes(), 0) & 15) as u64 * 4 + 8
     } else {
-        548
+        match quote {
+            Quote::Longest => 548,
+            Quote::Shortest => (byte_at(r.invoking.bytes(), 0) & 15) as u64 * 4 + 8,
+        }
     };
     if length < cap { length } else { cap }
+}
+
+/// The aging notices a tick queues (`IpSpec.pmtuAgeDue`): how many, and the
+/// octets they are charged.
+#[derive(Clone, Copy)]
+pub(crate) struct Notices {
+    pub(crate) notices: usize,
+    pub(crate) octets: u64,
+}
+
+/// The reassemblies a tick removes, with one quote length: how many
+/// reports go out, the octets they add, and the octets the removals free.
+#[derive(Clone, Copy)]
+pub(crate) struct DueReports {
+    pub(crate) reports: usize,
+    pub(crate) added: u64,
+    pub(crate) freed: u64,
 }
 
 /// What a due reassembly frees and sends (`IpSpec.Machine.tick`).
