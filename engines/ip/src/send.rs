@@ -840,15 +840,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         gateway: Address,
         release: usize,
     ) -> bool {
-        let (named, changes, octets) = self.redirected_routes(&sender, &destination, tos, &gateway);
-        if named == 0 {
+        // RFC 792: the Gateway Internet Address is an IPv4 address; RFC 4861
+        // 4.5: the Target Address is an IPv6 address. A gateway of the other
+        // family names no next hop for the destination. Tested first, so the
+        // notices counted below name a gateway as long as the one each named
+        // route has, and their octets stay within the storage of the routes.
+        if gateway.is_v6() != destination.is_v6() {
             self.free_slot(release);
             return true;
         }
-        // RFC 792: the Gateway Internet Address is an IPv4 address; RFC 4861
-        // 4.5: the Target Address is an IPv6 address. A gateway of the other
-        // family names no next hop for the destination.
-        if gateway.is_v6() != destination.is_v6() {
+        let (named, changes, octets) = self.redirected_routes(&sender, &destination, tos, &gateway);
+        if named == 0 {
             self.free_slot(release);
             return true;
         }
