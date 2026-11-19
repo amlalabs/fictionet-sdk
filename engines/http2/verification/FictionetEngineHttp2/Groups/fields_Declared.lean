@@ -50,6 +50,17 @@ def fields.Declared.Insts.CoreMarkerCopy : core.marker.Copy fields.Declared
   cloneInst := fields.Declared.Insts.CoreCloneClone
 }
 
+/-- [fictionet_engine_http2::fields::{fictionet_engine_http2::fields::Declared}::present]:
+    Source: 'engines/http2/src/fields.rs'
+    Visibility: public -/
+def fields.Declared.present (self : fields.Declared) : Result Bool := do
+  let b ←
+    match self with
+    | fields.Declared.Absent => ok true
+    | fields.Declared.Exactly _ => ok false
+    | fields.Declared.Beyond => ok false
+  ok (¬ b)
+
 /-- [fictionet_engine_http2::fields::Classified]
     Source: 'engines/http2/src/fields.rs'
     Visibility: public -/

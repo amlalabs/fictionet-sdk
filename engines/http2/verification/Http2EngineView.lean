@@ -86,6 +86,13 @@ def phase : fictionet_engine_http2.streams.Phase → Http2Spec.Phase
 def optional (present : Bool) (value : U64) : Option Nat :=
   if present then some value.val else none
 
+/-- A kept content-length: `Beyond` is `capLength` of any value at or past
+2^64 (owner decision 1). -/
+def keptLength : fictionet_engine_http2.fields.Declared → Option Nat
+  | .Absent => none
+  | .Exactly v => some v.val
+  | .Beyond => some (2 ^ 64)
+
 def stream (s : RecordOf) : Http2Spec.Stream where
   state := state s.state
   sendWindow := s.send_window.val
@@ -104,13 +111,13 @@ def stream (s : RecordOf) : Http2Spec.Stream where
   racing := s.racing
   closedAt := s.closed_at.val
   passed := s.passed
-  declared := optional s.has_declared s.declared
+  declared := keptLength s.declared
   resetAt := optional s.has_reset_at s.reset_at
   connectRequested := s.connect_requested
   headRequested := s.head_requested
   tunnel := s.tunnel
   noContent := s.no_content
-  sendDeclared := optional s.has_send_declared s.send_declared
+  sendDeclared := keptLength s.send_declared
   sentContent := s.sent_content.val
   sendNoContent := s.send_no_content
   connectReady := s.connect_ready
