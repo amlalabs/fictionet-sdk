@@ -49,7 +49,66 @@ the `Ip` fields in a636f96342 (`ids` replaces `next_id4`), and `Rel` and
 `HandlesStep` again in round 12 (`Rel.ids`, `ChainStep`), and `Rel` again in
 round 14 (`Rel.pathFamily`), and round 15 (`Rel.pathTimes`); fork from
 the round-15 tip or later. Round 16 changed `Config.Valid` (`budget`) and
-`Checks`, not `Rel`.
+`Checks`, not `Rel`. Round 18 changed `Rel` again (`routeFamily`,
+`oneFailed`) and `RedirectValid`: fork from the round-18 tip or later.
+
+## Round 18: what changed
+
+- **bf7bd23146, Fable round-17 findings 1 and 2.** `IpProbeRuns.probed_received`:
+  the whole upper queue at `probed` (the fall to 1400 and the UDP
+  transport error, quote split after 20 octets), by `rfl`; `probed_raised`
+  now states the full concrete queue after the confirmation, ending in
+  `pathMtuChanged false src dst 0 1500`. `IpBudgetRuns`: `split8_run`
+  (`first8 = header 28 true 0 ++ data.take 8`, `second548 = header 568
+  false 1 ++ data.drop 8`; `step_held8`, `held8_slot`, `step_split8`
+  through `Receive4.finish` with `two_complete`/`two_reassembles`) and
+  `split8_delivered` (28-octet invoking packet, storage exactly 1234);
+  `split_delivered` now states storage exactly 2322 and the 572-octet
+  invoking packet. 2322 - 1234 = 1088, Astra IP-H1's figure.
+- **a3f8475848, `Rel.routeFamily`.** The spec marks a failed gateway as
+  `(route family, g)` and the engine as the `Address` `g` with its own
+  family, so advice and link failure refine only if every route's gateway
+  is of the route's family: `∀ r ∈ m.routes, r.gateway.length = if r.ipv6
+  then 16 else 4`. The one writer that could break it was a Redirect whose
+  gateway is of the other family. Spec: `RedirectValid` gains
+  `gateway.length = if ipv6 then 16 else 4` (RFC 792 Gateway Internet
+  Address is 32 bits; RFC 4861 4.5, 8.1 Target Address is IPv6);
+  `IpIcmpResponder` re-proved. Rust: `redirect_freeing` discards it. Test
+  `a_redirect_to_a_gateway_of_the_other_family_is_discarded`.
+- **8a0e0903d7, the cost lemma (finding 3's first half), `Rel.oneFailed`,
+  `clear_probes`.** New spec-only `IpReroute.lean`: `Machine.failedOver`
+  (target of `adviseNegative`/`linkFailureCurrent`), `Moved`, `moves`,
+  `rerouted_moves`, `rerouted_cost`, `pathsAfterRoutes_moves` (voided paths
+  are those some moved entry is for: `voided`), `failedOver_cost` (rows,
+  lists and storage of any choice), `failedOver_fits_iff` (one choice fits
+  iff every choice fits), `moved_none` (no other default: the only choice
+  is the cache as it is), `adviseNegative_admitted`,
+  `advise_direct_admitted` (the admitted advice steps, exactly). Hypothesis
+  of the cost lemmas: every default of the family is as long as `g`
+  (`gatewayList_addr` and `routeFamily` give it for the engine).
+  `Rel.oneFailed : m.failed.Nodup`: the engine's `mark` charge (0 when
+  `g` has a mark) counts one old mark, exact only then. Rust
+  `clear_probes(&r)` now tests `route_on(r, e.destination, e.tos)`, the
+  spec's `Route.on` (it compared `e.tos == r.tos` raw; nothing pins an IPv6
+  path's TOS to 0, and `Route.on` uses `routeTos`).
+- **506e3bcd10, the lookups (`IpRustAdvise.lean`).** `gatewayList`,
+  `gatewayList_addr`, `gatewayList_family`, `gateway_count_spec`,
+  `gateway_spec`, `sameAs_iff`, `failed_gateway_loop_spec`,
+  `failed_gateway_spec` (= `m.failedGateway (isV6 g) (addr g)`),
+  `marks_loop_spec`, `marks_spec` (count of `g`'s pairs, at most 1).
+
+## Fable check of round 17: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | `probed_raised` second conjunct holds for any machine | Confirmed, fixed (bf7bd23146) as asked: `probed_received` pins the queue the Too Big left; `probed_raised` states the full concrete list. |
+| 2 | 8+548 fragmentation not run through admission; `split_delivered` only a bound | Confirmed, fixed (bf7bd23146): `split8_run`, `split8_delivered` (storage 1234); `split_delivered` storage exactly 2322. |
+| 3 | `gateway_failed` refusal unproved; `advise_refines` must be `UpperStep` | Confirmed, in progress. The cost lemma it needs is proved (`failedOver_fits_iff`, 8a0e0903d7), with `adviseNegative_admitted` for the refusal's `¬ ∃ m'`. Working it out found three more things a two-sided proof needs, all done: `Rel.routeFamily` with the Redirect family check, `Rel.oneFailed`, and `clear_probes` testing `Route.on`. The side fact (the `else ok none` arm after `others_failed` is unreachable) is `moved_none` on the spec side; the Rust side is `replacement_spec`, next. `advise_refines` itself is not proved yet: next item 2. |
+
+## Astra review findings: round 18
+
+Re-read `reviews-62b/findings/rebuild-engine-ip.md` (last changed 14:56,
+as in round 17): no new section. No new verdicts.
 
 ## Round 17: what changed
 
@@ -587,6 +646,13 @@ Re-read in round 13: the new section is the hourly review 20261118-1318 (verdict
   `portUnreachable4`, `portUnreachable6`, `redirect`, `advise`.
 - Neither: none.
 
+Round 18 added none to the first list: it went, in the order the round
+rules set, to the three Fable round-17 findings. Findings 1 and 2 are fixed.
+Finding 3 (`advise_refines` two-sided) needed the spec cost lemma and three
+corrections first (`Rel.routeFamily` with the Redirect family check,
+`Rel.oneFailed`, `clear_probes` as `Route.on`), then the read-only leaves.
+The writing leaves and the theorem are next.
+
 Round 17 added none to the first list: it went, in the order the round rules
 set, to the two Fable round-16 witness findings (both fixed with runs from
 `start`), then the two round-16 leftovers (a `MaxSizes4` run and the
@@ -628,9 +694,51 @@ domain (step 8).
 
 ## Next, in order
 
-1. Done in round 17: the round-16 leftovers (`run_max_sizes`,
-   `IpBudgetRuns`) and Fable round-16 findings 1 and 2 (`IpProbeRuns`).
-2. Rest of step 1, each as `UpperStep` (concluding `HandlesStep`, now with
+1. Done in round 18: Fable round-17 findings 1 and 2; for finding 3 the
+   cost lemma (`IpReroute.lean`), `Rel.routeFamily`, `Rel.oneFailed`,
+   `clear_probes`, and the read-only leaves (`IpRustAdvise.lean`).
+2. **`advise_refines` (Fable round-17 finding 3), in `IpRustAdvise.lean`,
+   in this order:**
+   a. `others_failed_loop_spec`, `other_gateway_loop_spec` over
+      `gatewayList` (the loops take the state's fields and rebuild it for
+      `failed_gateway`; the rebuilt structure is `s` by eta, `rfl`), then
+      `replacement_spec`: under `Rel`, `replacement inst s (isV6 g) g = ok o`
+      with `o = none ↔ ¬ ∃ g' ∈ gateways cfg v, g' ≠ addr g`, and `o = some
+      c → c ≠ g ∧ isV6 c = isV6 g ∧ Usable cfg (m.markFailed v (addr g)) v
+      (addr c)` (when `other_gateway .. true` is none every other default is
+      failed, so `others_failed` is true: the `else ok none` arm is never
+      taken; Fable's side fact).
+   b. `routes_through_spec`: `moved = (m.routes.filter (moves cfg v (addr
+      g))).length` and `octets = storageList (dest + g) (that filter)` when
+      a replacement exists (`moves` needs another default).
+   c. `Rows.remove` (shift loop) and `Rows.push` specs, then `unfail_spec`:
+      failed becomes `m.failed.filter (· != (isV6 g, addr g))`, storage
+      down by `1 + |g|` per mark. This also gives `advisePositive`.
+   d. `reroute_spec`: a `Rows.set` loop with `move_route` (one queue push
+      per moved row, in row order, and `clear_probes`, shaped like
+      `raise_paths_loop_spec`; reuse `rows_set_spec`, `path_at_spec`).
+      Conclude routes = the Rust choice (`moves` rows take `n`), received =
+      `m.received ++` the spec's notices for that choice, paths =
+      `voided`. Then `Moved` holds for that choice (`Rerouted` from
+      `replacement_spec`).
+   e. `advise_refines` as `UpperStep`: no route (`route_spec` none) is
+      `advise_direct_admitted`; positive is `advisePositive` with
+      `unfail_spec`; negative taken gives `adviseNegative` with the Rust
+      choice and `Fits` from the checks; negative refused gives `s' = s`
+      and `¬ ∃ m'` from `adviseNegative_admitted` and
+      `failedOver_fits_iff` (the checks are exactly `¬ Fits` of the Rust
+      choice by `failedOver_cost`, `marks_spec`, `Rel.fits`). `hg` for the
+      cost lemmas: `gatewayList_addr`, `gatewayList_family`, `length_addr`,
+      `routeFamily`. `Rel` after: `routeFamily` (moved gateways are
+      defaults of the family), `oneFailed` (filter then append),
+      `oneRoute` (keys unchanged), `pathFamily`/`pathTimes` (only
+      `probeMtu` changes). `CallStep.of_advise` with a dispatch lemma.
+   f. `link_failure_refines` as `LowerStep` from the same leaves (stale is
+      `linkFailureStale`; a refused failure is `Admitted.congested`, whose
+      `full` is `failedOver_fits_iff`).
+   g. `redirect_refines` (`UpperStep`): the same `reroute`-shaped loop and
+      `unfail` of the sender, with the new `RedirectValid` family clause.
+3. Background for item 2 (round 17 notes), each as `UpperStep` (concluding `HandlesStep`, now with
    `ChainStep`): `advise` and `redirect`. Round 17 fixed the Rust
    `gateway_failed` first (e0bd1178e2): its refusal side is now exactly
    "the moved routes' notices do not fit the upper queue, or the new mark
@@ -655,12 +763,12 @@ domain (step 8).
    state the rows after (as `remove_chain` now does), so steps that touch
    the delivery chain can prove `ChainStep` (Astra IP-S1). Put them in
    `IpRustQueries.lean` next to `sourceFor`.
-3. Step 2 (fork A, no Lean): IPv6 Rust in new files (`walk6.rs`,
+4. Step 2 (fork A, no Lean): IPv6 Rust in new files (`walk6.rs`,
    `reassembly6.rs`, Packet Too Big in `pmtu.rs`, Jumbo send,
    `sendFragments6`, `emitIcmp6Fragments`, `probe4/6`, `probeRefused`),
    property tests against the spec functions.
-4. Step 3: `tick_refines` with `tick_least`.
-5. Step 4: `packet4_refines` as `LowerStep` (hypothesis
+5. Step 3: `tick_refines` with `tick_least`.
+6. Step 4: `packet4_refines` as `LowerStep` (hypothesis
    `s.next_serial.val < 2^64 - 1`; prove `HandlesStep` with `ChainStep`
    (the delivery is appended: `push_back` must state the rows after), the
    new delivery's `HandleFresh`, `Rel.issued` for the new row, and
@@ -677,7 +785,7 @@ domain (step 8).
    delivery, `take_received` giving `Deliver d h`, `release_issued` taken
    (`m.delivered` from `[d]` to `[]`), then `release_issued` refused, its
    emptying call being the first release (Fable round-11 finding 1).
-6. Step 5: `send_refines` with `put_options4_spec` (Fable 4; WIP in
+7. Step 5: `send_refines` with `put_options4_spec` (Fable 4; WIP in
    `engine-ip-scratch/wip/IpRustPutOptions.lean`) and `IdDrawn` (IP-D2,
    Fable round-12 finding 4, through `fresh_id_drawn`/`skip_ids_spec`),
    `emit_icmp_refines` (IP-D1 rest; encoding `icmp_header_spec`, refusal
@@ -689,8 +797,8 @@ domain (step 8).
    (o.request echo4Payload))` with `Rel` after. `port_unreachable4/6` prove
    the `OutgoingIn` conjuncts of the message they queue and `ChainStep`
    (one row taken out, as release).
-7. Step 6: IPv6 proofs.
-8. Step 7 under decision 1: `supports`, input domain (usize lengths, clock
+8. Step 6: IPv6 proofs.
+9. Step 7 under decision 1: `supports`, input domain (usize lengths, clock
    and serial below 2^64, the ID stream below 2^64 blocks), `Obligations`,
    `Machines.Refines`, `Starts`, the horizon.
 
@@ -721,6 +829,29 @@ domain (step 8).
   it as a nested pattern.
 
 ## Open
+
+- Gate, round 18 (`engine-ip-scratch/gate-r18.log`, record
+  `engine-ip-target/verify-runs/1795047858146291203.json`, this worktree at
+  506e3bcd10): `engines/ip/verification`, `engines/link/ip-verification`,
+  `engines/udp/verification`, `engines/dhcp/udp-verification`,
+  `engines/dns/verification/layers` build (the new `RedirectValid` clause
+  broke none of them); `specs/endtoend` fails in `ControlRun.lean:36`,
+  `:55`, `:69` and `HttpPhysical.lean:68`, the same four as rounds 8 to 17
+  (end-to-end lane's files, not edited). cargo test (34 passed), clippy
+  `-D warnings`, fmt, `cargo xtask aeneas --check` and `lake build
+  --wfail` clean. Main unchanged (64c137f81d), no merge needed.
+- Rule slip, round 18: one command ran `python3 - 2>/dev/null; true` with
+  no input in the verification folder (it read empty stdin and exited at
+  once), and one ran an empty `cat > /dev/null < /dev/null`. Neither wrote
+  anything.
+- Open witness items (unchanged, with the step that closes each):
+  engine-side taken probe run (next items 4 and 8); `HandleIssued` and
+  witness runs (a), (b) (item 6); engine-side Too Big row with
+  `pathFamily`/`pathTimes` (item 6). New for `advise`: once
+  `advise_refines` lands, a `CallRun` from `new` on a host with two
+  IPv4 defaults: a send through the first, negative advice moving the
+  route (a `RouteChanged` queued, `Rel`), then negative advice with the
+  upper queue full refused with the state unchanged.
 
 - Gate, round 17 (`engine-ip-scratch/gate-r17.log`, record
   `engine-ip-target/verify-runs/1795046531203092341.json`, this worktree at
