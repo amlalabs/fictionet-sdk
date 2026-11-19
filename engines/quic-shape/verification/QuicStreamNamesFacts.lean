@@ -31,10 +31,16 @@ theorem createdIds_range {m : Machine} (names : Names m) (id : Nat) :
       omega
   · intro j member
     obtain ⟨n, _, rfl⟩ := List.mem_map.mp member
-    rw [decide_eq_true_eq, names_absent_iff names]
-    have kind : (4 * (m.nextNames (id % 4) + n) + id % 4) % 4 = id % 4 := by omega
-    rw [kind]
-    omega
+    rw [decide_eq_true_eq]
+    cases lookup : m.streams (4 * (m.nextNames (id % 4) + n) + id % 4) with
+    | none => rfl
+    | some s =>
+      have below := (names.keyed _ s lookup).2.2
+      have kind : (4 * (m.nextNames (id % 4) + n) + id % 4) % 4 = id % 4 := by omega
+      rw [kind] at below
+      omega
+
+#print axioms createdIds_range
 
 theorem closed_no_open {m next : Machine} {effects : List Effect} {dir : Dir}
     (closed : m.closed = true) (h : MachineStep m (.open dir) effects next) : False := by
@@ -47,11 +53,14 @@ theorem total_replace_preserved {m : Machine} {s t : Stream}
     (member : m.streams s.id = some s) (f : Stream → Nat) (same : f t = f s) :
     total (replace m s.id t) f = total m f := by
   apply total_congr
-  intro id
-  by_cases hit : id = s.id
-  · subst id
-    simp [replace, member, same]
-  · simp [replace, Function.update_of_ne hit]
+  · intro id
+    by_cases hit : id = s.id
+    · subst id
+      simp [replace, member, same]
+    · simp [replace, Function.update_of_ne hit]
+  · rfl
+
+#print axioms total_replace_preserved
 
 def written (s : Stream) (span : ByteStream.Service.Range) : Stream :=
   { s with sendBytes := s.sendBytes ++ span.bytes,
