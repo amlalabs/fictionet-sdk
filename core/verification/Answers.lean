@@ -26,7 +26,8 @@ Two machines that meet the law have a `Joint` when the items the lower does
 not give unasked are, through the join, replies for the upper
 (`Answers.joint`). Their pair meets the law again (`Answers.stack`), so a
 tower of any height has its ranks. Every `Calm` machine meets the law
-(`Calm.answers`). Spec level only: nothing here reads a translation. -/
+(`Calm.answers`). `AnswersWorked.lean` works the cases. Spec level only: nothing
+here reads a translation. -/
 
 open Aeneas.Std
 
@@ -506,6 +507,37 @@ end Answers
 #print axioms Answers.joint
 #print axioms Answers.stack
 
+/-! ## Specs built from transitions
+
+A spec built with `Spec.ofTransitions` steps by taking its inputs one at a
+time and then doing its timer work. A measure that no single input raises,
+and that the timer work does not raise, is not raised by the step. With `P`
+true of every input and the measure `news`, this is `above_news`. With `P`
+the replies and the measure `news` then `calls`, it is `below_reply`. -/
+
+/-- A step on no input is the timer work alone. -/
+theorem Spec.Takes.ticks {A In Out B : Type} {T : A → In → List Out → A → Prop}
+    {input : U64 → B → In} {room : A → Prop} {tick : A → U64 → Bool → A → Prop} {now : U64}
+    {a a' : A} {did : Bool} (h : Spec.Takes T input room tick now a [] did a') :
+    tick a now did a' := by
+  cases h with
+  | done t => exact t
+
+theorem Spec.Takes.le {A In Out B K : Type} {T : A → In → List Out → A → Prop}
+    {input : U64 → B → In} {room : A → Prop} {tick : A → U64 → Bool → A → Prop} {now : U64}
+    {r : Rank K} {μ : A → K} (P : B → Prop)
+    (step : ∀ {a x a₁}, room a → P x → T a (input now x) [] a₁ → r.le (μ a₁) (μ a))
+    (rest : ∀ {a did a'}, tick a now did a' → r.le (μ a') (μ a))
+    {a a' : A} {xs : List B} {did : Bool} (h : Spec.Takes T input room tick now a xs did a')
+    (all : ∀ x ∈ xs, P x) : r.le (μ a') (μ a) := by
+  induction h with
+  | done t => exact rest t
+  | @take a a₁ a' x xs did room one _ ih =>
+    exact Rank.le_trans (ih (fun y hy => all y (List.mem_cons.mpr (Or.inr hy))))
+      (step room (all x (List.mem_cons.mpr (Or.inl rfl))) one)
+
+#print axioms Spec.Takes.le
+
 /-! ## Every calm machine answers
 
 A calm machine gives everything up unasked and takes no replies. Its `up` is
@@ -566,444 +598,5 @@ def Calm.answers {A B U W D : Type} {Sp : Spec A B U W D} (c : Calm Sp) : Answer
     · exact Or.inr ⟨e, Or.inr rfl, l⟩
 
 #print axioms Calm.answers
-
-/-! ## The two cases worked
-
-A `Desk` is a machine of two queues. Each input queues items upward and
-downward as two functions say. `post` has IP's shape: a packet from below
-goes up unasked, and a `Send` from above goes down as a frame when it fits
-and comes back up as a refusal when it does not. `host` has the TCP host's
-shape: every command from above is answered, and goes down; a delivery from
-below goes up and is released with a call down; a refusal from below goes
-up as an answer and causes no call.
-
-Neither is calm (`desk_not_calm`). Both meet `Answers`, so `post` under
-`host` has a joint rank, the pair answers, and the pair under another
-`host` has a joint rank again. -/
-
-namespace Answers.Worked
-
-def nat : Rank Nat := ⟨(· < ·), Nat.lt_wfRel.wf, Nat.lt_trans⟩
-
-/-- Two queues and the ghost trace. -/
-structure Desk (B U W D : Type) where
-  up : List U
-  down : List D
-  trace : Trace B U W D
-
-variable {B U W D X : Type}
-
-/-- Queue what `h` says for each input. -/
-def Desk.feed (h : X → List U × List D) (a : Desk B U W D) (xs : List X) : Desk B U W D :=
-  { a with up := a.up ++ xs.flatMap (fun x => (h x).1)
-           down := a.down ++ xs.flatMap (fun x => (h x).2) }
-
-/-- A pull upward gives the oldest item queued upward. -/
-def upOut : Outlet (Desk B U W D) U where
-  K := Nat
-  rank := nat
-  measure a := a.up.length
-  give a o a' := o = a.up.head? ∧
-    a' = { a with up := a.up.drop 1, trace := { a.trace with up := a.trace.up ++ o.toList } }
-  holds a := a.up ≠ []
-  some_lt := by
-    rintro ⟨up, down, tr⟩ _ x ⟨h, rfl⟩
-    cases up with
-    | nil => simp at h
-    | cons y ys =>
-      show ys.length < ys.length + 1
-      omega
-  some_holds := by
-    rintro ⟨up, down, tr⟩ _ x ⟨h, -⟩
-    cases up with
-    | nil => simp at h
-    | cons y ys => simp
-  none_same := by
-    rintro ⟨up, down, tr⟩ _ ⟨h, rfl⟩
-    cases up with
-    | nil => simp
-    | cons y ys => simp at h
-
-/-- A pull downward gives the oldest item queued downward. -/
-def downOut : Outlet (Desk B U W D) D where
-  K := Nat
-  rank := nat
-  measure a := a.down.length
-  give a o a' := o = a.down.head? ∧
-    a' = { a with down := a.down.drop 1
-                  trace := { a.trace with down := a.trace.down ++ o.toList } }
-  holds a := a.down ≠ []
-  some_lt := by
-    rintro ⟨up, down, tr⟩ _ x ⟨h, rfl⟩
-    cases down with
-    | nil => simp at h
-    | cons y ys =>
-      show ys.length < ys.length + 1
-      omega
-  some_holds := by
-    rintro ⟨up, down, tr⟩ _ x ⟨h, -⟩
-    cases down with
-    | nil => simp at h
-    | cons y ys => simp
-  none_same := by
-    rintro ⟨up, down, tr⟩ _ ⟨h, rfl⟩
-    cases down with
-    | nil => simp
-    | cons y ys => simp at h
-
-/-- The machine of two queues. It always has room and has no timer. A step
-says it did something when it took an input. -/
-def desk (below : B → List U × List D) (above : W → List U × List D) :
-    Spec (Desk B U W D) B U W D where
-  init a := a = ⟨[], [], ⟨[], [], [], []⟩⟩
-  Inv _ := True
-  takeBelow a _ xs did a' := did = !xs.isEmpty ∧
-    a' = { a.feed below xs with trace := { a.trace with below := a.trace.below ++ xs } }
-  takeAbove a _ ws did a' := did = !ws.isEmpty ∧
-    a' = { a.feed above ws with trace := { a.trace with above := a.trace.above ++ ws } }
-  roomBelow _ := True
-  roomAbove _ := True
-  wake _ := none
-  spent _ := False
-  up := upOut
-  down := downOut
-  trace a := a.trace
-  AssumesBelow _ := True
-  AssumesAbove _ := True
-  GuaranteesUp _ := True
-  GuaranteesDown _ := True
-
-/-- Inputs that queue no item of a kind upward leave its count as it was. -/
-theorem count_feed (p : U → Bool) (h : X → List U × List D) (xs : List X)
-    (none : ∀ x ∈ xs, ∀ u ∈ (h x).1, p u = false) :
-    (xs.flatMap (fun x => (h x).1)).countP p = 0 := by
-  rw [List.countP_eq_zero]
-  intro u hu
-  obtain ⟨x, hx, hux⟩ := List.mem_flatMap.mp hu
-  simp [none x hx u hux]
-
-/-- Inputs that queue nothing downward queue nothing downward. -/
-theorem down_feed (h : X → List U × List D) (xs : List X) (none : ∀ x ∈ xs, (h x).2 = []) :
-    xs.flatMap (fun x => (h x).2) = [] :=
-  List.flatMap_eq_nil_iff.mpr none
-
-/-- A machine of two queues answers when a command from above queues no
-news upward, and a reply from below queues no news upward and nothing
-downward. `news` counts the news queued upward, `answers` the other items
-queued upward, and `calls` the items queued downward. -/
-def deskAnswers (below : B → List U × List D) (above : W → List U × List D)
-    (isNews : U → Bool) (reply : B → Prop)
-    (asked : ∀ w, ∀ u ∈ (above w).1, isNews u = false)
-    (quiet : ∀ b, reply b → (∀ u ∈ (below b).1, isNews u = false) ∧ (below b).2 = []) :
-    Answers (desk below above) where
-  Knews := Nat
-  Kcalls := Nat
-  Kanswers := Nat
-  Krest := Unit
-  rnews := nat
-  rcalls := nat
-  ranswers := nat
-  rrest := Rank.unit
-  news a := a.up.countP isNews
-  calls a := a.down.length
-  answers a := a.up.countP (fun u => !isNews u)
-  rest _ := ()
-  unasked u := isNews u = true
-  reply := reply
-  takeBelow := by
-    rintro a now did a' ⟨rfl, rfl⟩
-    exact ⟨Or.inr (by simp [Desk.feed]), fun h => by simp at h⟩
-  takeAbove := by
-    rintro a now did a' ⟨rfl, rfl⟩
-    exact ⟨Or.inr (by simp [Desk.feed]), fun h => by simp at h⟩
-  above_news := by
-    rintro a now ws did a' ⟨-, rfl⟩
-    refine Or.inr ?_
-    show (a.up ++ ws.flatMap (fun x => (above x).1)).countP isNews = a.up.countP isNews
-    rw [List.countP_append, count_feed isNews above ws (fun w _ => asked w)]
-    rfl
-  below_reply := by
-    rintro a now xs did a' ⟨-, rfl⟩ - replies
-    refine Or.inr ?_
-    show ((a.up ++ xs.flatMap (fun x => (below x).1)).countP isNews,
-        (a.down ++ xs.flatMap (fun x => (below x).2)).length) =
-      (a.up.countP isNews, a.down.length)
-    rw [List.countP_append,
-      count_feed isNews below xs (fun x hx => (quiet x (replies x hx)).1),
-      down_feed below xs (fun x hx => (quiet x (replies x hx)).2)]
-    simp
-  giveUp := by
-    rintro ⟨up, down, tr⟩ x _ ⟨h, rfl⟩
-    cases up with
-    | nil => simp at h
-    | cons y ys =>
-      by_cases n : isNews y = true
-      · refine Or.inl ?_
-        show ys.countP isNews < (y :: ys).countP isNews
-        simp [n]
-      · refine Or.inr ⟨?_, Or.inr rfl, ?_⟩
-        · show ys.countP isNews = (y :: ys).countP isNews
-          simp [n]
-        · show ys.countP (fun u => !isNews u) < (y :: ys).countP (fun u => !isNews u)
-          simp [n]
-  giveUp_unasked := by
-    rintro ⟨up, down, tr⟩ x _ ⟨h, rfl⟩ u
-    cases up with
-    | nil => simp at h
-    | cons y ys =>
-      have e : x = y := by simpa using h
-      subst e
-      show ys.countP isNews < (x :: ys).countP isNews
-      have n : isNews x = true := u
-      simp [n]
-  giveDown := by
-    rintro ⟨up, down, tr⟩ y _ ⟨h, rfl⟩
-    cases down with
-    | nil => simp at h
-    | cons z zs =>
-      refine Or.inr ⟨rfl, Or.inr rfl, ?_⟩
-      show zs.length < zs.length + 1
-      omega
-
-/-- A machine of two queues that answers some command is not calm: the
-command can be taken and its answer pulled forever. -/
-theorem desk_not_calm (below : B → List U × List D) (above : W → List U × List D) (w : W)
-    (answers : (above w).1 ≠ []) (c : Calm (desk below above)) : False := by
-  have step : ∀ a : Desk B U W D, ∃ a', c.rup.lt (c.up a') (c.up a) := by
-    intro a
-    let a₁ : Desk B U W D :=
-      { a.feed above [w] with trace := { a.trace with above := a.trace.above ++ [w] } }
-    have took : (desk below above).takeAbove a 0#u64 [w] true a₁ := ⟨rfl, rfl⟩
-    cases q : a₁.up with
-    | nil =>
-      have : a.up ++ ((above w).1 ++ []) = [] := by simpa [a₁, Desk.feed] using q
-      simp [answers] at this
-    | cons u us =>
-      let a₂ : Desk B U W D :=
-        { a₁ with up := a₁.up.drop 1, trace := { a₁.trace with up := a₁.trace.up ++ [u] } }
-      have gave : (desk below above).up.give a₁ (some u) a₂ := ⟨by rw [q]; rfl, rfl⟩
-      exact ⟨a₂, Rank.lt_of_lt_of_le (c.giveUp_up gave) (c.above_up took)⟩
-  have ends : ∀ k, ∀ a : Desk B U W D, c.up a = k → False := fun k =>
-    c.rup.wf.induction (C := fun k => ∀ a : Desk B U W D, c.up a = k → False) k (fun k ih a e => by
-      obtain ⟨a', h⟩ := step a
-      exact ih (c.up a') (e ▸ h) a' rfl)
-  exact ends _ ⟨[], [], ⟨[], [], [], []⟩⟩ rfl
-
-/-! ### IP's `Send` and `Refused`, the TCP host's command and answer -/
-
-/-- What crosses upward: news the lower machine gives unasked, or its answer
-to a call. -/
-inductive Up where
-  | news (x : Nat)
-  | answer (x : Nat)
-
-def Up.isNews : Up → Bool
-  | .news _ => true
-  | .answer _ => false
-
-/-- IP's shape. A packet from below goes up unasked. A send from above goes
-down as a frame when it is no larger than `limit`, and is refused upward
-when it is larger. -/
-def post (limit : Nat) : Spec (Desk Nat Up Nat Nat) Nat Up Nat Nat :=
-  desk (fun x => ([Up.news x], []))
-    (fun x => if x ≤ limit then ([], [x]) else ([Up.answer x], []))
-
-/-- The TCP host's shape. Every command from above is answered and goes
-down. A delivery from below goes up unasked and is released with a call
-down. A refusal from below goes up as an answer and causes no call. -/
-def host : Spec (Desk Up Up Nat Nat) Up Up Nat Nat :=
-  desk (fun b => match b with
-      | .news x => ([Up.news x], [x])
-      | .answer x => ([Up.answer x], []))
-    (fun x => ([Up.answer x], [x]))
-
-/-- `post` refuses a send larger than its limit, so it is not calm. -/
-theorem post_not_calm (limit : Nat) (c : Calm (post limit)) : False :=
-  desk_not_calm _ _ (limit + 1) (by simp) c
-
-/-- `host` answers every command, so it is not calm. -/
-theorem host_not_calm (c : Calm host) : False :=
-  desk_not_calm _ _ 0 (by simp) c
-
-/-- `post` answers: a refusal is not news. It takes no replies. -/
-def postAnswers (limit : Nat) : Answers (post limit) :=
-  deskAnswers _ _ Up.isNews (fun _ => False)
-    (by
-      intro w u hu
-      split at hu
-      · simp at hu
-      · simp only [List.mem_singleton] at hu
-        subst hu
-        rfl)
-    (fun _ h => h.elim)
-
-/-- `host` answers: its answer to a command is not news, and a refusal from
-below is a reply that causes no call. -/
-def hostAnswers : Answers host :=
-  deskAnswers _ _ Up.isNews (fun b => b.isNews = false)
-    (by
-      intro w u hu
-      simp only [List.mem_singleton] at hu
-      subst hu
-      rfl)
-    (by
-      rintro (x | x) h
-      · cases h
-      · refine ⟨?_, rfl⟩
-        intro u hu
-        simp only [List.mem_singleton] at hu
-        subst hu
-        rfl)
-
-/-- What a lower machine of these does not give unasked is a reply for a
-`host`. -/
-theorem fits {A B W D : Type} {Sp : Spec A B Up W D} (c : Answers Sp)
-    (same : ∀ u, c.unasked u ↔ u.isNews = true) : Fits id c hostAnswers := by
-  intro x h
-  show x.isNews = false
-  cases e : x.isNews with
-  | false => rfl
-  | true => exact absurd ((same x).mpr e) h
-
-/-- `post` under `host` has a joint rank. -/
-def twoJoint (limit : Nat) : Joint (post limit) host id id :=
-  joint id (fits (postAnswers limit) (fun _ => Iff.rfl))
-
-/-- The pair answers. -/
-noncomputable def twoAnswers (limit : Nat) : Answers (Spec.stack (twoJoint limit)) :=
-  stack id (fits (postAnswers limit) (fun _ => Iff.rfl))
-
-/-- The pair under another `host` has a joint rank. -/
-noncomputable def threeJoint (limit : Nat) : Joint (Spec.stack (twoJoint limit)) host id id :=
-  joint id (fits (twoAnswers limit) (fun _ => Iff.rfl))
-
-/-- The tower of three answers. -/
-noncomputable def threeAnswers (limit : Nat) : Answers (Spec.stack (threeJoint limit)) :=
-  stack id (fits (twoAnswers limit) (fun _ => Iff.rfl))
-
-/-! The tower's spec keeps `Laws` and `Progress`, with the joints the law
-gave. -/
-
-theorem desk_laws (below : B → List U × List D) (above : W → List U × List D) :
-    (desk below above).Laws where
-  init_trace h := by subst h; rfl
-  takeBelow := by rintro a now xs did a' ⟨-, rfl⟩; rfl
-  takeAbove := by rintro a now ws did a' ⟨-, rfl⟩; rfl
-  giveUp := by rintro a o a' ⟨rfl, rfl⟩; rfl
-  giveDown := by rintro a o a' ⟨rfl, rfl⟩; rfl
-  inv_init _ := trivial
-  inv_takeBelow _ _ := trivial
-  inv_takeAbove _ _ := trivial
-  inv_giveUp _ _ := trivial
-  inv_giveDown _ _ := trivial
-  guarantees _ := ⟨trivial, trivial⟩
-
-/-- A step of a `Desk` on no input changes nothing. -/
-theorem Desk.feed_nil (h : X → List U × List D) (a : Desk B U W D) : a.feed h [] = a := by
-  cases a
-  simp [Desk.feed]
-
-theorem desk_progress (below : B → List U × List D) (above : W → List U × List D) :
-    (desk below above).Progress where
-  quietBelow := by
-    rintro a now xs a' ⟨e, rfl⟩
-    have nil : xs = [] := by cases xs <;> simp at e ⊢
-    subst nil
-    refine ⟨rfl, ?_⟩
-    have same : ({ a.feed below [] with
-        trace := { a.trace with below := a.trace.below ++ [] } } : Desk B U W D) = a := by
-      rw [Desk.feed_nil]
-      cases a
-      simp
-    rw [same]
-    exact Spec.Same.refl _ _
-  quietAbove := by
-    rintro a now ws a' ⟨e, rfl⟩
-    have nil : ws = [] := by cases ws <;> simp at e ⊢
-    subst nil
-    refine ⟨rfl, ?_⟩
-    have same : ({ a.feed above [] with
-        trace := { a.trace with above := a.trace.above ++ [] } } : Desk B U W D) = a := by
-      rw [Desk.feed_nil]
-      cases a
-      simp
-    rw [same]
-    exact Spec.Same.refl _ _
-  worksBelow := by
-    intro a now xs did a' _ due _
-    exact False.elim due
-  worksAbove := by
-    intro a now ws did a' _ due _
-    exact False.elim due
-  idleBelow := by
-    rintro a now a' _ ⟨e, -⟩
-    simp at e
-  idleAbove := by
-    rintro a now a' _ ⟨e, -⟩
-    simp at e
-  blocked := by
-    intro a _ full
-    rcases full with full | full <;> exact absurd trivial full
-  live _ h := h
-
-/-- A `host` on top always has room below, so the pair never waits on
-itself. -/
-theorem host_free {A B X Y D : Type} (Sp : Spec A B X Y D) (f : X → Up) (g : Nat → Y) :
-    Sp.Free host f g := by
-  intro a _ _ full _ _
-  exact absurd trivial full
-
-theorem two_laws (limit : Nat) : (Spec.stack (twoJoint limit)).Laws :=
-  Spec.stack_laws (desk_laws _ _) (desk_laws _ _) (fun _ _ => trivial) (fun _ _ => trivial) _
-
-theorem two_progress (limit : Nat) : (Spec.stack (twoJoint limit)).Progress :=
-  Spec.stack_progress (desk_progress _ _) (desk_progress _ _) _ (host_free _ id id)
-
-theorem three_laws (limit : Nat) : (Spec.stack (threeJoint limit)).Laws :=
-  Spec.stack_laws (two_laws limit) (desk_laws _ _) (fun _ _ => trivial) (fun _ _ => trivial) _
-
-theorem three_progress (limit : Nat) : (Spec.stack (threeJoint limit)).Progress :=
-  Spec.stack_progress (two_progress limit) (desk_progress _ _) _ (host_free _ id id)
-
-/-- Both machines fresh. -/
-def fresh : Desk Nat Up Nat Nat × Desk Up Up Nat Nat :=
-  (⟨[], [], ⟨[], [], [], []⟩⟩, ⟨[], [], ⟨[], [], [], []⟩⟩)
-
-/-- A refused send, as one step of the pair. The limit is 100 and the
-command is a send of 200. `host` answers the command and calls `post`.
-`post` refuses, the refusal crosses up, `host` passes it up as an answer and
-calls nothing more, and the step ends at rest: `post` has sent no frame and
-the pair holds the two answers for its upper neighbor. -/
-theorem refused_returns :
-    ∃ a', (Spec.stack (twoJoint 100)).takeAbove fresh 0#u64 [200] true a' ∧
-      a'.1.down = [] ∧ a'.1.up = [] ∧ a'.2.down = [] ∧
-      a'.2.up = [Up.answer 200, Up.answer 200] := by
-  let h₁ : Desk Up Up Nat Nat := ⟨[.answer 200], [200], ⟨[], [], [200], []⟩⟩
-  let h₂ : Desk Up Up Nat Nat := ⟨[.answer 200], [], ⟨[], [], [200], [200]⟩⟩
-  let h₃ : Desk Up Up Nat Nat :=
-    ⟨[.answer 200, .answer 200], [], ⟨[.answer 200], [], [200], [200]⟩⟩
-  let p₁ : Desk Nat Up Nat Nat := ⟨[.answer 200], [], ⟨[], [], [200], []⟩⟩
-  let p₂ : Desk Nat Up Nat Nat := ⟨[], [], ⟨[], [.answer 200], [200], []⟩⟩
-  refine ⟨(p₂, h₃), ⟨h₁, true, true, ⟨rfl, rfl⟩, ?_, rfl⟩, rfl, rfl, rfl, rfl⟩
-  refine Talk.Passes.across (ts := [200]) (f := h₂) (g := p₁) (e := true)
-    (Or.inr ⟨by simp [Spec.talkDown, Outlet.map, host, desk, downOut, h₁], trivial⟩)
-    (Gives.some ⟨some 200, ⟨rfl, rfl⟩, rfl⟩ (Gives.nil _)) ⟨rfl, rfl⟩ ?_
-  refine Talk.Passes.back (rs := [.answer 200]) (f := h₃) (g := p₂) (e := false)
-    (Or.inr ⟨by simp [Spec.talkDown, Outlet.map, post, desk, upOut, p₁], trivial⟩)
-    (Gives.some ⟨some (.answer 200), ⟨rfl, rfl⟩, rfl⟩ (Gives.nil _)) ⟨rfl, rfl⟩ ?_
-  refine Talk.Passes.rest ?_ ?_
-  · rintro (due | ⟨holds, -⟩)
-    · exact due
-    · exact holds rfl
-  · rintro (due | ⟨holds, -⟩)
-    · exact due
-    · exact holds rfl
-
-#print axioms desk_not_calm
-#print axioms threeJoint
-#print axioms threeAnswers
-#print axioms refused_returns
-
-end Answers.Worked
 
 end Machines
