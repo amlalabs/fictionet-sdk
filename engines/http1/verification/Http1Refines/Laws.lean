@@ -66,7 +66,7 @@ theorem Reads.kept {a a' : Conn ε} (h : Reads P a a') : Kept a a' := by
   | carry _ _ _ lowers => exact lowers.kept
   | discard _ _ _ lowers => exact lowers.kept
   | extra _ _ _ _ _ _ lowers => exact lowers.kept
-  | step _ _ _ reported next _ =>
+  | step _ _ _ _ reported next _ _ =>
     rcases next with rfl | next
     · exact reported.frame
     · exact Kept.trans reported.frame next.kept
