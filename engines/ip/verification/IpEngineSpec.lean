@@ -3052,26 +3052,28 @@ def Fragments4 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
     (piece4 b).finish ≤ (piece4 a).start) ∧
   Reassembles (packets.map piece4) req.payload.length req.payload
 
-/-- The pieces after the first of RFC 791 3.2's procedure, from `start`: the
-rest goes whole when it fits in `lastRoom` octets after a later header,
-else a piece of `step` octets (that room cut to a multiple of eight) is cut
-off and the procedure repeats on the rest. -/
-def planRest4 (lastRoom step length start : Nat) : List (Nat × Nat) :=
-  if _fits : length - start ≤ lastRoom then [(start, length)]
+/-- The fragments after the first of RFC 791 3.2's procedure, from `start`,
+each as (header length, data start, data finish): the rest goes whole when
+it fits in `lastRoom` octets after a later header of `later` octets, else a
+piece of `step` octets (that room cut to a multiple of eight) is cut off and
+the procedure repeats on the rest. -/
+def planRest4 (later lastRoom step length start : Nat) : List (Nat × Nat × Nat) :=
+  if _fits : length - start ≤ lastRoom then [(later, start, length)]
   else if _none : step = 0 then []
-  else (start, start + step) :: planRest4 lastRoom step length (start + step)
+  else (later, start, start + step) :: planRest4 later lastRoom step length (start + step)
 termination_by length - start
 
-/-- RFC 791 3.2's fragmentation procedure, as (start, finish) data ranges,
-for `length` data octets within `emtu`, with a first header of `first` octets
-and later ones of `later` octets: one piece when the data fits after the
-first header; else the first piece fills that room cut to a multiple of
-eight ("NFB <- (MTU-IHL*4)/8", "Total Length <- (IHL*4)+(NFB*8)"), and the
-rest is cut by `planRest4` with the room after a later header. -/
-def plan4 (emtu first later length : Nat) : List (Nat × Nat) :=
-  if length ≤ emtu - first then [(0, length)]
-  else (0, (emtu - first) / 8 * 8) ::
-    planRest4 (emtu - later) ((emtu - later) / 8 * 8) length ((emtu - first) / 8 * 8)
+/-- RFC 791 3.2's fragmentation procedure for `length` data octets within
+`emtu`, with a first header of `first` octets and later ones of `later`
+octets, each fragment as (header length, data start, data finish): one
+fragment when the data fits after the first header; else the first fills
+that room cut to a multiple of eight ("NFB <- (MTU-IHL*4)/8", "Total Length
+<- (IHL*4)+(NFB*8)") under the original header ("Copy the original internet
+header"), and the rest is cut by `planRest4` under later headers. -/
+def plan4 (emtu first later length : Nat) : List (Nat × Nat × Nat) :=
+  if length ≤ emtu - first then [(first, 0, length)]
+  else (first, 0, (emtu - first) / 8 * 8) ::
+    planRest4 later (emtu - later) ((emtu - later) / 8 * 8) length ((emtu - first) / 8 * 8)
 
 /-- The options a noninitial fragment carries: those of the first fragment
 with the copied flag set, in order (RFC 791 3.1: "the copied flag indicates
@@ -3080,11 +3082,13 @@ def copiedOptions4 (s : Machine) (req : Send) : List UInt8 :=
   ((optionList 40 (originOptions4 s req)).filter (fun o => byteAt o 0 / 128 == 1)).flatten
 
 /-- The fragments this host cuts a request's `length` data octets into: RFC
-791 3.2's procedure (`plan4`) at EMTU_S, with the first fragment's header
-carrying every option and the later ones the copied options, padded (RFC 791
-3.1). `Fragments4` admits every valid partition; the engine's choice is this
-one (RFC 791 3.2 describes one procedure). -/
-def fragmentPlan4 (cfg : Config) (s : Machine) (req : Send) (length : Nat) : List (Nat × Nat) :=
+791 3.2's procedure (`plan4`) at EMTU_S, the first fragment's header the
+original one with every option, the later ones with the copied options,
+padded (RFC 791 3.1, 3.2: "Selectively copy the internet header (some
+options are not copied, see option definitions)"). `Fragments4` admits every
+valid partition and header; the engine's choice is this one. -/
+def fragmentPlan4 (cfg : Config) (s : Machine) (req : Send) (length : Nat) :
+    List (Nat × Nat × Nat) :=
   plan4 (emtuS4 cfg s req.source req.destination req.tos) (20 + (originOptions4 s req).length)
     (20 + 4 * (((copiedOptions4 s req).length + 3) / 4)) length
 
@@ -3287,7 +3291,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
       (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
       (fragments : Fragments4 cfg s (o.request payload) id packets)
-      (planned : packets.map (fun p => ((piece4 p).start, (piece4 p).finish)) =
+      (planned : packets.map (fun p => (v4Ihl p * 4, (piece4 p).start, (piece4 p).finish)) =
         fragmentPlan4 cfg s (o.request payload) payload.length)
       (route : IcmpRoute cfg s o hop routes) :
       Transition cfg s .emitIcmp
@@ -3351,7 +3355,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (enabled : req.dontFragment = false)
       (valid : Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req)
       (fragments : Fragments4 cfg s req id packets)
-      (planned : packets.map (fun p => ((piece4 p).start, (piece4 p).finish)) =
+      (planned : packets.map (fun p => (v4Ihl p * 4, (piece4 p).start, (piece4 p).finish)) =
         fragmentPlan4 cfg s req req.payload.length)
       (route : NextHop cfg s false req.source req.destination req.tos hop routes) :
       Transition cfg s (.send req)
