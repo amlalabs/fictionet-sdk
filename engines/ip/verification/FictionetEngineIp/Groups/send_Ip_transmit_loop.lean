@@ -26,7 +26,7 @@ public import FictionetEngineIp.Groups.send_sent_prefix
 public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
-public import FictionetEngineIp.Groups.send_Head
+public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.options_fresh_here
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
