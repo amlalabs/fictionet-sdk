@@ -1,14 +1,48 @@
 #![no_std]
 //! Ethernet address resolution for one host interface.
+// Aeneas translation limits (CONTRIBUTING.md, Lints).
+#![allow(
+    clippy::question_mark,
+    reason = "Option's Try implementation translates to axioms"
+)]
+#![allow(
+    clippy::manual_map,
+    reason = "the port uses named steps instead of closure adapters"
+)]
+#![allow(
+    clippy::manual_range_contains,
+    reason = "RangeInclusive::contains translates to an axiom"
+)]
+#![allow(
+    clippy::redundant_pattern_matching,
+    reason = "Result::is_err translates to an axiom"
+)]
 
 extern crate alloc;
+#[cfg(test)]
+extern crate std;
+#[cfg(test)]
+mod tests;
 
 use alloc::vec::Vec;
 use fictionet_core::Queue;
 
+mod arp;
+mod autoconf;
+pub mod draw;
+pub mod engine;
+pub mod layer;
 pub mod neighbor;
+pub mod ordered;
+mod routing;
+pub mod types;
+
+pub use engine::Link;
+pub use layer::{Command, Host, IpAddress, IpInput, LinkCast, Next, UpItem, Wire, WireContent};
+pub use types::{Action, Config, Content, Datagram, Output, Packet4, Packet6};
 
 /// ARP cache aging policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArpAging {
     Timeout,
     Poll(u64),

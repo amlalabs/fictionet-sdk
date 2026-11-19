@@ -214,7 +214,7 @@ theorem Transition.ephemeral {s t : State} {a : Action} {o : Observation}
   cases h <;>
     first
     | rfl
-    | (simp only [UdpSpec.ipInput, receive, receiveIcmp, unreachable, drop, enqueue]
+    | (simp only [UdpSpec.ipInput, receive, receiveIcmp, unreachable, release, drop, enqueue]
        repeat' split
        all_goals rfl)
     | (simp only [userOutput, ipOutput]; repeat' split; all_goals rfl)

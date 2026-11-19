@@ -101,6 +101,7 @@ def cycle (t : Turn) : List Call :=
   [.ingress [wire k]] ++ (networkLeg 0 1 (ordinal t) (wire k)).map Call.network ++
   [.ip (.packet4 (wire k) .unicast) [.deliver (delivery k)] [],
    .udp (incoming k) (.stepped true),
+   .udp .drainIp (.ip (some .release)),
    .ip (.releaseDelivery (delivery k)) [] [],
    .udp (.drainUser socket) (.delivery socket (some (.datagram (receipt k)))),
    .dns (input k) none] ++
