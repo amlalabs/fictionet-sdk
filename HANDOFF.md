@@ -60,7 +60,8 @@ AD rule; Astra DNS-1..3 fixed in round 5).
 Round 25 (main had not moved, `64c137f81d`; Fable round-24 check: three
 findings, 1 and 2 fixed first, 3 recorded open, verdicts below; the Astra
 file's new sections, the owner's differential-test and performance
-requests, have verdicts below):
+requests, and the 19:07 hourly review (two must-fix, both fixed) have
+verdicts below):
 
 - `d05a73a8c0`, Fable findings 1 and 2: `serve_query_spec` takes the
   handle bound only where the decision is `keep` (`specAct … = .keep →
@@ -100,6 +101,12 @@ requests, have verdicts below):
   `.fictionet-comp-work/engine-dns-target/msgs/sol-difftest-r25-report.md`;
   the reference bench project is
   `.fictionet-comp-work/difftest-refs/dns-bench/`.
+- `dc03807c95`, Astra 19:07 DNS-H1: a truncated UDP reply always goes to
+  TCP (engine spec `classify`, Rust `reply::truncation`, proofs
+  re-proved with statements unchanged; verdict below).
+- `2d937e8545`, Astra 19:07 DNS-H2: `Message::referral` in one pass, AA
+  first, end capped at the table (`referral_loop_spec`; `referral_spec`
+  unchanged).
 
 Round 24 (main had not moved, `64c137f81d`; Fable round-23 check: two
 findings, both fixed first, verdicts below; Astra file unchanged since
@@ -607,6 +614,38 @@ coordinator's note (19:05); every earlier finding already had a verdict.
   re-parse before emission (report above). A fix keeps the validation
   and re-proves the codec theorems it touches; not started (open item 8).
 - Sol for bulk: followed for the differential tests.
+
+Astra hourly review 20261118-1907 (added during round 25; rechecked
+against the code, spec and RFC in round 25):
+- DNS-H1 (must-fix, truncated UDP reply at a 65535 offer): confirmed.
+  RFC 2181 section 9 says to query again with a mechanism "that will
+  permit larger replies"; the offer is the requestor's reassembly limit
+  (RFC 6891 6.2.3) and the responder may use a smaller UDP limit of its
+  own (6.2.4, 6.2.5), so TCP can still carry the answer. Fixed in
+  `dc03807c95`: the engine spec's `classify` TC arm is `if p.tcp then
+  finish truncated else tcp`; Rust `reply::truncation`, the Rust test,
+  `classify_header_spec` and `DnsRefinesProtocol.classify_tc` follow,
+  statements unchanged. The protocol spec's `Dns.TcReplyHandling`
+  already allows a requery at the TCP limit, so it is unchanged; it still
+  allows finishing at a 65535 UDP limit, which the engine no longer
+  takes. The step-4 dispatch must keep `retryTcp`'s transmission and
+  budget, and a later TCP truncation finishes once (with `message_step`).
+- DNS-H2 (authority scan twice, AA last, end past the table): confirmed.
+  Fixed in `2d937e8545` (single pass, AA first, end capped at `R`;
+  `referral_loop_spec`, `referral_spec` unchanged). The measurement it
+  asks for (AA set, SOA near the front, NS near the end) needs a reply
+  workload: open with item 8.
+- DNS-H3 (codec encode, decode and combined path): confirmed (the same
+  numbers as this round's report); open, item 8. The `History` storage
+  it sketches is a candidate, not built.
+- CROSS-H1 (benchmark boundaries; DNS row: parsed query retention,
+  Answer and expiry with outstanding handles, matched-reply
+  classification at realistic RR counts, against hickory): confirmed as
+  direction, open with `Input::Message` (item 8): the public step cannot
+  deliver a query or a reply yet; Answer and expiry can be measured only
+  on rows `serve_query` holds, which no public input reaches.
+- CROSS-H2 (`Pulls.append_runs` for DHCP, TLS and HTTP/2 adapters): not
+  DNS; nothing to do here.
 
 Fable round-23 check (`f402578421..647a6b14e8`), both fixed in round 24:
 1. No run or state with a held question exercised `answer_step`'s
@@ -1199,8 +1238,12 @@ translation, full `lake build --wfail` of the package (4942 jobs, no
 `limit_keep`, `refused_witness`, `close_if_idle_spec`,
 `close_idle_spec`, `next_to_view`, `opens_wake_view`,
 `lookup_wake_spec`, `lookups_wake_loop_spec`,
-`connections_wake_loop_spec`, `wake_spec`, `wake_start`, `wake_held`:
-`propext`, `Classical.choice`, `Quot.sound` only. Gate (`gate.sh`, once,
+`connections_wake_loop_spec`, `wake_spec`, `wake_start`, `wake_held`,
+`referral_loop_spec`, `referral_spec`: `propext`, `Classical.choice`,
+`Quot.sound` only. After the classify change (`dc03807c95`) the
+package and the layers package (`layers.sh`, 3784 jobs) both build;
+`specs/endtoend` and `protocols/dns/verification/proofs` do not mention
+`classify`. Gate (`gate.sh`, once,
 record `verify-runs/1795058693468024605.json`, this worktree, commit
 `c4334fa266`): the same pin-check refusal as rounds 12 to 24 (`expected
 the pinned Aeneas Lean library at
