@@ -1,4 +1,8 @@
-import HuffmanProtoSpec
+module
+
+public import HuffmanProtoSpec
+
+@[expose] public section
 
 /-
 QPACK (RFC 9204), written from the RFC text alone.
@@ -244,7 +248,7 @@ structure Entry where
 length of its value plus 32, without Huffman encoding. -/
 def Entry.size (e : Entry) : Nat := e.name.length + e.value.length + 32
 
-private def se (n v : String) : Entry := ⟨ascii n, ascii v⟩
+def se (n v : String) : Entry := ⟨ascii n, ascii v⟩
 
 /-- Appendix A, indexed from 0 (Section 3.1). -/
 def staticTable : List Entry := [
@@ -446,40 +450,25 @@ abbrev HuffmanDecodes (d s : Bytes) : Prop := Fictionet.Spec.Huffman.HuffmanDeco
 /-- The bits of an octet string, most significant first. -/
 abbrev bytesBits (d : Bytes) : List Bool := Fictionet.Spec.Huffman.octetsBits d
 
-/-- One step of reading codes: the octet whose code starts `bits`. -/
-def matchSymbol (bits : List Bool) : Option (UInt8 × List Bool) :=
-  (List.range 256).findSome? fun s =>
-    match huffmanCode[s]? with
-    | some (c, l) =>
-      let cb := codeBits c l
-      if cb.isPrefixOf bits then some (s.toUInt8, bits.drop l) else none
-    | none => none
+/-- One step of reading codes: the octet whose code starts `bits` (the
+Huffman spec's `matchOctet`). -/
+abbrev matchSymbol (bits : List Bool) : Option (UInt8 × List Bool) :=
+  Fictionet.Spec.Huffman.matchOctet bits
 
-/-- Reads codes from the front of `bits` for as long as one matches. -/
-def readSymbols : Nat → List Bool → Bytes
-  | 0, _ => []
-  | f + 1, bits =>
-    match matchSymbol bits with
-    | some (b, rest) => b :: readSymbols f rest
-    | none => []
+/-- Reads codes from the front of `bits` for as long as one matches (the
+Huffman spec's `readOctets`). -/
+abbrev readSymbols (fuel : Nat) (bits : List Bool) : Bytes :=
+  Fictionet.Spec.Huffman.readOctets fuel bits
 
-/-- Huffman decoding. The candidate is read code by code; it is accepted only
-if its encoding is exactly `d`, so `huffmanDecode d = some s` implies
-`huffmanEncode s = d` (see `huffmanDecode_sound`). -/
-def huffmanDecode (d : Bytes) : Option Bytes :=
-  let bits := bytesBits d
-  let s := readSymbols bits.length bits
-  if huffmanEncode s = d then some s else none
+/-- Huffman decoding, the Huffman spec's reference decoder. The candidate is
+read code by code; it is accepted only if its encoding is exactly `d`, so
+`huffmanDecode d = some s` implies `huffmanEncode s = d`
+(see `huffmanDecode_sound`). -/
+abbrev huffmanDecode (d : Bytes) : Option Bytes := Fictionet.Spec.Huffman.huffmanDecode d
 
 theorem huffmanDecode_sound (d s : Bytes) (h : huffmanDecode d = some s) :
-    huffmanEncode s = d := by
-  unfold huffmanDecode at h
-  simp only at h
-  split at h
-  · rename_i hc
-    cases h
-    exact hc
-  · cases h
+    huffmanEncode s = d :=
+  Fictionet.Spec.Huffman.huffmanDecode_sound d s h
 
 /-! ### The reference decoder decides the shared relation
 
@@ -487,161 +476,30 @@ theorem huffmanDecode_sound (d s : Bytes) (h : huffmanDecode d = some s) :
 shared encoder writes exactly the data back. Because the code is prefix-free
 and no octet's code is a prefix of valid padding, the greedy reading finds
 the decoded string whenever there is one, so the decoder accepts exactly the
-data the Huffman spec's relation allows (RFC 7541 Section 5.2). -/
-
-section Decoder
-
-open Fictionet.Spec.Huffman (Sym code codeTable symBits octetSym eos prefix_free huffBits
-  symsBits ValidPadding length_bitsOf code_length_ge huffmanDecodesTo_iff_encodeHuffman)
-
-/-- What `matchSymbol` tries for one symbol number. -/
-private def tryCode (bits : List Bool) (s : Nat) : Option (UInt8 × List Bool) :=
-  match huffmanCode[s]? with
-  | some (c, l) =>
-    let cb := codeBits c l
-    if cb.isPrefixOf bits then some (s.toUInt8, bits.drop l) else none
-  | none => none
-
-private theorem matchSymbol_tryCode (bits : List Bool) :
-    matchSymbol bits = (List.range 256).findSome? (tryCode bits) := rfl
-
-private theorem codeTable_get (s : Nat) (h : s < 256) :
-    huffmanCode[s]? = some ((code ⟨s, by omega⟩).1, (code ⟨s, by omega⟩).2) := by
-  have hl : s < codeTable.length := by
-    rw [Fictionet.Spec.Huffman.codeTable_length]
-    omega
-  simp only [huffmanCode, code, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl,
-    Option.getD_some]
-
-private theorem tryCode_lt (bits : List Bool) (s : Nat) (h : s < 256) :
-    tryCode bits s =
-      if (symBits ⟨s, by omega⟩).isPrefixOf bits then
-        some (s.toUInt8, bits.drop (symBits ⟨s, by omega⟩).length)
-      else none := by
-  unfold tryCode
-  rw [codeTable_get s h, symBits, length_bitsOf]
-
-private theorem octetSym_toUInt8 (s : Nat) (h : s < 256) :
-    octetSym s.toUInt8 = ⟨s, by omega⟩ := by
-  apply Fin.ext
-  simp only [octetSym]
-  exact UInt8.toNat_ofNat_of_lt' h
-
-private theorem octetSym_injective {a b : UInt8} (h : octetSym a = octetSym b) : a = b := by
-  have := congrArg Fin.val h
-  exact UInt8.toNat_inj.mp this
-
-/-- What `matchSymbol` reports is one octet's code and the bits after it. -/
-private theorem matchSymbol_some {bits rest : List Bool} {b : UInt8}
-    (h : matchSymbol bits = some (b, rest)) : symbolBits b ++ rest = bits := by
-  rw [matchSymbol_tryCode] at h
-  obtain ⟨s, hs, hf⟩ := List.exists_of_findSome?_eq_some h
-  have hs' := List.mem_range.mp hs
-  rw [tryCode_lt bits s hs'] at hf
-  split at hf
-  · rename_i hp
-    simp only [Option.some.injEq, Prod.mk.injEq] at hf
-    obtain ⟨rfl, rfl⟩ := hf
-    have hpre := List.prefix_iff_eq_append.mp (List.isPrefixOf_iff_prefix.mp hp)
-    simp only [symbolBits, octetSym_toUInt8 s hs']
-    exact hpre
-  · cases hf
-
-/-- `matchSymbol` reports nothing exactly when no octet's code starts the
-bits. -/
-private theorem matchSymbol_none (bits : List Bool) :
-    matchSymbol bits = none ↔ ∀ b : UInt8, ¬ symbolBits b <+: bits := by
-  rw [matchSymbol_tryCode, List.findSome?_eq_none_iff]
-  constructor
-  · intro h b hb
-    have hf := h b.toNat (List.mem_range.mpr b.toNat_lt)
-    rw [tryCode_lt bits b.toNat b.toNat_lt] at hf
-    have hp : (symBits ⟨b.toNat, by have := b.toNat_lt; omega⟩).isPrefixOf bits = true :=
-      List.isPrefixOf_iff_prefix.mpr hb
-    rw [ite_eq_left hp] at hf
-    cases hf
-  · intro h s hs
-    have hs' := List.mem_range.mp hs
-    rw [tryCode_lt bits s hs']
-    apply ite_eq_right
-    intro hp
-    apply h s.toUInt8
-    simp only [symbolBits, octetSym_toUInt8 s hs']
-    exact List.isPrefixOf_iff_prefix.mp hp
+data the Huffman spec's relation allows (RFC 7541 Section 5.2). The proofs
+are the Huffman spec's. -/
 
 /-- An octet's code followed by any bits reads as that octet. -/
 theorem matchSymbol_code (b : UInt8) (rest : List Bool) :
-    matchSymbol (symbolBits b ++ rest) = some (b, rest) := by
-  cases h : matchSymbol (symbolBits b ++ rest) with
-  | none => exact absurd (List.prefix_append _ _) ((matchSymbol_none _).mp h b)
-  | some found =>
-    obtain ⟨b', rest'⟩ := found
-    have he := matchSymbol_some h
-    have hsym : octetSym b' = octetSym b := by
-      rcases List.prefix_or_prefix_of_prefix (List.prefix_append (symbolBits b') rest')
-          (he ▸ List.prefix_append (symbolBits b) rest) with hp | hp
-      · exact prefix_free _ _ hp
-      · exact (prefix_free _ _ hp).symm
-    have hb := octetSym_injective hsym
-    subst hb
-    rw [List.append_cancel_left he]
+    matchSymbol (symbolBits b ++ rest) = some (b, rest) :=
+  Fictionet.Spec.Huffman.matchOctet_code b rest
 
 /-- Valid padding starts with no octet's code. -/
-theorem matchSymbol_padding {p : List Bool} (hp : ValidPadding p) : matchSymbol p = none := by
-  rw [matchSymbol_none]
-  intro b hb
-  have he := prefix_free _ _ (hb.trans hp.2)
-  have := congrArg Fin.val he
-  have hb' := b.toNat_lt
-  simp only [octetSym, eos] at this
-  omega
-
-private theorem huffBits_cons (b : UInt8) (t : Bytes) :
-    huffBits (b :: t) = symbolBits b ++ huffBits t := by
-  simp [huffBits, symsBits, symbolBits]
-
-private theorem length_le_huffBits : ∀ s : Bytes, s.length ≤ (huffBits s).length
-  | [] => by simp [huffBits, symsBits]
-  | b :: t => by
-    rw [huffBits_cons, List.length_append, List.length_cons]
-    have := length_le_huffBits t
-    have hc := code_length_ge (octetSym b)
-    simp only [symbolBits, symBits, length_bitsOf]
-    omega
+theorem matchSymbol_padding {p : List Bool} (hp : Fictionet.Spec.Huffman.ValidPadding p) :
+    matchSymbol p = none :=
+  Fictionet.Spec.Huffman.matchOctet_padding hp
 
 /-- The codes of an octet string followed by valid padding read back as the
 string. -/
-theorem readSymbols_huffBits : ∀ (s : Bytes) (p : List Bool) (fuel : Nat), ValidPadding p →
-    s.length ≤ fuel → readSymbols fuel (huffBits s ++ p) = s
-  | [], _, 0, _, _ => rfl
-  | [], p, _ + 1, hp, _ => by
-    simp only [huffBits, symsBits, List.map_nil, List.flatMap_nil, List.nil_append, readSymbols,
-      matchSymbol_padding hp]
-  | _ :: _, _, 0, _, h => absurd h (by simp)
-  | b :: t, p, fuel + 1, hp, h => by
-    rw [huffBits_cons, List.append_assoc]
-    simp only [readSymbols, matchSymbol_code]
-    rw [readSymbols_huffBits t p fuel hp (by simp only [List.length_cons] at h; omega)]
+theorem readSymbols_huffBits (s : Bytes) (p : List Bool) (fuel : Nat)
+    (hp : Fictionet.Spec.Huffman.ValidPadding p) (hs : s.length ≤ fuel) :
+    readSymbols fuel (Fictionet.Spec.Huffman.huffBits s ++ p) = s :=
+  Fictionet.Spec.Huffman.readOctets_huffBits s p fuel hp hs
 
 /-- RFC 7541 Section 5.2: the reference decoder accepts exactly the data the
 shared relation allows, and returns its decoded octets. -/
-theorem huffmanDecode_iff (d s : Bytes) : huffmanDecode d = some s ↔ HuffmanDecodes d s := by
-  constructor
-  · intro h
-    exact (huffmanDecodesTo_iff_encodeHuffman d s).mpr (huffmanDecode_sound d s h)
-  · intro h
-    have henc : huffmanEncode s = d := (huffmanDecodesTo_iff_encodeHuffman d s).mp h
-    obtain ⟨p, hbits, hp⟩ := h
-    have hb : bytesBits d = huffBits s ++ p := hbits
-    have fuel : s.length ≤ (huffBits s ++ p).length := by
-      rw [List.length_append]
-      have := length_le_huffBits s
-      omega
-    unfold huffmanDecode
-    dsimp only
-    rw [hb, readSymbols_huffBits s p _ hp fuel, ite_eq_left henc]
-
-end Decoder
+theorem huffmanDecode_iff (d s : Bytes) : huffmanDecode d = some s ↔ HuffmanDecodes d s :=
+  Fictionet.Spec.Huffman.huffmanDecode_iff d s
 
 /-! ## Prefixed integers (Section 4.1.1, RFC 7541 Section 5.1)
 
@@ -958,7 +816,7 @@ inductive Rep where
   | literal (never : Bool) (name value : Bytes)
   deriving DecidableEq, Repr
 
-private def bit (b : Bool) (w : Nat) : Nat := if b then w else 0
+def bit (b : Bool) (w : Nat) : Nat := if b then w else 0
 
 /-- Sections 4.1 and 4.5: a representation with shortest integers and either
 Huffman choice. `RepOctets` describes every permitted form. -/
@@ -1686,9 +1544,9 @@ theorem read_representation (lim : Limits) (bytes : Bytes) :
 private theorem symbols_length (fuel : Nat) (bits : List Bool) :
     (readSymbols fuel bits).length ≤ fuel := by
   induction fuel generalizing bits with
-  | zero => simp [readSymbols]
+  | zero => simp [readSymbols, Fictionet.Spec.Huffman.readOctets]
   | succ fuel ih =>
-      simp only [readSymbols]
+      simp only [readSymbols, Fictionet.Spec.Huffman.readOctets]
       split
       · simp only [List.length_cons]
         exact Nat.succ_le_succ (ih _)
@@ -1696,7 +1554,7 @@ private theorem symbols_length (fuel : Nat) (bits : List Bool) :
 
 theorem huffman_length {encoded decoded : Bytes} (decodedAs : huffmanDecode encoded = some decoded) :
     decoded.length ≤ 8 * encoded.length := by
-  unfold huffmanDecode at decodedAs
+  unfold huffmanDecode Fictionet.Spec.Huffman.huffmanDecode at decodedAs
   simp only at decodedAs
   split at decodedAs
   · cases decodedAs
@@ -3017,7 +2875,7 @@ example : ¬ (emit [0x3f, 0xbd, 0x01] 1).1 = [0x3f, 0xbd] := by decide
 example : Encoding (.encoder (.setCapacity 220)) [0x3f, 0xbd, 0x01] :=
   ⟨floorLimits, by decide⟩
 
-private def smallStrings : Limits := { floorLimits with maxStringLength := 3 }
+def smallStrings : Limits := { floorLimits with maxStringLength := 3 }
 
 /-- RFC 9204 Appendix B.2 starts with capacity 220, encoded as 3f bd 01.
 The second input contains the start of the next instruction, retained exactly. -/

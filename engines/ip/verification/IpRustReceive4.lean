@@ -65,16 +65,7 @@ theorem be16_val (p : Slice U8) (i : Usize) (hi : i.val ≤ 64) :
 theorem internet_spec (bytes : Slice U8) :
     ∃ v, fictionet_codec.checksum.internet bytes = ok v ∧
       (v.val = 0 ↔ FictionetSpec.Ip.ChecksumVerifies (octets bytes.val)) := by
-  let inst := fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8
-  unfold fictionet_codec.checksum.internet
-  rw [CodecMeaning.new_spec, bind_ok]
-  obtain ⟨piece, tick, rest, creates, reads⟩ :=
-    CodecMeaning.step_buffer id inst (fun _ => rfl) { sum := 0#u16, odd := none } (0#u64 : U64)
-      bytes
-  rw [creates, bind_ok, reads, bind_ok]
-  have sum := CodecMeaning.holds_foldl bytes.val { sum := 0#u16, odd := none } []
-    CodecMeaning.holds_new
-  obtain ⟨v, hv, hvv⟩ := ok_of_spec (CodecMeaning.value_holds _ _ (by simpa using sum))
+  obtain ⟨v, hv, hvv⟩ := ok_of_spec (CodecMeaning.internet_spec bytes)
   refine ⟨v, hv, ?_⟩
   rw [hvv, FictionetSpec.Ip.ChecksumVerifies, toWire_octets]
   unfold Wire.internetChecksum

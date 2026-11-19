@@ -143,8 +143,8 @@ theorem queued_payload_valid {w : Codec} {k : Crypto} {cfg : Config}
   refine ⟨by simpa [same] using nonempty, ?_, backing⟩
   cases effect <;> simp only [payload, Option.some.injEq, Prod.mk.injEq] at mapped
   all_goals rcases mapped with ⟨rfl, rfl⟩
-  · simpa [Destination.payloadLimit, same] using reachable_wireBound supported reach _ member
-  · simpa [Destination.payloadLimit, same] using reachable_applicationBound reach _ _ member
+  · simpa [Destination.payloadLimit, same] using (reachable_wireBound supported reach).1 _ member
+  · simpa [Destination.payloadLimit, same] using (reachable_applicationBound reach).1 _ _ member
 
 /-- A payload transfer is paired with a real drain, and no further effect
 is drained until its final owned suffix has been emitted. Empty TLS

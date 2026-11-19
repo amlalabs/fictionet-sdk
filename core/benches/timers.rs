@@ -12,7 +12,7 @@ fn main() {
     fictionet_bench_support::main();
 }
 
-fn random(state: &mut u64) -> u64 {
+const fn random(state: &mut u64) -> u64 {
     *state ^= *state << 13;
     *state ^= *state >> 7;
     *state ^= *state << 17;
@@ -29,7 +29,7 @@ struct Normal<const N: usize> {
 
 impl<const N: usize> Normal<N> {
     fn new() -> Self {
-        Normal {
+        Self {
             timers: Box::new(TimerTable::new()),
             state: 0x9e37_79b9_7f4a_7c15,
             now: 0,
@@ -40,7 +40,7 @@ impl<const N: usize> Normal<N> {
     /// Arm, rearm, cancel and fire as the clock advances.
     fn step(&mut self) {
         self.now += 1 + random(&mut self.state) % 8;
-        let row = (random(&mut self.state) % N as u64) as usize;
+        let row = usize::try_from(random(&mut self.state) % N as u64).unwrap();
         match random(&mut self.state) % 4 {
             0 | 1 => {
                 let deadline = Time(self.now + 50 + random(&mut self.state) % 1000);
@@ -59,26 +59,31 @@ impl<const N: usize> Normal<N> {
 }
 
 #[divan::bench(consts = [64, 256, 1024, 4096])]
-fn normal<const N: usize>(bencher: Bencher) {
+fn normal<const N: usize>(bencher: Bencher<'_, '_>) {
     let mut check = Normal::<N>::new();
     for _ in 0..10_000 {
         check.step();
     }
     assert!(check.fired > 0, "the workload fires timers");
     let mut work = Normal::<N>::new();
-    Bench::new(bencher).run(|| work.step());
+    Bench::new(bencher).steady_state().run(|| work.step());
 }
 
 #[divan::bench(consts = [64, 256, 1024, 4096])]
-fn fall<const N: usize>(bencher: Bencher) {
+fn fall<const N: usize>(bencher: Bencher<'_, '_>) {
     let rows = N as u64;
     let mut timers = Box::new(TimerTable::<N>::new());
     for row in 0..rows {
-        timers.arm(row as usize, Time(row)).unwrap();
+        timers
+            .arm(usize::try_from(row).unwrap(), Time(row))
+            .unwrap();
     }
     let mut step = 0u64;
-    Bench::new(bencher).run(|| {
-        let _ = timers.arm((step % rows) as usize, Time(1_000_000 + step));
+    Bench::new(bencher).steady_state().run(|| {
+        let _ = timers.arm(
+            usize::try_from(step % rows).unwrap(),
+            Time(1_000_000 + step),
+        );
         black_box(timers.next_deadline());
         step += 1;
     });
@@ -93,15 +98,17 @@ fn fall<const N: usize>(bencher: Bencher) {
 }
 
 #[divan::bench(consts = [64, 256, 1024, 4096])]
-fn rise<const N: usize>(bencher: Bencher) {
+fn rise<const N: usize>(bencher: Bencher<'_, '_>) {
     let rows = N as u64;
     let mut timers = Box::new(TimerTable::<N>::new());
     for row in 0..rows {
-        timers.arm(row as usize, Time((1 << 40) + row)).unwrap();
+        timers
+            .arm(usize::try_from(row).unwrap(), Time((1 << 40) + row))
+            .unwrap();
     }
     let mut step = 0u64;
-    Bench::new(bencher).run(|| {
-        let row = (rows - 1 - step % rows) as usize;
+    Bench::new(bencher).steady_state().run(|| {
+        let row = usize::try_from(rows - 1 - step % rows).unwrap();
         let _ = timers.arm(row, Time((1 << 40) - 1 - step));
         black_box(timers.next_deadline());
         step += 1;

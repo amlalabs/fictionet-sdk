@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetProtoHpack.Groups.hpack_STATIC_ROWS
 public import FictionetProtoHpack.Groups.hpack_literal_value
-public import FictionetProtoHpack.Groups.hpack_Indexing
+public import FictionetProtoHpack.Groups.hpack_Indexing_label
 public import FictionetProtoHpack.Groups.hpack_Name
 public import FictionetProtoHpack.Groups.hpack_Kind
 @[expose] public section

@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.RESET_TOKEN
 public import FictionetEngineQuicShape.Groups.CIDS
-public import FictionetEngineQuicShape.Groups.RETIRE_QUEUE
 public import FictionetEngineQuicShape.Groups.Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,6 +34,27 @@ structure PeerIds where
   limit : Std.Usize
   retire_queue : Array Std.U64 16#usize
   retiring : Std.Usize
+  selected : Std.Usize
+
+/-- [fictionet_engine_quic_shape::{impl core::clone::Clone for fictionet_engine_quic_shape::PeerIds}::clone]:
+    Source: 'engines/quic-shape/src/lib.rs'
+    Visibility: public -/
+def PeerIds.Insts.CoreCloneClone.clone (self : PeerIds) : Result PeerIds := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_quic_shape::{impl core::clone::Clone for fictionet_engine_quic_shape::PeerIds}]
+    Source: 'engines/quic-shape/src/lib.rs' -/
+@[reducible]
+def PeerIds.Insts.CoreCloneClone : core.clone.Clone PeerIds := {
+  clone := PeerIds.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_quic_shape::{impl core::marker::Copy for fictionet_engine_quic_shape::PeerIds}]
+    Source: 'engines/quic-shape/src/lib.rs' -/
+@[reducible]
+def PeerIds.Insts.CoreMarkerCopy : core.marker.Copy PeerIds := {
+  cloneInst := PeerIds.Insts.CoreCloneClone
+}
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PeerIds}::new]:
     Source: 'engines/quic-shape/src/lib.rs'
@@ -58,8 +78,22 @@ def PeerIds.new (limit : Std.Usize) : Result PeerIds := do
       retire_prior_to := 0#u64,
       limit,
       retire_queue := a7,
-      retiring := 0#usize
+      retiring := 0#usize,
+      selected := CIDS
     }
+
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PeerIds}::with_initial]:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+def PeerIds.with_initial
+  (limit : Std.Usize) (cid : Array Std.U8 20#usize) (len : Std.Usize) :
+  Result PeerIds
+  := do
+  let ids ← PeerIds.new limit
+  let a ← Array.update ids.used 0#usize true
+  let i ← lift (UScalar.cast .U8 len)
+  let a1 ← Array.update ids.length 0#usize i
+  let a2 ← Array.update ids.id 0#usize cid
+  ok { ids with used := a, length := a1, id := a2, selected := 0#usize }
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PeerIds}::active]: loop 0:
     Source: 'engines/quic-shape/src/lib.rs'
@@ -85,16 +119,81 @@ partial_fixpoint
 def PeerIds.active (self : PeerIds) : Result Std.Usize := do
   PeerIds.active_loop self 0#usize 0#usize
 
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PeerIds}::owe_retirement]: loop 0:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+@[rust_loop]
+def PeerIds.owe_retirement_loop
+  (self : PeerIds) (sequence : Std.U64) (i : Std.Usize) :
+  Result (Bool × (Array Bool 8#usize) × (Array Std.U64 8#usize) × (Array
+    Std.U8 8#usize) × (Array (Array Std.U8 20#usize) 8#usize) × (Array (Array
+    Std.U8 16#usize) 8#usize) × Std.U64 × Std.Usize × (Array Std.U64
+    16#usize) × Std.Usize × Std.Usize)
+  := do
+  if i < self.retiring
+  then
+    let i1 ← Array.index_usize self.retire_queue i
+    if i1 = sequence
+    then
+      ok (true, self.used, self.sequence, self.length, self.id, self.token,
+        self.retire_prior_to, self.limit, self.retire_queue, self.retiring,
+        self.selected)
+    else let i2 ← i + 1#usize
+         PeerIds.owe_retirement_loop self sequence i2
+  else
+    let i1 ← lift (core.cmp.impls.OrdUsize.min self.limit CIDS)
+    let i2 ← 2#usize * i1
+    if self.retiring >= i2
+    then
+      ok (false, self.used, self.sequence, self.length, self.id, self.token,
+        self.retire_prior_to, self.limit, self.retire_queue, self.retiring,
+        self.selected)
+    else
+      let a ← Array.update self.retire_queue self.retiring sequence
+      let i3 ← self.retiring + 1#usize
+      ok (true, self.used, self.sequence, self.length, self.id, self.token,
+        self.retire_prior_to, self.limit, a, i3, self.selected)
+partial_fixpoint
+
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PeerIds}::owe_retirement]:
     Source: 'engines/quic-shape/src/lib.rs' -/
 def PeerIds.owe_retirement
   (self : PeerIds) (sequence : Std.U64) : Result (Bool × PeerIds) := do
-  if self.retiring >= RETIRE_QUEUE
-  then ok (false, self)
-  else
-    let a ← Array.update self.retire_queue self.retiring sequence
-    let i ← self.retiring + 1#usize
-    ok (true, { self with retire_queue := a, retiring := i })
+  let (b, a, a1, a2, a3, a4, i, i1, a5, i2, i3) ←
+    PeerIds.owe_retirement_loop self sequence 0#usize
+  ok (b,
+    {
+      used := a,
+      sequence := a1,
+      length := a2,
+      id := a3,
+      token := a4,
+      retire_prior_to := i,
+      limit := i1,
+      retire_queue := a5,
+      retiring := i2,
+      selected := i3
+    })
+
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PeerIds}::first_used]: loop 0:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+@[rust_loop]
+def PeerIds.first_used_loop
+  (self : PeerIds) (row : Std.Usize) : Result Std.Usize := do
+  if row < CIDS
+  then
+    let b ← Array.index_usize self.used row
+    if b
+    then ok row
+    else let row1 ← row + 1#usize
+         PeerIds.first_used_loop self row1
+  else ok CIDS
+partial_fixpoint
+
+/-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PeerIds}::first_used]:
+    Source: 'engines/quic-shape/src/lib.rs' -/
+@[reducible]
+def PeerIds.first_used (self : PeerIds) : Result Std.Usize := do
+  PeerIds.first_used_loop self 0#usize
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PeerIds}::retire_below]: loop 0:
     Source: 'engines/quic-shape/src/lib.rs' -/
@@ -112,16 +211,25 @@ def PeerIds.retire_below_loop
       if i1 < prior
       then
         let a ← Array.update self.used i false
-        let (b1, self1) ← PeerIds.owe_retirement { self with used := a } i1
+        let i2 ← if i = self.selected
+                   then ok CIDS
+                   else ok self.selected
+        let (b1, self1) ←
+          PeerIds.owe_retirement { self with used := a, selected := i2 } i1
         if b1
-        then let i2 ← i + 1#usize
-             PeerIds.retire_below_loop self1 prior i2
+        then let i3 ← i + 1#usize
+             PeerIds.retire_below_loop self1 prior i3
         else ok (false, self1)
       else let i2 ← i + 1#usize
            PeerIds.retire_below_loop self prior i2
     else let i1 ← i + 1#usize
          PeerIds.retire_below_loop self prior i1
-  else ok (true, self)
+  else
+    if self.selected = CIDS
+    then
+      let i1 ← PeerIds.first_used self
+      ok (true, { self with selected := i1 })
+    else ok (true, self)
 partial_fixpoint
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PeerIds}::retire_below]:
@@ -243,55 +351,125 @@ def PeerIds.add
   (token : Slice Std.U8) :
   Result ((core.result.Result Unit Error) × PeerIds)
   := do
-  if prior > self.retire_prior_to
+  if self.selected < CIDS
   then
-    let (b, self1) ←
-      PeerIds.retire_below { self with retire_prior_to := prior } prior
-    if b
-    then
-      if sequence < self1.retire_prior_to
+    let i ← Array.index_usize self.length self.selected
+    if i = 0#u8
+    then ok (core.result.Result.Err Error.ProtocolViolation, self)
+    else
+      if prior > self.retire_prior_to
       then
-        let (b1, self2) ← PeerIds.owe_retirement self1 sequence
-        if b1
-        then ok (core.result.Result.Ok (), self2)
-        else ok (core.result.Result.Err Error.ConnectionIdLimit, self2)
-      else
-        let b1 ← PeerIds.holds self1 sequence
-        if b1
-        then ok (core.result.Result.Ok (), self1)
-        else
-          let i ← PeerIds.active self1
-          if i >= self1.limit
-          then ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
+        let (b, self1) ←
+          PeerIds.retire_below { self with retire_prior_to := prior } prior
+        if b
+        then
+          if sequence < self1.retire_prior_to
+          then
+            let (b1, self2) ← PeerIds.owe_retirement self1 sequence
+            if b1
+            then ok (core.result.Result.Ok (), self2)
+            else ok (core.result.Result.Err Error.ConnectionIdLimit, self2)
           else
-            let row ← PeerIds.free_row self1
-            if row >= CIDS
+            let b1 ← PeerIds.holds self1 sequence
+            if b1
+            then ok (core.result.Result.Ok (), self1)
+            else
+              let i1 ← PeerIds.active self1
+              if i1 >= self1.limit
+              then ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
+              else
+                let row ← PeerIds.free_row self1
+                if row >= CIDS
+                then ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
+                else
+                  let self2 ← PeerIds.store self1 row sequence cid token
+                  if self2.selected = CIDS
+                  then
+                    ok (core.result.Result.Ok (),
+                      { self2 with selected := row })
+                  else ok (core.result.Result.Ok (), self2)
+        else ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
+      else
+        if sequence < self.retire_prior_to
+        then
+          let (b, self1) ← PeerIds.owe_retirement self sequence
+          if b
+          then ok (core.result.Result.Ok (), self1)
+          else ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
+        else
+          let b ← PeerIds.holds self sequence
+          if b
+          then ok (core.result.Result.Ok (), self)
+          else
+            let i1 ← PeerIds.active self
+            if i1 >= self.limit
+            then ok (core.result.Result.Err Error.ConnectionIdLimit, self)
+            else
+              let row ← PeerIds.free_row self
+              if row >= CIDS
+              then ok (core.result.Result.Err Error.ConnectionIdLimit, self)
+              else
+                let self1 ← PeerIds.store self row sequence cid token
+                if self1.selected = CIDS
+                then
+                  ok (core.result.Result.Ok (), { self1 with selected := row })
+                else ok (core.result.Result.Ok (), self1)
+  else
+    if prior > self.retire_prior_to
+    then
+      let (b, self1) ←
+        PeerIds.retire_below { self with retire_prior_to := prior } prior
+      if b
+      then
+        if sequence < self1.retire_prior_to
+        then
+          let (b1, self2) ← PeerIds.owe_retirement self1 sequence
+          if b1
+          then ok (core.result.Result.Ok (), self2)
+          else ok (core.result.Result.Err Error.ConnectionIdLimit, self2)
+        else
+          let b1 ← PeerIds.holds self1 sequence
+          if b1
+          then ok (core.result.Result.Ok (), self1)
+          else
+            let i ← PeerIds.active self1
+            if i >= self1.limit
             then ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
             else
-              let self2 ← PeerIds.store self1 row sequence cid token
-              ok (core.result.Result.Ok (), self2)
-    else ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
-  else
-    if sequence < self.retire_prior_to
-    then
-      let (b, self1) ← PeerIds.owe_retirement self sequence
-      if b
-      then ok (core.result.Result.Ok (), self1)
+              let row ← PeerIds.free_row self1
+              if row >= CIDS
+              then ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
+              else
+                let self2 ← PeerIds.store self1 row sequence cid token
+                if self2.selected = CIDS
+                then
+                  ok (core.result.Result.Ok (), { self2 with selected := row })
+                else ok (core.result.Result.Ok (), self2)
       else ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
     else
-      let b ← PeerIds.holds self sequence
-      if b
-      then ok (core.result.Result.Ok (), self)
+      if sequence < self.retire_prior_to
+      then
+        let (b, self1) ← PeerIds.owe_retirement self sequence
+        if b
+        then ok (core.result.Result.Ok (), self1)
+        else ok (core.result.Result.Err Error.ConnectionIdLimit, self1)
       else
-        let i ← PeerIds.active self
-        if i >= self.limit
-        then ok (core.result.Result.Err Error.ConnectionIdLimit, self)
+        let b ← PeerIds.holds self sequence
+        if b
+        then ok (core.result.Result.Ok (), self)
         else
-          let row ← PeerIds.free_row self
-          if row >= CIDS
+          let i ← PeerIds.active self
+          if i >= self.limit
           then ok (core.result.Result.Err Error.ConnectionIdLimit, self)
           else
-            let self1 ← PeerIds.store self row sequence cid token
-            ok (core.result.Result.Ok (), self1)
+            let row ← PeerIds.free_row self
+            if row >= CIDS
+            then ok (core.result.Result.Err Error.ConnectionIdLimit, self)
+            else
+              let self1 ← PeerIds.store self row sequence cid token
+              if self1.selected = CIDS
+              then
+                ok (core.result.Result.Ok (), { self1 with selected := row })
+              else ok (core.result.Result.Ok (), self1)
 
 end fictionet_engine_quic_shape

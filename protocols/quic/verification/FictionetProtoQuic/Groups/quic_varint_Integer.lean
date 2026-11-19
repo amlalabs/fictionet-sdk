@@ -67,19 +67,24 @@ def quic.varint.Integer.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := quic.varint.Integer.Insts.CoreCloneClone
 }
 
+/-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::Integer}::EMPTY]
+    Source: 'protocols/quic/src/quic.rs' -/
+@[global_simps, irreducible]
+def quic.varint.Integer.EMPTY : quic.varint.Integer :=
+  {
+    value := 0#u64,
+    «have» := 0#u8,
+    width := 0#u8,
+    given := false,
+    out := none
+  }
+
 /-- [fictionet_proto_quic::quic::varint::{impl core::default::Default for fictionet_proto_quic::quic::varint::Integer}::default]:
     Source: 'protocols/quic/src/quic.rs'
     Visibility: public -/
 def quic.varint.Integer.Insts.CoreDefaultDefault.default
   : Result quic.varint.Integer := do
-  ok
-    {
-      value := 0#u64,
-      «have» := 0#u8,
-      width := 0#u8,
-      given := false,
-      out := none
-    }
+  ok quic.varint.Integer.EMPTY
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::default::Default for fictionet_proto_quic::quic::varint::Integer}]
     Source: 'protocols/quic/src/quic.rs' -/
@@ -117,16 +122,6 @@ def quic.varint.Integer.take
     ok (some { value := i, width := i1 },
       { self with value := i, «have» := i2, width := i1, given := true })
 
-/-- [fictionet_proto_quic::quic::varint::{fictionet_proto_quic::quic::varint::Integer}::advance_byte]:
-    Source: 'protocols/quic/src/quic.rs' -/
-def quic.varint.Integer.advance_byte
-  (self : quic.varint.Integer) (byte : Std.U8) :
-  Result ((core.result.Result (Option quic.varint.VarInt)
-    fictionet_codec.error.Flaw) × quic.varint.Integer)
-  := do
-  let (o, self1) ← quic.varint.Integer.take self byte
-  ok (core.result.Result.Ok o, self1)
-
 /-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::varint::Integer}::full]:
     Source: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -147,29 +142,19 @@ def quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
   if b
   then ok self
   else
-    let (r, self1) ← quic.varint.Integer.advance_byte self byte
-    match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok self1
-      | some value =>
-        ok
-          {
-            self1
-              with
-              given := true,
-              out :=
-                (some
-                  (core.result.Result.Ok
-                  (fictionet_codec.parse.Fed.Last
-                  value)))
-          }
-    | core.result.Result.Err error =>
+    let (o, self1) ← quic.varint.Integer.take self byte
+    match o with
+    | none => ok self1
+    | some value =>
       ok
         {
           self1
             with
-            given := true, out := (some (core.result.Result.Err error))
+            out :=
+              (some
+                (core.result.Result.Ok
+                (fictionet_codec.parse.Fed.Last
+                value)))
         }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::varint::Integer}]
@@ -248,7 +233,7 @@ def quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.show
     Visibility: public -/
 def quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.reset
   (self : quic.varint.Integer) : Result quic.varint.Integer := do
-  quic.varint.Integer.Insts.CoreDefaultDefault.default
+  ok quic.varint.Integer.EMPTY
 
 /-- [fictionet_proto_quic::quic::varint::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::varint::VarInt, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::varint::Integer}::end]:
     Source: 'protocols/quic/src/quic.rs'
