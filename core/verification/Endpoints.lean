@@ -617,6 +617,38 @@ theorem bind_result_zero_unordered_spec (t : Endpoints V N) (a : Option net.head
     Endpoints.bind_result t a 0#u16 false r offset next = ok (.Err .NoEphemeral, next) := by
   simp [Endpoints.bind_result, select_port_unordered_spec _ t a r unordered offset next]
 
+/-- Every bind request returns its decision and cursor. Foreign and named requests
+leave the cursor alone; an ephemeral request follows Algorithm 3, or refuses an empty range. -/
+theorem bind_result_spec (t : Endpoints V N) (a : Option net.header.Address)
+    (p : U16) (foreign : Bool) (r : PortRange) (offset next : U32) :
+    ∃ result after, Endpoints.bind_result t a p foreign r offset next = ok (result, after) ∧
+      if foreign then result = .Err .AddressNotLocal ∧ after = next
+      else if p = 0#u16 then
+        if ordered : r.low.val ≤ r.high.val then
+          ∃ found : Option U16,
+            result = (match found with | none => .Err .NoEphemeral | some q => .Ok ⟨a, q⟩) ∧
+            found.map (·.val) = (EntropySpec.alg3 (range r ordered) (suitable t a)
+              offset.val (range r ordered).count next.val).1 ∧
+            after.val = (EntropySpec.alg3 (range r ordered) (suitable t a)
+              offset.val (range r ordered).count next.val).2 ∧
+            ∀ q, found = some q → conflicts t ⟨a, q⟩ = false ∧
+              r.low.val ≤ q.val ∧ q.val ≤ r.high.val
+        else result = .Err .NoEphemeral ∧ after = next
+      else result = (if conflicts t ⟨a, p⟩ then .Err .InUse else .Ok ⟨a, p⟩) ∧ after = next := by
+  cases foreign with
+  | true => exact ⟨_, next, rfl, by simp⟩
+  | false =>
+    by_cases hp : p = 0#u16
+    · subst p
+      by_cases ho : r.low.val ≤ r.high.val
+      · obtain ⟨found, after, call, hv, ha, hs⟩ := bind_result_zero_spec t a r ho offset next
+        refine ⟨_, after, call, ?_⟩
+        simp only [Bool.false_eq_true, ↓reduceIte, ho]
+        exact ⟨found, rfl, hv, ha, hs⟩
+      · exact ⟨_, next, bind_result_zero_unordered_spec t a r (by omega) offset next,
+          by simp [ho]⟩
+    · exact ⟨_, next, bind_result_named_spec t a p hp r offset next, by simp [hp]⟩
+
 #print axioms select_port_work
 #print axioms table_find_work
 #print axioms is_v4_spec
@@ -646,6 +678,7 @@ theorem bind_result_zero_unordered_spec (t : Endpoints V N) (a : Option net.head
 #print axioms bind_result_named_spec
 #print axioms bind_result_zero_spec
 #print axioms bind_result_zero_unordered_spec
+#print axioms bind_result_spec
 #print axioms select_port_exhausted
 
 end EndpointsProofs
