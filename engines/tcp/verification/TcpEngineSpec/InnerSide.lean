@@ -48,7 +48,7 @@ example : Inner ({} : Choice) 0 probeWitness := by
       Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished, honoredWindow,
       largestWindow, Allowed, Tcb.Within, innerSlack, horizon, Tcb.Carried,
       Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow, Tcb.SackSafe,
-      Tcb.HistOk, Tcb.DeferredNoSack]
+      Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore]
 
 example : Side 1 0 0 probeWitness := by
   constructor <;>
@@ -72,7 +72,7 @@ example : Inner ({} : Choice) 0 synWitness := by
       Tcb.WindowWf, Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished,
       honoredWindow, largestWindow, Allowed, Tcb.Within, innerSlack, horizon,
       Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
-      Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack]
+      Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore]
 
 example : Side 65535 0 0 synWitness := by
   constructor <;>
