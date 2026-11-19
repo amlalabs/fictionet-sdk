@@ -273,3 +273,6 @@ package tlsSpec where
 
 -- Crypto services whose record protection depends on the key; the early-data codec.
 @[default_target] lean_lib TlsKeyedCrypto
+
+-- earlyRun: a server that accepts early data, over keyedCrypto.
+@[default_target] lean_lib TlsEarlyRunExample
