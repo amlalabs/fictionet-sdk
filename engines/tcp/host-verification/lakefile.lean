@@ -24,3 +24,7 @@ package tcpHostProofs where
 
 @[default_target] lean_lib Commands
 
+@[default_target] lean_lib Obligations
+
+@[default_target] lean_lib SpecDone
+
