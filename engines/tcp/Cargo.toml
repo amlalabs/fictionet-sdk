@@ -28,3 +28,7 @@ harness = false
 [[bench]]
 name = "against"
 harness = false
+
+[[bench]]
+name = "host"
+harness = false

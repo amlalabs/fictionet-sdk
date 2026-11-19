@@ -66,7 +66,7 @@ theorem set_thresholds_core (W : World B S)
     have k : Keeps t { t with r1 := r1.val, r2 := r2.map (·.val) } := by
       constructor <;> rfl
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-      (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp)
+      (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · rw [hstep]
       obtain ⟨a3, a2⟩ := accept
@@ -89,7 +89,7 @@ theorem set_thresholds_core (W : World B S)
   · have hstep : TcpSpec.stepCore t c (.setThresholds r1.val (r2.map (·.val))) =
         (t, [.error .invalid], false) :=
       ite_eq_right_of_eq_false _ _ (eq_false accept)
-    obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp)
+    obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · rw [hstep]
       cases r2 with
@@ -136,7 +136,7 @@ theorem set_syn_timeout_core (W : World B S)
       { r with r2Syn := rfl }
     have k : Keeps t { t with r2Syn := duration.val } := by constructor <;> rfl
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-      (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp)
+      (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · rw [hstep]
       have b18 : decide (180000#u64 ≤ duration) = true := by
@@ -150,7 +150,7 @@ theorem set_syn_timeout_core (W : World B S)
   · have hstep : TcpSpec.stepCore t c (.setSynTimeout duration.val) =
         (t, [.error .invalid], false) :=
       ite_eq_right_of_eq_false _ _ (eq_false accept)
-    obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp)
+    obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · rw [hstep]
       have bf : (decide (180000#u64 ≤ duration) &&

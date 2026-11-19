@@ -417,13 +417,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       probeInterval := by simp [tcb, far]
       table := table
       rtt := by
-        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, (fun h => ?_), (fun h => ?_)⟩
+        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, ?_⟩
         · simp [RttProofs.config, tcb, RttSpec.Tcp.Config.Valid]
         · simp [RttProofs.tcp, tcb, RttSpec.FiniteTcp.State.Bounded, RttSpec.clockLimit]
         · simp [rttOf, tcb, RttSpec.clockLimit]
         · simp [rttOf, tcb]
-        · simp [tcb] at h
-        · simp [tcb] at h
+        · rfl
       rttInitial := rfl
       sackHistoryLen := by simp [tcb]
       tsClockRange := by simp [tcb]
@@ -449,10 +448,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
           board := board_view _ rfl rfl rfl
           deferredLen := by show (0#usize : Usize).val ≤ (32#usize : Usize).val; decide
-          deferredFull := by intro o ho; simp [engine] at ho
+          deferredFull := by intro _ o ho; simp [engine] at ho
           deferred := rfl
+          deferredExact := fun _ h => by cases h
           retained := rfl
           retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
           options := rfl
           sentCapacity := rfl
           recvFits := by simp [shell, tcbOf, tcb]
@@ -507,7 +508,8 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         fun _ => by simp [tcbOf, tcb]⟩, by simp [tcbOf, tcb], by simp [tcbOf, tcb],
         by simp [TcpSpec.Tcb.IssBelow, tcbOf, tcb, state, TcpSpec.holdsSequence],
         by simp [TcpSpec.Tcb.SackSafe, TcpSpec.Tcb.HistOk, TcpSpec.Tcb.DeferredNoSack,
-          tcbOf, base, tcb]⟩
+          tcbOf, base, tcb],
+        by simp [TcpSpec.Tcb.DeferredMore, tcbOf, base, tcb]⟩
     case wf =>
       rw [tcbEq]
       refine ⟨⟨(by simp [tcbOf, base]), (by simp [tcbOf, base])⟩,

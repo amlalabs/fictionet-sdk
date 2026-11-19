@@ -1799,12 +1799,14 @@ def receiveAck (t : Tcb) (c : Choice) (p : Segment) (ack : Int) : Tcb × List Ef
 /-- RFC 6298 rule 5.7 and RFC 5681 section 3.1: after a lost SYN or SYN-ACK,
     an RTO below three seconds becomes three seconds when data transmission
     begins, and the initial congestion window is "one segment consisting of
-    at most SMSS bytes". -/
+    at most SMSS bytes". Both apply once, when data transmission begins, so
+    the lost-SYN fact is cleared here. -/
 def finishHandshake (t : Tcb) (c : Choice) : Tcb :=
   if t.synRetransmitted then
     { t with
       rtt := { t.rtt with rto := max 3000 t.rtt.rto },
-      congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss } }
+      congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss },
+      synRetransmitted := false }
   else t
 
 /-- RFC 9293 sections 3.5.3 and 3.10.7.4: passive SYN-RECEIVED resets return to
@@ -2969,15 +2971,22 @@ structure Connection where
   listener : Option Binding := none
 
 /-- RFC 9293 section 3.9.1.1: separate named records let LISTEN coexist
-    with SYN-SENT and SYN-RECEIVED on the same local endpoint. -/
+    with SYN-SENT and SYN-RECEIVED on the same local endpoint. Each live
+    connection keeps its own output queues and its own clock
+    (`Connection.engine`); RFC 9293 orders nothing across connections. The
+    host keeps only the outputs that belong to no live connection, one queue
+    per source in that source's order (`ipPending`, `userPending`): the
+    remaining outputs of a connection whose record is gone, a reset for a
+    segment that matches no connection, and answers to names with no
+    connection. -/
 structure Host where
   addresses : List Address
   ip : IpServices
   now : Tick := 0
   listeners : List Listener := []
   connections : List Connection := []
-  ipQueue : List IpOutput := []
-  userQueue : List (Nat × Effect) := []
+  ipPending : List (List IpOutput) := []
+  userPending : List (List (Nat × Effect)) := []
   quietUntil : Option Tick := none
 
 /-- RFC 9293 section 3.9.1.1: a source service must return a local unicast
@@ -2991,9 +3000,21 @@ def SourceSound (h : Host) : Prop :=
 def Host.nameUsed (h : Host) («name» : Nat) : Bool :=
   h.listeners.any (fun l => l.name == «name») || h.connections.any (fun c => c.name == «name»)
 
+/-- A source's remaining outputs to IP, as one new pending queue. -/
+def Host.pendIp (h : Host) (q : List IpOutput) : Host :=
+  match q with
+  | [] => h
+  | _ => { h with ipPending := h.ipPending ++ [q] }
+
+/-- A source's remaining results for applications, as one new pending queue. -/
+def Host.pendUser (h : Host) (q : List (Nat × Effect)) : Host :=
+  match q with
+  | [] => h
+  | _ => { h with userPending := h.userPending ++ [q] }
+
 /-- RFC 9293 section 3.9.1: queue a result for its local connection name. -/
 def Host.answer (h : Host) («name» : Nat) (effect : Effect) : Host :=
-  { h with userQueue := h.userQueue ++ [(«name», effect)] }
+  h.pendUser [(«name», effect)]
 
 /-- RFC 9293 sections 3.7.1 and 3.9.1.1: initialize an incarnation from
     configuration and the IP service, without importing old sequence state. -/
@@ -3004,17 +3025,16 @@ def Host.configured (h : Host) (pair : SocketPair) (config : Tcb) : Tcb :=
     mmsR := mms, localMss := min config.localMss (mms - 20), pathMtu := h.ip.pathMtu pair,
     quietUntil := h.quietUntil, ipOptionOctets := h.ip.optionOctets pair }
 
-/-- RFC 9293 sections 3.9 and 3.10: transfer queues in order to the host,
-    retaining the connection while it holds a TCB. A passive reset restores
-    the original listener and its pending user calls. -/
+/-- RFC 9293 sections 3.9 and 3.10: a connection keeps its queues while it
+    holds a TCB; when its record goes (CLOSED, or back to LISTEN), what it
+    still has to give becomes one pending queue for each side. A passive
+    reset restores the original listener and its pending user calls. -/
 def Host.collect (h : Host) (c : Connection) : Host :=
-  let stripped := { c with engine := { c.engine with ipQueue := [], userQueue := [] } }
   let conns := h.connections.filter (fun old => old.name != c.name)
-  let h := { h with
-    connections := if c.engine.tcb.state = .closed || c.engine.tcb.state = .listen then conns
-      else conns ++ [stripped],
-    ipQueue := h.ipQueue ++ c.engine.ipQueue,
-    userQueue := h.userQueue ++ c.engine.userQueue.map (fun e => (c.name, e)) }
+  let h := if c.engine.tcb.state = .closed || c.engine.tcb.state = .listen then
+      (({ h with connections := conns } : Host).pendIp c.engine.ipQueue).pendUser
+        (c.engine.userQueue.map (fun e => (c.name, e)))
+    else { h with connections := conns ++ [c] }
   if c.engine.tcb.state = .listen then
     match c.listener with
     | some binding => { h with listeners := h.listeners ++ [⟨c.name, binding, c.engine.tcb⟩] }
@@ -3037,7 +3057,7 @@ def Host.open (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
     { h with
       listeners := h.listeners ++
         [⟨«name», binding, { (initial config) with state := .listen, passive := true, now := h.now }⟩],
-      userQueue := h.userQueue ++ [(«name», .ok)] }
+      userPending := h.userPending ++ [[(«name», .ok)]] }
   else match binding.remote with
     | none => h.answer «name» (.error .unspecified)
     | some remote =>
@@ -3093,7 +3113,8 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
       h.quietUntil.any (fun d => decide (h.now < d)) then h else
   match h.connectionFor i with
   | some c => h.collect { c with
-      engine := enqueue c.engine (step c.engine.tcb choice h.now (.segment a ((src.forPair pair).at h.now))) }
+      engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now
+        (.segment a ((src.forPair pair).at c.engine.tcb.now))) }
   | none =>
     match h.listenerFor i with
     | some l =>
@@ -3109,14 +3130,14 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
     | none =>
       let e : Engine := { pair, tcb := { now := h.now, sourceRoute := a.returnRoute } }
       let result := enqueue e (step e.tcb choice h.now (.segment a ((src.forPair pair).at h.now)))
-      { h with ipQueue := h.ipQueue ++ result.ipQueue }
+      h.pendIp result.ipQueue
 
 /-- RFC 9293 section 3.10.2: SEND on a listener with a specified remote
     becomes active OPEN, preserving queued RECEIVE and SEND calls. -/
 def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choice : Choice) : Host :=
   match h.connections.find? (fun c => c.name == «name») with
   | some c => h.collect { c with
-      engine := enqueue c.engine (step c.engine.tcb choice h.now e) }
+      engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now e) }
   | none => match h.listeners.find? (fun l => l.name == «name») with
     | none => h.answer «name» (.error .nonexistent)
     | some l =>
@@ -3135,10 +3156,10 @@ def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choi
           opened.collect { c with engine := enqueue en (step t choice h.now (.write span urgent)) }
       | _, _ =>
         let result := step l.tcb choice h.now e
-        { h with
+        ({ h with
           listeners := (h.listeners.filter (fun old => old.name != «name»)) ++
-            (if result.1.state = .closed then [] else [⟨«name», l.binding, result.1⟩]),
-          userQueue := h.userQueue ++ result.2.map (fun effect => («name», effect)) }
+            (if result.1.state = .closed then [] else [⟨«name», l.binding, result.1⟩]) } : Host).pendUser
+          (result.2.map (fun effect => («name», effect)))
 
 /-- RFC 9293 section 3.9.2.2: ICMP quotes select the connection that sent
     the offending packet. Unknown and already-deleted tuples are ignored. -/
@@ -3146,7 +3167,7 @@ def Host.icmp (h : Host) (pair : SocketPair) (error : IcmpError) (choice : Choic
   match h.connections.find? (fun c => c.engine.pair == pair) with
   | none => h
   | some c => h.collect { c with
-      engine := enqueue c.engine (step c.engine.tcb choice h.now (.icmp error)) }
+      engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now (.icmp error)) }
 
 /-- RFC 9293 sections 3.9 and 3.10: application commands and internal
     dispatch/delivery services, excluding IP events and record creation. -/
@@ -3161,15 +3182,23 @@ def HostChoice (h : Host) (c : Choice) : Prop :=
   (∀ r ∈ h.connections, Allowed r.engine.tcb c) ∧
     (∀ l ∈ h.listeners, Allowed l.tcb c)
 
-/-- RFC 9293 section 3.10.8: one tick services timers of all connections;
-    no connection can postpone another connection's deadline. -/
-inductive AdvanceConnections (target : Tick) : List Connection → List Connection → Prop where
-  | nil : AdvanceConnections target [] []
-  | cons (c : Connection) (last : Engine) (cs after : List Connection)
-      (batch : c.engine.tcb.batchPending = false)
-      (timers : TimerAdvance c.engine target last)
-      (rest : AdvanceConnections target cs after) :
-      AdvanceConnections target (c :: cs) ({ c with engine := last } :: after)
+/-- Drop the head of the `i`-th queue; a queue that empties goes. -/
+def dropHeadAt {α : Type} : List (List α) → Nat → List (List α)
+  | [], _ => []
+  | q :: qs, 0 => match q.drop 1 with
+    | [] => qs
+    | rest => rest :: qs
+  | q :: qs, n + 1 => q :: dropHeadAt qs n
+
+/-- The connection named `«name»` with `f` applied to its engine. -/
+def Host.mapConnection (h : Host) («name» : Nat) (f : Engine → Engine) : Host :=
+  { h with connections := h.connections.map (fun c =>
+      if c.name = «name» then { c with engine := f c.engine } else c) }
+
+/-- Every output to IP the host holds: each connection's queue and each
+    pending queue. -/
+def Host.queuedIp (h : Host) : List IpOutput :=
+  (h.connections.map (·.engine.ipQueue)).flatten ++ h.ipPending.flatten
 
 /-- RFC 9293 sections 3.9 and 3.10: host transitions use only the defined
     functions, preserve unrelated records, and make time explicit. -/
@@ -3182,7 +3211,8 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
       (allowed : HostChoice h choice) : HostStep src h (h.receive i src choice)
   | command (h : Host) («name» : Nat) (e : Event) (choice : Choice)
       (kind : commandEvent e = true) (allowed : HostChoice h choice)
-      (iss : ∀ c ∈ h.connections, c.name = «name» → e.freshIss (src.forPair c.engine.pair) h.now)
+      (iss : ∀ c ∈ h.connections, c.name = «name» →
+        e.freshIss (src.forPair c.engine.pair) c.engine.tcb.now)
       (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false ∨ e = .finishBatch) :
       HostStep src h (h.command «name» e src choice)
   | icmp (h : Host) (pair : SocketPair) (error : IcmpError) (choice : Choice)
@@ -3194,33 +3224,53 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
       (batch : ∀ c ∈ h.connections, c.engine.pair = pair → c.engine.tcb.batchPending = false) :
       HostStep src h (h.connections.foldl (fun updated c =>
         if c.engine.pair = pair then updated.collect { c with
-          engine := enqueue c.engine (step c.engine.tcb choice h.now (.pathMtu mtu)) }
+          engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now (.pathMtu mtu)) }
         else updated)
         { h with ip := { h.ip with pathMtu := fun destination =>
           if destination = pair then mtu else h.ip.pathMtu destination } })
-  | tick (h : Host) (milliseconds : Nat) (after : List Connection)
-      (timers : AdvanceConnections (h.now + milliseconds) h.connections after) :
-      HostStep src h (after.foldl Host.collect
-        { h with
-          connections := [], now := h.now + milliseconds,
-          listeners := h.listeners.map (fun l => { l with
-            tcb := advance l.tcb (h.now + milliseconds) }) })
+  /-- RFC 9293 section 3.10.8: the host's clock moves on; listeners move
+  with it, and each connection's clock moves when that connection is
+  ticked. -/
+  | advance (h : Host) (milliseconds : Nat) :
+      HostStep src h { h with
+        now := h.now + milliseconds,
+        listeners := h.listeners.map (fun l => { l with
+          tcb := advance l.tcb (h.now + milliseconds) }) }
+  /-- RFC 9293 section 3.10.8: one connection's timers, by its own clock, up
+  to a time the host has reached. No connection postpones another's
+  deadline: each is ticked on its own. -/
+  | tick (h : Host) (c : Connection) (target : Tick) (last : Engine)
+      (member : c ∈ h.connections) (batch : c.engine.tcb.batchPending = false)
+      (forward : c.engine.tcb.now ≤ target) (reached : target ≤ h.now)
+      (timers : TimerAdvance c.engine target last) :
+      HostStep src h (h.collect { c with engine := last })
   | probePath (h : Host) (c : Connection) (mtu : Nat) (choice : Choice)
       (member : c ∈ h.connections) (allowed : Allowed c.engine.tcb choice)
       (batch : c.engine.tcb.batchPending = false) :
       HostStep src h (h.collect { c with
-        engine := enqueue c.engine (step c.engine.tcb choice h.now (.probePath mtu)) })
+        engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now (.probePath mtu)) })
   | recover (h : Host) :
       HostStep src h { h with
-        connections := [], listeners := [], ipQueue := [],
+        connections := [], listeners := [], ipPending := [],
         quietUntil := some (h.now + seconds 120) }
   | illegalOptions (h : Host) (c : Connection) (choice : Choice)
       (member : c ∈ h.connections) (allowed : Allowed c.engine.tcb choice)
       (batch : c.engine.tcb.batchPending = false) :
       HostStep src h (h.collect { c with
-        engine := enqueue c.engine (step c.engine.tcb choice h.now .illegalOptions) })
-  | drainIp (h : Host) : HostStep src h { h with ipQueue := h.ipQueue.drop 1 }
-  | drainUser (h : Host) : HostStep src h { h with userQueue := h.userQueue.drop 1 }
+        engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now .illegalOptions) })
+  /-- RFC 9293 section 3.9: IP takes the next output of any live
+  connection; which connection goes next is the stepper's choice. -/
+  | drainIp (h : Host) (c : Connection) (member : c ∈ h.connections) :
+      HostStep src h (h.mapConnection c.name (fun e => { e with ipQueue := e.ipQueue.drop 1 }))
+  /-- IP takes the next output of the `i`-th pending queue. -/
+  | drainIpPending (h : Host) (i : Nat) (lt : i < h.ipPending.length) :
+      HostStep src h { h with ipPending := dropHeadAt h.ipPending i }
+  /-- The application takes the next result of any live connection. -/
+  | drainUser (h : Host) (c : Connection) (member : c ∈ h.connections) :
+      HostStep src h (h.mapConnection c.name (fun e => { e with userQueue := e.userQueue.drop 1 }))
+  /-- The application takes the next result of the `i`-th pending queue. -/
+  | drainUserPending (h : Host) (i : Nat) (lt : i < h.userPending.length) :
+      HostStep src h { h with userPending := dropHeadAt h.userPending i }
 
 /-- RFC 9293 section 3.9.1.1: host runs begin without preloaded connection
     state; address assignment and routing services are supplied by IP. -/
@@ -3228,7 +3278,7 @@ structure HostRun (src : IssSource) where
   pathService : PathMtuService
   state : Nat → Host
   initial : (state 0).now = 0 ∧ (state 0).listeners = [] ∧ (state 0).connections = [] ∧
-    (state 0).ipQueue = [] ∧ (state 0).userQueue = [] ∧ SourceSound (state 0) ∧
+    (state 0).ipPending = [] ∧ (state 0).userPending = [] ∧ SourceSound (state 0) ∧
     ((state 0).quietUntil = none ∨ (state 0).quietUntil = some (seconds 120))
   follows : ∀ n, HostStep src (state n) (state (n + 1))
 
@@ -3240,8 +3290,8 @@ def HostPathMtuIntegrated {src : IssSource} (r : HostRun src) : Prop :=
   (∀ n pair, (r.state n).ip.pathMtu pair = r.pathService.limit n pair) ∧
   (∀ n c, c ∈ (r.state n).connections →
     c.engine.tcb.pathMtu = r.pathService.limit n c.engine.pair) ∧
-  (∀ n p, IpOutput.send p ∈
-      (r.state (n + 1)).ipQueue.drop (r.state n).ipQueue.length →
+  (∀ n p, (r.state n).queuedIp.count (IpOutput.send p) <
+      (r.state (n + 1)).queuedIp.count (IpOutput.send p) →
     p.dontFragment = true ∧
       (p.pathMtuLimit ≤ r.pathService.limit n p.pair ∨
        r.pathService.probe n p.pair = some (p.segment.seq, p.pathMtuLimit)))

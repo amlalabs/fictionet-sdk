@@ -205,13 +205,12 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       probeInterval := by simp [tcbB, tcb, far]
       table := table
       rtt := by
-        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, (fun h => ?_), (fun h => ?_)⟩
+        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, ?_⟩
         · simp [RttProofs.config, tcbB, tcb, RttSpec.Tcp.Config.Valid]
         · simp [RttProofs.tcp, tcbB, tcb, RttSpec.FiniteTcp.State.Bounded, RttSpec.clockLimit]
         · simp [rttOf, tcbB, tcb, RttSpec.clockLimit]
         · simp [rttOf, tcbB, tcb]
-        · simp [tcbB, tcb] at h
-        · simp [tcbB, tcb] at h
+        · rfl
       rttInitial := rfl
       sackHistoryLen := by simp [tcbB, tcb]
       tsClockRange := by simp [tcbB, tcb]
@@ -238,14 +237,23 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           board := board_view _ rfl rfl rfl
           deferredLen := by show (1#usize : Usize).val ≤ (32#usize : Usize).val; decide
           deferredFull := by
-            intro o ho
+            intro _ o ho
             simp [engineB, engine, deferred1] at ho
             rw [ho]; rfl
           deferred := by
             show [segment id seg] = _
             simp [engineB, engine, deferred1, taken, hview]
+          deferredExact := by
+            intro p hp
+            simp only [engineB, engine, deferred1, taken] at hp
+            have hp' : p = seg := by simpa using hp
+            subst p
+            refine ⟨⟨rfl, rfl, ?_⟩, rfl, rfl⟩
+            change 4 ≤ Usize.max
+            scalar_tac
           retained := rfl
           retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
           options := rfl
           sentCapacity := rfl
           recvFits := by simp [shellB, tcbOf, tcbB, tcb]
@@ -364,7 +372,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
     rcases m.releasing with h0 | hd
     · rw [taken_zero_len _ h0] at taken1
       cases taken1
-    · have full := m.body.deferredFull
+    · obtain ⟨hd, full⟩ := hd
       have le := m.body.deferredLen
       have e : (taken s'.deferred s'.deferred_len).length = s'.deferred_len.val :=
         taken_length _ _ le full
