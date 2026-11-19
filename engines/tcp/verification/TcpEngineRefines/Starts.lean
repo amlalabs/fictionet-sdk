@@ -311,8 +311,8 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
     have cap : ∀ x, c.ceiling = some x → 60000 ≤ x.val := fun x h => (retries.2.2.2.2.2.2 x h).1
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, fs1, fs2, fr1, fr2⟩ := settings
     obtain ⟨t, ht, trel⟩ := initial_tcb_rel W SENT c rc cfg valid cap (by omega) (by omega)
-    obtain ⟨sl, se, rw, rr, rs, -, scmax, -⟩ := storage
-    simp only [st, sizes] at sl se rw rr rs
+    obtain ⟨sl, se, rw, rr, rs, -, scmax, sack, rcap, -, -, -, -, defer⟩ := storage
+    simp only [st, sizes] at sl se rw rr rs sack rcap defer
     obtain ⟨rb, hrb, hrbv⟩ := TableProofs.ok_of_spec receive_base_spec
     obtain ⟨w, w', hw, hw', wview⟩ := window_new_view RECV RECV_WORDS rr rw rs
       (TcpSpec.initial (specConfig W SENT.val c) c.recovery) rfl rfl rfl rfl rb hrbv
@@ -341,18 +341,23 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
     simp only [bind_ok, ↓reduceIte, hrc, ht, hw, hrb, hw', hq, hr, hbd, hipq, huserq, hfx, hdf]
     refine ⟨_, rfl, ⟨⟨trel, wview,
       ⟨0, [], rview, qview, rfl, rfl, by simp [startOf, TcpSpec.initial],
-        by intro h; simp [startOf, TcpSpec.initial, TcpSpec.holdsSequence] at h⟩, ?_, bview, by simp,
+        ⟨by intro h; simp [startOf, TcpSpec.initial, TcpSpec.holdsSequence] at h, trivial,
+          by simp [startOf, TcpSpec.initial], fun _ => by simp [startOf, TcpSpec.initial]⟩⟩,
+        ?_, bview, by simp,
       by simp, by simp [taken, startOf, TcpSpec.initial], rfl, rfl, rfl,
-      by simp [startOf, TcpSpec.initial, TcpSpec.horizon]⟩,
+      by simp [startOf, TcpSpec.initial, TcpSpec.horizon],
+      by simpa [startOf, TcpSpec.initial, specConfig] using rcap,
+      by simpa [startOf, TcpSpec.initial, specConfig] using sack⟩,
       ⟨⟨[], ipv, rfl⟩, ⟨[], userv, rfl⟩⟩,
-      ⟨rfl, rfl, rfl, rfl, choice_new c, serves⟩, ⟨rfl, rfl⟩, rfl, ?_, ?_⟩, ?_⟩
+      ⟨rfl, rfl, rfl, rfl, choice_new c, serves, rs, defer⟩, ⟨rfl, rfl⟩, rfl, ?_, ?_⟩, ?_⟩
     · rw [rlen, hcast]
       rfl
     · intro h hh
       simp [startOf, TcpSpec.initial] at hh
     · obtain ⟨-, -, -, sz⟩ := a
       have cap := sz.send.1
-      refine ⟨by simp [startOf, TcpSpec.initial], ?_, by simp [startOf, TcpSpec.initial],
+      refine ⟨by simp [startOf, TcpSpec.initial], by simp [startOf, TcpSpec.initial], ?_,
+        by simp [startOf, TcpSpec.initial],
         by simpa [startOf, TcpSpec.initial, specConfig] using cap, ?_,
         by simp [startOf, TcpSpec.initial]⟩
       · show TcpSpec.honoredWindow (TcpSpec.initial (specConfig W SENT.val c) c.recovery) < 2 ^ 32

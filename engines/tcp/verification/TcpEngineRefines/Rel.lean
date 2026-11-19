@@ -93,6 +93,34 @@ theorem SendCursor.fin_at {base : Int} {text : List UInt8} {t : TcpSpec.Tcb}
     add_zero] at h
   exact h
 
+/-- The outstanding text lies from `base` on, one entry after another: a
+SYN only first, a FIN only last (RFC 9293 sections 3.3.1 and 3.8.1). -/
+def Packed : Int → List TcpSpec.Sent → Prop
+  | _, [] => True
+  | b, s :: rest => s.start + (if s.syn then 1 else 0) = b ∧ (rest ≠ [] → s.fin = false) ∧
+      Packed (b + s.data.length) rest
+
+/-- The shape of the send side on the retained text from `base`:
+- `cursor`: where that text ends in sequence space (`SendCursor`);
+- `packed`: the outstanding entries carry it from `base` on (`Packed`);
+- `fin`: our FIN goes out only after a CLOSE and once every queued octet
+  has (RFC 9293 sections 3.10.4 and 3.6, `sendFin`'s `finReady`), and a
+  SEND is taken only before a CLOSE (`stepCore`'s `writable ∧
+  ¬closeQueued`), so no unsent text follows a sent FIN;
+- `quiet`: a state that holds no sequence space (CLOSED, LISTEN, the
+  pending request) has sent no FIN. Every way into those states goes
+  through `initial`, `flush` or `returnToListen`, which clear `finSeq`, or
+  starts from one of them (passive OPEN, the request, `accept`, `takeFin`
+  outside the synchronized states), and `sendFin` sends only from a
+  synchronized state.
+The cores keep it together (`SendShape.keep` for an edit of none of the
+fields it reads). -/
+structure SendShape (base : Int) (text : List UInt8) (t : TcpSpec.Tcb) : Prop where
+  cursor : SendCursor base text t
+  packed : Packed base t.outstanding
+  fin : t.finSeq.isSome = true → t.closeQueued = true ∧ t.unsent = []
+  quiet : TcpSpec.holdsSequence t.state = false → t.finSeq = none
+
 /-- Decision 1 (machine limits): the positions and sizes the event cores
 compute with in 64-bit words, all inside them. RCV.NXT is stored plus
 `2^32` (`RECEIVE_BASE`) and stays below the receive clause of
@@ -100,14 +128,11 @@ compute with in 64-bit words, all inside them. RCV.NXT is stored plus
 (`Tcb.WindowWf`'s `largestWindow`, and `receive_capacity < 2^32`); the
 window shift is at most 14 (RFC 7323 section 2.3); the send buffer is below
 `2^40` (`valid`); SND.NXT plus the send buffer and SND.UNA plus SND.WND fit
-a word. The cores read these as one premise (`Rel.positions` at the
-event's start); a step keeps them by the machine's margin.
-
-RCV.NXT at or above the spec's 0 (the engine's `RECEIVE_BASE`) is true of
-every reached TCB but not yet here: the hand-built `established_rel` and
-`batch_rel` sit at engine position 2, below `RECEIVE_BASE`. It joins this
-structure when the step-8 runs from `start_rel` replace them. -/
+a word, and RCV.NXT is at or above the spec's 0 (the engine's
+`RECEIVE_BASE`). The cores read these as one premise (`Rel.positions` at
+the event's start); a step keeps them by the machine's margin. -/
 structure Positions (t : TcpSpec.Tcb) : Prop where
+  base : 0 ≤ t.rcvNext
   rcvHigh : t.rcvNext + 2 ^ 32 < 2 ^ 63
   window : TcpSpec.honoredWindow t < 2 ^ 32
   scale : t.receiveScale ≤ 14
@@ -121,11 +146,11 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   tcb : TcbRel s.tcb t
   window : WindowView s.window t
   /-- The retained text from `base`: the outstanding entries' text, then
-  the `unsent` octets at its end, placed in sequence space by `SendCursor`. -/
+  the `unsent` octets at its end, placed in sequence space by `SendShape`. -/
   send : ∃ (base : Int) (text : List UInt8), RangesView W s.ranges base text ∧
     SentView s.sent base text t.outstanding (liveStamps t) ∧
     s.unsent.val = t.unsent.length ∧ t.unsent = text.drop (text.length - s.unsent.val) ∧
-    text = t.outstanding.flatMap (·.data) ++ t.unsent ∧ SendCursor base text t
+    text = t.outstanding.flatMap (·.data) ++ t.unsent ∧ SendShape base text t
   /-- The gather ring is the send buffer, allocated once at setup
   (`Ranges::new(send_capacity)`) and never resized: a write the spec takes
   fits it even once every range slot is taken (Astra TCP-H1, 14:41). -/
@@ -149,6 +174,12 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   place (`shell_bounded`). The wake reads it: a deadline stored as
   `min d 2^63` is due exactly when the spec's is (`stored_due`). -/
   clock : t.now < TcpSpec.horizon
+  /-- `Tcp::new`'s storage check (`StorageOk`): the receive buffer fits the
+  window's slots, so text the spec takes has a slot (Astra 21:07 must-fix 4). -/
+  recvFits : t.receiveCapacity ≤ RECV.val
+  /-- The same check: the scoreboard covers the send buffer and a SYN and a
+  FIN, so the flight after a send has its bits (Astra 21:07 must-fix 4). -/
+  sackFits : t.sendCapacity + 2 ≤ 64 * SACK_WORDS.val
 
 /-- What does not change within a step: the pair, capacities, choices and
 the world's services. -/
@@ -160,6 +191,11 @@ structure Frame (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WOR
   batchReserve : a.engine.batchReserve = s.batch_reserve.val
   choice : choice s.choice = a.choice
   serves : W.Serves s.services
+  /-- The receive window's size, checked by `Tcp::new` (`StorageOk`). -/
+  recv : RECV.val < 2 ^ 32
+  /-- The same check: every IP place has a deferred slot, so a batch's
+  deferred segments fit (Astra 21:07 must-fix 4). -/
+  deferFits : IPQ.val ≤ DEFER.val
 
 /-- The two output queues hold the spec's, oldest first. -/
 structure Outlets (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)

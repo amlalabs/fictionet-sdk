@@ -1082,6 +1082,57 @@ fn a_split_retransmission_leaves_the_old_stamp_on_the_tail_only() {
     assert_eq!(prefix.ts, None, "no record is keyed by the prefix's end");
 }
 
+/// RFC 9293 section 3.4: serial order at SND.NXT 0 (before the first SYN)
+/// and far above it, on both sides of half a cycle, which counts as below.
+#[test]
+fn serial_order_is_exact_below_one_cycle() {
+    use crate::control::{HALF, at_or_after};
+    assert!(at_or_after(0, (HALF - 1) as u32));
+    assert!(!at_or_after(0, HALF as u32));
+    assert!(!at_or_after(0, u32::MAX));
+    let far = 1u64 << 40;
+    assert!(at_or_after(far, (far + HALF - 1) as u32));
+    assert!(!at_or_after(far, (far + HALF) as u32));
+    assert!(at_or_after(5, 5));
+    assert!(!at_or_after(5, 4));
+}
+
+/// RFC 9293 section 3.8.5: the urgent field of a segment whose start lifts
+/// below 0 at SND.NXT 0 counts from that negative start.
+#[test]
+fn urgent_field_counts_from_a_start_below_zero() {
+    use crate::control::HALF;
+    let mut e = engine::<160>(plain(), 5);
+    assert_eq!(e.tcb.snd_next, 0);
+    e.tcb.snd_up = Some(10);
+    assert_eq!(e.tcb.urgent_at(0), Some(10));
+    assert_eq!(e.tcb.urgent_at(10), None);
+    assert_eq!(e.tcb.urgent_at(u32::MAX), Some(11), "start -1");
+    assert_eq!(e.tcb.urgent_at(HALF as u32), Some(65535), "start -2^31");
+    e.tcb.snd_up = None;
+    assert_eq!(e.tcb.urgent_at(u32::MAX), None);
+}
+
+/// Astra 19:07 must-fix 2: reopening the receive window in CLOSED, before
+/// any SYN, stages a plain ACK at SND.NXT 0. It carries neither CWR nor URG.
+#[test]
+fn an_ack_before_the_first_syn_has_no_cwr_or_urgent() {
+    let mut a = Side::<160>::new(engine(
+        Config {
+            hold_window: true,
+            ..Config::default()
+        },
+        5,
+    ));
+    a.command(0, Command::HoldWindow(false));
+    let out = a.outputs();
+    assert!(!out.is_empty(), "the reopened window is announced");
+    for p in &out {
+        assert_eq!(p.flags & (flags::CWR | flags::URG), 0);
+        assert_eq!(p.urgent, 0);
+    }
+}
+
 // ---- The machine shell against core's laws (`Machines.Spec.Progress` and
 // the last clause of `StepRefines`).
 
