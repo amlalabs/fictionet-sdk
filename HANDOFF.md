@@ -20,7 +20,7 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 20, unchanged since round
+Input count against the spec's 15 (end of round 21, unchanged since round
 19): 12 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
@@ -52,6 +52,45 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 21 (main had not moved, `64c137f81d`; no Fable finding, no Astra
+finding without a verdict), open item 4 below, the reply-side row
+mutators:
+
+- `517206256c`: Rust `src/retry.rs`: `Dns::spend` (one unit of work and
+  its two credits; `reduce_row` now ends with it, so there is one copy),
+  `Dns::restart` (the slot's queued queries dropped by `QueryFor`, no
+  transmission, due now), `retry_classic`, `retry_tcp(slot, server)`,
+  `remove_server(at, slot, server)` with `lookup::others_live`,
+  `others_tried`, `leave_round`; `tick::Dns::finish` is `pub(crate)`.
+  Rust tests `a_classic_retry_drops_the_queued_query_and_starts_a_round_without_opt`,
+  `a_tcp_retry_goes_to_the_server_that_truncated`,
+  `a_failed_server_leaves_the_lookup_until_none_is_left`,
+  `leaving_the_round_keeps_the_other_entries_in_order`.
+  Lean `Spend.lean`: `spend_spec`, `rel_set_row` (a row rewrite keeping
+  request, current name and transmissions keeps `Rel`, spec lookups `set`
+  at the position), `rel_clear_row` (a row with no transmission and the
+  slot's queries dropped: the spec's `clearQueries` of the old row),
+  `attemptKeys_set_nil`, `set_set_same`. `Reduce.lean`: `reduce_row_spec`
+  re-proved through them, statement unchanged. `Retry.lean`:
+  `restart_spec`, `retry_with`, `retry_classic_spec` (`Rel cfg st'
+  (retryClassic s (pendView p))`), `retry_tcp_spec` (`Rel cfg st'
+  (retryTcp s (pendView p) (epView (serverRow p server)))`, any server
+  index below `serverCount p`).
+- `c55c2b6434`: `Remove.lean`: `remove_server_spec` (`Rel cfg st'
+  (removeServer s (pendView p) (epView (serverRow p server)) true)`: the
+  Rust takes the spec's `immediate` choice; the no-other-server branch is
+  `finish_spec`), through `others_live_rows`, `others_tried_rows`,
+  `othersLive_view`, `othersTried_view`, `leave_round_spec`,
+  `leaveRound_view`, `removedView_mark`, `sublist_eq_filter`.
+
+Each theorem is stated for any spec state the engine relates to, so the
+reply step applies it to `recordRtt s p route` (which changes only
+`rtts`) after `record_rtt_spec`. `message_step` will still owe, for
+`retryTcp` and `removeServer`, that `remoteFor s route` is a server of
+the lookup (an index below `serverCount p`): for UDP the matched attempt's
+remote, for TCP the connection's remote. That needs an invariant that
+every transmission's remote is one of its lookup's servers.
 
 Round 20 (main had not moved, `64c137f81d`):
 
@@ -350,6 +389,14 @@ Round 11 (main had not moved, `64c137f81d`):
   `rel_iff : Rel cfg st s ↔ Inv cfg st ∧ s = viewOf st`.
 
 ## Verdicts
+
+Fable round-20 check: no findings.
+
+Astra (`reviews-62b/findings/rebuild-engine-dns.md`): rechecked in round
+21, no finding without a verdict (unchanged since round 19). The strict
+lints section applies once main contains `rebuild/lints`; it does not yet
+(`git merge-base --is-ancestor rebuild/lints main` fails). The new code
+adds no two-state field or argument.
 
 Fable round-19 check (`64c137f81d..63526c9507`), both fixed in round 20:
 1. `malformed_step`'s FORMERR branch had no Lean run: confirmed (every run
@@ -657,16 +704,48 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    inputs (`Covered` removed), `wake`, Holds/Room.
 3. Round-19 follow-ups: both done in round 20 (`malformed_run`,
    `engine_malformed_run`; `tables_valid` in `Dns::new`).
-4. Next concrete pieces of step 4 that need no design-commit state, in
-   order: the reply-side row mutators for the header-decided outcomes,
-   each a Rust function with a `Rel … (spec s …)` theorem like
-   `reduce_row_spec` and `finish_spec`: `retryClassic` (`ednsFallback`),
-   `retryTcp` (`truncated`), `removeServer` and `consumeAttempt`
-   (`serverFault`); `finish` after `recordRtt` already exists
-   (`ednsFail`, `finish_spec`, `record_rtt_spec`). With
-   `classify_header_spec` and `reply_lookup_spec` these give the
-   `qr = true` constructors other than `finish` and `canonical`, which
-   need `chase` and the alias area (design commit).
+4. The reply-side row mutators for the header-decided outcomes. Done in
+   round 21: `retryClassic` (`ednsFallback`, `retry_classic_spec`),
+   `retryTcp` (`truncated`, `retry_tcp_spec`), `removeServer`
+   (`serverFault`, `remove_server_spec`). `finish` with a failure
+   (`ednsFail`, `.finish (.failed .truncated)`, and the header-decided
+   failures) is `finish_spec`. Left: `consumeAttempt`, the second half of
+   `serverFault`, which waits on a design point (Fable or the owner; it is
+   an engine-spec question, not a protocol one):
+   - The spec's `consumeAttempt` removes the answered transmission from
+     the lookup and leaves the output queue alone. A reply can arrive
+     while that transmission's query is still queued (the spec takes a
+     `message` input at any time; an off-path peer can send one). The
+     queued query then names no transmission. `Rel.output`'s `QueryLive`
+     needs every queued query to name a transmission of the lookup in its
+     slot, because the engine reads a queued query's question from that
+     slot when it drains it, and `finish` and the retries drop a lookup's
+     queued queries by slot (`QueryFor`), where the spec keeps a query
+     that names no transmission (`clearQueries` matches by route and ID).
+     So after `consumeAttempt` the engine cannot keep the spec's queue:
+     after a later `finish` the spec still sends the orphaned query, and
+     its slot may by then hold another lookup with another question.
+   - Options: (a) `Queued::Query` keeps its own question (as
+     `Output::Query` has since Astra DNS-3), and `finish` drops by route
+     and ID: about 260 more octets per queue entry, `Q` entries.
+     (b) Change the engine spec: `consumeAttempt` also drops the queued
+     query of the transmission it removes (it is a retransmission of a
+     query that is now answered; RFC 1035 section 7.1 and RFC 7766
+     section 7 give no reason to send it, and dropping it changes no
+     reply). This is a choice in `DnsEngineSpec.lean`, not the protocol
+     spec. Its proofs that mention `consumeAttempt` (`DnsEngineSpec`
+     around `serverFault`, `sameHeld`) need re-checking.
+     (c) Keep the answered transmission's row in the engine, unmatched,
+     until its query drains; it does not survive `finish` for the same
+     reason as above.
+     My recommendation is (b). Not implemented: it changes a spec file no
+     approved decision covers.
+   With `classify_header_spec` and `reply_lookup_spec` the done mutators
+   give the `qr = true` constructors other than `finish` with data,
+   `canonical` (both need `chase` and the alias area, design commit) and
+   `serverFault` (the point above). `message_step` also owes, for
+   `retryTcp` and `removeServer`, that `remoteFor s route` is a server of
+   the lookup (see round 21 under Done).
 5. Witness runs that need `Input::Message` (brief Checks 3): Fable
    round-13 finding 2 (replace the hand-built `witness`) and Astra 14:41
    DNS-H1's two runs (two sends on one route give no RTT sample; two
@@ -756,6 +835,30 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 21
+
+cargo test (37 pass), clippy `-D warnings` (`--no-deps`, all targets),
+fmt, `cargo xtask aeneas engine-dns` then `--check` (unchanged), no
+`^axiom` in the translation, full `lake build --wfail` of the package
+(4876 jobs, no `sorryAx`), `#print axioms` on `spend_spec`,
+`rel_set_row`, `rel_clear_row`, `reduce_row_spec`, `restart_spec`,
+`retry_with`, `retry_classic_spec`, `retry_tcp_spec`, `others_live_rows`,
+`others_tried_rows`, `othersLive_view`, `othersTried_view`,
+`leave_round_spec`, `leaveRound_view`, `removedView_mark`,
+`remove_server_spec`: at most `propext`, `Classical.choice`,
+`Quot.sound`. Gate (`gate.sh`, once, record
+`verify-runs/1795047246957253838.json`, path of this worktree, commit
+`c55c2b6434`): the same pin-check refusal as rounds 12 to 20 (`expected
+the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure.
+
+Process note: three commands this round broke the shell rules by
+mistake, all no-ops: `cat >> src/tests.rs.new < /dev/null` (an empty
+file, deleted at once), a `python3 -c "print(1)"` discarded to
+/dev/null, and a `cat > /dev/null < /dev/null`. Nothing in the
+repository was affected.
 
 ## Checks at the end of round 20
 
