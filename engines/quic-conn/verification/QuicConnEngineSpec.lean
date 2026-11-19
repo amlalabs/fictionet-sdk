@@ -2815,13 +2815,17 @@ since Initial packets lack authentication, and packets from a new peer address
 before the handshake is confirmed (section 9: "The design of QUIC relies on
 endpoints retaining a stable address for the duration of the handshake", and a
 peer "MUST NOT initiate connection migration before the handshake is
-confirmed"). -/
-def MayDiscard (s : Machine) (p : Packet) : Prop :=
-  ReceiveFull s p ∨ SmallInitial s p ∨ ClientToken s p ∨ p.destinationId ≠ p.leadId ∨
+confirmed"). The limits are this engine's (`ReceiveFull`); the rest is the
+peer's or the path's side (`PeerFault`). -/
+def PeerFault (s : Machine) (p : Packet) : Prop :=
+  SmallInitial s p ∨ ClientToken s p ∨ p.destinationId ≠ p.leadId ∨
   (p.source ≠ s.peerAddress ∧ s.phase ≠ .confirmed) ∨
   (p.source ≠ s.peerAddress ∧ (s.localParameters.map (·.disableActiveMigration)).getD false = true) ∨
   (p.space = .initial ∧
     ((∃ error, PacketError s p error) ∨ ∃ error, Frames (applyGeneration s p) p p.frames (.error error)))
+
+/-- The discard permissions above: a configured limit or the peer's side. -/
+def MayDiscard (s : Machine) (p : Packet) : Prop := ReceiveFull s p ∨ PeerFault s p
 
 /-- RFC 9000 sections 8.1, 8.2.1 and 8.2.2: a datagram carrying PATH_CHALLENGE
 or PATH_RESPONSE need not reach 1200 bytes when expanding it would exceed the
