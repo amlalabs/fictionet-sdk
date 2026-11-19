@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 15)
+# TCP engine lane: handoff (2026-11-18, round 16)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -956,6 +956,54 @@ still 64c137f81d (no merge needed).
    infrastructure failure as rounds 5 to 14, before any TCP file was
    checked. The coordinator needs to gate this tip.
 
+Round 16 (Fable check of round 15: no findings; every Astra finding in
+reviews-62b/findings/rebuild-engine-tcp.md already has a verdict below,
+so none was new):
+90. Rel carries the clock bound (a13c7e3d0a): `Body.clock : t.now <
+   horizon`. WakeRefines has the relation as its only premise; the Rust
+   clock stops at LAST = horizon - 1 and the machine's at the same place
+   (shell_bounded). `starts` (now = 0), `established_rel` (now = 10) and
+   `up_rel`/`down_rel` (copied) establish it.
+91. Wake.lean (1537c893d9), the seventh part of Machines.Refines:
+   - `next_deadline_spec`: Tcp::next_deadline is `TcpSpec.nextDeadline`
+     with each deadline as stored (`min d 2^63`). The table answer is the
+     heap root, least of its eight rows (`table_up`: core's
+     next_deadline_spec, timers_eq_root_cons, nextDeadline_eq_some_iff);
+     `rows_eq` reads the eight rows from TcbRel; the user timeout joins
+     only when `failure_ready`. Least values are compared by `Up`
+     (`up_ext`, `up_foldl`, `up_map_min`, `reorder`).
+   - `front_spec` (SentRing::front is the head of ringEntries) and
+     `failure_ready_spec` (failure_ready is `failureReady`, through
+     SentView).
+   - `work_room_spec` (work_room is `Engine.WorkRoom engineReserve`).
+   - `wake_spec`: core's `WakeRefines` for the trait instance and
+     `machine W start`, premise only `RelOver`.
+92. TcpEngineRefines/Shell.lean (9d0f094bbb), Astra TCP-S2 and step 7's
+   first statement: `time_spec`: the translated `Tcp::time` is
+   `TcpSpec.Clock engineReserve c engineReserve.polls` at `TcpSpec.target
+   clock now` and keeps Rel, by `time_loop_spec` (induction on turns
+   left: rest, stall, service, out; flag `did || flag`). `advance_rel`
+   (Tcb::advance is `TcpSpec.advance` under Rel), `next_least`,
+   `next_none`, `last_spec`. The poll itself is the hypothesis
+   `PollEvent W ..`, stated as the trunk's poll_event wrapper conclusion
+   (Rel, TcpSpec.Mid, Clear, reopenTimeWait = false, WorkRoom, now <=
+   target < horizon give poll_event = ok s' with Rel to `enqueue (step ..
+   target .poll)`); refines_of_cores discharges it from the poll core.
+93. TcpEngineRefines/Trunk.lean (432ff0d5ff), step 5's first statement:
+   `BeforeRel` (the fields `finalize` reads before the event: state,
+   SND.UNA/NXT/WND, user and persist deadlines as stored, cwnd, the
+   queue head through SentRel, the timestamp state) and `before_spec`
+   (from any `Body W s t`). `deadline_spec` (Tcb::deadline is the row as
+   stored).
+94. #print axioms of every round-16 theorem: propext, Classical.choice,
+   Quot.sound at most. `lake build --wfail` of the whole package (5200
+   jobs) passes at 432ff0d5ff. No Rust change this round.
+95. Local gate on 432ff0d5ff (record verify-runs/1795048411132344185.json,
+   this worktree and commit): translations unchanged and passed; Lake
+   startup failed ("Lake did not complete its protocol"), the same
+   infrastructure failure as rounds 5 to 15, before any TCP file was
+   checked. The coordinator needs to gate this tip.
+
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
 
@@ -1099,50 +1147,45 @@ Round 1B (the machine spec): finished. Round 2 (the relation): written, in
 the build, inhabited at the machine's start by a run of the translated
 `Tcp::new` (`start_rel`) and at a hand-built live connection from an
 accepted configuration that meets that start's `Inv` (`established_rel`).
-Round 3A: `starts_machine`, both HoldsRefines, both SourceRefines, both
-RoomRefines and Domain.lean are proved (item 87). Left of 3A:
+Round 3A (plan step 4): finished in round 16. `starts_machine`, both
+HoldsRefines, both SourceRefines, both RoomRefines, `wake_spec`
+(WakeRefines), `next_deadline_spec` and Domain.lean are proved. Step 7's
+`time_spec` (the clock loop against `Clock`, TCP-S2) is proved over the
+hypothesis `PollEvent`. Next, in order:
 
-1. Round 3A, rest:
-   a. `next_deadline_spec` and `wake_spec` (WakeRefines). What they need,
-      found this round:
-      - Rel has no clock bound, and WakeRefines' only premise is the
-        relation. With `now ≥ 2^63` (far) a stored deadline `min d far ≤
-        now` gives `some 0` where the spec's `d ≤ now` is false and
-        `d ≥ horizon` gives `none`. So add `now < horizon` to Rel (a
-        `Body` field; every step keeps it, `shell_bounded`; `starts` has
-        now = 0, `established_rel` now = 10; `up_rel`/`down_rel` copy it).
-        Below the horizon `stored_due` already gives the comparison.
-      - The timer table's `next_deadline` is the least `specDeadline` of
-        the rows (core: `next_deadline_spec`, `Matches`,
-        `TimerTable.nextDeadline_eq_some_iff`, `key_lt_of_matches`); the
-        TCP rows are the eight of `deadlines` (TcbRel.pending .. keep, each
-        `storedRow` = `d.map (min · far)`).
-      - `failure_ready` (front of the sent ring, transmissions - 1 > r1) is
-        `failureReady` (head of `outstanding`): needs `SentRing.front`
-        against `SentView` (Send fork piece, or prove it here).
-      - Then `Tcp.next_deadline = ok ((nextDeadline t).map (min · far))`
-        (as a U64), and wake: work_room is `WorkRoom engineReserve`
-        (spent_spec + free_spec at 4, 4), owed from `Rel.owed`, the
-        HORIZON comparison from the clock bound.
-   b. The time loop against `Clock` (TCP-S2), then the two StepRefines
-      (they need the trunk and the cores).
-2. Fable finding 3 of round 10 (retryBelow in the frozen file): waiting on
+1. Step 5, the trunk (TcpEngineRefines/Trunk.lean; `before_spec` is done):
+   `finish_segment_spec` (is `decorate`), `queue_segment_spec` (one fold
+   step of `enqueue`), `finish_effects_spec` (is `finishEffects` then the
+   fold, under `room_fits`), `timers_spec` and `finalize_spec` (is
+   `TcpSpec.finalize` from `BeforeRel`, every deadline through `stored`),
+   then the wrappers `command_event_spec`, `below_event_spec`,
+   `poll_event_spec` (its conclusion is `PollEvent`'s), `dispatch_event_spec`,
+   `deliver_event_spec`, `finish_batch_event_spec`, each over a
+   `CommandCore`/`BelowCore`/own-event hypothesis that takes `Mid` to
+   `Mid` with `stepCore`'s result. Accept: the wrapper instantiated with
+   `passiveOpen` and `status` with no hypothesis left.
+2. Step 7, the rest of the shell (TcpEngineRefines/Shell.lean):
+   `settle_spec` (is `TcpSpec.Settle`; needs reads `dispatch_count` =
+   `ownCount`, `dispatch_would` = `ownWould`, `deliverable` =
+   `Deliverable`, `fin_ready` = `finReady`, the quiet test, and the owed
+   computation), the two `step_loop_spec`s, then `refines_of_cores`.
+   `time_spec` is done.
+3. Fable finding 3 of round 10 (retryBelow in the frozen file): waiting on
    the coordinator (item 65). `valid_retries_spec` already uses
    `retry_below_spec`, so nothing on this side changes when it lands.
-3. The byte-stream promise (the text given up is the peer's in-order
+4. The byte-stream promise (the text given up is the peer's in-order
    stream): needs the receive-stream invariant; not stated.
-4. E10 for the machine is `shell_stamps` (item 70): every core gets
+5. E10 for the machine is `shell_stamps` (item 70): every core gets
    `Body.stale`'s spec half and `SentView.stamps`' left-to-right half for a
    reachable state from it.
-5. Round 3B: the three forks (Receive, Send, Board and RTT), each against
+6. Round 3B: the three forks (Receive, Send, Board and RTT), each against
    the views of round 2. The Send fork also proves the rest of Astra 14:41
    TCP-H1 (item 73: the gather ring's length framed through
    push/release/reset, and a write that passes the guard fits;
    `ranges_new_view` gives the length at the start). The RTT fork's three
    RttRel cases and retry_below_spec are done.
-6. After that: the trunk (one finalize/enqueue lifting theorem over `Mid`:
-   TCP-S3), the handshake, the shell loops and refines_of_cores, the cores,
-   the top theorem and the witness runs.
+7. Step 6 (handshake_run), the 30 cores in the forks, the top theorem and
+   the witness runs (step 8).
 
 Witness runs ("the witness run does nothing" findings): one open, Fable
 round-12 finding 2's full fix (item 80) and round-13 finding 4 (item 86),
@@ -1152,11 +1195,12 @@ the same item: a live connection reached by a run from `start_rel`
 runs once the handshake and data cores exist; then delete or demote
 `established_rel`.
 
-Count at the end of round 15: parts of Machines.Refines proved 6 of 9 (up,
-down, roomBelow, roomAbove, holdsUp, holdsDown), plus the constructor
-`Machines.Starts` (`starts_machine`); left: wake, and the two steps (below,
-above); event cores proved 0 of 30; witness runs built: 0 machine runs (the
-start is reached by `start_rel`, a run of `Tcp::new` only).
+Count at the end of round 16: parts of Machines.Refines proved 7 of 9 (up,
+down, roomBelow, roomAbove, holdsUp, holdsDown, wake), plus the constructor
+`Machines.Starts` (`starts_machine`); left: the two steps (below, above),
+which need the trunk, settle, the step loops and the cores. Event cores
+proved 0 of 30; witness runs built: 0 machine runs (the start is reached
+by `start_rel`, a run of `Tcp::new` only).
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
