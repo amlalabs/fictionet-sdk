@@ -40,7 +40,7 @@ def domain_names.decimal_label_loop.body
     then
       let i1 ← value * 10#u16
       let i2 ← byte - 48#u8
-      let i3 ← lift (UScalar.cast .U16 i2)
+      let i3 ← lift (core.convert.num.FromU16U8.from i2)
       let value1 ← i1 + i3
       if value1 > 255#u16
       then ok (done false)

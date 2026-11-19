@@ -407,7 +407,9 @@ theorem open_spec {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Byt
     (bytes tag : Slice U8) :
     packet.open I fr m lim seq bytes tag ⦃ r => Opened fr mac lim seq bytes tag r ⦄ := by
   unfold packet.open
-  simp only [packet.HEADER_LEN]
+  have widen (byte : U8) :
+      core.convert.num.FromU64U8.from byte = UScalar.cast .U64 byte := rfl
+  simp only [packet.HEADER_LEN, widen]
   split
   · rename_i hshort
     simp only [WP.spec_ok, Opened]
@@ -471,15 +473,6 @@ theorem open_spec {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Byt
       · rename_i h
         simp only [Opened]
         rintro ⟨pl, hp⟩
-        obtain ⟨-, -, fa, -, -, -⟩ := hfacts pl hp
-        simp only [bne_iff_ne, ne_eq] at h
-        apply h
-        apply UScalar.eq_of_val_eq
-        rw [i19_post, i17_post, cast_u64, hlv, i18_post]
-        simpa using fa
-      · rename_i h
-        simp only [Opened]
-        rintro ⟨pl, hp⟩
         obtain ⟨-, -, -, ft, -, -⟩ := hfacts pl hp
         simp only [bne_iff_ne, ne_eq] at h
         apply h
@@ -496,22 +489,20 @@ theorem open_spec {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Byt
         have := Slice.len_val tag
         simp only [Slice.length] at this
         scalar_tac
-      · have halignok : ¬(i19 != 0#u64) = true := ‹_›
+      · have halignok : b = true := ‹_›
         have htagok : ¬(tag.len != fr.mac_len) = true := ‹_›
         have hlimok : ¬bytes.len > lim := ‹_›
-        have hroom : ¬tag.len > i22 := ‹_›
+        have hroom : ¬tag.len > i21 := ‹_›
         have halign : (5 + rest.length) % max fr.block.val 8 = 0 := by
-          simp only [bne_iff_ne, ne_eq, Decidable.not_not] at halignok
-          have := congrArg UScalar.val halignok
-          rw [i19_post, i17_post, cast_u64, hlv, i18_post] at this
-          exact this
+          rw [b_post, i17_post, cast_u64, hlv, i18_post] at halignok
+          exact halignok
         have htag : tag.val.length = fr.mac_len.val := by
           simp only [bne_iff_ne, ne_eq, Decidable.not_not] at htagok
           have := congrArg UScalar.val htagok
           rw [Slice.len_val] at this
           exact this
         have hlim : 5 + rest.length + tag.val.length ≤ lim.val := by
-          have h1 : tag.val.length ≤ i22.val := by
+          have h1 : tag.val.length ≤ i21.val := by
             have := mt (UScalar.lt_equiv _ _).mpr hroom
             rw [Slice.len_val] at this
             simp only [Slice.length] at this
@@ -520,12 +511,12 @@ theorem open_spec {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Byt
         step with law.check seq bytes tag
         split
         · rename_i hb
-          rw [hb] at b_post
+          rw [hb] at b1_post
           have hmac : octs tag.val = mac seq.val (octs (x0 :: x1 :: x2 :: x3 :: x4 :: rest)) := by
-            rw [← hl]; exact of_decide_eq_true b_post.symm
+            rw [← hl]; exact of_decide_eq_true b1_post.symm
           step*
           simp only [Opened]
-          have hend : i23.val = 5 + rest.length - x4.val := by scalar_tac
+          have hend : i22.val = 5 + rest.length - x4.val := by scalar_tac
           refine ⟨rfl, by omega, by rw [hlen]; omega, ?_⟩
           rw [hend, hl]
           have hd : (x0 :: x1 :: x2 :: x3 :: x4 :: rest).drop 5 = rest := rfl
@@ -535,8 +526,15 @@ theorem open_spec {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Byt
           simp only [WP.spec_ok, Opened]
           rintro ⟨pl, hp⟩
           obtain ⟨-, -, -, -, -, hmac⟩ := hfacts pl hp
-          have : b = true := by rw [b_post]; exact decide_eq_true hmac
+          have : b1 = true := by rw [b1_post]; exact decide_eq_true hmac
           exact hb this
+      · rename_i h
+        simp only [Opened]
+        rintro ⟨pl, hp⟩
+        obtain ⟨-, -, fa, -, -, -⟩ := hfacts pl hp
+        apply h
+        rw [b_post, i17_post, cast_u64, hlv, i18_post]
+        exact fa
 
 /-! ## The codec obligations on packets
 

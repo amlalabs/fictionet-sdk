@@ -57,4 +57,7 @@ line per exchange, recorded by a relay between the client and the server).
   mechanism) and MUST NOT do so unless this behavior has been configured
   explicitly." The zone is unsigned, was read from a local file, and no
   such policy is configured. The spec states the rule in `AdResponseRule`
-  and `AuthenticByPolicy`.
+  and `AuthenticByPolicy`, applied to a non-validating server by
+  `ServerResponseRules (fun _ => False)`. The capture (BIND record 16) breaks
+  it: `DnsTrace.Traces.Bind.bind16_reply_breaks_ad_rule` in
+  `specs/tracecheck/DnsTrace/AdRule.lean`.

@@ -56,6 +56,7 @@ structure dns_message.ReadMessage where
   «section» : Std.Usize
   «name» : dns_message.Name
   scan : dns_message.NameScan
+  labels : Array (Std.U16 × Std.U8) 128#usize
   fixed : Array Std.U16 5#usize
   «have» : Std.Usize
   record : dns_message.Record
@@ -72,7 +73,8 @@ def dns_message.Message.parser : Result dns_message.ReadMessage := do
   let a := Array.repeat 16384#usize 0#u8
   let a1 := Array.repeat 4#usize 0#u16
   let ns ← dns_message.NameScan.new 12#usize
-  let a2 := Array.repeat 5#usize 0#u16
+  let a2 := Array.repeat 128#usize (0#u16, 0#u8)
+  let a3 := Array.repeat 5#usize 0#u16
   ok
     {
       header := r,
@@ -83,7 +85,8 @@ def dns_message.Message.parser : Result dns_message.ReadMessage := do
       «section» := 0#usize,
       «name» := { wire := fictionet_codec.parse.Span.EMPTY },
       scan := ns,
-      fixed := a2,
+      labels := a2,
+      fixed := a3,
       «have» := 0#usize,
       record :=
         {

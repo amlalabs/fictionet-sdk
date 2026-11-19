@@ -215,7 +215,7 @@ theorem badHelloChecks :
     rw [offeredDecodes] at dec
     cases dec
     rfl
-  · refine ⟨by simp [badHello], ?_, by simp [badStart, goodNil]⟩
+  · refine ⟨by simp [badHello], ?_, by simp [badStart, goodNil, goodCons, quicChecks, serverConfig, config]⟩
     intro ns h
     obtain ⟨d, f, _⟩ := h
     simp [badHello] at f
@@ -323,14 +323,37 @@ theorem badAbortStep :
     Step badCodec crypto pskConfig badHeard (badInputs 1) (erase badHeard) (badEffects 1) := by
   obtain ⟨failed, closed, _, phase, _, _, _, _, epoch⟩ := badHeard_fields
   have abort : Abort badCodec crypto pskConfig badHeard 51 (erase badHeard) (badEffects 1) :=
-    Abort.alert badHeard { badHeard with outgoingFragment := [] } 51 alertWire closed
+    Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
       (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
-        { badHeard with outgoingFragment := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
+        { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
         (by simp [recordTraffic, epoch]) (by decide) (by decide) (Or.inl rfl)
         (by simp +decide [SendContentOk]))
   exact Step.invalidSelectedBinder badHeard (erase badHeard) pskReply (badEffects 1)
     failed closed (by simp [serverConfig]) phase pskReplyNotRetry
     (by simp +decide) badServerChecks badSenderChecks binderFails abort
+
+/-- Review finding S4 (RFC 8446 section 4.2.11): asked to send the same
+ServerHello as a flight of one, the server takes the same fatal step, to
+the same erased state with the same effects as the direct send, and every
+step it can take on that request is that decrypt_error abort. -/
+theorem badFlightAbortStep :
+    Step badCodec crypto pskConfig badHeard (.sendFlight [.serverHello pskReply]) (erase badHeard)
+        (badEffects 1) ∧
+      ∀ d effects, Step badCodec crypto pskConfig badHeard (.sendFlight [.serverHello pskReply])
+        d effects → Abort badCodec crypto pskConfig badHeard 51 d effects := by
+  obtain ⟨failed, closed, _, phase, _, _, _, _, epoch⟩ := badHeard_fields
+  have abort : Abort badCodec crypto pskConfig badHeard 51 (erase badHeard) (badEffects 1) :=
+    Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
+      (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
+        { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
+        (by simp [recordTraffic, epoch]) (by decide) (by decide) (Or.inl rfl)
+        (by simp +decide [SendContentOk]))
+  refine ⟨Step.invalidSelectedBinderFlight badHeard (erase badHeard) pskReply (badEffects 1)
+    failed closed (by simp [serverConfig]) phase pskReplyNotRetry
+    (by simp +decide) badServerChecks badSenderChecks binderFails abort, fun d effects step => ?_⟩
+  exact (step.badBinder (Or.inr rfl) pskReplyNotRetry binderFails).2.2.2.2.2
+
+#print axioms badFlightAbortStep
 
 /-- The failed server ignores every later record. -/
 theorem erasedFailed : (erase badHeard).failed = true := rfl
@@ -374,7 +397,7 @@ theorem binderRun_badBinderReplyOk :
   have state : r.states 1 = badHeard := congrArg (fun x => x.states 1) hr
   have bad := binderFails
   rw [← state] at bad
-  exact ⟨r, hr, input, r.badBinderReplyOk limits input (by simp +decide) bad⟩
+  exact ⟨r, hr, input, r.badBinderReplyOk limits (Or.inl input) (by simp +decide) bad⟩
 
 #print axioms binderRun_badBinderReplyOk
 

@@ -72,21 +72,27 @@ pub enum Reason {
 /// A dropped packet and why.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Dropped<P> {
+    /// The packet, handed back.
     pub packet: P,
+    /// Why it was dropped.
     pub reason: Reason,
 }
 
 /// Packets dropped, by reason.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
+    /// Drops for `Reason::Malformed`.
     pub malformed: u64,
+    /// Drops for `Reason::Unrouted`.
     pub unrouted: u64,
+    /// Drops for `Reason::Full`.
     pub full: u64,
+    /// Drops for `Reason::Condition`.
     pub condition: u64,
 }
 
 impl Counts {
-    fn count(&mut self, reason: Reason) {
+    const fn count(&mut self, reason: Reason) {
         match reason {
             Reason::Malformed => self.malformed += 1,
             Reason::Unrouted => self.unrouted += 1,
@@ -99,8 +105,11 @@ impl Counts {
 /// A received packet with its network-assigned origin and occurrence.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Delivery<P> {
+    /// The port the packet was sent from.
     pub source: usize,
+    /// Its place in the order the network took packets, counting from 0.
     pub ordinal: u64,
+    /// The packet, unchanged.
     pub packet: P,
 }
 
@@ -110,16 +119,16 @@ struct Due<P> {
     packet: P,
     source: usize,
     ordinal: u64,
-    due: u128,
+    deadline: u128,
 }
 
 /// Earliest due first, first taken among equals.
 impl<P> Before for Due<P> {
     fn before(&self, other: &Self) -> bool {
-        if self.due < other.due {
+        if self.deadline < other.deadline {
             return true;
         }
-        if other.due < self.due {
+        if other.deadline < self.deadline {
             return false;
         }
         self.ordinal < other.ordinal
@@ -212,13 +221,13 @@ pub struct Network<P> {
 }
 
 /// The later of a due time and now.
-fn later(due: u128, now: Time) -> u128 {
+const fn later(due: u128, now: Time) -> u128 {
     let now = now.0 as u128;
     if due < now { now } else { due }
 }
 
 /// The earlier of `best` and `at`; `None` is never.
-fn sooner(best: Option<u128>, at: u128) -> Option<u128> {
+const fn sooner(best: Option<u128>, at: u128) -> Option<u128> {
     match best {
         Some(earlier) => {
             if earlier <= at {
@@ -233,6 +242,7 @@ fn sooner(best: Option<u128>, at: u128) -> Option<u128> {
 
 impl<P> Network<P> {
     /// A network with nothing in it, at time zero.
+    #[must_use]
     pub fn new(config: Config) -> Self {
         let mut lanes = Vec::new();
         while lanes.len() < config.ports() {
@@ -277,37 +287,44 @@ impl<P> Network<P> {
     /// The network as seen from `port`: what is stepped in next is sent by
     /// that host, and what is pulled next is for it. A port with no link
     /// sends and gets nothing.
-    pub fn at(&mut self, port: usize) -> &mut Self {
+    pub const fn at(&mut self, port: usize) -> &mut Self {
         self.at = port;
         self
     }
 
-    pub fn config(&self) -> &Config {
+    /// The configuration the network was made from.
+    #[must_use]
+    pub const fn config(&self) -> &Config {
         &self.config
     }
 
     /// The network's time: the latest a step has brought it to.
-    pub fn now(&self) -> Time {
+    #[must_use]
+    pub const fn now(&self) -> Time {
         self.now
     }
 
     /// Every packet the network has taken. At `u64::MAX` it takes no more.
-    pub fn taken(&self) -> u64 {
+    #[must_use]
+    pub const fn taken(&self) -> u64 {
         self.taken
     }
 
     /// Every packet a host has pulled.
-    pub fn delivered(&self) -> u64 {
+    #[must_use]
+    pub const fn delivered(&self) -> u64 {
         self.delivered
     }
 
     /// Every packet dropped, by reason.
-    pub fn drops(&self) -> Counts {
+    #[must_use]
+    pub const fn drops(&self) -> Counts {
         self.drops
     }
 
     /// The packets in links now. Taken is delivered plus dropped plus held.
-    pub fn held(&self) -> u64 {
+    #[must_use]
+    pub const fn held(&self) -> u64 {
         self.held
     }
 
@@ -325,7 +342,7 @@ impl<P> Network<P> {
 
     /// Looks again at each pair whose next window start or stop has come.
     fn settle(&mut self) {
-        let now = self.now.0 as u128;
+        let now = u128::from(self.now.0);
         loop {
             let Some((pair, edge)) = self.edges.least() else {
                 return;
@@ -345,7 +362,7 @@ impl<P> Network<P> {
         match phase.effect {
             Condition::Hold => {
                 if let Some(until) = phase.until {
-                    self.edges.set(pair, until.0 as u128);
+                    self.edges.set(pair, u128::from(until.0));
                 }
             }
             Condition::Open(extra) => self.release(pair, extra),
@@ -367,14 +384,14 @@ impl<P> Network<P> {
         let mut at = 0;
         while at < self.holds[pair].len {
             if let Some(waiting) = self.holds[pair].rows[at].take() {
-                let due = later(waiting.base, self.now) + extra as u128;
+                let due = later(waiting.base, self.now) + u128::from(extra);
                 self.schedule(
                     target,
                     Due {
                         packet: waiting.packet,
                         source: waiting.source,
                         ordinal: waiting.ordinal,
-                        due,
+                        deadline: due,
                     },
                 );
             }
@@ -402,16 +419,13 @@ impl<P> Network<P> {
             } else {
                 None
             };
-            match following {
-                Some(ordinal) => {
-                    self.holds[pair].next = at + 1;
-                    heap::push(&mut self.drops_due, self.dropping, Head { ordinal, pair });
-                    self.dropping += 1;
-                }
-                None => {
-                    self.holds[pair].len = 0;
-                    self.holds[pair].next = 0;
-                }
+            if let Some(ordinal) = following {
+                self.holds[pair].next = at + 1;
+                heap::push(&mut self.drops_due, self.dropping, Head { ordinal, pair });
+                self.dropping += 1;
+            } else {
+                self.holds[pair].len = 0;
+                self.holds[pair].next = 0;
             }
             if let Some(waiting) = waiting {
                 let target = self.config.target(pair);
@@ -433,7 +447,7 @@ impl<P> Network<P> {
         heap::push(&mut lane.rows, lane.scheduled, row);
         lane.scheduled += 1;
         let first = match &lane.rows[0] {
-            Some(first) => first.due,
+            Some(first) => first.deadline,
             None => return,
         };
         self.firsts.set(target, first);
@@ -453,7 +467,7 @@ impl<P> Network<P> {
         let Some(far) = self.config.link(target) else {
             return Fate::Drop(Reason::Unrouted);
         };
-        let base = self.now.0 as u128 + near.delay as u128 + far.delay as u128;
+        let base = u128::from(self.now.0) + u128::from(near.delay) + u128::from(far.delay);
         let Some(pair) = self.config.pair(source, target) else {
             return self.room(target, far, Fate::Due { target, due: base });
         };
@@ -465,7 +479,7 @@ impl<P> Network<P> {
                 far,
                 Fate::Due {
                     target,
-                    due: base + extra as u128,
+                    due: base + u128::from(extra),
                 },
             ),
             Condition::Hold => self.room(
@@ -495,13 +509,13 @@ impl<P> Network<P> {
         if port >= self.lanes.len() {
             return None;
         }
-        let now = self.now.0 as u128;
+        let now = u128::from(self.now.0);
         let lane = &mut self.lanes[port];
         if lane.scheduled == 0 {
             return None;
         }
         let due = match &lane.rows[0] {
-            Some(first) => first.due,
+            Some(first) => first.deadline,
             None => return None,
         };
         if now < due {
@@ -516,7 +530,7 @@ impl<P> Network<P> {
             None
         } else {
             match &lane.rows[0] {
-                Some(first) => Some(first.due),
+                Some(first) => Some(first.deadline),
                 None => None,
             }
         };
@@ -606,7 +620,7 @@ impl<P: AsRef<[u8]>> Network<P> {
                         packet,
                         source: self.at,
                         ordinal,
-                        due,
+                        deadline: due,
                     },
                 );
             }
@@ -629,7 +643,7 @@ impl<P: AsRef<[u8]>> Network<P> {
                 hold.len += 1;
                 if hold.len == 1 {
                     if let Some(until) = until {
-                        self.edges.set(pair, until.0 as u128);
+                        self.edges.set(pair, u128::from(until.0));
                     }
                 }
             }

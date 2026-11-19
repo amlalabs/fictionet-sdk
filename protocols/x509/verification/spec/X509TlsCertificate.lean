@@ -63,11 +63,15 @@ def Authenticated (cfg : Config) (store : TrustStore) (time : DateTime)
 
 /-- A TLS certificate service may choose any valid path. Its successful
 result must come from that path, and it must succeed when a valid path
-exists among the configured and presented inputs. A failure it reports is
-the path algorithm's own (section 6.1): the failure `validate` gives for a
-path the service could have selected, or `pathInput` when it names no such
-path. So a service cannot report `revoked` (section 6.1.3(a)(3)) unless a
-selectable path fails with it. -/
+exists among the configured and presented inputs. A failure it reports
+falls in one of three categories, each with its evidence (section 6.1):
+* no trusted chain: `pathInput`, only when no path can be selected from
+  the trust store and the presented certificates;
+* a failed path: the failure `validate` gives for a path the service could
+  have selected, so it cannot report `revoked` (section 6.1.3(a)(3)) unless
+  a selectable path fails with it;
+* a valid path whose target fails the peer's identity or key usage:
+  `identity`. -/
 structure ServiceOk (cfg : Config) (store : TrustStore)
     (check : DateTime → Peer → List Bytes → Except Failure Result) : Prop where
   sound : ∀ time peer entries result, check time peer entries = .ok result →
@@ -75,8 +79,12 @@ structure ServiceOk (cfg : Config) (store : TrustStore)
   complete : ∀ time peer entries, (∃ result, Authenticated cfg store time peer entries result) →
     ∃ result, check time peer entries = .ok result
   failure : ∀ time peer entries f, check time peer entries = .error f →
-    f = .pathInput ∨
-      ∃ anchor path, SelectedPath store entries anchor path ∧ validate cfg anchor time path = .error f
+    (f = .pathInput ∧ ¬ ∃ anchor path, SelectedPath store entries anchor path) ∨
+      (∃ anchor path, SelectedPath store entries anchor path ∧
+        validate cfg anchor time path = .error f) ∨
+      (f = .identity ∧ ∃ anchor path result, SelectedPath store entries anchor path ∧
+        Validates cfg anchor time path result ∧
+        ¬ (peer.matches path.target ∧ signingAllowed peer path.target))
 
 /-- The DNS-only identity check for the saved leaf of a previously
 authenticated TLS session. The caller preserves that session binding. -/
