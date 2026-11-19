@@ -6,6 +6,7 @@ import TcpEngineRefines.Lift
 import TcpEngineRefines.SignedLift
 import TcpEngineRefines.TcbReads
 import TcpEngineRefines.Receive.Accept
+import TcpEngineRefines.Events.Paws
 
 /-! # What an emitted segment records (the second half of `finish_segment`)
 
@@ -274,8 +275,261 @@ theorem record_sacks_loop_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel 
     simp only [go, ↓reduceIte, hb, hx, hy, hh1, hi1, bind_ok]
     exact hrun
 
+/-- Every entry of a chain starts at or after its low end and has sequence
+space. -/
+theorem chain_entries : ∀ (lo hi : Int) (l : List TcpSpec.Sent), TcpSpec.SendReach.Chain lo hi l →
+    ∀ s ∈ l, lo ≤ s.start ∧ 0 < s.length
+  | _, _, [], _ => by simp
+  | lo, hi, s :: rest, ⟨hs, hp, tail⟩ => by
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ⟨by omega, hp⟩
+    · have := chain_entries _ _ rest tail x hx
+      omega
+
+theorem forall2_getElem {α β : Type} {R : α → β → Prop} :
+    ∀ {l1 : List α} {l2 : List β}, List.Forall₂ R l1 l2 →
+      ∀ {j : Nat} (h1 : j < l1.length) (h2 : j < l2.length), R l1[j] l2[j]
+  | _, _, .nil, _, h1, _ => absurd h1 (by simp)
+  | _, _, .cons r rest, j, h1, h2 => by
+    cases j with
+    | zero => exact r
+    | succ k => exact forall2_getElem rest (by simpa using h1) (by simpa using h2)
+
+/-- A view with the same records in another order is the same view. -/
+theorem sentView_perm {q : send.SentRing SENT} {base : Int} {text : List UInt8}
+    {out : List TcpSpec.Sent} {l l' : List (UInt32 × TcpSpec.Tick × Int)}
+    (v : SentView q base text out l) (perm : l.Perm l') : SentView q base text out l' :=
+  { v with
+    stamps := fun h => by rw [← perm.mem_iff]; exact v.stamps h
+    keyed := (perm.map _).nodup_iff.mp v.keyed }
+
+/-- RFC 7323 section 4 (`recordSegment`'s `tsHistory`): `stamp_entry`
+stamps the queue entry holding the segment's end with the segment's
+timestamp (or clears its stamp), keyed by the entry's end, exactly as the
+spec records it under `entryEnd`; nothing else changes. -/
+theorem stamp_entry_spec (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {base : Int} {text : List UInt8} (r : TcbRel s.tcb t)
+    (sv : SentView s.sent base text t.outstanding (liveStamps t))
+    {lo hi : Int} (chain : TcpSpec.SendReach.Chain lo hi t.outstanding) (hlo : t.sndUna ≤ lo)
+    (hhi : hi < 2 ^ 64) (p : types.Segment B) (exact : PayloadExact W.view p.payload)
+    (short : (segment W.view p).data.length < 2 ^ 33)
+    (rst : (segment W.view p).rst = false)
+    (sent : 0 < TcpSpec.segmentLength (segment W.view p) → 2 ^ 32 ≤ t.sndNext)
+    (high : t.sndNext < 2 ^ 63) :
+    ∃ sr, rules.Tcp.stamp_entry W.asRef W.asMut W.clone W.services s p = ok { s with sent := sr } ∧
+      SentView sr base text t.outstanding
+        (liveStamps (TcpSpec.recordSegment t (segment W.view p))) := by
+  have hn := r.sndNext
+  have hu := r.sndUna
+  have hnow := r.now
+  unfold spos at hn hu
+  have live_eq : liveStamps (TcpSpec.recordSegment t (segment W.view p)) =
+      (TcpSpec.recordSegment t (segment W.view p)).tsHistory.filter
+        (fun h => decide (t.sndUna < h.2.2)) := rfl
+  obtain ⟨n, hnx, hnv⟩ := segment_length_spec W p exact
+  rw [longText_short short] at hnv
+  have hlen : n.val = TcpSpec.segmentLength (segment W.view p) := by
+    rw [hnv]; rfl
+  -- The spec's history when the record is unchanged.
+  have same : ∀ (k : (TcpSpec.recordSegment t (segment W.view p)).tsHistory = t.tsHistory),
+      SentView s.sent base text t.outstanding
+        (liveStamps (TcpSpec.recordSegment t (segment W.view p))) := by
+    intro k
+    rw [live_eq, k]
+    exact sv
+  by_cases zero : n.val = 0
+  · refine ⟨s.sent, ?_, same (by simp [TcpSpec.recordSegment, rst, ← hlen, zero])⟩
+    unfold rules.Tcp.stamp_entry
+    have : ¬ n > 0#u64 := by intro h; have : 0 < n.val := h; omega
+    simp only [hnx, bind_ok, this, ↓reduceIte]
+  have pos' : 0 < TcpSpec.segmentLength (segment W.view p) := by omega
+  have low := sent pos'
+  obtain ⟨i, hi, hiv⟩ := TableProofs.ok_of_spec
+    (lift_seq_spec s.tcb.snd_next p.seq (by omega) (by omega))
+  rw [hn] at hiv
+  have hrange := TcpSpec.liftSeq_range t.sndNext (seq p.seq)
+  have hnb : n.val < 2 ^ 33 + 2 := by
+    rw [hlen]; unfold TcpSpec.segmentLength; split <;> split <;> omega
+  obtain ⟨e, he, hev⟩ := add_ok i n (by omega)
+  have hpos : n > 0#u64 := by show 0 < n.val; omega
+  have endv : (e.val : Int) = TcpSpec.liftSeq t.sndNext (segment W.view p).seq +
+      TcpSpec.segmentLength (segment W.view p) := by
+    rw [hev]; push_cast; rw [hiv, hlen]; rfl
+  have ents := chain_entries _ _ _ chain
+  have hchain := (chain_contig _ _ _ chain).2
+  by_cases above : s.tcb.snd_una < e
+  swap
+  · -- At or below SND.UNA: no entry holds the end.
+    have hea : (e.val : Int) ≤ t.sndUna := by
+      have : ¬ s.tcb.snd_una.val < e.val := above
+      omega
+    have none : TcpSpec.entryEnd t (TcpSpec.liftSeq t.sndNext (segment W.view p).seq +
+        TcpSpec.segmentLength (segment W.view p)) = none := by
+      unfold TcpSpec.entryEnd
+      rw [Option.map_eq_none_iff, List.find?_eq_none]
+      intro x hx
+      have := ents x hx
+      simp only [decide_eq_true_eq, not_and, not_le]
+      intro hlt
+      omega
+    refine ⟨s.sent, ?_, same (by simp only [TcpSpec.recordSegment, rst, Bool.false_or, none, ite_self])⟩
+    unfold rules.Tcp.stamp_entry
+    simp only [hnx, bind_ok, hpos, ↓reduceIte, hi, he, above]
+  obtain ⟨o, ho, hov⟩ := find_holding_spec sv chain hhi e
+  have hfind := List.find?_eq_bind_findIdx?_getElem? (xs := t.outstanding)
+    (p := fun x => decide (x.start < (e.val : Int) ∧ (e.val : Int) ≤ x.start + x.length))
+  cases o with
+  | none =>
+    have none : TcpSpec.entryEnd t (TcpSpec.liftSeq t.sndNext (segment W.view p).seq +
+        TcpSpec.segmentLength (segment W.view p)) = none := by
+      unfold TcpSpec.entryEnd
+      rw [← endv, hfind, ← hov]
+      rfl
+    refine ⟨s.sent, ?_, same (by simp only [TcpSpec.recordSegment, rst, Bool.false_or, none, ite_self])⟩
+    unfold rules.Tcp.stamp_entry
+    simp only [hnx, bind_ok, hpos, ↓reduceIte, hi, he, above, ho]
+  | some j =>
+    have hfi : t.outstanding.findIdx?
+        (fun x => decide (x.start < (e.val : Int) ∧ (e.val : Int) ≤ x.start + x.length)) =
+        some j.val := by rw [← hov]; rfl
+    have jo : j.val < t.outstanding.length := (List.findIdx?_eq_some_iff_getElem.mp hfi).1
+    have lens := sv.entries.length_eq
+    have hjl : j.val < s.sent.len.val := by
+      rw [← ringEntries_length s.sent sv.len, lens]; exact jo
+    obtain ⟨old, hget, hold⟩ := get_spec s.sent sv.head sv.len j hjl
+    have hrel : SentRel base text old t.outstanding[j.val] := by
+      rw [List.getElem?_eq_some_iff] at hold
+      obtain ⟨hjr, hold⟩ := hold
+      rw [← hold]
+      exact forall2_getElem sv.entries hjr jo
+    let stamp : Option (U32 × U64) := p.options.timestamps.map (fun ts => (ts.value, s.tcb.now))
+    have hrel' : SentRel base text { old with ts := stamp } t.outstanding[j.val] := by
+      cases hrel; constructor <;> assumption
+    obtain ⟨q', hset, -, -, hview⟩ := sent_set_spec s.sent base text t.outstanding (liveStamps t) sv
+      (ends_nodup sv chain) j old hold { old with ts := stamp } t.outstanding[j.val] hrel' rfl
+    refine ⟨q', ?_, ?_⟩
+    · unfold rules.Tcp.stamp_entry
+      simp only [hnx, bind_ok, hpos, ↓reduceIte, hi, he, above, ho, hget]
+      split
+      · rename_i heq
+        simp only [stamp, heq, Option.map_none] at hset
+        simp only [bind_ok, hset]
+      · rename_i ts heq
+        simp only [stamp, heq, Option.map_some] at hset
+        simp only [bind_ok, hset]
+    · rw [List.set_getElem_self] at hview
+      apply sentView_perm hview
+      have key : (sentEnd old : Int) = t.outstanding[j.val].start + t.outstanding[j.val].length :=
+        sentEnd_rel hrel
+      have found : TcpSpec.entryEnd t (TcpSpec.liftSeq t.sndNext (segment W.view p).seq +
+          TcpSpec.segmentLength (segment W.view p)) = some (sentEnd old : Int) := by
+        unfold TcpSpec.entryEnd
+        rw [← endv, hfind, hfi, key]
+        simp [List.getElem?_eq_getElem jo]
+      have kpos := ents _ (List.getElem_mem jo)
+      have una_key : t.sndUna < (sentEnd old : Int) := by rw [key]; omega
+      have nz : ¬ ((segment W.view p).rst || decide (TcpSpec.segmentLength (segment W.view p) = 0)) =
+          true := by
+        simp only [rst, Bool.false_or, decide_eq_true_eq]; omega
+      have htsh : (TcpSpec.recordSegment t (segment W.view p)).tsHistory =
+          (((segment W.view p).timestamps.toList.map (fun v => (v.1, t.now, (sentEnd old : Int)))) ++
+            t.tsHistory.filter (fun h => h.2.2 != (sentEnd old : Int))).filter
+            (fun h => decide (t.sndUna < h.2.2)) := by
+        show (if _ then _ else _) = _
+        simp only [nz, Bool.false_eq_true, ↓reduceIte]
+        rw [found]
+      have hA : (((segment W.view p).timestamps.toList.map
+          (fun v => (v.1, t.now, (sentEnd old : Int))))).filter
+            (fun h => decide (t.sndUna < h.2.2)) = stampOf { old with ts := stamp } := by
+        rw [segment_timestamps_eq]
+        simp only [stampOf, stamp]
+        cases p.options.timestamps with
+        | none => rfl
+        | some ts =>
+          simp only [Option.map_some, Option.toList_some, List.map_cons, List.map_nil,
+            List.filter_cons, una_key, decide_true, ↓reduceIte, List.filter_nil, hnow]
+          rfl
+      have hB : (t.tsHistory.filter (fun h => h.2.2 != (sentEnd old : Int))).filter
+            (fun h => decide (t.sndUna < h.2.2)) =
+          (liveStamps t).filter (fun h => decide (h.2.2 ≠ (sentEnd { old with ts := stamp } : Int))) := by
+        unfold liveStamps
+        rw [List.filter_filter, List.filter_filter]
+        congr 1
+        funext h
+        simp only [ne_eq]
+        rw [Bool.and_comm]
+        rfl
+      rw [live_eq, htsh, List.filter_filter]
+      simp only [Bool.and_self]
+      rw [List.filter_append, hA, hB]
+      exact List.perm_append_comm
+/-- RFC 2018 section 4 (`recordSegment`'s `sackHistory`): `record_sacks`
+remembers the first `min sack_len 4` blocks, lifted on the receiving
+side's positions, and nothing else of the TCB changes. -/
+theorem record_sacks_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
+    (pos : Positions t) (o : types.Options) :
+    ∃ h len, rules.record_sacks tc o = ok { tc with sack_history := h, sack_history_len := len } ∧
+      len.val ≤ 4 ∧
+      List.Forall₂ (fun x p => rpos x.1 p.1 ∧ rpos x.2 p.2) (h.val.take len.val)
+        (((o.sack.val.take o.sack_len.val).map sackBlock).map
+          (fun b => (TcpSpec.liftSeq t.rcvNext b.left, TcpSpec.liftSeq t.rcvNext b.right))) := by
+  have hc : (UScalar.cast .Usize o.sack_len : Usize).val = o.sack_len.val := by
+    rw [UScalar.cast_val_eq]
+    exact Nat.mod_eq_of_lt (by have := o.sack_len.hBounds; scalar_tac)
+  obtain ⟨h, hrun, hall⟩ := record_sacks_loop_spec r pos o.sack (UScalar.cast .Usize o.sack_len)
+    _ 0#usize tc.sack_history rfl (by simp) (fun k hk => absurd hk (by simp))
+  rw [hc] at hall
+  have hl4 : o.sack.val.length = 4 := by scalar_tac
+  have hh4 : h.val.length = 4 := by scalar_tac
+  let len : Usize := if (UScalar.cast .Usize o.sack_len : Usize) < 4#usize
+    then UScalar.cast .Usize o.sack_len else 4#usize
+  have hlen : len.val = min o.sack_len.val 4 := by
+    simp only [len]
+    split
+    · rename_i lt
+      have : o.sack_len.val < 4 := by have : (UScalar.cast .Usize o.sack_len : Usize).val < 4 := lt; omega
+      rw [hc]; omega
+    · rename_i ge
+      have : ¬ o.sack_len.val < 4 := by
+        intro h'; apply ge; show (UScalar.cast .Usize o.sack_len : Usize).val < 4; omega
+      simp; omega
+  refine ⟨h, len, ?_, by rw [hlen]; omega, ?_⟩
+  · unfold rules.record_sacks
+    simp only [lift, bind_ok]
+    rw [show ({ tc with sack_history := tc.sack_history } : control.Tcb) = tc from rfl] at hrun
+    rw [hrun]
+    simp only [bind_ok, len]
+    split <;> rfl
+  · rw [List.forall₂_iff_get]
+    refine ⟨by simp [hlen, hl4, hh4], ?_⟩
+    intro k h1 h2
+    have hk : k < min o.sack_len.val 4 := by simpa [hh4, hlen] using h1
+    have := hall k hk
+    simp only [SackRel, List.getElem!_eq_getElem?_getD] at this
+    simp only [List.get_eq_getElem, List.getElem_take, List.getElem_map]
+    rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega)] at this
+    exact this
+
+/-- RFC 2018 section 4: the history the spec records from an ACK's view is
+its first `sack_len` blocks, lifted about RCV.NXT. -/
+theorem recordSegment_sackHistory (view : B → Slice U8) (t : TcpSpec.Tcb) (p : types.Segment B)
+    (c : (!(segment view p).rst && !(segment view p).syn && (segment view p).ack.isSome) = true) :
+    (TcpSpec.recordSegment t (segment view p)).sackHistory =
+      ((p.options.sack.val.take p.options.sack_len.val).map sackBlock).map
+        (fun b => (TcpSpec.liftSeq t.rcvNext b.left, TcpSpec.liftSeq t.rcvNext b.right)) := by
+  simp only [TcpSpec.recordSegment, c, ↓reduceIte]
+  rcases p with ⟨sq, ak, fl, wn, ur, ⟨mss, ws, ts, sp, sack, len⟩, pl⟩
+  simp only [segment, options]
+  cases mss <;> cases ws <;> cases ts <;> cases sp <;>
+    by_cases h : len.val = 0 <;> simp [h]
+
 #print axioms record_ack_spec
 #print axioms record_clock_spec
 #print axioms record_sacks_loop_spec
+#print axioms record_sacks_spec
+#print axioms recordSegment_sackHistory
+#print axioms stamp_entry_spec
 
 end TcpEngineRefines
