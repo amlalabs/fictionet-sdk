@@ -275,6 +275,9 @@ package tlsSpec where
 -- Decision 3: the service laws of `Supported`, negative checks (fork C).
 @[default_target] lean_lib TlsServiceLaws
 
+-- Decision 1: the alert key always has a record left (fork C).
+@[default_target] lean_lib TlsAlertRoom
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
