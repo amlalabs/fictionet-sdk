@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""Generate the TLS record observations and their kernel-checked verdicts."""
+"""Generate the TLS record observations and their kernel-checked verdicts.
+
+Without --names: the three fixed captures of tls_capture.py into module
+OpenSSL. With --names: those capture directories, into --module. Without
+--verdicts the output prints each verdict and its failures (#eval); with
+--verdicts (that output) it states them as kernel-checked theorems.
+"""
 
 import argparse
 from pathlib import Path
 import re
 
-from tls_decrypt import records
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with python3 -I
+from tls_decrypt import records  # noqa: E402
 
 
 def octets(data):
@@ -19,42 +27,97 @@ def octets(data):
     return "\n".join(large)
 
 
-def list_definition(name, rows):
-    yield f"def {name} : List Record := ["
+def record_lines(name, rows):
+    """The records as Lean structure literals, and definitions they use."""
+    aux, items = [], []
     for i, r in enumerate(rows):
         content = r["content"]
-        yield ("  { fromServer := " + str(r["server"]).lower()
-               + f", header := {octets(r['header'])}, kind := {r['kind']},"
-               + (f"\n    fragment := [], applicationLength := {len(content)}" if r["kind"] == 23
-                  else f"\n    fragment := {octets(content)}")
-               + (f", padding := {r['padding']}" if r["padding"] else "")
-               + " }" + ("," if i + 1 < len(rows) else ""))
-    yield "]"
+        if r.get("opaque"):
+            body = "kind := 0,\n    fragment := [], unopened := true"
+        elif r["kind"] == 23:
+            body = f"kind := 23,\n    fragment := [], applicationLength := {len(content)}"
+        elif len(content) > 1024 and split:
+            # Long literals exceed the elaborator's and the code generator's
+            # recursion depth: one definition per piece.
+            parts = []
+            for k, j in enumerate(range(0, len(content), 1024)):
+                parts.append(f"{name}R{i}P{k}")
+                aux.append(f"def {parts[-1]} : List UInt8 := {octets(content[j:j + 1024])}")
+            body = f"kind := {r['kind']},\n    fragment := List.flatten [{', '.join(parts)}]"
+        else:
+            body = f"kind := {r['kind']},\n    fragment := {octets(content)}"
+        items.append("{ fromServer := " + str(r["server"]).lower()
+                     + f", header := {octets(r['header'])}, " + body
+                     + (f", padding := {r['padding']}" if r["padding"] else "")
+                     + (f", tag := {r['tag']}" if r.get("tag", 16) != 16 else "")
+                     + " }")
+    return aux, items
+
+
+# The fixed OpenSSL module keeps its original literal layout.
+split = True
+
+
+def list_definition(name, rows):
+    aux, items = record_lines(name, rows)
+    if not split:
+        yield f"def {name} : List Record := ["
+        for i, item in enumerate(items):
+            yield "  " + item + ("," if i + 1 < len(items) else "")
+        yield "]"
+        return
+    yield from aux
+    if aux:
+        yield ""
+    groups = []
+    for g in range(0, len(items), 8):
+        groups.append(f"{name}G{g // 8}")
+        yield f"def {groups[-1]} : List Record := ["
+        chunk = items[g:g + 8]
+        for i, item in enumerate(chunk):
+            yield "  " + item + ("," if i + 1 < len(chunk) else "")
+        yield "]"
+    yield f"def {name} : List Record := List.flatten [{', '.join(groups)}]"
+
+
+def read_verdicts(path):
+    """Lines `verdict NAME true|false` and `failures NAME <Lean term>`."""
+    verdicts, failures = {}, {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = re.sub(r"^.*?(verdict|failures) ", r"\1 ", line.strip())
+        if match := re.fullmatch(r"verdict ([A-Za-z0-9]+) (true|false)", line):
+            name, value = match.groups()
+            if name in verdicts:
+                raise ValueError(f"duplicate verdict for {name}")
+            verdicts[name] = value
+        elif match := re.fullmatch(r"failures ([A-Za-z0-9]+) (\[.*\])", line):
+            failures[match.group(1)] = match.group(2)
+    return verdicts, failures
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--names")
+    parser.add_argument("--module", default="OpenSSL")
     parser.add_argument("--verdicts", type=Path)
     args = parser.parse_args()
 
-    traces = {name: list(records(args.directory / name))
-              for name in ("localOpenSSL", "exampleCom", "google")}
-    verdicts = {}
+    global split
+    split = args.names is not None
+    names = args.names.split(",") if args.names else ["localOpenSSL", "exampleCom", "google"]
+    traces = {name: list(records(args.directory / name)) for name in names}
+    verdicts, failures = {}, {}
     if args.verdicts:
-        for line in args.verdicts.read_text(encoding="utf-8").splitlines():
-            if match := re.fullmatch(r"verdict ([A-Za-z]+) (true|false)", line):
-                name, value = match.groups()
-                if name in verdicts:
-                    raise ValueError(f"duplicate verdict for {name}")
-                verdicts[name] = value
-        if verdicts.keys() != traces.keys():
-            raise ValueError("verdict and capture names differ")
+        verdicts, failures = read_verdicts(args.verdicts)
+        if not set(traces) <= set(verdicts):
+            raise ValueError(f"no verdict for {sorted(set(traces) - set(verdicts))}")
 
+    module = args.module
     output = ["import TlsTrace.Diagnose", "",
-              "/-! OpenSSL TLS observations generated by tools/tls_to_lean.py. -/", "",
-              "namespace TlsTrace.Traces.OpenSSL", "",
+              f"/-! TLS observations generated by tools/tls_to_lean.py. -/", "",
+              f"namespace TlsTrace.Traces.{module}", "",
               "set_option maxRecDepth 10000", "set_option maxHeartbeats 4000000", ""]
     for name, rows in traces.items():
         output.extend(list_definition(name, rows))
@@ -62,11 +125,14 @@ def main():
         if verdicts:
             negation = "¬ " if verdicts[name] == "false" else ""
             output.append(f"theorem {name}_verdict : {negation}Conforms {name} := by decide +kernel")
+            if verdicts[name] == "false" and args.names:
+                output.append(f"theorem {name}_failures :\n    failures {name} = "
+                              f"{failures[name]} := by decide +kernel")
         else:
             output.extend([f'#eval IO.println ("verdict {name} " ++ toString (decide (Conforms {name})))',
-                           f"#eval failures {name}"])
+                           f'#eval IO.println ("failures {name} " ++ (repr (failures {name})).pretty 1000000)'])
         output.append("")
-    output.extend(["end TlsTrace.Traces.OpenSSL", ""])
+    output.extend([f"end TlsTrace.Traces.{module}", ""])
     args.output.write_text("\n".join(output), encoding="utf-8")
 
 
