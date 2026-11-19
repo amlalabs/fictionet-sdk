@@ -51,6 +51,61 @@ round 14 (`Rel.pathFamily`), and round 15 (`Rel.pathTimes`); fork from
 the round-15 tip or later. Round 16 changed `Config.Valid` (`budget`) and
 `Checks`, not `Rel`.
 
+## Round 17: what changed
+
+- **63fac7da3f, Fable round-16 findings 1 and 2.** New spec-only
+  `IpProbeRuns.lean` replaces `IpSatisfiable.ProbeRuns` (deleted, with its
+  unreachable `probed 299999` state). Every state is reached from
+  `RfcExamples.start` by `Admitted` steps under `RfcExamples.config`: a DF
+  UDP send to 192.0.2.1 through the default gateway (`step_send0`), the
+  gateway's Fragmentation Needed (MTU 1400) quoting it at 0
+  (`step_reported`, `Transition.packet4`, `IcmpAction.error4`), `tick` to
+  300000, a 1500-octet probe through `Transition.probe4`
+  (`waited_sendable`: `ProbeSendable` holds on a reached state), giving
+  `probed_run`. Taken: `probed_succeeds`, `probed_admitted`,
+  `probed_raised`, `raised_run`. Refused: at the same instant a TOS 1 send
+  and its Fragmentation Needed add a second row for the destination
+  (`crowded_run`, `crowded_paths`: the probe row unchanged, clock unchanged);
+  `crowded_not_succeeds`, `crowded_refused` (the refusal is the only admitted
+  step; it comes from the TOS 1 row alone, since at `probed` the same
+  confirmation holds).
+- **88064ec536, round-16 leftover.** `IpRustRun.run_max_sizes`: from `run`'s
+  end state the translated `step` on `MaxSizes4 192.0.2.1 8.8.8.8 0`,
+  through `CallStep.of_max_sizes4`, the spec's `maxSizes` (`Sizes 1480
+  1480`, `sizes_host`), then `take_received` handing it up as the spec head;
+  one `CallRun` from `new`.
+- **b54368c0a6, round-16 leftover (Astra IP-H1, "check both fragmentations
+  through admission").** Spec-only `IpBudgetRuns.lean` under `budget2330`
+  (`RfcExamples.config` at `stateBudget = 2330`, `budget2330_valid`):
+  `whole_run` (a whole 576-octet TCP datagram delivered; `whole_storage`: the
+  state charges exactly `datagramBudget = 2330`), `split_run` (552 + 4 data
+  octets: `held_slot`, then `Receive4.finish` with `two_complete`,
+  `two_reassembles`; `split_delivered`). Every step is `Admitted.accept`.
+- **e0bd1178e2, Rust fix found while starting `advise`.** `gateway_failed`
+  reserved upper-queue rows and storage for a `RouteChanged` notice per
+  route through `g` even with no replacement gateway, when no route moves
+  and nothing is queued. The spec admits `adviseNegative` there (`Rerouted`
+  leaves the entry), so with a full upper queue the engine refused advice the
+  spec admits, and `advise_refines` could not have been proved two-sided.
+  Now the replacement is chosen first (`others_failed`: every default other
+  than `g` failed, i.e. all failed once `g` is marked) and routes are charged
+  only when it exists. Test `negative_advice_with_one_gateway_needs_no_queue_room`.
+  Translation regenerated (`engine_Ip_all_failed_loop` became
+  `engine_Ip_others_failed_loop`); nothing proved read it.
+
+## Fable check of round 16: verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | `early_not_succeeds`/`early_refused` at an unreachable state (probe sent in the future) | Confirmed, fixed (63fac7da3f) as Fable proposed, the stronger form: the refusal state `crowded` is reached from `start` by `Admitted` steps, with a second IPv4 row (same destination, TOS 1, error at 300000) making `ProbeAllowed` fail at 300000; `crowded_refused` is the same iff. The clock stays at 300000 rather than 300002 (the TOS 1 send and its Too Big need no tick); the refusal still comes only from row 2, since at `probed` (same clock, row 1 identical) the confirmation holds. |
+| 2 | `probed_succeeds`/`probed_admitted` on a hand-built state; `ProbeSendable` unwitnessed | Confirmed, fixed (63fac7da3f): `probed_run` is the run Fable named (Too Big at 0, tick to 300000, `probe4` for 1500), `waited_sendable` witnesses `ProbeSendable`, frames left in `transmitted` are part of the stated states. Still open (unchanged): the engine-side taken run, which needs Rust `probe4` (next step 3) and `probe_refines` (step 7). |
+
+## Astra review findings: round 17
+
+Re-read `reviews-62b/findings/rebuild-engine-ip.md` (last changed 14:56):
+no section newer than the hourly review 20261118-1441, whose findings have
+verdicts below. No new verdicts.
+
 ## Round 16: what changed
 
 - **9ed96ed554, Fable round-15 findings 1 and 3.** `IpRustRun.run_probe_refused`:
@@ -103,7 +158,7 @@ the round-15 tip or later. Round 16 changed `Config.Valid` (`budget`) and
 
 | Finding | Verdict |
 |---|---|
-| IP-H1 budget floor from 70 short fragments understates the peak | Confirmed. The invoking packet dominates: a whole 576-octet datagram's delivery keeps the 576-octet invoking datagram twice, 2330 in all; a reassembly in progress keeps at most 1271. Fixed (f951b49ec5) with `datagramBudget = 2330`, the two bound theorems and the Rust test of a whole datagram, an 8+548 and a 552+4 fragmentation at exactly the floor. Open: "check both fragmentations through admission" in the spec (a `Receive4` run of each from `start`); it goes with witness run 3 and `packet4_least` (next step 5). |
+| IP-H1 budget floor from 70 short fragments understates the peak | Confirmed. The invoking packet dominates: a whole 576-octet datagram's delivery keeps the 576-octet invoking datagram twice, 2330 in all; a reassembly in progress keeps at most 1271. Fixed (f951b49ec5) with `datagramBudget = 2330`, the two bound theorems and the Rust test of a whole datagram, an 8+548 and a 552+4 fragmentation at exactly the floor. Spec runs through admission done in round 17 (b54368c0a6, `IpBudgetRuns`: whole and 552+4). |
 | CROSS-H1 (HTTP/3 room shape for MPTCP) | Not for this lane. |
 
 ## Round 15: what changed
@@ -532,6 +587,13 @@ Re-read in round 13: the new section is the hourly review 20261118-1318 (verdict
   `portUnreachable4`, `portUnreachable6`, `redirect`, `advise`.
 - Neither: none.
 
+Round 17 added none to the first list: it went, in the order the round rules
+set, to the two Fable round-16 witness findings (both fixed with runs from
+`start`), then the two round-16 leftovers (a `MaxSizes4` run and the
+576-octet budget runs), then `advise`, where it found and fixed a Rust
+over-refusal in `gateway_failed` that would have made the two-sided
+`advise_refines` false; the proof itself is next.
+
 Rounds 10 to 14 added none to the first list. Round 15 added
 `probeSucceeded`, round 16 `maxSizes`. Round 14 went, in the order
 the round rules set, to the two Fable round-13 statement findings (the
@@ -566,15 +628,17 @@ domain (step 8).
 
 ## Next, in order
 
-1. Done in round 16: the budget floor (`Config.Valid.budget`) and
-   `maxSizes`. Left from them: a witness run that takes `MaxSizes4` (from
-   `run`'s end state, 8.8.8.8 on the host gives `Sizes 1480 1480`: discovery
-   on, so EMTU_S is the 1500-octet MTU) through `CallStep.of_max_sizes4`,
-   then `take_received`; and the spec `Receive4` runs of a whole 576-octet
-   datagram and of its 552+4 fragmentation from `start` at
-   `stateBudget = 2330` (Astra IP-H1, with witness run 3 at step 5).
+1. Done in round 17: the round-16 leftovers (`run_max_sizes`,
+   `IpBudgetRuns`) and Fable round-16 findings 1 and 2 (`IpProbeRuns`).
 2. Rest of step 1, each as `UpperStep` (concluding `HandlesStep`, now with
-   `ChainStep`): `advise` and `redirect`. For `advise`
+   `ChainStep`): `advise` and `redirect`. Round 17 fixed the Rust
+   `gateway_failed` first (e0bd1178e2): its refusal side is now exactly
+   "the moved routes' notices do not fit the upper queue, or the new mark
+   does not fit the failed table, or the charge (mark plus moved notices,
+   only when a replacement exists) does not fit the budget", which is the
+   spec's `¬ Fits` for every `Rerouted` choice (all choices move the same
+   routes, to gateways of the same length, so they cost the same; prove that
+   as a lemma first). For `advise`
    the lookup is done (`route_spec`, `IpRustRoutes.lean`): its no-route arm
    is `adviseDirect` with the state unchanged; still needed are `unfail`
    (a `Rows` filter against `failed.filter (· != (v, g))`) and
@@ -657,6 +721,23 @@ domain (step 8).
   it as a nested pattern.
 
 ## Open
+
+- Gate, round 17 (`engine-ip-scratch/gate-r17.log`, record
+  `engine-ip-target/verify-runs/1795046531203092341.json`, this worktree at
+  e0bd1178e2): translation unchanged after regeneration;
+  `engines/ip/verification`, `engines/link/ip-verification`,
+  `engines/udp/verification`, `engines/dhcp/udp-verification`,
+  `engines/dns/verification/layers` build; `specs/endtoend` fails in
+  `ControlRun.lean:36`, `:55`, `:69` and `HttpPhysical.lean:68`, the same
+  four as rounds 8 to 16 (end-to-end lane's files, not edited). cargo test
+  (33 passed), clippy `-D warnings`, fmt, `cargo xtask aeneas --check` and
+  `lake build --wfail` clean. Main unchanged (64c137f81d), no merge needed.
+- Rule slip, round 17: one stray command ran `python3 -` and an empty
+  `cat > /dev/null < /dev/null` in the verification folder; it waited on
+  stdin and was stopped at once (TaskStop). It wrote nothing.
+- Open witness items (unchanged, with the step that closes each): engine-side
+  taken probe run (steps 3 and 7); `HandleIssued` and witness runs (a), (b)
+  (step 5); engine-side Too Big row with `pathFamily`/`pathTimes` (step 5).
 
 - Gate, round 16 (`engine-ip-scratch/gate-r16b.log`, record
   `engine-ip-target/verify-runs/1795045282302705672.json`, this worktree at
