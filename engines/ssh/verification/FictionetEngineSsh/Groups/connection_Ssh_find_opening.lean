@@ -84,7 +84,7 @@ def connection.Ssh.allocate_loop
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (b : Bool) (b1 : Bool) (i : Std.U32) (i1 : Std.U32)
   (o : Option Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64)
-  (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64)
+  (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
   (r : ring.Ring (types.TransportOutput B Clause1_Num Clause1_Material))
   (r1 : ring.Ring (types.Msg B Clause1_Num))
   (r2 : ring.Ring (types.Msg B Clause1_Num))
@@ -102,8 +102,8 @@ def connection.Ssh.allocate_loop
   := do
   if n <= count
   then
-    let i8 ← lift (UScalar.cast .U64 core.num.U32.MAX)
-    if n <= i8
+    let i9 ← lift (UScalar.cast .U64 core.num.U32.MAX)
+    if n <= i9
     then
       let id ← lift (UScalar.cast .U32 n)
       let b2 ←
@@ -118,9 +118,10 @@ def connection.Ssh.allocate_loop
             send_epoch := i2,
             receive_epoch := i3,
             transmitted := i4,
-            now := i5,
-            key_since := i6,
-            random_index := i7,
+            sent_under_keys := i5,
+            now := i6,
+            key_since := i7,
+            random_index := i8,
             output := r,
             ready := r1,
             transport_ready := r2,
@@ -148,14 +149,14 @@ def connection.Ssh.allocate_loop
       then
         let n1 ← n + 1#u64
         connection.Ssh.allocate_loop worldBytesInst worldWorldInst
-          worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 r r1 r2 r3 r4 s o1 o2
-          o3 o4 o5 o6 a s1 o7 o8 r5 r6 r7 s2 t t1 count n1
+          worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 i8 r r1 r2 r3 r4 s o1
+          o2 o3 o4 o5 o6 a s1 o7 o8 r5 r6 r7 s2 t t1 count n1
       else ok (some id)
     else
       let n1 ← n + 1#u64
       connection.Ssh.allocate_loop worldBytesInst worldWorldInst
-        worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 r r1 r2 r3 r4 s o1 o2
-        o3 o4 o5 o6 a s1 o7 o8 r5 r6 r7 s2 t t1 count n1
+        worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 i8 r r1 r2 r3 r4 s o1
+        o2 o3 o4 o5 o6 a s1 o7 o8 r5 r6 r7 s2 t t1 count n1
   else ok none
 partial_fixpoint
 
@@ -176,11 +177,12 @@ def connection.Ssh.allocate
   connection.Ssh.allocate_loop worldBytesInst worldWorldInst worldAccountsInst
     self.closed self.identification_sent self.send_sequence
     self.receive_sequence self.unaccounted self.send_epoch self.receive_epoch
-    self.transmitted self.now self.key_since self.random_index self.output
-    self.ready self.transport_ready self.inbox self.notices self.channels
-    self.send_material self.receive_material self.exchange self.session_id
-    self.peer_identification self.service self.auth self.openings
-    self.local_forwards self.remote_forwards self.global_in self.global_out
-    self.spare self.settings self.world self.accounts count 0#u64
+    self.transmitted self.sent_under_keys self.now self.key_since
+    self.random_index self.output self.ready self.transport_ready self.inbox
+    self.notices self.channels self.send_material self.receive_material
+    self.exchange self.session_id self.peer_identification self.service
+    self.auth self.openings self.local_forwards self.remote_forwards
+    self.global_in self.global_out self.spare self.settings self.world
+    self.accounts count 0#u64
 
 end fictionet_engine_ssh

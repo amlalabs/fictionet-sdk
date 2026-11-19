@@ -96,6 +96,7 @@ engines/quic-conn/verification QuicConnSpec.send_refines
 engines/quic-endpoint/verification QuicEndpointSpec.total
 engines/quic-streams/verification QuicStreamProtocol.output_refines
 engines/ssh/verification SshSpec.Satisfiable.satisfiable
+engines/ssh/verification SshSpec.Sequences.run_stamps_distinct
 engines/tcp/verification TcpSpec.decoded_handled
 engines/tls/verification TlsEngine.reachable_memory_bound
 engines/tls/verification TlsEngine.SendRecord.refines

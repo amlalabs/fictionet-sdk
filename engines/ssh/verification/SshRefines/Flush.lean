@@ -14,7 +14,7 @@ IGNORE, DEBUG). `sent_transport_spec` joins them for every transport message
 (`SshSpec.Memory.transportKind`); `reachable_kinds` shows the transport
 queue holds nothing else. `flushTransport_refines`: the `flushTransport`
 input as a whole step, both sides: `EngineStep.flushTransport`,
-`transportOutputFailure`, and no step.
+`transportKeysSpent`, `transportOutputFailure`, and no step.
 
 Two machine limits of owner decision 1 are named premises on the spec
 state: `Dh.HeldFits` (answering a held KEXDH_INIT allocates and draws) and
@@ -89,7 +89,8 @@ theorem sent_newkeys_spec (bi : world.Bytes B) (wi : world.World W B N M)
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.send_epoch) (y := 1#u64)
       (by unfold EpochFits at fits; simp [view] at fits; scalar_tac))
     let t : engine.Ssh B W A N M :=
-      { s with send_epoch := i, transmitted := 0#u64, key_since := s.now, send_material := y,
+      { s with send_epoch := i, transmitted := 0#u64, sent_under_keys := 0#u64, key_since := s.now,
+               send_material := y,
                exchange := some { x with sent_newkeys := true } }
     have wt : Wf t := { wf with caps := wf.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }
     obtain ⟨s', h, w', k, v⟩ := finish_exchange_spec bi wi ai m c t wt
@@ -325,6 +326,24 @@ theorem flushTransport_refines (bi : world.Bytes B) (wi : world.World W B N M)
     have live : (view m c s).closed = false := by simpa [view] using hc
     obtain ⟨n, hn, hreason, hallowed⟩ := transport_number_spec bi wi ai m c s x kind
     have sd := sendable_spec bi wi ai m c s laws x
+    have ksp := keys_spent_spec bi wi ai m c s
+    cases hks : SshSpec.keysSpent (view m c s)
+    case true =>
+      -- RFC 4251 section 9.3.3: the last sequence number carries the DISCONNECT.
+      obtain ⟨s', h, w', k, v⟩ := disconnect_live bi wi ai r (by simpa using hc) laws
+        engine.KEY_EXCHANGE_FAILED
+      refine taken (s' := s') (obs := .None) r
+        (by simp only [step.Ssh.step, step.Ssh.on_flush_transport, hc, Bool.false_eq_true,
+              ↓reduceIte, core.option.Option.is_some, hu, front, hxs, List.head?_cons, bind_ok,
+              hn, sd, ksp, hks]
+            simp only [h, bind_ok])
+        w' k.settings k.world ?_
+      have st := SshSpec.Transition.step _ .flushTransport _ valid
+        (SshSpec.EngineStep.transportKeysSpent (view m c s) (msg m x) (tail.map (msg m)) live
+          accounted head hks)
+      rw [v, key_exchange_failed]
+      simpa [observation, SshSpec.observe] using st
+    have count := count_of_fresh hks
     cases hok : (c.codec.messageSendValid (msg m x) &&
         c.codec.sendFits (view m c s).sendMaterial (msg m x))
     · -- RFC 4253 sections 6.1, 8: a transport packet the codec cannot send.
@@ -339,7 +358,7 @@ theorem flushTransport_refines (bi : world.Bytes B) (wi : world.World W B N M)
       refine taken (s' := s') (obs := .None) r
         (by simp only [step.Ssh.step, step.Ssh.on_flush_transport, hc, Bool.false_eq_true,
               ↓reduceIte, core.option.Option.is_some, hu, front, hxs, List.head?_cons, bind_ok,
-              hn, sd, hok]
+              hn, sd, ksp, hks, hok]
             simp only [hr, bind_ok, h])
         w' k.settings k.world ?_
       have bad : c.codec.messageSendValid (msg m x) = false ∨
@@ -372,11 +391,14 @@ theorem flushTransport_refines (bi : world.Bytes B) (wi : world.World W B N M)
           ¬ ∃ t, SshSpec.EngineStep c (view m c s) .flushTransport t := by
         rintro hno ⟨t, st⟩
         cases st with
-        | flushTransport m' tail' _ room notices _ head' allowed _ _ =>
+        | flushTransport m' tail' _ room notices _ head' _ allowed _ _ =>
           rw [head] at head'
           obtain ⟨rfl, -⟩ := List.cons.inj head'
           exact hno ⟨by simpa [SshSpec.outputRoom, view] using room,
             by simpa [SshSpec.noticeRoom, view] using notices, allowed⟩
+        | transportKeysSpent _ _ _ _ _ spent =>
+          rw [hks] at spent
+          cases spent
         | transportOutputFailure m' tail' _ _ head' bad =>
           rw [head] at head'
           obtain ⟨rfl, -⟩ := List.cons.inj head'
@@ -390,11 +412,11 @@ theorem flushTransport_refines (bi : world.Bytes B) (wi : world.World W B N M)
         · by_cases rn : (ringList s.notices).length < c.noticeLimit
           · have al : SshSpec.transportSendAllowed (view m c s) (msg m x) = false := by
               simpa [ro, rn] using go
-            simp [step.Ssh.step, step.Ssh.on_flush_transport, hc, hu, front, hxs, hn, sd, hok,
+            simp [step.Ssh.step, step.Ssh.on_flush_transport, hc, hu, front, hxs, hn, sd, ksp, hks, hok,
               ors, ro, nrs, rn, hallowed, al]
-          · simp [step.Ssh.step, step.Ssh.on_flush_transport, hc, hu, front, hxs, hn, sd, hok,
+          · simp [step.Ssh.step, step.Ssh.on_flush_transport, hc, hu, front, hxs, hn, sd, ksp, hks, hok,
               ors, ro, nrs, rn]
-        · simp [step.Ssh.step, step.Ssh.on_flush_transport, hc, hu, front, hxs, hn, sd, hok,
+        · simp [step.Ssh.step, step.Ssh.on_flush_transport, hc, hu, front, hxs, hn, sd, ksp, hks, hok,
             ors, ro]
       obtain ⟨ro, rn, al⟩ := go
       obtain ⟨r', hpop, hheld, hlen⟩ := pop_spec s.transport_ready _ wf.transportReady
@@ -407,7 +429,7 @@ theorem flushTransport_refines (bi : world.Bytes B) (wi : world.World W B N M)
       rw [← ag.outputLimit] at co
       rw [← ag.noticeLimit] at cn
       obtain ⟨s1, he, w1, k1, v1, n1, _, o1, l1⟩ := emit_spec bi wi ai m c s0 w0 laws
-        (by simp only [s0]; omega) x
+        (by simp only [s0]; omega) x count
       have hv1 : view m c s1 =
           SshSpec.emit { view m c s with transportReady := tail.map (msg m) } (msg m x) := by
         rw [v1]
@@ -446,13 +468,13 @@ theorem flushTransport_refines (bi : world.Bytes B) (wi : world.World W B N M)
       have eta : ({ s with closed := false, transport_ready := r' } : engine.Ssh B W A N M) = s0 := by
         simp only [s0, ← hcf]
       refine taken (s' := s2) (obs := .None) r
-        (by simp [step.Ssh.step, step.Ssh.on_flush_transport, hc, hu, front, hxs, hn, sd, hok,
+        (by simp [step.Ssh.step, step.Ssh.on_flush_transport, hc, hu, front, hxs, hn, sd, ksp, hks, hok,
           ors, ro, nrs, rn, hallowed, al, engine.Ssh.flush_transport, hpop, hsent, eta, he, hs2])
         w2 (k2.settings.trans k1.settings) (k2.world.trans k1.world) ?_
       have st := SshSpec.Transition.step _ .flushTransport _ valid
         (SshSpec.EngineStep.flushTransport (view m c s) (msg m x) (tail.map (msg m)) live
           (by simpa [SshSpec.outputRoom, view] using ro)
-          (by simpa [SshSpec.noticeRoom, view] using rn) accounted head al valid' fits')
+          (by simpa [SshSpec.noticeRoom, view] using rn) accounted head hks al valid' fits')
       have after : view m c s2 = SshSpec.flushTransport c (view m c s) := by
         rw [v2, hv1]
         simp only [SshSpec.flushTransport, head]
