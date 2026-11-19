@@ -584,6 +584,7 @@ theorem error_action_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : 
           pathFamily := rel.pathFamily, pathTimes := rel.pathTimes
           routeFamily := rel.routeFamily, oneFailed := rel.oneFailed, clock := rel.clock
           recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline
+          freshSlots := rel.freshSlots
           valid := rel.valid, issued := rel.issued, ids := rel.ids }
 
 
