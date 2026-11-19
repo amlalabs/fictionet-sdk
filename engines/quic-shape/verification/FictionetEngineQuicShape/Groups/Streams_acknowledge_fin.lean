@@ -119,24 +119,24 @@ def PacketSpace.read_ack_frame
             ok (core.result.Result.Err Error.FrameEncoding, self, streams,
               summary)
           else
-            if largest >= self.next
-            then
-              ok (core.result.Result.Err Error.ProtocolViolation, self,
-                streams, summary)
-            else
-              let i ← largest - first
-              let o4 ← validate_ack_ranges payload at4 i count
-              match o4 with
+            let i ← largest - first
+            let o4 ← validate_ack_ranges payload at4 i count
+            match o4 with
+            | none =>
+              ok (core.result.Result.Err Error.FrameEncoding, self, streams,
+                summary)
+            | some «end» =>
+              let o5 ← skip_ecn payload «end» ecn
+              match o5 with
               | none =>
                 ok (core.result.Result.Err Error.FrameEncoding, self, streams,
                   summary)
-              | some «end» =>
-                let o5 ← skip_ecn payload «end» ecn
-                match o5 with
-                | none =>
-                  ok (core.result.Result.Err Error.FrameEncoding, self,
+              | some end1 =>
+                if largest >= self.next
+                then
+                  ok (core.result.Result.Err Error.ProtocolViolation, self,
                     streams, summary)
-                | some end1 =>
+                else
                   let (r, self1, summary1) ←
                     PacketSpace.read_ranges self payload at4 i largest count
                       summary

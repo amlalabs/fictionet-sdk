@@ -602,10 +602,6 @@ impl PacketSpace {
         if first > largest {
             return Err(Error::FrameEncoding);
         }
-        // RFC 9000 section 13.1: an acknowledgment of a packet never sent.
-        if largest >= self.next {
-            return Err(Error::ProtocolViolation);
-        }
         let ranges_end = match validate_ack_ranges(payload, at, largest - first, count) {
             Some(end) => end,
             None => return Err(Error::FrameEncoding),
@@ -614,6 +610,11 @@ impl PacketSpace {
             Some(end) => end,
             None => return Err(Error::FrameEncoding),
         };
+        // RFC 9000 sections 13.1 and 19.3.1: check for an unsent packet
+        // once the ACK is well formed.
+        if largest >= self.next {
+            return Err(Error::ProtocolViolation);
+        }
         match self.read_ranges(payload, at, largest - first, largest, count, summary) {
             Ok(_) => {}
             Err(e) => return Err(e),

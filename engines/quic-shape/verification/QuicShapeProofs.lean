@@ -37,7 +37,26 @@ postcondition holds.
 open Aeneas Aeneas.Std Result
 open fictionet_engine_quic_shape
 
+namespace QuicAckSyntax
+
+/-- RFC 9000 section 19.3.1. Each additional ACK range supplies a gap
+and length. Both offsets are measured down from the preceding range.
+Zero additional ranges consume no bytes. -/
+def Ranges (payload : Slice U8) (start : Usize) (low : Nat) :
+    Nat → Usize → Prop
+  | 0, stop => stop = start
+  | count + 1, stop =>
+    ∃ (gap length : U64) (afterGap afterLength : Usize),
+      read_varint payload start = ok (some (gap, afterGap)) ∧
+      read_varint payload afterGap = ok (some (length, afterLength)) ∧
+      gap.val + 2 ≤ low ∧ length.val ≤ low - gap.val - 2 ∧
+      Ranges payload afterLength (low - gap.val - 2 - length.val) count stop
+
+end QuicAckSyntax
+
 namespace QuicShapeProofs
+
+open QuicAckSyntax (Ranges)
 
 /-! ## Packet numbers: the composition with core's serial spec -/
 
@@ -643,48 +662,83 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
       r.2.2.2.2.2.2.1.val ≤ vi.val + below s low.val ∧
       r.2.2.2.2.1.val ≤ ac.val + below s low.val ∧
       r.2.2.2.2.2.2.2.val ≤ rg.val + (payload.length - start.val) / 2 ∧
-      (∀ e, r.1 = .Ok e → start.val ≤ e.val ∧ e.val ≤ payload.length) ⦄ := by
+      (∀ e, r.1 = .Ok e → start.val ≤ e.val ∧ e.val ≤ payload.length) ∧
+      (∀ e, r.1 = .Ok e ↔ Ranges payload start low.val remaining.val e) ∧
+      (∀ e, r.1 = .Ok e → r.2.2.2.2.2.2.2.val = rg.val + remaining.val) ⦄ := by
   generalize hk : remaining.val = k
   induction k using Nat.strong_induction_on generalizing s ac vi rg low start remaining with
   | _ k ih =>
     unfold PacketSpace.read_ranges_loop
     split
     · rename_i hpos
-      step as ⟨o, ho⟩
+      have count : remaining.val = (remaining.val - 1) + 1 := by scalar_tac
+      have withGapLength (e : Usize) : Ranges payload start low.val k e ↔
+          ∃ (gap length : U64) (afterGap afterLength : Usize),
+            read_varint payload start = ok (some (gap, afterGap)) ∧
+            read_varint payload afterGap = ok (some (length, afterLength)) ∧
+            gap.val + 2 ≤ low.val ∧ length.val ≤ low.val - gap.val - 2 ∧
+            Ranges payload afterLength (low.val - gap.val - 2 - length.val)
+              (remaining.val - 1) e := by
+        conv_lhs => rw [← hk, count, Ranges]
+      obtain ⟨o, readGap, ho⟩ := TableProofs.ok_of_spec (read_varint_spec payload start)
+      rw [readGap, bind_ok]
       cases o with
       | none =>
         simp only [WP.spec_ok]
-        refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega, ?_⟩
-        intro e he; cases he
+        refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega,
+          (fun _ h => by cases h), ?_, (fun _ h => by cases h)⟩
+        intro e
+        simp [withGapLength, readGap]
       | some v =>
         obtain ⟨gap, afterGap⟩ := v
         obtain ⟨hg1, hg2, _, hg4⟩ := ho gap afterGap rfl
-        simp only []
-        step as ⟨o1, ho1⟩
+        obtain ⟨o1, readLength, ho1⟩ := TableProofs.ok_of_spec (read_varint_spec payload afterGap)
+        have exactLength : read_varint payload afterGap ⦃ decoded => decoded = o1 ⦄ := by
+          simp [readLength]
+        step with exactLength as ⟨decoded, eq⟩
+        subst decoded
         cases o1 with
         | none =>
           simp only [WP.spec_ok]
-          refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega, ?_⟩
-          intro e he; cases he
+          refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega,
+            (fun _ h => by cases h), ?_, (fun _ h => by cases h)⟩
+          intro e
+          simp [withGapLength, readGap, readLength]
         | some v1 =>
           obtain ⟨length, afterLength⟩ := v1
           obtain ⟨hl1, hl2, _, hl4⟩ := ho1 length afterLength rfl
           simp only []
           step as ⟨i5, hi5⟩
           split
-          · simp only [WP.spec_ok]
-            refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega, ?_⟩
-            intro e he; cases he
+          · rename_i badGap
+            change low < i5 at badGap
+            rw [UScalar.lt_equiv] at badGap
+            have invalid : ¬ gap.val + 2 ≤ low.val := by omega
+            simp only [WP.spec_ok]
+            refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega,
+              (fun _ h => by cases h), ?_, (fun _ h => by cases h)⟩
+            intro e
+            simp [withGapLength, readGap, readLength, invalid]
           · rename_i hgap
-            have hgap' : gap.val + 2 ≤ low.val := by scalar_tac
+            change ¬ low < i5 at hgap
+            rw [UScalar.lt_equiv] at hgap
+            have hgap' : gap.val + 2 ≤ low.val := by omega
             step as ⟨i6, hi6⟩
             step as ⟨top, htop⟩
             split
-            · simp only [WP.spec_ok]
-              refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega, ?_⟩
-              intro e he; cases he
+            · rename_i badLength
+              change top < length at badLength
+              rw [UScalar.lt_equiv] at badLength
+              have invalid : ¬ length.val ≤ low.val - gap.val - 2 := by omega
+              simp only [WP.spec_ok]
+              refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega,
+                (fun _ h => by cases h), ?_, (fun _ h => by cases h)⟩
+              intro e
+              simp [withGapLength, readGap, readLength, invalid]
             · rename_i hlen
-              have hlen' : length.val ≤ top.val := by scalar_tac
+              change ¬ top < length at hlen
+              rw [UScalar.lt_equiv] at hlen
+              have hlen' : length.val ≤ top.val := by omega
               step as ⟨low1, hlow1⟩
               have hb1 : below s low1.val ≤ below s (top.val + 1) := below_mono s (by omega)
               have hb2 : below s (top.val + 1) ≤ below s low.val := below_mono s (by omega)
@@ -702,18 +756,32 @@ theorem read_ranges_loop_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U
                 (by omega) rfl
               rw [w3, w4, w5]
               apply WP.spec_mono hrec
-              intro r ⟨x1, x2, x3, x4, x5, x6, x7, x8⟩
+              intro r ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10⟩
               rw [hbs] at x5 x6
-              refine ⟨x1.trans hshape, x2, x3, x4, by omega, by omega, by omega, ?_⟩
-              intro e he
-              have := x8 e he
-              omega
-    · simp only [WP.spec_ok]
-      refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial, by omega, by omega, by omega, ?_⟩
-      intro e he
-      simp only [core.result.Result.Ok.injEq] at he
-      subst he
-      omega
+              refine ⟨x1.trans hshape, x2, x3, x4, by omega, by omega, by omega, ?_, ?_, ?_⟩
+              · intro e he
+                have := x8 e he
+                omega
+              · intro e
+                rw [x9, withGapLength, show low1.val = low.val - gap.val - 2 - length.val by omega, hrem1]
+                simp [readGap, readLength, hgap', show length.val ≤ low.val - gap.val - 2 by omega]
+              · intro e he
+                have := x10 e he
+                omega
+    · rename_i notPositive
+      have zero : k = 0 := by scalar_tac
+      simp only [WP.spec_ok]
+      refine ⟨⟨rfl, rfl, rfl, rfl⟩, trivial, trivial, trivial,
+        by omega, by omega, by omega, ?_, ?_, ?_⟩
+      · intro e he
+        simp only [core.result.Result.Ok.injEq] at he
+        subst he
+        omega
+      · intro e
+        rw [zero, Ranges, core.result.Result.Ok.injEq]
+        exact eq_comm
+      · intro _ _
+        simp [zero]
 
 attribute [step] read_ranges_loop_spec
 
@@ -732,7 +800,9 @@ theorem read_ranges_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U8) (s
       r.2.2.acked.val ≤ summary.acked.val + below s (high.val + 1) ∧
       r.2.2.ranges.val ≤ summary.ranges.val + 1 + (payload.length - start.val) / 2 ∧
       r.2.2.eliciting = summary.eliciting ∧ r.2.2.stream_bytes = summary.stream_bytes ∧
-      r.2.2.lost = summary.lost ⦄ := by
+      r.2.2.lost = summary.lost ∧
+      (∀ e, r.1 = .Ok e ↔ Ranges payload start low.val count.val e) ∧
+      (∀ e, r.1 = .Ok e → r.2.2.ranges.val = summary.ranges.val + 1 + count.val) ⦄ := by
   have hlen := below_le s low.val
   have hlen2 := below_le s (high.val + 1)
   have hmono := below_mono s order
@@ -746,9 +816,16 @@ theorem read_ranges_spec (s : PacketSpace) (hr : Ring s) (payload : Slice U8) (s
   have hbs := hshape.below
   step with read_ranges_loop_spec s1 (hshape.ring hr) payload sum1.eliciting sum1.stream_bytes
     sum1.acked sum1.lost sum1.visited i low start count hat (by rw [hbs]; omega)
-    (by rw [hbs]; omega) (by omega) as ⟨res, sp, b1, sb1, ac1, lo1, vi1, rg1, y1, y2, y3, y4, y5, y6, y7, y8⟩
+    (by rw [hbs]; omega) (by omega) as
+      ⟨res, sp, b1, sb1, ac1, lo1, vi1, rg1, y1, y2, y3, y4, y5, y6, y7, _, parsed, counted⟩
   rw [hbs] at y5 y6
-  refine ⟨y1.trans hshape, by omega, by omega, by omega, ?_, ?_, ?_⟩ <;> simp_all
+  refine ⟨y1.trans hshape, by omega, by omega, by omega, ?_, ?_, ?_, parsed, ?_⟩
+  · exact y2.trans w3
+  · exact y3.trans w4
+  · exact y4.trans w5
+  · intro e he
+    rw [counted e he]
+    omega
 
 /-! ## Received ACK ranges: the memory bound -/
 
