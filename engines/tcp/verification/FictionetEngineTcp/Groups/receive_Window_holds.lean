@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_trailing_zeros
 @[expose] public section
@@ -61,27 +60,19 @@ def receive.Window.run_at
       ok (some (i, i1))
     else ok none
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::history_block]:
+/-- [fictionet_engine_tcp::rules::history_block]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.history_block
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (i : Std.Usize) (floor : Std.U64) (limit : Std.U64) :
+def rules.history_block
+  {N : Std.Usize} {WORDS : Std.Usize} (window : receive.Window N WORDS)
+  (old : (Std.U64 × Std.U64)) (floor : Std.U64) (limit : Std.U64) :
   Result (Option (Std.U64 × Std.U64))
   := do
-  let p ← Array.index_usize self.tcb.sack_history i
-  let (left, _) := p
-  let (_, right) := p
-  let o ← receive.Window.run_at self.window left floor limit
+  let (left, right) := old
+  let o ← receive.Window.run_at window left floor limit
   match o with
   | none => ok none
-  | some block => let (_, i1) := block
-                  if right <= i1
+  | some block => let (_, i) := block
+                  if right <= i
                   then ok o
                   else ok none
 
