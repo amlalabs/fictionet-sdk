@@ -3713,6 +3713,19 @@ theorem reassembles_original (original : List UInt8) (fragments : List Fragment)
 def Fresh (cfg : Config) (s : Machine) : Prop :=
   ∀ e ∈ s.slots, e.2.first ≤ s.now ∧ s.now < e.2.first + timeout cfg e.1
 
+/-- The fixed header of a key's family: 20 octets for IPv4 (RFC 791 3.1),
+40 for IPv6 (RFC 8200 3). -/
+def headerOf : Key → Nat
+  | .v4 .. => 20
+  | .v6 .. => 40
+
+/-- A reassembly's kept offset-zero fragment holds at least its fixed header
+in the octets a Time Exceeded quotes (RFC 1122 3.3.2 keeps "the first
+fragment header"; RFC 792 and RFC 4443 3.3 quote the invoking packet from
+its header on). -/
+def ZeroHasHeader (e : Key × Reassembly) : Prop :=
+  ∀ z, e.2.zero = some z → headerOf e.1 ≤ z.invoking.length
+
 /-- Every reassembly after a step was there before with the same start, or
 started now; the clock did not move. -/
 def Keeps (s s' : Machine) : Prop :=
