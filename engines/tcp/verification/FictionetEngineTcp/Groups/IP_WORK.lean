@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetEngineTcp.Groups.control_LIMIT
-public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_SentRing_front
@@ -43,7 +42,9 @@ def Tcp.work_room
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result Bool
   := do
-  let b ← control.Tcb.spent self.tcb
+  let b ←
+    Tcp.spent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
   let b1 ←
     Tcp.free coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self IP_WORK USER_WORK
