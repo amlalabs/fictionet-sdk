@@ -9,8 +9,10 @@ our maximum packet, is a protocol error; otherwise the part inside the
 window is kept, in order, with its type, and the window shrinks by its
 length. The cut goes through the world's `part` inside its documented range
 (`Laws.part`: from 0 to the window, below the data's length). Room in the
-channel's segment ring is asked only when some data is kept; `process` waits
-while it is full (`SshSpec.bufferFull`). -/
+channel's segment ring is asked only where the Rust pushes: no EOF or CLOSE
+received, the data within our maximum packet, and some data kept. That is
+where `process` waits while the ring is full (`SshSpec.bufferFull`); the
+three refusals need no room. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ssh
@@ -28,7 +30,9 @@ theorem receive_data_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (notices : (ringList s.notices).length < s.notices.slots.val.length)
     {pos : Usize} {ch : engine.Channel B} (held : s.channels.slots.val[pos.val]? = some (some ch))
     (code : Option Std.U32) (data : B)
-    (room : (m.bytes data).take ch.receive_window.val ≠ [] →
+    (room : ch.received_eof = false → ch.received_close = false →
+      (m.bytes data).length ≤ ch.own_max.val →
+      (m.bytes data).take ch.receive_window.val ≠ [] →
       (ringList ch.buffered).length < ch.buffered.slots.val.length) :
     ∃ s', connection.Ssh.receive_data bi wi ai s pos code data = ok s' ∧ Wf s' ∧ Keeps s s' ∧
       view m c s' = SshSpec.receiveData (view m c s) (channel m ch) (code.map u32)
@@ -112,7 +116,7 @@ theorem receive_data_spec (bi : world.Bytes B) (wi : world.World W B N M)
       have := congrArg List.length e
       rw [takeLen] at this
       simp at this; scalar_tac
-    have free := room (by simpa [channel] using kept)
+    have free := room e1 e2 (by omega) (by simpa [channel] using kept)
     -- The kept bytes: a part when the window cuts the data, else all of it.
     obtain ⟨bytes, hbytes, hbv⟩ : ∃ bytes,
         (if tk < (Slice.len sl) then bi.part data 0#usize tk else ok data) = ok bytes ∧
