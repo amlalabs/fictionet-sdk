@@ -1,4 +1,8 @@
 import IpRustTransmit4
+import IpRustSendLeaves
+import IpRustReport6
+import IpRustSizes
+import IpRustClip
 
 /-! # Queueing a whole IPv6 packet
 
@@ -17,8 +21,17 @@ successor for that packet, the engine's next hop and route cache
 (`NextHop`), fits and is related to the new engine state; an IPv6 packet
 takes no Identification, so the stream is unchanged. When it returns false
 the engine is unchanged and no successor of any packet `Emits6` admits
-through any next hop fits (`sent6_fits_iff`). The commit is
-`IpRustCommit`'s, which the IPv4 send shares. -/
+through any next hop fits (`sendWhole6_fits_iff`). The commit is
+`IpRustCommit`'s, which the IPv4 send shares.
+
+`send6_whole`: the engine's `send` on a `Sendable6` request (`sendable6_at`
+decides `Sendable6` at the path's EMTU_S) sends it whole through
+`transmit6_spec`. Taken, the spec admits `Transition.send6` to a related
+state. Busy, no `send6` successor fits; once `sendFragments6` takes its
+`large` premise (RFC 8200 4.5) that is every admitted step. Until I9's
+Jumbo window, `supplied_jumbo_ok`'s result is a hypothesis (`jumbo`,
+against `JumboClause6`), and so is the receiver's reading of a caller's
+Jumbo option (`supplied`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -60,13 +73,13 @@ theorem jumboField6_supplied (H pl : List UInt8) (hl : H.length = 40) (h6 : byte
 
 /-- The state after `Transition.send6` with octets `P`, next hop `hop` and
 route cache `routes`. -/
-def sent6 (cfg : IpSpec.Config) (m : IpSpec.Machine) (P hop : List UInt8)
+def sendWhole6 (cfg : IpSpec.Config) (m : IpSpec.Machine) (P hop : List UInt8)
     (routes : List IpSpec.Route) : IpSpec.Machine :=
   { m with transmitted := m.transmitted ++ [⟨hop, P⟩], routes := routes,
            sent := m.record cfg true [P] }
 
-theorem sent6_sentOne (cfg : IpSpec.Config) (m : IpSpec.Machine) (P hop : List UInt8)
-    (rs : List IpSpec.Route) : sent6 cfg m P hop rs = sentOne cfg m true ⟨hop, P⟩ m.recent rs :=
+theorem sendWhole6_sentOne (cfg : IpSpec.Config) (m : IpSpec.Machine) (P hop : List UInt8)
+    (rs : List IpSpec.Route) : sendWhole6 cfg m P hop rs = sentOne cfg m true ⟨hop, P⟩ m.recent rs :=
   rfl
 
 /-- RFC 8200 3: every packet `Emits6` admits for one request has one
@@ -133,7 +146,7 @@ theorem nextHop6_same {cfg : IpSpec.Config} {m : IpSpec.Machine} {src dst : List
 
 /-- Every two choices of a whole IPv6 send fit alike: the packet `Emits6`
 admits and the next hop. -/
-theorem sent6_fits_iff {cfg : IpSpec.Config} {m : IpSpec.Machine} {req : IpSpec.Send}
+theorem sendWhole6_fits_iff {cfg : IpSpec.Config} {m : IpSpec.Machine} {req : IpSpec.Send}
     (d16 : req.destination.length = 16)
     (fam : ∀ r ∈ m.routes, r.gateway.length = if r.ipv6 then 16 else 4)
     (defaults : ∀ g ∈ IpSpec.gateways cfg true, g.length = 16)
@@ -141,26 +154,26 @@ theorem sent6_fits_iff {cfg : IpSpec.Config} {m : IpSpec.Machine} {req : IpSpec.
     (ep : IpSpec.Emits6 m req p) (eq : IpSpec.Emits6 m req q)
     (n1 : IpSpec.NextHop cfg m true req.source req.destination req.tos h1 r1)
     (n2 : IpSpec.NextHop cfg m true req.source req.destination req.tos h2 r2) :
-    (sent6 cfg m p h1 r1).Fits cfg ↔ (sent6 cfg m q h2 r2).Fits cfg := by
+    (sendWhole6 cfg m p h1 r1).Fits cfg ↔ (sendWhole6 cfg m q h2 r2).Fits cfg := by
   obtain ⟨l1, l2, rows, cost⟩ := nextHop6_same d16 fam defaults n1 n2
   have len := emits6_same_length ep eq
   obtain ⟨rs, rl⟩ := record6_one_same cfg m p q len
-  have st : (sent6 cfg m p h1 r1).storage = (sent6 cfg m q h2 r2).storage := by
-    simp only [IpSpec.Machine.storage, sent6, IpSpec.storageList_append_one, rs, cost, len, l1, l2]
+  have st : (sendWhole6 cfg m p h1 r1).storage = (sendWhole6 cfg m q h2 r2).storage := by
+    simp only [IpSpec.Machine.storage, sendWhole6, IpSpec.storageList_append_one, rs, cost, len, l1, l2]
   unfold IpSpec.Machine.Fits
   rw [st]
-  simp only [sent6, List.length_append, List.length_singleton, rl, rows]
+  simp only [sendWhole6, List.length_append, List.length_singleton, rl, rows]
 
-/-- The storage of `sent6`: the frame, the history and the route cache as
+/-- The storage of `sendWhole6`: the frame, the history and the route cache as
 they become. -/
-theorem sent6_storage_sum (cfg : IpSpec.Config) (m : IpSpec.Machine) (p hop : List UInt8)
+theorem sendWhole6_storage_sum (cfg : IpSpec.Config) (m : IpSpec.Machine) (p hop : List UInt8)
     (rs : List IpSpec.Route) :
-    (sent6 cfg m p hop rs).storage + IpSpec.storageList (fun p => p.bytes.length) m.sent +
+    (sendWhole6 cfg m p hop rs).storage + IpSpec.storageList (fun p => p.bytes.length) m.sent +
         IpSpec.storageList (fun r => r.destination.length + r.gateway.length) m.routes =
       m.storage + (1 + (hop.length + p.length)) +
         IpSpec.storageList (fun p => p.bytes.length) (m.record cfg true [p]) +
         IpSpec.storageList (fun r => r.destination.length + r.gateway.length) rs := by
-  simp only [IpSpec.Machine.storage, sent6, IpSpec.storageList_append_one, IpSpec.Frame.nextHop,
+  simp only [IpSpec.Machine.storage, sendWhole6, IpSpec.storageList_append_one, IpSpec.Frame.nextHop,
     IpSpec.Frame.bytes]
   omega
 
@@ -815,12 +828,12 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
       if r = true then
         ∃ hop routes, IpSpec.NextHop (conf s.config Q S F H) m true req.source req.destination
             req.tos hop routes ∧
-          (sent6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) ∧
-          Rel bytes s' (sent6 (conf s.config Q S F H) m P hop routes) ∧ s'.ids = s.ids
+          (sendWhole6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) ∧
+          Rel bytes s' (sendWhole6 (conf s.config Q S F H) m P hop routes) ∧ s'.ids = s.ids
       else s' = s ∧ ∀ P' hop routes, IpSpec.Emits6 m req P' →
         IpSpec.NextHop (conf s.config Q S F H) m true req.source req.destination req.tos
           hop routes →
-        ¬ (sent6 (conf s.config Q S F H) m P' hop routes).Fits (conf s.config Q S F H) := by
+        ¬ (sendWhole6 (conf s.config Q S F H) m P' hop routes).Fits (conf s.config Q S F H) := by
   have frameFor := fun next => frame_of6_spec bytes inst.coreconvertAsRefSelfSliceU8Inst next h
     body hb s.now src dst hs hd m req rs rd rtos rproto rhop hext hbody size supplied
   obtain ⟨fr0, -, -, -, emits0⟩ := frameFor h.destination
@@ -834,13 +847,13 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
   have every : ∀ P hop routes, IpSpec.Emits6 m req P →
       IpSpec.NextHop (conf s.config Q S F H) m true req.source req.destination req.tos hop
         routes →
-      ¬ (sent6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) →
+      ¬ (sendWhole6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) →
       ∀ P' hop' routes', IpSpec.Emits6 m req P' →
         IpSpec.NextHop (conf s.config Q S F H) m true req.source req.destination req.tos
           hop' routes' →
-        ¬ (sent6 (conf s.config Q S F H) m P' hop' routes').Fits (conf s.config Q S F H) :=
+        ¬ (sendWhole6 (conf s.config Q S F H) m P' hop' routes').Fits (conf s.config Q S F H) :=
     fun P hop routes e nh no P' hop' routes' e' nh' fits' =>
-      no ((sent6_fits_iff d16 rel.routeFamily defaults e e' nh nh').mpr fits')
+      no ((sendWhole6_fits_iff d16 rel.routeFamily defaults e e' nh nh').mpr fits')
   -- The next hop.
   obtain ⟨o, ho, hop⟩ := next_hop_spec bytes inst s m rel h.source h.destination h.tos
     (by rw [hs, hd]; rfl)
@@ -947,10 +960,10 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     rw [hrcv]; rcases added with _ | r
     · simp
     · simp [IpSpec.storageList_append_one]
-  have st := sent6_storage_sum (conf s.config Q S F H) m P (addr next)
+  have st := sendWhole6_storage_sum (conf s.config Q S F H) m P (addr next)
     (m.routes ++ (added.map route).toList)
   rw [routesCost, rel.storage, nlen] at st
-  have stv : (sent6 (conf s.config Q S F H) m P (addr next)
+  have stv : (sendWhole6 (conf s.config Q S F H) m P (addr next)
       (m.routes ++ (added.map route).toList)).storage + evc.val =
         s.storage.val + charge.val := by
     omega
@@ -958,7 +971,7 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
   obtain ⟨txs, htx, hmtx, txin⟩ := rel.transmitted
   obtain ⟨xs, hxs, hmxs⟩ := rel.routes
   have bv : (conf s.config Q S F H).stateBudget = s.config.state_budget.val := rfl
-  have fitsIff : (sent6 (conf s.config Q S F H) m P (addr next)
+  have fitsIff : (sendWhole6 (conf s.config Q S F H) m P (addr next)
       (m.routes ++ (added.map route).toList)).Fits (conf s.config Q S F H) ↔
       (s.storage.val - rel0.val + charge.val ≤ s.config.state_budget.val ∧
         m.transmitted.length + (1#u64 : U64).val ≤ Q.val ∧
@@ -969,19 +982,19 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     constructor
     · rintro ⟨g1, -, g3, -, -, -, -, -, g9, -⟩
       refine ⟨by rw [bv] at g1; omega, ?_, by simp, ?_⟩
-      · simp only [sent6, List.length_append, List.length_singleton] at g3
+      · simp only [sendWhole6, List.length_append, List.length_singleton] at g3
         show _ + 1 ≤ _; exact g3
       · intro some
-        simp only [sent6, List.length_append] at g9
+        simp only [sendWhole6, List.length_append] at g9
         rcases added with _ | r
         · simp at some
         · simp only [Option.map_some, Option.toList_some, List.length_singleton, conf] at g9
           omega
     · rintro ⟨g1, g3, -, g9⟩
       refine ⟨by rw [bv]; omega, f2, ?_, f4, f5, f6, f7, f8, ?_, f10⟩
-      · simp only [sent6, List.length_append, List.length_singleton]
+      · simp only [sendWhole6, List.length_append, List.length_singleton]
         exact g3
-      · simp only [sent6, List.length_append]
+      · simp only [sendWhole6, List.length_append]
         rcases added with _ | r
         · simpa using f9
         · have := g9 rfl; simp only [Option.map_some, Option.toList_some, List.length_singleton,
@@ -1016,7 +1029,7 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
       simp [hv]
     · simp only [↓reduceIte]
       refine ⟨addr next, m.routes ++ (added.map route).toList, nh, fitS, ?_, trivial⟩
-      rw [sent6_sentOne, ← fview]
+      rw [sendWhole6_sentOne, ← fview]
       refine sent_rel bytes s m rel true (frame bytes fr) m.recent _ rts s.recent s.ids D q v
         ⟨xs ++ added.toList, hrts, by rw [hmxs, List.map_append]; rcases added <;> rfl⟩
         (nh.routes_nodup rel.oneRoute)
@@ -1027,8 +1040,8 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
           rcases List.mem_append.mp hf with hf | hf
           · exact txin f hf
           · rw [List.mem_singleton.mp hf]; exact fin⟩
-        ?_ (by rw [fview, ← sent6_sentOne]; exact fitS)
-      rw [fview, ← sent6_sentOne, hvv, rel0v]
+        ?_ (by rw [fview, ← sendWhole6_sentOne]; exact fitS)
+      rw [fview, ← sendWhole6_sentOne, hvv, rel0v]
       change _ = s.storage.val - evc.val + charge.val
       omega
   · -- Refused.
@@ -1044,11 +1057,444 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
 
 end Transmit6
 
+/-! ## The whole send -/
+
+section Send6
+
+variable {B : Type} (bytes : B → List U8)
+
+/-- RFC 2675 2-3: the Payload Length a send declares, the inserted Jumbo
+header counted. -/
+theorem send_payload_length6_spec (inst : core.convert.AsRef B (Slice U8)) (r : engine.Send B)
+    (hin : HeldIn bytes r.payload) (small : (send bytes r).payload.length + 8 < 2 ^ 64) :
+    ∃ n, send6.send_payload_length6 inst r = ok n ∧
+      n.val = IpSpec.sendPayloadLength6 (send bytes r) := by
+  obtain ⟨l, hl, hlv⟩ := held_len bytes inst r.payload hin
+  have pv : (send bytes r).payload = held bytes r.payload := rfl
+  have prv : (send bytes r).protocol = r.protocol.val := rfl
+  rw [← pv] at hlv
+  unfold send6.send_payload_length6 IpSpec.sendPayloadLength6
+  rw [hl, bind_ok]
+  by_cases j : 65535 < (send bytes r).payload.length ∧ (send bytes r).protocol ≠ 0
+  · have c : (decide (l > 65535#u64) && (r.protocol != 0#u8)) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, gt_iff_lt,
+        UScalar.lt_equiv, u_eq, hlv, ← prv]
+      simpa using j
+    obtain ⟨n, hn, hnv⟩ := ok_of_spec (U64.add_spec (x := l) (y := 8#u64) (by scalar_tac))
+    refine ⟨n, ?_, ?_⟩
+    · simp only [c, ↓reduceIte, hn]
+    · rw [hnv, hlv, ite_yes j]; rfl
+  · have c : (decide (l > 65535#u64) && (r.protocol != 0#u8)) = false := by
+      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not, bne_eq_false_iff_eq, gt_iff_lt,
+        UScalar.lt_equiv, u_eq, hlv, ← prv]
+      by_contra k
+      simp only [not_or, not_not] at k
+      exact j ⟨by simpa using k.1, by simpa using k.2⟩
+    refine ⟨l, ?_, ?_⟩
+    · simp only [c, Bool.false_eq_true, ↓reduceIte]
+    · rw [hlv, ite_no j]; rfl
+
+/-- Whether the engine inserts a Jumbo header: a payload over 65,535
+octets whose request brings no Hop-by-Hop header (RFC 2675 2-3). -/
+theorem jumbo_inserted_spec (inst : core.convert.AsRef B (Slice U8)) (r : engine.Send B)
+    (hin : HeldIn bytes r.payload) :
+    send6.jumbo_inserted inst r =
+      ok (decide (65535 < (send bytes r).payload.length ∧ (send bytes r).protocol ≠ 0)) := by
+  obtain ⟨l, hl, hlv⟩ := held_len bytes inst r.payload hin
+  have pv : (send bytes r).payload = held bytes r.payload := rfl
+  have prv : (send bytes r).protocol = r.protocol.val := rfl
+  rw [← pv] at hlv
+  unfold send6.jumbo_inserted
+  rw [hl, bind_ok]
+  congr 1
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, gt_iff_lt,
+    UScalar.lt_equiv, u_eq, hlv, ← prv]
+  simp
+
+/-- `head_of` for a request to an IPv6 destination: the request's fields,
+the hop limit the request asks for or the configured one, no extension
+header. -/
+theorem head_of6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (r : engine.Send B) (hin : SendIn bytes r)
+    (dst : U128) (hd : r.destination = .V6 dst) :
+    ∃ h, send.Ip.head_of inst s r 0#u16 0#u32 = ok h ∧ h.source = r.source ∧
+      h.destination = r.destination ∧ h.protocol = r.protocol ∧ h.tos = r.tos ∧
+      h.hop_limit = r.hop_limit.getD s.hop_limit ∧ h.ext6 = .None := by
+  obtain ⟨sl, hsl, hslv⟩ := held_bytes bytes laws r.options hin.1
+  obtain ⟨a, len, ha, bound, hav⟩ := options_of_spec sl
+  unfold send.Ip.head_of
+  rw [hd]
+  simp only [types.Address.is_v6, bind_ok, hsl, ha, Bool.true_or]
+  cases r.hop_limit with
+  | none =>
+    refine ⟨⟨r.source, .V6 dst, r.protocol, r.tos, s.hop_limit, true,
+      0#u16, 0#u32, a, len, .None⟩, ?_, rfl, rfl, rfl, rfl, ?_, rfl⟩
+    · simp only [↓reduceIte, bind_ok]
+      rfl
+    · simp only [Option.getD_none]
+  | some v =>
+    refine ⟨⟨r.source, .V6 dst, r.protocol, r.tos, v, true,
+      0#u16, 0#u32, a, len, .None⟩, ?_, rfl, rfl, rfl, rfl, ?_, rfl⟩
+    · simp only [bind_ok]
+      rfl
+    · simp only [Option.getD_some]
+
+/-- `sendable6` with EMTU_S `emtu` decides `Sendable6` of a request
+without IPv4 options, for any spec state `m'` with the related state's
+route cache whose EMTU_S for the request's path is `emtu`. Its Jumbo
+clause is `supplied_jumbo_ok`'s, taken as `jumbo` until I9's Jumbo window
+fixes the Rust and the spec clause together. -/
+theorem sendable6_at {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m' : IpSpec.Machine) (rel : Rel bytes s m)
+    (routes : m'.routes = m.routes) (r : engine.Send B) (hin : SendIn bytes r) (src dst : U128)
+    (hs : r.source = .V6 src) (hd : r.destination = .V6 dst) (emtu : U64)
+    (he : IpSpec.emtuS6 (conf s.config Q S F H) m' (a16 src) (a16 dst) = emtu.val)
+    (small : (send bytes r).payload.length + 8 < 2 ^ 64)
+    (jumbo : ∃ bj, send6.supplied_jumbo_ok inst.coreconvertAsRefSelfSliceU8Inst r = ok bj ∧
+      (bj = true ↔ (65535 < (send bytes r).payload.length ∧ (send bytes r).protocol = 0 →
+        IpSpec.jumboFieldFrom (send bytes r).payload (send bytes r).payload.length 2
+          (8 + 8 * byteAt (send bytes r).payload 1) = some (send bytes r).payload.length))) :
+    ∃ b, send.Ip.sendable6 inst s r src dst emtu = ok b ∧
+      (b = true ∧ (send bytes r).options = [] ↔
+        IpSpec.Sendable6 (conf s.config Q S F H) m' (send bytes r)) := by
+  obtain ⟨pl, hpl, hplv⟩ := held_bytes bytes laws r.payload hin.2
+  obtain ⟨first, hf, hfv⟩ := byte_at_spec pl 0#usize
+  obtain ⟨bj, hbj, bjv⟩ := jumbo
+  obtain ⟨n, hn, hnv⟩ := send_payload_length6_spec bytes inst.coreconvertAsRefSelfSliceU8Inst r
+    hin.2 small
+  obtain ⟨high, hh, hv⟩ := shift112 dst
+  have own : engine.Config.own6 s.config src =
+      ok ((conf s.config Q S F H).own6 (a16 src)) := by
+    unfold engine.Config.own6
+    rw [has128_spec]
+    congr 1
+    rw [Bool.eq_iff_iff]
+    simp [own6_listed]
+  have vs : (send bytes r).source = a16 src := by simp [send, hs, addr]
+  have vd : (send bytes r).destination = a16 dst := by simp [send, hd, addr]
+  have vk : first.val = byteAt (send bytes r).payload 0 := by rw [hfv, hplv]; rfl
+  unfold send.Ip.sendable6
+  simp only [hpl, hf, own, bind_ok, multicast6_spec, hh, lift, hn, hbj]
+  -- The engine's tests, read as the spec's clauses.
+  have unspec : ∀ x : U128, IpSpec.unspecified6 (a16 x) = true ↔ x = 0#u128 := by
+    intro x
+    unfold IpSpec.unspecified6
+    rw [a16_zero, u_eq]
+    rfl
+  have loop : ∀ a : U128, IpSpec.loopback6 (a16 a) = true ↔ a = config.LOOPBACK6 := by
+    intro a
+    simp only [IpSpec.loopback6, beq_iff_eq, a16_loopback]
+    simp [config.LOOPBACK6, u_eq]
+  have scope : IpSpec.scopeZero6 (a16 dst) = true ↔
+      (IpSpec.multicast6 (a16 dst) && decide (high &&& 15#u128 = 0#u128)) = true := by
+    have sc : (high &&& 15#u128 = 0#u128) ↔ byteAt (a16 dst) 1 % 16 = 0 := by
+      simp only [u_eq, UScalar.val_and, show (15#u128).val = 2 ^ 4 - 1 from rfl,
+        Nat.and_two_pow_sub_one_eq_mod, hv, byte1_a16]
+      norm_num
+    simp only [IpSpec.scopeZero6, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, sc]
+  have vp : (send bytes r).protocol = r.protocol.val := rfl
+  have vo : (send bytes r).options = held bytes r.options := rfl
+  have vh : (send bytes r).hopLimit = r.hop_limit.map (·.val) := rfl
+  have flt : first.val < 256 := by scalar_tac
+  have hop255 : ∀ v, (send bytes r).hopLimit = some v → v ≤ 255 := by
+    intro v e
+    rw [vh] at e
+    obtain ⟨u, -, rfl⟩ := Option.map_eq_some_iff.mp e
+    scalar_tac
+  have tos255 : (send bytes r).tos ≤ 255 := by simp only [send]; scalar_tac
+  have pr255 : (send bytes r).protocol ≤ 255 := by simp only [send]; scalar_tac
+  have v6 : (send bytes r).ipv6 = true := by simp [send, hd, isV6]
+  have l16s : (send bytes r).source.length = 16 := by rw [vs]; exact length_a16 src
+  have l16d : (send bytes r).destination.length = 16 := by rw [vd]; exact length_a16 dst
+  have c1 : ((conf s.config Q S F H).own6 (a16 src) ||
+      r.initializing && decide (src = 0#u128) && decide (r.protocol = 58#u8) &&
+        decide (first = 135#u8)) = true ↔
+      ((conf s.config Q S F H).own6 (send bytes r).source ||
+        ((send bytes r).initializing && IpSpec.unspecified6 (send bytes r).source &&
+          (send bytes r).protocol == 58 && byteAt (send bytes r).payload 0 == 135)) = true := by
+    rw [vs, vp, ← vk]
+    have vi : (send bytes r).initializing = r.initializing := rfl
+    rw [vi]
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, unspec]
+    simp [u_eq]
+  have c4 : (decide (r.protocol = 58#u8) && decide (first < 128#u8)) = true ↔
+      ¬ ((send bytes r).protocol = 58 → 128 ≤ byteAt (send bytes r).payload 0) := by
+    rw [vp, ← vk]
+    simp only [Bool.and_eq_true, decide_eq_true_eq, u_eq, UScalar.lt_equiv]
+    simp
+  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (U64.ShiftLeft_IScalar_spec (x := 1#u64) (y := 32#i32)
+    (by decide) (by decide))
+  have i2v : i2.val = 2 ^ 32 := by
+    rw [hi2v.1]; simp [Nat.shiftLeft_eq, U64.size, U64.numBits]
+  -- Sendable6, with the clauses that hold of every request from these addresses set aside.
+  have regroup : IpSpec.Sendable6 (conf s.config Q S F H) m' (send bytes r) ↔
+      ((conf s.config Q S F H).own6 (send bytes r).source ||
+          ((send bytes r).initializing && IpSpec.unspecified6 (send bytes r).source &&
+            (send bytes r).protocol == 58 && byteAt (send bytes r).payload 0 == 135)) = true ∧
+        IpSpec.multicast6 (send bytes r).source = false ∧
+        IpSpec.loopback6 (send bytes r).source = false ∧
+        IpSpec.loopback6 (send bytes r).destination = false ∧
+        ((send bytes r).protocol = 58 → 128 ≤ byteAt (send bytes r).payload 0) ∧
+        IpSpec.unspecified6 (send bytes r).destination = false ∧
+        (send bytes r).options = [] ∧ IpSpec.sendPayloadLength6 (send bytes r) < 2 ^ 32 ∧
+        (65535 < (send bytes r).payload.length ∧ (send bytes r).protocol = 0 →
+          IpSpec.jumboFieldFrom (send bytes r).payload (send bytes r).payload.length 2
+            (8 + 8 * byteAt (send bytes r).payload 1) = some (send bytes r).payload.length) ∧
+        40 + IpSpec.sendPayloadLength6 (send bytes r) ≤
+          IpSpec.emtuS6 (conf s.config Q S F H) m' (send bytes r).source
+            (send bytes r).destination ∧
+        IpSpec.Routable (conf s.config Q S F H) m' true (send bytes r).source
+          (send bytes r).destination (send bytes r).tos ∧
+        IpSpec.scopeZero6 (send bytes r).destination = false := by
+    unfold IpSpec.Sendable6
+    constructor
+    · rintro ⟨-, -, -, a, b, c, d, e, f, -, -, -, g, i, j, k, l, n⟩
+      exact ⟨a, b, c, d, e, f, g, i, j, k, l, n⟩
+    · rintro ⟨a, b, c, d, e, f, g, i, j, k, l, n⟩
+      exact ⟨v6, l16s, l16d, a, b, c, d, e, f, hop255, tos255, pr255, g, i, j, k, l, n⟩
+  rw [regroup]
+  have no : ∀ P : Prop, (false = true ∧ (send bytes r).options = [] ↔ P) ↔ ¬ P := by
+    intro P; simp
+  by_cases k1 : ((conf s.config Q S F H).own6 (a16 src) ||
+      r.initializing && decide (src = 0#u128) && decide (r.protocol = 58#u8) &&
+        decide (first = 135#u8)) = true
+  swap
+  · refine ⟨false, by rw [ite_no k1], (no _).mpr fun h => k1 (c1.mpr h.1)⟩
+  rw [ite_yes k1]
+  by_cases k2 : IpSpec.multicast6 (a16 src) = true
+  · refine ⟨false, by rw [ite_yes k2], (no _).mpr fun h => ?_⟩
+    rw [vs, k2] at h; cases h.2.1
+  rw [ite_no k2]
+  by_cases k3 : src = config.LOOPBACK6
+  · refine ⟨false, by rw [ite_yes k3], (no _).mpr fun h => ?_⟩
+    rw [vs, (loop src).mpr k3] at h; cases h.2.2.1
+  rw [ite_no k3]
+  by_cases k3' : dst = config.LOOPBACK6
+  · refine ⟨false, by rw [ite_yes k3'], (no _).mpr fun h => ?_⟩
+    rw [vd, (loop dst).mpr k3'] at h; cases h.2.2.2.1
+  rw [ite_no k3']
+  by_cases k4 : (decide (r.protocol = 58#u8) && decide (first < 128#u8)) = true
+  · refine ⟨false, by rw [ite_yes k4], (no _).mpr fun h => (c4.mp k4) h.2.2.2.2.1⟩
+  rw [ite_no k4]
+  by_cases k5 : dst = 0#u128
+  · refine ⟨false, by rw [ite_yes k5], (no _).mpr fun h => ?_⟩
+    rw [vd, (unspec dst).mpr k5] at h; cases h.2.2.2.2.2.1
+  rw [ite_no k5]
+  by_cases k6 : (IpSpec.multicast6 (a16 dst) && decide (high &&& 15#u128 = 0#u128)) = true
+  · refine ⟨false, by rw [ite_yes k6], (no _).mpr fun h => ?_⟩
+    have z := h.2.2.2.2.2.2.2.2.2.2.2
+    rw [vd, scope.mpr k6] at z; cases z
+  rw [ite_no k6, hi2, bind_ok]
+  by_cases k7 : n ≥ i2
+  · refine ⟨false, by rw [ite_yes k7], (no _).mpr fun h => ?_⟩
+    have := h.2.2.2.2.2.2.2.1
+    have g := (UScalar.le_equiv _ _).mp k7
+    rw [hnv, i2v] at g
+    omega
+  rw [ite_no k7]
+  have nlt : n.val < 2 ^ 32 := by
+    have := (UScalar.le_equiv _ _).not.mp k7
+    rw [i2v] at this; omega
+  by_cases k8 : bj = true
+  swap
+  · refine ⟨false, by rw [ite_no k8], (no _).mpr fun h => k8 (bjv.mpr h.2.2.2.2.2.2.2.2.1)⟩
+  rw [ite_yes k8]
+  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (U64.add_spec (x := 40#u64) (y := n) (by scalar_tac))
+  rw [hi3, bind_ok]
+  by_cases k9 : i3 > emtu
+  · refine ⟨false, by rw [ite_yes k9], (no _).mpr fun h => ?_⟩
+    have := h.2.2.2.2.2.2.2.2.2.1
+    have g := (UScalar.lt_equiv _ _).mp k9
+    rw [hi3v, hnv, ← he, ← vs, ← vd] at g
+    simp at g
+    omega
+  rw [ite_no k9]
+  have fits : 40 + IpSpec.sendPayloadLength6 (send bytes r) ≤
+      IpSpec.emtuS6 (conf s.config Q S F H) m' (send bytes r).source (send bytes r).destination := by
+    have := (UScalar.lt_equiv _ _).not.mp k9
+    rw [hi3v, hnv, ← he, ← vs, ← vd] at this
+    simp at this
+    omega
+  obtain ⟨o1, ho1, hspec⟩ := next_hop_spec bytes inst s m rel r.source r.destination r.tos
+    (by rw [hs, hd]; rfl)
+  rw [ho1, bind_ok]
+  have rr := routable_routes (cfg := conf s.config Q S F H) routes true (send bytes r).source
+    (send bytes r).destination (send bytes r).tos
+  have isrc : addr r.source = (send bytes r).source := rfl
+  have idst : addr r.destination = (send bytes r).destination := rfl
+  have ivd : isV6 r.destination = true := by rw [hd]; rfl
+  have itos : r.tos.val = (send bytes r).tos := rfl
+  rcases o1 with _ | hop
+  · refine ⟨false, rfl, (no _).mpr fun h => ?_⟩
+    rw [isrc, idst, ivd, itos] at hspec
+    exact hspec (rr.mp h.2.2.2.2.2.2.2.2.2.2.1)
+  · refine ⟨true, rfl, ?_⟩
+    rw [isrc, idst, ivd, itos] at hspec
+    have own' := c1.mp k1
+    have ms : IpSpec.multicast6 (send bytes r).source = false := by
+      rw [vs]; simpa using k2
+    have ls : IpSpec.loopback6 (send bytes r).source = false := by
+      rw [vs]; cases e : IpSpec.loopback6 (a16 src)
+      · rfl
+      · exact absurd ((loop src).mp e) k3
+    have ld : IpSpec.loopback6 (send bytes r).destination = false := by
+      rw [vd]; cases e : IpSpec.loopback6 (a16 dst)
+      · rfl
+      · exact absurd ((loop dst).mp e) k3'
+    have icmp : (send bytes r).protocol = 58 → 128 ≤ byteAt (send bytes r).payload 0 := by
+      by_contra c; exact k4 (c4.mpr c)
+    have ud : IpSpec.unspecified6 (send bytes r).destination = false := by
+      rw [vd]; cases e : IpSpec.unspecified6 (a16 dst)
+      · rfl
+      · exact absurd ((unspec dst).mp e) k5
+    have sz : IpSpec.scopeZero6 (send bytes r).destination = false := by
+      rw [vd]; cases e : IpSpec.scopeZero6 (a16 dst)
+      · rfl
+      · exact absurd (scope.mp e) k6
+    have spl : IpSpec.sendPayloadLength6 (send bytes r) < 2 ^ 32 := by rw [← hnv]; exact nlt
+    constructor
+    · rintro ⟨-, opts⟩
+      exact ⟨own', ms, ls, ld, icmp, ud, opts, spl, bjv.mp k8, fits,
+        rr.mpr (routable_of_nextHop hspec.1), sz⟩
+    · rintro ⟨-, -, -, -, -, -, opts, -⟩
+      exact ⟨by simp, opts⟩
+
+theorem held_is_empty_spec (inst : core.convert.AsRef B (Slice U8)) (h : types.Held B)
+    (hin : HeldIn bytes h) : types.Held.is_empty inst h = ok (decide (held bytes h = [])) := by
+  unfold types.Held.is_empty
+  congr 1
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, UScalar.le_equiv, ← List.length_eq_zero_iff,
+    held_length bytes h hin]
+  have := hin.1
+  omega
+
+/-- The clause of `Sendable6` that `supplied_jumbo_ok` decides (RFC 2675 3,
+as the spec states it today): a payload over 65,535 octets that brings its
+own Hop-by-Hop header names its length in a Jumbo option. -/
+def JumboClause6 (req : IpSpec.Send) : Prop :=
+  65535 < req.payload.length ∧ req.protocol = 0 →
+    IpSpec.jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * byteAt req.payload 1) =
+      some req.payload.length
+
+set_option maxHeartbeats 2000000 in
+/-- `send` on a `Sendable6` request from an IPv6 source to an IPv6
+destination, clipped to its buffers as `step` does: the packet goes whole
+(`transmit6_spec`), with the Jumbo header inserted when the payload passes
+65,535 octets and the request brings no Hop-by-Hop header. Taken, the
+spec admits `Transition.send6` to a related state. Busy, the engine is
+unchanged and no `send6` successor of any packet `Emits6` admits through
+any next hop fits; with `sendFragments6`'s `large` premise (I0 02:32, I9's
+first window) that is every admitted step. `jumbo` is `supplied_jumbo_ok`'s
+contract and `supplied` the receiver's reading of a caller's Jumbo option,
+both until I9's Jumbo window. -/
+theorem send6_whole {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (r : engine.Send B) (src dst : U128) (hs : r.source = .V6 src) (hd : r.destination = .V6 dst)
+    (sb : IpSpec.Sendable6 (conf s.config Q S F H) m (send bytes r))
+    (jumbo : ∀ r' : engine.Send B, SendIn bytes r' → send bytes r' = send bytes r →
+      ∃ bj, send6.supplied_jumbo_ok inst.coreconvertAsRefSelfSliceU8Inst r' = ok bj ∧
+        (bj = true ↔ JumboClause6 (send bytes r)))
+    (supplied : 65535 < (send bytes r).payload.length → (send bytes r).protocol = 0 →
+      suppliedJumbo6 (send bytes r).payload = some (send bytes r).payload.length) :
+    ∃ r' b s', engine.Send.clipped inst.coreconvertAsRefSelfSliceU8Inst r = ok r' ∧
+      send.Ip.send inst s r' = ok (b, s') ∧ s'.config = s.config ∧ HandlesStep s s' ∧
+      if b = true then
+        ∃ m', IpSpec.Admitted (conf s.config Q S F H) m (.send (send bytes r)) m' ∧ Rel bytes s' m'
+      else s' = s ∧ ∀ P hop routes, IpSpec.Emits6 m (send bytes r) P →
+        IpSpec.NextHop (conf s.config Q S F H) m true (send bytes r).source
+          (send bytes r).destination (send bytes r).tos hop routes →
+        ¬ (sendWhole6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) := by
+  -- Clip the request to its buffers.
+  obtain ⟨o, ho, _⟩ := held_clipped_spec bytes inst laws r.options
+  obtain ⟨p, hp, _⟩ := held_clipped_spec bytes inst laws r.payload
+  obtain ⟨r', hc, hin, hsame, -⟩ := send_clipped_spec bytes inst laws r
+  have hr' : r' = { r with options := o, payload := p } := by
+    unfold engine.Send.clipped at hc
+    simp only [ho, hp, bind_ok, ok.injEq] at hc
+    exact hc.symm
+  have hs' : r'.source = .V6 src := by rw [hr']; exact hs
+  have hd' : r'.destination = .V6 dst := by rw [hr']; exact hd
+  refine ⟨r', ?_⟩
+  obtain ⟨bj, hbj, bjv⟩ := jumbo r' hin hsame
+  rw [← hsame] at sb supplied bjv ⊢
+  clear hr' ho hp
+  have heldO : (send bytes r').options = held bytes r'.options := rfl
+  have heldP : (send bytes r').payload = held bytes r'.payload := rfl
+  -- The facts of a Sendable6 request the engine reads.
+  have opts : (send bytes r').options = [] := sb.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have size : IpSpec.sendPayloadLength6 (send bytes r') < 2 ^ 32 := sb.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have plen : (send bytes r').payload.length < 2 ^ 32 := by
+    have : (send bytes r').payload.length ≤ IpSpec.sendPayloadLength6 (send bytes r') := by
+      unfold IpSpec.sendPayloadLength6; omega
+    omega
+  have hu := uncountable_spec bytes inst.coreconvertAsRefSelfSliceU8Inst r' hin
+  have small : ¬ 2 ^ 64 ≤ 1 + (output bytes (.Refused r')).storage := by
+    have l1 := length_addr r'.source
+    have l2 := length_addr r'.destination
+    rw [refused_storage_eq, ← heldO, ← heldP, opts]
+    simp only [List.length_nil]
+    split at l1 <;> split at l2 <;> omega
+  obtain ⟨emtu, he, hev⟩ := emtu_s6_spec inst bytes s m rel src dst
+  have vs : (send bytes r').source = a16 src := by simp [send, hs', addr]
+  have vd : (send bytes r').destination = a16 dst := by simp [send, hd', addr]
+  obtain ⟨b1, hb1, hiff⟩ := sendable6_at bytes inst laws s m m rel rfl r' hin src dst hs' hd'
+    emtu hev.symm (by omega) ⟨bj, hbj, bjv⟩
+  have b1t : b1 = true := (hiff.mpr sb).1
+  have hplain := held_is_empty_spec bytes inst.coreconvertAsRefSelfSliceU8Inst r'.options hin.1
+  rw [← heldO, opts] at hplain
+  -- The head, with the Jumbo header when the engine inserts one.
+  obtain ⟨h, hh, hsrc, hdst, hproto, htos, hhop, hext⟩ := head_of6_spec bytes inst laws s r' hin
+    dst hd'
+  have hj := jumbo_inserted_spec bytes inst.coreconvertAsRefSelfSliceU8Inst r' hin.2
+  let h1 : send.Head := if 65535 < (send bytes r').payload.length ∧ (send bytes r').protocol ≠ 0
+    then { h with ext6 := .Jumbo } else h
+  have hh1 : (if decide (65535 < (send bytes r').payload.length ∧ (send bytes r').protocol ≠ 0)
+      then ok { h with ext6 := send.Ext6.Jumbo } else ok h : Result send.Head) = ok h1 := by
+    simp only [h1]; split <;> simp_all
+  have e1 : h1.ext6 = if 65535 < (send bytes r').payload.length ∧ (send bytes r').protocol ≠ 0
+      then .Jumbo else .None := by
+    simp only [h1]; split <;> simp_all
+  have f1 : h1.source = h.source ∧ h1.destination = h.destination ∧ h1.protocol = h.protocol ∧
+      h1.tos = h.tos ∧ h1.hop_limit = h.hop_limit := by
+    simp only [h1]; split <;> simp
+  obtain ⟨g1, g2, g3, g4, g5⟩ := f1
+  have rhop : (send bytes r').hopLimit.getD m.hopLimit = h1.hop_limit.val := by
+    rw [g5, hhop, rel.hopLimit]; simp only [send]; cases r'.hop_limit <;> rfl
+  obtain ⟨t, s', P, run, cfg, handles, emits, out⟩ :=
+    transmit6_spec bytes inst laws s m rel h1 r'.payload hin.2 src dst
+      (by rw [g1, hsrc, hs']) (by rw [g2, hdst, hd']) (send bytes r') vs vd
+      (by rw [g4, htos]; rfl) (by rw [g3, hproto]; rfl) rhop e1 rfl size supplied
+  refine ⟨t, s', hc, ?_, cfg, handles, ?_⟩
+  · unfold send.Ip.send
+    rw [hu]
+    simp only [decide_eq_false small, bind_ok, Bool.false_eq_true, ↓reduceIte, hs', hd']
+    unfold send6.Ip.send6
+    simp only [hplain, he, hb1, b1t, bind_ok, decide_true, Bool.and_self, ↓reduceIte, hh, hj,
+      hh1, run]
+  · by_cases taken : t = true
+    · rw [ite_yes taken] at out ⊢
+      obtain ⟨hop, routes, nh, fits, rel', -⟩ := out
+      exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.send6 m _ P hop routes sb emits nh) fits,
+        rel'⟩
+    · rw [ite_no taken] at out ⊢
+      exact out
+
+#print axioms IpRust.held_is_empty_spec
+#print axioms IpRust.sendable6_at
+#print axioms IpRust.send6_whole
+
+end Send6
+
 end IpRust
 
 #print axioms IpRust.jumboField6_supplied
-#print axioms IpRust.sent6_fits_iff
-#print axioms IpRust.sent6_storage_sum
+#print axioms IpRust.sendWhole6_fits_iff
+#print axioms IpRust.sendWhole6_storage_sum
 #print axioms IpRust.write_head6_spec
 #print axioms IpRust.frame_of6_spec
 #print axioms IpRust.kept6_record
