@@ -15,6 +15,17 @@ use crate::world::{Accounts, Bytes, Forward, World};
 /// RFC 4254 section 5.2: the largest window.
 pub const WINDOW_LIMIT: u64 = 0xFFFF_FFFF;
 
+/// RFC 4254 section 5.2: `window` grown by `bytes`, or `None` past
+/// `WINDOW_LIMIT`. Both window grants, the peer's WINDOW_ADJUST and the
+/// application's, go through it.
+pub fn grant_window(window: u32, bytes: u32) -> Option<u32> {
+    let grown = window as u64 + bytes as u64;
+    if grown > WINDOW_LIMIT {
+        return None;
+    }
+    Some(grown as u32)
+}
+
 /// RFC 4254 section 5.1 open failure reasons.
 pub const ADMINISTRATIVELY_PROHIBITED: u32 = 1;
 pub const UNKNOWN_CHANNEL_TYPE: u32 = 3;
@@ -933,14 +944,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         match m {
             Msg::ChannelData { data, .. } => self.receive_data(pos, None, data),
             Msg::ChannelExtendedData { code, data, .. } => self.receive_data(pos, Some(code), data),
-            Msg::ChannelWindowAdjust { bytes, .. } => {
-                let grown = ch.send_window as u64 + bytes as u64;
-                if grown > WINDOW_LIMIT {
-                    self.disconnect(PROTOCOL_ERROR);
-                } else {
-                    ch.send_window = grown as u32;
-                }
-            }
+            Msg::ChannelWindowAdjust { bytes, .. } => match grant_window(ch.send_window, bytes) {
+                Some(next) => ch.send_window = next,
+                None => self.disconnect(PROTOCOL_ERROR),
+            },
             Msg::ChannelEof { .. } => {
                 if ch.received_eof {
                     self.disconnect(PROTOCOL_ERROR);

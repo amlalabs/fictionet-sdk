@@ -1,5 +1,6 @@
 import SshRefines.Channels
 import SshRefines.Sending
+import SshRefines.Window
 import SshCreditEquivalence
 
 /-! # Channel commands
@@ -278,27 +279,16 @@ theorem grantWindow_refines (bi : world.Bytes B) (wi : world.World W B N M)
       exact refused valid r
         (by simp [step.Ssh.step, step.Ssh.on_grant_window, hc, room_eq, room, opn, hget, hrc, same, eta])
         rfl (no (Or.inr (Or.inr fun ch' e => by cases e; simp [hrc])))
-    obtain ⟨w64, hw64, hw64v⟩ := ok_of_spec (U64.add_spec
-      (x := UScalar.cast .U64 ch.receive_window) (y := UScalar.cast .U64 bytes) (by scalar_tac))
-    have wv : w64.val = ch.receive_window.val + bytes.val := by
-      rw [hw64v]; simp
-    by_cases over : SshSpec.windowLimit < ch.receive_window.val + bytes.val
-    · have big : connection.WINDOW_LIMIT.val < w64.val := by
-        have : connection.WINDOW_LIMIT.val = SshSpec.windowLimit := by
-          simp [connection.WINDOW_LIMIT, SshSpec.windowLimit]
-        omega
+    obtain ⟨g, hg, hgv⟩ := grant_window_spec ch.receive_window bytes
+    cases g with
+    | none =>
       exact refused valid r
         (by simp [step.Ssh.step, step.Ssh.on_grant_window, hc, room_eq, room, opn, hget, hrc,
-          hw64, big, same, lift, eta])
-        rfl (no (Or.inr (Or.inr fun ch' e => by cases e; simp [over])))
-    have small : ¬ connection.WINDOW_LIMIT.val < w64.val := by
-      have : connection.WINDOW_LIMIT.val = SshSpec.windowLimit := by
-        simp [connection.WINDOW_LIMIT, SshSpec.windowLimit]
-      omega
-    let ch' : engine.Channel B := { ch with receive_window := UScalar.cast .U32 w64 }
-    have newWindow : (UScalar.cast .U32 w64).val = ch.receive_window.val + bytes.val := by
-      have : w64.val < 2 ^ 32 := by unfold SshSpec.windowLimit at over; omega
-      rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by simpa using this), wv]
+          hg, same, eta])
+        rfl (no (Or.inr (Or.inr fun ch' e => by cases e; simp [hgv])))
+    | some next =>
+    obtain ⟨newWindow, over⟩ := hgv
+    let ch' : engine.Channel B := { ch with receive_window := next }
     obtain ⟨bslots, border, blen⟩ := backAt ch'
     rw [cast_usize_val] at bslots
     have w : Written s.channels (back (some ch')) id.val ch' := ⟨bslots, border, blen⟩
@@ -308,8 +298,8 @@ theorem grantWindow_refines (bi : world.Bytes B) (wi : world.World W B N M)
       (types.Msg.ChannelWindowAdjust ch.peer bytes) fits
     have wfw := Wf.written (ch' := ch') wf held rfl rfl rfl rfl w
     refine taken (s' := { s with ready := r', channels := back (some ch') }) (obs := .None) r
-      (by simp [step.Ssh.step, step.Ssh.on_grant_window, hc, room_eq, room, opn, hget, hrc, hw64,
-        small, hpush, lift, ch'])
+      (by simp [step.Ssh.step, step.Ssh.on_grant_window, hc, room_eq, room, opn, hget, hrc, hg,
+        hpush, ch'])
       { wfw with ready := ringWf_of_holds hheld,
                  caps := wf.caps.keep rfl rfl rfl rfl hlen rfl rfl rfl } rfl rfl ?_
     have put := put_channel_view (m := m) (c := c) (ch' := ch') wf held rfl rfl rfl w
