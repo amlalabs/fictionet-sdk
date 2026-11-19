@@ -7,8 +7,8 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Links_get
-public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.wire_be128
+public import FictionetEngineIp.Groups.walk6_be32_before_loop
 public import FictionetEngineIp.Groups.receive_Ip_addressed6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,12 +27,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::receive::payload_length6]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.payload_length6 (p : Slice Std.U8) : Result Std.Usize := do
-  let i ← wire.be16 p 4#usize
-  ok (UScalar.cast .Usize i)
-
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::unreachable_ok6]:
     Source: 'engines/ip/src/receive.rs' -/
 def receive.Ip.unreachable_ok6
@@ -56,20 +50,15 @@ def receive.Ip.unreachable_ok6
       if i2 != 6#u8
       then ok false
       else
-        let i3 ← wire.be16 p 4#usize
-        let i4 ← Slice.index_usize p 6#usize
-        if (i3 = 0#u16) && (i4 = 0#u8)
+        let i3 ← walk6.payload_length6 p
+        let i4 := Slice.len p
+        let i5 ← i4 - 40#usize
+        if i3 != i5
         then ok false
         else
-          let i5 ← receive.payload_length6 p
-          let i6 ← 40#usize + i5
-          let i7 := Slice.len p
-          if i6 != i7
-          then ok false
-          else
-            let i8 ← wire.be128 p 8#usize
-            let i9 ← wire.be128 p 24#usize
-            receive.Ip.addressed6 bufferBufferInst self i8 i9
+          let i6 ← wire.be128 p 8#usize
+          let i7 ← wire.be128 p 24#usize
+          receive.Ip.addressed6 bufferBufferInst self i6 i7
   else ok false
 
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::row_unreachable_ok6]:
