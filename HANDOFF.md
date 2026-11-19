@@ -1,4 +1,4 @@
-# TLS spec completion: handoff (round 26, 2026-11-18)
+# TLS spec completion: handoff (round 27, 2026-11-18)
 
 ## Definitions commit dc4065f1f5 (round 27): for the Codex TLS lane and the QUIC lane
 Fable's `client_flight_enabled` decision, changes A, B and C, in one commit.
@@ -35,7 +35,7 @@ and the clock by crm/ideas/tls-a1-alerts-tick-decision-fable-20261118.md,
 and for `client_flight_enabled` by
 crm/ideas/tls-client-flight-decision-fable-20261118.md (CRM 0cea392).
 Owner decisions: crm/ideas/lane-decisions-20261118.md.
-Scripts, logs and commit messages are in `.fictionet-comp-work/tls-r26-scratch/`:
+Scripts, logs and commit messages are in `.fictionet-comp-work/tls-r27-scratch/`:
 - `build.sh [module ...]` runs `lake build --wfail` for engines/tls in the
   Lean slice (20 GB cap), after sourcing cand6j-env.sh from the worktree;
 - gate with `force-all/mac-gate.sh <commit> engines/tls/verification
@@ -45,99 +45,145 @@ Scripts, logs and commit messages are in `.fictionet-comp-work/tls-r26-scratch/`
   specs/agreement`.
 
 Local `lake build --wfail` of all of engines/tls/verification is green at
-the tip, with no sorry. TlsEngineSpec.lean, TlsQuicInterface.lean and
-TlsProtoSpec.lean did not change this round. Main is not merged.
+the tip (3912 jobs), with no sorry. TlsProtoSpec.lean did not change. Main
+is not merged.
 
-Gates: round 24's gate of a835d3b09b and round 25's gate of 0133cddf8f
-(which contains it) were both still waiting for the Mac lock at the end of
-this round, after 85 and 30 minutes. Both logs are empty. No new gate was
-started, and neither was retried.
+Gates: the gates of a835d3b09b and 0133cddf8f never ran (empty logs; their
+processes were still waiting for the Mac lock at 17:50, behind a main
+candidate). This round gated 481f1f592f (the definitions commit and the
+negative checks) once, at 17:47. Its log is
+`force-all/mac-gate-logs/481f1f592f8bd54d725574ba431f8e2ae487bdc4.log`; it
+was still waiting for the lock at the end of the round. It was not retried.
 
 ## Next, in order
-1. Read both gate logs. Gate the tip once they finish.
-2. **Fable's `client_flight_enabled` decision, the definitions commit first**
-   (decision file, "Changed definitions"): A, the fewest-records premise on
-   `Step.send`, `Step.sendFlight` and their `StepL` twins; B,
-   `handshakeRecords := 5 * 1025` and `handshakeRecords < info.recordLimit`
-   in `Supported`; C, `CredentialsOk` in `Supported`; the example
-   `info.recordLimit` from 1024 to 2 ^ 24; every `Supported` instance
-   re-proved (12 in engines/tls: `supported`, `retrySupported`,
-   `serverSupported`, `certSupported`, `quicSupported`, `quicServerSupported`,
-   `largeSupported`, `spSupported`, `ticketSupported`, `services`,
-   `postSupported`, `badSupported`, `pskSupported`). Change A touches 19
-   files that build or take apart send steps (`grep -l "Step\.send\b"`),
-   including engines/quic-conn/verification/QuicConnEngineSpec.lean. One
-   commit, its sha here and to the coordinator, before any proof.
-   Fable's order puts counterexamples for findings 4 to 6 before it.
-3. Then `ClientMessagesInv`, `ClientRecordsInv` and the flag lemma,
-   `client_messages_enabled`, `client_flight_enabled`,
-   `client_flight_enabled_with`, the witnesses (`mHeld_flight`,
-   `mainCertRun`, `earlyFlightRun`), and `quiet_reachable` (client window,
-   then the server twin and the hello phases).
-4. The write half of key stability (`writeAt_stable`), the same way as the
-   read half below. Watch `sentFlight`, which takes `sent.write` when the
-   planned key kept its epoch.
-5. `keyedCrypto`, `earlyRun`, the refusal on it, `earlyClientRun` (Fable's
-   A.1 decision). `ReceiveRecord.opened` and `ReceiveRecord.early_bad_mac`
-   are already proved (TlsReceiveOpened.lean).
-6. `r.frames n`, `AcceptedReceiveRunOk`, `EarlyTrafficBound`,
-   `connectionRunOk` with `(!fromServerOf cfg)`. `readCrypto_at` (below)
-   is the key fact the frames need.
-7. Byte bounds (check 1) and work bounds (check 5). Not started.
+1. Read the gate log of 481f1f592f. Gate the tip once it finishes.
+2. **`ClientMessagesInv` and `ClientRecordsInv`** (Fable's decision, "The
+   client-window invariant"). Drop `.clientCertificate` from the phase list:
+   it is unreachable (`reachable_not_clientCertificate`). The flag lemma is
+   done (`Step.writeClosed`, `Step.writeCanceled`), and so are the record
+   counts (`encodable_records`, `flight_records`). Model the invariant
+   proofs on `NoEarlyRequest` (TlsNoEarlyRequest.lean): `commit` by cases on
+   message, side and phase, then `consume`, `deliver`, `receiveRecord`,
+   `localFlight`, `step`, `Reachable`. Pass `commit` facts that move across
+   `SameButWrite` (`EarlyFacts`, `eoed_of_checks`), not `Good` itself.
+3. `client_messages_enabled`, then `client_flight_enabled` and
+   `client_flight_enabled_with`. The statement's words (`ClientOwes`, `Own`,
+   `sends`, `ClientFlight`) are in TlsClientWindow.lean.
+4. Witnesses still to do: witness 3 (`client_flight_enabled postSupported
+   mHeld_reachable _` and at `mFinished_reachable`), `mainCertRun`,
+   `earlyFlightRun`. Witnesses 1 and 2 are done (below).
+5. `quiet_reachable` (client window, then the server twin and the hello
+   phases).
+6. The write half of key stability (`writeAt_stable`). Watch `sentFlight`,
+   which takes `sent.write` when the planned key kept its epoch.
+7. `keyedCrypto`, `earlyRun`, the refusal on it, `earlyClientRun`.
+8. `r.frames n`, `AcceptedReceiveRunOk`, `EarlyTrafficBound`,
+   `connectionRunOk`.
+9. Byte bounds (check 1) and work bounds (check 5). Not started.
 
-## Fable's decision, re-checked by reading
-- Finding 4 (own signature): confirmed. `Supported` has no clause on
-  `k.sign` or `k.verify` (`CertificateServicesOk` covers certificate syntax,
-  PSS parameters, X.509 and weak signatures only). `SentVerify` fixes
-  `cv.signature = k.sign …` and `cvChecks`' last check asks `k.verify` to
-  accept it.
-- Finding 6 (legacy scheme): confirmed. `ChainFits` and `SentCertificate`'s
-  client branch never test `legacySignature`, `SentVerify` only asks
-  `cv.algorithm ∈ cred.schemes`, and `cvChecks`' first check refuses a
-  legacy scheme. A credential with `schemes = [0x0401]` therefore passes
-  `SentCertificate` and has no CertificateVerify.
-- Finding 5 (signature length) and finding 7 (an early-data client that
-  cancels may have no record left for close_notify) are not checked yet,
-  in Lean or by reading.
-- No Lean counterexample was built for findings 4 to 6.
-
-## Done this round
-- **77c50d0cd9, c920f23d65, d96e332bc1: key stability, read side**
-  (TlsKeyStability.lean, TlsKeyStabilityRun.lean).
-  - `LabeledRun.readAt_stable`: if `r.readAt m1 t = some tr1`,
-    `r.readAt m2 t = some tr2` and `m1 ≤ m2`, then `SameKey (r.states m1)
-    tr1 (r.states m2) tr2`: the same epoch and secret (`keyOf`), the same
-    `trafficSuite` and the same `trafficHash`. Only the sequence differs.
-  - `LabeledRun.readCrypto_at`: for every `m ≤ n` with `r.readAt m t =
-    some tr`, `(r.readCrypto n).decrypt t` is the engine's open with `tr`
-    at `r.states m`, and `(r.readCrypto n).iv t` is that key's IV.
-  - `StepL.readOut`: every step erases the state or moves the read side as
-    `ReadMove` says, and a peer KeyUpdate shows in its log (`peerKU`).
-  - `commit_early`, `commit_main`, `commit_shape`: one committed message
-    keeps the early suite, hash and key (or drops it) once the first
-    ClientHello is past, and keeps the suite, hash and read key (or moves
-    it to an application key) once the ServerHello is past.
-  - Invariant `ReadShape` (with `FailedEmpty`): the early read key has the
-    early epoch; the ordinary one never does; the early read key exists only
-    between the first ClientHello and a HelloRetryRequest; a Finished moves
-    the phase on; an application read key exists only after the peer's
-    Finished; a protected read key means the ServerHello is past.
-- TlsEarlyRead.lean: its seven `commit_*` field lemmas that clash by name
-  with TlsRuntime.lean and TlsHistory.lean are now `private`, so it can be
-  imported with them. No statement changed.
-
-Axioms of every new theorem: propext, Classical.choice and Quot.sound.
-
-## Changed engine definitions (for the Codex TLS lane and the QUIC lane)
-None this round. The definitions commit of Fable's decision (above, next
-step 2) is the next change both lanes need.
-
-## Statements, before and after
-- Key stability (HANDOFF round 25, step 3): proved for the read side as
-  planned. The write side remains.
-- `client_flight_enabled`: the old form is false (`client_flight_enabled_false`,
-  round 25). Fable's new form is not proved yet.
+## Fable's decision, re-checked
+- Findings 1 to 3: confirmed in round 25 (`client_flight_enabled_false`,
+  `Step.sendFlight_eoed_owed`, `Step.sendFlight_exhausted`).
+- Finding 4 (own signature), 5 (signature length), 6 (legacy scheme):
+  confirmed in Lean, for any codec, crypto and configuration
+  (TlsCredentialsOk.lean): `Step.no_certificateVerify_of_verify`,
+  `Step.no_certificateVerify_of_long`, `Step.no_certificateVerify_of_legacy`
+  show no CertificateVerify send exists in each case, and
+  `not_supported_of_verify`, `not_supported_of_long`,
+  `not_supported_of_legacy` show `CredentialsOk` excludes each. The first
+  conjunct of `CredentialsOk` stays: nothing else closes finding 6
+  (`ChainFits` and `SentCertificate` never test `legacySignature`).
+- Finding 7 (a canceled early-data client has no record for close_notify):
+  confirmed by reading, not built. With early data accepted and not ended,
+  `recordTraffic cfg c 21` is the early write key (`bumpWrite`'s condition
+  includes `kind ≠ 21 ∨ (client ∧ earlyAccepted)`). `Step.earlyApplication`
+  keeps `sequence + 1 < recordLimit`, so a client that sent records up to
+  `sequence = recordLimit - 1` can still `.cancel` (alerts need only
+  `sequence < recordLimit`), which moves the early key to `recordLimit`.
+  `.close` then has no `SendRecord`, and no other step sends close_notify.
+  The state: client, early data accepted, `earlyEnded = false`,
+  `writeCanceled = true`, early write sequence `= recordLimit`. It needs
+  `recordLimit - 1` early records first (over 5125 under the new
+  `Supported`), so no concrete run shows it. It is outside the window
+  theorem. Not decided: it belongs to `Obligation`'s second clause (Fable).
+- "Not verified" items:
+  - `.clientCertificate` unreachable for a client: proved, on both sides
+    (`reachable_not_clientCertificate`, TlsNoEarlyRequest.lean).
+  - The path from `mHeld` ends in `mAnswered`: proved
+    (`mHeld_flight_state`).
+  - No witness run used more records than change A allows: confirmed. Every
+    witness built with the new premise; all but the large Certificate send
+    one record (`SendChunks.one_record`), and the large Certificate uses
+    exactly 7 for 100,048 octets (`SendChunks.exists_records`).
+  - QuicConnEngineSpec.lean is not among the files change A touches: it
+    imports only TlsProtoSpec and its `Step.send` is QUIC's own.
+  - The Rust send path was not read this round.
 
 ## Review findings
-Not revisited this round. The findings file's S1 to S12, TLS-D1 to D3 and
-the two TLS-H1 items keep the verdicts of earlier rounds.
+- **TLS-H1 (17:09, signature fits the wire grammar): confirmed, and it does
+  not conflict with Fable's decision.** `SentVerify` fixes
+  `cv.signature = k.sign …`, `Step.send` and `LocalFlight` need
+  `w.encodable`, and `certificateVerifyG.syn` caps the signature at
+  `2^16 - 1` octets. Nothing bounded `k.sign`'s length, so a signer of
+  65,536-octet signatures that verifies them had no CertificateVerify
+  (`Step.no_certificateVerify_of_long`). Fable's change C is the review's
+  "evidence at the signing-service boundary": `CredentialsOk` asks both
+  `k.verify` acceptance and `length < 2^16` for every credential, scheme and
+  content, and the flight construction will use it. The codec boundary is
+  checked (the two `certificateVerifyG.syn` examples in
+  TlsCredentialsOk.lean). The nonempty-certificate flight with an actual
+  signer is witness `mainCertRun` (step 4 above), still to do. Concrete
+  provider instantiation stays not checked, as the review says.
+- The other items (S1 to S12, TLS-D1 to D3, the 13:18 and 14:41 TLS-H1
+  items) keep the verdicts of earlier rounds.
+
+## Done this round (round 27)
+- **dc4065f1f5: the definitions commit** (above).
+- **9e69e25d50: findings 4 to 6** (TlsCredentialsOk.lean, above).
+- **481f1f592f: this file's definitions section.**
+- **304cd5dfc1: write flags and records per message** (TlsClientWindow.lean).
+  - `FlagsHold.step`, `Step.writeClosed`, `Step.writeCanceled`: a closed
+    write side stays closed, a canceled one stays canceled until a fatal
+    error (section 6.1). Only `.close`, `.cancel` and `erase` write them.
+  - `encodable_records`: a message is at most 1025 records;
+    `flight_records`: a flight of `n` messages at most `1025 * n`.
+- **0d82d49d49, e79502894d: witnesses 1 and 2** (TlsClientFlightRun.lean).
+  - `mHeld_flight`: a `Path` from `⟨mHeld, []⟩` (flush and drain the held
+    Certificate record, `.sendFlight [.finished finishedBytes]` in one
+    record under the client handshake key at sequence 1, drain) to
+    `⟨mAnswered, []⟩`. `mHeld_flight_facts`: every action is `Own`, `sends`
+    is that one flight, `ClientFlight` holds, and `mAnswered` is not failed,
+    has `clientFinished` and holds nothing.
+  - `mFinished_flight`: the run's step 8 from `⟨mFinished, []⟩`, drained,
+    to `⟨mAnswered, []⟩`, with its `sends` a `ClientFlight`.
+  - TlsClientWindow.lean also has `ClientOwes`, `Own`, `sends` and
+    `ClientFlight` as Fable states them.
+- **a693e18b06: `.clientCertificate` is unreachable** (TlsNoEarlyRequest.lean).
+  `NoEarlyRequest`: accepted early data means the first PSK was selected,
+  a main-handshake CertificateRequest means none was, neither holds before
+  the ServerHello, and the phase is never `.clientCertificate`. Kept by
+  every step (`NoEarlyRequest.step`, `Reachable.noEarlyRequest`).
+  `reachable_no_early_request`: no reachable state holds both.
+
+Axioms of every new theorem: propext, Classical.choice and Quot.sound (or
+fewer).
+
+## Statements, before and after
+- `Supported`, suite clause: before `1 < info.recordLimit`, after
+  `handshakeRecords < info.recordLimit` with `handshakeRecords = 5 * 1025`.
+  Not a weakening of any RFC statement: an engine limit under RFC 8446
+  sections 4.6.3 (handshake keys are never updated) and 5.5 (the defined
+  suites' limits are far above it).
+- `Supported`: gains `CredentialsOk k cfg` (sections 4.2.3 and 4.4.3).
+- `Step.send`, `Step.sendFlight`, `StepL` twins: gain the fewest-records
+  premise. Section 5.1 lets a sender fragment as it likes, so this is the
+  engine's choice, not an RFC weakening.
+- `EventStep.sent_step`: before, any chunking of the message gave a stream
+  step; after, any chunking in the fewest records.
+- `client_flight_enabled`: the old form is false (`client_flight_enabled_false`,
+  round 25). Fable's form is not proved yet; its witnesses 1 and 2 are.
+- Key stability: the read side is proved (round 26); the write side remains.
+
+## Changed engine definitions (for the Codex TLS lane and the QUIC lane)
+The definitions commit dc4065f1f5, listed at the top of this file. No
+other engine definition changed this round.
