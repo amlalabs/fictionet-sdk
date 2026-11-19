@@ -245,3 +245,4 @@ package tlsSpec where
 
 -- Every state that reads with a key name holds the same key.
 @[default_target] lean_lib TlsKeyStability
+@[default_target] lean_lib TlsKeyStabilityRun
