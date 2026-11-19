@@ -640,6 +640,16 @@ impl Config {
         false
     }
 
+    /// The on-link clause of `IpSpec.RedirectValid`: an IPv4 Redirect's new
+    /// gateway is on a connected network (RFC 1122 3.2.2.2); the link service
+    /// checks an IPv6 target (RFC 4861 8.1).
+    pub(crate) fn redirect_gateway_on_net(&self, gateway: &Address) -> bool {
+        match gateway {
+            Address::V4(g) => self.on_local_net4(*g),
+            Address::V6(_) => true,
+        }
+    }
+
     pub(crate) fn own6(&self, a: u128) -> bool {
         self.own6.has(a)
     }

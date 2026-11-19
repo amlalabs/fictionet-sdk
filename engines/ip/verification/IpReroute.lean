@@ -629,6 +629,224 @@ theorem movedTo_storage (s : Machine) (cfg : Config) (v : Bool) (g a : List UInt
   simp only [Machine.movedTo, Machine.storage, storageList_append, notices, routes, paths]
   omega
 
+/-! ## A Redirect
+
+`Machine.redirect` moves the entries a Redirect names to the new gateway,
+queues a notice for each whose gateway changes, voids the pending probes of
+their paths and drops the sender's failed mark. Its cost against the state
+before (`redirect_storage`, `redirect_rows`), and the admitted steps for a
+Redirect (`redirect_admitted`). -/
+
+/-- An entry after the Redirect: named, it takes the new gateway. -/
+def redirectTo (v : Bool) (sender destination : List UInt8) (tos : Option Nat)
+    (gateway : List UInt8) (r : Route) : Route :=
+  if r.redirected v sender destination tos then { r with gateway := gateway } else r
+
+/-- The Path MTU entries after a change `f` of the route cache `rs`: an
+entry that an entry whose gateway changed is for loses its pending probe. -/
+def clearedPaths (rs : List Route) (f : Route → Route) (paths : List PathMtu) :
+    List PathMtu :=
+  paths.map (fun e =>
+    if rs.any (fun r => r.on e.ipv6 e.destination e.tos && (f r).gateway != r.gateway) then
+      { e with probeMtu := none } else e)
+
+/-- On a cache with one entry per key, a change that keeps every entry's key
+voids exactly the paths an entry whose gateway changed is for (RFC 1191 6.3,
+RFC 8201 5.2). -/
+theorem pathsAfterRoutes_map (paths : List PathMtu) (rs : List Route) (f : Route → Route)
+    (keys : ∀ r, (f r).ipv6 = r.ipv6 ∧ (f r).destination = r.destination ∧ (f r).tos = r.tos)
+    (one : (rs.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup) :
+    pathsAfterRoutes paths rs (rs.map f) = clearedPaths rs f paths := by
+  unfold pathsAfterRoutes clearedPaths
+  refine List.map_congr_left (fun e _ => ?_)
+  have fon : ∀ n, (f n).on e.ipv6 e.destination e.tos = n.on e.ipv6 e.destination e.tos := by
+    intro n
+    obtain ⟨a, b, c⟩ := keys n
+    simp only [Route.on, a, b, c]
+  have pt : ∀ r ∈ rs, (r.on e.ipv6 e.destination e.tos &&
+      !(rs.map f).any (fun next => next.on e.ipv6 e.destination e.tos &&
+        next.gateway == r.gateway)) =
+      (r.on e.ipv6 e.destination e.tos && (f r).gateway != r.gateway) := by
+    intro r mem
+    by_cases on : r.on e.ipv6 e.destination e.tos = true
+    · have uniq : ∀ n ∈ rs, n.on e.ipv6 e.destination e.tos = true → n = r := by
+        intro n nmem non
+        refine List.inj_on_of_nodup_map one nmem mem ?_
+        simp only [Route.on, Bool.and_eq_true, beq_iff_eq] at on non
+        simp only [non.1.1, non.1.2, non.2, on.1.1, on.1.2, on.2]
+      have any : (rs.map f).any (fun next => next.on e.ipv6 e.destination e.tos &&
+          next.gateway == r.gateway) = ((f r).gateway == r.gateway) := by
+        apply Bool.eq_iff_iff.mpr
+        simp only [List.any_map, List.any_eq_true, Function.comp_apply, Bool.and_eq_true,
+          beq_iff_eq]
+        constructor
+        · rintro ⟨n, nmem, non, ng⟩
+          rw [fon n] at non
+          rw [uniq n nmem non] at ng
+          exact ng
+        · intro h
+          exact ⟨r, mem, by rw [fon r]; exact on, h⟩
+      rw [any, on]
+      by_cases g : (f r).gateway = r.gateway
+      · simp [g]
+      · have g' : ((f r).gateway == r.gateway) = false := beq_eq_false_iff_ne.mpr g
+        simp [g', g]
+    · have on' : r.on e.ipv6 e.destination e.tos = false := by simpa using on
+      simp [on']
+  have cond : rs.any (fun r => r.on e.ipv6 e.destination e.tos &&
+        !(rs.map f).any (fun next => next.on e.ipv6 e.destination e.tos &&
+          next.gateway == r.gateway)) =
+      rs.any (fun r => r.on e.ipv6 e.destination e.tos && (f r).gateway != r.gateway) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.any_eq_true]
+    constructor
+    · rintro ⟨r, mem, h⟩
+      exact ⟨r, mem, (pt r mem) ▸ h⟩
+    · rintro ⟨r, mem, h⟩
+      exact ⟨r, mem, (pt r mem).symm ▸ h⟩
+  rw [cond]
+
+/-- An entry's gateway changes under the Redirect exactly when the Redirect
+names it and its gateway is not the new one. -/
+theorem redirectTo_changes (v : Bool) (sender destination : List UInt8) (tos : Option Nat)
+    (gateway : List UInt8) (r : Route) :
+    ((redirectTo v sender destination tos gateway r).gateway != r.gateway) =
+      (r.redirected v sender destination tos && r.gateway != gateway) := by
+  unfold redirectTo
+  by_cases h : r.redirected v sender destination tos = true
+  · simp only [h, ↓reduceIte, Bool.true_and]
+    rw [Bool.eq_iff_iff]
+    simp only [bne_iff_ne, ne_eq]
+    exact ⟨fun a b => a b.symm, fun a b => a b.symm⟩
+  · have h' : r.redirected v sender destination tos = false := by simpa using h
+    simp [h']
+
+/-- The Redirect's state, spelled with `redirectTo` and `clearedPaths`. -/
+theorem redirect_eq (s : Machine) (v : Bool) (sender destination : List UInt8)
+    (tos : Option Nat) (gateway : List UInt8)
+    (one : (s.routes.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup) :
+    s.redirect v sender destination tos gateway =
+      { s with
+        received := s.received ++ (s.routes.filter (fun r =>
+          r.redirected v sender destination tos && r.gateway != gateway)).map (fun r =>
+            .routeChanged v r.destination r.tos gateway)
+        routes := s.routes.map (redirectTo v sender destination tos gateway)
+        pathMtu := clearedPaths s.routes (redirectTo v sender destination tos gateway) s.pathMtu
+        failed := s.failed.filter (· != (v, sender)) } := by
+  have keys : ∀ r, (redirectTo v sender destination tos gateway r).ipv6 = r.ipv6 ∧
+      (redirectTo v sender destination tos gateway r).destination = r.destination ∧
+      (redirectTo v sender destination tos gateway r).tos = r.tos := by
+    intro r; unfold redirectTo; split <;> simp
+  have paths := pathsAfterRoutes_map s.pathMtu s.routes _ keys one
+  have rt : (fun r : Route => if r.redirected v sender destination tos then
+      { r with gateway := gateway } else r) = redirectTo v sender destination tos gateway := rfl
+  simp only [Machine.redirect, rt, paths]
+
+/-- What the Redirect costs: one notice per entry whose gateway changes,
+less the sender's old failed marks. The moved entries keep their storage
+when the new gateway is as long as each named entry's gateway. -/
+theorem redirect_storage (s : Machine) (v : Bool) (sender destination : List UInt8)
+    (tos : Option Nat) (gateway : List UInt8)
+    (one : (s.routes.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup)
+    (glen : ∀ r ∈ s.routes, r.redirected v sender destination tos = true →
+      r.gateway.length = gateway.length) :
+    (s.redirect v sender destination tos gateway).storage +
+        storageList (fun e => e.2.length) (s.failed.filter (· == (v, sender))) =
+      s.storage + storageList (fun r => r.destination.length + gateway.length)
+        (s.routes.filter (fun r => r.redirected v sender destination tos && r.gateway != gateway)) := by
+  have notices : ∀ rs : List Route,
+      storageList Output.storage (rs.map (fun r => .routeChanged v r.destination r.tos gateway)) =
+        storageList (fun r => r.destination.length + gateway.length) rs := by
+    intro rs
+    induction rs with
+    | nil => rfl
+    | cons r rs ih => simp only [List.map_cons, storageList_cons, ih, Output.storage]
+  have routes : ∀ rs : List Route, (∀ r ∈ rs, r.redirected v sender destination tos = true →
+        r.gateway.length = gateway.length) →
+      storageList (fun r => r.destination.length + r.gateway.length)
+          (rs.map (redirectTo v sender destination tos gateway)) =
+        storageList (fun r => r.destination.length + r.gateway.length) rs := by
+    intro rs
+    induction rs with
+    | nil => intro _; rfl
+    | cons r rs ih =>
+      intro gl
+      simp only [List.map_cons, storageList_cons, ih (fun x hx => gl x (by simp [hx])), redirectTo]
+      split
+      · rename_i h
+        simp [gl r (by simp) h]
+      · rfl
+  have paths : ∀ ps : List PathMtu,
+      storageList (fun p => p.source.length + p.destination.length)
+          (clearedPaths s.routes (redirectTo v sender destination tos gateway) ps) =
+        storageList (fun p => p.source.length + p.destination.length) ps := by
+    intro ps
+    induction ps with
+    | nil => rfl
+    | cons p ps ih =>
+      unfold clearedPaths at ih ⊢
+      simp only [List.map_cons, storageList_cons, ih]
+      split <;> rfl
+  have split : storageList (fun e => e.2.length) s.failed =
+      storageList (fun e => e.2.length) (s.failed.filter (· != (v, sender))) +
+        storageList (fun e => e.2.length) (s.failed.filter (· == (v, sender))) := by
+    generalize s.failed = fs
+    induction fs with
+    | nil => simp [storageList_nil]
+    | cons x xs ih =>
+      by_cases e : x = (v, sender)
+      · subst e
+        simp only [List.filter_cons, bne_self_eq_false, beq_self_eq_true, Bool.false_eq_true,
+          ↓reduceIte, storageList_cons, ih]
+        omega
+      · have ne : (x != (v, sender)) = true := by simpa using e
+        have ne' : (x == (v, sender)) = false := by simpa using e
+        simp only [List.filter_cons, ne, ne', Bool.false_eq_true, ↓reduceIte, storageList_cons, ih]
+        omega
+  rw [redirect_eq s v sender destination tos gateway one]
+  simp only [Machine.storage, storageList_append, notices, routes s.routes glen, paths, split]
+  omega
+
+/-- The Redirect's rows: the notices are added to the upper queue, the
+failed list loses the sender, every other count is unchanged. -/
+theorem redirect_rows (s : Machine) (v : Bool) (sender destination : List UInt8)
+    (tos : Option Nat) (gateway : List UInt8)
+    (one : (s.routes.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup) :
+    (s.redirect v sender destination tos gateway).received.length = s.received.length +
+        (s.routes.filter (fun r =>
+          r.redirected v sender destination tos && r.gateway != gateway)).length ∧
+      (s.redirect v sender destination tos gateway).transmitted = s.transmitted ∧
+      (s.redirect v sender destination tos gateway).icmpTransmitted = s.icmpTransmitted ∧
+      (s.redirect v sender destination tos gateway).delivered = s.delivered ∧
+      (s.redirect v sender destination tos gateway).slots = s.slots ∧
+      (s.redirect v sender destination tos gateway).recent = s.recent ∧
+      (s.redirect v sender destination tos gateway).pathMtu.length = s.pathMtu.length ∧
+      (s.redirect v sender destination tos gateway).routes.length = s.routes.length ∧
+      (s.redirect v sender destination tos gateway).failed.length ≤ s.failed.length := by
+  rw [redirect_eq s v sender destination tos gateway one]
+  simp only [List.length_append, List.length_map, clearedPaths, true_and]
+  exact List.length_filter_le _ _
+
+/-- The admitted steps for a Redirect: a valid one is the state
+`Machine.redirect` leaves, when it fits; an invalid one is discarded. -/
+theorem redirect_admitted (cfg : Config) (s : Machine) (v : Bool) (sender destination : List UInt8)
+    (tos : Option Nat) (gateway : List UInt8) (m' : Machine) :
+    Admitted cfg s (.redirect v sender destination tos gateway) m' ↔
+      (RedirectValid cfg s v sender destination tos gateway ∧
+        m' = s.redirect v sender destination tos gateway ∧ m'.Fits cfg) ∨
+      (¬ RedirectValid cfg s v sender destination tos gateway ∧ m' = s ∧ s.Fits cfg) := by
+  constructor
+  · intro h
+    cases h with
+    | accept tr room =>
+      cases tr with
+      | redirect _ _ _ _ _ ok => exact .inl ⟨ok, rfl, room⟩
+      | redirectBad _ _ _ _ _ bad => exact .inr ⟨bad, rfl, room⟩
+    | congested lower => exact lower.elim
+  · rintro (⟨ok, rfl, room⟩ | ⟨bad, rfl, room⟩)
+    · exact .accept (.redirect _ _ _ _ _ _ ok) room
+    · exact .accept (.redirectBad _ _ _ _ _ _ bad) room
+
 end IpSpec
 
 #print axioms IpSpec.choice_moved
@@ -647,3 +865,7 @@ end IpSpec
 #print axioms IpSpec.failedOver_cost
 #print axioms IpSpec.failedOver_fits_iff
 #print axioms IpSpec.moved_none
+#print axioms IpSpec.pathsAfterRoutes_map
+#print axioms IpSpec.redirect_storage
+#print axioms IpSpec.redirect_rows
+#print axioms IpSpec.redirect_admitted

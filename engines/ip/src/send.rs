@@ -854,11 +854,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             self.free_slot(release);
             return true;
         }
-        if let Address::V4(g) = gateway {
-            if !self.config.on_local_net4(g) {
-                self.free_slot(release);
-                return true;
-            }
+        if !self.config.redirect_gateway_on_net(&gateway) {
+            self.free_slot(release);
+            return true;
         }
         if changes as usize > Q - self.received.len() {
             return false;
@@ -876,6 +874,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return false;
         }
         self.free_slot(release);
+        // The mark goes before the moves charge their notices, so the
+        // storage never passes `state_budget` on the way (it is the end
+        // state the check above bounds).
+        self.unfail(&sender);
         let mut i = 0;
         while i < self.routes.len() {
             let (present, r) = self.route_at(i);
@@ -884,7 +886,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             i += 1;
         }
-        self.unfail(&sender);
         true
     }
 
