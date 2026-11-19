@@ -1534,6 +1534,42 @@ theorem refusedWalk : Walk retryCodec certCrypto certQuicConfig refusedStates re
 
 end
 
+/-! ## Quiet positions (moved from the QUIC lane's QuicTlsQuiet.lean, unchanged) -/
+
+section Quiet
+
+open HandshakeExample
+
+set_option linter.unusedSimpArgs false
+
+theorem clientState1_is : clientState1.phase = .answerHello ∧ clientState1.requests = [] ∧
+    clientState1.response = none ∧ clientState1.earlyWrite = none ∧
+    clientState1.earlyRead = none ∧ clientState1.clientHandshakeSecret = [] ∧
+    clientState1.serverHandshakeSecret = [] ∧ clientState1.clientApplicationSecret = [] ∧
+    clientState1.serverApplicationSecret = [] ∧ clientState1.serverFinished = false := by
+  simp [clientState1, clientState0, shared, start, commitMessage, applyMessage, installEarly,
+    quicHello_noPsk, append]
+
+/-- RFC 8446 section 4.1.2: the fresh client owes its ClientHello. -/
+theorem handshakeService_not_quiet_zero : ¬ handshakeService.Quiet 0 := by
+  intro ⟨c, at0, turn, _⟩
+  simp only [handshakeService, handshakeStates, List.getElem?_cons_zero, Option.some.injEq] at at0
+  subst at0
+  apply turn (by simp [clientState0, shared, start]) (by simp [clientState0, shared, start])
+  simp [LocalTurn, handshakeService, clientState0, shared, start, certQuicConfig, quicConfig, config]
+
+/-- After the ClientHello is handed over, the client waits for the server and
+holds no secret. -/
+theorem handshakeService_quiet_one : handshakeService.Quiet 1 := by
+  obtain ⟨phase, requests, response, ew, er, ch, sh, ca, sa, _⟩ := clientState1_is
+  refine ⟨clientState1, by simp [handshakeService, handshakeStates], ?_, ?_⟩
+  · intro _ _
+    simp [LocalTurn, handshakeService, phase, requests, response, certQuicConfig, quicConfig, config]
+  · intro level fromClient s held
+    cases level <;> cases fromClient <;> simp [levelSecret, ew, er, ch, sh, ca, sa] at held
+
+end Quiet
+
 end QuicExample
 
 end TlsEngine
