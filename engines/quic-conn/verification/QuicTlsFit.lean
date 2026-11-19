@@ -304,10 +304,10 @@ theorem step_transmit (h : Step s event out t)
     event = .send space number bytes header frames ∧
       ∀ f ∈ frames, SendFrame s space header.address f := by
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ framesValid =>
+  | send ok _ =>
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at mem
       rcases mem with (eq | eq) | bad
-      · cases eq; exact ⟨rfl, framesValid⟩
+      · cases eq; exact ⟨rfl, ok.framesValid⟩
       · cases eq
       · split at bad <;> simp at bad
   | receive _ _ _ _ _ _ _ _ _ _ _ _ _ frames =>

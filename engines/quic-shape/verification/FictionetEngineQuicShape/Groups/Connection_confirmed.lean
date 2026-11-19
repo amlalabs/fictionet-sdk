@@ -51,7 +51,8 @@ def Connection.pto
   let c ← fictionet_core.rtt.quic.Config.Insts.CoreDefaultDefault.default
   let period_ms ←
     fictionet_core.rtt.quic.Quic.base_pto self.recovery.rtt c
-      fictionet_core.rtt.quic.Space.Application confirmed self.max_ack_delay
+      fictionet_core.rtt.quic.Space.Application confirmed
+      self.peer_max_ack_delay
   let i ← lift (UScalar.cast .U128 core.num.U64.MAX)
   if period_ms > i
   then ok core.num.U64.MAX
@@ -85,8 +86,8 @@ def Connection.recovery_deadline
             fictionet_core.rtt.quic.Config.Insts.CoreDefaultDefault.default
           let «to» ←
             fictionet_core.rtt.quic.Quic.pto self.recovery.rtt c
-              fictionet_core.rtt.quic.Space.Application true self.max_ack_delay
-              idle_ms sent_ms
+              fictionet_core.rtt.quic.Space.Application true
+              self.peer_max_ack_delay idle_ms sent_ms
           match «to» with
           | fictionet_core.rtt.TimerOutcome.Deadline deadline_ms =>
             ok (some deadline_ms)

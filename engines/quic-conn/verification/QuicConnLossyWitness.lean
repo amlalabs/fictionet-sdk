@@ -130,10 +130,10 @@ theorem ack_one_frame :
       l9f := by
   refine FrameStep.ack (ranges := [(1, 1)]) (rtt := DutiesWitness.firstSample) (count := l9.ptoCount)
     (armed := l9.now) (by losimp) (by losimp) (fun n cov => by losimp at cov ⊢; omega) ⟨.inl ?_, .inl ?_⟩
-  · refine ⟨40, ⟨1, 1, [], rec1, rfl, by losimp, by losimp, by losimp, by losimp,
-      1, rec1, by losimp, by losimp, by losimp, by losimp, by losimp⟩, ?_⟩
+  · refine ⟨40, ⟨1, 1, [], rec1, rfl, ⟨by losimp, by losimp, rfl, rfl, by losimp⟩, by losimp, by losimp,
+      1, rec1, ⟨by losimp, by losimp, rfl, rfl, by losimp⟩, by losimp, by losimp⟩, ?_⟩
     exact RttUpdate.first (by losimp; decide)
-  · refine ⟨⟨1, by losimp, by losimp, by losimp⟩, rfl, .inr ⟨?_, rfl⟩⟩
+  · refine ⟨⟨1, rec1, by losimp, by losimp, rfl, rfl, by losimp⟩, rfl, .inr ⟨?_, rfl⟩⟩
     rintro (⟨server | confirmed | ⟨n, acked⟩⟩ | handshake)
     · losimp at server
     · losimp at confirmed
@@ -199,9 +199,17 @@ set_option maxHeartbeats 2000000 in
 /-- RFC 9000 section 10.2.1: the CONNECTION_CLOSE in Initial 2, to the server's ID. -/
 theorem lsendClose : Step l13 (.send .initial 2 1200 (lhdr 2) closeFrames)
     (sendOut l13 .initial 2 1200 (lhdr 2) closeFrames) l14 := by
-  apply Step.send (after := 3) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> losimp))
-    (reserve := .next (by losimp) (by decide) (fun h => by losimp at h))
-    (room := fun live _ => absurd live (by losimp)) (paced := fun live _ _ => absurd live (by losimp))
+  refine Step.send (after := 3)
+    { sending := ?_, keys := ?_, reserve := .next (by losimp) (by decide) (fun h => by losimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun live _ => absurd live (by losimp), responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := fun live _ _ => absurd live (by losimp) }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> losimp))
   all_goals first | (losimp; done) | (losimp; intro higher; cases higher <;> simp; done) |
     (losimp; intro higher; cases higher <;> simp; intro h _; omega) |
     (losimp; exact ⟨"", by simp⟩) | (losimp; exact ⟨"", by decide⟩) | (losimp; exact ⟨0, by simp⟩)
@@ -235,8 +243,8 @@ theorem lexpire : Step l16 (.clock 6100000) [] l17 := by
 /-- RFC 9002 section 5.1: the sample is taken from Initial 1, the largest
 acknowledged, ack-eliciting and newly acknowledged: 1041 - 1001 = 40 ms. -/
 theorem sample_from_one : RttSample l9 .initial [(1, 1)] 40 :=
-  ⟨1, 1, [], rec1, rfl, by losimp, by losimp, by losimp, by losimp,
-    1, rec1, by losimp, by losimp, by losimp, by losimp, by losimp⟩
+  ⟨1, 1, [], rec1, rfl, ⟨by losimp, by losimp, rfl, rfl, by losimp⟩, by losimp, by losimp,
+    1, rec1, ⟨by losimp, by losimp, rfl, rfl, by losimp⟩, by losimp, by losimp⟩
 
 /-! ## The run -/
 

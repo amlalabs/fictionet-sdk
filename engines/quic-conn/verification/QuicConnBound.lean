@@ -1043,7 +1043,9 @@ theorem step_known {s t : Machine} {event : Event} {out : List Effect}
       · exact .inl known
       · exact .inr (Classical.byContradiction fun full =>
           capacity (.inr (.inr (.inr (.inr (.inr ⟨e ▸ known, full⟩))))))⟩))
-  case send => exact (send_known (by assumption)).weaken (fun _ f => f.elim)
+  case send =>
+    rename_i _ _ _ _ _ _ ok _
+    exact (send_known ok.path).weaken (fun _ f => f.elim)
   case clock => exact (expire_known s _).weaken (fun _ f => f.elim)
   case datagram =>
     rename_i retained known
@@ -1712,7 +1714,9 @@ theorem step_peer {s t : Machine} {event : Event} {out : List Effect}
       then discard (recordReceive target p v) .initial else recordReceive target p v) p m))
     split
     all_goals exact peer_view middle rfl
-  case send => exact send_peer_bounded h (by assumption)
+  case send =>
+    rename_i _ _ _ _ _ _ ok _
+    exact send_peer_bounded h ok.framesValid
   case acked =>
     obtain ⟨same, sub⟩ := acknowledge_peer _ _ _
     exact peer_within same sub (peer_view h rfl)
@@ -2097,9 +2101,7 @@ private theorem send_send_bounded (h : SendBounded s) (peers : PeerBounded s)
   cases step with
   | exhaust => exact h.view rfl
   | keysExhausted => exact h.view rfl
-  | send sending keys reserve _ applicationReady fresh usable nonempty version negotiated framesValid
-      encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly ackPiggyback oneAck
-      closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom room =>
+  | send ok _ =>
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ :=
       send_frames_send header.address frames s
     obtain ⟨paths, challenges, small, control, queue, flight, localIds, issued, parameters, config,
@@ -2110,7 +2112,7 @@ private theorem send_send_bounded (h : SendBounded s) (peers : PeerBounded s)
       rw [paths] at mem
       rcases List.mem_cons.mp mem with e | mem
       · have : cid = header.destinationId := congrArg Prod.fst e
-        rw [this]; exact headerOk.1
+        rw [this]; exact ok.headerOk.1
       · obtain ⟨_, both⟩ := List.mem_filter.mp mem
         simp only [Bool.and_eq_true] at both
         obtain ⟨seq, _, found⟩ := List.any_eq_true.mp both.1
@@ -2121,7 +2123,7 @@ private theorem send_send_bounded (h : SendBounded s) (peers : PeerBounded s)
       exact AtMost.image (PeerCid s) (peers.active.le (by omega))
         (fun cid ⟨seq, a, c⟩ => ⟨seq, a, c⟩)
     have two : 2 ≤ s.config.sentLimit := valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have oneMost : ChallengeFrames frames ≤ 1 := oneChallenge
+    have oneMost : ChallengeFrames frames ≤ 1 := ok.oneChallenge
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [config, a8]
       by_cases tracked : Tracked s frames = true
@@ -2130,7 +2132,7 @@ private theorem send_send_bounded (h : SendBounded s) (peers : PeerBounded s)
         have more := AtMost.insert (x := (space, number)) (fun k held => by
           rcases sent k held with old | ⟨_, e⟩
           · exact .inl old
-          · exact .inr e) (room both.1 both.2)
+          · exact .inr e) (ok.room both.1 both.2)
         exact AtMost.le (by split <;> omega) more
       · exact AtMost.mono (fun k held => by
           rcases sent k held with old | ⟨l, _⟩
@@ -2145,7 +2147,7 @@ private theorem send_send_bounded (h : SendBounded s) (peers : PeerBounded s)
     · rw [config, a8, challenges]
       by_cases none : ChallengeFrames frames = 0
       · have := h.challenges; omega
-      · have := challengeRoom (challenge_of_frames none)
+      · have := ok.challengeRoom (challenge_of_frames none)
         omega
     · rw [small, a3]; exact h.smallNodup
     · intro d mem
@@ -2828,7 +2830,9 @@ theorem step_amp {s t : Machine} {event : Event} {out : List Effect}
       then discard (recordReceive target p v) .initial else recordReceive target p v) p m)
     split
     all_goals exact amp_trans (amp_trans middle (record_receive_amp target p v)) (amp_view rfl)
-  case send => exact record_send_amp h (by assumption)
+  case send =>
+    rename_i _ _ _ _ _ _ ok _
+    exact record_send_amp h ok.permit
   case replayClose =>
     rename_i bytes address _ _ _ _ amplification
     intro a v

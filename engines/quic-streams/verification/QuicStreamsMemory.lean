@@ -58,35 +58,93 @@ structure Bounded (m : Machine) : Prop where
   streams : ∀ id s, m.streams id = some s → StreamBounded s
   received : received m ≤ m.receiveMaxData
   receiveMaxBound : m.receiveMaxData < bound
+  /-- RFC 9000 sections 4.1 and 4.5: retired totals are sums of bounded streams. -/
+  retired : ∃ ss : List Stream, (∀ s ∈ ss, StreamBounded s) ∧
+    ∀ f, m.retiredTotal f = (ss.map f).sum
 
 /-! ## Sums -/
 
+
 theorem total_congr {m m' : Machine} {f : Stream → Nat}
-    (h : ∀ i, ((m'.streams i).map f).getD 0 = ((m.streams i).map f).getD 0) :
+    (h : ∀ i, ((m'.streams i).map f).getD 0 = ((m.streams i).map f).getD 0)
+    (retired : m'.retiredTotal f = m.retiredTotal f) :
     total m' f = total m f := by
   unfold total
-  exact Finset.sum_congr rfl (fun i _ => h i)
+  rw [retired]
+  exact congrArg (· + m.retiredTotal f) (Finset.sum_congr rfl (fun i _ => h i))
+
+/-- RFC 9000 sections 4.1 and 4.5: live and retired totals preserve inequalities. -/
+theorem total_le {m : Machine} (b : Bounded m) {f g : Stream → Nat}
+    (le : ∀ s, StreamBounded s → f s ≤ g s) : total m f ≤ total m g := by
+  unfold total
+  apply Nat.add_le_add
+  · apply Finset.sum_le_sum
+    intro i _
+    cases member : m.streams i with
+    | none => simp
+    | some s => exact le s (b.streams i s member)
+  · obtain ⟨ss, valid, totals⟩ := b.retired
+    rw [totals, totals]
+    exact List.sum_le_sum (fun s hs => le s (valid s hs))
+
+
+/-- RFC 9000 sections 4.1 and 4.5: all connection totals are additive. -/
+theorem total_add {m : Machine} (b : Bounded m) (f g : Stream → Nat) :
+    total m (fun s => f s + g s) = total m f + total m g := by
+  obtain ⟨ss, _, totals⟩ := b.retired
+  unfold total
+  rw [totals, totals, totals]
+  have per : ∀ i, ((m.streams i).map (fun s => f s + g s)).getD 0 =
+      ((m.streams i).map f).getD 0 + ((m.streams i).map g).getD 0 := by
+    intro i
+    cases m.streams i <;> simp
+  simp_rw [per]
+  rw [Finset.sum_add_distrib, List.sum_map_add]
+  omega
+
 
 theorem received_replace {m : Machine} {id : Nat} {s t : Stream}
     (member : m.streams id = some s) (same : t.high = s.high) :
     received (replace m id t) = received m := by
   unfold received
-  apply total_congr
+  refine total_congr (m := m) (m' := replace m id t) (f := (·.high)) ?_ rfl
   intro i
   by_cases h : i = id
   · subst h; simp [replace, member, same]
   · simp [replace, Function.update, h]
 
+
 theorem received_openThrough (m : Machine) (id : Nat) :
     received (openThrough m id) = received m := by
   unfold received
-  apply total_congr
+  refine total_congr (m := m) (m' := openThrough m id) (f := (·.high)) ?_ rfl
   intro i
   cases h : m.streams i with
   | some s => simp [openThrough, h]
   | none =>
     simp only [openThrough, h]
     split <;> simp [initial]
+
+
+/-- RFC 9000 sections 4.1 and 4.5: deleting a row transfers every total. -/
+theorem total_retire {m : Machine} {id : Nat} {s : Stream}
+    (small : id < bound) (member : m.streams id = some s) (f : Stream → Nat) :
+    total { m with
+      streams := Function.update m.streams id none
+      retiredTotal := fun g => m.retiredTotal g + g s } f = total m f := by
+  have pointwise (i : Nat) : ((m.streams i).map f).getD 0 =
+      ((Function.update m.streams id none i).map f).getD 0 + if i = id then f s else 0 := by
+    by_cases same : i = id
+    · subst i; simp [member]
+    · simp [same]
+  have sums := Finset.sum_congr (s₁ := Finset.range bound) rfl (fun i _ => pointwise i)
+  rw [Finset.sum_add_distrib] at sums
+  simp only [Finset.sum_ite_eq', Finset.mem_range, ite_eq_left small] at sums
+  change (∑ i ∈ Finset.range bound, ((Function.update m.streams id none i).map f).getD 0) +
+      (m.retiredTotal f + f s) =
+    (∑ i ∈ Finset.range bound, ((m.streams i).map f).getD 0) + m.retiredTotal f
+  omega
+
 
 /-! ## Streams -/
 
@@ -256,6 +314,7 @@ theorem receiveReset_bounded {c : Choice} {s t : Stream} {error size : Nat}
     have := b6 i hi
     simp only [resetStream]; omega
 
+
 /-! ## The machine -/
 
 /-- The storage facts read only the parameters, the streams, the name counters
@@ -263,23 +322,24 @@ and the receive limits. -/
 theorem bounded_of_same {m m' : Machine} (b : Bounded m)
     (h1 : m'.localParameters = m.localParameters) (h2 : m'.peerParameters = m.peerParameters)
     (h3 : m'.streams = m.streams) (h4 : m'.nextNames = m.nextNames)
-    (h5 : m'.nameLimit = m.nameLimit) (h6 : m'.receiveMaxData = m.receiveMaxData) :
+    (h5 : m'.nameLimit = m.nameLimit) (h6 : m'.receiveMaxData = m.receiveMaxData)
+    (h7 : m'.retiredTotal = m.retiredTotal) :
     Bounded m' := by
-  have sum : received m' = received m := by unfold received total; rw [h3]
-  refine ⟨?_, ⟨?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  have sum : received m' = received m := by unfold received total; rw [h3, h7]
+  refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · unfold Valid; rw [h1, h2]; exact b.valid
   · rw [h3, h4]; exact b.names.keyed
   · rw [h4, h5]; exact b.names.limits
-  · rw [h3, h4]; exact b.names.lower
   · rw [h3]; exact b.streams
   · rw [sum, h6]; exact b.received
   · rw [h6]; exact b.receiveMaxBound
+  · rw [h7]; exact b.retired
 
 theorem replace_bounded {m : Machine} {id : Nat} {s t : Stream} (b : Bounded m)
     (member : m.streams id = some s) (tb : StreamBounded t) (tid : t.id = s.id)
     (sum : received (replace m id t) ≤ m.receiveMaxData) : Bounded (replace m id t) := by
   have key := b.names.keyed id s member
-  refine ⟨b.valid, ⟨?_, b.names.limits, ?_⟩, ?_, sum, b.receiveMaxBound⟩
+  refine ⟨b.valid, ⟨?_, b.names.limits⟩, ?_, sum, b.receiveMaxBound, b.retired⟩
   · intro j u hu
     by_cases hj : j = id
     · subst hj
@@ -288,11 +348,6 @@ theorem replace_bounded {m : Machine} {id : Nat} {s t : Stream} (b : Bounded m)
       exact ⟨tid.trans key.1, key.2⟩
     · simp only [replace, Function.update_of_ne hj] at hu
       exact b.names.keyed j u hu
-  · intro kind n hk hn
-    by_cases hj : 4 * n + kind = id
-    · simp [replace, hj]
-    · simp only [replace, Function.update_of_ne hj]
-      exact b.names.lower kind n hk hn
   · intro j u hu
     by_cases hj : j = id
     · subst hj
@@ -312,7 +367,7 @@ theorem replace_bounded_same {m : Machine} {id : Nat} {s t : Stream} (b : Bounde
 the storage facts (RFC 9000 sections 3.2 and 4.6). -/
 theorem openThrough_bounded {m : Machine} {id : Nat} (b : Bounded m) (small : id < bound)
     (limit : id / 4 < m.nameLimit (id % 4)) : Bounded (openThrough m id) := by
-  refine ⟨b.valid, ⟨?_, ?_, ?_⟩, ?_, ?_, b.receiveMaxBound⟩
+  refine ⟨b.valid, ⟨?_, ?_⟩, ?_, ?_, b.receiveMaxBound, b.retired⟩
   · intro j u hu
     simp only [openThrough, Admission.advance] at hu ⊢
     cases old : m.streams j with
@@ -340,24 +395,6 @@ theorem openThrough_bounded {m : Machine} {id : Nat} (b : Bounded m) (small : id
       subst same
       exact ⟨by omega, this.2⟩
     · exact this
-  · intro kind n hk hn
-    simp only [openThrough, Admission.advance] at hn ⊢
-    cases old : m.streams (4 * n + kind) with
-    | some v => simp
-    | none =>
-      have fresh : ¬ n < m.nextNames kind := by
-        intro below
-        have := b.names.lower kind n hk below
-        simp [old] at this
-      split at hn
-      · rename_i same
-        subst same
-        have h1 : (4 * n + id % 4) % 4 = id % 4 := by omega
-        have h2 : (4 * n + id % 4) / 4 = n := by omega
-        simp only [h1, h2, true_and]
-        rw [ite_eq_left ⟨Admission.unused_iff.mpr (by omega), by omega⟩]
-        simp
-      · exact absurd hn fresh
   · intro j u hu
     simp only [openThrough] at hu
     cases old : m.streams j with
@@ -377,7 +414,8 @@ theorem openThrough_bounded {m : Machine} {id : Nat} (b : Bounded m) (small : id
 /-- What `prepare` hands on: a bounded machine holding the stream, with every
 limit as before. -/
 theorem prepare_bounded {m p : Machine} {id : Nat} {sending : Bool} {s : Stream}
-    {events : List Effect} (b : Bounded m) (h : prepare m id sending = .ok (p, s, events)) :
+    {events : List Effect} (b : Bounded m) (notRetired : ¬ RetiredName m id sending)
+    (h : prepare m id sending = .ok (p, s, events)) :
     Bounded p ∧ p.streams id = some s ∧ p.receiveMaxData = m.receiveMaxData := by
   unfold prepare at h
   by_cases h1 : id ≥ bound
@@ -403,9 +441,7 @@ theorem prepare_bounded {m p : Machine} {id : Nat} {sending : Bool} {s : Stream}
     obtain ⟨rfl, rfl, -⟩ := h
     have fresh : ¬ id / 4 < m.nextNames (id % 4) := by
       intro below
-      have := b.names.lower (id % 4) (id / 4) (by omega) below
-      rw [Nat.div_add_mod] at this
-      simp [old] at this
+      exact notRetired ⟨by omega, h2, below, old⟩
     refine ⟨openThrough_bounded b (by omega) (by omega), ?_, rfl⟩
     have least : m.nextNames (id % 4) ≤ id / 4 := by omega
     simp [openThrough, old, least, Admission.Unused]
@@ -424,20 +460,33 @@ theorem commit_bounded {p m' : Machine} {id : Nat} {s : Stream} {events out : Li
     obtain ⟨tb, tid⟩ := ok t rfl
     exact replace_bounded b member tb tid fits
 
+
 /-- Every accepted frame keeps the storage facts. -/
 theorem receiveFrame_bounded {c : Choice} {m m' : Machine} {f : Frame} {out : List Effect}
     (b : Bounded m) (h : receiveFrame c m f = .ok (m', out)) : Bounded m' := by
   cases f with
   | stream id offset bytes fin =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact b
+    by_cases invalid : offset + bytes.length ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h
     · rename_i p s events prepared
-      obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+      obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
       exact commit_bounded pb member
         (fun t ht => let r := receiveData_bounded ht (pb.streams id s member); ⟨r.1, r.2.1⟩) h
   | resetStream id error size =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact b
+    by_cases invalid : error ≥ bound ∨ size ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split_ifs at h with ignored
     · simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
@@ -445,16 +494,21 @@ theorem receiveFrame_bounded {c : Choice} {m m' : Machine} {f : Frame} {out : Li
     · split at h
       · cases h
       · rename_i p s events prepared
-        obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+        obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
         exact commit_bounded pb member
           (fun t ht => let r := receiveReset_bounded ht (pb.streams id s member); ⟨r.1, r.2.1⟩) h
   | stopSending id error =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact b
+    simp only [receiveFrame, ite_eq_right retired] at h
     split_ifs at h with large
     split at h
     · cases h
     · rename_i p s events prepared
-      obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+      obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
       obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ := pb.streams id s member
       have outcome :
           m' = replace p id (resetSend { s with peerStop := s.peerStop.or (some error) }
@@ -474,12 +528,17 @@ theorem receiveFrame_bounded {c : Choice} {m m' : Machine} {f : Frame} {out : Li
       · exact replace_bounded_same pb member
           ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ rfl rfl
   | maxStreamData id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact b
+    simp only [receiveFrame, ite_eq_right retired] at h
     split_ifs at h with large
     split at h
     · cases h
     · rename_i p s events prepared
-      obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+      obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
       obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ := pb.streams id s member
       simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
@@ -488,7 +547,10 @@ theorem receiveFrame_bounded {c : Choice} {m m' : Machine} {f : Frame} {out : Li
       · simp only; omega
       · simp only; omega
   | streamDataBlocked id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact b
+    simp only [receiveFrame, ite_eq_right retired] at h
     split_ifs at h with large ignored
     · simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
@@ -498,19 +560,19 @@ theorem receiveFrame_bounded {c : Choice} {m m' : Machine} {f : Frame} {out : Li
       · rename_i p s events prepared
         simp only [Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, -⟩ := h
-        exact (prepare_bounded b prepared).1
+        exact (prepare_bounded b retired prepared).1
   | maxData maximum =>
     simp only [receiveFrame] at h
     split_ifs at h with large
     simp only [Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, -⟩ := h
-    exact bounded_of_same b rfl rfl rfl rfl rfl rfl
+    exact bounded_of_same b rfl rfl rfl rfl rfl rfl rfl
   | maxStreams dir maximum =>
     simp only [receiveFrame] at h
     split_ifs at h with large
     simp only [Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, -⟩ := h
-    refine ⟨b.valid, ⟨b.names.keyed, ?_, b.names.lower⟩, b.streams, b.received, b.receiveMaxBound⟩
+    refine ⟨b.valid, ⟨b.names.keyed, ?_⟩, b.streams, b.received, b.receiveMaxBound, b.retired⟩
     intro kind hk
     have := b.names.limits kind hk
     simp only [raiseOwnLimit]
@@ -529,6 +591,7 @@ theorem receiveFrame_bounded {c : Choice} {m m' : Machine} {f : Frame} {out : Li
     exact b
 
 /-- Every frame from the peer, valid or not, with any receiver choice. -/
+
 theorem input_bounded (c : Choice) {m : Machine} (f : Frame) (b : Bounded m) :
     Bounded (input c m f).1 := by
   unfold input
@@ -539,7 +602,7 @@ theorem input_bounded (c : Choice) {m : Machine} (f : Frame) (b : Bounded m) :
       exact receiveFrame_bounded b (show receiveFrame c m f = .ok (result.1, result.2) from ok)
     · split_ifs
       · exact b
-      · exact bounded_of_same b rfl rfl rfl rfl rfl rfl
+      · exact bounded_of_same b rfl rfl rfl rfl rfl rfl rfl
 
 theorem acknowledge_bounded {m : Machine} (f : Frame) (b : Bounded m) :
     Bounded (acknowledge m f) := by
@@ -596,9 +659,9 @@ theorem acknowledge_bounded {m : Machine} (f : Frame) (b : Bounded m) :
         obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ := b.streams id s member
         exact replace_bounded_same b member
           ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ rfl rfl
-    | maxData maximum => exact bounded_of_same b rfl rfl rfl rfl rfl rfl
+    | maxData maximum => exact bounded_of_same b rfl rfl rfl rfl rfl rfl rfl
     | maxStreams dir maximum =>
-      exact bounded_of_same b rfl rfl rfl rfl rfl rfl
+      exact bounded_of_same b rfl rfl rfl rfl rfl rfl rfl
     | dataBlocked maximum => exact b
     | streamDataBlocked id maximum => exact b
     | streamsBlocked dir maximum => exact b
@@ -636,9 +699,10 @@ theorem lose_bounded {m : Machine} (f : Frame) (b : Bounded m) : Bounded (lose m
     | streamDataBlocked id maximum => exact b
     | streamsBlocked dir maximum => exact b
 
+
 theorem initial_machine_bounded {m : Machine} (h : Initial m) : Bounded m := by
   obtain ⟨server, lp, pp, period, window, cw, sl, lpv, ppv, -, -, rfl⟩ := h
-  refine ⟨⟨lpv, ppv⟩, ⟨?_, ?_, ?_⟩, ?_, ?_, lpv.maxData⟩
+  refine ⟨⟨lpv, ppv⟩, ⟨?_, ?_⟩, ?_, ?_, lpv.maxData, ⟨[], by simp [init]⟩⟩
   · intro id s hs
     simp [init] at hs
   · intro kind _
@@ -651,17 +715,44 @@ theorem initial_machine_bounded {m : Machine} (h : Initial m) : Bounded m := by
     · split
       · exact ppv.streamsBidi
       · exact lpv.streamsBidi
-  · intro kind n _ hn
-    simp [init] at hn
   · intro id s hs
     simp [init] at hs
   · have zero : received (init server lp pp period window cw sl) = 0 := by
-      unfold received total
-      apply Finset.sum_eq_zero
-      intro i _
-      simp [init]
+      simp [received, total, init]
     rw [zero]
     exact Nat.zero_le _
+
+
+/-- RFC 9000 sections 3.4, 4.1 and 4.5: retirement preserves the bounds. -/
+theorem retire_bounded {m : Machine} {id : Nat} {s : Stream}
+    (b : Bounded m) (member : m.streams id = some s) :
+    Bounded { m with
+      streams := Function.update m.streams id none
+      retiredTotal := fun f => m.retiredTotal f + f s } := by
+  have key := b.names.keyed _ _ member
+  refine ⟨b.valid, ⟨?_, b.names.limits⟩, ?_, ?_, b.receiveMaxBound, ?_⟩
+  · intro j u hu
+    by_cases same : j = id
+    · subst j; simp at hu
+    · exact b.names.keyed j u (by simpa [Function.update_of_ne same] using hu)
+  · intro j u hu
+    by_cases same : j = id
+    · subst j; simp at hu
+    · exact b.streams j u (by simpa [Function.update_of_ne same] using hu)
+  · change total _ (·.high) ≤ _
+    rw [total_retire (m := m) key.2.1 member]
+    exact b.received
+  · obtain ⟨ss, valid, totals⟩ := b.retired
+    refine ⟨ss ++ [s], ?_, ?_⟩
+    · intro u hu
+      rcases List.mem_append.mp hu with old | last
+      · exact valid u old
+      · simp only [List.mem_singleton] at last
+        subst u
+        exact b.streams _ _ member
+    · intro f
+      simpa using congrArg (· + f s) (totals f)
+
 
 /-- Every transition keeps the storage facts. -/
 theorem step_bounded {m m' : Machine} {a : Action} {e : List Effect}
@@ -679,21 +770,21 @@ theorem step_bounded {m m' : Machine} {a : Action} {e : List Effect}
     have hmod : streamId % 4 = k := by omega
     have opened := openThrough_bounded (id := streamId) b (by omega)
       (by rw [hdiv, hmod]; exact credit.1)
-    exact bounded_of_same opened rfl rfl rfl rfl rfl rfl
-  | blocked live kind limit => exact bounded_of_same b rfl rfl rfl rfl rfl rfl
-  | cancelOpen => exact bounded_of_same b rfl rfl rfl rfl rfl rfl
+    exact bounded_of_same opened rfl rfl rfl rfl rfl rfl rfl
+  | blocked live kind limit => exact bounded_of_same b rfl rfl rfl rfl rfl rfl rfl
+  | cancelOpen => exact bounded_of_same b rfl rfl rfl rfl rfl rfl rfl
   | notifyWriteBlocked live member waiting blocked first =>
     obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ := b.streams _ _ member
     exact replace_bounded_same b member
       ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ rfl rfl
-  | accept live kind => exact bounded_of_same b rfl rfl rfl rfl rfl rfl
+  | accept live kind => exact bounded_of_same b rfl rfl rfl rfl rfl rfl rfl
   | maxData live range =>
-    refine ⟨b.valid, ⟨b.names.keyed, b.names.limits, b.names.lower⟩, b.streams, ?_, ?_⟩
+    refine ⟨b.valid, ⟨b.names.keyed, b.names.limits⟩, b.streams, ?_, ?_, b.retired⟩
     · exact le_trans b.received (le_max_left _ _)
     · have := b.receiveMaxBound
       simp only; omega
-  | maxStreams live kind range =>
-    refine ⟨b.valid, ⟨b.names.keyed, ?_, b.names.lower⟩, b.streams, b.received, b.receiveMaxBound⟩
+  | maxStreams live kind range accepted room =>
+    refine ⟨b.valid, ⟨b.names.keyed, ?_⟩, b.streams, b.received, b.receiveMaxBound, b.retired⟩
     intro j hj
     have := b.names.limits j hj
     simp only
@@ -702,14 +793,11 @@ theorem step_bounded {m m' : Machine} {a : Action} {e : List Effect}
     · exact this
   | dataBlocked live atLimit waiting => exact b
   | streamsBlocked live kind atLimit waiting => exact b
-  | retire live member send receive first =>
-    obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ := b.streams _ _ member
-    exact replace_bounded_same b member
-      ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ rfl rfl
-  | closed => exact bounded_of_same b rfl rfl rfl rfl rfl rfl
+  | retire live member send receive => exact retire_bounded b member
+  | closed => exact bounded_of_same b rfl rfl rfl rfl rfl rfl rfl
   | acknowledge => exact acknowledge_bounded _ b
   | lost => exact lose_bounded _ b
-  | tick => exact bounded_of_same b rfl rfl rfl rfl rfl rfl
+  | tick => exact bounded_of_same b rfl rfl rfl rfl rfl rfl rfl
 
 /-- Spec done check 1: the storage facts hold in every reachable state. -/
 theorem reachable_bounded {m : Machine} (r : Reachable m) : Bounded m := by
@@ -773,14 +861,7 @@ theorem connection_buffer_bound {m : Machine} (r : Reachable m) :
       m.receiveMaxData < bound := by
   have b := reachable_bounded r
   refine ⟨le_trans ?_ b.received, b.receiveMaxBound⟩
-  unfold received total
-  apply Finset.sum_le_sum
-  intro i _
-  cases member : m.streams i with
-  | none => simp
-  | some s =>
-    simp only [Option.map_some, Option.getD_some]
-    exact buffered_le_high (b.streams i s member)
+  exact total_le b (fun _ sb => buffered_le_high sb)
 
 /-- Sender bookkeeping refers only to the logical written prefix. Emitted
 offsets respect peer credit; written offsets respect the varint domain. -/
@@ -899,15 +980,27 @@ theorem receiveFrame_kept {c : Choice} {m m' : Machine} {f : Frame} {out : List 
     (b : Bounded m) (h : receiveFrame c m f = .ok (m', out)) : Kept m m' := by
   cases f with
   | stream id offset bytes fin =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact kept_refl m
+    by_cases invalid : offset + bytes.length ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h
     · rename_i p s events prepared
-      obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+      obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
       exact commit_kept (prepare_kept prepared) member
         (fun t ht => (receiveData_bounded ht (pb.streams id s member)).2.2) h
   | resetStream id error size =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact kept_refl m
+    by_cases invalid : error ≥ bound ∨ size ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split_ifs at h with ignored
     · simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
@@ -915,16 +1008,21 @@ theorem receiveFrame_kept {c : Choice} {m m' : Machine} {f : Frame} {out : List 
     · split at h
       · cases h
       · rename_i p s events prepared
-        obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+        obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
         exact commit_kept (prepare_kept prepared) member
           (fun t ht => (receiveReset_bounded ht (pb.streams id s member)).2.2) h
   | stopSending id error =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact kept_refl m
+    simp only [receiveFrame, ite_eq_right retired] at h
     split_ifs at h with large
     split at h
     · cases h
     · rename_i p s events prepared
-      obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+      obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
       have outcome :
           m' = replace p id (resetSend { s with peerStop := s.peerStop.or (some error) }
             (c.resetCode.getD error)) ∨
@@ -937,17 +1035,25 @@ theorem receiveFrame_kept {c : Choice} {m m' : Machine} {f : Frame} {out : List 
       rcases outcome with rfl | rfl | rfl <;>
         exact kept_replace (prepare_kept prepared) member rfl rfl
   | maxStreamData id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact kept_refl m
+    simp only [receiveFrame, ite_eq_right retired] at h
     split_ifs at h with large
     split at h
     · cases h
     · rename_i p s events prepared
-      obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+      obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
       simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
       exact kept_replace (prepare_kept prepared) member rfl rfl
   | streamDataBlocked id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact kept_refl m
+    simp only [receiveFrame, ite_eq_right retired] at h
     split_ifs at h with large ignored
     · simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
@@ -1088,10 +1194,10 @@ theorem peer_step_limits {m m' : Machine} {a : Action} {e : List Effect}
   | notifyWriteBlocked live member waiting blocked first => exact absurd peer (by simp [PeerInput])
   | accept live kind => exact absurd peer (by simp [PeerInput])
   | maxData live range => exact absurd peer (by simp [PeerInput])
-  | maxStreams live kind range => exact absurd peer (by simp [PeerInput])
+  | maxStreams live kind range accepted room => exact absurd peer (by simp [PeerInput])
   | dataBlocked live atLimit waiting => exact absurd peer (by simp [PeerInput])
   | streamsBlocked live kind atLimit waiting => exact absurd peer (by simp [PeerInput])
-  | retire live member send receive first => exact absurd peer (by simp [PeerInput])
+  | retire live member send receive => exact absurd peer (by simp [PeerInput])
 
 /-- A stream the peer creates gets its receive limit from this endpoint's
 transport parameters, so it is at most the largest of the three initial

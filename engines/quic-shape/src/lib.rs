@@ -39,9 +39,11 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
+
 use fictionet_core::rtt::quic::{
-    Ack as RttAck, Choice as RttChoice, Config as RttConfig, Confirmation, Keys as RttKeys,
-    Packet as RttPacket, PeerValidation, Quic as Rtt, Role as RttRole, decode_ack_delay,
+    Ack as RttAck, Choice as RttChoice, Config as RttConfig, Confirmation, Keys as KeyWait,
+    Packet as RttPacket, PeerValidation, Quic as Rtt, decode_ack_delay,
 };
 use fictionet_core::rtt::{TimerOutcome, quic::Space as RttSpace};
 use fictionet_core::{Table, Time, TimerTable, serial};
@@ -101,11 +103,9 @@ pub enum State {
     Closed,
 }
 
-/// RFC 9000 section 17.1: the role, which fixes stream ID bit 0.
-pub enum Role {
-    Client,
-    Server,
-}
+/// RFC 9000 section 2.1: the role fixes stream ID bit 0. It is core's role,
+/// which RFC 9002's recovery reads too.
+pub use fictionet_core::rtt::quic::Role;
 
 /// An AEAD and header protection cipher keyed for one direction. The
 /// contract, for the packet layout `header || payload || tag` held in
@@ -113,9 +113,11 @@ pub enum Role {
 /// octets in place, authenticating the header as additional data, and
 /// writes the `TAG` octets after them; `open` checks that tag and, only
 /// when it holds, decrypts the payload in place. Neither touches other
-/// octets. `mask` is the RFC 9001 section 5.4 mask of a sample.
+/// octets. `seal` returns false when the cipher fails (RFC 9001 section
+/// 5.3); the packet octets are then unspecified. `mask` is the RFC 9001
+/// section 5.4 mask of a sample.
 pub trait Aead {
-    fn seal(&self, nonce: &[u8; NONCE], packet: &mut [u8], header: usize, payload: usize);
+    fn seal(&self, nonce: &[u8; NONCE], packet: &mut [u8], header: usize, payload: usize) -> bool;
     fn open(&self, nonce: &[u8; NONCE], packet: &mut [u8], header: usize, payload: usize) -> bool;
     fn mask(&self, sample: &[u8; SAMPLE]) -> [u8; MASK];
 }
@@ -130,17 +132,10 @@ pub struct Keys<A> {
 }
 
 /// RFC 9001 section 5.3: the nonce is the IV with the packet number,
-/// left-padded to the IV length, XORed into its end.
+/// left-padded to the IV length, XORed into its end (core's `xor_nonce`).
 pub fn nonce(iv: &[u8; NONCE], number: u64) -> [u8; NONCE] {
-    let mut out = *iv;
-    out[4] ^= (number >> 56) as u8;
-    out[5] ^= (number >> 48) as u8;
-    out[6] ^= (number >> 40) as u8;
-    out[7] ^= (number >> 32) as u8;
-    out[8] ^= (number >> 24) as u8;
-    out[9] ^= (number >> 16) as u8;
-    out[10] ^= (number >> 8) as u8;
-    out[11] ^= number as u8;
+    let mut out = [0; NONCE];
+    fictionet_core::crypto::xor_nonce(iv, number, &mut out);
     out
 }
 
@@ -307,8 +302,10 @@ pub struct Summary {
     pub stream_bytes: u64,
     /// Sent packets newly acknowledged.
     pub acked: u64,
-    /// Sent ack-eliciting packets newly acknowledged.
-    pub acked_eliciting: u64,
+    /// Whether the last ACK frame newly acknowledged an ack-eliciting packet
+    /// (RFC 9002 section 5.1). The frame walk clears it before each ACK frame,
+    /// so it is exact per frame and needs no counter.
+    pub newly_eliciting: bool,
     /// The packet number most recently acknowledged for the first time,
     /// meaningful once `acked` is nonzero.
     pub newly: u64,
@@ -327,7 +324,7 @@ impl Summary {
             eliciting: false,
             stream_bytes: 0,
             acked: 0,
-            acked_eliciting: 0,
+            newly_eliciting: false,
             newly: 0,
             lost: 0,
             visited: 0,
@@ -378,9 +375,10 @@ pub struct AckContext {
     /// The peer's ack_delay_exponent (RFC 9000 section 18.2).
     pub ack_delay_exponent: u8,
     /// The peer's max_ack_delay in milliseconds.
-    pub max_ack_delay: u64,
+    pub peer_max_ack_delay: u64,
+    /// Whether the handshake is confirmed (RFC 9001 section 4.1.2).
     pub confirmation: Confirmation,
-    pub role: RttRole,
+    pub role: Role,
     /// Whether a client knows the server validated its address (RFC 9002
     /// Appendix A.8, PeerCompletedAddressValidation).
     pub peer_validation: PeerValidation,
@@ -445,7 +443,7 @@ fn ack_recovery(
         RttPacket {
             path: 0,
             sent_at,
-            eliciting: after.acked_eliciting != before.acked_eliciting,
+            eliciting: after.newly_eliciting,
         },
     );
     // `Connection::new` refuses an exponent above 20 and a varint is below
@@ -461,10 +459,10 @@ fn ack_recovery(
         newly: &newly,
         received_at: timing.now_ms,
         processed_at: timing.now_ms,
-        keys: RttKeys::Available,
+        keys: KeyWait::Available,
         confirmation: timing.confirmation,
         delay,
-        max_ack_delay: timing.max_ack_delay,
+        max_ack_delay: timing.peer_max_ack_delay,
         role: timing.role,
         peer_validation: timing.peer_validation,
     };
@@ -671,7 +669,7 @@ impl PacketSpace {
         summary.acked += 1;
         summary.newly = number;
         if self.sent_eliciting[row] {
-            summary.acked_eliciting += 1;
+            summary.newly_eliciting = true;
         }
         if self.sent_outstanding[row] {
             self.sent_outstanding[row] = false;
@@ -1189,6 +1187,8 @@ pub enum Error {
     FinalSize,
     ConnectionIdLimit,
     AeadLimitReached,
+    /// INTERNAL_ERROR (0x01): this endpoint failed to seal a packet.
+    Internal,
     /// A frame type outside this experiment.
     Unsupported,
 }
@@ -1788,6 +1788,7 @@ fn read_ack_step(
     ecn: bool,
     context: &AckContext,
 ) -> Result<usize, Error> {
+    walk.summary.newly_eliciting = false;
     let before = walk.summary;
     let read = match space.read_ack_frame(streams, payload, at, ecn, &mut walk.summary) {
         Ok(read) => read,
@@ -1971,8 +1972,21 @@ pub fn open_packet<A: Aead>(
     })
 }
 
+/// What sealing one packet did.
+pub enum Sealed {
+    /// The payload is sealed and the header protected.
+    Done,
+    /// The keys reached their confidentiality limit (RFC 9001 section 6.6);
+    /// nothing was written.
+    KeysSpent,
+    /// The cipher failed (the connection spec's `Step.sealFailure`); the
+    /// packet octets are unspecified and the keys' count is unchanged.
+    Failed,
+}
+
 /// RFC 9001 sections 5.3, 5.4 and 6.6: seal the payload and protect the
-/// header, unless the keys reached their confidentiality limit.
+/// header, unless the keys reached their confidentiality limit or the
+/// cipher fails.
 pub fn seal_packet<A: Aead>(
     keys: &mut Keys<A>,
     packet: &mut [u8],
@@ -1980,15 +1994,17 @@ pub fn seal_packet<A: Aead>(
     octets: usize,
     payload: usize,
     number: u64,
-) -> bool {
+) -> Sealed {
     if keys.packets >= keys.limit {
-        return false;
+        return Sealed::KeysSpent;
     }
     let n = nonce(&keys.iv, number);
-    keys.aead.seal(&n, packet, pn_offset + octets, payload);
+    if !keys.aead.seal(&n, packet, pn_offset + octets, payload) {
+        return Sealed::Failed;
+    }
     keys.packets += 1;
     apply_header_protection(&keys.aead, packet, pn_offset, octets);
-    true
+    Sealed::Done
 }
 
 /// RFC 9000 section 17.3.1: a short header to this endpoint's connection
@@ -2023,6 +2039,8 @@ pub enum SendRefusal {
     Blocked,
     NoKeys,
     KeysSpent,
+    /// The cipher failed; the connection is now closing with INTERNAL_ERROR.
+    SealFailed,
 }
 
 /// What a received packet did.
@@ -2038,8 +2056,12 @@ pub struct Config {
     pub local_cid_len: usize,
     pub peer_cid: [u8; CID],
     pub peer_cid_len: usize,
-    /// The peer's max_ack_delay in milliseconds; also this endpoint's ACK delay.
-    pub max_ack_delay: u64,
+    /// This endpoint's max_ack_delay in milliseconds: how long it may delay
+    /// an ACK (RFC 9000 sections 13.2.1 and 18.2).
+    pub local_max_ack_delay: u64,
+    /// The peer's max_ack_delay transport parameter in milliseconds, which
+    /// the RTT estimate and the PTO read (RFC 9002 sections 5.3 and 6.2.1).
+    pub peer_max_ack_delay: u64,
     /// The peer's ack_delay_exponent (RFC 9000 section 18.2), at most 20.
     pub ack_delay_exponent: u8,
     /// Negotiated idle timeout in milliseconds, or zero if disabled.
@@ -2063,8 +2085,11 @@ pub struct Config {
 pub struct Connection<A> {
     pub role: Role,
     pub phase: State,
-    pub initial: PacketSpace,
-    pub handshake: PacketSpace,
+    /// The Initial and Handshake spaces, on the heap while their keys are
+    /// in use and dropped at discard (RFC 9001 section 4.9), so a confirmed
+    /// connection carries only the Application ring.
+    pub initial: Option<Box<PacketSpace>>,
+    pub handshake: Option<Box<PacketSpace>>,
     pub application: PacketSpace,
     pub initial_read: Option<Keys<A>>,
     pub initial_write: Option<Keys<A>>,
@@ -2082,7 +2107,10 @@ pub struct Connection<A> {
     pub auth_failures: u64,
     pub integrity_limit: u64,
     pub close_error: Option<Error>,
-    pub max_ack_delay: u64,
+    /// This endpoint's max_ack_delay (RFC 9000 section 13.2.1).
+    pub local_max_ack_delay: u64,
+    /// The peer's max_ack_delay (RFC 9002 sections 5.3 and 6.2.1).
+    pub peer_max_ack_delay: u64,
     /// The peer's ack_delay_exponent.
     pub peer_ack_delay_exponent: u8,
     pub idle_timeout: u64,
@@ -2130,10 +2158,7 @@ impl<A: Aead> Connection<A> {
             Role::Client => 0,
             Role::Server => 1,
         };
-        let role = match config.role {
-            Role::Client => Role::Client,
-            Role::Server => Role::Server,
-        };
+        let role = config.role;
         let streams = Streams {
             id: [0; STREAMS],
             open: [false; STREAMS],
@@ -2160,8 +2185,9 @@ impl<A: Aead> Connection<A> {
         Some(Self {
             role,
             phase: State::Confirmed,
-            initial: PacketSpace::new(),
-            handshake: PacketSpace::new(),
+            // A confirmed connection has discarded both early spaces.
+            initial: None,
+            handshake: None,
             application: PacketSpace::new(),
             initial_read: None,
             initial_write: None,
@@ -2186,7 +2212,8 @@ impl<A: Aead> Connection<A> {
             auth_failures: 0,
             integrity_limit: config.integrity_limit,
             close_error: None,
-            max_ack_delay: config.max_ack_delay,
+            local_max_ack_delay: config.local_max_ack_delay,
+            peer_max_ack_delay: config.peer_max_ack_delay,
             peer_ack_delay_exponent: config.ack_delay_exponent,
             idle_timeout: config.idle_timeout,
             idle_armed_by_send: false,
@@ -2211,10 +2238,6 @@ impl<A: Aead> Connection<A> {
     /// against at `now`. This connection is confirmed, so the client knows
     /// the server validated its address (RFC 9002 Appendix A.8).
     fn ack_context(&self, now: Time) -> AckContext {
-        let role = match self.role {
-            Role::Client => RttRole::Client,
-            Role::Server => RttRole::Server,
-        };
         let (confirmation, peer_validation) = match self.phase {
             State::Confirmed => (Confirmation::Confirmed, PeerValidation::Complete),
             _ => (Confirmation::Unconfirmed, PeerValidation::Pending),
@@ -2222,9 +2245,9 @@ impl<A: Aead> Connection<A> {
         AckContext {
             now_ms: now.0,
             ack_delay_exponent: self.peer_ack_delay_exponent,
-            max_ack_delay: self.max_ack_delay,
+            peer_max_ack_delay: self.peer_max_ack_delay,
             confirmation,
-            role,
+            role: self.role,
             peer_validation,
         }
     }
@@ -2236,7 +2259,7 @@ impl<A: Aead> Connection<A> {
             &RttConfig::default(),
             RttSpace::Application,
             confirmed,
-            self.max_ack_delay,
+            self.peer_max_ack_delay,
         );
         if period_ms > u64::MAX as u128 {
             return u64::MAX;
@@ -2360,7 +2383,7 @@ impl<A: Aead> Connection<A> {
             {
                 0
             } else {
-                self.max_ack_delay
+                self.local_max_ack_delay
             };
             self.arm_ack_before(Time(now.0.saturating_add(delay)));
             self.application.ack_owed = true;
@@ -2423,7 +2446,7 @@ impl<A: Aead> Connection<A> {
             &RttConfig::default(),
             RttSpace::Application,
             true,
-            self.max_ack_delay,
+            self.peer_max_ack_delay,
             idle_ms,
             sent_ms,
         ) {
@@ -2612,26 +2635,34 @@ impl<A: Aead> Connection<A> {
         let end = self.write_stream_frame(packet, at, stream, data);
         let payload = padded_payload(packet, layout.header_bytes, end, layout.pn_bytes);
         let sealed = match &mut self.application_write {
-            Some(k) => {
-                if seal_packet(
-                    k,
-                    packet,
-                    layout.pn_offset,
-                    layout.pn_bytes,
-                    payload,
-                    layout.number,
-                ) {
-                    Ok(())
-                } else {
-                    Err(SendRefusal::KeysSpent)
-                }
-            }
-            None => Err(SendRefusal::NoKeys),
+            Some(k) => seal_packet(
+                k,
+                packet,
+                layout.pn_offset,
+                layout.pn_bytes,
+                payload,
+                layout.number,
+            ),
+            None => return Err(SendRefusal::NoKeys),
         };
         match sealed {
-            Ok(()) => Ok(self.after_send(stream, layout.header_bytes + payload + TAG, now)),
-            Err(r) => Err(r),
+            Sealed::Done => Ok(self.after_send(stream, layout.header_bytes + payload + TAG, now)),
+            Sealed::KeysSpent => Err(SendRefusal::KeysSpent),
+            Sealed::Failed => {
+                self.seal_failed();
+                Err(SendRefusal::SealFailed)
+            }
         }
+    }
+
+    /// The connection spec's `Step.sealFailure` (RFC 9000 sections 10.2 and
+    /// 12.3, RFC 9001 section 5.3): the failed packet's number is spent and
+    /// never used again, nothing is recorded as sent, and the connection
+    /// closes with INTERNAL_ERROR. The send checks left a number after it.
+    fn seal_failed(&mut self) {
+        self.application.next += 1;
+        self.phase = State::Closing;
+        self.close_error = Some(Error::Internal);
     }
 
     fn stream_fits_flight(
@@ -2738,7 +2769,13 @@ pub mod testing {
     }
 
     impl Aead for Mask {
-        fn seal(&self, nonce: &[u8; NONCE], packet: &mut [u8], header: usize, payload: usize) {
+        fn seal(
+            &self,
+            nonce: &[u8; NONCE],
+            packet: &mut [u8],
+            header: usize,
+            payload: usize,
+        ) -> bool {
             let mut i = 0;
             while i < payload {
                 packet[header + i] ^= self.pad(nonce, i);
@@ -2750,6 +2787,7 @@ pub mod testing {
                 packet[header + payload + j] = tag[j];
                 j += 1;
             }
+            true
         }
 
         fn open(

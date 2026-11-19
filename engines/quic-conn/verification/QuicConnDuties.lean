@@ -982,7 +982,8 @@ theorem step_probe_facts {s t : Machine} {ev : Event} {out : List Effect}
     have k := (frames_probe_mono frames).trans (apply_generation_probe_mono s _)
     exact ProbeMono.facts (ProbeMono.trans (receive_probe_mono _ _ _ _ _ _) k) f
   case send =>
-    have framesValid := ‹∀ f ∈ _, SendFrame s _ _ f›
+    rename_i _ _ _ _ _ _ ok _
+    have framesValid := ok.framesValid
     obtain ⟨role, phase, probe, owner⟩ := record_send_probe s _ _ _ _ _
     refine ⟨fun o => by rw [phase]; exact f.appProbe (probe _ o), fun o => ?_⟩
     rcases owner o with old | carried
@@ -1102,7 +1103,7 @@ theorem step_probe_room (r : Reachable s) (h : Step s ev out t) (inv : ProbeRoom
         (s.config.sentLimit -
           (if frames.any Eliciting = true ∧ s.probeOwed = some k.1 then 1 else 2)) := by
       match h with
-      | .send (room := room) .. => exact room both.1 both.2
+      | .send ok _ => exact ok.room both.1 both.2
       | .exhaust .. => exact absurd at_ notOld
       | .keysExhausted .. => exact absurd at_ notOld
     by_cases probe : frames.any Eliciting = true ∧ s.probeOwed = some k.1
@@ -1347,7 +1348,9 @@ theorem step_key_facts {s t : Machine} {ev : Event} {out : List Effect}
   · exact .inl closedT
   right
   cases h
-  case send => exact record_send_keyed rk ck ‹_›
+  case send =>
+    rename_i _ _ _ _ _ _ ok _
+    exact record_send_keyed rk ck ok.keys
   case receive =>
     have frames := ‹Frames (applyGeneration s _) _ _ (.ok _ _)›
     have rkT := frames_rows_keyed frames (by unfold applyGeneration; split <;> (try split) <;> exact rk)
@@ -1581,8 +1584,8 @@ theorem first_send_starts (step : Step s (.send .initial n bytes h frames) out t
     ¬ FirstOwed t .initial ∨ ¬ Live t.phase := by
   cases step
   case send =>
-    have fc := ‹s.role = .client → Space.initial = .initial → (∀ k, s.sent .initial k = none) →
-      Live s.phase → ∃ data, Frame.crypto 0 data ∈ frames ∧ data ≠ []›
+    rename_i _ ok _
+    have fc := ok.firstCrypto
     obtain ⟨data, mem, -⟩ := fc first.1 rfl first.2.2 live
     have counts : CountsInFlight frames = true :=
       List.any_eq_true.mpr ⟨_, mem, by simp [Eliciting]⟩
@@ -1769,7 +1772,8 @@ theorem step_client_rows {s t : Machine} {ev : Event} {out : List Effect}
     exact RowMono.rows (RowMono.trans (receive_row_mono _ _ _ _ _ _)
       ((frames_row_mono frames).trans (apply_generation_row_mono s _))) inv
   case send =>
-    have appReady := ‹_ = Space.application → s.phase ≠ State.handshaking ∨ s.role = Role.server›
+    rename_i _ _ _ _ _ _ ok _
+    have appReady := ok.applicationReady
     obtain ⟨role, disc, hsDisc, rows⟩ := record_send_rows s _ _ _ _ _
     intro client
     have c : s.role = .client := role ▸ client
@@ -2298,17 +2302,9 @@ theorem coalescable_step (co : Coalescable s) :
     ∃ space number bytes header frames out t,
       Step s (.send space number bytes header frames) out t ∧ FlushOk t ∧
         t = recordSend s space number bytes header frames := by
-  obtain ⟨space, number, after, bytes, header, frames, sending, keys, reserve, skip, applicationReady,
-    fresh, usable, nonempty, version, negotiated, framesValid, encoded, oldLevel, headerOk, path,
-    preferredId, closingRate, noAckLoop, ackOnly, ackPiggyback, oneAck, closeContents, closeLevel,
-    pathUsable, oneChallenge, challengeRate, challengeRoom, room, responseCount, doneFirst,
-    firstCrypto, lastShort, onePerLevel, sameId, packetSize, permit, paced, done⟩ := co
+  obtain ⟨space, number, after, bytes, header, frames, ok, done⟩ := co
   exact ⟨space, number, bytes, header, frames, _, _,
-    .send sending keys reserve skip applicationReady fresh usable nonempty version negotiated
-      framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
-      ackPiggyback oneAck closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
-      room responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit
-      paced (.inl done), done, rfl⟩
+    .send ok (.inl done), done, rfl⟩
 
 /-- RFC 9000 section 12.2: a built datagram can always leave the connection.
 It is flushed as built, completed by a coalesced packet (RFC 9000 section
@@ -2364,8 +2360,8 @@ theorem spent_no_transmit (spent : 2^62 - 1 ≤ s.next space)
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ reserve =>
-      cases reserve with
+  | send ok _ =>
+      cases ok.reserve with
       | next above room _ => omega
   | exhaust => simp at tx
   | keysExhausted => simp at tx
@@ -2391,10 +2387,10 @@ theorem unencodable_no_transmit (acked : s.peerAcked space largest = true)
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ reserve _ _ _ _ _ _ _ _ _ _ headerOk =>
-      obtain ⟨bits, _, _, far⟩ := headerOk.2.2.2.2
+  | send ok _ =>
+      obtain ⟨bits, _, _, far⟩ := ok.headerOk.2.2.2.2
       have wide := far largest acked top
-      cases reserve with
+      cases ok.reserve with
       | next above _ _ =>
           simp only [List.mem_cons, List.not_mem_nil, or_false] at bits
           rcases bits with b | b | b | b <;> rw [b] at wide <;> simp only [Nat.reducePow] at wide gap <;> omega
@@ -2411,10 +2407,10 @@ theorem unacked_unencodable_no_transmit (none_ : ∀ k, s.peerAcked space k = fa
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ reserve _ _ _ _ _ _ _ _ _ _ headerOk =>
-      obtain ⟨bits, _, below, _⟩ := headerOk.2.2.2.2
+  | send ok _ =>
+      obtain ⟨bits, _, below, _⟩ := ok.headerOk.2.2.2.2
       have small := below none_
-      cases reserve with
+      cases ok.reserve with
       | next above _ _ =>
           simp only [List.mem_cons, List.not_mem_nil, or_false] at bits
           rcases bits with b | b | b | b <;> rw [b] at small <;> simp only [Nat.reducePow] at small gap <;> omega
@@ -2431,8 +2427,8 @@ theorem version_unknown_no_transmit (unknown : s.versionKnown = false) (higher :
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ _ _ _ _ _ _ _ negotiated =>
-      have := negotiated.1 higher
+  | send ok _ =>
+      have := ok.negotiated.1 higher
       simp [unknown] at this
   | exhaust => simp at tx
   | keysExhausted => simp at tx
@@ -2447,9 +2443,9 @@ theorem too_small_no_transmit (live : Live s.phase) (small : s.pathTooSmall head
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ framesValid _ _ _ _ _ _ _ _ _ _ _ _ pathUsable =>
-      obtain ⟨f, mem, close⟩ := pathUsable small
-      have ok := framesValid f mem
+  | send ok _ =>
+      obtain ⟨f, mem, close⟩ := ok.pathUsable small
+      have ok := ok.framesValid f mem
       have retiring : Retiring s.phase := by
         cases f <;> simp only [CloseFrame] at close <;> simp only [SendFrame] at ok
         · exact ok.2.2.1
@@ -2465,7 +2461,7 @@ theorem skip_far_no_transmit (far : s.next space + 1 < number)
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ _ skip => omega
+  | send ok _ => have := ok.skip; omega
   | exhaust => simp at tx
   | keysExhausted => simp at tx
 
@@ -2477,8 +2473,8 @@ theorem first_needs_crypto (first : FirstOwed s .initial) (live : Live s.phase)
     (tx : Effect.transmit .initial number bytes header frames ∈ out) :
     ∃ data, Frame.crypto 0 data ∈ frames ∧ data ≠ [] := by
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ firstCrypto =>
-      exact firstCrypto first.1 rfl first.2.2 live
+  | send ok _ =>
+      exact ok.firstCrypto first.1 rfl first.2.2 live
   | exhaust => simp at tx
   | keysExhausted => simp at tx
 
@@ -2492,9 +2488,9 @@ theorem no_hello_no_initial (first : FirstOwed s .initial) (live : Live s.phase)
   intro tx
   obtain ⟨data, mem, nonempty⟩ := first_needs_crypto first live h tx
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ framesValid =>
+  | send ok _ =>
       obtain ⟨b, rest, rfl⟩ := List.exists_cons_of_ne_nil nonempty
-      have := (framesValid _ mem).2.2.2 0 b (by simp)
+      have := (ok.framesValid _ mem).2.2.2 0 b (by simp)
       rw [unwritten] at this
       cases this
   | exhaust => simp at tx
@@ -2885,44 +2881,44 @@ theorem duty_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
       exact initialSize sp (.inr el)
   refine ⟨_, _, Step.send (number := s.next space) (bytes := bytes)
       (header := header) (frames := frames) (after := s.next space + 1)
-      (sending := .inl live) (keys := keys.1)
-      (reserve := .next (Nat.le_refl _) room (fun h => h)) (skip := Nat.le_succ _)
-      (applicationReady := appReady) (fresh := keys.2.1) (usable := keys.2.2)
-      (nonempty := nonempty)
-      (version := rfl) (negotiated := negotiated)
-      (framesValid := fun f m => (framesOk f m).1)
-      (encoded := fun f m => (framesOk f m).2.1)
-      (oldLevel := fun f m => (framesOk f m).2.2.1)
-      (headerOk := ⟨usable, fun _ => rfl, fun _ => rfl, fun _ => rfl, number_encoding_four encodable⟩)
-      (path := ⟨fun _ => rfl, .inl rfl, onPath⟩) (preferredId := preferred)
-      (closingRate := fun ret => absurd ret notRetiring)
-      (noAckLoop := fun _ ne => acked ne)
-      (ackOnly := fun _ ne => by
+    { sending := .inl live, keys := keys.1,
+      reserve := .next (Nat.le_refl _) room (fun h => h), skip := Nat.le_succ _,
+      applicationReady := appReady, fresh := keys.2.1, usable := keys.2.2,
+      nonempty := nonempty,
+      version := rfl, negotiated := negotiated,
+      framesValid := fun f m => (framesOk f m).1,
+      encoded := fun f m => (framesOk f m).2.1,
+      oldLevel := fun f m => (framesOk f m).2.2.1,
+      headerOk := ⟨usable, fun _ => rfl, fun _ => rfl, fun _ => rfl, number_encoding_four encodable⟩,
+      path := ⟨fun _ => rfl, .inl rfl, onPath⟩, preferredId := preferred,
+      closingRate := fun ret => absurd ret notRetiring,
+      noAckLoop := fun _ ne => acked ne,
+      ackOnly := fun _ ne => by
         obtain ⟨_, _, frame, _, mem, cov⟩ := acked ne
         obtain ⟨a, b, c', d, e, rfl⟩ := cover_is_ack cov
-        exact ⟨a, b, c', d, e, mem⟩)
-      (ackPiggyback := fun _ el owed => piggy el owed) (oneAck := oneAck)
-      (closeContents := fun ret => absurd ret notRetiring)
-      (closeLevel := fun ret => absurd ret notRetiring)
-      (pathUsable := fun h => by simp [header, dutyHeader, path] at h)
-      (oneChallenge := by
+        exact ⟨a, b, c', d, e, mem⟩,
+      ackPiggyback := fun _ el owed => piggy el owed, oneAck := oneAck,
+      closeContents := fun ret => absurd ret notRetiring,
+      closeLevel := fun ret => absurd ret notRetiring,
+      pathUsable := fun h => by simp [header, dutyHeader, path] at h,
+      oneChallenge := by
         rw [List.filter_eq_nil_iff.mpr (fun x m => by
           rcases (framesOk x m).2.2.2 with rfl | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | rfl <;>
             simp)]
-        simp)
-      (challengeRate := fun ⟨d, mem⟩ => absurd mem (shape.2 d))
-      (challengeRoom := fun ⟨d, mem⟩ => absurd mem (shape.2 d))
-      (room := fun _ inF => row inF)
-      (responseCount := fun d => by rw [shape.1 d]; simp)
-      (doneFirst := fun p sp _ el => done el p sp)
-      (firstCrypto := fun cl ini none _ => firstCrypto cl ini none)
-      (lastShort := by simp [empty]) (onePerLevel := by simp [empty]) (sameId := by simp [empty])
-      (packetSize := ⟨positive, fun _ => Nat.le_trans sizeMax (by decide),
+        simp,
+      challengeRate := fun ⟨d, mem⟩ => absurd mem (shape.2 d),
+      challengeRoom := fun ⟨d, mem⟩ => absurd mem (shape.2 d),
+      room := fun _ inF => row inF,
+      responseCount := fun d => by rw [shape.1 d]; simp,
+      doneFirst := fun p sp _ el => done el p sp,
+      firstCrypto := fun cl ini none _ => firstCrypto cl ini none,
+      lastShort := by simp [empty], onePerLevel := by simp [empty], sameId := by simp [empty],
+      packetSize := ⟨positive, fun _ => Nat.le_trans sizeMax (by decide),
         ⟨by simp [bytes, DutyBytes, header, dutyHeader], by simp [SampleRoom, header, dutyHeader]⟩,
         by rw [empty]; simp; exact Nat.le_trans sizeMax (facts.mtu _),
-        by rw [empty]; simp; exact peerMax⟩)
-      (permit := ⟨amp, window⟩)
-      (paced := fun _ inF notProbe => burst inF notProbe)
+        by rw [empty]; simp; exact peerMax⟩,
+      permit := ⟨amp, window⟩,
+      paced := fun _ inF notProbe => burst inF notProbe }
       (padded := .inl flushOk), by simp [bytes, header]⟩
 
 /-- Two free rows give `Step.send`'s `room` for any packet. -/
@@ -3679,7 +3675,7 @@ theorem sent_frame_valid (h : Step s (.send space number bytes header frames) ou
     (tx : Effect.transmit space number bytes header frames ∈ out) (m : f ∈ frames) :
     SendFrame s space header.address f := by
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ framesValid => exact framesValid f m
+  | send ok _ => exact ok.framesValid f m
   | exhaust => simp at tx
   | keysExhausted => simp at tx
 

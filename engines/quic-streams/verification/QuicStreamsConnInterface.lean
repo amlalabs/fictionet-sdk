@@ -237,7 +237,12 @@ theorem parameterValues_valid {receiver : QuicSpec.Role} {p : QuicConnSpec.Param
     (h : QuicConnSpec.ParameterValues receiver p) : (streamParameters p).Valid := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, bidi, uni, -, -, -, -, maxData, bidiLocal, bidiRemote, uniData⟩ := h
-  exact ⟨maxData, bidiLocal, bidiRemote, uniData, bidi, uni⟩
+  refine ⟨maxData, bidiLocal, bidiRemote, uniData, bidi, uni, ?_⟩
+  intro k _
+  change (if k < 2 then p.bidiStreams else p.uniStreams) ≤ streamBound
+  split
+  · exact bidi
+  · exact uni
 
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in

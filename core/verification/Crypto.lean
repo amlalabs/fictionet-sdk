@@ -1,6 +1,10 @@
-import FictionetCore
-import CryptoSpec
-import Table
+module
+
+public import FictionetCore
+public import CryptoSpec
+public import Table
+
+@[expose] public section
 
 /-! # The key derivations, over the translation
 
