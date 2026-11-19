@@ -10,8 +10,8 @@ are the spec's `outstanding` (RFC 9293 sections 3.3.1 and 3.10.7.4).
 - `texts_spec`: `texts` counts an entry with text.
 - `ringEntries_push`: storing an entry in the place after the live ones
   appends it.
-- `clear_spec`: `clear` holds the empty queue, with no timestamp record.
-- `push_back_spec`, both sides: `push_back` appends an entry exactly when
+- `sent_clear_spec`: `clear` holds the empty queue, with no timestamp record.
+- `sent_push_back_spec`, both sides: `push_back` appends an entry exactly when
   a place is free (the spec's `sentCapacity`, RFC 9293 section 3.8.1) and
   then the view holds `outstanding ++ [s]`; with no free place it answers
   `false` and leaves the ring unchanged.
@@ -72,7 +72,7 @@ theorem ringEntries_push (q : send.SentRing SENT) (hh : q.head.val < SENT.val)
     rw [List.getElem?_eq_none (by simp; omega)]
 
 /-- `clear`: the empty queue and no timestamp record. -/
-theorem clear_spec (q : send.SentRing SENT) (hh : q.head.val < SENT.val) (base : Int)
+theorem sent_clear_spec (q : send.SentRing SENT) (hh : q.head.val < SENT.val) (base : Int)
     (text : List UInt8) :
     ∃ q', send.SentRing.clear q = ok q' ∧ SentView q' base text [] [] ∧
       q'.entries = q.entries := by
@@ -83,7 +83,7 @@ theorem clear_spec (q : send.SentRing SENT) (hh : q.head.val < SENT.val) (base :
 /-- `push_back`, both sides. With a free place it appends the entry, and
 the view holds `outstanding ++ [s]`; an entry with no timestamp adds no
 record. With no free place it answers `false` and changes nothing. -/
-theorem push_back_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
+theorem sent_push_back_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
     (out : List TcpSpec.Sent) (live : List (UInt32 × TcpSpec.Tick × Int))
     (view : SentView q base text out live) (e : send.Sent) (s : TcpSpec.Sent)
     (hrel : SentRel base text e s) (hts : e.ts = none) :
@@ -152,7 +152,7 @@ theorem push_back_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
 
 #print axioms texts_spec
 #print axioms ringEntries_push
-#print axioms clear_spec
-#print axioms push_back_spec
+#print axioms sent_clear_spec
+#print axioms sent_push_back_spec
 
 end TcpEngineRefines
