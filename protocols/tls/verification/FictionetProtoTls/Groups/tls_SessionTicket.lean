@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutBytes
@@ -20,10 +21,8 @@ public import FictionetCodec.Groups.layout_Tail_Insts_Fictionet_codecParseParseS
 public import FictionetCodec.Groups.layout_ToEnd
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_EMPTY
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_parser
-public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_shifted
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -426,6 +425,16 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SessionTicket}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.SessionTicket.Insts.Fictionet_codecLayoutLayoutASessionTicketFlawRecordSessionTicketFlawSeenPartsPutBytesFlaw.size
+  (value : tls.SessionTicket) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.SessionTicket.Insts.Fictionet_codecLayoutWritesPairToEndTupleFlawSeenPartsPairSpanTuple
+    value
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SessionTicket}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -439,30 +448,26 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.layout.Layout.read.default fictionet_codec.layout.ToEnd
-        fictionet_codec.parse.Span fictionet_codec.error.Flaw
-        fictionet_codec.layout.Tail fictionet_codec.emit.PutBytes
-        fictionet_codec.error.Flaw s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
-          found1 0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let st ←
-            tls.SessionTicket.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
-              { ticket := found2 }
-          ok (some (st, «at»))
-      | core.result.Result.Err _ => ok none
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.SessionTicket.Insts.Fictionet_codecLayoutLayoutASessionTicketFlawRecordSessionTicketFlawSeenPartsPutBytesFlaw.size
+        tls.SessionTicket.Insts.Fictionet_codecLayoutLayoutASessionTicketFlawRecordSessionTicketFlawSeenPartsPutBytesFlaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((ticket, _), «end») := p
+        let st ←
+          tls.SessionTicket.Insts.Fictionet_codecLayoutWritesPairToEndTupleFlawSeenPartsPairSpanTuple.from_values
+            (ticket, ())
+        ok (some (st, «end»))
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SessionTicket}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -489,16 +494,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.SessionTicket.Insts.Fictionet_codecLayoutWritesPairToEndTupleFlawSeenPartsPairSpanTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SessionTicket}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.SessionTicket.Insts.Fictionet_codecLayoutLayoutASessionTicketFlawRecordSessionTicketFlawSeenPartsPutBytesFlaw.size
-  (value : tls.SessionTicket) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.SessionTicket.Insts.Fictionet_codecLayoutWritesPairToEndTupleFlawSeenPartsPairSpanTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SessionTicket, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SessionTicket}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SessionTicket}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'

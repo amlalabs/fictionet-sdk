@@ -3,13 +3,13 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_EMPTY
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_parser
-public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_shifted
 public import FictionetCodec.Groups.PairWTuple_Insts_Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter_emitter
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_byte_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutArray
@@ -20,7 +20,6 @@ public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_ReadArray
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -426,6 +425,16 @@ def
         16#usize)
   }
 
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Parts>, fictionet_codec::emit::PutArray<16usize>, fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_message::Aaaa}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def
+  dns_message.Aaaa.Insts.Fictionet_codecLayoutLayoutAAaaaFlawRecordAaaaFlawSeenPartsPutArray16Flaw.size
+  (value : dns_message.Aaaa) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    dns_message.Aaaa.Insts.Fictionet_codecLayoutWritesPairArrayU816TupleFlawSeenPartsPairArrayU816Tuple
+    value
+
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Parts>, fictionet_codec::emit::PutArray<16usize>, fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_message::Aaaa}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
@@ -439,28 +448,26 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
-        16#usize s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
-          found1 0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let a ←
-            dns_message.Aaaa.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
-              { address := found2 }
-          ok (some (a, «at»))
-      | core.result.Result.Err _ => ok none
+    let i1 := Slice.len bytes
+    let i2 ←
+      dns_message.Aaaa.Insts.Fictionet_codecLayoutLayoutAAaaaFlawRecordAaaaFlawSeenPartsPutArray16Flaw.size
+        dns_message.Aaaa.Insts.Fictionet_codecLayoutLayoutAAaaaFlawRecordAaaaFlawSeenPartsPutArray16Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          16#usize) fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((address, _), «end») := p
+        let a ←
+          dns_message.Aaaa.Insts.Fictionet_codecLayoutWritesPairArrayU816TupleFlawSeenPartsPairArrayU816Tuple.from_values
+            (address, ())
+        ok (some (a, «end»))
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Parts>, fictionet_codec::emit::PutArray<16usize>, fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_message::Aaaa}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
@@ -487,16 +494,6 @@ def
   fictionet_codec.layout.record_shifted
     dns_message.Aaaa.Insts.Fictionet_codecLayoutWritesPairArrayU816TupleFlawSeenPartsPairArrayU816Tuple
     value «by»
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Parts>, fictionet_codec::emit::PutArray<16usize>, fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_message::Aaaa}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def
-  dns_message.Aaaa.Insts.Fictionet_codecLayoutLayoutAAaaaFlawRecordAaaaFlawSeenPartsPutArray16Flaw.size
-  (value : dns_message.Aaaa) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    dns_message.Aaaa.Insts.Fictionet_codecLayoutWritesPairArrayU816TupleFlawSeenPartsPairArrayU816Tuple
-    value
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Aaaa, fictionet_codec::error::Flaw, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Aaaa}::CODEC::Parts>, fictionet_codec::emit::PutArray<16usize>, fictionet_codec::error::Flaw> for fictionet_proto_dns::dns_message::Aaaa}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'

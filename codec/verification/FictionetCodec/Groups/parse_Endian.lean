@@ -26,6 +26,7 @@ namespace fictionet_codec
 structure parse.Endian (Self : Type _) where
   push : Std.U64 → Std.U32 → Std.U8 → Result Std.U64
   byte : Std.U64 → Std.U32 → Std.U32 → Result Std.U8
+  number : Slice Std.U8 → Result Std.U64
 
 /-- [fictionet_codec::emit::{impl fictionet_codec::emit::Emit for fictionet_codec::emit::PutUint<E, N>}::emit]: loop 0:
     Source: 'codec/src/emit.rs'

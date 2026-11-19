@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Endian
+public import FictionetCodec.Groups.parse_byte_or_zero
 public import FictionetCodec.Groups.parse_shifted_down
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -85,6 +86,14 @@ def parse.Le.Insts.CoreCmpEq : core.cmp.Eq parse.Le := {
   assert_fields_are_eq := parse.Le.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}::number]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.Le.Insts.Fictionet_codecParseEndian.number
+  (field : Slice Std.U8) : Result Std.U64 := do
+  let a ← parse.front_word field
+  ok (core.num.U64.from_le_bytes a)
+
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Endian for fictionet_codec::parse::Le}::byte]:
     Source: 'codec/src/parse.rs'
     Visibility: public -/
@@ -113,6 +122,7 @@ def parse.Le.Insts.Fictionet_codecParseEndian.push
 def parse.Le.Insts.Fictionet_codecParseEndian : parse.Endian parse.Le := {
   push := parse.Le.Insts.Fictionet_codecParseEndian.push
   byte := parse.Le.Insts.Fictionet_codecParseEndian.byte
+  number := parse.Le.Insts.Fictionet_codecParseEndian.number
 }
 
 end fictionet_codec

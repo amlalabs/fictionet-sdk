@@ -266,6 +266,8 @@ const fn dns_value() -> DnsHeader {
 }
 
 fn dns_sum(value: DnsHeader) -> u64 {
+    // Through memory, so every side sums the same loads.
+    let value = black_box(value);
     u64::from(value.id)
         + u64::from(value.flags)
         + u64::from(value.questions)
@@ -395,6 +397,8 @@ fn ip_fixture() -> ([u8; 60], IpHeader) {
 }
 
 fn ip_sum(value: IpHeader) -> u64 {
+    // Through memory, so every side sums the same loads.
+    let value = black_box(value);
     u64::from(value.version.version)
         + u64::from(value.version.ihl)
         + u64::from(value.dscp_ecn)
@@ -561,6 +565,8 @@ fn tcp_fixture() -> [u8; 32] {
 }
 
 fn tcp_sum(value: TcpHeader) -> u64 {
+    // Through memory, so every side sums the same loads.
+    let value = black_box(value);
     u64::from(value.source)
         + u64::from(value.destination)
         + u64::from(value.sequence)
@@ -913,13 +919,17 @@ fn tcp_options_etherparse(bencher: Bencher<'_, '_>, case: usize) {
 
 /// The value read straight from the slice, or through the parser when the
 /// slice read gives none, as a caller holding a whole message does.
-fn read<L: Layout<'static>>(parser: &mut L::Parser, bytes: &[u8]) -> L::Value
+fn read<L: Layout<'static>, R>(
+    parser: &mut L::Parser,
+    bytes: &[u8],
+    consume: impl Fn(L::Value) -> R,
+) -> R
 where
     <L::Parser as Parse>::Error: std::fmt::Debug,
 {
     match L::read(bytes) {
-        Some((value, _)) => value,
-        None => parse(parser, bytes),
+        Some((value, _)) => consume(value),
+        None => consume(parse(parser, bytes)),
     }
 }
 
@@ -932,7 +942,7 @@ fn dns_read_fictionet(bencher: Bencher<'_, '_>) {
         "dns_read_fictionet",
         parser,
         dns_sum(dns_value()),
-        |parser| dns_sum(read::<DnsHeader>(parser, black_box(&DNS))),
+        |parser| read::<DnsHeader, _>(parser, black_box(&DNS), dns_sum),
     );
 }
 
@@ -946,7 +956,7 @@ fn ipv4_read_fictionet(bencher: Bencher<'_, '_>) {
         "ipv4_read_fictionet",
         parser,
         ip_sum(value),
-        |parser| ip_sum(read::<IpHeader>(parser, black_box(&bytes))),
+        |parser| read::<IpHeader, _>(parser, black_box(&bytes), ip_sum),
     );
 }
 
@@ -961,7 +971,7 @@ fn tcp_read_fictionet(bencher: Bencher<'_, '_>) {
         "tcp_read_fictionet",
         parser,
         tcp_sum(value),
-        |parser| tcp_sum(read::<TcpHeader>(parser, black_box(&bytes))),
+        |parser| read::<TcpHeader, _>(parser, black_box(&bytes), tcp_sum),
     );
 }
 

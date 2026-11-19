@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U64_Insts_Fictionet_codecParseNumber_narrow
@@ -15,8 +16,6 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU64E_Insts_Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU64E_Insts_Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError_parser
-public import FictionetCodec.Groups.layout_IntU64E_Insts_Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError_read
-public import FictionetCodec.Groups.layout_IntU64E_Insts_Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -26,7 +25,6 @@ public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -430,6 +428,16 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Uint64}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def
+  ssh.Uint64.Insts.Fictionet_codecLayoutLayoutAUint64FlawRecordUint64FlawSeenPartsPutUintBe8Flaw.size
+  (value : ssh.Uint64) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ssh.Uint64.Insts.Fictionet_codecLayoutWritesPairIntU64BeTupleFlawSeenPartsPairU64Tuple
+    value
+
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Uint64}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -441,29 +449,27 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.read
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.shifted
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian found1
+    let i1 := Slice.len bytes
+    let i2 ←
+      ssh.Uint64.Insts.Fictionet_codecLayoutLayoutAUint64FlawRecordUint64FlawSeenPartsPutUintBe8Flaw.size
+        ssh.Uint64.Insts.Fictionet_codecLayoutLayoutAUint64FlawRecordUint64FlawSeenPartsPutUintBe8Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
           0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let u ←
-            ssh.Uint64.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
-              { value := found2 }
-          ok (some (u, «at»))
-      | core.result.Result.Err _ => ok none
+      match o with
+      | none => ok none
+      | some p =>
+        let ((value, _), «end») := p
+        let u ←
+          ssh.Uint64.Insts.Fictionet_codecLayoutWritesPairIntU64BeTupleFlawSeenPartsPairU64Tuple.from_values
+            (value, ())
+        ok (some (u, «end»))
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Uint64}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
@@ -490,16 +496,6 @@ def
   fictionet_codec.layout.record_shifted
     ssh.Uint64.Insts.Fictionet_codecLayoutWritesPairIntU64BeTupleFlawSeenPartsPairU64Tuple
     value «by»
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Uint64}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def
-  ssh.Uint64.Insts.Fictionet_codecLayoutLayoutAUint64FlawRecordUint64FlawSeenPartsPutUintBe8Flaw.size
-  (value : ssh.Uint64) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ssh.Uint64.Insts.Fictionet_codecLayoutWritesPairIntU64BeTupleFlawSeenPartsPairU64Tuple
-    value
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Uint64, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Uint64}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Uint64}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'

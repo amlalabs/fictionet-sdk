@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Endian
-public import FictionetCodec.Groups.parse_Uint_read_loop
+public import FictionetCodec.Groups.parse_Uint_read
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

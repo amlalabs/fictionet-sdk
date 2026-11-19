@@ -59,8 +59,8 @@ theorem field_read_last {α ε : Type} {read : Slice U8 → Result (Option (α �
 /-! ## The code `layout!` writes, one field at a time
 
 `Gives m P`: the code `m` returns, and any value it gives meets `P`. A
-struct's `read` is a chain of `read_field` steps, one per field, then
-`read_value`; its proof applies them in order. -/
+struct's `read` is `Wires::read` of its fields, a chain of `pair_read_gives`
+steps ending in `tuple_read_gives`, then its rules. -/
 
 /-- The code returns, and a value it gives meets `P`. -/
 def Gives {β : Type} (m : Result (Option β)) (P : β → Prop) : Prop :=
@@ -69,87 +69,63 @@ def Gives {β : Type} (m : Result (Option β)) (P : β → Prop) : Prop :=
 theorem gives_none {β : Type} (P : β → Prop) : Gives (ok Option.none) P :=
   ⟨Option.none, rfl, by simp⟩
 
-/-- One field as `layout!` reads it: the field's own read on the bytes from
-`at`, its value placed at `at`, then the rest (`K`) from the place after
-it. When the field's read is sound against `D` and its values move with no
-place, the rest is told the field's verdict on the bytes from `at`. -/
-theorem read_field {α β ε : Type} {read : Slice U8 → Result (Option (α × Usize))}
-    {D : Bytes → Verdict α ε} (hread : ReadSound read D)
-    (shifted : α → Usize → Result (core.result.Result α error.Flaw))
-    (hshift : ∀ v p, shifted v p = ok (.Ok v)) (bytes : Slice U8) (at_ : Usize)
-    (K : Usize → α → Result (Option β)) (P : β → Prop)
-    (hK : ∀ v (n at' : Usize), D (bytes.val.drop at_.val) = .last v n.val →
-      at'.val = at_.val + n.val → Gives (K at' v) P) :
-    Gives (do
-      let s ← parse.rest bytes at_
-      let o ← read s
-      match o with
-      | none => ok none
-      | some found =>
-        let (found1, size) := found
-        let r ← shifted found1 at_
-        match r with
-        | .Ok found2 => do
-          let o1 ← lift (Usize.checked_add at_ size)
-          match o1 with
-          | none => ok none
-          | some at' => K at' found2
-        | .Err _ => ok none) P := by
-  obtain ⟨s, o, hs, ho, hv⟩ := field_read_last hread bytes at_
-  cases o with
-  | none => simp [hs, ho, gives_none]
-  | some p =>
-    obtain ⟨v, n⟩ := p
-    have hD := hv v n rfl
-    have hc := Usize.checked_add_bv_spec at_ n
-    cases hca : Usize.checked_add at_ n with
-    | none => simp [hs, ho, hshift, lift, hca, gives_none]
-    | some at' =>
-      rw [hca] at hc
-      have hat : at'.val = at_.val + n.val := by simpa using hc.2.1
-      simpa [hs, ho, hshift, lift, hca] using hK v n at' hD hat
+/-- The end of the fields, `()`: reads nothing and gives where it is. -/
+theorem tuple_read_gives (bytes : Slice U8) (at_ : Usize) :
+    Gives (Tuple.Insts.Fictionet_codecLayoutWiresTuple.read bytes at_)
+      (fun w => w.2 = at_) :=
+  ⟨some ((), at_), rfl, by simp⟩
 
-/-- A field with a rule, as `layout!` reads it: like `read_field`, with the
-rule `ok` checked on the field's value before the rest. -/
-theorem read_field_rule {α β ε : Type} {read : Slice U8 → Result (Option (α × Usize))}
-    {D : Bytes → Verdict α ε} (hread : ReadSound read D)
-    (shifted : α → Usize → Result (core.result.Result α error.Flaw))
-    (hshift : ∀ v p, shifted v p = ok (.Ok v)) (bytes : Slice U8) (at_ : Usize)
-    (holds : α → Prop) [DecidablePred holds] (K : Usize → α → Result (Option β)) (P : β → Prop)
-    (hK : ∀ v (n at' : Usize), D (bytes.val.drop at_.val) = .last v n.val → holds v →
-      at'.val = at_.val + n.val → Gives (K at' v) P) :
-    Gives (do
-      let s ← parse.rest bytes at_
-      let o ← read s
-      match o with
-      | none => ok none
-      | some found =>
-        let (found1, size) := found
-        let r ← shifted found1 at_
-        match r with
-        | .Ok found2 =>
-          if holds found2 then do
-            let o1 ← lift (Usize.checked_add at_ size)
-            match o1 with
-            | none => ok none
-            | some at' => K at' found2
-          else ok none
-        | .Err _ => ok none) P := by
+/-- A field, then the rest (`Wires::read` of a pair): the field's own read
+on the bytes from `at`, its value moved to `at`, then the rest from the
+place after it. When the field's read is sound against `D` and its values
+move with no place, a value it gives is the field's verdict on the bytes
+from `at`, then what the rest gives from there. -/
+theorem pair_read_gives {W R V Vs E P Em C ε : Type} (LW : layout.Layout W V E P Em C)
+    (WR : layout.Wires R Vs) {D : Bytes → Verdict V ε} (hread : ReadSound LW.read D)
+    (hshift : ∀ v p, LW.shifted v p = ok (.Ok v)) (bytes : Slice U8) (at_ : Usize)
+    (Q : Usize → Vs × Usize → Prop) (hR : ∀ next, Gives (WR.read bytes next) (Q next)) :
+    Gives (Pair.Insts.Fictionet_codecLayoutWiresPair.read LW WR bytes at_)
+      (fun w => ∃ n next : Usize, D (bytes.val.drop at_.val) = .last w.1.1 n.val ∧
+        next.val = at_.val + n.val ∧ Q next (w.1.2, w.2)) := by
+  unfold Pair.Insts.Fictionet_codecLayoutWiresPair.read
   obtain ⟨s, o, hs, ho, hv⟩ := field_read_last hread bytes at_
+  rw [hs, bind_ok, ho, bind_ok]
+  rcases o with _ | ⟨v, n⟩
+  · exact gives_none _
+  have hD := hv v n rfl
+  change Gives (Std.bind (LW.shifted v at_) fun r => _) _
+  rw [hshift, bind_ok]
+  change Gives (Std.bind (lift (Usize.checked_add at_ n)) fun o => _) _
+  have hc := Usize.checked_add_bv_spec at_ n
+  cases hca : Usize.checked_add at_ n with
+  | none =>
+    rw [show lift (none : Option Usize) = ok none from rfl, bind_ok]
+    exact gives_none _
+  | some next =>
+    rw [hca] at hc
+    have hnext : next.val = at_.val + n.val := by simpa using hc.2.1
+    rw [show lift (some next) = ok (some next) from rfl, bind_ok]
+    change Gives (Std.bind (WR.read bytes next) fun o => _) _
+    obtain ⟨o2, ho2, hq⟩ := hR next
+    rw [ho2, bind_ok]
+    rcases o2 with _ | ⟨vs, e⟩
+    · exact gives_none _
+    refine ⟨some ((v, vs), e), rfl, ?_⟩
+    rintro w hw
+    simp only [Option.some.injEq] at hw
+    subst hw
+    exact ⟨n, next, hD, hnext, hq _ rfl⟩
+
+/-- Code that runs `m`, then `k` on what it gave: what `m` gives meets `Q`,
+`k` meets `P` on nothing and on every value meeting `Q`. -/
+theorem gives_bind {α β : Type} {m : Result (Option α)} {k : Option α → Result (Option β)}
+    {Q : α → Prop} {P : β → Prop} (hm : Gives m Q) (hnone : Gives (k none) P)
+    (hsome : ∀ a, Q a → Gives (k (some a)) P) : Gives (Std.bind m k) P := by
+  obtain ⟨o, ho, hq⟩ := hm
+  rw [ho, bind_ok]
   cases o with
-  | none => simp [hs, ho, gives_none]
-  | some p =>
-    obtain ⟨v, n⟩ := p
-    have hD := hv v n rfl
-    by_cases hh : holds v
-    · have hc := Usize.checked_add_bv_spec at_ n
-      cases hca : Usize.checked_add at_ n with
-      | none => simp [hs, ho, hshift, lift, hca, hh, gives_none]
-      | some at' =>
-        rw [hca] at hc
-        have hat : at'.val = at_.val + n.val := by simpa using hc.2.1
-        simpa [hs, ho, hshift, lift, hca, hh] using hK v n at' hD hh hat
-    · simp [hs, ho, hshift, hh, gives_none]
+  | none => exact hnone
+  | some a => exact hsome a (hq a rfl)
 
 /-- `usize` addition that fits gives the sum. -/
 theorem checked_add_ok (a b : Usize) (h : a.val + b.val ≤ Usize.max) :
@@ -174,8 +150,9 @@ theorem Gives.sound {α ε : Type} {read : Slice U8 → Result (Option (α × Us
   exact ⟨o, ho, fun v n hs => hv (v, n) hs⟩
 
 #print axioms Gives.sound
-#print axioms read_field
-#print axioms read_field_rule
+#print axioms tuple_read_gives
+#print axioms gives_bind
+#print axioms pair_read_gives
 #print axioms readFields_plain_last
 #print axioms recordReads_last
 #print axioms field_read_last

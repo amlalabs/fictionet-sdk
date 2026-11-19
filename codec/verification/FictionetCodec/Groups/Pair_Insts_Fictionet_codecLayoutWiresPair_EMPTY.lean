@@ -5,6 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_FieldPlace
 public import FictionetCodec.Groups.layout_field_name
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_shifted
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_covered
@@ -68,6 +69,9 @@ def Pair.Insts.Fictionet_codecLayoutWiresPair {W : Type _} {R : Type _}
     LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
     WiresInst
   shifted := Pair.Insts.Fictionet_codecLayoutWiresPair.shifted
+    LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
+    WiresInst
+  read := Pair.Insts.Fictionet_codecLayoutWiresPair.read
     LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
     WiresInst
   «show» := fun {V : Type} (viewViewInst : view.View V) =>

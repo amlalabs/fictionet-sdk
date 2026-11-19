@@ -8,12 +8,12 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_parser
-public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_shifted
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.emit_PutUint
@@ -23,14 +23,11 @@ public import FictionetCodec.Groups.layout_Counted_Insts_Fictionet_codecParseByt
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
-public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_read
-public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_ParseCountedSpanFlaw_end_closure
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Prefixed
 public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_parser
-public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_shifted
 public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_Be
@@ -42,9 +39,7 @@ public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_is_empty
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_UintError
-public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.parse_narrow
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoTls.Groups.tls_CertificateVerify
 public import FictionetProtoTls.Groups.tls_Error
@@ -54,8 +49,6 @@ public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_CoreCmpPartia
 public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_Fictionet_codecLayoutFieldsFlawSeenParts_parts
 public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_Fictionet_codecLayoutWritesPairIntU16BePairPrefixedIntU16BeTupleFlawSeenPartsPairU16PairSpanTuple_from_values
 public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw_EMPTY
-public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw_read
-public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw_shifted
 public import FictionetProtoTls.Groups.tls_CertificateVerify_Insts_Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw_parser
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -756,6 +749,16 @@ def
         fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhParameters}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.size
+  (value : tls.ServerEcdhParameters) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairPrefixedU8TupleErrorSeenPartsPairU8PairU16PairSpanTuple
+    value
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhParameters}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -769,88 +772,43 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
-        s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
-          found1 0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let b ← match found2 with
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.size
+        tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((curve_type, (named_group, (public_key, _))), «end») := p
+        let b ← match curve_type with
                   | 3#uscalar => ok true
                   | _ => ok false
         if b
         then
-          let o1 ← lift (Usize.checked_add 0#usize size)
-          match o1 with
-          | none => ok none
-          | some «at» =>
-            let s1 ← fictionet_codec.parse.rest bytes «at»
-            let o2 ←
-              fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s1
-            match o2 with
-            | none => ok none
-            | some found3 =>
-              let (found4, size1) := found3
-              let r1 ←
-                fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-                  fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                  found4 «at»
-              match r1 with
-              | core.result.Result.Ok found5 =>
-                let o3 ← lift (Usize.checked_add «at» size1)
-                match o3 with
-                | none => ok none
-                | some at1 =>
-                  let s2 ← fictionet_codec.parse.rest bytes at1
-                  let o4 ←
-                    fictionet_codec.layout.Layout.read.default
-                      (fictionet_codec.layout.Prefixed Std.U8)
-                      fictionet_codec.parse.Span fictionet_codec.error.Flaw
-                      (fictionet_codec.layout.Counted
-                      (fictionet_codec.parse.Uint fictionet_codec.parse.Be
-                      Std.U8 1#usize)) (fictionet_codec.parse.Seq
-                      (fictionet_codec.emit.PutUint fictionet_codec.parse.Be
-                      1#usize) fictionet_codec.emit.PutBytes)
-                      fictionet_codec.error.Flaw s2
-                  match o4 with
-                  | none => ok none
-                  | some found6 =>
-                    let (found7, size2) := found6
-                    let r2 ←
-                      fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
-                        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-                        fictionet_codec.U8.Insts.Fictionet_codecParseNumber
-                        found7 at1
-                    match r2 with
-                    | core.result.Result.Ok found8 =>
-                      let b1 ← fictionet_codec.parse.Span.is_empty found8
-                      if b1
-                      then ok none
-                      else
-                        let o5 ← lift (Usize.checked_add at1 size2)
-                        match o5 with
-                        | none => ok none
-                        | some at2 =>
-                          let sep ←
-                            tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-                              {
-                                curve_type := found2,
-                                named_group := found5,
-                                public_key := found8
-                              }
-                          ok (some (sep, at2))
-                    | core.result.Result.Err _ => ok none
-              | core.result.Result.Err _ => ok none
+          let b1 ← fictionet_codec.parse.Span.is_empty public_key
+          if b1
+          then ok none
+          else
+            let sep ←
+              tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairPrefixedU8TupleErrorSeenPartsPairU8PairU16PairSpanTuple.from_values
+                (curve_type, (named_group, (public_key, ())))
+            ok (some (sep, «end»))
         else ok none
-      | core.result.Result.Err _ => ok none
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhParameters}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -878,16 +836,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairPrefixedU8TupleErrorSeenPartsPairU8PairU16PairSpanTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhParameters}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.size
-  (value : tls.ServerEcdhParameters) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairPrefixedU8TupleErrorSeenPartsPairU8PairU16PairSpanTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhParameters, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhParameters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhParameters}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -1485,6 +1433,16 @@ def
       tls.CertificateVerify.Insts.Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhKeyExchange}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.ServerEcdhKeyExchange.Insts.Fictionet_codecLayoutLayoutAServerEcdhKeyExchangeErrorRecordServerEcdhKeyExchangeErrorSeenPartsSeqSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.size
+  (value : tls.ServerEcdhKeyExchange) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.ServerEcdhKeyExchange.Insts.Fictionet_codecLayoutWritesPairServerEcdhParametersPairCertificateVerifyTupleErrorSeenPartsPairServerEcdhParametersPairCertificateVerifyTuple
+    value
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhKeyExchange}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -1498,46 +1456,28 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.read
-        s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.shifted
-          found1 0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let s1 ← fictionet_codec.parse.rest bytes «at»
-          let o2 ←
-            tls.CertificateVerify.Insts.Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw.read
-              s1
-          match o2 with
-          | none => ok none
-          | some found3 =>
-            let (found4, size1) := found3
-            let r1 ←
-              tls.CertificateVerify.Insts.Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw.shifted
-                found4 «at»
-            match r1 with
-            | core.result.Result.Ok found5 =>
-              let o3 ← lift (Usize.checked_add «at» size1)
-              match o3 with
-              | none => ok none
-              | some at1 =>
-                let seke ←
-                  tls.ServerEcdhKeyExchange.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-                    { parameters := found2, signed := found5 }
-                ok (some (seke, at1))
-            | core.result.Result.Err _ => ok none
-      | core.result.Result.Err _ => ok none
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.ServerEcdhKeyExchange.Insts.Fictionet_codecLayoutLayoutAServerEcdhKeyExchangeErrorRecordServerEcdhKeyExchangeErrorSeenPartsSeqSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.size
+        tls.ServerEcdhKeyExchange.Insts.Fictionet_codecLayoutLayoutAServerEcdhKeyExchangeErrorRecordServerEcdhKeyExchangeErrorSeenPartsSeqSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          tls.CertificateVerify.Insts.Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((parameters, (signed, _)), «end») := p
+        let seke ←
+          tls.ServerEcdhKeyExchange.Insts.Fictionet_codecLayoutWritesPairServerEcdhParametersPairCertificateVerifyTupleErrorSeenPartsPairServerEcdhParametersPairCertificateVerifyTuple.from_values
+            (parameters, (signed, ()))
+        ok (some (seke, «end»))
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhKeyExchange}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -1565,16 +1505,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.ServerEcdhKeyExchange.Insts.Fictionet_codecLayoutWritesPairServerEcdhParametersPairCertificateVerifyTupleErrorSeenPartsPairServerEcdhParametersPairCertificateVerifyTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhKeyExchange}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.ServerEcdhKeyExchange.Insts.Fictionet_codecLayoutLayoutAServerEcdhKeyExchangeErrorRecordServerEcdhKeyExchangeErrorSeenPartsSeqSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.size
-  (value : tls.ServerEcdhKeyExchange) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.ServerEcdhKeyExchange.Insts.Fictionet_codecLayoutWritesPairServerEcdhParametersPairCertificateVerifyTupleErrorSeenPartsPairServerEcdhParametersPairCertificateVerifyTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerEcdhKeyExchange}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -2110,6 +2040,16 @@ def
       tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.EMPTY
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.ServerAnonymousEcdhKeyExchange.Insts.Fictionet_codecLayoutLayoutAServerAnonymousEcdhKeyExchangeErrorRecordServerAnonymousEcdhKeyExchangeErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.size
+  (value : tls.ServerAnonymousEcdhKeyExchange) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.ServerAnonymousEcdhKeyExchange.Insts.Fictionet_codecLayoutWritesPairServerEcdhParametersTupleErrorSeenPartsPairServerEcdhParametersTuple
+    value
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -2123,28 +2063,26 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.read
-        s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.shifted
-          found1 0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let saeke ←
-            tls.ServerAnonymousEcdhKeyExchange.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-              { parameters := found2 }
-          ok (some (saeke, «at»))
-      | core.result.Result.Err _ => ok none
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.ServerAnonymousEcdhKeyExchange.Insts.Fictionet_codecLayoutLayoutAServerAnonymousEcdhKeyExchangeErrorRecordServerAnonymousEcdhKeyExchangeErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.size
+        tls.ServerAnonymousEcdhKeyExchange.Insts.Fictionet_codecLayoutLayoutAServerAnonymousEcdhKeyExchangeErrorRecordServerAnonymousEcdhKeyExchangeErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          tls.ServerEcdhParameters.Insts.Fictionet_codecLayoutLayoutAServerEcdhParametersErrorRecordServerEcdhParametersErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((parameters, _), «end») := p
+        let saeke ←
+          tls.ServerAnonymousEcdhKeyExchange.Insts.Fictionet_codecLayoutWritesPairServerEcdhParametersTupleErrorSeenPartsPairServerEcdhParametersTuple.from_values
+            (parameters, ())
+        ok (some (saeke, «end»))
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -2173,16 +2111,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.ServerAnonymousEcdhKeyExchange.Insts.Fictionet_codecLayoutWritesPairServerEcdhParametersTupleErrorSeenPartsPairServerEcdhParametersTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.ServerAnonymousEcdhKeyExchange.Insts.Fictionet_codecLayoutLayoutAServerAnonymousEcdhKeyExchangeErrorRecordServerAnonymousEcdhKeyExchangeErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe1PutBytesError.size
-  (value : tls.ServerAnonymousEcdhKeyExchange) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.ServerAnonymousEcdhKeyExchange.Insts.Fictionet_codecLayoutWritesPairServerEcdhParametersTupleErrorSeenPartsPairServerEcdhParametersTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerAnonymousEcdhKeyExchange}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'

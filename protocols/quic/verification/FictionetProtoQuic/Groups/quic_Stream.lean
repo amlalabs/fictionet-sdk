@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutBytes
@@ -21,18 +22,15 @@ public import FictionetCodec.Groups.layout_Tail_Insts_Fictionet_codecParseParseS
 public import FictionetCodec.Groups.layout_ToEnd
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_EMPTY
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_parser
-public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_shifted
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_len
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_shifted
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_parser
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_EMPTY
 public import FictionetProtoQuic.Groups.quic_Error_Insts_CoreConvertFromFlaw_from
@@ -498,6 +496,16 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Stream}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorRecordStreamErrorSeenPartsSeqPutIntegerPutBytesError.size
+  (value : quic.Stream) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    quic.Stream.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleErrorSeenPartsPairVarIntPairSpanTuple
+    value
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Stream}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -509,54 +517,33 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.layout.Layout.read.default quic.varint.VarInt
-        quic.varint.VarInt fictionet_codec.error.Flaw quic.varint.Integer
-        quic.varint.PutInteger fictionet_codec.error.Flaw s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
-          found1 0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let s1 ← fictionet_codec.parse.rest bytes «at»
-          let o2 ←
-            fictionet_codec.layout.Layout.read.default
-              fictionet_codec.layout.ToEnd fictionet_codec.parse.Span
-              fictionet_codec.error.Flaw fictionet_codec.layout.Tail
-              fictionet_codec.emit.PutBytes fictionet_codec.error.Flaw s1
-          match o2 with
-          | none => ok none
-          | some found3 =>
-            let (found4, size1) := found3
-            let r1 ←
-              fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
-                found4 «at»
-            match r1 with
-            | core.result.Result.Ok found5 =>
-              let i1 ← fictionet_codec.parse.Span.len found5
-              let b ← quic.end_fits 0#u64 i1
-              if b
-              then
-                let o3 ← lift (Usize.checked_add «at» size1)
-                match o3 with
-                | none => ok none
-                | some at1 =>
-                  let s2 ←
-                    quic.Stream.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-                      { id := found2, data := found5 }
-                  ok (some (s2, at1))
-              else ok none
-            | core.result.Result.Err _ => ok none
-      | core.result.Result.Err _ => ok none
+    let i1 := Slice.len bytes
+    let i2 ←
+      quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorRecordStreamErrorSeenPartsSeqPutIntegerPutBytesError.size
+        quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorRecordStreamErrorSeenPartsSeqPutIntegerPutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((id, (data, _)), «end») := p
+        let i3 ← fictionet_codec.parse.Span.len data
+        let b ← quic.end_fits 0#u64 i3
+        if b
+        then
+          let s ←
+            quic.Stream.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleErrorSeenPartsPairVarIntPairSpanTuple.from_values
+              (id, (data, ()))
+          ok (some (s, «end»))
+        else ok none
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Stream}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
@@ -583,16 +570,6 @@ def
   fictionet_codec.layout.record_shifted
     quic.Stream.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleErrorSeenPartsPairVarIntPairSpanTuple
     value «by»
-
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Stream}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def
-  quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorRecordStreamErrorSeenPartsSeqPutIntegerPutBytesError.size
-  (value : quic.Stream) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    quic.Stream.Insts.Fictionet_codecLayoutWritesPairVarIntPairToEndTupleErrorSeenPartsPairVarIntPairSpanTuple
-    value
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Stream, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Stream}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Stream}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'

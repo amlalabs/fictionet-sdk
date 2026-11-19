@@ -3,13 +3,13 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_EMPTY
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_parser
-public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_shifted
 public import FictionetCodec.Groups.PairWTuple_Insts_Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter_emitter
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_byte_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutArray
@@ -20,7 +20,6 @@ public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_ReadArray
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -385,41 +384,16 @@ def
   let i1 ← 0#u64 <<< i
   ok (0#u64 ||| i1)
 
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts>, fictionet_codec::emit::PutArray<6usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::LinkBody}::read]:
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ()), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts, ([u8; 6usize], ())> for fictionet_proto_link::ndp::option_fixed::LinkBody}::from_values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
 def
-  ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.read
-  (bytes : Slice Std.U8) :
-  Result (Option (ndp.option_fixed.LinkBody × Std.Usize))
+  ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.from_values
+  (values : ((Array Std.U8 6#usize) × Unit)) :
+  Result ndp.option_fixed.LinkBody
   := do
-  let i ←
-    ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.OPENS
-  if i != 0#u64
-  then ok none
-  else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
-        6#usize s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
-          found1 0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let lb ←
-            ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
-              { address := found2 }
-          ok (some (lb, «at»))
-      | core.result.Result.Err _ => ok none
+  let (address, _) := values
+  ok { address }
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ()), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts, ([u8; 6usize], ())> for fictionet_proto_link::ndp::option_fixed::LinkBody}::NAMES]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
@@ -449,17 +423,6 @@ def
   := do
   ok (value.address, ())
 
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ()), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts, ([u8; 6usize], ())> for fictionet_proto_link::ndp::option_fixed::LinkBody}::from_values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-def
-  ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.from_values
-  (values : ((Array Std.U8 6#usize) × Unit)) :
-  Result ndp.option_fixed.LinkBody
-  := do
-  let (address, _) := values
-  ok { address }
-
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ()), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts, ([u8; 6usize], ())> for fictionet_proto_link::ndp::option_fixed::LinkBody}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs' -/
 @[reducible]
@@ -485,6 +448,50 @@ def
   values :=
     ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.values
 }
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts>, fictionet_codec::emit::PutArray<6usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::LinkBody}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+def
+  ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.size
+  (value : ndp.option_fixed.LinkBody) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple
+    value
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts>, fictionet_codec::emit::PutArray<6usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::LinkBody}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+def
+  ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ndp.option_fixed.LinkBody × Std.Usize))
+  := do
+  let i ←
+    ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.size
+        ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          6#usize) fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((address, _), «end») := p
+        let lb ←
+          ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.from_values
+            (address, ())
+        ok (some (lb, «end»))
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts>, fictionet_codec::emit::PutArray<6usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::LinkBody}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
@@ -512,16 +519,6 @@ def
   fictionet_codec.layout.record_shifted
     ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple
     value «by»
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts>, fictionet_codec::emit::PutArray<6usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::LinkBody}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-def
-  ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.size
-  (value : ndp.option_fixed.LinkBody) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple
-    value
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::LinkBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::LinkBody}::CODEC::Parts>, fictionet_codec::emit::PutArray<6usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::LinkBody}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
