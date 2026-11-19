@@ -51,7 +51,7 @@ def control.retry_below_loop
   := do
   if left > 0#u64
   then
-    let i ← sum + current
+    let i ← lift (core.num.U128.saturating_add sum current)
     if i >= bound
     then ok false
     else
@@ -65,8 +65,9 @@ def control.retry_below_loop
         let i5 ← lift (UScalar.cast .U128 left)
         ok (i4 >= i5)
       else
+        let sum1 ← sum + current
         let left1 ← left - 1#u64
-        control.retry_below_loop ceiling bound i next left1
+        control.retry_below_loop ceiling bound sum1 next left1
   else ok (sum < bound)
 partial_fixpoint
 
@@ -74,12 +75,11 @@ partial_fixpoint
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
 def control.retry_below
-  (rto : Std.U64) (ceiling : Option Std.U64) (count : Std.U64)
+  (rto : Std.U128) (ceiling : Option Std.U64) (count : Std.U64)
   (bound : Std.U64) :
   Result Bool
   := do
   let bound1 ← lift (UScalar.cast .U128 bound)
-  let current ← lift (UScalar.cast .U128 rto)
-  control.retry_below_loop ceiling bound1 0#u128 current count
+  control.retry_below_loop ceiling bound1 0#u128 rto count
 
 end fictionet_engine_tcp

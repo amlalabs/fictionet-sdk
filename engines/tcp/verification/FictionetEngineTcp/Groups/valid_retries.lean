@@ -61,7 +61,8 @@ def valid_retries (c : Config) : Result Bool := do
         if c.r2_syn < 180000#u64
         then ok false
         else
-          let b ← control.retry_below c.initial_rto c.ceiling c.r1 c.r2_syn
+          let i ← lift (UScalar.cast .U128 c.initial_rto)
+          let b ← control.retry_below i c.ceiling c.r1 c.r2_syn
           if b
           then
             if c.granularity = 0#u64
@@ -78,14 +79,15 @@ def valid_retries (c : Config) : Result Bool := do
         if r2 < 100000#u64
         then ok false
         else
-          let b ← control.retry_below c.initial_rto c.ceiling c.r1 r2
+          let i ← lift (UScalar.cast .U128 c.initial_rto)
+          let b ← control.retry_below i c.ceiling c.r1 r2
           if b
           then
             if c.r2_syn < 180000#u64
             then ok false
             else
-              let b1 ←
-                control.retry_below c.initial_rto c.ceiling c.r1 c.r2_syn
+              let i1 ← lift (UScalar.cast .U128 c.initial_rto)
+              let b1 ← control.retry_below i1 c.ceiling c.r1 c.r2_syn
               if b1
               then
                 if c.granularity = 0#u64

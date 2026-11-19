@@ -109,7 +109,7 @@ def rules.Tcp.hold_acks_loop0
   (i20 : Std.U64) (t : fictionet_core.rtt.Tcp)
   (tc : fictionet_core.rtt.TcpConfig) (o7 : Option Std.U64)
   (o8 : Option (Std.U32 × Std.U64)) (o9 : Option Std.U32) (i21 : Std.U32)
-  (i22 : Std.U64) (b9 : Bool) (b10 : Bool) (i23 : Std.U64)
+  (i22 : Std.I128) (b9 : Bool) (b10 : Bool) (i23 : Std.U64)
   (o10 : Option Std.U64) (o11 : Option Std.U64)
   (a : Array (Std.U64 × Std.U64) 4#usize) (i24 : Std.Usize) (i25 : Std.U64)
   (i26 : Std.U64) (o12 : Option Std.U64) (o13 : Option types.Route)
