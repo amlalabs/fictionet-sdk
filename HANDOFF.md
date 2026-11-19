@@ -22,7 +22,8 @@ the modules they import) is green. Nothing outside engines/tls changed.
 Main is not merged.
 
 Gate: 9dee088280 passed (round 22). This round gated aa088947bc (round
-22's tip, which includes c869075fbb, ReceivePoint) once; the result is in
+22's tip, which includes c869075fbb, ReceivePoint) once: it passed (exit 0,
+3740 s). The log is in
 `tls-r23-scratch/gate1.log` and
 `force-all/mac-gate-logs/aa088947bce4879ceabce8caa76059ee61376616.log`.
 The two commits of this round (f977c5b12f, 9f4cbe3ed3) are not gated.
