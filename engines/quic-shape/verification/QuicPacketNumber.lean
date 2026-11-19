@@ -138,8 +138,8 @@ theorem unencodable_disables_send {s : Machine} {space : Space} {number bytes : 
     ¬ ∃ out t, Step s (.send space number bytes header frames) out t := by
   rintro ⟨out, t, step⟩
   cases step with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ headerOk =>
-      exact outside (encodable_iff.mpr ⟨_, _, headerOk.2.2.2.2⟩)
+  | send ok _ =>
+      exact outside (encodable_iff.mpr ⟨_, _, ok.headerOk.2.2.2.2⟩)
   | exhaust _ spent => omega
   | keysExhausted _ spent => exact usable spent
 

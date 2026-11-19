@@ -4,19 +4,14 @@ public import QuicStreamsMemory
 
 namespace QuicStreamSpec
 
-/-- The four marks describe exactly which stream names have been created. -/
-theorem names_absent_iff {m : Machine} (names : Names m) (id : Nat) :
-    m.streams id = none ↔ m.nextNames (id % 4) ≤ id / 4 := by
-  constructor
-  · intro absent
-    by_contra! lower
-    have present := names.lower (id % 4) (id / 4) (by omega) lower
-    have key : 4 * (id / 4) + id % 4 = id := by omega
-    simp [key, absent] at present
-  · intro fresh
-    cases lookup : m.streams id with
-    | none => rfl
-    | some s => exact False.elim (Nat.not_lt_of_ge fresh (names.keyed id s lookup).2.2)
+/-- RFC 9000 section 2.1: a name at or above its type's mark has no row. The
+converse does not hold: retirement deletes the row of a name below the mark
+and keeps the mark (`MachineStep.retire`), so such a name is absent too. -/
+theorem fresh_absent {m : Machine} (names : Names m) {id : Nat}
+    (fresh : m.nextNames (id % 4) ≤ id / 4) : m.streams id = none := by
+  cases lookup : m.streams id with
+  | none => rfl
+  | some s => exact False.elim (Nat.not_lt_of_ge fresh (names.keyed id s lookup).2.2)
 
 /-- Open notifications form a contiguous arithmetic progression of IDs. -/
 theorem createdIds_range {m : Machine} (names : Names m) (id : Nat) :
@@ -75,13 +70,13 @@ theorem write_absent {m : Machine} {id : Nat} {span : ByteStream.Service.Range}
     cases action
     simp [absent] at found
 
-/-- A retired row still participates in ordinary stream actions. Its
-priority can change despite both halves having reached their terminal states. -/
-theorem retired_priority_enabled {m : Machine} {s : Stream} (value : Nat)
-    (live : m.closed = false) (member : m.streams s.id = some s)
-    (retired : s.retired = true) (flow : FlowControl m) :
+/-- A row that is still present accepts a priority change, whatever its
+halves' states: a row terminal in both directions takes it until
+`MachineStep.retire` deletes the row. -/
+theorem priority_enabled {m : Machine} {s : Stream} (value : Nat)
+    (live : m.closed = false) (member : m.streams s.id = some s) (flow : FlowControl m) :
     ∃ next, MachineStep m (.priority s.id value) [] next ∧
-      next.streams s.id = some { s with priority := value, retired := true } := by
+      next.streams s.id = some { s with priority := value } := by
   let t : Stream := { s with priority := value }
   have accounted (f : Stream → Nat) (preserved : f t = f s) :
       total (replace m s.id t) f = total m f := total_replace_preserved member f preserved
@@ -94,8 +89,20 @@ theorem retired_priority_enabled {m : Machine} {s : Stream} (value : Nat)
   · unfold claimed
     rw [accounted _ rfl]
     exact flow.claimedLimit
-  · simp [replace, t, retired]
+  · simp [replace, t]
 
-#print axioms retired_priority_enabled
+#print axioms priority_enabled
+
+/-- RFC 9000 section 2.1: a name with no row takes no priority change. This
+covers a retired name: its row is deleted and its ID is never used again. -/
+theorem priority_absent {m : Machine} {id value : Nat} (absent : m.streams id = none) :
+    ¬ ∃ effects next, MachineStep m (.priority id value) effects next := by
+  rintro ⟨_, _, step⟩
+  cases step with
+  | stream _ found action _ _ _ =>
+    cases action
+    simp [absent] at found
+
+#print axioms priority_absent
 
 end QuicStreamSpec

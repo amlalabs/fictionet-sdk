@@ -11,7 +11,8 @@ open QuicStreamSendWitness (sourceBytes buffer payload settings fresh)
 
 namespace QuicStreamWriteWitness
 
-def parameters : Parameters := ⟨0, 0, 0, 0, 1, 0⟩
+def parameters : Parameters :=
+  { maxData := 0, bidiLocal := 0, bidiRemote := 0, uni := 0, streamsBidi := 1, streamsUni := 0 }
 def start : Machine := init false parameters parameters 10 4 8 (sendLimits settings)
 def row : Stream := initial start 0
 def opened : Machine :=
@@ -54,15 +55,17 @@ private theorem after_lookup (id : Nat) :
 
 private theorem flow_of_row (m : Machine) (s : Stream)
     (lookup : ∀ id, m.streams id = if id = 0 then some s else none)
-    (safe : StreamSafe s) (empty : s.emitted = 0 ∧ charge s = 0 ∧ s.high = 0) :
+    (safe : StreamSafe s) (empty : s.emitted = 0 ∧ charge s = 0 ∧ s.high = 0)
+    (unretired : m.retiredTotal = fun _ => 0) :
     FlowControl m := by
   have sum (f : Stream → Nat) (zero : f s = 0) : total m f = 0 := by
     unfold total
+    rw [unretired, Nat.add_zero]
     apply Finset.sum_eq_zero
     intro id _
     rw [lookup]
     split <;> simp [zero]
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, [], ⟨fun _ member => absurd member List.not_mem_nil, fun f => by simp [unretired]⟩⟩
   · unfold emitted
     rw [sum _ empty.1]
     exact Nat.zero_le _
@@ -100,7 +103,7 @@ theorem write_slot_run :
   have member : opened.streams row.id = some row := by
     simp [show row.id = 0 from rfl, lookup]
   have safe : FlowControl opened :=
-    flow_of_row opened row lookup row_safe ⟨rfl, by simp [charge, row, initial, SendReset], rfl⟩
+    flow_of_row opened row lookup row_safe ⟨rfl, by simp [charge, row, initial, SendReset], rfl⟩ rfl
   have reached : Reachable opened := .step (.start start_valid) opening
   have took := write_step buffer QuicStreamSendWitness.buffer_law start_rep
     reached member rfl safe payload QuicStreamSendWitness.piece_valid
@@ -110,7 +113,7 @@ theorem write_slot_run :
     simp [show (written row span).id = 0 from rfl, after_lookup]
   have safeAfter : FlowControl after :=
     flow_of_row after (written row span) after_lookup written_safe
-      ⟨rfl, by simp [charge, written, row, initial, SendReset], rfl⟩
+      ⟨rfl, by simp [charge, written, row, initial, SendReset], rfl⟩ rfl
   have denied := write_step buffer QuicStreamSendWitness.buffer_law related
     (reached.step transition) memberAfter rfl safeAfter payload QuicStreamSendWitness.piece_valid
   rw [refused, WP.spec_ok] at denied
@@ -148,7 +151,7 @@ theorem finish_after_write_run :
     simp [show writtenRow.id = 0 from rfl, after_lookup, writtenRow]
   have safe : FlowControl after :=
     flow_of_row after writtenRow after_lookup written_safe
-      ⟨rfl, by simp [charge, writtenRow, written, row, initial, SendReset], rfl⟩
+      ⟨rfl, by simp [charge, writtenRow, written, row, initial, SendReset], rfl⟩ rfl
   have transition := finish_step buffer related member rfl safe
   rw [executed, WP.spec_ok] at transition
   have refused : SendBuffer.finish buffer sealed = ok (false, sealed) := by
@@ -161,7 +164,7 @@ theorem finish_after_write_run :
     simp [show ending.id = 0 from rfl, lookup]
   have finalSafe : FlowControl finalMachine :=
     flow_of_row finalMachine ending lookup finished_safe
-      ⟨rfl, by simp [charge, ending, writtenRow, finished, written, row, initial, SendReset], rfl⟩
+      ⟨rfl, by simp [charge, ending, writtenRow, finished, written, row, initial, SendReset], rfl⟩ rfl
   have disabled := finish_step buffer transition.2.1 finalMember rfl finalSafe
   rw [refused, WP.spec_ok] at disabled
   refine ⟨full, sealed, wrote, executed, transition.1, ?_, transition.2.2, refused, disabled.2⟩

@@ -19,7 +19,9 @@ def peer : Parameters := ⟨2048#u64, 128#u64, 64#u64, 32#u64, 0#u64, 0#u64⟩
 
 def initialLane (credit : U64) : Lane := ⟨⟨0#u64, credit⟩, credit, credit⟩
 
-def settings : Config := ⟨65536#u64, 65536#u64, ⟨16#usize, 65536#usize, 16384#usize, 65536#usize⟩⟩
+def settings : Config :=
+  ⟨65536#u64, 65536#u64, ⟨16#usize, 65536#usize, 16384#usize, 65536#usize⟩,
+    Array.repeat 4#usize 4#u64⟩
 
 def fresh : Control where
   lanes := Array.make 4#usize
@@ -50,9 +52,15 @@ theorem started :
       rw [Parameters.valid, peer, ID_LIMIT, COUNT_LIMIT]
       congr 1
     have interval : (1000#u64 : U64) ≠ 0#u64 := by decide
+    have rows : ∀ i ∈ [0#usize, 1#usize, 2#usize, 3#usize],
+        Array.index_usize (Array.repeat 4#usize 4#u64) i = ok 4#u64 := by
+      intro i member
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl | rfl | rfl <;> rfl
     have fits : Parameters.fits offered settings = ok true := by
       rw [Parameters.fits, SendLimits.valid]
-      simp only [offered, settings, bind_ok, Bool.and_eq_true, decide_eq_true_eq,
+      simp only [offered, settings, bind_ok, rows 0#usize (by simp), rows 1#usize (by simp),
+        rows 2#usize (by simp), rows 3#usize (by simp), Bool.and_eq_true, decide_eq_true_eq,
         UScalar.lt_equiv, UScalar.le_equiv, Result.ok.injEq]
       repeat' apply And.intro <;> scalar_tac
     simp only [Control.new, lp, pp, fits, interval, bind_ok, Bool.false_eq_true, ↓reduceIte, Lane.initial]

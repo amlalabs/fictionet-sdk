@@ -26,5 +26,6 @@ structure stream.control.Config where
   receive_window : Std.U64
   connection_window : Std.U64
   send : stream.control.SendLimits
+  live_capacity : Array Std.U64 4#usize
 
 end fictionet_engine_quic_shape
