@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.walk6_HeaderStep
-public import FictionetEngineIp.Groups.walk6_passed_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,6 +20,45 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
+/-- [fictionet_engine_ip::walk6::byte_after]:
+    Source: 'engines/ip/src/walk6.rs' -/
+def walk6.byte_after
+  (p : Slice Std.U8) («at» : Std.Usize) (k : Std.Usize) : Result Std.U8 := do
+  let i := Slice.len p
+  if «at» < i
+  then
+    let i1 := Slice.len p
+    let i2 ← i1 - «at»
+    if k < i2
+    then let i3 ← «at» + k
+         Slice.index_usize p i3
+    else ok 0#u8
+  else ok 0#u8
+
+/-- [fictionet_engine_ip::walk6::passed_header]:
+    Source: 'engines/ip/src/walk6.rs' -/
+def walk6.passed_header
+  (area : Slice Std.U8) (nh : Std.U8) («at» : Std.Usize) :
+  Result Std.Usize
+  := do
+  if nh = 44#u8
+  then ok 8#usize
+  else
+    if nh = 51#u8
+    then
+      let i ← walk6.byte_after area «at» 1#usize
+      let i1 ← lift (UScalar.cast .Usize i)
+      let i2 ← i1 + 2#usize
+      4#usize * i2
+    else
+      if ((nh = 0#u8) || (nh = 43#u8)) || (nh = 60#u8)
+      then
+        let i ← walk6.byte_after area «at» 1#usize
+        let i1 ← lift (UScalar.cast .Usize i)
+        let i2 ← i1 + 1#usize
+        8#usize * i2
+      else ok 0#usize
+
 /-- [fictionet_engine_ip::walk6::upper_header_size]:
     Source: 'engines/ip/src/walk6.rs' -/
 def walk6.upper_header_size
@@ -29,11 +67,10 @@ def walk6.upper_header_size
   := do
   if nh = 6#u8
   then
-    let i ← «at» + 12#usize
-    let i1 ← wire.byte_at area i
-    let i2 ← i1 >>> 4#i32
-    let i3 ← lift (UScalar.cast .Usize i2)
-    let offset ← 4#usize * i3
+    let i ← walk6.byte_after area «at» 12#usize
+    let i1 ← i >>> 4#i32
+    let i2 ← lift (UScalar.cast .Usize i1)
+    let offset ← 4#usize * i2
     if offset > 20#usize
     then ok offset
     else ok 20#usize
@@ -74,52 +111,53 @@ def walk6.header_step
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
             { «end» := limit }
         let upper ← walk6.upper_header_size area nh position
-        let i ← position + upper
-        ok (walk6.HeaderStep.Done (i <= limit))
+        let i ← limit - position
+        ok (walk6.HeaderStep.Done (upper <= i))
       else
-        let i ← position + 2#usize
-        let i1 ← position + size
-        if (i > limit) || (i1 > limit)
+        let i ← limit - position
+        if (i < 2#usize) || (i < size)
         then ok (walk6.HeaderStep.Done false)
         else
           if nh = 51#u8
           then
-            let i2 ← size % 8#usize
-            if (size < 12#usize) || (i2 != 0#usize)
+            let i1 ← size % 8#usize
+            if (size < 12#usize) || (i1 != 0#usize)
             then ok (walk6.HeaderStep.Done false)
             else
-              let i3 ← wire.byte_at p position
-              ok (walk6.HeaderStep.Next i3 i1)
+              let i2 ← wire.byte_at p position
+              let i3 ← position + size
+              ok (walk6.HeaderStep.Next i2 i3)
           else
-            let i2 ← wire.byte_at p position
-            ok (walk6.HeaderStep.Next i2 i1)
+            let i1 ← wire.byte_at p position
+            let i2 ← position + size
+            ok (walk6.HeaderStep.Next i1 i2)
 
 /-- [fictionet_engine_ip::walk6::headers_end]: loop 0:
     Source: 'engines/ip/src/walk6.rs' -/
 @[rust_loop]
 def walk6.headers_end_loop
-  (p : Slice Std.U8) (limit : Std.Usize) (left : Std.Usize) (nh : Std.U8)
-  («at» : Std.Usize) :
+  («at» : Std.Usize) (p : Slice Std.U8) (limit : Std.Usize)
+  (left : Std.Usize) (nh : Std.U8) :
   Result Bool
   := do
-  if left > 0#usize
-  then
-    let left1 ← left - 1#usize
-    let hs ← walk6.header_step p limit nh «at»
-    match hs with
-    | walk6.HeaderStep.Next next position =>
-      walk6.headers_end_loop p limit left1 next position
-    | walk6.HeaderStep.Done found => ok found
-  else ok false
+  let hs ← walk6.header_step p limit nh «at»
+  match hs with
+  | walk6.HeaderStep.Next next position =>
+    if left = 0#usize
+    then ok false
+    else
+      let left1 ← left - 1#usize
+      walk6.headers_end_loop position p limit left1 next
+  | walk6.HeaderStep.Done found => ok found
 partial_fixpoint
 
 /-- [fictionet_engine_ip::walk6::headers_end]:
     Source: 'engines/ip/src/walk6.rs' -/
+@[reducible]
 def walk6.headers_end
   (p : Slice Std.U8) (limit : Std.Usize) (first : Std.U8) (start : Std.Usize) :
   Result Bool
   := do
-  let left ← limit + 1#usize
-  walk6.headers_end_loop p limit left first start
+  walk6.headers_end_loop start p limit limit first
 
 end fictionet_engine_ip

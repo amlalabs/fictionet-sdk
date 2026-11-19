@@ -369,6 +369,33 @@ fn port_unreachable6_takes_plain_and_jumbo_deliveries() {
 /// Hop-by-Hop header that carries it. The invalid length declares no bound,
 /// so the header is read from all that arrived and the error quotes the
 /// whole packet, the offending field included.
+/// RFC 8200 3, RFC 2675 2: a Jumbo Payload Length past what arrived, up to
+/// 0xFFFFFFFF, leaves the packet shorter than it says: it is discarded,
+/// with no report and nothing kept (`WellFormed6`).
+#[test]
+fn a_jumbo_length_past_the_packet_is_discarded() {
+    let mut rng = Rng(0x6a75_6d62_0000_0008);
+    for case in 0..20u32 {
+        let source = v6_source(&mut rng);
+        let length = if case == 0 {
+            u32::MAX
+        } else {
+            u32::MAX - rng.below(1 << 20) as u32
+        };
+        let mut body = std::vec![17, 0, 194, 4];
+        body.extend_from_slice(&length.to_be_bytes());
+        body.extend_from_slice(&rng.sized(8, 200));
+        let mut packet = ipv6_packet(source, IpNumber(0), &body);
+        packet[4..6].fill(0);
+        let mut e = engine();
+        v6_step(&mut e, Message::Packet6(buf(packet), false));
+        assert!(e.take_received().is_none());
+        assert_eq!(e.icmp.len(), 0);
+        assert!(!e.emit_icmp());
+        assert_eq!(e.storage(), 0);
+    }
+}
+
 #[test]
 fn a_jumbo_length_shorter_than_its_header_is_a_parameter_problem() {
     let mut rng = Rng(0x6a75_6d62_0000_0007);

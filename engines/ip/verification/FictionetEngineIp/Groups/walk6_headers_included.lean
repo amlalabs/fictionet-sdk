@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.walk6_upper_header_size
+public import FictionetEngineIp.Groups.walk6_byte_after
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,8 +26,15 @@ def walk6.headers_included
   (p : Slice Std.U8) (limit : Std.Usize) (fragment : Std.Usize) :
   Result Bool
   := do
-  let i ← wire.byte_at p fragment
-  let i1 ← fragment + 8#usize
-  walk6.headers_end p limit i i1
+  if fragment > limit
+  then ok false
+  else
+    let i ← limit - fragment
+    if i < 8#usize
+    then ok false
+    else
+      let i1 ← wire.byte_at p fragment
+      let i2 ← fragment + 8#usize
+      walk6.headers_end p limit i1 i2
 
 end fictionet_engine_ip
