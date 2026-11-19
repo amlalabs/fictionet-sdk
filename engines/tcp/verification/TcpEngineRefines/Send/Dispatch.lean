@@ -4,6 +4,7 @@ import TcpEngineRefines.TimerReads
 import TcpEngineRefines.Timers.Finalize
 import TcpEngineRefines.Congestion
 import TcpEngineRefines.TcbReads
+import TcpEngineSpec.DispatchSent
 
 /-! # Sending queued text (RFC 9293 sections 3.7.4, 3.8.6.2.1 and 3.9.1.2)
 
@@ -700,34 +701,6 @@ theorem send_fin_room (W : World B S)
 
 /-! ## `dispatch` -/
 
-/-- The entry a send of `count` octets queues (`TcpSpec.dispatch`'s `s`). -/
-def sentEntry (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (count : Nat) : TcpSpec.Sent :=
-  let u := TcpSpec.restarted t c
-  { start := u.sndNext, data := u.unsent.take count,
-    psh := decide (count = u.unsent.length), firstSentAt := u.now, sentAt := u.now }
-
-/-- The TCB after the send, before the FIN (`TcpSpec.dispatch`'s `u`). -/
-def sentTcb (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (count : Nat) : TcpSpec.Tcb :=
-  let u := TcpSpec.restarted t c
-  { u with
-    sndNext := u.sndNext + count, unsent := u.unsent.drop count, lastSentAt := u.now,
-    outstanding := u.outstanding ++ [sentEntry t c count],
-    congestion := { u.congestion with
-      limitedSent := u.congestion.limitedSent + TcpSpec.beyondCwnd u count },
-    timing := u.timing.or (some ⟨u.sndNext, u.sndNext + count, u.now⟩) }
-
-/-- A send that goes is the segment of `sentEntry`, then the FIN. -/
-theorem dispatch_sent (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (count : Nat)
-    (send : TcpSpec.sending (TcpSpec.restarted t c) = true)
-    (may : TcpSpec.mayDispatch (TcpSpec.restarted t c) count) :
-    TcpSpec.dispatch t c count =
-      ((TcpSpec.sendFin (sentTcb t c count)).1,
-        .segment (TcpSpec.render (sentTcb t c count) (sentEntry t c count)) ::
-          (TcpSpec.sendFin (sentTcb t c count)).2) := by
-  change (if TcpSpec.sending (TcpSpec.restarted t c) = true ∧
-    TcpSpec.mayDispatch (TcpSpec.restarted t c) count then _ else _) = _
-  rw [ite_eq_left ⟨send, may⟩]
-  rfl
 
 /-- A send that does not go leaves only the FIN. -/
 theorem dispatch_fin (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (count : Nat)
@@ -748,22 +721,19 @@ theorem if_ok {α : Type} (p : Prop) [Decidable p] (x y : α) :
 /-- RFC 9293 sections 3.8.6.2.1 and 3.9.1.2, RFC 5681 sections 3.1, 3.2
 and 4.1: `dispatch` is `TcpSpec.dispatch`, in the middle of an event,
 over `render` (`RenderContract`). The premises besides the contract's are
-the facts a send needs that `Inside` does not yet carry: `Inside` of the
-TCB after the send (the spec service's keep lemma), SND.NXT plus the
-payload limit, SND.UNA plus cwnd, and the limited-transmit count plus
-`count` inside 64 bits. -/
+the facts a send needs that `Inside` does not yet carry: SND.NXT plus the
+payload limit and SND.UNA plus cwnd inside 64 bits, and the
+limited-transmit count below 2^63. -/
 theorem dispatch_mid (W : World B S)
     (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect}
     (mid : Mid W s a t [] fx) (ins : Inside a.choice n t) (count : U64)
     (room : fx.length + (TcpSpec.dispatch t a.choice count.val).2.length ≤ 24)
-    (insU : TcpSpec.sending (TcpSpec.restarted t a.choice) = true →
-      TcpSpec.mayDispatch (TcpSpec.restarted t a.choice) count.val →
-      Inside a.choice (n + 1) (sentTcb t a.choice count.val))
+    (slack : n + 1 ≤ TcpSpec.innerSlack)
     (lim : t.sndNext + (TcpSpec.payloadLimit t : Int) < 2 ^ 64)
     (cw : t.sndUna + ((TcpSpec.restarted t a.choice).congestion.cwnd : Int) < 2 ^ 64)
-    (ls : (TcpSpec.restarted t a.choice).congestion.limitedSent + count.val < 2 ^ 64) :
+    (ls : (TcpSpec.restarted t a.choice).congestion.limitedSent < 2 ^ 63) :
     ∃ s', rules.Tcp.dispatch W.asRef W.asMut W.clone W.services s count = ok s' ∧
       Mid W s' a (TcpSpec.dispatch t a.choice count.val).1 []
         (fx ++ (TcpSpec.dispatch t a.choice count.val).2) := by
@@ -792,11 +762,12 @@ theorem dispatch_mid (W : World B S)
   have hc : (TcpSpec.sending (TcpSpec.restarted t a.choice) && b1) = true := by
     rw [Bool.and_eq_true, hb1v]; exact ⟨hsend, may⟩
   rw [ite_eq_left hc]
-  obtain ⟨insU1, SU, YU, DU, sideU⟩ := insU hsend may
+  have insU1 := TcpSpec.dispatchSent_inner count.val ins.1 (by omega) hsend may
+  have sideU := TcpSpec.dispatchSent_side t a.choice count.val side hsend may
   have posU := insU1.positions
-  rw [dispatch_sent t a.choice count.val hsend may] at room ⊢
-  set U := sentTcb t a.choice count.val with hUdef
-  set sp := sentEntry t a.choice count.val with hspdef
+  rw [TcpSpec.dispatch_eq_sent t a.choice count.val hsend may] at room ⊢
+  set U := TcpSpec.dispatchSent t a.choice count.val with hUdef
+  set sp := TcpSpec.dispatchEntry t a.choice count.val with hspdef
   -- The engine's words.
   have una : (s.tcb.snd_una.val : Int) = t.sndUna := r.sndUna
   have nxt : (s.tcb.snd_next.val : Int) = t.sndNext := r.sndNext
@@ -834,6 +805,9 @@ theorem dispatch_mid (W : World B S)
   have b3 : x.limited_sent.val + bey.val ≤ U64.max := by
     rw [U64.max_eq, hls, hbeyv]
     have : count.val - i1.val ≤ count.val := Nat.sub_le _ _
+    have := side.room
+    have := side.capacity
+    have := ins.1.capacity
     omega
   obtain ⟨i3, hi3, hi3v⟩ := TableProofs.ok_of_spec (U64.add_spec b3)
   have b4 : count.val ≤ s.unsent.val := by rw [hU]; exact cu'
@@ -873,8 +847,8 @@ theorem dispatch_mid (W : World B S)
     exact nxt
   have erel : SentRel base text e sp :=
     { start := nxt
-      syn := by simp [e, send.Sent.EMPTY, hspdef, sentEntry]
-      fin := by simp [e, send.Sent.EMPTY, hspdef, sentEntry]
+      syn := by simp [e, send.Sent.EMPTY, hspdef, TcpSpec.dispatchEntry]
+      fin := by simp [e, send.Sent.EMPTY, hspdef, TcpSpec.dispatchEntry]
       psh := hpsh
       len := takeLen.symm
       data := by
@@ -888,10 +862,10 @@ theorem dispatch_mid (W : World B S)
         rw [ts, startAt]; omega
       firstSentAt := r.now
       sentAt := r.now
-      transmissions := by simp [e, send.Sent.EMPTY, hspdef, sentEntry]
-      timeoutSent := by simp [e, send.Sent.EMPTY, hspdef, sentEntry]
-      probe := by simp [e, send.Sent.EMPTY, hspdef, sentEntry]
-      probeMtu := by simp [e, send.Sent.EMPTY, hspdef, sentEntry] }
+      transmissions := by simp [e, send.Sent.EMPTY, hspdef, TcpSpec.dispatchEntry]
+      timeoutSent := by simp [e, send.Sent.EMPTY, hspdef, TcpSpec.dispatchEntry]
+      probe := by simp [e, send.Sent.EMPTY, hspdef, TcpSpec.dispatchEntry]
+      probeMtu := by simp [e, send.Sent.EMPTY, hspdef, TcpSpec.dispatchEntry] }
   obtain ⟨ok_, q', hpush, hb, hview, -⟩ :=
     sent_push_back_spec s.sent base text t.outstanding (liveStamps t) sv e sp erel (by simp [e, send.Sent.EMPTY])
   have lenlt : s.sent.len.val < SENT.val := by
@@ -1033,7 +1007,7 @@ theorem dispatch_mid (W : World B S)
     omega
   obtain ⟨seg, s1, hseg, hsegv, hexact, hraw, m2⟩ :=
     render { s with tcb := tc, unsent := i4, sent := q' } a (n + 1) U fx base text e sp m1
-      ⟨insU1, SU, YU, DU, sideU⟩ rv erel hend
+      ⟨insU1, SS, Y, D, sideU⟩ rv erel hend
   have roomE : fx.length < 24 := by simp at room; omega
   obtain ⟨s2, hemit, -, m3⟩ := emit_mid W m2 seg roomE ⟨hexact, hraw⟩
   obtain ⟨s3, hfin, m4⟩ := send_fin_room W m3 sideU posU.sendWindow posU.scale (by
@@ -1053,6 +1027,83 @@ theorem dispatch_mid (W : World B S)
     rw [ef]
     exact m4
 
+
+/-! ## The contracts over the facts the spec service is adding
+
+T0 03:40 ruled that `congestion.mss ≤ 65535` goes into `Tcb.Carried` and
+cwnd into `Inner` with the margin; the limited-transmit count is asked for
+on the ledger (T6 03:28). Until they land, `may_dispatch_of` and
+`dispatch_of` take them as named facts of every `Inside` TCB, and are not
+counted. Each discharge is one line from `Inside`. -/
+
+/-- The payload limit is at most the MSS. -/
+theorem payloadLimit_le_mss (t : TcpSpec.Tcb) : TcpSpec.payloadLimit t ≤ t.congestion.mss := by
+  unfold TcpSpec.payloadLimit
+  exact Nat.sub_le _ _
+
+/-- RFC 5681 section 4.1: the idle restart never raises cwnd. -/
+theorem restarted_cwnd_le (t : TcpSpec.Tcb) (c : TcpSpec.Choice) :
+    (TcpSpec.restarted t c).congestion.cwnd ≤ t.congestion.cwnd := by
+  unfold TcpSpec.restarted TcpSpec.idleRestart TcpSpec.pick
+  dsimp only
+  split
+  · dsimp only
+    split <;> omega
+  · exact le_refl _
+
+/-- The idle restart keeps the limited-transmit count. -/
+theorem restarted_limitedSent (t : TcpSpec.Tcb) (c : TcpSpec.Choice) :
+    (TcpSpec.restarted t c).congestion.limitedSent = t.congestion.limitedSent := by
+  unfold TcpSpec.restarted TcpSpec.idleRestart
+  split <;> rfl
+
+/-- Up to six cycles past the margin, SND.NXT is below `2^63`. -/
+theorem inner_snd_below {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb}
+    (i : TcpSpec.Inner c n t) : t.sndNext < 2 ^ 63 := by
+  have w := i.within
+  unfold TcpSpec.Tcb.Within at w
+  rw [TcpSpec.horizon_margin] at w
+  have few := i.few
+  unfold TcpSpec.innerSlack at few
+  have spread : (n : Int) * 2 ^ 32 ≤ 6 * 2 ^ 32 :=
+    Int.mul_le_mul_of_nonneg_right (by exact_mod_cast few) (by norm_num)
+  omega
+
+/-- `may_dispatch` is `TcpSpec.mayDispatch` (`MayDispatchContract`), over
+the MSS bound T0 ruled into `Tcb.Carried`. -/
+theorem may_dispatch_of (W : World B S)
+    (mss : ∀ c n t, Inside c n t → t.congestion.mss ≤ 65535) :
+    MayDispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx count mid ins
+  have i := ins.1
+  have hm := mss _ _ _ ins
+  have hb := inner_snd_below i
+  have hp := payloadLimit_le_mss t
+  exact may_dispatch_spec W mid.body mid.frame.serves
+    (fun e he => (i.wf.2.2.1.2.2.2.2.1 e he).1) i.positions (by omega) count
+
+/-- `dispatch` is `TcpSpec.dispatch` (`DispatchContract`), over `render`'s
+contract and the three word bounds: the MSS (T0 03:40, `Tcb.Carried`),
+cwnd (T0 03:40, `Inner`) and the limited-transmit count (T6 03:28). -/
+theorem dispatch_of (W : World B S)
+    (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (mss : ∀ c n t, Inside c n t → t.congestion.mss ≤ 65535)
+    (cwnd : ∀ c n t, Inside c n t → t.congestion.cwnd < 2 ^ 63)
+    (lsent : ∀ c n t, Inside c n t → t.congestion.limitedSent < 2 ^ 63) :
+    DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx count mid ins slack room
+  have i := ins.1
+  obtain ⟨SS, Y, D, side⟩ := ins.2
+  have hb := inner_snd_below i
+  have ord := side.order
+  have hm := mss _ _ _ ins
+  have hp := payloadLimit_le_mss t
+  have hc := cwnd _ _ _ ins
+  have hr := restarted_cwnd_le t a.choice
+  have hl := lsent _ _ _ ins
+  exact dispatch_mid W render mid ins count room slack (by omega) (by omega)
+    (by rw [restarted_limitedSent]; exact hl)
+
 #print axioms mayDispatch_tail
 #print axioms mayDispatch_iff
 #print axioms tail_rest_spec
@@ -1068,9 +1119,14 @@ theorem dispatch_mid (W : World B S)
 #print axioms positions_restarted
 #print axioms dispatch_would_spec
 #print axioms send_fin_room
-#print axioms dispatch_sent
 #print axioms dispatch_fin
 #print axioms if_ok
 #print axioms dispatch_mid
+#print axioms payloadLimit_le_mss
+#print axioms restarted_cwnd_le
+#print axioms restarted_limitedSent
+#print axioms inner_snd_below
+#print axioms may_dispatch_of
+#print axioms dispatch_of
 
 end TcpEngineRefines
