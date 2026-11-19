@@ -81,7 +81,7 @@ def rules.Tcp.zero_window_probe
     let interval ← 2#u64 * self.tcb.probe_interval
     let i1 ← control.later self.tcb.now interval
     let t ← control.Tcb.set_deadline self.tcb control.PROBE (some i1)
-    let i2 ← t.snd_next - 1#u64
+    let i2 ← lift (core.num.U64.wrapping_sub t.snd_next 1#u64)
     let i3 ← control.wire i2
     let i4 ← control.wire t.rcv_next
     let i5 ← control.Tcb.advertised { t with probe_interval := interval }

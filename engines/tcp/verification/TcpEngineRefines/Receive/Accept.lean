@@ -17,13 +17,12 @@ related TCB (`TcbRel`) and the segment's view (`segment`):
   `TcpSpec.acceptable` holds of the spec TCB and the segment, in all four
   cases of the table.
 
-`RecvBounds` names the facts about the receive side these reads need for
-their 64-bit arithmetic: RCV.NXT is at least the spec's 0 (the engine
+These reads take the relation's `Positions` (`Rel.positions`) for their
+64-bit arithmetic: RCV.NXT is at least the spec's 0 (`base`: the engine
 keeps it at or above `RECEIVE_BASE = 2^32`, so the lift is the spec's), it
-stays below the work margin (`Engine.Spent`'s receive clause gives
-`rcvNext + 2^32 < horizon - 2^32 < 2^63`), and the honored window is below
-`2^32` (`Tcb.WindowFits` with `receive_capacity < 2^32`, which `valid`
-requires). The arrival's text may have any length the model admits.
+stays below the work margin (`rcvHigh`: `Engine.Spent`'s receive clause),
+and the honored window is below `2^32` (`window`). The arrival's text may
+have any length the model admits.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -32,13 +31,6 @@ open fictionet_engine_tcp fictionet_core
 namespace TcpEngineRefines
 
 variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
-
-/-- The receive-side bounds the receive cores read (see the module
-docstring for where each comes from). -/
-structure RecvBounds (t : TcpSpec.Tcb) : Prop where
-  base : 0 ≤ t.rcvNext
-  high : t.rcvNext + 2 ^ 32 < 2 ^ 63
-  window : TcpSpec.honoredWindow t < 2 ^ 32
 
 /-! ## Flag tests and lengths -/
 
@@ -92,7 +84,7 @@ theorem add_ok (x y : U64) (h : x.val + y.val < 2 ^ 64) :
 length modulo `2^32` (`longText`). The receive tests read lengths only
 through it. Every one of them answers for such a text as for its true
 length, because a lifted position is within `2^31` of RCV.NXT and the
-honored window is below `2^32` (`RecvBounds`): the text then ends past the
+honored window is below `2^32` (`Positions`): the text then ends past the
 honored right edge either way. The wire value of SEG.SEQ + SEG.LEN is kept
 (`longText_mod`). -/
 
@@ -230,16 +222,16 @@ theorem in_window_ok (next window position : U64) (h : next.val + window.val < 2
 it fails. -/
 theorem acceptable_spec (W : World B S)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
-    (r : TcbRel s.tcb t) (bd : RecvBounds t) (p : types.Segment B)
+    (r : TcbRel s.tcb t) (bd : Positions t) (p : types.Segment B)
     (exact : PayloadExact W.view p.payload) :
     ∃ b, rules.Tcp.acceptable W.asRef W.asMut W.clone W.services s p = ok b ∧
       (b = true ↔ TcpSpec.acceptable t (segment W.view p)) := by
   have hrn := r.rcvNext
   unfold rpos at hrn
   have b1 := bd.base
-  have b2 := bd.high
+  have b2 := bd.rcvHigh
   have b3 := bd.window
-  obtain ⟨pos, hpos, hposv⟩ := rcv_lift_rpos_spec W s r ⟨bd.base, bd.high⟩ p.seq
+  obtain ⟨pos, hpos, hposv⟩ := rcv_lift_rpos_spec W s r ⟨bd.base, bd.rcvHigh⟩ p.seq
   unfold rpos at hposv
   obtain ⟨w, hw, hwv⟩ := honored_window_spec r
   obtain ⟨n, hn, hnv⟩ := segment_length_spec W p exact

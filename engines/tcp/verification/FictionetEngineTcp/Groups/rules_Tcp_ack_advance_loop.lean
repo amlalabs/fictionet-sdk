@@ -23,7 +23,6 @@ public import FictionetEngineTcp.Groups.rules_Tcp_ack_fin
 public import FictionetEngineTcp.Groups.rules_Tcp_offered_window
 public import FictionetEngineTcp.Groups.rules_Tcp_react_ecn
 public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
-public import FictionetEngineTcp.Groups.send_Scoreboard_impl_count
 public import FictionetEngineTcp.Groups.send_Ranges_release_ranges_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_covers
 public import FictionetEngineTcp.Groups.rules_Tcp_acked_text
@@ -80,324 +79,37 @@ def rules.Tcp.ack_advance
     rules.Tcp.sack_blocks coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       self.tcb.snd_una self.tcb.snd_next
-  let i ← send.Scoreboard.impl.count self1.peer
   let duplicate ←
     rules.Tcp.is_duplicate_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1 p
       ack
-  let (i1, i2, i3, i4, i5, i6, i7, i8, i9, i10, c, s, b, b1, b2, b3, b4, b5,
-    b6, b7, b8, b9, i11, i12, i13, i14, o, o1, o2, o3, o4, i15, i16, o5, tt,
-    i17, i18, i19, o6, i20, i21, t, tc, o7, o8, o9, i22, i23, b10, b11, i24,
-    o10, o11, a, i25, i26, i27, o12, o13, b12, b13, b14, b15, b16, b17, b18,
-    b19, b20, b21, b22, b23, b24, i28, i29, i30, i31, i32, o14, i33, i34, i35,
-    i36, i37, i38, i39, i40, p1, p2, i41, i42, i43, i44, i45, i46, i47, c1) ←
+  let c ←
     if (self.tcb.snd_una < ack) && (ack <= self.tcb.snd_next)
     then
       do
-      let i48 ←
+      let i ←
         rules.Tcp.acked_text coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self1 ack
-      let c2 ←
-        control.new_ack self1.tcb.congestion self1.choice
-          self1.tcb.byte_counting i48
-      ok (self1.tcb.snd_una, self1.tcb.snd_next, self1.tcb.rcv_next,
-        self1.tcb.now, self1.tcb.snd_window, self1.tcb.rcv_window,
-        self1.tcb.max_rcv_right, self1.tcb.last_ack_sent, self1.tcb.snd_wl1,
-        self1.tcb.snd_wl2, self1.tcb.congestion, self1.tcb.state,
-        self1.tcb.passive, self1.tcb.scaling, self1.tcb.timestamps_active,
-        self1.tcb.sack_peer, self1.tcb.ecn_active, self1.tcb.batch_pending,
-        self1.tcb.peer_fin, self1.tcb.end_sent, self1.tcb.close_queued,
-        self1.tcb.syn_retransmitted, self1.tcb.send_scale,
-        self1.tcb.receive_scale, self1.tcb.iss, self1.tcb.max_window,
-        self1.tcb.peer_mss, self1.tcb.snd_up, self1.tcb.rcv_up,
-        self1.tcb.held_fin, self1.tcb.fin_seq, self1.tcb.delivered,
-        self1.tcb.last_sent_at, self1.tcb.user_deadline, self1.tcb.timers,
-        self1.tcb.probe_interval, self1.tcb.unacked_bytes,
-        self1.tcb.unacked_segments, self1.tcb.timing,
-        self1.tcb.challenge_start, self1.tcb.challenge_count, self1.tcb.rtt,
-        self1.tcb.rtt_config, self1.tcb.ceiling, self1.tcb.ts_recent,
-        self1.tcb.last_peer_timestamp, self1.tcb.ts_last_sent,
-        self1.tcb.ts_clock_start, self1.tcb.echo_ce, self1.tcb.cwr_pending,
-        self1.tcb.congestion_end, self1.tcb.ecn_blocked_until,
-        self1.tcb.sack_trigger, self1.tcb.sack_history,
-        self1.tcb.sack_history_len, self1.tcb.keep_probes,
-        self1.tcb.last_received, self1.tcb.quiet_until, self1.tcb.source_route,
-        self1.tcb.nagle, self1.tcb.hold_window, self1.tcb.keep_alive,
-        self1.tcb.report_errors, self1.tcb.report_delivery,
-        self1.tcb.route_from_user, self1.tcb.byte_counting, self1.tcb.ipv6,
-        self1.tcb.scale_enabled, self1.tcb.timestamps_enabled,
-        self1.tcb.ecn_enabled, self1.tcb.sack_enabled,
-        self1.tcb.ack_mitigation, self1.tcb.diffserv, self1.tcb.ttl,
-        self1.tcb.offered_scale, self1.tcb.override_timeout, self1.tcb.r1,
-        self1.tcb.r2, self1.tcb.r2_syn, self1.tcb.challenge_limit,
-        self1.tcb.challenge_interval, self1.tcb.send_capacity,
-        self1.tcb.receive_capacity, self1.tcb.delivery_limit,
-        self1.tcb.local_mss, self1.tcb.mms_r, self1.tcb.send_fraction,
-        self1.tcb.receive_fraction, self1.tcb.timer_slack,
-        self1.tcb.initial_rto, self1.tcb.path_mtu, self1.tcb.ts_offset,
-        self1.tcb.keep_idle, self1.tcb.keep_interval, self1.tcb.keep_limit, c2)
+      control.new_ack self1.tcb.congestion self1.choice self1.tcb.byte_counting
+        i
     else
-      do
-      let c2 ←
-        if duplicate
-        then
-          do
-          let i48 ← control.sub0 self.tcb.snd_next self.tcb.snd_una
-          control.duplicate_ack self1.tcb.congestion self1.choice i48 ((¬ ((i
-            > 0#u64) || (count > 0#usize))) || fresh)
-        else ok self1.tcb.congestion
-      ok (self1.tcb.snd_una, self1.tcb.snd_next, self1.tcb.rcv_next,
-        self1.tcb.now, self1.tcb.snd_window, self1.tcb.rcv_window,
-        self1.tcb.max_rcv_right, self1.tcb.last_ack_sent, self1.tcb.snd_wl1,
-        self1.tcb.snd_wl2, self1.tcb.congestion, self1.tcb.state,
-        self1.tcb.passive, self1.tcb.scaling, self1.tcb.timestamps_active,
-        self1.tcb.sack_peer, self1.tcb.ecn_active, self1.tcb.batch_pending,
-        self1.tcb.peer_fin, self1.tcb.end_sent, self1.tcb.close_queued,
-        self1.tcb.syn_retransmitted, self1.tcb.send_scale,
-        self1.tcb.receive_scale, self1.tcb.iss, self1.tcb.max_window,
-        self1.tcb.peer_mss, self1.tcb.snd_up, self1.tcb.rcv_up,
-        self1.tcb.held_fin, self1.tcb.fin_seq, self1.tcb.delivered,
-        self1.tcb.last_sent_at, self1.tcb.user_deadline, self1.tcb.timers,
-        self1.tcb.probe_interval, self1.tcb.unacked_bytes,
-        self1.tcb.unacked_segments, self1.tcb.timing,
-        self1.tcb.challenge_start, self1.tcb.challenge_count, self1.tcb.rtt,
-        self1.tcb.rtt_config, self1.tcb.ceiling, self1.tcb.ts_recent,
-        self1.tcb.last_peer_timestamp, self1.tcb.ts_last_sent,
-        self1.tcb.ts_clock_start, self1.tcb.echo_ce, self1.tcb.cwr_pending,
-        self1.tcb.congestion_end, self1.tcb.ecn_blocked_until,
-        self1.tcb.sack_trigger, self1.tcb.sack_history,
-        self1.tcb.sack_history_len, self1.tcb.keep_probes,
-        self1.tcb.last_received, self1.tcb.quiet_until, self1.tcb.source_route,
-        self1.tcb.nagle, self1.tcb.hold_window, self1.tcb.keep_alive,
-        self1.tcb.report_errors, self1.tcb.report_delivery,
-        self1.tcb.route_from_user, self1.tcb.byte_counting, self1.tcb.ipv6,
-        self1.tcb.scale_enabled, self1.tcb.timestamps_enabled,
-        self1.tcb.ecn_enabled, self1.tcb.sack_enabled,
-        self1.tcb.ack_mitigation, self1.tcb.diffserv, self1.tcb.ttl,
-        self1.tcb.offered_scale, self1.tcb.override_timeout, self1.tcb.r1,
-        self1.tcb.r2, self1.tcb.r2_syn, self1.tcb.challenge_limit,
-        self1.tcb.challenge_interval, self1.tcb.send_capacity,
-        self1.tcb.receive_capacity, self1.tcb.delivery_limit,
-        self1.tcb.local_mss, self1.tcb.mms_r, self1.tcb.send_fraction,
-        self1.tcb.receive_fraction, self1.tcb.timer_slack,
-        self1.tcb.initial_rto, self1.tcb.path_mtu, self1.tcb.ts_offset,
-        self1.tcb.keep_idle, self1.tcb.keep_interval, self1.tcb.keep_limit, c2)
-  let s1 ← rules.Tcp.ack_advance_loop self1.peer blocks count 0#usize
+      if duplicate
+      then
+        do
+        let i ← control.sub0 self.tcb.snd_next self.tcb.snd_una
+        control.duplicate_ack self1.tcb.congestion self1.choice i ((¬
+          self1.tcb.sack_enabled) || fresh)
+      else ok self1.tcb.congestion
+  let s ← rules.Tcp.ack_advance_loop self1.peer blocks count 0#usize
   if (self.tcb.snd_una < ack) && (ack <= self.tcb.snd_next)
   then
     let self2 ←
       rules.Tcp.take_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        {
-          self1
-            with
-            tcb :=
-              {
-                snd_una := i1,
-                snd_next := i2,
-                rcv_next := i3,
-                now := i4,
-                snd_window := i5,
-                rcv_window := i6,
-                max_rcv_right := i7,
-                last_ack_sent := i8,
-                snd_wl1 := i9,
-                snd_wl2 := i10,
-                congestion := c,
-                state := s,
-                passive := b,
-                scaling := b1,
-                timestamps_active := b2,
-                sack_peer := b3,
-                ecn_active := b4,
-                batch_pending := b5,
-                peer_fin := b6,
-                end_sent := b7,
-                close_queued := b8,
-                syn_retransmitted := b9,
-                send_scale := i11,
-                receive_scale := i12,
-                iss := i13,
-                max_window := i14,
-                peer_mss := o,
-                snd_up := o1,
-                rcv_up := o2,
-                held_fin := o3,
-                fin_seq := o4,
-                delivered := i15,
-                last_sent_at := i16,
-                user_deadline := o5,
-                timers := tt,
-                probe_interval := i17,
-                unacked_bytes := i18,
-                unacked_segments := i19,
-                timing := o6,
-                challenge_start := i20,
-                challenge_count := i21,
-                rtt := t,
-                rtt_config := tc,
-                ceiling := o7,
-                ts_recent := o8,
-                last_peer_timestamp := o9,
-                ts_last_sent := i22,
-                ts_clock_start := i23,
-                echo_ce := b10,
-                cwr_pending := b11,
-                congestion_end := i24,
-                ecn_blocked_until := o10,
-                sack_trigger := o11,
-                sack_history := a,
-                sack_history_len := i25,
-                keep_probes := i26,
-                last_received := i27,
-                quiet_until := o12,
-                source_route := o13,
-                nagle := b12,
-                hold_window := b13,
-                keep_alive := b14,
-                report_errors := b15,
-                report_delivery := b16,
-                route_from_user := b17,
-                byte_counting := b18,
-                ipv6 := b19,
-                scale_enabled := b20,
-                timestamps_enabled := b21,
-                ecn_enabled := b22,
-                sack_enabled := b23,
-                ack_mitigation := b24,
-                diffserv := i28,
-                ttl := i29,
-                offered_scale := i30,
-                override_timeout := i31,
-                r1 := i32,
-                r2 := o14,
-                r2_syn := i33,
-                challenge_limit := i34,
-                challenge_interval := i35,
-                send_capacity := i36,
-                receive_capacity := i37,
-                delivery_limit := i38,
-                local_mss := i39,
-                mms_r := i40,
-                send_fraction := p1,
-                receive_fraction := p2,
-                timer_slack := i41,
-                initial_rto := i42,
-                path_mtu := i43,
-                ts_offset := i44,
-                keep_idle := i45,
-                keep_interval := i46,
-                keep_limit := i47
-              },
-            peer := s1
-        } p self.tcb.snd_una ack
-    ok { self2 with tcb := { self2.tcb with congestion := c1 } }
-  else
-    ok
-      {
-        self1
-          with
-          tcb :=
-            {
-              snd_una := i1,
-              snd_next := i2,
-              rcv_next := i3,
-              now := i4,
-              snd_window := i5,
-              rcv_window := i6,
-              max_rcv_right := i7,
-              last_ack_sent := i8,
-              snd_wl1 := i9,
-              snd_wl2 := i10,
-              congestion := c1,
-              state := s,
-              passive := b,
-              scaling := b1,
-              timestamps_active := b2,
-              sack_peer := b3,
-              ecn_active := b4,
-              batch_pending := b5,
-              peer_fin := b6,
-              end_sent := b7,
-              close_queued := b8,
-              syn_retransmitted := b9,
-              send_scale := i11,
-              receive_scale := i12,
-              iss := i13,
-              max_window := i14,
-              peer_mss := o,
-              snd_up := o1,
-              rcv_up := o2,
-              held_fin := o3,
-              fin_seq := o4,
-              delivered := i15,
-              last_sent_at := i16,
-              user_deadline := o5,
-              timers := tt,
-              probe_interval := i17,
-              unacked_bytes := i18,
-              unacked_segments := i19,
-              timing := o6,
-              challenge_start := i20,
-              challenge_count := i21,
-              rtt := t,
-              rtt_config := tc,
-              ceiling := o7,
-              ts_recent := o8,
-              last_peer_timestamp := o9,
-              ts_last_sent := i22,
-              ts_clock_start := i23,
-              echo_ce := b10,
-              cwr_pending := b11,
-              congestion_end := i24,
-              ecn_blocked_until := o10,
-              sack_trigger := o11,
-              sack_history := a,
-              sack_history_len := i25,
-              keep_probes := i26,
-              last_received := i27,
-              quiet_until := o12,
-              source_route := o13,
-              nagle := b12,
-              hold_window := b13,
-              keep_alive := b14,
-              report_errors := b15,
-              report_delivery := b16,
-              route_from_user := b17,
-              byte_counting := b18,
-              ipv6 := b19,
-              scale_enabled := b20,
-              timestamps_enabled := b21,
-              ecn_enabled := b22,
-              sack_enabled := b23,
-              ack_mitigation := b24,
-              diffserv := i28,
-              ttl := i29,
-              offered_scale := i30,
-              override_timeout := i31,
-              r1 := i32,
-              r2 := o14,
-              r2_syn := i33,
-              challenge_limit := i34,
-              challenge_interval := i35,
-              send_capacity := i36,
-              receive_capacity := i37,
-              delivery_limit := i38,
-              local_mss := i39,
-              mms_r := i40,
-              send_fraction := p1,
-              receive_fraction := p2,
-              timer_slack := i41,
-              initial_rto := i42,
-              path_mtu := i43,
-              ts_offset := i44,
-              keep_idle := i45,
-              keep_interval := i46,
-              keep_limit := i47
-            },
-          peer := s1
-      }
+        { self1 with peer := s } p self.tcb.snd_una ack
+    ok { self2 with tcb := { self2.tcb with congestion := c } }
+  else ok { self1 with tcb := { self1.tcb with congestion := c }, peer := s }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_ack]:
     Source: 'engines/tcp/src/rules.rs' -/

@@ -189,8 +189,6 @@ public import FictionetEngineTcp.Groups.rules_Tcp_ack_fin
 public import FictionetEngineTcp.Groups.rules_Tcp_offered_window
 public import FictionetEngineTcp.Groups.rules_Tcp_react_ecn
 public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
-public import FictionetEngineTcp.Groups.send_Scoreboard_impl_count
-public import FictionetEngineTcp.Groups.send_Scoreboard_remove
 public import FictionetEngineTcp.Groups.send_Ranges_release_ranges_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_covers
 public import FictionetEngineTcp.Groups.rules_Tcp_acked_text
@@ -255,6 +253,7 @@ public import FictionetEngineTcp.Groups.send_Sent_Insts_CoreMarkerCopy
 public import FictionetEngineTcp.Groups.send_SentRing_is_empty
 public import FictionetEngineTcp.Groups.send_SentRing_free
 public import FictionetEngineTcp.Groups.send_SentRing_Insts_CoreDefaultDefault_default
+public import FictionetEngineTcp.Groups.send_Scoreboard_impl_count
 public import FictionetEngineTcp.Groups.send_Scoreboard_Insts_CoreDefaultDefault_default
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreMarkerStructuralPartialEq

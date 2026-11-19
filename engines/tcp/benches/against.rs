@@ -1,0 +1,1333 @@
+//! Full TCP pairs with identical deterministic payloads, 1460-byte MSS,
+//! 65535-byte application send/receive capacities, Nagle disabled and
+//! immediate ACKs. The clock is externally scheduled in milliseconds.
+//! Fictionet also encodes and decodes IPv4 and TCP with workspace codecs,
+//! including generation and validation of both checksums. smoltcp uses its
+//! full IP interface over a scheduled version of its loopback queue, with
+//! checksums enabled and MTU 1500 (the stock Loopback disables checksums
+//! and has MTU 65535). Neither side includes Ethernet or routing tables.
+//!
+//! Each sample starts with a fresh established pair, except the handshake
+//! sample, which starts closed. Construction and teardown are outside time.
+//! Complete transfers include the last ACK and full byte comparison in time.
+//! SACK rows time only receipt of one short held run or its duplicate;
+//! closing the gap and checking all bytes happens in input teardown.
+//! Instruction counting is a separate replay on separate fresh pairs; no
+//! counter exists in a timed pair. Divan reports allocations and allocated
+//! bytes, time and throughput; the replay reports instructions and actual
+//! repeated data transmissions, not elapsed simulated time.
+//!
+//! Held ranges withhold the first and third data packets until the second
+//! clock tick. Loss drops only the first data packet. Persist fills the
+//! receiver before measurement, waits for probes, then reopens its window:
+//! Fictionet freezes window growth with HoldWindow, smoltcp leaves its
+//! receive ring unread. Prefill comparison is outside measurement on both;
+//! reopening discards smoltcp's already verified prefill without copying.
+//! TCP implementations can choose different
+//! packetization, initial congestion windows, SACK and RTO behavior; the
+//! packet policy, buffers and clock schedule are shared, not packet counts.
+//! smoltcp's poll takes every waiting packet before it sends; Fictionet
+//! gets the same packets in one step, each but the last marked `more`,
+//! and is stepped again at once while `wake_at` says work waits now.
+//! Once the wire is empty, settling advances to the next timer deadline
+//! advertised by either endpoint; retransmission deadlines can differ.
+//! smoltcp's pinned feature set has its default no-congestion-controller
+//! implementation; Fictionet runs its RFC 5681 controller. These are costs
+//! of the specified builds, not evidence of equal congestion algorithms.
+
+use std::collections::VecDeque;
+use std::fmt;
+use std::rc::Rc;
+use std::sync::Mutex;
+
+use divan::{Bencher, counter::BytesCount};
+use fictionet_bench_support::Counter;
+use fictionet_codec::checksum::Internet;
+use fictionet_codec::parse::{Bytewise, Span};
+use fictionet_codec::{Emit, Parse};
+use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::{Down, Piece, SM, Source, Time, Up};
+use fictionet_engine_tcp::{
+    Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
+    Services, State, Tcp, flags,
+};
+use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
+use fictionet_proto_tcp::tcp::Header;
+use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
+use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use smoltcp::socket::tcp;
+use smoltcp::time::Instant;
+use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
+
+const CAPACITY: usize = 65535;
+const MSS: usize = 1460;
+static PREFILL: [u8; CAPACITY] = [113; CAPACITY];
+const CASES: [Case; 11] = [
+    Case::Clean64,
+    Case::Clean1460,
+    Case::Clean16384,
+    Case::Bulk,
+    Case::SmallWrites,
+    Case::Held,
+    Case::Loss,
+    Case::Persist,
+    Case::Handshake,
+    Case::SackNew,
+    Case::SackDuplicate,
+];
+static ROWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Case {
+    Clean64,
+    Clean1460,
+    Clean16384,
+    Bulk,
+    SmallWrites,
+    Held,
+    Loss,
+    Persist,
+    Handshake,
+    SackNew,
+    SackDuplicate,
+}
+
+impl Case {
+    fn size(self) -> usize {
+        match self {
+            Self::Clean64 => 64,
+            Self::Clean1460 | Self::Loss | Self::Persist => MSS,
+            Self::Clean16384 => 16384,
+            Self::Bulk => 1024 * 1024,
+            Self::SmallWrites => 200,
+            Self::Held => 8 * MSS,
+            Self::Handshake | Self::SackNew | Self::SackDuplicate => 0,
+        }
+    }
+}
+
+impl fmt::Display for Case {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+fn main() {
+    // The engine owns a gather ring, receive ring, receive bitmap and SACK
+    // bitmap. Include application TX backing too, even though ranges can
+    // borrow it. Queue and connection descriptors are already in size_of.
+    println!(
+        "connection bytes: fictionet {} = object {} + gather {} + receive 65536 + receive bitmap 8192 + SACK bitmap 8320 + application TX {}; smoltcp {} = object {} + RX {} + TX {}. Allocator headers, shared interface, wire queues and test output excluded.",
+        size_of::<Engine>() + CAPACITY * 2 + 65536 + 8192 + 8320,
+        size_of::<Engine>(),
+        CAPACITY,
+        CAPACITY,
+        size_of::<tcp::Socket<'static>>() + 2 * CAPACITY,
+        size_of::<tcp::Socket<'static>>(),
+        CAPACITY,
+        CAPACITY
+    );
+    if let Ok(name) = std::env::var("FORK_P_TRACE") {
+        let case = CASES
+            .into_iter()
+            .find(|case| case.to_string() == name)
+            .expect("FORK_P_TRACE must name a paired case");
+        println!("trace {case}:");
+        let ours = trace::<Ours>("fictionet", case);
+        let smol = trace::<Smol>("smoltcp", case);
+        println!("trace packets: fictionet {ours}; smoltcp {smol}");
+    }
+    fictionet_bench_support::main();
+    for row in ROWS.lock().unwrap().iter() {
+        println!("{row}");
+    }
+}
+
+/// Packets on the shared link: each side allocates the packet and one
+/// shared handle for it, and decoding views the packet without a copy.
+type Packet = Rc<Vec<u8>>;
+
+#[derive(Clone)]
+struct Buf(Packet);
+impl AsRef<[u8]> for Buf {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+impl AsMut<[u8]> for Buf {
+    fn as_mut(&mut self) -> &mut [u8] {
+        Rc::get_mut(&mut self.0)
+            .expect("unique output buffer")
+            .as_mut_slice()
+    }
+}
+struct World(u32);
+impl Services<Buf> for World {
+    fn iss(&mut self, _: u64) -> u32 {
+        self.0
+    }
+    fn buffer(&mut self, len: usize) -> Buf {
+        Buf(Rc::new(vec![0; len]))
+    }
+    fn option_octets(&self, _: &Option<Route>) -> u32 {
+        0
+    }
+}
+type Engine = Tcp<Buf, World, 64, 256, 1040, 65536, 1024, 128, 64, 128>;
+struct Feed<T>(Option<T>);
+impl<T> Source<T> for Feed<T> {
+    fn next(&mut self) -> Option<T> {
+        self.0.take()
+    }
+}
+
+fn checksum(bytes: &[u8]) -> u16 {
+    let mut sum = Internet::new();
+    sum.run(&[127, 0, 0, 1, 127, 0, 0, 1, 0, 6]);
+    sum.run(&(bytes.len() as u16).to_be_bytes());
+    sum.run(bytes);
+    sum.value()
+}
+
+#[inline(never)]
+fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
+    // Options are written in place, as smoltcp does: no allocation.
+    let mut space = [0u8; 40];
+    let mut len = 0;
+    let mut put = |bytes: &[u8]| {
+        space[len..len + bytes.len()].copy_from_slice(bytes);
+        len += bytes.len();
+    };
+    if let Some(mss) = p.options.mss {
+        put(&[2, 4]);
+        put(&mss.to_be_bytes());
+    }
+    if let Some(scale) = p.options.window_scale {
+        put(&[3, 3, scale]);
+    }
+    if p.options.sack_permitted {
+        put(&[4, 2]);
+    }
+    if p.options.sack_len > 0 {
+        put(&[5, 2 + 8 * p.options.sack_len]);
+        for block in &p.options.sack[..p.options.sack_len as usize] {
+            put(&block.left.to_be_bytes());
+            put(&block.right.to_be_bytes());
+        }
+    }
+    let options = &space[..len.next_multiple_of(4)];
+    let tcp_len = 20 + options.len() + p.payload.len();
+    let mut bytes = vec![0; 20 + tcp_len];
+    let ip = Ipv4 {
+        traffic_class: 0,
+        payload_length: tcp_len as u16,
+        identification: 0,
+        dont_fragment: true,
+        more_fragments: false,
+        fragment_offset: 0,
+        ttl: 64,
+        protocol: 6,
+        source: [127, 0, 0, 1],
+        destination: [127, 0, 0, 1],
+        options: Span { start: 0, end: 0 },
+    };
+    assert_eq!(
+        PutIpv4::new(ip, &[]).unwrap().emit(&mut bytes[..20]),
+        (20, true)
+    );
+    let h = Header {
+        source: if from_client { 49152 } else { 1234 },
+        destination: if from_client { 1234 } else { 49152 },
+        sequence: p.seq,
+        acknowledgment: p.ack,
+        flags: p.flags,
+        window: p.window,
+        checksum: 0,
+        urgent_pointer: p.urgent,
+        options: Span {
+            start: 0,
+            end: options.len(),
+        },
+    };
+    let (header_len, done) = h.emitter(options).unwrap().emit(&mut bytes[20..]);
+    assert!(done);
+    let at = 20 + header_len;
+    let first = p.payload.first.bytes();
+    bytes[at..at + first.len()].copy_from_slice(first);
+    bytes[at + first.len()..].copy_from_slice(p.payload.second.bytes());
+    let check = checksum(&bytes[20..]);
+    bytes[36..38].copy_from_slice(&check.to_be_bytes());
+    bytes
+}
+
+fn parsed<P: Parse>(mut parser: P, bytes: &[u8]) -> P::Out
+where
+    P::Error: fmt::Debug,
+{
+    parser.step(Time(0), &mut Piece::new(bytes));
+    parser
+        .next()
+        .expect("complete header")
+        .expect("valid header")
+        .found()
+}
+
+#[inline(never)]
+fn decode(bytes: Packet) -> (Segment<Buf>, bool) {
+    let ip = parsed(ReadIpv4::new(), &bytes);
+    assert_eq!(ip.protocol, 6);
+    assert_eq!(checksum(&bytes[20..]), 0, "TCP checksum");
+    let h = parsed(Header::parser(), &bytes[20..]);
+    let mut options = Options::absent();
+    let mut at = 40;
+    let end = 20 + h.options.end;
+    while at < end {
+        let kind = bytes[at];
+        if kind == 0 {
+            break;
+        }
+        if kind == 1 {
+            at += 1;
+            continue;
+        }
+        let len = bytes[at + 1] as usize;
+        match kind {
+            2 => {
+                options.mss = Some(u16::from_be_bytes(
+                    bytes[at + 2..at + 4].try_into().unwrap(),
+                ))
+            }
+            3 => options.window_scale = Some(bytes[at + 2]),
+            4 => options.sack_permitted = true,
+            5 => {
+                options.sack_len = ((len - 2) / 8) as u8;
+                for i in 0..options.sack_len as usize {
+                    let start = at + 2 + 8 * i;
+                    options.sack[i] = SackBlock {
+                        left: u32::from_be_bytes(bytes[start..start + 4].try_into().unwrap()),
+                        right: u32::from_be_bytes(bytes[start + 4..start + 8].try_into().unwrap()),
+                    };
+                }
+            }
+            _ => panic!("unexpected TCP option"),
+        }
+        at += len;
+    }
+    let payload = if end == bytes.len() {
+        Payload::empty()
+    } else {
+        let octets = Octets::new(Buf(bytes)).part(end, ip.payload_length as usize + 20);
+        Payload::one(octets)
+    };
+    (
+        Segment {
+            seq: h.sequence,
+            ack: h.acknowledgment,
+            flags: h.flags,
+            window: h.window,
+            urgent: h.urgent_pointer,
+            options,
+            payload,
+        },
+        h.destination == 1234,
+    )
+}
+
+/// The packet policy is shared by the two implementations.
+struct Link {
+    ready: VecDeque<Packet>,
+    held: Vec<Packet>,
+    case: Option<Case>,
+    originals: usize,
+    high: Option<u32>,
+    retransmissions: u64,
+    /// Every packet either side put on the link, outside counting.
+    packets: u64,
+    trace: Option<Vec<Vec<u8>>>,
+    probes: u64,
+    closed: bool,
+    client_seq: u32,
+    server_seq: u32,
+    sack: Option<SackBlock>,
+}
+impl Link {
+    fn new() -> Self {
+        Self {
+            ready: VecDeque::new(),
+            held: Vec::new(),
+            case: None,
+            originals: 0,
+            high: None,
+            retransmissions: 0,
+            packets: 0,
+            trace: None,
+            probes: 0,
+            closed: false,
+            client_seq: 0,
+            server_seq: 0,
+            sack: None,
+        }
+    }
+    fn arm(&mut self, case: Case) {
+        self.case = Some(case);
+        self.originals = 0;
+        self.high = None;
+        self.retransmissions = 0;
+        self.packets = 0;
+        self.probes = 0;
+    }
+    fn push(&mut self, bytes: Vec<u8>) {
+        if let Some(trace) = &mut self.trace {
+            trace.push(bytes.clone());
+        }
+        self.packets += 1;
+        let from_client = u16::from_be_bytes([bytes[20], bytes[21]]) == 49152;
+        if bytes[33] & flags::SYN != 0 {
+            let next = u32::from_be_bytes(bytes[24..28].try_into().unwrap()).wrapping_add(1);
+            if from_client {
+                self.client_seq = next;
+            } else {
+                self.server_seq = next;
+            }
+        }
+        if !from_client && matches!(self.case, Some(Case::SackNew | Case::SackDuplicate)) {
+            let mut at = 40;
+            let end = 20 + (bytes[32] >> 4) as usize * 4;
+            self.sack = None;
+            while at < end {
+                match bytes[at] {
+                    0 => break,
+                    1 => at += 1,
+                    5 => {
+                        assert_eq!(bytes[at + 1], 10, "exactly one held SACK run");
+                        self.sack = Some(SackBlock {
+                            left: u32::from_be_bytes(bytes[at + 2..at + 6].try_into().unwrap()),
+                            right: u32::from_be_bytes(bytes[at + 6..at + 10].try_into().unwrap()),
+                        });
+                        at += 10;
+                    }
+                    _ => at += bytes[at + 1] as usize,
+                }
+            }
+        }
+        let payload = bytes.len() - 20 - ((bytes[32] >> 4) as usize * 4);
+        if !from_client {
+            self.closed = bytes[34..36] == [0, 0];
+        }
+        if from_client && payload > 0 {
+            let seq = u32::from_be_bytes(bytes[24..28].try_into().unwrap());
+            let repeated = self
+                .high
+                .is_some_and(|high| (seq.wrapping_sub(high) as i32) < 0);
+            if repeated {
+                self.retransmissions += 1;
+            } else {
+                self.high = Some(seq.wrapping_add(payload as u32));
+                self.originals += 1;
+            }
+            if self.closed {
+                self.probes += 1;
+            }
+            if !repeated {
+                if self.case == Some(Case::Loss) && self.originals == 1 {
+                    return;
+                }
+                if self.case == Some(Case::Held) && matches!(self.originals, 1 | 3) {
+                    self.held.push(Rc::new(bytes));
+                    return;
+                }
+                if matches!(self.case, Some(Case::SackNew | Case::SackDuplicate)) {
+                    self.held.push(Rc::new(bytes));
+                    return;
+                }
+            }
+        }
+        self.ready.push_back(Rc::new(bytes));
+    }
+    fn release(&mut self) {
+        self.ready.extend(self.held.drain(..));
+    }
+}
+
+struct Receive(Packet);
+impl RxToken for Receive {
+    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+        f(&self.0)
+    }
+}
+struct Transmit<'a>(&'a mut Link);
+impl TxToken for Transmit<'_> {
+    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+        let mut bytes = vec![0; len];
+        let out = f(&mut bytes);
+        self.0.push(bytes);
+        out
+    }
+}
+impl Device for Link {
+    type RxToken<'a> = Receive;
+    type TxToken<'a> = Transmit<'a>;
+    fn capabilities(&self) -> DeviceCapabilities {
+        let mut caps = DeviceCapabilities::default();
+        caps.medium = Medium::Ip;
+        caps.max_transmission_unit = 1500;
+        caps
+    }
+    fn receive(&mut self, _: Instant) -> Option<(Receive, Transmit<'_>)> {
+        let packet = self.ready.pop_front()?;
+        Some((Receive(packet), Transmit(self)))
+    }
+    fn transmit(&mut self, _: Instant) -> Option<Transmit<'_>> {
+        Some(Transmit(self))
+    }
+}
+
+trait Pair: Sized {
+    fn new(capacity: usize) -> Self;
+    fn open(&mut self);
+    fn established(&self) -> bool;
+    fn write(&mut self, bytes: &[u8]);
+    fn tick(&mut self, ms: u64);
+    fn pending(&self) -> bool;
+    fn next_delay(&mut self) -> u64;
+    fn read(&mut self);
+    fn received(&self) -> &[u8];
+    fn link(&mut self) -> &mut Link;
+    fn freeze(&mut self);
+    fn reopen(&mut self);
+    fn check_prefill(&mut self);
+}
+
+struct Ours<const E: bool = false> {
+    a: Box<Engine>,
+    b: Box<Engine>,
+    now: u64,
+    link: Link,
+    received: Vec<u8>,
+    /// The arrivals of one step, reused (allocated in setup).
+    batch: VecDeque<Up<Below<Buf>>>,
+}
+
+/// An arrival as the link hands it to the engine.
+fn arrival(segment: Segment<Buf>) -> Arrival<Buf> {
+    Arrival {
+        segment,
+        broadcast_destination: false,
+        source_valid: true,
+        more: false,
+        ce: false,
+        return_route: None,
+    }
+}
+
+/// The inputs of one step, taken in order.
+struct Drain<'a, T>(&'a mut VecDeque<T>);
+impl<T> Source<T> for Drain<'_, T> {
+    fn next(&mut self) -> Option<T> {
+        self.0.pop_front()
+    }
+}
+
+thread_local! {
+    /// Set only in the engine-only replay: counts the instructions spent
+    /// inside the engine's own calls, none of the codec or the link.
+    static ENGINE: std::cell::RefCell<Option<Counter>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs one engine call; in the engine-only replay (`E`), under its counter.
+/// The paired runs (`E` false) compile to the bare call.
+#[inline(always)]
+fn in_engine<const E: bool, R>(call: impl FnOnce() -> R) -> R {
+    if !E {
+        return call();
+    }
+    ENGINE.with_borrow(|counter| {
+        if let Some(c) = counter {
+            c.enable();
+        }
+        let out = call();
+        if let Some(c) = counter {
+            c.disable();
+        }
+        out
+    })
+}
+
+impl<const E: bool> Ours<E> {
+    fn command(engine: &mut Engine, now: u64, command: Command<Buf>) {
+        let mut feed = Feed(Some(Down(command)));
+        in_engine::<E, _>(|| SM::<Down<Command<Buf>>>::step(engine, Time(now), &mut feed));
+        assert!(feed.0.is_none());
+    }
+    /// Steps the engine again at once while it says work waits now
+    /// (`wake_at` is `Time(0)`), as a driver must: an ACK the batch held,
+    /// or a settle it owes.
+    fn service<const F: bool>(
+        engine: &mut Engine,
+        client: bool,
+        now: u64,
+        link: &mut Link,
+        received: &mut Vec<u8>,
+    ) {
+        let mut empty = Feed(None::<Up<Below<Buf>>>);
+        for _ in 0..64 {
+            if in_engine::<F, _>(|| engine.wake_at()) != Some(Time(0)) {
+                return;
+            }
+            in_engine::<F, _>(|| SM::<Up<Below<Buf>>>::step(engine, Time(now), &mut empty));
+            Self::outputs(engine, client, link, received);
+        }
+        panic!("the engine kept asking for a step now");
+    }
+    fn outputs(engine: &mut Engine, client: bool, link: &mut Link, received: &mut Vec<u8>) {
+        while let Some(Down(output)) =
+            in_engine::<E, _>(|| Source::<Down<IpOutput<Buf>>>::next(engine))
+        {
+            if let IpOutput::Send(p) = output {
+                link.push(encode(p.segment, client));
+            }
+        }
+        while let Some(Up(notice)) = in_engine::<E, _>(|| Source::<Up<Notice<Buf>>>::next(engine)) {
+            match notice {
+                Notice::Data(bytes) => {
+                    assert!(!client);
+                    received.extend_from_slice(bytes.bytes());
+                }
+                Notice::Error(error) => panic!("TCP error: {error:?}"),
+                _ => {}
+            }
+        }
+    }
+}
+impl<const E: bool> Pair for Ours<E> {
+    fn new(capacity: usize) -> Self {
+        let config = Config {
+            nagle: false,
+            timestamps_enabled: false,
+            offered_scale: 0,
+            send_capacity: CAPACITY as u64,
+            receive_capacity: CAPACITY as u64,
+            ecn_enabled: false,
+            ..Config::default()
+        };
+        Self {
+            a: Box::new(Engine::new(config, World(1000)).unwrap()),
+            b: Box::new(Engine::new(config, World(2_000_000)).unwrap()),
+            now: 0,
+            link: Link::new(),
+            received: Vec::with_capacity(capacity),
+            batch: VecDeque::with_capacity(128),
+        }
+    }
+    fn open(&mut self) {
+        Self::command(&mut self.b, self.now, Command::PassiveOpen);
+        Self::command(
+            &mut self.a,
+            self.now,
+            Command::ActiveOpen {
+                broadcast_remote: false,
+            },
+        );
+    }
+    fn established(&self) -> bool {
+        self.a.state() == State::Established && self.b.state() == State::Established
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        Self::command(
+            &mut self.a,
+            self.now,
+            Command::Write {
+                data: Octets::new(Buf(Rc::new(bytes.to_vec()))),
+                urgent: false,
+            },
+        );
+    }
+    fn tick(&mut self, ms: u64) {
+        self.now += ms;
+        let mut empty = Feed(None::<Up<Below<Buf>>>);
+        for (engine, client) in [(&mut self.a, true), (&mut self.b, false)] {
+            in_engine::<E, _>(|| {
+                SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut empty)
+            });
+            Self::outputs(engine, client, &mut self.link, &mut self.received);
+            Self::service::<E>(engine, client, self.now, &mut self.link, &mut self.received);
+        }
+        for _ in 0..10000 {
+            let Some(bytes) = self.link.ready.pop_front() else {
+                return;
+            };
+            // Like smoltcp's poll, which takes every received packet before
+            // it sends: the packets waiting in a row for one endpoint go in
+            // one step, each but the last marked `more` (IP holds further
+            // arrivals for the connection now).
+            let (segment, to_server) = decode(bytes);
+            self.batch.push_back(Up(Below::Segment(arrival(segment))));
+            while let Some(next) = self.link.ready.front() {
+                if (u16::from_be_bytes([next[22], next[23]]) == 1234) != to_server {
+                    break;
+                }
+                if let Some(Up(Below::Segment(last))) = self.batch.back_mut() {
+                    last.more = true;
+                }
+                let (segment, _) = decode(self.link.ready.pop_front().unwrap());
+                self.batch.push_back(Up(Below::Segment(arrival(segment))));
+            }
+            let engine = if to_server { &mut self.b } else { &mut self.a };
+            let mut feed = Drain(&mut self.batch);
+            in_engine::<E, _>(|| {
+                SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut feed)
+            });
+            assert!(self.batch.is_empty());
+            Self::outputs(engine, !to_server, &mut self.link, &mut self.received);
+            Self::service::<E>(
+                engine,
+                !to_server,
+                self.now,
+                &mut self.link,
+                &mut self.received,
+            );
+        }
+        panic!("packet exchange did not quiesce");
+    }
+    fn pending(&self) -> bool {
+        self.a.in_flight() + self.a.unsent() != 0
+    }
+    fn next_delay(&mut self) -> u64 {
+        if !self.link.ready.is_empty() || self.a.ip_queued() > 0 || self.b.ip_queued() > 0 {
+            return 1;
+        }
+        [self.a.wake_at(), self.b.wake_at()]
+            .into_iter()
+            .flatten()
+            .map(|Time(at)| at.saturating_sub(self.now))
+            .min()
+            .expect("pending work has a deadline")
+            .max(1)
+    }
+    fn read(&mut self) {}
+    fn received(&self) -> &[u8] {
+        &self.received
+    }
+    fn link(&mut self) -> &mut Link {
+        &mut self.link
+    }
+    fn freeze(&mut self) {
+        Self::command(&mut self.b, self.now, Command::HoldWindow(true));
+    }
+    fn reopen(&mut self) {
+        Self::command(&mut self.b, self.now, Command::HoldWindow(false));
+    }
+    fn check_prefill(&mut self) {
+        assert_eq!(self.received, PREFILL);
+        self.received.clear();
+    }
+}
+
+struct Smol {
+    iface: Interface,
+    sockets: SocketSet<'static>,
+    client: SocketHandle,
+    server: SocketHandle,
+    now: u64,
+    link: Link,
+    received: Vec<u8>,
+}
+impl Smol {
+    fn socket() -> tcp::Socket<'static> {
+        let mut s = tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0; CAPACITY]),
+            tcp::SocketBuffer::new(vec![0; CAPACITY]),
+        );
+        s.set_nagle_enabled(false);
+        s.set_ack_delay(None);
+        s
+    }
+}
+impl Pair for Smol {
+    fn new(capacity: usize) -> Self {
+        let mut link = Link::new();
+        let mut config = InterfaceConfig::new(HardwareAddress::Ip);
+        config.random_seed = 1;
+        let mut iface = Interface::new(config, &mut link, Instant::from_millis(0));
+        iface.update_ip_addrs(|addresses| {
+            addresses
+                .push(IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8))
+                .unwrap()
+        });
+        let mut sockets = SocketSet::new(Vec::new());
+        let client = sockets.add(Self::socket());
+        let server = sockets.add(Self::socket());
+        Self {
+            iface,
+            sockets,
+            client,
+            server,
+            now: 0,
+            link,
+            received: Vec::with_capacity(capacity),
+        }
+    }
+    fn open(&mut self) {
+        self.sockets
+            .get_mut::<tcp::Socket>(self.server)
+            .listen(1234)
+            .unwrap();
+        self.sockets
+            .get_mut::<tcp::Socket>(self.client)
+            .connect(
+                self.iface.context(),
+                (IpAddress::v4(127, 0, 0, 1), 1234),
+                49152,
+            )
+            .unwrap();
+    }
+    fn established(&self) -> bool {
+        [self.client, self.server]
+            .iter()
+            .all(|&h| self.sockets.get::<tcp::Socket>(h).state() == tcp::State::Established)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        assert_eq!(
+            self.sockets
+                .get_mut::<tcp::Socket>(self.client)
+                .send_slice(bytes)
+                .unwrap(),
+            bytes.len()
+        );
+    }
+    fn tick(&mut self, ms: u64) {
+        self.now += ms;
+        for _ in 0..10000 {
+            self.iface.poll(
+                Instant::from_millis(self.now as i64),
+                &mut self.link,
+                &mut self.sockets,
+            );
+            if self.link.ready.is_empty() {
+                return;
+            }
+        }
+        panic!("packet exchange did not quiesce");
+    }
+    fn pending(&self) -> bool {
+        self.sockets.get::<tcp::Socket>(self.client).send_queue() != 0
+    }
+    fn next_delay(&mut self) -> u64 {
+        if !self.link.ready.is_empty() {
+            return 1;
+        }
+        self.iface
+            .poll_delay(Instant::from_millis(self.now as i64), &self.sockets)
+            .expect("pending work has a deadline")
+            .total_millis()
+            .max(1)
+    }
+    fn read(&mut self) {
+        let s = self.sockets.get_mut::<tcp::Socket>(self.server);
+        while s.can_recv() {
+            s.recv(|bytes| {
+                self.received.extend_from_slice(bytes);
+                (bytes.len(), ())
+            })
+            .unwrap();
+        }
+    }
+    fn received(&self) -> &[u8] {
+        &self.received
+    }
+    fn link(&mut self) -> &mut Link {
+        &mut self.link
+    }
+    fn freeze(&mut self) {}
+    fn reopen(&mut self) {
+        let s = self.sockets.get_mut::<tcp::Socket>(self.server);
+        let mut consumed = 0;
+        while s.can_recv() {
+            consumed += s.recv(|bytes| (bytes.len(), bytes.len())).unwrap();
+        }
+        assert_eq!(consumed, CAPACITY);
+    }
+    fn check_prefill(&mut self) {
+        let s = self.sockets.get_mut::<tcp::Socket>(self.server);
+        let mut bytes = vec![0; CAPACITY];
+        assert_eq!(s.peek_slice(&mut bytes).unwrap(), CAPACITY);
+        assert_eq!(bytes, PREFILL);
+    }
+}
+
+fn establish<P: Pair>(p: &mut P) {
+    p.open();
+    for _ in 0..100 {
+        p.tick(1);
+        if p.established() {
+            return;
+        }
+    }
+    panic!("handshake did not finish");
+}
+
+fn settle<P: Pair>(p: &mut P, read: bool) {
+    if !p.pending() {
+        if read {
+            p.read();
+        }
+        return;
+    }
+    for _ in 0..1000 {
+        let delay = p.next_delay();
+        p.tick(delay);
+        if read {
+            p.read();
+        }
+        if !p.pending() {
+            return;
+        }
+    }
+    panic!("final ACK did not arrive");
+}
+
+struct Input<P: Pair> {
+    pair: P,
+    bytes: Vec<u8>,
+    packet: Option<Packet>,
+}
+
+impl<P: Pair> Drop for Input<P> {
+    fn drop(&mut self) {
+        if self.packet.is_some()
+            || !matches!(
+                self.pair.link().case,
+                Some(Case::SackNew | Case::SackDuplicate)
+            )
+        {
+            return;
+        }
+        // After timing, close the gap and verify every held byte.
+        let link = self.pair.link();
+        link.case = None;
+        link.release();
+        self.pair.tick(1);
+        self.pair.read();
+        assert!(!self.pair.pending(), "all held data acknowledged");
+        let received = self.pair.received();
+        assert_eq!(received.len(), MSS + 16);
+        assert_eq!(&received[..MSS], [19; MSS]);
+        assert_eq!(&received[MSS..], [37; 16]);
+    }
+}
+fn prepare<P: Pair>(case: Case) -> Input<P> {
+    prepare_with_trace(case, None)
+}
+
+fn prepare_with_trace<P: Pair>(case: Case, trace: Option<Vec<Vec<u8>>>) -> Input<P> {
+    let mut p = P::new(if case == Case::Persist {
+        CAPACITY
+    } else {
+        case.size()
+    });
+    if case != Case::Handshake {
+        establish(&mut p);
+    }
+    if case == Case::Persist {
+        p.freeze();
+        p.write(&PREFILL);
+        settle(&mut p, false);
+        p.check_prefill();
+        assert!(p.link().closed, "prefill closes the advertised window");
+    }
+    p.link().trace = trace;
+    p.link().arm(case);
+    let packet = if matches!(case, Case::SackNew | Case::SackDuplicate) {
+        let mut bytes = vec![19; MSS];
+        bytes.extend_from_slice(&[37; 16]);
+        p.write(&bytes);
+        p.tick(1);
+        assert_eq!(p.link().held.len(), 2);
+        let packet = p.link().held.pop().unwrap();
+        assert_eq!(&packet[40..], [37; 16]);
+        if case == Case::SackDuplicate {
+            p.link().ready.push_back(packet.clone());
+            p.tick(1);
+            check_sack(&mut p);
+        }
+        p.link().sack = None;
+        Some(packet)
+    } else {
+        None
+    };
+    Input {
+        pair: p,
+        bytes: (0..case.size())
+            .map(|i| ((i * 37 + i / 251) % 256) as u8)
+            .collect(),
+        packet,
+    }
+}
+
+fn trace<P: Pair>(side: &str, case: Case) -> u64 {
+    let mut input = prepare_with_trace::<P>(case, Some(Vec::new()));
+    exercise(&mut input, case);
+    let packets = input.pair.link().trace.take().unwrap();
+    let count = input.pair.link().packets;
+    assert_eq!(packets.len() as u64, count);
+    for bytes in packets {
+        let (packet, from_client) = decode(Rc::new(bytes));
+        let direction = if from_client { "C>S" } else { "S>C" };
+        let letters: String = [
+            (flags::SYN, 'S'),
+            (flags::ACK, 'A'),
+            (flags::FIN, 'F'),
+            (flags::RST, 'R'),
+            (flags::PSH, 'P'),
+            (flags::URG, 'U'),
+            (flags::ECE, 'E'),
+            (flags::CWR, 'C'),
+        ]
+        .into_iter()
+        .filter_map(|(flag, letter)| (packet.flags & flag != 0).then_some(letter))
+        .collect();
+        let sack: Vec<_> = packet.options.sack[..packet.options.sack_len as usize]
+            .iter()
+            .map(|block| format!("{}..{}", block.left, block.right))
+            .collect();
+        println!(
+            "{side} {direction} flags={letters} seq={} ack={} window={} payload={} sack=[{}]",
+            packet.seq,
+            packet.ack,
+            packet.window,
+            packet.payload.len(),
+            sack.join(", ")
+        );
+    }
+    count
+}
+
+#[inline(never)]
+fn exercise<P: Pair>(input: &mut Input<P>, case: Case) {
+    let Input {
+        pair: p,
+        bytes,
+        packet,
+    } = input;
+    match case {
+        Case::Handshake => establish(p),
+        Case::SackNew | Case::SackDuplicate => {
+            p.link().ready.push_back(packet.take().unwrap());
+            p.tick(1);
+            check_sack(p);
+        }
+        Case::SmallWrites => {
+            for byte in bytes.chunks(1) {
+                p.write(byte);
+                p.tick(1);
+                p.read();
+            }
+            settle(p, true);
+        }
+        Case::Held => {
+            p.write(bytes);
+            p.tick(1);
+            assert!(!p.link().held.is_empty());
+            p.link().release();
+            settle(p, true);
+        }
+        Case::Loss => {
+            p.write(bytes);
+            p.tick(1);
+            assert!(p.pending());
+            p.tick(1000);
+            settle(p, true);
+            assert!(p.link().retransmissions >= 1);
+        }
+        Case::Persist => {
+            p.write(bytes);
+            p.tick(1000);
+            p.tick(2000);
+            assert!(p.link().probes >= 1, "a probe actually left");
+            assert!(p.pending());
+            assert!(p.established());
+            p.reopen();
+            settle(p, true);
+        }
+        _ => {
+            for chunk in bytes.chunks(32768) {
+                p.write(chunk);
+                settle(p, true);
+            }
+        }
+    }
+    if matches!(case, Case::SackNew | Case::SackDuplicate) {
+        assert!(p.pending(), "the first data segment is still held");
+    } else {
+        assert!(!p.pending(), "all data acknowledged");
+    }
+    p.read();
+    assert_eq!(
+        p.received(),
+        bytes,
+        "every delivered byte matches the application write"
+    );
+    assert!(p.established());
+}
+
+fn check_sack<P: Pair>(p: &mut P) {
+    let link = p.link();
+    let sack = link.sack.expect("out-of-order data produces a SACK");
+    assert_eq!(sack.left, link.client_seq.wrapping_add(MSS as u32));
+    assert_eq!(sack.right, sack.left.wrapping_add(16));
+    assert!(p.received().is_empty(), "the gap prevents delivery");
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Control {
+    entries: usize,
+    data: bool,
+}
+
+impl fmt::Display for Control {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}-{}",
+            self.entries,
+            if self.data { "data" } else { "idle" }
+        )
+    }
+}
+
+struct ControlInput {
+    engine: Box<Engine>,
+    arrival: Option<Arrival<Buf>>,
+    flight: u64,
+}
+
+fn control_ack(seq: u32, ack: u32, window: u16) -> Arrival<Buf> {
+    Arrival {
+        segment: Segment {
+            seq,
+            ack,
+            flags: flags::ACK,
+            window,
+            urgent: 0,
+            options: Options::absent(),
+            payload: Payload::empty(),
+        },
+        broadcast_destination: false,
+        source_valid: true,
+        more: false,
+        ce: false,
+        return_route: None,
+    }
+}
+
+fn control_step(engine: &mut Engine, arrival: Arrival<Buf>) {
+    let mut feed = Feed(Some(Up(Below::Segment(arrival))));
+    SM::<Up<Below<Buf>>>::step(engine, Time(engine.now()), &mut feed);
+    assert!(feed.0.is_none());
+}
+
+fn prepare_control(case: Control) -> ControlInput {
+    let mut p = Ours::<false>::new(0);
+    establish(&mut p);
+    let mut packets = 0;
+    for _ in 0..case.entries {
+        p.write(&[37]);
+        while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *p.a) {
+            if let IpOutput::Send(packet) = output {
+                assert_eq!(packet.segment.payload.len(), 1);
+                packets += 1;
+            }
+        }
+        while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *p.a) {
+            assert!(!matches!(notice, Notice::Error(_)));
+        }
+    }
+    assert_eq!(packets, case.entries, "one outstanding entry per packet");
+    assert_eq!(p.a.in_flight(), case.entries as u64);
+    let seq = p.link.server_seq;
+    let ack = p.link.client_seq;
+    control_step(&mut p.a, control_ack(seq, ack, 0));
+    if case.data {
+        p.write(&[91]);
+    }
+    assert_eq!(p.a.unsent(), u64::from(case.data));
+    while let Some(Down(_)) = Source::<Down<IpOutput<Buf>>>::next(&mut *p.a) {}
+    while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *p.a) {
+        assert!(!matches!(notice, Notice::Error(_)));
+    }
+    ControlInput {
+        engine: p.a,
+        arrival: Some(control_ack(seq, ack, CAPACITY as u16)),
+        flight: case.entries as u64,
+    }
+}
+
+#[inline(never)]
+fn exercise_control(input: &mut ControlInput, case: Control) {
+    control_step(&mut input.engine, input.arrival.take().unwrap());
+    let mut packets = 0;
+    while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *input.engine) {
+        if let IpOutput::Send(packet) = output {
+            assert_eq!(packet.segment.payload.first.bytes(), [91]);
+            assert!(packet.segment.payload.second.bytes().is_empty());
+            packets += 1;
+        }
+    }
+    while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *input.engine) {
+        assert!(!matches!(notice, Notice::Error(_)));
+    }
+    assert_eq!(packets, usize::from(case.data));
+    assert_eq!(input.engine.unsent(), 0);
+    assert_eq!(
+        input.engine.in_flight(),
+        input.flight + u64::from(case.data)
+    );
+}
+
+#[divan::bench(args = [
+    Control { entries: 0, data: false },
+    Control { entries: 1, data: false },
+    Control { entries: 255, data: false },
+    Control { entries: 0, data: true },
+    Control { entries: 1, data: true },
+    Control { entries: 255, data: true },
+], sample_count = 100, sample_size = 1)]
+fn control(bencher: Bencher, case: Control) {
+    if std::env::args().any(|a| a == "--bench") {
+        let mut counts = Vec::new();
+        for replay in 0..20 {
+            let mut input = prepare_control(case);
+            let Some(counter) = Counter::open() else {
+                eprintln!(
+                    "replay control {case}: counter unavailable, skipping replay {} of 20",
+                    replay + 1
+                );
+                continue;
+            };
+            counter.enable();
+            exercise_control(&mut input, case);
+            counter.disable();
+            counts.push(counter.read());
+        }
+        counts.sort_unstable();
+        let instructions = if counts.is_empty() {
+            "unavailable".to_owned()
+        } else {
+            format!(
+                "{} [{}..{}]",
+                (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
+                counts[0],
+                counts[counts.len() - 1]
+            )
+        };
+        ROWS.lock().unwrap().push(format!(
+            "replay control {case}: instructions {instructions}; counted {}/20",
+            counts.len()
+        ));
+    }
+    bencher
+        .with_inputs(|| prepare_control(case))
+        .bench_local_refs(|input| exercise_control(input, case));
+}
+
+fn record<P: Pair>(name: &str, case: Case) {
+    if !std::env::args().any(|a| a == "--bench") {
+        return;
+    }
+    // Only these separate replay pairs ever run under an instruction
+    // counter. Setup, counter creation, recording and teardown are outside.
+    let mut counts = Vec::new();
+    let mut retransmissions = Vec::new();
+    let mut packets = Vec::new();
+    for replay in 0..20 {
+        let mut input = prepare::<P>(case);
+        let Some(counter) = Counter::open() else {
+            eprintln!(
+                "replay {name} {case}: counter unavailable, skipping replay {} of 20",
+                replay + 1
+            );
+            continue;
+        };
+        counter.enable();
+        exercise(&mut input, case);
+        counter.disable();
+        counts.push(counter.read());
+        retransmissions.push(input.pair.link().retransmissions);
+        packets.push(input.pair.link().packets);
+    }
+    counts.sort_unstable();
+    retransmissions.sort_unstable();
+    let count = if counts.is_empty() {
+        "unavailable".to_owned()
+    } else {
+        format!(
+            "{} [{}..{}]",
+            (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
+            counts[0],
+            counts[counts.len() - 1]
+        )
+    };
+    ROWS.lock().unwrap().push(format!(
+        "replay {name} {case}: instructions {count}; counted {}/20; retransmissions {:?}..{:?}; packets {:?}..{:?}",
+        counts.len(),
+        retransmissions.first(),
+        retransmissions.last(),
+        packets.iter().min(),
+        packets.iter().max()
+    ));
+}
+
+/// A third replay, on separate fresh pairs, that counts only the
+/// instructions inside Fictionet's engine calls (steps and output
+/// draining), leaving out the codec, the link and the adapter. The
+/// counter's own enable and disable cost a few instructions per call.
+fn record_engine(case: Case) {
+    if !std::env::args().any(|a| a == "--bench") {
+        return;
+    }
+    let mut counts = Vec::new();
+    for _ in 0..20 {
+        let mut input = prepare::<Ours<true>>(case);
+        let Some(counter) = Counter::open() else {
+            continue;
+        };
+        ENGINE.set(Some(counter));
+        exercise(&mut input, case);
+        let counter = ENGINE.take().expect("the engine counter");
+        counts.push(counter.read());
+    }
+    counts.sort_unstable();
+    let count = if counts.is_empty() {
+        "unavailable".to_owned()
+    } else {
+        format!(
+            "{} [{}..{}]",
+            (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
+            counts[0],
+            counts[counts.len() - 1]
+        )
+    };
+    ROWS.lock().unwrap().push(format!(
+        "replay fictionet-engine {case}: instructions {count}; counted {}/20",
+        counts.len()
+    ));
+}
+
+#[divan::bench(args = CASES, sample_count = 100, sample_size = 1)]
+fn fictionet(bencher: Bencher, case: Case) {
+    record::<Ours>("fictionet", case);
+    record_engine(case);
+    bencher
+        .counter(BytesCount::new(case.size()))
+        .with_inputs(|| prepare::<Ours>(case))
+        .bench_local_refs(|input| exercise(input, case));
+}
+
+#[divan::bench(args = CASES, sample_count = 100, sample_size = 1)]
+fn smoltcp(bencher: Bencher, case: Case) {
+    record::<Smol>("smoltcp", case);
+    bencher
+        .counter(BytesCount::new(case.size()))
+        .with_inputs(|| prepare::<Smol>(case))
+        .bench_local_refs(|input| exercise(input, case));
+}

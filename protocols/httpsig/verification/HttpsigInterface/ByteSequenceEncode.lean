@@ -19,29 +19,6 @@ private def closingBytes (rest : Nat) : List U8 :=
   else if rest = 3 then [61#u8, 58#u8]
   else [58#u8]
 
-private def OutputAt (out result : Slice U8) (start : Nat) (bytes : List U8) : Prop :=
-  result.val.length = out.val.length ∧
-    ∀ pos, result.val[pos]? = if start ≤ pos ∧ pos < start + bytes.length
-      then bytes[pos - start]? else out.val[pos]?
-
-private theorem push_output (writer : sf.payload.Writer) (out : Slice U8) (byte : U8)
-    (room : writer.at.val < out.val.length) :
-    ∃ next result, sf.payload.Writer.push writer out byte = .ok (.Ok (), next, result) ∧
-      next.at.val = writer.at.val + 1 ∧ OutputAt out result writer.at.val [byte] := by
-  have step := write_byte_capacity writer out byte
-  rw [ite_eq_left room] at step
-  obtain ⟨next, result, run, cursor, _, len, eq⟩ := step
-  refine ⟨next, result, run, cursor, len, ?_⟩
-  intro pos
-  rw [eq]
-  by_cases here : pos = writer.at.val
-  · subst pos
-    simp [List.getElem?_set_self room]
-  · have outside : ¬(writer.at.val ≤ pos ∧ pos < writer.at.val + [byte].length) := by
-      simp
-      omega
-    rw [List.getElem?_set_ne (Ne.symm here), ite_eq_right outside]
-
 private theorem finish_base64_writes (writer : sf.payload.Writer) (out : Slice U8) (rest : Usize)
     (valid : rest.val = 0 ∨ rest.val = 2 ∨ rest.val = 3)
     (room : writer.at.val + (closingBytes rest.val).length ≤ out.val.length) :
@@ -324,37 +301,6 @@ private theorem selectLast_char (rest : Usize) (raw digit : U8) (matched : Match
         split <;> simp_all
       · simpa [cleanDigit, two, three] using original_digit raw digit matched
 
-private theorem outputAt_prepend (out mid result : Slice U8) (start : Nat)
-    (head : U8) (tail : List U8)
-    (first : OutputAt out mid start [head])
-    (follow : OutputAt mid result (start + 1) tail) :
-    OutputAt out result start (head :: tail) := by
-  refine ⟨follow.1.trans first.1, ?_⟩
-  intro pos
-  rw [follow.2, first.2]
-  by_cases here : pos = start
-  · subst pos
-    simp
-  · by_cases later : start + 1 ≤ pos ∧ pos < start + 1 + tail.length
-    · have inside : start ≤ pos ∧ pos < start + (head :: tail).length := by simp; omega
-      have offset : pos - start = (pos - (start + 1)) + 1 := by omega
-      rw [ite_eq_left later, ite_eq_left inside, offset]
-      rfl
-    · have outsideFirst : ¬(start ≤ pos ∧ pos < start + [head].length) := by simp; omega
-      have outside : ¬(start ≤ pos ∧ pos < start + (head :: tail).length) := by simp; omega
-      rw [ite_eq_right later, ite_eq_right outsideFirst, ite_eq_right outside]
-
-private theorem outputAt_zero (out result : Slice U8) (wire : List U8)
-    (written : OutputAt out result 0 wire) :
-    result.val = wire ++ out.val.drop wire.length := by
-  apply List.ext_getElem?
-  intro pos
-  rw [written.2]
-  by_cases inside : pos < wire.length
-  · simp [inside, List.getElem?_append_left]
-  · rw [List.getElem?_append_right (by omega)]
-    simp [inside, List.getElem?_drop, show wire.length + (pos - wire.length) = pos by omega]
-
 private def closingChars (rest : Nat) : List Char := paddingChars rest ++ [':']
 
 private theorem closingBytes_chars (rest : Nat) :
@@ -469,7 +415,7 @@ private theorem cleanDigits_length (rest : Nat) (digits : List Nat) :
     (cleanDigits rest digits).length = digits.length := by
   fun_induction cleanDigits rest digits <;> simp_all
 
-private theorem emit_base64_writes (wire out : Slice U8) (writer : sf.payload.Writer)
+theorem emit_base64_writes (wire out : Slice U8) (writer : sf.payload.Writer)
     (value : List UInt8)
     (decoded : StructuredFields.decode64 (wire.val.map charOf) = some value)
     (room : writer.at.val + (StructuredFields.encode64 value).length + 2 ≤ out.val.length) :

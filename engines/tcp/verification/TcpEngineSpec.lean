@@ -1606,11 +1606,14 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   let sacks := peerSackBlocks t p
   let board := currentBoard t
   let freshSack := newSackInfo board sacks
-  let usingSack := !board.isEmpty || !sacks.isEmpty
+  -- RFC 5681 section 3.2 step 1: "a sender using SACK [RFC2018] MUST NOT send new data
+  -- unless the incoming duplicate acknowledgment contains new SACK information". Our SYN
+  -- offers SACK-permitted whenever `sackEnabled`, so the peer may report blocks for our data.
+  let allowLimited := !t.sackEnabled || freshSack
   let recorded := recordSacks board sacks
   let c := if advanced then newAck t.congestion choice t.byteCounting (ackedText t ack)
     else if isDuplicateAck t p ack then
-      duplicateAck t.congestion choice (t.sndNext - t.sndUna).toNat (!usingSack || freshSack)
+      duplicateAck t.congestion choice (t.sndNext - t.sndUna).toNat allowLimited
     else t.congestion
   if advanced then
     let sampled := takeTimestampSample t p ack
@@ -2292,7 +2295,10 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     if t.state = .closed then (t, [.error .nonexistent], false)
     else (t, [.status t.state t.unsent.length t.ready.length], false)
   | .urgentStatus =>
-    (t, [.urgent ((t.rcvUp.getD t.rcvNext - (t.rcvNext - (if t.peerFin then 1 else 0) - t.ready.length)).toNat)], false)
+    -- RFC 9293 section 3.8.5 (MUST-33): the urgent octets left are those
+    -- below RCV.UP the user has not consumed; with no RCV.UP there are none.
+    let consumed := t.rcvNext - (if t.peerFin then 1 else 0) - t.ready.length
+    (t, [.urgent ((t.rcvUp.map (fun up => (up - consumed).toNat)).getD 0)], false)
   | .icmp e => quiet (receiveIcmp t e)
   | .pathMtu mtu =>
     if (if t.ipv6 then 1280 else 68) ≤ mtu ∧
@@ -2313,6 +2319,12 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
   | .illegalOptions =>
     if c.illegalOptionReset && synchronized t.state then quiet (abort t) else (t, [], false)
   | .recover => ({ (flush t) with quietUntil := some (t.now + seconds 120) }, [.reset], false)
+
+/-- RFC 9293 section 3.8.5: with no urgent pointer received the query
+    reports no urgent data, whatever RCV.NXT, the FIN and the ready text. -/
+theorem urgentStatus_no_pointer (t : Tcb) (c : Choice) (absent : t.rcvUp = none) :
+    stepCore t c .urgentStatus = (t, [.urgent 0], false) := by
+  simp [stepCore, absent]
 
 /-- RFC 9293 section 3.3.2: states in which the connection holds sequence space. -/
 def holdsSequence : State → Bool
@@ -3416,12 +3428,23 @@ example : (receiveSynchronized
     (message (seq := 20) (ack := some 10) (fin := true))).2.1.any bareAck = true := by
   decide +kernel
 
-/-- RFC 5681 section 3.2: the first duplicate ACK actually sends eligible limited data. -/
+/-- RFC 5681 section 3.2: the first duplicate ACK actually sends eligible limited data
+    (a sender not using SACK). -/
 example : (receiveAck
     { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
-      outstanding := [{ start := 10, data := [1] }], unsent := [2],
+      outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := false,
       congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
     (message (ack := some 10) (window := 100)) 10).1.sndNext = 12 := by
+  decide +kernel
+
+/-- RFC 5681 section 3.2 step 1: "a sender using SACK [RFC2018] MUST NOT send new data
+    unless the incoming duplicate acknowledgment contains new SACK information": the
+    same duplicate ACK, with no SACK block, sends nothing when SACK was offered. -/
+example : (receiveAck
+    { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
+      outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := true,
+      congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
+    (message (ack := some 10) (window := 100)) 10).1.sndNext = 11 := by
   decide +kernel
 
 /-- RFC 9293 section 3.10.7.4: SYN completion replaces stale window-update variables. -/
