@@ -48,6 +48,8 @@ import TcpEngineRefines.Send.Release
 import TcpEngineRefines.Send.RingOps
 import TcpEngineRefines.Send.Acknowledge
 import TcpEngineRefines.Send.RingFind
+import TcpEngineRefines.Send.Shift
+import TcpEngineRefines.Send.Render
 import TcpEngineRefines.Report
 import TcpEngineRefines.Events
 import TcpEngineRefines.Settle
