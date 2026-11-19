@@ -1019,10 +1019,10 @@ theorem ack_frame :
       a1f := by
   refine FrameStep.ack (ranges := [(0, 0)]) (rtt := firstSample) (count := a1.ptoCount)
     (armed := a1.now) (by asimp) (by asimp) (fun n cov => by asimp at cov ⊢; omega) ⟨.inl ?_, .inl ?_⟩
-  · refine ⟨40, ⟨0, 0, [], rec0, rfl, by asimp, by asimp, by asimp, by asimp,
-      0, rec0, by asimp, by asimp, by asimp, by asimp, by asimp⟩, ?_⟩
+  · refine ⟨40, ⟨0, 0, [], rec0, rfl, ⟨by asimp, by asimp, rfl, rfl, by asimp⟩, by asimp, by asimp,
+      0, rec0, ⟨by asimp, by asimp, rfl, rfl, by asimp⟩, by asimp, by asimp⟩, ?_⟩
     exact RttUpdate.first (by asimp; decide)
-  · refine ⟨⟨0, by asimp, by asimp, by asimp⟩, rfl, .inr ⟨?_, rfl⟩⟩
+  · refine ⟨⟨0, rec0, by asimp, by asimp, rfl, rfl, by asimp⟩, rfl, .inr ⟨?_, rfl⟩⟩
     rintro (⟨server | confirmed | ⟨n, acked⟩⟩ | handshake)
     · asimp at server
     · asimp at confirmed

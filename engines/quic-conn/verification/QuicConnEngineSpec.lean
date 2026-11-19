@@ -2328,6 +2328,13 @@ inductive RttUpdate : Rtt → Space → Nat → Nat → Nat → Bool → Rtt →
       RttUpdate rtt space sample delay maxAckDelay confirmed
         { rtt with latest := sample, minimum := min rtt.minimum sample }
 
+/-- RFC 9002 Appendix A.7 (DetectAndRemoveAckedPackets): a packet the ranges
+cover that is still tracked as sent: neither acknowledged by an earlier ACK
+frame nor declared lost. -/
+def FreshRow (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (n : Nat) (r : Sent) : Prop :=
+  Covers ranges n ∧ s.sent space n = some r ∧ r.acknowledged = false ∧ r.lost = false ∧
+    s.peerAcked space n = false
+
 /-- RFC 9002 section 5.1: an ACK frame whose ranges this connection passed to
 recovery yields an RTT sample when "the largest acknowledged packet number is
 newly acknowledged, and at least one of the newly acknowledged packets was
@@ -2337,15 +2344,16 @@ is "latest_rtt = ack_time - send_time_of_largest_acked". The largest
 acknowledged number is the top of the first range (section 19.3 of RFC 9000).
 "Packets sent on other paths do not contribute RTT samples to the current path"
 (section 5.3; RFC 9000 section 9.4), so the largest acknowledged packet is of
-the current congestion epoch. Newly acknowledged means not acknowledged by an
-earlier ACK frame (`peerAcked`). -/
+the current congestion epoch. Newly acknowledged means still tracked as sent
+(`FreshRow`): Appendix A.7 takes the newly acknowledged packets from
+sent_packets, and Appendix A.10 removes a lost packet from it, so a late ACK
+of a lost packet alone gives no sample. -/
 def RttSample (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (sample : Nat) : Prop :=
   ∃ low largest rest record, ranges = (low, largest) :: rest ∧
-    s.sent space largest = some record ∧ s.peerAcked space largest = false ∧
+    FreshRow s space ranges largest record ∧
     record.epoch = s.pathEpoch ∧ sample = s.now - record.time ∧
-    ∃ number eliciting, Covers ranges number ∧ s.sent space number = some eliciting ∧
-      s.peerAcked space number = false ∧ eliciting.frames.any Eliciting = true
-      ∧ eliciting.epoch = s.pathEpoch
+    ∃ number eliciting, FreshRow s space ranges number eliciting ∧
+      eliciting.frames.any Eliciting = true ∧ eliciting.epoch = s.pathEpoch
 
 /-- RFC 9002 sections 6.1.1 and 6.1.2: recommended packet threshold three,
 time threshold nine eighths of the larger RTT, and at least 1 ms granularity. -/
@@ -2364,10 +2372,17 @@ def LossAllowed (s : Machine) (space : Space) (number : Nat) (record : Sent) : P
   ∃ later, number < later ∧ s.peerAcked space later = true ∧
     (number + 3 ≤ later ∨ record.time + LossDelay s.rtt ≤ s.now)
 
-/-- RFC 9002 Appendix A.7 (newly_acked_packets): the ACK ranges cover a sent
-packet number that no earlier ACK frame covered. -/
+/-- RFC 9002 Appendix A.7 (newly_acked_packets): the ACK ranges cover a packet
+still tracked as sent (`FreshRow`). Appendix A.10 removes a lost packet from
+sent_packets, so an ACK that covers only lost packets, skipped numbers or a
+failed seal's number newly acknowledges nothing. A packet with no row (an
+ACK-only packet or a close, `Tracked`) is not tracked either, so an ACK that
+covers only such packets restarts neither the timer nor the backoff: RFC 9002
+section 6.2.1 asks for the restart "every time an ack-eliciting packet is sent
+or acknowledged", and the wider reset is only in the appendix pseudocode; not
+resetting gives a later PTO, never an earlier one. -/
 def NewlyAcked (s : Machine) (space : Space) (ranges : List (Nat × Nat)) : Prop :=
-  ∃ n, Covers ranges n ∧ n < s.next space ∧ s.peerAcked space n = false
+  ∃ n r, FreshRow s space ranges n r
 
 /-- RFC 9002 section 6.2.2.1 and Appendix A.8 (PeerCompletedAddressValidation):
 a server's peer needs none; a client knows the server validated its address
