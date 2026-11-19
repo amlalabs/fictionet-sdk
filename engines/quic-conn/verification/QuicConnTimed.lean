@@ -1253,12 +1253,168 @@ theorem last_clock_step (tr : Trace) {n m : Nat} (nm : n ≤ m) (m_le : m ≤ tr
   refine ⟨q - 1, c, by omega, by omega, ev, ?_, mx, by rw [show q - 1 + 1 = q by omega]; exact qSpec.2⟩
   omega
 
+/-- RFC 9000 section 10.2: the close deadline belongs to closing and draining.
+A live connection has none, a retiring one has one, and a retiring
+connection's clock is at or before it: `closing` and `draining` set it from
+now, and the clock step past it is `Step.expire`, which closes. -/
+def DeadlineFacts (s : Machine) : Prop :=
+  (∀ d, s.closeDeadline = some d → ¬ Live s.phase ∧ (Retiring s.phase → s.now ≤ d)) ∧
+  (Retiring s.phase → ∃ d, s.closeDeadline = some d)
+
+theorem deadline_none {t : Machine} (none_ : t.closeDeadline = none) (notRet : ¬ Retiring t.phase) :
+    DeadlineFacts t :=
+  ⟨fun d e => (by rw [none_] at e; cases e), fun r => absurd r notRet⟩
+
+theorem deadline_closing (s : Machine) (error : Error) (reason : List UInt8) (period : Nat) :
+    DeadlineFacts (closing s error reason period) := by
+  refine ⟨fun d e => ?_, fun _ => ⟨_, rfl⟩⟩
+  simp only [closing, Option.some.injEq] at e
+  subst e
+  exact ⟨by simp [closing, Live], fun _ => Nat.le_add_right _ _⟩
+
+theorem draining_from (s : Machine) (response : Option Error) (period : Nat)
+    (none_ : s.closeDeadline = none) :
+    Retiring (draining s response period).phase ∧
+      ∃ d, (draining s response period).closeDeadline = some d ∧ (draining s response period).now ≤ d :=
+  ⟨by simp [draining, Retiring], s.now + period, by simp [draining, none_], Nat.le_add_right _ _⟩
+
+theorem deadline_silence (s : Machine) : DeadlineFacts (silence s) :=
+  ⟨fun _ _ => ⟨by simp [silence, Live], fun r => by simp [silence, Retiring] at r⟩,
+    fun r => by simp [silence, Retiring] at r⟩
+
+/-- From a live connection with no deadline: still none and not retiring, or
+retiring with a deadline at or after now. -/
+def DeadlineFrom (t : Machine) : Prop :=
+  (t.closeDeadline = none ∧ ¬ Retiring t.phase) ∨
+    (Retiring t.phase ∧ ∃ d, t.closeDeadline = some d ∧ t.now ≤ d)
+
+theorem DeadlineFrom.facts {t : Machine} (h : DeadlineFrom t) : DeadlineFacts t := by
+  rcases h with ⟨none_, notRet⟩ | ⟨r, d, e, le⟩
+  · exact deadline_none none_ notRet
+  · refine ⟨fun d' e' => ⟨retiring_not_live r, fun _ => ?_⟩, fun _ => ⟨d, e⟩⟩
+    rw [e] at e'
+    cases e'
+    exact le
+
+theorem frame_deadline {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (h : FrameStep s p f out t) (live : Live s.phase) (none_ : s.closeDeadline = none) :
+    DeadlineFrom t := by
+  cases h
+  all_goals first
+    | exact .inl ⟨none_, fun r => retiring_not_live r live⟩
+    | exact .inl ⟨none_, by simp [Retiring]⟩
+    | exact .inr (draining_from _ _ _ none_)
+
+theorem frames_deadline {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) :
+    (Live s.phase → s.closeDeadline = none → DeadlineFrom t) ∧
+    (Retiring s.phase → (∃ d, s.closeDeadline = some d ∧ s.now ≤ d) → DeadlineFrom t) := by
+  generalize result : Outcome.ok out t = outcome at h
+  induction h generalizing out t with
+  | nil =>
+      cases result
+      exact ⟨fun live n => .inl ⟨n, fun r => retiring_not_live r live⟩, fun r d => .inr ⟨r, d⟩⟩
+  | stop retiring =>
+      cases result
+      exact ⟨fun live _ => absurd live (retiring_not_live retiring), fun r d => .inr ⟨r, d⟩⟩
+  | cons live frame _ ih =>
+      cases result
+      have rest := ih rfl
+      refine ⟨fun _ none_ => ?_, fun r _ => absurd live (retiring_not_live r)⟩
+      rcases frame_deadline frame live none_ with ⟨n, notRet⟩ | ⟨r, d⟩
+      · obtain ⟨-, phase, -⟩ := frame_step_core frame
+        refine rest.1 ?_ n
+        rcases phase with same | conf | dr
+        · rw [same]; exact live
+        · rw [conf]; simp [Live]
+        · rw [dr] at notRet; simp [Retiring] at notRet
+      · exact rest.2 r d
+  | later => cases result
+  | fail => cases result
+
+/-- A step from a live connection with no deadline keeps `DeadlineFacts`. -/
+theorem live_step_deadline {s t : Machine} {ev : Event} {out : List Effect} (h : Step s ev out t)
+    (live : Live s.phase) (none_ : s.closeDeadline = none) : DeadlineFacts t := by
+  cases h
+  case receive frames _ _ =>
+    have df := (frames_deadline frames).1 (by rw [(apply_generation_stable _ _).2.1]; exact live)
+      (by rw [(apply_generation_stable _ _).2.2]; exact none_)
+    simp only [creditNew, observePath]
+    split
+    · exact df.facts
+    · exact df.facts
+  case send =>
+    refine deadline_none ?_ ?_
+    · show (recordSend _ _ _ _ _ _).closeDeadline = none
+      rw [(record_send_stable).2]; exact none_
+    · show ¬ Retiring (recordSend _ _ _ _ _ _).phase
+      rw [(record_send_stable).1]; exact fun r => retiring_not_live r live
+  case acked =>
+    refine deadline_none ?_ ?_
+    · show (acknowledge _ _ _).closeDeadline = none
+      rw [(acknowledge_stable _ _ _).2.2]; exact none_
+    · show ¬ Retiring (acknowledge _ _ _).phase
+      rw [(acknowledge_stable _ _ _).1]; exact fun r => retiring_not_live r live
+  case lost =>
+    refine deadline_none ?_ ?_
+    · show (lose _ _).closeDeadline = none
+      rw [(lose_stable _ _).2.2]; exact none_
+    · show ¬ Retiring (lose _ _).phase
+      rw [(lose_stable _ _).1]; exact fun r => retiring_not_live r live
+  all_goals first
+    | exact deadline_closing _ _ _ _
+    | exact DeadlineFrom.facts (.inr (draining_from _ _ _ none_))
+    | exact deadline_silence _
+    | (exfalso; simp_all [Live, Retiring]; done)
+    | exact deadline_none none_ (fun r => retiring_not_live r live)
+    | (refine deadline_none none_ ?_; simp [Retiring, silence]; done)
+
+/-- Every step keeps `DeadlineFacts`. -/
+theorem step_deadline {s t : Machine} {ev : Event} {out : List Effect} (h : Step s ev out t)
+    (f : DeadlineFacts s) : DeadlineFacts t := by
+  by_cases closed : s.phase = .closed
+  · exact (closed_no_step h closed).elim
+  by_cases live : Live s.phase
+  · have none_ : s.closeDeadline = none := by
+      cases e : s.closeDeadline with
+      | none => rfl
+      | some d => exact absurd live (f.1 d e).1
+    exact live_step_deadline h live none_
+  have ret : Retiring s.phase := by
+    cases ph : s.phase <;> simp_all [Live, Retiring]
+  obtain ⟨d, dl⟩ := f.2 ret
+  have le := (f.1 d dl).2 ret
+  rcases retiring_step h ret dl with closedT | ⟨ret', dl'⟩
+  · refine ⟨fun _ _ => ⟨by rw [closedT]; simp [Live], fun r => ?_⟩, fun r => ?_⟩
+    · rw [closedT] at r; simp [Retiring] at r
+    · rw [closedT] at r; simp [Retiring] at r
+  refine ⟨fun d' e' => ?_, fun _ => ⟨d, dl'⟩⟩
+  rw [dl'] at e'
+  cases e'
+  refine ⟨retiring_not_live ret', fun _ => ?_⟩
+  rcases step_now h with same | ⟨c, evc, tnow⟩
+  · rw [same]; exact le
+  rw [tnow]
+  refine Classical.byContradiction fun over => ?_
+  subst evc
+  have closedT := expired_clock h ret dl (by omega)
+  rw [closedT] at ret'
+  simp [Retiring] at ret'
+
+theorem reachable_deadline {s : Machine} (r : Reachable s) : DeadlineFacts s := by
+  induction r with
+  | start => exact deadline_none (by simp [initial]) (by simp [initial, Retiring])
+  | step _ h ih => exact step_deadline h ih
+
 /-- RFC 9000 section 10.2: closing and draining end at the close deadline.
-Needs no contract: the clock step past the deadline is `Step.expire`. -/
+Needs no contract: the clock step past the deadline is `Step.expire`, and a
+retiring connection's clock is never past its deadline (`reachable_deadline`). -/
 theorem retirement_by (tr : Trace) {n d : Nat} (retiring : Retiring (tr.state n).phase)
-    (deadline : (tr.state n).closeDeadline = some d) (early : (tr.state n).now ≤ d) :
+    (deadline : (tr.state n).closeDeadline = some d) :
     ∀ m, n ≤ m → m ≤ tr.steps → d < (tr.state m).now → (tr.state m).phase = .closed := by
   intro m nm m_le late
+  have early : (tr.state n).now ≤ d :=
+    ((reachable_deadline (tr.reachable (Nat.le_trans nm m_le))).1 d deadline).2 retiring
   have inv : ∀ j, n ≤ j → j ≤ tr.steps → (tr.state j).phase = .closed ∨
       (Retiring (tr.state j).phase ∧ (tr.state j).closeDeadline = some d ∧ (tr.state j).now ≤ d) := by
     intro j nj
@@ -1331,6 +1487,7 @@ theorem handshake_ends_by (tr : Trace) {n m limit base : Nat} (order : n ≤ m) 
   intro hs
   exact idle_closes_by tr order m_le quiet timeout pto late moved (by rw [hs]; simp [Live])
 
+#print axioms reachable_deadline
 #print axioms retirement_by
 #print axioms idle_closes_by
 #print axioms handshake_ends_by
