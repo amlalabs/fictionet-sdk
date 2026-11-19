@@ -3775,10 +3775,13 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
 closed under its admitted steps, and it answers every enabled admitted input.
 An upper request with no storage reservation returns busy; lower input can
 be consumed by the congestion rule. Initialization and closure prevent an
-empty reachability predicate from making the contract vacuous. -/
+empty reachability predicate from making the contract vacuous. `takes` is
+the implementation's input domain (`Interface.Engine.takes`): the inputs
+its machine can hold. Progress is owed inside it. -/
 def RequiredRefinement {RustState : Type} (cfg : Config)
     (rustStep : RustState → Message → Option RustState)
     (interpret : RustState → Machine) (reachable : RustState → Prop)
+    (takes : RustState → Message → Prop)
     (crypto : IpsecTransforms) (installSecurity : List IpsecSa → IpsecSa → Option (List IpsecSa))
     (receiveSecurity : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext)
     (sendSecurity : IpsecSa → Nat → List UInt8 → List UInt8 → Option (IpsecSa × List UInt8)) :
@@ -3787,8 +3790,8 @@ def RequiredRefinement {RustState : Type} (cfg : Config)
   cfg.Valid ∧ (∃ s, reachable s ∧ Initial cfg (interpret s)) ∧
   (∀ s message after, reachable s → rustStep s message = some after →
     reachable after ∧ Admitted cfg (interpret s) message (interpret after)) ∧
-  (∀ s message, reachable s → (∃ next, Admitted cfg (interpret s) message next) →
-    rustStep s message ≠ none)
+  (∀ s message, reachable s → takes s message →
+    (∃ next, Admitted cfg (interpret s) message next) → rustStep s message ≠ none)
 
 /-! ## Properties of the spec -/
 
@@ -4904,8 +4907,21 @@ structure Security where
 
 /-- `view` only converts representation; it must not validate, repair, encode
 or filter data. All protocol decisions belong to the implementation's calls.
-The public observers let a Rust caller consume outputs without reading state. -/
+The public observers let a Rust caller consume outputs without reading state.
+
+`supports`, `clock` and `takes` are what the implementation's machine can
+hold: the configurations it can be built for, the clock values it can start
+at, and the messages it can be handed in a state. They hold only real
+machine limits (a clock or counter below 2^64, a length that fits in memory
+and in a machine word), never a protocol limit. `Obligations` owes
+construction and progress inside them, and soundness everywhere: a call that
+succeeds is a spec step whatever it was handed, so an input outside the
+domain is refused with the state as it was or is taken as the spec takes
+it. -/
 structure Engine (State : Type) where
+  supports : Config → Prop
+  clock : Nat → Prop
+  takes : State → Message → Prop
   new : Config → Nat → Option State
   /-- Internal transition primitive; the public message operation is `submit`. -/
   step : State → Message → Option State
@@ -4987,14 +5003,18 @@ progress required by `RequiredRefinement`, plus concrete queue observations.
 The protocol contracts listed at the top of this section are not among
 them. -/
 structure Obligations {State : Type} (e : Engine State) : Prop where
-  initializes : ∀ cfg now, cfg.Valid → ∃ s, e.new cfg now = some s
+  initializes : ∀ cfg now, cfg.Valid → e.supports cfg → e.clock now →
+    ∃ s, e.new cfg now = some s
   initial : ∀ cfg now s, cfg.Valid → e.new cfg now = some s →
     Initial cfg (e.view s) ∧ (e.view s).now = now
   step_sound : ∀ cfg s message after, e.Reachable cfg s →
     e.step s message = some after → Guarantees cfg (e.view s) message (e.view after)
-  step_progress : ∀ cfg s message, e.Reachable cfg s →
+  step_progress : ∀ cfg s message, e.Reachable cfg s → e.takes s message →
     (∃ after, Admitted cfg (e.view s) message after) →
     ∃ after, e.step s message = some after
+  /-- The two queue drains carry no value from the caller, so every
+  reachable state takes them. -/
+  drains : ∀ cfg s, e.Reachable cfg s → e.takes s .takeReceived ∧ e.takes s .takeTransmitted
   capacity : ∀ cfg s, e.Reachable cfg s → (e.view s).Fits cfg
   peekReceived : ∀ cfg s, e.Reachable cfg s → e.peekReceived s = (e.view s).received.head?
   peekTransmitted : ∀ cfg s, e.Reachable cfg s →
@@ -5019,21 +5039,23 @@ messages are serviced exclusively by the value-returning queue operations. -/
 theorem Obligations.submit_progress {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) (message : Message)
     (receive : message ≠ .takeReceived) (transmit : message ≠ .takeTransmitted)
+    (taken : e.takes s message)
     (enabled : ∃ after, Admitted cfg (e.view s) message after) :
     ∃ after, e.submit s message = some after := by
   have call : e.submit s message = e.step s message := by
     cases message <;> simp_all [Engine.submit]
   rw [call]
-  exact o.step_progress cfg s message r enabled
+  exact o.step_progress cfg s message r taken enabled
 
 /-- The lower boundary is an actual operation covered by the implementation
 duties. Its result is exactly a transition on the supplied family, bytes and
-link indication; every enabled packet input must be consumed. -/
+link indication; every enabled packet input the engine can hold must be
+consumed. -/
 theorem Obligations.input {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) (input : LinkInput) :
     (∀ after, e.input s input = some after →
       Guarantees cfg (e.view s) input.message (e.view after) ∧ e.Reachable cfg after) ∧
-    ((∃ after, Admitted cfg (e.view s) input.message after) →
+    (e.takes s input.message → (∃ after, Admitted cfg (e.view s) input.message after) →
       ∃ after, e.input s input = some after) := by
   have call : e.input s input = e.step s input.message := by
     cases input <;> rfl
@@ -5045,9 +5067,10 @@ theorem Obligations.input {State : Type} {e : Engine State} (o : Obligations e)
 is either processed normally or consumed by the explicit congestion rule. -/
 theorem Obligations.lower_progress {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) (input : LinkInput)
+    (taken : e.takes s input.message)
     (enabled : ∃ after, Transition cfg (e.view s) input.message after) :
     ∃ after, e.input s input = some after := by
-  apply (o.input cfg r input).2
+  apply (o.input cfg r input).2 taken
   apply admitted_lower _ enabled
   cases input <;> trivial
 
@@ -5065,7 +5088,7 @@ theorem Obligations.receive {State : Type} {e : Engine State} (o : Obligations e
     simp [Engine.receive, peek, empty]
   · rename_i output rest head
     obtain ⟨after, stepped⟩ :=
-      o.step_progress cfg s .takeReceived r
+      o.step_progress cfg s .takeReceived r (o.drains cfg s r).1
         ⟨_, .accept (.receive _ output rest head)
           (fits_receive _ _ _ head (o.capacity cfg s r))⟩
     refine ⟨after, by simp [Engine.receive, peek, head, stepped], ?_, .step s after _ r stepped⟩
@@ -5090,7 +5113,7 @@ theorem Obligations.transmit {State : Type} {e : Engine State} (o : Obligations 
     simp [Engine.transmit, peek, empty]
   · rename_i frame rest head
     obtain ⟨after, stepped⟩ :=
-      o.step_progress cfg s .takeTransmitted r
+      o.step_progress cfg s .takeTransmitted r (o.drains cfg s r).2
         ⟨_, .accept (.transmitted _ frame rest head)
           (fits_transmit _ _ _ head (o.capacity cfg s r))⟩
     refine ⟨after, by simp [Engine.transmit, peek, head, stepped], ?_, .step s after _ r stepped⟩
@@ -5102,19 +5125,21 @@ theorem Obligations.transmit {State : Type} {e : Engine State} (o : Obligations 
     | transmitted f' rest' head' => rw [head] at head'; cases head'; exact ⟨rest, head, rfl⟩
 
 /-- The interface obligations meet the original `RequiredRefinement` for every
-valid configuration, with reachability generated by the engine's own calls. -/
+valid configuration the engine supports, started at a clock it can hold,
+with reachability generated by the engine's own calls. -/
 theorem Obligations.refines {State : Type} {e : Engine State} (o : Obligations e)
-    (cfg : Config) (valid : cfg.Valid) :
-    RequiredRefinement cfg e.step e.view (e.Reachable cfg)
+    (cfg : Config) (valid : cfg.Valid) (supported : e.supports cfg) (now : Nat)
+    (clock : e.clock now) :
+    RequiredRefinement cfg e.step e.view (e.Reachable cfg) e.takes
       e.security.crypto e.security.install e.security.receive e.security.send := by
   refine ⟨o.security, valid, ?_, ?_, ?_⟩
-  · obtain ⟨s, created⟩ := o.initializes cfg 0 valid
-    exact ⟨s, .initial 0 s valid created, (o.initial cfg 0 s valid created).1⟩
+  · obtain ⟨s, created⟩ := o.initializes cfg now valid supported clock
+    exact ⟨s, .initial now s valid created, (o.initial cfg now s valid created).1⟩
   · intro s message after reachable stepped
     exact ⟨.step s after message reachable stepped,
       o.step_sound cfg s message after reachable stepped⟩
-  · intro s message reachable enabled
-    obtain ⟨after, stepped⟩ := o.step_progress cfg s message reachable enabled
+  · intro s message reachable taken enabled
+    obtain ⟨after, stepped⟩ := o.step_progress cfg s message reachable taken enabled
     simp [stepped]
 
 /-! ### Codec and engine agreement
@@ -6018,15 +6043,17 @@ inductive MalformedInputs {State : Type} (e : Engine State) : Nat → State → 
       (rest : MalformedInputs e count middle after) : MalformedInputs e (count + 1) s after
 
 /-- Every length of the formerly allocating input schedule is a real sequence
-of successful calls, with exactly the starting projected machine at its end. -/
+of successful calls, with exactly the starting projected machine at its end.
+`holds`: the engine can be handed the empty packet in every state. -/
 theorem malformed6_no_growth {State : Type} {e : Engine State} (o : Obligations e)
+    (holds : ∀ s, e.takes s (.packet6 [] false))
     (cfg : Config) {s : State} (reachable : e.Reachable cfg s) (count : Nat) :
     ∃ after, MalformedInputs e count s after ∧ e.Reachable cfg after ∧
       e.view after = e.view s := by
   induction count generalizing s with
   | zero => exact ⟨s, .zero s, reachable, rfl⟩
   | succ count ih =>
-    obtain ⟨middle, taken⟩ := o.step_progress cfg s (.packet6 [] false) reachable
+    obtain ⟨middle, taken⟩ := o.step_progress cfg s (.packet6 [] false) reachable (holds s)
       (admitted_lower trivial ⟨_, .malformed6 _ [] false (by simp [WellFormed6])⟩)
     have same : e.view middle = e.view s := by
       have action := o.step_sound cfg s _ middle reachable taken
