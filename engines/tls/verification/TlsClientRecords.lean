@@ -632,6 +632,162 @@ theorem RecordsShape.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State} 
 #print axioms RecordsShape.commit
 #print axioms SendChunks.counters
 
+/-! ## The shape over every step -/
+
+theorem RecordsShape.consume {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {bytes : Bytes} {effects : List Effect} {work : Nat} (h : RecordsShape cfg c)
+    (consumed : Consume w k cfg c bytes d effects work) : RecordsShape cfg d := by
+  induction consumed with
+  | empty c => exact h
+  | «prefix» c bytes _ _ => exact h
+  | message _ _ _ _ _ _ _ _ _ _ _ _ received _ ih =>
+    cases received
+    have checked := ‹Good (handshakeChecks _ _ _ _ _ _)›
+    exact ih (h.commit ‹nextPhase _ _ _ _ = some _›
+      (shapeFactsK_of_checks checked (fun own => absurd own (Side.peer_ne _))))
+  | malformed _ _ _ _ _ _ _ _ abort => exact RecordsShape.abort abort
+  | unknown _ _ _ _ _ _ _ _ abort => exact RecordsShape.abort abort
+  | rejected _ _ _ _ _ _ _ _ _ _ _ abort => exact RecordsShape.abort abort
+  | boundary _ _ _ _ _ _ _ _ _ _ _ abort => exact RecordsShape.abort abort
+  | optional _ _ _ _ _ _ _ _ _ _ _ abort => exact RecordsShape.abort abort
+
+theorem RecordsShape.deliver {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {kind : UInt8} {bytes : Bytes} {effects : List Effect}
+    (h : RecordsShape cfg c) (delivered : Deliver w k cfg c kind bytes d effects) :
+    RecordsShape cfg d := by
+  cases delivered
+  case handshake =>
+    rename_i consumed
+    exact h.consume consumed
+  case fatal => exact RecordsShape.erase cfg c
+  case rejected => exact RecordsShape.abort (by assumption)
+  all_goals exact h
+
+theorem RecordsShape.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {r : TLSPlaintext} {effects : List Effect} (h : RecordsShape cfg c)
+    (received : ReceiveRecord w k cfg c r d effects) : RecordsShape cfg d := by
+  cases received
+  case plain =>
+    rename_i delivered
+    exact h.deliver delivered
+  case encrypted =>
+    rename_i delivered
+    exact RecordsShape.deliver
+      (RecordsShape.bumpRead (cfg := cfg) (c := { c with earlySkipEnded := true }) h) delivered
+  case badHeader => exact RecordsShape.abort (by assumption)
+  case badMac => exact RecordsShape.abort (by assumption)
+  case badInner => exact RecordsShape.abort (by assumption)
+  case skipExceeded => exact RecordsShape.abort (by assumption)
+  case exhausted => exact RecordsShape.abort (by assumption)
+  all_goals exact h
+
+theorem RecordsShape.localFlight {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {messages : List Body} {effects : List Effect} (h : RecordsShape cfg c)
+    (flight : LocalFlight w k cfg c messages d effects) : RecordsShape cfg d := by
+  induction flight with
+  | last _ _ _ order checked sender _ =>
+    exact h.commit order (shapeFactsK_of_checks checked (fun _ => sender))
+  | more _ _ _ _ _ _ _ order checked sender _ _ ih =>
+    exact ih (h.commit order (shapeFactsK_of_checks checked (fun _ => sender)))
+
+
+/-- A flight's final state keeps the shape: `sentFlight` takes the planned
+state's fields, the write key of the planned epoch, and an early write key
+only where the planned state has one. -/
+theorem RecordsShape.flightSent {cfg : Config} {c planned sent : State} {n : Nat}
+    (hc : RecordsShape cfg c) (h : RecordsShape cfg planned) (move : CountersMove c sent n) :
+    RecordsShape cfg (sentFlight c planned sent) := by
+  intro client
+  obtain ⟨_, _, _, c4, _, _⟩ := hc client
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h client
+  obtain ⟨_, epoch, early, _, _⟩ := move
+  have writeEpoch : (sentFlight c planned sent).write.epoch = planned.write.epoch := by
+    unfold sentFlight
+    dsimp only
+    split
+    · rename_i same; exact epoch.trans same.symm
+    · rfl
+  have earlyKey : ∀ t, (sentFlight c planned sent).earlyWrite = some t →
+      planned.earlyWrite.isSome = true ∧ t.epoch = .early := by
+    intro t ht
+    unfold sentFlight at ht
+    dsimp only at ht
+    split at ht
+    · rename_i plannedSome
+      refine ⟨plannedSome, ?_⟩
+      split at ht
+      · obtain ⟨u, hu, eu⟩ := early t ht
+        exact eu.trans (c4 u hu).1
+      · exact (h4 t ht).1
+    · cases ht
+  refine ⟨h1, h2, ?_, ?_, ?_, ?_⟩
+  · intro hs
+    exact ⟨writeEpoch.trans (h3 hs).1, (h3 hs).2⟩
+  · intro t ht
+    obtain ⟨some_, et⟩ := earlyKey t ht
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp some_
+    exact ⟨et, (h4 v hv).2⟩
+  · intro late
+    cases ht : (sentFlight c planned sent).earlyWrite with
+    | none => rfl
+    | some t =>
+      have := (earlyKey t ht).1
+      rw [h5 late] at this
+      cases this
+  · intro after some_
+    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp some_
+    exact h6 after (earlyKey t ht).1
+
+theorem RecordsShape.step {w : Codec} {k : Crypto} {cfg : Config}
+    {c d : State} {input : Input} {effects : List Effect} (h : RecordsShape cfg c)
+    (step : Step w k cfg c input d effects) : RecordsShape cfg d := by
+  cases step
+  case receive =>
+    rename_i received
+    exact h.receiveRecord received
+  case malformedRecord => exact RecordsShape.abort (by assumption)
+  case send =>
+    rename_i order checked sender _ chunks _ _ emit
+    have same := chunks.same
+    exact emit.preserve _ (fun _ _ h => h)
+      ((h.move chunks.counters).commit ((nextPhase_same same _ _).trans order)
+        ((shapeFactsK_of_checks checked (fun _ => sender)).same same))
+  case sendFlight =>
+    rename_i flight chunks _ _ emit
+    exact emit.preserve _ (fun _ _ h => h)
+      (h.flightSent (h.localFlight flight) chunks.counters)
+  case abortNegotiation => exact RecordsShape.abort (by assumption)
+  case invalidSelectedBinder => exact RecordsShape.abort (by assumption)
+  case invalidSelectedBinderFlight => exact RecordsShape.abort (by assumption)
+  case application =>
+    have after := h.move (‹SendRecord _ _ _ _ _ _ _ _›).counters
+    exact after
+  case earlyApplication =>
+    have after := h.move (‹SendRecord _ _ _ _ _ _ _ _›).counters
+    exact after
+  case close =>
+    have after := h.move (‹SendRecord _ _ _ _ _ _ _ _›).counters
+    exact after
+  case cancel =>
+    have after := h.move (‹SendRecord _ _ _ _ _ _ _ _›).counters
+    exact after
+  case truncatedEnd => exact RecordsShape.erase cfg c
+  case transportFailure => exact RecordsShape.erase cfg c
+  case internalFailure => exact RecordsShape.abort (by assumption)
+  all_goals exact h
+
+theorem Reachable.recordsShape {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoint}
+    (reach : Reachable w k cfg e) : RecordsShape cfg e.connection := by
+  induction reach with
+  | initial => exact RecordsShape.start cfg _
+  | step _ transition ih =>
+    cases transition
+    case input => exact ih.step ‹Step _ _ _ _ _ _ _›
+    all_goals exact ih
+
+#print axioms RecordsShape.step
+#print axioms Reachable.recordsShape
+
 end
 
 end TlsEngine
