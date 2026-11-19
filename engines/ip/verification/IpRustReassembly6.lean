@@ -65,8 +65,9 @@ def TopReceive (cfg : IpSpec.Config) (m : IpSpec.Machine) (p0 : List UInt8) (lm 
 /-- The walk of the received packet `p0` (the message `.packet6 p0 lm`) from
 `m` has come to the packet `p` at `at_`, from the spec state `m1`: the spec
 results from here are exactly those of the whole packet. The packet holds
-what the walk reads, the header walked from follows the IPv6 header, and the
-octet that named it comes before it. -/
+what the walk reads, the header walked from follows the IPv6 header and
+starts within the packet's limit, and the octet that named it comes before
+it. -/
 structure Walk6 (cfg : IpSpec.Config) (m : IpSpec.Machine) (p0 : List UInt8) (lm : Bool)
     (m1 : IpSpec.Machine) (p : List UInt8) (at_ : receive6.Walking) : Prop where
   wf : IpSpec.WellFormed6 p0
@@ -75,6 +76,7 @@ structure Walk6 (cfg : IpSpec.Config) (m : IpSpec.Machine) (p0 : List UInt8) (lm
   limit : at_.limit.val = 40 + IpSpec.payloadLength6 p
   header : 40 ≤ at_.position.val
   before : at_.field.val < at_.position.val
+  bounded : at_.position.val ≤ at_.limit.val
   into : ∀ mid, ReceiveAt cfg m1 p at_ mid → TopReceive cfg m p0 lm mid
   back : ∀ mid, TopReceive cfg m p0 lm mid → ReceiveAt cfg m1 p at_ mid
 
@@ -478,7 +480,8 @@ theorem fragment6_atomic {Draft : Type} {draft : Draft → List U8} {Q S F H : U
   · rw [run, ite_eq_right (by simp [whole]), ite_eq_right (by rw [finishv]; simp [whole]; omega),
       ite_eq_left whole.1, ite_eq_right (by simp [whole])]
   · refine ⟨w.wf, w.addressed, w.inside, w.limit, by simp only [afterFragment]; omega,
-      by simp only [afterFragment]; omega, fun mid h => w.into mid ?_, fun mid top => ?_⟩
+      by simp only [afterFragment]; omega, by simp only [afterFragment]; omega,
+      fun mid h => w.into mid ?_, fun mid top => ?_⟩
     · unfold ReceiveAt afterFragment at h
       simp only [firstOf] at h
       rw [nhv, eightv] at h
@@ -495,21 +498,57 @@ theorem u8_is (x : U8) (n : Nat) (y : U8) (hy : y.val = n) : x = y ↔ x.val = n
   rw [← hy]
   exact ⟨fun h => h ▸ rfl, UScalar.eq_of_val_eq⟩
 
+/-- `byte_after p at_ k` is the octet `k` after `at_` as the spec reads it
+(`byteAt`: zero past the end), for every `at_` and `k`: the Rust never forms
+`at_ + k` past the end of the slice. -/
+theorem byte_after_spec (p : Slice U8) (at_ k : Usize) :
+    ∃ b, walk6.byte_after p at_ k = ok b ∧
+      b.val = byteAt (octets p.val) (at_.val + k.val) := by
+  have past : ∀ i, p.val.length ≤ i → byteAt (octets p.val) i = 0 := by
+    intro i hi
+    have : (octets p.val)[i]? = none := by
+      rw [List.getElem?_eq_none_iff, octets_length]; exact hi
+    simp [FictionetSpec.Ip.byteAt, this]
+  have lv : (Slice.len p).val = p.val.length := Slice.len_val p
+  have cap := Slice.length_ineq p
+  unfold walk6.byte_after
+  by_cases h1 : at_.val < p.val.length
+  · rw [ite_eq_left ((UScalar.lt_equiv _ _).mpr (by rw [lv]; exact h1))]
+    obtain ⟨d, hd, hdv⟩ := ok_of_spec
+      (Usize.sub_spec (x := Slice.len p) (y := at_) (by rw [lv]; omega))
+    have dv : d.val = p.val.length - at_.val := by rw [hdv.1, lv]
+    simp only [hd, bind_ok]
+    by_cases h2 : k.val < p.val.length - at_.val
+    · rw [ite_eq_left ((UScalar.lt_equiv _ _).mpr (by rw [dv]; exact h2))]
+      obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := k) (by omega))
+      have iv : i.val = at_.val + k.val := by simpa using hiv
+      obtain ⟨x, hx, hxv⟩ := ok_of_spec
+        (Slice.index_usize_spec p i (by simp only [Slice.length]; omega))
+      refine ⟨x, by simp only [hi, bind_ok, hx], ?_⟩
+      have il : i.val < (octets p.val).length := by rw [octets_length]; omega
+      have ip : i.val < p.val.length := by rw [octets_length] at il; exact il
+      rw [← iv, hxv]
+      simp only [FictionetSpec.Ip.byteAt, octets]
+      rw [List.getElem?_map, List.getElem?_eq_getElem ip]
+      simp [octet_toNat]
+    · rw [ite_eq_right (fun h => h2 (by have := (UScalar.lt_equiv _ _).mp h; rw [dv] at this; exact this))]
+      exact ⟨_, rfl, by rw [past _ (by omega)]; rfl⟩
+  · rw [ite_eq_right (fun h => h1 (by have := (UScalar.lt_equiv _ _).mp h; rw [lv] at this; exact this))]
+    exact ⟨_, rfl, by rw [past _ (by omega)]; rfl⟩
+
 /-- The length `passed_header` gives a header the first-fragment walk passes
 through: the Fragment header 8, AH `4 * (Payload Len + 2)`, the options and
 Routing headers `8 * (Hdr Ext Len + 1)`, anything else 0. -/
-theorem passed_header_spec (area : Slice U8) (nh : U8) (at_ : Usize)
-    (hat : at_.val + 1 ≤ Usize.max) :
+theorem passed_header_spec (area : Slice U8) (nh : U8) (at_ : Usize) :
     ∃ size, walk6.passed_header area nh at_ = ok size ∧
       size.val = (if nh.val = 44 then 8
         else if nh.val = 51 then 4 * (byteAt (octets area.val) (at_.val + 1) + 2)
         else if nh.val = 0 ∨ nh.val = 43 ∨ nh.val = 60 then
           8 * (byteAt (octets area.val) (at_.val + 1) + 1)
         else 0) := by
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-  have iv : i.val = at_.val + 1 := by simpa using hiv
-  obtain ⟨b, hb, hbv⟩ := byte_at_spec area i
-  rw [iv] at hbv
+  obtain ⟨b, hb, hbv⟩ := byte_after_spec area at_ 1#usize
+  have one : (1#usize).val = 1 := rfl
+  rw [one] at hbv
   have bl : b.val < 256 := by rw [hbv]; exact IpSpec.Reassembly6.byteAt_lt _ _
   have cb : (UScalar.cast .Usize b).val = b.val := U8.cast_Usize_val_eq b
   unfold walk6.passed_header
@@ -523,7 +562,7 @@ theorem passed_header_spec (area : Slice U8) (nh : U8) (at_ : Usize)
       (Usize.add_spec (x := UScalar.cast .Usize b) (y := 2#usize) (by rw [cb]; scalar_tac))
     obtain ⟨k, hk, hkv⟩ := ok_of_spec
       (Usize.mul_spec (x := 4#usize) (y := j) (by rw [hjv, cb]; scalar_tac))
-    refine ⟨k, by simp only [hi, bind_ok, hb, lift, hj, hk], ?_⟩
+    refine ⟨k, by simp only [hb, bind_ok, lift, hj, hk], ?_⟩
     rw [hkv, hjv, cb, hbv]
     simp [h51]
   rw [ite_eq_right (fun h => h51 ((u8_is nh 51 51#u8 rfl).mp h))]
@@ -535,7 +574,7 @@ theorem passed_header_spec (area : Slice U8) (nh : U8) (at_ : Usize)
       (Usize.add_spec (x := UScalar.cast .Usize b) (y := 1#usize) (by rw [cb]; scalar_tac))
     obtain ⟨k, hk, hkv⟩ := ok_of_spec
       (Usize.mul_spec (x := 8#usize) (y := j) (by rw [hjv, cb]; scalar_tac))
-    refine ⟨k, by simp only [hi, bind_ok, hb, lift, hj, hk], ?_⟩
+    refine ⟨k, by simp only [hb, bind_ok, lift, hj, hk], ?_⟩
     rw [hkv, hjv, cb, hbv]
     simp [h44, h51, hx]
   · have hc : ¬ (((nh = 0#u8) || (nh = 43#u8)) || (nh = 60#u8)) = true := by
@@ -556,7 +595,7 @@ theorem byteAt_slice_rest (l : List UInt8) (a i : Nat) :
 `at_` on (RFC 9293 3.1 Data Offset, RFC 768, RFC 4443, RFC 4303 2, RFC 791
 3.1, RFC 8200 3): the configuration names no other length. -/
 theorem upper_header_size_spec (c : config.Config) (Q S F H : Usize) (area : Slice U8) (nh : U8)
-    (at_ : Usize) (hat : at_.val + 12 ≤ Usize.max) :
+    (at_ : Usize) :
     ∃ u, walk6.upper_header_size area nh at_ = ok u ∧
       u.val = FictionetSpec.Ip.upperHeaderSize
         (IpSpec.Interface.protocolConfig6 (conf c Q S F H)) nh.val
@@ -569,8 +608,7 @@ theorem upper_header_size_spec (c : config.Config) (Q S F H : Usize) (area : Sli
   unfold walk6.upper_header_size
   by_cases h6 : nh.val = 6
   · rw [ite_eq_left ((u8_is nh 6 6#u8 rfl).mpr h6)]
-    obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 12#usize) (by scalar_tac))
-    obtain ⟨b, hb, hbv⟩ := byte_at_spec area i
+    obtain ⟨b, hb, hbv⟩ := byte_after_spec area at_ 12#usize
     obtain ⟨t, ht, htv⟩ := ok_of_spec
       (U8.ShiftRight_IScalar_spec (x := b) (y := 4#i32) (by decide) (by decide))
     have tv : t.val = b.val / 16 := by rw [htv.1, Nat.shiftRight_eq_div_pow]; rfl
@@ -579,8 +617,8 @@ theorem upper_header_size_spec (c : config.Config) (Q S F H : Usize) (area : Sli
     obtain ⟨o, ho, hov⟩ := ok_of_spec
       (Usize.mul_spec (x := 4#usize) (y := UScalar.cast .Usize t) (by rw [ct, tv]; scalar_tac))
     have ov : o.val = 4 * (byteAt rest 12 / 16) := by
-      rw [hov, ct, tv, hbv, b12, show i.val = at_.val + 12 by simpa using hiv]; simp
-    simp only [hi, bind_ok, hb, ht, lift, ho]
+      rw [hov, ct, tv, hbv, show (12#usize).val = 12 from rfl, b12]; simp
+    simp only [hb, bind_ok, ht, lift, ho]
     refine ⟨if o > 20#usize then o else 20#usize, by split <;> rfl, ?_⟩
     simp only [FictionetSpec.Ip.upperHeaderSize, h6, ↓reduceIte]
     split
@@ -658,33 +696,34 @@ theorem header_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8) (l
     exact ⟨_, rfl, by simp [h59]⟩
   rw [ite_eq_right (fun h => h59 ((u8_is nh 59 59#u8 rfl).mp h))]
   simp only [h59, ↓reduceIte]
-  obtain ⟨size, hsize, hsizev⟩ := passed_header_spec p nh at_ (by scalar_tac)
+  obtain ⟨size, hsize, hsizev⟩ := passed_header_spec p nh at_
   rw [hsize, bind_ok]
   have bb : byteAt (octets p.val) (at_.val + 1) < 256 := IpSpec.Reassembly6.byteAt_lt _ _
+  obtain ⟨d, hd, hdv⟩ := ok_of_spec (Usize.sub_spec (x := limit) (y := at_) hat)
+  have dv : d.val = limit.val - at_.val := hdv.1
   by_cases ext : nh.val = 0 ∨ nh.val = 43 ∨ nh.val = 60 ∨ nh.val = 44 ∨ nh.val = 51
   · have nz : size.val ≠ 0 := by
       rw [hsizev]; split <;> (try split) <;> (try split) <;> omega
     rw [ite_eq_right (fun h => nz (by rw [h]; rfl)), ite_eq_left ext]
-    obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 2#usize) (by scalar_tac))
-    obtain ⟨j, hj, hjv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := size)
-      (by rw [hsizev]; split <;> (try split) <;> (try split) <;> scalar_tac))
     have sizeEq : size.val = (if nh.val = 44 then 8 else if nh.val = 51 then
         4 * (byteAt (octets p.val) (at_.val + 1) + 2)
         else 8 * (byteAt (octets p.val) (at_.val + 1) + 1)) := by
       rw [hsizev]
       by_cases a : nh.val = 44 <;> by_cases b : nh.val = 51 <;> simp [a, b]
       omega
-    simp only [hi, hj, bind_ok]
-    have gtv : ((i > limit) || (j > limit)) = true ↔
+    simp only [hd, bind_ok]
+    have gtv : ((d < 2#usize) || (d < size)) = true ↔
         (at_.val + 2 > limit.val ∨ at_.val + size.val > limit.val) := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq, gt_iff_lt, UScalar.lt_equiv]
-      rw [hiv, hjv]; simp
+      simp only [Bool.or_eq_true, decide_eq_true_eq, UScalar.lt_equiv, dv,
+        show (2#usize).val = 2 from rfl]
+      omega
     rw [← sizeEq]
     by_cases out : at_.val + 2 > limit.val ∨ at_.val + size.val > limit.val
     · rw [ite_eq_left (gtv.mpr out), ite_eq_left out]
       exact ⟨_, rfl, by simp⟩
     rw [ite_eq_right (mt gtv.mp out), ite_eq_right out]
-    have jv : j.val = at_.val + size.val := by rw [hjv]
+    obtain ⟨j, hj, hjv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := size) (by omega))
+    have jv : j.val = at_.val + size.val := by simpa using hjv
     by_cases a51 : nh.val = 51
     · rw [ite_eq_left ((u8_is nh 51 51#u8 rfl).mpr a51)]
       obtain ⟨r, hr, hrv⟩ := ok_of_spec (Usize.rem_spec (x := size) (y := 8#usize) (by simp))
@@ -699,11 +738,11 @@ theorem header_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8) (l
         exact ⟨_, rfl, by simp⟩
       rw [ite_eq_right (mt badv.mp bad), ite_eq_right (fun h => bad h.2)]
       obtain ⟨b, hb, hbv⟩ := byte_at_spec p at_
-      refine ⟨walk6.HeaderStep.Next b j, by simp only [hb, bind_ok], by omega, ?_⟩
+      refine ⟨walk6.HeaderStep.Next b j, by simp only [hb, bind_ok, hj], by omega, ?_⟩
       rw [hbv, jv]
     · rw [ite_eq_right (fun h => a51 ((u8_is nh 51 51#u8 rfl).mp h)), ite_eq_right (fun h => a51 h.1)]
       obtain ⟨b, hb, hbv⟩ := byte_at_spec p at_
-      refine ⟨walk6.HeaderStep.Next b j, by simp only [hb, bind_ok], by omega, ?_⟩
+      refine ⟨walk6.HeaderStep.Next b j, by simp only [hb, bind_ok, hj], by omega, ?_⟩
       rw [hbv, jv]
   · have z : size.val = 0 := by
       rw [hsizev]; simp only [not_or] at ext; simp [ext]
@@ -713,7 +752,7 @@ theorem header_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8) (l
         (by simp [Slice.length]; omega))
     have harea' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
         { «end» := limit } = ok area := by simpa [core.slice.index.Slice.index] using harea
-    obtain ⟨u, hu, huv⟩ := upper_header_size_spec c Q S F H area nh at_ (by scalar_tac)
+    obtain ⟨u, hu, huv⟩ := upper_header_size_spec c Q S F H area nh at_
     have rest : FictionetSpec.Ip.slice (octets area.val) at_.val ((octets area.val).length - at_.val) =
         FictionetSpec.Ip.slice (octets p.val) at_.val (limit.val - at_.val) := by
       have al : area.val.length = limit.val := by simpa [Slice.length] using harealen
@@ -721,49 +760,55 @@ theorem header_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8) (l
       simp [FictionetSpec.Ip.slice, octets, List.slice, List.map_take,
         List.drop_take]
     rw [rest] at huv
-    have uSmall : u.val ≤ 1024 := by
-      rw [huv]
-      simp only [FictionetSpec.Ip.upperHeaderSize, IpSpec.Interface.protocolConfig6, conf]
-      have := IpSpec.Reassembly6.byteAt_lt
-        (FictionetSpec.Ip.slice (octets p.val) at_.val (limit.val - at_.val)) 12
-      split_ifs <;> simp <;> omega
-    obtain ⟨k, hk, hkv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := u) (by scalar_tac))
-    refine ⟨walk6.HeaderStep.Done (decide (k ≤ limit)), by simp only [harea', bind_ok, hu, hk], ?_⟩
+    refine ⟨walk6.HeaderStep.Done (decide (u ≤ d)), by simp only [harea', bind_ok, hu, hd], ?_⟩
     simp only
     rw [← huv]
     by_cases le : at_.val + u.val ≤ limit.val
     · rw [ite_eq_left le]
-      simp [UScalar.le_equiv, hkv, le]
+      have : u ≤ d := (UScalar.le_equiv _ _).mpr (by rw [dv]; omega)
+      simp [this]
     · rw [ite_eq_right le]
-      simp [UScalar.le_equiv, hkv, le]
+      have : ¬ u ≤ d := fun h => le (by have := (UScalar.le_equiv _ _).mp h; rw [dv] at this; omega)
+      simp [this]
 
-/-- `headers_included`'s loop with `left` steps to go, against
-`firstHeaderEnd` with that much fuel. -/
-theorem headers_included_loop_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
+/-- `headers_end`'s loop with `left` steps to go after the one it takes,
+against `firstHeaderEnd` with `left + 1` fuel. -/
+theorem headers_end_loop_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
     (limit : Usize) (hl : limit.val ≤ p.val.length) (small : limit.val ≤ 65575) :
     ∀ (fuel : Nat) (left : Usize) (nh : U8) (at_ : Usize), left.val = fuel → at_.val ≤ limit.val →
-      walk6.headers_included_loop p limit left nh at_ =
-        ok (IpSpec.firstHeaderEnd (conf c Q S F H) (octets p.val) limit.val fuel nh.val at_.val).isSome
+      walk6.headers_end_loop at_ p limit left nh =
+        ok (IpSpec.firstHeaderEnd (conf c Q S F H) (octets p.val) limit.val (fuel + 1) nh.val
+          at_.val).isSome
   | 0, left, nh, at_, hf, hat => by
-    rw [walk6.headers_included_loop]
-    have : ¬ left > 0#usize := fun h => by have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
-    rw [ite_eq_right this]
-    simp [IpSpec.firstHeaderEnd]
+    rw [walk6.headers_end_loop]
+    obtain ⟨hs, hhs, hsv⟩ := header_step_spec c Q S F H p limit nh at_ hl small hat 0
+    simp only [hhs, bind_ok]
+    cases hs with
+    | Done b => simp only at hsv; rw [hsv]
+    | Next nh' pos' =>
+      obtain ⟨-, e⟩ := hsv
+      simp only
+      rw [e]
+      have z : left = 0#usize := UScalar.eq_of_val_eq (by rw [hf]; rfl)
+      rw [ite_eq_left z]
+      simp [IpSpec.firstHeaderEnd]
   | fuel + 1, left, nh, at_, hf, hat => by
-    rw [walk6.headers_included_loop]
-    have pos : left > 0#usize := (UScalar.lt_equiv _ _).mpr (by simp; omega)
-    rw [ite_eq_left pos]
-    obtain ⟨l1, hl1, hl1v⟩ := ok_of_spec (Usize.sub_spec (x := left) (y := 1#usize) (by simp; omega))
-    obtain ⟨hs, hhs, hsv⟩ := header_step_spec c Q S F H p limit nh at_ hl small hat fuel
-    simp only [hl1, bind_ok, hhs]
+    rw [walk6.headers_end_loop]
+    obtain ⟨hs, hhs, hsv⟩ := header_step_spec c Q S F H p limit nh at_ hl small hat (fuel + 1)
+    simp only [hhs, bind_ok]
     cases hs with
     | Done b => simp only at hsv; rw [hsv]
     | Next nh' pos' =>
       obtain ⟨le, e⟩ := hsv
       simp only
       rw [e]
-      exact headers_included_loop_spec c Q S F H p limit hl small fuel l1 nh' pos'
-        (by simp at hl1v; omega) le
+      have nz : ¬ left = 0#usize := fun h => by rw [h] at hf; simp at hf
+      rw [ite_eq_right nz]
+      obtain ⟨l1, hl1, hl1v⟩ := ok_of_spec (Usize.sub_spec (x := left) (y := 1#usize)
+        (by simp; omega))
+      simp only [hl1, bind_ok]
+      exact headers_end_loop_spec c Q S F H p limit hl small fuel l1 nh' pos'
+        (by have := hl1v.1; simp at this; omega) le
 
 /-- RFC 8200 4.5: `headers_included` is the spec's `headersIncluded`: the
 offset-zero fragment holds every header through the upper-layer header. -/
@@ -772,14 +817,17 @@ theorem headers_included_spec (c : config.Config) (Q S F H : Usize) (p : Slice U
     (room : fp.val + 8 ≤ limit.val) :
     walk6.headers_included p limit fp =
       ok (IpSpec.headersIncluded (conf c Q S F H) (octets p.val) limit.val fp.val) := by
-  unfold walk6.headers_included
-  obtain ⟨left, hleft, hleftv⟩ := ok_of_spec (Usize.add_spec (x := limit) (y := 1#usize)
-    (by scalar_tac))
+  unfold walk6.headers_included walk6.headers_end
+  have np : ¬ fp > limit := fun h => by have := (UScalar.lt_equiv _ _).mp h; omega
+  rw [ite_eq_right np]
+  obtain ⟨d, hd, hdv⟩ := ok_of_spec (Usize.sub_spec (x := limit) (y := fp) (by omega))
+  have short : ¬ d < 8#usize := fun h => by
+    have := (UScalar.lt_equiv _ _).mp h; rw [hdv.1] at this; simp at this; omega
   obtain ⟨nh, hnh, hnhv⟩ := byte_at_spec p fp
   obtain ⟨at8, hat8, hat8v⟩ := ok_of_spec (Usize.add_spec (x := fp) (y := 8#usize) (by scalar_tac))
-  simp only [hleft, bind_ok, hnh, hat8]
-  rw [headers_included_loop_spec c Q S F H p limit hl small (limit.val + 1) left nh at8
-    (by simpa using hleftv) (by simp at hat8v; omega)]
+  simp only [hd, bind_ok, short, ↓reduceIte, hnh, hat8]
+  rw [headers_end_loop_spec c Q S F H p limit hl small limit.val limit nh at8 rfl
+    (by simp at hat8v; omega)]
   simp only [IpSpec.headersIncluded, IpSpec.fragNext, hnhv]
   simp at hat8v
   rw [hat8v]
@@ -1785,6 +1833,7 @@ end IpRust
 #print axioms IpRust.fragment6_front
 #print axioms IpRust.receive6_atomic_inv
 #print axioms IpRust.fragment6_atomic
+#print axioms IpRust.byte_after_spec
 #print axioms IpRust.headers_included_spec
 #print axioms IpRust.fragment6_oversizeDrop
 #print axioms IpRust.collision_spec
