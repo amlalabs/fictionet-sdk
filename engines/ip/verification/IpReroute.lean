@@ -753,7 +753,8 @@ theorem redirect_storage (s : Machine) (v : Bool) (sender destination : List UIn
     (s.redirect v sender destination tos gateway).storage +
         storageList (fun e => e.2.length) (s.failed.filter (· == (v, sender))) =
       s.storage + storageList (fun r => r.destination.length + gateway.length)
-        (s.routes.filter (fun r => r.redirected v sender destination tos && r.gateway != gateway)) := by
+        (s.routes.filter (fun r =>
+          r.redirected v sender destination tos && r.gateway != gateway)) := by
   have notices : ∀ rs : List Route,
       storageList Output.storage (rs.map (fun r => .routeChanged v r.destination r.tos gateway)) =
         storageList (fun r => r.destination.length + gateway.length) rs := by
