@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Up
-public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.Tcp_free
+public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Below
+public import FictionetEngineTcp.Groups.Tcp_output_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

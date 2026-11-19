@@ -13,6 +13,7 @@ the header is the four big-endian fields of the first 8 octets. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine Wire CodecMeaning CodecInputProofs
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpReceive
 
