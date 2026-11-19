@@ -192,6 +192,45 @@ variable {A B S P : Type} {T N : Usize}
   {view : Piece B → Tls.Bytes} {cfg : Config}
   {rust : Endpoint B A S P T N} {spec : TlsEngine.Endpoint}
 
+/-- Receive a close_notify authenticated by the regular key. If both
+notifications fit, consume that key's nonce and close the read half. If
+they do not fit, return the original record and unchanged endpoint, and
+rule out every spec transition for that record. -/
+theorem regular_close_step (w : Codec) (k : Crypto)
+    (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
+    (open_ : rust.read = .Open session) (reading : TlsEngine.ReadsRecords cfg spec.connection)
+    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
+    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
+      ok (.Ready ready, rust)) (owner : ready.original = wire)
+    (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
+    (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
+    (peeked : ready.payload = ok payload) (shape : payload.val = [level, 0#u8])
+    (kind : ready.content.kind = 21#u8) (selected : ready.content.opened_with = .Regular)
+    (authenticated : RegularRecord w k cfg spec.connection raw 21 [byte level, 0])
+    (advanced : Read A (Receive S))
+    (committed : ReadAReceive.commit inst session.state.state.state .Regular = ok advanced)
+    (noFragment : spec.connection.incomingFragment = [])
+    (fragment : (alloc.vec.Vec.deref session.state.state.state.state.receiver.fragments.buffer).val = [])
+    (retained : rest session.state.state session.tickets spec.connection →
+      rest { session.state.state with state := advanced } session.tickets
+        (CloseReceive.closed (deliveryState cfg spec.connection .Regular))) :
+    ∃ result next,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
+        rust wire scratch = ok (result, next) ∧
+      match result with
+      | .Taken _ => ∃ target, Transition w k cfg spec (.input (.record (bytes visible))) .silent target ∧
+          Control.Related octets rest (CloseReceive.effect view) cfg next target
+      | .Blocked returned _ => returned = wire ∧ next = rust ∧
+          ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
+      | .Handshake _ => False := by
+  refine CloseReceive.close_step_after_open w k inst reader writer rep session open_ reading wire visible scratch
+    ready previewed owner raw level payload decoded peeked shape kind ?_ advanced ?_ noFragment fragment ?_
+  · intro d out
+    simpa only [selected] using regular_receive_iff w k cfg spec.connection d raw 21 [byte level, 0] out authenticated
+  · simpa only [selected] using committed
+  · simpa only [selected] using retained
+
 /-- A staged regular application record takes exactly one output slot. On
 success the selected read state is committed and the exact owned plaintext
 appears at the tail. On refusal the original owner and endpoint are returned
@@ -290,6 +329,7 @@ theorem regular_application_step (w : Codec) (k : Crypto)
 
 #print axioms regular_receive_iff
 #print axioms regular_record_of_inspection
+#print axioms regular_close_step
 #print axioms regular_application_step
 
 end TlsRust.ApplicationReceive

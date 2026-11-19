@@ -26,7 +26,9 @@ private theorem good_content (w : Codec) (cfg : Config) (c : State) (level : UIn
     Good (contentChecks w cfg c 21 [level, 0]) := by
   simp [Good, contentChecks, noFragment, TlsEngine.decodeAlert]
 
-private theorem deliver_unique (w : Codec) (k : Crypto) (cfg : Config) (c d : State)
+/-- A well-formed close_notify with no buffered handshake bytes has one
+delivery result, with the read half closed and the notifications ordered. -/
+theorem close_delivery_exact (w : Codec) (k : Crypto) (cfg : Config) (c d : State)
     (level : UInt8) (out : List TlsEngine.Effect) (noFragment : c.incomingFragment = [])
     (delivery : Deliver w k cfg c 21 [level, 0] d out) :
     d = closed c ∧ out = effects := by
@@ -61,7 +63,7 @@ private theorem record_unique (w : Codec) (k : Crypto) (cfg : Config) (c d : Sta
     d = closed c ∧ out = effects := by
   have noFault := (TlsEngine.fault_eq_none _).mpr (record_checks cfg c version level unprotected)
   cases received with
-  | plain _ _ _ _ _ _ delivery => exact deliver_unique w k cfg _ _ level _ noFragment delivery
+  | plain _ _ _ _ _ _ delivery => exact close_delivery_exact w k cfg _ _ level _ noFragment delivery
   | badHeader _ _ _ _ bad _ _ =>
     rw [noFault] at bad
     contradiction
@@ -91,7 +93,7 @@ private theorem no_room (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngin
     | receive _ _ parsedRaw _ _ _ _ parsed taken =>
       have same := Except.ok.inj (parsed.symm.trans decoded)
       subst parsedRaw
-      obtain ⟨rfl, rfl⟩ := deliver_unique w k cfg prepared _ level _ noFragment (receive _ _ taken)
+      obtain ⟨rfl, rfl⟩ := close_delivery_exact w k cfg prepared _ level _ noFragment (receive _ _ taken)
       exact full (by simpa [closed, stillActive, effects] using capacity)
 
 private theorem prepared_read_state (cfg : Config) (c : State) (key : OpenedWith) :

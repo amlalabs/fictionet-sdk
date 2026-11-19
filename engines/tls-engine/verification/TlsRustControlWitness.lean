@@ -1034,6 +1034,174 @@ theorem protected_application_receive_witness :
 
 #print axioms protected_application_receive_witness
 
+private def protectedCloseWire : Slice U8 :=
+  Slice.from [23#u8, 3#u8, 3#u8, 0#u8, 4#u8, 1#u8, 0#u8, 21#u8, 0#u8] (by scalar_tac)
+
+/-- Authenticate a padded close_notify with the connected client's read key.
+The translated call consumes the nonce, closes the read half and leaves both
+notifications in order. -/
+theorem protected_close_receive_witness :
+    let wire : fictionet_core.piece.Piece Own := ⟨protectedCloseWire, 0#usize, 9#usize⟩
+    let target : TlsEngine.Endpoint :=
+      ⟨CloseReceive.closed (RecordIntake.deliveryState config connected .Regular), CloseReceive.effects⟩
+    ∃ (session retained : AppSession) (start next : AppMachine) (scratch reuse : read.RecordScratch)
+      (traffic : record.Traffic Unit),
+      Transport.new (Output (delivery.Received Own)) 16#usize session 0#u64 = ok (some start) ∧
+      read.RecordScratch.new = ok scratch ∧
+      delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
+        sliceRef sliceMut fixtureAead start wire scratch = ok (.Taken reuse, next) ∧
+      TlsEngine.Transition codec crypto config ⟨connected, []⟩
+        (.input (.record (bytes protectedCloseWire))) .silent target ∧
+      QueueProofs.Holds next.output [.Protocol (.Protocol (.PeerAlert 0#u8)), .Protocol (.Protocol .CleanEnd)] ∧
+      next.read = .Closed retained ∧ retained.state.state.state.key = .Protected (.Application false) traffic ∧
+      Sequence.count traffic = 1 := by
+  dsimp only
+  let wire : fictionet_core.piece.Piece Own := ⟨protectedCloseWire, 0#usize, 9#usize⟩
+  let raw : Tls.TLSPlaintext := ⟨23, 771, [1, 0, 21, 0]⟩
+  let header : record.Header := ⟨23#u8, 771#u16, 4#usize⟩
+  let content : read.RecordContent := ⟨21#u8, 2#usize, .Application false, .Regular⟩
+  let iv := Array.repeat 12#usize 0#u8
+  let key : record.Traffic Unit := ⟨(), iv, 0#u64, .Records 1024#u64, 0#usize, false⟩
+  let after := RecordIntake.deliveryState config connected .Regular
+  obtain ⟨cache, _, ticketsEmpty⟩ := setupTickets
+  obtain ⟨fragments, _, fragmentEmpty⟩ := TableProofs.ok_of_spec (Reassembly.starts (alloc.vec.Vec.new U8))
+  let rx : AppReader := ⟨.Protected (.Application false) key, none, .Regular, 0#u64, 0#u64,
+    ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ()⟩⟩
+  let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
+  let session : AppSession := ⟨⟨⟨.Client, some heldHello, true, true, false⟩, keys,
+    ⟨.Plaintext, false, rx⟩⟩, cache⟩
+  let rest : write.Write Unit AppReader → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun dir cache c => Reassembly.Held dir.state.state.receiver.fragments c.incomingFragment ∧
+      cache.len.val = c.tickets.length ∧ ∃ traffic,
+        dir.state.key = .Protected (.Application false) traffic ∧ Sequence.count traffic = c.read.sequence
+  have rel : Live view rest config session connected := by
+    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩,
+      fragmentEmpty, ticketsEmpty, key, rfl, rfl⟩
+  obtain ⟨queue, queueCreated, holds⟩ := QueueProofs.new_spec
+    (transport.Effect (Output (delivery.Received Own))) 16#usize
+  let start : AppMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
+  have built : Transport.new (Output (delivery.Received Own)) 16#usize session 0#u64 = ok (some start) := by
+    simp [Transport.new, SendCursor.new, queueCreated, start]
+  have opened : start.read = .Open session := rfl
+  have rep : Related view rest (CloseReceive.effect receivedBytes) config start ⟨connected, []⟩ :=
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, rel⟩, [], holds, rfl, TransportProofs.cursor_starts _⟩
+  have visible : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef wire =
+      ok protectedCloseWire := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, wire,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, protectedCloseWire]
+  have decoded : TlsEngine.decodeRecord (bytes protectedCloseWire) = .ok raw := by decide +kernel
+  have framed : record.decode protectedCloseWire = ok (.Ok header) := by
+    obtain ⟨parsed, ran, agrees, width⟩ := TableProofs.ok_of_spec (decode_agrees protectedCloseWire)
+    rw [decoded] at agrees
+    cases parsed with
+    | Err error => cases error <;> simp [frame] at agrees
+    | Ok result =>
+      have fields := Except.ok.inj agrees
+      have kind := (ReadHeader.kind_eq result 23#u8).mp (congrArg Tls.TLSPlaintext.ctype fields)
+      have v := congrArg (fun frame : Tls.TLSPlaintext => frame.legacyRecordVersion.toNat) fields
+      change (UInt16.ofNat result.version.val).toNat = 771 at v
+      have version : result.version = 771#u16 := UScalar.eq_of_val_eq
+        (by simpa [UInt16.toNat_ofNat, Nat.mod_eq_of_lt result.version.lt_succ_max] using v)
+      have size : result.length = 4#usize := UScalar.eq_of_val_eq (width result rfl)
+      have equal : result = header := by cases result; simp_all [header]
+      simpa only [equal] using ran
+  have framedInput : read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open
+      fixtureAead sliceRef start wire = ok (.Body header wire, start) := by
+    simp [read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.content_header_fault,
+      write.TransportSessionConnectionBWritePTOutputN.receive_record_prefix,
+      write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
+      write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
+      control.TransportSessionConnectionPTOutputN.frame_record,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      Transport.read_state, Transport.live_mut, start, session, rx, visible, framed, header,
+      read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
+      record.CIPHERTEXT_LIMIT]
+  obtain ⟨⟨verdict, edited⟩, openedBody, disposition⟩ := TableProofs.ok_of_spec
+    (ReadBody.inspect_regular fixtureAead rx key (.Application false) rfl _ fixture_opens protectedCloseWire header rfl)
+  have openedBytes : ReadBody.cleartext key (fun _ _ wire => some wire) protectedCloseWire = some [1, 0, 21, 0] := rfl
+  have inner : TlsEngine.splitInner [1, 0, 21, 0] = some (21, [1, 0]) := by decide +kernel
+  have success : ReadBody.Ready .Regular (.Application false) 21 [1, 0] protectedCloseWire (verdict, edited) := by
+    simpa [ReadBody.Primary, key, openedBytes, inner] using disposition
+  obtain ⟨seen, rfl, selection, epoch, tag, size, editedSize, contents⟩ := success
+  have exactContent : seen = content := by
+    have kind := (ReadHeader.kind_eq ⟨seen.kind, 771#u16, 2#usize⟩ 21#u8).mp tag
+    have width : seen.content_bytes = 2#usize := UScalar.eq_of_val_eq size
+    cases seen
+    simp_all only [content]
+  subst seen
+  have checked : read.Read.inspect_body fixtureAead rx header protectedCloseWire = ok (.Ready content, edited) := by
+    simpa only [read.Read.inspect_body, rx] using openedBody
+  obtain ⟨scratch, created, width⟩ := TableProofs.ok_of_spec RecordPreview.new_has_room
+  obtain ⟨ready, payload, prepared, owner, _, metadata, peeked, data⟩ := RecordPreview.checked_ready
+    fixtureAead sliceRef start session opened header wire protectedCloseWire visible scratch
+    (by have small : protectedCloseWire.length = 9 := rfl; omega) content edited editedSize
+    (by change 7 ≤ edited.length; rw [editedSize]; decide) checked
+  have staged : read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record fixtureAead
+      sliceRef start wire scratch = ok (.Ready ready, start) := by
+    simp [read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record, framedInput, prepared]
+  have shape : payload.val = [1#u8, 0#u8] := by
+    have octets : bytes payload = [1, 0] := data.trans contents
+    exact (List.map_inj_right fun _ _ eq => UScalar.eq_of_val_eq
+      (by simpa only [byte_toNat] using congrArg UInt8.toNat eq)).mp octets
+  have reading : TlsEngine.ReadsRecords config connected := by
+    simp [TlsEngine.ReadsRecords, show connected.clientFinished = true from rfl]
+  have authenticated : ApplicationReceive.RegularRecord codec crypto config connected raw 21 [1, 0] := by
+    refine ⟨rfl, ?_, by decide +kernel, by decide +kernel, by decide,
+      fun h => (by decide : config.side ≠ .server) h.1 |>.elim,
+      TlsEngine.HandshakeExample.info, [1, 0, 21, 0], rfl, rfl, by decide, by decide +kernel⟩
+    simp [TlsEngine.Good, TlsEngine.recordChecks, TlsEngine.readTraffic, config, raw,
+      show connected.read.epoch = .application false from rfl]
+  obtain ⟨advanced, commit, _, count, _, _, _, _⟩ := Delivery.commit_regular fixtureAead rx (.Application false) key rfl rfl
+  let nextRx := Delivery.endSkip { rx with key := .Protected (.Application false) advanced }
+  have keep : rest session.state.state session.tickets connected →
+      rest { session.state.state with state := nextRx } session.tickets (CloseReceive.closed after) := by
+    rintro ⟨fragment, cached, _⟩
+    exact ⟨fragment, cached, advanced, rfl, count⟩
+  have empty : (alloc.vec.Vec.deref fragments.buffer).val = [] :=
+    List.map_eq_nil_iff.mp ((Reassembly.pending _ fragmentEmpty).2)
+  have classified := Delivery.classify_close rx.state session.state.progress ready.content.opened_with payload 1#u8 shape empty
+  have kind : ready.content.kind = 21#u8 := metadata ▸ rfl
+  rw [← kind] at classified
+  obtain ⟨next, delivered, closed, _, _, queued⟩ := Delivery.deliver_close (reader := sliceRef) (writer := sliceMut)
+    ready session opened payload peeked classified nextRx (by simpa only [metadata] using commit)
+    [] holds (by decide) (Control.output_room rep 2#usize)
+  obtain ⟨result, next', ran, outcome⟩ := ApplicationReceive.regular_close_step
+    (reader := sliceRef) (writer := sliceMut) (inst := fixtureAead) codec crypto rep session opened reading
+    wire protectedCloseWire scratch ready staged (by simpa [read.RecordPreview.defer] using owner)
+    raw 1#u8 payload decoded peeked shape kind (metadata ▸ rfl) authenticated nextRx commit rfl empty keep
+  have exactRun : delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
+      sliceRef sliceMut fixtureAead start wire scratch = ok (.Taken ready.scratch, next) := by
+    simp [delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, staged, delivered]
+  have equal : result = .Taken ready.scratch ∧ next' = next := by
+    simpa only [Result.ok.injEq, Prod.mk.injEq] using ran.symm.trans exactRun
+  rw [equal.1, equal.2] at outcome
+  obtain ⟨target, takes, _⟩ := outcome
+  have unique : target = ⟨CloseReceive.closed after, CloseReceive.effects⟩ := by
+    cases takes with
+    | input _ _ _ _ _ moved _ =>
+      cases moved with
+      | ignored _ invalid =>
+        have active : connected.failed = false ∧ connected.readClosed = false := ⟨rfl, rfl⟩
+        simp [active.1, active.2] at invalid
+      | malformedRecord _ _ _ _ _ _ _ bad _ => rw [decoded] at bad; contradiction
+      | receive _ _ observed _ _ _ _ parsed received =>
+        cases Except.ok.inj (parsed.symm.trans decoded)
+        have deliver := (ApplicationReceive.regular_receive_iff codec crypto config _ _ _ _ _ _ authenticated).mp received
+        obtain ⟨rfl, rfl⟩ := CloseReceive.close_delivery_exact codec crypto config after _ 1 _ rfl deliver
+        rfl
+  subst target
+  let retained : AppSession := { session with state := { session.state with state :=
+    { session.state.state with state := nextRx } } }
+  exact ⟨session, retained, start, next, scratch, ready.scratch, advanced, built, created, exactRun, takes,
+    queued, closed, rfl, count⟩
+
+#print axioms protected_close_receive_witness
+
 private abbrev TrialSession := Session (Connection Own (write.Write Bool (read.Read Bool Unit))) Unit 4#usize
 private abbrev TrialMachine := ReadHeader.Endpoint Own Bool Unit Unit Unit 4#usize 16#usize
 
