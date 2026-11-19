@@ -59,3 +59,5 @@ package tlsRustProofs where
 @[default_target] lean_lib TlsRustPeerAlert
 
 @[default_target] lean_lib TlsRustApplicationReceive
+
+@[default_target] lean_lib TlsRustHandshakeReceive

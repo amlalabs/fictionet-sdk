@@ -459,6 +459,43 @@ fn early_application_commits_only_the_early_nonce_and_enforces_its_byte_limit() 
 }
 
 #[test]
+fn incomplete_handshake_records_commit_without_output_room() {
+    let mut tls = content_endpoint(EarlyReception::Regular, None, Epoch::Handshake);
+    fill_content_queue(&mut tls);
+    let prefix = Piece::new(KeyTag(81).record(&[11, 0], 22, 1));
+    let ContentStep::Taken(scratch) = tls.receive_content(prefix, RecordScratch::new()) else {
+        panic!("a prefix needs no output room");
+    };
+    let body_length = Piece::new(KeyTag(81).record(&[0, 1], 22, 1));
+    let ContentStep::Taken(scratch) = tls.receive_content(body_length, scratch) else {
+        panic!("the four-byte header still needs a body octet");
+    };
+    assert_eq!(read_sequences(&tls), (Some(2), None));
+
+    let record = KeyTag(81).record(&[7], 22, 1);
+    let ContentStep::Handshake(ready) = tls.receive_content(Piece::new(record.clone()), scratch)
+    else {
+        panic!("a complete handshake message is held for message processing");
+    };
+    assert_eq!(ready.payload(), [7]);
+    assert_eq!(ready.defer().0.as_ref(), record);
+    assert_eq!(read_sequences(&tls), (Some(2), None));
+    let ReadState::Open(session) = tls.read_state() else {
+        panic!("the incomplete message leaves the connection open");
+    };
+    assert_eq!(
+        session.state.state.state.state.receiver.pending(),
+        [11, 0, 0, 1]
+    );
+    for expected in 0..6 {
+        assert!(
+            matches!(tls.next(), Some(Effect::Protocol(Output::Log(code))) if code == expected)
+        );
+    }
+    assert!(tls.next().is_none());
+}
+
+#[test]
 fn early_close_waits_for_both_slots_and_commits_the_early_key() {
     let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
     fill_content_queue(&mut tls);
