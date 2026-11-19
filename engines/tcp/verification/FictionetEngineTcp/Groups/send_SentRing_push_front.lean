@@ -116,15 +116,15 @@ def rules.Tcp.retransmit_head
         then ok (s.len, s.fin, s.psh)
         else ok (i3, s.fin && (i4 <= budget), s.psh && (s.len <= budget))
       let (_, sr) ← send.SentRing.pop_front self.sent
-      let sr1 ←
+      let (sr1, o1) ←
         if (i5 < i4) && spare
         then
           do
           let i7 ← s.start + i5
           let tail ← send.Sent.after s i7
           let (_, sr2) ← send.SentRing.push_front sr tail
-          ok sr2
-        else ok sr
+          ok (sr2, none)
+        else ok (sr, s.ts)
       let i7 ← s.transmissions + 1#u64
       let (_, sr2) ←
         send.SentRing.push_front sr1
@@ -136,7 +136,8 @@ def rules.Tcp.retransmit_head
               psh := b1,
               sent_at := self.tcb.now,
               transmissions := i7,
-              probe_mtu := none
+              probe_mtu := none,
+              ts := o1
           }
       let part_end ←
         send.Sent.end
@@ -148,16 +149,16 @@ def rules.Tcp.retransmit_head
               psh := (s.psh && (s.len <= budget)),
               probe_mtu := none
           }
-      let (sr3, o1) ←
+      let (sr3, o2) ←
         match self.tcb.timing with
         | none => ok (sr2, none)
         | some m =>
           do
-          let o2 ←
+          let o3 ←
             if (part_end <= m.start) || (m.stop <= s.start)
             then ok self.tcb.timing
             else ok none
-          ok (sr2, o2)
+          ok (sr2, o3)
       let (segment, self1) ←
         rules.Tcp.render coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
@@ -165,7 +166,7 @@ def rules.Tcp.retransmit_head
             self
               with
               tcb :=
-                { self.tcb with last_sent_at := self.tcb.now, timing := o1 },
+                { self.tcb with last_sent_at := self.tcb.now, timing := o2 },
               sent := sr3
           }
           {
