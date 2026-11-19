@@ -25,7 +25,8 @@ namespace Machines
 
 /-- Two specs over one state are two faces of one machine. They agree on
 its lower sides: how it starts, its invariant, its step from below, its
-room below, its wake, when it is spent, and what it gives down. Each face
+room below, its wake, when it is spent, what it gives down, and what it
+assumes below and guarantees down. Each face
 has its own upper sides. A step from above or a pull upward on one face
 leaves the other face's trace, and a step from above on one face that says
 it did nothing leaves a state the other face's neighbor cannot tell from
@@ -42,6 +43,8 @@ structure Faces {A B X Y Xo Yo D : Type} (Sp : Spec A B X Y D) (So : Spec A B Xo
   holdsDown : ∀ {a}, Sp.down.holds a ↔ So.down.holds a
   below : ∀ a, (Sp.trace a).below = (So.trace a).below
   down : ∀ a, (Sp.trace a).down = (So.trace a).down
+  assumesBelow : ∀ {xs}, Sp.AssumesBelow xs ↔ So.AssumesBelow xs
+  guaranteesDown : ∀ {xs}, Sp.GuaranteesDown xs ↔ So.GuaranteesDown xs
   aboveFirst : ∀ {a now ws did a'}, Sp.takeAbove a now ws did a' → So.trace a' = So.trace a
   upFirst : ∀ {a o a'}, Sp.up.give a o a' → So.trace a' = So.trace a
   aboveSecond : ∀ {a now ws did a'}, So.takeAbove a now ws did a' → Sp.trace a' = Sp.trace a
@@ -65,6 +68,8 @@ theorem symm (h : Faces Sp So) : Faces So Sp where
   holdsDown := h.holdsDown.symm
   below a := (h.below a).symm
   down a := (h.down a).symm
+  assumesBelow := h.assumesBelow.symm
+  guaranteesDown := h.guaranteesDown.symm
   aboveFirst := h.aboveSecond
   upFirst := h.upSecond
   aboveSecond := h.aboveFirst
@@ -288,6 +293,8 @@ theorem Spec.aside_faces (P₂ : Sp₂.Progress) (J : Joint Sp₁ Sp₂ f g) :
   holdsDown := Fc.holdsDown
   below a := Fc.below a.1
   down a := Fc.down a.1
+  assumesBelow := Fc.assumesBelow
+  guaranteesDown := Fc.guaranteesDown
   aboveFirst := by
     rintro a now ws did a' ⟨f₁, d, e, ht, hp, -⟩
     exact other_passesDown Fc hp
@@ -445,6 +452,198 @@ theorem Spec.aside_progress : (Sp₁.aside Sp₂ f g So).Progress where
 end Progress
 
 end Aside
+
+/-! ## A stack under an upper machine with two faces
+
+The two pairs, one for each face of the upper machine, are two faces of the
+stack. So a stack whose upper machine has two faces can be the lower
+machine of a fork. -/
+
+/-- Pulls that one relation allows are pulls of any relation that allows
+each of them. -/
+theorem Gives.imp {B T : Type} {give give' : B → Option T → B → Prop}
+    (h : ∀ {b o b'}, give b o b' → give' b o b') {b b' : B} {xs : List T}
+    (k : Gives give b xs b') : Gives give' b xs b' := by
+  induction k with
+  | nil => exact Gives.nil _
+  | some hg _ ih => exact Gives.some (h hg) ih
+  | none hg _ ih => exact Gives.none (h hg) ih
+
+section Under
+
+variable {A₁ A₂ B X X' U W Uo Wo Y Y' D : Type}
+  {Sp : Spec A₁ B X Y D} {Su : Spec A₂ X' U W Y'} {So : Spec A₂ X' Uo Wo Y'}
+  {f : X → X'} {g : Y' → Y}
+
+section Other
+
+variable (Fc : Faces Su So)
+
+include Fc in
+/-- The passes of a step from below are the same on either face of the
+upper machine. -/
+theorem Faces.passes_up {a a' : A₁ × A₂} {now : U64} {e : Bool}
+    (h : (Sp.talkUp Su f g).Passes now a e a') : (Sp.talkUp So f g).Passes now a e a' := by
+  induction h with
+  | rest hc hr =>
+    refine Talk.Passes.rest (fun c => hc ?_) (fun r => hr ?_)
+    · rcases c with d | ⟨h, r⟩
+      · refine Or.inl ?_
+        show Due (Su.wake _) now
+        rw [Fc.wake]
+        exact d
+      · exact Or.inr ⟨h, Fc.roomBelow.mpr r⟩
+    · rcases r with d | ⟨h, r⟩
+      · exact Or.inl d
+      · exact Or.inr ⟨Fc.holdsDown.mpr h, r⟩
+  | across hc hg hh _ ih =>
+    refine Talk.Passes.across ?_ hg (Fc.takeBelow.mp hh) ih
+    rcases hc with d | ⟨h, r⟩
+    · refine Or.inl ?_
+      show Due (So.wake _) now
+      rw [← Fc.wake]
+      exact d
+    · exact Or.inr ⟨h, Fc.roomBelow.mp r⟩
+  | back hr hg hb _ ih =>
+    refine Talk.Passes.back ?_
+      (Gives.imp (give' := (So.down.map g).give) (fun ⟨o₀, h, e⟩ => ⟨o₀, Fc.giveDown.mp h, e⟩) hg)
+      hb ih
+    rcases hr with d | ⟨h, r⟩
+    · exact Or.inl d
+    · exact Or.inr ⟨Fc.holdsDown.mp h, r⟩
+
+include Fc in
+/-- The same for a step from above. -/
+theorem Faces.passes_down {a a' : A₂ × A₁} {now : U64} {e : Bool}
+    (h : (Sp.talkDown Su f g).Passes now a e a') : (Sp.talkDown So f g).Passes now a e a' := by
+  induction h with
+  | rest hc hr =>
+    refine Talk.Passes.rest (fun c => hc ?_) (fun r => hr ?_)
+    · rcases c with d | ⟨h, r⟩
+      · exact Or.inl d
+      · exact Or.inr ⟨Fc.holdsDown.mpr h, r⟩
+    · rcases r with d | ⟨h, r⟩
+      · refine Or.inl ?_
+        show Due (Su.wake _) now
+        rw [Fc.wake]
+        exact d
+      · exact Or.inr ⟨h, Fc.roomBelow.mpr r⟩
+  | across hc hg hh _ ih =>
+    refine Talk.Passes.across ?_
+      (Gives.imp (give' := (So.down.map g).give) (fun ⟨o₀, h, e⟩ => ⟨o₀, Fc.giveDown.mp h, e⟩) hg)
+      hh ih
+    rcases hc with d | ⟨h, r⟩
+    · exact Or.inl d
+    · exact Or.inr ⟨Fc.holdsDown.mp h, r⟩
+  | back hr hg hb _ ih =>
+    refine Talk.Passes.back ?_ hg (Fc.takeBelow.mp hb) ih
+    rcases hr with d | ⟨h, r⟩
+    · refine Or.inl ?_
+      show Due (So.wake _) now
+      rw [← Fc.wake]
+      exact d
+    · exact Or.inr ⟨h, Fc.roomBelow.mp r⟩
+
+include Fc in
+/-- The pair's wake is the same on either face of the upper machine. -/
+theorem Faces.wake_stack (a : A₁ × A₂) : Sp.stackWake Su a = Sp.stackWake So a := by
+  have cross : Sp.crossing Su a = Sp.crossing So a := by
+    unfold Spec.crossing
+    rw [propext Fc.roomBelow, propext Fc.holdsDown]
+  unfold Spec.stackWake
+  rw [cross, Fc.wake]
+
+include Fc in
+/-- The pair's invariant is the same on either face of the upper machine. -/
+theorem Faces.inv_stack {a : A₁ × A₂} (i : Sp.stackInv Su f g a) : Sp.stackInv So f g a := by
+  obtain ⟨i₁, i₂, lu, ld, au, ad⟩ := i
+  refine ⟨i₁, Fc.inv.mp i₂, ?_, ?_, ?_, ad⟩
+  · show (So.trace a.2).below = (Sp.trace a.1).up.map f
+    rw [← Fc.below]
+    exact lu
+  · show (Sp.trace a.1).above = (So.trace a.2).down.map g
+    rw [← Fc.down]
+    exact ld
+  · show So.AssumesBelow (So.trace a.2).below
+    rw [← Fc.below]
+    exact Fc.assumesBelow.mp au
+
+include Fc in
+/-- A step of the pair from above one face of the upper machine leaves the
+pair's trace on the other face. -/
+theorem Faces.above_stack (L : Sp.Laws) (Lo : So.Laws)
+    (fitUp : ∀ tr, Sp.GuaranteesUp tr → So.AssumesBelow (tr.map f))
+    (fitDown : ∀ tr, So.GuaranteesDown tr → Sp.AssumesAbove (tr.map g))
+    {a a' : A₁ × A₂} {now : U64} {ws : List W} {did : Bool}
+    (h : (Sp.talkDown Su f g).settle now (a.2, a.1) ws did (a'.2, a'.1)) :
+    Sp.stackTrace So a' = Sp.stackTrace So a := by
+  obtain ⟨f₁, d, e, ht, hp, -⟩ := h
+  have k := (keeps_passesDown L Lo fitUp fitDown (Fc.passes_down hp)).1
+  have e₁ : So.trace f₁ = So.trace a.2 := Fc.aboveFirst ht
+  refine k.trans ?_
+  simp [Spec.stackTrace, e₁]
+
+include Fc in
+/-- A step of the pair from above one face of the upper machine that says
+it did nothing leaves a state the other face's neighbor cannot tell from
+the one before. -/
+theorem Faces.quiet_stack (Jo : Joint Sp So f g)
+    {a a' : A₁ × A₂} {now : U64} {ws : List W}
+    (h : (Sp.talkDown Su f g).settle now (a.2, a.1) ws false (a'.2, a'.1)) :
+    (Spec.stack Jo).Same a a' := by
+  obtain ⟨f₁, d, e, ht, hp, hd⟩ := h
+  cases d <;> cases e <;> simp at hd
+  have same : So.Same a.2 f₁ := Fc.quietFirst ht
+  obtain ⟨e', -, -⟩ := hp.idle rfl
+  have e₁ : a'.1 = a.1 := congrArg Prod.snd e'
+  have e₂ : a'.2 = f₁ := congrArg Prod.fst e'
+  refine ⟨by show Sp.roomBelow a.1 ↔ Sp.roomBelow a'.1; rw [e₁],
+    by show So.roomAbove a.2 ↔ So.roomAbove a'.2; rw [e₂]; exact same.roomAbove,
+    by show So.up.holds a.2 ↔ So.up.holds a'.2; rw [e₂]; exact same.up,
+    by show Sp.down.holds a.1 ↔ Sp.down.holds a'.1; rw [e₁], ?_, ?_⟩
+  · exact Spec.stackWake_congr (by rw [e₁]; exact Spec.Same.refl Sp a.1)
+      (by rw [e₂]; exact same)
+  · show Sp.spent a.1 ∨ So.spent a.2 ↔ Sp.spent a'.1 ∨ So.spent a'.2
+    rw [e₁, e₂, same.spent]
+
+end Other
+
+/-- A stack under an upper machine with two faces has two faces: the pair
+with each. -/
+theorem Spec.stack_faces (L : Sp.Laws) (Lu : Su.Laws) (Lo : So.Laws) (Fc : Faces Su So)
+    (fitUp : ∀ tr, Sp.GuaranteesUp tr → Su.AssumesBelow (tr.map f))
+    (fitDown : ∀ tr, Su.GuaranteesDown tr → Sp.AssumesAbove (tr.map g))
+    (J : Joint Sp Su f g) (Jo : Joint Sp So f g) : Faces (Spec.stack J) (Spec.stack Jo) where
+  init := ⟨fun ⟨h₁, h₂⟩ => ⟨h₁, Fc.init.mp h₂⟩, fun ⟨h₁, h₂⟩ => ⟨h₁, Fc.init.mpr h₂⟩⟩
+  inv := ⟨Fc.inv_stack, Fc.symm.inv_stack⟩
+  takeBelow := ⟨fun ⟨f₁, d, e, ht, hp, hd⟩ => ⟨f₁, d, e, ht, Fc.passes_up hp, hd⟩,
+    fun ⟨f₁, d, e, ht, hp, hd⟩ => ⟨f₁, d, e, ht, Fc.symm.passes_up hp, hd⟩⟩
+  roomBelow := Iff.rfl
+  wake a := Fc.wake_stack a
+  spent := ⟨Or.imp id Fc.spent.mp, Or.imp id Fc.spent.mpr⟩
+  giveDown := Iff.rfl
+  holdsDown := Iff.rfl
+  below _ := rfl
+  down _ := rfl
+  assumesBelow := Iff.rfl
+  guaranteesDown := Iff.rfl
+  aboveFirst h := Fc.above_stack L Lo (fun tr k => Fc.assumesBelow.mp (fitUp tr k))
+    (fun tr k => fitDown tr (Fc.guaranteesDown.mpr k)) h
+  upFirst := by
+    rintro ⟨a₁, a₂⟩ o _ ⟨a₂', h, rfl⟩
+    have e₁ : So.trace a₂' = So.trace a₂ := Fc.upFirst h
+    show Sp.stackTrace So (a₁, a₂') = Sp.stackTrace So (a₁, a₂)
+    simp [Spec.stackTrace, e₁]
+  aboveSecond h := Fc.symm.above_stack L Lu fitUp fitDown h
+  upSecond := by
+    rintro ⟨a₁, a₂⟩ o _ ⟨a₂', h, rfl⟩
+    have e₁ : Su.trace a₂' = Su.trace a₂ := Fc.upSecond h
+    show Sp.stackTrace Su (a₁, a₂') = Sp.stackTrace Su (a₁, a₂)
+    simp [Spec.stackTrace, e₁]
+  quietFirst h := Fc.quiet_stack Jo h
+  quietSecond h := Fc.symm.quiet_stack J h
+
+end Under
 
 /-! ## The fork's spec
 
@@ -1121,6 +1320,7 @@ theorem Faces.reach {S A B X Y Xo Yo D : Type} {m : Layer S B X Y D} {mo : Layer
 #print axioms Spec.forkFirst_progress
 #print axioms Spec.forkSecond_progress
 #print axioms Faces.reach
+#print axioms Spec.stack_faces
 #print axioms fork_refines_calm
 #print axioms fork_starts
 #print axioms fork_step_first
