@@ -266,4 +266,31 @@ theorem loss_after_ack_run (streams : Streams)
 
 #print axioms loss_after_ack_run
 
+/-- The translated connection constructor supplies the packet and FIN state
+needed for the decoded recovery witness. -/
+theorem initialized_loss_run :
+    ∃ initial after ready stats,
+      Connection.new QuicPacketTransitions.crypto QuicPacketTransitions.config
+        QuicPacketTransitions.key QuicPacketTransitions.iv QuicPacketTransitions.key QuicPacketTransitions.iv =
+        ok (some initial) ∧
+      initial.application.record_packet 5#u64 32#u64 fin = ok (0#u64, first) ∧
+      first.record_packet 10#u64 32#u64 data = ok (1#u64, second) ∧
+      second.record_packet 45#u64 32#u64 data = ok (2#u64, third) ∧
+      third.record_packet 50#u64 32#u64 data = ok (3#u64, fourth) ∧
+      fourth.read_ack_frame initial.streams ack 0#usize false timing tally =
+        ok (.Ok 4#usize, after, ready, stats) ∧
+      after.in_flight.val = 32 ∧ after.loss_time_ms = some 85#u64 ∧
+      stats.acked.val = 1 ∧ stats.lost.val = 2 ∧ stats.visited.val = 8 ∧
+      (List.range 4).map (fun i => after.sent_outstanding.val.getD i false) = [false, false, true, false] ∧
+      ready.send_fin_pending.val.getD 0 false = true := by
+  obtain ⟨initial, started, _, _, _, initialSpace, initialFin⟩ :=
+    QuicPacketTransitions.confirmed_constructor_run
+  obtain ⟨emptySpace, sentFirst, sentSecond, sentThird, sentFourth, after, ready, stats, observed⟩ :=
+    loss_after_ack_run initial.streams initialFin
+  have initialEmpty := Result.ok_injective (initialSpace.symm.trans emptySpace)
+  exact ⟨initial, after, ready, stats, started, by simpa only [initialEmpty] using sentFirst, sentSecond, sentThird,
+    sentFourth, observed⟩
+
+#print axioms initialized_loss_run
+
 end QuicPacketLoss.Witness

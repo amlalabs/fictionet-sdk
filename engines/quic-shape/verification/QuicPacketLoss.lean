@@ -478,4 +478,48 @@ theorem read_ack_frame_spec (space : PacketSpace) (streams : Streams)
 
 #print axioms read_ack_frame_spec
 
+/-- A payload containing just one successful ACK commits the resulting
+draft, retires acknowledged prefix rows, and carries the peer CID table through. -/
+theorem read_frames_ack_only (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (payload : Slice U8) (ecn : Bool) (now delay : U64)
+    (after : PacketSpace) (ready : Streams) (stats : Summary)
+    (inside : 0 < payload.length)
+    (tag : payload.index_usize 0#usize = ok (if ecn then 3#u8 else 2#u8))
+    (decoded : space.read_ack_frame streams payload 1#usize ecn ⟨now, delay⟩
+      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+        ok (.Ok (Slice.len payload), after, ready, stats))
+    (rangeCount : stats.ranges ≠ 0#u64) (ring : Ring after)
+    (fins : QuicPacketRetention.FinCount after) :
+    ∃ retained, read_frames space streams peer payload now delay = ok (.Ok stats, retained, ready, peer) ∧
+      QuicPacketRetention.Pruned after retained := by
+  have entered : (0#usize : Usize) < Slice.len payload := by
+    rw [UScalar.lt_equiv, Slice.len_val]
+    exact inside
+  obtain ⟨next, added, advanced⟩ := ok_of_spec
+    (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
+  have nextExact : (0#usize : Usize) + 1#usize = ok 1#usize :=
+    (UScalar.eq_of_val_eq advanced : next = 1#usize) ▸ added
+  have frame := read_frame_ack space streams peer payload 0#usize 1#usize ecn
+    ⟨now, delay⟩ ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ tag nextExact
+  rw [decoded, bind_ok] at frame
+  change _ = ok (core.result.Result.Ok (Slice.len payload), after, ready, peer, stats) at frame
+  obtain ⟨retained, retired, pruned⟩ := ok_of_spec (QuicPacketRetention.retire_spec after ring fins)
+  have last : read_frames_in_order_loop after ready peer payload now delay stats (Slice.len payload) =
+      ok (.Ok stats, retained, ready, peer) := by
+    rw [read_frames_in_order_loop.eq_1, ite_eq_right (lt_irrefl _)]
+    simp [rangeCount, retired]
+  have ordered : read_frames_in_order space streams peer payload now delay = ok (.Ok stats, retained, ready, peer) := by
+    unfold read_frames_in_order
+    simp only [Summary.new, bind_ok]
+    rw [read_frames_in_order_loop.eq_1, ite_eq_left entered, frame, bind_ok]
+    exact last
+  have nonempty : core.slice.Slice.is_empty payload = ok false := by
+    simp [core.slice.Slice.is_empty, Nat.ne_of_gt inside]
+  refine ⟨retained, ?_, pruned⟩
+  unfold read_frames
+  rw [nonempty, bind_ok]
+  cases ecn <;> simp (config := { autoUnfold := true, decide := true }) only [tag, bind_ok, ordered, ↓reduceIte]
+
+#print axioms read_frames_ack_only
+
 end QuicPacketLoss

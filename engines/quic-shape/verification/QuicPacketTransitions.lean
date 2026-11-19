@@ -152,6 +152,33 @@ def config : Config where
   integrity_limit := 1#u64
 
 set_option maxHeartbeats 1000000 in
+/-- The constructor starts a confirmed connection with an empty application space and FIN ledger. -/
+theorem confirmed_constructor_run :
+    ∃ initial, Connection.new crypto config key iv key iv = ok (some initial) ∧
+      initial.auth_failures = 0#u64 ∧ initial.phase = .Confirmed ∧ initial.integrity_limit = 1#u64 ∧
+      PacketSpace.new = ok initial.application ∧
+      initial.streams.send_fin_acknowledged.val.getD 0 false = false := by
+  unfold Connection.new
+  simp only [config, CID, CIDS, STREAMS]
+  rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
+    ite_eq_right (by decide)]
+  have sum : core.num.U64.saturating_add 0#u64 0#u64 = 0#u64 := by
+    apply UScalar.eq_of_val_eq
+    rw [core.num.U64.saturating_add_val_eq]
+    simp
+  simp only [sum, bind_ok, lift]
+  rw [ite_eq_right (by decide)]
+  obtain ⟨_, rtt, _⟩ := TableProofs.ok_of_spec
+    (QuicRttProofs.initial_spec ⟨333#u64, 1#u64⟩)
+  have configuredIds :
+      PeerIds.with_initial 2#usize (Array.repeat 20#usize 2#u8) 8#usize ⦃ fun _ => True ⦄ := by
+    simp only [PeerIds.with_initial, PeerIds.new, CIDS, bind_ok]
+    step*
+  obtain ⟨_, ids, _⟩ := TableProofs.ok_of_spec configuredIds
+  simp [PacketSpace.new, keys, ids, rtt, fictionet_core.timers.TimerTable.new,
+    fictionet_core.rtt.quic.Config.Insts.CoreDefaultDefault.default]
+
+set_option maxHeartbeats 1000000 in
 /-- Exercise the translated constructor and the failure path at the last
 permitted attempt and the first excess attempt. An ordinary receive after
 closing refuses before touching the packet, even with application keys. -/
@@ -167,29 +194,7 @@ theorem authentication_failure_run :
       closed.close_error = some .AeadLimitReached ∧
       ∀ packet, Connection.receive crypto closed packet ⟨0#u64⟩ =
         ok (.Err (.Discard .Closed), closed, packet) := by
-  have made : ∃ s, Connection.new crypto config key iv key iv = ok (some s) ∧
-      s.auth_failures = 0#u64 ∧ s.phase = .Confirmed ∧ s.integrity_limit = 1#u64 := by
-    unfold Connection.new
-    simp only [config, CID, CIDS, STREAMS]
-    rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
-      ite_eq_right (by decide)]
-    have sum : core.num.U64.saturating_add 0#u64 0#u64 = 0#u64 := by
-      apply UScalar.eq_of_val_eq
-      rw [core.num.U64.saturating_add_val_eq]
-      simp
-    simp only [sum, bind_ok, lift]
-    rw [ite_eq_right (by decide)]
-    obtain ⟨_, rtt, _⟩ := TableProofs.ok_of_spec
-      (QuicRttProofs.initial_spec ⟨333#u64, 1#u64⟩)
-    have configuredIds :
-        PeerIds.with_initial 2#usize (Array.repeat 20#usize 2#u8) 8#usize ⦃ fun _ => True ⦄ := by
-      simp only [PeerIds.with_initial, PeerIds.new, CIDS, bind_ok]
-      step*
-    obtain ⟨_, ids, _⟩ := TableProofs.ok_of_spec configuredIds
-    simp [PacketSpace.new, keys, ids, rtt,
-      fictionet_core.timers.TimerTable.new,
-      fictionet_core.rtt.quic.Config.Insts.CoreDefaultDefault.default]
-  obtain ⟨initial, created, count, phase, limit⟩ := made
+  obtain ⟨initial, created, count, phase, limit, _, _⟩ := confirmed_constructor_run
   let tolerated := { initial with auth_failures := 1#u64 }
   let closed := { tolerated with phase := State.Closing, auth_failures := 2#u64,
                                   close_error := some fictionet_engine_quic_shape.Error.AeadLimitReached }
@@ -223,3 +228,4 @@ end QuicPacketTransitions
 #print axioms QuicPacketTransitions.write_key_refusal_spec
 #print axioms QuicPacketTransitions.protected_write_key_refuses
 #print axioms QuicPacketTransitions.authentication_failure_run
+#print axioms QuicPacketTransitions.confirmed_constructor_run
