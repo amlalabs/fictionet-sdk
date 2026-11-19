@@ -54,6 +54,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineSplit
 -- The spec's `originKey` on octet lists, without strings.
 @[default_target] lean_lib Http2EngineOriginSpec
+-- `fields::origin_key` against `originKey`: what each step writes into scratch.
+@[default_target] lean_lib Http2EngineOrigin
 -- `fields::classify` against the spec's `classify`, by site.
 @[default_target] lean_lib Http2EngineClassifySpec
 -- The HPACK integer limits of the translated prefix-integer reader.
