@@ -784,3 +784,113 @@ fn fragments_are_as_few_as_the_path_allows_and_a_send_waits_for_its_rows() {
         delivery(&mut rx, &r);
     }
 }
+
+/// RFC 8200 4.5: a request's Per-Fragment headers (through the last
+/// Routing header, else the Hop-by-Hop header) repeat in every fragment
+/// before the Fragment header, the last one's Next Header 44 and the
+/// Fragment header naming what it named; the headers after them and the
+/// upper-layer header go in the first fragment. A receiver reassembles the
+/// packet and delivers the upper-layer data.
+#[test]
+fn per_fragment_headers_repeat_before_the_fragment_header() {
+    let mut rng = Rng(0x7065_7266_7261_676d);
+    for case in 0..60 {
+        let destination = peer(&mut rng);
+        let mut cfg = config();
+        cfg.mtu6 = 1280 + rng.below(1000) as u32;
+        cfg.id_seed.copy_from_slice(&rng.bytes(32));
+        let mtu = cfg.mtu6 as usize;
+        let extra = rng.below(4000) as usize;
+        let upper = rng.bytes(mtu + extra);
+        // In turn: Hop-by-Hop; Destination Options then Routing; Hop-by-Hop,
+        // Routing, then Destination Options (fragmentable).
+        let (protocol, headers, prefix, field) = match case % 3 {
+            0 => (0, std::vec![17, 0, 1, 4, 0, 0, 0, 0], 8, 0),
+            1 => (
+                60,
+                std::vec![43, 0, 1, 4, 0, 0, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0],
+                16,
+                8,
+            ),
+            _ => (
+                0,
+                std::vec![
+                    43, 0, 1, 4, 0, 0, 0, 0, 60, 0, 0, 0, 0, 0, 0, 0, 17, 0, 1, 4, 0, 0, 0, 0,
+                ],
+                16,
+                8,
+            ),
+        };
+        let mut data = headers.clone();
+        data.extend_from_slice(&upper);
+        let r = request(&mut rng, destination, protocol, &data);
+        let mut e = Engine::new(cfg, 0).unwrap();
+        send(&mut e, &r);
+        assert!(e.take_received().is_none());
+        let mut packets = frames(&mut e);
+        assert!(packets.len() > 1);
+        let id = u32::from_be_bytes(packets[0][44 + prefix..48 + prefix].try_into().unwrap());
+        let mut carried = Vec::new();
+        for (i, p) in packets.iter().enumerate() {
+            assert!(p.len() <= mtu);
+            header(p, &r, e.hop_limit);
+            assert_eq!(p[6], protocol);
+            assert_eq!(u16::from_be_bytes([p[4], p[5]]) as usize, p.len() - 40);
+            let mut expected = headers[..prefix].to_vec();
+            expected[field] = 44;
+            assert_eq!(&p[40..40 + prefix], &expected[..]);
+            let f = 40 + prefix;
+            assert_eq!(p[f], headers[field]);
+            let flags = u16::from_be_bytes([p[f + 2], p[f + 3]]);
+            assert_eq!((flags >> 3) as usize * 8, carried.len());
+            assert_eq!(flags & 1 != 0, i + 1 < packets.len());
+            assert_eq!(u32::from_be_bytes(p[f + 4..f + 8].try_into().unwrap()), id);
+            if flags & 1 != 0 {
+                assert_eq!((p.len() - f - 8) % 8, 0);
+            }
+            carried.extend_from_slice(&p[f + 8..]);
+        }
+        assert_eq!(&carried[..], &data[prefix..]);
+        for end in (1..packets.len()).rev() {
+            packets.swap(end, rng.below((end + 1) as u64) as usize);
+        }
+        let mut rx = receiver(destination);
+        for p in packets {
+            step(&mut rx, Message::Packet6(buf(p), false));
+        }
+        let whole = request(&mut rng, destination, 17, &upper);
+        delivery(&mut rx, &whole);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// RFC 6980 5: no fragments for a Neighbor Discovery message or a
+/// Certification Path Solicitation, behind extension headers or not;
+/// a Certification Path Advertisement (149) may go in fragments. A request
+/// with a Fragment header of its own is not fragmented again.
+#[test]
+fn neighbor_discovery_behind_extension_headers_and_own_fragment_headers_are_refused() {
+    let mut rng = Rng(0x6e64_6672_6167_6d73);
+    for case in 0..40 {
+        let destination = peer(&mut rng);
+        let mut cfg = config();
+        cfg.mtu6 = 1280;
+        let mut e = Engine::new(cfg, 0).unwrap();
+        let length = 1300 + rng.below(2000) as usize;
+        let kind = [133, 134, 135, 136, 137, 148][case % 6];
+        let mut message = rng.bytes(length);
+        message[0] = kind;
+        refused(&mut e, &request(&mut rng, destination, 58, &message));
+        let mut hidden = std::vec![58, 0, 1, 4, 0, 0, 0, 0];
+        hidden.extend_from_slice(&message);
+        refused(&mut e, &request(&mut rng, destination, 60, &hidden));
+        let mut own = std::vec![17, 0, 0, 0, 0, 0, 0, 1];
+        own.extend_from_slice(&rng.bytes(length));
+        refused(&mut e, &request(&mut rng, destination, 44, &own));
+        message[0] = 149;
+        send(&mut e, &request(&mut rng, destination, 58, &message));
+        assert!(frames(&mut e).len() > 1);
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
