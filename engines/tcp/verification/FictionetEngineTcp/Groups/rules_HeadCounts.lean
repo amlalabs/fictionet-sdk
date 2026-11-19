@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_sub0
-public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.rules_Before
 @[expose] public section

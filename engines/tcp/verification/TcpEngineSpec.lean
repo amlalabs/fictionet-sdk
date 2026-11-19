@@ -1799,12 +1799,14 @@ def receiveAck (t : Tcb) (c : Choice) (p : Segment) (ack : Int) : Tcb × List Ef
 /-- RFC 6298 rule 5.7 and RFC 5681 section 3.1: after a lost SYN or SYN-ACK,
     an RTO below three seconds becomes three seconds when data transmission
     begins, and the initial congestion window is "one segment consisting of
-    at most SMSS bytes". -/
+    at most SMSS bytes". Both apply once, when data transmission begins, so
+    the lost-SYN fact is cleared here. -/
 def finishHandshake (t : Tcb) (c : Choice) : Tcb :=
   if t.synRetransmitted then
     { t with
       rtt := { t.rtt with rto := max 3000 t.rtt.rto },
-      congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss } }
+      congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss },
+      synRetransmitted := false }
   else t
 
 /-- RFC 9293 sections 3.5.3 and 3.10.7.4: passive SYN-RECEIVED resets return to
