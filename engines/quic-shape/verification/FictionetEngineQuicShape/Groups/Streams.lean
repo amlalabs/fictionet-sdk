@@ -40,5 +40,8 @@ structure Streams where
   local_bit : Std.U64
   initial_recv_max : Std.U64
   initial_send_max : Std.U64
+  send_fin_known : Array Bool 16#usize
+  send_fin_pending : Array Bool 16#usize
+  send_fin_acknowledged : Array Bool 16#usize
 
 end fictionet_engine_quic_shape

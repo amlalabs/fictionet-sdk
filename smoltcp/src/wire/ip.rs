@@ -4,11 +4,11 @@ use super::{Error, Result};
 
 use crate::wire::{Ipv4Address, Ipv4AddressExt, Ipv4Packet, Ipv4Repr};
 
-use crate::wire::{Ipv6Address, Ipv6AddressExt, Ipv6Packet, Ipv6Repr};
+use crate::wire::{IPV6_HEADER_LEN, Ipv6Address, Ipv6AddressExt, Ipv6Packet, Ipv6Repr};
 
 /// Internet protocol version.
 #[derive(Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
-pub(crate) enum Version {
+pub enum Version {
     Ipv4,
 
     Ipv6,
@@ -18,14 +18,14 @@ impl Version {
     /// Return the version of an IP packet stored in the provided buffer.
     ///
     /// Empty packets and unknown versions return `Err(Error)`.
-    pub(crate) const fn of_packet(data: &[u8]) -> Result<Version> {
+    pub(crate) const fn of_packet(data: &[u8]) -> Result<Self> {
         let Some(&first) = data.first() else {
             return Err(Error);
         };
         match first >> 4 {
-            4 => Ok(Version::Ipv4),
+            4 => Ok(Self::Ipv4),
 
-            6 => Ok(Version::Ipv6),
+            6 => Ok(Self::Ipv6),
             _ => Err(Error),
         }
     }
@@ -33,7 +33,7 @@ impl Version {
 
 enum_with_unknown! {
     /// IP datagram encapsulated protocol.
-    pub(crate) enum Protocol(u8) {
+    pub enum Protocol(u8) {
         HopByHop  = 0x00,
         Icmp      = 0x01,
         Igmp      = 0x02,
@@ -62,55 +62,55 @@ impl Address {
     /// Return the protocol version.
     pub(crate) const fn version(&self) -> Version {
         match self {
-            Address::Ipv4(_) => Version::Ipv4,
-            Address::Ipv6(_) => Version::Ipv6,
+            Self::Ipv4(_) => Version::Ipv4,
+            Self::Ipv6(_) => Version::Ipv6,
         }
     }
 
     /// Query whether the address is a valid unicast address.
     pub(crate) fn is_unicast(&self) -> bool {
         match self {
-            Address::Ipv4(addr) => addr.x_is_unicast(),
-            Address::Ipv6(addr) => addr.x_is_unicast(),
+            Self::Ipv4(addr) => addr.x_is_unicast(),
+            Self::Ipv6(addr) => addr.x_is_unicast(),
         }
     }
 
     /// Query whether the address falls into the "unspecified" range.
-    pub(crate) fn is_unspecified(&self) -> bool {
+    pub(crate) const fn is_unspecified(&self) -> bool {
         match self {
-            Address::Ipv4(addr) => addr.is_unspecified(),
-            Address::Ipv6(addr) => addr.is_unspecified(),
+            Self::Ipv4(addr) => addr.is_unspecified(),
+            Self::Ipv6(addr) => addr.is_unspecified(),
         }
     }
 }
 
 impl From<::core::net::IpAddr> for Address {
-    fn from(x: ::core::net::IpAddr) -> Address {
+    fn from(x: ::core::net::IpAddr) -> Self {
         match x {
-            ::core::net::IpAddr::V4(ipv4) => Address::Ipv4(ipv4),
-            ::core::net::IpAddr::V6(ipv6) => Address::Ipv6(ipv6),
+            ::core::net::IpAddr::V4(ipv4) => Self::Ipv4(ipv4),
+            ::core::net::IpAddr::V6(ipv6) => Self::Ipv6(ipv6),
         }
     }
 }
 
 impl From<Address> for ::core::net::IpAddr {
-    fn from(x: Address) -> ::core::net::IpAddr {
+    fn from(x: Address) -> Self {
         match x {
-            Address::Ipv4(ipv4) => ::core::net::IpAddr::V4(ipv4),
-            Address::Ipv6(ipv6) => ::core::net::IpAddr::V6(ipv6),
+            Address::Ipv4(ipv4) => Self::V4(ipv4),
+            Address::Ipv6(ipv6) => Self::V6(ipv6),
         }
     }
 }
 
 impl From<Ipv4Address> for Address {
-    fn from(ipv4: Ipv4Address) -> Address {
-        Address::Ipv4(ipv4)
+    fn from(ipv4: Ipv4Address) -> Self {
+        Self::Ipv4(ipv4)
     }
 }
 
 impl From<Ipv6Address> for Address {
     fn from(addr: Ipv6Address) -> Self {
-        Address::Ipv6(addr)
+        Self::Ipv6(addr)
     }
 }
 
@@ -118,7 +118,7 @@ impl From<Ipv6Address> for Address {
 ///
 /// `Endpoint` always fully specifies both the address and the port.
 ///
-/// See also ['ListenEndpoint'], which allows not specifying the address
+/// See also [`ListenEndpoint`], which allows not specifying the address
 /// in order to listen on a given port on any address.
 #[derive(Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub struct Endpoint {
@@ -128,14 +128,14 @@ pub struct Endpoint {
 
 impl Endpoint {
     /// Create an endpoint address from given address and port.
-    pub(crate) const fn new(addr: Address, port: u16) -> Endpoint {
-        Endpoint { addr, port }
+    pub(crate) const fn new(addr: Address, port: u16) -> Self {
+        Self { addr, port }
     }
 }
 
 impl From<::core::net::SocketAddr> for Endpoint {
-    fn from(x: ::core::net::SocketAddr) -> Endpoint {
-        Endpoint {
+    fn from(x: ::core::net::SocketAddr) -> Self {
+        Self {
             addr: x.ip().into(),
             port: x.port(),
         }
@@ -143,14 +143,14 @@ impl From<::core::net::SocketAddr> for Endpoint {
 }
 
 impl From<Endpoint> for ::core::net::SocketAddr {
-    fn from(x: Endpoint) -> ::core::net::SocketAddr {
-        ::core::net::SocketAddr::new(x.addr.into(), x.port)
+    fn from(x: Endpoint) -> Self {
+        Self::new(x.addr.into(), x.port)
     }
 }
 
 impl<T: Into<Address>> From<(T, u16)> for Endpoint {
-    fn from((addr, port): (T, u16)) -> Endpoint {
-        Endpoint {
+    fn from((addr, port): (T, u16)) -> Self {
+        Self {
             addr: addr.into(),
             port,
         }
@@ -170,8 +170,8 @@ pub struct ListenEndpoint {
 }
 
 impl From<::core::net::SocketAddr> for ListenEndpoint {
-    fn from(x: ::core::net::SocketAddr) -> ListenEndpoint {
-        ListenEndpoint {
+    fn from(x: ::core::net::SocketAddr) -> Self {
+        Self {
             addr: Some(x.ip().into()),
             port: x.port(),
         }
@@ -179,14 +179,14 @@ impl From<::core::net::SocketAddr> for ListenEndpoint {
 }
 
 impl From<u16> for ListenEndpoint {
-    fn from(port: u16) -> ListenEndpoint {
-        ListenEndpoint { addr: None, port }
+    fn from(port: u16) -> Self {
+        Self { addr: None, port }
     }
 }
 
 impl From<Endpoint> for ListenEndpoint {
-    fn from(endpoint: Endpoint) -> ListenEndpoint {
-        ListenEndpoint {
+    fn from(endpoint: Endpoint) -> Self {
+        Self {
             addr: Some(endpoint.addr),
             port: endpoint.port,
         }
@@ -194,8 +194,8 @@ impl From<Endpoint> for ListenEndpoint {
 }
 
 impl<T: Into<Address>> From<(T, u16)> for ListenEndpoint {
-    fn from((addr, port): (T, u16)) -> ListenEndpoint {
-        ListenEndpoint {
+    fn from((addr, port): (T, u16)) -> Self {
+        Self {
             addr: Some(addr.into()),
             port,
         }
@@ -208,25 +208,33 @@ impl<T: Into<Address>> From<(T, u16)> for ListenEndpoint {
 /// or IPv6 concrete high-level representation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Repr {
+    /// An IPv4 header.
     Ipv4(Ipv4Repr),
 
+    /// An IPv6 header.
     Ipv6(Ipv6Repr),
 }
 
 impl From<Ipv4Repr> for Repr {
-    fn from(repr: Ipv4Repr) -> Repr {
-        Repr::Ipv4(repr)
+    fn from(repr: Ipv4Repr) -> Self {
+        Self::Ipv4(repr)
     }
 }
 
 impl From<Ipv6Repr> for Repr {
-    fn from(repr: Ipv6Repr) -> Repr {
-        Repr::Ipv6(repr)
+    fn from(repr: Ipv6Repr) -> Self {
+        Self::Ipv6(repr)
     }
 }
 
 impl Repr {
     /// Validate a whole IP header before passing its TCP segment to a socket.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the version is neither 4 nor 6, the header is too short or its
+    /// lengths disagree with the buffer, or an IPv4 header is a fragment or has
+    /// a bad checksum.
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         match Version::of_packet(bytes)? {
             Version::Ipv4 => Ok(Ipv4Repr::parse(&Ipv4Packet::new_checked(bytes)?)?.into()),
@@ -234,7 +242,7 @@ impl Repr {
         }
     }
 
-    /// Create a new IpRepr, choosing the right IP version for the src/dst addrs.
+    /// Create a new `IpRepr`, choosing the right IP version for the src/dst addrs.
     ///
     /// # Panics
     ///
@@ -270,50 +278,54 @@ impl Repr {
     }
 
     /// Return the source address.
+    #[must_use]
     pub const fn src_addr(&self) -> Address {
         match *self {
-            Repr::Ipv4(repr) => Address::Ipv4(repr.src_addr),
-            Repr::Ipv6(repr) => Address::Ipv6(repr.src_addr),
+            Self::Ipv4(repr) => Address::Ipv4(repr.src_addr),
+            Self::Ipv6(repr) => Address::Ipv6(repr.src_addr),
         }
     }
 
     /// Return the destination address.
+    #[must_use]
     pub const fn dst_addr(&self) -> Address {
         match *self {
-            Repr::Ipv4(repr) => Address::Ipv4(repr.dst_addr),
-            Repr::Ipv6(repr) => Address::Ipv6(repr.dst_addr),
+            Self::Ipv4(repr) => Address::Ipv4(repr.dst_addr),
+            Self::Ipv6(repr) => Address::Ipv6(repr.dst_addr),
         }
     }
 
     /// Return the payload length.
     pub(crate) const fn payload_len(&self) -> usize {
         match *self {
-            Repr::Ipv4(repr) => repr.payload_len,
-            Repr::Ipv6(repr) => repr.payload_len,
+            Self::Ipv4(repr) => repr.payload_len,
+            Self::Ipv6(repr) => repr.payload_len,
         }
     }
 
     /// Set the payload length.
-    pub(crate) fn set_payload_len(&mut self, length: usize) {
+    pub(crate) const fn set_payload_len(&mut self, length: usize) {
         match self {
-            Repr::Ipv4(Ipv4Repr { payload_len, .. }) => *payload_len = length,
-            Repr::Ipv6(Ipv6Repr { payload_len, .. }) => *payload_len = length,
+            Self::Ipv4(Ipv4Repr { payload_len, .. }) | Self::Ipv6(Ipv6Repr { payload_len, .. }) => {
+                *payload_len = length;
+            }
         }
     }
 
     /// Return the length of a header that will be emitted from this high-level representation.
+    #[must_use]
     pub const fn header_len(&self) -> usize {
         match *self {
-            Repr::Ipv4(repr) => repr.buffer_len(),
-            Repr::Ipv6(repr) => repr.buffer_len(),
+            Self::Ipv4(repr) => repr.buffer_len(),
+            Self::Ipv6(_) => IPV6_HEADER_LEN,
         }
     }
 
     /// Emit this high-level representation into a buffer.
     pub fn emit<T: AsRef<[u8]> + AsMut<[u8]>>(&self, buffer: T) {
         match *self {
-            Repr::Ipv4(repr) => repr.emit(&mut Ipv4Packet::new_unchecked(buffer)),
-            Repr::Ipv6(repr) => repr.emit(&mut Ipv6Packet::new_unchecked(buffer)),
+            Self::Ipv4(repr) => repr.emit(&mut Ipv4Packet::new_unchecked(buffer)),
+            Self::Ipv6(repr) => repr.emit(&mut Ipv6Packet::new_unchecked(buffer)),
         }
     }
 
@@ -321,23 +333,22 @@ impl Repr {
     /// high-level representation.
     ///
     /// This is the same as `repr.buffer_len() + repr.payload_len()`.
+    #[must_use]
     pub const fn buffer_len(&self) -> usize {
         self.header_len() + self.payload_len()
     }
 }
 
-pub(crate) mod checksum {
-    use byteorder::{ByteOrder, NetworkEndian};
-
-    use super::*;
+pub mod checksum {
+    use super::{Address, From, Ipv4Address, Ipv6Address, Protocol};
 
     const fn propagate_carries(word: u32) -> u16 {
         let sum = (word >> 16) + (word & 0xffff);
-        ((sum >> 16) as u16) + (sum as u16)
+        ((sum >> 16) as u16) + ((sum & 0xffff) as u16)
     }
 
     /// Compute an RFC 1071 compliant checksum (without the final complement).
-    pub(crate) fn data(data: &[u8]) -> u16 {
+    pub fn data(data: &[u8]) -> u16 {
         // We calculate the sum in native-endian before converting to big-endian at the end
         // see RFC 1071 section 2.(B) for details
         let mut accum: u32 = 0;
@@ -347,20 +358,20 @@ pub(crate) mod checksum {
         for chunk in chunks {
             let val_0 = u16::from_ne_bytes(chunk[..2].try_into().unwrap());
             let val_1 = u16::from_ne_bytes(chunk[2..4].try_into().unwrap());
-            accum += val_0 as u32;
-            accum += val_1 as u32;
+            accum += u32::from(val_0);
+            accum += u32::from(val_1);
         }
 
         // Handle 2 bytes of tail, if present.
         if rem.len() >= 2 {
             let val = u16::from_ne_bytes(rem[..2].try_into().unwrap());
-            accum += val as u32;
+            accum += u32::from(val);
             rem = &rem[2..];
         }
 
         // Add the last remaining odd byte, if any.
         if let Some(&value) = rem.first() {
-            accum += u16::from_ne_bytes([value, 0]) as u32;
+            accum += u32::from(u16::from_ne_bytes([value, 0]));
         }
 
         let collapsed = propagate_carries(accum);
@@ -368,57 +379,59 @@ pub(crate) mod checksum {
     }
 
     /// Combine several RFC 1071 compliant checksums.
-    pub(crate) fn combine(checksums: &[u16]) -> u16 {
+    pub fn combine(checksums: &[u16]) -> u16 {
         let mut accum: u32 = 0;
         for &word in checksums {
-            accum += word as u32;
+            accum += u32::from(word);
         }
         propagate_carries(accum)
     }
 
-    pub(crate) fn pseudo_header_v4(
-        src_addr: &Ipv4Address,
-        dst_addr: &Ipv4Address,
-        next_header: Protocol,
-        length: u32,
-    ) -> u16 {
-        let mut proto_len = [0u8; 4];
-        proto_len[1] = next_header.into();
-        NetworkEndian::write_u16(&mut proto_len[2..4], length as u16);
+    /// The checksum of a pseudo-header's segment length and protocol.
+    ///
+    /// IPv4 carries the length in 16 bits (RFC 9293 section 3.1) and IPv6
+    /// in 32 (RFC 8200 section 8.1). Summing the 16-bit words of the whole
+    /// length gives the same checksum as either field for every length it
+    /// can hold.
+    fn length_and_protocol(next_header: Protocol, length: usize) -> u16 {
+        combine(&[data(&length.to_be_bytes()), data(&[0, next_header.into()])])
+    }
 
+    pub fn pseudo_header_v4(
+        src_addr: Ipv4Address,
+        dst_addr: Ipv4Address,
+        next_header: Protocol,
+        length: usize,
+    ) -> u16 {
         combine(&[
             data(&src_addr.octets()),
             data(&dst_addr.octets()),
-            data(&proto_len[..]),
+            length_and_protocol(next_header, length),
         ])
     }
 
-    pub(crate) fn pseudo_header_v6(
+    pub fn pseudo_header_v6(
         src_addr: &Ipv6Address,
         dst_addr: &Ipv6Address,
         next_header: Protocol,
-        length: u32,
+        length: usize,
     ) -> u16 {
-        let mut proto_len = [0u8; 4];
-        proto_len[1] = next_header.into();
-        NetworkEndian::write_u16(&mut proto_len[2..4], length as u16);
-
         combine(&[
             data(&src_addr.octets()),
             data(&dst_addr.octets()),
-            data(&proto_len[..]),
+            length_and_protocol(next_header, length),
         ])
     }
 
-    pub(crate) fn pseudo_header(
+    pub fn pseudo_header(
         src_addr: &Address,
         dst_addr: &Address,
         next_header: Protocol,
-        length: u32,
+        length: usize,
     ) -> u16 {
         match (src_addr, dst_addr) {
             (Address::Ipv4(src_addr), Address::Ipv4(dst_addr)) => {
-                pseudo_header_v4(src_addr, dst_addr, next_header, length)
+                pseudo_header_v4(*src_addr, *dst_addr, next_header, length)
             }
 
             (Address::Ipv6(src_addr), Address::Ipv6(dst_addr)) => {

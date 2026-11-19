@@ -188,6 +188,8 @@ theorem StepL.commitAt {c d : State} {input : Input} {effects : List Effect} {ob
   · cases step with
     | sendFlight _ _ _ _ _ _ running _ _ _ _ =>
       exact flight.commitAt ext retryRandom rep inv pinv ainv running snap at_
+    | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort =>
+      exact absurd mem (notPeer _ abort.fromPeer)
 
 end Commit
 

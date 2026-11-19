@@ -21,6 +21,26 @@ inductive NameScalars (input : Slice U8) : Usize → List Char → Prop where
       (code : scalar.val = c.toNat) (tail : NameScalars input next chars) :
       NameScalars input position (c :: chars)
 
+/-- A quoted name body at a known offset has exactly one decoded sequence
+whenever its scalar decoder returns successfully up to the ending quote. -/
+theorem NameScalars.unique (left : NameScalars input position chars)
+    (right : NameScalars input position other) : chars = other := by
+  induction left generalizing other with
+  | close quote =>
+    cases right
+    · rfl
+    · simp_all
+  | more head unquoted read code _ ih =>
+    cases right with
+    | close _ => simp_all
+    | more _ _ otherRead otherCode rest =>
+      have pair := core.result.Result.Ok.inj (Result.ok_injective (read.symm.trans otherRead))
+      have samePosition := congrArg Prod.fst pair
+      have sameScalar := congrArg Prod.snd pair
+      subst_vars
+      have sameHead := Char.toNat_inj.mp (code.symm.trans otherCode)
+      rw [sameHead, ih rest]
+
 def scalarNameOrder : List Char → List Char → lex.NameOrder
   | [], [] => .Equal
   | [], _ :: _ => .Before
@@ -29,6 +49,27 @@ def scalarNameOrder : List Char → List Char → lex.NameOrder
     if a.toNat < b.toNat then .Before
     else if b.toNat < a.toNat then .After
     else scalarNameOrder left right
+
+/-- Count one comparison round for each inspected pair, including the
+round that finds a different scalar or at least one closing quote. -/
+def nameComparisonRounds : List Char → List Char → Nat
+  | a :: left, b :: right =>
+    if a = b then 1 + nameComparisonRounds left right else 1
+  | _, _ => 1
+
+theorem nameComparisonRounds_bound (left right : List Char) :
+    nameComparisonRounds left right ≤ right.length + 1 := by
+  induction right generalizing left with
+  | nil => cases left <;> simp [nameComparisonRounds]
+  | cons first tail ih =>
+    cases left with
+    | nil => simp [nameComparisonRounds]
+    | cons scalar rest =>
+      simp only [nameComparisonRounds, List.length_cons]
+      split
+      · have smaller := ih rest
+        omega
+      · omega
 
 theorem scalarNameOrder_equal (left right : List Char) :
     scalarNameOrder left right = .Equal ↔ left = right := by

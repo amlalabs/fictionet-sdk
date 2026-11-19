@@ -1,24 +1,42 @@
 import Lake
 open Lake DSL
 
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
+require protoTcp from "../../../protocols/tcp/verification"
 require protoTcpSpec from "../../../protocols/tcp/verification/spec"
 require entropySpec from "../../../core/verification/entropy-spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require sharedRttSpec from "../../../core/verification/rtt-spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 
-package tcpSpec
+package tcpSpec where
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
 @[default_target] lean_lib TcpEngineSpec where
   roots := #[`TcpEngineSpec, `TcpEngineSpec.Agreement, `TcpEngineSpec.Capacity,
     `TcpEngineSpec.Refinement, `TcpEngineSpec.Interfaces, `TcpEngineSpec.ReceiveMemory,
     `TcpEngineSpec.Progress, `TcpEngineSpec.Clock, `TcpEngineSpec.Extension,
-    `TcpEngineSpec.ByteStream, `TcpEngineSpec.OwnedReceive, `TcpEngineSpec.Timers]
+    `TcpEngineSpec.ByteStream, `TcpEngineSpec.OwnedReceive, `TcpEngineSpec.Timers,
+    `TcpEngineSpec.ReassemblyWork, `TcpEngineSpec.Scoreboard, `TcpEngineSpec.ReceiveReach,
+    `TcpEngineSpec.SendReach, `TcpEngineSpec.SendSide, `TcpEngineSpec.SendHandlers,
+    `TcpEngineSpec.SendStep, `TcpEngineSpec.SendRun, `TcpEngineSpec.WorkSort,
+    `TcpEngineSpec.WorkBlocks, `TcpEngineSpec.WorkSize, `TcpEngineSpec.WorkSend,
+    `TcpEngineSpec.WorkRecv, `TcpEngineSpec.WorkStep, `TcpEngineSpec.WorkEngine,
+    `TcpEngineSpec.WorkExamples,
+    `TcpEngineSpec.Window, `TcpEngineSpec.Invariant, `TcpEngineSpec.Machine]
 
 -- The earlier local retain, proved equal to the shared first-copy-wins retain
 -- it now uses, and drain's stop proved to be the shared run scan. Nothing
 -- imports it.
 @[default_target] lean_lib TcpHeldEquivalence
+
+-- The Aeneas translation of engines/tcp/src (`cargo xtask aeneas engine-tcp`).
+@[default_target] lean_lib FictionetEngineTcp
+
+-- The translated engine against TcpEngineSpec.
+@[default_target] lean_lib TcpEngineRefines
 
 -- The sequence arithmetic as it was before it used the shared serial
 -- arithmetic (modulus, half cycle, liftSeq, olderTimestamp), its equivalence

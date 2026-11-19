@@ -27,7 +27,7 @@ impl<'a> RingBuffer<'a> {
 
     /// Create a ring buffer with the given storage.
     ///
-    pub fn new<S>(storage: S) -> RingBuffer<'a>
+    pub fn new<S>(storage: S) -> Self
     where
         S: Into<ManagedSlice<'a, u8>>,
     {
@@ -39,7 +39,7 @@ impl<'a> RingBuffer<'a> {
     }
 
     /// Clear the ring buffer.
-    pub(crate) fn clear(&mut self) {
+    pub(crate) const fn clear(&mut self) {
         self.read_at = 0;
         self.length = 0;
     }
@@ -50,7 +50,7 @@ impl<'a> RingBuffer<'a> {
     }
 
     /// Return the current number of elements in the ring buffer.
-    pub(crate) fn len(&self) -> usize {
+    pub(crate) const fn len(&self) -> usize {
         self.length
     }
 
@@ -66,7 +66,7 @@ impl<'a> RingBuffer<'a> {
     }
 
     /// Query whether the buffer is empty.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub(crate) const fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
@@ -84,7 +84,7 @@ impl<'a> RingBuffer<'a> {
 
 /// This is the "continuous" ring buffer interface: it operates with element slices,
 /// and boundary conditions (empty/full) simply result in empty slices.
-impl<'a> RingBuffer<'a> {
+impl RingBuffer<'_> {
     /// Call `f` with the largest contiguous slice of unallocated buffer elements,
     /// and enqueue the amount of elements returned by `f`.
     ///
@@ -169,7 +169,7 @@ impl<'a> RingBuffer<'a> {
 
 /// This is the "random access" ring buffer interface: it operates with element slices,
 /// and allows to access elements of the buffer that are not adjacent to its head or tail.
-impl<'a> RingBuffer<'a> {
+impl RingBuffer<'_> {
     /// Return the largest contiguous slice of unallocated buffer elements starting
     /// at the given offset past the last allocated element, and up to the given size.
     #[must_use]
@@ -182,12 +182,12 @@ impl<'a> RingBuffer<'a> {
         let start_at = self.get_idx(self.length + offset);
         let clamped_window = self.window() - offset;
         if size > clamped_window {
-            size = clamped_window
+            size = clamped_window;
         }
         // We can't contiguously enqueue past the end of the storage.
         let until_end = self.capacity() - start_at;
         if size > until_end {
-            size = until_end
+            size = until_end;
         }
 
         &mut self.storage[start_at..start_at + size]
@@ -251,12 +251,12 @@ impl<'a> RingBuffer<'a> {
         let start_at = self.get_idx(offset);
         let clamped_length = self.length - offset;
         if size > clamped_length {
-            size = clamped_length
+            size = clamped_length;
         }
         // We can't contiguously dequeue past the end of the storage.
         let until_end = self.capacity() - start_at;
         if size > until_end {
-            size = until_end
+            size = until_end;
         }
 
         &self.storage[start_at..start_at + size]

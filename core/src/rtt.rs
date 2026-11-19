@@ -5,18 +5,18 @@ use crate::{Matches, Table};
 pub mod quic;
 
 const SCALE: u128 = 65536;
-const HORIZON: u128 = 18446744073709551616;
+const HORIZON: u128 = 18_446_744_073_709_551_616;
 
-fn minimum(a: u128, b: u128) -> u128 {
+const fn minimum(a: u128, b: u128) -> u128 {
     if a < b { a } else { b }
 }
 
-fn maximum(a: u128, b: u128) -> u128 {
+const fn maximum(a: u128, b: u128) -> u128 {
     if a < b { b } else { a }
 }
 
-fn subtract(a: u128, b: u128) -> u128 {
-    if a < b { 0 } else { a - b }
+const fn subtract(a: u128, b: u128) -> u128 {
+    a.saturating_sub(b)
 }
 
 struct Interval {
@@ -29,7 +29,7 @@ struct Estimate {
     variation: Interval,
 }
 
-fn first(sample: u64) -> Estimate {
+const fn first(sample: u64) -> Estimate {
     let value = sample as u128 * SCALE;
     Estimate {
         smoothed: Interval {
@@ -43,8 +43,8 @@ fn first(sample: u64) -> Estimate {
     }
 }
 
-fn next(before: Estimate, sample: u64) -> Estimate {
-    let value = sample as u128 * SCALE;
+fn next(before: &Estimate, sample: u64) -> Estimate {
+    let value = u128::from(sample) * SCALE;
     let lower = maximum(
         subtract(before.smoothed.lower, value),
         subtract(value, before.smoothed.upper),
@@ -56,11 +56,11 @@ fn next(before: Estimate, sample: u64) -> Estimate {
     Estimate {
         smoothed: Interval {
             lower: (7 * before.smoothed.lower + value) / 8,
-            upper: (7 * before.smoothed.upper + value + 7) / 8,
+            upper: (7 * before.smoothed.upper + value).div_ceil(8),
         },
         variation: Interval {
             lower: (3 * before.variation.lower + lower) / 4,
-            upper: (3 * before.variation.upper + upper + 3) / 4,
+            upper: (3 * before.variation.upper + upper).div_ceil(4),
         },
     }
 }
@@ -75,7 +75,8 @@ pub struct TcpConfig {
 
 impl TcpConfig {
     /// Reject settings that defeat the RFC's recommended floor or ceiling rules.
-    pub fn new(
+    #[must_use]
+    pub const fn new(
         granularity: u64,
         initial_rto: u64,
         floor: u64,
@@ -119,32 +120,38 @@ impl Default for TcpConfig {
 }
 
 fn limit_duration(cfg: &TcpConfig, duration: u128) -> u128 {
-    let floor = maximum(cfg.minimum as u128, duration);
+    let floor = maximum(u128::from(cfg.minimum), duration);
     let bounded = match cfg.maximum {
         None => floor,
-        Some(cap) => minimum(cap as u128, floor),
+        Some(cap) => minimum(u128::from(cap), floor),
     };
     minimum(HORIZON, bounded)
 }
 
 fn timeout(cfg: &TcpConfig, estimate: &Estimate) -> u128 {
     let variation = maximum(
-        cfg.granularity as u128 * SCALE,
+        u128::from(cfg.granularity) * SCALE,
         4 * estimate.variation.upper,
     );
-    let duration = (estimate.smoothed.upper + variation + SCALE - 1) / SCALE;
+    let duration = (estimate.smoothed.upper + variation).div_ceil(SCALE);
     limit_duration(cfg, duration)
 }
 
 /// An actual transmission and acknowledgment, including Karn disambiguation.
 pub struct TcpSample {
+    /// When the segment was sent, in milliseconds.
     pub sent_at: u64,
+    /// When its acknowledgment arrived, in milliseconds.
     pub acknowledged_at: u64,
+    /// Whether the segment was retransmitted, so the ACK may be for either
+    /// copy (Karn's algorithm, RFC 6298 section 3).
     pub retransmitted: bool,
+    /// Whether TCP timestamps tell which copy the ACK is for, so a
+    /// retransmitted segment still gives a sample.
     pub timestamp_disambiguated: bool,
 }
 
-fn eligible(observation: &TcpSample) -> bool {
+const fn eligible(observation: &TcpSample) -> bool {
     if observation.acknowledged_at < observation.sent_at {
         return false;
     }
@@ -160,17 +167,20 @@ impl Matches<TcpSample> for Eligible {
 }
 
 /// Select a real eligible sample from the engine's bounded observation table.
+#[must_use]
 pub fn select_tcp<const N: usize>(available: &Table<TcpSample, (), N>) -> Option<usize> {
     available.find(&Eligible)
 }
 
 /// A retransmission deadline or the connection's earlier lifetime deadline.
 pub enum TimerOutcome {
+    /// The retransmission timer fires at this time, before the idle deadline.
     Deadline(u64),
+    /// The connection's idle deadline, at this time, comes first.
     Lifetime(u64),
 }
 
-fn deadline(time: u128, idle_deadline: u64) -> TimerOutcome {
+const fn deadline(time: u128, idle_deadline: u64) -> TimerOutcome {
     if time < idle_deadline as u128 {
         TimerOutcome::Deadline(time as u64)
     } else {
@@ -179,9 +189,20 @@ fn deadline(time: u128, idle_deadline: u64) -> TimerOutcome {
 }
 
 /// RFC 6298 timer start, restart and stop events.
+#[derive(Clone, Copy)]
 pub enum TcpTimerEvent {
+    /// A segment with data was sent; a running timer keeps its time
+    /// (RFC 6298 5.1).
     DataSent,
-    Acknowledgment { new_data: bool, outstanding: bool },
+    /// An ACK arrived (RFC 6298 5.2, 5.3).
+    Acknowledgment {
+        /// Whether it acknowledges new data, which restarts the timer.
+        new_data: bool,
+        /// Whether data is still outstanding; if not, the timer stops.
+        outstanding: bool,
+    },
+    /// The timer expired and starts again from now with the current RTO
+    /// (RFC 6298 5.6).
     RestartedAfterExpiry,
 }
 
@@ -195,7 +216,8 @@ pub struct Tcp {
 
 impl Tcp {
     /// Initialize the configured timer without inventing an RTT observation.
-    pub fn new(cfg: &TcpConfig) -> Self {
+    #[must_use]
+    pub const fn new(cfg: &TcpConfig) -> Self {
         Self {
             estimate: None,
             rto: cfg.initial_rto as u128,
@@ -207,7 +229,7 @@ impl Tcp {
     fn measure(cfg: &TcpConfig, mut before: Self, sample: u64) -> Self {
         let estimate = match before.estimate {
             None => first(sample),
-            Some(old) => next(old, sample),
+            Some(old) => next(&old, sample),
         };
         before.rto = timeout(cfg, &estimate);
         before.estimate = Some(estimate);
@@ -216,6 +238,7 @@ impl Tcp {
     }
 
     /// Ignore malformed chronology and ambiguous retransmissions.
+    #[must_use]
     pub fn observe(cfg: &TcpConfig, before: Self, observation: &TcpSample) -> Self {
         if !eligible(observation) {
             return before;
@@ -228,6 +251,7 @@ impl Tcp {
     }
 
     /// Back off without wrapping; keep the SYN fallback across intervening ACKs.
+    #[must_use]
     pub fn expire(cfg: &TcpConfig, mut before: Self, syn: bool) -> Self {
         before.rto = limit_duration(cfg, 2 * before.rto);
         before.backoffs = if before.backoffs < 2 {
@@ -240,7 +264,8 @@ impl Tcp {
     }
 
     /// Apply the conservative three-second SYN fallback when data starts.
-    pub fn begin_data(mut before: Self) -> Self {
+    #[must_use]
+    pub const fn begin_data(mut before: Self) -> Self {
         if before.short_syn_timeout {
             before.rto = maximum(3000, before.rto);
         }
@@ -249,7 +274,8 @@ impl Tcp {
     }
 
     /// Optionally forget estimates after multiple backoffs, retaining the timer.
-    pub fn clear(mut before: Self, forget: bool) -> Self {
+    #[must_use]
+    pub const fn clear(mut before: Self, forget: bool) -> Self {
         if !forget {
             return before;
         }
@@ -261,24 +287,28 @@ impl Tcp {
     }
 
     /// The conservative RTO; a value of 2^64 lies beyond the clock horizon.
-    pub fn rto(&self) -> u128 {
+    #[must_use]
+    pub const fn rto(&self) -> u128 {
         self.rto
     }
 
     /// Upper whole-millisecond estimate for transport consumers.
-    pub fn smoothed_rtt(&self) -> Option<u64> {
+    #[must_use]
+    pub const fn smoothed_rtt(&self) -> Option<u64> {
         match &self.estimate {
             None => None,
-            Some(estimate) => Some(((estimate.smoothed.upper + SCALE - 1) / SCALE) as u64),
+            Some(estimate) => Some(estimate.smoothed.upper.div_ceil(SCALE) as u64),
         }
     }
 
     /// Check time since the actual last transmission, without wrapping.
-    pub fn may_retransmit(&self, now: u64, last_transmission: u64) -> bool {
+    #[must_use]
+    pub const fn may_retransmit(&self, now: u64, last_transmission: u64) -> bool {
         last_transmission as u128 + self.rto <= now as u128
     }
 
     /// Schedule the recommended timer or service connection expiry first.
+    #[must_use]
     pub fn timer(
         &self,
         running: Option<u64>,
@@ -287,10 +317,11 @@ impl Tcp {
         event: TcpTimerEvent,
     ) -> Option<TimerOutcome> {
         match event {
-            TcpTimerEvent::DataSent => match running {
-                Some(time) => return Some(deadline(time as u128, idle_deadline)),
-                None => (),
-            },
+            TcpTimerEvent::DataSent => {
+                if let Some(time) = running {
+                    return Some(deadline(u128::from(time), idle_deadline));
+                }
+            }
             TcpTimerEvent::Acknowledgment {
                 new_data,
                 outstanding,
@@ -299,15 +330,12 @@ impl Tcp {
                     return None;
                 }
                 if !new_data {
-                    return match running {
-                        None => None,
-                        Some(time) => Some(deadline(time as u128, idle_deadline)),
-                    };
+                    return running.map(|time| deadline(u128::from(time), idle_deadline));
                 }
             }
             TcpTimerEvent::RestartedAfterExpiry => (),
         }
-        Some(deadline(now as u128 + self.rto, idle_deadline))
+        Some(deadline(u128::from(now) + self.rto, idle_deadline))
     }
 }
 

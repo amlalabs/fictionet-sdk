@@ -88,6 +88,7 @@ macro_rules! reads {
         assert_eq!(read(case.param, &input).is_ok(), case.ok, "{}", case.name);
         let mut agreed = 0u64;
         let calls = Bench::new($bencher)
+            .steady_state()
             .case(case.name)
             .bytes(input.len())
             .run(|| {
@@ -119,6 +120,7 @@ macro_rules! emits {
         assert_eq!(expected > 0, case.ok, "{}", case.name);
         let mut written = 0usize;
         let calls = Bench::new($bencher)
+            .steady_state()
             .case(case.name)
             .bytes($counted(&input))
             .run(|| {
@@ -197,6 +199,7 @@ fn request(bencher: Bencher, case: &Case) {
     assert_eq!(frame_and_read(&bytes), case.ok, "{}", case.name);
     let mut agreed = 0u64;
     let calls = Bench::new(bencher)
+        .steady_state()
         .case(case.name)
         .bytes(bytes.len())
         .run(|| {
@@ -306,6 +309,7 @@ fn framing(bencher: Bencher, case: &Case) {
     assert_eq!(whole(&bytes), case.ok, "{}", case.name);
     let mut agreed = 0u64;
     let calls = Bench::new(bencher)
+        .steady_state()
         .case(case.name)
         .bytes(bytes.len())
         .run(|| {

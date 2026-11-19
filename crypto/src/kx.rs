@@ -3,19 +3,46 @@ use libcrux_ml_kem::mlkem768::{self, MlKem768Ciphertext, MlKem768PrivateKey, MlK
 use p256::elliptic_curve::sec1::ToSec1Point;
 use x25519_dalek::{PublicKey, StaticSecret};
 
+/// A key exchange in two messages, as a TLS 1.3 key share runs.
+///
+/// One side sends an offer, the other replies with an answer, and both
+/// arrive at the same shared secret. For a Diffie-Hellman group the offer
+/// and answer are public keys; for a KEM they are a public key and a
+/// ciphertext.
 pub trait KeyExchange {
+    /// The private state the offering side keeps until the answer arrives.
     type Secret: Clone;
+    /// The encoded offer.
     type Offer: Copy + AsRef<[u8]>;
+    /// The encoded answer.
     type Answer: Copy + AsRef<[u8]>;
+    /// The shared secret.
     type Shared: Copy + AsRef<[u8]>;
+    /// Makes a fresh offer from `random`, and the secret that finishes it.
     fn offer<R: Random>(random: &mut R) -> (Self::Secret, Self::Offer);
+    /// Answers the peer's encoded `offer`, returning the answer to send and
+    /// the shared secret.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Share`] when `offer` cannot be decoded or gives a shared
+    /// secret that must be refused.
     fn answer<R: Random>(
         random: &mut R,
         offer: &[u8],
     ) -> Result<(Self::Answer, Self::Shared), Error>;
+    /// Finishes the exchange with the peer's encoded `answer`, returning the
+    /// shared secret.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Share`] when `answer` cannot be decoded or gives a shared
+    /// secret that must be refused.
     fn finish(secret: &Self::Secret, answer: &[u8]) -> Result<Self::Shared, Error>;
 }
 
+/// X25519 (RFC 7748). It refuses a peer key that gives the all-zero shared
+/// secret (RFC 8446 section 7.4.2).
 #[derive(Clone, Copy)]
 pub struct X25519;
 
@@ -53,7 +80,8 @@ impl KeyExchange for X25519 {
 }
 
 macro_rules! curve {
-    ($name:ident, $curve:ident, $scalar:literal, $point:literal) => {
+    ($name:ident, $curve:ident, $scalar:literal, $point:literal, $doc:literal) => {
+        #[doc = $doc]
         #[derive(Clone, Copy)]
         pub struct $name;
 
@@ -100,7 +128,7 @@ fn parse<C>(bytes: &[u8]) -> Result<p256::elliptic_curve::PublicKey<C>, Error>
 where
     C: p256::elliptic_curve::CurveArithmetic,
     p256::elliptic_curve::AffinePoint<C>:
-        p256::elliptic_curve::sec1::FromSec1Point<C> + p256::elliptic_curve::sec1::ToSec1Point<C>,
+        p256::elliptic_curve::sec1::FromSec1Point<C> + ToSec1Point<C>,
     p256::elliptic_curve::FieldBytesSize<C>: p256::elliptic_curve::sec1::ModulusSize,
 {
     let point =
@@ -111,9 +139,25 @@ where
     Ok(point)
 }
 
-curve!(P256, p256, 32, 65);
-curve!(P384, p384, 48, 97);
+curve!(
+    P256,
+    p256,
+    32,
+    65,
+    "ECDH over NIST P-256. Offers and answers are uncompressed SEC1 points \
+     (RFC 8446 section 4.2.8.2); the shared secret is the x-coordinate."
+);
+curve!(
+    P384,
+    p384,
+    48,
+    97,
+    "ECDH over NIST P-384. Offers and answers are uncompressed SEC1 points \
+     (RFC 8446 section 4.2.8.2); the shared secret is the x-coordinate."
+);
 
+/// The hybrid of ML-KEM-768 (FIPS 203) and X25519. Each message and the
+/// shared secret are the ML-KEM part followed by the X25519 part.
 #[derive(Clone, Copy)]
 pub struct X25519MlKem768;
 

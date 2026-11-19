@@ -10,7 +10,7 @@ public import FictionetProtoQpack.Groups.core_option_Option_Insts_CoreOpsTry_tra
 public import FictionetProtoQpack.Groups.core_result_Result_Insts_CoreCloneClone_clone
 public import FictionetProtoQpack.Groups.alloc_collections_TryReserveError
 public import FictionetProtoQpack.Groups.qpack_ENTRY_OVERHEAD
-public import FictionetProtoQpack.Groups.qpack_STATIC_ROWS
+public import FictionetProtoQpack.Groups.qpack_static_entry
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_below
 public import FictionetProtoQpack.Groups.qpack_Error_Insts_CoreCloneClone_clone

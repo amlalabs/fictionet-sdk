@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_ListOf_Insts_Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error_shifted
-public import FictionetProtoTls.Groups.tls_Extension
+public import FictionetProtoTls.Groups.tls_Extension_Insts_Fictionet_codecLayoutLayoutAExtensionFlawRecordExtensionFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw_parser
+public import FictionetProtoTls.Groups.tls_Extensions
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

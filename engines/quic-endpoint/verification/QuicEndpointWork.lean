@@ -159,8 +159,8 @@ theorem exampleConfig_valid : ConfigValid exampleConfig := by
 /-- `step_notices` applies to an actual reachable state. -/
 theorem example_reachable :
     Reachable (port := port) crypto
-      (initialState 0 exampleConfig exampleSelection [] [] [] false 0 0 0) :=
-  .start 0 exampleConfig exampleSelection [] [] [] false 0 0 0 exampleConfig_valid (by simp)
+      (initialState 0 exampleConfig exampleSelection [] [] false 0 0 0) :=
+  .start 0 exampleConfig exampleSelection [] [] false 0 0 0 exampleConfig_valid (by simp)
 
 #print axioms operation_notices
 #print axioms step_notices
