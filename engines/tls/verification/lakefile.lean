@@ -381,6 +381,18 @@ package tlsSpec where
 -- R3 witness: the sent records of earlyClientRun's frames, with their keys.
 @[default_target] lean_lib TlsReceiveFramesSentExample
 
+-- Fork B: read sequence numbers move only by reads (RFC 8446 section 5.3).
+@[default_target] lean_lib TlsReadSequence
+
+-- Fork B: Tls.ReadRunOk on the receive frames (RFC 8446 section 5.3).
+@[default_target] lean_lib TlsReadRunOk
+
+-- Fork B: Tls.ReadRunOk on earlyRun.
+@[default_target] lean_lib TlsReadRunOkExample
+
+-- Fork B: decision 10, data after the peer user_canceled.
+@[default_target] lean_lib TlsCanceledData
+
 -- Decisions 19 and 22: a closed write side reads; aborts are functional.
 @[default_target] lean_lib TlsReadAfterClose
 
@@ -401,3 +413,9 @@ package tlsSpec where
 
 -- The server Finished as an own message (server_messages_enabled, the part with no open decision).
 @[default_target] lean_lib TlsServerMessages
+
+-- Fork B: review 1907 must-fix 1, the early environment of a connection.
+@[default_target] lean_lib TlsEarlyEnvironment
+
+-- Fork B: the early environment of earlyRun.
+@[default_target] lean_lib TlsEarlyEnvironmentExample

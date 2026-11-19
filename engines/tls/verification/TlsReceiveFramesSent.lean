@@ -253,6 +253,7 @@ theorem DeliverL.no_wire {c d : State} {kind : UInt8} {bytes : Bytes} {effects :
   | handshake _ _ _ _ _ _ _ consumed => exact consumed.no_wire up
   | fatal => cases up
   | rejected _ _ _ _ _ _ _ _ abort => rw [abort.erased] at up; cases up
+  | canceledRejected _ _ _ _ _ _ _ _ _ abort => rw [abort.erased] at up; cases up
   | application => exact ⟨rfl, rfl⟩
   | canceledData => exact ⟨rfl, rfl⟩
   | closure => exact ⟨rfl, rfl⟩

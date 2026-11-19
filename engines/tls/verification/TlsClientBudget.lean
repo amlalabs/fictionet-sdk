@@ -569,6 +569,7 @@ theorem RecordsBudget.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact h.consume shape consumed
   case fatal => exact RecordsBudget.erase k cfg c
   case rejected => exact RecordsBudget.abort (by assumption)
+  case canceledRejected => exact RecordsBudget.abort (by assumption)
   all_goals exact h
 
 theorem RecordsBudget.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}

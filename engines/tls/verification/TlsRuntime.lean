@@ -151,7 +151,12 @@ inductive DeliverL (w : Codec) (k : Crypto) (cfg : Config) :
         { c with earlyReceived := if earlyAllowed cfg c false then c.earlyReceived + bytes.length else c.earlyReceived }
         [.application bytes (decide (earlyAllowed cfg c false))] [.receiveData]
   | canceledData (c : State) (kind : UInt8) (bytes : Bytes) :
-      c.readCanceled = true → kind ≠ 21 → DeliverL w k cfg c kind bytes c [] []
+      c.readCanceled = true → kind ≠ 21 → Good (shapeChecks c kind bytes) →
+      DeliverL w k cfg c kind bytes c [] []
+  | canceledRejected (c d : State) (kind : UInt8) (bytes : Bytes) (a : UInt8)
+      (effects : List Effect) (obs : List Obs) :
+      c.readCanceled = true → kind ≠ 21 → fault (shapeChecks c kind bytes) = some a →
+      AbortL w k cfg c a d effects obs → DeliverL w k cfg c kind bytes d effects obs
   | closure (c : State) (bytes : Bytes) (a : AlertMsg) :
       Good (contentChecks w cfg c 21 bytes) → decodeAlert bytes = some a → a.description = 0 →
       DeliverL w k cfg c 21 bytes { c with readClosed := true, incomingFragment := [] }
@@ -453,6 +458,7 @@ theorem DeliverL.deliver {c d : State} {kind : UInt8} {bytes : Bytes} {effects :
     | (apply Deliver.canceled <;> assumption)
     | (apply Deliver.fatal <;> assumption)
     | (apply Deliver.rejected <;> premises)
+    | (apply Deliver.canceledRejected <;> premises)
 
 theorem Deliver.label {c d : State} {kind : UInt8} {bytes : Bytes} {effects : List Effect}
     (h : Deliver w k cfg c kind bytes d effects) :
@@ -466,6 +472,10 @@ theorem Deliver.label {c d : State} {kind : UInt8} {bytes : Bytes} {effects : Li
     rename_i abort
     obtain ⟨_, abort⟩ := abort.label
     apply Exists.intro; (apply DeliverL.rejected <;> assumption)
+  case canceledRejected =>
+    rename_i abort
+    obtain ⟨_, abort⟩ := abort.label
+    apply Exists.intro; (apply DeliverL.canceledRejected <;> assumption)
   all_goals apply Exists.intro
   all_goals first
     | (apply DeliverL.application <;> assumption)
@@ -3032,6 +3042,8 @@ theorem DeliverL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {ki
     exact agree.peerFatal running a (ErrorCode.isError ⟨notZero, notNinety⟩)
   | rejected _ _ _ a _ _ _ faulted abort =>
     exact abort.agreeAt agree running (fault_errorCode (contentChecks_codes _ _ _ _ _) faulted) hsnap
+  | canceledRejected _ _ _ a _ _ _ _ faulted abort =>
+    exact abort.agreeAt agree running (fault_errorCode (shapeChecks_codes _ _ _) faulted) hsnap
 
 theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {r : TLSPlaintext} {effects : List Effect} {obs : List Obs}
@@ -3263,6 +3275,7 @@ theorem DeliverL.failedSecrets {w : Codec} {k : Crypto} {cfg : Config} {c d : St
   cases h with
   | handshake _ _ _ _ _ _ _ consumed => exact consumed.failedSecrets running
   | rejected _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | canceledRejected _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
   | fatal => intro _; exact secretsOf_erase c
   | _ => intro f; simp [running] at f
 

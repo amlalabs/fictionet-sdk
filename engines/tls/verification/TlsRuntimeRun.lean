@@ -100,6 +100,7 @@ theorem DeliverL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
   cases h with
   | handshake _ _ _ _ _ _ _ consumed => exact consumed.fromPeer
   | rejected _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | canceledRejected _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
   | _ => simp [Obs.FromPeer]
 
 theorem ReceiveRecordL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : State}

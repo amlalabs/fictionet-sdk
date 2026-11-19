@@ -350,6 +350,7 @@ theorem MessagesKept.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact h.consume consumed
   case fatal => exact MessagesKept.erase w k cfg c
   case rejected => exact MessagesKept.abort (by assumption)
+  case canceledRejected => exact MessagesKept.abort (by assumption)
   all_goals exact h
 
 theorem MessagesKept.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}

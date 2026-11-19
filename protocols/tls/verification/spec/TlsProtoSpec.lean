@@ -112,7 +112,7 @@ move unit; this addition does not move them.
 | 6 | Fatal and unknown alerts are errors irrespective of received level; sent error alerts have fatal level. | `Alert.IsError`, `alertMeaning`, `AlertSendOk` |
 | 6 | Malformed messages terminate with decode_error; semantic invalidity terminates with illegal_parameter. | `Receive`, `ExtBlockFault.malformedBody`, `HeaderFault`, `ReceiveBoundHandshake` |
 | 6 | Error alerts stop further traffic; clients erase failed-handshake secrets. | `TraceOk`, `RuntimeTraceOk`, `RuntimeTerminatedOk` |
-| 6.1 | Ignore data received after closure; send close_notify before write close except on error; transport reuse requires peer close_notify before end-of-data. | `TraceOk`, `RuntimeTraceOk` |
+| 6.1 | Ignore data received after closure; send close_notify before write close except on error; transport reuse requires peer close_notify before end-of-data. | `TraceOk`, `RuntimeTraceOk`, `PeerClosing`, `AcceptedReceiveRunOk` |
 | 6.2 | Fatal send/receive closes immediately; fatal local errors close with no further data; any sent alert has the prescribed code. | `TraceOk`, `Receive`, `RuntimeTerminatedOk` |
 | 9.1 | Implement AES-128-GCM/SHA-256, required RSA/ECDSA signature schemes and secp256r1. | `Implementation` |
 | 9.2 | Implement mandatory extensions; every non-PSK hello has signatures and groups; groups and shares occur together; violations are missing_extension. | `MandatoryExt`, `Recognition`, `ClientHelloOk`, `ClientHelloFault.missingSigOrGroups`, `ClientHelloFault.groupsSharesMismatch` |
@@ -5835,6 +5835,11 @@ def HistoryKeyUpdateResponses (localServer : Bool) (history : List HandshakeEven
   ∀ (i : Nat), history[i]? = some ⟨!localServer, .keyUpdate KeyUpdateRequest.updateRequested⟩ →
     ∃ j, i < j ∧ history[j]? = some ⟨localServer, .keyUpdate KeyUpdateRequest.updateNotRequested⟩
 
+/-- §6.1: a closure alert was delivered by a frame before frame `i`. -/
+def PeerClosing (run : List ReceiveFrame) (i : Nat) : Prop :=
+  ∃ j f a, j < i ∧ run[j]? = some f ∧
+    f.outcome = .deliver ContentType.alert (alertG.enc a) ∧ Alert.IsClosure a.description
+
 /-- §4–§6: the successful read path of a connection, binding both directions'
 wire bytes, reassembly, message contexts, key generations and sequence
 numbers. Rejections use `ReceiveRecord` and `ReceiveBoundHandshake`; this
@@ -5915,15 +5920,21 @@ def AcceptedReceiveRunOk (env : HandshakeEnvironment) (policy : ReceivePolicy)
     (match f.outcome with
      | .drop => f.received = [] ∧ f.pending = framePending run i
      | .deliver t bytes =>
-       if t = ContentType.handshake then
-         StreamSplits (framePending run i ++ bytes) (historyMessages f.received) f.pending ∧
-         (∀ j e, f.received[j]? = some e → MustEndRecord e.body.msgType →
-           j + 1 = f.received.length ∧ f.pending = [])
-       else f.received = [] ∧ f.pending = [] ∧
-         (t = ContentType.applicationData →
-           HistoryAllowsApplication (frameHistory run i) fromServer ∨
-           (fromServer = false ∧ f.record.ctx.readKey = .early ∧
-             HistoryEarlyOffered (frameHistory run i) ∧ HistoryEarlyAccepted (receiveRunHistory run)))
+       -- §6.1 "Any data received after a closure alert has been received
+       -- MUST be ignored." The record-layer rules above still apply.
+       (PeerClosing run i ∧ t ≠ ContentType.alert →
+         f.received = [] ∧ f.pending = framePending run i) ∧
+       (¬ (PeerClosing run i ∧ t ≠ ContentType.alert) →
+         if t = ContentType.handshake then
+           StreamSplits (framePending run i ++ bytes) (historyMessages f.received) f.pending ∧
+           (∀ j e, f.received[j]? = some e → MustEndRecord e.body.msgType →
+             j + 1 = f.received.length ∧ f.pending = [])
+         else f.received = [] ∧ f.pending = [] ∧
+           (t = ContentType.applicationData →
+             HistoryAllowsApplication (frameHistory run i) fromServer ∨
+             (fromServer = false ∧ f.record.ctx.readKey = .early ∧
+               HistoryEarlyOffered (frameHistory run i) ∧
+                 HistoryEarlyAccepted (receiveRunHistory run))))
      | .reject _ | .close => False)
 
 /-- §4.1.4: the actual retry, if any, in the preceding history. -/
