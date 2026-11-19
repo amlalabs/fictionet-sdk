@@ -36,3 +36,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeField
 
 @[default_target] lean_lib Http1BridgeIpDecimal
+
+@[default_target] lean_lib Http1BridgeStartVersion
