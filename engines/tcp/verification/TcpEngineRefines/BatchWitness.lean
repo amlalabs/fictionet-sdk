@@ -189,7 +189,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
     unfold TimersProofs.specDeadline
     rw [len0]
     simp
-  obtain ⟨w0, w1, w2, w3, t, -, -, -, -, -, -, -, -, ready3, -, sh3, re3, start3, held3⟩ :=
+  obtain ⟨w0, wr, w1, w2, w3, t, -, -, -, -, -, -, -, -, -, ready3, -, sh3, re3, start3, held3⟩ :=
     retain_retain_drain
   obtain ⟨ipq, -, hip⟩ := QueueProofs.new_spec (types.IpOutput (Slice U8)) 32#usize
   obtain ⟨userq, -, huser⟩ := QueueProofs.new_spec (types.Notice (Slice U8)) 32#usize
@@ -223,11 +223,15 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         { tcb := tcbRel_tcbOf _ ok
           window := by
             refine ⟨sh3, re3, ?_, rfl, List.Perm.refl _⟩
-            show nextPos w3 + (if false = true then 1 else 0) = rposOf 2#u64
+            show nextPos w3 + (if false = true then 1 else 0) = rposOf 4294967298#u64
             simp only [nextPos, rposOf, start3, ready3, Bool.false_eq_true, ↓reduceIte, add_zero]
             rfl
           send := ⟨100, gatherText ranges8, ranges8_view W, sent_viewB _ live, rfl,
-            by rw [gatherText8]; rfl, by rw [gatherText8]; rfl, fun _ => by rw [gatherText8]; rfl⟩
+            by rw [gatherText8]; rfl, by rw [gatherText8]; rfl,
+            ⟨fun _ => by rw [gatherText8]; rfl,
+              by simp [Packed, shellB, tcbOf, baseB, base, sentSpecB, sentSpec],
+              by simp [shellB, tcbOf, tcbB, tcb],
+              by simp [shellB, tcbOf, tcbB, tcb, state, TcpSpec.holdsSequence]⟩⟩
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
           board := board_view _ rfl rfl rfl
           deferredLen := by show (1#usize : Usize).val ≤ (32#usize : Usize).val; decide
@@ -243,7 +247,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           sentCapacity := rfl
           clock := by simp [shellB, tcbOf, tcbB, tcb, TcpSpec.horizon] }
       outlets := ⟨⟨[], hip, rfl⟩, ⟨[], huser, rfl⟩⟩
-      frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩
+      frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial, by decide⟩
       idle := ⟨rfl, rfl⟩
       owed := rfl
       stale := by
@@ -252,12 +256,12 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         subst hh
         simp [shellB, tcbOf, tcbB, tcb] at le
       positions := by
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
           simp [shellB, tcbOf, baseB, base, tcbB, tcb, rposOf, TcpSpec.honoredWindow] }
   -- The part of `Inv` that holds between two inputs.
-  have keys : (heldList w3).map Prod.fst = [4 - 2 ^ 32, 5 - 2 ^ 32] := by
+  have keys : (heldList w3).map Prod.fst = [4, 5] := by
     simp only [heldList, start3, ready3, held3]
-    show (heldFrom 64 [48#u64] w3.bytes.val 2 62).map Prod.fst = _
+    show (heldFrom 64 [48#u64] w3.bytes.val 4294967298 62).map Prod.fst = _
     rw [heldFrom_fst]
     exact held_keys
   have readyLen : (readyList w3).length = 2 := by simp [readyList, ready3]

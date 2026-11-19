@@ -227,7 +227,9 @@ theorem hold_release_mid (W : World B S)
     { body :=
         { tcb := { b.tcb with batchPending := rfl }
           window := ⟨w0.shape, w0.runs, w0.next, w0.ready, w0.held⟩
-          send := b.send
+          send := by
+            obtain ⟨base, text, rv, sv, hu, hu2, htext, c⟩ := b.send
+            exact ⟨base, text, rv, sv, hu, hu2, htext, ⟨c.cursor, c.packed, c.fin, c.quiet⟩⟩
           gather := b.gather
           board := ⟨q.words, q.span, q.una, q.marked, q.clear, q.count⟩
           deferredLen := b.deferredLen
@@ -247,7 +249,7 @@ theorem hold_release_mid (W : World B S)
           clock := b.clock }
       outlets := ⟨mid.outlets.ip, mid.outlets.user⟩
       frame := ⟨mid.frame.pair, mid.frame.ipCapacity, mid.frame.userCapacity,
-        mid.frame.batchReserve, mid.frame.choice, mid.frame.serves⟩
+        mid.frame.batchReserve, mid.frame.choice, mid.frame.serves, mid.frame.recv⟩
       staged := mid.staged
       releasing := Or.inr rfl
       released := by
