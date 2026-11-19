@@ -3416,7 +3416,10 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
           recent := s.recent ++ [(Key.v4 req.source req.destination req.protocol id, s.now + cfg.mdl)]
           sent := s.record cfg false packets }
+  /-- RFC 8200 4.5: a source fragments "a packet that is too large to fit in
+  the MTU of the path"; one that fits goes whole (`send6`). -/
   | sendFragments6 (s req id packets hop routes) (family : req.ipv6 = true)
+      (large : emtuS6 cfg s req.source req.destination < 40 + req.payload.length)
       (valid : Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req)
       (nd : req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137))
       (assured : 1500 < 40 + req.payload.length →

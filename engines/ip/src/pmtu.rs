@@ -297,7 +297,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let outputs = noticed as usize + some_count(&error);
         let charge = added + notice_charge + output_charge(&error);
-        if self.received.len() + outputs > Q {
+        if outputs > Q - self.received.len() {
             return false;
         }
         if (at >= H) & self.paths.is_full() {
@@ -555,7 +555,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let outputs = noticed as usize + some_count(&error);
         let charge = added + notice_charge + output_charge(&error);
-        if self.received.len() + outputs > Q {
+        if outputs > Q - self.received.len() {
             return false;
         }
         if (at >= H) & self.paths.is_full() {
