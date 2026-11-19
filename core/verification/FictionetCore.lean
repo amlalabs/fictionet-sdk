@@ -365,6 +365,7 @@ public import FictionetCore.Groups.stack_example_up
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_next
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_skip
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_ready
+public import FictionetCore.Groups.stack_fork_Trunk
 public import FictionetCore.Groups.stack_Stack_impl_lower
 public import FictionetCore.Groups.stack_Stack_impl_upper
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreRoomUp_room
