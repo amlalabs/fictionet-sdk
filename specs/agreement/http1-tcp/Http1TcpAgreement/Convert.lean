@@ -67,7 +67,8 @@ def eventOf : Effect → Option Ev
   receiving (section 3.9.1.4).
 * `.close` is CLOSE too. The service's `close` also disposes of the
   connection: what arrives afterwards is not for the user. TCP has no call
-  for that (CLOSE "may continue to RECEIVE"), so the `Http1Host` row drops
+  for that (section 3.6: the user who CLOSEs "may continue to RECEIVE"), so
+  the `Http1Host` row drops
   later data itself (`Http1Tcp.close_keeps_receiving`).
 * `.abort` is ABORT (section 3.9.1.5). -/
 def callOf : Call → Command

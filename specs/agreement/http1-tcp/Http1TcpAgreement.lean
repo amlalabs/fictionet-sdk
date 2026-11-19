@@ -3,3 +3,5 @@ import Http1TcpAgreement.Flow
 import Http1TcpAgreement.Receive
 import Http1TcpAgreement.Step
 import Http1TcpAgreement.Provider
+import Http1TcpAgreement.Death
+import Http1TcpAgreement.Calls
