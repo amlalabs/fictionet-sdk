@@ -44,7 +44,7 @@ def byte_stream.pipe.Pipe.take
   Result ((core.result.Result Unit (byte_stream.service.Command B)) ×
     (byte_stream.pipe.Pipe B N))
   := do
-  let out ← lift (UScalar.cast_fromBool .Usize «end»)
+  let out ← lift (core.convert.num.FromUsizeBool.from «end»)
   let inn ← 1#usize - out
   match c with
   | byte_stream.service.Command.Write span =>

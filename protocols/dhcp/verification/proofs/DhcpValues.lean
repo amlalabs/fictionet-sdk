@@ -112,7 +112,7 @@ theorem next_spec (bytes : Slice U8) (pos stop : Usize) (hstop : stop.val ≤ by
       | .Pad => pos.val < stop.val ∧
           Dhcp.scan (area bytes.val pos.val stop.val) =
             Dhcp.scan (area bytes.val (pos.val + 1) stop.val)
-      | .Instance c v n => v.val = pos.val + 2 ∧ v.val + n.val ≤ stop.val ∧
+      | .Instance c v n => v.val = pos.val + 2 ∧ v.val + n.val ≤ stop.val ∧ n.val < 256 ∧
           (Dhcp.scan (area bytes.val pos.val stop.val)).insts =
             (ofW c, area bytes.val v.val (v.val + n.val)) ::
               (Dhcp.scan (area bytes.val (v.val + n.val) stop.val)).insts := by
@@ -184,7 +184,7 @@ theorem next_spec (bytes : Slice U8) (pos stop : Usize) (hstop : stop.val ≤ by
           (Usize.add_spec (x := pos) (y := 2#usize) (by scalar_tac))
         have hi4v' : i4.val = pos.val + 2 := by omega
         simp only [hi4, bind_ok]
-        refine ⟨_, rfl, hi4v', ?_, ?_⟩
+        refine ⟨_, rfl, hi4v', ?_, by rw [cast_val]; exact u8_lt _, ?_⟩
         · rw [cast_val]; omega
         · have hyes : (ofW bytes.val[i1.val]).toNat ≤
               (area bytes.val (pos.val + 2) stop.val).length := by rw [hlen, hdata]; omega
@@ -438,7 +438,7 @@ theorem gather_loop_spec (bytes : Slice U8) (stop : Usize) (code : U8)
       rw [← hp1v'] at hroom ⊢
       exact ih p1 out found o (by omega) (by omega) h hroom
     | Instance c v n =>
-      obtain ⟨hvv, hvn, hinsts⟩ := hv
+      obtain ⟨hvv, hvn, -, hinsts⟩ := hv
       simp only
       obtain ⟨p1, hp1, hp1v⟩ := Library.ok_of_spec
         (Usize.add_spec (x := v) (y := n) (by scalar_tac))

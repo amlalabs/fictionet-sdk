@@ -57,13 +57,13 @@ def rtt.quic.Quic.update
   := do
   if before.sampled
   then
-    let i ← lift (UScalar.cast .U128 before.minimum)
-    let i1 ← lift (UScalar.cast .U128 sample)
+    let i ← lift (core.convert.num.FromU128U64.from before.minimum)
+    let i1 ← lift (core.convert.num.FromU128U64.from sample)
     let i2 ← rtt.minimum i i1
     let i3 ← lift (UScalar.cast .U64 i2)
     let used ← rtt.quic.used_delay choice space confirmed delay cap
     let gap ← sample - i3
-    let i4 ← lift (UScalar.cast .U128 gap)
+    let i4 ← lift (core.convert.num.FromU128U64.from gap)
     if ((¬ confirmed) && choice.skip_undercut) && (used > i4)
     then ok { before with latest := sample, minimum := i3 }
     else

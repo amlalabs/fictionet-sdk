@@ -87,11 +87,10 @@ def x509.Frame.complete (self : x509.Frame) : Result Bool := do
   | x509.Kind.ReasonFlags => ok true
   | x509.Kind.ExtendedKeyUsage => ok (self.count != 0#usize)
   | x509.Kind.GeneralName =>
-    if self.tag.number = 0#u32
-    then ok (self.next = 2#usize)
-    else if self.tag.number = 4#u32
-         then ok (self.next = 1#usize)
-         else ok true
+    match self.tag.number with
+    | 0#uscalar => ok (self.next = 2#usize)
+    | 4#uscalar => ok (self.next = 1#usize)
+    | _ => ok true
   | x509.Kind.SubjectAltName => ok (self.count != 0#usize)
   | x509.Kind.IssuerAltName => ok (self.count != 0#usize)
   | x509.Kind.SubjectKeyIdentifier => ok true

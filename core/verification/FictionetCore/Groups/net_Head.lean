@@ -29,7 +29,8 @@ structure net.Head where
   pair : Std.Usize
 
 /-- [fictionet_core::net::{impl fictionet_core::heap::Before for fictionet_core::net::Head}::before]:
-    Source: 'core/src/net.rs' -/
+    Source: 'core/src/net.rs'
+    Visibility: public -/
 def net.Head.Insts.Fictionet_coreHeapBefore.before
   (self : net.Head) (other : net.Head) : Result Bool := do
   ok (self.ordinal < other.ordinal)

@@ -787,6 +787,10 @@ theorem baseAdvance_writable (ch : Choice) (s : State) (input : Input) (hs : Wri
     dsimp only
     exact writable_mk _ s _ (({} : Output), { s.engine with rtt := ms }) ⟨hc, by simp⟩ hs.2 []
       (by simp) rfl rfl
+  case drainWire =>
+    dsimp only
+    exact writable_mk _ s _ (({} : Output), stampWritten s s.engine) ⟨hc, by simp⟩ hs.2 []
+      (by simp) rfl rfl
   all_goals dsimp only
   all_goals first
     | refine writable_mk _ s _ _ ?_ hs.2 _ ?_ rfl rfl
@@ -1959,7 +1963,7 @@ theorem server_reads_request :
     have := decodeBlock_of_candidate limits (Ctx.initial 4096) requestBlock
       (requestFields.map (fun f => ⟨f, false⟩), Ctx.initial 4096)
       (by decide +kernel) request_decodes
-    simpa [requestFrame, Layers.completesBlock, Layers.blockBytes, Layers.fragmentBytes,
+    simpa [requestFrame, Layers.completesBlock, Layers.blockBytes, fragmentBytes,
       Function.comp_def] using this
   have hl : server1.limits = limits := rfl
   unfold Model.receiveInput
@@ -1974,11 +1978,12 @@ noncomputable def drainEvent (mo : Model) : Model := (model.step mo .drainEvent)
 noncomputable def drainWire (mo : Model) : Model := (model.step mo .drainWire).2
 
 /-- `step`, `fields` and `event`: the request is accepted, its completed field
-block is handed over for HPACK processing, and after the two SETTINGS notices
-the application receives the request with its fields (RFC 9113 §4.3, §8.1). -/
+block is reported as processed by HPACK with its payload octets, and after the
+two SETTINGS notices the application receives the request with its fields
+(RFC 9113 §4.3, §8.1). -/
 theorem server_delivers_request :
     (model.step server1 (.receive requestFrame (some requestFields))).1 = true ∧
-      model.fields server2 = some [requestFrame] ∧
+      model.fields server2 = some requestFrame.payload.length ∧
       model.event (drainEvent (drainEvent server2)) = some ⟨.request 1, some requestFields, []⟩ := by
   decide +kernel
 
@@ -2014,14 +2019,24 @@ theorem client_preface :
         Http2.encode (.settings false ((Entries .client {}).map protocolSetting))) :=
   ⟨rfl, by decide +kernel⟩
 
-noncomputable def client1 : Model := (model.step client0 (.tick 5100)).2
+/-- The client 7,000 ms later, its preface still unwritten. -/
+noncomputable def clientLate : Model := (model.step client0 (.tick 7000)).2
 
-/-- `timer`: the SETTINGS acknowledgment is due 5,100 ms after the frame was
-sent (a 100 ms round trip and 5,000 ms to process it); once that time has
-passed the timer gives 0 and `settingsTimeout` fails the connection with
-SETTINGS_TIMEOUT (RFC 9113 §6.5.3). -/
+/-- The client once the transport has taken its magic and SETTINGS. -/
+noncomputable def clientWritten : Model := (model.step clientLate .drainWire).2
+
+noncomputable def client1 : Model := (model.step clientWritten (.tick 5100)).2
+
+/-- `timer`: no SETTINGS acknowledgment is due while the frame is unwritten,
+however long that takes, and `settingsTimeout` changes nothing then. Once the
+transport takes the frame, the acknowledgment is due 5,100 ms later (a 100 ms
+round trip and 5,000 ms to process it); once that time has passed the timer
+gives 0 and `settingsTimeout` fails the connection with SETTINGS_TIMEOUT
+(RFC 9113 §6.5.3). -/
 theorem client_settings_timer :
-    model.timer client0 = some 5100 ∧ model.timer client1 = some 0 ∧
+    model.timer client0 = none ∧ model.timer clientLate = none ∧
+      (model.step clientLate .settingsTimeout).2.view.engine.failure = none ∧
+      model.timer clientWritten = some 5100 ∧ model.timer client1 = some 0 ∧
       (model.step client1 .settingsTimeout).2.view.engine.failure = some .settingsTimeout := by
   decide +kernel
 
