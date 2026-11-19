@@ -28,6 +28,21 @@ theorem handlesStep_freed {Q S F H : Usize} (s t : engine.Ip B Q S F H)
     (f : types.Links (engine.Fragment B) F) (v : U64)
     (h : HandlesStep (freedOf s l ch f v) t) : HandlesStep s t := h
 
+/-- What `dispatch4` gives from `s`, for every row `Frees` names and every
+input of one datagram: `Dispatched` against that row's start state. The
+whole datagram (`packet4_whole`), its retry and the reassembled datagram
+(`fragment4`'s finish) take this. -/
+def Dispatch4Arms {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop :=
+  ∀ release m1, Frees s m release m1 →
+    ∀ (src dst : U32) (proto : U8) (header payload invoking : types.Held B)
+      (rep fragmented : Bool),
+    Input4 bytes src dst proto header payload invoking →
+    ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        release = ok (r, s') ∧
+      Dispatched bytes s m1 (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) r s'
+
 /-- Any arm from the freed engine with `END` is the arm with the held row:
 `dispatch4` from `s` with `release` is `Dispatched` from `s` against `m1`. -/
 theorem dispatch4_frees {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)

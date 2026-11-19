@@ -244,13 +244,7 @@ theorem packet4_whole {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     (clean : IpSpec.Clean4 (octets (bytes packet)))
     (unfragmented : FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
       FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0)
-    (arms : ∀ release m1, Frees s m release m1 →
-      ∀ (src dst : U32) (proto : U8) (header payload invoking : types.Held B) (rep : Bool),
-      Input4 bytes src dst proto header payload invoking →
-      ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep false
-          release = ok (r, s') ∧
-        Dispatched bytes s m1 (held bytes header) (held bytes payload) false rep
-          (held bytes invoking) r s') :
+    (arms : Dispatch4Arms bytes inst s m) :
     ∃ s', receive.Ip.packet4 inst s packet link = ok (true, s') ∧
       LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s' := by
   obtain ⟨sl, ihl, total, src, dst, flags, hsl, hv, hw, hihl, htotal, hsrc, hdst, ha, hf⟩ :=
@@ -277,7 +271,8 @@ theorem packet4_whole {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
   obtain ⟨t, ht, htv⟩ := laws.clone packet
   obtain ⟨r, s1, run, cfg1, hs1, out⟩ := whole4_at bytes laws s m t link (by rw [htv]; exact ok_)
     (by rw [htv]; exact clean.1) ihl total types.END (by rw [htv]; exact hihl)
-    (by rw [htv]; exact htotal) (arms types.END m (.inl ⟨rfl, rfl⟩))
+    (by rw [htv]; exact htotal)
+    (fun a b c d e f g inp => arms types.END m (.inl ⟨rfl, rfl⟩) a b c d e f g false inp)
   simp only [htv] at out
   have mkStep : ∀ m1 mid after,
       (m1 = m ∨ (FictionetSpec.Ip.v4DF (octets (bytes packet)) = false ∧
@@ -412,7 +407,7 @@ theorem packet4_whole {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
         omega
       obtain ⟨r2, s2, run2, cfg2, hs2, out2⟩ := whole4_at bytes laws s
         (m.put (IpSpec.key4 (octets (bytes packet))) none) packet link ok_ clean.1 ihl total
-        found hihl htotal (arms found _ frees)
+        found hihl htotal (fun a b c d e f g inp => arms found _ frees a b c d e f g false inp)
       have runP : receive.Ip.packet4 inst s packet link = ok (true, s2) :=
         (front _).mpr (by simp [run, dfc, lift, hpr, hidn, hfound, lt, run2])
       cases r2 with
@@ -431,6 +426,74 @@ theorem packet4_whole {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
         obtain ⟨-, mid', d', drain'⟩ := onlyFrom after' tr fit
         exact nofit2 ⟨mid', after', d', drain', fit⟩
 
+/-- RFC 791 3.2, `Receive4`: every received IPv4 datagram, given what
+`dispatch4` gives at every row `Frees` names (`arms`) and the fragment arm
+(`frag`, fork C's `fragment4_refines` statement), is the spec's
+`LowerStep`: malformed or misaddressed (discarded), bad options (Parameter
+Problem, RFC 1122 3.2.2.5), an open source route (Source Route Failed, RFC
+1122 3.3.5), a whole datagram (`packet4_whole`, with its retry), or a
+fragment (`fragment4`). -/
+theorem packet4_refines_of {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (packet : B)
+    (link : types.LinkCast) (arms : Dispatch4Arms bytes inst s m)
+    (frag : ∀ (ihl total : Usize), IpSpec.WellFormed4 (octets (bytes packet)) →
+      IpSpec.Addressed4 (conf s.config Q S F H) (octets (bytes packet)) (linkCast link) →
+      IpSpec.Clean4 (octets (bytes packet)) →
+      ¬ (FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
+        FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0) →
+      ihl.val = FictionetSpec.Ip.v4Ihl (octets (bytes packet)) * 4 →
+      total.val = FictionetSpec.Ip.v4TotalLength (octets (bytes packet)) →
+      ∃ s', reassembly.Ip.fragment4 inst s packet ihl total link = ok (true, s') ∧
+        LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s') :
+    ∃ s', receive.Ip.packet4 inst s packet link = ok (true, s') ∧
+      LowerStep bytes s m (.packet4 (octets (bytes packet)) (linkCast link)) s' := by
+  by_cases wf : IpSpec.WellFormed4 (octets (bytes packet))
+  swap
+  · exact ⟨s, packet4_malformed bytes inst draft laws s m rel packet link wf⟩
+  by_cases ad : IpSpec.Addressed4 (conf s.config Q S F H) (octets (bytes packet)) (linkCast link)
+  swap
+  · exact ⟨s, packet4_misaddressed bytes inst draft laws s m rel packet link wf ad⟩
+  cases hk : IpSpec.optionsFault4 (octets (bytes packet)) with
+  | some k => exact packet4_badOption bytes laws s m rel packet link wf ad k hk
+  | none =>
+    cases hro : IpSpec.routeOpen4 (octets (bytes packet)) with
+    | true => exact packet4_routeFailed bytes laws s m rel packet link wf ad hk hro
+    | false =>
+      have clean : IpSpec.Clean4 (octets (bytes packet)) := ⟨hk, hro⟩
+      by_cases un : FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
+          FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0
+      · exact packet4_whole bytes laws s m rel packet link wf ad clean un arms
+      -- A fragment: `packet4` hands it to `fragment4`.
+      obtain ⟨sl, ihl, total, src, dst, flags, hsl, hv, hw, hihl, htotal, hsrc, hdst, ha, hf⟩ :=
+        packet4_front bytes laws s packet link wf ad
+      have hfv : flags.val = FictionetSpec.Ip.be16 (octets (bytes packet)) 6 := by
+        have w := be16_val sl 6#usize (by simp)
+        rw [hf] at w
+        simp only [WP.spec_ok] at w
+        rw [w, ← hv]
+        simp [FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat, List.range_succ]
+      obtain ⟨fragIff, -⟩ := flags4_spec _ flags hfv
+      have isFragN : ¬ flags.val &&& 16383 = 0 := by
+        intro h
+        apply un
+        apply fragIff.mp
+        exact UScalar.eq_of_val_eq (by simpa [UScalar.val_and] using h)
+      have hihl' : ihl.val = FictionetSpec.Ip.v4Ihl (octets sl.val) * 4 := by rw [hv]; exact hihl
+      have h20 : 20 ≤ ihl.val := by have := wf.2.2.1; omega
+      have hlen : ihl.val ≤ sl.val.length := by
+        have := wf.2.2.2.1; have := wf.2.2.2.2.1; rw [hv, ← octets_length]; omega
+      obtain ⟨fr, hfr, hfrv⟩ := options_fault4_spec sl ihl hihl' h20 hlen
+      rw [hv, hk] at hfrv
+      have frnone : fr = none := by cases fr <;> simp_all
+      have rop := route_open4_spec sl ihl hihl' h20 hlen (by rw [hv]; exact hk)
+      rw [hv, hro] at rop
+      obtain ⟨s', run, step⟩ := frag ihl total wf ad clean un hihl htotal
+      refine ⟨s', ?_, step⟩
+      unfold receive.Ip.packet4
+      by_cases ne20 : ihl.val = 20 <;>
+        simp [hsl, hw, hsrc, hdst, ha, hf, ne20, hfr, frnone, rop, isFragN, run, u_eq, lift]
+
 end Whole
 
 end IpRust
@@ -443,3 +506,4 @@ end IpRust
 #print axioms IpRust.key_v4_eq
 #print axioms IpRust.put_absent
 #print axioms IpRust.packet4_whole
+#print axioms IpRust.packet4_refines_of
