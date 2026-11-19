@@ -209,14 +209,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             service,
             method,
         } = *request;
-        let same_user = names::same(self.auth.user.as_ref(), user.as_ref());
-        let same_service = names::same(self.auth.service.as_ref(), service.as_ref());
-        if !(same_user && same_service) {
-            self.auth.user = user.clone();
-            self.auth.service = service.clone();
-            self.auth.completed = Vec::new();
-        }
-        self.auth.continuation = false;
+        self.begin_request(&user, &service);
         if !self.world.service_available(&service) {
             self.auth_result(None, false);
             return;
@@ -226,6 +219,25 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             self.auth_result(None, false);
             return;
         }
+        self.authenticate_method(&who, user, service, method);
+    }
+
+    /// RFC 4252 section 5: a request for another user or service starts
+    /// over with no methods completed; any request abandons a continuation.
+    fn begin_request(&mut self, user: &B, service: &B) {
+        let same_user = names::same(self.auth.user.as_ref(), user.as_ref());
+        let same_service = names::same(self.auth.service.as_ref(), service.as_ref());
+        if !(same_user && same_service) {
+            self.auth.user = user.clone();
+            self.auth.service = service.clone();
+            self.auth.completed = Vec::new();
+        }
+        self.auth.continuation = false;
+    }
+
+    /// RFC 4252 sections 5, 7-9: the method of a request for the known
+    /// account of `who`, once the service is available.
+    fn authenticate_method(&mut self, who: &B, user: B, service: B, method: AuthMethod<B>) {
         match method {
             AuthMethod::None => {
                 if self.auth_complete() {
@@ -235,8 +247,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 }
             }
             AuthMethod::PublickeyQuery { alg, blob } => {
-                if self.world.auth_algorithm(&alg)
-                    && self.accounts.key_authorized(&who, &alg, &blob)
+                if self.world.auth_algorithm(&alg) && self.accounts.key_authorized(who, &alg, &blob)
                 {
                     self.auth_reply(Msg::UserauthPkOk { alg, blob }, true);
                 } else {
@@ -244,11 +255,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 }
             }
             AuthMethod::PublickeySigned { alg, key, sig } => {
-                let ok = self.publickey_ok(&who, user, service, alg, key, sig);
+                let ok = self.publickey_ok(who, user, service, alg, key, sig);
                 self.auth_result(Some(Method::Publickey), ok);
             }
-            AuthMethod::Password { password } => self.password(&who, password),
-            AuthMethod::PasswordChange { old, new } => self.password_change(&who, old, new),
+            AuthMethod::Password { password } => self.password(who, password),
+            AuthMethod::PasswordChange { old, new } => self.password_change(who, old, new),
             AuthMethod::Hostbased {
                 alg,
                 key,
