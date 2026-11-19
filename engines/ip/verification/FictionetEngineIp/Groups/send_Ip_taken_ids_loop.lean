@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
+public import FictionetEngineIp.Groups.types_Fifo_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

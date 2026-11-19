@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.types_Fifo
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.send_sent_storage
@@ -22,6 +23,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
+/-- [fictionet_engine_ip::types::{fictionet_engine_ip::types::Fifo<T, N>}::get]:
+    Source: 'engines/ip/src/types.rs'
+    Visibility: public -/
+def types.Fifo.get
+  {T : Type _} {N : Std.Usize} (self : types.Fifo T N) (k : Std.Usize) :
+  Result (Option T)
+  := do
+  if k >= self.len
+  then ok none
+  else
+    if self.head >= N
+    then ok none
+    else
+      let «at» ← types.Fifo.slot self k
+      if «at» >= N
+      then ok none
+      else
+        let o ← Array.index_usize self.slots «at»
+        match o with
+        | none => ok none
+        | some _ => ok o
+
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::oldest_sent_charge]:
     Source: 'engines/ip/src/send.rs' -/
 def send.Ip.oldest_sent_charge

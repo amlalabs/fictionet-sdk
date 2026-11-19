@@ -1143,6 +1143,98 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     }
 }
 
+#[test]
+fn a_probe_goes_out_only_when_the_path_allows_it() {
+    let mut cfg = config();
+    cfg.discover4 = true;
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    let source = Address::V4(u32::from_be_bytes(HOST4));
+    let destination = Address::V4(u32::from_be_bytes([192, 0, 2, 9]));
+    let request = |size: usize, dont_fragment: bool| {
+        let payload = std::vec![5u8; size];
+        Send {
+            source,
+            destination,
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment,
+            options: empty(),
+            payload: Held {
+                buf: buf(payload.clone()),
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: payload.len(),
+                },
+            },
+            receiver_limit: Some(1500),
+            initializing: false,
+        }
+    };
+    let paths = |e: &Engine| {
+        (0..e.paths.len())
+            .map(|i| std::format!("{:?}", e.paths.get(i)))
+            .collect::<Vec<_>>()
+    };
+    let refused = |e: &mut Engine, size: usize, dont_fragment: bool, mtu: u32| {
+        let before = paths(e);
+        let storage = e.storage();
+        assert!(e.step(Message::Probe(request(size, dont_fragment), mtu)));
+        assert!(matches!(e.take_received(), Some(Output::Refused(_))));
+        assert!(e.take_received().is_none());
+        assert!(e.take_transmitted().is_none());
+        assert_eq!(paths(e), before);
+        assert_eq!(e.storage(), storage);
+    };
+    // No entry for the path: its estimate is the first-hop MTU, which no
+    // probe may exceed (`ProbeSendable`).
+    refused(&mut e, 1480, true, 1500);
+    // A Too Big at 0 lowers the path to 1200.
+    assert!(e.step(Message::Send(request(1000, true))));
+    let sent = frame_bytes(&e.take_transmitted().unwrap());
+    let router = [192, 0, 2, 254];
+    let packet = too_big4(router, &sent[..28], 1200);
+    assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+    while e.take_received().is_some() {}
+    // Within five minutes of the error no probe goes (RFC 1191 3).
+    refused(&mut e, 1480, true, 1500);
+    assert!(e.step(Message::Tick(300000)));
+    // A size that is not the packet's, one above the first-hop MTU, one not
+    // above the estimate, and one without Don't Fragment are refused.
+    refused(&mut e, 1000, true, 1500);
+    refused(&mut e, 1481, true, 1501);
+    refused(&mut e, 1180, true, 1200);
+    refused(&mut e, 1480, false, 1500);
+    // A 1500-octet probe goes whole, with Don't Fragment and ID 0, and the
+    // path records it; the estimate stays until it is confirmed.
+    let storage = e.storage();
+    assert!(e.step(Message::Probe(request(1480, true), 1500)));
+    assert!(e.take_received().is_none());
+    let frame = frame_bytes(&e.take_transmitted().unwrap());
+    assert_eq!(frame.len(), 1500);
+    assert_eq!(frame[6] & 0x40, 0x40);
+    assert_eq!(&frame[4..6], &[0, 0]);
+    let path = *e.paths.get(e.paths.len() - 1).unwrap();
+    assert_eq!(path.mtu, 1200);
+    assert_eq!(path.last_probe, Some(300000));
+    assert_eq!(path.probe_mtu, Some(1500));
+    assert_eq!(recount(&mut e), e.storage());
+    assert!(e.storage() >= storage);
+    // The next probe waits for the probe interval.
+    refused(&mut e, 1480, true, 1500);
+    // The transport confirms the probe: the estimate rises to it.
+    assert!(e.step(Message::ProbeSucceeded {
+        source,
+        destination,
+        tos: 0,
+        mtu: 1500,
+    }));
+    let path = *e.paths.get(e.paths.len() - 1).unwrap();
+    assert_eq!(path.mtu, 1500);
+    assert_eq!(path.probe_mtu, None);
+    assert_eq!(recount(&mut e), e.storage());
+}
+
 /// Checks the fragments `frames` of one datagram against RFC 791 3.2
 /// (`IpSpec.Fragments4`) and returns its data in order: each within `emtu`
 /// with a valid checksum, one Identification, Don't Fragment clear, More

@@ -10,6 +10,7 @@ public import FictionetEngineIp.Groups.config_Prefix6
 public import FictionetEngineIp.Groups.config_List
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -22,10 +23,15 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Fifo
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.types_Held_len
+public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Address_same
-public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.types_Rows_get
+public import FictionetEngineIp.Groups.types_Held_is_empty
+public import FictionetEngineIp.Groups.types_Rows_impl_len
+public import FictionetEngineIp.Groups.engine_copy_route
+public import FictionetEngineIp.Groups.options_route_rule
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -230,5 +236,83 @@ def engine.Ip.probe_allowed
       self.config.pmtu_age self.config.state_budget self.config.id_seed source
       destination tos cleared 0#usize
   else ok false
+
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::probe_sendable]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.probe_sendable
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (r : engine.Send B) (mtu : Std.U32)
+  («at» : Std.Usize) :
+  Result Bool
+  := do
+  let ipv6 ← types.Address.is_v6 r.destination
+  let first ← if ipv6
+                then ok self.config.mtu6
+                else ok self.config.mtu4
+  if mtu > first
+  then ok false
+  else
+    let o ← types.Rows.get self.paths «at»
+    let estimate ← match o with
+                     | none => ok first
+                     | some e => ok e.mtu
+    if estimate >= mtu
+    then ok false
+    else
+      let b ←
+        engine.Ip.probe_allowed bufferBufferInst self r.source r.destination
+          r.tos false
+      if b
+      then
+        let size ← lift (UScalar.cast .U64 mtu)
+        match r.source with
+        | types.Address.V4 s =>
+          match r.destination with
+          | types.Address.V4 d =>
+            let s1 ←
+              types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+                r.options
+            let asked := Slice.len s1
+            if (¬ r.dont_fragment) || (asked > 40#usize)
+            then ok false
+            else
+              let i ← lift (UScalar.cast .U64 asked)
+              let i1 ← core.num.U64.div_ceil i 4#u64
+              let i2 ← 4#u64 * i1
+              let header ← 20#u64 + i2
+              if size < header
+              then ok false
+              else
+                let i3 ←
+                  types.Held.len
+                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
+                    r.payload
+                let i4 ← size - header
+                if i3 != i4
+                then ok false
+                else send.Ip.sendable4 bufferBufferInst self r s d size
+          | types.Address.V6 _ => ok false
+        | types.Address.V6 s =>
+          match r.destination with
+          | types.Address.V4 _ => ok false
+          | types.Address.V6 d =>
+            let b1 ←
+              types.Held.is_empty
+                bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.options
+            let i ←
+              types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+                r.payload
+            if (¬ b1) || (i > 65535#u64)
+            then ok false
+            else
+              if size < 40#u64
+              then ok false
+              else
+                let i1 ← size - 40#u64
+                if i != i1
+                then ok false
+                else send.Ip.sendable6 bufferBufferInst self r s d size
+      else ok false
 
 end fictionet_engine_ip
