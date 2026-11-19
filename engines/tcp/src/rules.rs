@@ -15,6 +15,7 @@ use crate::control::{
     lift_seq, lift_signed, max64, min64, new_ack, older_timestamp, pick, readable, retry_below,
     sub0, synchronized, wire, writable,
 };
+use crate::receive::Window;
 use crate::send::Sent;
 use crate::types::{
     Arrival, Below, Command, Error, IcmpError, IpOutput, Notice, Options, Outgoing, Payload, Route,
@@ -348,14 +349,7 @@ impl<
                 len = add_block(&mut out, len, count, block);
             }
         }
-        let mut i = 0;
-        while i < self.tcb.sack_history_len {
-            match self.history_block(i, floor, limit) {
-                Some(block) => len = add_block(&mut out, len, count, block),
-                None => {}
-            }
-            i += 1;
-        }
+        len = add_history(&self.window, &self.tcb, floor, limit, count, &mut out, len);
         let mut at = floor;
         while len < count {
             match self.window.run_from(at, limit) {
@@ -367,22 +361,6 @@ impl<
             }
         }
         (out, len)
-    }
-
-    /// The held run that contains the `i`-th block reported last time
-    /// (`reportBlocks`'s `recent`).
-    fn history_block(&self, i: usize, floor: u64, limit: u64) -> Option<(u64, u64)> {
-        let (left, right) = self.tcb.sack_history[i];
-        match self.window.run_at(left, floor, limit) {
-            Some(block) => {
-                if right <= block.1 {
-                    Some(block)
-                } else {
-                    None
-                }
-            }
-            None => None,
-        }
     }
 
     /// RFC 9293 section 3.7.1 (`TcpSpec.payloadLimit`).
@@ -3241,6 +3219,51 @@ fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u
     }
     out[len] = block;
     len + 1
+}
+
+/// RFC 2018 section 4 (`reportBlocks`'s `recent`): for each block reported
+/// last time, in order, the held run that contains it is added to the
+/// first `len` of `out`. Returns the new length.
+fn add_history<const N: usize, const WORDS: usize>(
+    window: &Window<N, WORDS>,
+    t: &Tcb,
+    floor: u64,
+    limit: u64,
+    count: usize,
+    out: &mut [(u64, u64); 4],
+    len: usize,
+) -> usize {
+    let mut len = len;
+    let mut i = 0;
+    while i < t.sack_history_len {
+        match history_block(window, t.sack_history[i], floor, limit) {
+            Some(block) => len = add_block(out, len, count, block),
+            None => {}
+        }
+        i += 1;
+    }
+    len
+}
+
+/// The held run that contains the block `(left, right)` reported last time
+/// and reaches its right end (`reportBlocks`'s `recent`).
+fn history_block<const N: usize, const WORDS: usize>(
+    window: &Window<N, WORDS>,
+    old: (u64, u64),
+    floor: u64,
+    limit: u64,
+) -> Option<(u64, u64)> {
+    let (left, right) = old;
+    match window.run_at(left, floor, limit) {
+        Some(block) => {
+            if right <= block.1 {
+                Some(block)
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
 }
 
 /// The first half of `start_syn`: the state, the receive window, and what
