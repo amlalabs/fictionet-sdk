@@ -50,6 +50,8 @@ import TcpEngineRefines.Send.Acknowledge
 import TcpEngineRefines.Send.RingFind
 import TcpEngineRefines.Send.Shift
 import TcpEngineRefines.Send.Render
+import TcpEngineRefines.Send.Extend
+import TcpEngineRefines.Send.SendFin
 import TcpEngineRefines.Report
 import TcpEngineRefines.Events
 import TcpEngineRefines.Settle
