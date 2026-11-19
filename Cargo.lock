@@ -1035,6 +1035,9 @@ dependencies = [
  "fictionet-core",
  "fictionet-crypto",
  "fictionet-proto-tls",
+ "rcgen",
+ "ring",
+ "rustls",
 ]
 
 [[package]]
