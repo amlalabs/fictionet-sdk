@@ -559,9 +559,17 @@ fn header_step(p: &[u8], limit: usize, nh: u8, position: usize) -> HeaderStep {
 /// `fragment` holds every header through the upper-layer header
 /// (`IpSpec.headersIncluded`). `limit` is at most the packet's length.
 pub(crate) fn headers_included(p: &[u8], limit: usize, fragment: usize) -> bool {
+    headers_end(p, limit, byte_at(p, fragment), fragment + 8)
+}
+
+/// The walk of `headers_included` from Next Header `first` at `start`
+/// (`(IpSpec.firstHeaderEnd cfg p limit (limit + 1) first start).isSome`):
+/// every header through the upper-layer header lies within `limit`. A
+/// source checks its first fragment with it before sending (RFC 7112 5).
+pub(crate) fn headers_end(p: &[u8], limit: usize, first: u8, start: usize) -> bool {
     let mut left = limit + 1;
-    let mut nh = byte_at(p, fragment);
-    let mut at = fragment + 8;
+    let mut nh = first;
+    let mut at = start;
     while left > 0 {
         left -= 1;
         match header_step(p, limit, nh, at) {

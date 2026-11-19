@@ -26,7 +26,7 @@ public import FictionetEngineIp.Groups.receive_Ip_may_report6
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest6
 public import FictionetEngineIp.Groups.engine_Ip_error_source
 public import FictionetEngineIp.Groups.receive6_Next6
-public import FictionetEngineIp.Groups.walk6_upper_header_size
+public import FictionetEngineIp.Groups.walk6_headers_included
 public import FictionetEngineIp.Groups.reassembly_Hold
 public import FictionetEngineIp.Groups.types_Links_impl_next
 public import FictionetEngineIp.Groups.types_Links_get_mut
