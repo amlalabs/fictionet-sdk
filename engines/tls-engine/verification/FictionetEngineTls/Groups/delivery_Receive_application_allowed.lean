@@ -51,7 +51,6 @@ def delivery.Receive.classify_application
     | read.OpenedWith.Plaintext => ok false
     | read.OpenedWith.Regular => ok false
     | read.OpenedWith.Early => ok true
-    | read.OpenedWith.HandshakeAlert => ok false
   if b
   then
     let i ← lift (UScalar.cast .U64 content_bytes)

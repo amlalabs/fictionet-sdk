@@ -231,7 +231,7 @@ theorem preview_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst : Aead
     (keep : ∀ prev cache c value, rest prev cache c →
       rest (countWrite prev value) cache { c with earlySkipped := value.val })
     (writeKeys : match rust.read with
-      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (readKeys : ∀ s, rust.read = .Open s → ReadKeys w k cfg inst spec.connection s.state.state.state)
     (reader : core.convert.AsRef B (Slice U8)) (writer : core.convert.AsMut B (Slice U8))

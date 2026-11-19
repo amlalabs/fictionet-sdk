@@ -29,7 +29,6 @@ inductive read.OpenedWith where
 | Plaintext : read.OpenedWith
 | Regular : read.OpenedWith
 | Early : read.OpenedWith
-| HandshakeAlert : read.OpenedWith
 
 /-- [fictionet_engine_tls::read::RecordContent]
     Source: 'engines/tls-engine/src/read.rs'

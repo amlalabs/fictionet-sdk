@@ -18,7 +18,7 @@ use fictionet_engine_tls::record::{
 };
 use fictionet_engine_tls::tickets::{Lifetime, Tickets};
 use fictionet_engine_tls::transport::{Effect, Session, Transport};
-use fictionet_engine_tls::write::{RecordIntake, Write};
+use fictionet_engine_tls::write::{EarlyWrite, RecordIntake, Write};
 
 mod support;
 
@@ -255,6 +255,7 @@ fn receive_ccs(iterations: u64) {
                 progress,
                 exporters: Exporters::new(),
                 state: Write {
+                    early: EarlyWrite::Unavailable,
                     key: WriteKey::<NoCipher>::Plaintext,
                     canceled: false,
                     state: (),
@@ -297,6 +298,7 @@ fn receive_header(iterations: u64) {
                 progress,
                 exporters: Exporters::new(),
                 state: Write {
+                    early: EarlyWrite::Unavailable,
                     key: WriteKey::<NoCipher>::Plaintext,
                     canceled: false,
                     state: Read {
@@ -348,6 +350,7 @@ fn receive_fixture<B>(traffic: Traffic<Aes>) -> Receiving<B> {
                 progress,
                 exporters: Exporters::new(),
                 state: Write {
+                    early: EarlyWrite::Unavailable,
                     key: WriteKey::<Aes>::Plaintext,
                     canceled: false,
                     state: Read {
@@ -471,6 +474,7 @@ fn application_receiver<B>(traffic: Traffic<Aes>) -> ContentReceiver<B> {
                 progress,
                 exporters: Exporters::new(),
                 state: Write {
+                    early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
                     canceled: false,
                     state: Read {

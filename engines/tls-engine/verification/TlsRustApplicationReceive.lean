@@ -74,13 +74,7 @@ theorem authenticated_receive_iff (w : Codec) (k : Crypto) (cfg : Config) (c d :
       obtain ⟨_, bad⟩ : ∃ a, TlsEngine.fault (TlsEngine.recordChecks cfg c raw) = some a := ⟨_, by assumption⟩
       rw [noFault] at bad
       contradiction
-    case badMac i found _ _ _ _ rejected _ _ =>
-      rw [exactOpen i found] at rejected
-      contradiction
-    case handshakeAlert i _ _ found _ _ _ _ rejected _ _ =>
-      rw [exactOpen i found] at rejected
-      contradiction
-    case badHandshakeAlert i _ _ found _ _ _ rejected _ _ =>
+    case badMac i found _ _ _ _ rejected _ =>
       rw [exactOpen i found] at rejected
       contradiction
     case badInner i clear' _ found bad _ _ opened' _ =>

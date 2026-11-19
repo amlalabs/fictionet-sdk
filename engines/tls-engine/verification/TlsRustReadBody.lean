@@ -59,77 +59,7 @@ def Primary (openedWith : OpenedWith) (epoch : Epoch) (wire : Slice U8) (exhaust
     | none => result.1 = .Fatal 10#u8
     | some (kind, content) => Ready openedWith epoch kind content wire result
 
-/-- The accepted-early fallback authenticates alerts with the regular
-handshake key. Authenticated non-alert data is unexpected and unsuccessful
-authentication retains the original record bytes. -/
-def Fallback (wire : Slice U8) (clear : Option Tls.Bytes) (result : BodyCheck × Slice U8) : Prop :=
-  match clear with
-  | none => result = (.Fatal 20#u8, wire)
-  | some clear =>
-    if 16385 < clear.length then result.1 = .Fatal 22#u8 else
-    match TlsEngine.splitInner clear with
-    | none => result.1 = .Fatal 10#u8
-    | some (kind, content) =>
-      if kind = 21 then Ready .HandshakeAlert .Handshake 21 content wire result
-      else result.1 = .Fatal 10#u8
-
-private theorem kind_21 (kind : U8) : byte kind = 21 ↔ kind = 21#u8 := by
-  constructor
-  · intro eq
-    have n := congrArg UInt8.toNat eq
-    apply UScalar.eq_of_val_eq
-    simpa using n
-  · rintro rfl
-    rfl
-
 variable {A S : Type}
-
-theorem inspect_handshake_alert (inst : Aead A) (r : Read A S) (traffic : Traffic A)
-    (key : r.key = .Protected .Handshake traffic) (decrypt : Decrypt)
-    (crypto : Open.Opens inst traffic.aead traffic.expansion.val decrypt)
-    (wire : Slice U8) (n : Usize) (extent : n.val + 5 = wire.length) :
-    Read.inspect_handshake_alert inst r n wire ⦃ result =>
-      Fallback wire (if traffic.exhausted then none else cleartext traffic decrypt wire) result ⦄ := by
-  obtain ⟨⟨verdict, edited⟩, ran, agrees⟩ := ok_of_spec
-    (Open.inspect_ciphertext inst traffic decrypt crypto wire n extent)
-  change (if traffic.exhausted then (verdict, edited) = _ else
-    match cleartext traffic decrypt wire with
-    | none => _
-    | some clear => _) at agrees
-  simp only [Read.inspect_handshake_alert, key, ran, bind_ok]
-  cases exhausted : traffic.exhausted
-  · simp only [exhausted, Bool.false_eq_true, ↓reduceIte] at agrees ⊢
-    cases openedBy : cleartext traffic decrypt wire with
-    | none =>
-      simp only [openedBy, Prod.mk.injEq] at agrees
-      obtain ⟨rfl, rfl⟩ := agrees
-      simp [Fallback]
-    | some clear =>
-      simp only [openedBy] at agrees
-      obtain ⟨size, _, inner⟩ := agrees
-      by_cases large : 16385 < clear.length
-      · simp only [large, ↓reduceIte] at inner
-        subst verdict
-        simp [Fallback, large]
-      · simp only [large, ↓reduceIte] at inner
-        cases split : TlsEngine.splitInner clear with
-        | none =>
-          rw [split] at inner
-          subst verdict
-          simp [Fallback, large, split]
-        | some decoded =>
-          rcases decoded with ⟨kind, content⟩
-          rw [split] at inner
-          obtain ⟨opened, rfl, tag, length, data⟩ := inner
-          by_cases alert : kind = 21
-          · have raw := (kind_21 opened.kind).mp (tag.trans alert)
-            rw [length] at data
-            simp [raw, Fallback, large, split, alert, Ready, length, size, data, byte]
-          · have raw : opened.kind ≠ 21#u8 := fun eq => alert (tag.symm.trans ((kind_21 _).mpr eq))
-            simp [raw, Fallback, large, split, alert]
-  · simp only [exhausted, ↓reduceIte, Prod.mk.injEq] at agrees ⊢
-    obtain ⟨rfl, rfl⟩ := agrees
-    simp [Fallback]
 
 private def onRegularFailure {A S : Type} (r : Read A S) (wire : Slice U8)
     (result : BodyCheck × Slice U8) : Prop :=
@@ -181,55 +111,32 @@ theorem inspect_regular (inst : Aead A) (r : Read A S) (traffic : Traffic A) (ep
     obtain ⟨rfl, rfl⟩ := agrees
     simp [read.inner_alert]
 
-def fallbackClear (r : Read A S) (decrypt : Decrypt) (wire : Slice U8) : Option Tls.Bytes :=
-  match r.key with
-  | .Protected .Handshake traffic => if traffic.exhausted then none else cleartext traffic decrypt wire
-  | _ => none
-
-/-- The regular AEAD contract, indexed by the installed key. -/
 def RegularOpens (inst : Aead A) (r : Read A S) (decrypt : Decrypt) : Prop :=
   ∀ epoch traffic, r.key = .Protected epoch traffic →
     Open.Opens inst traffic.aead traffic.expansion.val decrypt
 
-theorem fallback_agrees (inst : Aead A) (r : Read A S) (decrypt : Decrypt)
-    (crypto : RegularOpens inst r decrypt) (wire : Slice U8) (n : Usize)
-    (extent : n.val + 5 = wire.length) :
-    Read.inspect_handshake_alert inst r n wire ⦃ result =>
-      Fallback wire (fallbackClear r decrypt wire) result ⦄ := by
-  cases key : r.key with
-  | Plaintext => simp [Read.inspect_handshake_alert, fallbackClear, Fallback, key]
-  | Protected epoch traffic =>
-    cases epoch with
-    | Handshake =>
-      simpa only [fallbackClear, key] using
-        inspect_handshake_alert inst r traffic key decrypt (crypto _ _ key) wire n extent
-    | Plaintext | Early | Application =>
-      simp [Read.inspect_handshake_alert, fallbackClear, Fallback, key]
-
-/-- The early key is tried once. A second trial runs only if authentication
-failed, and receives exactly the bytes passed to the first cipher. -/
-theorem inspect_early (inst : Aead A) (r : Read A S) (traffic : Traffic A)
-    (early regular : Decrypt) (crypto : Open.Opens inst traffic.aead traffic.expansion.val early)
-    (regularCrypto : RegularOpens inst r regular) (wire : Slice U8) (n : Usize)
-    (extent : n.val + 5 = wire.length) :
-    Read.inspect_early inst r traffic n wire ⦃ result =>
-      Primary .Early .Early wire traffic.exhausted (cleartext traffic early wire)
-        (Fallback wire (fallbackClear r regular wire)) result ⦄ := by
+/-- An accepted early-data record uses one key. An authentication failure
+returns alert 20 with the original wire bytes. -/
+theorem inspect_early (S : Type) (inst : Aead A) (traffic : Traffic A) (decrypt : Decrypt)
+    (crypto : Open.Opens inst traffic.aead traffic.expansion.val decrypt)
+    (wire : Slice U8) (n : Usize) (extent : n.val + 5 = wire.length) :
+    Read.inspect_early S inst traffic n wire ⦃ result =>
+      Primary .Early .Early wire traffic.exhausted (cleartext traffic decrypt wire)
+        (· = (.Fatal 20#u8, wire)) result ⦄ := by
   obtain ⟨⟨verdict, edited⟩, ran, agrees⟩ := ok_of_spec
-    (Open.inspect_ciphertext inst traffic early crypto wire n extent)
+    (Open.inspect_ciphertext inst traffic decrypt crypto wire n extent)
   change (if traffic.exhausted then (verdict, edited) = _ else
-    match cleartext traffic early wire with
+    match cleartext traffic decrypt wire with
     | none => _
     | some clear => _) at agrees
   simp only [Read.inspect_early, ran, bind_ok, Primary]
   cases exhausted : traffic.exhausted
   · simp only [exhausted, Bool.false_eq_true, ↓reduceIte] at agrees ⊢
-    cases decrypted : cleartext traffic early wire with
+    cases decrypted : cleartext traffic decrypt wire with
     | none =>
       simp only [decrypted, Prod.mk.injEq] at agrees
-      obtain ⟨rfl, same⟩ := agrees
-      subst edited
-      exact fallback_agrees inst r regular regularCrypto wire n extent
+      obtain ⟨rfl, rfl⟩ := agrees
+      simp
     | some clear =>
       simp only [decrypted] at agrees
       obtain ⟨size, _, inner⟩ := agrees
@@ -281,7 +188,7 @@ def inspectResult (r : Read A S) (early regular : Decrypt) (header : Header) (wi
   match r.early, r.early_key with
   | .Accepted, some traffic =>
     Primary .Early .Early wire traffic.exhausted (cleartext traffic early wire)
-      (Fallback wire (fallbackClear r regular wire)) result
+      (· = (.Fatal 20#u8, wire)) result
   | _, _ => regularResult r regular header wire result
 
 theorem inspect_body (inst : Aead A) (r : Read A S) (early regular : Decrypt)
@@ -300,7 +207,7 @@ theorem inspect_body (inst : Aead A) (r : Read A S) (early regular : Decrypt)
         regular_agrees inst r regular regularCrypto wire header extent
     | some key' =>
       simpa only [Read.inspect_body, inspectResult, mode, key] using
-        inspect_early inst r key' early regular (earlyCrypto _ key) regularCrypto wire header.length extent
+        inspect_early S inst key' early (earlyCrypto _ key) wire header.length extent
 
 /-- The two AEAD inputs of the translated record path are precisely the
 received header and ciphertext in the engine specification. -/
@@ -354,87 +261,6 @@ theorem KeyAgreement.authenticates {w : TlsEngine.Codec} {k : TlsEngine.Crypto} 
   have count : traffic.sequence.val = t.sequence := by simpa [Sequence.count, available] using key.count
   simp only [cleartext, DecryptFor, TlsEngine.nonce, aad, cipher, key.iv, count]
 
-/-- The handshake-key fallback gives the same option of decrypted bytes as
-the specification, including when its receive sequence is exhausted. -/
-theorem fallback_decryption (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
-    (c : TlsEngine.State) (inst : Aead A) (r : Read A S) (traffic : Traffic A)
-    (key : r.key = .Protected .Handshake traffic) (info : TlsEngine.SuiteInfo)
-    (agrees : KeyAgreement w k inst c c.read info traffic)
-    (services : TlsEngine.RecordServicesOk w k) (wire : Slice U8) (raw : Tls.TLSPlaintext)
-    (decoded : TlsEngine.decodeRecord (bytes wire) = .ok raw)
-    (early : cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false)
-    (handshake : c.read.epoch = .handshake) :
-    fallbackClear r (DecryptFor w k c c.read info) wire = TlsEngine.alertFallback w k cfg c raw := by
-  cases exhausted : traffic.exhausted
-  · have count := agrees.sequence_in_range exhausted
-    simp only [fallbackClear, key, exhausted, Bool.false_eq_true, ↓reduceIte, TlsEngine.alertFallback,
-      early.1, early.2.1, early.2.2, handshake, count, true_and, agrees.suite, Option.bind_some]
-    exact agrees.authenticates exhausted services wire raw decoded
-  · have count : c.read.sequence = 2 ^ 64 := by simpa [Sequence.count, exhausted] using agrees.count.symm
-    simp [fallbackClear, key, exhausted, TlsEngine.alertFallback, count]
-
-/-- Interpret the translated fallback result after the early cipher could
-not authenticate. The successful branch gives the subsequent `Deliver`
-state with only the regular handshake read sequence bumped. -/
-theorem handshake_fallback_receives (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
-    (cfg : TlsEngine.Config) (c : TlsEngine.State) (raw : Tls.TLSPlaintext)
-    (info : TlsEngine.SuiteInfo) (wire : Slice U8) (result : BodyCheck × Slice U8)
-    (checked : TlsEngine.Good (TlsEngine.recordChecks cfg c raw)) (outer : raw.ctype = 23)
-    (suite : k.suite c.suite = some info) (protected_ : (TlsEngine.readTraffic cfg c).epoch ≠ .plaintext)
-    (early : c.earlyAccepted = true)
-    (failed : k.aeadOpen c.suite (TlsEngine.keyBytes w k c (TlsEngine.readTraffic cfg c) info)
-      (TlsEngine.nonce w k c (TlsEngine.readTraffic cfg c) info)
-      (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = none)
-    (fallback : Fallback wire (TlsEngine.alertFallback w k cfg c raw) result) :
-    match result.1 with
-    | .RejectedEarly => False
-    | .Ready body => ∃ payload,
-      Ready .HandshakeAlert .Handshake 21 payload wire result ∧
-      ∀ target effects, TlsEngine.Deliver w k cfg { c with read := TlsEngine.bump c.read }
-        (byte body.kind) payload target effects → TlsEngine.ReceiveRecord w k cfg c raw target effects
-    | .Fatal alert => ∀ target effects, TlsEngine.Abort w k cfg c (byte alert) target effects →
-      TlsEngine.ReceiveRecord w k cfg c raw target effects := by
-  rcases result with ⟨verdict, edited⟩
-  have notSkip : ¬ TlsEngine.Skippable cfg c raw := fun skip => by simpa [early] using skip.2.2.1
-  cases retried : TlsEngine.alertFallback w k cfg c raw with
-  | none =>
-    simp only [Fallback, retried, Prod.mk.injEq] at fallback
-    obtain ⟨rfl, rfl⟩ := fallback
-    intro target effects abort
-    exact .badMac _ _ _ info _ checked outer suite protected_ notSkip failed retried (by simpa [byte] using abort)
-  | some clear =>
-    by_cases tooLong : 16385 < clear.length
-    · simp only [Fallback, retried, tooLong, ↓reduceIte] at fallback
-      subst verdict
-      intro target effects abort
-      exact .badHandshakeAlert _ _ _ info clear 22 _ checked outer suite failed retried
-        (by simp [tooLong]) (by simpa [byte] using abort)
-    · simp only [Fallback, retried, tooLong, ↓reduceIte] at fallback
-      cases inner : TlsEngine.splitInner clear with
-      | none =>
-        simp only [inner] at fallback
-        subst verdict
-        intro target effects abort
-        exact .badHandshakeAlert _ _ _ info clear 10 _ checked outer suite failed retried
-          (by simp [tooLong, inner]) (by simpa [byte] using abort)
-      | some item =>
-        rcases item with ⟨kind, payload⟩
-        simp only [inner] at fallback
-        by_cases alert : kind = 21
-        · subst kind
-          simp only [↓reduceIte] at fallback
-          obtain ⟨content, rfl, picked, epoch, tag, size, kept, exactBytes⟩ := fallback
-          refine ⟨payload, ⟨content, rfl, picked, epoch, tag, size, kept, exactBytes⟩, ?_⟩
-          intro target effects delivers
-          rw [tag] at delivers
-          exact .handshakeAlert _ _ _ info clear payload _ checked outer suite failed retried
-            (Nat.le_of_not_gt tooLong) inner delivers
-        · simp only [alert, ↓reduceIte] at fallback
-          subst verdict
-          intro target effects abort
-          exact .badHandshakeAlert _ _ _ info clear 10 _ checked outer suite failed retried
-            (by simp [tooLong, inner, alert]) (by simpa [byte] using abort)
-
 def AcceptedEarlyDelivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
     (c : TlsEngine.State) (raw : Tls.TLSPlaintext) (wire : Slice U8)
     (outcome : BodyCheck × Slice U8) : Prop :=
@@ -442,51 +268,36 @@ def AcceptedEarlyDelivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : Tl
   | .RejectedEarly => False
   | .Ready content =>
     ∃ payload,
-      (Ready .Early .Early (byte content.kind) payload wire outcome ∧
-        ∀ target effects,
-          TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { c with earlySkipEnded := true })
-            (byte content.kind) payload target effects → TlsEngine.ReceiveRecord w k cfg c raw target effects) ∨
-      (Ready .HandshakeAlert .Handshake 21 payload wire outcome ∧
-        ∀ target effects, TlsEngine.Deliver w k cfg { c with read := TlsEngine.bump c.read }
-          (byte content.kind) payload target effects → TlsEngine.ReceiveRecord w k cfg c raw target effects)
+      Ready .Early .Early (byte content.kind) payload wire outcome ∧
+      ∀ target effects,
+        TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { c with earlySkipEnded := true })
+          (byte content.kind) payload target effects → TlsEngine.ReceiveRecord w k cfg c raw target effects
   | .Fatal alert => ∀ target effects, TlsEngine.Abort w k cfg c (byte alert) target effects →
       TlsEngine.ReceiveRecord w k cfg c raw target effects
 
-/-- Accepted early data tries its installed direction first. The only
-legal fallback changes the regular handshake read sequence, with the early
-sequence reserved for successful authentication under the early key. -/
+/-- Accepted early data authenticates with the early direction. A failed
+open closes the connection with bad_record_mac under RFC 8446 section
+4.2.10 and Appendix A.2. -/
 theorem inspect_accepted_early_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
     (c : TlsEngine.State) (inst : Aead A) (r : Read A S)
-    (early regular : Traffic A) (readEarly : TlsEngine.Traffic) (info : TlsEngine.SuiteInfo)
+    (early : Traffic A) (readEarly : TlsEngine.Traffic) (info : TlsEngine.SuiteInfo)
     (mode : r.early = .Accepted) (earlyKey : r.early_key = some early)
-    (key : r.key = .Protected .Handshake regular)
     (earlySpec : c.earlyRead = some readEarly) (earlyEpoch : readEarly.epoch = .early)
-    (regularEpoch : c.read.epoch = .handshake)
     (earlyAgreement : KeyAgreement w k inst c readEarly info early)
-    (regularAgreement : KeyAgreement w k inst c c.read info regular)
     (active : cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false)
     (services : TlsEngine.RecordServicesOk w k) (header : Header) (wire : Slice U8)
     (extent : header.length.val + 5 = wire.length)
     (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord (bytes wire) = .ok raw)
     (checked : TlsEngine.Good (TlsEngine.recordChecks cfg c raw)) (outer : raw.ctype = 23) :
     Read.inspect_body inst r header wire ⦃ result => AcceptedEarlyDelivery w k cfg c raw wire result ⦄ := by
-  have earlyOpens : ∀ t, r.early_key = some t →
-      Open.Opens inst t.aead t.expansion.val (DecryptFor w k c readEarly info) := by
-    intro t eq
-    cases Option.some.inj (eq.symm.trans earlyKey)
-    exact earlyAgreement.opens
-  have regularOpens : RegularOpens inst r (DecryptFor w k c c.read info) := by
-    intro epoch t eq
-    cases ReadKey.Protected.inj (eq.symm.trans key) |>.2
-    exact regularAgreement.opens
   obtain ⟨⟨verdict, edited⟩, ran, inspected⟩ := ok_of_spec
-    (inspect_body inst r (DecryptFor w k c readEarly info) (DecryptFor w k c c.read info)
-      earlyOpens regularOpens wire header extent)
+    (inspect_early S inst early (DecryptFor w k c readEarly info) earlyAgreement.opens wire header.length extent)
+  have ran : Read.inspect_body inst r header wire = ok (verdict, edited) := by
+    simpa only [Read.inspect_body, mode, earlyKey] using ran
   have selected : TlsEngine.readTraffic cfg c = readEarly := by
     simp [TlsEngine.readTraffic, active.1, active.2.1, active.2.2, earlySpec]
   have suite := earlyAgreement.suite
   rw [ran, WP.spec_ok]
-  simp only [inspectResult, mode, earlyKey] at inspected
   cases exhausted : early.exhausted
   case true =>
     simp only [Primary, exhausted, ↓reduceIte, Prod.mk.injEq] at inspected
@@ -504,15 +315,15 @@ theorem inspect_accepted_early_record (w : TlsEngine.Codec) (k : TlsEngine.Crypt
         raw.fragment = clear at inspected
     cases clear with
     | none =>
-      rw [fallback_decryption w k cfg c inst r regular key info regularAgreement services wire raw decoded
-        active regularEpoch] at inspected
-      have result := handshake_fallback_receives w k cfg c raw info wire (verdict, edited) checked outer suite
-        (by simp [selected, earlyEpoch]) active.2.1 (by rwa [selected]) inspected
-      cases verdict with
-      | RejectedEarly | Fatal => exact result
-      | Ready =>
-        obtain ⟨data, correct⟩ := result
-        exact ⟨data, .inr correct⟩
+      obtain ⟨rfl, _⟩ := Prod.mk.inj inspected
+      have notSkip : ¬ TlsEngine.Skippable cfg c raw := by
+        intro skip
+        have rejected := skip.2.2.1
+        rw [active.2.1] at rejected
+        cases rejected
+      intro target effects abort
+      exact .badMac _ _ _ info _ checked outer suite (by simp [selected, earlyEpoch])
+        notSkip (by rwa [selected]) (by simpa [byte] using abort)
     | some clear =>
       by_cases large : 16385 < clear.length
       · simp only [large, ↓reduceIte] at inspected
@@ -532,7 +343,7 @@ theorem inspect_accepted_early_record (w : TlsEngine.Codec) (k : TlsEngine.Crypt
           rcases inner with ⟨kind, payload⟩
           simp only [split] at inspected
           obtain ⟨content, rfl, picked, atEpoch, tag, size, oldLen, octets⟩ := inspected
-          refine ⟨payload, .inl ⟨⟨content, rfl, picked, atEpoch, rfl, size, oldLen, octets⟩, ?_⟩⟩
+          refine ⟨payload, ⟨content, rfl, picked, atEpoch, rfl, size, oldLen, octets⟩, ?_⟩
           intro target effects delivers
           rw [tag] at delivers
           exact .encrypted _ _ _ info clear payload kind _ checked outer suite (by simp [selected, earlyEpoch])
@@ -575,10 +386,6 @@ theorem inspect_regular_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg
   obtain ⟨⟨verdict, edited⟩, ran, agreesBody⟩ := ok_of_spec
     (inspect_regular inst r traffic epoch key (DecryptFor w k c c.read info) agrees.opens wire header extent)
   have selected : TlsEngine.readTraffic cfg c = c.read := by simp [TlsEngine.readTraffic, regular]
-  have fallback : TlsEngine.alertFallback w k cfg c raw = none := by
-    have disabled : ¬ (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false ∧
-        c.read.epoch = .handshake ∧ c.read.sequence < 2 ^ 64) := fun h => regular ⟨h.1, h.2.1, h.2.2.1⟩
-    simp only [TlsEngine.alertFallback, disabled, ↓reduceIte]
   rw [ran, WP.spec_ok]
   cases exhausted : traffic.exhausted
   case true =>
@@ -611,7 +418,7 @@ theorem inspect_regular_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg
         have notSkip : ¬ TlsEngine.Skippable cfg c raw := fun h => by cases mode.symm.trans (trial.mpr h)
         intro target effects abort
         apply TlsEngine.ReceiveRecord.badMac c target raw info effects checked outer agrees.suite
-          (selected ▸ protected_) notSkip _ fallback (by simpa [byte] using abort)
+          (selected ▸ protected_) notSkip _ (by simpa [byte] using abort)
         rwa [selected]
     | some clear =>
       by_cases large : 16385 < clear.length
@@ -711,7 +518,7 @@ theorem receive_checked_regular (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (in
     (keep : ∀ prev cache c value, rest prev cache c →
       rest (countWrite prev value) cache { c with earlySkipped := value.val })
     (session : Session (Connection B (Write A (Read A S))) P T) (openRust : rust.read = .Open session)
-    (writeKey : Alerts.WriteKeyRep w k inst session.state.state.key spec.connection)
+    (writeKey : Alerts.WriteKeyRep w k inst cfg session.state.state spec.connection)
     (epoch : Epoch) (traffic : Traffic A) (info : TlsEngine.SuiteInfo)
     (key : session.state.state.state.key = .Protected epoch traffic)
     (agrees : KeyAgreement w k inst spec.connection spec.connection.read info traffic)
@@ -806,13 +613,11 @@ theorem receive_checked_early (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (rep : Control.Related octets (ReadRest cfg (SkipRest cfg rest)) other cfg rust spec)
     (session : Session (Connection B (Write A (Read A S))) P T) (openRust : rust.read = .Open session)
-    (writeKey : Alerts.WriteKeyRep w k inst session.state.state.key spec.connection)
-    (early regular : Traffic A) (readEarly : TlsEngine.Traffic) (info : TlsEngine.SuiteInfo)
-    (key : session.state.state.state.key = .Protected .Handshake regular)
+    (writeKey : Alerts.WriteKeyRep w k inst cfg session.state.state spec.connection)
+    (early : Traffic A) (readEarly : TlsEngine.Traffic) (info : TlsEngine.SuiteInfo)
     (earlyKey : session.state.state.state.early_key = some early)
     (earlySpec : spec.connection.earlyRead = some readEarly)
     (earlyAgreement : KeyAgreement w k inst spec.connection readEarly info early)
-    (regularAgreement : KeyAgreement w k inst spec.connection spec.connection.read info regular)
     (reader : core.convert.AsRef B (Slice U8)) (writer : core.convert.AsMut B (Slice U8))
     (wire : Piece B) (held : Owned.RangeBorrow reader writer wire)
     (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord (bytes held.wire) = .ok raw)
@@ -840,20 +645,16 @@ theorem receive_checked_early (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst
               TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { spec.connection with earlySkipEnded := true })
                 (byte ready.content.kind) (bytes part) d effects →
               TlsEngine.ReceiveRecord w k cfg spec.connection raw d effects
-          | .HandshakeAlert => ready.content.epoch = .Handshake ∧ byte ready.content.kind = 21 ∧ ∀ d effects,
-              TlsEngine.Deliver w k cfg { spec.connection with read := TlsEngine.bump spec.connection.read }
-                21 (bytes part) d effects → TlsEngine.ReceiveRecord w k cfg spec.connection raw d effects
           | _ => False := by
   have live := rep.2.2.1.2
   rw [openRust] at live
   obtain ⟨_, _, _, _, _, _, _, _, projection, _⟩ := live
   let rx := session.state.state.state
   change ReadHeader.ReadProjection cfg rx spec.connection at projection
-  have atHandshake : spec.connection.read.epoch = .handshake := by rw [← projection.regular, key]; rfl
   obtain ⟨⟨result, edited⟩, ran, meaning⟩ := ok_of_spec
-    (inspect_accepted_early_record w k cfg spec.connection inst rx early regular readEarly info
-      (projection.accepted.mpr accepts) earlyKey key earlySpec (projection.early_epoch _ earlySpec)
-      atHandshake earlyAgreement regularAgreement accepts services header held.wire extent raw decoded checked outer)
+    (inspect_accepted_early_record w k cfg spec.connection inst rx early readEarly info
+      (projection.accepted.mpr accepts) earlyKey earlySpec (projection.early_epoch _ earlySpec)
+      earlyAgreement accepts services header held.wire extent raw decoded checked outer)
   change Read.inspect_body inst session.state.state.state header held.wire = ok (result, edited) at ran
   cases result with
   | RejectedEarly => exact meaning.elim
@@ -872,23 +673,18 @@ theorem receive_checked_early (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst
         header wire = ok (.Ready ⟨content, held.commit edited⟩, rust) := by
       simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body, Transport.read_state,
         openRust, held.borrowed, ran]
-    obtain ⟨payload, path | path⟩ := meaning
-    all_goals
-      obtain ⟨selected, epoch, tag, kept, fits, octets'⟩ := path.1.narrows (by omega)
-      obtain ⟨body, part, extract, owns, start, stop, visible, bytesRead⟩ :=
-        Owned.ready_record_content held edited kept content fits
-      have editedFits : 5 + content.content_bytes.val ≤ edited.length := kept.symm ▸ fits
-      refine ⟨.Ready ⟨content, held.commit edited⟩, rust, staged, rfl, body, part, extract,
-        owns, start, stop, visible, ⟨edited, ran, kept, editedFits, bytesRead.symm⟩, ?_⟩
-      simp only [selected]
-    · refine ⟨epoch, ?_⟩
-      intro d effects step
-      rw [bytesRead, octets'] at step
-      exact path.2 _ _ step
-    · refine ⟨epoch, tag, ?_⟩
-      intro d effects step
-      rw [bytesRead, octets'] at step
-      exact path.2 _ _ (by simpa only [tag] using step)
+    obtain ⟨payload, path⟩ := meaning
+    obtain ⟨selected, epoch, _, kept, fits, octets'⟩ := path.1.narrows (by omega)
+    obtain ⟨body, part, extract, owns, start, stop, visible, bytesRead⟩ :=
+      Owned.ready_record_content held edited kept content fits
+    have editedFits : 5 + content.content_bytes.val ≤ edited.length := kept.symm ▸ fits
+    refine ⟨.Ready ⟨content, held.commit edited⟩, rust, staged, rfl, body, part, extract,
+      owns, start, stop, visible, ⟨edited, ran, kept, editedFits, bytesRead.symm⟩, ?_⟩
+    simp only [selected]
+    refine ⟨epoch, ?_⟩
+    intro d effects step
+    rw [bytesRead, octets'] at step
+    exact path.2 _ _ step
 
 end OwnedRegular
 
@@ -916,15 +712,15 @@ private theorem trial_opens (enabled : Bool) : Open.Opens trialAead enabled 0 (t
 def alertWire : Slice U8 :=
   Slice.from [23#u8, 3#u8, 3#u8, 0#u8, 4#u8, 1#u8, 0#u8, 21#u8, 0#u8] (by scalar_tac)
 
-/-- Pass a real record envelope through the translated decoder and read-key
-dispatch. The fixture early key fails, the handshake key accepts, and the
-decoded content is the two alert octets under the handshake epoch. -/
-theorem handshake_alert_witness :
+/-- The accepted early key rejects a padded alert that its installed
+handshake key would authenticate. The translated decoder and key selection
+return bad_record_mac and preserve the wire. -/
+theorem early_bad_mac_witness :
     ∃ r : Read Bool Unit, ∃ (header : Header) (result : BodyCheck × Slice U8),
       r.early = .Accepted ∧ r.early_key.isSome = true ∧
       record.decode alertWire = ok (.Ok header) ∧
       Read.inspect_body trialAead r header alertWire = ok result ∧
-      Ready .HandshakeAlert .Handshake 21 [1, 0] alertWire result := by
+      result = (.Fatal 20#u8, alertWire) := by
   let iv := Array.repeat 12#usize 0#u8
   let early : Traffic Bool := ⟨false, iv, 0#u64, .SequenceSpace, 0#usize, false⟩
   let regular : Traffic Bool := ⟨true, iv, 0#u64, .SequenceSpace, 0#usize, false⟩
@@ -956,25 +752,19 @@ theorem handshake_alert_witness :
   obtain ⟨result, ran, agreed⟩ := ok_of_spec
     (inspect_body trialAead r (trialDecrypt false) (trialDecrypt true) earlyLaw regularLaw
       alertWire header extent)
-  have short : ¬ 16385 < (bytes alertWire).length - 5 := by decide +kernel
-  have split : TlsEngine.splitInner ((bytes alertWire).drop 5) = some (21, [1, 0]) := by decide +kernel
   exact ⟨r, header, result, rfl, rfl, ranDecode, ran,
-    by simpa [inspectResult, r, Primary, early, cleartext, trialDecrypt, Fallback, fallbackClear,
-      regular, short, split] using agreed⟩
+    by simpa [inspectResult, r, Primary, early, cleartext, trialDecrypt] using agreed⟩
 
 end Witness
 
 end TlsRust.ReadBody
 
-#print axioms TlsRust.ReadBody.inspect_handshake_alert
 #print axioms TlsRust.ReadBody.inspect_regular
 #print axioms TlsRust.ReadBody.inspect_body
 #print axioms TlsRust.ReadBody.record_crypto_inputs
-#print axioms TlsRust.ReadBody.fallback_decryption
-#print axioms TlsRust.ReadBody.handshake_fallback_receives
 #print axioms TlsRust.ReadBody.inspect_accepted_early_record
 #print axioms TlsRust.ReadBody.inspect_regular_record
 #print axioms TlsRust.ReadBody.receive_checked_regular
 #print axioms TlsRust.ReadBody.receive_checked_plaintext
 #print axioms TlsRust.ReadBody.receive_checked_early
-#print axioms TlsRust.ReadBody.handshake_alert_witness
+#print axioms TlsRust.ReadBody.early_bad_mac_witness

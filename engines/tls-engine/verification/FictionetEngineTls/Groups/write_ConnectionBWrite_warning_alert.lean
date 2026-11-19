@@ -34,10 +34,9 @@ def write.ConnectionBWrite.warning_alert
   if self.progress.write_closed
   then ok (none, self)
   else
-    let (o, wk) ←
-      record.WriteKey.alert recordAeadInst self.state.key 1#u8 description
+    let (o, w) ← write.Write.alert recordAeadInst self.state 1#u8 description
     match o with
-    | none => ok (none, { self with state := { self.state with key := wk } })
+    | none => ok (none, { self with state := w })
     | some _ =>
       if description = 0#u8
       then
@@ -46,11 +45,8 @@ def write.ConnectionBWrite.warning_alert
             self
               with
               progress := { self.progress with write_closed := true },
-              state := { self.state with key := wk }
+              state := w
           })
-      else
-        ok (o,
-          { self with state := { self.state with key := wk, canceled := true }
-          })
+      else ok (o, { self with state := { w with canceled := true } })
 
 end fictionet_engine_tls

@@ -126,7 +126,7 @@ theorem receive_before_open_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (keep : ∀ prev cache c value, rest prev cache c →
       rest (countWrite prev value) cache { c with earlySkipped := value.val })
     (keys : match rust.read with
-      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (buffer : core.convert.AsRef B (Slice U8)) (wire : fictionet_core.piece.Piece B)
     (visible : Slice U8)
@@ -213,7 +213,7 @@ theorem skip_after_server_hello_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto
     (keep : ∀ prev cache c value, rest prev cache c →
       rest (countWrite prev value) cache { c with earlySkipped := value.val })
     (keys : match rust.read with
-      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (wire : Tls.Bytes) (raw : Tls.TLSPlaintext) (decoded : TlsEngine.decodeRecord wire = .ok raw)
     (width : Usize) (size : width.val = raw.fragment.length)

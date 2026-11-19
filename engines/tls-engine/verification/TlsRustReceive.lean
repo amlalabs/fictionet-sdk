@@ -122,7 +122,7 @@ theorem receive_record_prefix_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (rep : Control.Related octets rest other cfg rust spec)
     (keys : match rust.read with
-      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (buffer : core.convert.AsRef B (Slice U8)) (wire : fictionet_core.piece.Piece B)
     (visible : Slice U8)

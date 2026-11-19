@@ -1,5 +1,6 @@
 import TlsRustControl
 import TlsRustSeal
+import TlsSendCursor
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_tls control transport record write
@@ -24,42 +25,52 @@ theorem plaintext_wire (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     List.range_succ, byte]
 
 private def writeIv (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
-    (c : TlsEngine.State) (info : TlsEngine.SuiteInfo) : Tls.Bytes :=
-  TlsEngine.expandLabel w k (if c.write.epoch = .early then c.earlyHash else c.hash)
-    c.write.secret (TlsEngine.text "iv") [] (max 8 info.nonceMin)
+    (c : TlsEngine.State) (t : TlsEngine.Traffic) (info : TlsEngine.SuiteInfo) : Tls.Bytes :=
+  TlsEngine.expandLabel w k (if t.epoch = .early then c.earlyHash else c.hash)
+    t.secret (TlsEngine.text "iv") [] (max 8 info.nonceMin)
 
 private def encrypt (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
-    (c : TlsEngine.State) (info : TlsEngine.SuiteInfo) : Tls.Bytes → Tls.Bytes → Tls.Bytes → Tls.Bytes :=
-  k.aeadSeal (TlsEngine.trafficSuite c c.write) (TlsEngine.keyBytes w k c c.write info)
+    (c : TlsEngine.State) (t : TlsEngine.Traffic)
+    (info : TlsEngine.SuiteInfo) : Tls.Bytes → Tls.Bytes → Tls.Bytes → Tls.Bytes :=
+  k.aeadSeal (TlsEngine.trafficSuite c t) (TlsEngine.keyBytes w k c t info)
 
-/-- The installed regular write direction carries its AEAD, IV, sequence,
-expansion and budget. Future key derivation uses the secret in the protocol
-state represented by the rest of the connection. -/
-def WriteKeyRep (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst : Aead A)
-    (key : WriteKey A) (c : TlsEngine.State) : Prop :=
+/-- The selected direction carries the cipher inputs, sequence and budget. -/
+def DirectionRep (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst : Aead A)
+    (key : WriteKey A) (c : TlsEngine.State) (t : TlsEngine.Traffic) : Prop :=
   match key with
-  | .Plaintext => c.write.epoch = .plaintext
+  | .Plaintext => t.epoch = .plaintext
   | .Protected dir => ∃ info,
-      c.write.epoch ≠ .plaintext ∧
-      k.suite (TlsEngine.trafficSuite c c.write) = some info ∧
-      Sequence.count dir = c.write.sequence ∧ Sequence.limit dir.write_limit = info.recordLimit ∧
-      dir.expansion.val = info.expansion ∧ dir.iv.val.map byte = writeIv w k c info ∧
-      Seal.Seals inst dir.aead dir.expansion.val (encrypt w k c info)
+      t.epoch ≠ .plaintext ∧
+      k.suite (TlsEngine.trafficSuite c t) = some info ∧
+      Sequence.count dir = t.sequence ∧ Sequence.limit dir.write_limit = info.recordLimit ∧
+      dir.expansion.val = info.expansion ∧ dir.iv.val.map byte = writeIv w k c t info ∧
+      Seal.Seals inst dir.aead dir.expansion.val (encrypt w k c t info)
+
+def alertKey (rust : Write A S) : WriteKey A :=
+  match rust.early with
+  | .Accepted traffic => .Protected traffic
+  | _ => rust.key
+
+/-- Relate the alert path to the direction chosen by the spec, including
+the accepted client early-data window. -/
+def WriteKeyRep (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst : Aead A)
+    (cfg : TlsEngine.Config) (rust : Write A S) (c : TlsEngine.State) : Prop :=
+  DirectionRep w k inst (alertKey rust) c (TlsEngine.recordTraffic cfg c 21)
 
 private def alertContent (level code : U8) : Tls.Bytes := Tls.alertG.enc ⟨byte level, byte code⟩
 
-private def alertBudgetClosed (k : TlsEngine.Crypto) (c : TlsEngine.State) : Prop :=
-  c.write.epoch ≠ .plaintext ∧ (c.write.sequence ≥ 2 ^ 64 ∨
-    ∀ info, k.suite (TlsEngine.trafficSuite c c.write) = some info → c.write.sequence ≥ info.recordLimit)
+private def alertBudgetClosed (k : TlsEngine.Crypto) (cfg : TlsEngine.Config) (c : TlsEngine.State) : Prop :=
+  let t := TlsEngine.recordTraffic cfg c 21
+  t.epoch ≠ .plaintext ∧ (t.sequence ≥ 2 ^ 64 ∨
+    ∀ info, k.suite (TlsEngine.trafficSuite c t) = some info → t.sequence ≥ info.recordLimit)
 
-private theorem alert_exhausted_no_send (blocked : alertBudgetClosed k c) (cfg : TlsEngine.Config)
+private theorem alert_exhausted_no_send (cfg : TlsEngine.Config) (blocked : alertBudgetClosed k cfg c)
     (level code : U8) (target : TlsEngine.State) (wire : Tls.Bytes) :
     ¬ TlsEngine.SendRecord w k cfg c 21 (alertContent level code) target wire := by
   intro sent
   cases sent with
-  | plain _ epoch _ _ _ _ => exact blocked.1 (by simpa [TlsEngine.recordTraffic] using epoch)
+  | plain _ epoch _ _ _ _ => exact blocked.1 epoch
   | encrypted _ info _ suite _ _ sequence budget _ _ _ _ _ _ =>
-    simp only [TlsEngine.recordTraffic, reduceIte] at suite sequence budget
     exact blocked.2.elim (fun out => Nat.not_lt_of_ge out sequence)
       (fun out => Nat.not_lt_of_ge (out info suite) budget)
 
@@ -71,25 +82,24 @@ private theorem alert_limit {dir : Traffic A} (perm : Sequence.permits dir 21#u8
     | Records n => exact Nat.le_of_lt (by simpa [Sequence.limit] using n.lt_succ_max)
   exact lt_of_lt_of_le perm.1 limit
 
-private theorem alert_send (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+private theorem seal_alert (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (cfg : TlsEngine.Config) (key : WriteKey A) (c : TlsEngine.State)
-    (rep : WriteKeyRep w k inst key c) (level code : U8) :
-    (∃ wire next,
+    (rep : DirectionRep w k inst key c (TlsEngine.recordTraffic cfg c 21)) (level code : U8) :
+    (∃ wire next d,
       WriteKey.alert inst key level code = ok (some wire, next) ∧
-      TlsEngine.SendRecord w k cfg c 21 (alertContent level code) (TlsEngine.bumpWrite cfg c 21)
-        (Control.alertBytes wire) ∧
-      WriteKeyRep w k inst next (TlsEngine.bumpWrite cfg c 21)) ∨
-    (WriteKey.alert inst key level code = ok (none, key) ∧ alertBudgetClosed k c) := by
+      TlsEngine.SendRecord w k cfg c 21 (alertContent level code) d (Control.alertBytes wire) ∧
+      DirectionRep w k inst next d (TlsEngine.recordTraffic cfg d 21) ∧
+      (∀ dir, key = .Protected dir → ∃ dir', next = .Protected dir')) ∨
+    (WriteKey.alert inst key level code = ok (none, key) ∧ alertBudgetClosed k cfg c) := by
+  let t := TlsEngine.recordTraffic cfg c 21
   cases key with
   | Plaintext =>
-    have epoch : c.write.epoch = .plaintext := rep
-    have same : TlsEngine.bumpWrite cfg c 21 = c := by simp [TlsEngine.bumpWrite, TlsEngine.bump, epoch]
-    rw [same]
-    refine Or.inl ⟨plaintextAlert level code, .Plaintext, rfl, ?_, rep⟩
+    have epoch : t.epoch = .plaintext := rep
+    refine Or.inl ⟨plaintextAlert level code, .Plaintext, c, rfl, ?_, rep, fun _ h => by cases h⟩
     rw [plaintext_wire w k services]
     exact TlsEngine.SendRecord.plain c 21 _ 0x0303
-      (by simpa [TlsEngine.recordTraffic] using epoch) (by decide)
+      epoch (by decide)
       (by simp [alertContent, Tls.alertG]) (Or.inl rfl)
       (by simp [TlsEngine.SendContentOk, alertContent, Tls.alertG])
   | Protected dir =>
@@ -97,17 +107,17 @@ private theorem alert_send (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     by_cases permit : Sequence.permits dir 21#u8
     · have width := (aead _ _ suite).1
       obtain ⟨wire, next, sealed, advanced, newKey, newIv, newLimit, newWidth, wireEq⟩ :=
-        Seal.protected_alert inst dir (encrypt w k c info) cipher (by omega) permit level code
+        Seal.protected_alert inst dir (encrypt w k c t info) cipher (by omega) permit level code
       have payload : TlsEngine.inner 21 (alertContent level code) 0 = [byte level, byte code, 21] := by
         simp [TlsEngine.inner, alertContent, Tls.alertG]
       let header := w.header 23 0x0303 (3 + info.expansion)
       have headEq : header = [23, 3, 3] ++ Tls.be 2 (3 + info.expansion) := by
         simp [header, services.header, Tls.u16, Tls.be, List.range_succ]
-      let ciphertext := encrypt w k c info (TlsEngine.nonce w k c c.write info) header
+      let ciphertext := encrypt w k c t info (TlsEngine.nonce w k c t info) header
         (TlsEngine.inner 21 (alertContent level code) 0)
       have clen : ciphertext.length = 3 + info.expansion := by
         simpa [ciphertext, encrypt, payload] using (aead _ _ suite).2
-          (TlsEngine.keyBytes w k c c.write info) (TlsEngine.nonce w k c c.write info) header
+          (TlsEngine.keyBytes w k c t info) (TlsEngine.nonce w k c t info) header
           (TlsEngine.inner 21 (alertContent level code) 0)
       have wireBytes : Control.alertBytes (.Protected wire) = w.recordBytes ⟨23, 0x0303, ciphertext⟩ := by
         change wire.val.map byte = _
@@ -115,29 +125,113 @@ private theorem alert_send (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         change header ++ ciphertext = _
         simp [services.recordBytes, Tls.tlsPlaintextG, Tls.u8, clen, headEq,
           show Tls.u16 771 = [3, 3] from rfl]
-      refine Or.inl ⟨.Protected wire, .Protected next, ?_, ?_, ?_⟩
+      refine Or.inl ⟨.Protected wire, .Protected next, TlsEngine.bumpWrite cfg c 21, ?_, ?_, ?_, fun _ _ => ⟨next, rfl⟩⟩
       · simp [WriteKey.alert, sealed]
       · rw [wireBytes]
         refine TlsEngine.SendRecord.encrypted c 21 _ 0 info ciphertext
-          (by simpa [TlsEngine.recordTraffic] using suite) (by simpa [TlsEngine.recordTraffic] using epoch)
-          (by decide) (by simpa [TlsEngine.recordTraffic, ← seq] using alert_limit permit)
+          suite epoch
+          (by decide) (by simpa only [← seq] using alert_limit permit)
           ?_ (fun impossible => by contradiction) (by simp [payload]) (by simp [alertContent, Tls.alertG]) ?_
           (by omega) (by simp [TlsEngine.SendContentOk, alertContent, Tls.alertG])
         · have available := permit.1
-          simpa [TlsEngine.recordTraffic, seq, budget] using available
-        · simp [ciphertext, encrypt, header, TlsEngine.recordTraffic, payload]
-      · refine ⟨info, ?_⟩
-        simp [TlsEngine.bumpWrite, TlsEngine.bump, epoch, TlsEngine.trafficSuite, writeIv,
-          encrypt, TlsEngine.keyBytes] at suite staticIv cipher ⊢
-        exact ⟨suite, advanced.trans (by rw [seq]), newLimit ▸ budget,
-          by simpa [newWidth] using expansion, by simpa [newIv] using staticIv,
-          by simpa [newWidth, newKey] using cipher⟩
+          simpa only [seq, budget] using available
+        · simp [ciphertext, encrypt, header, payload, t]
+      · rw [TlsEngine.recordTraffic_bumpWrite]
+        change DirectionRep w k inst (.Protected next) (TlsEngine.bumpWrite cfg c 21) (TlsEngine.bump t)
+        have stepped : TlsEngine.bump t = { t with sequence := t.sequence + 1 } := ite_eq_right epoch
+        let bumped := TlsEngine.bumpWrite cfg c 21
+        have counts : bumped = { c with write := bumped.write, earlyWrite := bumped.earlyWrite } :=
+          TlsEngine.sameButWrite_bumpWrite cfg c 21
+        have normalHash := congrArg TlsEngine.State.hash counts
+        have earlyHash := congrArg TlsEngine.State.earlyHash counts
+        change (TlsEngine.bumpWrite cfg c 21).hash = c.hash at normalHash
+        change (TlsEngine.bumpWrite cfg c 21).earlyHash = c.earlyHash at earlyHash
+        have keyStable : encrypt w k (TlsEngine.bumpWrite cfg c 21) (TlsEngine.bump t) info =
+            encrypt w k c t info := by
+          simp only [encrypt, TlsEngine.trafficSuite_bumpWrite, stepped, TlsEngine.keyBytes, normalHash, earlyHash]
+          rfl
+        have ivStable : writeIv w k (TlsEngine.bumpWrite cfg c 21) (TlsEngine.bump t) info =
+            writeIv w k c t info := by
+          simp only [writeIv, stepped, normalHash, earlyHash]
+        refine ⟨info, by simpa only [stepped] using epoch, ?_,
+          advanced.trans (by rw [seq, TlsEngine.bump_sequence t epoch]), newLimit ▸ budget,
+          by simpa [newWidth] using expansion, by simpa [newIv, ivStable] using staticIv,
+          by simpa [newWidth, newKey, keyStable] using cipher⟩
+        rw [TlsEngine.trafficSuite_bumpWrite, stepped]
+        exact suite
     · refine Or.inr ⟨by simp [WriteKey.alert, Sequence.protect_alert_limit_refuses inst dir _ _ permit],
         epoch, Or.inr ?_⟩
       intro other same
       have eq : other = info := Option.some.inj (same.symm.trans suite)
       subst other
       simpa [Sequence.permits, seq, budget] using permit
+
+private theorem protected_alert_call (inst : Aead A) (key next : Traffic A)
+    (level code : U8) (out : Option AlertRecord)
+    (ran : WriteKey.alert inst (.Protected key) level code = ok (out, .Protected next)) :
+    Traffic.protect_alert inst key level code = ok (out, next) := by
+  let unwrap (result : Result (Option AlertRecord × WriteKey A)) : Result (Option AlertRecord × Traffic A) := do
+    let (alert, selected) ← result
+    match selected with
+    | .Protected direction => ok (alert, direction)
+    | .Plaintext => ok (alert, key)
+  have roundTrip (pair : Option AlertRecord × Traffic A) :
+      unwrap (let (alert, direction) := pair; ok (alert, .Protected direction)) = ok pair := by
+    cases pair
+    simp [unwrap]
+  have flattened : unwrap (WriteKey.alert inst (.Protected key) level code) =
+      Traffic.protect_alert inst key level code := by
+    let wrap (pair : Option AlertRecord × Traffic A) : Result (Option AlertRecord × WriteKey A) :=
+      let (alert, direction) := pair
+      ok (alert, .Protected direction)
+    let take (pair : Option AlertRecord × WriteKey A) : Result (Option AlertRecord × Traffic A) :=
+      let (alert, direction) := pair
+      match direction with
+      | .Protected traffic => ok (alert, traffic)
+      | .Plaintext => ok (alert, key)
+    change Std.bind (Std.bind (Traffic.protect_alert inst key level code) wrap) take = _
+    rw [Std.bind_assoc]
+    change Std.bind (Traffic.protect_alert inst key level code) (fun pair => unwrap (wrap pair)) = _
+    simp only [wrap, roundTrip, Std.bind_pure]
+  have plain : unwrap (ok (out, .Protected next)) = ok (out, next) := by simp [unwrap]
+  rw [← flattened, ran, plain]
+
+private theorem alert_send (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (inst : Aead A) (cfg : TlsEngine.Config) (rust : Write A S) (c : TlsEngine.State)
+    (rep : WriteKeyRep w k inst cfg rust c) (level code : U8) :
+    (∃ wire next d,
+      Write.alert inst rust level code = ok (some wire, next) ∧
+      TlsEngine.SendRecord w k cfg c 21 (alertContent level code) d (Control.alertBytes wire) ∧
+      WriteKeyRep w k inst cfg next d ∧ next.state = rust.state ∧ next.canceled = rust.canceled) ∨
+    (Write.alert inst rust level code = ok (none, rust) ∧ alertBudgetClosed k cfg c) := by
+  rcases seal_alert w k services aead inst cfg (alertKey rust) c rep level code with
+    ⟨wire, next, d, ran, sent, final, protected_⟩ | ⟨ran, blocked⟩
+  · cases route : rust.early with
+    | Accepted traffic =>
+      have selected : alertKey rust = .Protected traffic := by simp [alertKey, route]
+      obtain ⟨updated, rfl⟩ := protected_ traffic selected
+      refine .inl ⟨wire, { rust with early := .Accepted updated }, d, ?_, sent, final, rfl, rfl⟩
+      rw [selected] at ran
+      simp [Write.alert, route, protected_alert_call _ _ _ _ _ _ ran]
+    | Offered | Unavailable =>
+      all_goals
+        have selected : alertKey rust = rust.key := by simp [alertKey, route]
+        refine .inl ⟨wire, { rust with key := next }, d, ?_, sent, ?_, rfl, rfl⟩
+        · rw [selected] at ran
+          simp [Write.alert, route, ran]
+        · simpa [WriteKeyRep, alertKey, route] using final
+  · refine .inr ⟨?_, blocked⟩
+    cases rust with
+    | mk key canceled state early =>
+      cases early with
+      | Accepted traffic =>
+        have call := protected_alert_call inst traffic traffic level code none ran
+        simp [Write.alert, call]
+      | Offered | Unavailable =>
+        all_goals
+          simp only [alertKey] at ran
+          simp [Write.alert, ran]
 
 private def first (alert : FatalAlert) : List (Effect (Output E)) :=
   match alert with
@@ -211,14 +305,14 @@ def PlainOrClosed (cfg : TlsEngine.Config) (rust : Endpoint B A S P E T N)
     (c : TlsEngine.State) : Prop :=
   match rust.read with
   | .Open s | .Closed s => c.writeClosed = false →
-    s.state.state.key = .Plaintext ∧ (TlsEngine.recordTraffic cfg c 21).epoch = .plaintext
+    alertKey s.state.state = .Plaintext ∧ (TlsEngine.recordTraffic cfg c 21).epoch = .plaintext
   | .Failed => True
 
 private theorem fatal_plain_or_closed (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (inst : Aead A) (code : U8)
     (s : Connection B (Write A S)) (c : TlsEngine.State)
     (writeClosed : s.progress.write_closed = c.writeClosed)
-    (plain : c.writeClosed = false → s.state.key = .Plaintext ∧
+    (plain : c.writeClosed = false → alertKey s.state = .Plaintext ∧
       (TlsEngine.recordTraffic cfg c 21).epoch = .plaintext) :
     ∃ alert, ConnectionBWrite.fatal_alert inst s code = ok (alert, s) ∧
       TlsEngine.Abort w k cfg c (byte code) (TlsEngine.erase c)
@@ -230,9 +324,15 @@ private theorem fatal_plain_or_closed (w : TlsEngine.Codec) (k : TlsEngine.Crypt
   | false =>
     obtain ⟨key, epoch⟩ := plain closed
     refine ⟨.Wire (plaintextAlert 2#u8 code), ?_, ?_⟩
-    · simp [ConnectionBWrite.fatal_alert, writeClosed, closed, key, WriteKey.alert, plaintextAlert]
-      cases s with
-      | mk p e state => cases state; simp_all
+    · have sealed : Write.alert inst s.state 2#u8 code =
+          ok (some (plaintextAlert 2#u8 code), s.state) := by
+        cases s with
+        | mk progress exporters state =>
+          cases state with
+          | mk keyValue canceled state early =>
+            cases early <;> cases keyValue <;> simp [alertKey] at key <;>
+              simp [Write.alert, WriteKey.alert, plaintextAlert]
+      simp [ConnectionBWrite.fatal_alert, writeClosed, closed, sealed]
     · rw [show (fatalEffects (E := E) code (.Wire (plaintextAlert 2#u8 code))).map
           (TransportProofs.effect (Control.output other)) =
           [.wire (Control.alertBytes (plaintextAlert 2#u8 code)), .log (byte code),
@@ -249,7 +349,7 @@ private theorem fatal_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (code : U8) (s : Connection B (Write A S)) (c : TlsEngine.State)
     (writeClosed : s.progress.write_closed = c.writeClosed)
-    (key : WriteKeyRep w k inst s.state.key c) :
+    (key : WriteKeyRep w k inst cfg s.state c) :
     ∃ alert next, ConnectionBWrite.fatal_alert inst s code = ok (alert, next) ∧
       TlsEngine.Abort w k cfg c (byte code) (TlsEngine.erase c)
         ((fatalEffects (E := E) code alert).map (TransportProofs.effect (Control.output other))) := by
@@ -259,14 +359,15 @@ private theorem fatal_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     exact .closed c (byte code) closed
   | false =>
     let source := { c with outgoing := [] }
-    have key' : WriteKeyRep w k inst s.state.key source := by
-      cases selected : s.state.key <;> rw [selected] at key <;> exact key
-    rcases alert_send w k services aead inst cfg s.state.key source key' 2#u8 code with
-      ⟨wire, next, ran, send, _⟩ | ⟨ran, blocked⟩
-    · refine ⟨.Wire wire, { s with state := { s.state with key := next } }, ?_, ?_⟩
+    have key' : WriteKeyRep w k inst cfg s.state source := by
+      cases selected : alertKey s.state <;>
+        simp only [WriteKeyRep, selected, DirectionRep] at key ⊢ <;> exact key
+    rcases alert_send w k services aead inst cfg s.state source key' 2#u8 code with
+      ⟨wire, next, _, ran, send, _⟩ | ⟨ran, blocked⟩
+    · refine ⟨.Wire wire, { s with state := next }, ?_, ?_⟩
       · simp [ConnectionBWrite.fatal_alert, writeClosed, closed, ran]
       · exact .alert c _ (byte code) (Control.alertBytes wire) closed send
-    · refine ⟨.Exhausted, { s with state := { s.state with key := s.state.key } }, ?_, ?_⟩
+    · refine ⟨.Exhausted, { s with state := s.state }, ?_, ?_⟩
       · simp [ConnectionBWrite.fatal_alert, writeClosed, closed, ran]
       · exact .exhausted c (byte code) blocked.1 blocked.2
 
@@ -324,7 +425,7 @@ theorem abort_agrees (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (inst : Aead A) (code : U8) (rep : Control.Related octets rest other cfg rust spec)
     (active : spec.connection.failed = false)
     (keys : match rust.read with
-      | .Open s | .Closed s => WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True) :
     ∃ next effects, TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (true, next) ∧
       TlsEngine.Abort w k cfg spec.connection (byte code) (TlsEngine.erase spec.connection) effects ∧
@@ -395,7 +496,7 @@ theorem internal_failure_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k) (inst : Aead A)
     (rep : Control.Related octets rest other cfg rust spec)
     (keys : match rust.read with
-      | .Open s | .Closed s => WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True) :
     Control.InputResult (Control.Related octets rest other cfg) w k cfg rust spec .internalFailure
       (TransportSessionConnectionBWritePTOutputN.internal_failure inst rust) := by
@@ -440,13 +541,25 @@ fields projected out. The separate relation below checks each such field. -/
 def otherWriteFields (c : TlsEngine.State) : TlsEngine.State :=
   { c with
     write := { c.write with sequence := 0 }
+    earlyWrite := c.earlyWrite.map (fun key => { key with sequence := 0 })
     writeCanceled := false
     writeClosed := false }
 
-def WriteRep (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst : Aead A)
+private theorem other_write_fields_bump (cfg : TlsEngine.Config) (c : TlsEngine.State) :
+    otherWriteFields (TlsEngine.bumpWrite cfg c 21) = otherWriteFields c := by
+  have stable (key : TlsEngine.Traffic) : { TlsEngine.bump key with sequence := 0 } =
+      { key with sequence := 0 } := by
+    unfold TlsEngine.bump
+    split <;> rfl
+  unfold otherWriteFields TlsEngine.bumpWrite
+  split
+  · cases c.earlyWrite <;> simp [stable]
+  · simp [stable]
+
+def WriteRep (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (inst : Aead A) (cfg : TlsEngine.Config)
     (rest : S → tickets.Tickets P T → TlsEngine.State → Prop)
     (rust : Write A S) (tickets : tickets.Tickets P T) (spec : TlsEngine.State) : Prop :=
-  WriteKeyRep w k inst rust.key spec ∧ rust.canceled = spec.writeCanceled ∧
+  WriteKeyRep w k inst cfg rust spec ∧ rust.canceled = spec.writeCanceled ∧
     rest rust.state tickets (otherWriteFields spec)
 
 private theorem push_warning (inst : Aead A) (rust : Endpoint B A S P E T N)
@@ -486,18 +599,18 @@ private theorem warning_connection (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (inst : Aead A) (cmd : Warning)
     (session : Session (Connection B (Write A S)) P T) (c : TlsEngine.State)
     {others : S → tickets.Tickets P T → TlsEngine.State → Prop}
-    (rep : Control.Live octets (WriteRep w k inst others) cfg session c) (running : c.failed = false)
+    (rep : Control.Live octets (WriteRep w k inst cfg others) cfg session c) (running : c.failed = false)
     (outgoing : c.outgoing = []) :
     (∃ wire next d,
       ConnectionBWrite.warning_alert inst session.state cmd.code = ok (some wire, next) ∧
       TlsEngine.Step w k cfg c cmd.input d
         ((cmd.effects (E := E) wire).map (TransportProofs.effect (Control.output other))) ∧
       d.failed = false ∧ d.readClosed = c.readClosed ∧ d.nowMs = c.nowMs ∧ d.outgoing = c.outgoing ∧
-      Control.Live octets (WriteRep w k inst others) cfg { session with state := next } d) ∨
+      Control.Live octets (WriteRep w k inst cfg others) cfg { session with state := next } d) ∨
     (ConnectionBWrite.warning_alert inst session.state cmd.code = ok (none, session.state) ∧
       ∀ d effects, ¬ TlsEngine.Step w k cfg c cmd.input d effects) := by
   obtain ⟨side, hello, client, server, closed, exporters, key, canceled, remainder⟩ := rep
-  have noStep (blocked : c.writeClosed = true ∨ alertBudgetClosed k c) (d : TlsEngine.State)
+  have noStep (blocked : c.writeClosed = true ∨ alertBudgetClosed k cfg c) (d : TlsEngine.State)
       (effects : List TlsEngine.Effect) : ¬ TlsEngine.Step w k cfg c cmd.input d effects := by
     intro sent
     cases cmd with
@@ -505,43 +618,54 @@ private theorem warning_connection (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
       cases sent with
       | close _ _ _ opened send _ =>
         exact blocked.elim (fun h => by simp [h] at opened)
-          (fun h => alert_exhausted_no_send h cfg 1#u8 0#u8 _ _ send)
+          (fun h => alert_exhausted_no_send cfg h 1#u8 0#u8 _ _ send)
     | cancel =>
       cases sent with
       | cancel _ _ _ opened send _ =>
         exact blocked.elim (fun h => by simp [h] at opened)
-          (fun h => alert_exhausted_no_send h cfg 1#u8 90#u8 _ _ send)
+          (fun h => alert_exhausted_no_send cfg h 1#u8 90#u8 _ _ send)
   cases writeClosed : c.writeClosed with
   | true =>
     exact Or.inr ⟨by simp [ConnectionBWrite.warning_alert, closed, writeClosed], noStep (Or.inl writeClosed)⟩
   | false =>
-    rcases alert_send w k services aead inst cfg session.state.state.key c key 1#u8 cmd.code with
-      ⟨wire, key', ran, sent, keyRep⟩ | ⟨ran, blocked⟩
-    · let d := TlsEngine.bumpWrite cfg c 21
-      have keys : WriteKeyRep w k inst key' (cmd.apply d) := by
-        cases key' <;> cases cmd <;> exact keyRep
+    rcases alert_send w k services aead inst cfg session.state.state c key 1#u8 cmd.code with
+      ⟨wire, sealed, d, ran, sent, keyRep, stateSame, canceledSame⟩ | ⟨ran, blocked⟩
+    · have same := sent.frame
       have keep : otherWriteFields (cmd.apply d) = otherWriteFields c := by
-        cases cmd <;> simp [Warning.apply, d, TlsEngine.bumpWrite, TlsEngine.bump, otherWriteFields] <;>
-          split <;> exact ⟨rfl, rfl⟩
+        rcases same with rfl | rfl
+        · cases cmd <;> rfl
+        · cases cmd <;> exact other_write_fields_bump cfg c
+      have facts : d.failed = false ∧ d.readClosed = c.readClosed ∧ d.nowMs = c.nowMs ∧
+          d.outgoing = c.outgoing ∧ d.firstHello = c.firstHello ∧
+          d.clientFinished = c.clientFinished ∧ d.serverFinished = c.serverFinished ∧
+          d.writeClosed = c.writeClosed ∧ d.writeCanceled = c.writeCanceled ∧
+          Control.ExportKeys session.state.exporters d := by
+        rcases same with rfl | rfl
+        · exact ⟨running, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, exporters⟩
+        · unfold TlsEngine.bumpWrite
+          split <;> exact ⟨running, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, exporters⟩
+      obtain ⟨isLive, readSame, timeSame, cursorSame, helloSame, clientSame, serverSame, writeSame, cancelSame, exports⟩ := facts
       cases cmd with
       | close =>
-        let next := { session.state with
-          progress := { session.state.progress with write_closed := true }
-          state := { session.state.state with key := key' } }
-        refine Or.inl ⟨wire, next, (Warning.close).apply d, ?_, ?_, running, rfl, rfl, rfl,
-          side, hello, client, server, rfl, exporters, keys, canceled, ?_⟩
-        · change WriteKey.alert inst session.state.state.key 1#u8 0#u8 = _ at ran
+        let next := { session.state with progress := { session.state.progress with write_closed := true }, state := sealed }
+        refine .inl ⟨wire, next, Warning.close.apply d, ?_, ?_, isLive, readSame, timeSame, cursorSame,
+          side, by simpa only [next, Warning.apply, helloSame] using hello,
+          client.trans clientSame.symm, server.trans serverSame.symm, rfl, exports, keyRep,
+          canceledSame.trans (canceled.trans cancelSame.symm), ?_⟩
+        · change Write.alert inst session.state.state 1#u8 0#u8 = _ at ran
           simp [ConnectionBWrite.warning_alert, closed, writeClosed, Warning.code, ran, next]
         · exact .close c d _ running writeClosed sent outgoing
-        · simpa only [keep] using remainder
+        · simpa only [keep, next, stateSame] using remainder
       | cancel =>
-        let next := { session.state with state := { session.state.state with key := key', canceled := true } }
-        refine Or.inl ⟨wire, next, (Warning.cancel).apply d, ?_, ?_, running, rfl, rfl, rfl,
-          side, hello, client, server, closed, exporters, keys, rfl, ?_⟩
-        · change WriteKey.alert inst session.state.state.key 1#u8 90#u8 = _ at ran
+        let next := { session.state with state := { sealed with canceled := true } }
+        refine .inl ⟨wire, next, Warning.cancel.apply d, ?_, ?_, isLive, readSame, timeSame, cursorSame,
+          side, by simpa only [next, Warning.apply, helloSame] using hello,
+          client.trans clientSame.symm, server.trans serverSame.symm, closed.trans writeSame.symm,
+          exports, keyRep, rfl, ?_⟩
+        · change Write.alert inst session.state.state 1#u8 90#u8 = _ at ran
           simp [ConnectionBWrite.warning_alert, closed, writeClosed, Warning.code, ran, next]
         · exact .cancel c d _ running writeClosed sent outgoing
-        · simpa only [keep] using remainder
+        · simpa only [keep, next, stateSame] using remainder
     · refine Or.inr ⟨?_, noStep (Or.inr blocked)⟩
       simp [ConnectionBWrite.warning_alert, closed, writeClosed, ran]
 
@@ -555,8 +679,8 @@ private theorem send_keeps_failed {w : TlsEngine.Codec} {k : TlsEngine.Crypto} {
 private theorem warning_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (cmd : Warning) {others : S → tickets.Tickets P T → TlsEngine.State → Prop}
-    (rep : Control.Related octets (WriteRep w k inst others) other cfg rust spec) :
-    Control.InputResult (Control.Related octets (WriteRep w k inst others) other cfg)
+    (rep : Control.Related octets (WriteRep w k inst cfg others) other cfg rust spec) :
+    Control.InputResult (Control.Related octets (WriteRep w k inst cfg others) other cfg)
       w k cfg rust spec cmd.input
       (TransportSessionConnectionBWritePTOutputN.warning_alert inst rust cmd.code cmd.slots) := by
   have room := Control.output_room rep cmd.slots
@@ -642,8 +766,8 @@ order. Refusal preserves the connection and excludes any spec close step. -/
 theorem close_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) {others : S → tickets.Tickets P T → TlsEngine.State → Prop}
-    (rep : Control.Related octets (WriteRep w k inst others) other cfg rust spec) :
-    Control.InputResult (Control.Related octets (WriteRep w k inst others) other cfg)
+    (rep : Control.Related octets (WriteRep w k inst cfg others) other cfg rust spec) :
+    Control.InputResult (Control.Related octets (WriteRep w k inst cfg others) other cfg)
       w k cfg rust spec .close (TransportSessionConnectionBWritePTOutputN.close inst rust) :=
   warning_step w k services aead inst .close rep
 
@@ -652,8 +776,8 @@ directions open as they were. Refusal is exact and excludes a spec step. -/
 theorem cancel_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) {others : S → tickets.Tickets P T → TlsEngine.State → Prop}
-    (rep : Control.Related octets (WriteRep w k inst others) other cfg rust spec) :
-    Control.InputResult (Control.Related octets (WriteRep w k inst others) other cfg)
+    (rep : Control.Related octets (WriteRep w k inst cfg others) other cfg rust spec) :
+    Control.InputResult (Control.Related octets (WriteRep w k inst cfg others) other cfg)
       w k cfg rust spec .cancel (TransportSessionConnectionBWritePTOutputN.cancel inst rust) :=
   warning_step w k services aead inst .cancel rep
 
@@ -664,7 +788,7 @@ theorem receive_envelope_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (rep : Control.Related octets rest other cfg rust spec)
     (keys : match rust.read with
-      | .Open s | .Closed s => WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (buffer : core.convert.AsRef B (Slice U8)) (wire : fictionet_core.piece.Piece B)
     (visible : Slice U8)

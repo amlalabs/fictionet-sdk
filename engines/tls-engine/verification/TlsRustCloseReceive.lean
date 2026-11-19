@@ -72,7 +72,7 @@ private theorem record_unique (w : Codec) (k : Crypto) (cfg : Config) (c d : Sta
     exact ((by decide : (21 : UInt8) ≠ 23) skip.2.2.2.2.2.1).elim
   | exhausted _ _ _ exhausted _ => exact (Nat.not_le_of_gt sequence exhausted).elim
   | ccs => exact ((by decide : (21 : UInt8) ≠ 20) (by assumption)).elim
-  | encrypted | badMac | handshakeAlert | badHandshakeAlert | badInner =>
+  | encrypted | badMac | badInner =>
     exact ((by decide : (21 : UInt8) ≠ 23) (by assumption)).elim
 
 private theorem no_room (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngine.Endpoint)
@@ -99,7 +99,7 @@ private theorem no_room (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngin
 private theorem prepared_read_state (cfg : Config) (c : State) (key : OpenedWith) :
     ∃ read early ended, deliveryState cfg c key = { c with read := read, earlyRead := early, earlySkipEnded := ended } := by
   cases key with
-  | Plaintext | HandshakeAlert => exact ⟨_, _, _, rfl⟩
+  | Plaintext => exact ⟨_, _, _, rfl⟩
   | Regular | Early =>
     simp only [deliveryState, TlsEngine.bumpRead]
     split <;> exact ⟨_, _, _, rfl⟩
