@@ -245,9 +245,12 @@ theorem flush_mid (W : World B S)
           retained := rfl
           options := b.options
           sentCapacity := b.sentCapacity
+          recvFits := b.recvFits
+          sackFits := b.sackFits
           clock := b.clock }
       outlets := ⟨o.ip, o.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
+        f.recv, f.deferFits⟩
       staged := mid.staged
       releasing := Or.inl idle
       released := by simp [releasedFx, taken, idle]

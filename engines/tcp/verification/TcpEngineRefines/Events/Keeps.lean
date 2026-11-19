@@ -44,6 +44,8 @@ structure Keeps (t t' : TcpSpec.Tcb) : Prop where
   finSeq : t'.finSeq = t.finSeq
   /-- `SendShape.fin` reads it. -/
   closeQueued : t'.closeQueued = t.closeQueued
+  /-- `Body.recvFits` reads it. -/
+  receiveCapacity : t'.receiveCapacity = t.receiveCapacity
 
 /-- The send cursor keeps across a TCB edit that keeps `Keeps`' fields and
 enters a state holding sequence space only from one that held it. A move
@@ -94,9 +96,11 @@ theorem mid_tcb {W : World B S}
           by rw [k.sndUna, k.sndNext]; exact bd.clear, bd.count⟩,
         b.deferredLen, b.deferredFull, by rw [k.deferredSegments]; exact b.deferred,
         by rw [k.retainedSyn]; exact b.retained, by rw [k.ipOptionOctets]; exact b.options,
-        by rw [k.sentCapacity]; exact b.sentCapacity, by rw [k.now]; exact b.clock⟩
+        by rw [k.sentCapacity]; exact b.sentCapacity, by rw [k.now]; exact b.clock,
+        by rw [k.receiveCapacity]; exact b.recvFits, by rw [k.sendCapacity]; exact b.sackFits⟩
       outlets := ⟨o.ip, o.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
+        f.recv, f.deferFits⟩
       staged := mid.staged
       releasing := mid.releasing
       released := mid.released

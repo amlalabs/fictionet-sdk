@@ -127,9 +127,12 @@ theorem write_mid (W : World B S)
           retained := b.retained
           options := b.options
           sentCapacity := b.sentCapacity
+          recvFits := b.recvFits
+          sackFits := b.sackFits
           clock := b.clock }
       outlets := ⟨ob.ip, ob.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
+        f.recv, f.deferFits⟩
       staged := mid.staged
       releasing := mid.releasing
       released := mid.released

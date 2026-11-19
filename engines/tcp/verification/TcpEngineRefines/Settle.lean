@@ -47,10 +47,13 @@ theorem Rel.with_owed {W : World B S}
         retained := b.retained
         options := b.options
         sentCapacity := b.sentCapacity
+        recvFits := b.recvFits
+        sackFits := b.sackFits
         clock := b.clock }
     outlets := ⟨rel.outlets.ip, rel.outlets.user⟩
     frame := ⟨rel.frame.pair, rel.frame.ipCapacity, rel.frame.userCapacity,
-      rel.frame.batchReserve, rel.frame.choice, rel.frame.serves, rel.frame.recv⟩
+      rel.frame.batchReserve, rel.frame.choice, rel.frame.serves,
+        rel.frame.recv, rel.frame.deferFits⟩
     idle := rel.idle
     owed := rfl
     stale := rel.stale
