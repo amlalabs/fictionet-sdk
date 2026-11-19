@@ -335,3 +335,10 @@ package tlsSpec where
 
 -- Decision 17: the client window of quiet_reachable at a QUIC service position.
 @[default_target] lean_lib TlsQuietWalk
+
+-- Decision 16: h3Service, a QUIC client walk that negotiates h3 (for the QUIC lane).
+@[default_target] lean_lib TlsQuicH3Hello
+@[default_target] lean_lib TlsQuicH3Example
+
+-- R6: quiet_client_position at a position of h3Service.
+@[default_target] lean_lib TlsQuietWalkWitness
