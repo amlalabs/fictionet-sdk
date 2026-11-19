@@ -18,6 +18,7 @@ package ipSpec where
 @[default_target] lean_lib IpKeptSlots
 @[default_target] lean_lib IpKeptDelivered6
 @[default_target] lean_lib IpKeptIcmpOptions4
+@[default_target] lean_lib IpKeptSent
 @[default_target] lean_lib IpGood
 
 @[default_target] lean_lib IpAdapterPreservation
@@ -182,6 +183,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustSendFragments4
 @[default_target] lean_lib IpRustSend6
 @[default_target] lean_lib IpSendJumbo6
+@[default_target] lean_lib IpRustSendJumbo6
 @[default_target] lean_lib IpRustReassembly6
 @[default_target] lean_lib IpRustFragment4
 @[default_target] lean_lib IpRustFrame
@@ -194,3 +196,4 @@ package ipSpec where
 -- imports it.
 @[default_target] lean_lib IpHistoryEquivalence
 @[default_target] lean_lib IpRustProbe4
+@[default_target] lean_lib IpRustWalk6
