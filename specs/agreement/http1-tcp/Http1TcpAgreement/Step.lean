@@ -242,7 +242,8 @@ theorem stepCore_flow (t : Tcb) (c : Choice) (e : TcpSpec.Event)
     exact Flow.quiet rfl rfl rfl rfl
   | setDiffserv value =>
     simp only [stepCore]
-    exact Flow.quiet rfl rfl rfl rfl
+    repeat' split
+    all_goals exact Flow.quiet rfl rfl rfl rfl
   | setTtl value =>
     simp only [stepCore]
     exact Flow.quiet rfl rfl rfl rfl
@@ -464,7 +465,8 @@ theorem stepCore_still (t : Tcb) (c : Choice) (e : TcpSpec.Event) (d : Dormant t
     still_leaf d
   | setDiffserv value =>
     simp only [stepCore]
-    still_leaf d
+    repeat' split
+    all_goals still_leaf d
   | setTtl value =>
     simp only [stepCore]
     still_leaf d
