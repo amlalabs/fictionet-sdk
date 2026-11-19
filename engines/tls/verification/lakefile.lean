@@ -68,6 +68,9 @@ package tlsSpec where
 -- Parser completeness for the handshake decoder: exact or rejected.
 @[default_target] lean_lib TlsHandshakeCompleteness
 
+-- Spec done check 2: the run's record keys by protocol name.
+@[default_target] lean_lib TlsRunKeys
+
 -- The interface TLS provides to QUIC (RFC 9001).
 @[default_target] lean_lib TlsQuicInterface
 
