@@ -12,9 +12,10 @@ use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PENDING, PROBE,
     RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout,
     duplicate_ack, effective_mss, holds_sequence, idle_restart, in_window, initial_window, later,
-    lift_seq, max64, min64, new_ack, older_timestamp, pick, readable, retry_below, sub0,
-    synchronized, wire, writable,
+    lift_seq, lift_signed, max64, min64, new_ack, older_timestamp, pick, readable, retry_below,
+    sub0, synchronized, wire, writable,
 };
+use crate::receive::Window;
 use crate::send::Sent;
 use crate::types::{
     Arrival, Below, Command, Error, IcmpError, IpOutput, Notice, Options, Outgoing, Payload, Route,
@@ -348,14 +349,7 @@ impl<
                 len = add_block(&mut out, len, count, block);
             }
         }
-        let mut i = 0;
-        while i < self.tcb.sack_history_len {
-            match self.history_block(i, floor, limit) {
-                Some(block) => len = add_block(&mut out, len, count, block),
-                None => {}
-            }
-            i += 1;
-        }
+        len = add_history(&self.window, &self.tcb, floor, limit, count, &mut out, len);
         let mut at = floor;
         while len < count {
             match self.window.run_from(at, limit) {
@@ -367,22 +361,6 @@ impl<
             }
         }
         (out, len)
-    }
-
-    /// The held run that contains the `i`-th block reported last time
-    /// (`reportBlocks`'s `recent`).
-    fn history_block(&self, i: usize, floor: u64, limit: u64) -> Option<(u64, u64)> {
-        let (left, right) = self.tcb.sack_history[i];
-        match self.window.run_at(left, floor, limit) {
-            Some(block) => {
-                if right <= block.1 {
-                    Some(block)
-                } else {
-                    None
-                }
-            }
-            None => None,
-        }
     }
 
     /// RFC 9293 section 3.7.1 (`TcpSpec.payloadLimit`).
@@ -465,6 +443,7 @@ impl<
         t.ts_recent = None;
         t.sack_history_len = 0;
         t.sack_peer = false;
+        t.sack_reported = false;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -516,6 +495,7 @@ impl<
         t.ts_recent = None;
         t.sack_history_len = 0;
         t.sack_peer = false;
+        t.sack_reported = false;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -737,7 +717,9 @@ impl<
         t.rcv_next = old_next + drained;
         t.rcv_window = sub0(t.rcv_window, drained);
         t.unacked_bytes += drained;
-        if t.local_mss <= p.payload.len() as u64 {
+        // RFC 9293 section 3.8.6.3 asks only whether two full-sized segments
+        // arrived since the last ACK, so the count stops at 2.
+        if (t.local_mss <= p.payload.len() as u64) & (t.unacked_segments < 2) {
             t.unacked_segments += 1;
         }
         t.sack_trigger = if drained == 0 { Some(first) } else { None };
@@ -1044,10 +1026,14 @@ impl<
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
         let (blocks, count, fresh) = self.sack_blocks(p, una, next);
-        // RFC 5681 section 3.2 step 1: a sender using SACK (our SYN offers
-        // it whenever SACK is enabled) sends new data on a duplicate ACK only
-        // with new SACK information.
-        let allow_limited = !self.tcb.sack_enabled | fresh;
+        // RFC 5681 section 3.2 step 1: a sender using SACK sends new data on
+        // a duplicate ACK only with new SACK information. A peer without
+        // SACK-permitted may still report blocks (RFC 2018 section 4: our
+        // SYN offers it whenever SACK is enabled); it is treated as a peer
+        // without SACK only while it has sent no SACK option, this one
+        // included.
+        let reported = self.tcb.sack_reported | (p.options.sack_len != 0);
+        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & !reported);
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1075,6 +1061,7 @@ impl<
             self.take_ack(p, una, ack);
         }
         self.tcb.congestion = c;
+        self.tcb.sack_reported = reported;
     }
 
     /// RFC 2018: the SACK blocks of `p` inside the flight [una, next), how
@@ -1245,6 +1232,8 @@ impl<
             let old = core::mem::replace(&mut t.rtt, Estimator::new(&t.rtt_config));
             t.rtt = Estimator::begin_data(old);
             t.congestion.cwnd = pick(self.choice.one_segment, 1, t.congestion.mss);
+            // Rule 5.7 applies once, when data transmission begins.
+            t.syn_retransmitted = false;
         }
     }
 
@@ -1542,7 +1531,9 @@ impl<
             return false;
         }
         if has(p.flags, flags::RST) {
-            if has_ack & (self.rcv_lift(p.seq) == t.rcv_next) {
+            // RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: a
+            // reset whose ACK acknowledges the SYN; RCV.NXT is not yet known.
+            if has_ack {
                 self.flush(State::Closed);
                 self.fail(Error::Reset);
                 self.tell(Notice::Reset);
@@ -1602,7 +1593,7 @@ impl<
         }
         if t.timestamps_active & (t.timestamp() == t.ts_last_sent) {
             let cap = max64(1, t.window_cap());
-            if t.snd_next + count > t.ts_clock_start + cap {
+            if (t.snd_next + count) as i128 - t.ts_clock_start > cap as i128 {
                 return false;
             }
         }
@@ -1796,7 +1787,9 @@ impl<
         let now = self.tcb.now;
         if (self.unsent == 0) | (self.payload_limit() == 0) | !self.sent_spare() {
             let t = &mut self.tcb;
-            let interval = 2 * t.probe_interval;
+            // Twice the interval, stopped at `FAR` like the RTO it starts
+            // from (`Tcb::rto`), so the doubling never overflows.
+            let interval = later(t.probe_interval, t.probe_interval);
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
             let probe = message(
@@ -2219,10 +2212,14 @@ impl<
         match command {
             Command::ActiveOpen { broadcast_remote } => self.active_open(broadcast_remote),
             Command::PassiveOpen => self.passive_open(),
-            Command::Request { syn, wait } => self.request(syn, wait),
+            Command::Request { mut syn, wait } => {
+                syn.segment.payload.normalize_bounds();
+                self.request(syn, wait)
+            }
             Command::Accept => self.accept(),
             Command::Reject => self.reject_request(),
-            Command::Write { data, urgent } => {
+            Command::Write { mut data, urgent } => {
+                data.normalize_bounds();
                 self.write(data, urgent);
                 false
             }
@@ -2347,9 +2344,8 @@ impl<
     }
 
     fn set_thresholds(&mut self, r1: u64, r2: Option<u64>) -> bool {
-        let t = &self.tcb;
         let r2_ok = match r2 {
-            Some(x) => (100000 <= x) & retry_below(t.rto(), t.ceiling, r1, x),
+            Some(x) => (100000 <= x) & self.retries_below(r1, x),
             None => true,
         };
         if (3 <= r1) & r2_ok {
@@ -2364,8 +2360,7 @@ impl<
     }
 
     fn set_syn_timeout(&mut self, duration: u64) -> bool {
-        let t = &self.tcb;
-        if (180000 <= duration) & retry_below(t.rto(), t.ceiling, t.r1, duration) {
+        if (180000 <= duration) & self.retries_below(self.tcb.r1, duration) {
             self.tcb.r2_syn = duration;
             self.tell(Notice::Ok);
             true
@@ -2373,6 +2368,13 @@ impl<
             self.fail(Error::Invalid);
             false
         }
+    }
+
+    /// RFC 9293 section 3.8.3 (`TcpSpec.retryDuration`): whether `count`
+    /// retransmissions under the current RTO and its backoffs take less
+    /// than `bound`.
+    fn retries_below(&self, count: u64, bound: u64) -> bool {
+        retry_below(self.tcb.rtt.rto(), self.tcb.ceiling, count, bound)
     }
 
     fn set_user_timeout(&mut self, duration: u64) -> bool {
@@ -2388,7 +2390,9 @@ impl<
         let window = self.receive_window(self.window.ready());
         self.tcb.rcv_window = window;
         self.tell(Notice::Ok);
-        if old < window {
+        // RFC 9293 sections 3.10.7.1 and 3.4.3: only a synchronized
+        // connection sends the update ACK.
+        if synchronized(self.tcb.state) & (old < window) {
             self.emit_acknowledgment();
         }
         false
@@ -2566,15 +2570,18 @@ impl<
     }
 
     /// `stepCore` for what IP gives. Returns the R2 refresh flag.
-    pub(crate) fn below_core(&mut self, below: &Below<B>) -> bool {
+    pub(crate) fn below_core(&mut self, below: Below<B>) -> bool {
         match below {
-            Below::Segment(arrival) => self.segment(arrival),
+            Below::Segment(mut arrival) => {
+                arrival.segment.payload.normalize_bounds();
+                self.segment(&arrival)
+            }
             Below::Icmp(e) => {
-                self.receive_icmp(*e);
+                self.receive_icmp(e);
                 false
             }
             Below::PathMtu(mtu) => {
-                let mtu = *mtu as u64;
+                let mtu = mtu as u64;
                 if self.mtu_valid(mtu) {
                     self.update_path(mtu);
                 } else {
@@ -2583,7 +2590,7 @@ impl<
                 false
             }
             Below::ProbePath(mtu) => {
-                self.probe_path(*mtu as u64);
+                self.probe_path(mtu as u64);
                 false
             }
             Below::IllegalOptions => false,
@@ -2768,48 +2775,49 @@ impl<
             (self.tcb.timestamps_active, self.tcb.ts_recent)
         };
         self.decorate(before, stamps, recent, p);
+        self.record_segment(p);
+    }
+
+    /// The second half of one `finishEffects` step: what the decorated
+    /// segment `p` announces is recorded (RFC 7323 sections 2.4, 4.3 and
+    /// 5.4, RFC 2018 section 4, RFC 3168 section 6.1.2). Each part reads
+    /// only fields no earlier part writes, as `TcpSpec.recordSegment` reads
+    /// the TCB before the segment.
+    fn record_segment(&mut self, p: &Segment<B>) {
+        let rst = has(p.flags, flags::RST);
         let syn = has(p.flags, flags::SYN);
         let ack = has(p.flags, flags::ACK);
-        let length = segment_length(p);
-        let stamp = self.tcb.timestamp();
-        let t = &mut self.tcb;
         if !rst & ack {
-            let at = lift_seq(t.rcv_next, p.ack);
-            t.last_ack_sent = at;
-            let shift = if syn { 0 } else { t.receive_scale };
-            let right = at + ((p.window as u64) << shift);
-            t.max_rcv_right = max64(t.max_rcv_right, right);
+            record_ack(&mut self.tcb, p.ack, p.window, syn);
         }
-        if !rst & (length > 0) {
-            let end = lift_seq(t.snd_next, p.seq) + length;
-            if t.snd_una < end {
+        if !rst {
+            self.stamp_entry(p);
+        }
+        record_clock(&mut self.tcb, p.seq, p.options.timestamps.is_some());
+        if !rst & !syn & ack {
+            record_sacks(&mut self.tcb, &p.options);
+        }
+        self.tcb.cwr_pending &= !has(p.flags, flags::CWR);
+    }
+
+    /// RFC 7323 section 4: a segment with sequence space stamps the queue
+    /// entry holding its end with its timestamp, or clears the entry's
+    /// stamp when it carried none (`TcpSpec.entryEnd`).
+    fn stamp_entry(&mut self, p: &Segment<B>) {
+        let length = segment_length(p);
+        if length > 0 {
+            let end = lift_seq(self.tcb.snd_next, p.seq) + length;
+            if self.tcb.snd_una < end {
                 if let Some(j) = self.sent.find_holding(end) {
                     let mut entry = self.sent.get(j);
                     entry.ts = match p.options.timestamps {
-                        Some(ts) => Some((ts.value, t.now)),
+                        Some(ts) => Some((ts.value, self.tcb.now)),
                         None => None,
                     };
                     self.sent.set(j, entry);
                 }
             }
         }
-        if p.options.timestamps.is_some() {
-            if stamp != t.ts_last_sent {
-                t.ts_clock_start = lift_seq(t.snd_next, p.seq);
-            }
-            t.ts_last_sent = stamp;
-        }
-        if !rst & !syn & ack {
-            let mut i = 0usize;
-            let count = p.options.sack_len as usize;
-            while (i < count) & (i < 4) {
-                let b = p.options.sack[i];
-                t.sack_history[i] = (lift_seq(t.rcv_next, b.left), lift_seq(t.rcv_next, b.right));
-                i += 1;
-            }
-            t.sack_history_len = if count < 4 { count } else { 4 };
-        }
-        t.cwr_pending &= !has(p.flags, flags::CWR);
     }
 
     /// `TcpSpec.enqueue` for one segment, with the settings now in force.
@@ -2983,7 +2991,8 @@ impl<
         h.resent
     }
 
-    /// The timer bookkeeping of `finalize`.
+    /// The timer bookkeeping of `finalize`: each row is computed by its own
+    /// function from the connection after the event, then stored.
     fn timers(&mut self, before: &Before, refresh: bool, resent: bool, acked: bool) {
         let running = self.tcb.live();
         let advanced = !holds_sequence(before.state) | (before.snd_una < self.tcb.snd_una);
@@ -2998,8 +3007,21 @@ impl<
         } else {
             self.user_deadline_at(before, refresh, advanced, retransmit)
         };
-        self.probe_and_keep(before);
-        self.override_timer(before);
+        self.other_timers(before, acked);
+    }
+
+    /// The persist, keep-alive, override and delayed-ACK rows of `timers`
+    /// (RFC 9293 sections 3.8.6.1, 3.8.4, 3.8.6.2.1 and 3.8.6.3).
+    fn other_timers(&mut self, before: &Before, acked: bool) {
+        let rto = self.tcb.rto();
+        let probe = self.persist_deadline(rto);
+        let interval = self.persist_interval(before, rto);
+        self.tcb.set_deadline(PROBE, probe);
+        self.tcb.probe_interval = interval;
+        let keep = self.keep_deadline();
+        self.tcb.set_deadline(KEEP, keep);
+        let override_at = self.override_deadline(before);
+        self.tcb.set_deadline(OVERRIDE, override_at);
         if acked {
             self.tcb.set_deadline(ACK_DUE, None);
             self.tcb.unacked_bytes = 0;
@@ -3066,53 +3088,59 @@ impl<
         }
     }
 
-    /// RFC 9293 sections 3.8.6.1 and 3.8.4: the zero-window probe and the
-    /// keep-alive deadlines.
-    fn probe_and_keep(&mut self, before: &Before) {
-        let now = self.tcb.now;
-        let rto = self.tcb.rto();
-        let probe = if self.persisting() {
+    /// RFC 9293 section 3.8.6.1: the persist deadline, kept while the
+    /// timer runs, else one RTO from now; none when not persisting.
+    fn persist_deadline(&self, rto: u64) -> Option<u64> {
+        if self.persisting() {
             match self.tcb.deadline(PROBE) {
                 Some(at) => Some(at),
-                None => Some(later(now, rto)),
+                None => Some(later(self.tcb.now, rto)),
             }
         } else {
             None
-        };
-        self.tcb.set_deadline(PROBE, probe);
-        if before.probe_at.is_none() {
-            self.tcb.probe_interval = rto;
         }
-        let keep = if self.keep_alive_eligible() {
+    }
+
+    /// RFC 9293 section 3.8.6.1: the persist interval, restarted at the RTO
+    /// when the persist timer was not running before the event.
+    fn persist_interval(&self, before: &Before, rto: u64) -> u64 {
+        if before.probe_at.is_none() {
+            rto
+        } else {
+            self.tcb.probe_interval
+        }
+    }
+
+    /// RFC 9293 section 3.8.4: the keep-alive deadline, kept while it runs,
+    /// else the idle interval after the last segment received.
+    fn keep_deadline(&self) -> Option<u64> {
+        if self.keep_alive_eligible() {
             match self.tcb.deadline(KEEP) {
                 Some(at) => Some(at),
                 None => Some(later(self.tcb.last_received, self.tcb.keep_idle)),
             }
         } else {
             None
-        };
-        self.tcb.set_deadline(KEEP, keep);
+        }
     }
 
-    /// RFC 9293 section 3.8.6.2.1: the override timer, armed while text
-    /// waits and the window is open.
-    fn override_timer(&mut self, before: &Before) {
-        let now = self.tcb.now;
+    /// RFC 9293 section 3.8.6.2.1: the override deadline, armed while text
+    /// waits and the window is open, restarted when SND.NXT moved.
+    fn override_deadline(&self, before: &Before) -> Option<u64> {
         let stalled = (self.unsent == 0)
             | !self.tcb.sending()
             | (self.payload_limit() == 0)
             | (self.tcb.usable_right() <= self.tcb.snd_next);
-        let override_at = if stalled {
+        if stalled {
             None
         } else {
             let current = self.tcb.deadline(OVERRIDE);
             if current.is_none() | (before.snd_next < self.tcb.snd_next) {
-                Some(later(now, self.tcb.override_timeout))
+                Some(later(self.tcb.now, self.tcb.override_timeout))
             } else {
                 current
             }
-        };
-        self.tcb.set_deadline(OVERRIDE, override_at);
+        }
     }
 }
 
@@ -3202,6 +3230,51 @@ fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u
     len + 1
 }
 
+/// RFC 2018 section 4 (`reportBlocks`'s `recent`): for each block reported
+/// last time, in order, the held run that contains it is added to the
+/// first `len` of `out`. Returns the new length.
+fn add_history<const N: usize, const WORDS: usize>(
+    window: &Window<N, WORDS>,
+    t: &Tcb,
+    floor: u64,
+    limit: u64,
+    count: usize,
+    out: &mut [(u64, u64); 4],
+    len: usize,
+) -> usize {
+    let mut len = len;
+    let mut i = 0;
+    while i < t.sack_history_len {
+        match history_block(window, t.sack_history[i], floor, limit) {
+            Some(block) => len = add_block(out, len, count, block),
+            None => {}
+        }
+        i += 1;
+    }
+    len
+}
+
+/// The held run that contains the block `(left, right)` reported last time
+/// and reaches its right end (`reportBlocks`'s `recent`).
+fn history_block<const N: usize, const WORDS: usize>(
+    window: &Window<N, WORDS>,
+    old: (u64, u64),
+    floor: u64,
+    limit: u64,
+) -> Option<(u64, u64)> {
+    let (left, right) = old;
+    match window.run_at(left, floor, limit) {
+        Some(block) => {
+            if right <= block.1 {
+                Some(block)
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
+}
+
 /// The first half of `start_syn`: the state, the receive window, and what
 /// an active open forgets of an earlier peer.
 fn syn_state(t: &mut Tcb, passive: bool) {
@@ -3247,8 +3320,43 @@ fn syn_state(t: &mut Tcb, passive: bool) {
     t.echo_ce = false;
     t.cwr_pending = false;
     t.sack_peer &= passive;
+    t.sack_reported = false;
     t.sack_history_len = 0;
     t.sack_trigger = None;
+}
+
+/// RFC 7323 sections 2.4 and 4.3: an ACK sent sets Last.ACK.sent and
+/// raises the largest right edge announced.
+fn record_ack(t: &mut Tcb, ack: u32, window: u16, syn: bool) {
+    let at = lift_seq(t.rcv_next, ack);
+    t.last_ack_sent = at;
+    let shift = if syn { 0 } else { t.receive_scale };
+    let right = at + ((window as u64) << shift);
+    t.max_rcv_right = max64(t.max_rcv_right, right);
+}
+
+/// RFC 7323 section 5.4: a timestamp sent on a new clock tick restarts the
+/// clock's sequence coordinate at the segment's sequence number.
+fn record_clock(t: &mut Tcb, seq: u32, stamped: bool) {
+    if stamped {
+        let stamp = t.timestamp();
+        if stamp != t.ts_last_sent {
+            t.ts_clock_start = lift_signed(t.snd_next, seq);
+        }
+        t.ts_last_sent = stamp;
+    }
+}
+
+/// RFC 2018 section 4: the SACK blocks of an ACK sent, kept for repetition.
+fn record_sacks(t: &mut Tcb, o: &Options) {
+    let mut i = 0usize;
+    let count = o.sack_len as usize;
+    while (i < count) & (i < 4) {
+        let b = o.sack[i];
+        t.sack_history[i] = (lift_seq(t.rcv_next, b.left), lift_seq(t.rcv_next, b.right));
+        i += 1;
+    }
+    t.sack_history_len = if count < 4 { count } else { 4 };
 }
 
 /// The second half of `start_syn`: the send sequence from `iss`, the SYN's

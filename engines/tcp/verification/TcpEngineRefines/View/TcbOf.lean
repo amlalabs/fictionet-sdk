@@ -40,7 +40,8 @@ def tcbOf (base : TcpSpec.Tcb) (t : control.Tcb) : TcpSpec.Tcb :=
     maxRcvRight := rposOf t.max_rcv_right, lastAckSent := rposOf t.last_ack_sent,
     sndWl1 := rposOf t.snd_wl1, sndWl2 := t.snd_wl2.val, congestion := cong t.congestion,
     state := state t.state, passive := t.passive, scaling := t.scaling,
-    timestampsActive := t.timestamps_active, sackPeer := t.sack_peer, ecnActive := t.ecn_active,
+    timestampsActive := t.timestamps_active, sackPeer := t.sack_peer,
+    sackReported := t.sack_reported, ecnActive := t.ecn_active,
     batchPending := t.batch_pending, peerFin := t.peer_fin, endSent := t.end_sent,
     closeQueued := t.close_queued, synRetransmitted := t.syn_retransmitted,
     sendScale := t.send_scale.val, receiveScale := t.receive_scale.val, iss := t.iss.val,
@@ -121,10 +122,12 @@ structure TcbOk (t : control.Tcb) : Prop where
   ecnBlocked : ∀ x, t.ecn_blocked_until = some x → x.val ≤ far
   quietUntil : ∀ x, t.quiet_until = some x → x.val ≤ far
   rows : ∀ r x, row t r = some x → x ≤ far
+  probeInterval : t.probe_interval.val ≤ far
   table : TimersProofs.Inv t.timers
   rtt : RttRel t.rtt t.rtt_config t.ceiling (rttOf t) t.syn_retransmitted (state t.state)
   rttInitial : t.rtt_config.initial_rto.val = t.initial_rto.val
   sackHistoryLen : t.sack_history_len.val ≤ 4
+  tsClockRange : -(2 ^ 31 : Int) ≤ t.ts_clock_start.val ∧ t.ts_clock_start.val < 2 ^ 64 + 2 ^ 31
   sendFraction : 0 < t.send_fraction.2.val
   receiveFraction : 0 < t.receive_fraction.2.val
 
@@ -148,6 +151,7 @@ theorem tcbRel_tcbOf (base : TcpSpec.Tcb) {t : control.Tcb} (ok : TcbOk t) :
   scaling := rfl
   timestampsActive := rfl
   sackPeer := rfl
+  sackReported := rfl
   ecnActive := rfl
   batchPending := rfl
   peerFin := rfl
@@ -175,7 +179,7 @@ theorem tcbRel_tcbOf (base : TcpSpec.Tcb) {t : control.Tcb} (ok : TcbOk t) :
   probe := storedRow_self (ok.rows _)
   override := storedRow_self (ok.rows _)
   keep := storedRow_self (ok.rows _)
-  probeInterval := rfl
+  probeInterval := (Nat.min_eq_left ok.probeInterval).symm
   unackedBytes := rfl
   unackedSegments := rfl
   timing := rfl
@@ -187,6 +191,7 @@ theorem tcbRel_tcbOf (base : TcpSpec.Tcb) {t : control.Tcb} (ok : TcbOk t) :
   lastPeerTimestamp := rfl
   tsLastSent := rfl
   tsClockStart := rfl
+  tsClockRange := ok.tsClockRange
   echoCe := rfl
   cwrPending := rfl
   congestionEnd := rfl

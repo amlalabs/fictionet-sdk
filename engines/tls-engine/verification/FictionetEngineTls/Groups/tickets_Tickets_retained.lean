@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Table
-public import FictionetCore.Groups.table_Table_get
 public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineTls.Groups.tickets_Tickets
 @[expose] public section

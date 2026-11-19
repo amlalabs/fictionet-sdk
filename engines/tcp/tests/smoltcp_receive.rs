@@ -259,7 +259,7 @@ fn buffer_wraparound_rx() {
 /// negotiated SACK handles a hole across sequence wrap (RFC 2018
 /// sections 3 and 4; RFC 9293 section 3.4). With SACK negotiated and room
 /// for the option, this engine reports the one out-of-order run in the
-/// ACK the segment draws: one block, the run's edges. Run twice: both
+/// ACK the segment draws: the first block contains the run. Run twice: both
 /// edges past the wrap, then a block that straddles zero (left > right on
 /// the wire).
 #[test]
@@ -282,12 +282,17 @@ fn sack_across_wrap(peer_iss: u32) {
         .iter()
         .find(|p| has(p, flags::ACK) && p.options.sack_len > 0)
         .expect("the out-of-order range must be reported");
-    assert_eq!(reply.options.sack_len, 1);
     let block = reply.options.sack[0];
-    assert_eq!(
-        (block.left, block.right),
-        (c.peer_next.wrapping_add(10), c.peer_next.wrapping_add(20))
-    );
+    let start = c.peer_next.wrapping_add(10);
+    assert_eq!((block.left, block.right), (start, start.wrapping_add(10)));
+    for block in &reply.options.sack[..reply.options.sack_len as usize] {
+        let left = block.left.wrapping_sub(start);
+        let right = block.right.wrapping_sub(start);
+        assert!(
+            left < right && right <= 10,
+            "every reported octet was received above the hole"
+        );
+    }
     receive(&mut c, 0, 0, b"0123456789");
     assert_eq!(c.host.read(), b"0123456789AAAAAAAAAA");
     acknowledged(&mut c, 20, 1);
@@ -673,4 +678,49 @@ fn close_wait_no_window_update() {
         }
     }
     right_edges(&packets, right, 0);
+}
+
+/// smoltcp `test_established_rfc2018_cases`: RFC 2018 sections 3, 4 and
+/// 7's first-segment loss example. The first SACK block contains the
+/// triggering segment and reports the growing contiguous queued run;
+/// filling the hole delivers all octets in order.
+#[test]
+fn established_rfc2018_cases() {
+    let mut c = active(
+        Config {
+            sack_enabled: true,
+            receive_capacity: 8000,
+            ..plain()
+        },
+        1000,
+        4999,
+        Options {
+            sack_permitted: true,
+            ..Options::absent()
+        },
+    );
+    let bytes: Vec<u8> = (0..4000).map(|i| (i % 251) as u8).collect();
+    for offset in (500..4000).step_by(500) {
+        receive(&mut c, offset as u32, 0, &bytes[offset..offset + 500]);
+        assert!(c.host.read().is_empty());
+        let packets = c.host.sent();
+        acked(&packets, c.iss + 1, 5000);
+        let sacks: Vec<_> = packets.iter().filter(|p| p.options.sack_len > 0).collect();
+        assert!(!sacks.is_empty(), "report the received run above the hole");
+        for p in sacks {
+            let first = p.options.sack[0];
+            assert_eq!(
+                (first.left, first.right),
+                (5500, 5000 + offset as u32 + 500)
+            );
+            for block in &p.options.sack[..p.options.sack_len as usize] {
+                assert!(block.left >= 5500 && block.left < block.right);
+                assert!(block.right <= 5000 + offset as u32 + 500);
+            }
+        }
+    }
+    receive(&mut c, 0, 0, &bytes[..500]);
+    assert_eq!(c.host.read(), bytes);
+    acknowledged(&mut c, 4000, 1);
+    no_end(&c);
 }

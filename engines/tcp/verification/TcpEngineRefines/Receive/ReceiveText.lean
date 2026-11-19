@@ -52,7 +52,8 @@ def textTcb (t : TcpSpec.Tcb) (seg : TcpSpec.Segment) : TcpSpec.Tcb :=
     rcvNext := (textDrain t seg).2.1,
     rcvWindow := t.rcvWindow - (textDrain t seg).1.length,
     unackedBytes := t.unackedBytes + (textDrain t seg).1.length,
-    unackedSegments := t.unackedSegments + if t.localMss ≤ seg.data.length then 1 else 0,
+    unackedSegments := t.unackedSegments +
+      if t.localMss ≤ seg.data.length ∧ t.unackedSegments < 2 then 1 else 0,
     sackTrigger := if (textDrain t seg).1.isEmpty then some (segStart t seg) else none }
 
 /-- `receiveText`'s ACK need once the text step has run. -/
@@ -77,15 +78,15 @@ and the engine after it is the spec TCB after it, ready text, RCV.NXT and
 held text included, for every segment. Premises beyond `Mid`: the
 relation's `Positions`; the spec's `Tcb.WindowWf` (part of `Tcb.Wf`, kept
 by every step: `run_wf`); the readable states before the peer's FIN
-(`opened`, a spec invariant not yet stated); word bounds on the ACK
-counters (`counts`, not yet in `Positions`); and the segment's slices
+(`opened`, the spec invariant `TcpSpec.Ready.opened`); word bounds on the
+ACK byte count and the MSS (from `TcpSpec.Ready.counts`); and the segment's slices
 formed (decision 7). -/
 theorem receive_text_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (wf : t.WindowWf)
     (opened : TcpSpec.readable t.state = true → t.peerFin = false)
-    (counts : t.unackedBytes < 2 ^ 62 ∧ t.unackedSegments < 2 ^ 62 ∧ t.localMss < 2 ^ 62)
+    (counts : t.unackedBytes < 2 ^ 62 ∧ t.localMss < 2 ^ 62)
     (p : types.Segment B) (f1 : Formed W.view p.payload.first) (f2 : Formed W.view p.payload.second)
     (exact : PayloadExact W.view p.payload) :
     ∃ need s', rules.Tcp.receive_text W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
@@ -160,32 +161,38 @@ theorem receive_text_mid (W : World B S)
   have hus := r.unackedSegments
   have hrw := r.rcvWindow
   have hmss := r.localMss
-  obtain ⟨cnt1, cnt2, cnt3⟩ := counts
+  obtain ⟨cnt1, cnt3⟩ := counts
   obtain ⟨i2, hi2, hi2v⟩ := add_ok s.tcb.rcv_next d (by omega)
   obtain ⟨i3, hi3, hi3v⟩ := TableProofs.ok_of_spec (sub0_spec s.tcb.rcv_window d)
   obtain ⟨i4, hi4, hi4v⟩ := add_ok s.tcb.unacked_bytes d (by omega)
   obtain ⟨n, hn, hnv⟩ := payload_len_spec W p.payload exact
   simp only [hi2, hi3, hi4, hn, bind_ok, lift]
-  -- The full-sized segment count (RFC 5681 section 4.2).
+  -- The full-sized segment count, stopped at 2 (RFC 5681 section 4.2, RFC
+  -- 9293 section 3.8.6.3).
   obtain ⟨i7, hi7, hi7v⟩ : ∃ i7 : U64,
-      (if s.tcb.local_mss ≤ UScalar.cast .U64 n then s.tcb.unacked_segments + 1#u64
+      (if (s.tcb.local_mss <= UScalar.cast .U64 n) && (s.tcb.unacked_segments < 2#u64)
+        then s.tcb.unacked_segments + 1#u64
         else ok s.tcb.unacked_segments) = ok i7 ∧
-      i7.val = t.unackedSegments + (if t.localMss ≤ seg.data.length then 1 else 0) := by
+      i7.val = t.unackedSegments +
+        (if t.localMss ≤ seg.data.length ∧ t.unackedSegments < 2 then 1 else 0) := by
     have hnw : (UScalar.cast .U64 n).val = seg.data.length := by rw [wide, hnv]; rfl
-    by_cases hm : s.tcb.local_mss ≤ UScalar.cast .U64 n
-    · have hm' : t.localMss ≤ seg.data.length := by
-        have : s.tcb.local_mss.val ≤ (UScalar.cast .U64 n).val := hm
-        omega
-      obtain ⟨i7, hi7, hi7v⟩ := add_ok s.tcb.unacked_segments 1#u64 (by
+    have hc : ((s.tcb.local_mss <= UScalar.cast .U64 n) && (s.tcb.unacked_segments < 2#u64)) =
+        decide (t.localMss ≤ seg.data.length ∧ t.unackedSegments < 2) := by
+      have g1 : s.tcb.local_mss ≤ UScalar.cast .U64 n ↔
+          s.tcb.local_mss.val ≤ (UScalar.cast .U64 n).val := Iff.rfl
+      have g2 : s.tcb.unacked_segments < 2#u64 ↔ s.tcb.unacked_segments.val < 2 := by
+        scalar_tac
+      rw [Bool.eq_iff_iff]
+      simp only [Bool.and_eq_true, decide_eq_true_eq, g1, g2, hnw, hmss, hus]
+    rw [hc]
+    by_cases hm : t.localMss ≤ seg.data.length ∧ t.unackedSegments < 2
+    · obtain ⟨i7, hi7, hi7v⟩ := add_ok s.tcb.unacked_segments 1#u64 (by
         have : (1#u64 : U64).val = 1 := rfl
         omega)
-      refine ⟨i7, by simp only [hm, ↓reduceIte, hi7], ?_⟩
-      rw [hi7v, hus]; simp [hm']
-    · have hm' : ¬ t.localMss ≤ seg.data.length := by
-        have : ¬ s.tcb.local_mss.val ≤ (UScalar.cast .U64 n).val := hm
-        omega
-      refine ⟨s.tcb.unacked_segments, by simp only [hm, ↓reduceIte], ?_⟩
-      rw [hus]; simp [hm']
+      refine ⟨i7, by rw [decide_eq_true hm]; exact hi7, ?_⟩
+      rw [hi7v, hus]; simp only [hm, and_self, ↓reduceIte]; rfl
+    · refine ⟨s.tcb.unacked_segments, by rw [decide_eq_false hm]; rfl, ?_⟩
+      rw [hus]; simp only [hm, ↓reduceIte, Nat.add_zero]
   simp only [hi7, bind_ok]
   -- The SACK trigger (RFC 2018 section 4): the segment's start when it
   -- added nothing to the ready text.
