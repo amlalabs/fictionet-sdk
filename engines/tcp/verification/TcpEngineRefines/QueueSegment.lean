@@ -101,16 +101,13 @@ theorem queue_segment_spec (W : World B S)
     (rise : t.outstanding.Pairwise (fun a b => a.start < b.start))
     {xs : List (types.IpOutput B)} (hip : QueueProofs.Holds s.ip xs) (room : xs.length < IPQ.val)
     (p : types.Segment B) (exact : PayloadExact W.view p.payload)
-    (high : b.snd_next.val < 2 ^ 63)
-    (low : p.flags.val.testBit 1 = false → p.flags.val.testBit 2 = false →
-      2 ^ 32 ≤ b.snd_next.val)
     (mtu : t.pathMtu < 2 ^ 32)
     (probes : ∀ e ∈ t.outstanding, ∀ m, e.probeMtu = some m → m < 2 ^ 32) :
     ∃ q o, rules.Tcp.queue_segment W.asRef W.asMut W.clone W.services s b p =
         ok { s with ip := q } ∧
       QueueProofs.Holds q (xs ++ [o]) ∧
       ipOutput W.view W.pair o = packetOf W.pair before t (segment W.view p) := by
-  have nd := new_data_spec W s br v rise p exact high low
+  have nd := new_data_spec W s br v rise p exact
   obtain ⟨limit, hl, hlv, hlt⟩ := path_limit_spec W s r v rise probes mtu p.seq
   obtain ⟨res, q', hpush, hq⟩ := QueueProofs.push_spec s.ip xs hip
     (types.IpOutput.Send

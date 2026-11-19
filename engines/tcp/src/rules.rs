@@ -10,10 +10,10 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 use crate::Tcp;
 use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PENDING, PROBE,
-    RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, chosen_threshold, congestion_timeout, duplicate_ack,
-    effective_mss, holds_sequence, idle_restart, in_window, initial_window, later, lift_seq, max64,
-    min64, new_ack, older_timestamp, pick, readable, retry_below, sub0, synchronized, wire,
-    writable,
+    RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout,
+    duplicate_ack, effective_mss, holds_sequence, idle_restart, in_window, initial_window, later,
+    lift_seq, max64, min64, new_ack, older_timestamp, pick, readable, retry_below, sub0,
+    synchronized, wire, writable,
 };
 use crate::send::Sent;
 use crate::types::{
@@ -2639,7 +2639,7 @@ impl<
             & !has(p.flags, flags::RST)
             & !p.payload.is_empty()
             & (before.snd_window > 0)
-            & (before.snd_next <= lift_seq(before.snd_next, p.seq))
+            & at_or_after(before.snd_next, p.seq)
             & !self.sent.probe_at(p.seq)
     }
 
@@ -2729,7 +2729,7 @@ impl<
         let up = if syn | rst {
             None
         } else {
-            self.tcb.urgent_field(lift_seq(self.tcb.snd_next, p.seq))
+            self.tcb.urgent_at(p.seq)
         };
         p.flags &= !(flags::ECE | flags::CWR | flags::URG);
         if ece {

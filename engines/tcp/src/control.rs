@@ -11,6 +11,7 @@
 
 use fictionet_core::TimerTable;
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
+use fictionet_core::serial;
 
 use crate::types::{Route, State};
 
@@ -73,6 +74,27 @@ pub fn lift_seq(base: u64, s: u32) -> u64 {
         base + d
     } else {
         sub0(base + d, CYCLE)
+    }
+}
+
+/// RFC 9293 section 3.4 (`TcpSpec.liftSeq`, exactly): the position of `s`
+/// nearest `base`, signed, from core's serial displacement (RFC 1982); half
+/// a cycle away (no displacement) counts as below. Below 0 only for a
+/// `base` within half a cycle of 0, where `lift_seq` stops at 0.
+pub fn lift_signed(base: u64, s: u32) -> i128 {
+    let d = match serial::signed_distance::<32>(wire(base) as u64, s as u64) {
+        Some(d) => d,
+        None => -(HALF as i128),
+    };
+    base as i128 + d
+}
+
+/// RFC 9293 section 3.4: `s` is at or after `base` in sequence space
+/// (`base <= TcpSpec.liftSeq base s`), for every `base`, 0 included.
+pub fn at_or_after(base: u64, s: u32) -> bool {
+    match serial::signed_distance::<32>(wire(base) as u64, s as u64) {
+        Some(d) => 0 <= d,
+        None => false,
     }
 }
 
@@ -585,6 +607,26 @@ impl Tcb {
             Some(up) => {
                 if start < up {
                     Some(min64(65535, up - start))
+                } else {
+                    None
+                }
+            }
+            None => None,
+        }
+    }
+
+    /// RFC 9293 section 3.8.5 (`TcpSpec.urgentField` at `TcpSpec.liftSeq
+    /// SND.NXT s`): the urgent field of a segment that starts at wire
+    /// position `s`, for every SND.NXT. A start lifted below 0 (an ACK before
+    /// the first SYN, at SND.NXT 0) comes before every urgent pointer.
+    pub fn urgent_at(&self, s: u32) -> Option<u64> {
+        match self.snd_up {
+            Some(up) => {
+                let start = lift_signed(self.snd_next, s);
+                let up = up as i128;
+                if start < up {
+                    let gap = up - start;
+                    Some(if gap < 65535 { gap as u64 } else { 65535 })
                 } else {
                     None
                 }

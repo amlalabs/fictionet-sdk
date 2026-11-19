@@ -42,6 +42,10 @@ structure Keeps (t t' : TcpSpec.Tcb) : Prop where
   sentCapacity : t'.sentCapacity = t.sentCapacity
   now : t'.now = t.now
   finSeq : t'.finSeq = t.finSeq
+  /-- `SendShape.fin` reads it. -/
+  closeQueued : t'.closeQueued = t.closeQueued
+  /-- `Body.recvFits` reads it. -/
+  receiveCapacity : t'.receiveCapacity = t.receiveCapacity
 
 /-- The send cursor keeps across a TCB edit that keeps `Keeps`' fields and
 enters a state holding sequence space only from one that held it. A move
@@ -54,14 +58,25 @@ theorem SendCursor.keep {t t' : TcpSpec.Tcb} (k : Keeps t t')
   rw [k.sndNext, k.unsent, k.finSeq]
   exact c (st h)
 
+/-- The send side's shape keeps across a TCB edit that keeps `Keeps`'
+fields and neither enters nor leaves the states that hold sequence space.
+An edit that does (the handshake, `flush`, `sendFin`) proves it itself. -/
+theorem SendShape.keep {t t' : TcpSpec.Tcb} (k : Keeps t t')
+    (st : TcpSpec.holdsSequence t'.state = TcpSpec.holdsSequence t.state)
+    (base : Int) (text : List UInt8) (c : SendShape base text t) : SendShape base text t' :=
+  { cursor := SendCursor.keep k (fun h => st ▸ h) base text c.cursor
+    packed := by rw [k.outstanding]; exact c.packed
+    fin := by rw [k.finSeq, k.closeQueued, k.unsent]; exact c.fin
+    quiet := fun h => by rw [k.finSeq]; exact c.quiet (st ▸ h) }
+
 /-- The relation in the middle of an event moves to a new engine TCB `tc`
 related to a spec TCB `t'` that keeps what the rest of `Body` reads, given
-that the send cursor keeps (`SendCursor.keep` for most edits). -/
+that the send side's shape keeps (`SendShape.keep` for most edits). -/
 theorem mid_tcb {W : World B S}
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t' : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {tc : control.Tcb}
     (mid : Mid W s a t rel fx) (r : TcbRel tc t') (k : Keeps t t')
-    (cur : ∀ base text, SendCursor base text t → SendCursor base text t') :
+    (cur : ∀ base text, SendShape base text t → SendShape base text t') :
     Mid W { s with tcb := tc } a t' rel fx := by
   have b := mid.body
   have o := mid.outlets
@@ -81,9 +96,11 @@ theorem mid_tcb {W : World B S}
           by rw [k.sndUna, k.sndNext]; exact bd.clear, bd.count⟩,
         b.deferredLen, b.deferredFull, by rw [k.deferredSegments]; exact b.deferred,
         by rw [k.retainedSyn]; exact b.retained, by rw [k.ipOptionOctets]; exact b.options,
-        by rw [k.sentCapacity]; exact b.sentCapacity, by rw [k.now]; exact b.clock⟩
+        by rw [k.sentCapacity]; exact b.sentCapacity, by rw [k.now]; exact b.clock,
+        by rw [k.receiveCapacity]; exact b.recvFits, by rw [k.sendCapacity]; exact b.sackFits⟩
       outlets := ⟨o.ip, o.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
+        f.recv, f.deferFits⟩
       staged := mid.staged
       releasing := mid.releasing
       released := mid.released
