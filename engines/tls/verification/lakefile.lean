@@ -290,6 +290,9 @@ package tlsSpec where
 
 @[default_target] lean_lib TlsKeyUpdateAlertExample
 
+-- Decision 1: both cancel branches at the record boundary, by induction.
+@[default_target] lean_lib TlsCancelBoundary
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
