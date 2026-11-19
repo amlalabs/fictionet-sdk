@@ -63,7 +63,7 @@ def marked : PacketSpace :=
     in_flight := 32#u64 }
 def noted : PacketSpace := { marked with acked_any := true, largest_acked := 0#u64 }
 def ack : Slice U8 := Slice.from [2#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by scalar_tac)
-def context : AckContext := ⟨100#u64, 3#u8, 25#u64, true, true, true⟩
+def context : AckContext := ⟨100#u64, 3#u8, 25#u64, .Confirmed, .Client, .Complete⟩
 def read : AckRead := ⟨5#usize, 0#u64, 0#u64, some 10#u64⟩
 
 private theorem secondRing : QuicShapeProofs.Ring second := by
