@@ -133,7 +133,8 @@ theorem drained_iff (h : Core c s a) :
     · rw [this.2] at ho; cases ho
     · rw [this.1] at ho; cases ho
   · intro hn
-    refine ⟨fun id r hs hk => ?_, fun push p hp => by rw [h.unfilled.pushes push] at hp; cases hp⟩
+    refine ⟨fun id r hs hk => ?_, fun push p hp hf => by
+      obtain ⟨v, rfl⟩ := pushes_row h hp; exact absurd rfl hf⟩
     rcases hk with hk | ⟨p, hk⟩
     · constructor
       · cases hso : r.sendingOpen
@@ -323,20 +324,25 @@ theorem live_abort (h : Rel c s a) (closed : a.closed = false)
 theorem live_excessive (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .excessive) :
     ∃ o, Http3.prepare_live s .Excessive = ok o ∧ Prepared c s a .excessive o := by
-  simp only [Http3.prepare_live]
-  by_cases hx : s.config.maximum_unknown_bytes < s.unknown_bytes
-  · have hv : c.maximumUnknownBytes < a.unknownBytes := by
-      rw [h.config.unknownBytes, h.unknownBytes]; exact (u64_lt _ _).mp hx
-    obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .ExcessiveLoad
-      (.excessive a (Or.inr hv))
-    exact ⟨_, by simp only [hx, ↓reduceIte, hp, bind_ok], hpre⟩
-  · refine ⟨none, by simp [hx], none_of (fun a' hc => ?_) (by simp) (by simp)⟩
-    cases hc with
-    | excessive v =>
-      rcases v with ⟨_, hp⟩ | hv
-      · rw [h.unfilled.pushIds] at hp; simp at hp
-      · rw [h.config.unknownBytes, h.unknownBytes] at hv
-        exact hx ((u64_lt _ _).mpr hv)
+  obtain ⟨ps, hps, _, hids, _⟩ := h.pushesHeld
+  have hlen : (UScalar.cast .U64 s.pushes.live).val = a.pushIds.length := by
+    rw [cast_u64_val, hps.1, hids, List.length_map]
+  have hiff : Http3Engine.Excessive c a ↔
+      (role s.config.role = .client ∧ s.config.maximum_remembered_pushes < UScalar.cast .U64 s.pushes.live) ∨
+        s.config.maximum_unknown_bytes < s.unknown_bytes := by
+    unfold Http3Engine.Excessive
+    rw [u64_lt, u64_lt, hlen, ← h.config.role, ← h.config.rememberedPushes, ← h.config.unknownBytes,
+      ← h.unknownBytes]
+  simp only [Http3.prepare_live, Http3.prepare_excessive, Http3Rows.len_spec, bind_ok, lift, client_spec]
+  split
+  · rename_i hc
+    have hx : Http3Engine.Excessive c a := hiff.mpr (by simpa using hc)
+    obtain ⟨p, hp, hpre⟩ := error_prepared h closed ready .ExcessiveLoad (.excessive a hx)
+    exact ⟨_, by rw [hp, bind_ok], hpre⟩
+  · rename_i hc
+    refine ⟨none, rfl, none_of (fun a' hcs => ?_) (by simp) (by simp)⟩
+    cases hcs with
+    | excessive v => exact hc (by simpa using hiff.mp v)
 
 theorem live_fallback (h : Rel c s a) (closed : a.closed = false)
     (ready : Http3Engine.InputReady c a .serviceUnavailable) :
@@ -357,7 +363,9 @@ theorem live_origin (h : Rel c s a) (closed : a.closed = false)
     ∃ o, Http3.prepare_live s .OriginInvalid = ok o ∧ Prepared c s a .originInvalid o := by
   obtain ⟨ch, hch, hA, hM, hU⟩ := plus_upper_spec h 1#u64 (by simp)
   have fold : a.pushIds.foldl (Http3Engine.rejectPush c) { a with originUsable := false } =
-      { a with originUsable := false } := by rw [h.unfilled.pushIds]; rfl
+      { a with originUsable := false } :=
+    fold_rejectPush_quiet (c := c) { a with originUsable := false }
+      (fun id p hp => pushes_quiet h.toCore id p hp) a.pushIds
   refine ⟨some (.OriginInvalid, ch), by simp only [Http3.prepare_live, hch, bind_ok],
     some_of h closed ready (.originInvalid a) (Or.inl (by rw [fold]; exact closed)) ⟨?_, ?_, ?_, quiet_of h.toCore (by rw [fold]; rfl) (by rw [fold]; rfl), ?_, ?_⟩
       fun b => ?_⟩

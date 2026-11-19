@@ -833,7 +833,8 @@ theorem example_server_new : ∃ s : Engine 110#usize 27#usize 16#usize,
         decide
       · simp only [Output.receiveItems, capacity, exampleServerConfig]
         decide
-    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+        by decide⟩
 
 /-- The server run on the example server engine. -/
 theorem example_server_run : ∃ (s s7 s' : Engine 110#usize 27#usize 16#usize),

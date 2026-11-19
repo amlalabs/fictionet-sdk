@@ -44,7 +44,7 @@ theorem owe_core (h : Core c s a) (w : U64)
   rcases hdh with ⟨_, _, hd'⟩ | ⟨hfull, _, _⟩
   swap; · omega
   have hq := h.unfilled.qpack
-  obtain ⟨u1, u2, u3, u4, u5, u6, _, u8⟩ := h.unfilled
+  obtain ⟨u1, u2, _, u4⟩ := h.unfilled
   refine ⟨{ s with feedback := d, charge := { s.charge with mandatory := m } }, ?_, rfl, { h with
     mandatory := by
       rw [hmv, h.mandatory]
@@ -52,8 +52,8 @@ theorem owe_core (h : Core c s a) (w : U64)
       simp only [Output.deferred] at hdef ⊢
       simp; omega
     feedbackHeld := ⟨ids ++ [w], hd', by simp [oweFeedback, hfa, owed]⟩
-    unfilled := ⟨u1, u2, u3, u4, u5, u6,
-      by simp only [oweFeedback]; rw [hq], u8⟩ }⟩
+    unfilled := ⟨u1, u2,
+      by simp only [oweFeedback]; rw [hq], u4⟩ }⟩
   unfold Http3.owe_cancellation
   rw [hm, bind_ok, hd]
   simp

@@ -45,10 +45,12 @@ def Http3.fits
     let i5 ← lift (UScalar.cast .U64 LOWER)
     let i6 ← lift (UScalar.cast .U64 UPPER)
     let i7 ← lift (UScalar.cast .U64 ROWS)
+    let i8 ← lift (UScalar.cast .U64 ROWS)
     ok ((((((i <= config.capacity.mandatory) && (i1 <= config.capacity.upper))
       && (2#u64 <= config.capacity.upper_items)) && (1#u64 <=
       config.capacity.lower)) && (1#u64 <= config.capacity.lower_items)) &&
-      (((i4 <= i5) && (config.capacity.upper_items <= i6)) && (rows <= i7)))
+      ((((i4 <= i5) && (config.capacity.upper_items <= i6)) && (rows <= i7)) &&
+      (config.maximum_remembered_pushes <= i8)))
   else ok false
 
 end fictionet_engine_http3

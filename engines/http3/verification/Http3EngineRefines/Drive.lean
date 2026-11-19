@@ -199,19 +199,25 @@ theorem first_retirable_spec (h : Core c s a) :
 /-! ## The scheduler -/
 
 /-- In a related state every received insert is reported and no push awaits
-retirement: the engine takes no encoder instruction and no push yet, so
-`Unfilled` gives this. Owed Stream Cancellations are live: `service_spec`
-splits on the engine's feedback deque. -/
+retirement. The engine takes no encoder instruction yet (`Unfilled`), and
+every push it remembers is one a client's peer cancelled, never delivered,
+which `PushRetirable` keeps (RFC 9114 section 7.2.5). Owed Stream
+Cancellations are live: `service_spec` splits on the engine's feedback
+deque. -/
 def ServiceCovered (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop :=
   a.qpack.decoding.insertCount ≤ a.qpack.reportedReceived ∧
     Http3Engine.retirePushCandidate c a = none
 
 theorem serviceCovered_of_rel (h : Rel c s a) : ServiceCovered c a := by
   have hq := h.unfilled.qpack
-  have hp := h.unfilled.pushIds
   refine ⟨by rw [hq], ?_⟩
-  unfold Http3Engine.retirePushCandidate
-  simp [hp]
+  cases hc : Http3Engine.retirePushCandidate c a with
+  | none => rfl
+  | some push =>
+    obtain ⟨p, hp, hr, _⟩ := Http3Engine.retirePushCandidate_some hc
+    obtain ⟨client, _, _⟩ := h.pushRecords push p hp
+    obtain ⟨v, rfl⟩ := pushes_row h.toCore hp
+    simp [client, pushRow] at hr
 
 /-- `startup_due`: a send opportunity would ask for a critical stream, or
 send the feedback the open decoder stream owes. -/

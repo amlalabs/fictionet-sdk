@@ -257,7 +257,8 @@ theorem example_new : ∃ s : Engine 1030#usize 12#usize 16#usize,
         decide
       · simp only [Output.receiveItems, capacity, exampleConfig]
         decide
-    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+        by decide⟩
 
 /-- The witness run on the example engine. -/
 theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 12#usize 16#usize),

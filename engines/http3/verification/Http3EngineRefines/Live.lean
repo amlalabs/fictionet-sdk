@@ -127,6 +127,10 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_feedback h closed i ready
     exact ⟨o, ho, hp⟩
+  | IncreasePush push =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_increase_push h closed push ready
+    exact ⟨o, ho, hp⟩
   | Frame w f d =>
     obtain ⟨v, x, rp, hf, rfl⟩ := he
     obtain ⟨o, ho, hp, _⟩ := live_frame h closed w f d hf ready

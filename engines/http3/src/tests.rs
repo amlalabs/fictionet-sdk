@@ -1008,6 +1008,53 @@ fn push_limits_and_unknown_frames() {
     assert!(closed_with(&mut engine, Error::FrameUnexpected));
 }
 
+/// RFC 9114 sections 4.6, 7.2.3 and 7.2.7: only a client with its control
+/// stream open sends MAX_PUSH_ID; the maximum never shrinks and allows no
+/// more pushes than the client may remember. CANCEL_PUSH for an allowed
+/// push ID is remembered once, first seen when it arrived; one with no
+/// MAX_PUSH_ID allowing it is H3_ID_ERROR.
+#[test]
+fn push_ids_allowed_then_cancelled() {
+    let mut engine = Engine::new(config(Role::Client), ESTABLISHED).unwrap();
+    assert_eq!(engine.handle(Event::IncreasePush(0)), Err(Refusal::Invalid));
+    let mut engine = started(Role::Server, 3);
+    let _ = lower_all(&mut engine);
+    assert_eq!(engine.handle(Event::IncreasePush(0)), Err(Refusal::Invalid));
+
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, settings(0))));
+    assert!(engine.take(frame(3, PeerFrame::CancelPush(0))));
+    assert!(closed_with(&mut engine, Error::Id));
+
+    let mut engine = peer_control();
+    assert!(engine.take(frame(3, settings(0))));
+    let remembered = config(Role::Client).maximum_remembered_pushes;
+    assert_eq!(
+        engine.handle(Event::IncreasePush(remembered)),
+        Err(Refusal::Invalid)
+    );
+    assert!(engine.take(Event::IncreasePush(5)));
+    assert!(matches!(
+        lower_all(&mut engine)[..],
+        [Lower::MaxPushId { stream: 2, push: 5 }]
+    ));
+    assert_eq!(engine.handle(Event::IncreasePush(4)), Err(Refusal::Invalid));
+    assert!(engine.take(Event::IncreasePush(5)));
+    assert!(engine.take(Event::Tick(7)));
+    assert!(engine.take(frame(3, PeerFrame::CancelPush(5))));
+    assert!(engine.take(Event::Tick(9)));
+    assert!(engine.take(frame(3, PeerFrame::CancelPush(2))));
+    assert!(engine.take(frame(3, PeerFrame::CancelPush(5))));
+    assert!(!engine.is_closed());
+    assert_eq!(engine.pushes.len(), 2);
+    let first = engine.pushes.get(0);
+    assert!((engine.pushes.id(0) == 5) & first.cancelled & (first.first_seen == 7));
+    assert_eq!(engine.pushes.id(1), 2);
+    assert_eq!(engine.handle(Event::Excessive), Err(Refusal::Pending));
+    assert!(engine.take(frame(3, PeerFrame::CancelPush(6))));
+    assert!(closed_with(&mut engine, Error::Id));
+}
+
 /// No frame is read on a stream that is not framed, and a defined frame
 /// type cannot arrive as an unknown one.
 #[test]

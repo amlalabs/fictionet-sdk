@@ -149,6 +149,7 @@ theorem lower_charge_spec (hc : ConfigRel cfg c) (hs : cfg.settings_count.val < 
     simp only [cost, lower, Output.lower, Output.frame, hzv, hc.settings]
     simp; omega
   | Goaway w bound => exact ⟨2#u64, rfl, rfl⟩
+  | MaxPushId w push => exact ⟨2#u64, rfl, rfl⟩
   | _ => exact ⟨1#u64, rfl, rfl⟩
 
 theorem mandatory_spec (c : Http3Engine.Config) (o : fictionet_engine_http3.Lower) :
@@ -195,8 +196,8 @@ theorem lower_room (h : Core c s a) {l : List Http3Engine.Lower}
 /-- `Unfilled` of a state that changed none of its fields. -/
 macro "unfilled_of " t:term : tactic => `(tactic| first
   | exact $t
-  | (obtain ⟨u1, u2, u3, u4, u5, u6, u7, u8⟩ := $t
-     exact ⟨u1, u2, u3, u4, u5, u6, u7, u8⟩))
+  | (obtain ⟨u1, u2, u3, u4⟩ := $t
+     exact ⟨u1, u2, u3, u4⟩))
 
 theorem unfilled_emit (h : Unfilled c a) (l : List Http3Engine.Lower) (us : List fictionet_engine_http3.Upper) :
     Unfilled c (Http3Engine.emit a l (us.map upper)) := by
@@ -456,5 +457,49 @@ theorem lookup_at (rs : Entries) (hnd : (rs.map (·.1.val)).Nodup) (k : Nat) (hk
   have hself : rs.set k (rs[k].1, rs[k].2) = rs := by simp
   rw [hself] at this
   rw [this]; simp
+
+/-! ## The pushes -/
+
+theorem lookupPush_some {ps : PushEntries} {id : Nat} {p : Http3Engine.Push}
+    (hp : lookupPush ps id = some p) : ∃ v, p = pushRow v := by
+  unfold lookupPush at hp
+  cases hf : ps.find? (fun q => q.1.val == id) with
+  | none => rw [hf] at hp; cases hp
+  | some q => rw [hf] at hp; cases hp; exact ⟨q.2, rfl⟩
+
+/-- A push remembered has no promise, no stream and was not delivered. -/
+theorem pushes_row (h : Core c s a) {id : Nat} {p : Http3Engine.Push} (hp : a.pushes id = some p) :
+    ∃ v, p = pushRow v := by
+  obtain ⟨ps, _, _, _, hl⟩ := h.pushesHeld
+  rw [hl] at hp
+  exact lookupPush_some hp
+
+/-- Every push remembered is cancelled already. -/
+theorem pushes_quiet (h : Core c s a) : ∀ id p, a.pushes id = some p → p.cancelled = true :=
+  fun id p hp => (h.pushRecords id p hp).2.1
+
+/-- `rejectPush` changes nothing when every push is cancelled already. -/
+theorem rejectPush_quiet (x : Http3Engine.Connection)
+    (q : ∀ id p, x.pushes id = some p → p.cancelled = true) (push : Nat) :
+    Http3Engine.rejectPush c x push = x := by
+  unfold Http3Engine.rejectPush
+  cases hp : x.pushes push with
+  | none => rfl
+  | some p => simp [q push p hp]
+
+theorem fold_rejectPush_quiet (x : Http3Engine.Connection)
+    (q : ∀ id p, x.pushes id = some p → p.cancelled = true) (L : List Nat) :
+    L.foldl (Http3Engine.rejectPush c) x = x := by
+  induction L with
+  | nil => rfl
+  | cons push rest ih => simp only [List.foldl_cons, rejectPush_quiet x q push]; exact ih
+
+/-- The GOAWAY folds over the pushes (`sendGoaway`, `controlFrame`). -/
+theorem fold_rejectPush_from (x : Http3Engine.Connection)
+    (q : ∀ id p, x.pushes id = some p → p.cancelled = true) (n : Nat) (L : List Nat) :
+    L.foldl (fun next push => if n ≤ push then Http3Engine.rejectPush c next push else next) x = x := by
+  induction L with
+  | nil => rfl
+  | cons push rest ih => simp only [List.foldl_cons, rejectPush_quiet x q push, ite_self]; exact ih
 
 end Http3EngineRefines

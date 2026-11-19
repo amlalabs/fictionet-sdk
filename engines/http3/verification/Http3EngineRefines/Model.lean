@@ -16,14 +16,16 @@ which the spec writes out in the command (`.frame id (.settings
 c.localSettings)`).
 
 `Rel` relates every field of the spec connection. The fields no event of
-this engine changes yet (pushes, the GOAWAY floor, deferred control frames,
-the QPACK tables and counts, and the local push maximum) are related to their
+this engine changes yet (the GOAWAY floor, deferred control frames, the
+QPACK tables and counts, and the promised-push count) are related to their
 initial values in `Unfilled`; the transitions that change them are not
-written. The owed QPACK feedback is the engine's `feedback` deque. `Rel`
-also carries the facts about reachable states the refinement uses: the
-queue charges and the capacity bound (`Output.Bounded`), the counts, no
-epoch barrier outside a restart, a client has no request row, and a request
-row still receiving has taken nothing. -/
+written. The owed QPACK feedback is the engine's `feedback` deque; the
+pushes are the engine's push table. `Rel` also carries the facts about
+reachable states the refinement uses: the queue charges and the capacity
+bound (`Output.Bounded`), the counts, no epoch barrier outside a restart, a
+client has no request row, a request row still receiving has taken
+nothing, and every push remembered is a cancelled one a client allowed,
+with every permission it granted still held. -/
 
 open Aeneas Aeneas.Std Result
 
@@ -140,6 +142,7 @@ def lower (c : Http3Engine.Config) : fictionet_engine_http3.Lower → Http3Engin
   | .DiscardEarly old new => .discardEarly old.val new.val
   | .StreamCancel decoder stream => .decoder decoder.val (.streamCancel stream.val)
   | .Goaway stream bound => .frame stream.val (.goaway bound.val)
+  | .MaxPushId stream push => .frame stream.val (.maxPushId push.val)
 
 def upper : fictionet_engine_http3.Upper → Http3Engine.Upper
   | .Allocated r stream => .allocated (request r) stream.val
@@ -210,6 +213,7 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .SendGoaway bound, e => e = .sendGoaway bound.val
   | .GracefulClose, e => e = .gracefulClose
   | .Feedback i, e => e = .feedback (decoderInstr i)
+  | .IncreasePush push, e => e = .increasePush push.val
   | .Tick now, e => e = .tick now.val
   | .TransportActivity, e => e = .transportActivity
   | .EarlyOutcome epoch accepted, e => e = .earlyOutcome epoch.val accepted
@@ -254,6 +258,8 @@ def capacity (cfg : fictionet_engine_http3.Config) : Http3Engine.Interface.Outpu
 configuration admits, and no charge sum overflows. -/
 structure Fits (ROWS LOWER UPPER : Usize) (cfg : fictionet_engine_http3.Config) : Prop where
   rows : cfg.max_bidirectional.val + cfg.max_unidirectional.val + cfg.maximum_local_streams.val + 3 ≤ ROWS.val
+  /-- The push table holds every push a client may remember. -/
+  pushes : cfg.maximum_remembered_pushes.val ≤ ROWS.val
   /-- The command queue holds the application items and the mandatory
   commands (each charges at least one). -/
   lower : cfg.capacity.lower_items.val + cfg.capacity.mandatory.val ≤ LOWER.val
@@ -291,17 +297,26 @@ def isRequest (a : Http3Engine.Connection) (id : Nat) : Bool :=
 def unopened (a : Http3Engine.Connection) : Nat :=
   [a.localControl, a.localEncoder, a.localDecoder].countP Option.isNone
 
+/-! ## The pushes -/
+
+/-- A push the engine remembers: the fields it keeps, every other field
+initial (no promise, no stream). -/
+def pushRow (p : fictionet_engine_http3.Push) : Http3Engine.Push :=
+  { cancelled := p.cancelled, firstSeen := p.first_seen.val }
+
+abbrev PushEntries := List (U64 × fictionet_engine_http3.Push)
+
+/-- The push a push ID names. -/
+def lookupPush (ps : PushEntries) (id : Nat) : Option Http3Engine.Push :=
+  (ps.find? fun p => p.1.val == id).map fun p => pushRow p.2
+
 /-! ## The relation -/
 
 /-- The spec fields no event of this engine changes yet, at the values
 `initial` gives them. -/
 structure Unfilled (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop where
-  pushIds : a.pushIds = []
-  pushPermissions : a.pushPermissions = []
-  pushes : ∀ push, a.pushes push = none
   goawayFloor : a.goawayFloor = 0
   deferred : a.deferredControl = []
-  sentMaximumPush : a.sentMaximumPush = none
   /-- Every QPACK field but the owed feedback (`Core.feedbackHeld`). -/
   qpack : a.qpack = { feedback := a.qpack.feedback }
   pushCount : a.pushCount = 0
@@ -347,6 +362,11 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   peerMaximumPush : a.peerMaximumPush = s.peer_maximum_push.map (·.val)
   /-- The bound of the last GOAWAY sent. -/
   sentGoaway : a.sentGoaway = s.sent_goaway.map (·.val)
+  /-- The last MAX_PUSH_ID sent. -/
+  sentMaximumPush : a.sentMaximumPush = s.sent_maximum_push.map (·.val)
+  /-- The pushes, in the order first seen. -/
+  pushesHeld : ∃ ps, Http3Rows.Holds s.pushes ps ∧ (ps.map (·.1.val)).Nodup ∧
+    a.pushIds = ps.map (·.1.val) ∧ ∀ id, a.pushes id = lookupPush ps id
   /-- The provider commands, front first, and their charges. -/
   lowerHeld : ∃ xs, DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c)
   application : s.charge.application.val = Http3Engine.Interface.Output.applicationCharge a.lower
@@ -384,6 +404,15 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   /-- Every local row is a critical stream's. -/
   localCritical : ∀ id r, a.streams id = some r → Http3Engine.localStreamId c id = true →
     r.kind = .control ∨ r.kind = .encoder ∨ r.kind = .decoder
+  /-- No push is retired, so a client still holds every permission it
+  granted: the push IDs below the grant (`increasePush`). -/
+  pushPermissions : a.pushPermissions = List.range (Http3Engine.grantedPushes a)
+  /-- The grant fits what a client may remember (`CanIncreasePush`). -/
+  pushGrant : Http3Engine.grantedPushes a ≤ c.maximumRememberedPushes
+  /-- Every push remembered is one a client's peer cancelled
+  (`controlFrame`, CANCEL_PUSH) below the grant. -/
+  pushRecords : ∀ id p, a.pushes id = some p →
+    c.role = .client ∧ p.cancelled = true ∧ id < Http3Engine.grantedPushes a
 
 /-- `Core` and the capacity bound: a reachable state. -/
 structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)

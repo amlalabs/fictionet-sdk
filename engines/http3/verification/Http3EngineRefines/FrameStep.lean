@@ -145,7 +145,8 @@ theorem goaway_prepared {w : Nat} {r : Http3Engine.Stream} {b : U64} {v : Http3E
   obtain ⟨rfl, hv⟩ := hf
   rw [he] at cstep ⊢
   have hrole := h.config.role
-  have hpush := h.unfilled.pushIds
+  have hpush := fold_rejectPush_from (c := c) { a with peerGoaway := some b.val }
+    (fun id p hp => pushes_quiet h.toCore id p hp) b.val a.pushIds
   have bad_iff : ∀ grows : Bool, (grows = true ↔ ∃ old, a.peerGoaway = some old ∧ old < b.val) →
       (((decide (role s.config.role = .client) && !(b.val % 4 == 0)) || grows) = true ↔
         ((c.role = .client ∧ b.val % 4 ≠ 0) ∨ ∃ old, a.peerGoaway = some old ∧ old < b.val)) := by

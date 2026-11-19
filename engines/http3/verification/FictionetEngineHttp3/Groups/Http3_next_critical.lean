@@ -2,39 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
-public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
-public import FictionetEngineHttp3.Groups.PeerSettings
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.holds_some
 public import FictionetEngineHttp3.Groups.holds_any_request
 public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.Http3_discard_taken
-public import FictionetEngineHttp3.Groups.Http3_prepare_early
-public import FictionetEngineHttp3.Groups.Http3_plus_upper
-public import FictionetEngineHttp3.Groups.Http3_elapsed
 public import FictionetEngineHttp3.Groups.Http3_plus_mandatory
-public import FictionetEngineHttp3.Groups.rows_Rows_find_loop
-public import FictionetEngineHttp3.Groups.Http3_plus_error
-public import FictionetEngineHttp3.Groups.Http3_prepare_send_goaway
-public import FictionetEngineHttp3.Groups.Http3_prepare_cancel_request
-public import FictionetEngineHttp3.Groups.Http3_prepare_stop_reading
-public import FictionetEngineHttp3.Groups.Http3_prepare_stop
-public import FictionetEngineHttp3.Groups.Http3_prepare_abort
-public import FictionetEngineHttp3.Groups.Http3_prepare_cancel
-public import FictionetEngineHttp3.Groups.Http3_first_settings
-public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
-public import FictionetEngineHttp3.Groups.Http3_prepare_feedback
-public import FictionetEngineHttp3.Groups.Http3_prepare_decoder
-public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
-public import FictionetEngineHttp3.Groups.Http3_typed
-public import FictionetEngineHttp3.Groups.Http3_goaway_excludes
-public import FictionetEngineHttp3.Groups.Http3_dispatched
-public import FictionetEngineHttp3.Groups.Http3_missing
-public import FictionetEngineHttp3.Groups.Http3_prepare_abandon
-public import FictionetEngineHttp3.Groups.Http3_plus_application
-public import FictionetEngineHttp3.Groups.Http3_prepare_qpack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -87,68 +61,5 @@ def Http3.prepare_startup
     | some kind =>
       let c ← Http3.plus_mandatory self 1#u64
       ok (Transition.RequestStartup kind, c)
-
-/-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_live]:
-    Source: 'engines/http3/src/lib.rs' -/
-def Http3.prepare_live
-  {ROWS : Std.Usize} {LOWER : Std.Usize} {UPPER : Std.Usize}
-  (self : Http3 ROWS LOWER UPPER) (event : Event) :
-  Result (Option (Transition × Charge))
-  := do
-  match event with
-  | Event.SendOpportunity => let p ← Http3.prepare_startup self
-                             ok (some p)
-  | Event.OpenQpack kind => Http3.prepare_qpack self kind
-  | Event.Allocate direction => Http3.prepare_allocate self direction
-  | Event.AbandonAllocation direction stream =>
-    Http3.prepare_abandon self direction stream
-  | Event.RetireStream stream => Http3.prepare_retire self stream
-  | Event.Opened request stream => Http3.prepare_opened self request stream
-  | Event.OpenFailed request reason =>
-    Http3.prepare_open_failed self request reason
-  | Event.PeerOpen stream => Http3.prepare_peer_open self stream
-  | Event.Prefix stream kind stop_unknown =>
-    Http3.prepare_prefix self stream kind stop_unknown
-  | Event.UnknownData stream length => Http3.prepare_unknown self stream length
-  | Event.Malformed stream fault => Http3.prepare_malformed self stream fault
-  | Event.Frame stream frame reject_duplicates =>
-    Http3.prepare_frame self stream frame reject_duplicates
-  | Event.Decoder stream instruction =>
-    Http3.prepare_decoder self stream instruction
-  | Event.Finish stream => Http3.prepare_finish self stream
-  | Event.Reset stream error => Http3.prepare_reset self stream error
-  | Event.Stop stream error => Http3.prepare_stop self stream error
-  | Event.StopReading stream => Http3.prepare_stop_reading self stream
-  | Event.CancelRequest stream error =>
-    Http3.prepare_cancel_request self stream error
-  | Event.SendGoaway bound => Http3.prepare_send_goaway self bound
-  | Event.GracefulClose => Http3.prepare_graceful self
-  | Event.Feedback instruction => Http3.prepare_feedback self instruction
-  | Event.Tick now =>
-    if now < self.now
-    then ok none
-    else ok (some (Transition.Tick now, self.charge))
-  | Event.TransportActivity => ok (some (Transition.Activity, self.charge))
-  | Event.EarlyOutcome epoch accepted =>
-    Http3.prepare_early self epoch accepted
-  | Event.EarlyRestarted old new => Http3.prepare_restarted self old new
-  | Event.Excessive =>
-    if self.config.maximum_unknown_bytes < self.unknown_bytes
-    then let p ← Http3.error self Error.ExcessiveLoad
-         ok (some p)
-    else ok none
-  | Event.Keepalive => Http3.prepare_keepalive self
-  | Event.IdleClose => Http3.prepare_idle self
-  | Event.AbortConnection =>
-    let p ← Http3.error self Error.NoError
-    ok (some p)
-  | Event.TransportClosed cause => Http3.prepare_closed self cause
-  | Event.OriginInvalid =>
-    let c ← Http3.plus_upper self 1#u64
-    ok (some (Transition.OriginInvalid, c))
-  | Event.ServiceUnavailable =>
-    let c ← Http3.plus_upper self 1#u64
-    ok (some (Transition.Fallback, c))
-  | Event.Drain _ _ => ok none
 
 end fictionet_engine_http3

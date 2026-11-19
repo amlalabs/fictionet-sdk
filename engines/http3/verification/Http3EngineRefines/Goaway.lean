@@ -45,12 +45,19 @@ theorem sendGoaway_server (server : c.role = .server) (a : Http3Engine.Connectio
   simp only [server, reduceCtorEq, ↓reduceIte]
   rfl
 
+/-- A client's GOAWAY cancels no push: every push it remembers is
+cancelled already (`rejectPush`). -/
 theorem sendGoaway_client (client : c.role = .client) (a : Http3Engine.Connection) (bound : Nat)
-    (hp : a.pushIds = []) :
+    (q : ∀ id p, a.pushes id = some p → p.cancelled = true) :
     Http3Engine.sendGoaway c a bound =
       Http3Engine.emitControl { a with sentGoaway := some bound } (.goaway bound) := by
   unfold Http3Engine.sendGoaway
-  simp only [client, ↓reduceIte, hp, List.foldl_nil]
+  simp only [client, ↓reduceIte]
+  have keep : ∀ x f, (Http3Engine.emitControl x f).pushes = x.pushes := by
+    intro x f; unfold Http3Engine.emitControl; split <;> rfl
+  exact fold_rejectPush_from (c := c)
+    (Http3Engine.emitControl { a with sentGoaway := some bound } (.goaway bound))
+    (fun id p hp => q id p (by rw [keep] at hp; exact hp)) bound a.pushIds
 
 /-- What a server's rejection of an entry adds: to the mandatory charge its
 RESET_STREAM, STOP_SENDING and owed Stream Cancellation, to the
@@ -677,11 +684,11 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
           · exact absurd hr server
         simp only [hsv, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨ch, hch, hA, hM, hU⟩ := plus_mandatory_spec h 2#u64 (by simp)
-        rw [sendGoaway_client client a bound.val h.unfilled.pushIds] at cstep
+        rw [sendGoaway_client client a bound.val (pushes_quiet h.toCore)] at cstep
         suffices pt : PreparedTo c s a (.sendGoaway bound.val) (.Goaway ctl bound, ch)
             (Http3Engine.emitControl { a with sentGoaway := some bound.val } (.goaway bound.val)) from
           ⟨some (.Goaway ctl bound, ch), by rw [hch, bind_ok], pt.prepared, fun q hq => by
-            cases hq; rw [sendGoaway_client client a bound.val h.unfilled.pushIds]; exact pt⟩
+            cases hq; rw [sendGoaway_client client a bound.val (pushes_quiet h.toCore)]; exact pt⟩
         refine some_to h closed ready cstep
           (Or.inl (by rw [g6]; exact closed)) ⟨?_, ?_, ?_, quiet_of h.toCore g5 g4, ?_, ?_⟩ fun b => ?_
         · rw [g1, hA.1]; exact h.application
@@ -803,7 +810,7 @@ theorem live_peer_open (h : Rel c s a) (closed : a.closed = false) (w : U64)
   have hpar : (m2 = p) ↔ w.val % 2 = if c.role = .client then 1 else 0 := by
     rw [u64_eq, hm2v, hpv]
   have hfresh : Http3Engine.ProviderNoRetainedAlias a w.val := by
-    intro push prev hpush; rw [h.unfilled.pushes] at hpush; cases hpush
+    intro push prev hpush; obtain ⟨v, rfl⟩ := pushes_row h.toCore hpush; simp [pushRow]
   by_cases hgo : Http3Engine.VarInt w.val ∧ (w.val % 2 = if c.role = .client then 1 else 0) ∧
       a.streams w.val = none ∧ Http3Engine.PeerOpenCredit c a w.val
   · obtain ⟨hvar, hparity, habs, credit⟩ := hgo

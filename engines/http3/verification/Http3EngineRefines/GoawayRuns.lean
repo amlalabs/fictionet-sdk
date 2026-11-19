@@ -330,7 +330,8 @@ theorem goaway_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
     rw [← late_eq server]
     exact .peerOpen _ 4 ⟨by simp [Http3Engine.ProviderStreamId, Http3Engine.VarInt, Http3Spec.varintMax,
         Wire.Varint.max], by simp [server]⟩
-      ⟨hnone2 4 (by decide) (by decide), fun push prev hpush => by rw [rel2.unfilled.pushes] at hpush; cases hpush⟩
+      ⟨hnone2 4 (by decide) (by decide), fun push prev hpush => by
+        obtain ⟨v, rfl⟩ := pushes_row rel2.toCore hpush; simp [pushRow]⟩
       credit2
   have st2 : Http3Engine.Step c (goawaySent c n d) (.peerOpen 4) (lateRejected c n d) :=
     step_core rel2.toCore hcl2 ready2 cs2 (Or.inl (late_facts c n d).2.2.2.2.2.2.2.2.2.1)

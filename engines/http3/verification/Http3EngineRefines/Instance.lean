@@ -279,6 +279,7 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .SendGoaway bound => some (.sendGoaway bound.val)
   | .GracefulClose => some .gracefulClose
   | .Feedback i => some (.feedback (decoderInstr i))
+  | .IncreasePush push => some (.increasePush push.val)
   | .Drain l u => some (.drain l.val u.val)
 
 /-- Every Rust event but `UnknownData` is exactly the spec input `fromRust`
@@ -615,9 +616,9 @@ theorem dispatch_expire_none (h : Rel c s a) (push : Nat) :
   simp only [Http3Engine.dispatch]
   split
   · rename_i hc
-    obtain ⟨_, _, p, hp, _⟩ := hc
-    rw [h.unfilled.pushes push] at hp
-    cases hp
+    obtain ⟨_, _, p, hp, _, hst, _⟩ := hc
+    obtain ⟨v, rfl⟩ := pushes_row h.toCore hp
+    exact absurd rfl hst
   · rfl
 
 /-- `Obligations.drive`: the Rust `drive` offers an event exactly when the

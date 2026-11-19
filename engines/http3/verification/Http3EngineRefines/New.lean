@@ -90,11 +90,11 @@ theorem fits_spec {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config}
     simp only [Output.Floor, Output.startupCharge, Output.receiveCharge, Output.receiveItems,
       Output.openCharge, capacity, hc.settings, hf, n1]
     constructor
-    · rintro ⟨⟨⟨⟨⟨m, u⟩, ui⟩, lo⟩, li⟩, ⟨l, up⟩, rw⟩
+    · rintro ⟨⟨⟨⟨⟨m, u⟩, ui⟩, lo⟩, li⟩, ⟨⟨l, up⟩, rw⟩, pu⟩
       refine ⟨⟨h5, h6, h7, h8⟩, ⟨by omega, by omega, ui, lo, li⟩,
-        ⟨by omega, l, up, h1, h2, h3, h1i, h3i, h4⟩⟩
+        ⟨by omega, pu, l, up, h1, h2, h3, h1i, h3i, h4⟩⟩
     · rintro ⟨_, ⟨m, u, ui, lo, li⟩, f⟩
-      refine ⟨⟨⟨⟨⟨by omega, by omega⟩, ui⟩, lo⟩, li⟩, ⟨f.lower, f.upper⟩, by have := f.rows; omega⟩
+      refine ⟨⟨⟨⟨⟨by omega, by omega⟩, ui⟩, lo⟩, li⟩, ⟨⟨f.lower, f.upper⟩, by have := f.rows; omega⟩, f.pushes⟩
   · have hcond : ((((((((((cfg.capacity.lower <= fictionet_engine_http3.VARINT_MAX) &&
         (cfg.capacity.mandatory <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.capacity.upper <= fictionet_engine_http3.VARINT_MAX)) &&
@@ -191,7 +191,9 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
   obtain ⟨d, hd, hdh⟩ := DequeProofs.new_spec fictionet_engine_http3.Lower LOWER
   obtain ⟨d1, hd1, hd1h⟩ := DequeProofs.new_spec fictionet_engine_http3.Upper UPPER
   obtain ⟨d2, hd2, hd2h⟩ := DequeProofs.new_spec U64 LOWER
-  simp only [↓reduceIte, client_spec, hr, hd, hd1, hd2, bind_ok]
+  obtain ⟨r1, hr1, hr1h⟩ := Http3Rows.new_spec ROWS fictionet_engine_http3.Push.Insts.CoreMarkerCopy
+    { cancelled := false, first_seen := 0#u64 }
+  simp only [↓reduceIte, client_spec, hr, hd, hd1, hd2, hr1, bind_ok]
   have hif : ∀ (p : Bool) (x y : fictionet_engine_http3.PeerSettings),
       (if p = true then ok x else ok y : Result fictionet_engine_http3.PeerSettings) = ok (if p = true then x else y) := by
     intro p x y; cases p <;> rfl
@@ -250,13 +252,14 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
     peerBidi := by simp [Http3Engine.initial, Http3Engine.peerRowCount]
     peerUni := by simp [Http3Engine.initial, Http3Engine.peerRowCount]
     localRows := by simp [Http3Engine.initial, Http3Engine.localRowSlots]
+    sentMaximumPush := rfl
+    pushesHeld := ⟨[], hr1h, by simp, rfl, fun id => by simp [Http3Engine.initial, lookupPush]⟩
+    pushPermissions := by simp [Http3Engine.initial, Http3Engine.grantedPushes]
+    pushGrant := by simp [Http3Engine.initial, Http3Engine.grantedPushes]
+    pushRecords := fun _ _ hs => by simp [Http3Engine.initial] at hs
     unfilled := {
-      pushIds := rfl
-      pushPermissions := rfl
-      pushes := fun _ => rfl
       goawayFloor := rfl
       deferred := rfl
-      sentMaximumPush := rfl
       qpack := rfl
       pushCount := rfl }
     barriers := fun _ out hout => by simp [Http3Engine.initial] at hout

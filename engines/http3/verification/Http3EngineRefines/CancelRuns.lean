@@ -280,7 +280,8 @@ theorem example_table_server_new : ∃ s : Engine 110#usize 27#usize 16#usize,
         decide
       · simp only [Output.receiveItems, capacity, exampleTableServerConfig, exampleServerConfig]
         decide
-    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+        by decide⟩
 
 /-- The table server stops reading request `0`: STOP_SENDING with
 H3_NO_ERROR and a Stream Cancellation owed on the decoder stream (the

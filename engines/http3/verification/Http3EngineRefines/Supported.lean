@@ -40,7 +40,8 @@ theorem start_supported {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} (n :
 build. -/
 theorem example_supported : Supported 1030#usize 12#usize 16#usize Http3Engine.Examples.config := by
   refine ⟨exampleConfig, exampleConfig_rel, ⟨by decide, by decide, by decide, by decide⟩, ⟨?_, ?_, ?_, by decide, by decide⟩,
-    ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩⟩
+    ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+      by decide⟩⟩
   · simp [Output.startupCharge, capacity, exampleConfig, Http3Engine.Examples.config]
   · simp only [Output.receiveCharge, capacity, exampleConfig]
     decide
@@ -50,7 +51,8 @@ theorem example_supported : Supported 1030#usize 12#usize 16#usize Http3Engine.E
 /-- The example server is supported by the 110/27/16 build. -/
 theorem example_server_supported : Supported 110#usize 27#usize 16#usize serverConfig := by
   refine ⟨exampleServerConfig, exampleServerConfig_rel, ⟨by decide, by decide, by decide, by decide⟩,
-    ⟨?_, ?_, ?_, by decide, by decide⟩, ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩⟩
+    ⟨?_, ?_, ?_, by decide, by decide⟩, ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+      by decide⟩⟩
   · simp [Output.startupCharge, capacity, exampleServerConfig, serverConfig, Http3Engine.Examples.config]
   · simp only [Output.receiveCharge, capacity, exampleServerConfig]
     decide
@@ -101,7 +103,8 @@ theorem supported_mono {ROWS LOWER UPPER ROWS' LOWER' UPPER' : Usize} {c : Http3
     (hr : ROWS.val ≤ ROWS'.val) (hl : LOWER.val ≤ LOWER'.val) (hu : UPPER.val ≤ UPPER'.val)
     (sup : Supported ROWS LOWER UPPER c) : Supported ROWS' LOWER' UPPER' c := by
   obtain ⟨cfg, hc, sm, fl, f⟩ := sup
-  exact ⟨cfg, hc, sm, fl, ⟨by have := f.rows; omega, by have := f.lower; omega, by have := f.upper; omega,
+  exact ⟨cfg, hc, sm, fl, ⟨by have := f.rows; omega, by have := f.pushes; omega, by have := f.lower; omega,
+    by have := f.upper; omega,
     f.capacityLower, f.capacityMandatory, f.capacityUpper, f.lowerItems, f.upperItems, f.settings⟩⟩
 
 /-- `Obligations.supported` for every build at or above 1030 rows, 12 lower
