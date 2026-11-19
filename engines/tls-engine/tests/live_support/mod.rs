@@ -975,7 +975,7 @@ impl Observed {
     }
 }
 
-fn parse<L: Layout<'static>>(bytes: &[u8]) -> L::Value
+pub fn parse<L: Layout<'static>>(bytes: &[u8]) -> L::Value
 where
     L::Error: Debug,
 {
@@ -994,7 +994,7 @@ where
     value
 }
 
-fn extensions(block: ExtensionBlock, bytes: &[u8]) -> Vec<(u16, Vec<u8>)> {
+pub fn extensions(block: ExtensionBlock, bytes: &[u8]) -> Vec<(u16, Vec<u8>)> {
     let mut remaining = block.entries.span.of(bytes).unwrap();
     let mut result = Vec::new();
     for _ in 0..block.entries.count {
