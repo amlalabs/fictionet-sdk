@@ -216,13 +216,13 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
         plain (by decide) (by omega) (by simp)
         (by simp [SendContentOk, two]))⟩
   by_cases spent : (recordTraffic cfg c 21).sequence ≥ 2 ^ 64
-  · exact ⟨_, Abort.exhausted c a plain (Or.inl spent)⟩
+  · exact ⟨_, Abort.exhausted c a open_ plain (Or.inl spent)⟩
   cases known : k.suite (trafficSuite c (recordTraffic cfg c 21)) with
   | none =>
-    exact ⟨_, Abort.exhausted c a plain (Or.inr (by intro info found; rw [known] at found; cases found))⟩
+    exact ⟨_, Abort.exhausted c a open_ plain (Or.inr (by intro info found; rw [known] at found; cases found))⟩
   | some info =>
     by_cases limit : (recordTraffic cfg c 21).sequence ≥ info.recordLimit
-    · refine ⟨_, Abort.exhausted c a plain (Or.inr ?_)⟩
+    · refine ⟨_, Abort.exhausted c a open_ plain (Or.inr ?_)⟩
       intro other found
       rw [known] at found
       cases found
