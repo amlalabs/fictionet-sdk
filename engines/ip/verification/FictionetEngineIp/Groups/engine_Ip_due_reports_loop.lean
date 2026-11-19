@@ -8,6 +8,7 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -59,8 +60,8 @@ def engine.Ip.due_reports_loop
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c1 : config.Config) (now : Std.U64)
-  (short : Bool) (reports : Std.Usize) (added : Std.U64) (freed : Std.U64)
-  (credit : Std.U64) (row1 : Std.Usize) (k : Std.Usize) :
+  (quote : engine.Quote) (reports : Std.Usize) (added : Std.U64)
+  (freed : Std.U64) (credit : Std.U64) (row1 : Std.Usize) (k : Std.Usize) :
   Result (Std.Usize × Std.U64 × Std.U64)
   := do
   if k < i8
@@ -91,7 +92,7 @@ def engine.Ip.due_reports_loop
           routes := r1,
           failed := r2,
           config := c1
-        } row1 now credit short
+        } row1 now credit quote
     let (reports1, added1, freed1, credit1) ←
       if e.due
       then
@@ -113,7 +114,7 @@ def engine.Ip.due_reports_loop
     let row2 ← types.Links.impl.next l1 row1
     let k1 ← k + 1#usize
     engine.Ip.due_reports_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 d l c a
-      i6 l1 row i7 i8 l2 d1 d2 r r1 r2 c1 now short reports1 added1 freed1
+      i6 l1 row i7 i8 l2 d1 d2 r r1 r2 c1 now quote reports1 added1 freed1
       credit1 row2 k1
   else ok (reports, added, freed)
 partial_fixpoint
@@ -123,7 +124,7 @@ partial_fixpoint
 def engine.Ip.due_reports
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (now : Std.U64) (short : Bool) :
+  (self : engine.Ip B Q S F H) (now : Std.U64) (quote : engine.Quote) :
   Result (Std.Usize × Std.U64 × Std.U64)
   := do
   let i ← now - self.now
@@ -134,7 +135,7 @@ def engine.Ip.due_reports
     self.delivered_chain self.serials self.next_serial self.slots
     self.slot_chain.head self.slot_chain.tail self.slot_chain.len
     self.fragments self.recent self.sent self.paths self.routes self.failed
-    self.config now short 0#usize 0#u64 0#u64 credit self.slot_chain.head
+    self.config now quote 0#usize 0#u64 0#u64 credit self.slot_chain.head
     0#usize
 
 end fictionet_engine_ip

@@ -10,6 +10,7 @@ public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -278,8 +279,10 @@ def engine.Ip.tick
     let self1 ← engine.Ip.expire_recent bufferBufferInst self now
     let self2 ← engine.Ip.expire_sent bufferBufferInst self1 now
     let aging ← engine.Ip.aging_due bufferBufferInst self2 now
-    let long ← engine.Ip.due_reports bufferBufferInst self2 now false
-    let shortest ← engine.Ip.due_reports bufferBufferInst self2 now true
+    let long ←
+      engine.Ip.due_reports bufferBufferInst self2 now engine.Quote.Longest
+    let shortest ←
+      engine.Ip.due_reports bufferBufferInst self2 now engine.Quote.Shortest
     let (i, i1) := aging
     let i2 ← fictionet_core.queue.Queue.impl.len self2.received
     let i3 ← Q - i2
@@ -302,7 +305,7 @@ def engine.Ip.tick
       let self3 ←
         engine.Ip.expire_slots bufferBufferInst
           { self2 with now, error_credit := i13, error_send_credit := i14 } now
-          true false
+          (engine.Reports.Send engine.Quote.Longest)
       let self4 ←
         engine.Ip.announce_aging bufferBufferInst self3 self2.now now
       ok (true, self4)
@@ -312,7 +315,7 @@ def engine.Ip.tick
         let self3 ←
           engine.Ip.expire_slots bufferBufferInst
             { self2 with now, error_credit := i13, error_send_credit := i14 }
-            now true true
+            now (engine.Reports.Send engine.Quote.Shortest)
         let self4 ←
           engine.Ip.announce_aging bufferBufferInst self3 self2.now now
         ok (true, self4)
@@ -320,7 +323,7 @@ def engine.Ip.tick
         let self3 ←
           engine.Ip.expire_slots bufferBufferInst
             { self2 with now, error_credit := i13, error_send_credit := i14 }
-            now false false
+            now engine.Reports.Silent
         ok (true, self3)
 
 end fictionet_engine_ip

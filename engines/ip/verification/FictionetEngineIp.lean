@@ -17,6 +17,7 @@ public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_Report
+public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_TransportError
 public import FictionetEngineIp.Groups.engine_PathNotice
 public import FictionetEngineIp.Groups.types_Address_Insts_CoreCmpPartialEqAddress_eq
@@ -141,6 +142,7 @@ public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
 public import FictionetEngineIp.Groups.receive_context_of
 public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.engine_quote_length
+public import FictionetEngineIp.Groups.engine_error_message
 public import FictionetEngineIp.Groups.engine_Ip_error_source
 public import FictionetEngineIp.Groups.engine_delivered_storage
 public import FictionetEngineIp.Groups.receive_Ip_addressed6

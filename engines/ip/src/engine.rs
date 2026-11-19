@@ -78,6 +78,26 @@ pub struct Report<B> {
     pub invoking: Held<B>,
 }
 
+/// How much of the invoking datagram an IPv4 error quotes
+/// (`IpSpec.ErrorAction.send`). An IPv6 error always quotes what fits the
+/// minimum MTU (RFC 4443 2.4(c)).
+#[derive(Clone, Copy)]
+pub(crate) enum Quote {
+    /// The datagram up to 548 octets, 576 in all (RFC 1122 3.2.2).
+    Longest,
+    /// Its header and first eight data octets (RFC 792), the least allowed.
+    Shortest,
+}
+
+/// What removing a due reassembly sends (`IpSpec.Machine.tick`,
+/// `IpSpec.Machine.expire`): its Time Exceeded report with that quote, or
+/// nothing.
+#[derive(Clone, Copy)]
+pub(crate) enum Reports {
+    Send(Quote),
+    Silent,
+}
+
 /// A received ICMP error for the transport named by its quote
 /// (`StackBoundary.TransportError`). The message is the control's octets.
 pub struct TransportError<B> {
@@ -1699,8 +1719,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.expire_recent(now);
         self.expire_sent(now);
         let aging = self.aging_due(now);
-        let long = self.due_reports(now, false);
-        let shortest = self.due_reports(now, true);
+        let long = self.due_reports(now, Quote::Longest);
+        let shortest = self.due_reports(now, Quote::Shortest);
         let notice_rows = aging.0 <= Q - self.received.len();
         let report_rows = long.0 <= Q - self.icmp.len();
         let rows = notice_rows & report_rows;
@@ -1717,13 +1737,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         // datagram), so the storage never rises above where it was until the
         // notices, which the preflight fits in what is left.
         if fits_long {
-            self.expire_slots(now, true, false);
+            self.expire_slots(now, Reports::Send(Quote::Longest));
             self.announce_aging(old, now);
         } else if fits_short {
-            self.expire_slots(now, true, true);
+            self.expire_slots(now, Reports::Send(Quote::Shortest));
             self.announce_aging(old, now);
         } else {
-            self.expire_slots(now, false, false);
+            self.expire_slots(now, Reports::Silent);
         }
         true
     }
@@ -1837,9 +1857,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// For the reassemblies due at `now`: how many reports go out, the
-    /// octets they add with the longest quotes (`short` false) or the
-    /// shortest (`short` true), and the octets their removal frees.
-    fn due_reports(&self, now: u64, short: bool) -> (usize, u64, u64) {
+    /// octets they add with the quotes `quote` says, and the octets their
+    /// removal frees.
+    fn due_reports(&self, now: u64, quote: Quote) -> (usize, u64, u64) {
         let mut reports = 0usize;
         let mut added = 0u64;
         let mut freed = 0u64;
@@ -1847,7 +1867,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let mut row = self.slot_chain.head;
         let mut k = 0;
         while k < self.slot_chain.len {
-            let e = self.expiry_at(row, now, credit, short);
+            let e = self.expiry_at(row, now, credit, quote);
             if e.due {
                 freed += e.size;
                 if e.goes {
@@ -1865,9 +1885,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// `expiry` of the reassembly in row `row`.
-    fn expiry_at(&self, row: usize, now: u64, credit: u64, short: bool) -> Expiry {
+    fn expiry_at(&self, row: usize, now: u64, credit: u64, quote: Quote) -> Expiry {
         match self.slots.get(row) {
-            Some(r) => self.expiry(r, now, credit, short),
+            Some(r) => self.expiry(r, now, credit, quote),
             None => NO_EXPIRY,
         }
     }
@@ -1883,7 +1903,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// For a reassembly due at `now`: its storage, whether its report
     /// goes out with error credit `credit`, the octets that report takes,
     /// and whether it is IPv6. A reassembly not due gives `NO_EXPIRY`.
-    fn expiry(&self, r: &Reassembly<B>, now: u64, credit: u64, short: bool) -> Expiry {
+    fn expiry(&self, r: &Reassembly<B>, now: u64, credit: u64, quote: Quote) -> Expiry {
         let due = self.slot_due(r, now);
         if !due {
             return NO_EXPIRY;
@@ -1894,7 +1914,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Key::V6 { .. } => true,
         };
         let octets = match expiry_report(r) {
-            Some(report) => self.error_goes(&report, credit, short),
+            Some(report) => self.error_goes(&report, credit, quote),
             None => None,
         };
         match octets {
@@ -1930,33 +1950,36 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// Removes the reassemblies due at `now` in order. With `reports`, each
-    /// sends its Time Exceeded report, quoting as `short` says.
-    fn expire_slots(&mut self, now: u64, reports: bool, short: bool) {
+    /// Removes the reassemblies due at `now` in order, each sending what
+    /// `reports` says.
+    fn expire_slots(&mut self, now: u64, reports: Reports) {
         let mut row = self.slot_chain.head;
         let mut k = 0;
         let n = self.slot_chain.len;
         while k < n {
             let next = self.slots.next(row);
             if self.slot_due_at(row, now) {
-                self.expire_slot(row, reports, short);
+                self.expire_slot(row, reports);
             }
             row = next;
             k += 1;
         }
     }
 
-    /// Removes the reassembly in row `row`; with `reports`, sends its Time
-    /// Exceeded report.
-    fn expire_slot(&mut self, row: usize, reports: bool, short: bool) {
-        if !reports {
-            self.free_slot(row);
-            return;
-        }
+    /// Removes the reassembly in row `row`; with `Reports::Send`, sends its
+    /// Time Exceeded report with that quote.
+    fn expire_slot(&mut self, row: usize, reports: Reports) {
+        let quote = match reports {
+            Reports::Send(quote) => quote,
+            Reports::Silent => {
+                self.free_slot(row);
+                return;
+            }
+        };
         let report = self.slot_report(row);
         self.free_slot(row);
         if let Some(report) = report {
-            self.error_action(report, short);
+            self.error_action(report, quote);
         }
     }
 
@@ -1983,7 +2006,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// When the report about `r` goes out with error credit `credit`, the
     /// octets its outgoing message takes (`IpSpec.ErrorAction.send`).
-    pub(crate) fn error_goes(&self, r: &Report<B>, credit: u64, short: bool) -> Option<u64> {
+    pub(crate) fn error_goes(&self, r: &Report<B>, credit: u64, quote: Quote) -> Option<u64> {
         if r.ipv6 {
             if (r.kind == 1) & !self.config.unreachable6 {
                 return None;
@@ -1993,7 +2016,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
         }
         match self.error_source(r) {
-            Some(source) => Some(1 + 2 * source.octets() + quote_length(r, short)),
+            Some(source) => Some(1 + 2 * source.octets() + quote_length(r, quote)),
             None => None,
         }
     }
@@ -2001,7 +2024,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// RFC 1122 3.2.2 and RFC 4443 2.4: send an error about `r` when the rate
     /// limit, the configuration and the host's addresses allow
     /// (`IpSpec.ErrorAction`). The caller has checked it fits.
-    pub(crate) fn error_action(&mut self, r: Report<B>, short: bool) {
+    pub(crate) fn error_action(&mut self, r: Report<B>, quote: Quote) {
         if r.ipv6 {
             if (r.kind == 1) & !self.config.unreachable6 {
                 return;
@@ -2020,14 +2043,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         } else {
             Address::V4(be32(invoking, 12))
         };
-        let length = quote_length(&r, short) as usize;
-        let rest = if r.ipv6 {
-            if r.kind == 4 { r.pointer } else { 0 }
-        } else if r.kind == 12 {
-            (r.pointer & 0xff) << 24
-        } else {
-            0
-        };
+        let length = quote_length(&r, quote) as usize;
         let start = r.invoking.span.start;
         let data = Held {
             buf: r.invoking.buf,
@@ -2045,12 +2061,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 buf: data.buf.clone(),
                 span: fictionet_codec::parse::Span { start: 0, end: 0 },
             },
-            message: IcmpOut {
-                kind: r.kind,
-                code: r.code,
-                rest,
-                data,
-            },
+            message: error_message(r.ipv6, r.kind, r.code, r.pointer, data),
             fragment: !r.ipv6,
         };
         let charge = 1 + outgoing_storage(&outgoing);
@@ -2059,6 +2070,60 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             if r.ipv6 {
                 self.error_credit -= 1000;
             }
+        }
+    }
+}
+
+/// The message an error report carries, quoting `data`
+/// (`IpSpec.errorMessage`). The types are RFC 792's and RFC 4443 3's; a
+/// kind the spec does not name is a Parameter Problem, as there.
+fn error_message<B>(ipv6: bool, kind: u8, code: u8, pointer: u32, data: Held<B>) -> IcmpOut<B> {
+    if ipv6 {
+        match kind {
+            1 | 3 => IcmpOut {
+                kind,
+                code,
+                rest: 0,
+                data,
+            },
+            // RFC 4443 3.2: code 0, the next-hop MTU in the second word.
+            2 => IcmpOut {
+                kind: 2,
+                code: 0,
+                rest: pointer,
+                data,
+            },
+            // RFC 4443 3.4: the pointer in the second word.
+            _ => IcmpOut {
+                kind: 4,
+                code,
+                rest: pointer,
+                data,
+            },
+        }
+    } else {
+        match kind {
+            // RFC 1191 4: Fragmentation Needed carries the next-hop MTU in
+            // the low 16 bits; the other codes leave the word zero.
+            3 => IcmpOut {
+                kind: 3,
+                code,
+                rest: if code == 4 { pointer & 0xffff } else { 0 },
+                data,
+            },
+            11 => IcmpOut {
+                kind: 11,
+                code,
+                rest: 0,
+                data,
+            },
+            // RFC 792: the pointer in the first octet of the second word.
+            _ => IcmpOut {
+                kind: 12,
+                code,
+                rest: (pointer & 0xff) << 24,
+                data,
+            },
         }
     }
 }
@@ -2128,16 +2193,17 @@ pub(crate) const NO_PATH: PathMtu = PathMtu {
 
 /// The quote an error carries (`IpSpec.ErrorAction.send`). IPv6: as much as
 /// fits the minimum MTU (RFC 4443 2.4(c)). IPv4: the invoking datagram up to
-/// 548 octets (576 in all), or with `short` only its header and eight data
+/// 548 octets (576 in all), or with `Quote::Shortest` only its header and eight data
 /// octets (RFC 792; RFC 1122 3.2.2), the least the spec permits.
-pub(crate) fn quote_length<B: AsRef<[u8]>>(r: &Report<B>, short: bool) -> u64 {
+pub(crate) fn quote_length<B: AsRef<[u8]>>(r: &Report<B>, quote: Quote) -> u64 {
     let length = r.invoking.len();
     let cap = if r.ipv6 {
         1232
-    } else if short {
-        (byte_at(r.invoking.bytes(), 0) & 15) as u64 * 4 + 8
     } else {
-        548
+        match quote {
+            Quote::Longest => 548,
+            Quote::Shortest => (byte_at(r.invoking.bytes(), 0) & 15) as u64 * 4 + 8,
+        }
     };
     if length < cap { length } else { cap }
 }
