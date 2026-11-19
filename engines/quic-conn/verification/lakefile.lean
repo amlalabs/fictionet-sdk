@@ -158,3 +158,6 @@ package quicConnectionProofs where
 -- Decision 12: the refusal arms (a duplicate of a processed packet, an ACK
 -- packet at a receive limit).
 @[default_target] lean_lib QuicConnRefusedArms
+-- Two Handshake probes after the Initial space is gone: the backoff keeps
+-- each increment across the Handshake sends.
+@[default_target] lean_lib QuicHandshakeProbe
