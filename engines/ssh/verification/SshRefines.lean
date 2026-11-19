@@ -63,3 +63,6 @@ import SshRefines.ReceiveChannel
 import SshRefines.ConnectionMessage
 import SshRefines.ProcessMessage
 import SshRefines.Process
+import SshRefines.ProcessGuards
+import SshRefines.ProcessStep
+import SshRefines.Window

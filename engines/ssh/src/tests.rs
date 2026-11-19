@@ -1129,6 +1129,50 @@ fn a_window_adjust_past_two_to_the_thirty_two_disconnects() {
 }
 
 #[test]
+fn a_window_adjust_up_to_the_limit_is_taken() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let adjust = |e: &mut Engine, bytes| {
+        receive(
+            e,
+            Msg::ChannelWindowAdjust {
+                recipient: id,
+                bytes,
+            },
+        );
+        step(e, Input::Process);
+    };
+    // The peer's window was 1000: this reaches 2^32 - 1 exactly.
+    adjust(&mut e, u32::MAX - 1000);
+    assert!(!e.closed);
+    assert_eq!(e.channels.get(id as usize).unwrap().send_window, u32::MAX);
+    adjust(&mut e, 0);
+    assert!(!e.closed);
+    assert_eq!(e.channels.get(id as usize).unwrap().send_window, u32::MAX);
+    adjust(&mut e, 1);
+    assert!(e.closed);
+}
+
+#[test]
+fn a_local_grant_of_zero_at_the_limit_is_taken() {
+    let mut e = engine();
+    let id = session(&mut e);
+    let grant = |e: &mut Engine, bytes| step(e, Input::GrantWindow { id, bytes });
+    let at = e.channels.get(id as usize).unwrap().receive_window;
+    assert!(matches!(grant(&mut e, u32::MAX - at), Observation::None));
+    assert!(matches!(grant(&mut e, 0), Observation::None));
+    assert_eq!(
+        e.channels.get(id as usize).unwrap().receive_window,
+        u32::MAX
+    );
+    assert!(matches!(grant(&mut e, 1), Observation::Refused));
+    assert_eq!(
+        e.channels.get(id as usize).unwrap().receive_window,
+        u32::MAX
+    );
+}
+
+#[test]
 fn a_refused_command_changes_nothing() {
     let mut e = engine();
     let id = session(&mut e);
