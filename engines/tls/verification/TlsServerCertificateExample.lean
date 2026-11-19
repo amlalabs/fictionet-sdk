@@ -386,6 +386,7 @@ def certRun : Run retryCodec crypto certConfig where
     | 5 => exact certVerifyStep
     | n + 6 =>
       have h := Step.tick (w := retryCodec) (k := crypto) (cfg := certConfig) certVerified 0
+        (by set_option linter.unusedSimpArgs false in simp [certVerified, certCertified, certExtended, certAnswered, certShared, certHeard, serverStart, serverConfig, config, certConfig, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle certVerified _ certVerifiedTickets] at h
 
 #print axioms certRun

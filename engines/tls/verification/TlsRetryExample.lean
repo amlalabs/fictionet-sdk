@@ -361,7 +361,7 @@ def retryRun : Run retryCodec crypto config where
     | 2 => exact retryStep
     | 3 => exact secondHelloStep
     | n + 4 => simpa [retryStates, retryInputs, retryEffects] using
-        Step.tick (w := retryCodec) (k := crypto) (cfg := config) afterSecond 0
+        Step.tick (w := retryCodec) (k := crypto) (cfg := config) afterSecond 0 (by set_option linter.unusedSimpArgs false in simp [afterSecond, afterRetry, afterHello, shared, start, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
 
 #print axioms retryRun
 
@@ -641,6 +641,7 @@ def serverRun : Run retryCodec crypto serverConfig where
     | 1 => exact serverRetryStep
     | n + 2 =>
       have h := Step.tick (w := retryCodec) (k := crypto) (cfg := serverConfig) serverRetried 0
+        (by simp [serverRetried, serverHeard, commit_nowMs, clockLimit, serverStart, serverConfig, config])
       rwa [tick_idle serverRetried _ retriedTickets] at h
 
 #print axioms serverRun

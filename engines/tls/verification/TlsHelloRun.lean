@@ -92,12 +92,8 @@ theorem Later.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
     rename_i delivered
     exact Later.deliver (Later.bumpRead (cfg := cfg) (c := { c with earlySkipEnded := true }) h)
       delivered
-  case handshakeAlert =>
-    rename_i delivered
-    exact Later.deliver (c := { c with read := bump c.read }) h delivered
   case badHeader => exact Later.abort (by assumption) h
   case badMac => exact Later.abort (by assumption) h
-  case badHandshakeAlert => exact Later.abort (by assumption) h
   case badInner => exact Later.abort (by assumption) h
   case skipExceeded => exact Later.abort (by assumption) h
   case exhausted => exact Later.abort (by assumption) h

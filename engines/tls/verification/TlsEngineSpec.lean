@@ -45,7 +45,7 @@ required by this existing endpoint profile remain so.
 | 4.2.9 | PSK offers require modes; use only offered modes; psk_ke has no share and psk_dhe_ke has shares. | `helloChecks`, `ServerChecks`, `SentServerHello`, `placements` |
 | 4.2.10 | Early keys use the first PSK; ticket ages are fresh; accepted early data retains the PSK's suite/version/ALPN. | `SentHello`, `earlyPsk`, `EarlyParameters`, `eeChecks`, `installEarly` |
 | 4.2.10 | Reject/skip early data or acknowledge it only with valid matching parameters; retry removes early_data. | `eeChecks`, `RetryHello`, `Skippable`, `ReceiveRecord`, `earlyAllowed` |
-| 4.2.10 | Accepted early records use normal errors; ordinary application input cannot silently resend rejected early data. | `ReceiveRecord`, `contentChecks`, `Input`, `Step.application` |
+| 4.2.10, A.2 | Accepted early records use normal errors: a record the early key does not open ends the connection with bad_record_mac, with no handshake-key retry; ordinary application input cannot silently resend rejected early data. | `ReceiveRecord`, `ReceiveRecord.badMac`, `contentChecks`, `Input`, `Step.application` |
 | 4.2.11 | pre_shared_key is last; binder count equals identity count; validate selected binder before accepting the PSK. | `helloChecks`, `SentHello`, `binderTranscript`, `binder`, `SelectedBinder`, `Step.invalidSelectedBinder` |
 | 4.2.11 | Client checks selected index, compatible PSK hash, required shares and early-data index zero; ignore external ticket ages. | `ServerChecks`, `selectedPsk`, `SelectedBinder`, `eeChecks` |
 | 4.2.11.1 | Tickets are not used past lifetime; obfuscated age uses milliseconds modulo 2^32. | `SentHello`, `SelectedBinder`, `SentServerHello`, `Psk`, `State.nowMs` |
@@ -75,7 +75,8 @@ required by this existing endpoint profile remain so.
 | 5.2 | Ciphertext is at most 2^14+256 and inner plaintext at most 2^14+1; AEAD expansion at most 255; bad authentication is bad_record_mac. | `Supported`, `SendRecord`, `ReceiveRecord` |
 | 5.3 | Each traffic key starts sequence zero; increment per record and never wrap; nonce range permits at least eight octets and nonce XOR uses full sequence. | `Supported`, `Traffic`, `installHandshake`, `installApplication`, `bump`, `keyBytes`, `nonce`, `SendRecord`, `ReceiveRecord` |
 | 5.4 | Padding is zero, scanning stays within decrypted bytes, all-zero plaintext and empty handshake/alert content fail. | `inner`, `splitInner`, `contentChecks`, `ReceiveRecord` |
-| 6 | Error/unknown alerts are fatal regardless of level; sent error alerts have fatal level; error stops traffic and erases secrets. | `Deliver`, `Abort`, `erase`, `Step.ignored`, `Tls.AlertSendOk` |
+| 6 | Error/unknown alerts are fatal regardless of level; sent error alerts have fatal level; error stops traffic and erases secrets. Alerts are protected "as specified by the current connection state". | `Deliver`, `Abort`, `erase`, `Step.ignored`, `Tls.AlertSendOk`, `recordTraffic` |
+| A.1, A.2 | After the ServerHello a client alert goes under the handshake key, except from an accepting EncryptedExtensions to EndOfEarlyData, where the server still reads under the early key. | `recordTraffic`, `bumpWrite`, `writeTraffic` |
 | 6, 6.2 | Malformed/semantically invalid peer messages close with the required alert; no additional data after a fatal error. | `fault`, `Consume`, `ReceiveRecord`, `Abort`, `Transition.input` |
 | 6.1 | Ignore data after peer closure; send close_notify before local write closure; require peer close_notify before reporting clean end, otherwise report truncation. | `Step.ignored`, `Step.close`, `Step.cleanEnd`, `Step.truncatedEnd`, `Step.transportFailure`, `Deliver` |
 | 7.1, B.4 | Bind the suite's HKDF hash to the protocol assignment; use fixed HKDF labels and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `RecordServicesOk.suiteHash`, `ReceiveHandshake.suite_hash`, `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
@@ -2064,17 +2065,24 @@ def bumpRead (cfg : Config) (c : State) : State :=
     { c with earlyRead := c.earlyRead.map bump } else { c with read := bump c.read }
 /-- RFC 8446 sections 5.3. -/
 def bumpWrite (cfg : Config) (c : State) (kind : UInt8) : State :=
-  if kind ≠ 21 ∧ cfg.side = .client ∧ c.earlyOffered = true ∧ c.retry = none ∧
-      c.earlyEnded = false ∧ c.earlyWrite.isSome then
+  if (kind ≠ 21 ∨ (cfg.side = .client ∧ c.earlyAccepted = true)) ∧ cfg.side = .client ∧
+      c.earlyOffered = true ∧ c.retry = none ∧ c.earlyEnded = false ∧ c.earlyWrite.isSome then
     { c with earlyWrite := c.earlyWrite.map bump } else { c with write := bump c.write }
 
 /-- Sections 5.2 and 7.3: early records keep the PSK cipher and hash. -/
 def trafficSuite (c : State) (t : Traffic) : UInt16 :=
   if t.epoch = .early then c.earlySuite else c.suite
 
-/-- Section 6 and Appendix B.1: clients never protect alerts with early keys. -/
+/-- Section 6: an alert is protected "as specified by the current connection
+state". Appendix A.1: after the ServerHello a client alert goes under the
+handshake key "if possible". Once the server has accepted 0-RTT it reads
+under the early key until EndOfEarlyData (Appendix A.2, section 4.2.10), and
+the client sends EndOfEarlyData only after the server's Finished (section
+4.5). So from the accepting EncryptedExtensions to EndOfEarlyData a client
+alert stays under the early key (`Tls.ClientAlertKey`). -/
 def recordTraffic (cfg : Config) (c : State) (kind : UInt8) : Traffic :=
-  if kind = 21 then c.write else writeTraffic cfg c
+  if kind = 21 ∧ ¬ (cfg.side = .client ∧ c.earlyAccepted = true) then c.write
+  else writeTraffic cfg c
 
 /-- A concrete wire record produced with the current traffic secret and
 sequence number. No supplied encryption-success bit is accepted. -/
@@ -2347,18 +2355,6 @@ def Skippable (cfg : Config) (c : State) (r : TLSPlaintext) : Prop :=
   c.clientFinished = false ∧ c.earlySkipEnded = false ∧ r.ctype = 23 ∧
   (c.phase = .answerHello ∨ c.phase = .retryHello ∨ c.serverHello.isSome)
 
-/-- Sections 5.2, 7.3 and Appendix B.1: while accepted early data uses its
-own record key, a client's alert uses the handshake key. Try that fixed key
-only after the expected early-key decryption failed. -/
-def alertFallback (w : Codec) (k : Crypto) (cfg : Config)
-    (c : State) (r : TLSPlaintext) : Option Bytes :=
-  if cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false ∧
-      c.read.epoch = .handshake ∧ c.read.sequence < 2 ^ 64 then
-    (k.suite c.suite).bind fun info =>
-      k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
-        (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment
-  else none
-
 inductive ReceiveRecord (w : Codec) (k : Crypto) (cfg : Config) :
     State → TLSPlaintext → State → List Effect → Prop where
   | ccs (c : State) (r : TLSPlaintext) :
@@ -2387,28 +2383,7 @@ inductive ReceiveRecord (w : Codec) (k : Crypto) (cfg : Config) :
       k.aeadOpen c.suite (keyBytes w k c (readTraffic cfg c) info)
         (nonce w k c (readTraffic cfg c) info)
         (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none →
-      alertFallback w k cfg c r = none →
       Abort w k cfg c 20 d effects → ReceiveRecord w k cfg c r d effects
-  | handshakeAlert (c d : State) (r : TLSPlaintext) (info : SuiteInfo)
-      (clear content : Bytes) (effects : List Effect) :
-      Good (recordChecks cfg c r) → r.ctype = 23 → k.suite c.suite = some info →
-      k.aeadOpen c.suite (keyBytes w k c (readTraffic cfg c) info)
-        (nonce w k c (readTraffic cfg c) info)
-        (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none →
-      alertFallback w k cfg c r = some clear → clear.length ≤ 16385 →
-      splitInner clear = some (21, content) →
-      Deliver w k cfg { c with read := bump c.read } 21 content d effects →
-      ReceiveRecord w k cfg c r d effects
-  | badHandshakeAlert (c d : State) (r : TLSPlaintext) (info : SuiteInfo)
-      (clear : Bytes) (a : UInt8) (effects : List Effect) :
-      Good (recordChecks cfg c r) → r.ctype = 23 → k.suite c.suite = some info →
-      k.aeadOpen c.suite (keyBytes w k c (readTraffic cfg c) info)
-        (nonce w k c (readTraffic cfg c) info)
-        (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none →
-      alertFallback w k cfg c r = some clear →
-      (if clear.length > 16385 then a = 22 else
-        (∀ content, splitInner clear ≠ some (21, content)) ∧ a = 10) →
-      Abort w k cfg c a d effects → ReceiveRecord w k cfg c r d effects
   | badInner (c d : State) (r : TLSPlaintext) (info : SuiteInfo) (clear : Bytes)
       (a : UInt8) (effects : List Effect) :
       Good (recordChecks cfg c r) → r.ctype = 23 → k.suite c.suite = some info →
@@ -2472,6 +2447,15 @@ def sentFlight (c planned sent : State) : State :=
     earlyWrite := if planned.earlyWrite.isSome then
       (if c.earlyWrite.isSome then sent.earlyWrite else planned.earlyWrite) else none }
 
+/-- Decision 1: the millisecond clock is a 64-bit machine integer. RFC 8446
+gives the clock no range (section 4.2.11.1 measures ticket age in
+milliseconds). This is the engine's limit. -/
+def clockLimit : Nat := 2 ^ 64
+
+/-- Machine limits on the configuration (decision 1). -/
+structure Config.Fits (cfg : Config) : Prop where
+  startTime : cfg.startTimeMs < clockLimit
+
 inductive Input where
   | record (wire : Bytes)
   | send (message : Body)
@@ -2491,6 +2475,11 @@ inductive Input where
   | exporter (label : Bytes) (context : Option Bytes) (length : Nat)
   | earlyExporter (label : Bytes) (context : Option Bytes) (length : Nat)
   deriving DecidableEq, Repr
+
+/-- The time an input adds to the clock. -/
+def Input.elapsed : Input → Nat
+  | .tick elapsedMs => elapsedMs
+  | _ => 0
 
 /-- RFC 8446 section 4.4.4: "Once a side has sent its Finished message and
 has received and validated the Finished message from its peer, it may begin
@@ -2606,6 +2595,7 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       c.failed = false → Abort w k cfg c 80 d effects →
       Step w k cfg c .internalFailure d effects
   | tick (c : State) (elapsed : Nat) :
+      c.nowMs + elapsed < clockLimit →
       Step w k cfg c (.tick elapsed)
         { c with nowMs := c.nowMs + elapsed, tickets := c.tickets.filter fun p =>
           c.nowMs + elapsed - p.issuedAt ≤ min p.lifetime 604800 * 1000 ∧
@@ -3479,7 +3469,7 @@ def acceptedRun : Run codec crypto config where
     | 5 => exact encryptedSteps 5 (by decide)
     | 6 => exact encryptedSteps 6 (by decide)
     | 7 => exact finishedStep
-    | n + 8 => simpa using Step.tick (w := codec) (k := crypto) (cfg := config) connected 0
+    | n + 8 => simpa using Step.tick (w := codec) (k := crypto) (cfg := config) connected 0 (by decide)
 
 #print axioms acceptedRun
 
