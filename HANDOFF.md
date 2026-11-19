@@ -1,11 +1,249 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(5a98eb194c) is merged in (9154d9466e). The brief is
+(f1fecf0200) is merged in (32ffaa5263). The brief is
 `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable, 2026-11-18), with
 the header rules of `crm/ideas/rust-engines-review-fable-20261118.md` and
-the owner decisions in `crm/ideas/lane-decisions-20261118.md`. Round 17
+the owner decisions in `crm/ideas/lane-decisions-20261118.md`. Round 18
 ended at the commit that adds this text.
+
+## Round 18
+
+Commits:
+- 9e869275e9: Fable's two findings on round 17.
+- b25abfa792: `dataChunk` two-sided.
+- 32ffaa5263: merge main f1fecf0200 (clean; codec checksum, JSON/JOSE,
+  lints for other crates).
+- 4b30c7f533: row lookup by binary search (HTTP3-H1 (1441), HTTP3-H3
+  (2107)) and the untimed check of the `too_large` transaction.
+- The commit that adds this text.
+
+Main has not moved since (still f1fecf0200).
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (40): the 39 of round 17 and
+`dataChunk`. Rust only: none. Neither (16): retirePush, pushId,
+sectionComplete, resume, request, headers, data, finishSending, promise,
+openPush, cancelPush, cancelReceivedPush, sendUnknown, openUnknown,
+expirePush, tunnelFailure. `encoder`/`encode` still cover Set Dynamic
+Table Capacity on the empty table only (round-16 finding 2, closes in 3d).
+`step_representable` (`Covered`) covers the same 40.
+
+### Fable check of round 17: how each finding was handled
+
+1. `example_encode_run` did not tie `s11` to `s`: fixed (statement
+   strengthened). It now quantifies `s6` and states both `Takes` conjuncts
+   from `encode_run` (`Takes s [SendOpportunity … Prefix 3 0 false] s6` and
+   `Takes s6 [Frame 3 (Settings tableSettings) true … Drain 1 0] s11`).
+2. `encoder_limits_truncated_read` covered only completions that are
+   instructions: fixed by adding the missing cases (no statement
+   weakened). `EncoderLimits.lean`:
+   - `encoderOutcome`/`encoderRead`: the encoder branch of `readNext` over
+     any limits; `readNext_encoder`: on an encoder row `readNext` is
+     `encoderRead` with the capped limits.
+   - `encoder_limits_truncated_cases`: under the same hypotheses, the capped
+     read is the `.malformed id ⟨.encoderStream, .connection⟩` input, and for
+     every `more` the uncapped read of `bytes ++ more` is `.more`, the same
+     `.malformed` input (any other parse error), or `.input (.encoder id i)
+     rest` with `¬ EncoderInDomain i` and `faultResult … = receiveEncoder …`.
+   - `encoder_limits_end`: on an encoder row with nothing pending, the end
+     of the stream is `finishInput … = .finish id` and `receiveFinish` is
+     `connectionError s .closedCritical`. That is the one accepted
+     difference (the uncapped reader would wait, then give
+     H3_CLOSED_CRITICAL_STREAM; the capped one already gave
+     QPACK_ENCODER_STREAM_ERROR), named in the module header and the
+     `encoderCap` docstring with RFC 7541 section 5.1.
+   - Instances on `capacityOpen`: `capacity_open_waits` (`++ []`),
+     `capacity_open_completes` (`++ [0]`), `capacity_open_errs`
+     (`++ [0x80, 0x80, 0x80, 0x80]`, past the 12-octet limit), and the end
+     of stream 3 there.
+
+### Astra findings
+
+The board's "Main moved again (21:30)" entry: merged (32ffaa5263). Posted
+on the HTTP/2 board: a request to move its fields arena
+(`engines/http2/src/octets.rs`, `Http2EngineArena.lean`) to core, which
+3b needs (brief: no third arena).
+
+The hourly review 20261118-2107 (three findings) arrived after the first
+draft of this text; each was re-checked against the code, spec and RFC:
+
+- **HTTP3-H1 (2107, use main's QPACK decoder for 3d): confirmed, adopted
+  as the 3d plan; not built this round.** `protocols/qpack/src/decoder.rs`
+  has `Decoder` (the shared HPACK ring `Table`, a preallocated scratch
+  entry, insert count, capacity) and its proof `apply_spec`
+  (`QpackRefines/EncoderStream.lean:242`) relates one translated
+  instruction to `Qpack.applyEncoderInstr`; this package already relates
+  that to the engine's `applyEncoder` (`encoder_update`,
+  `QpackRefinement.lean:118`) and has `TableReachable.applyEncoder` and
+  `tableOf_view` (`Http3QpackEquivalence.lean`). So the decoder side of 3d
+  does not wait for an arena. Three sub-points, each confirmed:
+  - `apply_spec` takes `st.table.insertCount + 1 < insertedMax` for every
+    instruction, Set Dynamic Table Capacity included, though a resize
+    inserts nothing (the hypothesis is unconditional in its signature).
+    Fix in `protocols/qpack/verification` when 3d uses it: split on the
+    instruction first, `set_capacity_spec` with no count premise.
+  - `Decoder::encoder_stream` applies every complete instruction in a loop
+    and returns the error after earlier ones were applied: the wrong
+    boundary for one engine event. 3d needs `apply` (now private) made
+    public as the one-instruction operation.
+  - The 2^62 lifetime insertion bound: `Memory.DecoderWithin` bounds the
+    resident size, not lifetime inserts. Open; it must come from the
+    byte accounting or a domain statement, not a premise on every event.
+- **HTTP3-H2 (2107, local Duplicate needs acknowledgement): confirmed.**
+  `EvictionAllowed` (`Http3EngineSpec.lean:643`, used by `encode` at
+  `:2794`) needs `knownReceived > absolute` and no outstanding reference
+  before a local eviction (RFC 9204 section 2.1.1). So the 3d local witness
+  must take an Insert Count Increment on the peer's decoder stream before
+  a Duplicate that evicts at capacity 34, and must show the refusal before
+  it. The "EncodeRuns.lean build NOT CHECKED" part is out of date: it built
+  in rounds 17 and 18 (`lake build --wfail`). The populated-table encoder
+  instruction measurement is open until 3d (no table holds an entry yet).
+- **HTTP3-H3 (2107, 431 path scales with rows): confirmed and fixed for
+  the lookup (4b30c7f533); the untimed fixture check is added.** The
+  reviewer's crit-bit trie was not used: a sorted index with binary search
+  gives a bound of one comparison per bit of `ROWS` whatever identities
+  the peer chooses, with far simpler proofs. Two O(rows) terms remain on
+  this path and are open: `renumber` in `Rows::remove` (positions above
+  the removed row drop by one), and `blocked_rows` in `SectionRequired`
+  (HTTP3-H2 (1709), a kept count of blocked rows). The retirement shift of
+  `order` is inherent to positions in the spec's order.
+
+Earlier verdicts stand.
+
+### dataChunk (RFC 9114 sections 4.1, 6.2.1 and 7.2.1)
+
+- Rust: `Event::DataChunk { stream, length }` (a peer input: waits while a
+  client's early data is unresolved, like the spec's `InputReady`),
+  `prepare_data_chunk`. Control row: H3_MISSING_SETTINGS before SETTINGS,
+  H3_FRAME_UNEXPECTED after. Request row with no section begun:
+  H3_FRAME_UNEXPECTED (no HEADERS taken, so the phase is never `body`).
+  No step: length past 2^62 - 1, no row, row not receiving, any other
+  kind, request row with a section begun (`DataReady`).
+- Lean: `EventRel` names the octets by count, as for `UnknownData`; this
+  is exact while no row reads DATA payload. When 3b makes `body`
+  reachable, the event must carry the payload (a core `Piece` handle) and
+  `EventRel` must name the octets. `DataChunk.lean`: `data_control`,
+  `data_request`, `live_data_chunk` (both sides, successor named);
+  `DataRuns.lean`: `data_taken`, `client_data_run` (brief 3a's "DATA as
+  the first control frame closes with H3_MISSING_SETTINGS", through
+  translated `handle` from `new`, spec `Run` from `initial`),
+  `example_client_data_run`.
+- Tests: `data_before_its_place_closes`; the random test takes it;
+  difftests `h3spec_request_illegal_data`, `h3spec_control_data` run now
+  (85 pass, 187 ignored). `quiche_data_before_headers` stays ignored (it
+  needs a completed section).
+
+### Row lookup by binary search (4b30c7f533)
+
+- Rust (`src/rows.rs`): `Rows` keeps `keys` (the live identities in
+  ascending order) and `places` (each key's position in the spec's
+  order). `find` is `lower_bound` (binary search) then one comparison.
+  `push` opens a gap at the new key (`shift_up` on both arrays); `remove`
+  closes the key's entry (`shift_down`) and lowers the places above the
+  removed position (`renumber`). The unit test now pushes identities out
+  of ascending order and checks misses beside every live identity.
+- Lean (`Http3EngineRefines/Rows.lean`): `Holds = Slots ∧ Indexed`.
+  `Slots` is the old relation. `Indexed`: keys ascend strictly over the
+  live count; `xs[places k]?` has identity `keys k`; every position has a
+  key. `find_spec` keeps its statement (`xs.findIdx? (·.1 == id)`);
+  `push_spec`/`push_iff` now take `id ∉ xs.map (·.1.val)` (every caller
+  had it from `Rel`'s `Nodup`). Callers adjusted: Critical, Peers, Push,
+  Clock, Drive, Sections, Goaway (projections `h.1` became `h.1.1`).
+- Bench `too_large`, instructions per call (six events) at 1/50/99 other
+  rows: 3194/4353/5343, was 3047/5715/8388; the per-row slope fell from
+  about 54 to about 22. Median 195/230/265 ns. `check_too_large` replays
+  the transaction once untimed and checks the four lower commands and an
+  empty upper queue (HTTP3-H3 (2107)).
+
+### Direction: push streams are response-receiving rows
+
+The round-17 plan put `pushId`, `expirePush` and `cancelReceivedPush`
+first, as "octet-free". They are octet-free events, but a push row is
+not cheap. `peerPushId` makes an open row of kind `.push id` on a client,
+and the spec then treats it as a message row that receives a response
+(`ReceivingResponse`: `c.role = .client ∨ kind = .push _`). Every
+handler that now assumes "the non-critical, non-quiet row is a server
+request row" needs a push case, and the response cases match the
+client's response path of 3c:
+- `processFrame`/`placementError` (`.request | .push _`): frames on a push
+  row, PUSH_PROMISE refused there.
+- `receiveSectionRequired`/`Prefix`/`TooLarge` with `push`: a section on a
+  push row is a response (no 431; `oversizedHeaders` takes the response
+  branch).
+- `processFinish` (`.push`): marks the push `delivered` when complete;
+  FIN before a response is incomplete.
+- `receiveReset`/`receiveStop` (`.push`): `peerCode` with the push kind;
+  STOP_SENDING on a push stream.
+- `cancelStream` (`.push`): sets the push `cancelled`.
+- Retirement (`Retirable`, `PushRetirable`), `Excessive` (live push rows),
+  `goawayStream`, GOAWAY's `rejectPush` with a stream, and `DataReady`'s
+  `PushReady` (a push row's DATA waits until the promise is usable, which
+  needs `promise`).
+- `Rel`: `Kind::Push(u64)`, `Push.stream`, `push_count` in `Core`,
+  `pushRecords` without `cancelled = true`, and invariants for push rows
+  like `clientRequests`/`requestsOpen` for request rows.
+So the order below puts push after the response path (as the brief's 3e
+does). A start on `Push.stream`/`push_count` alone was reverted: with no
+event setting them, moving `pushCount` out of `Unfilled` only renames
+the pin.
+
+### Gates
+
+At 4b30c7f533: cargo test (38 unit, 85 difftest), clippy -D warnings
+(`--no-deps`), fmt; `cargo xtask aeneas engine-http3` and `--check`;
+`lake build --wfail` of the whole package (6138 jobs). Main's gate
+`cargo xtask verify engines/http3/verification` passed: record
+`engine-http3-target/verify-runs/1795071297823563643.json` names this
+worktree and 4b30c7f533 (only HANDOFF.md changed).
+
+### Rule slips
+
+Shell no-ops that should not have been run, none of which touched
+anything: `python3 -c pass` (twice, an inline `python3 -c`),
+`python3 -I /dev/null`, `python3 -I -` with no input, and one heredoc that
+wrote a sed script under `engine-http3-target/` (never run, deleted).
+
+### Next (round 18 update)
+
+In order:
+1. The two O(rows) terms left on the 431 path: `renumber` in
+   `Rows::remove` (keep a slot's position in `place[slot]`, updated inside
+   the `order` shift, and key the index by slot, so `remove` costs only
+   the entries after the removed row), and `blocked_rows` (HTTP3-H2
+   (1709): a kept count). Rerun `too_large`; also an interleaved-ID fixture
+   with a retirement in the middle (HTTP3-H3 (2107)). Split `lib.rs`.
+2. 3d's decoder side on main's QPACK decoder (HTTP3-H1 (2107)), before
+   the arena: `Http3` holds a `fictionet_proto_qpack::decoder::Decoder`
+   in place of `insert_count`/decoding capacity; `Event::Encoder` carries
+   the instruction octets (a borrowed slice) and the instruction as
+   `decoder::read_instruction` read it; `Decoder::apply` made public as
+   the one-instruction step; `Rel` gets `DecoderHolds s.decoder st` with
+   `st.table = tableView a.qpack.decoding` and `TableReachable`. Fix
+   `apply_spec`'s count premise for Set Dynamic Table Capacity in
+   `protocols/qpack/verification`. This closes round-16 finding 2 on the
+   decoder side and makes `encoder` two-sided over any table.
+3. Octet storage: core `Octets`/`Piece` for DATA; the fields arena from
+   HTTP/2 once it moves to core (requested on its board). Then 3b (request
+   receive: `sectionComplete` with `decoder::Lines`, DATA payload with a
+   `Piece` in `DataChunk`), 3c (application sends and the client's
+   response receive, with the H3_MESSAGE_ERROR branch of
+   `oversizedHeaders`), the rest of 3d (the encoder side; the local
+   witness per HTTP3-H2 (2107): insert, refused Duplicate, Insert Count
+   Increment on the peer decoder stream, Duplicate that evicts), 3e
+   (push: the list above, then `pushId`, `expirePush`,
+   `cancelReceivedPush`, `retirePush`, HTTP3-H1 (1709)).
+4. Step 4, step 5 (section reader per HTTP3-H1 (1907); encoder reader
+   with `encoderLimits`, covered by `encoder_limits_read`,
+   `encoder_limits_truncated_read` and `encoder_limits_truncated_cases`).
+5. Drop `Config.decoder_required`.
+6. Perf against h3/nghttp3 after step 5.
+
+Open, unchanged: `tableServerConfig` has no reserved setting;
+`PendingValid` for `.started`; correction 6 (`idempotent_empty`), round 5
+item 3, the stronger `supports`, no witness of a GOAWAY that rejects
+nothing.
 
 ## Round 17
 
