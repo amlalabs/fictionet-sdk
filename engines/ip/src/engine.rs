@@ -2,13 +2,13 @@
 //! and the steps that do not read packets: settings, queries, route and
 //! Path MTU advice, the clock, and the queue drains.
 
-use fictionet_core::Queue;
 use fictionet_core::Stream;
+use fictionet_core::{Deque, Queue};
 
 use crate::buffer::Buffer;
 use crate::config::{self, Config, LOOPBACK6};
 use crate::send::sent_storage;
-use crate::types::{Address, Chain, END, Fifo, Held, LinkCast, Links, Rows};
+use crate::types::{Address, Chain, END, Held, LinkCast, Links, Rows};
 use crate::wire::{be32, be128, byte_at};
 
 /// A datagram for an upper layer (`StackBoundary.IpDelivery`). `header` is
@@ -411,7 +411,7 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) error_send_credit: u64,
     pub(crate) received: Queue<Output<B>, Q>,
     pub(crate) transmitted: Queue<Frame<B>, Q>,
-    pub(crate) icmp: Fifo<IcmpOutgoing<B>, Q>,
+    pub(crate) icmp: Deque<IcmpOutgoing<B>, Q>,
     /// Outstanding deliveries, oldest first along `delivered_chain`. A
     /// delivery's handle is its row and its serial (`serials`).
     pub(crate) delivered: Links<Delivery<B>, Q>,
@@ -426,8 +426,8 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) slot_chain: Chain,
     /// The fragments of every reassembly.
     pub(crate) fragments: Links<Fragment<B>, F>,
-    pub(crate) recent: Fifo<Recent, H>,
-    pub(crate) sent: Fifo<Sent<B>, H>,
+    pub(crate) recent: Deque<Recent, H>,
+    pub(crate) sent: Deque<Sent<B>, H>,
     pub(crate) paths: Rows<PathMtu, H>,
     pub(crate) routes: Rows<Route, H>,
     pub(crate) failed: Rows<Address, H>,
@@ -438,6 +438,21 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
 /// now`, computed without adding to a time, so every 64-bit clock works.
 pub(crate) fn passed(at: u64, life: u64, now: u64) -> bool {
     if at > now { false } else { now - at >= life }
+}
+
+/// Puts `item` at the back of a history ring; when the ring is full its
+/// oldest item goes first and is handed back (`IpSpec.Machine.record` keeps
+/// the newest `historyRows`). Only a ring with no slot hands `item` back.
+pub(crate) fn push_over<T, const N: usize>(ring: &mut Deque<T, N>, item: T) -> Option<T> {
+    let evicted = if ring.len() >= N {
+        ring.pop_front()
+    } else {
+        None
+    };
+    match ring.push_back(item) {
+        Ok(()) => evicted,
+        Err(item) => Some(item),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -835,7 +850,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             error_send_credit: credit,
             received: Queue::new(),
             transmitted: Queue::new(),
-            icmp: Fifo::new(),
+            icmp: Deque::new(),
             delivered: Links::new(),
             delivered_chain: Chain::EMPTY,
             serials: [0; Q],
@@ -843,8 +858,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             slots: Links::new(),
             slot_chain: Chain::EMPTY,
             fragments: Links::new(),
-            recent: Fifo::new(),
-            sent: Fifo::new(),
+            recent: Deque::new(),
+            sent: Deque::new(),
             paths: Rows::new(),
             routes: Rows::new(),
             failed: Rows::new(),
@@ -874,7 +889,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Whether an ICMP message waits for the encoder.
     pub fn holds_icmp(&self) -> bool {
-        !self.icmp.is_empty()
+        self.icmp.len() != 0
     }
 
     /// Whether `delta` more octets and records fit the storage budget.
@@ -1756,7 +1771,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     fn expire_recent(&mut self, now: u64) {
         while self.recent_expired(now) {
             let charge = self.recent_charge();
-            let _ = self.recent.pop();
+            let _ = self.recent.pop_front();
             self.release_storage(charge);
         }
     }
@@ -1772,7 +1787,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     fn expire_sent(&mut self, now: u64) {
         while self.sent_expired(now) {
             let charge = self.sent_charge();
-            let _ = self.sent.pop();
+            let _ = self.sent.pop_front();
             self.release_storage(charge);
         }
     }
@@ -2039,7 +2054,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             fragment: !r.ipv6,
         };
         let charge = 1 + outgoing_storage(&outgoing);
-        if self.icmp.push(outgoing).is_ok() {
+        if self.icmp.push_back(outgoing).is_ok() {
             self.storage += charge;
             if r.ipv6 {
                 self.error_credit -= 1000;
