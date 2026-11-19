@@ -3539,13 +3539,15 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (large : emtuS6 cfg s o.source o.destination < 40 + payload.length)
       (fragments : Fragments6 cfg s (o.request payload) id packets)
       (planned : Planned6 cfg s (o.request payload) packets)
+      (credit : o.error6 = true → 1000 ≤ s.errorSendCredit)
       (route : IcmpRoute cfg s o hop routes) :
       Transition cfg s .emitIcmp
         { s with
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩)
           icmpTransmitted := rest, routes := routes
           recent := s.recent ++ [(Key.v6 o.source o.destination id, s.now + max cfg.mdl 60000)]
-          sent := s.record cfg true packets }
+          sent := s.record cfg true packets
+          errorSendCredit := if o.error6 then s.errorSendCredit - 1000 else s.errorSendCredit }
   /-- No next hop: the message goes back up refused, as the request it
   stands for, whose payload is the encoded message (`IcmpEncoded`), the
   octets the sending transitions would have sent (RFC 1122 3.4: SEND may

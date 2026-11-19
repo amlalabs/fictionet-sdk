@@ -643,7 +643,7 @@ theorem admitted_no_route {cfg : Config} {m m' : Machine} {o : IcmpOutgoing}
       rw [head] at head2
       cases head2
       exact absurd ⟨hop, rs, route⟩ missing
-    | emitIcmp6Fragments o2 rest2 _ _ _ hop rs head2 _ _ _ _ _ _ route =>
+    | emitIcmp6Fragments o2 rest2 _ _ _ hop rs head2 _ _ _ _ _ _ _ route =>
       rw [head] at head2
       cases head2
       exact absurd ⟨hop, rs, route⟩ missing
