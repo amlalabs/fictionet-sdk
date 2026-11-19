@@ -189,10 +189,12 @@ structure Input4 (src dst : U32) (proto : U8) (header payload invoking : types.H
   quoted : 20 ≤ (held bytes invoking).length
   small : (held bytes payload).length + (held bytes invoking).length < 2 ^ 17
 
-/-- What `dispatch4` returns, against `IpSpec.Dispatch4` from a related
-state with no ICMP work: taken, a dispatch and its drain that fit, related
-to the engine after; refused, the engine unchanged while a dispatch and its
-drain exist and none of them fits (the spec's congested case). -/
+/-- What `dispatch4` returns from `s`, against `IpSpec.Dispatch4` from the
+spec start state `m` with no ICMP work: taken, a dispatch and its drain
+that fit, related to the engine after; refused, the engine unchanged while a
+dispatch and its drain exist and none of them fits (the spec's congested
+case). With `END`, `m` is related to `s`; with a held row, `m` is the state
+`Frees` names, `m.put k none` (`IpRustHeld4.dispatch4_frees`). -/
 def Dispatched {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (h payload : List UInt8) (fragmented reportable : Bool) (invoking : List UInt8)
     (r : Bool) (s' : engine.Ip B Q S F H) : Prop :=
