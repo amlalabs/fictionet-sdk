@@ -131,10 +131,12 @@ package ipSpec where
 @[default_target] lean_lib IpRustReport
 @[default_target] lean_lib IpRustReport6
 @[default_target] lean_lib IpRustReceive4
+@[default_target] lean_lib IpRustValidIcmp4
 @[default_target] lean_lib IpRustOptionArms4
 @[default_target] lean_lib IpRustDeliver
 @[default_target] lean_lib IpRustDispatch4
 @[default_target] lean_lib IpRustStamp4
+@[default_target] lean_lib IpRustWhole4
 @[default_target] lean_lib IpSendOptions4
 @[default_target] lean_lib IpRustTick
 @[default_target] lean_lib IpRustPortUnreachable
