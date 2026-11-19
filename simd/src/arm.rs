@@ -14,10 +14,10 @@ use crate::Bytes;
     target_feature = "neon"
 ))]
 use core::arch::aarch64::{
-    uint8x16_t, vaddv_u8, vandq_u8, vcombine_s8, vcombine_u8, vcreate_s8, vcreate_u8, vdupq_n_s32,
-    vdupq_n_u8, vget_high_u8, vget_low_u8, vgetq_lane_u64, vorrq_u8, vqtbl1q_u8,
-    vreinterpretq_u8_u32, vreinterpretq_u32_u8, vreinterpretq_u64_u8, vshlq_u8, vshlq_u32,
-    vshrq_n_u8,
+    uint8x16_t, vaddq_u8, vaddv_u8, vandq_u8, vceqq_u8, vcgtq_u8, vcombine_s8, vcombine_u8,
+    vcreate_s8, vcreate_u8, vdupq_n_s32, vdupq_n_u8, vget_high_u8, vget_low_u8, vgetq_lane_u64,
+    vorrq_u8, vqsubq_u8, vqtbl1q_u8, vreinterpretq_u8_u32, vreinterpretq_u32_u8,
+    vreinterpretq_u64_u8, vshlq_u8, vshlq_u32, vshrq_n_u8, vsubq_u8,
 };
 
 #[cfg(all(
@@ -79,6 +79,37 @@ target_instructions! {
         let low = u64::from(vaddv_u8(vget_low_u8(weighted)));
         let high = u64::from(vaddv_u8(vget_high_u8(weighted)));
         low | (high << 8)
+    }
+
+    fn add(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["neon", add_matches_plain] {
+        from_register(vaddq_u8(to_register(left), to_register(right)))
+    }
+
+    fn sub(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["neon", sub_matches_plain] {
+        from_register(vsubq_u8(to_register(left), to_register(right)))
+    }
+
+    fn subs(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["neon", subs_matches_plain] {
+        from_register(vqsubq_u8(to_register(left), to_register(right)))
+    }
+
+    fn and(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["neon", and_matches_plain] {
+        from_register(vandq_u8(to_register(left), to_register(right)))
+    }
+
+    fn eq(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["neon", eq_matches_plain] {
+        from_register(vceqq_u8(to_register(left), to_register(right)))
+    }
+
+    fn lt(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["neon", lt_matches_plain] {
+        // CMHI compares unsigned lanes; swapped operands implement less-than.
+        from_register(vcgtq_u8(to_register(right), to_register(left)))
     }
 
     fn or(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>

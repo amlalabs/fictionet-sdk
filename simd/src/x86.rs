@@ -5,12 +5,13 @@ use crate::Bytes;
 
 #[cfg(all(not(fictionet_model), target_arch = "x86_64", target_feature = "sse2"))]
 use core::arch::x86_64::{
-    __m128i, _mm_cvtsi64_si128, _mm_cvtsi128_si64, _mm_movemask_epi8, _mm_or_si128, _mm_set_epi64x,
-    _mm_sll_epi32, _mm_srl_epi32, _mm_unpackhi_epi64,
+    __m128i, _mm_add_epi8, _mm_and_si128, _mm_cmpeq_epi8, _mm_cmpgt_epi8, _mm_cvtsi64_si128,
+    _mm_cvtsi128_si64, _mm_movemask_epi8, _mm_or_si128, _mm_set_epi64x, _mm_set1_epi8,
+    _mm_sll_epi32, _mm_srl_epi32, _mm_sub_epi8, _mm_subs_epu8, _mm_unpackhi_epi64, _mm_xor_si128,
 };
 
 #[cfg(all(not(fictionet_model), target_arch = "x86_64", target_feature = "ssse3"))]
-use core::arch::x86_64::{_mm_and_si128, _mm_set1_epi8, _mm_shuffle_epi8};
+use core::arch::x86_64::_mm_shuffle_epi8;
 
 #[cfg(all(not(fictionet_model), target_arch = "x86_64", target_feature = "sse2"))]
 #[target_feature(enable = "sse2")]
@@ -43,6 +44,41 @@ target_instructions! {
     fn mask(value: Bytes<16>) -> u64
     => ["sse2", mask_matches_plain] {
         u64::from(_mm_movemask_epi8(to_register(value)).cast_unsigned())
+    }
+
+    fn add(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["sse2", add_matches_plain] {
+        from_register(_mm_add_epi8(to_register(left), to_register(right)))
+    }
+
+    fn sub(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["sse2", sub_matches_plain] {
+        from_register(_mm_sub_epi8(to_register(left), to_register(right)))
+    }
+
+    fn subs(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["sse2", subs_matches_plain] {
+        from_register(_mm_subs_epu8(to_register(left), to_register(right)))
+    }
+
+    fn and(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["sse2", and_matches_plain] {
+        from_register(_mm_and_si128(to_register(left), to_register(right)))
+    }
+
+    fn eq(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["sse2", eq_matches_plain] {
+        from_register(_mm_cmpeq_epi8(to_register(left), to_register(right)))
+    }
+
+    fn lt(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["sse2", lt_matches_plain] {
+        // Flipping each sign bit maps unsigned order to signed order.
+        // PCMPGTB compares the swapped operands to implement less-than.
+        let sign = _mm_set1_epi8(i8::MIN);
+        let left = _mm_xor_si128(to_register(left), sign);
+        let right = _mm_xor_si128(to_register(right), sign);
+        from_register(_mm_cmpgt_epi8(right, left))
     }
 
     fn or(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>

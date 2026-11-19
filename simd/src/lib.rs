@@ -9,5 +9,7 @@
 mod dispatch;
 pub mod plain;
 
-pub use dispatch::{FAST, mask, or_16, shl32_16, shr32_16, shuffle};
+pub use dispatch::{
+    FAST, add_16, and_16, eq_16, lt_16, mask, or_16, shl32_16, shr32_16, shuffle, sub_16, subs_16,
+};
 pub use plain::{Bytes, add, and, eq, load, lowest, lt, or, shl32, shr32, splat, store, sub, subs};

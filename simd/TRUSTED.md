@@ -10,6 +10,18 @@ body. The Aeneas translation sees the plain operations.
 
 | Operation | Target | Feature | Differential test | Instructions | Manual | Last hardware run |
 | --- | --- | --- | --- | --- | --- | --- |
+| `add` | `x86_64` | `sse2` | `add_matches_plain` | PADDB | [Intel SDM Vol. 2B, PADDB][intel] | pending |
+| `sub` | `x86_64` | `sse2` | `sub_matches_plain` | PSUBB | [Intel SDM Vol. 2B, PSUBB][intel] | pending |
+| `subs` | `x86_64` | `sse2` | `subs_matches_plain` | PSUBUSB | [Intel SDM Vol. 2B, PSUBUSB][intel] | pending |
+| `and` | `x86_64` | `sse2` | `and_matches_plain` | PAND | [Intel SDM Vol. 2B, PAND][intel] | pending |
+| `eq` | `x86_64` | `sse2` | `eq_matches_plain` | PCMPEQB | [Intel SDM Vol. 2B, PCMPEQB][intel] | pending |
+| `lt` | `x86_64` | `sse2` | `lt_matches_plain` | PXOR on both operands, PCMPGTB with swapped operands | [Intel SDM Vol. 2B, PXOR and PCMPGTB][intel] | pending |
+| `add` | `aarch64` | `neon` | `add_matches_plain` | ADD | [Arm ISA Guide, ADD][arm] | pending |
+| `sub` | `aarch64` | `neon` | `sub_matches_plain` | SUB | [Arm ISA Guide, SUB][arm] | pending |
+| `subs` | `aarch64` | `neon` | `subs_matches_plain` | UQSUB | [Arm ISA Guide, UQSUB][arm] | pending |
+| `and` | `aarch64` | `neon` | `and_matches_plain` | AND | [Arm ISA Guide, AND][arm] | pending |
+| `eq` | `aarch64` | `neon` | `eq_matches_plain` | CMEQ | [Arm ISA Guide, CMEQ][arm] | pending |
+| `lt` | `aarch64` | `neon` | `lt_matches_plain` | CMHI with swapped operands | [Arm ISA Guide, CMHI][arm] | pending |
 | `shuffle` | `x86_64` | `ssse3` | `shuffle_matches_plain` | PAND, PSHUFB | [Intel SDM Vol. 2B p. 4-413][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
 | `mask` | `x86_64` | `sse2` | `mask_matches_plain` | PMOVMSKB | [Intel SDM Vol. 2B p. 4-338][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
 | `or` | `x86_64` | `sse2` | `or_matches_plain` | POR | [Intel SDM Vol. 2B pp. 4-398–4-401][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
