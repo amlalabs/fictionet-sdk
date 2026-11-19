@@ -49,7 +49,7 @@ theorem mid_open {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkS
         (m.holds.val[k.pair.val]'(mid.pair_lt hk)).len.val 0).map (dueVal t e))
     (L7 : RInv u128Lt m'.firsts c.links.length)
     (L8 : ∀ j, j ≠ k.to.val → keyOf m'.firsts j = keyOf m.firsts j)
-    (L9 : (keyOf m'.firsts k.to.val).map (·.val) = (get l'.rows.val 0).map (fun d => d.due.val))
+    (L9 : (keyOf m'.firsts k.to.val).map (·.val) = (get l'.rows.val 0).map (fun d => d.deadline.val))
     (H1 : m'.holds.val = m.holds.val.set k.pair.val h') (H2 : h'.len.val = 0)
     (H3 : h'.next = (m.holds.val[k.pair.val]'(mid.pair_lt hk)).next)
     (H4 : h'.rows.val.length = (m.holds.val[k.pair.val]'(mid.pair_lt hk)).rows.val.length)

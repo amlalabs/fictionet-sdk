@@ -42,15 +42,15 @@ def serial.wrap_add
   let o ← serial.modulus BITS
   match o with
   | none => ok none
-  | some n =>
-    let i ← lift (UScalar.cast .U128 value)
-    if i >= n
+  | some size =>
+    let i ← lift (core.convert.num.FromU128U64.from value)
+    if i >= size
     then ok none
     else
-      let i1 ← lift (UScalar.cast .U128 value)
-      let i2 ← lift (UScalar.cast .U128 increment)
+      let i1 ← lift (core.convert.num.FromU128U64.from value)
+      let i2 ← lift (core.convert.num.FromU128U64.from increment)
       let i3 ← i1 + i2
-      let i4 ← i3 % n
+      let i4 ← i3 % size
       let i5 ← lift (UScalar.cast .U64 i4)
       ok (some i5)
 
@@ -64,9 +64,9 @@ def serial.add
   let o ← serial.modulus BITS
   match o with
   | none => ok none
-  | some n =>
-    let i ← lift (UScalar.cast .U128 increment)
-    let i1 ← n / 2#u128
+  | some size =>
+    let i ← lift (core.convert.num.FromU128U64.from increment)
+    let i1 ← size / 2#u128
     if i >= i1
     then ok none
     else serial.wrap_add BITS value increment
@@ -81,20 +81,20 @@ def serial.distance
   let o ← serial.modulus BITS
   match o with
   | none => ok none
-  | some n =>
-    let i ← lift (UScalar.cast .U128 first)
-    if i >= n
+  | some size =>
+    let i ← lift (core.convert.num.FromU128U64.from first)
+    if i >= size
     then ok none
     else
-      let i1 ← lift (UScalar.cast .U128 last)
-      if i1 >= n
+      let i1 ← lift (core.convert.num.FromU128U64.from last)
+      if i1 >= size
       then ok none
       else
-        let i2 ← lift (UScalar.cast .U128 last)
-        let i3 ← i2 + n
-        let i4 ← lift (UScalar.cast .U128 first)
+        let i2 ← lift (core.convert.num.FromU128U64.from last)
+        let i3 ← i2 + size
+        let i4 ← lift (core.convert.num.FromU128U64.from first)
         let i5 ← i3 - i4
-        let i6 ← i5 % n
+        let i6 ← i5 % size
         let i7 ← lift (UScalar.cast .U64 i6)
         ok (some i7)
 
@@ -108,23 +108,23 @@ def serial.compare
   let o ← serial.modulus BITS
   match o with
   | none => ok none
-  | some n =>
-    let i ← lift (UScalar.cast .U128 first)
-    if i >= n
+  | some size =>
+    let i ← lift (core.convert.num.FromU128U64.from first)
+    if i >= size
     then ok none
     else
-      let i1 ← lift (UScalar.cast .U128 last)
-      if i1 >= n
+      let i1 ← lift (core.convert.num.FromU128U64.from last)
+      if i1 >= size
       then ok none
       else
         if first = last
         then ok (some serial.Comparison.Equal)
         else
-          let half ← n / 2#u128
+          let half ← size / 2#u128
           if first < last
           then
             let i2 ← last - first
-            let gap ← lift (UScalar.cast .U128 i2)
+            let gap ← lift (core.convert.num.FromU128U64.from i2)
             if gap < half
             then ok (some serial.Comparison.Less)
             else
@@ -133,7 +133,7 @@ def serial.compare
               else ok (some serial.Comparison.Undefined)
           else
             let i2 ← first - last
-            let gap ← lift (UScalar.cast .U128 i2)
+            let gap ← lift (core.convert.num.FromU128U64.from i2)
             if gap > half
             then ok (some serial.Comparison.Less)
             else
@@ -151,13 +151,13 @@ def serial.signed_distance
   let o ← serial.modulus BITS
   match o with
   | none => ok none
-  | some n =>
+  | some size =>
     let o1 ← serial.distance BITS first last
     match o1 with
     | none => ok none
-    | some n1 =>
-      let offset ← lift (UScalar.cast .U128 n1)
-      let i ← n / 2#u128
+    | some n =>
+      let offset ← lift (core.convert.num.FromU128U64.from n)
+      let i ← size / 2#u128
       if offset < i
       then let i1 ← lift (UScalar.hcast .I128 offset)
            ok (some i1)
@@ -165,7 +165,7 @@ def serial.signed_distance
         if offset > i
         then
           let i1 ← lift (UScalar.hcast .I128 offset)
-          let i2 ← lift (UScalar.hcast .I128 n)
+          let i2 ← lift (UScalar.hcast .I128 size)
           let i3 ← i1 - i2
           ok (some i3)
         else ok none
@@ -180,14 +180,14 @@ def serial.in_window
   let o ← serial.modulus BITS
   match o with
   | none => ok false
-  | some n =>
-    let i ← lift (UScalar.cast .U128 length)
-    if i > n
+  | some size =>
+    let i ← lift (core.convert.num.FromU128U64.from length)
+    if i > size
     then ok false
     else
       let o1 ← serial.distance BITS start value
       match o1 with
       | none => ok false
-      | some n1 => ok (n1 < length)
+      | some n => ok (n < length)
 
 end fictionet_core

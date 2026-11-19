@@ -26,8 +26,8 @@ def paddingErrorFor (options : Options) (input : Input) : Bool :=
 
 def overloadedFor (s : State) (input : Input) : Bool := match input with
   | .receive f decoded =>
-    s.wire.length + s.events.length + s.processFields.length + s.fragments.length ≥ s.outputLimit ||
-    (s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ||
+    s.wire.length + s.events.length + s.processFields.length + s.fragments.frames ≥ s.outputLimit ||
+    s.fragments.bytes.length + fragmentSize f > s.blockLimit ||
     decoded.any (fun (fs : List Field) => (fs.map (fun field => field.name.length + field.value.length + 32)).sum > s.blockLimit)
   | _ => false
 
@@ -181,7 +181,7 @@ theorem reachable_settings_notices_within {σ : Type} (e : Engine σ) (ob : Obli
 theorem reachable_settings_counts {σ : Type} (e : Engine σ) (ob : Obligations e)
     (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) :
     (e.view s).engine.unacked.length ≤ (e.view s).engine.settingsLimit ∧
-    (e.view s).engine.settingsSentAt.length = (e.view s).engine.unacked.length ∧
+    (e.view s).engine.settingsSentAt.length ≤ (e.view s).engine.unacked.length ∧
     (e.view s).engine.unackedEntries.length = (e.view s).engine.unacked.length ∧
     (∀ entries ∈ (e.view s).engine.unackedEntries, 6 * entries.length ≤ MaxFrame) := by
   have bound := (reachable_settings_state_within e ob cfg s reachable).1.metadata

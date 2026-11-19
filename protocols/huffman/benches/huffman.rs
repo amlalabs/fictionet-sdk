@@ -148,7 +148,10 @@ fn decode_step_whole(bencher: Bencher, name: &str) {
         mut decoded,
         ..
     } = Valid::new(name);
-    let bench = Bench::new(bencher).case(name).bytes(wire.len());
+    let bench = Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(wire.len());
     checked!(bench, Ok(plain.len()), {
         decode_steps(black_box(&wire), wire.len().max(1), black_box(&mut decoded))
     });
@@ -163,7 +166,10 @@ fn decode_step_octets(bencher: Bencher, name: &str) {
         mut decoded,
         ..
     } = Valid::new(name);
-    let bench = Bench::new(bencher).case(name).bytes(wire.len());
+    let bench = Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(wire.len());
     checked!(bench, Ok(plain.len()), {
         decode_steps(black_box(&wire), 1, black_box(&mut decoded))
     });
@@ -178,7 +184,10 @@ fn decode_byte(bencher: Bencher, name: &str) {
         mut decoded,
         ..
     } = Valid::new(name);
-    let bench = Bench::new(bencher).case(name).bytes(wire.len());
+    let bench = Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(wire.len());
     checked!(bench, Ok(plain.len()), {
         decode_bytes(black_box(&wire), black_box(&mut decoded))
     });
@@ -222,7 +231,10 @@ fn encode_whole(bencher: Bencher, name: &str) {
         ..
     } = Valid::new(name);
     let room = encoded.len();
-    let bench = Bench::new(bencher).case(name).bytes(plain.len());
+    let bench = Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(plain.len());
     checked!(bench, wire.len(), {
         encode(black_box(&plain), room, black_box(&mut encoded))
     });
@@ -237,7 +249,10 @@ fn encode_octets(bencher: Bencher, name: &str) {
         mut encoded,
         ..
     } = Valid::new(name);
-    let bench = Bench::new(bencher).case(name).bytes(plain.len());
+    let bench = Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(plain.len());
     checked!(bench, wire.len(), {
         encode(black_box(&plain), 1, black_box(&mut encoded))
     });
@@ -258,7 +273,10 @@ fn httlib_encode(bencher: Bencher, name: &str) {
 #[divan::bench(args = VALID)]
 fn encoded_length(bencher: Bencher, name: &str) {
     let Valid { plain, wire, .. } = Valid::new(name);
-    let bench = Bench::new(bencher).case(name).bytes(plain.len());
+    let bench = Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(plain.len());
     checked!(bench, wire.len(), huffman::encoded_len(black_box(&plain)));
 }
 
@@ -280,7 +298,10 @@ fn invalid(name: &str) -> Vec<u8> {
 fn reject_byte(bencher: Bencher, name: &str) {
     let wire = invalid(name);
     let mut room = vec![0; wire.len() * 2 + 2];
-    let bench = Bench::new(bencher).case(name).bytes(wire.len());
+    let bench = Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(wire.len());
     checked!(bench, true, {
         decode_bytes(black_box(&wire), black_box(&mut room)).is_err()
     });

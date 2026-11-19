@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Layout
-public import FictionetCodec.Groups.layout_Wires
+public import FictionetCodec.Groups.layout_FieldPlace
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -253,4 +253,19 @@ theorem StringBody.work (body : StringBody input start ending scalars bytes spel
     simp only [List.length_cons]
     omega
 
+/-- Each decoded scalar requires at least one UTF-8 byte. -/
+theorem StringBody.scalar_count_le_bytes (body : StringBody input start ending scalars bytes spelling) :
+    scalars.length ≤ bytes := by
+  induction body with
+  | close _ _ => simp
+  | @scalar _ _ _ _ _ width _ _ _ _ _ _ _ measured _ ih =>
+    have positive : 0 < width.val := by
+      unfold lex.utf8_width at measured
+      repeat' split at measured
+      all_goals
+        rw [← ok_injective measured]
+        decide
+    simp only [List.length_cons]
+    omega
+
 end JsonProtoSpec
