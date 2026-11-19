@@ -37,3 +37,15 @@ package joseProto where
 @[default_target] lean_lib JoseIndexedHeader
 @[default_target] lean_lib JoseIndexedClaims
 @[default_target] lean_lib JoseJsonNames
+@[default_target] lean_lib JoseJsonLexemes
+@[default_target] lean_lib JoseDecodedIndex
+@[default_target] lean_lib JoseNumericDate
+@[default_target] lean_lib JoseNumericDateExamples
+@[default_target] lean_lib JoseDecodedClaims
+@[default_target] lean_lib JoseJwkSound
+@[default_target] lean_lib JoseJsonChainSplice
+@[default_target] lean_lib JoseJsonChains
+@[default_target] lean_lib JoseSnapshotChains
+@[default_target] lean_lib JoseJsonProgress
+@[default_target] lean_lib JoseJsonTotal
+@[default_target] lean_lib JoseJwkRoundtrip

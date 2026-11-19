@@ -11,11 +11,16 @@ use crate::socket::{
 };
 use crate::time::Instant;
 
+/// Names a socket in a [`SocketSet`]. A slot freed by
+/// [`SocketSet::remove`] is reused, so an old handle can name a later
+/// socket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Hash)]
 pub struct SocketHandle(usize);
 
 impl SocketHandle {
-    pub fn index(self) -> usize {
+    /// The socket's slot number in its set.
+    #[must_use]
+    pub const fn index(self) -> usize {
         self.0
     }
 }
@@ -55,6 +60,8 @@ impl<O> Default for SocketSet<'_, O> {
 }
 
 impl<'a, O: SegmentOptions> SocketSet<'a, O> {
+    /// Puts `socket` in the first free slot, or a new one, and returns its
+    /// handle. The socket counts as changed and is scheduled again.
     pub fn add(&mut self, socket: Socket<'a, O>) -> SocketHandle {
         let handle = if let Some((index, slot)) = self
             .sockets
@@ -75,16 +82,22 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
         handle
     }
 
+    /// The socket in this slot, if there is one.
+    #[must_use]
     pub fn get(&self, handle: SocketHandle) -> Option<&Socket<'a, O>> {
         self.sockets.get(handle.0)?.as_ref()
     }
 
+    /// The socket in this slot, if there is one, for changing. The socket
+    /// counts as changed and is scheduled again.
     pub fn get_mut(&mut self, handle: SocketHandle) -> Option<&mut Socket<'a, O>> {
         self.get(handle)?;
         self.mark(handle);
         self.sockets.get_mut(handle.0)?.as_mut()
     }
 
+    /// Takes the socket out of its slot and forgets every pending change,
+    /// readiness and deadline it had.
     pub fn remove(&mut self, handle: SocketHandle) -> Option<Socket<'a, O>> {
         let socket = self.sockets.get_mut(handle.0)?.take()?;
         self.dirty.retain(|&queued| queued != handle);
@@ -99,6 +112,7 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
         Some(socket)
     }
 
+    /// Every socket with its handle, in slot order.
     pub fn iter(&self) -> impl Iterator<Item = (SocketHandle, &Socket<'a, O>)> {
         self.sockets
             .iter()
@@ -106,16 +120,21 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
             .filter_map(|(i, slot)| slot.as_ref().map(|socket| (SocketHandle(i), socket)))
     }
 
+    /// The sockets changed since their change was last acknowledged, in the
+    /// order they changed or [`order_changed`](Self::order_changed) put them.
     pub fn changed(&self) -> impl ExactSizeIterator<Item = SocketHandle> + '_ {
         self.changed.iter().copied()
     }
 
+    /// Sorts the changed sockets by `key`.
     pub fn order_changed<K: Ord>(&mut self, mut key: impl FnMut(SocketHandle) -> K) {
         self.changed
             .make_contiguous()
             .sort_unstable_by_key(|&handle| key(handle));
     }
 
+    /// Adds the socket to the changed ones, at the end, unless it is already
+    /// there or the slot is empty.
     pub fn mark_changed(&mut self, handle: SocketHandle) {
         if self.get(handle).is_none() {
             return;
@@ -128,6 +147,7 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
         }
     }
 
+    /// Takes the socket off the changed ones.
     pub fn acknowledge_changed(&mut self, handle: SocketHandle) {
         if let Some(pending) = self.pending.get_mut(handle.0)
             && pending.changed
@@ -149,6 +169,8 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
         self.mark_changed(handle);
     }
 
+    /// Asks every socket marked since the last call when it next needs a
+    /// poll: now makes it ready, a time sets its deadline.
     pub fn schedule(&mut self, cx: &mut Context) {
         while let Some(handle) = self.dirty.pop_front() {
             if let Some(pending) = self.pending.get_mut(handle.0) {
@@ -185,6 +207,8 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
         }
     }
 
+    /// Schedules the marked sockets, makes ready every socket whose deadline
+    /// is at or before `now`, and returns how many are ready.
     pub fn prepare(&mut self, cx: &mut Context, now: Instant) -> usize {
         self.schedule(cx);
         while let Some(&(at, handle)) = self.deadlines.first() {
@@ -200,6 +224,9 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
         self.ready.len()
     }
 
+    /// The ready socket to serve next: the first after the one last
+    /// dispatched, wrapping around, so every ready socket gets its turn.
+    #[must_use]
     pub fn next_ready(&self) -> Option<SocketHandle> {
         self.served
             .and_then(|after| self.ready.range((Excluded(after), Unbounded)).next())
@@ -207,16 +234,24 @@ impl<'a, O: SegmentOptions> SocketSet<'a, O> {
             .copied()
     }
 
-    pub fn dispatched(&mut self, handle: SocketHandle, blocked: bool) {
+    /// Records that `handle` was served, so the next ready socket is the one
+    /// after it. If it was `blocked`, nothing changes: it comes next again while
+    /// it stays ready.
+    pub const fn dispatched(&mut self, handle: SocketHandle, blocked: bool) {
         if !blocked {
             self.served = Some(handle);
         }
     }
 
-    pub fn finish_egress(&mut self) {
+    /// Ends a round of dispatching: the next round starts from the first
+    /// ready socket.
+    pub const fn finish_egress(&mut self) {
         self.served = None;
     }
 
+    /// When a socket next needs a poll: the earliest deadline, or
+    /// the clock origin if a socket is ready now. `None` if neither.
+    #[must_use]
     pub fn next_deadline(&self) -> Option<Instant> {
         if self.ready.is_empty() {
             self.deadlines.first().map(|&(at, _)| at)

@@ -23,28 +23,7 @@ noncomputable section
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure}]
     Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def ssh_connection.BytewiseReadSignalName.byte.closure := Unit
-
-/-- [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{impl core::ops::function::FnOnce<(u64,), u64> for fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure}}::call_once]:
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-def
-  ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleU64U64.call_once
-  (c : ssh_connection.BytewiseReadSignalName.byte.closure)
-  (tupled_args : Std.U64) :
-  Result Std.U64
-  := do
-  ok tupled_args
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{impl core::ops::function::FnOnce<(u64,), u64> for fictionet_proto_ssh::ssh_connection::{impl fictionet_codec::parse::Bytewise for fictionet_proto_ssh::ssh_connection::ReadSignalName}::byte::{closure}}]
-    Source: 'protocols/ssh/src/ssh/connection.rs' -/
-@[reducible]
-def
-  ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleU64U64
-  : core.ops.function.FnOnce ssh_connection.BytewiseReadSignalName.byte.closure
-  Std.U64 Std.U64 := {
-  call_once :=
-    ssh_connection.BytewiseReadSignalName.byte.closure.Insts.CoreOpsFunctionFnOnceTupleU64U64.call_once
-}
+def ssh_connection.BytewiseReadSignalName.byte.closure :=
+  Std.U64 × Std.U8 × Bool
 
 end fictionet_proto_ssh

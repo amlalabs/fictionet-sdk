@@ -1034,24 +1034,29 @@ theorem decode_spec (sl : Slice U8) :
   obtain ⟨r1, hr1, hv1⟩ := fixed_spec sl
   rw [hr1, bind_ok]
   cases r1 with
-  | Err e => exact ⟨_, rfl, hv1⟩
+  | Err e =>
+    simp only [Library.result_branch_err, bind_ok, Library.result_residual_same]
+    exact ⟨_, rfl, hv1⟩
   | Ok hd =>
     obtain ⟨hf, hh⟩ := hv1
     have hl : 240 ≤ sl.val.length := by
       have := hf.long; simp [wire_length, Dhcp.optionsOffset] at this; omega
-    simp only
+    simp only [Library.result_branch_ok, bind_ok]
     obtain ⟨r2, hr2, hv2⟩ := areas_spec sl hf
     rw [hr2, bind_ok]
     cases r2 with
-    | Err e => exact ⟨_, rfl, hv2⟩
+    | Err e =>
+      simp only [Library.result_branch_err, bind_ok, Library.result_residual_same]
+      exact ⟨_, rfl, hv2⟩
     | Ok p =>
       obtain ⟨o, j⟩ := p
       obtain ⟨fs, ss, ha, h52, hcj⟩ := hv2
-      simp only
+      simp only [Library.result_branch_ok, bind_ok]
       obtain ⟨r3, hr3, hv3⟩ := kind_spec j _ hcj
       simp only [uncurry, hr3, bind_ok]
       cases r3 with
       | Ok k =>
+        simp only [Library.result_branch_ok, bind_ok]
         obtain ⟨v, hv, hdec⟩ := hv3
         obtain ⟨rd, hrd, hmsg⟩ := decode_ok _ hf _ fs ss ha h52 v hv _ hdec
         refine ⟨_, rfl, rd, hrd, ?_, ?_⟩
@@ -1061,6 +1066,7 @@ theorem decode_spec (sl : Slice U8) :
           rw [hmsg]
           exact hv
       | Err e =>
+        simp only [Library.result_branch_err, bind_ok, Library.result_residual_same]
         refine ⟨_, rfl, ?_⟩
         cases e with
         | NoMessageType => exact decode_noType _ hf _ fs ss ha h52 hv3

@@ -18,8 +18,13 @@ public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoTls.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
-public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_Extension
+public import FictionetProtoTls.Groups.tls_Error
+public import FictionetProtoTls.Groups.tls_Extension_CODEC_Seen
+public import FictionetProtoTls.Groups.tls_Extension_CODEC_Parts
+public import FictionetProtoTls.Groups.tls_Extension_CODEC_Seen_Insts_CoreCloneClone_clone
+public import FictionetProtoTls.Groups.tls_Extension_Insts_Fictionet_codecLayoutWritesPairIntU16BePairPrefixedIntU16BeTupleFlawSeenPartsPairU16PairSpanTuple_from_values
+public import FictionetProtoTls.Groups.tls_Extensions
 public import FictionetProtoTls.Groups.tls_mark_extension
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

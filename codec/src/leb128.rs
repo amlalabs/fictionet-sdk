@@ -4,12 +4,20 @@ use crate::view::{Name, Place, Value, View};
 use crate::{Emit, Fed, Parse};
 use fictionet_core::{SM, Source, Time};
 
+/// Why bytes are not an unsigned LEB128 number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leb128Error {
+    /// The number has more bytes than the parser allows, does not fit a
+    /// `u64`, or is larger than the limit.
     Large,
+    /// The input ended before the last byte, the one with the top bit
+    /// clear.
     Cut,
 }
 
+/// Reads one unsigned LEB128 number: seven bits per byte, least significant
+/// first, with the top bit set on every byte but the last. Forms longer
+/// than the shortest are taken.
 #[derive(Clone, Copy, Debug)]
 pub struct Leb128 {
     most_bytes: u8,
@@ -20,6 +28,9 @@ pub struct Leb128 {
     out: Option<Result<Fed<u64>, Leb128Error>>,
 }
 impl Leb128 {
+    /// A parser at the start of a number of at most `most_bytes` bytes,
+    /// and never more than ten, whose value is at most `most`.
+    #[must_use]
     pub const fn new(most_bytes: u8, most: u64) -> Self {
         Self {
             most_bytes,
@@ -105,8 +116,9 @@ pub struct PutLeb128 {
 
 impl PutLeb128 {
     /// An emitter with all of `value` left to write.
+    #[must_use]
     pub const fn new(value: u64) -> Self {
-        PutLeb128 { value, done: false }
+        Self { value, done: false }
     }
 }
 
@@ -132,22 +144,26 @@ impl Emit for PutLeb128 {
 
 /// Maps a signed 64-bit number to an unsigned one, so that numbers near
 /// zero of either sign are small.
+#[must_use]
 pub const fn zigzag_encode64(value: i64) -> u64 {
     ((value << 1) ^ (value >> 63)) as u64
 }
 
 /// The signed number that [`zigzag_encode64`] mapped to `value`.
+#[must_use]
 pub const fn zigzag_decode64(value: u64) -> i64 {
     ((value >> 1) as i64) ^ -((value & 1) as i64)
 }
 
 /// Maps a signed 32-bit number to an unsigned one, so that numbers near
 /// zero of either sign are small.
+#[must_use]
 pub const fn zigzag_encode32(value: i32) -> u32 {
     ((value << 1) ^ (value >> 31)) as u32
 }
 
 /// The signed number that [`zigzag_encode32`] mapped to `value`.
+#[must_use]
 pub const fn zigzag_decode32(value: u32) -> i32 {
     ((value >> 1) as i32) ^ -((value & 1) as i32)
 }

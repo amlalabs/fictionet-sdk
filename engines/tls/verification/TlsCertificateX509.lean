@@ -72,9 +72,10 @@ theorem certificateFailure_revoked_sound {k : Crypto} {cfg : Config} {c : State}
     have alert : x509Alert failure = 44 := by simpa using refused
     have revoked : failure = .revoked := by cases failure <;> first | rfl | (simp [x509Alert] at alert)
     subst revoked
-    rcases services.2.2.2.1.failure _ _ _ _ validated with h | found
+    rcases services.2.2.2.1.failure _ _ _ _ validated with ⟨h, _⟩ | found | ⟨h, _⟩
     · cases h
     · exact found
+    · cases h
 
 open X509Spec.Path in
 /-- A server whose X.509 service validates a client's path accepts that
@@ -139,58 +140,6 @@ theorem x509_client_certificate_accepted :
   refine ⟨k, cfg, {}, cert, services, rfl, rfl, ?_, rfl, accepted.1⟩
   simp [cert, entries]
 
-open Classical in
-/-- A path validation service that reports the path algorithm's own failure.
-It returns a validated path's result when one authenticates the peer. When
-none does, it reports `revoked` if some selectable path fails with it (RFC
-8446 section 6.2 names certificate_revoked for that case), else the failure
-of some selectable path, and `pathInput` when no path can be selected. It
-meets `ServiceOk` for any policy and trust store. -/
-noncomputable def x509ReportingService (policy : X509Spec.Path.Config)
-    (store : X509Spec.Path.TlsCertificate.TrustStore) (time : X509Spec.DateTime)
-    (peer : X509Spec.Path.TlsCertificate.Peer) (entries : List Bytes) :
-    Except X509Spec.Path.Failure X509Spec.Path.Result :=
-  if found : ∃ result, X509Spec.Path.TlsCertificate.Authenticated policy store time peer entries result
-  then .ok found.choose
-  else if ∃ anchor path, X509Spec.Path.TlsCertificate.SelectedPath store entries anchor path ∧
-      X509Spec.Path.validate policy anchor time path = .error .revoked
-  then .error .revoked
-  else if failed : ∃ failure anchor path, X509Spec.Path.TlsCertificate.SelectedPath store entries
-      anchor path ∧ X509Spec.Path.validate policy anchor time path = .error failure
-  then .error failed.choose
-  else .error .pathInput
-
-theorem x509ReportingService_ok (policy : X509Spec.Path.Config)
-    (store : X509Spec.Path.TlsCertificate.TrustStore) :
-    X509Spec.Path.TlsCertificate.ServiceOk policy store (x509ReportingService policy store) where
-  sound time peer entries result checked := by
-    unfold x509ReportingService at checked
-    split at checked
-    · rename_i found
-      cases checked
-      exact found.choose_spec
-    · split at checked
-      · cases checked
-      · split at checked <;> cases checked
-  complete time peer entries found := by
-    unfold x509ReportingService
-    rw [dite_eq_left found]
-    exact ⟨_, rfl⟩
-  failure time peer entries f checked := by
-    unfold x509ReportingService at checked
-    split at checked
-    · cases checked
-    · split at checked
-      · rename_i revoked
-        cases checked
-        exact Or.inr revoked
-      · split at checked
-        · rename_i failed
-          cases checked
-          exact Or.inr failed.choose_spec
-        · cases checked
-          exact Or.inl rfl
-
 open X509Spec.Path in
 /-- The hypotheses of `certificateFailure_revoked_sound` are met: a server
 with the example X.509 store, a status source that reports the example leaf
@@ -208,7 +157,7 @@ theorem x509_revoked_client_certificate_refused :
   let store : X509Spec.Path.TlsCertificate.TrustStore := ⟨[Examples.anchor], []⟩
   let time := Examples.day 2
   let entries := [Examples.leaf.encode]
-  let k : Crypto := { HandshakeExample.crypto with x509 := x509ReportingService policy store }
+  let k : Crypto := { HandshakeExample.crypto with x509 := HandshakeExample.x509Service policy store }
   let cfg : Config := { HandshakeExample.config with
     side := .server, allowUnauthenticatedClient := false, x509 := policy, trustStore := store,
     utc := fun _ => time }
@@ -216,7 +165,7 @@ theorem x509_revoked_client_certificate_refused :
   have base := HandshakeExample.supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have signatures : policy.signature = Examples.config.signature := rfl
   have services : CertificateServicesOk k cfg :=
-    ⟨base.1, base.2.1, base.2.2.1, x509ReportingService_ok policy store,
+    ⟨base.1, base.2.1, base.2.2.1, HandshakeExample.x509Service_ok policy store,
       fun _ _ _ _ accepted => by
         rw [signatures] at accepted
         rw [Examples.config_signature_oid accepted]; decide⟩
@@ -226,8 +175,8 @@ theorem x509_revoked_client_certificate_refused :
   have validated : x509Validation k cfg ({} : State) .client cert = .error .revoked := by
     unfold x509Validation
     rw [entriesOf]
-    change x509ReportingService policy store time (x509Peer cfg .client) entries = _
-    unfold x509ReportingService
+    change HandshakeExample.x509Service policy store time (x509Peer cfg .client) entries = _
+    unfold HandshakeExample.x509Service
     rw [dite_eq_right (Examples.revoked_leaf_unauthenticated time _),
       ite_eq_left ⟨Examples.anchor, path, selected, revoked⟩]
   have refused : certificateFailure k cfg ({} : State) .client cert = some 44 := by
@@ -242,7 +191,6 @@ theorem x509_revoked_client_certificate_refused :
 #print axioms certificateFailure_x509_complete
 #print axioms x509_client_certificate_accepted
 #print axioms certificateFailure_revoked_sound
-#print axioms x509ReportingService_ok
 #print axioms x509_revoked_client_certificate_refused
 
 end TlsEngine

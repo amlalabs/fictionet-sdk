@@ -11,6 +11,7 @@ public import FictionetCodec.Groups.view_Value
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_show_event_closure_2
 public import FictionetProtoX509.Groups.x509_Get_show_event_closure_1
 @[expose] public section

@@ -203,7 +203,9 @@ theorem configure_source_spec {G R : Type} (copy : core.marker.Copy T)
   | none => exact ⟨none, rows', by simp [routes.Router.configure, hfill], hf⟩
   | some t =>
     exact ⟨some { table := t, generated := gen }, rows',
-      by simp [routes.Router.configure, hfill], hf.1, rfl, hf.2⟩
+      by simp [routes.Router.configure, hfill,
+        routes.Router.configure.closure.Insts.CoreOpsFunctionFnOnceTupleRouteTableRouter.call_once],
+      hf.1, rfl, hf.2⟩
 
 theorem replace_source_spec {G R : Type} (copy : core.marker.Copy T)
     (genInst : Source G routes.Prefix) (copyG : core.marker.Copy G)

@@ -12,14 +12,39 @@ members = [
     "engines",
     "engines/udp",
     "engines/link",
+    "engines/mptcp",
     "engines/modbus",
     "engines/http1",
+    "engines/tcp",
+    "engines/ip",
+    "engines/http2",
+    "engines/http3",
+    "engines/dns",
+    "engines/ssh",
     "engines/dhcp",
     "engines/tcp-shape",
     "engines/tls-shape",
+    "engines/tls-engine",
     "engines/quic-shape",
 ]
 resolver = "3"
+
+# Every crate takes these with `[lints] workspace = true`. Function size limits
+# are in clippy.toml. A translated crate allows, at the top of its lib.rs, the
+# lints whose fix Aeneas cannot translate, each with the Aeneas limit named.
+[workspace.lints.rust]
+# Deny, not forbid: bench-support reads the CPU's instruction counter through
+# libc, and allows unsafe code at those two calls only.
+unsafe_code = "deny"
+missing_docs = "deny"
+unused_qualifications = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fuzzing)"] }
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
 
 [workspace.package]
 version = "0.1.0"
@@ -48,3 +73,8 @@ opt-level = 1
 overflow-checks = true
 lto = "fat"
 codegen-units = 1
+
+# The internet-checksum crate, in the codec's checksum comparison, as its
+# users build it: without overflow checks.
+[profile.bench.package.internet-checksum]
+overflow-checks = false

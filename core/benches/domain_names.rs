@@ -6,9 +6,10 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_core::domain_names::{
-    Label, PresentedIdentifiers, ServerName, absolute_host_name, case_equal, common_name_match,
-    dns_id_match, host_name, http_host, http_uri_host, name_valid, preferred_name, reg_name,
-    same_name, same_reg_name, sni_host_name, sni_list_valid, uncompressed,
+    Label, Presence, PresentedIdentifiers, ServerName, absolute_host_name, case_equal,
+    common_name_match, dns_id_match, host_name, http_host, http_uri_host, name_valid,
+    preferred_name, reg_name, same_name, same_reg_name, sni_host_name, sni_list_valid,
+    uncompressed,
 };
 use std::hint::black_box;
 
@@ -18,7 +19,7 @@ fn main() {
 
 /// The Host field and URI host checks.
 #[divan::bench(args = ["normal", "literal", "groups", "future", "name"])]
-fn host(bencher: Bencher, case: &str) {
+fn host(bencher: Bencher<'_, '_>, case: &str) {
     let mut groups = [b':'; 4096];
     groups[0] = b'[';
     for position in (1..4094).step_by(2) {
@@ -40,6 +41,7 @@ fn host(bencher: Bencher, case: &str) {
         assert!(http_host(bytes), "a valid Host field");
     }
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .bytes(bytes.len())
         .run(|| (http_host(black_box(bytes)), http_uri_host(black_box(bytes))));
@@ -47,7 +49,7 @@ fn host(bencher: Bencher, case: &str) {
 
 /// Certificate identity and common-name fallback matches.
 #[divan::bench(args = ["normal", "maximal", "hostile", "oversized"])]
-fn identity(bencher: Bencher, case: &str) {
+fn identity(bencher: Bencher<'_, '_>, case: &str) {
     let mut reference = [b'a'; 253];
     let mut presented = [b'A'; 253];
     for position in [63, 127, 191] {
@@ -69,12 +71,13 @@ fn identity(bencher: Bencher, case: &str) {
         assert!(dns_id_match(left, right));
     }
     let absent = PresentedIdentifiers {
-        dns_id: false,
-        srv_id: false,
-        uri_id: false,
-        supported_application_id: false,
+        dns_id: Presence::Absent,
+        srv_id: Presence::Absent,
+        uri_id: Presence::Absent,
+        supported_application_id: Presence::Absent,
     };
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .bytes(left.len() + right.len())
         .run(|| {
@@ -87,7 +90,7 @@ fn identity(bencher: Bencher, case: &str) {
 
 /// URI reg-name validation and comparison.
 #[divan::bench(args = ["normal", "hostile"])]
-fn reg(bencher: Bencher, case: &str) {
+fn reg(bencher: Bencher<'_, '_>, case: &str) {
     let mut hostile = [b'a'; 4096];
     hostile[4095] = b'%';
     let bytes: &[u8] = match case {
@@ -95,23 +98,27 @@ fn reg(bencher: Bencher, case: &str) {
         _ => &hostile,
     };
     assert_eq!(reg_name(bytes), case == "normal");
-    Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        (
-            reg_name(black_box(bytes)),
-            same_reg_name(black_box(bytes), black_box(bytes)),
-        )
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            (
+                reg_name(black_box(bytes)),
+                same_reg_name(black_box(bytes), black_box(bytes)),
+            )
+        });
 }
 
 /// SNI list checks: one name, 256 entries, 257 entries.
 #[divan::bench(args = ["normal", "maximal", "hostile"])]
-fn sni(bencher: Bencher, case: &str) {
+fn sni(bencher: Bencher<'_, '_>, case: &str) {
     let normal = [ServerName {
         name_type: 0,
         payload: b"WWW.example.com",
     }];
     let hostile: [ServerName<'_>; 257] = core::array::from_fn(|index| ServerName {
-        name_type: index as u8,
+        name_type: index.to_le_bytes()[0],
         payload: b"a",
     });
     let names: &[ServerName<'_>] = match case {
@@ -123,6 +130,7 @@ fn sni(bencher: Bencher, case: &str) {
         assert!(sni_list_valid(names));
     }
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .items(names.len())
         .run(|| sni_list_valid(black_box(names)));
@@ -130,7 +138,7 @@ fn sni(bencher: Bencher, case: &str) {
 
 /// Wire encoding of 3, 127 and 128 labels.
 #[divan::bench(args = ["normal", "maximal", "hostile"])]
-fn encode(bencher: Bencher, case: &str) {
+fn encode(bencher: Bencher<'_, '_>, case: &str) {
     let normal = [
         Label { octets: b"WWW" },
         Label { octets: b"Example" },
@@ -147,6 +155,7 @@ fn encode(bencher: Bencher, case: &str) {
         assert_eq!(&wire[..length], b"\x03WWW\x07Example\x03Com\x00");
     }
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .items(labels.len())
         .run(|| uncompressed(black_box(labels)));
@@ -154,7 +163,7 @@ fn encode(bencher: Bencher, case: &str) {
 
 /// Four text syntax checks of one name.
 #[divan::bench(args = ["normal", "hostile", "address"])]
-fn text(bencher: Bencher, case: &str) {
+fn text(bencher: Bencher<'_, '_>, case: &str) {
     let mut hostile = [b'a'; 253];
     for position in [63, 127, 191] {
         hostile[position] = b'.';
@@ -168,19 +177,23 @@ fn text(bencher: Bencher, case: &str) {
     if case == "normal" {
         assert!(host_name(bytes) && preferred_name(bytes) && sni_host_name(bytes));
     }
-    Bench::new(bencher).case(case).bytes(bytes.len()).run(|| {
-        (
-            preferred_name(black_box(bytes)),
-            host_name(black_box(bytes)),
-            absolute_host_name(black_box(bytes)),
-            sni_host_name(black_box(bytes)),
-        )
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .bytes(bytes.len())
+        .run(|| {
+            (
+                preferred_name(black_box(bytes)),
+                host_name(black_box(bytes)),
+                absolute_host_name(black_box(bytes)),
+                sni_host_name(black_box(bytes)),
+            )
+        });
 }
 
 /// Label validation and comparison: two labels, or 128.
 #[divan::bench(args = ["normal", "hostile"])]
-fn name(bencher: Bencher, case: &str) {
+fn name(bencher: Bencher<'_, '_>, case: &str) {
     let normal = [Label { octets: b"WWW" }, Label { octets: b"Example" }];
     let lower = [Label { octets: b"www" }, Label { octets: b"example" }];
     let hostile: [Label<'_>; 128] = core::array::from_fn(|_| Label { octets: b"a" });
@@ -191,18 +204,22 @@ fn name(bencher: Bencher, case: &str) {
     if case == "normal" {
         assert!(name_valid(left) && same_name(left, right));
     }
-    Bench::new(bencher).case(case).items(left.len()).run(|| {
-        (
-            name_valid(black_box(left)),
-            same_name(black_box(left), black_box(right)),
-        )
-    });
+    Bench::new(bencher)
+        .steady_state()
+        .case(case)
+        .items(left.len())
+        .run(|| {
+            (
+                name_valid(black_box(left)),
+                same_name(black_box(left), black_box(right)),
+            )
+        });
 }
 
 /// Case-insensitive equality: a short name, 253 octets differing only in
 /// the last, and 253 equal octets.
 #[divan::bench(args = ["normal", "hostile", "equal"])]
-fn equal(bencher: Bencher, case: &str) {
+fn equal(bencher: Bencher<'_, '_>, case: &str) {
     let mut left = [b'a'; 253];
     let mut right = [b'A'; 253];
     let (left, right): (&[u8], &[u8]) = match case {
@@ -216,6 +233,7 @@ fn equal(bencher: Bencher, case: &str) {
     };
     assert_eq!(case_equal(left, right), case != "hostile");
     Bench::new(bencher)
+        .steady_state()
         .case(case)
         .bytes(left.len())
         .run(|| case_equal(black_box(left), black_box(right)));

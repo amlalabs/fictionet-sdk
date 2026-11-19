@@ -12,6 +12,7 @@ use fictionet_proto_huffman::huffman;
 use fictionet_proto_prefix_int::prefix_int;
 use fictionet_proto_prefix_int::prefix_int::{Integer, PutInteger};
 
+/// Per-entry accounting overhead in octets (RFC 7541 §4.1).
 pub const ENTRY_OVERHEAD: usize = 32;
 
 const STATIC_BYTES: [u8; 684] = *b":authority:methodGET:methodPOST:path/:path/index.html:schemehttp:schemehttps:status200:status204:status206:status304:status400:status404:status500accept-charsetaccept-encodinggzip, deflateaccept-languageaccept-rangesacceptaccess-control-allow-originageallowauthorizationcache-controlcontent-dispositioncontent-encodingcontent-languagecontent-lengthcontent-locationcontent-rangecontent-typecookiedateetagexpectexpiresfromhostif-matchif-modified-sinceif-none-matchif-rangeif-unmodified-sincelast-modifiedlinklocationmax-forwardsproxy-authenticateproxy-authorizationrangerefererrefreshretry-afterserverset-cookiestrict-transport-securitytransfer-encodinguser-agentvaryviawww-authenticate";
@@ -82,44 +83,48 @@ const STATIC_ROWS: [(u16, u16, u16, u16); 61] = [
 
 /// The static table (RFC 7541 Appendix A): the name and value at `index`,
 /// which counts from 1, if there is one.
-fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
+pub fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
     if index == 0 || index > STATIC_ROWS.len() as u64 {
         return None;
     }
-    let &(name_start, name_len, value_start, value_len) =
-        match STATIC_ROWS.get((index - 1) as usize) {
-            Some(row) => row,
-            None => return None,
-        };
+    let Some(&(name_start, name_len, value_start, value_len)) =
+        STATIC_ROWS.get((index - 1) as usize)
+    else {
+        return None;
+    };
     let name_start = usize::from(name_start);
-    let name_end = match name_start.checked_add(usize::from(name_len)) {
-        Some(end) => end,
-        None => return None,
+    let Some(name_end) = name_start.checked_add(usize::from(name_len)) else {
+        return None;
     };
     let value_start = usize::from(value_start);
-    let value_end = match value_start.checked_add(usize::from(value_len)) {
-        Some(end) => end,
-        None => return None,
+    let Some(value_end) = value_start.checked_add(usize::from(value_len)) else {
+        return None;
     };
-    let name = match STATIC_BYTES.get(name_start..name_end) {
-        Some(name) => name,
-        None => return None,
+    let Some(name) = STATIC_BYTES.get(name_start..name_end) else {
+        return None;
     };
-    let value = match STATIC_BYTES.get(value_start..value_end) {
-        Some(value) => value,
-        None => return None,
+    let Some(value) = STATIC_BYTES.get(value_start..value_end) else {
+        return None;
     };
     Some((name, value))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// HPACK wire parsing or emission error.
 pub enum Error {
+    /// The input ended inside a representation.
     Cut,
+    /// A prefix integer exceeded its allowed range.
     Integer,
+    /// A string length or position exceeded its allowed range.
     TooLong,
+    /// The string contained invalid HPACK Huffman coding.
     Huffman,
+    /// An indexed field used the reserved zero index.
     Index,
+    /// A table size update appeared after a header field.
     SizeUpdateOrder,
+    /// The span of the string fell outside the input.
     Text,
 }
 impl From<prefix_int::Error> for Error {
@@ -146,16 +151,24 @@ impl core::fmt::Display for Error {
 impl core::error::Error for Error {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One HPACK string literal and its encoding flag.
 pub struct Literal {
+    /// Span of the encoded string in the supplied bytes.
     pub value: Span,
+    /// Whether the span contains HPACK Huffman coding.
     pub huffman: bool,
 }
+/// Incremental emitter for the string length and encoded bytes.
 pub type PutText<'a> = Seq<PutInteger, huffman::Body<'a>>;
 impl Literal {
     /// Writes the wire span, including its existing Huffman coding.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the span is outside the input or its length does not fit the wire format.
     pub fn emitter<'a>(&self, input: &'a [u8]) -> Result<PutText<'a>, Error> {
         let bytes = self.value.of(input).ok_or(Error::Text)?;
-        if bytes.len() as u128 > u64::MAX as u128 {
+        if bytes.len() as u128 > u128::from(u64::MAX) {
             return Err(Error::TooLong);
         }
         let length = bytes.len() as u64;
@@ -175,6 +188,7 @@ enum TextState {
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Incremental parser for an HPACK string literal.
 pub struct LiteralParser {
     length: Integer,
     decode: huffman::Decode,
@@ -186,6 +200,8 @@ pub struct LiteralParser {
     out: Option<Result<Fed<Literal>, Error>>,
 }
 impl LiteralParser {
+    /// Creates a parser before the first length octet.
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             length: Integer::new(7),
@@ -281,9 +297,6 @@ impl Bytewise for LiteralParser {
             self.state = TextState::Given;
             self.out = Some(Err(error));
         }
-        if self.out.is_some() {
-            return;
-        }
     }
 
     fn run(&mut self, bytes: &[u8]) -> usize {
@@ -343,9 +356,13 @@ impl Parse for LiteralParser {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Indexing instruction carried by a literal field.
 pub enum Indexing {
+    /// Insert the field into the dynamic table.
     Incremental,
+    /// Leave the field out of the dynamic table.
     Without,
+    /// Leave the field out of the table and never index it when forwarding.
     Never,
 }
 impl Indexing {
@@ -365,30 +382,49 @@ impl Indexing {
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A field name supplied as a table index or a string.
 pub enum Name {
+    /// One-based index into the combined static and dynamic tables.
     Index(u64),
+    /// Encoded string carrying the name.
     Literal(Literal),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One representation in an HPACK header block.
 pub enum Representation {
+    /// A complete field referenced by its table index.
     Indexed(u64),
+    /// A new dynamic table size limit in octets.
     SizeUpdate(u64),
+    /// A field whose value is a literal string.
     Literal {
+        /// Indexed or literal field name.
         name: Name,
+        /// Encoded string carrying the value.
         value: Literal,
+        /// Indexing instruction for the field.
         indexing: Indexing,
     },
+    /// End of the header block. This event occupies no wire octets.
     End,
 }
 
+/// Incremental emitter for one HPACK representation.
 pub enum Put<'a> {
+    /// Emitter for a complete field index.
     Indexed(PutInteger),
+    /// Emitter for the new dynamic table size limit.
     SizeUpdate(PutInteger),
+    /// Emitter for a literal field.
     Literal {
+        /// Indexed name, or zero when a string supplies the name.
         index: PutInteger,
+        /// Name string emitter when the name is literal.
         name: Option<PutText<'a>>,
+        /// Field value string emitter.
         value: PutText<'a>,
     },
+    /// Completed block with no more octets to emit.
     End,
 }
 impl Emit for Put<'_> {
@@ -415,6 +451,11 @@ impl Emit for Put<'_> {
     }
 }
 impl Representation {
+    /// Prepares this representation for incremental emission.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if an index, integer, or borrowed string span is invalid.
     pub fn emitter<'a>(&self, input: &'a [u8]) -> Result<Put<'a>, Error> {
         Ok(match *self {
             Self::End => Put::End,
@@ -458,6 +499,7 @@ enum Kind {
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Incremental parser for the representations in one HPACK header block.
 pub struct Representations {
     strings: LiteralParser,
     number: Integer,
@@ -470,6 +512,8 @@ pub struct Representations {
     out: Option<Result<Fed<Representation>, Error>>,
 }
 impl Representations {
+    /// Creates a parser before the first representation.
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             strings: LiteralParser::new(),
@@ -483,7 +527,7 @@ impl Representations {
             out: None,
         }
     }
-    fn emit(&mut self, value: Representation) {
+    const fn emit(&mut self, value: Representation) {
         self.state = State::Start;
         self.out = Some(Ok(Fed::More(value)));
     }
@@ -680,16 +724,13 @@ fn show_literal<V: View>(name: &'static str, literal: Literal, place: Place<'_>,
     view.close();
 }
 fn literal_value(span: Span, input: &[u8], huffman: bool) -> Value<'_> {
+    let Some(bytes) = span.of(input) else {
+        return Value::Missing;
+    };
     if huffman {
-        match span.of(input) {
-            Some(bytes) => Value::Bytes(bytes),
-            None => Value::Missing,
-        }
+        Value::Bytes(bytes)
     } else {
-        match span.of(input) {
-            Some(bytes) => Value::Text(bytes),
-            None => Value::Missing,
-        }
+        Value::Text(bytes)
     }
 }
 
@@ -746,8 +787,8 @@ mod tests {
                 let Some(Ok(Fed::Last(found))) = parser.next() else {
                     return Err(Error::Cut);
                 };
-                assert!(found.huffman == coded);
-                assert!(found.value.of(wire) == body.get(..n));
+                assert_eq!(found.huffman, coded);
+                assert_eq!(found.value.of(wire), body.get(..n));
                 assert!(parser.end().is_ok());
             }
         }
@@ -774,7 +815,7 @@ mod tests {
             parser.step(Time(0), &mut source);
             let held = source.as_ref().len();
             assert!(parser.step(Time(0), &mut source).is_none());
-            assert!(source.as_ref().len() == held);
+            assert_eq!(source.as_ref().len(), held);
             assert!(matches!(parser.next(), Some(Ok(Fed::More(found))) if found == instruction));
         }
         parser.step(Time(0), &mut source);

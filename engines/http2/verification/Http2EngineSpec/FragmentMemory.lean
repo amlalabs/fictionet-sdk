@@ -113,41 +113,41 @@ theorem checked_field_canonical (choice : Choice) (state : State) (frame : Frame
       all_goals exact connection_error_terminal choice state.engine violation.code
     · exact connection_error_terminal choice state.engine .protocolError
 
-def ValidFrames (frames : List Frame) : Prop :=
-  ∀ frame ∈ frames, FieldFrame frame = true ∧ PaddingBound frame
+/-- The open block's payload octets exceed its fragment octets by at most
+    the largest overhead of each of its frames (`payload_overhead`). -/
+def ValidBlock (block : Fragments) : Prop :=
+  block.payload ≤ block.bytes.length + 261 * block.frames
 
-def Valid (state : State) : Prop := ValidFrames state.fragments
+def Valid (state : State) : Prop := ValidBlock state.fragments
 
-theorem valid_nil : ValidFrames [] := by simp [ValidFrames]
+theorem valid_nil : ValidBlock {} := by simp [ValidBlock]
 
-theorem valid_guarded (condition : Bool) (frames : List Frame)
-    (valid : condition = false → ValidFrames frames) :
-    ValidFrames (if condition then [] else frames) := by
+theorem valid_guarded (condition : Bool) (block : Fragments)
+    (valid : condition = false → ValidBlock block) :
+    ValidBlock (if condition then {} else block) := by
   cases condition <;> simp_all [valid_nil]
 
-theorem valid_append {left right : List Frame} (a : ValidFrames left) (b : ValidFrames right) :
-    ValidFrames (left ++ right) := by
-  intro frame member
-  rcases List.mem_append.mp member with member | member
-  · exact a frame member
-  · exact b frame member
+theorem valid_push {block : Fragments} {frame : Frame} (before : ValidBlock block)
+    (field : FieldFrame frame = true) (padding : PaddingBound frame) :
+    ValidBlock (block.push frame) := by
+  have overhead := payload_overhead frame field padding
+  rw [fragmentSize_eq] at overhead
+  simp only [ValidBlock, Fragments.push, List.length_append] at before ⊢
+  omega
 
 theorem valid_checked (choice : Choice) (state : State) (frame : Frame)
     (decoded : Option (List Field)) (field : FieldFrame frame = true)
     (kept : ((receiveChecked choice state frame decoded).2.block.isNone ||
       (receiveChecked choice state frame decoded).2.failure.isSome ||
       (receiveChecked choice state frame decoded).2.transportClosed) = false) :
-    ValidFrames [frame] := by
+    PaddingBound frame := by
   have canonical : Http2.decodeFrame frame.header frame.payload = some frame := by
     rcases checked_field_canonical choice state frame decoded field with canonical | terminal
     · exact canonical
     · rcases terminal with failed | closed
       · simp [failed] at kept
       · simp [closed] at kept
-  intro other member
-  have same := List.mem_singleton.mp member
-  subst other
-  exact ⟨field, canonical_padding frame canonical⟩
+  exact canonical_padding frame canonical
 
 /-- Every stored fragment comes from typed validation, not the arbitrary
     supplied padding list. Closed and rejected frames leave no new fragment. -/
@@ -160,8 +160,8 @@ theorem baseAdvance_valid (choice : Choice) (state : State) (input : Input)
     all_goals intro kept
     all_goals first
       | exact before
-      | exact valid_checked choice state _ decoded rfl kept
-      | exact valid_append before (valid_checked choice state _ decoded rfl kept)
+      | exact valid_push valid_nil rfl (valid_checked choice state _ decoded rfl kept)
+      | exact valid_push before rfl (valid_checked choice state _ decoded rfl kept)
   | _ =>
     unfold Valid
     simp only [baseAdvance]
@@ -179,9 +179,9 @@ theorem attempted_valid (options : Options) (state : State) (input : Input)
     | _ => false)
   let overloaded : Bool := match input with
     | .receive frame decoded =>
-      state.wire.length + state.events.length + state.processFields.length + state.fragments.length ≥
+      state.wire.length + state.events.length + state.processFields.length + state.fragments.frames ≥
           state.outputLimit ||
-      (state.fragments.map fragmentSize).sum + fragmentSize frame > state.blockLimit ||
+      state.fragments.bytes.length + fragmentSize frame > state.blockLimit ||
       decoded.any (fun (fields : List Field) => fieldBytes fields > state.blockLimit)
     | _ => false
   let base := if (paddingError || overloaded) && state.engine.failure.isNone &&
@@ -251,30 +251,17 @@ theorem reachable_valid {σ : Type} (engine : Engine σ) (obligations : Obligati
     rw [← after]
     exact advance_valid options _ input before
 
-theorem payload_sum_bound (frames : List Frame) (valid : ValidFrames frames) :
-    (frames.map (fun frame => frame.payload.length)).sum ≤
-      (frames.map fragmentSize).sum + 261 * frames.length := by
-  induction frames with
-  | nil => simp
-  | cons frame frames ih =>
-    have head := valid frame (by simp)
-    have length := payload_overhead frame head.1 head.2
-    have tail := ih (fun next member => valid next (by simp [member]))
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]
-    omega
-
 /-- All retained raw frame payload, including padding and priority fields,
     is bounded by the existing configured reservations at every reachable
     engine state. No new refusal point or padding rule is imposed. -/
 theorem reachable_fragments_payload_bound {σ : Type} (engine : Engine σ)
     (obligations : Obligations engine) (cfg : Config) (state : σ)
     (reachable : engine.Reachable cfg state) :
-    ((engine.view state).fragments.map (fun frame => frame.payload.length)).sum ≤
-      cfg.fieldBlockLimit + 261 * cfg.queuedOutputLimit := by
-  have valid := reachable_valid engine obligations cfg state reachable
+    (engine.view state).fragments.payload ≤ cfg.fieldBlockLimit + 261 * cfg.queuedOutputLimit := by
+  have valid : ValidBlock _ := reachable_valid engine obligations cfg state reachable
   have stored := Memory.memory_bound engine obligations cfg state reachable
-  have payload := payload_sum_bound _ valid
   have multiplied := Nat.mul_le_mul_left 261 stored.2.2.1
+  unfold ValidBlock at valid
   omega
 
 #print axioms canonical_padding
