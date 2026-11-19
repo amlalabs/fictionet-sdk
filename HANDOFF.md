@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 18)
+# TCP engine lane: handoff (2026-11-18, round 19)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -1129,6 +1129,73 @@ no merge needed; no Rust change, so the translation is unchanged):
    17:25:34. The same infrastructure failure as rounds 5 to 17, before any
    TCP file was checked. The coordinator needs to gate this tip.
 
+Round 19:
+108. Fable round-17 finding 1 (no theorem built a `Mid`; the only
+   inhabited `Rel` had no deferred segment, so `hold_release_mid` and
+   `finish_batch_core` had only run with an empty release). Confirmed.
+   Fixed in 1fd295b018: `Rel.mid` (Trunk.lean) gives `Mid W s a
+   a.engine.tcb [] []` and `releasing = 0` (the `quiet` premise) from any
+   `Rel`. `batch_rel` (new BatchWitness.lean): the established witness
+   with the batch open (`batch_pending`) and one deferred data segment
+   (`[100, 104)`, ACK and PSH, timestamp option) in slot 0, `deferred_len
+   = 1`, and on the spec side `batchPending` and that segment in
+   `deferredSegments`; `Rel` is proved for it, then `Rel.mid` and
+   `finish_batch_core` run the translated `finish_batch`: `releasing = 1`,
+   `releasedBy` has one element, and the spec TCB after the event has no
+   batch and no deferred segment. So the `else []` branch of
+   `Body.deferred` and `Mid.releasing = Or.inr` are exercised with a
+   segment present. The state is hand-built like `established_rel`'s (it
+   proves `Rel`, not the machine's `Inv`). The recovery of `Rel.stale`
+   after `finish_effects` stays with finish_effects_spec (item 1 below).
+109. Astra hourly 17:09 TCP-H1 (the path MTU lookup takes the first
+   outstanding entry whose wire start matches, `find?`, and ECN asks
+   whether any matching entry is a probe, `any`; `find_start` tried head,
+   last, middle and `probe_at` read that one entry). Confirmed: the two
+   agree only when the wire starts are distinct, and `valid` admits
+   `send_capacity` up to 2^40, so nothing bounded the queue's span below
+   2^32. Test `colliding_wire_starts_follow_the_spec` (two entries
+   starting at 100 and 100 + 2^32) fails on the old code (find_start gave
+   the last entry, not the first) and passes now. Fixed in a5701f01f0 as
+   the review suggested, with no spec change and no new invariant:
+   `starts_distinct` (the newest entry starts less than 2^32 after the
+   oldest) keeps the head/last/middle shortcut (`find_distinct`);
+   otherwise `scan_start` (first match in order) and `scan_probe` (any
+   matching probe). The common path costs one subtraction and compare.
+   This replaces the flight < 2^31 invariant or send-capacity bound that
+   round 18 said queue_segment_spec needed: the proof now needs only
+   that starts increase along the queue (`SendReach.Chain`, in the
+   machine's `Inv` through `EStamp`) for the shortcut branch.
+110. Decorate, step 5 (3dfcfe0a55). New spec file
+   `TcpEngineSpec/Decorate.lean` (lakefile root; the frozen file is
+   unchanged): `decorateHeader`, `decorateStamp`, `decorateAck`,
+   `decorateSack`, `decorateFlags`, and `decorate_split` (`decorate` is
+   their composition). `TcpEngineRefines/Decorate.lean`: `has_and`,
+   `has_rst`, `has_ack`, the segment-view reads (`segment_ack`,
+   `segment_rst`, `segment_syn`, `segment_timestamps`), `Raw` (no
+   SACK-permitted, no SACK blocks: what a segment is before
+   `decorate_sack`), `options_stamp`, `wireTcb` (`finishEffects`'s
+   `wireState`: the TCB with the engine's `stamps`/`recent`), and
+   `decorate_ack_spec`: the translated `decorate_ack` is `decorateAck
+   (wireTcb t stamps recent)` of the segment's view, for a raw segment,
+   and it keeps seq, flags, urgent, payload and the SACK fields. `Raw` is
+   needed because the view lists options in one fixed order and the spec
+   appends the timestamp: they agree while no SACK option precedes it.
+   finish_effects_spec must show each staged and released segment is
+   `Raw` (they are built without SACK options; only `decorate_sack`
+   writes them).
+111. #print axioms of every round-19 theorem (Rel.mid, batch_rel,
+   decorate_ack_spec): propext, Classical.choice, Quot.sound. `lake build
+   --wfail` of the whole package passes at 3dfcfe0a55. Rust: fmt, clippy
+   --no-deps -D warnings, 24 tests pass; `cargo xtask aeneas engine-tcp`
+   regenerated (send_SentRing_slot.lean only), `--check` unchanged.
+112. Local gate on 3dfcfe0a55 (engine-tcp-target/xtask.sh verify
+   engines/tcp/verification, record verify-runs/1795052626665012726.json
+   naming this commit): translations passed; Lake startup failed ("Lake did
+   not complete its protocol", during mathlib's post-update hooks); the
+   user journal shows the kernel OOM killer in fictionet-build.slice at
+   17:44:39. The same infrastructure failure as rounds 5 to 18, before any
+   TCP file was checked. The coordinator needs to gate this tip.
+
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
 
@@ -1237,6 +1304,12 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
   give the spec's answer below the horizon; each event core states it.
 - TCP-H2 (move to the finite RTT and stored deadlines): confirmed as
   guidance and done in round 11 (items 58 and 60).
+- TCP-H1 (hourly review 17:09; first-match MTU vs any-match ECN wire-start
+  lookups): confirmed by test and fixed in round 19 (item 109, a5701f01f0).
+- CROSS-H1 (hourly review 17:09; export the input sequence and call
+  equations in the witness conclusion): confirmed as guidance for the
+  step-6 `handshake_run` and the step-8 witness runs; `start_rel` already
+  exports `Tcp::new`'s call.
 - CROSS-H1 (coverage premises in closing theorems): confirmed as
   guidance. TCP has no closing theorem yet; Rel and the machine's Inv
   carry no coverage premise. Keep it so when the reachable-run theorem
@@ -1282,27 +1355,34 @@ Step 5 has `before_spec`, `finalize_split`, `advise_spec` (over the
 round-18 `Mid` with `rel`), the TCB reads (TcbReads.lean) and
 `core_room`. The first event core, `finish_batch_core`, is proved
 (Batch.lean), and `hold_release_mid` is the release half of every
-segment arrival with `more` clear. Next, in order:
+segment arrival with `more` clear. `Rel.mid` starts every event (round
+19), and `batch_rel` runs `finish_batch_core` with a deferred segment.
+`decorate_split` and `decorate_ack_spec` are done (Decorate.lean, both
+files). Next, in order:
 
-1. Step 5, the trunk (TcpEngineRefines/Trunk.lean). `finalize` is
-   `advise` (done), `finish_effects`, `timers` (`finalize_split`):
-   - `decorate_ack_spec`, `decorate_sack_spec`, `decorate_flags_spec`,
-     then `finish_segment_spec` (one segment of `finishEffects`'s fold:
-     `decorate` with the wire state, then the recorded fields). The ACK,
-     window and timestamp reads are done (TcbReads.lean). The SACK part
-     needs `reportBlocks` against the window (`heldBlocks_runs`) and
-     `sackHistory`; the flags part needs `urgentField` and `newData`.
-   - `queue_segment_spec` (one fold step of `enqueue`). It needs
-     `find_start` = the spec's `outstanding.find? (wireSeq start ==
-     seq)` and `probe_at` = its `any`. Rust searches head, last, then
-     the middle, so the two agree only when the queue's wire starts are
-     distinct: the starts chain upward from SND.UNA, so this holds when
-     the flight is below 2^32. `Side` bounds the flight by
-     `sendCapacity + 2`, and `valid` admits `send_capacity < 2^40`. The
-     flight is also below the largest peer window sent into (`Stamped`
-     keeps SND.WND < 2^30), but no invariant states that yet: prove a
-     flight < 2^31 invariant (new spec file) or bound `sendCapacity`
-     below 2^31 in `valid`/`Sized` (a spec change: ask the coordinator).
+1. Step 5, the trunk (TcpEngineRefines/Trunk.lean, Decorate.lean).
+   `finalize` is `advise` (done), `finish_effects`, `timers`
+   (`finalize_split`):
+   - The ring lookups first, since `decorate_flags` (through
+     `new_data`) and `queue_segment` both read them: `scan_start` =
+     the index of `(ringEntries q).find?` by wire start, `scan_probe` =
+     `any`, and `find_distinct` = `scan_start` when the starts strictly
+     increase and span less than 2^32 (from `SendReach.Chain` in `Inv`
+     with `SentView.entries`). Then `find_start_spec` / `probe_at_spec`
+     against `outstanding.find?` / `outstanding.any` through
+     `SentRel` (item 109; no flight bound or spec change is needed).
+   - `decorate_flags_spec` against `TcpSpec.decorateFlags` (needs
+     `urgent_field` = `urgentField`, `new_data` = `newData`, and the
+     ECE/CWR/URG bit writes: `p.flags &= !(ECE|CWR|URG)` then `|=`),
+     `decorate_sack_spec` against `decorateSack` (needs `report_blocks` =
+     `reportBlocks` over the window, `heldBlocks_runs`), then
+     `decorate_spec` from the three and `decorate_split`, then
+     `finish_segment_spec` (`decorate` with the wire state, then the
+     recorded fields: Last.ACK.sent, max right edge, the entry's
+     timestamp by `find_holding` = `entryEnd`, ts_clock_start,
+     sack_history, cwr_pending).
+   - `queue_segment_spec` (one fold step of `enqueue`), with
+     `find_start_spec` and `probe_at_spec` above.
    - `finish_effects_spec`, from `Mid W s a t rel fx`: the Rust queues
      the `releasing` deferred slots first (`rel`), then the staged `fx`,
      decorating and queueing each in one pass; the spec runs
@@ -1361,15 +1441,22 @@ the same item: a live connection reached by a run from `start_rel`
 (outstanding ≠ [], retransmit row armed, ts_recent set, window positions at
 2^32 and above), closed by the step-6 `handshake_run` and the step-8 witness
 runs once the handshake and data cores exist; then delete or demote
-`established_rel`. Fable round 17 raised no witness-run finding.
+`established_rel`. Fable round 17's witness finding (finding 1, a `Mid`
+with a deferred segment) is closed by `batch_rel` (item 108); it is a
+hand-built state too, so `batch_rel` goes with `established_rel` when the
+step-8 runs replace them: a run that ends a batch with a deferred segment
+(two arrivals of one batch, the first answered with data) should then
+reach the same release.
 
-Count at the end of round 18: parts of Machines.Refines proved 7 of 9 (up,
+Count at the end of round 19: parts of Machines.Refines proved 7 of 9 (up,
 down, roomBelow, roomAbove, holdsUp, holdsDown, wake), plus the constructor
 `Machines.Starts` (`starts_machine`); left: the two steps (below, above),
 which need the trunk, settle, the step loops and the cores. Event cores
 proved 1 of 30 (`finish_batch_core`, the core of `.finishBatch`); its
 step theorem waits for `finalize_spec`. Witness runs built: 0 machine runs
-(the start is reached by `start_rel`, a run of `Tcp::new` only).
+(the start is reached by `start_rel`, a run of `Tcp::new` only;
+`batch_rel` runs the translated `finish_batch` once on a hand-built
+state).
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
