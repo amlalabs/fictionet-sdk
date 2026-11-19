@@ -239,3 +239,6 @@ package tlsSpec where
 
 -- Spec done check 6: the planned client_flight_enabled, its three obstacles.
 @[default_target] lean_lib TlsFlightEnabled
+
+-- A server reading accepted early data holds the early key.
+@[default_target] lean_lib TlsEarlyRead
