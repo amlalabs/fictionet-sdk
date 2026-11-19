@@ -78,6 +78,18 @@ pub trait Layout<'a> {
     /// the fields before it, so a value can be shown where it was read or
     /// where it will be written. The value's spans are counted in `bytes`.
     fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V);
+
+    /// The value at the start of `bytes` and the count of bytes it takes,
+    /// read straight from the slice: what the parser, from its start,
+    /// gives on `bytes`. `None` leaves `bytes` to the parser: when they
+    /// stop inside the value, when the parser would refuse it, and for a
+    /// wire type that reads only through its parser.
+    #[inline]
+    #[must_use]
+    fn read(bytes: &[u8]) -> Option<(Self::Value, usize)> {
+        let _ = bytes;
+        None
+    }
 }
 
 /// The span of `size` bytes from position `at`.
@@ -124,6 +136,11 @@ impl<'a> Layout<'a> for u8 {
     fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], output: &mut V) {
         output.field(name, span_at(at, 1), Value::Number(u128::from(*value)));
     }
+
+    #[inline]
+    fn read(bytes: &[u8]) -> Option<(Self, usize)> {
+        Uint::<1, crate::parse::Be, Self>::read(bytes)
+    }
 }
 
 /// The wire type of a number `T` in byte order `E`. `layout!` writes it for
@@ -169,6 +186,11 @@ macro_rules! ints {
             fn show<V: View>(value: &$ty, name: Name, at: usize, _: &[u8], output: &mut V) {
                 output.field(name, span_at(at, $width), Value::Number(u128::from(*value)));
             }
+
+            #[inline]
+            fn read(bytes: &[u8]) -> Option<($ty, usize)> {
+                Uint::<$width, E, $ty>::read(bytes)
+            }
         }
     )*};
 }
@@ -199,6 +221,11 @@ impl<'a, const N: usize> Layout<'a> for [u8; N] {
 
     fn show<V: View>(value: &[u8; N], name: Name, at: usize, _: &[u8], output: &mut V) {
         output.field(name, span_at(at, N), Value::Bytes(value));
+    }
+
+    #[inline]
+    fn read(bytes: &[u8]) -> Option<([u8; N], usize)> {
+        ReadArray::<N>::read(bytes)
     }
 }
 
@@ -649,6 +676,17 @@ impl<T: Layout<'static>> Iterator for Items<'_, T, T::Parser> {
             return None;
         };
         self.left = left;
+        if let Some((value, used)) = T::read(self.rest) {
+            let Ok(value) = T::shifted(value, self.at) else {
+                return None;
+            };
+            self.rest = rest(self.rest, used);
+            let Some(at) = self.at.checked_add(used) else {
+                return None;
+            };
+            self.at = at;
+            return Some(value);
+        }
         self.parser.reset();
         let mut piece = Piece::new(Borrowed(self.rest));
         self.parser.step(Time(0), &mut piece);
@@ -1148,6 +1186,11 @@ pub trait Wires {
     /// Each value with its spans counted from a point `by` bytes earlier.
     fn shifted(values: Self::Values, by: usize) -> Result<Self::Values, Flaw>;
 
+    /// Each value read straight from the slice, the first at position `at`
+    /// of `bytes`, each moved to where it starts; and the position after the
+    /// last. `None` when a value gives none.
+    fn read(bytes: &[u8], at: usize) -> Option<(Self::Values, usize)>;
+
     /// Shows each value, the first at position `at` and named as `fields`
     /// says. A length shows the size of what it covers.
     fn show<V: View>(
@@ -1177,6 +1220,11 @@ impl Wires for () {
 
     fn shifted((): (), _: usize) -> Result<(), Flaw> {
         Ok(())
+    }
+
+    #[inline]
+    fn read(_: &[u8], at: usize) -> Option<((), usize)> {
+        Some(((), at))
     }
 
     fn show<V: View>((): &(), _: &FieldPlace<'_>, _: usize, _: &[u8], _: &mut V) {}
@@ -1213,6 +1261,23 @@ impl<W: Layout<'static>, R: Wires> Wires for (W, R) {
             Ok(rest) => Ok((first, rest)),
             Err(flaw) => Err(flaw),
         }
+    }
+
+    #[inline]
+    fn read(bytes: &[u8], at: usize) -> Option<(Self::Values, usize)> {
+        let Some((found, size)) = <W as Layout<'static>>::read(rest(bytes, at)) else {
+            return None;
+        };
+        let Ok(found) = <W as Layout<'static>>::shifted(found, at) else {
+            return None;
+        };
+        let Some(next) = at.checked_add(size) else {
+            return None;
+        };
+        let Some((others, end)) = R::read(bytes, next) else {
+            return None;
+        };
+        Some(((found, others), end))
     }
 
     fn show<V: View>(
@@ -1474,6 +1539,23 @@ impl<F: Fields> Record<F> {
         self.settle(false)
     }
 
+    /// Gives the field being read what it takes of `bytes` at once, and
+    /// settles it.
+    #[inline]
+    fn run_field(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let covered = self.covered();
+        let limit = if covered { self.left } else { usize::MAX };
+        let count = self.parts.run_at(self.at, bytes, self.used, limit);
+        if count == 0 {
+            return 0;
+        }
+        let spent = if covered { count } else { 0 };
+        self.ran(count, spent)
+    }
+
     /// A field took `count` bytes, `spent` of them from the length that
     /// covers the field.
     fn ran(&mut self, count: usize, spent: usize) -> usize {
@@ -1506,17 +1588,14 @@ impl<F: Fields> Bytewise for Record<F> {
     }
 
     fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() {
-            return 0;
+        let mut taken = 0usize;
+        let mut going = true;
+        while going {
+            let count = self.run_field(rest(bytes, taken));
+            taken = taken.saturating_add(count);
+            going = count != 0;
         }
-        let covered = self.covered();
-        let limit = if covered { self.left } else { usize::MAX };
-        let count = self.parts.run_at(self.at, bytes, self.used, limit);
-        if count == 0 {
-            return 0;
-        }
-        let spent = if covered { count } else { 0 };
-        self.ran(count, spent)
+        taken
     }
 }
 
@@ -1965,8 +2044,59 @@ macro_rules! layout {
                 fn show<V: $crate::view::View>(value: &$name, name: $crate::view::Name, at: usize, bytes: &[u8], output: &mut V) {
                     $crate::layout::record_show(value, name, at, bytes, output);
                 }
+
+                /// Every field read straight from the slice, one after
+                /// another, then every rule checked. A struct with a length
+                /// reads through its parser.
+                #[allow(unused_variables, clippy::question_mark)]
+                #[inline]
+                fn read(bytes: &[u8]) -> Option<($name, usize)> {
+                    if <$name as $crate::layout::Writes>::OPENS != 0 {
+                        return None;
+                    }
+                    if bytes.len() < <$name as Layout<'static>>::size(&<$name as Layout<'static>>::EMPTY) {
+                        return None;
+                    }
+                    let Some((values, end)) = <FieldWires as $crate::layout::Wires>::read(bytes, 0) else {
+                        return None;
+                    };
+                    $crate::layout!(@bind values $names);
+                    $( $crate::layout!(@read_check $rule $field); )+
+                    Some((<$name as $crate::layout::Writes>::from_values(&values), end))
+                }
             }
         }; }
+    };
+
+    // A choice's value read straight from the bytes after its tag, its
+    // spans counted from the tag.
+    (@read_arm [$wire:ty] $rest:ident $width:ident) => {
+        match <$wire as Layout<'static>>::read($rest) {
+            Some((found, size)) => match <$wire as Layout<'static>>::shifted(found, $width) {
+                Ok(found) => (found, size),
+                Err(_) => return None,
+            },
+            None => return None,
+        }
+    };
+    (@read_sum ($value:expr) $width:ident $size:ident) => {
+        match $width.checked_add($size) {
+            Some(size) => Some(($value, size)),
+            None => None,
+        }
+    };
+    (@read_check [$($rule:tt)*] $field:ident) => {
+        $( $crate::layout!(@read_rule $rule $field); )*
+    };
+    (@read_rule ($allowed:pat, else $refusal:expr) $field:ident) => {
+        if !matches!($field, $allowed) {
+            return None;
+        }
+    };
+    (@read_rule { $holds:expr, else $refusal:expr } $field:ident) => {
+        if !($holds) {
+            return None;
+        }
     };
 
     // A counted list is told its count, from the field that holds it.
@@ -2192,6 +2322,19 @@ macro_rules! layout {
 
                 fn shifted(value: $name, _: usize) -> Result<$name, Flaw> {
                     Ok(value)
+                }
+
+                /// The number read straight from the slice, then split.
+                #[inline]
+                fn read(bytes: &[u8]) -> Option<($name, usize)> {
+                    let (number, size) = match <$wire as Layout<'a>>::read(bytes) {
+                        Some(found) => found,
+                        None => return None,
+                    };
+                    match Parser::split(number) {
+                        Ok(found) => Some((found, size)),
+                        Err(_) => None,
+                    }
                 }
 
                 /// A group over the number's bytes, with each field
@@ -2531,6 +2674,37 @@ macro_rules! layout {
                                 Err(error) => Err(error),
                             }
                         } )?
+                    }
+                }
+
+                /// The tag read straight from the slice, then the choice it
+                /// names on the bytes after it.
+                #[allow(unreachable_code, unused_variables)]
+                #[inline]
+                fn read(bytes: &[u8]) -> Option<($name, usize)> {
+                    let (tag, width) = match <$tag as Layout<'static>>::read(bytes) {
+                        Some(found) => found,
+                        None => return None,
+                    };
+                    let rest = $crate::parse::rest(bytes, width);
+                    $(
+                        if tag & $bit != 0 {
+                            let (found, size) = $crate::layout!(@read_arm [$fwire] rest width);
+                            return $crate::layout!(@read_sum ($name::$flagged(tag & !$bit, found)) width size);
+                        }
+                    )?
+                    match tag {
+                        $( $value => {
+                            let (found, size) = $crate::layout!(@read_arm [$wire] rest width);
+                            $crate::layout!(@read_sum ($name::$choice(found)) width size)
+                        } )+
+                        _ => {
+                            $(
+                                let (found, size) = $crate::layout!(@read_arm [$owire] rest width);
+                                return $crate::layout!(@read_sum ($name::$other(tag, found)) width size);
+                            )?
+                            None
+                        }
                     }
                 }
 

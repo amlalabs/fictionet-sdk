@@ -11,6 +11,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -1052,6 +1053,88 @@ def
       extensions := l
     }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerHello12}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.ServerHello12.Insts.Fictionet_codecLayoutLayoutAServerHello12ErrorRecordServerHello12ErrorSeenPartsSeqPutUintBe2SeqPutArray32SeqPutUintBe1SeqPutBytesSeqPutUintBe2SeqPutUintBe1PutBytesError.size
+  (value : tls.ServerHello12) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.ServerHello12.Insts.Fictionet_codecLayoutWritesPairIntU16BePairArrayU832PairU8PairToEndPairIntU16BePairU8PairListOfExtensionsTupleErrorSeenPartsPairU16PairArrayU832PairU8PairSpanPairU16PairU8PairListExtensionsTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerHello12}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.ServerHello12.Insts.Fictionet_codecLayoutLayoutAServerHello12ErrorRecordServerHello12ErrorSeenPartsSeqPutUintBe2SeqPutArray32SeqPutUintBe1SeqPutBytesSeqPutUintBe2SeqPutUintBe1PutBytesError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.ServerHello12 × Std.Usize))
+  := do
+  let i ←
+    tls.ServerHello12.Insts.Fictionet_codecLayoutWritesPairIntU16BePairArrayU832PairU8PairToEndPairIntU16BePairU8PairListOfExtensionsTupleErrorSeenPartsPairU16PairArrayU832PairU8PairSpanPairU16PairU8PairListExtensionsTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let sh ←
+      tls.ServerHello12.Insts.Fictionet_codecLayoutLayoutAServerHello12ErrorRecordServerHello12ErrorSeenPartsSeqPutUintBe2SeqPutArray32SeqPutUintBe1SeqPutBytesSeqPutUintBe2SeqPutUintBe1PutBytesError.EMPTY
+    let i2 ←
+      tls.ServerHello12.Insts.Fictionet_codecLayoutLayoutAServerHello12ErrorRecordServerHello12ErrorSeenPartsSeqPutUintBe2SeqPutArray32SeqPutUintBe1SeqPutBytesSeqPutUintBe2SeqPutUintBe1PutBytesError.size
+        sh
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          32#usize) (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
+          tls.Extensions.Insts.Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))))))
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((version, (random, (session_length, (session_id, (cipher_suite,
+          (compression_method, (extensions, _))))))), «end») :=
+          p
+        let b ← match version with
+                  | 771#uscalar => ok true
+                  | _ => ok false
+        if b
+        then
+          let b1 ←
+            if 0#u8 <= session_length
+            then if session_length <= 32#u8
+                 then ok true
+                 else ok false
+            else ok false
+          if b1
+          then
+            if extensions.count <= 1#usize
+            then
+              let sh1 ←
+                tls.ServerHello12.Insts.Fictionet_codecLayoutWritesPairIntU16BePairArrayU832PairU8PairToEndPairIntU16BePairU8PairListOfExtensionsTupleErrorSeenPartsPairU16PairArrayU832PairU8PairSpanPairU16PairU8PairListExtensionsTuple.from_values
+                  (version, (random, (session_length, (session_id,
+                  (cipher_suite, (compression_method, (extensions, ())))))))
+              ok (some (sh1, «end»))
+            else ok none
+          else ok none
+        else ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerHello12}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -1077,16 +1160,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.ServerHello12.Insts.Fictionet_codecLayoutWritesPairIntU16BePairArrayU832PairU8PairToEndPairIntU16BePairU8PairListOfExtensionsTupleErrorSeenPartsPairU16PairArrayU832PairU8PairSpanPairU16PairU8PairListExtensionsTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerHello12}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.ServerHello12.Insts.Fictionet_codecLayoutLayoutAServerHello12ErrorRecordServerHello12ErrorSeenPartsSeqPutUintBe2SeqPutArray32SeqPutUintBe1SeqPutBytesSeqPutUintBe2SeqPutUintBe1PutBytesError.size
-  (value : tls.ServerHello12) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.ServerHello12.Insts.Fictionet_codecLayoutWritesPairIntU16BePairArrayU832PairU8PairToEndPairIntU16BePairU8PairListOfExtensionsTupleErrorSeenPartsPairU16PairArrayU832PairU8PairSpanPairU16PairU8PairListExtensionsTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ServerHello12, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::ServerHello12}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -1261,6 +1334,8 @@ def
     fictionet_codec.view.View V) =>
     tls.ServerHello12.Insts.Fictionet_codecLayoutLayoutAServerHello12ErrorRecordServerHello12ErrorSeenPartsSeqPutUintBe2SeqPutArray32SeqPutUintBe1SeqPutBytesSeqPutUintBe2SeqPutUintBe1PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.ServerHello12.Insts.Fictionet_codecLayoutLayoutAServerHello12ErrorRecordServerHello12ErrorSeenPartsSeqPutUintBe2SeqPutArray32SeqPutUintBe1SeqPutBytesSeqPutUintBe2SeqPutUintBe1PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ServerHello12}::CODEC]

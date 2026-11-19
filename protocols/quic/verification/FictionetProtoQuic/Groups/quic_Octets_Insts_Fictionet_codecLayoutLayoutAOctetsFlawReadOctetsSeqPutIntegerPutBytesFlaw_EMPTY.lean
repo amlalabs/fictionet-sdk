@@ -77,6 +77,10 @@ def
     fictionet_codec.view.View V) =>
     quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default quic.Octets quic.Octets
+    fictionet_codec.error.Flaw quic.ReadOctets (fictionet_codec.parse.Seq
+    quic.varint.PutInteger fictionet_codec.emit.PutBytes)
+    fictionet_codec.error.Flaw
 }
 
 end fictionet_proto_quic

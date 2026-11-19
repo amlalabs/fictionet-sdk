@@ -11,6 +11,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
@@ -728,6 +729,70 @@ def
       ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError.EMPTY
   }
 
+/-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaKey}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
+    Visibility: public -/
+def
+  ssh_host.RsaKey.Insts.Fictionet_codecLayoutLayoutARsaKeyErrorRecordRsaKeyErrorSeenPartsSeqPutUintBe4SeqPutArray7SeqPutOctetsPutOctetsError.size
+  (value : ssh_host.RsaKey) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ssh_host.RsaKey.Insts.Fictionet_codecLayoutWritesPairIntU32BePairArrayU87PairPositivePairPositiveTupleErrorSeenPartsPairU32PairArrayU87PairSpanPairSpanTuple
+    value
+
+/-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaKey}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
+    Visibility: public -/
+def
+  ssh_host.RsaKey.Insts.Fictionet_codecLayoutLayoutARsaKeyErrorRecordRsaKeyErrorSeenPartsSeqPutUintBe4SeqPutArray7SeqPutOctetsPutOctetsError.read
+  (bytes : Slice Std.U8) : Result (Option (ssh_host.RsaKey × Std.Usize)) := do
+  let i ←
+    ssh_host.RsaKey.Insts.Fictionet_codecLayoutWritesPairIntU32BePairArrayU87PairPositivePairPositiveTupleErrorSeenPartsPairU32PairArrayU87PairSpanPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      ssh_host.RsaKey.Insts.Fictionet_codecLayoutLayoutARsaKeyErrorRecordRsaKeyErrorSeenPartsSeqPutUintBe4SeqPutArray7SeqPutOctetsPutOctetsError.size
+        ssh_host.RsaKey.Insts.Fictionet_codecLayoutLayoutARsaKeyErrorRecordRsaKeyErrorSeenPartsSeqPutUintBe4SeqPutArray7SeqPutOctetsPutOctetsError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          7#usize) (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh_host.Positive.Insts.Fictionet_codecLayoutLayoutASpanErrorReadPositivePutOctetsError
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((name_length, (algorithm, (e, (n, _)))), «end») := p
+        let b ←
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 algorithm
+            (Array.make 7#usize [
+              115#u8, 115#u8, 104#u8, 45#u8, 114#u8, 115#u8, 97#u8
+              ])
+        if b
+        then
+          let i3 ← fictionet_codec.parse.Span.len e
+          let i4 ← fictionet_codec.parse.Span.len n
+          let i5 ← lift (core.num.Usize.saturating_add i3 i4)
+          let i6 ← lift (core.num.Usize.saturating_add i5 19#usize)
+          if i6 <= ssh.MAX_PAYLOAD
+          then
+            let rk ←
+              ssh_host.RsaKey.Insts.Fictionet_codecLayoutWritesPairIntU32BePairArrayU87PairPositivePairPositiveTupleErrorSeenPartsPairU32PairArrayU87PairSpanPairSpanTuple.from_values
+                (name_length, (algorithm, (e, (n, ()))))
+            ok (some (rk, «end»))
+          else ok none
+        else ok none
+
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaKey}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
@@ -753,16 +818,6 @@ def
   fictionet_codec.layout.record_shifted
     ssh_host.RsaKey.Insts.Fictionet_codecLayoutWritesPairIntU32BePairArrayU87PairPositivePairPositiveTupleErrorSeenPartsPairU32PairArrayU87PairSpanPairSpanTuple
     value «by»
-
-/-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaKey}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
-    Visibility: public -/
-def
-  ssh_host.RsaKey.Insts.Fictionet_codecLayoutLayoutARsaKeyErrorRecordRsaKeyErrorSeenPartsSeqPutUintBe4SeqPutArray7SeqPutOctetsPutOctetsError.size
-  (value : ssh_host.RsaKey) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ssh_host.RsaKey.Insts.Fictionet_codecLayoutWritesPairIntU32BePairArrayU87PairPositivePairPositiveTupleErrorSeenPartsPairU32PairArrayU87PairSpanPairSpanTuple
-    value
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaKey, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaKey}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
@@ -892,6 +947,8 @@ def
     fictionet_codec.view.View V) =>
     ssh_host.RsaKey.Insts.Fictionet_codecLayoutLayoutARsaKeyErrorRecordRsaKeyErrorSeenPartsSeqPutUintBe4SeqPutArray7SeqPutOctetsPutOctetsError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh_host.RsaKey.Insts.Fictionet_codecLayoutLayoutARsaKeyErrorRecordRsaKeyErrorSeenPartsSeqPutUintBe4SeqPutArray7SeqPutOctetsPutOctetsError.read
 }
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaKey}::CODEC]

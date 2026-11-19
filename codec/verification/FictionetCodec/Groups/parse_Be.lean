@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Endian
+public import FictionetCodec.Groups.parse_byte_or_zero
 public import FictionetCodec.Groups.parse_shifted_down
 public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_push
 @[expose] public section
@@ -33,6 +34,7 @@ def parse.Be := Unit
 def parse.Be.Insts.Fictionet_codecParseEndian : parse.Endian parse.Be := {
   push := parse.Be.Insts.Fictionet_codecParseEndian.push
   byte := parse.Be.Insts.Fictionet_codecParseEndian.byte
+  number := parse.Be.Insts.Fictionet_codecParseEndian.number
 }
 
 end fictionet_codec

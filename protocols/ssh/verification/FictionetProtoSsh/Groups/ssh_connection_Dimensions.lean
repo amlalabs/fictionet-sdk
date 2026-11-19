@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
@@ -734,6 +735,60 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::Dimensions}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def
+  ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.size
+  (value : ssh_connection.Dimensions) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ssh_connection.Dimensions.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU32BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU32PairU32PairU32PairU32Tuple
+    value
+
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::Dimensions}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def
+  ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh_connection.Dimensions × Std.Usize))
+  := do
+  let i ←
+    ssh_connection.Dimensions.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU32BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU32PairU32PairU32PairU32Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.size
+        ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((columns, (rows, (pixel_width, (pixel_height, _)))), «end») := p
+        let d ←
+          ssh_connection.Dimensions.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU32BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU32PairU32PairU32PairU32Tuple.from_values
+            (columns, (rows, (pixel_width, (pixel_height, ()))))
+        ok (some (d, «end»))
+
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::Dimensions}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
@@ -760,16 +815,6 @@ def
   fictionet_codec.layout.record_shifted
     ssh_connection.Dimensions.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU32BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU32PairU32PairU32PairU32Tuple
     value «by»
-
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::Dimensions}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
-    Visibility: public -/
-def
-  ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.size
-  (value : ssh_connection.Dimensions) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ssh_connection.Dimensions.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU32BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU32PairU32PairU32PairU32Tuple
-    value
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::Dimensions, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh_connection::Dimensions}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
@@ -871,6 +916,8 @@ def
     fictionet_codec.view.View V) =>
     ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    ssh_connection.Dimensions.Insts.Fictionet_codecLayoutLayoutADimensionsFlawRecordDimensionsFlawSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutUintBe4Flaw.read
 }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Dimensions}::CODEC]

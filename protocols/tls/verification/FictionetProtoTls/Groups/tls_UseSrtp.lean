@@ -9,6 +9,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -763,6 +764,72 @@ def
           fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::UseSrtp}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.UseSrtp.Insts.Fictionet_codecLayoutLayoutAUseSrtpErrorRecordUseSrtpErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe1PutBytesError.size
+  (value : tls.UseSrtp) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.UseSrtp.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfIntU16BePairPrefixedU8TupleErrorSeenPartsPairU16PairListIntU16BePairSpanTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::UseSrtp}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.UseSrtp.Insts.Fictionet_codecLayoutLayoutAUseSrtpErrorRecordUseSrtpErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe1PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.UseSrtp × Std.Usize)) := do
+  let i ←
+    tls.UseSrtp.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfIntU16BePairPrefixedU8TupleErrorSeenPartsPairU16PairListIntU16BePairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let us ←
+      tls.UseSrtp.Insts.Fictionet_codecLayoutLayoutAUseSrtpErrorRecordUseSrtpErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe1PutBytesError.EMPTY
+    let i2 ←
+      tls.UseSrtp.Insts.Fictionet_codecLayoutLayoutAUseSrtpErrorRecordUseSrtpErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe1PutBytesError.size
+        us
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian))
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((profile_length, (profiles, (mki, _))), «end») := p
+        let b ←
+          if 2#u16 <= profile_length
+          then if profile_length <= 65534#u16
+               then ok true
+               else ok false
+          else ok false
+        if b
+        then
+          let b1 ← core.num.U16.is_multiple_of profile_length 2#u16
+          if b1
+          then
+            let us1 ←
+              tls.UseSrtp.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfIntU16BePairPrefixedU8TupleErrorSeenPartsPairU16PairListIntU16BePairSpanTuple.from_values
+                (profile_length, (profiles, (mki, ())))
+            ok (some (us1, «end»))
+          else ok none
+        else ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::UseSrtp}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -788,16 +855,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.UseSrtp.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfIntU16BePairPrefixedU8TupleErrorSeenPartsPairU16PairListIntU16BePairSpanTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::UseSrtp}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.UseSrtp.Insts.Fictionet_codecLayoutLayoutAUseSrtpErrorRecordUseSrtpErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe1PutBytesError.size
-  (value : tls.UseSrtp) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.UseSrtp.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfIntU16BePairPrefixedU8TupleErrorSeenPartsPairU16PairListIntU16BePairSpanTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::UseSrtp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::UseSrtp}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -930,6 +987,8 @@ def
     fictionet_codec.view.View V) =>
     tls.UseSrtp.Insts.Fictionet_codecLayoutLayoutAUseSrtpErrorRecordUseSrtpErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe1PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.UseSrtp.Insts.Fictionet_codecLayoutLayoutAUseSrtpErrorRecordUseSrtpErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe1PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::UseSrtp}::CODEC]

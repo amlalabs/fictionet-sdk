@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -508,6 +509,55 @@ def
         fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Cookie}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.Cookie.Insts.Fictionet_codecLayoutLayoutACookieErrorRecordCookieErrorSeenPartsSeqPutUintBe2PutBytesError.size
+  (value : tls.Cookie) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.Cookie.Insts.Fictionet_codecLayoutWritesPairPrefixedIntU16BeTupleErrorSeenPartsPairSpanTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Cookie}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.Cookie.Insts.Fictionet_codecLayoutLayoutACookieErrorRecordCookieErrorSeenPartsSeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.Cookie × Std.Usize)) := do
+  let i ←
+    tls.Cookie.Insts.Fictionet_codecLayoutWritesPairPrefixedIntU16BeTupleErrorSeenPartsPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.Cookie.Insts.Fictionet_codecLayoutLayoutACookieErrorRecordCookieErrorSeenPartsSeqPutUintBe2PutBytesError.size
+        tls.Cookie.Insts.Fictionet_codecLayoutLayoutACookieErrorRecordCookieErrorSeenPartsSeqPutUintBe2PutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((cookie, _), «end») := p
+        let b ← fictionet_codec.parse.Span.is_empty cookie
+        if b
+        then ok none
+        else
+          let c ←
+            tls.Cookie.Insts.Fictionet_codecLayoutWritesPairPrefixedIntU16BeTupleErrorSeenPartsPairSpanTuple.from_values
+              (cookie, ())
+          ok (some (c, «end»))
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Cookie}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -533,16 +583,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.Cookie.Insts.Fictionet_codecLayoutWritesPairPrefixedIntU16BeTupleErrorSeenPartsPairSpanTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Cookie}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.Cookie.Insts.Fictionet_codecLayoutLayoutACookieErrorRecordCookieErrorSeenPartsSeqPutUintBe2PutBytesError.size
-  (value : tls.Cookie) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.Cookie.Insts.Fictionet_codecLayoutWritesPairPrefixedIntU16BeTupleErrorSeenPartsPairSpanTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Cookie, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Cookie}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -618,6 +658,8 @@ def
     fictionet_codec.view.View V) =>
     tls.Cookie.Insts.Fictionet_codecLayoutLayoutACookieErrorRecordCookieErrorSeenPartsSeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.Cookie.Insts.Fictionet_codecLayoutLayoutACookieErrorRecordCookieErrorSeenPartsSeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Cookie}::CODEC]

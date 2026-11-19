@@ -13,6 +13,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -52,6 +53,7 @@ public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.parse_Uint_new
+public import FictionetCodec.Groups.parse_Uint_read
 public import FictionetCodec.Groups.parse_count_of
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
@@ -600,8 +602,8 @@ def tls.TrustedAuthority.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | tls.TrustedAuthority.CODEC.At.KeyHash =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.KeyHash
-                bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.KeyHash bytes
             ok ({ self.parts with KeyHash := ra }, count1)
           | tls.TrustedAuthority.CODEC.At.Name =>
             do
@@ -613,7 +615,7 @@ def tls.TrustedAuthority.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | tls.TrustedAuthority.CODEC.At.CertificateHash =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.CertificateHash bytes
             ok ({ self.parts with CertificateHash := ra }, count1)
         ok (self.at, p1, i)
@@ -999,6 +1001,100 @@ def
   tls.TrustedAuthority.PreAgreed
     tls.EmptyExtension.Insts.Fictionet_codecLayoutLayoutAEmptyExtensionFlawRecordEmptyExtensionFlawSeenPartsPutArray0Flaw.EMPTY
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthority}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::TrustedAuthority, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthority}::CODEC::Parser, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthority}::CODEC::Emitter<'a>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::TrustedAuthority}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.TrustedAuthority.Insts.Fictionet_codecLayoutLayoutATrustedAuthorityErrorParserEmitterError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.TrustedAuthority × Std.Usize))
+  := do
+  let o ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+      bytes
+  match o with
+  | none => ok none
+  | some found =>
+    let (tag, width) := found
+    let rest ← fictionet_codec.parse.rest bytes width
+    match tag with
+    | 0#uscalar =>
+      let o1 ←
+        tls.EmptyExtension.Insts.Fictionet_codecLayoutLayoutAEmptyExtensionFlawRecordEmptyExtensionFlawSeenPartsPutArray0Flaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          tls.EmptyExtension.Insts.Fictionet_codecLayoutLayoutAEmptyExtensionFlawRecordEmptyExtensionFlawSeenPartsPutArray0Flaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (tls.TrustedAuthority.PreAgreed found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 1#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          20#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (tls.TrustedAuthority.KeyHash found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 2#uscalar =>
+      let o1 ←
+        tls.DistinguishedName.Insts.Fictionet_codecLayoutLayoutADistinguishedNameErrorRecordDistinguishedNameErrorSeenPartsSeqPutUintBe2PutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          tls.DistinguishedName.Insts.Fictionet_codecLayoutLayoutADistinguishedNameErrorRecordDistinguishedNameErrorSeenPartsSeqPutUintBe2PutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (tls.TrustedAuthority.Name found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 3#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          20#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (tls.TrustedAuthority.CertificateHash found2, size1))
+        | core.result.Result.Err _ => ok none
+    | _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthority}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::TrustedAuthority, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthority}::CODEC::Parser, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthority}::CODEC::Emitter<'a>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::TrustedAuthority}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -1195,6 +1291,8 @@ def
     fictionet_codec.view.View V) =>
     tls.TrustedAuthority.Insts.Fictionet_codecLayoutLayoutATrustedAuthorityErrorParserEmitterError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.TrustedAuthority.Insts.Fictionet_codecLayoutLayoutATrustedAuthorityErrorParserEmitterError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthority}::CODEC::named]:
@@ -1739,6 +1837,56 @@ def
       tls.TrustedAuthority.Insts.Fictionet_codecLayoutLayoutATrustedAuthorityErrorParserEmitterError
   ok { authorities := l }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::TrustedAuthorities}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.TrustedAuthorities.Insts.Fictionet_codecLayoutLayoutATrustedAuthoritiesErrorRecordTrustedAuthoritiesErrorSeenPartsSeqPutUintBe2PutBytesError.size
+  (value : tls.TrustedAuthorities) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.TrustedAuthorities.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfTrustedAuthorityTupleErrorSeenPartsPairU16PairListTrustedAuthorityTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::TrustedAuthorities}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.TrustedAuthorities.Insts.Fictionet_codecLayoutLayoutATrustedAuthoritiesErrorRecordTrustedAuthoritiesErrorSeenPartsSeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.TrustedAuthorities × Std.Usize))
+  := do
+  let i ←
+    tls.TrustedAuthorities.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfTrustedAuthorityTupleErrorSeenPartsPairU16PairListTrustedAuthorityTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let ta ←
+      tls.TrustedAuthorities.Insts.Fictionet_codecLayoutLayoutATrustedAuthoritiesErrorRecordTrustedAuthoritiesErrorSeenPartsSeqPutUintBe2PutBytesError.EMPTY
+    let i2 ←
+      tls.TrustedAuthorities.Insts.Fictionet_codecLayoutLayoutATrustedAuthoritiesErrorRecordTrustedAuthoritiesErrorSeenPartsSeqPutUintBe2PutBytesError.size
+        ta
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
+          tls.TrustedAuthority.Insts.Fictionet_codecLayoutLayoutATrustedAuthorityErrorParserEmitterError)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((length, (authorities, _)), «end») := p
+        let ta1 ←
+          tls.TrustedAuthorities.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfTrustedAuthorityTupleErrorSeenPartsPairU16PairListTrustedAuthorityTuple.from_values
+            (length, (authorities, ()))
+        ok (some (ta1, «end»))
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::TrustedAuthorities}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -1764,16 +1912,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.TrustedAuthorities.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfTrustedAuthorityTupleErrorSeenPartsPairU16PairListTrustedAuthorityTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::TrustedAuthorities}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.TrustedAuthorities.Insts.Fictionet_codecLayoutLayoutATrustedAuthoritiesErrorRecordTrustedAuthoritiesErrorSeenPartsSeqPutUintBe2PutBytesError.size
-  (value : tls.TrustedAuthorities) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.TrustedAuthorities.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfTrustedAuthorityTupleErrorSeenPartsPairU16PairListTrustedAuthorityTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::TrustedAuthorities, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::TrustedAuthorities}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -1872,6 +2010,8 @@ def
     fictionet_codec.view.View V) =>
     tls.TrustedAuthorities.Insts.Fictionet_codecLayoutLayoutATrustedAuthoritiesErrorRecordTrustedAuthoritiesErrorSeenPartsSeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.TrustedAuthorities.Insts.Fictionet_codecLayoutLayoutATrustedAuthoritiesErrorRecordTrustedAuthoritiesErrorSeenPartsSeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::TrustedAuthorities}::CODEC]

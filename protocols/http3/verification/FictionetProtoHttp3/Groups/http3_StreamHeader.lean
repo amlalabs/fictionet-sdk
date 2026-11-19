@@ -592,6 +592,12 @@ def
     fictionet_codec.view.View V) =>
     http3.StreamHeader.Insts.Fictionet_codecLayoutLayoutAStreamHeaderFlawReadStreamHeaderSeqPutIntegerEachIntoIterPutIntegerPutIntegerFlaw.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default http3.StreamHeader
+    http3.StreamHeader fictionet_codec.error.Flaw http3.ReadStreamHeader
+    (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
+    (fictionet_codec.emit.Each (core.option.IntoIter
+    fictionet_proto_quic.quic.varint.PutInteger)
+    fictionet_proto_quic.quic.varint.PutInteger)) fictionet_codec.error.Flaw
 }
 
 end fictionet_proto_http3

@@ -29,6 +29,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.parse_Uint_new
+public import FictionetCodec.Groups.parse_Uint_read
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
@@ -1241,7 +1242,7 @@ def ssh_connection.Message.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | ssh_connection.Message.CODEC.At.RequestFailure =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.RequestFailure bytes
             ok ({ self.parts with RequestFailure := ra }, count1)
           | ssh_connection.Message.CODEC.At.ChannelOpen =>
@@ -2017,6 +2018,293 @@ def
   ssh_connection.Message.GlobalRequest
     ssh_connection.Global.Insts.Fictionet_codecLayoutLayoutAGlobalErrorReaderWriterError.EMPTY
 
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::Parser, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Message}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def
+  ssh_connection.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh_connection.Message × Std.Usize))
+  := do
+  let o ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+      bytes
+  match o with
+  | none => ok none
+  | some found =>
+    let (tag, width) := found
+    let rest ← fictionet_codec.parse.rest bytes width
+    match tag with
+    | 80#uscalar =>
+      let o1 ←
+        fictionet_codec.layout.Layout.read.default ssh_connection.Global
+          ssh_connection.Global ssh.Error ssh_connection.Global.CODEC.Reader
+          ssh_connection.Global.CODEC.Writer ssh.Error rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.Global.Insts.Fictionet_codecLayoutLayoutAGlobalErrorReaderWriterError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.GlobalRequest found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 81#uscalar =>
+      let o1 ←
+        ssh_connection.Success.Insts.Fictionet_codecLayoutLayoutASuccessErrorRecordSuccessErrorSeenPartsPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.Success.Insts.Fictionet_codecLayoutLayoutASuccessErrorRecordSuccessErrorSeenPartsPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.RequestSuccess found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 82#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.RequestFailure found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 90#uscalar =>
+      let o1 ←
+        fictionet_codec.layout.Layout.read.default ssh_connection.ChannelOpen
+          ssh_connection.ChannelOpen ssh.Error
+          ssh_connection.ChannelOpen.CODEC.Reader
+          ssh_connection.ChannelOpen.CODEC.Writer ssh.Error rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.ChannelOpen.Insts.Fictionet_codecLayoutLayoutAChannelOpenErrorReaderWriterError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.ChannelOpen found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 91#uscalar =>
+      let o1 ←
+        ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutLayoutAChannelOpenConfirmationErrorRecordChannelOpenConfirmationErrorSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutLayoutAChannelOpenConfirmationErrorRecordChannelOpenConfirmationErrorSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.ChannelOpenConfirmation found2,
+              size1))
+        | core.result.Result.Err _ => ok none
+    | 92#uscalar =>
+      let o1 ←
+        ssh_connection.ChannelOpenFailure.Insts.Fictionet_codecLayoutLayoutAChannelOpenFailureErrorRecordChannelOpenFailureErrorSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutOctetsPutOctetsError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.ChannelOpenFailure.Insts.Fictionet_codecLayoutLayoutAChannelOpenFailureErrorRecordChannelOpenFailureErrorSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutOctetsPutOctetsError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.ChannelOpenFailure found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 93#uscalar =>
+      let o1 ←
+        ssh_connection.WindowAdjust.Insts.Fictionet_codecLayoutLayoutAWindowAdjustFlawRecordWindowAdjustFlawSeenPartsSeqPutUintBe4PutUintBe4Flaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.WindowAdjust.Insts.Fictionet_codecLayoutLayoutAWindowAdjustFlawRecordWindowAdjustFlawSeenPartsSeqPutUintBe4PutUintBe4Flaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.WindowAdjust found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 94#uscalar =>
+      let o1 ←
+        ssh_connection.Data.Insts.Fictionet_codecLayoutLayoutADataErrorRecordDataErrorSeenPartsSeqPutUintBe4PutOctetsError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.Data.Insts.Fictionet_codecLayoutLayoutADataErrorRecordDataErrorSeenPartsSeqPutUintBe4PutOctetsError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh_connection.Message.Data found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 95#uscalar =>
+      let o1 ←
+        ssh_connection.ExtendedData.Insts.Fictionet_codecLayoutLayoutAExtendedDataErrorRecordExtendedDataErrorSeenPartsSeqPutUintBe4SeqPutUintBe4PutOctetsError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.ExtendedData.Insts.Fictionet_codecLayoutLayoutAExtendedDataErrorRecordExtendedDataErrorSeenPartsSeqPutUintBe4SeqPutUintBe4PutOctetsError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.ExtendedData found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 96#uscalar =>
+      let o1 ←
+        ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawRecordChannelFlawSeenPartsPutUintBe4Flaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawRecordChannelFlawSeenPartsPutUintBe4Flaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh_connection.Message.Eof found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 97#uscalar =>
+      let o1 ←
+        ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawRecordChannelFlawSeenPartsPutUintBe4Flaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawRecordChannelFlawSeenPartsPutUintBe4Flaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.Close found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 98#uscalar =>
+      let o1 ←
+        ssh_connection.ChannelRequest.Insts.Fictionet_codecLayoutLayoutAChannelRequestErrorRecordChannelRequestErrorSeenPartsSeqPutUintBe4WriterError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.ChannelRequest.Insts.Fictionet_codecLayoutLayoutAChannelRequestErrorRecordChannelRequestErrorSeenPartsSeqPutUintBe4WriterError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.ChannelRequest found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 99#uscalar =>
+      let o1 ←
+        ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawRecordChannelFlawSeenPartsPutUintBe4Flaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawRecordChannelFlawSeenPartsPutUintBe4Flaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.ChannelSuccess found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 100#uscalar =>
+      let o1 ←
+        ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawRecordChannelFlawSeenPartsPutUintBe4Flaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh_connection.Channel.Insts.Fictionet_codecLayoutLayoutAChannelFlawRecordChannelFlawSeenPartsPutUintBe4Flaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh_connection.Message.ChannelFailure found2, size1))
+        | core.result.Result.Err _ => ok none
+    | _ => ok none
+
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::Parser, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Message}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
@@ -2476,6 +2764,8 @@ def
     fictionet_codec.view.View V) =>
     ssh_connection.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh_connection.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.read
 }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Message}::CODEC::named]:

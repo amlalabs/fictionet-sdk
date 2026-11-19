@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutBytes
@@ -485,6 +486,52 @@ def
         quic.EcnCounts.Insts.Fictionet_codecLayoutLayoutAEcnCountsFlawRecordEcnCountsFlawSeenPartsSeqPutIntegerSeqPutIntegerPutIntegerFlaw.EMPTY
     }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::AckEcn}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorRecordAckEcnErrorSeenPartsSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.size
+  (value : quic.AckEcn) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    quic.AckEcn.Insts.Fictionet_codecLayoutWritesPairAckPairEcnCountsTupleErrorSeenPartsPairAckPairEcnCountsTuple
+    value
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::AckEcn}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorRecordAckEcnErrorSeenPartsSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.read
+  (bytes : Slice Std.U8) : Result (Option (quic.AckEcn × Std.Usize)) := do
+  let i ←
+    quic.AckEcn.Insts.Fictionet_codecLayoutWritesPairAckPairEcnCountsTupleErrorSeenPartsPairAckPairEcnCountsTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let ae ←
+      quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorRecordAckEcnErrorSeenPartsSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.EMPTY
+    let i2 ←
+      quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorRecordAckEcnErrorSeenPartsSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.size
+        ae
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          quic.Ack.Insts.Fictionet_codecLayoutLayoutAAckErrorReadAckSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          quic.EcnCounts.Insts.Fictionet_codecLayoutLayoutAEcnCountsFlawRecordEcnCountsFlawSeenPartsSeqPutIntegerSeqPutIntegerPutIntegerFlaw
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((ack, (counts, _)), «end») := p
+        let ae1 ←
+          quic.AckEcn.Insts.Fictionet_codecLayoutWritesPairAckPairEcnCountsTupleErrorSeenPartsPairAckPairEcnCountsTuple.from_values
+            (ack, (counts, ()))
+        ok (some (ae1, «end»))
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::AckEcn}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -510,16 +557,6 @@ def
   fictionet_codec.layout.record_shifted
     quic.AckEcn.Insts.Fictionet_codecLayoutWritesPairAckPairEcnCountsTupleErrorSeenPartsPairAckPairEcnCountsTuple
     value «by»
-
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::AckEcn}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def
-  quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorRecordAckEcnErrorSeenPartsSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.size
-  (value : quic.AckEcn) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    quic.AckEcn.Insts.Fictionet_codecLayoutWritesPairAckPairEcnCountsTupleErrorSeenPartsPairAckPairEcnCountsTuple
-    value
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::AckEcn, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::AckEcn}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
@@ -611,6 +648,8 @@ def
     fictionet_codec.view.View V) =>
     quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorRecordAckEcnErrorSeenPartsSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.show
     fictionet_codecviewViewInst
+  read :=
+    quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorRecordAckEcnErrorSeenPartsSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckEcn}::CODEC]

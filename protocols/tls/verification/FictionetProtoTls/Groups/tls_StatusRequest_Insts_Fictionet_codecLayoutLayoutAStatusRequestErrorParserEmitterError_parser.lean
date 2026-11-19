@@ -8,7 +8,8 @@ public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayo
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_ResponderId
-public import FictionetProtoTls.Groups.tls_StatusRequest_Insts_Fictionet_codecLayoutLayoutAStatusRequestErrorParserEmitterError_emitter
+public import FictionetProtoTls.Groups.tls_StatusRequest_Insts_Fictionet_codecLayoutLayoutAStatusRequestErrorParserEmitterError_size
+public import FictionetProtoTls.Groups.tls_StatusRequest_CODEC_named
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -82,6 +83,8 @@ def
     fictionet_codec.view.View V) =>
     tls.StatusRequest.Insts.Fictionet_codecLayoutLayoutAStatusRequestErrorParserEmitterError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.StatusRequest.Insts.Fictionet_codecLayoutLayoutAStatusRequestErrorParserEmitterError.read
 }
 
 end fictionet_proto_tls

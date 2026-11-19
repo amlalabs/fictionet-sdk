@@ -9,6 +9,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutArray
@@ -433,6 +434,50 @@ def
         8#usize)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EchConfirmation}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.EchConfirmation.Insts.Fictionet_codecLayoutLayoutAEchConfirmationFlawRecordEchConfirmationFlawSeenPartsPutArray8Flaw.size
+  (value : tls.EchConfirmation) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.EchConfirmation.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EchConfirmation}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.EchConfirmation.Insts.Fictionet_codecLayoutLayoutAEchConfirmationFlawRecordEchConfirmationFlawSeenPartsPutArray8Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.EchConfirmation × Std.Usize))
+  := do
+  let i ←
+    tls.EchConfirmation.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.EchConfirmation.Insts.Fictionet_codecLayoutLayoutAEchConfirmationFlawRecordEchConfirmationFlawSeenPartsPutArray8Flaw.size
+        tls.EchConfirmation.Insts.Fictionet_codecLayoutLayoutAEchConfirmationFlawRecordEchConfirmationFlawSeenPartsPutArray8Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          8#usize) fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((confirmation, _), «end») := p
+        let ec ←
+          tls.EchConfirmation.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple.from_values
+            (confirmation, ())
+        ok (some (ec, «end»))
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EchConfirmation}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -458,16 +503,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.EchConfirmation.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EchConfirmation}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.EchConfirmation.Insts.Fictionet_codecLayoutLayoutAEchConfirmationFlawRecordEchConfirmationFlawSeenPartsPutArray8Flaw.size
-  (value : tls.EchConfirmation) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.EchConfirmation.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EchConfirmation, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EchConfirmation}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -536,6 +571,8 @@ def
     fictionet_codec.view.View V) =>
     tls.EchConfirmation.Insts.Fictionet_codecLayoutLayoutAEchConfirmationFlawRecordEchConfirmationFlawSeenPartsPutArray8Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    tls.EchConfirmation.Insts.Fictionet_codecLayoutLayoutAEchConfirmationFlawRecordEchConfirmationFlawSeenPartsPutArray8Flaw.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EchConfirmation}::CODEC]

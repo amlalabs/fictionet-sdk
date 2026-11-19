@@ -2177,6 +2177,16 @@ def
     fictionet_codec.view.View V) =>
     quic.PreferredAddress.Insts.Fictionet_codecLayoutLayoutAPreferredAddressErrorReadPreferredAddressSeqSeqPutArray4PutUintBe2SeqSeqPutArray16PutUintBe2SeqPutArray1SeqPutBytesPutArray16Error.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default quic.PreferredAddress
+    quic.PreferredAddress quic.Error quic.ReadPreferredAddress
+    (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutArray 4#usize) (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 2#usize)) (fictionet_codec.parse.Seq
+    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 16#usize)
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))
+    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutArray 1#usize)
+    (fictionet_codec.parse.Seq fictionet_codec.emit.PutBytes
+    (fictionet_codec.emit.PutArray 16#usize))))) quic.Error
 }
 
 /-- [fictionet_proto_quic::quic::ParameterValue]

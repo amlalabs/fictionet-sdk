@@ -1,3 +1,4 @@
+import CodecMeaning.RecordRead
 import CodecMeaning.Record
 import CodecMeaning.Uint
 import CodecMeaning.Counted
@@ -12,6 +13,9 @@ namespace ModbusHeader
 local notation "HF" => modbus.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 local notation "HL" => modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw
 local notation "HW" => modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple
+
+local notation "HeaderEmpty" =>
+  modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.EMPTY
 
 abbrev Seen := modbus.Header.CODEC.Seen
 abbrev Parts := modbus.Header.CODEC.Parts
@@ -399,6 +403,85 @@ theorem header_reads (s : layout.Record modbus.Header error.Flaw Seen Parts)
   rw [show recordReads value Refusals.flaw fields nothing = headerReads from funext reads_eq] at h
   exact h
 
+theorem header_read_sound : ReadSound (HL).read (headerReads) := by
+  apply Gives.sound
+  intro bytes
+  rw [← reads_eq]
+  show Gives (modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read bytes) _
+  unfold modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read
+  have hopen : modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.OPENS = ok 0#u64 := by
+    simp [modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.OPENS, lift, zero_shl_u32]
+  rw [hopen, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of HW HeaderEmpty
+    ((HeaderEmpty).transaction, (HeaderEmpty).protocol, (HeaderEmpty).length, (HeaderEmpty).unit, ()) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (u8_size (HeaderEmpty).unit).1 wires_unit_size))))
+  rw [show modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.size
+      HeaderEmpty = layout.record_size HW HeaderEmpty
+      from rfl, hsz, bind_ok]
+  split
+  · exact gives_none _
+  refine gives_bind
+    (pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes 0#usize _ fun a0 =>
+      pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes a0 _ fun a1 =>
+      pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes a1 _ fun a2 =>
+      pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes a2 _ fun a3 =>
+      tuple_read_gives bytes a3)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, v2, v3, ⟨⟩⟩, e⟩ ⟨n0, a0, h0, e0, n1, a1, h1, e1, n2, a2, h2, e2, n3, a3, h3, e3, he⟩
+  simp only at he h0 h1 h2 h3
+  change Gives (Std.bind (modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.from_values (v0, v1, v2, v3, ())) (fun h => ok (some (h, e)))) _
+  rw [show modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.from_values
+      (v0, v1, v2, v3, ()) = ok (⟨v0, v1, v2, v3⟩ : modbus.Header) from rfl, bind_ok]
+  refine ⟨some ((⟨v0, v1, v2, v3⟩ : modbus.Header), e), rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  have hsum : e.val = n0.val + (n1.val + (n2.val + (n3.val + 0))) := by
+    subst he
+    simp at e0
+    omega
+  have hp0 : a0.val = n0.val := by simp at e0; omega
+  rw [hp0] at h1
+  have hp1 : a1.val = n0.val + n1.val := by simp at e0; omega
+  rw [hp1] at h2
+  have hp2 : a2.val = n0.val + n1.val + n2.val := by simp at e0; omega
+  rw [hp2] at h3
+  rw [hsum]
+  apply recordReads_last
+  · rw [← hsum]
+    have := e.hmax
+    scalar_tac
+  change readFields value Refusals.flaw [transaction, protocol, length, unit] nothing true 0 0 bytes.val = _
+  refine readFields_plain_last value Refusals.flaw transaction _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v0 n0.val ?_ ?_ _ _ ?_
+  · simpa only [transaction, protocol, length, unit,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, List.drop_zero] using h0
+  · rfl
+  refine readFields_plain_last value Refusals.flaw protocol _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v1 n1.val ?_ ?_ _ _ ?_
+  · simpa only [transaction, protocol, length, unit,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, Nat.add_assoc] using h1
+  · rfl
+  refine readFields_plain_last value Refusals.flaw length _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v2 n2.val ?_ ?_ _ _ ?_
+  · simpa only [transaction, protocol, length, unit,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, Nat.add_assoc] using h2
+  · rfl
+  refine readFields_plain_last value Refusals.flaw unit _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v3 n3.val ?_ ?_ _ _ ?_
+  · simpa only [transaction, protocol, length, unit,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, Nat.add_assoc] using h3
+  · rfl
+  simp [readFields_nil, value, transaction, protocol, length, unit, Nat.add_assoc]
+
 theorem header_emitter (v : modbus.Header) (bytes : Slice U8) :
     EmitsAs (HL).emitEmitInst ((HL).emitter v bytes)
       (.Ok (beBytes 2 v.transaction.val ++ (beBytes 2 v.protocol.val ++
@@ -428,6 +511,7 @@ theorem header_eq (v w : modbus.Header) :
   by_cases ht : t = t' <;> by_cases hp : p = p' <;> by_cases hl : l = l' <;>
     simp [modbus.Header.Insts.CoreCmpPartialEqHeader.eq, ht, hp, hl, modbus.Header.mk.injEq]
 
+#print axioms header_read_sound
 #print axioms header_reads
 #print axioms header_emitter
 

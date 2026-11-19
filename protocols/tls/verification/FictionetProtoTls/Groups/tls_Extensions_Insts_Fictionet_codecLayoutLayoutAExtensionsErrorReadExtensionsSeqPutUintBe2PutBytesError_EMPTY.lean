@@ -83,6 +83,10 @@ def
     fictionet_codec.view.View V) =>
     tls.Extensions.Insts.Fictionet_codecLayoutLayoutAExtensionsErrorReadExtensionsSeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default tls.Extensions
+    tls.Extensions tls.Error tls.ReadExtensions (fictionet_codec.parse.Seq
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+    fictionet_codec.emit.PutBytes) tls.Error
 }
 
 end fictionet_proto_tls

@@ -9,6 +9,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutArray
@@ -423,6 +424,50 @@ def
         0#usize)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::HelloRequest}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.HelloRequest.Insts.Fictionet_codecLayoutLayoutAHelloRequestFlawRecordHelloRequestFlawSeenPartsPutArray0Flaw.size
+  (value : tls.HelloRequest) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.HelloRequest.Insts.Fictionet_codecLayoutWritesPairArrayU80TupleFlawSeenPartsPairArrayU80Tuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::HelloRequest}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.HelloRequest.Insts.Fictionet_codecLayoutLayoutAHelloRequestFlawRecordHelloRequestFlawSeenPartsPutArray0Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.HelloRequest × Std.Usize))
+  := do
+  let i ←
+    tls.HelloRequest.Insts.Fictionet_codecLayoutWritesPairArrayU80TupleFlawSeenPartsPairArrayU80Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.HelloRequest.Insts.Fictionet_codecLayoutLayoutAHelloRequestFlawRecordHelloRequestFlawSeenPartsPutArray0Flaw.size
+        tls.HelloRequest.Insts.Fictionet_codecLayoutLayoutAHelloRequestFlawRecordHelloRequestFlawSeenPartsPutArray0Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          0#usize) fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((empty, _), «end») := p
+        let hr ←
+          tls.HelloRequest.Insts.Fictionet_codecLayoutWritesPairArrayU80TupleFlawSeenPartsPairArrayU80Tuple.from_values
+            (empty, ())
+        ok (some (hr, «end»))
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::HelloRequest}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -448,16 +493,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.HelloRequest.Insts.Fictionet_codecLayoutWritesPairArrayU80TupleFlawSeenPartsPairArrayU80Tuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::HelloRequest}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.HelloRequest.Insts.Fictionet_codecLayoutLayoutAHelloRequestFlawRecordHelloRequestFlawSeenPartsPutArray0Flaw.size
-  (value : tls.HelloRequest) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.HelloRequest.Insts.Fictionet_codecLayoutWritesPairArrayU80TupleFlawSeenPartsPairArrayU80Tuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::HelloRequest, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::HelloRequest}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -526,6 +561,8 @@ def
     fictionet_codec.view.View V) =>
     tls.HelloRequest.Insts.Fictionet_codecLayoutLayoutAHelloRequestFlawRecordHelloRequestFlawSeenPartsPutArray0Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    tls.HelloRequest.Insts.Fictionet_codecLayoutLayoutAHelloRequestFlawRecordHelloRequestFlawSeenPartsPutArray0Flaw.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::HelloRequest}::CODEC]

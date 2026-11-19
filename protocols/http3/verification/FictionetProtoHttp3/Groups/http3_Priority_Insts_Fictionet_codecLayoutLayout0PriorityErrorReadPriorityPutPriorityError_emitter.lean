@@ -148,6 +148,8 @@ def
     fictionet_codec.view.View V) =>
     http3.Priority.Insts.Fictionet_codecLayoutLayout0PriorityErrorReadPriorityPutPriorityError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default http3.Priority
+    http3.Priority http3.Error http3.ReadPriority http3.PutPriority http3.Error
 }
 
 end fictionet_proto_http3

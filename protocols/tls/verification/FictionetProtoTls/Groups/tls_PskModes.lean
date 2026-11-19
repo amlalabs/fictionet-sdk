@@ -9,6 +9,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
@@ -560,6 +561,62 @@ def
       fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
   ok { modes := l }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskModes}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.PskModes.Insts.Fictionet_codecLayoutLayoutAPskModesErrorRecordPskModesErrorSeenPartsSeqPutUintBe1PutBytesError.size
+  (value : tls.PskModes) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.PskModes.Insts.Fictionet_codecLayoutWritesPairU8PairListOfU8TupleErrorSeenPartsPairU8PairListU8Tuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskModes}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.PskModes.Insts.Fictionet_codecLayoutLayoutAPskModesErrorRecordPskModesErrorSeenPartsSeqPutUintBe1PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.PskModes × Std.Usize)) := do
+  let i ←
+    tls.PskModes.Insts.Fictionet_codecLayoutWritesPairU8PairListOfU8TupleErrorSeenPartsPairU8PairListU8Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let pm ←
+      tls.PskModes.Insts.Fictionet_codecLayoutLayoutAPskModesErrorRecordPskModesErrorSeenPartsSeqPutUintBe1PutBytesError.EMPTY
+    let i2 ←
+      tls.PskModes.Insts.Fictionet_codecLayoutLayoutAPskModesErrorRecordPskModesErrorSeenPartsSeqPutUintBe1PutBytesError.size
+        pm
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((length, (modes, _)), «end») := p
+        let b ←
+          if 1#u8 <= length
+          then if length <= 255#u8
+               then ok true
+               else ok false
+          else ok false
+        if b
+        then
+          let pm1 ←
+            tls.PskModes.Insts.Fictionet_codecLayoutWritesPairU8PairListOfU8TupleErrorSeenPartsPairU8PairListU8Tuple.from_values
+              (length, (modes, ()))
+          ok (some (pm1, «end»))
+        else ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskModes}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -585,16 +642,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.PskModes.Insts.Fictionet_codecLayoutWritesPairU8PairListOfU8TupleErrorSeenPartsPairU8PairListU8Tuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskModes}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.PskModes.Insts.Fictionet_codecLayoutLayoutAPskModesErrorRecordPskModesErrorSeenPartsSeqPutUintBe1PutBytesError.size
-  (value : tls.PskModes) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.PskModes.Insts.Fictionet_codecLayoutWritesPairU8PairListOfU8TupleErrorSeenPartsPairU8PairListU8Tuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskModes, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskModes}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -699,6 +746,8 @@ def
     fictionet_codec.view.View V) =>
     tls.PskModes.Insts.Fictionet_codecLayoutLayoutAPskModesErrorRecordPskModesErrorSeenPartsSeqPutUintBe1PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.PskModes.Insts.Fictionet_codecLayoutLayoutAPskModesErrorRecordPskModesErrorSeenPartsSeqPutUintBe1PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskModes}::CODEC]

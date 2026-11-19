@@ -92,6 +92,12 @@ def
     fictionet_codec.view.View V) =>
     quic.Ack.Insts.Fictionet_codecLayoutLayoutAAckErrorReadAckSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default quic.Ack quic.Ack
+    quic.Error quic.ReadAck (fictionet_codec.parse.Seq
+    (fictionet_codec.parse.Seq quic.varint.PutInteger
+    (fictionet_codec.parse.Seq quic.varint.PutInteger
+    (fictionet_codec.parse.Seq quic.varint.PutInteger quic.varint.PutInteger)))
+    fictionet_codec.emit.PutBytes) quic.Error
 }
 
 end fictionet_proto_quic

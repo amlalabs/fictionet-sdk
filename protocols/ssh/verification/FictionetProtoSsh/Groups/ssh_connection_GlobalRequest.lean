@@ -2021,6 +2021,9 @@ def
     fictionet_codec.view.View V) =>
     ssh_connection.Global.Insts.Fictionet_codecLayoutLayoutAGlobalErrorReaderWriterError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default ssh_connection.Global
+    ssh_connection.Global ssh.Error ssh_connection.Global.CODEC.Reader
+    ssh_connection.Global.CODEC.Writer ssh.Error
 }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Global}::CODEC]

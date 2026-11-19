@@ -9,6 +9,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -615,6 +616,58 @@ def
         fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShare}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.KeyShare.Insts.Fictionet_codecLayoutLayoutAKeyShareErrorRecordKeyShareErrorSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesError.size
+  (value : tls.KeyShare) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.KeyShare.Insts.Fictionet_codecLayoutWritesPairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU16PairSpanTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShare}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.KeyShare.Insts.Fictionet_codecLayoutLayoutAKeyShareErrorRecordKeyShareErrorSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.KeyShare × Std.Usize)) := do
+  let i ←
+    tls.KeyShare.Insts.Fictionet_codecLayoutWritesPairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU16PairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.KeyShare.Insts.Fictionet_codecLayoutLayoutAKeyShareErrorRecordKeyShareErrorSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesError.size
+        tls.KeyShare.Insts.Fictionet_codecLayoutLayoutAKeyShareErrorRecordKeyShareErrorSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((group, (key_exchange, _)), «end») := p
+        let b ← fictionet_codec.parse.Span.is_empty key_exchange
+        if b
+        then ok none
+        else
+          let ks ←
+            tls.KeyShare.Insts.Fictionet_codecLayoutWritesPairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU16PairSpanTuple.from_values
+              (group, (key_exchange, ()))
+          ok (some (ks, «end»))
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShare}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -640,16 +693,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.KeyShare.Insts.Fictionet_codecLayoutWritesPairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU16PairSpanTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShare}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.KeyShare.Insts.Fictionet_codecLayoutLayoutAKeyShareErrorRecordKeyShareErrorSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesError.size
-  (value : tls.KeyShare) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.KeyShare.Insts.Fictionet_codecLayoutWritesPairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU16PairSpanTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShare, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShare}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -737,6 +780,8 @@ def
     fictionet_codec.view.View V) =>
     tls.KeyShare.Insts.Fictionet_codecLayoutLayoutAKeyShareErrorRecordKeyShareErrorSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.KeyShare.Insts.Fictionet_codecLayoutLayoutAKeyShareErrorRecordKeyShareErrorSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShare}::CODEC]
@@ -1235,6 +1280,54 @@ def
       tls.KeyShare.Insts.Fictionet_codecLayoutLayoutAKeyShareErrorRecordKeyShareErrorSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesError
   ok { shares := l }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShares}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.KeyShares.Insts.Fictionet_codecLayoutLayoutAKeySharesErrorRecordKeySharesErrorSeenPartsSeqPutUintBe2PutBytesError.size
+  (value : tls.KeyShares) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.KeyShares.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfKeyShareTupleErrorSeenPartsPairU16PairListKeyShareTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShares}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.KeyShares.Insts.Fictionet_codecLayoutLayoutAKeySharesErrorRecordKeySharesErrorSeenPartsSeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.KeyShares × Std.Usize)) := do
+  let i ←
+    tls.KeyShares.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfKeyShareTupleErrorSeenPartsPairU16PairListKeyShareTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let ks ←
+      tls.KeyShares.Insts.Fictionet_codecLayoutLayoutAKeySharesErrorRecordKeySharesErrorSeenPartsSeqPutUintBe2PutBytesError.EMPTY
+    let i2 ←
+      tls.KeyShares.Insts.Fictionet_codecLayoutLayoutAKeySharesErrorRecordKeySharesErrorSeenPartsSeqPutUintBe2PutBytesError.size
+        ks
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
+          tls.KeyShare.Insts.Fictionet_codecLayoutLayoutAKeyShareErrorRecordKeyShareErrorSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesError)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((length, (shares, _)), «end») := p
+        let ks1 ←
+          tls.KeyShares.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfKeyShareTupleErrorSeenPartsPairU16PairListKeyShareTuple.from_values
+            (length, (shares, ()))
+        ok (some (ks1, «end»))
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShares}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -1260,16 +1353,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.KeyShares.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfKeyShareTupleErrorSeenPartsPairU16PairListKeyShareTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShares}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.KeyShares.Insts.Fictionet_codecLayoutLayoutAKeySharesErrorRecordKeySharesErrorSeenPartsSeqPutUintBe2PutBytesError.size
-  (value : tls.KeyShares) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.KeyShares.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfKeyShareTupleErrorSeenPartsPairU16PairListKeyShareTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::KeyShares, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::KeyShares}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -1368,6 +1451,8 @@ def
     fictionet_codec.view.View V) =>
     tls.KeyShares.Insts.Fictionet_codecLayoutLayoutAKeySharesErrorRecordKeySharesErrorSeenPartsSeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.KeyShares.Insts.Fictionet_codecLayoutLayoutAKeySharesErrorRecordKeySharesErrorSeenPartsSeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::KeyShares}::CODEC]

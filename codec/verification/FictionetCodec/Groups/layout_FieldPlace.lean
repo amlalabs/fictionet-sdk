@@ -49,6 +49,8 @@ structure layout.Wires (Self : Type _) (Self_Values : Type _) where
   length : Self_Values → Std.Usize → Std.U64 → Result Std.Usize
   shifted : Self_Values → Std.Usize → Result (core.result.Result
     Self_Values error.Flaw)
+  read : Slice Std.U8 → Std.Usize → Result (Option (Self_Values ×
+    Std.Usize))
   «show» : forall {V : Type} (viewViewInst : view.View V), Self_Values →
     layout.FieldPlace → Std.Usize → Slice Std.U8 → V → Result V
 

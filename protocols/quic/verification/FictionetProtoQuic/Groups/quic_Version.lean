@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
@@ -426,6 +427,49 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Version}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.Version.Insts.Fictionet_codecLayoutLayoutAVersionFlawRecordVersionFlawSeenPartsPutUintBe4Flaw.size
+  (value : quic.Version) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    quic.Version.Insts.Fictionet_codecLayoutWritesPairIntU32BeTupleFlawSeenPartsPairU32Tuple
+    value
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Version}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.Version.Insts.Fictionet_codecLayoutLayoutAVersionFlawRecordVersionFlawSeenPartsPutUintBe4Flaw.read
+  (bytes : Slice Std.U8) : Result (Option (quic.Version × Std.Usize)) := do
+  let i ←
+    quic.Version.Insts.Fictionet_codecLayoutWritesPairIntU32BeTupleFlawSeenPartsPairU32Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      quic.Version.Insts.Fictionet_codecLayoutLayoutAVersionFlawRecordVersionFlawSeenPartsPutUintBe4Flaw.size
+        quic.Version.Insts.Fictionet_codecLayoutLayoutAVersionFlawRecordVersionFlawSeenPartsPutUintBe4Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((value, _), «end») := p
+        let v ←
+          quic.Version.Insts.Fictionet_codecLayoutWritesPairIntU32BeTupleFlawSeenPartsPairU32Tuple.from_values
+            (value, ())
+        ok (some (v, «end»))
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Version}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -451,16 +495,6 @@ def
   fictionet_codec.layout.record_shifted
     quic.Version.Insts.Fictionet_codecLayoutWritesPairIntU32BeTupleFlawSeenPartsPairU32Tuple
     value «by»
-
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Version}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def
-  quic.Version.Insts.Fictionet_codecLayoutLayoutAVersionFlawRecordVersionFlawSeenPartsPutUintBe4Flaw.size
-  (value : quic.Version) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    quic.Version.Insts.Fictionet_codecLayoutWritesPairIntU32BeTupleFlawSeenPartsPairU32Tuple
-    value
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::Version, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Version}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
@@ -529,6 +563,8 @@ def
     fictionet_codec.view.View V) =>
     quic.Version.Insts.Fictionet_codecLayoutLayoutAVersionFlawRecordVersionFlawSeenPartsPutUintBe4Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    quic.Version.Insts.Fictionet_codecLayoutLayoutAVersionFlawRecordVersionFlawSeenPartsPutUintBe4Flaw.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Version}::CODEC]

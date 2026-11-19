@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -181,28 +182,6 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
-/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::NAMES]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.NAMES
-  : Slice Str :=
-  Array.to_slice
-    (Array.make 5#usize [
-      toStr "hardware", toStr "protocol", toStr "hardware_len", toStr
-      "protocol_len", toStr "operation"
-      ])
-
-/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::NAME]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.NAME
-  : Str :=
-  toStr "Header"
-
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::OPENS]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
@@ -238,6 +217,28 @@ def
   let (hardware, (protocol, (hardware_len, (protocol_len, (operation, _))))) :=
     values
   ok { hardware, protocol, hardware_len, protocol_len, operation }
+
+/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::NAMES]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.NAMES
+  : Slice Str :=
+  Array.to_slice
+    (Array.make 5#usize [
+      toStr "hardware", toStr "protocol", toStr "hardware_len", toStr
+      "protocol_len", toStr "operation"
+      ])
+
+/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::NAME]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.NAME
+  : Str :=
+  toStr "Header"
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
@@ -773,6 +774,62 @@ def
     arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.values
 }
 
+/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
+    Visibility: public -/
+def
+  arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.size
+  (value : arp.Header) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple
+    value
+
+/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
+    Visibility: public -/
+def
+  arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.read
+  (bytes : Slice Std.U8) : Result (Option (arp.Header × Std.Usize)) := do
+  let i ←
+    arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.size
+        arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)))) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((hardware, (protocol, (hardware_len, (protocol_len, (operation,
+          _))))), «end») :=
+          p
+        let h ←
+          arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.from_values
+            (hardware, (protocol, (hardware_len, (protocol_len, (operation,
+            ())))))
+        ok (some (h, «end»))
+
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
@@ -798,16 +855,6 @@ def
   fictionet_codec.layout.record_shifted
     arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple
     value «by»
-
-/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-def
-  arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.size
-  (value : arp.Header) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple
-    value
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
@@ -915,6 +962,8 @@ def
     fictionet_codec.view.View V) =>
     arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.read
 }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC]

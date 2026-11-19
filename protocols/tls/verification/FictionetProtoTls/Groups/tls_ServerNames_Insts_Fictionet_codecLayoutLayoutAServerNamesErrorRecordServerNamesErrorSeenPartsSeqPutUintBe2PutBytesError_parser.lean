@@ -11,6 +11,9 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_HostName
+public import FictionetProtoTls.Groups.tls_ServerNames_Insts_Fictionet_codecLayoutLayoutAServerNamesErrorRecordServerNamesErrorSeenPartsSeqPutUintBe2PutBytesError_read
+public import FictionetProtoTls.Groups.tls_ServerNames_Insts_Fictionet_codecLayoutLayoutAServerNamesErrorRecordServerNamesErrorSeenPartsSeqPutUintBe2PutBytesError_show
+public import FictionetProtoTls.Groups.tls_ServerNames_Insts_Fictionet_codecLayoutLayoutAServerNamesErrorRecordServerNamesErrorSeenPartsSeqPutUintBe2PutBytesError_shifted
 public import FictionetProtoTls.Groups.tls_ServerNames_Insts_Fictionet_codecLayoutLayoutAServerNamesErrorRecordServerNamesErrorSeenPartsSeqPutUintBe2PutBytesError_emitter
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -83,6 +86,8 @@ def
     fictionet_codec.view.View V) =>
     tls.ServerNames.Insts.Fictionet_codecLayoutLayoutAServerNamesErrorRecordServerNamesErrorSeenPartsSeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.ServerNames.Insts.Fictionet_codecLayoutLayoutAServerNamesErrorRecordServerNamesErrorSeenPartsSeqPutUintBe2PutBytesError.read
 }
 
 end fictionet_proto_tls

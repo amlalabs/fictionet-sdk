@@ -44,5 +44,18 @@ structure layout.Layout (Self : Type _) (Self_Value : Type _) (Self_Error :
     error.Flaw)
   «show» : forall {V : Type} (viewViewInst : view.View V), Self_Value →
     view.Name → Std.Usize → Slice Std.U8 → V → Result V
+  read : Slice Std.U8 → Result (Option (Self_Value × Std.Usize))
+
+/-- [fictionet_codec::layout::Layout::read]:
+    Source: 'codec/src/layout.rs'
+    Visibility: public -/
+@[trait_default]
+def layout.Layout.read.default
+  (Self : Type _) (Clause0_Value : Type _) (Clause0_Error : Type _)
+  (Clause0_Parser : Type _) (Clause0_Emitter : Type _) (Clause0_Clause2_Error :
+  Type _) (bytes : Slice Std.U8) :
+  Result (Option (Clause0_Value × Std.Usize))
+  := do
+  ok none
 
 end fictionet_codec

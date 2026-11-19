@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
@@ -464,6 +465,50 @@ def
       fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SelectedCertificateType}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.SelectedCertificateType.Insts.Fictionet_codecLayoutLayoutASelectedCertificateTypeFlawRecordSelectedCertificateTypeFlawSeenPartsPutUintBe1Flaw.size
+  (value : tls.SelectedCertificateType) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.SelectedCertificateType.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SelectedCertificateType}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.SelectedCertificateType.Insts.Fictionet_codecLayoutLayoutASelectedCertificateTypeFlawRecordSelectedCertificateTypeFlawSeenPartsPutUintBe1Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.SelectedCertificateType × Std.Usize))
+  := do
+  let i ←
+    tls.SelectedCertificateType.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.SelectedCertificateType.Insts.Fictionet_codecLayoutLayoutASelectedCertificateTypeFlawRecordSelectedCertificateTypeFlawSeenPartsPutUintBe1Flaw.size
+        tls.SelectedCertificateType.Insts.Fictionet_codecLayoutLayoutASelectedCertificateTypeFlawRecordSelectedCertificateTypeFlawSeenPartsPutUintBe1Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((certificate_type, _), «end») := p
+        let sct ←
+          tls.SelectedCertificateType.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple.from_values
+            (certificate_type, ())
+        ok (some (sct, «end»))
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SelectedCertificateType}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -490,16 +535,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.SelectedCertificateType.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SelectedCertificateType}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.SelectedCertificateType.Insts.Fictionet_codecLayoutLayoutASelectedCertificateTypeFlawRecordSelectedCertificateTypeFlawSeenPartsPutUintBe1Flaw.size
-  (value : tls.SelectedCertificateType) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.SelectedCertificateType.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SelectedCertificateType, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SelectedCertificateType}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -569,6 +604,8 @@ def
     fictionet_codec.view.View V) =>
     tls.SelectedCertificateType.Insts.Fictionet_codecLayoutLayoutASelectedCertificateTypeFlawRecordSelectedCertificateTypeFlawSeenPartsPutUintBe1Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    tls.SelectedCertificateType.Insts.Fictionet_codecLayoutLayoutASelectedCertificateTypeFlawRecordSelectedCertificateTypeFlawSeenPartsPutUintBe1Flaw.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedCertificateType}::CODEC]

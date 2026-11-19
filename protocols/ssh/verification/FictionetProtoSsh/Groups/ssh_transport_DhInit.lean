@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.error_Flaw
@@ -445,6 +446,55 @@ def
       ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
   }
 
+/-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Seen, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Parts>, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::DhInit}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
+    Visibility: public -/
+def
+  ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.size
+  (value : ssh_transport.DhInit) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ssh_transport.DhInit.Insts.Fictionet_codecLayoutWritesPairShareTupleErrorSeenPartsPairSpanTuple
+    value
+
+/-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Seen, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Parts>, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::DhInit}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
+    Visibility: public -/
+def
+  ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh_transport.DhInit × Std.Usize))
+  := do
+  let i ←
+    ssh_transport.DhInit.Insts.Fictionet_codecLayoutWritesPairShareTupleErrorSeenPartsPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.size
+        ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((e, _), «end») := p
+        let i3 ← fictionet_codec.parse.Span.len e
+        let i4 ← lift (core.num.Usize.saturating_add i3 5#usize)
+        if i4 <= ssh.MAX_PAYLOAD
+        then
+          let di ←
+            ssh_transport.DhInit.Insts.Fictionet_codecLayoutWritesPairShareTupleErrorSeenPartsPairSpanTuple.from_values
+              (e, ())
+          ok (some (di, «end»))
+        else ok none
+
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Seen, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Parts>, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::DhInit}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
     Visibility: public -/
@@ -470,16 +520,6 @@ def
   fictionet_codec.layout.record_shifted
     ssh_transport.DhInit.Insts.Fictionet_codecLayoutWritesPairShareTupleErrorSeenPartsPairSpanTuple
     value «by»
-
-/-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Seen, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Parts>, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::DhInit}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
-    Visibility: public -/
-def
-  ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.size
-  (value : ssh_transport.DhInit) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ssh_transport.DhInit.Insts.Fictionet_codecLayoutWritesPairShareTupleErrorSeenPartsPairSpanTuple
-    value
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Seen, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Parts>, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::DhInit}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
@@ -548,6 +588,8 @@ def
     fictionet_codec.view.View V) =>
     ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.read
 }
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC]
