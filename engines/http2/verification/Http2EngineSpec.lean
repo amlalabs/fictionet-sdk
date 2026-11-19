@@ -4685,15 +4685,36 @@ def Input.localSubmission : Input → Bool
     only. -/
 def clockMax : Nat := 2 ^ 64 - 1
 
+/-- Owner decision 1, for a local HEADERS on `id` whose list classifies as
+    `f`: whether `SendHeaders` would keep a declared content-length of 2^64
+    or more in `sendDeclared`. The engine counts the content sent
+    (`sentContent`, compared with `sendDeclared` by `Length`, RFC 9113
+    section 8.1.1) in 64 bits, a real machine limit, so such a message is
+    past it. RFC 9110 section 8.6 has recipients of a large Content-Length
+    prevent integer overflow; this is the sender's side of the same limit.
+    A length the call does not keep (an interim head, a response with no
+    content or a tunnel, RFC 9110 sections 6.4.1 and 9.3.6) is inside. -/
+def sendBeyond (c : Connection) (id : Nat) : Fields → Bool
+  | .request _ _ (some n) => decide (2 ^ 64 ≤ n)
+  | .response status (some n) =>
+    let s := Lookup c id
+    let tunnel := s.connectRequested && status < 300
+    let empty := !tunnel && (s.headRequested || status == 204 || status == 304)
+    decide (200 ≤ status) && !tunnel && !empty && decide (2 ^ 64 ≤ n)
+  | _ => false
+
 /-- Owner decision 1: whether an input stays inside the machine limits. A
     tick that would carry the running clock past `clockMax`, or a round-trip
-    estimate above it, is outside the domain; the engine refuses it and
-    changes nothing (`admitted`: fail closed). A failed connection's clock
-    has stopped (`attempted`), so every tick is inside there. Every other
-    input is inside. -/
+    estimate above it, is outside the domain; so is a local HEADERS whose
+    declared content-length `SendHeaders` would keep at 2^64 or more
+    (`sendBeyond`). The engine refuses these and changes nothing
+    (`admitted`: fail closed). A failed connection's clock has stopped
+    (`attempted`), so every tick is inside there. Every other input is
+    inside. -/
 @[simp] def Input.supported (s : State) : Input → Bool
   | .tick ms => s.engine.failure.isSome || decide (s.engine.now + ms ≤ clockMax)
   | .rttEstimate ms => decide (ms ≤ clockMax)
+  | .sendHeaders id _ fs => !sendBeyond s.engine id (classify s.engine true id false fs)
   | _ => true
 
 /-- RFC 9113 sections 4.3 and 10.5: pending output descriptors, including
@@ -5018,7 +5039,7 @@ theorem goaway_blocks_informational_push_open :
   have room : decide (fieldBytes [⟨ascii ":status", ascii "103"⟩] ≤ 16 * 1024 * 1024) = true := by
     decide +kernel
   simp only [advance, admitted, localReady, Input.localSubmission, proposed, Input.peerDriven,
-    attempted, baseAdvance, classified, room, Bool.true_and]
+    attempted, baseAdvance, Input.supported, sendBeyond, classified, room, Bool.true_and]
   exact ⟨rfl, rfl⟩
 
 /- RFC 9113 sections 4.3 and 10.5: field block fragments count toward
@@ -5138,7 +5159,7 @@ example :
   refine ⟨advance {} readyClient simpleSend, ⟨{}, rfl⟩, ?_⟩
   have classified : classify readyClient.engine true 1 false simpleRequest =
       .request false false none := by cbv
-  simp only [simpleSend, advance, admitted, localReady, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
+  simp only [simpleSend, advance, admitted, localReady, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, Input.supported, sendBeyond, classified]
   decide +kernel
 
 /-- A bad trace cannot emit DATA on the idle stream while preserving the state. -/

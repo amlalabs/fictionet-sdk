@@ -10,7 +10,9 @@ public import FictionetEngineHttp2.Groups.Settings
 public import FictionetEngineHttp2.Groups.Rejection
 public import FictionetEngineHttp2.Groups.WireFields_push_loop
 public import FictionetEngineHttp2.Groups.Input
+public import FictionetEngineHttp2.Groups.streams_Phase
 public import FictionetEngineHttp2.Groups.octets_Arena
+public import FictionetEngineHttp2.Groups.streams_Place
 public import FictionetEngineHttp2.Groups.streams_State_idle
 public import FictionetEngineHttp2.Groups.Http2_queue
 public import FictionetEngineHttp2.Groups.Http2_notify
@@ -50,9 +52,10 @@ namespace fictionet_engine_http2
 /-- [fictionet_engine_http2::send::{fictionet_engine_http2::Http2<B>}::send_site]:
     Source: 'engines/http2/src/send.rs' -/
 def send.Http2.send_site
-  {B : Type _} (self : Http2 B) (id : Std.U32) : Result fields.Site := do
-  let s ← Http2.lookup self id
-  let b ← streams.Phase.initial s.send_phase
+  {B : Type _} (self : Http2 B) (phase : streams.Phase) :
+  Result fields.Site
+  := do
+  let b ← streams.Phase.initial phase
   if b
   then
     let b1 ← Role.server self.role
@@ -75,42 +78,46 @@ def send.Http2.send_headers
   then ok (false, self)
   else
     let «end» ← fields.end octets lengths
-    let i2 ← lift (UScalar.cast .U64 «end»)
-    let i3 ← 32#u64 * count
-    let bytes ← i2 + i3
+    let i2 ← 32#u64 * count
+    let room ← self.limits.output_bytes - i2
+    let i3 ← lift (UScalar.cast .U64 «end»)
     let b := core.option.Option.is_some self.failure
-    if ((self.limits.output_bytes < bytes) || b) || self.transport_closed
+    if ((room < i3) || b) || self.transport_closed
     then ok (false, self)
     else
-      let site ← send.Http2.send_site self id
-      let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.scratch)
-      let (classified, s1) ← fields.classify octets lengths site s
-      let v := deref_mut_back s1
-      let s2 ← Http2.lookup { self with scratch := v } id
-      let o ← send.Http2.plan { self with scratch := v } s2 last classified
+      let i4 ← lift (UScalar.cast .U64 «end»)
+      let bytes ← i4 + i2
+      let place ← streams.Streams.find self.streams id
+      let s ← Http2.lookup_at self place id
+      let site ← send.Http2.send_site self s.send_phase
+      let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.scratch)
+      let (classified, s2) ← fields.classify octets lengths site s1
+      let v := deref_mut_back s2
+      let o ← send.Http2.plan { self with scratch := v } s last classified
       match o with
       | none => ok (false, { self with scratch := v })
       | some plan =>
         let (sent, head) := plan
-        let o1 ← send.Http2.allowed { self with scratch := v } id s2 sent
+        let o1 ← send.Http2.allowed { self with scratch := v } id s sent
         match o1 with
         | none => ok (false, { self with scratch := v })
         | some next =>
-          let opened ← streams.State.idle s2.state
+          let opened ← streams.State.idle s.state
           let b1 ←
-            send.Http2.headers_fit { self with scratch := v } id opened bytes
+            send.Http2.headers_fit { self with scratch := v } place opened
+              bytes
           if b1
           then
             let self1 ←
-              send.Http2.accept_headers { self with scratch := v } id sent next
-                head
+              send.Http2.accept_headers { self with scratch := v } place id
+                sent next head
             let end_stream ←
               match sent with
               | send.Sent.Headers last1 => ok last1
               | send.Sent.Interim _ => ok false
-            let i4 ← lift (UScalar.cast .U32 count)
+            let i5 ← lift (UScalar.cast .U32 count)
             let self2 ←
-              Http2.queue self1 (Transmission.Headers id end_stream i4 bytes)
+              Http2.queue self1 (Transmission.Headers id end_stream i5 bytes)
             let wf ← WireFields.push self2.wire_fields octets lengths «end»
             if opened
             then

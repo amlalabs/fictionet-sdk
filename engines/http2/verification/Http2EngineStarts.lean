@@ -395,6 +395,181 @@ theorem byte_ring_spec (cap : Usize) :
   · right; simp [hvv, hc]
   · left; simp [hvv]; omega
 
+/-- `ByteRing::place`: the storage position `g` octets after the head. -/
+theorem byte_place_spec (r : Octets) (g : Usize) (hh : r.head.val < r.bytes.val.length)
+    (hg : g.val ≤ r.bytes.val.length) :
+    ∃ p : Usize, fictionet_engine_http2.octets.ByteRing.place r g = ok p ∧
+      p.val = (r.head.val + g.val) % r.bytes.val.length ∧ p.val < r.bytes.val.length := by
+  unfold fictionet_engine_http2.octets.ByteRing.place
+  obtain ⟨room, hroom, hroomv⟩ := usize_sub (alloc.vec.Vec.len r.bytes) r.head
+    (by rw [vec_len_val]; omega)
+  rw [vec_len_val] at hroomv
+  simp only [hroom, bind_ok]
+  by_cases hlt : g < room
+  · have hv := (UScalar.lt_equiv _ _).mp hlt
+    obtain ⟨p, hp, hpv⟩ := usize_add r.head g (by have := r.bytes.property; omega)
+    refine ⟨p, by simp [hlt, hp], ?_, ?_⟩
+    · rw [hpv, Nat.mod_eq_of_lt (by omega)]
+    · omega
+  · have hv := (UScalar.lt_equiv g room).not.mp hlt
+    obtain ⟨p, hp, hpv⟩ := usize_sub g room (by omega)
+    refine ⟨p, by simp [hlt, hp], ?_, ?_⟩
+    · rw [hpv, hroomv, Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]; omega
+    · omega
+
+theorem vec_setSlice_val {α : Type} (v : alloc.vec.Vec α) (i : Nat) (l : List α) :
+    (v.setSlice! i l).val = v.val.setSlice! i l := by
+  simp [alloc.vec.Vec.setSlice!, alloc.vec.Vec.val, Slice.setSlice!_val]
+
+/-- A position `a < 2c` modulo `c`. -/
+theorem mod_or (a c : Nat) (h : a < 2 * c) :
+    ∃ q, a % c = q ∧ ((a < c ∧ q = a) ∨ (c ≤ a ∧ q = a - c)) := by
+  by_cases hc : a < c
+  · exact ⟨a, Nat.mod_eq_of_lt hc, Or.inl ⟨hc, rfl⟩⟩
+  · refine ⟨a - c, ?_, Or.inr ⟨by omega, rfl⟩⟩
+    rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+
+/-- Appending octets to a ring with room for them (`ByteRing::push`): they
+go after the others, in order; the storage keeps its size and the head
+stays. -/
+theorem byte_push_spec (r : Octets) (bs : List U8) (h : OctetsHold r bs) (d : Slice U8)
+    (hroom : bs.length + d.val.length ≤ r.bytes.val.length) :
+    ∃ r', fictionet_engine_http2.octets.ByteRing.push r d = ok (true, r') ∧
+      OctetsHold r' (bs ++ d.val) ∧ r'.bytes.val.length = r.bytes.val.length ∧
+      r'.head = r.head := by
+  have hlen := h.len
+  have hdl : (Slice.len d).val = d.val.length := by simp
+  unfold fictionet_engine_http2.octets.ByteRing.push
+  obtain ⟨i, hi, hiv⟩ := usize_sub (alloc.vec.Vec.len r.bytes) r.len (by rw [vec_len_val]; omega)
+  rw [vec_len_val] at hiv
+  have hnf : ¬ i < Slice.len d := by
+    intro e; have := (UScalar.lt_equiv _ _).mp e; omega
+  simp only [hi, bind_ok, hnf, ↓reduceIte]
+  by_cases hz : Slice.len d = 0#usize
+  · have hd : d.val = [] := by
+      have := congrArg UScalar.val hz
+      exact List.eq_nil_of_length_eq_zero (by rw [← hdl, this]; rfl)
+    simp only [hz, ↓reduceIte]
+    exact ⟨r, rfl, by simpa [hd] using h, rfl, rfl⟩
+  simp only [hz, ↓reduceIte]
+  have hdpos : 0 < d.val.length := by
+    rcases Nat.eq_zero_or_pos d.val.length with e | e
+    · exact absurd (UScalar.eq_of_val_eq (by rw [hdl, e]; rfl)) hz
+    · exact e
+  have hcap : 0 < r.bytes.val.length := by omega
+  have hh : r.head.val < r.bytes.val.length := by
+    rcases h.head with e | e
+    · exact e
+    · omega
+  have hmax := r.bytes.property
+  obtain ⟨p, hp, hpv, hplt⟩ := byte_place_spec r r.len hh (by omega)
+  obtain ⟨first, hfirst, hfirstv⟩ := usize_sub (alloc.vec.Vec.len r.bytes) p
+    (by rw [vec_len_val]; omega)
+  rw [vec_len_val] at hfirstv
+  obtain ⟨n, hn, hnv⟩ := usize_add r.len (Slice.len d) (by rw [hdl]; omega)
+  rw [hdl] at hnv
+  have hP : (r.head.val + r.len.val < r.bytes.val.length ∧ p.val = r.head.val + r.len.val) ∨
+      (r.bytes.val.length ≤ r.head.val + r.len.val ∧
+        p.val = r.head.val + r.len.val - r.bytes.val.length) := by
+    obtain ⟨q, hq, hqc⟩ := mod_or (r.head.val + r.len.val) r.bytes.val.length (by omega)
+    rw [hpv, hq]; omega
+  -- The new storage `v`: the old octets stay where the queue holds them, and
+  -- `d` follows the last of them, around the end of storage.
+  suffices hv : ∀ v : alloc.vec.Vec U8, v.val.length = r.bytes.val.length →
+      (∀ j, j < bs.length → v.val[(r.head.val + j) % r.bytes.val.length]? =
+        r.bytes.val[(r.head.val + j) % r.bytes.val.length]?) →
+      (∀ k, k < d.val.length → v.val[(r.head.val + r.len.val + k) % r.bytes.val.length]? =
+        d.val[k]?) →
+      OctetsHold ({ r with bytes := v, len := n } : Octets) (bs ++ d.val) by
+    by_cases hfit : Slice.len d ≤ first
+    · have hfv : d.val.length ≤ first.val := by have := (UScalar.le_equiv _ _).mp hfit; omega
+      obtain ⟨e, he, hev⟩ := usize_add p (Slice.len d) (by rw [hdl]; omega)
+      rw [hdl] at hev
+      obtain ⟨⟨s, back⟩, hs, hsv, hsl, hback⟩ := ok_of_spec (alloc.vec.Vec.index_mut_Range_spec
+        r.bytes { start := p, «end» := e } (by simp; omega) (by simp; omega))
+      dsimp only at hback hsl
+      have hcp : core.slice.Slice.copy_from_slice core.marker.CopyU8 s d = ok d := by
+        simp [core.slice.Slice.copy_from_slice, Slice.len, Slice.length] at hsl ⊢
+        omega
+      have hb : ∀ s2 : Slice U8, (back s2).val = r.bytes.val.setSlice! p.val s2.val := by
+        intro s2; rw [hback, vec_setSlice_val]
+      refine ⟨{ r with bytes := back d, len := n }, by simp [hfv, he, hs, hcp, hn, hp, hfirst],
+        hv _ ?_ ?_ ?_, ?_, rfl⟩
+      · rw [hb]; simp
+      · intro j hj
+        rw [hb]
+        obtain ⟨q, hq, hqc⟩ := mod_or (r.head.val + j) r.bytes.val.length (by omega)
+        rw [hq]
+        exact List.setSlice!_getElem?_same _ _ _ _ (by omega)
+      · intro k hk
+        rw [hb]
+        obtain ⟨q, hq, hqc⟩ := mod_or (r.head.val + r.len.val + k) r.bytes.val.length (by omega)
+        rw [hq, List.setSlice!_getElem?_middle _ _ _ _ ⟨by omega, by omega, by omega⟩]
+        congr 1; omega
+      · rw [hb]; simp
+    · have hfv : first.val < d.val.length := by
+        have := (UScalar.le_equiv (Slice.len d) first).not.mp hfit; omega
+      obtain ⟨⟨s, back⟩, hs, hsv, hsl, hback⟩ := ok_of_spec (alloc.vec.Vec.index_mut_Range_spec
+        r.bytes { start := p, «end» := alloc.vec.Vec.len r.bytes } (by simp; omega) (by simp))
+      dsimp only at hback hsl
+      obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := first } d
+          (by simp; omega))
+      dsimp only at hs1v hs1l
+      have hcp1 : core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1 = ok s1 := by
+        simp [core.slice.Slice.copy_from_slice, Slice.len, Slice.length] at hsl hs1l ⊢
+        omega
+      obtain ⟨m, hm, hmv⟩ := usize_sub (Slice.len d) first (by rw [hdl]; omega)
+      rw [hdl] at hmv
+      have hv1 : (back s1).val = r.bytes.val.setSlice! p.val (d.val.take first.val) := by
+        rw [hback, vec_setSlice_val, hs1v]; simp [List.slice]
+      have hv1l : (back s1).val.length = r.bytes.val.length := by rw [hv1]; simp
+      obtain ⟨⟨s3, back1⟩, hs3, hs3v, hs3l, hback1⟩ := ok_of_spec
+        (alloc.vec.Vec.index_mut_RangeTo_spec (back s1) { «end» := m } (by simp; omega))
+      dsimp only at hback1 hs3l
+      obtain ⟨s4, hs4, hs4v, hs4l⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := first } d
+          (by simp; omega))
+      dsimp only at hs4v hs4l
+      have hcp2 : core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4 = ok s4 := by
+        simp [core.slice.Slice.copy_from_slice, Slice.len, Slice.length] at hs3l hs4l ⊢
+        omega
+      have hv2 : (back1 s4).val = (back s1).val.setSlice! 0 (d.val.drop first.val) := by
+        rw [hback1, hs4v]
+      refine ⟨{ r with bytes := back1 s4, len := n }, by
+        simp [Nat.not_le.mpr hfv, hs, hs1, hcp1, hm, hs3, hs4, hcp2, hn, hp, hfirst],
+        hv _ ?_ ?_ ?_, ?_, rfl⟩
+      · rw [hv2]; simp [hv1l]
+      · intro j hj
+        rw [hv2, hv1]
+        obtain ⟨q, hq, hqc⟩ := mod_or (r.head.val + j) r.bytes.val.length (by omega)
+        rw [hq, List.setSlice!_getElem?_same _ _ _ _ (Or.inr (by simp; omega)),
+          List.setSlice!_getElem?_same _ _ _ _ (Or.inl (by omega))]
+      · intro k hk
+        rw [hv2, hv1]
+        obtain ⟨q, hq, hqc⟩ := mod_or (r.head.val + r.len.val + k) r.bytes.val.length (by omega)
+        rw [hq]
+        by_cases hkf : k < first.val
+        · rw [List.setSlice!_getElem?_same _ _ _ _ (Or.inr (by simp; omega)),
+            List.setSlice!_getElem?_middle _ _ _ _ ⟨by omega, by simp; omega, by omega⟩,
+            List.getElem?_take]
+          simp only [show q - p.val < first.val by omega, ↓reduceIte]
+          congr 1; omega
+        · rw [List.setSlice!_getElem?_middle _ _ _ _ ⟨by omega, by simp; omega, by simp; omega⟩,
+            List.getElem?_drop]
+          congr 1; omega
+      · rw [hv2]; simp [hv1l]
+  intro v hvl hold hnew
+  refine ⟨by simp [hnv, hlen], by simp [hvl]; omega, by simpa [hvl] using h.head, fun j hj => ?_⟩
+  simp only [hvl]
+  by_cases hj' : j < bs.length
+  · rw [hold j hj', h.items j hj', List.getElem_append_left hj']
+  · simp only [List.length_append] at hj
+    have := hnew (j - bs.length) (by omega)
+    rw [show r.head.val + r.len.val + (j - bs.length) = r.head.val + j by omega] at this
+    rw [this, List.getElem_append_right (by omega)]
+    simp
+
 theorem cast_usize (v : U64) (h : v.val ≤ 2 ^ 28) : (UScalar.cast .Usize v).val = v.val := by
   apply UScalar.cast_val_mod_pow_of_inBounds_eq
   have : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := by

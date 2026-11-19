@@ -273,7 +273,7 @@ pub(crate) struct Streams {
 
 /// Where an identifier is in the order array, or would go. Opening a
 /// stream (HEADERS, PUSH_PROMISE) is the first reader of `Before`.
-#[allow(dead_code)]
+#[derive(Clone, Copy)]
 pub(crate) enum Place {
     At(usize),
     Before(usize),
@@ -376,9 +376,9 @@ impl Streams {
         Place::Before(low)
     }
 
-    /// The stored record of `id`, or the default one.
-    pub(crate) fn get(&self, id: u32) -> Stream {
-        match self.find(id) {
+    /// The stored record at `place` (from `find`), or the default one.
+    pub(crate) fn stored(&self, place: Place) -> Stream {
+        match place {
             Place::At(at) => self.records[self.order[at]],
             Place::Before(_) => Stream::new(),
         }

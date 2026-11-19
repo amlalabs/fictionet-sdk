@@ -25,7 +25,7 @@ namespace fictionet_engine_http2
 /-- [fictionet_engine_http2::send::{fictionet_engine_http2::Http2<B>}::headers_fit]:
     Source: 'engines/http2/src/send.rs' -/
 def send.Http2.headers_fit
-  {B : Type _} (self : Http2 B) (id : Std.U32) (opened : Bool)
+  {B : Type _} (self : Http2 B) (place : streams.Place) (opened : Bool)
   (bytes : Std.U64) :
   Result Bool
   := do
@@ -34,9 +34,8 @@ def send.Http2.headers_fit
   let i1 ← if opened
              then i + 1#usize
              else ok i
-  let p ← streams.Streams.find self.streams id
   let i2 ←
-    match p with
+    match place with
     | streams.Place.At _ => ok candidate.stored
     | streams.Place.Before _ => candidate.stored + 1#usize
   let i3 ← candidate.queued_bytes + bytes

@@ -807,7 +807,12 @@ impl<B> Http2<B> {
     /// RFC 9113 section 5.1.1 (`Lookup`): the record of `id`; a skipped
     /// identifier below its initiator's high-water mark is closed.
     fn lookup(&self, id: u32) -> Stream {
-        let mut stream = self.streams.get(id);
+        self.lookup_at(self.streams.find(id), id)
+    }
+
+    /// `Lookup` of `id` at its place in the table (`find`).
+    fn lookup_at(&self, place: Place, id: u32) -> Stream {
+        let mut stream = self.streams.stored(place);
         if stream.state.idle() & (id <= self.high(id)) {
             stream.state = State::Closed;
         }

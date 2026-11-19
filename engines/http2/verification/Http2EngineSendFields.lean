@@ -214,4 +214,82 @@ theorem push_loop_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLen
       simp only [hC, hve, hne]
       rfl
 
+/-- `WireFields::push` with room for the list: the field ring gains each
+field's lengths as cut (`cutsOf`), and the octet ring gains the octets up
+to where the list ends (`end`, which `fields::end` computes: `end_spec`).
+Read back, those are the spec input's list (`stored_fieldsOf`). Both
+storages keep their sizes. -/
+theorem wire_fields_push_spec (w : fictionet_engine_http2.WireFields) (o : Slice U8)
+    (l : Slice fictionet_engine_http2.FieldLengths) (e : Usize)
+    (he : e.val = stopOf o.val.length 0 (l.val.map pairOf))
+    (os : List U8) (fs : List fictionet_engine_http2.FieldLengths)
+    (ho : OctetsHold w.octets os) (hf : RingHolds w.fields fs)
+    (hroomF : fs.length + l.val.length ≤ w.fields.slots.val.length)
+    (hroomO : os.length + e.val ≤ w.octets.bytes.val.length) :
+    ∃ (C : List fictionet_engine_http2.FieldLengths) (w' : fictionet_engine_http2.WireFields),
+      fictionet_engine_http2.WireFields.push w o l e = ok w' ∧
+      OctetsHold w'.octets (os ++ o.val.take e.val) ∧ RingHolds w'.fields (fs ++ C) ∧
+      C.map pairOf = cutsOf o.val.length 0 (l.val.map pairOf) ∧
+      w'.octets.bytes.val.length = w.octets.bytes.val.length ∧
+      w'.fields.slots.val.length = w.fields.slots.val.length := by
+  obtain ⟨C, r', hrun, hr', hrl, hC⟩ := push_loop_spec o l _ w 0#usize 0#usize fs rfl (by simp) hf
+    (by simpa using hroomF)
+  have hel : e.val ≤ o.val.length := by
+    rw [he]; exact (stopOf_le o.val.length _ 0 (Nat.zero_le _)).2
+  obtain ⟨s, hs, hsv, hsl⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := e } o (by simpa using hel))
+  dsimp only at hsv hsl
+  have hsv' : s.val = o.val.take e.val := by rw [hsv]; simp [List.slice]
+  obtain ⟨br, hbr, hbrh, hbrl, -⟩ := byte_push_spec w.octets os ho s
+    (by rw [hsv', List.length_take]; omega)
+  refine ⟨C, { octets := br, fields := r' }, ?_, by rw [← hsv']; exact hbrh, hr', by simpa using hC,
+    hbrl, hrl⟩
+  simp only [fictionet_engine_http2.WireFields.push, hrun, bind_ok,
+    Slice.index_SliceIndexRangeToUsizeSliceInst, hs]
+  simp [hbr]
+
+
+/-! ## The list's size: `fieldBytes`, as the engine counts it -/
+
+theorem drop_congr (o : List UInt8) (a b : Nat) (h : min a o.length = min b o.length) :
+    o.drop a = o.drop b := by
+  by_cases hab : a = b
+  · rw [hab]
+  · rw [List.drop_eq_nil_of_le (by omega), List.drop_eq_nil_of_le (by omega)]
+
+/-- The size of the list `decode` reads from `o` at `s`: its octets, which
+end where `stopOf` says, and 32 per field (RFC 7541 section 4.1). -/
+theorem fieldBytes_decode (o : List UInt8) : ∀ (ls : List (Nat × Nat)) (s : Nat), s ≤ o.length →
+    fieldBytes (decode (o.drop s) ls) + s = stopOf o.length s ls + 32 * ls.length
+  | [], s, _ => by simp [decode, fieldBytes, stopOf]
+  | (n, v) :: rest, s, hs => by
+    have ih := fieldBytes_decode o rest
+      (s + min n (o.length - s) + min v (o.length - (s + min n (o.length - s)))) (by omega)
+    have hd : ((o.drop s).drop n).drop v =
+        o.drop (s + min n (o.length - s) + min v (o.length - (s + min n (o.length - s)))) := by
+      rw [List.drop_drop, List.drop_drop]
+      exact drop_congr o _ _ (by omega)
+    have hcons : ∀ (f : Field) (fs : List Field),
+        fieldBytes (f :: fs) = f.name.length + f.value.length + 32 + fieldBytes fs := by
+      intro f fs; simp [fieldBytes]
+    simp only [decode]
+    rw [hcons, hd]
+    simp only [stopOf, List.length_take, List.length_drop, List.length_cons]
+    omega
+
+/-- The spec input's `fieldBytes` is where the list ends plus 32 per field:
+what `send_headers` computes before anything else. -/
+theorem fieldBytes_fieldsOf_input (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths) :
+    fieldBytes (Http2EngineClassify.fieldsOf o l) =
+      stopOf o.val.length 0 (l.val.map pairOf) + 32 * l.val.length := by
+  have := fieldBytes_decode (o.val.map octet) (l.val.map pairOf) 0 (Nat.zero_le _)
+  simp only [List.drop_zero, List.length_map, Nat.add_zero] at this
+  rw [Http2EngineClassify.fieldsOf]
+  exact this
+
+#print axioms Http2EngineStarts.byte_push_spec
+#print axioms stored_fieldsOf
+#print axioms wire_fields_push_spec
+#print axioms fieldBytes_fieldsOf_input
+
 end Http2EngineSendFields

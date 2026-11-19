@@ -110,10 +110,9 @@ fn stored_length(length: Declared, last: bool, plain: bool) -> Option<Option<u64
 }
 
 impl<B> Http2<B> {
-    /// RFC 9113 section 8.1: the section a field list sent on `id` is
-    /// (`sectionSite` for a sent, unpromised list).
-    fn send_site(&self, id: u32) -> Site {
-        let phase = self.lookup(id).send_phase;
+    /// RFC 9113 section 8.1: the section a field list sent on a stream in
+    /// send phase `phase` is (`sectionSite` for a sent, unpromised list).
+    fn send_site(&self, phase: Phase) -> Site {
         if !phase.initial() {
             Site::Trailers
         } else if self.role.server() {
@@ -298,14 +297,19 @@ impl<B> Http2<B> {
         if self.limits.output_bytes / 32 < count {
             return false;
         }
+        // The octets are compared with what the fields' 32 each leave, so
+        // no sum is formed before both are known to be within the budget.
         let end = fields::end(octets, lengths);
-        let bytes = end as u64 + 32 * count;
-        if (self.limits.output_bytes < bytes) | self.failure.is_some() | self.transport_closed {
+        let room = self.limits.output_bytes - 32 * count;
+        if (room < end as u64) | self.failure.is_some() | self.transport_closed {
             return false;
         }
-        let site = self.send_site(id);
+        let bytes = end as u64 + 32 * count;
+        // One search of the table: classification writes only `scratch`.
+        let place = self.streams.find(id);
+        let s = self.lookup_at(place, id);
+        let site = self.send_site(s.send_phase);
         let classified = fields::classify(octets, lengths, site, &mut self.scratch);
-        let s = self.lookup(id);
         let (sent, head) = match self.plan(&s, last, classified) {
             Some(plan) => plan,
             None => return false,
@@ -315,10 +319,10 @@ impl<B> Http2<B> {
             None => return false,
         };
         let opened = s.state.idle();
-        if !self.headers_fit(id, opened, bytes) {
+        if !self.headers_fit(place, opened, bytes) {
             return false;
         }
-        self.accept_headers(id, sent, next, head);
+        self.accept_headers(place, id, sent, next, head);
         let end_stream = match sent {
             Sent::Headers(last) => last,
             Sent::Interim(_) => false,
@@ -338,14 +342,14 @@ impl<B> Http2<B> {
 
     /// `fits` for the call's result: one more transmission of `bytes`
     /// octets, an `Opened` notice when the stream opens, and a new record
-    /// when `id` has none stored.
-    fn headers_fit(&self, id: u32, opened: bool, bytes: u64) -> bool {
+    /// when the stream has none stored (`place`, from `find`).
+    fn headers_fit(&self, place: Place, opened: bool, bytes: u64) -> bool {
         let mut candidate = self.current();
         candidate.work += 1;
         if opened {
             candidate.work += 1;
         }
-        match self.streams.find(id) {
+        match place {
             Place::At(_) => {}
             Place::Before(_) => candidate.stored += 1,
         }
@@ -354,9 +358,9 @@ impl<B> Http2<B> {
     }
 
     /// `AcceptFrame` for the sent frame, through `Establish`, then what
-    /// `SendHeaders` stores (`Put`).
-    fn accept_headers(&mut self, id: u32, sent: Sent, next: State, head: Head) {
-        let (at, slot) = match self.streams.find(id) {
+    /// `SendHeaders` stores (`Put`). `place` is where `find` put `id`.
+    fn accept_headers(&mut self, place: Place, id: u32, sent: Sent, next: State, head: Head) {
+        let (at, slot) = match place {
             Place::At(at) => (at, self.edit(at)),
             Place::Before(at) => match self.streams.open(at, id) {
                 Some(slot) => (at, slot),
