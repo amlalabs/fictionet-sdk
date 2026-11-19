@@ -1,3 +1,69 @@
+# QUIC complete: handoff (round 19, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r19-scratch/` (`lean.sh <pkg> <abs log> [targets]`). Stopped at the coordinator's request (QUIC moves to its own workflow); the workflow continues from this tip.
+
+## Commits
+
+- `7a4d614f3e` Step facts for `packet_settles_by` (new QuicConnSettle.lean, new `lean_lib` in the lakefile).
+- `cd6f6f87ff` `packet_settles_by`, with its closed bound.
+- `5ef87a944c` `retirement_by` without its extra hypothesis (`reachable_deadline`).
+- `4037889e4e` `Step.sealFailure` gets `skip` (engine definition); `ackedRun` meets `AcksOneOf`, `Urgent`, `Punctual`; `punctualRun` breaks `AcksOneOf`.
+
+Built with `lake build --wfail` at `4037889e4e`: quic-conn whole, quic-streams whole, specs/tracecheck whole. quic-endpoint and quic-shape import nothing from quic-conn. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gates
+
+- `13adb5e2fd` (round 17): still queued on Mac slot 1 at the end of this round (log empty, not killed). So this round's tip was not gated (one gate of mine at a time). Next gate: `4037889e4e` (or later) with the five packages, once `13adb5e2fd` finishes.
+
+## Task 2: `packet_settles_by` (QuicConnSettle.lean)
+
+Statement: under `Urgent`, `Punctual`, `AcksOneOf tr space start k delay`, `PeriodsWithin tr space start base`, an `Outstanding` packet at `start` whose space is kept (and confirmed for Application), backoff `c` at `start`, and no other space holding a packet over `[start, m]`: once `record.time + (SettleSpan age base c k).1 + delay + base < (tr.state m).now` (`age = start.now - record.time`), some step in `[start, m)` resolved the packet, or a PTO or an owed probe was `Stuck`, or `AmplificationBlocked` held. Closed form (`settle_span_le`, `packet_settles_by_closed`): `(SettleSpan age base c k).1 ≤ (2 * age + base + 2 ^ c) * (6 * base + 6) ^ k`.
+
+- `others` (no other space holds a packet) is RFC 9002 Appendix A.8: a loss time in any space replaces the PTO (round 18 finding).
+- **Found against the brief: the backoff is not bounded by `c + 2k`.** Several `Step.probe` steps can fall at one clock value: RTT samples from the peer at that value can shorten the period, and A.8 recomputes the timer from the current RTT; a client keeps its backoff on Initial acknowledgments (6.2.1), so in the client Initial space the count can jump by more than one per probe send (needs several samples at one instant, so `sentLimit` above about 6; not exhibited as a trace). The proof bounds the backoff by elapsed time instead: `due_backoff` (at every expiry `last + 2 ^ ptoCount ≤ now`), at most one PTO loss per interval (`step_room_kept`: the freed row stays free until an ack-eliciting send), and no clock advance after a probe before its send (`step_space_kept`, else `Stuck`). Hence the base in the closed form, not 2.
+- New: `pto_period_pow`, `pto_period_pos`, `SpaceKept`, `step_space_kept`, `step_confirmed_or_done`, `step_backoff`, `lost_unheld`, `step_room_kept`, `pto_at_space`, `due_backoff`, `advance_bound`, `SettleSpan`, `SettleReach`, `Tracking`, `SettleEscape`, `send_transmits`, `tracking_step`, `span_step`, `settle_span_le`.
+
+## `retirement_by` (QuicConnTimed)
+
+`early` removed. New reachable invariant `DeadlineFacts` (`reachable_deadline`): a live connection has no close deadline, a retiring one has one, and its clock is at or before it. Helpers `deadline_none`, `deadline_closing`, `draining_from`, `deadline_silence`, `DeadlineFrom`, `frame_deadline`, `frames_deadline`, `live_step_deadline`, `step_deadline`. Stronger statement.
+
+## Check 6 witnesses (QuicConnTimedWitness)
+
+- `ackedRun`: `punctualRun` to 1 ms, clock 40, the server's ACK of Initial 0 (round 16's `ackedZero`), `.acked .initial 0` (`verdict0`, state `z0`), clock 41. `acked_run_acks : AcksOneOf ackedRun .initial 0 1 40`, `acked_urgent`, `acked_punctual` (`settled_z0`: the anti-deadlock PTO at 160 is the only timer).
+- `punctual_not_acks : ¬ AcksOneOf punctualRun .initial 0 1 1000`.
+- So each of `Urgent`, `Punctual`, `AcksOneOf` has a trace that meets it and one that fails it (`urgent_run`/`sleepy_not_urgent`, `punctual_run`/`late_not_punctual`, `acked_run_acks`/`punctual_not_acks`). The spec header's check 6 line is not written yet. `packet_settles_by` is not applied on a trace (`ackedRun` ends before its bound).
+
+## Found: `Step.sealFailure` had no `skip`
+
+`Reserve` alone let one seal failure move `next` anywhere below 2^62, spending the encodable range in one engine step, so `ack_enabled`'s `encodable` hypothesis was not only the peer's. Fixed: `skip : number ≤ s.next space + 1` (RFC 9000 12.3, 17.1, 21.4; same engine choice as `Step.send`). Fewer behaviors.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- `Step.sealFailure`: new premise `skip : number ≤ s.next space + 1`. Rust: a failed seal consumes a number at most one past `next`. Rebase point: `4037889e4e`.
+
+## Changed statements, with reasons
+
+- `retirement_by`: `early` dropped (stronger; proved invariant).
+- `packet_settles_by`: added `others` (RFC 9002 A.8); bound `SettleSpan` in place of `base * 2 ^ (c + 2k)` (the count bound is false, see above; RFC 9002 A.8, 6.2.1).
+- `Step.sealFailure`: `skip` (fewer behaviors).
+
+## Verdicts
+
+- 1441 QUIC-H2, higher-key case: still open.
+- 1709 QUIC-H1 Handshake-probe witness, 1709 QUIC-H2 paired witness: still open.
+- Others as round 18.
+
+## Next, in order (everything open)
+
+1. Gate `4037889e4e` (or the workflow's tip) with the five packages once `13adb5e2fd` is done. Fix any failure.
+2. The spec header's check 6 line: "`packet_settles_by`, `ack_by_deadline`, `idle_closes_by`, under `Urgent`, `Punctual`, and `AcksOneOf`", citing the witnesses above.
+3. `quiet_sends_bounded`. Plan: in a window with no `.packet` or `.retry` and the connection live at the end, the transmitted sends of a space are at most `A + B + 2 * sentLimit` (A: acknowledgments owed at the start; B: `.lost`/`.acked` events of the space). ACK-only sends map injectively to owed numbers (`noAckLoop`; owed only shrink without a peer packet); tracked sends map to rows that are held at the end (≤ sentLimit), freed by their own verdict event (≤ B), or removed at the single discard of the space (≤ sentLimit; needs the invariant "discarded → no write keys, no rows": keys are installed only for undiscarded spaces, `writeSecret`'s `fresh`). Then `next` advances by at most twice the sends plus seal failures (now with `skip`). Bounding B by the peer (acks fixed; PTO losses limited by `due_backoff`) is a further step.
+4. `lossyRun` (Fable's S3 1C script: probe, ack of the probe, loss of 0 by threshold, close) and `silentRun` (`maxIdleTimeout := 5000`, second probe at 3003, idle close at 5001, `idle_closes_by`/`handshake_ends_by` applied). Both need a config with an idle timeout, so new states; `ptoRun`'s steps are the model. Apply `packet_settles_by` on a trace that runs past its bound.
+5. Task 4: `due_at_wake`, `Settles`/`SettleBound`/`settle_exists`, `crypto_in_flight`/`crypto_resolves`/`crypto_acked_by`, the interface fields (`poll`, `wake`, `pollStep`, `pollNone`, `wakeSound`, `wakeTight`, `driver_contracts`).
+6. 1441 QUIC-H2's higher-key case (route in Fable's task-2 note, "What this unblocks"); `LocalValid` stays at `2 ≤ sentLimit` per the coordinator.
+7. `handshakeRun`: merge TLS's latest tip (with `b75eac67aa`, `3ce2061eb7`); if TLS's definitions commit for `client_flight_enabled` landed, add the new `Supported` proofs (record-room law, `CredentialsOk`; `quiet_reachable` takes `svc.zeroRtt = false`); then `handshakeRun`, the 1709 QUIC-H1 Handshake-probe witness on it (successive backoff counts with Initial discarded), S6/S4 witnesses 3 and 4.
+8. The S8 brief; the seal at the protection boundary (1441 QUIC-H1); 1709 QUIC-H2's paired loss-interval witness (one interval before the first sample, one after).
+
 # QUIC complete: handoff (round 18, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r18-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
