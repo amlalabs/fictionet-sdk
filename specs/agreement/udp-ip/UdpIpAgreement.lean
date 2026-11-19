@@ -496,6 +496,158 @@ theorem view_sizes {cfg : Config} {addresses : List UdpSpec.Address} {ip : UdpSp
   rw [← v.sizes s l r t unknown]
   exact .maxSizes s _ _ _ _
 
+/-! ### Every configuration has a view -/
+
+/-- Every list of a given length over a list of symbols. -/
+def allLists {α : Type} (xs : List α) : Nat → List (List α)
+  | 0 => [[]]
+  | n + 1 => xs.flatMap (fun x => (allLists xs n).map (x :: ·))
+
+theorem mem_allLists {α : Type} (xs : List α) (full : ∀ x, x ∈ xs) (n : Nat) :
+    ∀ l : List α, l.length = n → l ∈ allLists xs n := by
+  induction n with
+  | zero =>
+    intro l h
+    cases l with
+    | nil => exact List.mem_singleton.mpr rfl
+    | cons x l => cases h
+  | succ n ih =>
+    intro l h
+    cases l with
+    | nil => cases h
+    | cons x l =>
+      simp only [allLists, List.mem_flatMap, List.mem_map]
+      exact ⟨x, full x, l, ih l (Nat.succ.inj h), rfl⟩
+
+/-- The addresses are finitely many. -/
+theorem all_addresses : ∃ all : List UdpSpec.Address, ∀ a, a ∈ all := by
+  refine ⟨(allLists (List.finRange 256) 4).filterMap
+      (fun o => if h : o.length = 4 then some (UdpSpec.Address.v4 o h) else none) ++
+    (allLists (List.finRange 256) 16).filterMap
+      (fun o => if h : o.length = 16 then some (UdpSpec.Address.v6 o h) else none), ?_⟩
+  intro a
+  cases a with
+  | v4 o four =>
+    apply List.mem_append_left
+    rw [List.mem_filterMap]
+    exact ⟨o, mem_allLists _ List.mem_finRange 4 o four, by simp [four]⟩
+  | v6 o sixteen =>
+    apply List.mem_append_right
+    rw [List.mem_filterMap]
+    exact ⟨o, mem_allLists _ List.mem_finRange 16 o sixteen, by simp [sixteen]⟩
+
+/-- A source IP may choose has its family's width, so it is an address of
+that family. -/
+theorem assignable_family {cfg : Config} {v : Bool} {a : UdpSpec.Address}
+    (h : IpSpec.Assignable cfg v (bytesOf a)) : a.isV4 = !v := by
+  unfold IpSpec.Assignable at h
+  cases a with
+  | v4 o four =>
+    have len : (bytesOf (.v4 o four)).length = 4 := by
+      simpa [bytesOf, UdpSpec.Address.octets] using four
+    cases v with
+    | false => rfl
+    | true =>
+      simp only [↓reduceIte] at h
+      omega
+  | v6 o sixteen =>
+    have len : (bytesOf (.v6 o sixteen)).length = 16 := by
+      simpa [bytesOf, UdpSpec.Address.octets] using sixteen
+    cases v with
+    | true => rfl
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      omega
+
+open Classical in
+/-- A GET_SRCADDR answer for a remote: some source IP may choose for the
+remote's family, when there is one. -/
+noncomputable def viewSource (cfg : Config) (remote : UdpSpec.Address) : Option UdpSpec.Address :=
+  if h : ∃ a : UdpSpec.Address, IpSpec.Assignable cfg (!remote.isV4) (bytesOf a) then
+    some (Classical.choose h)
+  else none
+
+theorem viewSource_choice (cfg : Config) (remote : UdpSpec.Address) :
+    IpSpec.SourceChoice cfg (!remote.isV4) ((viewSource cfg remote).map bytesOf) := by
+  unfold viewSource
+  split
+  · rename_i h
+    exact Classical.choose_spec h
+  · rename_i h
+    intro b hb
+    have len : b.length = if (!remote.isV4) = true then 16 else 4 := by
+      have hb' := hb
+      unfold IpSpec.Assignable at hb'
+      cases hv : (!remote.isV4) with
+      | true =>
+        rw [hv] at hb'
+        exact hb'.1
+      | false =>
+        rw [hv] at hb'
+        exact hb'.1
+    obtain ⟨a, ha⟩ := address_some (!remote.isV4) b len
+    apply h
+    exact ⟨a, by rw [(address_bytes ha).1]; exact hb⟩
+
+def sizesOf : IpSpec.Output → Nat × Nat
+  | .sizes receive send => (receive, send)
+  | _ => (0, 0)
+
+theorem maxSizes_sizes (cfg : Config) (s : Machine) (l r : List UInt8) (t : Nat) (v : Bool) :
+    IpSpec.maxSizes cfg s l r t v =
+      .sizes (sizesOf (IpSpec.maxSizes cfg s l r t v)).1
+        (sizesOf (IpSpec.maxSizes cfg s l r t v)).2 := by
+  unfold IpSpec.maxSizes
+  split <;> rfl
+
+/-- While IP holds no Path MTU estimate for a path, its GET_MAXSIZES answer
+is the one it gives at the start: it depends on the configuration alone. -/
+theorem maxSizes_unknown (cfg : Config) (s : Machine) (l r : List UInt8) (t : Nat) (v : Bool)
+    (h : s.knownMtu v l r t = none) :
+    IpSpec.maxSizes cfg s l r t v =
+      IpSpec.maxSizes cfg (IpSpec.Interface.start cfg 0) l r t v := by
+  cases v with
+  | true =>
+    have h0 : s.knownMtu true l r 0 = none := h
+    have e : IpSpec.emtuS6 cfg s l r =
+        IpSpec.emtuS6 cfg (IpSpec.Interface.start cfg 0) l r := by
+      unfold IpSpec.emtuS6
+      rw [h0]
+      rfl
+    unfold IpSpec.maxSizes
+    simp only [↓reduceIte, e]
+  | false =>
+    have e : IpSpec.emtuS4 cfg s l r t =
+        IpSpec.emtuS4 cfg (IpSpec.Interface.start cfg 0) l r t := by
+      unfold IpSpec.emtuS4
+      rw [h]
+      rfl
+    unfold IpSpec.maxSizes
+    simp only [Bool.false_eq_true, ↓reduceIte, e]
+
+/-- `view_exists`: every IP configuration has a view, so nothing proved
+under `View` is empty. Its addresses are IP's own, its source is a source
+IP may choose, and its sizes are IP's answer at the start. -/
+theorem view_exists (cfg : Config) : ∃ addresses ip, View cfg addresses ip := by
+  obtain ⟨all, complete⟩ := all_addresses
+  refine ⟨all.filter (fun a => if a.isV4 then cfg.local4 (bytesOf a) else cfg.own6 (bytesOf a)),
+    ⟨fun remote _ => viewSource cfg remote, fun l r t => sizesOf (IpSpec.maxSizes cfg
+      (IpSpec.Interface.start cfg 0) (bytesOf l) (bytesOf r) t.val (!r.isV4))⟩, ?_, ?_, ?_, ?_⟩
+  · intro a
+    rw [List.mem_filter]
+    exact ⟨fun h => h.2, fun h => ⟨complete a, h⟩⟩
+  · intro remote tos
+    exact viewSource_choice cfg remote
+  · intro remote tos a h
+    have h' : viewSource cfg remote = some a := h
+    have c := viewSource_choice cfg remote
+    rw [h'] at c
+    have c' : IpSpec.Assignable cfg (!remote.isV4) (bytesOf a) := c
+    rw [assignable_family c', Bool.not_not]
+  · intro s l r t unknown
+    rw [maxSizes_unknown cfg s _ _ _ _ unknown]
+    exact maxSizes_sizes cfg _ _ _ _ _
+
 /-! ## Fit upward, for datagrams -/
 
 /-- `passed_fromIp`: a delivery IP gave by its rules (`Gave`; every
@@ -991,6 +1143,7 @@ end Mismatch
 #print axioms view_below
 #print axioms view_source
 #print axioms view_sizes
+#print axioms view_exists
 #print axioms passed_fromIp
 #print axioms unreachable4_unicast
 #print axioms unreachable6_any
