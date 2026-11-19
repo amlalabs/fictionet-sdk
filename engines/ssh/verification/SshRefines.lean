@@ -61,3 +61,5 @@ import SshRefines.GlobalReply
 import SshRefines.ChannelNotice
 import SshRefines.ReceiveChannel
 import SshRefines.ConnectionMessage
+import SshRefines.ProcessMessage
+import SshRefines.Process
