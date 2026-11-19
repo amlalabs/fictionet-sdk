@@ -322,6 +322,486 @@ theorem probePath_moves (t : Tcb) (c : Choice) (mtu : Nat) (wf : t.Wf) (p : Posi
   · exact sent.congr rfl rfl rfl rfl
   · exact (Kept.refl t).moves p
 
+/-- Text and FIN only advance the receive position; the send positions stay. -/
+structure Receives (t u : Tcb) : Prop where
+  low : t.rcvNext ≤ u.rcvNext
+  high : u.rcvNext ≤ t.rcvNext + honoredWindow t + 1
+  snd : u.sndNext = t.sndNext
+  una : u.sndUna = t.sndUna
+  wnd : u.sndWindow = t.sndWindow
+  cap : u.sendCapacity = t.sendCapacity
+
+theorem receiveText_positions (t : Tcb) (p : Segment)
+    (held : ∀ e ∈ t.held, e.1 < t.rcvNext + honoredWindow t) :
+    t.rcvNext ≤ (receiveText t p).1.rcvNext ∧
+      (receiveText t p).1.rcvNext ≤ t.rcvNext + honoredWindow t ∧
+      (receiveText t p).1.sndNext = t.sndNext ∧
+      (receiveText t p).1.sndUna = t.sndUna ∧
+      (receiveText t p).1.sndWindow = t.sndWindow ∧
+      (receiveText t p).1.sendCapacity = t.sendCapacity := by
+  unfold receiveText
+  split
+  · exact ⟨le_refl _, by dsimp only; omega, rfl, rfl, rfl, rfl⟩
+  split
+  · exact ⟨le_refl _, by dsimp only; omega, rfl, rfl, rfl, rfl⟩
+  dsimp only
+  generalize hh : retainText t p = text
+  generalize min text.length ((t.heldFin.getD (t.rcvNext + text.length) -
+    t.rcvNext).toNat) = fuel
+  have inside : ∀ e ∈ text, e.1 < t.rcvNext + honoredWindow t := by
+    intro e he
+    rw [← hh] at he
+    rcases retainText_mem he with old | new
+    · exact held e old
+    · exact new.2.1
+  have after := drain_after fuel t.rcvNext text
+  have present := drain_present fuel t.rcvNext text
+  generalize drain fuel t.rcvNext text = r at *
+  rcases r with ⟨bytes, next, rest⟩
+  dsimp only at *
+  refine ⟨by omega, ?_, rfl, rfl, rfl, rfl⟩
+  cases hn : bytes.length with
+  | zero => omega
+  | succ n =>
+    obtain ⟨e, he, at_⟩ := present n (by omega)
+    have := inside e he
+    omega
+
+theorem receiveFin_positions (t : Tcb) (p : Segment) :
+    t.rcvNext ≤ (receiveFin t p).1.rcvNext ∧
+      (receiveFin t p).1.rcvNext ≤ t.rcvNext + 1 ∧
+      (receiveFin t p).1.sndNext = t.sndNext ∧
+      (receiveFin t p).1.sndUna = t.sndUna ∧
+      (receiveFin t p).1.sndWindow = t.sndWindow ∧
+      (receiveFin t p).1.sendCapacity = t.sendCapacity := by
+  unfold receiveFin takeFin settleFin enterTimeWait
+  dsimp only
+  repeat' (first | exact ⟨by dsimp only; omega, by dsimp only; omega, rfl, rfl, rfl, rfl⟩ | split)
+
+theorem receiveData_positions (t : Tcb) (p : Segment)
+    (held : ∀ e ∈ t.held, e.1 < t.rcvNext + honoredWindow t) :
+    Receives t (receiveData t p).1 := by
+  obtain ⟨up, hu⟩ := receiveUrgent_shape t p
+  unfold receiveData
+  dsimp only
+  rw [hu]
+  generalize liftSeq t.rcvNext p.seq + (if p.syn then 1 else 0) + (p.data.length : Int) = finAt
+  generalize hq : (if p.fin && readable t.state &&
+    decide (inWindow t.rcvNext (honoredWindow t) finAt) then
+      { { t with rcvUp := up } with
+        heldFin := some (min finAt (t.heldFin.getD finAt)),
+        held := t.held.filter (fun e => decide (e.1 < finAt)) }
+      else { t with rcvUp := up }) = q
+  have frame : q.rcvNext = t.rcvNext ∧ honoredWindow q = honoredWindow t ∧
+      q.sndNext = t.sndNext ∧ q.sndUna = t.sndUna ∧ q.sndWindow = t.sndWindow ∧
+      q.sendCapacity = t.sendCapacity ∧
+      (∀ e ∈ q.held, e.1 < q.rcvNext + honoredWindow q) := by
+    rw [← hq]
+    repeat' (first
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl,
+          fun e he => held e (List.mem_of_mem_filter he)⟩
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, held⟩
+      | split)
+  obtain ⟨lo, hi, snd, una, wnd, cap⟩ := receiveText_positions q p frame.2.2.2.2.2.2
+  obtain ⟨flo, fhi, fsnd, funa, fwnd, fcap⟩ := receiveFin_positions (receiveText q p).1 p
+  rw [frame.1] at lo
+  rw [frame.1, frame.2.1] at hi
+  exact ⟨by omega, by omega,
+    fsnd.trans (snd.trans frame.2.2.1), funa.trans (una.trans frame.2.2.2.1),
+    fwnd.trans (wnd.trans frame.2.2.2.2.1), fcap.trans (cap.trans frame.2.2.2.2.2.1)⟩
+
+theorem retainedData_positions (t : Tcb) (ack : Int) (u : Tcb) (wf : u.Wf) :
+    Receives u (retainedData t ack u).1 := by
+  unfold retainedData
+  split
+  · split
+    · exact ⟨le_refl _, by dsimp only; omega, rfl, rfl, rfl, rfl⟩
+    · rename_i syn _
+      have h := receiveData_positions { u with retainedSyn := none } syn
+        (fun e he => (wf.2.2.1.2.2.2.2.1 e he).2)
+      exact ⟨h.low, h.high, h.snd, h.una, h.wnd, h.cap⟩
+  · exact ⟨le_refl _, by dsimp only; omega, rfl, rfl, rfl, rfl⟩
+
+theorem offeredWindow_le (t : Tcb) (p : Segment) : offeredWindow t p ≤ largestWindow := by
+  have w : p.window < 65536 := p.header.window.toNat_lt
+  exact Nat.mul_le_mul (by omega)
+    (Nat.pow_le_pow_right (by decide) (by split <;> omega))
+
+theorem acknowledge_kept (t : Tcb) (c : Choice) (need : AckNeed) :
+    Kept t (acknowledge t c need).1 := by
+  unfold acknowledge
+  repeat' (first | exact Kept.refl t | split)
+
+theorem ackStart_positions (t : Tcb) (c : Choice) (ack : Int) :
+    Kept t (ackStart t c ack) ∧ (ackStart t c ack).sndUna = t.sndUna := by
+  unfold ackStart finishHandshake
+  dsimp only
+  repeat' (first | exact ⟨Kept.refl t, rfl⟩ | split)
+
+theorem ackAdvance_positions (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
+    (una : t.sndUna ≤ t.sndNext) :
+    Kept t (ackAdvance t c p ack) ∧ (ackAdvance t c p ack).sndUna ≤ t.sndNext := by
+  obtain ⟨rtt, timing, hs⟩ := takeTimestampSample_shape t p ack
+  unfold ackAdvance
+  dsimp only
+  split
+  · rename_i advanced
+    rw [hs]
+    exact ⟨Kept.refl t, advanced.2⟩
+  · exact ⟨Kept.refl t, una⟩
+
+theorem reactEcn_positions (t u : Tcb) (p : Segment) :
+    Kept u (reactEcn t u p) ∧ (reactEcn t u p).sndUna = u.sndUna := by
+  unfold reactEcn
+  dsimp only
+  repeat' (first | exact ⟨Kept.refl u, rfl⟩ | split)
+
+theorem ackFin_positions (t u : Tcb) (ack : Int) :
+    Kept u (ackFin t ack u) ∧ (ackFin t ack u).sndUna = u.sndUna := by
+  unfold ackFin
+  repeat' (first | exact ⟨Kept.refl u, rfl⟩ | split)
+
+theorem receiveAck_positions (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
+    (una : t.sndUna ≤ t.sndNext) (wnd : t.sndWindow ≤ largestWindow) :
+    (receiveAck t c p ack).1.rcvNext = t.rcvNext ∧
+      (receiveAck t c p ack).1.sndNext ≤ t.sndNext + largestWindow + 1 ∧
+      (receiveAck t c p ack).1.sndWindow ≤ largestWindow ∧
+      (receiveAck t c p ack).1.sendCapacity = t.sendCapacity := by
+  obtain ⟨adv, auna⟩ := ackAdvance_positions t c p ack una
+  obtain ⟨ecn, euna⟩ := reactEcn_positions t (ackAdvance t c p ack) p
+  have window : ∀ u : Tcb, Kept t u → u.sndUna ≤ t.sndNext →
+      (ackWindow t p ack u).rcvNext = t.rcvNext ∧
+      (ackWindow t p ack u).sndNext = t.sndNext ∧
+      (ackWindow t p ack u).sndUna ≤ t.sndNext ∧
+      (ackWindow t p ack u).sndWindow ≤ largestWindow ∧
+      (ackWindow t p ack u).sendCapacity = t.sendCapacity := by
+    intro u k a
+    unfold ackWindow
+    split
+    · exact ⟨k.1, k.2.1, a, offeredWindow_le t p, k.2.2.2⟩
+    · exact ⟨k.1, k.2.1, a, k.2.2.1 ▸ wnd, k.2.2.2⟩
+  have w := window _ (adv.trans ecn) (by rw [euna]; exact auna)
+  obtain ⟨fin, fina⟩ := ackFin_positions t
+    (ackWindow t p ack (reactEcn t (ackAdvance t c p ack) p)) ack
+  unfold receiveAck
+  dsimp only
+  generalize ackFin t ack (ackWindow t p ack (reactEcn t (ackAdvance t c p ack) p)) = u at *
+  have f : u.rcvNext = t.rcvNext ∧ u.sndNext = t.sndNext ∧ u.sndUna ≤ t.sndNext ∧
+      u.sndWindow ≤ largestWindow ∧ u.sendCapacity = t.sendCapacity :=
+    ⟨fin.1.trans w.1, fin.2.1.trans w.2.1, fina ▸ w.2.2.1,
+      fin.2.2.1 ▸ w.2.2.2.1, fin.2.2.2.trans w.2.2.2.2⟩
+  generalize hr : (if isDuplicateAck t p ack ∧
+      (reactEcn t (ackAdvance t c p ack) p).congestion.duplicateAcks = 3 ∧
+      ¬t.congestion.fastRecovery then
+      ((retransmitHead u).1, ([Effect.pathAck (wireSeq ack)] ++
+        if u.state = .closed then [Effect.closed] else []) ++ (retransmitHead u).2)
+      else (u, [Effect.pathAck (wireSeq ack)] ++
+        if u.state = .closed then [Effect.closed] else [])) = r
+  have rframe : r.1.rcvNext = t.rcvNext ∧ r.1.sndNext = t.sndNext ∧
+      r.1.sndUna ≤ t.sndNext ∧ r.1.sndWindow ≤ largestWindow ∧
+      r.1.sendCapacity = t.sendCapacity := by
+    rw [← hr]
+    split
+    · obtain ⟨k, a⟩ := retransmitHead_kept u
+      exact ⟨k.1.trans f.1, k.2.1.trans f.2.1, a ▸ f.2.2.1,
+        k.2.2.1 ▸ f.2.2.2.1, k.2.2.2.trans f.2.2.2.2⟩
+    · exact f
+  split
+  · obtain ⟨dr, -, dw, dc, ds⟩ := dispatch_adv r.1 c
+      (min ((r.1.sndUna + (min r.1.sndWindow
+        (r.1.congestion.cwnd + limitedTransmit r.1.congestion) : Nat) - r.1.sndNext).toNat)
+        (min r.1.unsent.length (payloadLimit r.1)))
+    refine ⟨dr.trans rframe.1, ?_, dw.le.trans rframe.2.2.2.1, dc.trans rframe.2.2.2.2⟩
+    have bound : (r.1.sndWindow : Int) ≤ (largestWindow : Int) := by exact_mod_cast rframe.2.2.2.1
+    exact ds.trans (by have := rframe.2.1; have := rframe.2.2.1; omega)
+  · exact ⟨rframe.1, by have := rframe.2.1; omega, rframe.2.2.2.1, rframe.2.2.2.2⟩
+
+theorem completeAck_moves (t : Tcb) (c : Choice) (p : Segment) (ack : Int)
+    (wf : t.Wf) (pos : Positions t) : Moves t (completeAck t c p ack).1 := by
+  obtain ⟨start, suna⟩ := ackStart_positions t c ack
+  have swf := ackStart_wf t c ack wf
+  unfold completeAck
+  dsimp only
+  generalize hs : (if t.state = .synReceived then
+    { (ackStart t c ack) with
+      sndWindow := offeredWindow t p,
+      maxWindow := max t.maxWindow (offeredWindow t p),
+      sndWl1 := liftSeq t.rcvNext p.seq, sndWl2 := ack }
+    else ackStart t c ack) = s
+  have sf : s.rcvNext = t.rcvNext ∧ s.sndNext = t.sndNext ∧
+      s.sendCapacity = t.sendCapacity ∧ s.sndWindow ≤ largestWindow ∧ s.Wf := by
+    rw [← hs]
+    split
+    · exact ⟨start.1, start.2.1, start.2.2.2, offeredWindow_le t p, swf⟩
+    · exact ⟨start.1, start.2.1, start.2.2.2, start.2.2.1 ▸ pos.peerWindow, swf⟩
+  have af := receiveAck_positions s c p ack sf.2.2.2.2.2.1.1 sf.2.2.2.1
+  have awf := receiveAck_wf s c p ack sf.2.2.2.2
+  generalize receiveAck s c p ack = a at *
+  have rf := retainedData_positions t ack a.1 awf
+  have rwf := retainedData_wf t ack a.1 awf
+  generalize retainedData t ack a.1 = r at *
+  have df := receiveData_positions r.1 p (fun e he => (rwf.2.2.1.2.2.2.2.1 e he).2)
+  have alarge := awf.2.2.1.2.1
+  have rlarge := rwf.2.2.1.2.1
+  have alo := rf.low
+  have ahi := rf.high
+  have dlo := df.low
+  have dhi := df.high
+  have result : Moves t (receiveData r.1 p).1 := by
+    refine ⟨?_, ?_, ?_, df.wnd.le.trans (rf.wnd.le.trans af.2.2.1),
+      df.cap.trans (rf.cap.trans (af.2.2.2.trans sf.2.2.1))⟩
+    · have lw : (largestWindow : Int) = 1073725440 := by norm_num [largestWindow]
+      have al : (honoredWindow a.1 : Int) ≤ (largestWindow : Int) := by exact_mod_cast alarge
+      have rl : (honoredWindow r.1 : Int) ≤ (largestWindow : Int) := by exact_mod_cast rlarge
+      have := pos.base
+      rw [sf.1] at af
+      omega
+    · have := pos.base
+      rw [sf.1] at af
+      omega
+    · rw [df.snd, rf.snd]
+      have lw : (largestWindow : Int) = 1073725440 := by norm_num [largestWindow]
+      rw [sf.2.1] at af
+      omega
+  exact result.kept (acknowledge_kept _ c _)
+
+theorem receiveAccepted_moves (t : Tcb) (c : Choice) (p : Segment)
+    (wf : t.Wf) (pos : Positions t) : Moves t (receiveAccepted t c p).1 := by
+  unfold receiveAccepted
+  split
+  · exact (Kept.refl t).moves pos
+  · split
+    · exact (Kept.refl t).moves pos
+    · exact (Kept.refl t).moves pos
+    · exact completeAck_moves t c p _ wf pos
+
+theorem receiveReset_kept (t : Tcb) : Kept t (receiveReset t).1 := by
+  unfold receiveReset
+  repeat' (first | exact Kept.refl t | split)
+
+theorem challenge_kept (t : Tcb) : Kept t (challenge t).1 := by
+  unfold challenge
+  dsimp only
+  repeat' (first | exact Kept.refl t | split)
+
+theorem updateRecent_kept (t : Tcb) (p : Segment) : Kept t (updateRecent t p) := by
+  unfold updateRecent
+  repeat' (first | exact Kept.refl t | split)
+
+theorem receiveSynchronized_moves (t : Tcb) (c : Choice) (p : Segment) (ce : Bool)
+    (wf : t.Wf) (pos : Positions t) : Moves t (receiveSynchronized t c p ce).1 := by
+  have recent := updateRecent_kept t p
+  have rwf := updateRecent_wf t p wf
+  have runa : (updateRecent t p).sndUna = t.sndUna := by
+    unfold updateRecent
+    repeat' (first | rfl | split)
+  have rpos := pos.congr rwf recent.1 recent.2.1 runa recent.2.2.1 recent.2.2.2
+  have echo : ∀ flag : Bool,
+      Moves t (receiveAccepted { (updateRecent t p) with echoCe := flag } c (trimSyn t p)).1 := by
+    intro flag
+    have ewf : ({ (updateRecent t p) with echoCe := flag } : Tcb).Wf :=
+      rwf.congr rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    have ep := rpos.congr ewf rfl rfl rfl rfl rfl
+    exact (receiveAccepted_moves _ c _ ewf ep).congr_left recent.1.symm
+      recent.2.1.symm recent.2.2.2.symm
+  unfold receiveSynchronized
+  dsimp only
+  repeat' (first
+    | exact (Kept.refl t).moves pos
+    | exact (receiveReset_kept t).moves pos
+    | exact (challenge_kept t).moves pos
+    | exact ((enterTimeWait_kept _).moves rpos).congr_left recent.1.symm
+        recent.2.1.symm recent.2.2.2.symm
+    | exact (receiveAccepted_moves _ c _ rwf rpos).congr_left recent.1.symm
+        recent.2.1.symm recent.2.2.2.symm
+    | exact echo _
+    | split)
+
+theorem startSyn_passive_moves (t u : Tcb) (iss : Int)
+    (cycle : 0 ≤ iss ∧ iss < 2 ^ 32) (low : 0 ≤ u.rcvNext) (high : u.rcvNext ≤ 2 ^ 32)
+    (wnd : u.sndWindow ≤ largestWindow) (cap : u.sendCapacity = t.sendCapacity) :
+    Moves t (startSyn u iss true).1 := by
+  refine ⟨?_, low, ?_, wnd, cap⟩
+  · change u.rcvNext ≤ max (t.rcvNext + 2 ^ 32) (2 ^ 32 + (largestWindow : Int) + 1)
+    have : (0 : Int) ≤ largestWindow := by positivity
+    omega
+  · change iss + 1 ≤ max (t.sndNext + 2 ^ 32) (2 ^ 32)
+    omega
+
+theorem Receives.fresh_moves {t u v : Tcb} (h : Receives u v)
+    (low : 0 ≤ u.rcvNext) (high : u.rcvNext ≤ 2 ^ 32)
+    (window : honoredWindow u ≤ largestWindow) (snd : u.sndNext = t.sndNext)
+    (wnd : u.sndWindow ≤ largestWindow) (cap : u.sendCapacity = t.sendCapacity) :
+    Moves t v := by
+  have wh : (honoredWindow u : Int) ≤ (largestWindow : Int) := by exact_mod_cast window
+  refine ⟨?_, low.trans h.low, ?_, h.wnd.le.trans wnd, h.cap.trans cap⟩
+  · exact h.high.trans (by omega)
+  · rw [h.snd, snd]
+    omega
+
+theorem receiveSegment_moves (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool)
+    (wf : t.Wf) (pos : Positions t) (cycle : 0 ≤ iss ∧ iss < 2 ^ 32) :
+    Moves t (receiveSegment t c p iss ce).1 := by
+  have seqBound : p.seq.toNat < 2 ^ 32 := p.header.seq.toNat_lt
+  have wndBound : p.window ≤ largestWindow := by
+    have : p.window < 65536 := p.header.window.toNat_lt
+    norm_num [largestWindow]
+    omega
+  have fresh : ∀ u : Tcb, u.rcvNext = (p.seq.toNat : Int) + 1 →
+      u.sndNext = t.sndNext → u.sndWindow = p.window → u.sendCapacity = t.sendCapacity →
+      Moves t u := by
+    intro u r s w k
+    refine ⟨?_, ?_, ?_, w ▸ wndBound, k⟩
+    · rw [r]
+      have : (0 : Int) ≤ largestWindow := by positivity
+      omega
+    · rw [r]; omega
+    · rw [s]; omega
+  unfold receiveSegment
+  split
+  · split
+    · exact startSyn_passive_moves t _ iss cycle (by dsimp only; omega)
+        (by dsimp only; omega) wndBound rfl
+    · exact (Kept.refl t).moves pos
+  split
+  · exact (Kept.refl t).moves pos
+  · exact (Kept.refl t).moves pos
+  · dsimp only
+    split
+    · exact (Kept.refl t).moves pos
+    split
+    · exact (Kept.refl t).moves pos
+    split
+    · exact startSyn_passive_moves t _ iss cycle (by dsimp only; omega)
+        (by dsimp only; omega) wndBound rfl
+    · exact (Kept.refl t).moves pos
+  · rename_i state
+    dsimp only
+    split
+    · exact (Kept.refl t).moves pos
+    split
+    · split <;> exact (Kept.refl t).moves pos
+    split
+    · split
+      · simp only [quiet]
+        apply fresh
+        · rw [retransmitHead_rcvNext]
+        · rw [retransmitHead_sndNext]; rfl
+        · rw [retransmitHead_sndWindow]
+        · rw [retransmitHead_sendCapacity]; rfl
+      · rename_i a _
+        split
+        · obtain ⟨rtt, timing, hs⟩ := takeTimestampSample_shape _ p a
+          rw [hs]
+          obtain ⟨rtt', cong, hf⟩ := finishHandshake_shape _ c
+          rw [hf]
+          apply Receives.fresh_moves
+          · apply receiveData_positions
+            have empty := (wf.2.2.2.1 (by simp [state, beforeEstablished])).2
+            dsimp only [negotiate]
+            rw [empty]
+            simp
+          · dsimp only; omega
+          · dsimp only; omega
+          · have window := synSentSyn_window t c p wf state
+              (if t.closeQueued then .finWaitOne else .established) (by split <;> simp)
+            exact window.1.2.1
+          · rfl
+          · exact wndBound
+          · rfl
+        · exact (Kept.refl t).moves pos
+    · exact (Kept.refl t).moves pos
+  · exact receiveSynchronized_moves t c p ce wf pos
+
+theorem segment_moves (t : Tcb) (c : Choice) (a : Arrival) (iss : Int) (wf : t.Wf)
+    (pos : Positions t) (cycle : 0 ≤ iss ∧ iss < 2 ^ 32) :
+    Moves t (stepCore t c (.segment a iss)).1 := by
+  simp only [stepCore]
+  split
+  · generalize hr : (if !t.routeFromUser && (a.returnRoute.isSome || t.state == .listen) then
+      { t with sourceRoute := a.returnRoute } else t) = routed
+    have rf : routed.rcvNext = t.rcvNext ∧ routed.sndNext = t.sndNext ∧
+        routed.sndUna = t.sndUna ∧ routed.sndWindow = t.sndWindow ∧
+        routed.sendCapacity = t.sendCapacity ∧ routed.Wf := by
+      rw [← hr]
+      split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, wf⟩
+    have uwf := updatePath_wf routed routed.pathMtu rf.2.2.2.2.2
+    have upos := pos.congr uwf rf.1 rf.2.1 rf.2.2.1 rf.2.2.2.1 rf.2.2.2.2.1
+    have m := receiveSegment_moves (updatePath routed routed.pathMtu) c a.segment iss a.ce
+      uwf upos cycle
+    have held := holdAcks_positions a.more
+      ({ (receiveSegment (updatePath routed routed.pathMtu) c a.segment iss a.ce).1 with
+          lastReceived := t.now, keepProbes := 0, keepAt := none },
+        (if a.segment.windowScale.any (fun n => 14 < n) then
+          [Effect.scaleClamped (a.segment.windowScale.getD 0)] else []) ++
+          (receiveSegment (updatePath routed routed.pathMtu) c a.segment iss a.ce).2.1,
+        (receiveSegment (updatePath routed routed.pathMtu) c a.segment iss a.ce).2.2)
+    exact (m.congr held.1 held.2.1 held.2.2.2.1 held.2.2.2.2).congr_left
+      rf.1.symm rf.2.1.symm rf.2.2.2.2.1.symm
+  · have h := holdAcks_positions a.more (t, [], false)
+    exact Moves.same pos h.1 h.2.1 h.2.2.2.1 h.2.2.2.2
+
+theorem accept_moves (t : Tcb) (c : Choice) (iss : Int) (wf : t.Wf) (pos : Positions t)
+    (cycle : 0 ≤ iss ∧ iss < 2 ^ 32) :
+    Moves t (stepCore t c (.accept iss)).1 := by
+  simp only [stepCore]
+  split
+  · rename_i pending
+    split
+    · have uwf : ({ t with state := .listen, passive := true, pendingUntil := none } : Tcb).Wf := by
+        apply state_wf t .listen wf
+        · intro _
+          apply wf.2.2.2.1
+          simp [pending, beforeEstablished]
+        · intro h; cases h
+      have upos := pos.congr uwf rfl rfl rfl rfl rfl
+      exact (receiveSegment_moves _ c _ iss false uwf upos cycle).congr_left rfl rfl rfl
+    · exact (Kept.refl t).moves pos
+  · exact (Kept.refl t).moves pos
+
+/-- Every event moves the positions by `Moves`. -/
+theorem stepCore_moves (t : Tcb) (c : Choice) (ev : Event) (wf : t.Wf) (p : Positions t)
+    (iss : ev.IssInCycle) : Moves t (stepCore t c ev).1 := by
+  cases ev
+  all_goals first
+    | exact activeOpen_moves t c _ _ p iss
+    | exact accept_moves t c _ wf p iss
+    | exact segment_moves t c _ _ wf p iss
+    | exact close_moves t c wf p
+    | exact dispatch_moves t c _ wf p
+    | exact poll_moves t c wf p
+    | exact probePath_moves t c _ wf p
+    | exact (stepCore_kept t c _ rfl).moves p
+
+theorem step_moves {t : Tcb} (c : Choice) (time : Tick) {ev : Event}
+    (wf : t.Wf) (p : Positions t) (iss : ev.IssInCycle) :
+    Moves t (step t c time ev).1 :=
+  step_moves_of wf p (fun t0 wf0 p0 => stepCore_moves t0 c ev wf0 p0 iss)
+
+#print axioms receiveText_positions
+#print axioms receiveFin_positions
+#print axioms receiveData_positions
+#print axioms retainedData_positions
+#print axioms offeredWindow_le
+#print axioms acknowledge_kept
+#print axioms ackStart_positions
+#print axioms ackAdvance_positions
+#print axioms reactEcn_positions
+#print axioms ackFin_positions
+#print axioms receiveAck_positions
+#print axioms completeAck_moves
+#print axioms receiveAccepted_moves
+#print axioms receiveReset_kept
+#print axioms challenge_kept
+#print axioms updateRecent_kept
+#print axioms receiveSynchronized_moves
+#print axioms startSyn_passive_moves
+#print axioms Receives.fresh_moves
+#print axioms receiveSegment_moves
+#print axioms segment_moves
+#print axioms accept_moves
+#print axioms stepCore_moves
+#print axioms step_moves
 #print axioms stepCore_kept
 #print axioms step_moves_still
 #print axioms activeOpen_moves
