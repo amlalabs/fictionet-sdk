@@ -737,7 +737,9 @@ impl<
         t.rcv_next = old_next + drained;
         t.rcv_window = sub0(t.rcv_window, drained);
         t.unacked_bytes += drained;
-        if t.local_mss <= p.payload.len() as u64 {
+        // RFC 9293 section 3.8.6.3 asks only whether two full-sized segments
+        // arrived since the last ACK, so the count stops at 2.
+        if (t.local_mss <= p.payload.len() as u64) & (t.unacked_segments < 2) {
             t.unacked_segments += 1;
         }
         t.sack_trigger = if drained == 0 { Some(first) } else { None };
