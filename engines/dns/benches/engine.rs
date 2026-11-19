@@ -95,6 +95,8 @@ fn engine(work_limit: u32) -> Box<Engine> {
         listener_count: 0,
         unicast: [Address::ZERO],
         unicast_count: 0,
+        server_hold_ms: 5000,
+        held_max: 1024,
     };
     match Engine::new(config) {
         Some(engine) => Box::new(engine),

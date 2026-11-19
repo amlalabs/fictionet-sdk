@@ -23,7 +23,8 @@ def demoConfig : Config 1#usize 1#usize :=
     sources := Array.repeat 1#usize Endpoint.ZERO, source_count := 0#usize,
     excluded := Array.repeat 1#usize 0#u16, excluded_count := 0#usize,
     listeners := Array.repeat 1#usize Endpoint.ZERO, listener_count := 0#usize,
-    unicast := Array.repeat 1#usize Address.ZERO, unicast_count := 0#usize }
+    unicast := Array.repeat 1#usize Address.ZERO, unicast_count := 0#usize,
+    server_hold_ms := 5000#u64, held_max := 1024#u32 }
 
 def demoCfg : DnsEngine.Config :=
   { workLimit := 1, maxRetained := 3, maxLookups := 3, udpReceive := 512, retryLimit := 1,
@@ -33,7 +34,7 @@ def demoCfg : DnsEngine.Config :=
 theorem demo_agrees : Agrees demoConfig demoCfg :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [demoConfig], by simp [demoConfig, demoCfg],
     by simp [demoConfig], by simp [demoConfig, demoCfg], by simp [demoConfig],
-    by simp [demoConfig, demoCfg], by simp [demoConfig], by simp [demoConfig, demoCfg]⟩
+    by simp [demoConfig, demoCfg], by simp [demoConfig], by simp [demoConfig, demoCfg], rfl, rfl⟩
 
 abbrev DemoEngine := Dns (Slice U8) 3#usize 1#usize 1#usize 3#usize 3#usize 1#usize 1#usize
 

@@ -143,38 +143,45 @@ def Dns.new
                         P)
                       then ok none
                       else
-                        let b ← Config.tables_valid config
-                        if b
-                        then
-                          let q ← fictionet_core.queue.Queue.new (Queued B) Q
-                          let q1 ← fictionet_core.queue.Queue.new (Asked B) Q
-                          let p ← lookup.empty S A
-                          let s ←
-                            slots.Slots.new L (Pending.Insts.CoreMarkerCopy S
-                              A) p
-                          let s1 ←
-                            slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy
-                              Rtt.ZERO
-                          let a := Array.repeat C Connection.ZERO
-                          let a1 := Array.repeat C Open.ZERO
-                          ok (some
-                            {
-                              now := 0#u64,
-                              connection_count := 0#usize,
-                              opening_count := 0#usize,
-                              client_credits := 0#u64,
-                              draw := none,
-                              server_idle := none,
-                              output := q,
-                              asked := q1,
-                              next_handle := 0#u64,
-                              config,
-                              lookups := s,
-                              rtts := s1,
-                              connections := a,
-                              opening := a1
-                            })
-                        else ok none
+                        if ((config.server_hold_ms = 0#u64) ||
+                          (config.server_hold_ms >= CLOCK_LIMIT)) ||
+                          (config.held_max = 0#u32)
+                        then ok none
+                        else
+                          let b ← Config.tables_valid config
+                          if b
+                          then
+                            let q ←
+                              fictionet_core.queue.Queue.new (Queued B) Q
+                            let q1 ←
+                              fictionet_core.queue.Queue.new (Asked B) Q
+                            let p ← lookup.empty S A
+                            let s ←
+                              slots.Slots.new L (Pending.Insts.CoreMarkerCopy S
+                                A) p
+                            let s1 ←
+                              slots.Slots.new 1024#usize
+                                Rtt.Insts.CoreMarkerCopy Rtt.ZERO
+                            let a := Array.repeat C Connection.ZERO
+                            let a1 := Array.repeat C Open.ZERO
+                            ok (some
+                              {
+                                now := 0#u64,
+                                connection_count := 0#usize,
+                                opening_count := 0#usize,
+                                client_credits := 0#u64,
+                                draw := none,
+                                server_idle := none,
+                                output := q,
+                                asked := q1,
+                                next_handle := 0#u64,
+                                config,
+                                lookups := s,
+                                rtts := s1,
+                                connections := a,
+                                opening := a1
+                              })
+                          else ok none
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::question]:
     Source: 'engines/dns/src/lib.rs' -/

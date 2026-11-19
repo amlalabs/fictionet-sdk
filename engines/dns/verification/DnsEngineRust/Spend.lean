@@ -90,7 +90,7 @@ theorem rel_set_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
   have hcv : currentView p2 = currentView p := by simp [currentView, hreq, hcur]
   exact
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
-      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait,
+      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, hold := h.hold,
       replies := h.replies, now := h.now,
       zones := h.zones, asked := h.asked, askedOne := h.askedOne, askedHandles := h.askedHandles,
       askedBelow := h.askedBelow, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
@@ -241,7 +241,7 @@ theorem rel_clear_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel 
   have hylv : ∀ y ∈ ys, QueryLive st.lookups y := fun y hy => hlv y (List.mem_of_mem_filter hy)
   exact
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
-      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait,
+      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, hold := h.hold,
       replies := h.replies, now := h.now,
       zones := h.zones, asked := h.asked, askedOne := h.askedOne, askedHandles := h.askedHandles,
       askedBelow := h.askedBelow, nextHandle := h.nextHandle, rttsOk := h.rttsOk,

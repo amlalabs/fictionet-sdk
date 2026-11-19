@@ -130,7 +130,7 @@ theorem start_open_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Re
   have hR : R.attempts = s.lookups[at'.val].attempts := by rw [hsp]
   have h1 : Rel cfg st1 s1 :=
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
-      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, replies := h.replies, now := h.now,
+      capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, hold := h.hold, replies := h.replies, now := h.now,
       zones := h.zones, asked := h.asked, askedOne := h.askedOne, askedHandles := h.askedHandles,
       askedBelow := h.askedBelow, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
       rtts := h.rtts, rttValues := h.rttValues, idle := h.idle, draws := h.draws,
