@@ -137,27 +137,28 @@ def rules.Tcp.retain_text
       let i1 ←
         fictionet_core.byte_stream.octets.Octets.len
           coreconvertAsRefBSliceU8Inst p.payload.first
-      let first_len ← lift (UScalar.cast .U64 i1)
-      let i2 ← first + first_len
+      let i2 ← lift (UScalar.cast .U64 i1)
+      let i3 ← high - first
+      let i4 ← control.min64 i2 i3
+      let «end» ← first + i4
       let w ←
-        if low < i2
+        if low < «end»
         then
           do
-          let stop ← control.min64 high i2
           let s ←
             fictionet_core.byte_stream.octets.Octets.bytes
               coreconvertAsRefBSliceU8Inst p.payload.first
-          receive.Window.retain self.window s first low stop budget
+          receive.Window.retain self.window s first low «end» budget
         else ok self.window
-      let i3 ← receive.Window.impl.held w
-      let used ← control.sub0 capacity i3
-      if (high > i2) && (used > 0#u64)
+      let i5 ← receive.Window.impl.held w
+      let used ← control.sub0 capacity i5
+      if (high > «end») && (used > 0#u64)
       then
-        let «from» ← control.max64 low i2
+        let «from» ← control.max64 low «end»
         let s ←
           fictionet_core.byte_stream.octets.Octets.bytes
             coreconvertAsRefBSliceU8Inst p.payload.second
-        let w1 ← receive.Window.retain w s i2 «from» high used
+        let w1 ← receive.Window.retain w s «end» «from» high used
         ok { self with window := w1 }
       else ok { self with window := w }
 

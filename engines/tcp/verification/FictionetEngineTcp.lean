@@ -105,7 +105,7 @@ public import FictionetEngineTcp.Groups.receive_Window_impl_held
 public import FictionetEngineTcp.Groups.rules_Tcp_report_blocks_loop0
 public import FictionetEngineTcp.Groups.rules_Tcp_decorate_sack_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_decorate_ack
-public import FictionetEngineTcp.Groups.rules_segment_length
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_segment_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_effects_loop0
 public import FictionetEngineTcp.Groups.rules_Tcp_before

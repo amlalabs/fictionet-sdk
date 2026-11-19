@@ -23,6 +23,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
+/-- [fictionet_engine_tcp::rules::LONG]
+    Source: 'engines/tcp/src/rules.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def rules.LONG : Result Std.U64 := 1#u64 <<< 33#i32
+
+/-- [fictionet_engine_tcp::rules::text_length]:
+    Source: 'engines/tcp/src/rules.rs'
+    Visibility: public -/
+def rules.text_length
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (p : types.Segment B) :
+  Result Std.U64
+  := do
+  let i ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
+  let n ← lift (UScalar.cast .U64 i)
+  let i1 ← rules.LONG
+  if n < i1
+  then ok n
+  else let i2 ← lift (n &&& 4294967295#u64)
+       i1 + i2
+
 /-- [fictionet_engine_tcp::rules::segment_length]:
     Source: 'engines/tcp/src/rules.rs'
     Visibility: public -/
@@ -39,9 +61,8 @@ def rules.segment_length
   let fin ← if b1
               then ok 1#u64
               else ok 0#u64
-  let i ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
-  let i1 ← lift (UScalar.cast .U64 i)
-  let i2 ← i1 + syn
-  i2 + fin
+  let i ← rules.text_length coreconvertAsRefBSliceU8Inst p
+  let i1 ← i + syn
+  i1 + fin
 
 end fictionet_engine_tcp
