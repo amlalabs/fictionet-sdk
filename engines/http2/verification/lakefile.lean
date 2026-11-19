@@ -34,6 +34,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineFits
 -- Every proved input in the one two-sided shape (`StepRefines`).
 @[default_target] lean_lib Http2EngineStep
+-- The field list a local HEADERS stores in the wire's field storage is the spec input's.
+@[default_target] lean_lib Http2EngineSendFields
 -- The stream table's binary search (`find`).
 @[default_target] lean_lib Http2EngineFind
 -- Changing one stored record in place (`edit`, `finish`) as the spec's `Put`.
