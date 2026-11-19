@@ -1,12 +1,160 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in; main had not moved at the start of round 13.
+(64c137f81d) is merged in; main had not moved by the end of round 14.
 The brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
 2026-11-18), with the header rules of
 `crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
 `crm/ideas/lane-decisions-20261118.md`. Round 13 ended at the commit that
 adds this text.
+
+## Round 14
+
+Commits:
+- 997be1304e: Fable's two findings on round 13.
+- 6bf813b190: `sectionTooLarge` two-sided.
+- The commit that adds this text.
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (37): the 36 of round 13 and
+`sectionTooLarge`. Rust only: none. Neither (19): retirePush, dataChunk,
+pushId, sectionComplete, encoder, resume, request, headers, data,
+finishSending, promise, openPush, cancelPush, cancelReceivedPush, encode,
+sendUnknown, openUnknown, expirePush, tunnelFailure. `step_representable`
+(`Covered`) covers the same 37, `frame` restricted as in round 7.
+
+### Fable check of round 13: how each finding was handled
+
+1. `InDomain` Delta Base clause with no reader-side theorem: fixed in
+   997be1304e, without changing the spec's step. Neither option (a) nor (b):
+   RFC 9204 section 7.4 already names the outcome for a value past an
+   implementation's limit (stream QPACK_DECOMPRESSION_FAILED, which RFC 9114
+   section 8 lets an endpoint make a connection error), and the spec's own
+   readers already deliver it as `.malformed id ⟨.decompression,
+   .connection⟩` (`fieldInput`, `Sections.fault`). Option (a) would have
+   changed the spec's step to say the same thing a second way.
+   - `readPrefix_le`, `readPrefix_inDomain` (engine spec): a prefix read
+     with a Delta Base limit below 2^64 is in the domain.
+   - `sectionPrefix_overLimit` (engine spec): wherever the spec could take a
+     `sectionPrefix` on a message row, the refusal input is in the domain
+     and has a core step to `connectionError s .decompression`.
+   - `section_prefix_over_limit` (`Representable.lean`): the same from
+     `Core`, with the Rust `Malformed` event; the message row comes from
+     `Core.pendingRows`.
+   - The `InDomain` doc comment now says this instead of "held to 64 bits
+     likewise". The "owner decision 1" label meant the approved decision 1
+     in `lane-decisions-20261118.md` (input domain of machine limits); it is
+     no longer needed to justify the clause.
+   - Step 5 obligation: the section reader's Delta Base limit is at most
+     2^64 - 1 (the Rust `Prefix` holds a u64), and an over-limit value is
+     delivered as that `Malformed`.
+2. `insertZero` pinned the insert count: the statement-level part is fixed
+   in 997be1304e. `Core.insertZero` is gone; `Core.insertCount` says
+   `a.qpack.decoding.insertCount = s.insert_count.val`, and
+   `Core.insertBound` keeps `insert_count + 3 * maxEntries ≤ u64::MAX` (the
+   QPACK crate's `required_insert_count` precondition; established in
+   `new_starts` and the restart from `Small.tableCapacity`).
+   `Unfilled.qpack` no longer forces the insert count to 0: it now says the
+   decoder table holds no entry and every insert is reported
+   (`reportedReceived = insertCount`, no Insert Count Increment owed), which
+   is exact for an engine with no encoder stream. `section_required_to`
+   uses the bound, not the pin. So `live_section_prefix` now holds in
+   related states with any insert count.
+   - `blocked_run` and `example_blocked_run` now also show `handle s2
+     (SectionPrefix 0 None ⟨2, false, 0⟩) = ok (Err Pending, s2)` on the
+     `required = 1` row (no core step: the insert is missing).
+   - Open, step 3d: the witness Fable asked for with one insert
+     (`SectionRequired 0 none 2` and `SectionPrefix 0 none ⟨2, true, 0⟩` to
+     `.started` with Base 0; `⟨2, true, 1⟩` closes with
+     QPACK_DECOMPRESSION_FAILED) needs the encoder stream. When 3d lands,
+     `Unfilled.qpack` loses the `reportedReceived` and empty-table parts,
+     and the engine keeps `reported_received` and the table.
+
+### Astra findings
+
+No new findings since round 12 (the file still ends with the 1709 hourly
+review). Earlier verdicts stand. HTTP3-H2 (1709, blocked-row scan) is still
+open for 3d, HTTP3-H1 (1709) for 3e.
+
+### sectionTooLarge (RFC 9114 sections 4.2.2 and 10.5.1; RFC 9204 section 4.4.2)
+
+- Rust: `Event::SectionTooLarge { stream, minimum }`; `Lower::Status {
+  stream, status: Status::FieldsTooLarge }` (the 431 HEADERS with one
+  literal `:status` line, charge 14) and `Lower::Finish(stream)`, both
+  application commands; `Row.sending: Sending` (`Initial`, `Finished`).
+  `prepare_section_too_large` refuses `minimum <= field_max` or `minimum <
+  32`, no row, a row that does not receive, or a section without its whole
+  prefix. Otherwise `Transition::TooLarge`: the row ends both halves,
+  `sending = Finished`, the Stream Cancellation is owed when the table is in
+  use, then the 431, FIN and STOP_SENDING H3_NO_ERROR. The other branch of
+  `oversizedHeaders` (cancel with H3_MESSAGE_ERROR) is unreachable from a
+  related state: a begun section is on a server's request row still
+  receiving, which has sent nothing (`Core.requestsOpen` now also says
+  `sending = {}`). When 3c lets a request row send while it receives, that
+  branch needs Rust.
+- Spec (`Http3EngineSpec/TooLargeSizes.lean`, in the `Http3EngineSections`
+  library): `size_floor` (a size is 0 or at least 32), `size_exists`
+  (every size from 32 below 2^64 is read from some section: static indexed
+  lines and one literal with a static name, octet length a varint),
+  `sectionTooLarge_iff` (below 2^64 the core step is exactly readiness and
+  size at least 32), `sectionTooLarge_saturate` (a size past 64 bits steps
+  as 2^64 - 1 does, field limit below 2^62). `InDomain` gains
+  `.sectionTooLarge _ minimum => minimum < 2 ^ 64`. Step 5's reader
+  saturates the sum to `u64::MAX`.
+- Lean: `TooLarge.lean` (`largeRow`, `refusedLarge`, `too_large_eq`,
+  `large_charge`, `too_large_commit`, `live_section_too_large`), the `Live`
+  arm, `EventRel`, `fromRust`, `lower` for the new commands
+  (`status_cost`), `sendingOf` in `row`, `Covered`, `step_representable`.
+- Rust test `section_too_large_answers_431`; the random test takes
+  `SectionTooLarge`.
+
+### Open from this round
+
+1. No witness run of `sectionTooLarge` yet. Next round: from `prefix_run`'s
+   `sectionStarted`, `SectionTooLarge 0 16385` on the example server (field
+   limit 16384) gives `refusedLarge`, with the 431, FIN and STOP_SENDING in
+   `lower` and the spec's `Run`.
+2. The one-insert witness (Fable round 13, finding 2) waits for 3d.
+3. Carried: `tableServerConfig` has no reserved setting; `PendingValid` for
+   `.started` sections (for `sectionComplete`).
+
+### Gates (at 6bf813b190)
+
+`lake build --wfail` of the whole package (5982 jobs); cargo test (35),
+clippy -D warnings (`--no-deps`: clippy now flags `core`, another lane's
+crate), fmt; `cargo xtask aeneas engine-http3` and `--check`. Main's gate
+`cargo xtask verify engines/http3/verification` passed: record
+`engine-http3-target/verify-runs/1795057175481342353.json` names this
+worktree (at 997be1304e plus the uncommitted changes of 6bf813b190). Only
+the axioms propext, Classical.choice and Quot.sound.
+
+### Rule slips
+
+No-ops, nothing run by any: `python3 -I -` with empty stdin and `python3
+-I /dev/null` (once each), `python3 --version`. Shell commands with `cd`
+were not wrapped in `bash -c`.
+
+### Next (round 14 update)
+
+Octet storage is still blocked (the HTTP/2 arena is not in core or main).
+In order:
+1. The `sectionTooLarge` witness run (above).
+2. Rest of step 2 (split `lib.rs`, constant-time lookup with the HTTP3-H1
+   (1441) shape for rows and pushes, the remaining `Rel` fields).
+3. 3b's octet events once octets land (`sectionComplete`, `dataChunk`,
+   `frame` on a request row), 3c (with the H3_MESSAGE_ERROR branch of
+   `oversizedHeaders`), 3d (with the one-insert witness, `Unfilled.qpack`
+   reduced, HTTP3-H2), 3e (with HTTP3-H1 (1709)).
+4. Step 4, step 5 (the reader saturates the encoded count and the
+   oversized size to `u64::MAX`, and refuses a Delta Base past 64 bits as
+   `Malformed` decompression).
+5. `Config.decoder_required` is redundant with `table_capacity_bytes`;
+   drop it.
+
+Open, unchanged: correction 6 (`idempotent_empty`), round 5 item 3
+(`clientRequests`, `processed`), the stronger `supports`, no witness of a
+GOAWAY that rejects nothing.
 
 ## Round 13
 
