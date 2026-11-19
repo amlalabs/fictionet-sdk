@@ -75,3 +75,7 @@ package quicConnectionProofs where
 
 -- RFC 9002 sections 6.1 and 6.2: first facts about the timer state.
 @[default_target] lean_lib QuicConnTimer
+
+-- RFC 9002 Appendix A.5 and A.8; spec done check 6: the timer state in every
+-- reachable state, wake times, and the timed theorems.
+@[default_target] lean_lib QuicConnTimed
