@@ -243,7 +243,7 @@ theorem request_core (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (syn : types.Arrival B) (wait : U64)
-    (exact : PayloadExact W.view syn.segment.payload) :
+    (_exact : PayloadExact W.view syn.segment.payload) :
     let e := TcpSpec.Event.request (arrival W.view syn) wait.val
     ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Request syn wait) =
         ok ((TcpSpec.guardedCore t c e).2.2, s') ∧
@@ -251,7 +251,7 @@ theorem request_core (W : World B S)
         (TcpSpec.guardedCore t c e).2.1 := by
   intro e
   obtain ⟨p, hp, he, hf1, hf2, h1, h2⟩ := payload_normalize_spec W syn.segment.payload
-  have hx : PayloadExact W.view p := ⟨h1, h2, he ▸ exact.2.2⟩
+  have hx : PayloadExact W.view p := ⟨h1, h2⟩
   have ha : arrival W.view { syn with segment := { syn.segment with payload := p } } =
       arrival W.view syn := by
     simp only [arrival, segment, he]
