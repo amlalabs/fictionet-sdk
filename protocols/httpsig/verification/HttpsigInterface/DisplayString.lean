@@ -301,13 +301,30 @@ private def DisplayResult (input : Slice U8) (start stop : Usize) (state : sf.pa
       (input.val.drop stop.val).map charOf = tail) ∧
     (¬ DisplayUtf8Valid state value → result = .Err .Syntax)
 
+/-- The translated Display String body continues when decoding produces a
+    byte and the UTF-8 validator accepts the corresponding transition. -/
+def displayScanStep (input : Slice U8) (pos : Usize) (state : sf.payload.Utf8) :
+    Result (Option (Usize × sf.payload.Utf8)) := do
+  let c ← sf.byte input pos
+  if c.val = 34 then .ok none
+  else
+    let (read, next) ← sf.payload.display_byte input pos
+    match read with
+    | .Err _ => .ok none
+    | .Ok byte =>
+      let (check, state') ← sf.payload.Utf8.advance state byte
+      match check with
+      | .Err _ => .ok none
+      | .Ok () => .ok (some (next, state'))
+
 private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
     (state : sf.payload.Utf8) (fuel : Nat) (length : input.val.length - pos.val ≤ fuel)
     (forward : start.val ≤ pos.val) (inside : pos.val ≤ input.val.length) :
     ∃ result stop, sf.payload.Reader.display_loop pos used input start state = .ok (result, stop) ∧
       pos.val ≤ stop.val ∧ stop.val ≤ input.val.length ∧
       DisplayResult input start stop state
-        (StructuredFields.parseDisplay ((input.val.drop pos.val).map charOf)) result := by
+        (StructuredFields.parseDisplay ((input.val.drop pos.val).map charOf)) result ∧
+      ∃ work, ScanWork (displayScanStep input) stop pos state work := by
   induction fuel using Nat.strongRecOn generalizing pos state with
   | ind fuel ih =>
     let remaining := input.val.drop pos.val
@@ -315,7 +332,7 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
     change sf.byte input pos = .ok (remaining.head?.getD 0#u8) at peek
     change ∃ result stop, _ ∧
       pos.val ≤ stop.val ∧ stop.val ≤ input.val.length ∧
-      DisplayResult input start stop state (StructuredFields.parseDisplay (remaining.map charOf)) result
+      DisplayResult input start stop state (StructuredFields.parseDisplay (remaining.map charOf)) result ∧ _
     by_cases closing : remaining.head? = some 34#u8
     · cases h : remaining with
       | nil => simp [h] at closing
@@ -329,18 +346,20 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
         rw [quoteParse]
         by_cases done : state.remaining = 0#u8
         · obtain ⟨next, inc, value, suffix, bound⟩ := advance_octet input pos 34#u8 rest h
-          refine ⟨.Ok ⟨start, pos⟩, next, ?_, by omega, bound, ?_⟩
+          refine ⟨.Ok ⟨start, pos⟩, next, ?_, by omega, bound, ?_, 1, .done ?_ (by omega)⟩
           · rw [sf.payload.Reader.display_loop]
             simp [sf.Reader.peek, peek, bind_ok, sf.payload.Utf8.finish, done, branch_ok, inc]
           · refine ⟨fun _ => ⟨pos, rfl, forward, value.symm, bound, ?_⟩, ?_⟩
             · rw [suffix]
             · simp [DisplayUtf8Valid, sf.payload.Utf8.finish, done]
-        · refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, inside, ?_⟩
+          · simp [displayScanStep, peek, bind_ok]
+        · refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, inside, ?_, 1, .done ?_ (Nat.le_refl _)⟩
           · rw [sf.payload.Reader.display_loop]
             simp [sf.Reader.peek, peek, bind_ok, sf.payload.Utf8.finish, done, branch_syntax,
               residual_syntax]
           · refine ⟨?_, fun _ => rfl⟩
             simp [DisplayUtf8Valid, sf.payload.Utf8.finish, done]
+          · simp [displayScanStep, peek, bind_ok]
     · have notQuote : (remaining.head?.getD 0#u8).val ≠ 34 := by
         cases h : remaining with
         | nil => decide
@@ -366,9 +385,10 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
         rw [step] at checked
         change byte = .Err .Syntax at checked
         subst byte
-        refine ⟨.Err .Syntax, next, ?_, advances, nextBound, rfl⟩
-        rw [sf.payload.Reader.display_loop]
-        simp [sf.Reader.peek, peek, notQuote, bind_ok, read, branch_syntax, residual_syntax]
+        refine ⟨.Err .Syntax, next, ?_, advances, nextBound, rfl, 1, .done ?_ advances⟩
+        · rw [sf.payload.Reader.display_loop]
+          simp [sf.Reader.peek, peek, notQuote, bind_ok, read, branch_syntax, residual_syntax]
+        · simp [displayScanStep, peek, bind_ok, read]
       | some pair =>
         obtain ⟨value, tail⟩ := pair
         rw [step] at checked
@@ -380,9 +400,9 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
             contradiction
           omega
         rcases utf8_advance_total state c with ⟨state', advance⟩ | reject
-        · obtain ⟨result, stop, run, progresses, stopBound, refined⟩ :=
+        · obtain ⟨result, stop, run, progresses, stopBound, refined, work, trace⟩ :=
             ih (input.val.length - next.val) shorter next state' (Nat.le_refl _) (by omega) nextBound
-          refine ⟨result, stop, ?_, by omega, stopBound, ?_⟩
+          refine ⟨result, stop, ?_, by omega, stopBound, ?_, work + 1, .more ?_ moved trace⟩
           · rw [sf.payload.Reader.display_loop]
             simp [sf.Reader.peek, peek, notQuote, bind_ok, read, advance, branch_ok, run]
           · rw [suffix] at refined
@@ -395,7 +415,8 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
                 simp only [DisplayUtf8Valid, octet_roundTrip, advance, ok.injEq, Prod.mk.injEq,
                   true_and, exists_eq_left']
               simpa [parsed, DisplayResult, same] using refined
-        · refine ⟨.Err .Syntax, next, ?_, advances, nextBound, ?_⟩
+          · simp [displayScanStep, peek, bind_ok, notQuote, read, advance]
+        · refine ⟨.Err .Syntax, next, ?_, advances, nextBound, ?_, 1, .done ?_ advances⟩
           · rw [sf.payload.Reader.display_loop]
             simp [sf.Reader.peek, peek, notQuote, bind_ok, read, reject, branch_ok, branch_syntax,
               residual_syntax]
@@ -407,6 +428,18 @@ private theorem display_loop_refines (input : Slice U8) (used start pos : Usize)
                 simp only [DisplayUtf8Valid, octet_roundTrip, reject]
                 simp
               simp [parsed, DisplayResult, invalid]
+          · simp [displayScanStep, peek, bind_ok, read, reject]
+
+/-- Display String body loop visits are bounded by the cursor advance plus
+    one, including percent-decoding and UTF-8 validation failures. -/
+theorem display_loop_work (input : Slice U8) (used start pos : Usize) (state : sf.payload.Utf8)
+    (forward : start.val ≤ pos.val) (inside : pos.val ≤ input.val.length) :
+    ∃ result stop work, sf.payload.Reader.display_loop pos used input start state = .ok (result, stop) ∧
+      stop.val ≤ input.val.length ∧ ScanWork (displayScanStep input) stop pos state work ∧
+      work ≤ stop.val - pos.val + 1 := by
+  obtain ⟨result, stop, run, _, bound, _, work, trace⟩ :=
+    display_loop_refines input used start pos state _ (Nat.le_refl _) forward inside
+  exact ⟨result, stop, work, run, bound, trace, (scan_work_bound trace).2⟩
 
 private theorem take_octet (reader : sf.Reader) (input : Slice U8) (c : U8) (rest : List U8)
     (suffix : input.val.drop reader.at.val = c :: rest) :
@@ -437,10 +470,36 @@ private theorem bare_display (reader : sf.Reader) (input : Slice U8)
   simp only [sf.Reader.bare, sf.Reader.peek, opening, bind_ok]
   rfl
 
-private theorem display_body_bounded (reader : sf.Reader) (input : Slice U8) (body : List U8)
+/-- Display String either rejects the required opening quote or scans a body
+    with the translated initial UTF-8 state. -/
+inductive DisplayScanRun (input : Slice U8) (reader : sf.Reader) : sf.Reader → Nat → Prop where
+  | missingQuote
+      (percent : sf.Reader.take reader input 37#u8 = .ok (.Ok (), next))
+      (quote : sf.Reader.take next input 34#u8 = .ok (.Err .Syntax, next)) :
+      DisplayScanRun input reader next 0
+  | body
+      (percent : sf.Reader.take reader input 37#u8 = .ok (.Ok (), {reader with «at» := quote}))
+      (opening : sf.Reader.take {reader with «at» := quote} input 34#u8 =
+        .ok (.Ok (), {reader with «at» := start}))
+      (advance : start.val = reader.at.val + 2)
+      (loop : sf.payload.Reader.display_loop start reader.used input start ⟨0#u8, 128#u8, 191#u8⟩ =
+        .ok (result, next.at))
+      (trace : ScanWork (displayScanStep input) next.at start ⟨0#u8, 128#u8, 191#u8⟩ work) :
+      DisplayScanRun input reader next work
+
+theorem display_scan_run_bound (trace : DisplayScanRun input reader next work) :
+    work ≤ next.at.val - reader.at.val + 1 := by
+  cases trace with
+  | missingQuote => omega
+  | body _ _ advance _ trace =>
+    obtain ⟨_, bound⟩ := scan_work_bound trace
+    omega
+
+private theorem display_body_with_work (reader : sf.Reader) (input : Slice U8) (body : List U8)
     (opening : input.val.drop reader.at.val = 37#u8 :: 34#u8 :: body) :
     ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
       reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      (∃ work, DisplayScanRun input reader next work) ∧
       match StructuredFields.parseDisplay (body.map charOf) with
       | none => result = .Err .Syntax
       | some (value, tail) =>
@@ -458,7 +517,7 @@ private theorem display_body_bounded (reader : sf.Reader) (input : Slice U8) (bo
   have startBound : start.val ≤ input.val.length := by
     obtain ⟨w, _, val, _, bound⟩ := advance_octet input quote 34#u8 body dropped
     omega
-  obtain ⟨result, stop, run, moves, stopBound, checked⟩ :=
+  obtain ⟨result, stop, run, moves, stopBound, checked, work, trace⟩ :=
     display_loop_refines input reader.used start start ⟨0#u8, 128#u8, 191#u8⟩
       (input.val.length - start.val) (Nat.le_refl _) (Nat.le_refl _) startBound
   rw [rest] at checked
@@ -468,22 +527,40 @@ private theorem display_body_bounded (reader : sf.Reader) (input : Slice U8) (bo
   have rejected (h : result = .Err .Syntax) :
       sf.Reader.bare reader input = .ok (.Err .Syntax, { reader with «at» := stop }) := by
     simp [bare_display reader input peek, read, bind_ok, h, branch_syntax, residual_syntax]
+  have scan : DisplayScanRun input reader { reader with «at» := stop } work :=
+    .body takePct takeQuote (by omega) run trace
   cases parsed : StructuredFields.parseDisplay (body.map charOf) with
   | none =>
     rw [parsed] at checked
-    exact ⟨.Err .Syntax, _, rejected checked, rfl, by change reader.at.val ≤ stop.val; omega, stopBound, rfl⟩
+    exact ⟨.Err .Syntax, _, rejected checked, rfl, by change reader.at.val ≤ stop.val; omega, stopBound, ⟨work, scan⟩, rfl⟩
   | some pair =>
     obtain ⟨value, tail⟩ := pair
     rw [parsed] at checked
     by_cases valid : DisplayUtf8Valid ⟨0#u8, 128#u8, 191#u8⟩ value
     · obtain ⟨finish, h, inner, finishVal, bound, suffix⟩ := checked.1 valid
-      refine ⟨.Ok (.Display ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl, by change reader.at.val ≤ stop.val; omega, stopBound,
+      refine ⟨.Ok (.Display ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl, by change reader.at.val ≤ stop.val; omega, stopBound, ⟨work, scan⟩,
         fun _ => ⟨start, finish, rfl, by omega, inner, finishVal, bound, suffix⟩, ?_⟩
       · simp [bare_display reader input peek, read, bind_ok, h, branch_ok]
       · intro no; exact False.elim (no valid)
-    · refine ⟨.Err .Syntax, _, rejected (checked.2 valid), rfl, by change reader.at.val ≤ stop.val; omega, stopBound, ?_, fun _ => rfl⟩
+    · refine ⟨.Err .Syntax, _, rejected (checked.2 valid), rfl, by change reader.at.val ≤ stop.val; omega, stopBound, ⟨work, scan⟩, ?_, fun _ => rfl⟩
       intro yes
       exact False.elim (valid yes)
+
+private theorem display_body_bounded (reader : sf.Reader) (input : Slice U8) (body : List U8)
+    (opening : input.val.drop reader.at.val = 37#u8 :: 34#u8 :: body) :
+    ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
+      reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      match StructuredFields.parseDisplay (body.map charOf) with
+      | none => result = .Err .Syntax
+      | some (value, tail) =>
+        (DisplayUtf8Valid ⟨0#u8, 128#u8, 191#u8⟩ value →
+          ∃ start finish : Usize, result = .Ok (.Display ⟨start, finish⟩) ∧
+            start.val = reader.at.val + 2 ∧ start.val ≤ finish.val ∧ finish.val + 1 = next.at.val ∧
+            next.at.val ≤ input.val.length ∧ (input.val.drop next.at.val).map charOf = tail) ∧
+        (¬ DisplayUtf8Valid ⟨0#u8, 128#u8, 191#u8⟩ value → result = .Err .Syntax) := by
+  obtain ⟨result, next, run, used, forward, bound, _, correct⟩ :=
+    display_body_with_work reader input body opening
+  exact ⟨result, next, run, used, forward, bound, correct⟩
 
 /-- The translated Bare Item reader combines the RFC Display String body parser
     with the streaming UTF-8 validator. It preserves the arena cursor. On success
@@ -502,12 +579,12 @@ theorem display_body_refines (reader : sf.Reader) (input : Slice U8) (body : Lis
   obtain ⟨result, next, run, used, _, _, refined⟩ := display_body_bounded reader input body opening
   exact ⟨result, next, run, used, refined⟩
 
-/-- An initial percent sign without the opening quote produces a syntax error. -/
-theorem display_opening_rejected (reader : sf.Reader) (input : Slice U8) (rest : List U8)
+private theorem display_opening_rejected_with_work (reader : sf.Reader) (input : Slice U8) (rest : List U8)
     (opening : input.val.drop reader.at.val = 37#u8 :: rest)
     (missingQuote : rest.head? ≠ some 34#u8) :
     ∃ next, sf.Reader.bare reader input = .ok (.Err .Syntax, next) ∧
-      next.used = reader.used ∧ next.at.val = reader.at.val + 1 := by
+      next.used = reader.used ∧ next.at.val = reader.at.val + 1 ∧
+      DisplayScanRun input reader next 0 := by
   obtain ⟨next, takePct, nextVal, dropped⟩ := take_octet reader input 37#u8 rest opening
   have peek := byte_from_drop input reader.at
   simp only [opening, List.head?_cons, Option.getD_some] at peek
@@ -535,10 +612,36 @@ theorem display_opening_rejected (reader : sf.Reader) (input : Slice U8) (rest :
         apply UScalar.eq_imp
         exact eq
       simp [sf.Reader.take, bound, Slice.index_usize, after, inside, first, bind_ok, unequal]
-  refine ⟨after, ?_, rfl, nextVal⟩
+  refine ⟨after, ?_, rfl, nextVal, .missingQuote takePct take⟩
   have takePct' : sf.Reader.take reader input 37#u8 = .ok (.Ok (), after) := takePct
   simp [bare_display reader input peek, sf.payload.Reader.display, takePct', take, bind_ok,
     branch_ok, branch_syntax, residual_syntax]
+
+/-- An initial percent sign without the opening quote produces a syntax error. -/
+theorem display_opening_rejected (reader : sf.Reader) (input : Slice U8) (rest : List U8)
+    (opening : input.val.drop reader.at.val = 37#u8 :: rest)
+    (missingQuote : rest.head? ≠ some 34#u8) :
+    ∃ next, sf.Reader.bare reader input = .ok (.Err .Syntax, next) ∧
+      next.used = reader.used ∧ next.at.val = reader.at.val + 1 := by
+  obtain ⟨next, run, used, advance, _⟩ :=
+    display_opening_rejected_with_work reader input rest opening missingQuote
+  exact ⟨next, run, used, advance⟩
+
+theorem display_refines_with_work (reader : sf.Reader) (input : Slice U8) (rest : List U8)
+    (opening : input.val.drop reader.at.val = 37#u8 :: rest) :
+    ∃ result next work, sf.Reader.bare reader input = .ok (result, next) ∧
+      reader.at.val ≤ next.at.val ∧ DisplayScanRun input reader next work := by
+  by_cases quote : rest.head? = some 34#u8
+  · cases rest with
+    | nil => simp at quote
+    | cons c body =>
+      have eq : c = 34#u8 := by simpa using quote
+      subst c
+      obtain ⟨result, next, run, _, forward, _, ⟨work, scan⟩, _⟩ :=
+        display_body_with_work reader input body opening
+      exact ⟨result, next, work, run, forward, scan⟩
+  · obtain ⟨next, run, _, advance, scan⟩ := display_opening_rejected_with_work reader input rest opening quote
+    exact ⟨.Err .Syntax, next, 0, run, by omega, scan⟩
 
 /-- A Display String dispatch stays within the input on success and syntax errors. -/
 theorem display_cursor_bounds (reader : sf.Reader) (input : Slice U8) (rest : List U8)

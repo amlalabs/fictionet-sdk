@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.sf_Value
+public import FictionetProtoHttpsig.Groups.signature_sections_Dictionary
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,5 +27,13 @@ structure signature.SignatureInput where
   input : Slice Std.U8
   nodes : Slice sf.Node
   index : Std.Usize
+
+/-- [fictionet_proto_httpsig::signature::sections::{fictionet_proto_httpsig::signature::sections::Dictionary<'a>}::input]:
+    Source: 'protocols/httpsig/src/signature/sections.rs' -/
+def signature.sections.Dictionary.input
+  (self : signature.sections.Dictionary) (index : Std.Usize) :
+  Result signature.SignatureInput
+  := do
+  ok { input := self.bytes, nodes := self.nodes, index }
 
 end fictionet_proto_httpsig

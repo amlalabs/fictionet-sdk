@@ -11,6 +11,7 @@ public import FictionetEngineTlsShape.Groups.Aead
 public import FictionetEngineTlsShape.Groups.TranscriptHash
 public import FictionetEngineTlsShape.Groups.Traffic_plaintext
 public import FictionetEngineTlsShape.Groups.Reassembly_new
+public import FictionetEngineTlsShape.Groups.KeyUpdate
 public import FictionetEngineTlsShape.Groups.Connection
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,7 +46,7 @@ def Connection.new
       coreconvertAsRefBSliceU8Inst i RECORD_LIMIT RECORD_LIMIT
   match o with
   | none => fail panic
-  | some queue =>
+  | some send =>
     let t ← Traffic.plaintext AeadInst
     let s ← Schedule.new
     let r ← Reassembly.new message_limit
@@ -60,8 +61,8 @@ def Connection.new
         early_write := t,
         schedule := s,
         incoming := r,
-        send := queue,
-        update_pending := false,
+        send,
+        key_update := KeyUpdate.Idle,
         read_closed := false,
         write_closed := false,
         failed := false

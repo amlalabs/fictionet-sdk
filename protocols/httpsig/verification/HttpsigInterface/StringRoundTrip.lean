@@ -37,7 +37,7 @@ private theorem escape_octet (c : U8) :
     simp [octet, i]
   simpa [eq, sf.printable] using checked i
 
-private theorem escape_body (value : List U8) :
+theorem escape_body (value : List U8) :
     (value.flatMap stringEscapeOctet).map charOf =
       (value.map charOf).flatMap StructuredFields.stringEscape := by
   induction value with
@@ -120,61 +120,32 @@ private theorem emit_string_body (wire : Slice U8) (writer : sf.payload.Writer) 
     rw [ite_eq_left inside]
     simp [step, bind_ok, branch_ok, ih valid.2 next nextBound tail]
 
-private theorem emit_string_refines (wire out : Slice U8) (value : List U8)
+/-- The translated String emitter copies the validated canonical body and
+    writes its quotes within the reserved output range. -/
+theorem emit_string_refines (writer : sf.payload.Writer) (wire out : Slice U8) (value : List U8)
     (valid : (value.map charOf).all StructuredFields.visible = true)
     (bodyEq : wire.val = value.flatMap stringEscapeOctet)
-    (room : wire.val.length + 2 ≤ out.val.length) :
-    ∃ stop encoded, sf.payload.emit_string ⟨0#usize⟩ out wire = .ok (.Ok (), stop, encoded) ∧
-      stop.at.val = wire.val.length + 2 ∧
-      encoded.val = (34#u8 :: wire.val ++ [34#u8]) ++ out.val.drop (wire.val.length + 2) := by
-  have opening := write_byte_capacity ⟨0#usize⟩ out 34#u8
-  rw [ite_eq_left (by change 0 < out.val.length; omega)] at opening
-  obtain ⟨start, opened, pushOpen, startEq, _, openLength, openedEq⟩ := opening
-  change start.at.val = 1 at startEq
-  have copy := copy_capacity start opened wire (by omega)
-  rw [ite_eq_left (by omega)] at copy
-  obtain ⟨endBody, copied, copyBody, endBodyEq, _, copyLength, selected⟩ := copy
-  have closing := write_byte_capacity endBody copied 34#u8
-  rw [ite_eq_left (by omega)] at closing
-  obtain ⟨stop, encoded, pushClose, stopEq, _, _, encodedEq⟩ := closing
+    (room : writer.at.val + wire.val.length + 2 ≤ out.val.length) :
+    ∃ stop encoded, sf.payload.emit_string writer out wire = .ok (.Ok (), stop, encoded) ∧
+      stop.at.val = writer.at.val + wire.val.length + 2 ∧
+      OutputAt out encoded writer.at.val (34#u8 :: wire.val ++ [34#u8]) := by
+  obtain ⟨start, opened, pushOpen, startEq, openLayout⟩ := push_output writer out 34#u8 (by omega)
+  have copy := copy_capacity start opened wire (by rw [openLayout.1]; omega)
+  rw [ite_eq_left (by rw [openLayout.1, startEq]; omega)] at copy
+  obtain ⟨endBody, copied, copyBody, endBodyEq, _, copyLen, selected⟩ := copy
+  have copiedLayout : OutputAt opened copied start.at.val wire.val := ⟨copyLen, selected⟩
+  obtain ⟨stop, encoded, pushClose, stopEq, closing⟩ := push_output endBody copied 34#u8 (by
+    rw [copyLen, openLayout.1, endBodyEq, startEq]
+    omega)
   have finish : sf.payload.emit_string_loop start opened wire (Slice.len wire) =
       .ok (.Ok (), stop, encoded) := by
     rw [sf.payload.emit_string_loop]
     simp [copyBody, pushClose, bind_ok, branch_ok]
   have validated := emit_string_body wire start opened value finish valid 0#usize
     (by simp) (by simpa using bodyEq)
-  refine ⟨stop, encoded, ?_, by omega, ?_⟩
-  · simp [sf.payload.emit_string, pushOpen, bind_ok, branch_ok, validated]
-  · apply List.ext_getElem?
-    intro pos
-    rw [encodedEq]
-    have stopPos : endBody.at.val = 1 + wire.val.length := by omega
-    rw [stopPos]
-    cases pos with
-    | zero =>
-      have diff : 1 + wire.val.length ≠ 0 := by omega
-      rw [List.getElem?_set_ne diff, selected]
-      simp [startEq, openedEq, List.getElem?_set_self (show 0 < out.val.length by omega)]
-    | succ index =>
-      by_cases inBody : index < wire.val.length
-      · have diff : 1 + wire.val.length ≠ index + 1 := by omega
-        rw [List.getElem?_set_ne diff, selected]
-        have inside : 1 ≤ index + 1 ∧ index + 1 < 1 + wire.val.length := by omega
-        simp [startEq, inside, List.getElem?_append_left, inBody]
-      · by_cases endHere : index = wire.val.length
-        · subst index
-          rw [show wire.val.length + 1 = 1 + wire.val.length by omega,
-            List.getElem?_set_self (by omega)]
-          simp
-        · have diff : 1 + wire.val.length ≠ index + 1 := by omega
-          rw [List.getElem?_set_ne diff, selected]
-          have outside : ¬ index + 1 < 1 + wire.val.length := by omega
-          have dropOffset : wire.val.length + 2 + (index - (wire.val.length + 1)) = index + 1 := by omega
-          simp only [List.cons_append, List.append_assoc, List.getElem?_cons_succ]
-          rw [List.getElem?_append_right (by omega)]
-          have offset : index - wire.val.length = index - (wire.val.length + 1) + 1 := by omega
-          rw [offset, List.getElem?_cons_succ, List.nil_append, List.getElem?_drop, dropOffset]
-          simp [startEq, outside, openedEq]
+  have bodyLayout := outputAt_append copiedLayout (endBodyEq ▸ closing)
+  refine ⟨stop, encoded, ?_, by omega, outputAt_prepend _ _ _ _ _ _ openLayout (startEq ▸ bodyLayout)⟩
+  simp [sf.payload.emit_string, pushOpen, bind_ok, branch_ok, validated]
 
 /-- A String backed by an in-bounds canonical RFC body, with sufficient
     output space, writes exactly the quoted RFC String and parses back to
@@ -203,7 +174,13 @@ theorem string_roundTrip (input out : Slice U8) (span : sf.Span) (value : List U
   obtain ⟨wire, spanRun, slice, _⟩ := ofSpan
   have wireEq := slice.trans bodyEq
   have wireRoom : wire.val.length + 2 ≤ out.val.length := by simpa [wireEq] using room
-  obtain ⟨stop, encoded, emit, stopEq, output⟩ := emit_string_refines wire out value valid wireEq wireRoom
+  obtain ⟨stop, encoded, emit, stopAt, layout⟩ :=
+    emit_string_refines ⟨0#usize⟩ wire out value valid wireEq (by simpa using wireRoom)
+  have stopEq : stop.at.val = wire.val.length + 2 := by simpa using stopAt
+  have bytesSize : (34#u8 :: wire.val ++ [34#u8]).length = wire.val.length + 2 := by
+    simp [List.length_cons]
+  have output := outputAt_zero out encoded _ layout
+  rw [bytesSize] at output
   rw [wireEq] at stopEq output
   have escapes := escape_body value
   let body := value.flatMap stringEscapeOctet
@@ -258,7 +235,7 @@ private theorem quote_slash (c : U8) :
     simp [octet, i]
   simpa [eq] using checked i
 
-private theorem parse_string_canonical (body : List U8) (value tail : List Char)
+theorem parse_string_canonical (body : List U8) (value tail : List Char)
     (parsed : StructuredFields.parseString (body.map charOf) = some (value, tail)) :
     ∃ octets more : List U8, body = octets.flatMap stringEscapeOctet ++ 34#u8 :: more ∧
       octets.map charOf = value ∧ more.map charOf = tail ∧

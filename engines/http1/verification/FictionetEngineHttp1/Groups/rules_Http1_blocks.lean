@@ -15,15 +15,18 @@ public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.Work
+public import FictionetEngineHttp1.Groups.RequestTraits
 public import FictionetEngineHttp1.Groups.RequestFacts
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
 public import FictionetEngineHttp1.Groups.Handoff
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Held
 public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.Is
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.RecoveryHistory
+public import FictionetEngineHttp1.Groups.ReadActivity
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_info
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -67,7 +70,7 @@ def rules.Http1.blocks
     match o1 with
     | none => ok false
     | some info =>
-      if info.safe && safe
+      if info.traits.safe && safe
       then ok false
       else
         let (w, b) ←
@@ -97,22 +100,22 @@ def rules.Http1.process_loop0
   (d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
   (e : fictionet_proto_http1.http1.encoder.Encoder K LINES) (r : Read)
   (w : Write) (t1 : fictionet_core.table.Table Std.U64 (Exchange H) PENDING)
-  (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U64) (b1 : Bool) (i3 : Std.U64)
-  (i4 : Std.Usize) (i5 : Std.Usize) (b2 : Bool) (b3 : Bool) (b4 : Bool)
-  (b5 : Bool) (b6 : Bool) (b7 : Bool) (o : Option Handoff) (i6 : Std.U64)
-  (i7 : Std.U64) (q : fictionet_core.queue.Queue (Wire B) WIRE)
+  (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U64) (i3 : Std.U64)
+  (i4 : Std.Usize) (i5 : Std.Usize) (b1 : Bool) (o : Option Handoff)
+  (i6 : Std.U64) (i7 : Std.U64) (q : fictionet_core.queue.Queue (Wire B) WIRE)
   (o1 : Option (Wire B)) (i8 : Std.Usize)
   (q1 : fictionet_core.queue.Queue (Event B) USER) (i9 : Std.Usize)
-  (i10 : Std.Usize) (o2 : Option Std.U64) (b8 : Bool) (b9 : Bool)
-  (o3 : Option (Held B)) (o4 : Option fictionet_codec.parse.Span) (b10 : Bool)
-  (b11 : Bool) (i11 : Std.Usize) (a : Array Std.Usize LINES)
-  (o5 : Option Std.Usize) (b12 : Below) (b13 : Bool) (b14 : Bool)
-  (number : Std.U64) (b15 : Bool) (allowed : Bool) («at» : Std.Usize) :
+  (i10 : Std.Usize) (o2 : Option Std.U64) (o3 : Option (Held B))
+  (o4 : Option fictionet_codec.parse.Span) (i11 : Std.Usize)
+  (a : Array Std.Usize LINES) (o5 : Option Std.Usize) (b2 : Below) (b3 : Bool)
+  (cs : ConnectionStatus) (ra : ReadActivity) (b4 : Bool) (b5 : Bool)
+  (b6 : Bool) (rh : RecoveryHistory) (number : Std.U64) (rt : RequestTraits)
+  (allowed : Bool) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < PENDING
   then
-    let b16 ←
+    let b7 ←
       rules.Http1.blocks coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst
@@ -128,17 +131,11 @@ def rules.Http1.process_loop0
           pending := i,
           oldest := i1,
           first := i2,
-          recovery_gate := b1,
           next_number := i3,
           errors := i4,
           unrepeatable := i5,
-          stop_requests := b2,
           process_limit := none,
-          stop_processing := b3,
-          peer11 := b4,
-          peer_ended := b5,
-          live := b6,
-          handed := b7,
+          handed := b1,
           pending_handoff := o,
           now := i6,
           last_activity := i7,
@@ -149,25 +146,25 @@ def rules.Http1.process_loop0
           user_octets := i9,
           parked := i10,
           abandoned := o2,
-          last_complete_closed := b8,
-          pipelined := b9,
           segment := o3,
           carry := o4,
-          started := b10,
-          again := b11,
           head_at := i11,
           field_rows := a,
           visible_fields := o5,
-          below := b12,
-          settled := b13,
-          overrun := b14
-        } «at» number b15
+          below := b2,
+          overrun := b3,
+          connection := cs,
+          reading := ra,
+          requests :=
+            { stop_requests := b4, stop_processing := b5, recovery_gate := b6 },
+          history := rh
+        } «at» number rt.safe
     let at1 ← «at» + 1#usize
     rules.Http1.process_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w t1 i
-      i1 i2 b1 i3 i4 i5 b2 b3 b4 b5 b6 b7 o i6 i7 q o1 i8 q1 i9 i10 o2 b8 b9 o3
-      o4 b10 b11 i11 a o5 b12 b13 b14 number b15 (allowed && (¬ b16)) at1
+      i1 i2 i3 i4 i5 b1 o i6 i7 q o1 i8 q1 i9 i10 o2 o3 o4 i11 a o5 b2 b3 cs ra
+      b4 b5 b6 rh number rt (allowed && (¬ b7)) at1
   else ok allowed
 partial_fixpoint
 
@@ -186,22 +183,22 @@ def rules.Http1.process_loop1
   (d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
   (e : fictionet_proto_http1.http1.encoder.Encoder K LINES) (r : Read)
   (w : Write) (t1 : fictionet_core.table.Table Std.U64 (Exchange H) PENDING)
-  (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U64) (b1 : Bool) (i3 : Std.U64)
-  (i4 : Std.Usize) (i5 : Std.Usize) (b2 : Bool) (limit : Std.U64) (b3 : Bool)
-  (b4 : Bool) (b5 : Bool) (b6 : Bool) (b7 : Bool) (o : Option Handoff)
-  (i6 : Std.U64) (i7 : Std.U64) (q : fictionet_core.queue.Queue (Wire B) WIRE)
-  (o1 : Option (Wire B)) (i8 : Std.Usize)
-  (q1 : fictionet_core.queue.Queue (Event B) USER) (i9 : Std.Usize)
-  (i10 : Std.Usize) (o2 : Option Std.U64) (b8 : Bool) (b9 : Bool)
-  (o3 : Option (Held B)) (o4 : Option fictionet_codec.parse.Span) (b10 : Bool)
-  (b11 : Bool) (i11 : Std.Usize) (a : Array Std.Usize LINES)
-  (o5 : Option Std.Usize) (b12 : Below) (b13 : Bool) (b14 : Bool)
-  (number : Std.U64) (b15 : Bool) (allowed : Bool) («at» : Std.Usize) :
+  (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U64) (i3 : Std.U64)
+  (i4 : Std.Usize) (i5 : Std.Usize) (limit : Std.U64) (b1 : Bool)
+  (o : Option Handoff) (i6 : Std.U64) (i7 : Std.U64)
+  (q : fictionet_core.queue.Queue (Wire B) WIRE) (o1 : Option (Wire B))
+  (i8 : Std.Usize) (q1 : fictionet_core.queue.Queue (Event B) USER)
+  (i9 : Std.Usize) (i10 : Std.Usize) (o2 : Option Std.U64)
+  (o3 : Option (Held B)) (o4 : Option fictionet_codec.parse.Span)
+  (i11 : Std.Usize) (a : Array Std.Usize LINES) (o5 : Option Std.Usize)
+  (b2 : Below) (b3 : Bool) (cs : ConnectionStatus) (ra : ReadActivity)
+  (b4 : Bool) (b5 : Bool) (b6 : Bool) (rh : RecoveryHistory) (number : Std.U64)
+  (rt : RequestTraits) (allowed : Bool) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < PENDING
   then
-    let b16 ←
+    let b7 ←
       rules.Http1.blocks coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst
@@ -217,17 +214,11 @@ def rules.Http1.process_loop1
           pending := i,
           oldest := i1,
           first := i2,
-          recovery_gate := b1,
           next_number := i3,
           errors := i4,
           unrepeatable := i5,
-          stop_requests := b2,
           process_limit := (some limit),
-          stop_processing := b3,
-          peer11 := b4,
-          peer_ended := b5,
-          live := b6,
-          handed := b7,
+          handed := b1,
           pending_handoff := o,
           now := i6,
           last_activity := i7,
@@ -238,26 +229,25 @@ def rules.Http1.process_loop1
           user_octets := i9,
           parked := i10,
           abandoned := o2,
-          last_complete_closed := b8,
-          pipelined := b9,
           segment := o3,
           carry := o4,
-          started := b10,
-          again := b11,
           head_at := i11,
           field_rows := a,
           visible_fields := o5,
-          below := b12,
-          settled := b13,
-          overrun := b14
-        } «at» number b15
+          below := b2,
+          overrun := b3,
+          connection := cs,
+          reading := ra,
+          requests :=
+            { stop_requests := b4, stop_processing := b5, recovery_gate := b6 },
+          history := rh
+        } «at» number rt.safe
     let at1 ← «at» + 1#usize
     rules.Http1.process_loop1 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w t1 i
-      i1 i2 b1 i3 i4 i5 b2 limit b3 b4 b5 b6 b7 o i6 i7 q o1 i8 q1 i9 i10 o2 b8
-      b9 o3 o4 b10 b11 i11 a o5 b12 b13 b14 number b15 (allowed && (¬ b16))
-      at1
+      i1 i2 i3 i4 i5 limit b1 o i6 i7 q o1 i8 q1 i9 i10 o2 o3 o4 i11 a o5 b2 b3
+      cs ra b4 b5 b6 rh number rt (allowed && (¬ b7)) at1
   else ok allowed
 partial_fixpoint
 
@@ -274,7 +264,7 @@ def rules.Http1.process
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (number : Std.U64) :
   Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
-  if (¬ self.server) || self.stop_processing
+  if (¬ self.server) || self.requests.stop_processing
   then ok (false, self)
   else
     match self.process_limit with
@@ -291,13 +281,13 @@ def rules.Http1.process
             fictionet_proto_http1http1sendKnowledgeInst ClockInst self row
         match o1 with
         | none => ok (false, self)
-        | some info =>
+        | some wanted =>
           let b ←
-            match info.work with
+            match wanted.work with
             | Work.Waiting => ok true
             | Work.Running => ok false
             | Work.Finished => ok false
-          let b1 := core.option.Option.is_some info.error
+          let b1 := core.option.Option.is_some wanted.error
           if (¬ b) || b1
           then ok (false, self)
           else
@@ -307,15 +297,15 @@ def rules.Http1.process
                 fictionet_proto_http1http1sendKnowledgeInst ClockInst
                 self.config self.clock self.server self.decoder self.encoder
                 self.read self.write self.exchanges self.pending self.oldest
-                self.first self.recovery_gate self.next_number self.errors
-                self.unrepeatable self.stop_requests self.stop_processing
-                self.peer11 self.peer_ended self.live self.handed
-                self.pending_handoff self.now self.last_activity self.wire
-                self.front self.wire_octets self.user self.user_octets
-                self.parked self.abandoned self.last_complete_closed
-                self.pipelined self.segment self.carry self.started self.again
-                self.head_at self.field_rows self.visible_fields self.below
-                self.settled self.overrun number info.safe true 0#usize
+                self.first self.next_number self.errors self.unrepeatable
+                self.handed self.pending_handoff self.now self.last_activity
+                self.wire self.front self.wire_octets self.user
+                self.user_octets self.parked self.abandoned self.segment
+                self.carry self.head_at self.field_rows self.visible_fields
+                self.below self.overrun self.connection self.reading
+                self.requests.stop_requests self.requests.stop_processing
+                self.requests.recovery_gate self.history number wanted.traits
+                true 0#usize
             if allowed
             then
               let (o2, get_mut_back) ←
@@ -350,13 +340,13 @@ def rules.Http1.process
               fictionet_proto_http1http1sendKnowledgeInst ClockInst self row
           match o1 with
           | none => ok (false, self)
-          | some info =>
+          | some wanted =>
             let b ←
-              match info.work with
+              match wanted.work with
               | Work.Waiting => ok true
               | Work.Running => ok false
               | Work.Finished => ok false
-            let b1 := core.option.Option.is_some info.error
+            let b1 := core.option.Option.is_some wanted.error
             if (¬ b) || b1
             then ok (false, self)
             else
@@ -366,16 +356,15 @@ def rules.Http1.process
                   fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
                   ClockInst self.config self.clock self.server self.decoder
                   self.encoder self.read self.write self.exchanges self.pending
-                  self.oldest self.first self.recovery_gate self.next_number
-                  self.errors self.unrepeatable self.stop_requests limit
-                  self.stop_processing self.peer11 self.peer_ended self.live
-                  self.handed self.pending_handoff self.now self.last_activity
-                  self.wire self.front self.wire_octets self.user
-                  self.user_octets self.parked self.abandoned
-                  self.last_complete_closed self.pipelined self.segment
-                  self.carry self.started self.again self.head_at
-                  self.field_rows self.visible_fields self.below self.settled
-                  self.overrun number info.safe true 0#usize
+                  self.oldest self.first self.next_number self.errors
+                  self.unrepeatable limit self.handed self.pending_handoff
+                  self.now self.last_activity self.wire self.front
+                  self.wire_octets self.user self.user_octets self.parked
+                  self.abandoned self.segment self.carry self.head_at
+                  self.field_rows self.visible_fields self.below self.overrun
+                  self.connection self.reading self.requests.stop_requests
+                  self.requests.stop_processing self.requests.recovery_gate
+                  self.history number wanted.traits true 0#usize
               if allowed
               then
                 let (o2, get_mut_back) ←
