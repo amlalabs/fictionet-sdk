@@ -1457,6 +1457,78 @@ fn a_large_error_goes_in_fragments() {
     }
 }
 
+/// The error builder writes the next-hop MTU of a Fragmentation Needed in
+/// the low 16 bits of the second word (RFC 1191 4) and the MTU of a Packet
+/// Too Big as the whole word, with code 0 (RFC 4443 3.2), as
+/// `IpSpec.errorMessage` and `IpSpec.IcmpEncoded` say.
+#[test]
+fn the_error_builder_writes_the_mtu_of_a_size_report() {
+    let mut rng = Rng(0x3104_0000_0000_0002);
+    for _ in 0..50 {
+        let mut e = engine();
+        let source4 = [192, 0, 2, 9];
+        let data = rng.sized(8, 64);
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4(source4, HOST4, 64)
+            .write(&mut packet, IpNumber(99), &data)
+            .unwrap();
+        let mtu = rng.next() as u32;
+        let report = crate::engine::Report {
+            ipv6: false,
+            kind: 3,
+            code: 4,
+            pointer: mtu,
+            invoking: Held {
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: packet.len(),
+                },
+                buf: buf(packet),
+            },
+        };
+        e.error_action(report, crate::engine::Quote::Longest);
+        assert!(e.emit_icmp());
+        let bytes = frame_bytes(&e.take_transmitted().unwrap());
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        let icmp = Icmpv4Slice::from_slice(ip.payload().payload).unwrap();
+        match icmp.icmp_type() {
+            Icmpv4Type::DestinationUnreachable(
+                etherparse::icmpv4::DestUnreachableHeader::FragmentationNeeded { next_hop_mtu },
+            ) => assert_eq!(next_hop_mtu as u32, mtu & 0xffff),
+            _ => panic!("not a Fragmentation Needed"),
+        }
+        assert_eq!(recount(&mut e), e.storage());
+
+        let source6 = [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9];
+        let packet = ipv6_packet(source6, IpNumber(99), &data);
+        let mtu = rng.next() as u32;
+        let report = crate::engine::Report {
+            ipv6: true,
+            kind: 2,
+            code: rng.next() as u8,
+            pointer: mtu,
+            invoking: Held {
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: packet.len(),
+                },
+                buf: buf(packet),
+            },
+        };
+        e.error_action(report, crate::engine::Quote::Longest);
+        assert!(e.emit_icmp());
+        let bytes = frame_bytes(&e.take_transmitted().unwrap());
+        let icmp = Icmpv6Slice::from_slice(&bytes[40..]).unwrap();
+        assert!(icmp.is_checksum_valid(HOST6, source6));
+        match icmp.icmp_type() {
+            Icmpv6Type::PacketTooBig { mtu: written } => assert_eq!(written, mtu),
+            _ => panic!("not a Packet Too Big"),
+        }
+        assert_eq!(icmp.code_u8(), 0);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
 /// An Echo Request from an on-link host, `data` its data.
 fn echo_request4(id: u16, data: &[u8]) -> Vec<u8> {
     let mut packet = Vec::new();

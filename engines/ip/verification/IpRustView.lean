@@ -357,10 +357,11 @@ def maxDraft : Nat := 40 + 65535
 
 /-- The ICMP types the engine queues: for IPv4 Echo Reply (0), Destination
 Unreachable (3), Time Exceeded (11) and Parameter Problem (12) (RFC 792,
-RFC 1122 3.2.2); for IPv6 Destination Unreachable (1), Time Exceeded (3),
-Parameter Problem (4) and Echo Reply (129) (RFC 4443 3 and 4). -/
+RFC 1122 3.2.2); for IPv6 Destination Unreachable (1), Packet Too Big (2),
+Time Exceeded (3), Parameter Problem (4) and Echo Reply (129) (RFC 4443 3
+and 4). -/
 def QueuedKind (ipv6 : Bool) (kind : Nat) : Prop :=
-  if ipv6 then kind = 1 ∨ kind = 3 ∨ kind = 4 ∨ kind = 129
+  if ipv6 then kind = 1 ∨ kind = 2 ∨ kind = 3 ∨ kind = 4 ∨ kind = 129
   else kind = 0 ∨ kind = 3 ∨ kind = 11 ∨ kind = 12
 
 /-- The second word of a waiting message keeps the octets RFC 792 and
@@ -368,9 +369,10 @@ RFC 4443 reserve at zero (`IpSpec.IcmpEncoded`): all four for an IPv4
 Destination Unreachable other than Fragmentation Needed (code 4, whose
 low 16 bits are the next-hop MTU, RFC 1191 4), a Time Exceeded, and an
 ICMPv6 Destination Unreachable or Time Exceeded; the last three of an IPv4
-Parameter Problem (its first is the pointer). -/
+Parameter Problem (its first is the pointer). An ICMPv6 Packet Too Big has
+code 0 (RFC 4443 3.2). -/
 def RestOk (ipv6 : Bool) (kind code rest : Nat) : Prop :=
-  if ipv6 then (kind = 1 ∨ kind = 3 → rest = 0)
+  if ipv6 then (kind = 2 → code = 0) ∧ (kind = 1 ∨ kind = 3 → rest = 0)
   else (kind = 3 → if code = 4 then rest < 65536 else rest = 0) ∧ (kind = 11 → rest = 0) ∧
     (kind = 12 → rest % 16777216 = 0)
 

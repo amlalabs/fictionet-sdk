@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.types_Rows
@@ -49,7 +50,7 @@ def engine.Ip.expiry
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) (r : engine.Reassembly B) (now : Std.U64)
-  (credit : Std.U64) (short : Bool) :
+  (credit : Std.U64) (quote : engine.Quote) :
   Result engine.Expiry
   := do
   let due ← engine.Ip.slot_due bufferBufferInst self r now
@@ -68,7 +69,7 @@ def engine.Ip.expiry
       match o with
       | none => ok none
       | some report =>
-        engine.Ip.error_goes bufferBufferInst self report credit short
+        engine.Ip.error_goes bufferBufferInst self report credit quote
     match octets with
     | none => ok { due, size, goes := false, octets := 0#u64, ipv6 }
     | some octets1 => ok { due, size, goes := true, octets := octets1, ipv6 }
@@ -80,12 +81,12 @@ def engine.Ip.expiry_at
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) (row : Std.Usize) (now : Std.U64)
-  (credit : Std.U64) (short : Bool) :
+  (credit : Std.U64) (quote : engine.Quote) :
   Result engine.Expiry
   := do
   let o ← types.Links.get self.slots row
   match o with
   | none => ok engine.NO_EXPIRY
-  | some r => engine.Ip.expiry bufferBufferInst self r now credit short
+  | some r => engine.Ip.expiry bufferBufferInst self r now credit quote
 
 end fictionet_engine_ip
