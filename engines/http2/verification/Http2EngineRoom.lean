@@ -489,7 +489,7 @@ theorem classify_request_sized (o : Slice U8) (l : Slice fictionet_engine_http2.
     (hsize : 3 * o.val.length + 128 ≤ scratch.val.length) :
     ∃ r s', fictionet_engine_http2.fields.classify o l .Request scratch = ok (r, s') ∧
       ClassifiedIs r (Http2Spec.Interface.classify c sending id promise
-        (Http2EngineClassify.fieldsOf o l)) :=
+        (Http2EngineClassify.fieldsOf o l)) ∧ s'.val.length = scratch.val.length :=
   classify_request_spec o l scratch c sending id promise hsite hmax hsmax
     (requestRoom_of o l _ hsize)
 

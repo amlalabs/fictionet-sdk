@@ -812,10 +812,9 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
     obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (UScalar.mul_spec (x := 3#usize)
       (y := UScalar.cast .Usize c.queued_output_byte_limit)
       (by rw [hobc, UScalar.max_USize_eq]; simp; omega))
-    obtain ⟨i6, hi6, -⟩ := usize_add i5 128#usize (by
-      have : i5.val = 3 * c.queued_output_byte_limit.val := by rw [hi5v, hobc]; rfl
-      rw [this]; simp; omega)
-    obtain ⟨sc, hsc, -, -⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8 i6 rfl)
+    have hi5' : i5.val = 3 * c.queued_output_byte_limit.val := by rw [hi5v, hobc]; rfl
+    obtain ⟨i6, hi6, hi6v⟩ := usize_add i5 128#usize (by rw [hi5']; simp; omega)
+    obtain ⟨sc, hsc, -, hscl⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8 i6 rfl)
     unfold fictionet_engine_http2.Http2.new
     simp only [settings_valid_spec, bind_ok]
     split
@@ -900,7 +899,9 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
       blockRoom := by simp [hbll, hqv, queueCapacity]
       noticeRoom := by rw [hbrl, hobc]; exact hob
       limitsRoom := ⟨hq, hst⟩
-      outputBytesRoom := hob }
+      outputBytesRoom := hob
+      scratchRoom := by
+        rw [show sc.val.length = sc.length from rfl, hscl, hi6v, hi5']; simp }
   · refine ⟨none, ?_, ?_, fun x hx => by cases hx⟩
     · unfold fictionet_engine_http2.Http2.new
       simp only [settings_valid_spec, bind_ok]

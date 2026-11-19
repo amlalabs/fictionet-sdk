@@ -752,7 +752,8 @@ theorem authority_differs_loop_spec (o : Slice U8) (l : Slice fictionet_engine_h
           ok (b, s') ∧
         b = (Http2Spec.Interface.values (decode ((o.val.map octet).drop start.val)
           ((l.val.drop i.val).map fun x => (x.name.val, x.value.val))) "host").any
-            (fun h => KA != keyB ((seg o s0.val s1.val).map octet) h) := by
+            (fun h => KA != keyB ((seg o s0.val s1.val).map octet) h) ∧
+        s'.val.length = s.val.length := by
   intro n
   induction n with
   | zero =>
@@ -762,7 +763,7 @@ theorem authority_differs_loop_spec (o : Slice U8) (l : Slice fictionet_engine_h
       intro h; have := (UScalar.lt_equiv _ _).mp h; simp at this; omega
     simp only [hlt, ↓reduceIte, List.drop_of_length_le (show l.val.length ≤ i.val by omega),
       List.map_nil, decode]
-    exact ⟨false, s, rfl, rfl⟩
+    exact ⟨false, s, rfl, rfl, rfl⟩
   | succ n ih =>
     intro s start i hn hs hk hmax hka hroom
     rw [authority_differs_loop_eq]
@@ -809,30 +810,30 @@ theorem authority_differs_loop_spec (o : Slice U8) (l : Slice fictionet_engine_h
             ((seg o f.name_end.val f.value_end.val).map octet)
         · have hsame' : fictionet_engine_http2.fields.same_key s' (k0, k1) (q1, q2) = ok true := by
             rw [hsame, hdec, heq]; simp
-          obtain ⟨b, s'', hr, hbv⟩ := ih s' f.value_end i1 (by omega) h3 hk (by omega)
+          obtain ⟨b, s'', hr, hbv, hl''⟩ := ih s' f.value_end i1 (by omega) h3 hk (by omega)
             (by rw [hka']; exact hka) (by
               intro h hh
               rw [hl']
               rw [hi1v'] at hh
               exact hroom h (List.mem_cons_of_mem _ hh))
-          refine ⟨b, s'', ?_, ?_⟩
+          refine ⟨b, s'', ?_, ?_, hl''.trans hl'⟩
           · simp [hok, hsame', hi1, hr]
           · rw [hbv, heq, hi1v']
             simp
         · have hsame' : fictionet_engine_http2.fields.same_key s' (k0, k1) (q1, q2) = ok false := by
             rw [hsame, hdec]; simp [heq]
-          refine ⟨true, s', ?_, by simp [heq]⟩
+          refine ⟨true, s', ?_, by simp [heq], hl'⟩
           simp [hok, hsame']
       · simp only [Bool.not_eq_true] at hb
         simp only [hb, Bool.false_eq_true, ↓reduceIte, List.nil_append, hi1, bind_ok] at hroom ⊢
-        obtain ⟨b, s'', hr, hbv⟩ := ih s f.value_end i1 (by omega) h3 hk hmax hka (by
+        obtain ⟨b, s'', hr, hbv, hl''⟩ := ih s f.value_end i1 (by omega) h3 hk hmax hka (by
           rw [hi1v']; exact hroom)
-        refine ⟨b, s'', hr, ?_⟩
+        refine ⟨b, s'', hr, ?_, hl''⟩
         rw [hbv, hi1v']
     · have hge : l.val.length ≤ i.val := by
         have := (UScalar.lt_equiv i (Slice.len l)).not.mp hlt; simp at this; omega
       simp only [hlt, ↓reduceIte, List.drop_of_length_le hge, List.map_nil, decode]
-      exact ⟨false, s, rfl, rfl⟩
+      exact ⟨false, s, rfl, rfl, rfl⟩
 
 /-- RFC 9113 section 8.3.1 (`classify`'s request arm): `authority_differs`
 is true exactly when some Host value has another origin key than
@@ -850,15 +851,16 @@ theorem authority_differs_spec (o : Slice U8) (l : Slice fictionet_engine_http2.
       fictionet_engine_http2.fields.authority_differs o l (s0, s1) s = ok (b, s') ∧
       b = (Http2Spec.Interface.one (fieldsOf o l) ":authority").any (fun a =>
         (Http2Spec.Interface.values (fieldsOf o l) "host").any (fun h =>
-          keyB ((seg o s0.val s1.val).map octet) a != keyB ((seg o s0.val s1.val).map octet) h)) := by
+          keyB ((seg o s0.val s1.val).map octet) a != keyB ((seg o s0.val s1.val).map octet) h)) ∧
+      s'.val.length = s.val.length := by
   unfold fictionet_engine_http2.fields.authority_differs
   obtain ⟨r, hr, hfr⟩ := one_spec o l .Authority
   have hone := one_some o _ _ r hfr
   rw [show wordText .Authority = ":authority" from rfl] at hone
   simp only [hr, bind_ok]
   cases r with
-  | Absent => exact ⟨false, s, rfl, by rw [hone]; rfl⟩
-  | Many => exact ⟨false, s, rfl, by rw [hone]; rfl⟩
+  | Absent => exact ⟨false, s, rfl, by rw [hone]; rfl, rfl⟩
+  | Many => exact ⟨false, s, rfl, by rw [hone]; rfl, rfl⟩
   | One a0 a1 =>
     obtain ⟨ha01, ha1, _⟩ := hfr
     simp only [foundValue] at hone
@@ -880,7 +882,7 @@ theorem authority_differs_spec (o : Slice U8) (l : Slice fictionet_engine_http2.
         ((l.val.drop (0#usize : Usize).val).map fun x => (x.name.val, x.value.val)) =
         fieldsOf o l := by
       simp [Http2EngineClassify.fieldsOf]
-    obtain ⟨b, s'', hloop, hb⟩ := authority_differs_loop_spec o l s0 s1 hs01 hs1 k1 k2
+    obtain ⟨b, s'', hloop, hb, hl''⟩ := authority_differs_loop_spec o l s0 s1 hs01 hs1 k1 k2
       (keyB ((seg o s0.val s1.val).map octet) ((seg o a0.val a1.val).map octet))
       _ s' 0#usize 0#usize le_rfl (by simp) (by omega) (by omega) (by rw [hkey, hwk]) (by
         rw [hdec]
@@ -890,7 +892,7 @@ theorem authority_differs_spec (o : Slice U8) (l : Slice fictionet_engine_http2.
         rw [hl', hk2, hk1]
         simp only [show (0#usize : Usize).val = 0 from rfl, Nat.zero_add]
         omega)
-    refine ⟨b, s'', by simp [hok, hloop], ?_⟩
+    refine ⟨b, s'', by simp [hok, hloop], ?_, hl''.trans hl'⟩
     rw [hb, hdec, hone]
     rfl
 

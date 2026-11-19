@@ -305,6 +305,9 @@ impl<B> Http2<B> {
             return false;
         }
         let bytes = end as u64 + 32 * count;
+        // The list's octets are what `lengths` covers, within the budget
+        // just checked: classification and the stored copy read no more.
+        let octets = &octets[..end];
         // One search of the table: classification writes only `scratch`.
         let place = self.streams.find(id);
         let s = self.lookup_at(place, id);

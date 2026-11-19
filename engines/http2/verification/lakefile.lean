@@ -38,6 +38,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineSendFields
 -- Local HEADERS against the spec: the refusals, toward `send_headers_steps`.
 @[default_target] lean_lib Http2EngineSend
+-- Local HEADERS: the octets cut at the list's end, the stream read, the site and the classification.
+@[default_target] lean_lib Http2EngineSendSite
 -- The stream table's binary search (`find`).
 @[default_target] lean_lib Http2EngineFind
 -- Changing one stored record in place (`edit`, `finish`) as the spec's `Put`.

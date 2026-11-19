@@ -587,6 +587,12 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
      octet count, which `fits` keeps within this budget, stays far inside
      `u64` (`queuedRoom`). -/
   outputBytesRoom : x.limits.output_bytes.val ≤ 2 ^ 28
+  /- Classifier scratch (`fields::classify` writes origin keys there), as
+     `new` allocates it: three octets per octet of the output budget, plus
+     128, the room `classify_request_sized` asks for a field list of at most
+     that many octets (`localReady` checks a local list against the budget
+     first). -/
+  scratchRoom : x.scratch.val.length = 3 * x.limits.output_bytes.val + 128
 
 /-- The receiver choices and error options this engine makes: the spec's
 defaults. One constant, used by every step theorem. -/
