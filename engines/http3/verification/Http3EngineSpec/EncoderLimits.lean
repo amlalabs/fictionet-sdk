@@ -1,4 +1,5 @@
 import Http3EngineSpec.Memory
+import Http3EngineSpec.Instructions
 
 /-!
 The encoder-stream reader's cap at 2^64 - 1 (`Adapter.encoderLimits`) changes
@@ -10,7 +11,13 @@ integer is 2^64 or more is read as `.malformed id ⟨.encoderStream,
 spec's `receiveEncoder` on the instruction the uncapped reader would deliver
 (`encoder_limits_read`), on the peer's encoder stream with an advertised table
 below 2^64 and the decoder table within it (`Memory.DecoderWithin`, which
-every run keeps: `Memory.initial_run_decoderWithin`).
+every run keeps: `Memory.initial_run_decoderWithin`). On octets that end
+inside such an integer, the capped reader fails at once while the uncapped
+one asks for more; every completion is then outside the domain
+(`encoder_limits_truncated`), so the early fault is `receiveEncoder`'s for
+whichever instruction the octets complete to
+(`encoder_limits_truncated_read`). The examples at the end, with reader
+limits wider than 64 bits, show each set of hypotheses holds.
 -/
 
 namespace Http3Engine.Interface
@@ -167,6 +174,292 @@ theorem encoder_limits_read {a : Adapter} {c : Config} {s : Connection} {id : Na
     (by omega) outside
   simp [faultResult, receiveEncoder, routed, refused]
 
+/-! ## Octets that end inside an integer
+
+The capped reader checks the value at each continuation octet, so on octets
+that end inside a Set Dynamic Table Capacity or Duplicate integer already past
+2^64 - 1 it fails with `overLimit` while the uncapped reader still asks for
+more (`truncated`). Every completion of those octets is then an instruction
+outside the machine domain (`encoder_limits_truncated`), so the early
+connection error is the one `receiveEncoder` gives for whichever instruction
+the octets complete to (`encoder_limits_truncated_read`). -/
+
+/-- A continued integer is at least what it has accumulated. -/
+theorem readIntCont_ge (lim : Qpack.Limits) (u : Qpack.IntUse) :
+    ∀ (bs : Bytes) (acc m count v : Nat) (rest : Bytes),
+      Qpack.readIntCont lim u acc m count bs = .ok (v, rest) → acc ≤ v := by
+  intro bs
+  induction bs with
+  | nil => intro acc m count v rest h; simp [Qpack.readIntCont_nil] at h
+  | cons b bs ih =>
+    intro acc m count v rest h
+    rw [Qpack.readIntCont_cons] at h
+    dsimp only at h
+    by_cases over : count + 1 > lim.maxOctets u ∨ acc + b.toNat % 128 * 2 ^ m > lim.maxValue u
+    · rw [ite_eq_left over] at h; cases h
+    · rw [ite_eq_right over] at h
+      by_cases flag : b.toNat ≥ 128
+      · rw [ite_eq_left flag] at h
+        have := ih _ _ _ _ _ h
+        omega
+      · rw [ite_eq_right flag] at h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        omega
+
+/-- Octets on which one reader asks for more and a second, with the same
+octet limit, is over its value limit: every completion the first reader
+delivers is past the second's value limit. -/
+theorem readIntCont_truncated (hi lo : Qpack.Limits) (u : Qpack.IntUse)
+    (octets : lo.maxOctets u = hi.maxOctets u) :
+    ∀ (bs : Bytes) (acc m count : Nat),
+      Qpack.readIntCont hi u acc m count bs = .error .truncated →
+      Qpack.readIntCont lo u acc m count bs = .error .overLimit →
+      ∀ (more : Bytes) (v : Nat) (rest : Bytes),
+        Qpack.readIntCont hi u acc m count (bs ++ more) = .ok (v, rest) → lo.maxValue u < v := by
+  intro bs
+  induction bs with
+  | nil => intro acc m count _ hl; simp [Qpack.readIntCont_nil] at hl
+  | cons b bs ih =>
+    intro acc m count hh hl more v rest hp
+    rw [List.cons_append] at hp
+    rw [Qpack.readIntCont_cons] at hh hl hp
+    dsimp only at hh hl hp
+    by_cases overH : count + 1 > hi.maxOctets u ∨ acc + b.toNat % 128 * 2 ^ m > hi.maxValue u
+    · rw [ite_eq_left overH] at hh; cases hh
+    · rw [ite_eq_right overH] at hh hp
+      by_cases flag : b.toNat ≥ 128
+      · rw [ite_eq_left flag] at hh hp
+        by_cases overL : count + 1 > lo.maxOctets u ∨ acc + b.toNat % 128 * 2 ^ m > lo.maxValue u
+        · have big : acc + b.toNat % 128 * 2 ^ m > lo.maxValue u := by omega
+          have := readIntCont_ge hi u _ _ _ _ _ _ hp
+          omega
+        · rw [ite_eq_right overL, ite_eq_left flag] at hl
+          exact ih _ _ _ hh hl more v rest hp
+      · rw [ite_eq_right flag] at hh; cases hh
+
+/-- The same for a prefixed integer. -/
+theorem readInt_truncated (hi lo : Qpack.Limits) (u : Qpack.IntUse) (octets : lo.maxOctets u = hi.maxOctets u)
+    {n : Nat} {b0 : UInt8} {bs : Bytes} (hh : Qpack.readInt hi u n b0 bs = .error .truncated)
+    (hl : Qpack.readInt lo u n b0 bs = .error .overLimit) {more : Bytes} {v : Nat} {rest : Bytes}
+    (hp : Qpack.readInt hi u n b0 (bs ++ more) = .ok (v, rest)) : lo.maxValue u < v := by
+  unfold Qpack.readInt at hh hl hp
+  dsimp only at hh hl hp
+  by_cases small : b0.toNat % 2 ^ n < 2 ^ n - 1
+  · rw [ite_eq_left small] at hh; cases hh
+  · rw [ite_eq_right small] at hh hl hp
+    exact readIntCont_truncated hi lo u octets _ _ _ _ hh hl more v rest hp
+
+/-- Readers with the same limits for a use read its integers the same. -/
+theorem readInt_congr {lo hi : Qpack.Limits} {u : Qpack.IntUse} (value : lo.maxValue u = hi.maxValue u)
+    (octets : lo.maxOctets u = hi.maxOctets u) (n : Nat) (b0 : UInt8) (bs : Bytes) :
+    Qpack.readInt lo u n b0 bs = Qpack.readInt hi u n b0 bs := by
+  unfold Qpack.readInt Qpack.readIntCont Qpack.Limits.forUse
+  rw [value, octets]
+
+theorem readStr_congr {lo hi : Qpack.Limits} (value : lo.maxValue .stringLength = hi.maxValue .stringLength)
+    (octets : lo.maxOctets .stringLength = hi.maxOctets .stringLength)
+    (length : lo.maxStringLength = hi.maxStringLength) (N : Nat) (b0 : UInt8) (bs : Bytes) :
+    Qpack.readStr lo N b0 bs = Qpack.readStr hi N b0 bs := by
+  unfold Qpack.readStr
+  rw [readInt_congr value octets, length]
+
+theorem readStr8_congr {lo hi : Qpack.Limits} (value : lo.maxValue .stringLength = hi.maxValue .stringLength)
+    (octets : lo.maxOctets .stringLength = hi.maxOctets .stringLength)
+    (length : lo.maxStringLength = hi.maxStringLength) (bs : Bytes) :
+    Qpack.readStr8 lo bs = Qpack.readStr8 hi bs := by
+  cases bs with
+  | nil => rfl
+  | cons b bs => exact readStr_congr value octets length 8 b bs
+
+/-- RFC 9204 sections 4.3.1 and 4.3.4. Octets that the capped reader refuses
+as `overLimit` while the uncapped reader asks for more end inside a Set
+Dynamic Table Capacity or Duplicate integer already past 2^64 - 1: every
+instruction the uncapped reader delivers from them and further octets is
+outside the machine domain. The two inserts read the same under both limits,
+so they never reach here. -/
+theorem encoder_limits_truncated (a : Adapter) (c : Config) {bytes : Bytes}
+    (capped : Qpack.parseEncoderInstr (a.encoderLimits c) bytes = .error .overLimit)
+    (truncated : Qpack.parseEncoderInstr (a.encoderLimitsUncapped c) bytes = .error .truncated)
+    {more rest : Bytes} {i : EncoderInstr}
+    (parsed : Qpack.parseEncoderInstr (a.encoderLimitsUncapped c) (bytes ++ more) = .ok (i, rest)) :
+    ¬ EncoderInDomain i := by
+  cases bytes with
+  | nil => simp [Qpack.parseEncoderInstr] at capped
+  | cons b bs =>
+    rw [List.cons_append] at parsed
+    have nameValue : (a.encoderLimits c).maxValue .nameIndex = (a.encoderLimitsUncapped c).maxValue .nameIndex :=
+      rfl
+    have nameOctets := encoderLimits_octets a c .nameIndex
+    have strValue : (a.encoderLimits c).maxValue .stringLength =
+        (a.encoderLimitsUncapped c).maxValue .stringLength := rfl
+    have strOctets := encoderLimits_octets a c .stringLength
+    have strLength : (a.encoderLimits c).maxStringLength = (a.encoderLimitsUncapped c).maxStringLength := rfl
+    unfold Qpack.parseEncoderInstr at capped truncated parsed
+    dsimp only at capped truncated parsed
+    by_cases h80 : b.toNat ≥ 0x80
+    · rw [ite_eq_left h80] at capped truncated
+      simp only [readInt_congr nameValue nameOctets, readStr8_congr strValue strOctets strLength] at capped
+      rw [capped] at truncated; cases truncated
+    · rw [ite_eq_right h80] at capped truncated parsed
+      by_cases h40 : b.toNat ≥ 0x40
+      · rw [ite_eq_left h40] at capped truncated
+        simp only [readStr_congr strValue strOctets strLength, readStr8_congr strValue strOctets strLength] at capped
+        rw [capped] at truncated; cases truncated
+      · rw [ite_eq_right h40] at capped truncated parsed
+        by_cases h20 : b.toNat ≥ 0x20
+        · rw [ite_eq_left h20] at capped truncated parsed
+          have hc : Qpack.readInt (a.encoderLimits c) .capacity 5 b bs = .error .overLimit := by
+            split at capped
+            · rename_i e he; cases capped; exact he
+            · cases capped
+          have ht : Qpack.readInt (a.encoderLimitsUncapped c) .capacity 5 b bs = .error .truncated := by
+            split at truncated
+            · rename_i e he; cases truncated; exact he
+            · cases truncated
+          split at parsed
+          · cases parsed
+          · rename_i v r hr
+            simp only [Except.ok.injEq, Prod.mk.injEq] at parsed
+            obtain ⟨rfl, -⟩ := parsed
+            have big := readInt_truncated _ _ _ (encoderLimits_octets a c .capacity) ht hc hr
+            have le := readInt_le _ _ (by decide) _ _ hr
+            have cap := encoderLimits_capacity a c
+            simp only [EncoderInDomain]
+            omega
+        · rw [ite_eq_right h20] at capped truncated parsed
+          have hc : Qpack.readInt (a.encoderLimits c) .duplicateIndex 5 b bs = .error .overLimit := by
+            split at capped
+            · rename_i e he; cases capped; exact he
+            · cases capped
+          have ht : Qpack.readInt (a.encoderLimitsUncapped c) .duplicateIndex 5 b bs = .error .truncated := by
+            split at truncated
+            · rename_i e he; cases truncated; exact he
+            · cases truncated
+          split at parsed
+          · cases parsed
+          · rename_i v r hr
+            simp only [Except.ok.injEq, Prod.mk.injEq] at parsed
+            obtain ⟨rfl, -⟩ := parsed
+            have big := readInt_truncated _ _ _ (encoderLimits_octets a c .duplicateIndex) ht hc hr
+            have le := readInt_le _ _ (by decide) _ _ hr
+            have cap := encoderLimits_duplicate a c
+            simp only [EncoderInDomain]
+            omega
+
+/-- On the peer's encoder stream, such octets are read as
+`.malformed id ⟨.encoderStream, .connection⟩` at once, and that fault gives
+the connection `receiveEncoder` gives for every instruction the octets
+complete to: QPACK_ENCODER_STREAM_ERROR, raised earlier. -/
+theorem encoder_limits_truncated_read {a : Adapter} {c : Config} {s : Connection} {id : Nat} {r : Stream}
+    (found : s.streams id = some r) (reading : r.receivingOpen = true) (typed : r.kind = .encoder)
+    (routed : s.peerEncoder = some id) (table : (settingsValues c.localSettings).table < 2 ^ 64)
+    (within : Memory.DecoderWithin c s) {bytes : Bytes}
+    (capped : Qpack.parseEncoderInstr (a.encoderLimits c) bytes = .error .overLimit)
+    (truncated : Qpack.parseEncoderInstr (a.encoderLimitsUncapped c) bytes = .error .truncated)
+    (escalate : Bool) :
+    readNext a c s id bytes = .input (.malformed id ⟨.encoderStream, .connection⟩) [] ∧
+      ∀ (more rest : Bytes) (i : EncoderInstr),
+        Qpack.parseEncoderInstr (a.encoderLimitsUncapped c) (bytes ++ more) = .ok (i, rest) →
+        faultResult c s id ⟨.encoderStream, .connection⟩ escalate = receiveEncoder c s id i := by
+  refine ⟨?_, fun more rest i parsed => ?_⟩
+  · cases bytes with
+    | nil => simp [Qpack.parseEncoderInstr] at capped
+    | cons b bs => simp [readNext, found, reading, typed, capped]
+  · have outside := encoder_limits_truncated a c capped truncated parsed
+    have bound := Table.entries_bound within.2
+    have refused := applyEncoder_outside (staticTable := c.staticTable) (t := s.qpack.decoding) table
+      (by omega) outside
+    simp [faultResult, receiveEncoder, routed, refused]
+
 end Http3Engine.Interface
 
+namespace Http3Engine.Interface.Instructions.Examples
+
+/-! ## Instances with reader limits wider than 64 bits
+
+With `wideAdapter` (integers up to 2^70), the hypotheses of
+`encoder_limits_read` hold together on the peer's encoder stream `3` of the
+table example: a Set Dynamic Table Capacity or Duplicate of 2^64 is
+delivered by the uncapped reader, read as a connection error, and that
+error is `receiveEncoder`'s. One below, 2^64 - 1, is delivered by the capped
+reader itself. -/
+
+theorem connection_within : Memory.DecoderWithin Http3Engine.Examples.tableConfig connection := by
+  refine ⟨by simp [connection, putStream, Http3Engine.Examples.fresh, initial], ?_⟩
+  simp [connection, putStream, Http3Engine.Examples.fresh, initial, Table.Within, Table.size]
+
+theorem capacity_wide_parsed :
+    Qpack.parseEncoderInstr (wideAdapter.encoderLimitsUncapped Http3Engine.Examples.tableConfig)
+      ((Qpack.EncoderInstr.setCapacity (2 ^ 64)).encode false false) = .ok (.setCapacity (2 ^ 64), []) := by
+  decide +kernel
+
+theorem duplicate_wide_parsed :
+    Qpack.parseEncoderInstr (wideAdapter.encoderLimitsUncapped Http3Engine.Examples.tableConfig)
+      ((Qpack.EncoderInstr.duplicate (2 ^ 64)).encode false false) = .ok (.duplicate (2 ^ 64), []) := by
+  decide +kernel
+
+example : readNext wideAdapter Http3Engine.Examples.tableConfig connection 3
+      ((Qpack.EncoderInstr.setCapacity (2 ^ 64)).encode false false) =
+        .input (.malformed 3 ⟨.encoderStream, .connection⟩) [] ∧
+    faultResult Http3Engine.Examples.tableConfig connection 3 ⟨.encoderStream, .connection⟩ false =
+      receiveEncoder Http3Engine.Examples.tableConfig connection 3 (.setCapacity (2 ^ 64)) :=
+  encoder_limits_read (r := { kind := .encoder, isLocal := false, sendingOpen := false })
+    (by simp [connection, putStream]) rfl rfl (by simp [connection, putStream]) (by decide) connection_within
+    capacity_wide_parsed (by simp [EncoderInDomain]) false
+
+example : readNext wideAdapter Http3Engine.Examples.tableConfig connection 3
+      ((Qpack.EncoderInstr.duplicate (2 ^ 64)).encode false false) =
+        .input (.malformed 3 ⟨.encoderStream, .connection⟩) [] ∧
+    faultResult Http3Engine.Examples.tableConfig connection 3 ⟨.encoderStream, .connection⟩ false =
+      receiveEncoder Http3Engine.Examples.tableConfig connection 3 (.duplicate (2 ^ 64)) :=
+  encoder_limits_read (r := { kind := .encoder, isLocal := false, sendingOpen := false })
+    (by simp [connection, putStream]) rfl rfl (by simp [connection, putStream]) (by decide) connection_within
+    duplicate_wide_parsed (by simp [EncoderInDomain]) false
+
+/-- The boundary: 2^64 - 1 is delivered by the capped reader. -/
+example : Qpack.parseEncoderInstr (wideAdapter.encoderLimits Http3Engine.Examples.tableConfig)
+    ((Qpack.EncoderInstr.setCapacity (2 ^ 64 - 1)).encode false false) = .ok (.setCapacity (2 ^ 64 - 1), []) := by
+  decide +kernel
+
+example : Qpack.parseEncoderInstr (wideAdapter.encoderLimits Http3Engine.Examples.tableConfig)
+    ((Qpack.EncoderInstr.duplicate (2 ^ 64 - 1)).encode false false) = .ok (.duplicate (2 ^ 64 - 1), []) := by
+  decide +kernel
+
+/-- Octets that end inside an integer already past 2^64 - 1: Set Dynamic
+Table Capacity 2^64 with its last octet marked as continued (a longer than
+shortest encoding, which RFC 7541 section 5.1 decoding reads). -/
+def capacityOpen : Bytes := ((Qpack.EncoderInstr.setCapacity (2 ^ 64)).encode false false).dropLast ++ [0x81]
+
+theorem capacity_open_capped :
+    Qpack.parseEncoderInstr (wideAdapter.encoderLimits Http3Engine.Examples.tableConfig) capacityOpen =
+      .error .overLimit := by
+  decide +kernel
+
+theorem capacity_open_truncated :
+    Qpack.parseEncoderInstr (wideAdapter.encoderLimitsUncapped Http3Engine.Examples.tableConfig) capacityOpen =
+      .error .truncated := by
+  decide +kernel
+
+/-- A completion the uncapped reader delivers. -/
+example : Qpack.parseEncoderInstr (wideAdapter.encoderLimitsUncapped Http3Engine.Examples.tableConfig)
+    (capacityOpen ++ [0]) = .ok (.setCapacity (2 ^ 64), []) := by
+  decide +kernel
+
+/-- They are read as the connection error at once, and it is
+`receiveEncoder`'s for every completion. -/
+example : readNext wideAdapter Http3Engine.Examples.tableConfig connection 3 capacityOpen =
+      .input (.malformed 3 ⟨.encoderStream, .connection⟩) [] ∧
+    ∀ (more rest : Bytes) (i : EncoderInstr),
+      Qpack.parseEncoderInstr (wideAdapter.encoderLimitsUncapped Http3Engine.Examples.tableConfig)
+        (capacityOpen ++ more) = .ok (i, rest) →
+      faultResult Http3Engine.Examples.tableConfig connection 3 ⟨.encoderStream, .connection⟩ false =
+        receiveEncoder Http3Engine.Examples.tableConfig connection 3 i :=
+  encoder_limits_truncated_read (r := { kind := .encoder, isLocal := false, sendingOpen := false })
+    (by simp [connection, putStream]) rfl rfl (by simp [connection, putStream]) (by decide) connection_within
+    capacity_open_capped capacity_open_truncated false
+
+end Http3Engine.Interface.Instructions.Examples
+
 #print axioms Http3Engine.Interface.encoder_limits_read
+#print axioms Http3Engine.Interface.encoder_limits_truncated
+#print axioms Http3Engine.Interface.encoder_limits_truncated_read

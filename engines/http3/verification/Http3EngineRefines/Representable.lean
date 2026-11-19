@@ -48,9 +48,15 @@ def Covered : Http3Engine.Event → Prop
   field-section frames come with the request receive path (brief 3b). -/
   | .frame _ v _ _ _ => v.sec = none ∧ ∀ b, v ≠ .data b
   /- An encoder-stream instruction with no octets: Set Dynamic Table
-  Capacity and Duplicate. The two inserts come with octet storage (3d). -/
+  Capacity and Duplicate. The two inserts come with octet storage (3d).
+  While no insert has a Rust event, `Rel` pins both tables empty
+  (`Unfilled.qpack`), so what this covers is Set Dynamic Table Capacity on
+  the empty table: a Duplicate never steps from a related state (its case
+  below is closed by that), and no resize evicts. A Duplicate that succeeds
+  and a resize that evicts are not covered until 3d relates the entries. -/
   | .encoder _ i => OctetFree i
-  /- An application encoder instruction with no octets (the same two). -/
+  /- An application encoder instruction with no octets (the same two, with
+  the same restriction to the empty table). -/
   | .encode i _ => OctetFree i
   | _ => False
 
