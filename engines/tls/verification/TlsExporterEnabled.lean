@@ -21,7 +21,7 @@ theorem exporter_enabled (supported : Supported w k cfg) {e : Endpoint}
     (fits : length ≤ 255 * e.connection.hash.length) :
     Step w k cfg e.connection (.exporter label context length) e.connection
       [.exported (exporter w k e.connection false label context length) false] :=
-  .exporter _ _ _ _ running client (reachable_exporterMaster supported reach client running)
+  .exporter _ _ _ _ running client (reachable_exporterMaster supported reach client)
     nonempty short ascii fits
 
 #print axioms exporter_enabled
