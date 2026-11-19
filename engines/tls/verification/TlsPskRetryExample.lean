@@ -84,14 +84,14 @@ def externalPsk : Psk :=
     lifetime := 0, ageAdd := 0, earlyLimit := 0, suite := 0x1301, alpn := none,
     serverName := [], certificateChain := [], externallySharedNames := [] }
 
-/-- The example's server configuration, with the external PSK. -/
-def pskConfig : Config := { serverConfig with psks := [externalPsk] }
+/-- The example's server configuration with the external PSK and no credential. -/
+def pskConfig : Config := { serverConfig with credentials := [], psks := [externalPsk] }
 
 theorem pskSupported : Supported pskCodec crypto pskConfig := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
-    a20, a21, _⟩ := serverSupported
+    a20, a21, _, a23⟩ := retrySupported
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
-    a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, pskCodec_extensions⟩
+    a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, pskCodec_extensions, a23⟩
 
 /-- A ClientHello offering only the external PSK with psk_ke: no
 "signature_algorithms", "supported_groups" or "key_share". -/

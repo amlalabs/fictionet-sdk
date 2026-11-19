@@ -2,17 +2,17 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_push
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_Effect
 public import FictionetEngineTls.Groups.transport_ReadState
 public import FictionetEngineTls.Groups.transport_SendCursor_is_empty
-public import FictionetEngineTls.Groups.transport_Transport_output_room
-public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.record_Aead
+public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
-public import FictionetEngineTls.Groups.write_ConnectionBWrite_warning_alert
+public import FictionetEngineTls.Groups.transport_Transport_output_room
+public import FictionetEngineTls.Groups.write_WarningAlert
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,16 +52,24 @@ def write.TransportSessionConnectionBWritePTOutputN.warning_alert
   {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
   Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
   (self : transport.Transport (transport.Session (control.Connection B
-  (write.Write A S)) P T) (control.Output E) N) (description : Std.U8)
-  (effects : Std.Usize) :
+  (write.Write A S)) P T) (control.Output E) N) (warning : write.WarningAlert)
+  :
   Result (Bool × (transport.Transport (transport.Session (control.Connection B
     (write.Write A S)) P T) (control.Output E) N))
   := do
   let b ← transport.SendCursor.is_empty self.outgoing
   if b
   then
-    let b1 ← transport.Transport.output_room self effects
-    if b1
+    let b1 ←
+      match warning with
+      | write.WarningAlert.Close => ok false
+      | write.WarningAlert.Cancel => ok true
+      | write.WarningAlert.CancelClose => ok false
+    let effects ← if ¬ b1
+                    then ok 2#usize
+                    else ok 1#usize
+    let b2 ← transport.Transport.output_room self effects
+    if b2
     then
       let (o, live_mut_back) ← transport.Transport.live_mut self
       match o with
@@ -70,7 +78,7 @@ def write.TransportSessionConnectionBWritePTOutputN.warning_alert
       | some session =>
         let (alert, c) ←
           write.ConnectionBWrite.warning_alert recordAeadInst session.state
-            description
+            warning
         match alert with
         | none =>
           let self1 := live_mut_back (some { session with state := c })
@@ -81,7 +89,7 @@ def write.TransportSessionConnectionBWritePTOutputN.warning_alert
             write.TransportSessionConnectionBWritePTOutputN.push_warning
               recordAeadInst self1 (transport.Effect.Protocol
               (control.Output.Alert alert1))
-          if description = 0#u8
+          if ¬ b1
           then
             let self3 ←
               write.TransportSessionConnectionBWritePTOutputN.push_warning
@@ -103,7 +111,7 @@ def write.TransportSessionConnectionBWritePTOutputN.close
     (write.Write A S)) P T) (control.Output E) N))
   := do
   write.TransportSessionConnectionBWritePTOutputN.warning_alert recordAeadInst
-    self 0#u8 2#usize
+    self write.WarningAlert.Close
 
 /-- [fictionet_engine_tls::write::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, S>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::cancel]:
     Source: 'engines/tls-engine/src/write.rs'
@@ -116,7 +124,14 @@ def write.TransportSessionConnectionBWritePTOutputN.cancel
   Result (Bool × (transport.Transport (transport.Session (control.Connection B
     (write.Write A S)) P T) (control.Output E) N))
   := do
-  write.TransportSessionConnectionBWritePTOutputN.warning_alert recordAeadInst
-    self 90#u8 1#usize
+  let (o, live_mut_back) ← transport.Transport.live_mut self
+  match o with
+  | none => let self1 := live_mut_back none
+            ok (false, self1)
+  | some session =>
+    let warning ← write.Write.cancel_alert recordAeadInst session.state.state
+    let self1 := live_mut_back o
+    write.TransportSessionConnectionBWritePTOutputN.warning_alert
+      recordAeadInst self1 warning
 
 end fictionet_engine_tls

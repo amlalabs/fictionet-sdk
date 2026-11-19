@@ -90,7 +90,7 @@ theorem SentServerHello.helloRetryRequestOk {w : Codec} {k : Crypto} {cfg : Conf
     obtain ⟨⟨gs, egs, inGs⟩, notOffered⟩ := sel g eg
     refine ⟨⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, groups _ (retryPart.1 g eg),
       fun ⟨ks, eks, entry, inKs, isG⟩ => notOffered ⟨ks, shares_of_proto ext decodes eks, entry,
-        inKs, isG⟩⟩
+        inKs, isG⟩, supported.greaseFree.1 g (retryPart.1 g eg)⟩
 
 #print axioms SentServerHello.helloRetryRequestOk
 
@@ -186,7 +186,8 @@ theorem BinderPsk.keyChoice {w : Codec} {k : Crypto} {cfg : Config} {c : State} 
   · exact ⟨suite, .pskDhe i g, suiteCh, suiteCfg,
       ⟨⟨o, offered, lt⟩, hashIs, hashSome, valid,
         ⟨ms, ExtIs.proto ext ems rfl (fun _ pv => pv.2.2), m1⟩,
-        ⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, gcfg⟩, rfl⟩
+        ⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, gcfg,
+        supported.greaseFree.1 g gcfg⟩, rfl⟩
 
 #print axioms BinderPsk.keyChoice
 
@@ -231,7 +232,8 @@ theorem SentServerHello.retryReplyOk {w : Codec} {k : Crypto} {cfg : Config} {c 
   | noKeyExchange _ noChoice _ =>
     rcases opened with ⟨⟨g, gcfg, gs, egs, inGs⟩, _⟩ | ⟨i, bp⟩
     · exact noChoice hrr.cipherSuite (.dhe g) suiteIn suitePol
-        ⟨⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, gcfg⟩
+        ⟨⟨gs, ExtIs.proto ext egs rfl (fun _ pv => pv.2.2), inGs⟩, gcfg,
+          supported.greaseFree.1 g gcfg⟩
     · obtain ⟨s, kc, sCh, sCfg, choice, _⟩ := bp.keyChoice supported none
       exact noChoice s kc sCh sCfg choice
   | noProtocol configured has disjoint =>

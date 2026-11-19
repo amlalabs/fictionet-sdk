@@ -22,6 +22,7 @@ private theorem peer_window {p : Progress B} {state : TlsEngine.State}
   cases h : p.side <;> simp only [h, Control.Side.spec] at side <;>
     simp [Progress.peer_ccs_window, TlsEngine.ccsWindow, TlsEngine.peerFinished, h,
       ← side, first, client, server]
+  all_goals cases state.firstHello.isSome <;> simp
 
 private theorem byte_eq_one (value : U8) : byte value = 1 ↔ value = 1#u8 := by
   constructor
@@ -107,22 +108,50 @@ theorem received {w : TlsEngine.Codec} {k : TlsEngine.Crypto}
     (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false)
     (reads : TlsEngine.ReadsRecords cfg spec.connection) (decode : TlsEngine.decodeRecord wire = .ok r)
     (receive : TlsEngine.ReceiveRecord w k cfg spec.connection r d effects)
-    (room : (if d.failed then effects else spec.output ++ effects).length ≤ cfg.outputLimit) :
+    (room : (TlsEngine.queueAfter spec.connection d spec.output effects).length ≤ cfg.outputLimit) :
     TlsEngine.Transition w k cfg spec (.input (.record wire)) .silent
-      ⟨d, if d.failed then effects else spec.output ++ effects⟩ := by
+      ⟨d, TlsEngine.queueAfter spec.connection d spec.output effects⟩ := by
   rcases spec with ⟨c, pending⟩
   change c.failed = false at active
-  simpa [active] using TlsEngine.Transition.input c d pending effects (.record wire)
-    (.receive c d wire r effects active opened reads decode receive) (by simpa [active] using room)
+  exact TlsEngine.Transition.input c d pending effects (.record wire)
+    (.receive c d wire r effects active opened reads decode receive) room
+
+/-- A record whose every outcome is an abort has no transition while no
+abort fits the queue: the refused record waits (decision 5; RFC 8446
+sections 5.3 and 6.2). -/
+theorem refused {w : TlsEngine.Codec} {k : TlsEngine.Crypto}
+    {wire : Tls.Bytes} {r : Tls.TLSPlaintext}
+    (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false)
+    (decode : TlsEngine.decodeRecord wire = .ok r)
+    (aborts : ∀ d effects, TlsEngine.ReceiveRecord w k cfg spec.connection r d effects →
+      ∃ a, TlsEngine.Abort w k cfg spec.connection a d effects)
+    (excluded : ∀ a d effects, TlsEngine.Abort w k cfg spec.connection a d effects →
+      cfg.outputLimit < (TlsEngine.queueAfter spec.connection d spec.output effects).length) :
+    ∀ target, ¬ TlsEngine.Transition w k cfg spec (.input (.record wire)) .silent target := by
+  rcases spec with ⟨c, pending⟩
+  change c.failed = false at active
+  change c.readClosed = false at opened
+  intro target transition
+  cases transition with
+  | input _ _ _ _ _ step capacity =>
+    cases step with
+    | ignored _ stopped => simp [active, opened] at stopped
+    | malformedRecord _ _ _ _ _ _ _ error _ => simp [decode] at error
+    | receive _ _ record _ _ _ _ decoded received =>
+      have same : record = r := by simpa [decode] using decoded.symm
+      subst record
+      obtain ⟨a, aborted⟩ := aborts _ _ received
+      exact Nat.not_le_of_lt (excluded _ _ _ aborted) capacity
 
 /-- The record prefix implements ignored records, framing failures and compatibility CCS.
-Only the client waiting for its own Finished can refuse here, leaving both state and input
-unchanged; a non-CCS body is returned intact for the next receive stage. -/
+A refusal preserves both state and input; a non-CCS body is returned intact for the
+next receive stage. -/
 theorem receive_record_prefix_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (rep : Control.Related octets rest other cfg rust spec)
+    (notifies : Control.Notifies other)
     (keys : match rust.read with
-      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (buffer : core.convert.AsRef B (Slice U8)) (wire : fictionet_core.piece.Piece B)
     (visible : Slice U8)
@@ -138,7 +167,7 @@ theorem receive_record_prefix_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           spec.connection.failed = false ∧ spec.connection.readClosed = false ∧
           TlsEngine.ReadsRecords cfg spec.connection ∧ header.length.val = (bytes visible).length - 5 ∧
           TlsEngine.decodeRecord (bytes visible) = .ok (framedPlaintext header visible) := by
-  obtain ⟨intake, next, ran, checked⟩ := Alerts.receive_envelope_step w k services aead inst rep keys
+  obtain ⟨intake, next, ran, checked⟩ := Alerts.receive_envelope_step w k services aead inst rep notifies keys
     buffer wire visible view
   cases intake with
   | Taken => exact ⟨.Taken, next, by simp [TransportSessionConnectionBWritePTOutputN.receive_record_prefix, ran], checked⟩
@@ -156,27 +185,58 @@ theorem receive_record_prefix_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         have checks := ccs_checks outer (agrees.mp rfl)
         have take := received (w := w) (k := k) (spec := spec) active opened reads decode
           (.ccs _ _ outer checks)
-          (by simpa [active] using Control.pending_bound rep)
+          (by simpa [TlsEngine.queueAfter, active] using Control.pending_bound rep)
         refine ⟨.Taken, rust, ?_, spec, ?_, rep⟩
         · simp [TransportSessionConnectionBWritePTOutputN.receive_record_prefix, ran,
             TransportSessionConnectionBWritePTOutputN.receive_compatibility, ccs, view, validated]
-        · simpa [active] using take
+        · simpa [TlsEngine.queueAfter, active] using take
       | false =>
         have fault := bad_ccs_checks outer (fun passed => Bool.noConfusion (agrees.mpr passed))
-        obtain ⟨erased, effects, abort, aborted, related⟩ :=
-          Alerts.abort_agrees w k services aead inst 10#u8 rep active keys
-        have receive : TlsEngine.ReceiveRecord w k cfg spec.connection (framedPlaintext header visible)
-            (TlsEngine.erase spec.connection) effects :=
-          .badHeader _ _ _ _ _ fault (Or.inl (fun skip => by
-            have impossible : (framedPlaintext header visible).ctype = 23 := skip.2.2.2.2.2.1
-            rw [outer] at impossible
-            contradiction)) (by simpa [byte] using aborted)
-        have take := received active opened reads decode receive
-          (by simpa [TlsEngine.erase] using Control.pending_bound related)
-        refine ⟨.Taken, erased, ?_, ⟨TlsEngine.erase spec.connection, effects⟩, ?_, related⟩
-        · simp [TransportSessionConnectionBWritePTOutputN.receive_record_prefix, ran,
+        rcases Alerts.abort_agrees w k services aead inst 10#u8 rep notifies active keys with
+          ⟨erased, effects, abort, aborted, fits, related⟩ | ⟨abort, impossible⟩
+        · have receive : TlsEngine.ReceiveRecord w k cfg spec.connection (framedPlaintext header visible)
+              (TlsEngine.erase spec.connection) effects :=
+            .badHeader _ _ _ _ _ fault (Or.inl (fun skip => by
+              have impossible : (framedPlaintext header visible).ctype = 23 := skip.2.2.2.2.2.1
+              rw [outer] at impossible
+              contradiction)) (by simpa [byte] using aborted)
+          refine ⟨.Taken, erased, ?_, _, received active opened reads decode receive fits, related⟩
+          simp [TransportSessionConnectionBWritePTOutputN.receive_record_prefix, ran,
             TransportSessionConnectionBWritePTOutputN.receive_compatibility, ccs, view, validated, abort]
-        · simpa [TlsEngine.erase] using take
+        · refine ⟨.Blocked wire, rust, ?_, rfl, rfl, ?_⟩
+          · simp [TransportSessionConnectionBWritePTOutputN.receive_record_prefix, ran,
+              TransportSessionConnectionBWritePTOutputN.receive_compatibility, ccs, view, validated, abort]
+          · rcases spec with ⟨c, pending⟩
+            change c.failed = false at active
+            change c.readClosed = false at opened
+            have excluded := Alerts.abort_refusal_excludes w k services aead inst 10#u8
+              rep notifies active keys abort
+            intro target transition
+            cases transition with
+            | input _ _ _ _ _ step capacity =>
+              cases step with
+              | ignored _ ignored => simp [active, opened] at ignored
+              | malformedRecord _ _ _ _ _ _ _ error _ => simp [decode] at error
+              | receive _ _ record _ _ _ _ decoded received =>
+                have same : record = framedPlaintext header visible := by
+                  simpa [decode, framedPlaintext] using decoded.symm
+                subst record
+                cases received with
+                | ccs _ _ good =>
+                  have := (TlsEngine.fault_eq_none _).mpr good
+                  simp [fault] at this
+                | plain _ _ _ nonCcs => exact nonCcs outer
+                | encrypted _ _ _ _ _ _ _ _ kind => simp [outer] at kind
+                | badHeader _ _ code _ otherFault _ aborted =>
+                  have same : code = 10 := by simpa [fault] using otherFault.symm
+                  subst code
+                  exact Nat.not_le_of_lt (impossible _ _ aborted) capacity
+                | badMac _ _ _ _ _ kind => simp [outer] at kind
+                | badInner _ _ _ _ _ _ _ kind => simp [outer] at kind
+                | skip _ skip => simp [TlsEngine.Skippable, outer] at skip
+                | skipExceeded _ _ _ skip => simp [TlsEngine.Skippable, outer] at skip
+                | exhausted _ _ _ sequence aborted =>
+                  exact Nat.not_le_of_lt (excluded _ _ _ aborted) capacity
     · have notCcs : header.kind.val ≠ 20 := fun same => ccs (UScalar.eq_of_val_eq same)
       exact ⟨.Body header wire, rust, by simp [TransportSessionConnectionBWritePTOutputN.receive_record_prefix, ran,
         TransportSessionConnectionBWritePTOutputN.receive_compatibility, notCcs],

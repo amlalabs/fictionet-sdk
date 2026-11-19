@@ -3,13 +3,13 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.control_RecordAdmission
 public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_ReadState
-public import FictionetEngineTls.Groups.control_TransportSessionConnectionPTOutputN_admit_record
+public import FictionetEngineTls.Groups.transport_SendCursor_is_empty
 public import FictionetEngineTls.Groups.record_FrameError
 public import FictionetEngineTls.Groups.record_CIPHERTEXT_LIMIT
 @[expose] public section
@@ -94,7 +94,9 @@ def control.TransportSessionConnectionPTOutputN.frame_record
       ok (control.FramedRecord.Complete header wire1)
     | core.result.Result.Err fe =>
       match fe with
-      | record.FrameError.Overflow => ok (control.FramedRecord.Malformed 22#u8)
-      | record.FrameError.Length => ok (control.FramedRecord.Malformed 50#u8)
+      | record.FrameError.Overflow =>
+        ok (control.FramedRecord.Malformed 22#u8 wire1)
+      | record.FrameError.Length =>
+        ok (control.FramedRecord.Malformed 50#u8 wire1)
 
 end fictionet_engine_tls

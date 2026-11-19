@@ -1,4 +1,5 @@
 import QuicConnEngineSpec
+import QuicConnProtocol
 import TlsQuicInterface
 import TlsQuicServiceExample
 import TlsGrammarPrefix
@@ -22,6 +23,8 @@ agreement of the two sides (spec done check 3).
 | 4.1.4 | Handshake and 1-RTT keys come only from TLS, per level and direction | `step_readKeys_from_tls`, `step_writeKeys_from_tls` |
 | 4.9, 4.9.1, 4.9.2 | Discarded keys never return; Initial is discarded on Handshake use; Handshake on confirmation | `run_discarded_keys`, `client_handshake_send_discards_initial`, `server_handshake_receive_discards_initial`, `run_confirmed_discards_handshake` |
 | 8.2 | Transport parameters go to TLS once; completion needs the peer's; their absence closes with 0x16d | `configure_hands_parameters`, `established_has_parameters`, `missing_parameters_closes` |
+| 8.1 | Completion carries the application protocol a completed TLS state selected, not any name the configuration accepts | `CompletesFrom`, `service_protocol`, `established_protocol`, `other_protocol_unfit` |
+| 8.2; 9000 18 | The peer parameters the connection takes are the reading of the quic_transport_parameters extension data of a peer message TLS took | `ParametersFrom`, `PeerExtensions`, `service_credit`, `changed_credit_unfit`, `sample_decodes`, `sample_values`, `sample_not_double`, `UnreadableFrom`, `UnreadableOn`, `unreadable_closes`, `unreadable_parameters_unfit`, `truncated_unreadable`, `padded_unreadable`, `unreadable_step` |
 | 4.1.2 | Handshake confirmed only after completion: at once at a server, on HANDSHAKE_DONE (or an acknowledged 1-RTT packet) at a client | `confirmed_after_established`, `step_confirms` |
 | 8.4 | No compatibility mode: QUIC carries only handshake messages; a client's ClientHello has an empty legacy_session_id | `service_stream_splits`, `contract_no_compatibility` |
 | check 3 | Every TLS output is a connection input it handles, and every connection output to TLS is a TLS input | `service_sent_space`, `service_secret_initial`, `delivered_level`, `service_sends_ok` |
@@ -301,7 +304,7 @@ theorem step_transmit (h : Step s event out t)
     event = .send space number bytes header frames ∧
       ∀ f ∈ frames, SendFrame s space header.address f := by
   cases h with
-  | send _ _ _ _ _ _ _ _ _ framesValid =>
+  | send _ _ _ _ _ _ _ _ _ _ framesValid =>
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at mem
       rcases mem with (eq | eq) | bad
       · cases eq; exact ⟨rfl, framesValid⟩
@@ -726,12 +729,12 @@ theorem setAt_true_cases {f : Space → Bool} {key x : Space} (h : setAt f key t
 theorem step_keys (h : Step s event out t) : KeyStep s event t := by
   have ofKept : KeysKept s t → KeyStep s event t := KeysKept.step
   cases h with
-  | readSecret _ _ fresh =>
+  | readSecret _ _ _ fresh =>
       refine ⟨fun _ hx => hx, fun _ hx => .inl hx, fun x hx => ?_, fun _ hx => .inl hx⟩
       rcases setAt_true_cases hx with old | rfl
       · exact .inl old
       · exact .inr (.inl ⟨rfl, fresh.1⟩)
-  | writeSecret _ _ fresh =>
+  | writeSecret _ _ _ fresh =>
       refine ⟨fun _ hx => hx, fun _ hx => .inl hx, fun _ hx => .inl hx, fun x hx => ?_⟩
       rcases setAt_true_cases hx with old | rfl
       · exact .inl old
@@ -1298,7 +1301,7 @@ theorem readSecret_unread_closes (h : Step s (.readSecret space) out t)
     (old : older.rank < space.rank) (unread : (s.crypto older).delivered < s.receiveHigh older) :
     t.phase = .closing ∧ out = [.closed .protocolViolation, .streamClosed] := by
   cases h with
-  | readSecret _ _ _ consumed => have := consumed older old; omega
+  | readSecret _ _ _ _ consumed => have := consumed older old; omega
   | unreadRead => exact ⟨rfl, rfl⟩
 
 /-- The same for write keys. -/
@@ -1306,7 +1309,7 @@ theorem writeSecret_unread_closes (h : Step s (.writeSecret space) out t)
     (old : older.rank < space.rank) (unread : (s.crypto older).delivered < s.receiveHigh older) :
     t.phase = .closing ∧ out = [.closed .protocolViolation, .streamClosed] := by
   cases h with
-  | writeSecret _ _ _ _ consumed => have := consumed older old; omega
+  | writeSecret _ _ _ _ _ consumed => have := consumed older old; omega
   | unreadWrite => exact ⟨rfl, rfl⟩
 
 /-- RFC 9001 section 4.1.3: TLS bytes join the current sending level only. -/
@@ -1425,13 +1428,14 @@ theorem service_secrets_space {w : Codec} (svc : QuicTlsService w) (off : svc.ze
 discarded: it installs the keys, or closes with PROTOCOL_VIOLATION if an
 older level still has unread data (RFC 9001 section 4.1.3). -/
 theorem read_secret_taken (live : Live s.phase) (later : space ≠ .initial)
+    (negotiated : s.role = .server → s.versionKnown = true)
     (fresh : s.discarded space = false ∧ s.readKeys space = false)
     (sane : ∀ older, (s.crypto older).delivered ≤ s.receiveHigh older) :
     ∃ out t, Step s (.readSecret space) out t := by
   classical
   by_cases consumed : ∀ older : Space, older.rank < space.rank →
       (s.crypto older).delivered = s.receiveHigh older
-  · exact ⟨_, _, .readSecret live later fresh consumed⟩
+  · exact ⟨_, _, .readSecret live later negotiated fresh consumed⟩
   · have unread : ∃ older : Space, older.rank < space.rank ∧
         (s.crypto older).delivered < s.receiveHigh older := by
       apply Classical.byContradiction
@@ -1734,17 +1738,21 @@ theorem service_receive_level {w : Codec} (svc : QuicTlsService w) (run : Run)
 EncryptedExtensions messages without the quic_transport_parameters extension
 MUST close the connection with an error of type 0x016d (equivalent to a
 fatal TLS missing_extension alert". A delivered ClientHello without it ends
-the connection by alert 109 (missing_extension) at the clock value of its
-delivery, by TLS's `QuicTlsService.transportParameters`. -/
+the connection by an alert at the clock value of its delivery, by TLS's
+`QuicTlsService.transportParameters`. The alert is 109 when the extension is
+the hello's only fault (TLS's `missingTransport_fault`); when the hello also
+fails an earlier check, for example supported_versions (RFC 8446 section
+4.2.1, also a MUST), the alert is that check's. -/
 theorem service_missing_parameters {w : Codec} (svc : QuicTlsService w) (run : Run)
     (reads : ReadsInto svc run) (alerts : AlertsOn svc run)
     (delivered : TlsDelivered run space n k
       ⟨(Tls.Body.clientHello ch).msgType, (Tls.Body.clientHello ch).enc⟩)
     (syn : Tls.clientHelloG.syn ch)
     (missing : ¬ TlsEngine.Has ch.exts TlsEngine.transportParametersType) :
-    EndsNow run (n + 1) (fun e => e = .alert 109) :=
-  alerts space n k _ 109 delivered
-    (svc.transportParameters.2.2.1 _ ch (reads space n k _ delivered) syn missing)
+    ∃ a, EndsNow run (n + 1) (fun e => e = .alert a) := by
+  obtain ⟨a, refused⟩ :=
+    svc.transportParameters.2.2.1 _ ch (reads space n k _ delivered) syn missing
+  exact ⟨a.toNat, alerts space n k _ a delivered refused⟩
 
 /-- The same for EncryptedExtensions (RFC 9001 section 8.2). -/
 theorem service_missing_parameters_ee {w : Codec} (svc : QuicTlsService w) (run : Run)
@@ -1758,19 +1766,277 @@ theorem service_missing_parameters_ee {w : Codec} (svc : QuicTlsService w) (run 
     (svc.transportParameters.2.2.2 _ ee (reads space n k _ delivered) syn missing)
 
 /-- The completion half of the fit: the connection takes a handshake
-completion only when TLS reported it (`QuicTlsService.completed`). -/
+completion only from a TLS state with both Finished messages done, and the
+application protocol it carries is the one that state selected
+(`TlsEngine.State.selectedAlpn`, read from the EncryptedExtensions; `none`
+when TLS negotiated no protocol). RFC 9001 sections 4.1.1 and 8.1: the
+application protocol is negotiated by the TLS handshake, so QUIC reports the
+one TLS selected, not any name its own configuration accepts. -/
 def CompletesFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
-  ∀ n protocol, run.event n = .complete true true protocol → svc.completed = true
+  ∀ n protocol, run.event n = .complete true true protocol →
+    ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true ∧
+      c.selectedAlpn = protocol
 
 /-- RFC 9001 section 4.1.1: "the TLS handshake is considered complete when
 the TLS stack has reported that the handshake is complete. This happens when
 the TLS stack has both sent a Finished message and verified the peer's
 Finished message." Under the fit, every completion the connection takes is
-backed by a TLS state with both Finished flags. -/
+backed by a TLS state with both Finished flags, and TLS reported the
+handshake complete. -/
 theorem service_completes {w : Codec} (svc : QuicTlsService w) (run : Run)
     (completes : CompletesFrom svc run) (event : run.event n = .complete true true protocol) :
-    ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true :=
-  svc.complete.mp (completes n protocol event)
+    (∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true) ∧
+      svc.completed = true := by
+  obtain ⟨c, mem, server, client, _⟩ := completes n protocol event
+  exact ⟨⟨c, mem, server, client⟩, svc.complete.mpr ⟨c, mem, server, client⟩⟩
+
+/-- RFC 9001 section 8.1: under the fit, the application protocol of every
+completion is the one a completed TLS state selected. -/
+theorem service_protocol {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (completes : CompletesFrom svc run) (event : run.event n = .complete true true protocol) :
+    ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true ∧
+      c.selectedAlpn = protocol :=
+  completes n protocol event
+
+/-- RFC 9001 section 8.1: when every completed TLS state selected `chosen`,
+a completion carrying another protocol breaks the fit, even when the
+connection's own configuration accepts that protocol (the old fit only
+asked that TLS reported completion). -/
+theorem other_protocol_unfit {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (selected : ∀ c ∈ svc.states, c.serverFinished = true → c.clientFinished = true →
+      c.selectedAlpn = some chosen)
+    (differs : other ≠ chosen) (event : run.event n = .complete true true (some other)) :
+    ¬ CompletesFrom svc run := by
+  intro completes
+  obtain ⟨c, mem, server, client, same⟩ := completes n _ event
+  rw [selected c mem server client] at same
+  exact differs (Option.some.inj same).symm
+
+/-- RFC 9001 section 8.1: the connection establishes with the protocol TLS
+selected. A completion step that establishes (`Step.completeClient`,
+`Step.completeServer`) names a protocol this endpoint accepts, and under the
+fit it is the selection of a completed TLS state. -/
+theorem established_protocol {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (completes : CompletesFrom svc run) (event : run.event n = .complete true true protocol)
+    (step : Step s (.complete true true protocol) out t) (mem : Effect.established ∈ out) :
+    ∃ chosen, protocol = some chosen ∧ chosen ∈ s.config.protocols ∧
+      ∃ c ∈ svc.states, c.serverFinished = true ∧ c.clientFinished = true ∧
+        c.selectedAlpn = some chosen := by
+  obtain ⟨c, cmem, server, client, same⟩ := completes n protocol event
+  have accepted : ∃ chosen, protocol = some chosen ∧ chosen ∈ s.config.protocols := by
+    cases step with
+    | completeClient _ _ _ _ alpn => exact alpn
+    | completeServer _ _ _ _ alpn => exact alpn
+    | missingParameters => simp at mem
+    | noProtocol => simp at mem
+  obtain ⟨chosen, rfl, offered⟩ := accepted
+  exact ⟨chosen, rfl, offered, c, cmem, server, client, same⟩
+
+/-- RFC 9001 section 8.2: the extensions of the peer's handshake message that
+carries quic_transport_parameters: the ClientHello a server takes, the
+EncryptedExtensions a client takes. -/
+def PeerExtensions (receiver : Role) : TlsEngine.Body → Option (List Tls.Extension)
+  | .clientHello ch => if receiver = .server then some ch.exts else none
+  | .encryptedExtensions ee => if receiver = .client then some ee else none
+  | _ => none
+
+/-- The parameters half of the fit: every peer parameter record the
+connection takes is the reading (`ParametersDecode`, from the peer's role) of
+the extension_data of quic_transport_parameters in a peer handshake message
+TLS took. RFC 9001 section 8.2: the transport parameters are carried in that
+extension and authenticated by the handshake; RFC 9000 section 18 gives
+their encoding. -/
+def ParametersFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ n p, run.event n = .parameters p →
+    ∃ level m exts body ps, TlsEngine.QuicEvent.took level m ∈ svc.events ∧
+      PeerExtensions (run.state n).role m = some exts ∧
+      Tls.findExt exts TlsEngine.transportParametersType = some body ∧
+      TransportParametersEnc ps body ∧ ParametersDecode (run.state n).role.peer ps p
+
+/-- RFC 9000 sections 18 and 18.2; RFC 9001 section 8.2: when every peer
+message TLS took carries the same extension_data, whose initial_max_data
+reads `credit`, a parameter record with any other initial_max_data breaks
+the fit. The reading is unique (`transport_parameters_unique`,
+`integer_parameter_unique`), so the connection cannot take a credit the peer
+did not send. -/
+theorem changed_credit_unfit {w : Codec} (svc : QuicTlsService w) (run : Run)
+    {ps0 : List (Nat × List UInt8)} {body0 : List UInt8} {credit : Nat}
+    (encoded : TransportParametersEnc ps0 body0)
+    (reads : IntegerParameter ps0 0x04 credit 0)
+    (alone : ∀ level m exts body, TlsEngine.QuicEvent.took level m ∈ svc.events →
+      PeerExtensions (run.state n).role m = some exts →
+      Tls.findExt exts TlsEngine.transportParametersType = some body → body = body0)
+    (event : run.event n = .parameters p) (changed : p.initialMaxData ≠ credit) :
+    ¬ ParametersFrom svc run := by
+  intro fits
+  obtain ⟨level, m, exts, body, ps, took, peer, found, enc, decode⟩ := fits n p event
+  have same := alone level m exts body took peer found
+  subst same
+  have lists := transport_parameters_unique enc encoded
+  subst lists
+  exact changed (integer_parameter_unique decode.2.2.2.2.2.1 reads)
+
+/-- RFC 9001 section 8.2; RFC 9000 section 18.2: under the fit, the
+initial_max_data the connection takes is the one a peer handshake message
+TLS took carries. -/
+theorem service_credit {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (fits : ParametersFrom svc run) (event : run.event n = .parameters p) :
+    ∃ level m exts body ps, TlsEngine.QuicEvent.took level m ∈ svc.events ∧
+      PeerExtensions (run.state n).role m = some exts ∧
+      Tls.findExt exts TlsEngine.transportParametersType = some body ∧
+      TransportParametersEnc ps body ∧ IntegerParameter ps 0x04 p.initialMaxData 0 := by
+  obtain ⟨level, m, exts, body, ps, took, peer, found, enc, decode⟩ := fits n p event
+  exact ⟨level, m, exts, body, ps, took, peer, found, enc, decode.2.2.2.2.2.1⟩
+
+/-! RFC 9000 section 18: a client's parameters, initial_max_data 1000 and
+initial_source_connection_id `01 02`, as a server reads them. The record
+passes the server's checks (`ParameterValues .server`). The same bytes never
+read as initial_max_data 2000. -/
+
+/-- The sequence of the protocol spec's example. -/
+def sampleParameters : List (Nat × List UInt8) := [(0x04, ofHex "43e8"), (0x0f, ofHex "0102")]
+
+/-- Its bytes. -/
+def sampleBody : List UInt8 := ofHex "040243e80f020102"
+
+/-- The record a server reads from it. -/
+def sampleRecord : Parameters :=
+  { identifiers := [0x04, 0x0f], sourceId := some (ofHex "0102"), originalId := none,
+    retryId := none, resetToken := none, preferredAddress := none, preferredAddresses := [],
+    disableActiveMigration := false, maxIdleTimeout := 0, maxUdpPayload := 65527,
+    ackDelayExponent := 3, maxAckDelay := 25, activeIdLimit := 2, bidiStreams := 0,
+    uniStreams := 0, initialMaxData := 1000, initialMaxStreamDataBidiLocal := 0,
+    initialMaxStreamDataBidiRemote := 0, initialMaxStreamDataUni := 0 }
+
+theorem sample_encoded : TransportParametersEnc sampleParameters sampleBody := by
+  have split : sampleBody = (ofHex "0402" ++ ofHex "43e8") ++
+      ((ofHex "0f02" ++ ofHex "0102") ++ []) := by decide
+  rw [split]
+  exact .cons ⟨ofHex "0402", .cons (b := ofHex "04") ⟨0, by decide⟩
+      (.cons (b := ofHex "02") ⟨0, by decide⟩ .nil), rfl⟩
+    (.cons ⟨ofHex "0f02", .cons (b := ofHex "0f") ⟨0, by decide⟩
+      (.cons (b := ofHex "02") ⟨0, by decide⟩ .nil), rfl⟩ .nil)
+
+theorem sample_decodes : ParametersDecode .client sampleParameters sampleRecord := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨1, by decide⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    ⟨rfl, ?_⟩, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+  intro value found
+  simp [parameterValue, sampleParameters] at found
+
+theorem sample_values : ParameterValues .server sampleRecord := by
+  simp [ParameterValues, sampleRecord]
+  decide
+
+theorem sample_credit : IntegerParameter sampleParameters 0x04 1000 0 := ⟨1, by decide⟩
+
+/-- RFC 9000 section 18.2: the sample bytes never read as initial_max_data
+2000, the credit a fit-breaking record would carry. -/
+theorem sample_not_double (decode : ParametersDecode .client ps p)
+    (encoded : TransportParametersEnc ps sampleBody) : p.initialMaxData ≠ 2000 := by
+  have lists := transport_parameters_unique encoded sample_encoded
+  subst lists
+  have := integer_parameter_unique decode.2.2.2.2.2.1 sample_credit
+  omega
+
+/-- The other half of the parameters fit: the connection takes
+`.unreadableParameters` only for the quic_transport_parameters
+extension_data of a peer handshake message TLS took, when those bytes have
+no reading. -/
+def UnreadableFrom {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ n, run.event n = .unreadableParameters →
+    ∃ level m exts body, TlsEngine.QuicEvent.took level m ∈ svc.events ∧
+      PeerExtensions (run.state n).role m = some exts ∧
+      Tls.findExt exts TlsEngine.transportParametersType = some body ∧
+      Unreadable (run.state n).role.peer body
+
+/-- The stack's wiring of an unreadable body, in the shape of `AlertsOn`:
+when TLS took a peer message the deliveries of step `n` completed, and its
+quic_transport_parameters extension_data has no reading, the stack hands
+the connection `.unreadableParameters` before any further TLS progress and
+at the same clock value. RFC 9000 section 7.4. -/
+def UnreadableOn {w : Codec} (svc : QuicTlsService w) (run : Run) : Prop :=
+  ∀ space n k (b : TlsEngine.Body) exts body,
+    TlsDelivered run space n k ⟨b.msgType, b.enc⟩ →
+    TlsEngine.QuicEvent.took (levelOf space) b ∈ svc.events →
+    PeerExtensions (run.state n).role b = some exts →
+    Tls.findExt exts TlsEngine.transportParametersType = some body →
+    Unreadable (run.state n).role.peer body →
+    EndsNow run (n + 1) (fun e => e = .unreadableParameters)
+
+/-- RFC 9000 sections 7.4 and 20.1: the step closes with
+TRANSPORT_PARAMETER_ERROR and nothing else. -/
+theorem unreadable_closes {s t : Machine} {out : List Effect}
+    (h : Step s .unreadableParameters out t) :
+    ∃ period, out = [.closed .transportParameter, .streamClosed] ∧
+      t = closing s .transportParameter [] period := by
+  cases h with
+  | unreadableParameters _ _ => exact ⟨_, rfl, rfl⟩
+
+/-- RFC 9000 section 7.4: when every quic_transport_parameters body TLS took
+has no reading, a run that takes any `.parameters p` breaks the fit. The
+connection cannot make up a record for bytes that have none. -/
+theorem unreadable_parameters_unfit {w : Codec} (svc : QuicTlsService w) (run : Run)
+    (alone : ∀ level m exts body, TlsEngine.QuicEvent.took level m ∈ svc.events →
+      PeerExtensions (run.state n).role m = some exts →
+      Tls.findExt exts TlsEngine.transportParametersType = some body →
+      Unreadable (run.state n).role.peer body)
+    (event : run.event n = .parameters p) : ¬ ParametersFrom svc run := by
+  intro fits
+  obtain ⟨level, m, exts, body, ps, took, peer, found, enc, decode⟩ := fits n p event
+  exact alone level m exts body took peer found ⟨ps, p, enc, decode⟩
+
+/-- initial_max_data (0x04) with Length 2 and one byte of value. -/
+def truncatedBody : List UInt8 := ofHex "040243"
+
+/-- RFC 9000 section 18, Figure 21: the Length field promises two bytes and
+one follows, so the bytes are no parameter sequence. -/
+theorem truncated_no_sequence : ¬ ∃ ps, TransportParametersEnc ps truncatedBody := by
+  intro ⟨ps, enc⟩
+  generalize e : truncatedBody = x at enc
+  cases enc with
+  | nil => exact absurd e (by decide)
+  | @cons id value b ps bs first rest =>
+    obtain ⟨hd, henc, rfl⟩ := first
+    cases henc with
+    | cons idEnc more =>
+      cases more with
+      | cons lengthEnc done =>
+        cases done
+        have four : VarintEnc 4 (ofHex "04") := ⟨0, by decide⟩
+        have two : VarintEnc 2 (ofHex "02") := ⟨0, by decide⟩
+        have split : truncatedBody = ofHex "04" ++ (ofHex "02" ++ ofHex "43") := by decide
+        rw [split] at e
+        simp only [List.append_nil, List.append_assoc] at e
+        obtain ⟨-, -, afterId⟩ := varint_front four idEnc e
+        obtain ⟨length, -, afterLength⟩ := varint_front two lengthEnc afterId
+        have := congrArg List.length afterLength
+        simp only [List.length_append] at this
+        have one : (ofHex "43").length = 1 := by decide
+        omega
+
+theorem truncated_unreadable (sender : Role) : Unreadable sender truncatedBody :=
+  fun ⟨ps, _, enc, _⟩ => truncated_no_sequence ⟨ps, enc⟩
+
+/-- initial_max_data (0x04) with Length 3: the varint 1000 and one more byte. -/
+def paddedBody : List UInt8 := ofHex "040343e800"
+
+theorem padded_sequence : TransportParametersEnc [(0x04, ofHex "43e800")] paddedBody := by
+  have split : paddedBody = (ofHex "0403" ++ ofHex "43e800") ++ [] := by decide
+  rw [split]
+  exact .cons ⟨ofHex "0403", .cons (b := ofHex "04") ⟨0, by decide⟩
+      (.cons (b := ofHex "03") ⟨0, by decide⟩ .nil), rfl⟩ .nil
+
+/-- RFC 9000 section 18.2: the bytes are a parameter sequence, and its
+initial_max_data is no integer value, so no `Parameters` is their reading. -/
+theorem padded_unreadable (sender : Role) : Unreadable sender paddedBody := by
+  intro ⟨ps, p, enc, decode⟩
+  have lists := transport_parameters_unique enc padded_sequence
+  subst lists
+  have credit : IntegerParameter [(0x04, ofHex "43e800")] 0x04 p.initialMaxData 0 :=
+    decode.2.2.2.2.2.1
+  obtain ⟨k, length, _⟩ : IntegerValue p.initialMaxData (ofHex "43e800") := credit
+  have widths : ∀ k : Fin 4, (ofHex "43e800").length ≠ 2 ^ k.val := by decide
+  exact widths k length
 
 /-- The secrets half of the fit: every read secret the connection installs is
 one TLS handed QUIC for that level in the direction from the peer, and every
@@ -1882,6 +2148,16 @@ def exampleAddress : Address := ⟨[192, 0, 2, 1], 443⟩
 def exampleStart : Machine :=
   initial .client .aes128Gcm exampleConfig [1] (List.replicate 8 7) (List.replicate 8 7) []
     exampleAddress false
+
+/-- RFC 9000 sections 7.4 and 20.1: a client whose peer's extension_data has
+no reading closes with TRANSPORT_PARAMETER_ERROR (0x08) and enters closing. -/
+theorem unreadable_step :
+    Step exampleStart .unreadableParameters [.closed .transportParameter, .streamClosed]
+        (closing exampleStart .transportParameter [] (3 * exampleStart.pto)) ∧
+      (closing exampleStart .transportParameter [] (3 * exampleStart.pto)).phase = .closing ∧
+      (closing exampleStart .transportParameter [] (3 * exampleStart.pto)).closeError =
+        .transportParameter :=
+  ⟨.unreadableParameters (by simp [Live, exampleStart, initial]) (Nat.le_refl _), rfl, rfl⟩
 
 /-- The state after TLS hands the connection the ClientHello. -/
 def exampleWritten : Machine :=
@@ -2086,6 +2362,9 @@ theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
 #print axioms service_missing_parameters
 #print axioms service_missing_parameters_ee
 #print axioms service_completes
+#print axioms service_protocol
+#print axioms other_protocol_unfit
+#print axioms established_protocol
 #print axioms service_secret_events
 #print axioms wrong_level_ends
 #print axioms example_writes
@@ -2097,5 +2376,16 @@ theorem setup_evidence (run : Run) (tls : TlsContract run) {n : Nat}
 #print axioms example_message
 #print axioms example_receive_level
 #print axioms setup_evidence
+#print axioms changed_credit_unfit
+#print axioms service_credit
+#print axioms sample_encoded
+#print axioms sample_decodes
+#print axioms sample_values
+#print axioms sample_not_double
+#print axioms unreadable_closes
+#print axioms unreadable_parameters_unfit
+#print axioms truncated_unreadable
+#print axioms padded_unreadable
+#print axioms unreadable_step
 
 end QuicConnSpec.TlsFit

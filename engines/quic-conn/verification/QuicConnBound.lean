@@ -387,14 +387,14 @@ private theorem receive_bounded {s target : Machine} {p : Packet} {out : List Ef
     simp only [Expected, largest]
   have windowFloor : WindowFloor target p = WindowFloor s p := by
     simp only [WindowFloor, expected, floor, config]
-  have notBlocked : ¬ WindowBlocked s p := fun h => capacity (.inl h)
+  have notBlocked : ¬ WindowBlocked s p := fun h => capacity (.inr (.inl h))
   have notFlight : ¬ (s.role = .server ∧ s.versionKnown = false ∧
-      s.config.firstFlightLimit ≤ s.firstFlight.length) := fun h => capacity (.inr (.inl h))
+      s.config.firstFlightLimit ≤ s.firstFlight.length) := fun h => capacity (.inr (.inr (.inl h)))
   have notPending : ¬ (CarriesStreamFrame p.frames = true ∧
       s.config.pendingLimit ≤ s.pendingStreamPackets.length) :=
-    fun h => capacity (.inr (.inr (.inl h)))
-  have notResponses : ¬ s.config.responseLimit < s.pathResponses.length + ChallengeFrames p.frames :=
     fun h => capacity (.inr (.inr (.inr (.inl h))))
+  have notResponses : ¬ s.config.responseLimit < s.pathResponses.length + ChallengeFrames p.frames :=
+    fun h => capacity (.inr (.inr (.inr (.inr (.inl h)))))
   have window := bounded.window p.space
   have positive : 1 ≤ s.config.receiveWindow := bounded.valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have low := fresh.1
@@ -1042,7 +1042,7 @@ theorem step_known {s t : Machine} {event : Event} {out : List Effect}
       by_cases known : Known s a
       · exact .inl known
       · exact .inr (Classical.byContradiction fun full =>
-          capacity (.inr (.inr (.inr (.inr ⟨e ▸ known, full⟩)))))⟩))
+          capacity (.inr (.inr (.inr (.inr (.inr ⟨e ▸ known, full⟩))))))⟩))
   case send => exact (send_known (by assumption)).weaken (fun _ f => f.elim)
   case clock => exact (expire_known s _).weaken (fun _ f => f.elim)
   case datagram =>
@@ -2097,8 +2097,8 @@ private theorem send_send_bounded (h : SendBounded s) (peers : PeerBounded s)
   cases step with
   | exhaust => exact h.view rfl
   | keysExhausted => exact h.view rfl
-  | send sending keys reserve applicationReady fresh usable nonempty version negotiated framesValid
-      encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly ackPiggyback
+  | send sending keys reserve _ applicationReady fresh usable nonempty version negotiated framesValid
+      encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly ackPiggyback oneAck
       closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom room =>
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ :=
       send_frames_send header.address frames s
@@ -2482,7 +2482,7 @@ theorem step_bounded {s t : Machine} {event : Event} {out : List Effect}
 within the limits of its configuration, whatever the peer and the network send. -/
 theorem reachable_bounded {s : Machine} (reachable : Reachable s) : Bounded s := by
   induction reachable with
-  | start valid choice =>
+  | start valid choice _fits =>
     refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, valid⟩, ?_, ?_, initial_peer valid,
       initial_send _ _ _ _ _ _ _ _ _⟩
     · intro sp; simp [Expected, initial]
@@ -3090,7 +3090,7 @@ one and, once it probes it, the server's preferred one (RFC 9000 sections
 theorem reachable_client_addresses (reachable : Reachable s) (client : s.role = .client) :
     AtMost (Known s) (1 + if s.preferredAttempted then 1 else 0) := by
   induction reachable with
-  | start valid choice =>
+  | start valid choice _fits =>
     rename_i role aead config localId original peer token address validatedToken
     have single : AtMost (fun a : Address => a = address) 1 := by
       intro items distinct members
