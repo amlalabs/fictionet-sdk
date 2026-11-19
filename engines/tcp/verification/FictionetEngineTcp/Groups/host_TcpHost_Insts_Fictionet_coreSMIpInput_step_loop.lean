@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_TcpHost_advance
 public import FictionetEngineTcp.Groups.host_TcpHost_service_loop
 public import FictionetEngineTcp.Groups.host_TcpHost_ip_input_loop
-public import FictionetEngineTcp.Groups.host_TcpHost_call
+public import FictionetEngineTcp.Groups.host_TcpHost_called
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -95,23 +95,22 @@ def host.TcpHost.Insts.Fictionet_coreSMIpInput.step
     host.TcpHost.service fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst WorldInst self1 now1
-  let b := core.option.Option.is_some self2.held
-  let b1 := core.option.Option.is_some self2.unbinding
-  let (self3, did1) ←
-    if b || b1
-    then
-      do
-      let (b2, self4) ←
-        host.TcpHost.retry fictionet_coreendpointsIpInst
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self2 now1
-      ok (self4, did || b2)
-    else ok (self2, did)
-  let (self4, inputs1, did2) ←
+  let (self3, inputs1, did1) ←
     host.TcpHost.Insts.Fictionet_coreSMIpInput.step_loop
       fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
-      fictionet_coreSourceIIpInputInst self3 inputs now1 did1 true
+      fictionet_coreSourceIIpInputInst self2 inputs now1 did true
+  let b := core.option.Option.is_some self3.unbinding
+  let (self4, did2) ←
+    if (self3.holding > 0#usize) || b
+    then
+      do
+      let (b1, self5) ←
+        host.TcpHost.retry fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst self3 now1
+      ok (self5, did1 || b1)
+    else ok (self3, did1)
   if did2
   then ok (some now1, self4, inputs1)
   else ok (self4.earliest, self4, inputs1)

@@ -13,7 +13,7 @@ public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTyp
 public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_SentRing_front
-public import FictionetEngineTcp.Groups.IP_WORK
+public import FictionetEngineTcp.Groups.Tcp_free
 public import FictionetEngineTcp.Groups.host_TcpHost_release
 public import FictionetEngineTcp.Groups.Tcp_settle_loop0
 public import FictionetEngineTcp.Groups.rules_Tcp_zero_window_probe
@@ -155,8 +155,12 @@ def host.TcpHost.above
   Result ((Option (types.Command B)) × (host.TcpHost P B W N M H SLOTS SENT
     SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
   := do
+  let self1 ←
+    host.TcpHost.serve fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst WorldInst self «at» now
   let (o, get_mut_back) ←
-    fictionet_core.table.Table.get_mut self.connections «at»
+    fictionet_core.table.Table.get_mut self1.connections «at»
   let (t, one) ←
     match o with
     | none => let t1 := get_mut_back none
@@ -172,12 +176,12 @@ def host.TcpHost.above
           call)
       let t2 := get_mut_back (some { row with engine := t1 })
       ok (t2, one1)
-  let self1 ←
+  let self2 ←
     host.TcpHost.after fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst WorldInst { self with connections := t } «at»
+      corecloneCloneInst WorldInst { self1 with connections := t } «at»
   match one with
-  | none => ok (none, self1)
-  | some d => ok (some d, self1)
+  | none => ok (none, self2)
+  | some d => ok (some d, self2)
 
 end fictionet_engine_tcp

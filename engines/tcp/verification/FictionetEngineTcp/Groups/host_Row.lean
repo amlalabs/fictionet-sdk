@@ -22,8 +22,9 @@ set_option maxRecDepth 8192
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::Row]
     Source: 'engines/tcp/src/host/mod.rs' -/
-structure host.Row (E : Type _) where
+structure host.Row (E : Type _) (C : Type _) where
   engine : E
+  held : Option C
   origin : Option fictionet_core.endpoints.Binding
   counted : Bool
   sending : Bool

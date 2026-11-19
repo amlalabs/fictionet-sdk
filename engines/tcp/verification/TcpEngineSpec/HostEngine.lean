@@ -260,14 +260,103 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
       HostEngineStep src e { e with
         host := e.host.abortChildren p.binding choice,
         parked := e.parked.filter (fun q => q.binding != p.binding) }
-  /-- Every other spec step, as the spec takes it: OPEN, commands, ICMP,
-  path MTU, ticks, probes, recovery and draining. A recovery forgets the
-  parked endpoints with the listeners. -/
-  | other (e : HostEngine) (h' : Host) (s : HostStep src e.host h')
-      (notReceive : ∀ i c, h' ≠ e.host.receive i
-        ((src.forPair i.pair).at (match e.host.connectionFor i with
-          | some row => row.engine.tcb.now | none => e.host.now)) c) :
-      HostEngineStep src e { e with host := h' }
+  /-- An unbind that waits: the half-open children in `cs`, in their
+  connection-list order, take their ABORT; the others had no room for it
+  yet, so the endpoint stays bound and the unbind is offered again on a
+  later step, where `unbind` or `unbindParked` ends it (the Rust
+  `TcpHost::unbinding`, T0 04:52). -/
+  | unbindWaiting (e : HostEngine) (b : Binding) (cs : List Connection) (choice : Choice)
+      (bound : e.host.listens b ∨ ∃ p ∈ e.parked, p.binding = b)
+      (children : cs.Sublist (e.host.connections.filter (fun c =>
+        decide (c.listener = some b) && decide (c.engine.tcb.state = .synReceived))))
+      (allowed : HostChoice e.host choice)
+      (batch : ∀ c ∈ e.host.connections, c.engine.tcb.batchPending = false) :
+      HostEngineStep src e { e with
+        host := cs.foldl (fun next c => next.command c.name .reset (2 ^ 32) choice) e.host }
+  /-- `HostStep.open`, at the host the engine carries. -/
+  | «open» (e : HostEngine) («name» : Nat) (binding : Binding) (active : Bool) (config : Tcb)
+      (iss : Int) (choice : Choice)
+      (settings : ValidConfig config) (allowed : Allowed config choice)
+      (fresh : e.host.OpenFresh src binding active iss)
+      (cycle : active = true → (Event.activeOpen iss false).IssInCycle) :
+      HostEngineStep src e { e with host := e.host.open «name» binding active config iss choice }
+  /-- `HostStep.command`, at the host the engine carries. -/
+  | command (e : HostEngine) («name» : Nat) (ev : Event) (iss : Int) (choice : Choice)
+      (kind : commandEvent ev = true) (allowed : HostChoice e.host choice)
+      (eventFresh : ∀ c ∈ e.host.connections, c.name = «name» →
+        ev.freshIss (src.forPair c.engine.pair) c.engine.tcb.now)
+      (batch : ∀ c ∈ e.host.connections, c.engine.tcb.batchPending = false ∨ ev = .finishBatch)
+      (fresh : e.host.CommandFresh src «name» ev iss) (cycle : ev.IssInCycle)
+      (openCycle : ∀ l, e.host.connections.find? (fun c => c.name == «name») = none →
+        e.host.listeners.find? (fun old => old.name == «name») = some l →
+        (∃ span urgent, ev = .write span urgent) →
+        (Event.activeOpen iss false).IssInCycle) :
+      HostEngineStep src e { e with host := e.host.command «name» ev iss choice }
+  /-- `HostStep.icmp`, at the host the engine carries. -/
+  | icmp (e : HostEngine) (pair : SocketPair) (error : IcmpError) (choice : Choice)
+      (allowed : HostChoice e.host choice)
+      (batch : ∀ c ∈ e.host.connections, c.engine.tcb.batchPending = false) :
+      HostEngineStep src e { e with host := e.host.icmp pair error choice }
+  /-- `HostStep.pathMtu`, at the host the engine carries. -/
+  | pathMtu (e : HostEngine) (pair : SocketPair) (mtu : Nat) (choice : Choice)
+      (allowed : HostChoice e.host choice)
+      (batch : ∀ c ∈ e.host.connections, c.engine.pair = pair →
+        c.engine.tcb.batchPending = false) :
+      HostEngineStep src e { e with host := (e.host.connections.foldl (fun updated c =>
+        if c.engine.pair = pair then updated.collect { c with
+          engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now (.pathMtu mtu)) }
+        else updated)
+        { e.host with ip := { e.host.ip with pathMtu := fun destination =>
+          if destination = pair then mtu else e.host.ip.pathMtu destination } }) }
+  /-- `HostStep.advance`, at the host the engine carries. -/
+  | advance (e : HostEngine) (milliseconds : Nat) :
+      HostEngineStep src e { e with host := { e.host with
+        now := e.host.now + milliseconds,
+        listeners := e.host.listeners.map (fun l => { l with
+          tcb := advance l.tcb (e.host.now + milliseconds) }) } }
+  /-- `HostStep.tick`, at the host the engine carries. -/
+  | tick (e : HostEngine) (c : Connection) (target : Tick) (last : Engine)
+      (member : c ∈ e.host.connections) (batch : c.engine.tcb.batchPending = false)
+      (forward : c.engine.tcb.now ≤ target) (reached : target ≤ e.host.now)
+      (timers : TimerAdvance c.engine target last) :
+      HostEngineStep src e { e with host := e.host.collect { c with engine := last } }
+  /-- `HostStep.probePath`, at the host the engine carries. -/
+  | probePath (e : HostEngine) (c : Connection) (mtu : Nat) (choice : Choice)
+      (member : c ∈ e.host.connections) (allowed : Allowed c.engine.tcb choice)
+      (batch : c.engine.tcb.batchPending = false) :
+      HostEngineStep src e { e with host := e.host.collect { c with
+        engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now (.probePath mtu)) } }
+  /-- `HostStep.recover`, at the host the engine carries. The listener
+  table goes with the listeners, parked endpoints included (the Rust
+  `recover` empties it). -/
+  | recover (e : HostEngine) :
+      HostEngineStep src e { e with
+        host := { e.host with
+          connections := [], listeners := [], ipPending := [],
+          quietUntil := some (e.host.now + seconds 120) },
+        parked := [] }
+  /-- `HostStep.illegalOptions`, at the host the engine carries. -/
+  | illegalOptions (e : HostEngine) (c : Connection) (choice : Choice)
+      (member : c ∈ e.host.connections) (allowed : Allowed c.engine.tcb choice)
+      (batch : c.engine.tcb.batchPending = false) :
+      HostEngineStep src e { e with host := e.host.collect { c with
+        engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now .illegalOptions) } }
+  /-- `HostStep.drainIp`, at the host the engine carries. -/
+  | drainIp (e : HostEngine) (c : Connection) (member : c ∈ e.host.connections) :
+      HostEngineStep src e { e with
+        host := e.host.mapConnection c.name (fun x => { x with ipQueue := x.ipQueue.drop 1 }) }
+  /-- `HostStep.drainIpPending`, at the host the engine carries. -/
+  | drainIpPending (e : HostEngine) (i : Nat) (lt : i < e.host.ipPending.length) :
+      HostEngineStep src e { e with
+        host := { e.host with ipPending := dropPendingIpAt e.host.ipPending i } }
+  /-- `HostStep.drainUser`, at the host the engine carries. -/
+  | drainUser (e : HostEngine) (c : Connection) (member : c ∈ e.host.connections) :
+      HostEngineStep src e { e with
+        host := e.host.mapConnection c.name (fun x => { x with userQueue := x.userQueue.drop 1 }) }
+  /-- `HostStep.drainUserPending`, at the host the engine carries. -/
+  | drainUserPending (e : HostEngine) (i : Nat) (lt : i < e.host.userPending.length) :
+      HostEngineStep src e { e with
+        host := { e.host with userPending := dropHeadAt e.host.userPending i } }
 
 /-- Every host engine step is a finite run of spec host steps of the
 host it carries. -/
@@ -309,8 +398,35 @@ theorem HostEngineStep.refines {src : IssSource} {e e' : HostEngine}
     exact aborts.trans close
   | unbindParked p choice _ _ allowed batch =>
     exact (abortChildren_steps src choice _ e.host allowed batch).1
-  | other h2 s _ =>
-    exact .step s (.refl _)
+  | unbindWaiting b cs choice _ _ allowed batch =>
+    exact (abortChildren_steps src choice cs e.host allowed batch).1
+  | «open» n binding active config iss choice settings allowed fresh cycle =>
+    exact .step (.open _ n binding active config iss choice settings allowed fresh cycle) (.refl _)
+  | command n ev iss choice kind allowed eventFresh batch fresh cycle openCycle =>
+    exact .step (.command _ n ev iss choice kind allowed eventFresh batch fresh cycle openCycle)
+      (.refl _)
+  | icmp pair error choice allowed batch =>
+    exact .step (.icmp _ pair error choice allowed batch) (.refl _)
+  | pathMtu pair mtu choice allowed batch =>
+    exact .step (.pathMtu _ pair mtu choice allowed batch) (.refl _)
+  | advance milliseconds =>
+    exact .step (.advance _ milliseconds) (.refl _)
+  | tick c target last member batch forward reached timers =>
+    exact .step (.tick _ c target last member batch forward reached timers) (.refl _)
+  | probePath c mtu choice member allowed batch =>
+    exact .step (.probePath _ c mtu choice member allowed batch) (.refl _)
+  | recover =>
+    exact .step (.recover _) (.refl _)
+  | illegalOptions c choice member allowed batch =>
+    exact .step (.illegalOptions _ c choice member allowed batch) (.refl _)
+  | drainIp c member =>
+    exact .step (.drainIp _ c member) (.refl _)
+  | drainIpPending i lt =>
+    exact .step (.drainIpPending _ i lt) (.refl _)
+  | drainUser c member =>
+    exact .step (.drainUser _ c member) (.refl _)
+  | drainUserPending i lt =>
+    exact .step (.drainUserPending _ i lt) (.refl _)
 
 /-- A run of host engine steps is a run of spec host steps. -/
 inductive HostEngineRun (src : IssSource) : HostEngine → HostEngine → Prop where
@@ -481,8 +597,8 @@ theorem Host.collect_reorders (h : Host) (c d : Connection) (names : c.name ≠ 
 def Host.ClocksBehind (h : Host) : Prop :=
   ∀ c ∈ h.connections, c.engine.tcb.now ≤ h.now
 
-private theorem pendIp_clocks (h : Host) (q : List IpOutput) :
-    (h.pendIp q).ClocksBehind ↔ h.ClocksBehind := by
+private theorem pendIp_clocks (h : Host) (d : UInt8) (r : Nat) (q : List IpOutput) :
+    (h.pendIp d r q).ClocksBehind ↔ h.ClocksBehind := by
   cases q <;> rfl
 
 private theorem pendUser_clocks (h : Host) (q : List (Nat × Effect)) :
@@ -497,10 +613,11 @@ theorem Host.collect_clocks (h : Host) (c : Connection) (behind : h.ClocksBehind
     (clock : c.engine.tcb.now ≤ h.now) : (h.collect c).ClocksBehind := by
   unfold Host.collect
   split
-  · have kept : ((({ h with connections := h.connections.filter (fun old => old.name != c.name) } : Host).pendIp c.engine.ipQueue).pendUser
+  · have kept : ((({ h with connections := h.connections.filter (fun old => old.name != c.name) } : Host).pendIp c.engine.tcb.diffserv
+        c.engine.tcb.receiverLimit c.engine.ipQueue).pendUser
         (c.engine.userQueue.map (fun e => (c.name, e)))).ClocksBehind := by
       apply (pendUser_clocks _ _).mpr
-      apply (pendIp_clocks _ _).mpr
+      apply (pendIp_clocks _ _ _ _).mpr
       intro d member
       exact behind d (List.mem_filter.mp member).1
     split
@@ -561,7 +678,7 @@ theorem Host.receive_clocks (h : Host) (i : Incoming) (iss : Int) (choice : Choi
         · exact behind
         rw [enqueue_now, (step_framed _ _ _ _).1]
         exact (Nat.max_self _).le
-      · exact (pendIp_clocks _ _).mpr behind
+      · exact (pendIp_clocks _ _ _ _).mpr behind
 
 theorem Host.command_clocks (h : Host) («name» : Nat) (ev : Event) (iss : Int)
     (choice : Choice) (behind : h.ClocksBehind) :

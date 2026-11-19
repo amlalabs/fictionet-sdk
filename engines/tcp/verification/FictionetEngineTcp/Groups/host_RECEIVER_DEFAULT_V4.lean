@@ -18,8 +18,8 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::host::RECEIVER_DEFAULT]
+/-- [fictionet_engine_tcp::host::RECEIVER_DEFAULT_V4]
     Source: 'engines/tcp/src/host/mod.rs' -/
-@[global_simps, irreducible] def host.RECEIVER_DEFAULT : Std.U32 := 576#u32
+@[global_simps, irreducible] def host.RECEIVER_DEFAULT_V4 : Std.U32 := 576#u32
 
 end fictionet_engine_tcp

@@ -23,7 +23,7 @@ public import FictionetEngineTcp.Groups.host_local_binding
 public import FictionetEngineTcp.Groups.host_Outbound
 public import FictionetEngineTcp.Groups.host_TcpHost_ephemeral_ports
 public import FictionetEngineTcp.Groups.host_TcpHost_path
-public import FictionetEngineTcp.Groups.valid_retries
+public import FictionetEngineTcp.Groups.valid_segments
 public import FictionetEngineTcp.Groups.Tcp_room_above
 public import FictionetEngineTcp.Groups.host_TcpHost_iss_offset
 public import FictionetEngineTcp.Groups.host_TcpHost_quiet
@@ -272,13 +272,14 @@ def host.TcpHost.open_active
             ({ «local», remote } : host.SocketPair)
             ({
                engine,
+               held := none,
                origin := none,
                counted := false,
                sending := false,
                retired := false,
                wake := none
              } : host.Row (Tcp B (host.Keyed W) SLOTS SENT SACK_WORDS RECV
-            RECV_WORDS IPQ USERQ DEFER))
+            RECV_WORDS IPQ USERQ DEFER) (types.Command B))
         match r1 with
         | core.result.Result.Ok «at» =>
           let (b1, h) ←

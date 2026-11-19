@@ -13,6 +13,7 @@ public import FictionetEngineTcp.Groups.host_index_Hashed_remove_loop
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.Config
+public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.host_CallError
 public import FictionetEngineTcp.Groups.host_Config
 public import FictionetEngineTcp.Groups.host_Listener
@@ -96,9 +97,9 @@ def host.TcpHost.recover_loop2
   Result (P × host.Config × (host.Settings W) ×
     (fictionet_core.endpoints.Endpoints host.Listener N) ×
     (fictionet_core.table.Table host.SocketPair (host.Row (Tcp B (host.Keyed W)
-    SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M) ×
-    (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize)
-    × Std.U32 × (Option host.Answer) × Bool × (Option
+    SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B))
+    M) × (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8
+    32#usize) × Std.U32 × (Option host.Answer) × Bool × (Option
     fictionet_core.endpoints.Binding) × (fictionet_core.queue.Queue Std.Usize
     M) × Std.U64 × (Array Std.U64 8#usize))
   := do
@@ -148,7 +149,7 @@ def host.TcpHost.recover
       report := none,
       report_turn := b,
       pending := none,
-      held := none,
+      holding := 0#usize,
       unbinding := o1,
       located := none,
       sending := q,

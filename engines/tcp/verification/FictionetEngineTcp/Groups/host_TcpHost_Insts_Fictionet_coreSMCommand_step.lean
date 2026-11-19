@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_TcpHost_advance
 public import FictionetEngineTcp.Groups.host_TcpHost_service_loop
-public import FictionetEngineTcp.Groups.host_TcpHost_call
+public import FictionetEngineTcp.Groups.host_TcpHost_called
 public import FictionetEngineTcp.Groups.host_TcpHost_max_sizes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -60,9 +60,8 @@ def host.TcpHost.Insts.Fictionet_coreSMCommand.step
       corecloneCloneInst WorldInst self2 now1
   let b2 := core.option.Option.is_some self3.answer
   let b3 := core.option.Option.is_some self3.pending
-  let b4 := core.option.Option.is_some self3.held
-  let b5 := core.option.Option.is_some self3.unbinding
-  if ((b2 || b3) || b4) || b5
+  let b4 := core.option.Option.is_some self3.unbinding
+  if (b2 || b3) || b4
   then
     if b || b1
     then ok (some now1, self3, inputs)
