@@ -794,6 +794,8 @@ def exampleServerConfig : fictionet_engine_http3.Config where
   maximum_unknown_bytes := 1024#u64
   maximum_local_streams := 4#u64
   idempotent_empty := false
+  table_capacity_bytes := 0#u64
+  blocked_streams_max := 0#u64
 
 theorem exampleServerConfig_rel : ConfigRel exampleServerConfig serverConfig where
   role := rfl
@@ -810,6 +812,8 @@ theorem exampleServerConfig_rel : ConfigRel exampleServerConfig serverConfig whe
   unknownBytes := rfl
   localStreams := rfl
   idempotent := by simp [Http3Engine.Examples.config, serverConfig, exampleServerConfig]
+  table := by decide
+  blocked := by decide
 
 /-- `new` returns the example server at the sizes its configuration needs:
 110 rows (100 peer requests, 3 peer unidirectional streams, 4 local
@@ -826,7 +830,7 @@ theorem example_server_new : ∃ s : Engine 110#usize 27#usize 16#usize,
     apply hs
     refine ⟨?_, ?_, ?_, ?_⟩
     · simp [ScalarValid, serverConfig, Http3Engine.Examples.config]
-    · exact ⟨by decide, by decide, by decide, by decide⟩
+    · exact ⟨by decide, by decide, by decide, by decide, by decide⟩
     · refine ⟨?_, ?_, ?_, by decide, by decide⟩
       · simp [Output.startupCharge, capacity, exampleServerConfig, serverConfig, Http3Engine.Examples.config]
       · simp only [Output.receiveCharge, capacity, exampleServerConfig]

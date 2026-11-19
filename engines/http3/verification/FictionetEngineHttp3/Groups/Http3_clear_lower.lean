@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
-public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
 public import FictionetEngineHttp3.Groups.Push
 public import FictionetEngineHttp3.Groups.mandatory
 public import FictionetEngineHttp3.Groups.Http3
@@ -96,7 +96,8 @@ def Http3.restart
         peer_goaway := none,
         peer_maximum_push := none,
         sent_goaway := none,
-        sent_maximum_push := none
+        sent_maximum_push := none,
+        insert_count := 0#u64
     }
 
 end fictionet_engine_http3

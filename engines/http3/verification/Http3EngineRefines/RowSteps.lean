@@ -65,6 +65,10 @@ theorem is_ignored_spec (k : fictionet_engine_http3.Kind) :
     fictionet_engine_http3.is_ignored k = ok (decide (kind k = .ignored)) := by
   cases k <;> rfl
 
+theorem has_pending_spec (p : fictionet_engine_http3.Pending) :
+    fictionet_engine_http3.has_pending p = ok (decide (pendingOf p ≠ [])) := by
+  cases p <;> rfl
+
 theorem is_prefix_spec (k : fictionet_engine_http3.Kind) :
     fictionet_engine_http3.is_prefix k = ok (decide (kind k = .prefix)) := by
   cases k <;> rfl
@@ -173,7 +177,8 @@ theorem core_rows (h : Core c s a) (r' : fictionet_engine_http3.rows.Rows fictio
     (hlc : ∀ id r, st id = some r → Http3Engine.localStreamId c id = true →
       r.kind = .control ∨ r.kind = .encoder ∨ r.kind = .decoder)
     (hbound : Http3Engine.peerRowCount c { a with streams := st, streamIds := ids } true ≤ c.maxBidirectional ∧
-      Http3Engine.peerRowCount c { a with streams := st, streamIds := ids } false ≤ c.maxUnidirectional) :
+      Http3Engine.peerRowCount c { a with streams := st, streamIds := ids } false ≤ c.maxUnidirectional)
+    (hpend : ∀ id r, st id = some r → r.pending ≠ [] → r.kind = .request ∧ r.receivingOpen = true) :
     Core c { s with rows := r', peer_bidi := pb, peer_uni := pu }
       { a with streams := st, streamIds := ids } := by
   exact { h with
@@ -185,7 +190,24 @@ theorem core_rows (h : Core c s a) (r' : fictionet_engine_http3.rows.Rows fictio
     clientRequests := hcr
     requestsOpen := hro
     localCritical := hlc
-    peerBound := hbound }
+    peerBound := hbound
+    pendingRows := hpend }
+
+/-- A held row with a section begun is a request row that still receives
+(`Core.pendingRows`). -/
+theorem held_pending (h : Core c s a) {rs : Entries} (hnd : (rs.map (·.1.val)).Nodup)
+    (hst : ∀ id, a.streams id = lookup rs id) (k : Nat) (hk : k < rs.length) :
+    pendingOf rs[k].2.pending ≠ [] → kind rs[k].2.kind = .request ∧ rs[k].2.receiving_open = true := by
+  intro hp
+  have := h.pendingRows _ _ (by rw [hst]; exact lookup_at rs hnd k hk) (by simpa [row] using hp)
+  simpa [row] using this
+
+/-- A held row with no request kind has no section begun. -/
+theorem held_empty (h : Core c s a) {rs : Entries} (hnd : (rs.map (·.1.val)).Nodup)
+    (hst : ∀ id, a.streams id = lookup rs id) (k : Nat) (hk : k < rs.length)
+    (hkind : kind rs[k].2.kind ≠ .request) : pendingOf rs[k].2.pending = [] := by
+  by_contra hp
+  exact hkind (held_pending h hnd hst k hk hp).1
 
 /-- A held row written in place (`Rows.set`) is `putStream` of that row.
 Whether it is a request row does not change, and a request row still
@@ -197,7 +219,8 @@ theorem set_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows r
     (hkind : (kind v.kind == .request) = (kind rs[k.val].2.kind == .request))
     (hopen : kind v.kind = .request → v.receiving_open = true → v.receiving_abandoned = false)
     (hloc : Http3Engine.localStreamId c rs[k.val].1.val = true →
-      kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) :
+      kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder)
+    (hpend : pendingOf v.pending ≠ [] → kind v.kind = .request ∧ v.receiving_open = true) :
     ∃ r', fictionet_engine_http3.rows.Rows.set fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows k v = ok r' ∧
       Core c { s with rows := r' } (Http3Engine.putStream a rs[k.val].1.val (row v)) := by
   obtain ⟨r', hr', hh⟩ := Http3Rows.set_spec _ s.rows rs hrs k hk v
@@ -251,5 +274,11 @@ theorem set_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows r
         simpa [row] using hloc hl
       · simp only [hx, ↓reduceIte] at hs; exact h.localCritical id r hs hl)
     h.peerBound
+    (fun id r hs hp => by
+      by_cases hx : id = rs[k.val].1.val
+      · simp only [hx, ↓reduceIte, Option.some.injEq] at hs
+        subst hs
+        simpa [row] using hpend (by simpa [row] using hp)
+      · simp only [hx, ↓reduceIte] at hs; exact h.pendingRows id r hs hp)
 
 end Http3EngineRefines

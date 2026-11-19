@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.VARINT_MAX
 public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.mandatory
@@ -57,7 +57,8 @@ def Http3.prepare_abort
             (self.config.decoder_required
             &&
             (¬
-            found.decoding_abandoned)))
+            found.decoding_abandoned))),
+        pending := Pending.Empty
     } (self.config.decoder_required && (¬ found.decoding_abandoned)),
     { self.charge with mandatory := i1, upper := i2, upper_items := i3 })
 

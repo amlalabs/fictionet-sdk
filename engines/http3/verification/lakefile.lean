@@ -3,6 +3,7 @@ open Lake DSL
 
 require protoHttp3Spec from "../../../protocols/http3/verification/spec"
 require protoQpackSpec from "../../../protocols/qpack/verification/spec"
+require protoQpack from "../../../protocols/qpack/verification"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))

@@ -52,7 +52,8 @@ public import FictionetProtoQpack.Groups.qpack_EncoderStream_Insts_Fictionet_cod
 public import FictionetProtoQpack.Groups.qpack_DecoderInstruction
 public import FictionetProtoQpack.Groups.qpack_Prefix
 public import FictionetProtoQpack.Groups.qpack_Base
-public import FictionetProtoQpack.Groups.qpack_Prefix_base_closure
+public import FictionetProtoQpack.Groups.qpack_required_insert_count
+public import FictionetProtoQpack.Groups.qpack_base_of
 public import FictionetProtoQpack.Groups.qpack_Prefix_of
 public import FictionetProtoQpack.Groups.qpack_Section
 public import FictionetProtoQpack.Groups.qpack_Kind

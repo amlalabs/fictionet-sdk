@@ -187,6 +187,13 @@ theorem peer_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).Nod
       by_cases hd : w.val % 4 < 2
       · simp only [hd, decide_true, ↓reduceIte] at credit ⊢; simp; omega
       · simp only [hd, decide_false, ↓reduceIte] at credit ⊢; simp; omega)
+    (fun id r hs hp => by
+      by_cases hx : id = w.val
+      · simp only [hx, ↓reduceIte, Option.some.injEq] at hs
+        subst hs
+        rw [hv] at hp
+        by_cases hd : w.val % 4 < 2 <;> simp [peerRow, hd] at hp
+      · simp only [hx, ↓reduceIte] at hs; exact h.pendingRows id r hs hp)
 
 theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStreamId c w.val = false)
     (habs : a.streams w.val = none) (credit : Http3Engine.PeerOpenCredit c a w.val)
@@ -202,7 +209,7 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
   unfold Http3Engine.PeerOpenCredit at credit
   rw [peerRowCount_eq] at credit hpb0 hpu0
   by_cases hd : w.val % 4 < 2
-  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Request, false, true, true, false, false, false, false, false⟩ room
+  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Request, false, true, true, false, false, false, false, false, .Empty⟩ room
     simp only [hd, decide_true, ↓reduceIte] at credit
     have hmb := u64_val_lt s.config.max_bidirectional
     rw [h.config.maxBidirectional] at credit
@@ -212,11 +219,11 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
       rw [hr']
       simp only [bind_ok, hpb]
       rfl
-    · have := peer_core h rs hnd hids hst w ⟨.Request, false, true, true, false, false, false, false, false⟩ habs hpeer credit'
+    · have := peer_core h rs hnd hids hst w ⟨.Request, false, true, true, false, false, false, false, false, .Empty⟩ habs hpeer credit'
         (by simp [hd, peerRow, row, kind]) server r' hh pb s.peer_uni
         (by simp [hd, hpbv]) (by simp [hd])
       simpa [hd, peerRow, row, kind] using this
-  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Prefix, false, true, false, false, false, false, false, false⟩ room
+  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Prefix, false, true, false, false, false, false, false, false, .Empty⟩ room
     simp only [hd, decide_false, ↓reduceIte] at credit
     have hmu := u64_val_lt s.config.max_unidirectional
     rw [h.config.maxUnidirectional] at credit
@@ -226,7 +233,7 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
       rw [hr']
       simp only [bind_ok, hpu]
       rfl
-    · have := peer_core h rs hnd hids hst w ⟨.Prefix, false, true, false, false, false, false, false, false⟩ habs hpeer credit'
+    · have := peer_core h rs hnd hids hst w ⟨.Prefix, false, true, false, false, false, false, false, false, .Empty⟩ habs hpeer credit'
         (by simp [hd, peerRow, row, kind]) server r' hh s.peer_bidi pu
         (by simp [hd]) (by simp [hd, hpuv])
       simpa [hd, peerRow, row, kind] using this

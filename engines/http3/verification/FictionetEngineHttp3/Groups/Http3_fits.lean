@@ -28,13 +28,14 @@ def Http3.fits
   :
   Result Bool
   := do
-  if (((((((((config.capacity.lower <= VARINT_MAX) &&
+  if ((((((((((config.capacity.lower <= VARINT_MAX) &&
     (config.capacity.mandatory <= VARINT_MAX)) && (config.capacity.upper <=
     VARINT_MAX)) && (config.capacity.lower_items <= VARINT_MAX)) &&
     (config.capacity.upper_items <= VARINT_MAX)) && (config.settings_count <=
     VARINT_MAX)) && (config.field_max <= VARINT_MAX)) &&
     (config.max_bidirectional <= VARINT_MAX)) && (config.max_unidirectional <=
-    VARINT_MAX)) && (config.maximum_local_streams <= VARINT_MAX)
+    VARINT_MAX)) && (config.maximum_local_streams <= VARINT_MAX)) &&
+    (config.table_capacity_bytes <= VARINT_MAX)
   then
     let i ← config.settings_count + 9#u64
     let i1 ← config.field_max + 2#u64

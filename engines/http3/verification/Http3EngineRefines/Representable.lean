@@ -28,7 +28,8 @@ variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LO
 def Covered : Http3Engine.Event → Prop
   | .sendOpportunity | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .retireStream _
   | .opened _ _ | .openFailed _ _ | .earlyOutcome _ _ | .earlyRestarted _ _ | .transportClosed _
-  | .peerOpen _ | .prefix _ _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _
+  | .peerOpen _ | .prefix _ _ _ | .sectionRequired _ _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _
+  | .stop _ _
   | .unknownData _ _
   | .increasePush _ | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .feedback _ | .gracefulClose
   | .tick _
@@ -271,6 +272,19 @@ theorem step_representable (h : Rel c s a) {e : Http3Engine.Event} {a' : Http3En
       | frame _ raw limits r _ _ _ found source tb lb dec ready =>
         obtain ⟨f, hf⟩ := frame_named tb lb dec hsec hdata
         exact ⟨.Frame (u64Of id (stream_lt h.toCore found)) f d, _, x, rp, hf, by simp [u64Of_val]⟩
+    · rename_i id push enc
+      cases cs with
+      | sectionRequired _ _ _ pb source _ =>
+        obtain ⟨r, hs, _⟩ := source
+        have henc : enc < 2 ^ 64 := by simpa [Http3Engine.Interface.InDomain] using dom
+        cases push with
+        | none =>
+          exact ⟨.SectionRequired (u64Of id (stream_lt h.toCore hs)) none (u64Of enc henc),
+            by simp [EventRel, u64Of_val]⟩
+        | some p =>
+          have hp : p < 2 ^ 64 := varint_lt (pb p rfl)
+          exact ⟨.SectionRequired (u64Of id (stream_lt h.toCore hs)) (some (u64Of p hp)) (u64Of enc henc),
+            by simp [EventRel, u64Of_val]⟩
     · rename_i id i
       cases cs with
       | decoder _ _ source =>

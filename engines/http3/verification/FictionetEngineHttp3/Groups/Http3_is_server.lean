@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Rejection
@@ -184,5 +184,11 @@ def Http3.commit
       (Lower.MaxPushId stream push)
   | Transition.PushCancelled «at» push =>
     Http3.cancel_remembered self «at» push
+  | Transition.SectionRequired «at» row =>
+    let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
+    ok { self with rows := r }
+  | Transition.Truncated «at» row =>
+    let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
+    Http3.connection_error { self with rows := r } Error.Frame
 
 end fictionet_engine_http3

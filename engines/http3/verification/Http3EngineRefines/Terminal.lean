@@ -37,6 +37,7 @@ theorem stop_receiving_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Hol
     (fun hl => by
       have := h.localCritical _ _ (by rw [hst]; exact lookup_at rs hnd k.val hk) hl
       simpa [row] using this)
+    (fun hp => absurd (held_empty h hnd hst k.val hk hq) hp)
   refine ⟨{ s with rows := r' }, ?_, rfl, rfl, hc⟩
   unfold Http3.stop_receiving
   rw [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok, hr', bind_ok]
@@ -49,6 +50,60 @@ theorem kind_cases (k : fictionet_engine_http3.Kind) :
     (kind k = .control ∨ kind k = .encoder ∨ kind k = .decoder) ∨
     (kind k = .prefix ∨ kind k = .pushPrefix ∨ kind k = .ignored) ∨ kind k = .request := by
   cases k <;> simp [kind]
+
+/-- The row whose FIN cut its field section short: it stops receiving and
+forgets the section. -/
+def truncRow (v : fictionet_engine_http3.Row) : fictionet_engine_http3.Row :=
+  { v with receiving_open := false, pending := .Empty }
+
+/-- `receiveFinish` of a row inside a field section: H3_FRAME_ERROR after
+the row stops receiving and forgets the section (RFC 9114 section 7.1). -/
+theorem finish_truncated_eq {w : Nat} {v : fictionet_engine_http3.Row}
+    (hs : a.streams w = some (row v)) (ho : v.receiving_open = true) (hpe : pendingOf v.pending ≠ []) :
+    Http3Engine.receiveFinish c a w =
+      Http3Engine.connectionError (Http3Engine.putStream a w (row (truncRow v))) (error .Frame) := by
+  have hrow : { row v with receivingOpen := false, pending := [] } = row (truncRow v) := by
+    cases hra : v.receiving_abandoned <;> simp [row, truncRow, hra]
+  cases hp : v.pending with
+  | Empty => simp [hp, pendingOf] at hpe
+  | Required r =>
+    simp only [Http3Engine.receiveFinish, hs, row, ho, hp, pendingOf]
+    simp only [row, hp, pendingOf] at hrow
+    simp [hrow, error]
+  | Started r =>
+    simp only [Http3Engine.receiveFinish, hs, row, ho, hp, pendingOf]
+    simp only [row, hp, pendingOf] at hrow
+    simp [hrow, error]
+
+/-- FIN inside a section, on both sides: the truncated row and the
+connection error. -/
+theorem truncated_prepared (h : Rel c s a) (closed : a.closed = false) (w : U64)
+    (ready : Http3Engine.InputReady c a (.finish w.val))
+    (rs : Entries) (hrs : Http3Rows.Holds s.rows rs) (hnd : (rs.map (·.1.val)).Nodup)
+    (hids : a.streamIds = rs.map (·.1.val)) (hst : ∀ id, a.streams id = lookup rs id)
+    (k : Usize) (hk : k.val < rs.length) (hw : rs[k.val].1 = w)
+    (core : Http3Engine.CoreStep c a (.finish w.val)
+      (Http3Engine.connectionError (Http3Engine.putStream a w.val (row (truncRow rs[k.val].2))) (error .Frame))) :
+    ∃ p, Http3.truncated s k rs[k.val].2 = ok p ∧ Prepared c s a (.finish w.val) (some p) := by
+  obtain ⟨ch, hch, hA, hM, hU⟩ := plus_error_spec h
+  obtain ⟨r', hr', hc1⟩ := set_core h.toCore rs hrs hnd hids hst k hk (truncRow rs[k.val].2) rfl
+    (fun _ ho => by simp [truncRow] at ho)
+    (fun hl => by
+      have := h.localCritical _ _ (by rw [hst]; exact lookup_at rs hnd k.val hk) hl
+      simpa [row, truncRow] using this)
+    (fun hp => by simp [truncRow, pendingOf] at hp)
+  rw [hw] at hc1
+  have charge := error_charge hc1 .Frame ch hA hM hU
+  refine ⟨(.Truncated k (truncRow rs[k.val].2), ch), by unfold Http3.truncated; rw [hch, bind_ok]; rfl,
+    _, Or.inl ⟨closed, ready, _, _, .core _ core, Or.inl rfl, (closeNotifications_quiet c a _ ?_ ?_).symm⟩,
+    charge, fun wi => ?_⟩
+  · intro id r hs
+    exact rows_quiet hc1 id r (by simpa [Http3Engine.connectionError, Http3Engine.emit] using hs)
+  · intro id r hs
+    exact hc1.clientRequests id r (by simpa [Http3Engine.connectionError, Http3Engine.emit] using hs)
+  · have b := (within_iff charge).mp wi
+    obtain ⟨s', hs', hcfg, hr⟩ := connection_error_core hc1 .Frame b
+    exact ⟨s', by simp only [Http3.commit]; rw [hr', bind_ok]; exact hs', hcfg, ⟨hr, by rw [hcfg]; exact b⟩⟩
 
 theorem live_finish (h : Rel c s a) (closed : a.closed = false) (w : U64)
     (ready : Http3Engine.InputReady c a (.finish w.val)) :
@@ -80,10 +135,19 @@ theorem live_finish (h : Rel c s a) (closed : a.closed = false) (w : U64)
         exact ⟨_, rfl, some_of h closed ready cstep (Or.inl closed) (charge_same h.toCore rfl rfl rfl rfl)
           fun _ => ⟨s, rfl, rfl, h.toCore⟩⟩
       | true =>
-        simp only [↓reduceIte, critical_kind_spec, bind_ok]
+        simp only [↓reduceIte, has_pending_spec, bind_ok]
+        by_cases hpe : pendingOf rs[k.val].2.pending = []
+        swap
+        · -- FIN inside a field section
+          simp only [hpe, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
+          rw [finish_truncated_eq hs hro hpe] at cstep
+          obtain ⟨p, hp, hpre⟩ := truncated_prepared h closed w ready rs hrs hnd hids hst k hk hw cstep
+          exact ⟨some p, by rw [hp, bind_ok], hpre⟩
+        simp only [hpe, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte,
+          critical_kind_spec, bind_ok]
         have hfin : Http3Engine.receiveFinish c a w.val =
             Http3Engine.processFinish c a w.val (row rs[k.val].2) := by
-          simp [Http3Engine.receiveFinish, hs, row, hro]
+          simp [Http3Engine.receiveFinish, hs, row, hro, pending_empty hpe]
         rw [hfin] at cstep
         rcases kind_cases rs[k.val].2.kind with hc | hq | hr
         · have e : Http3Engine.processFinish c a w.val (row rs[k.val].2) =
@@ -108,7 +172,7 @@ theorem live_finish (h : Rel c s a) (closed : a.closed = false) (w : U64)
           have hnc : ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
               kind rs[k.val].2.kind = .decoder) := by simp [hr]
           obtain ⟨server, hab⟩ := request_row_facts h.toCore hs hr hro
-          have hfeq := finish_request_eq server hs hr hro hab s.config.idempotent_empty h.config.idempotent
+          have hfeq := finish_request_eq server hs hr hro hab hpe s.config.idempotent_empty h.config.idempotent
           rw [← h.config.decoder] at hfeq
           rw [← hfin, hfeq] at cstep
           obtain ⟨ch, hp, hA, hM, hU⟩ := prepare_cancel_spec h k w rs[k.val].2
@@ -376,6 +440,9 @@ theorem live_stop (h : Rel c s a) (closed : a.closed = false) (w : U64)
         obtain ⟨r', hr', hc⟩ := set_core h.toCore rs hrs hnd hids hst k hk v' (by simp [v', hv])
           (fun _ hro => (request_row_facts h.toCore hs hr (by simpa [v', hv] using hro)).2)
           (fun hl => by rw [hw] at hl; rw [hloc] at hl; cases hl)
+          (fun hq => by
+            have := held_pending h.toCore hnd hst k.val hk (by simpa [v', hv] using hq)
+            simpa [v', hv] using this)
         rw [hw] at hc
         cases hsend : v.sending_open with
         | true =>

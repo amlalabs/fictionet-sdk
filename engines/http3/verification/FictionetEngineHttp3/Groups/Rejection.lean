@@ -7,6 +7,7 @@ public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
 public import FictionetEngineHttp3.Groups.PeerSettings
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -106,6 +107,8 @@ inductive Transition where
 | Feedback : Std.Usize → Std.U64 → Std.U64 → Transition
 | IncreasePush : Std.U64 → Std.U64 → Transition
 | PushCancelled : Option Std.Usize → Std.U64 → Transition
+| SectionRequired : Std.Usize → Row → Transition
+| Truncated : Std.Usize → Row → Transition
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Transition}::clone]:
     Source: 'engines/http3/src/lib.rs'

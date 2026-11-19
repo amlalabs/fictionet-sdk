@@ -43,6 +43,8 @@ fn config(role: Role) -> Config {
         maximum_unknown_bytes: 1000,
         maximum_local_streams: 32,
         idempotent_empty: false,
+        table_capacity_bytes: 4096,
+        blocked_streams_max: 1,
     }
 }
 
@@ -409,7 +411,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(28) {
+        match self.below(29) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -493,6 +495,11 @@ impl Events {
             26 => Event::CancelRequest {
                 stream,
                 error: self.error(),
+            },
+            27 => Event::SectionRequired {
+                stream,
+                push: None,
+                encoded: self.below(4),
             },
             _ => Event::ServiceUnavailable,
         }
@@ -628,6 +635,51 @@ fn request_fin_cancels_and_owes_stream_cancellation() {
     // The row ended both halves and was told; the service turn retires it.
     let chosen = engine.drive(Opportunity::Service);
     assert!(matches!(chosen, Some(Event::RetireStream(0))));
+}
+
+fn section(stream: u64, encoded: u64) -> Event {
+    Event::SectionRequired {
+        stream,
+        push: None,
+        encoded,
+    }
+}
+
+/// RFC 9204 sections 2.1.2 and 4.5.1.1 and RFC 9114 section 7.1: a
+/// section's Required Insert Count is reconstructed when it arrives; one
+/// section at a time per stream; a count no encoder could send, a blocked
+/// stream past the limit, and FIN inside a section each close.
+#[test]
+fn sections_begin_block_and_truncate() {
+    // A table of 4096 octets holds 128 entries: encoded counts above 256
+    // name no count, and 2 names a count of 1, which blocks.
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(Event::PeerOpen(4)));
+    let _ = lower_all(&mut engine);
+    assert!(engine.take(section(0, 2)));
+    // One section at a time: the second waits with the provider.
+    let before = show(&mut engine);
+    assert!(!engine.take(section(0, 0)));
+    assert_eq!(show(&mut engine), before);
+    // A second blocked stream is one more than the local settings allow.
+    assert!(engine.take(section(4, 2)));
+    assert!(closed_with(&mut engine, Error::Decompression));
+
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(section(0, 257)));
+    assert!(closed_with(&mut engine, Error::Decompression));
+
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(Event::PeerOpen(4)));
+    // Static references only: nothing blocks, so both streams begin.
+    assert!(engine.take(section(0, 0)));
+    assert!(engine.take(section(4, 0)));
+    let _ = upper_all(&mut engine);
+    assert!(engine.take(Event::Finish(0)));
+    assert!(closed_with(&mut engine, Error::Frame));
 }
 
 /// RESET_STREAM on a request stream tells the application the request was

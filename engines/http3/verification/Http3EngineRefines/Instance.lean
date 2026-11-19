@@ -103,7 +103,7 @@ theorem eventRel_unique {ev ev' : fictionet_engine_http3.Event} {e : Http3Engine
     cases ev' <;> (try exact absurd ⟨_, _, _, rfl⟩ hfr') <;> simp only [EventRel] at h' <;>
     (first | (obtain ⟨b', hb', h'⟩ := h') | skip) <;>
     simp_all [scalar_val_iff, critical_iff, direction_iff, failure_iff, request_iff, cause_iff, error_iff,
-      fault_iff, decoderInstr_iff]
+      fault_iff, decoderInstr_iff, push_map_iff]
 
 
 /-- The Rust event a spec input is, when the Rust `Event` can name it. -/
@@ -259,6 +259,7 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .UnknownData _ _ => none
   | .Malformed stream f => some (.malformed stream.val (fault f))
   | .Decoder stream i => some (.decoder stream.val (decoderInstr i))
+  | .SectionRequired stream push enc => some (.sectionRequired stream.val (push.map (·.val)) enc.val)
   | .Frame _ _ _ => none
   | .Finish stream => some (.finish stream.val)
   | .Reset stream err => some (.reset stream.val (error err))
@@ -607,7 +608,7 @@ theorem dispatch_resume_none (h : Rel c s a) (id : Nat) (d x r : Bool) :
       rw [hf] at hs
       simp only [Option.map_some, Option.some.injEq] at hs
       subst hs
-      simp [Http3Engine.BatchPending, row] at hb
+      cases hp : p.2.pending <;> simp [Http3Engine.BatchPending, row, hp] at hb
   · rfl
 
 theorem dispatch_expire_none (h : Rel c s a) (push : Nat) :

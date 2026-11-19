@@ -25,7 +25,7 @@ variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LO
 
 /-- The row after `stopReading`: the receiving half ends. -/
 def stopRow (v : fictionet_engine_http3.Row) (abandon : Bool) : fictionet_engine_http3.Row :=
-  { v with receiving_open := false, decoding_abandoned := v.decoding_abandoned || abandon }
+  { v with receiving_open := false, decoding_abandoned := v.decoding_abandoned || abandon, pending := .Empty }
 
 /-- The spec state after `stopReading` on request row `w`, before the
 STOP_SENDING. -/
@@ -112,7 +112,7 @@ theorem stop_reading_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Hol
   obtain ⟨_, hloc, _⟩ := h.requestsOpen _ _ hold (by simpa [row] using hreq)
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (stopRow v abandon)
     (by simp [stopRow, hv]) (fun _ e => by simp [stopRow] at e)
-    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl)
+    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl) (fun hp => by simp [stopRow] at hp)
   obtain ⟨fA, fM, _, _, fAI, _⟩ := fit
   simp only [stopped, deferred_emit, stoppedMid_deferred] at fM
   simp only [stopped, Http3Engine.emit, stoppedMid_lower] at fA fM fAI

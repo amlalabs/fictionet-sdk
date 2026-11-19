@@ -144,6 +144,7 @@ theorem settings_prepared {w : Nat} {r : Http3Engine.Stream} {sf : fictionet_eng
     { rs[k.val].2 with settings_seen := true } rfl
     (by intro hq; simp only [hctlk] at hq; cases hq)
     (fun _ => Or.inl hctlk)
+    (fun hq => absurd (held_empty h.toCore hnd hst k.val hk (by rw [hctlk]; simp)) (by simpa using hq))
   rw [row_seen, ← hr, hw] at hcore
   refine ⟨_, rfl, some_to h closed ready cstep (Or.inl (by simp [Http3Engine.putStream, closed]))
     (charge_same h.toCore rfl rfl rfl rfl) fun _ => ⟨{ s with rows := r', peer_settings := sf.values, settings_received := true }, by simp only [Http3.commit, hr', bind_ok], rfl, ?_⟩⟩

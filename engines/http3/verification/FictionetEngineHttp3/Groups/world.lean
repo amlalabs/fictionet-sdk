@@ -36,6 +36,7 @@ def world (event : Event) : Result Bool := do
   | Event.Malformed _ _ => ok false
   | Event.Frame _ _ _ => ok false
   | Event.Decoder _ _ => ok false
+  | Event.SectionRequired _ _ _ => ok false
   | Event.Finish _ => ok false
   | Event.Reset _ _ => ok false
   | Event.Stop _ _ => ok false

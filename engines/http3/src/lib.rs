@@ -63,6 +63,7 @@ mod rows;
 mod tests;
 
 use fictionet_core::Deque;
+use fictionet_proto_qpack::qpack::required_insert_count;
 pub use rows::Rows;
 
 /// The largest variable-length integer, 2^62 - 1 (RFC 9000 section 16).
@@ -265,6 +266,73 @@ pub struct Row {
     /// A Stream Cancellation is owed or sent for this stream
     /// (`decodingAbandoned`, RFC 9204 section 4.4.2).
     pub decoding_abandoned: bool,
+    /// The field section begun on this stream whose body the provider
+    /// still holds (`pending`).
+    pub pending: Pending,
+}
+
+/// The field section a request stream has begun and not finished
+/// (`pending`, RFC 9114 section 4.1 and RFC 9204 section 4.5.1). Only its
+/// fixed-size prefix is kept; the provider holds the body.
+#[derive(Clone, Copy, Debug)]
+pub enum Pending {
+    /// No section is begun (`[]`).
+    Empty,
+    /// The Required Insert Count is read and reconstructed (`.required`).
+    Required(RequiredSection),
+    /// The whole prefix is read (`.started`).
+    Started(StartedSection),
+}
+
+/// The Required Insert Count of a section begun (`RequiredSection`).
+#[derive(Clone, Copy, Debug)]
+pub struct RequiredSection {
+    /// The count as encoded on the wire.
+    pub encoded: u64,
+    /// The count it stands for.
+    pub required: u64,
+    /// The decoder's insert count when it arrived.
+    pub arrival: u64,
+    /// The push ID of a PUSH_PROMISE; `None` for HEADERS.
+    pub push: Option<u64>,
+}
+
+/// The whole prefix of a section begun (`StartedSection`).
+#[derive(Clone, Copy, Debug)]
+pub struct StartedSection {
+    /// The Required Insert Count as encoded on the wire.
+    pub encoded: u64,
+    /// The prefix's sign bit.
+    pub sign: bool,
+    /// The prefix's Delta Base.
+    pub delta: u64,
+    /// The Required Insert Count.
+    pub required: u64,
+    /// The Base.
+    pub base: u64,
+    /// The decoder's insert count when the count arrived.
+    pub arrival: u64,
+    /// The push ID of a PUSH_PROMISE; `None` for HEADERS.
+    pub push: Option<u64>,
+}
+
+/// A section that needs more inserts than the decoder has had: its stream
+/// is blocked (`Blocked`, RFC 9204 section 2.1.2).
+fn blocked_by(pending: &Pending, inserted: u64) -> bool {
+    match pending {
+        Pending::Empty => false,
+        Pending::Required(count) => count.required > inserted,
+        Pending::Started(head) => head.required > inserted,
+    }
+}
+
+/// Whether a section is begun on the row (`pending ≠ []`).
+fn has_pending(pending: &Pending) -> bool {
+    match pending {
+        Pending::Empty => false,
+        Pending::Required(_) => true,
+        Pending::Started(_) => true,
+    }
 }
 
 /// A push the engine remembers (`Push` in the spec). The spec's other push
@@ -449,6 +517,14 @@ pub enum Event {
         stream: u64,
         instruction: DecoderInstruction,
     },
+    /// The frame reader read the header of a HEADERS frame on `stream`, or
+    /// of a PUSH_PROMISE for `push`, and the QPACK reader its encoded
+    /// Required Insert Count (`sectionRequired`, RFC 9204 section 4.5.1.1).
+    SectionRequired {
+        stream: u64,
+        push: Option<u64>,
+        encoded: u64,
+    },
     Finish(u64),
     Reset {
         stream: u64,
@@ -569,6 +645,12 @@ pub struct Config {
     /// (`c.http.idempotent []`): a cancelled request row with no fields
     /// may be retried (RFC 9114 section 4.1.1).
     pub idempotent_empty: bool,
+    /// The SETTINGS_QPACK_MAX_TABLE_CAPACITY the local settings advertise
+    /// (RFC 9204 section 5).
+    pub table_capacity_bytes: u64,
+    /// The SETTINGS_QPACK_BLOCKED_STREAMS the local settings advertise
+    /// (RFC 9204 section 5).
+    pub blocked_streams_max: u64,
 }
 
 /// What the connection's setup decided about early data.
@@ -760,6 +842,19 @@ enum Transition {
     PushCancelled {
         at: Option<usize>,
         push: u64,
+    },
+    /// The row at `at` begins a field section: it becomes `row`, which
+    /// holds the section's Required Insert Count (`receiveSectionRequired`).
+    SectionRequired {
+        at: usize,
+        row: Row,
+    },
+    /// FIN inside a field section: the row at `at` becomes `row`, which no
+    /// longer receives, and the connection closes with H3_FRAME_ERROR
+    /// (`receiveFinish`, RFC 9114 section 7.1).
+    Truncated {
+        at: usize,
+        row: Row,
     },
 }
 
@@ -1155,6 +1250,7 @@ fn peer_input(event: &Event) -> bool {
         Event::Malformed { .. } => true,
         Event::Frame { .. } => true,
         Event::Decoder { .. } => true,
+        Event::SectionRequired { .. } => true,
         Event::Finish(_) => true,
         Event::Reset { .. } => true,
         Event::Stop { .. } => true,
@@ -1242,12 +1338,14 @@ fn restart_input(event: &Event) -> bool {
     }
 }
 
-/// `Retirable`: both halves ended, not a critical stream, and on a client a
-/// cancelled stream or one of unknown type. This engine keeps no complete
-/// received message, so `receiving.complete` is false on every row.
+/// `Retirable`: both halves ended, no section begun, not a critical stream,
+/// and on a client a cancelled stream or one of unknown type. This engine
+/// keeps no complete received message, so `receiving.complete` is false on
+/// every row.
 fn row_retirable(row: Row, server: bool) -> bool {
     !row.receiving_open
         & !row.sending_open
+        & !has_pending(&row.pending)
         & !critical_kind(row.kind)
         & (server | row.cancellation_notified | is_ignored(&row.kind))
 }
@@ -1307,6 +1405,7 @@ fn rejection(found: Row, decoder_required: bool) -> (Row, Rejection) {
         peer_asked_rejected: true,
         cancellation_notified: true,
         decoding_abandoned: found.decoding_abandoned | plan.abandon,
+        pending: Pending::Empty,
         ..found
     };
     (row, plan)
@@ -1336,6 +1435,39 @@ fn rejection_cost<const ROWS: usize>(
         at += 1;
     }
     (mandatory, upper)
+}
+
+/// The rows whose begun section needs more inserts than `inserted`
+/// (`Blocked`, RFC 9204 section 2.1.2). A free function over the rows
+/// alone, so its loop carries only them and a count.
+fn blocked_rows<const ROWS: usize>(table: &Rows<Row, ROWS>, inserted: u64) -> u64 {
+    let mut blocked = 0;
+    let mut at = 0;
+    let count = table.len();
+    while at < count {
+        let found = table.get(at);
+        if blocked_by(&found.pending, inserted) {
+            blocked += 1;
+        }
+        at += 1;
+    }
+    blocked
+}
+
+/// A PUSH_PROMISE's push ID that is no variable-length integer.
+fn push_too_large(push: Option<u64>) -> bool {
+    match push {
+        Some(push) => push > VARINT_MAX,
+        None => false,
+    }
+}
+
+/// Whether a client allowed `push` with the MAX_PUSH_ID it sent.
+fn push_allowed(sent: Option<u64>, push: u64) -> bool {
+    match sent {
+        Some(maximum) => push <= maximum,
+        None => false,
+    }
 }
 
 /// The mandatory charge a rejection plan adds: its RESET_STREAM, its
@@ -1470,6 +1602,10 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     /// every push ID it allowed and has not discarded, so a client that
     /// discards none allows the IDs up to this one.
     sent_maximum_push: Option<u64>,
+    /// The inserts the decoder's table has had (`qpack.decoding.insertCount`,
+    /// RFC 9204 section 3.2.4). The engine reads no encoder instruction
+    /// yet, so it stays zero.
+    insert_count: u64,
 }
 
 impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWER, UPPER> {
@@ -1511,6 +1647,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 receiving_abandoned: false,
                 cancellation_notified: false,
                 decoding_abandoned: false,
+                pending: Pending::Empty,
             }),
             lower: Deque::new(),
             upper: Deque::new(),
@@ -1549,6 +1686,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             peer_maximum_push: None,
             sent_goaway: None,
             sent_maximum_push: None,
+            insert_count: 0,
             pushes: Rows::new(Push {
                 cancelled: false,
                 first_seen: 0,
@@ -1597,7 +1735,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             & (config.field_max <= VARINT_MAX)
             & (config.max_bidirectional <= VARINT_MAX)
             & (config.max_unidirectional <= VARINT_MAX)
-            & (config.maximum_local_streams <= VARINT_MAX);
+            & (config.maximum_local_streams <= VARINT_MAX)
+            & (config.table_capacity_bytes <= VARINT_MAX);
         if !small {
             return false;
         }
@@ -1916,6 +2055,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 stream,
                 instruction,
             } => self.prepare_decoder(*stream, *instruction),
+            Event::SectionRequired {
+                stream,
+                push,
+                encoded,
+            } => self.prepare_section_required(*stream, *push, *encoded),
             Event::Finish(stream) => self.prepare_finish(*stream),
             Event::Reset { stream, error } => self.prepare_reset(*stream, *error),
             Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
@@ -2650,6 +2794,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if !found.receiving_open {
             return Some((Transition::Nothing, self.charge));
         }
+        if has_pending(&found.pending) {
+            return Some(self.truncated(at, found));
+        }
         if critical_kind(found.kind) {
             return Some(self.error(Error::ClosedCritical));
         }
@@ -2657,6 +2804,118 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return Some((Transition::StopReceiving(at), self.charge));
         }
         Some(self.prepare_cancel(at, stream, found))
+    }
+
+    /// FIN inside a begun field section: the frame is cut short, so the
+    /// row stops receiving and forgets the section, and the connection
+    /// closes with H3_FRAME_ERROR (`receiveFinish`, RFC 9114 section 7.1).
+    fn truncated(&self, at: usize, found: Row) -> (Transition, Charge) {
+        let row = Row {
+            receiving_open: false,
+            pending: Pending::Empty,
+            ..found
+        };
+        (Transition::Truncated { at, row }, self.plus_error())
+    }
+
+    /// `CoreStep.sectionRequired` (`receiveSectionRequired`): on a row the
+    /// frame reader reads (`FramedSource`) with no section begun
+    /// (`SectionReady`), a HEADERS or PUSH_PROMISE frame where one may
+    /// stand (`placementError`) begins a section. Its Required Insert Count
+    /// is reconstructed against the decoder's inserts now, before Delta
+    /// Base is read (RFC 9204 section 4.5.1.1).
+    fn prepare_section_required(
+        &self,
+        stream: u64,
+        push: Option<u64>,
+        encoded: u64,
+    ) -> Option<(Transition, Charge)> {
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !found.receiving_open {
+            return None;
+        }
+        if has_pending(&found.pending) {
+            return None;
+        }
+        if push_too_large(push) {
+            return None;
+        }
+        if is_control(&found.kind) {
+            if found.settings_seen {
+                return Some(self.error(Error::FrameUnexpected));
+            }
+            return Some(self.error(Error::MissingSettings));
+        }
+        if !is_request(&found.kind) {
+            return None;
+        }
+        match self.section_placement(found, push) {
+            Some(error) => Some(self.error(error)),
+            None => Some(self.section_required(at, found, push, encoded)),
+        }
+    }
+
+    /// `placementError` of a HEADERS frame, or of a PUSH_PROMISE for
+    /// `push`, on a request row (RFC 9114 sections 4.1, 4.6 and 7.2.5):
+    /// HEADERS after the message ended, or a PUSH_PROMISE a server receives
+    /// or one beyond the MAX_PUSH_ID sent.
+    fn section_placement(&self, found: Row, push: Option<u64>) -> Option<Error> {
+        match push {
+            None => {
+                if found.receiving_abandoned {
+                    return Some(Error::FrameUnexpected);
+                }
+                None
+            }
+            Some(push) => {
+                if !client(&self.config.role) {
+                    return Some(Error::FrameUnexpected);
+                }
+                if !push_allowed(self.sent_maximum_push, push) {
+                    return Some(Error::Id);
+                }
+                None
+            }
+        }
+    }
+
+    /// The section begins: its Required Insert Count, reconstructed against
+    /// the decoder's inserts, is kept with them on the row. A count no
+    /// encoder could send, or a blocked stream beyond the local
+    /// SETTINGS_QPACK_BLOCKED_STREAMS, closes the connection with
+    /// QPACK_DECOMPRESSION_FAILED (RFC 9204 sections 2.1.2, 2.2.1 and
+    /// 4.5.1.1).
+    fn section_required(
+        &self,
+        at: usize,
+        found: Row,
+        push: Option<u64>,
+        encoded: u64,
+    ) -> (Transition, Charge) {
+        let max_entries = self.config.table_capacity_bytes / 32;
+        let required = match required_insert_count(encoded, max_entries, self.insert_count) {
+            Ok(required) => required,
+            Err(_) => return self.error(Error::Decompression),
+        };
+        let blocked =
+            blocked_rows(&self.rows, self.insert_count) + one_if(required > self.insert_count);
+        if blocked > self.config.blocked_streams_max {
+            return self.error(Error::Decompression);
+        }
+        let row = Row {
+            pending: Pending::Required(RequiredSection {
+                encoded,
+                required,
+                arrival: self.insert_count,
+                push,
+            }),
+            ..found
+        };
+        (Transition::SectionRequired { at, row }, self.charge)
     }
 
     /// `cancelStream` of a request row whose FIN arrived before its HEADERS
@@ -2673,6 +2932,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             sending_open: false,
             cancellation_notified: true,
             decoding_abandoned: found.decoding_abandoned | abandon,
+            pending: Pending::Empty,
             ..found
         };
         let mandatory = one_if(found.sending_open) + one_if(abandon);
@@ -2704,6 +2964,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             receiving_open: false,
             receiving_abandoned: true,
             decoding_abandoned: found.decoding_abandoned | abandon,
+            pending: Pending::Empty,
             ..found
         };
         let charge = Charge {
@@ -2815,6 +3076,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         let row = Row {
             receiving_open: false,
             decoding_abandoned: found.decoding_abandoned | abandon,
+            pending: Pending::Empty,
             ..found
         };
         let charge = Charge {
@@ -2868,6 +3130,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             peer_asked_rejected: true,
             cancellation_notified: true,
             decoding_abandoned: found.decoding_abandoned | abandon,
+            pending: Pending::Empty,
             ..found
         };
         let mandatory = one_if(plan.reset) + one_if(plan.stop) + one_if(abandon);
@@ -3166,6 +3429,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 self.command(Lower::MaxPushId { stream, push });
             }
             Transition::PushCancelled { at, push } => self.cancel_remembered(at, push),
+            Transition::SectionRequired { at, row } => self.rows.set(at, row),
+            Transition::Truncated { at, row } => {
+                self.rows.set(at, row);
+                self.connection_error(Error::Frame);
+            }
             Transition::ConnectionError(error) => self.connection_error(error),
             Transition::Typed {
                 at,
@@ -3387,6 +3655,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 receiving_abandoned: false,
                 cancellation_notified: false,
                 decoding_abandoned: false,
+                pending: Pending::Empty,
             },
         );
     }
@@ -3466,6 +3735,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     receiving_abandoned: false,
                     cancellation_notified: false,
                     decoding_abandoned: false,
+                    pending: Pending::Empty,
                 },
             );
             self.peer_bidi += 1;
@@ -3482,6 +3752,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     receiving_abandoned: false,
                     cancellation_notified: false,
                     decoding_abandoned: false,
+                    pending: Pending::Empty,
                 },
             );
             self.peer_uni += 1;
@@ -3725,6 +3996,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.peer_maximum_push = None;
         self.sent_goaway = None;
         self.sent_maximum_push = None;
+        self.insert_count = 0;
         self.pushes.clear();
     }
 }

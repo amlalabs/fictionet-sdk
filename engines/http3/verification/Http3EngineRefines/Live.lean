@@ -4,6 +4,7 @@ import Http3EngineRefines.Goaway
 import Http3EngineRefines.LiveFrame
 import Http3EngineRefines.Decoder
 import Http3EngineRefines.FeedbackOne
+import Http3EngineRefines.Sections
 
 /-! # Every live event
 
@@ -126,6 +127,10 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | Feedback i =>
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_feedback h closed i ready
+    exact ⟨o, ho, hp⟩
+  | SectionRequired w push enc =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_section_required h closed w push enc ready
     exact ⟨o, ho, hp⟩
   | IncreasePush push =>
     subst he

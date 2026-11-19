@@ -90,7 +90,7 @@ theorem lower_allowance_spec (h : Core c s a) :
 
 /-- `Retirable` on an engine row, as `row_retirable` computes it. -/
 abbrev RowRetirable (c : Http3Engine.Config) (v : fictionet_engine_http3.Row) : Prop :=
-  v.receiving_open = false ∧ v.sending_open = false ∧
+  v.receiving_open = false ∧ pendingOf v.pending = [] ∧ v.sending_open = false ∧
     ¬ (kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) ∧
     (c.role = .server ∨ v.cancellation_notified = true ∨ kind v.kind = .ignored)
 
@@ -115,7 +115,8 @@ theorem first_retirable_loop_spec (rs : Entries) (r : fictionet_engine_http3.row
     simp only [hlt, ↓reduceIte, Http3Rows.get_spec _ r rs hr k hkl, bind_ok, retirable_spec]
     rw [List.drop_eq_getElem_cons hkl, List.findIdx?_cons]
     by_cases hb : RowRetirable c rs[k.val].2
-    · have hd : decide (rs[k.val].2.receiving_open = false ∧ rs[k.val].2.sending_open = false ∧
+    · have hd : decide (rs[k.val].2.receiving_open = false ∧ pendingOf rs[k.val].2.pending = [] ∧
+          rs[k.val].2.sending_open = false ∧
           ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
             kind rs[k.val].2.kind = .decoder) ∧
           (c.role = .server ∨ rs[k.val].2.cancellation_notified = true ∨ kind rs[k.val].2.kind = .ignored)) = true :=
@@ -124,7 +125,8 @@ theorem first_retirable_loop_spec (rs : Entries) (r : fictionet_engine_http3.row
       simp only [↓reduceIte]
       refine ⟨some k, rfl, ?_⟩
       simp [hb]
-    · have hd : decide (rs[k.val].2.receiving_open = false ∧ rs[k.val].2.sending_open = false ∧
+    · have hd : decide (rs[k.val].2.receiving_open = false ∧ pendingOf rs[k.val].2.pending = [] ∧
+          rs[k.val].2.sending_open = false ∧
           ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
             kind rs[k.val].2.kind = .decoder) ∧
           (c.role = .server ∨ rs[k.val].2.cancellation_notified = true ∨ kind rs[k.val].2.kind = .ignored)) = false :=
