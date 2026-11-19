@@ -1,5 +1,32 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 26 in one paragraph: the Fable finding on `ExpiriesFit` (a
+`DatabaseFits` conjunct and an `Inv.step` premise justified only in
+prose) is fixed by proving it in the spec, as the finding asked
+(8322ee317f). New `DhcpEngineSpec/ServerExpiries.lean`, no translation
+import: `transition_fit` (every `ServerTransition` keeps `ExpiriesFit`
+and `PersistsFit`, the bound on every queued or held-back durable write,
+and the clock does not go back; premises `LeaseDurationsFit c`, the
+configured pool and per-client durations are 32-bit seconds, and
+`LeaseFits x`, a received requested lease is), covering `commitBinding`
+through `ackDuration_fits`; `drained_fit`; `run_fit` (a `ServerRun` from
+`ExpiriesFit now committed`); `run_fit_of_fits` (from `ServerConfig.Fits`,
+`DatabaseFits`, `ServerAction.Fits`: every persisted database meets
+`ExpiriesFit` at every later restart clock). Engine: `Inv` gains
+`persists`; `Inv.step` drops the `ExpiriesFit` premise and takes
+`LeaseDurationsFit c` (every Rust configuration gives it,
+`Corresponds.leaseDurationsFit`, durations are `u32`) and `LeaseFits x`,
+and derives `remaining` and `persists` from `transition_fit`. Then
+receive step (b) went on with `selectParameters`' first pieces
+(`src/server/reply.rs`, `DhcpServerParameters.lean`): the design point is
+decided (Value and Parameter derive `Clone`, `parameter_clone`; no
+`PartialEq`, since Aeneas leaves the tuple `PartialEq` an axiom),
+`has_spec`, `hostDefaults_find`, `host_requirement_spec`,
+`host_default_spec`, `same_default_spec`, `is_host_default_spec`.
+Astra board: the 19:40 note verdicted below. Rule slip, round 26: one
+Bash call ran `python3 -I /dev/stdin` with empty input and one ran
+`cat >> /dev/null < /dev/null`; nothing ran and no file changed.
+
 Round 25 in one paragraph: the Fable finding on `offer_duration_spec`
 (premise `RemainingFits` never established) is fixed by strengthening, as
 the finding asked. Spec: `Interface.ExpiriesFit now bindings` (every
@@ -335,6 +362,50 @@ the 18:25 note, none a finding against the code:
   row; the server's numbers come with `Server::receive`.
 - 19:00 Sol for bulk: followed (the differential job above).
 - 19:05 coordinator note: nothing to act on.
+
+## Round 26 verdicts (Fable check of round 25, Astra board)
+
+Fable check of round 25, one finding: `ExpiriesFit` (in `DatabaseFits`,
+`Inv.step`'s `hx`, `new_of_sound`'s `hx`) rested on prose; nothing
+showed `commitBinding` keeps it. Re-confirmed: only `serverTick` had a
+proof (`expiriesFit_serverTick`, engine side). Fixed by the finding's
+three steps, statements stronger, none weaker (8322ee317f):
+- Spec side: `ServerExpiries.transition_fit`. The premise the finding
+  expected, `DurationFits` of the configured durations, is
+  `LeaseDurationsFit c` (from `ServerConfig.Fits`,
+  `fits_leaseDurations`); `c.Sound` does not bound durations, so the
+  premise is needed. A second premise is needed and was not in the
+  finding: with `maximumLease = .infinity` and requests honored,
+  `policyDuration` commits the client's requested lease as given, so a
+  spec `Message` with `leaseTime = some (.seconds 2^40)` would break the
+  bound. `LeaseFits x` asks a received lease of 32-bit seconds;
+  `ServerAction.Fits` gives it (`fits_leaseFits`, through
+  `DurationRange.lease_option_valid`: a wire lease is a four-octet word).
+- Corollaries: `run_fit` and `run_fit_of_fits` (the run's state, every
+  persist it holds, and every persist it drained meet `ExpiriesFit`,
+  and at every later clock, `expiriesFit_mono`).
+- Engine side: `Inv.step` has no `hx`; `remaining` (and the new
+  `persists`) come from `transition_fit`, with `LeaseDurationsFit c` from
+  `Corresponds` (`Corresponds.leaseDurationsFit`, Rust durations are
+  `u32`). The receive step will pass `LeaseFits` of the decoded message
+  (the Rust message's lease is a `u32` duration). `new_of_sound` keeps
+  `ExpiriesFit` as the `DatabaseFits` conjunct of a restart, now backed
+  by `run_fit_of_fits`. The engine's copy of `expiriesFit_serverTick` is
+  deleted; the spec's is used.
+
+Astra board (`reviews-62b/findings/rebuild-engine-dhcp.md`), new since
+round 25: "Owner: use what main already has (19:40)". Checked: the
+server's queue is core's `Queue` with `QueueProofs`; bindings, offers and
+checks are `Vec`s scanned in order because the spec's are lists with
+first-match (`find?`) and order-keeping `filter` semantics, which a
+`Table` row order or a `TimerTable` would not keep; the client's nine
+timer kinds are fixed slots with the spec's selection order. No private
+copy of a main structure, so nothing to replace. The linear scans
+(`available` per candidate, expiry per tick) are measured with the
+server benchmarks once `Server::receive` exists (DHCP-H2 above).
+`broadcast_address` is the server's one function for RFC 1122 section
+3.3.6; the client computes the same expression inline twice (proved),
+left as is.
 
 ## Round 25 verdicts (Fable check of round 24, Astra findings)
 
@@ -1502,20 +1573,39 @@ several. What remains is outside the client:
       database with an expiry 2^32 seconds or more ahead), kept by
       tick, stored and drain; `offer_duration_spec` takes `Inv`.
       `pool_address` tests `available` alone (Astra 1907 DHCP-H2).
-      Each receive rule that writes a binding must give `Inv.step` the
-      `ExpiriesFit` of its new state (`commitBinding`: expiry `now + 1000
-      * d` with `d` of 32 bits). Before the server's send obligations,
-      close the 4294967295 boundary (round 25 verdicts, DHCP-H1 point 2:
-      `wireDuration` for configured lease durations, `ExpiriesFit`
-      tightened by one second). Also done in round 25:
+      Also done in round 25:
       `serverTimers` (`server_timers_spec`, `DhcpServerTimers.lean`).
+      Done in round 26: every spec step keeps `ExpiriesFit`
+      (`ServerExpiries.transition_fit`); `Inv.step` derives it, so a
+      receive rule passes `Inv.step` only `LeaseFits` of its action (the
+      decoded message's lease, a Rust `u32` duration) and
+      `Corresponds.leaseDurationsFit`. Before the server's send
+      obligations, close the 4294967295 boundary (round 25 verdicts,
+      DHCP-H1 point 2: `wireDuration` for configured lease durations,
+      `ExpiriesFit` tightened by one second; `ServerExpiries` then
+      changes with it: `LeaseDurationsFit` and `LeaseFits` take
+      `wireDuration`, `deadline_fits` and `remaining_fits` the tighter
+      bound).
+      Also done in round 26 (`src/server/reply.rs`,
+      `DhcpServerParameters.lean`): the design point (Value and
+      Parameter derive `Clone`, `parameter_clone`; the persist's copy of
+      the bindings will use the same; do not derive `PartialEq` on
+      `Value`, Aeneas leaves the tuple one an axiom), `Codes::has`
+      (`has_spec`), `hostDefaults` by code (`host_default`,
+      `host_default_spec`, spec side `hostDefaults_find`), and the
+      existing-binding test (`is_host_default`, `is_host_default_spec`).
       Then the rest, in order:
-      `selectParameters`
-      (`firstParameters`, `lookupParameters`, `hostDefaults` from the
-      client's catalog code; a design point first: a reply's parameters
-      are copies of configuration `Parameter`s, whose `Value` holds
-      vectors, so `Parameter` needs a translated `Clone`, or the reply
-      holds indices into the configuration's tables), `optionOrder`,
+      `selectParameters` itself. Plan, to keep it linear: the result is
+      the requested values deduplicated by code, then the first of each
+      unrequested code over `existing` (less host defaults), client,
+      class (each vendor class), subnet, each filtered by
+      `configurationCode`. A `Codes` set of the requested codes plus the
+      codes already taken decides each push (`has`, `has_add`), so no
+      quadratic `firstParameters` scan; prove it equal to the spec's
+      fold (the unrequested codes never meet the requested values'
+      codes, and the first of a code in `ps` is the first unrequested
+      one). `lookupParameters` is the first table row with the key
+      (`same_key`, and octet equality for class keys). Then `optionOrder`,
       `replyBase`, `serverDestination` (and `ReplyRoute`'s
       broadcast fallback when unicast is impossible), the packing
       (`Packed`: the requested parameters smallest first, then the
@@ -1533,8 +1623,11 @@ several. What remains is outside the client:
       closing `server_step`, `ServerObligations` for the translated
       server (send obligations on the codec parameter, as the client),
       `supportsRealistic` (a `Corresponds` from a fitting spec config),
-      `restoresRealistic`, `admitsRealistic` (a server run's counters,
-      as `DhcpClientCounters`).
+      `restoresRealistic` (its `ExpiriesFit` conjunct is what every run
+      persists, `ServerExpiries.run_fit_of_fits`), `admitsRealistic` (a
+      server run's counters, as `DhcpClientCounters`). `receive.rs` and
+      `reply.rs` keep `#![allow(dead_code)]` until `Server::receive`
+      calls their functions.
    e. Witness runs from `new`, among them Astra 1709 DHCP-H1's: a real
       persist and deferred ACK, a receive `Blocked`, an early `stored`
       `Refused`, drain the persist, `stored`, the ACK once.

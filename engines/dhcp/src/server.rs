@@ -22,6 +22,7 @@ use fictionet_core::Queue;
 use crate::{Codes, Duration, HostContext, LIMIT, Parameter, Received, reached};
 
 mod receive;
+mod reply;
 
 /// RFC 2131 section 4.2 and RFC 2132 section 9.14: a client's identity,
 /// opaque octets (`ClientKey`).
@@ -439,6 +440,7 @@ impl<B, const OUT: usize> Server<B, OUT> {
 mod tests {
     use super::receive::{binding_for, policy_duration, receive_pool, registered, server_timers};
     use super::*;
+    use crate::Value;
     use alloc::vec;
     use fictionet_proto_dhcp::dhcp;
 
@@ -637,6 +639,31 @@ mod tests {
             }
         }
         assert!(server_timers(Duration::Seconds(2), None, None, 0) == (None, None));
+    }
+
+    #[test]
+    fn host_defaults_follow_recognition_and_the_subnet() {
+        // RFC 1122 section 3.3.6: option 28 defaults to the subnet's own
+        // broadcast address; a code the server does not recognize has none.
+        let mut c = config();
+        assert!(reply::host_default(&c, 0, 28).is_none());
+        c.recognized.add(28);
+        c.recognized.add(19);
+        let Some(Value::Addr(b)) = reply::host_default(&c, 0, 28) else {
+            panic!("a broadcast default expected");
+        };
+        assert!(b & 0xffff_ff00 == 0xc000_0200 && b | 0xffff_ff00 == u32::MAX);
+        assert!(reply::host_default(&c, 1, 28).is_none());
+        let ip_forwarding = Parameter {
+            code: 19,
+            value: Value::Flag(false),
+        };
+        assert!(reply::is_host_default(&c, 0, &ip_forwarding));
+        let forwarding_on = Parameter {
+            code: 19,
+            value: Value::Flag(true),
+        };
+        assert!(!reply::is_host_default(&c, 0, &forwarding_on));
     }
 
     #[test]

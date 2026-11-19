@@ -220,7 +220,7 @@ impl<B> Received<B> {
 }
 
 /// RFC 2132 sections 3 to 9: a configured parameter value.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Value {
     Addr(u32),
     Addrs(Vec<u32>),
@@ -238,7 +238,7 @@ pub enum Value {
 }
 
 /// A configured parameter: an option code and its value.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Parameter {
     pub code: u8,
     pub value: Value,
