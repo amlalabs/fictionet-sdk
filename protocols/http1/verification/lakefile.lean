@@ -40,3 +40,6 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeLinesFacts
 
 @[default_target] lean_lib Http1BridgeLinesLemmas
+
+@[default_target] lean_lib Http1BridgeLinesModel
+
