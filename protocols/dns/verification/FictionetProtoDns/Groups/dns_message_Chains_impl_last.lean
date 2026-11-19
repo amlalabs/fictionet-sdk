@@ -3,9 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_Cursor
 public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetProtoDns.Groups.dns_message_Cursor_literal
+public import FictionetProtoDns.Groups.dns_message_Cursor
 public import FictionetProtoDns.Groups.dns_message_pointer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,13 +30,16 @@ namespace fictionet_proto_dns
     Source: 'protocols/dns/src/dns/message.rs' -/
 def dns_message.Chains.impl.last
   (self : dns_message.Chains) («at» : Std.Usize) : Result Std.Usize := do
-  let s ← lift (Array.to_slice self.last)
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U16) s
-      «at»
-  match o with
-  | none => ok 0#usize
-  | some last => ok (core.convert.num.FromUsizeU16.from last)
+  if «at» >= self.stop
+  then ok 0#usize
+  else
+    let s ← lift (Array.to_slice self.last)
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U16) s
+        «at»
+    match o with
+    | none => ok 0#usize
+    | some last => ok (core.convert.num.FromUsizeU16.from last)
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Cursor}::jump]:
     Source: 'protocols/dns/src/dns/message.rs' -/

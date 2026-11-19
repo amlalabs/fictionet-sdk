@@ -2,7 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.table_Test
+public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.table_remove_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,5 +47,19 @@ def table.Between.Insts.Fictionet_engine_dnsTableTestOpen : table.Test
   table.Between Open := {
   test := table.Between.Insts.Fictionet_engine_dnsTableTestOpen.test
 }
+
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::remove_opening]:
+    Source: 'engines/dns/src/lib.rs' -/
+def Dns.remove_opening
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  («local» : Endpoint) (remote : Endpoint) :
+  Result (Dns B L S A C Q P X)
+  := do
+  let (i, a) ←
+    table.remove Open.Insts.CoreMarkerCopy
+      table.Between.Insts.Fictionet_engine_dnsTableTestOpen self.opening
+      self.opening_count { «local», remote }
+  ok { self with opening_count := i, opening := a }
 
 end fictionet_engine_dns

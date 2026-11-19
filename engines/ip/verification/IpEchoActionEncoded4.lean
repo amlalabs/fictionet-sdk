@@ -45,7 +45,7 @@ theorem received4_action_encoded (cfg : Config) (codec : FictionetSpec.Ip.Interf
     (route : IcmpRoute cfg sending outgoing hop routes) :
     ∃ request, ipv4Meaning p = some request ∧
       EchoReplyFor (addr4 specific)
-        (some (min 65535 (emtuS4 cfg queued outgoing.source outgoing.destination outgoing.tos))) request
+        (some 65535) request
         (emittedMeaning4 sending (outgoing.request body) bytes) := by
   let c := control4 (stampHeader4 receivedAt (some specific) (header4 p)) (payload4 p) false (some specific)
   obtain ⟨source, code, id, sq, data, selected, message, replyable, same⟩ :=
@@ -88,7 +88,7 @@ theorem Obligations.received4_action_encoded {State : Type} {engine : Engine Sta
     (route : IcmpRoute cfg sending outgoing hop routes) :
     ∃ request, ipv4Meaning p = some request ∧
       EchoReplyFor (addr4 specific)
-        (some (min 65535 (emtuS4 cfg queued outgoing.source outgoing.destination outgoing.tos))) request
+        (some 65535) request
         (emittedMeaning4 sending (outgoing.request body) bytes) := by
   have wire := obligations.echo4_wire_contract_after_receive cfg state reachable queued sending p link receive
   exact IpSpec.Interface.received4_action_encoded cfg engine.codec queued sending wire receivedAt p link specific wellFormed
@@ -121,7 +121,7 @@ theorem Obligations.rebuilt4_action_encoded {State : Type} {engine : Engine Stat
     ipv4Meaning (reassembledEcn4 (header4 p0) n ecn ++ payload) =
         some (Reassembly4.rebuilt p0 n ecn payload) ∧
       EchoReplyFor (addr4 specific)
-        (some (min 65535 (emtuS4 cfg queued outgoing.source outgoing.destination outgoing.tos)))
+        (some 65535)
         (Reassembly4.rebuilt p0 n ecn payload)
         (emittedMeaning4 sending (outgoing.request body) bytes) := by
   let h := reassembledEcn4 (header4 p0) n ecn

@@ -208,7 +208,7 @@ theorem enter_valid {capacity : Usize} {index : parse.Index capacity} {slot dept
     (within : depth.val ≤ depthMax.val)
     (room : node.kind = .Object ∨ node.kind = .Array → depth.val < depthMax.val) :
     CursorValid index depthMax cursor := by
-  unfold parse.enter at entered
+  unfold parse.enter parse.enter_parts at entered
   unfold CursorValid
   cases kind : node.kind <;> simp only [kind] at entered
   all_goals

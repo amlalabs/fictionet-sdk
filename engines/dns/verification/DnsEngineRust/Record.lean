@@ -13,10 +13,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## The round shift -/
 

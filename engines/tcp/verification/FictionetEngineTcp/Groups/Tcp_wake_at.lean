@@ -2,11 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetEngineTcp.Groups.control_max64
-public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.control_LIMIT
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.Tcp_output_room
+public import FictionetEngineTcp.Groups.Tcp_free
 public import FictionetEngineTcp.Groups.Tcp_next_deadline
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,23 +37,28 @@ def Tcp.wake_at
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result (Option fictionet_core.Time)
   := do
-  let b ← control.Tcb.spent self.tcb
+  let b ←
+    Tcp.work_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
   if b
-  then ok none
-  else
-    let o ←
-      Tcp.next_deadline coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-    match o with
-    | none => ok none
-    | some deadline =>
-      let b1 ←
-        Tcp.output_room coreconvertAsRefBSliceU8Inst
+  then
+    if self.owed
+    then ok (some 0#u64)
+    else
+      let o ←
+        Tcp.next_deadline coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self
-      if b1
-      then let i ← control.max64 self.tcb.now deadline
-           ok (some i)
-      else ok none
+      match o with
+      | none => ok none
+      | some deadline =>
+        if deadline <= self.tcb.now
+        then ok (some 0#u64)
+        else
+          let i ← control.HORIZON
+          if deadline < i
+          then ok (some deadline)
+          else ok none
+  else ok none
 
 end fictionet_engine_tcp

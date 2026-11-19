@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Role
 public import FictionetEngineHttp2.Groups.Settings
+public import FictionetEngineHttp2.Groups.field_octets
+public import FictionetEngineHttp2.Groups.entry_count
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -101,5 +103,44 @@ def bytes_after
   Result Std.U64
   := do
   bytes_after_loop wire role keep 0#u64
+
+/-- [fictionet_engine_http2::transmission_carried]:
+    Source: 'engines/http2/src/lib.rs' -/
+def transmission_carried
+  {B : Type _} (wire : ring.Ring (Transmission B)) («at» : Std.Usize) :
+  Result (Std.U32 × Std.U64)
+  := do
+  let o ← ring.Ring.get wire «at»
+  match o with
+  | none => ok (0#u32, 0#u64)
+  | some transmission => Transmission.carried transmission
+
+/-- [fictionet_engine_http2::fields_before]: loop 0:
+    Source: 'engines/http2/src/lib.rs' -/
+@[rust_loop]
+def fields_before_loop
+  {B : Type _} (wire : ring.Ring (Transmission B)) (keep : Std.Usize)
+  («at» : Std.Usize) (fields : Std.Usize) (octets : Std.U64) :
+  Result (Std.Usize × Std.U64)
+  := do
+  if «at» < keep
+  then
+    let (count, carried) ← transmission_carried wire «at»
+    let i ← lift (UScalar.cast .Usize count)
+    let fields1 ← fields + i
+    let octets1 ← octets + carried
+    let at1 ← «at» + 1#usize
+    fields_before_loop wire keep at1 fields1 octets1
+  else ok (fields, octets)
+partial_fixpoint
+
+/-- [fictionet_engine_http2::fields_before]:
+    Source: 'engines/http2/src/lib.rs' -/
+@[reducible]
+def fields_before
+  {B : Type _} (wire : ring.Ring (Transmission B)) (keep : Std.Usize) :
+  Result (Std.Usize × Std.U64)
+  := do
+  fields_before_loop wire keep 0#usize 0#usize 0#u64
 
 end fictionet_engine_http2

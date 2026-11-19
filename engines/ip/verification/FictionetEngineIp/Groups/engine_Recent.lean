@@ -24,7 +24,7 @@ namespace fictionet_engine_ip
     Visibility: public -/
 structure engine.Recent where
   key : engine.Key
-  expires : Std.U64
+  «at» : Std.U64
 
 /-- [fictionet_engine_ip::engine::{impl core::clone::Clone for fictionet_engine_ip::engine::Recent}::clone]:
     Source: 'engines/ip/src/engine.rs'
@@ -59,7 +59,7 @@ def engine.Recent.Insts.CoreMarkerStructuralPartialEq :
     Visibility: public -/
 def engine.Recent.Insts.CoreCmpPartialEqRecent.eq
   (self : engine.Recent) (other : engine.Recent) : Result Bool := do
-  if self.expires = other.expires
+  if self.at = other.at
   then engine.Key.Insts.CoreCmpPartialEqKey.eq self.key other.key
   else ok false
 

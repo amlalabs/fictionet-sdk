@@ -808,48 +808,66 @@ pub struct Base {
     pub base: u64,
 }
 
+/// The Required Insert Count an encoded one stands for, at a decoder whose
+/// table may hold `max_entries` entries and has had `inserted` inserts
+/// (RFC 9204 section 4.5.1.1). A count no conformant encoder could have
+/// sent is `InsertCount`, and so is a sum past 64 bits.
+pub fn required_insert_count(encoded: u64, max_entries: u64, inserted: u64) -> Result<u64, Error> {
+    if encoded == 0 {
+        return Ok(0);
+    }
+    let Some(full) = max_entries.checked_mul(2) else {
+        return Err(Error::InsertCount);
+    };
+    if encoded > full {
+        return Err(Error::InsertCount);
+    }
+    let Some(most) = inserted.checked_add(max_entries) else {
+        return Err(Error::InsertCount);
+    };
+    // `full` is at least `encoded`, so at least one.
+    let wrapped = most / full * full;
+    let Some(required) = wrapped.checked_add(encoded - 1) else {
+        return Err(Error::InsertCount);
+    };
+    let required = if required > most {
+        if required <= full {
+            return Err(Error::InsertCount);
+        }
+        required - full
+    } else {
+        required
+    };
+    if required == 0 {
+        return Err(Error::InsertCount);
+    }
+    Ok(required)
+}
+
+/// The Base a prefix's sign and Delta Base give from the Required Insert
+/// Count (RFC 9204 section 4.5.1.2). A Base below zero is `Base`, and so is
+/// one past 64 bits.
+pub fn base_of(required: u64, sign: bool, delta_base: u64) -> Result<u64, Error> {
+    if sign {
+        if required <= delta_base {
+            return Err(Error::Base);
+        }
+        return Ok(required - delta_base - 1);
+    }
+    match required.checked_add(delta_base) {
+        Some(base) => Ok(base),
+        None => Err(Error::Base),
+    }
+}
+
 impl Prefix {
     /// What the prefix stands for, at a decoder whose table may hold
     /// `max_entries` entries and has had `inserted` inserts (RFC 9204
     /// sections 4.5.1.1 and 4.5.1.2).
     pub fn base(&self, max_entries: u64, inserted: u64) -> Result<Base, Error> {
-        let required = if self.insert_count == 0 {
-            0
-        } else {
-            let full = max_entries.checked_mul(2).ok_or(Error::InsertCount)?;
-            if self.insert_count > full {
-                return Err(Error::InsertCount);
-            }
-            let most = inserted
-                .checked_add(max_entries)
-                .ok_or(Error::InsertCount)?;
-            let wrapped = most.checked_div(full).ok_or(Error::InsertCount)?;
-            let wrapped = wrapped.checked_mul(full).ok_or(Error::InsertCount)?;
-            let mut required = wrapped
-                .checked_add(self.insert_count.saturating_sub(1))
-                .ok_or(Error::InsertCount)?;
-            if required > most {
-                if required <= full {
-                    return Err(Error::InsertCount);
-                }
-                required = required.saturating_sub(full);
-            }
-            if required == 0 {
-                return Err(Error::InsertCount);
-            }
-            required
-        };
-        let base = if self.sign {
-            required
-                .checked_sub(self.delta_base)
-                .and_then(|base| base.checked_sub(1))
-        } else {
-            required.checked_add(self.delta_base)
-        };
-        Ok(Base {
-            required,
-            base: base.ok_or(Error::Base)?,
-        })
+        let required = required_insert_count(self.insert_count, max_entries, inserted)?;
+        let base = base_of(required, self.sign, self.delta_base)?;
+        Ok(Base { required, base })
     }
 
     /// The prefix an encoder sends for `at`, to a decoder whose table may

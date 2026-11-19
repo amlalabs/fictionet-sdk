@@ -6,8 +6,8 @@ use fictionet_codec::parse::{Bytewise, Span};
 
 use crate::buffer::Buffer;
 use crate::engine::{
-    Control, Delivery, Handle, IcmpOut, IcmpOutgoing, Ip, Key, Output, Report, TransportError,
-    delivery_storage, multicast4, multicast6, outgoing_storage,
+    Control, Delivery, Handle, IcmpOut, IcmpOutgoing, Ip, Key, Output, Quote, Report,
+    TransportError, delivery_storage, multicast4, multicast6, outgoing_storage,
 };
 use crate::options::{echo_options4, options_fault4, route_open4, stamp4, stamps4};
 use crate::types::{Address, END, Held, LinkCast};
@@ -529,7 +529,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     pub(crate) fn report(&mut self, r: Report<B>, release: usize) -> bool {
         let credit = self.error_credit;
         let freed = self.slot_charge(release);
-        let long = match self.error_goes(&r, credit, false) {
+        let long = match self.error_goes(&r, credit, Quote::Longest) {
             Some(octets) => octets,
             None => {
                 // `ErrorAction.limited`, `disabled` or `noSource`.
@@ -542,16 +542,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         if self.fits_after(long, freed) {
             self.free_slot(release);
-            self.error_action(r, false);
+            self.error_action(r, Quote::Longest);
             return true;
         }
-        let short = match self.error_goes(&r, credit, true) {
+        let short = match self.error_goes(&r, credit, Quote::Shortest) {
             Some(octets) => octets,
             None => return false,
         };
         if self.fits_after(short, freed) {
             self.free_slot(release);
-            self.error_action(r, true);
+            self.error_action(r, Quote::Shortest);
             return true;
         }
         false
@@ -578,8 +578,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// RFC 1122 3.2.2.6: Echo Reply to the sender (`IpSpec.echoReply4`),
     /// with the request's options reflected (`echoOptions4`): to the first
-    /// gateway of the reversed source route, if any, and with its data cut
-    /// to what fits beside the options.
+    /// gateway of the reversed source route, if any, and with its data whole,
+    /// fragmented by `emit_icmp` when it does not fit the path.
     fn echo4(&mut self, c: Control<B>, release: usize) -> bool {
         let source = match c.spec_dest {
             Some(Address::V4(a)) => a,
@@ -602,10 +602,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let reflected = echo_options4(c.header.bytes(), sender, source);
         let area = reflected.0;
         let destination = reflected.1;
-        let fits = self.emtu_s4(source, destination, 0);
-        let mtu = if fits < 65535 { fits } else { 65535 };
-        let used = 28 + 4 * (area.len as u64).div_ceil(4);
-        let room = if mtu > used { mtu - used } else { 0 };
+        // RFC 1122 3.2.2.6: the data goes back whole, fragmented if need be,
+        // up to the 65535-octet datagram (RFC 791 3.1).
+        let room = 65535 - (28 + 4 * (area.len as u64).div_ceil(4));
         let bytes = c.bytes.bytes();
         let id_sequence = be32(bytes, 4);
         let length = c.bytes.len();
@@ -647,7 +646,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 rest: id_sequence,
                 data,
             },
-            fragment: false,
+            fragment: true,
         };
         self.outgoing(o, release)
     }
@@ -663,7 +662,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return false;
         }
         self.free_slot(release);
-        match self.icmp.push(o) {
+        match self.icmp.push_back(o) {
             Ok(()) => {
                 self.storage += charge;
                 true
@@ -1090,7 +1089,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return true;
         }
         let credit = self.error_credit;
-        let long = match self.error_goes(&r, credit, false) {
+        let long = match self.error_goes(&r, credit, Quote::Longest) {
             Some(octets) => octets,
             None => {
                 self.forget(row);
@@ -1104,16 +1103,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let freed = self.delivered_charge(row);
         if self.fits_after(long, freed) {
             self.forget(row);
-            self.error_action(r, false);
+            self.error_action(r, Quote::Longest);
             return true;
         }
-        let short = match self.error_goes(&r, credit, true) {
+        let short = match self.error_goes(&r, credit, Quote::Shortest) {
             Some(octets) => octets,
             None => return false,
         };
         if self.fits_after(short, freed) {
             self.forget(row);
-            self.error_action(r, true);
+            self.error_action(r, Quote::Shortest);
             return true;
         }
         false

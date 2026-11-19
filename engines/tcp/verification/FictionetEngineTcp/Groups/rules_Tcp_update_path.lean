@@ -15,7 +15,7 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_Tcp_quiet
 public import FictionetEngineTcp.Groups.rules_syn_scale
-public import FictionetEngineTcp.Groups.send_Ranges_rebase
+public import FictionetEngineTcp.Groups.rules_syn_state
 public import FictionetEngineTcp.Groups.rules_valid_envelope
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 @[expose] public section

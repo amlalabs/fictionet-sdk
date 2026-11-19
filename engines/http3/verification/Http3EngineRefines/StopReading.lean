@@ -25,7 +25,7 @@ variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LO
 
 /-- The row after `stopReading`: the receiving half ends. -/
 def stopRow (v : fictionet_engine_http3.Row) (abandon : Bool) : fictionet_engine_http3.Row :=
-  { v with receiving_open := false, decoding_abandoned := v.decoding_abandoned || abandon }
+  { v with receiving_open := false, decoding_abandoned := v.decoding_abandoned || abandon, pending := .Empty }
 
 /-- The spec state after `stopReading` on request row `w`, before the
 STOP_SENDING. -/
@@ -78,12 +78,13 @@ theorem stop_reading_eq (server : c.role = .server) {w : Nat} {v : fictionet_eng
 /-- The charge of `stopped`: the STOP_SENDING and an owed Stream
 Cancellation are mandatory; nothing is notified. -/
 theorem stopped_charge (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Row} {abandon : Bool}
-    (ch : fictionet_engine_http3.Charge) (hA : ch.application = s.charge.application)
+    (ch : fictionet_engine_http3.Charge)
+    (hA : ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items)
     (hM : ch.mandatory.val = s.charge.mandatory.val + (1 + if abandon then 1 else 0))
-    (hU : ch.upper = s.charge.upper) :
+    (hU : ch.upper = s.charge.upper ∧ ch.upper_items = s.charge.upper_items) :
     ChargeOf ch (stopped a w v abandon) := by
   have hq := h.unfilled.qpack
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [stopped, Http3Engine.emit, stoppedMid_lower, hA, h.application]
     simp [app_snoc, Output.Mandatory]
   · simp only [stopped, deferred_emit, stoppedMid_deferred]
@@ -92,6 +93,9 @@ theorem stopped_charge (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Ro
   · simp only [stopped, Http3Engine.emit, List.append_nil, stoppedMid_upper, hU, h.upperCharge]
   · simp only [stopped, Http3Engine.emit, stoppedMid_outstanding]
     rw [hq]; simp [Http3Engine.outstandingStorage]
+  · simp only [stopped, Http3Engine.emit, stoppedMid_lower, hA, h.applicationItems]
+    simp [items_snoc, Output.Mandatory]
+  · simp only [stopped, Http3Engine.emit, List.append_nil, stoppedMid_upper, hU, h.upperItems]
 
 /-- `commit` of `StopReading`: the row, the owed Stream Cancellation when
 due, then the STOP_SENDING. -/
@@ -108,10 +112,11 @@ theorem stop_reading_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Hol
   obtain ⟨_, hloc, _⟩ := h.requestsOpen _ _ hold (by simpa [row] using hreq)
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (stopRow v abandon)
     (by simp [stopRow, hv]) (fun _ e => by simp [stopRow] at e)
-    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl)
-  obtain ⟨fA, fM, _, _⟩ := fit
+    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl) (fun hp => by simp [stopRow] at hp)
+    (by simp [stopRow, PendingValid])
+  obtain ⟨fA, fM, _, _, fAI, _⟩ := fit
   simp only [stopped, deferred_emit, stoppedMid_deferred] at fM
-  simp only [stopped, Http3Engine.emit, stoppedMid_lower] at fA fM
+  simp only [stopped, Http3Engine.emit, stoppedMid_lower] at fA fM fAI
   have step2 : ∃ s2, (if abandon then Http3.owe_cancellation { s with rows := r' } w
         else ok { s with rows := r' }) = ok s2 ∧ s2.config = s.config ∧
       Core c s2 (stoppedMid a w.val v abandon) := by
@@ -132,7 +137,10 @@ theorem stop_reading_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Hol
       simpa [lower, error] using fA,
      by
       rw [hc2, stoppedMid_lower, stoppedMid_deferred]
-      simpa [lower, error] using fM⟩
+      simpa [lower, error] using fM,
+     by
+      rw [hc2, stoppedMid_lower]
+      simpa [lower, error] using fAI⟩
     (fun _ => rfl)
   refine ⟨s3, ?_, by rw [hc3, hc2], by simpa [stopped, lower, error] using h3⟩
   unfold Http3.stop_reading
@@ -146,9 +154,60 @@ theorem stop_reading_none {w : Nat} (hn : Http3Engine.stopReading c a w = none) 
   cases hc with
   | stopReading _ _ valid => rw [hn] at valid; cases valid
 
+/-- The step `prepare` takes when a server stops reading a request it still
+receives, with its successor named: `stopped`. -/
+theorem stop_reading_some (h : Rel c s a) (closed : a.closed = false) (server : c.role = .server) (w : U64)
+    {v : fictionet_engine_http3.Row} (hs : a.streams w.val = some (row v)) (hr : kind v.kind = .request)
+    (hro : v.receiving_open = true) (ready : Http3Engine.InputReady c a (.stopReading w.val)) :
+    ∃ t ch, Http3.prepare_live s (.StopReading w) = ok (some (t, ch)) ∧
+      Http3Engine.Step c a (.stopReading w.val)
+        (stopped a w.val v (s.config.decoder_required && !v.decoding_abandoned)) ∧
+      ChargeOf ch (stopped a w.val v (s.config.decoder_required && !v.decoding_abandoned)) ∧
+      (Within ch (capacity s.config) → ∃ s', Http3.commit s t = ok s' ∧ s'.config = s.config ∧
+        Rel c s' (stopped a w.val v (s.config.decoder_required && !v.decoding_abandoned))) := by
+  simp only [Http3.prepare_live, Http3.prepare_stop_reading, is_server_spec h.toCore, bind_ok, server,
+    decide_true, ↓reduceIte]
+  obtain ⟨rs, o, hrs, hids, hnd, hst, ho, hm⟩ := find_row h.toCore w
+  rw [ho, bind_ok]
+  cases o with
+  | none => rw [hm.1] at hs; cases hs
+  | some k =>
+    obtain ⟨hk, hw, hs'⟩ := hm
+    have hv : rs[k.val].2 = v := row_inj (Option.some.inj (hs'.symm.trans hs))
+    have hr' : kind rs[k.val].2.kind = .request := by rw [hv]; exact hr
+    simp only [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok, is_request_spec, hr', decide_true, ↓reduceIte]
+    simp only [hv, hro, ↓reduceIte]
+    set ab := s.config.decoder_required && !v.decoding_abandoned with hab
+    have heq := stop_reading_eq server hs hr hro
+    rw [← h.config.decoder] at heq
+    have cstep := Http3Engine.CoreStep.stopReading (c := c) a _ w.val heq
+    obtain ⟨i1, hi1, hi1v⟩ := u64_add 1#u64 (if ab then 1#u64 else 0#u64) (by cases ab <;> simp)
+    obtain ⟨_, hm, _⟩ := bounded_lt h
+    obtain ⟨i2, hi2, hi2v⟩ := u64_add s.charge.mandatory i1
+      (by rw [hi1v]; cases ab <;> simp <;> omega)
+    have e1 : (s.config.decoder_required && decide ¬v.decoding_abandoned = true) = ab := by
+      rw [hab]; cases v.decoding_abandoned <;> simp
+    refine ⟨.StopReading k w (stopRow v ab) ab, { s.charge with mandatory := i2 }, ?_,
+      step_core h.toCore closed ready cstep (Or.inl (by rw [stopped_closed]; exact closed)),
+      stopped_charge h.toCore _ ⟨rfl, rfl⟩ (by show i2.val = _; rw [hi2v, hi1v]; cases ab <;> simp) ⟨rfl, rfl⟩,
+      fun wi => ?_⟩
+    · simp only [one_if_spec, bind_ok, e1, hi1, hi2]
+      simp [stopRow]
+    · have b := (within_iff (stopped_charge h.toCore (ch := { s.charge with mandatory := i2 }) (w := w.val)
+        (v := v) (abandon := ab) ⟨rfl, rfl⟩ (by show i2.val = _; rw [hi2v, hi1v]; cases ab <;> simp) ⟨rfl, rfl⟩)).mp wi
+      obtain ⟨s', hs'', hc', hr''⟩ := stop_reading_commit h.toCore rs hrs hnd hids hst k hk hr' ab
+        (by rw [hw, hv]; exact b)
+      rw [hw, hv] at hs'' hr''
+      exact ⟨s', by simp only [Http3.commit]; exact hs'', hc', ⟨hr'', by rw [hc']; exact b⟩⟩
+
 theorem live_stop_reading (h : Rel c s a) (closed : a.closed = false) (w : U64)
     (ready : Http3Engine.InputReady c a (.stopReading w.val)) :
     ∃ o, Http3.prepare_live s (.StopReading w) = ok o ∧ Prepared c s a (.stopReading w.val) o := by
+  by_cases taken : c.role = .server ∧ ∃ v, a.streams w.val = some (row v) ∧ kind v.kind = .request ∧
+      v.receiving_open = true
+  · obtain ⟨server, v, hs, hr, hro⟩ := taken
+    obtain ⟨t, ch, hp, st, chg, cm⟩ := stop_reading_some h closed server w hs hr hro ready
+    exact ⟨_, hp, _, st, chg, cm⟩
   simp only [Http3.prepare_live, Http3.prepare_stop_reading, is_server_spec h.toCore, bind_ok]
   by_cases server : c.role = .server
   case neg =>
@@ -175,28 +234,7 @@ theorem live_stop_reading (h : Rel c s a) (closed : a.closed = false) (w : U64)
     | false =>
       refine ⟨none, by simp, stop_reading_none ?_⟩
       simp [Http3Engine.stopReading, hs, row, hro]
-    | true =>
-      set v := rs[k.val].2 with hv
-      set ab := s.config.decoder_required && !v.decoding_abandoned with hab
-      have heq := stop_reading_eq server hs hr hro
-      rw [← h.config.decoder] at heq
-      have cstep := Http3Engine.CoreStep.stopReading (c := c) a _ w.val heq
-      obtain ⟨_, hm, _⟩ := bounded_lt h
-      obtain ⟨i1, hi1, hi1v⟩ := u64_add 1#u64 (if ab then 1#u64 else 0#u64) (by cases ab <;> simp)
-      obtain ⟨i2, hi2, hi2v⟩ := u64_add s.charge.mandatory i1
-        (by rw [hi1v]; cases ab <;> simp <;> omega)
-      have e1 : (s.config.decoder_required && decide ¬v.decoding_abandoned = true) = ab := by
-        rw [hab]; cases v.decoding_abandoned <;> simp
-      refine ⟨some (.StopReading k w (stopRow v ab) ab, { s.charge with mandatory := i2 }), ?_,
-        some_of h closed ready cstep (Or.inl (by rw [stopped_closed]; exact closed))
-          (stopped_charge h.toCore _ rfl (by show i2.val = _; rw [hi2v, hi1v, ← hab]; cases ab <;> simp) rfl)
-          fun b => ?_⟩
-      · simp only [hro, ↓reduceIte, one_if_spec, bind_ok, e1, hi1, hi2]
-        simp [stopRow]
-      · obtain ⟨s', hs', hc', hr'⟩ := stop_reading_commit h.toCore rs hrs hnd hids hst k hk hr ab
-          (by rw [hw]; exact b)
-        rw [hw] at hs' hr'
-        exact ⟨s', by simp only [Http3.commit]; exact hs', hc', hr'⟩
+    | true => exact absurd ⟨server, _, hs, hr, hro⟩ taken
 
 #print axioms live_stop_reading
 

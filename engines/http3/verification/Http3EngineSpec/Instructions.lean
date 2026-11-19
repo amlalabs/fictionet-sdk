@@ -49,7 +49,7 @@ def start {σ χ : Type} (impl : Engine σ) (reader : Qpack.Streaming.Reader χ)
     | _ => none
   let limits := match direction with
     | .encoder => adapter.encoderLimits config
-    | .decoder => adapter.limits
+    | .decoder => adapter.decoderLimits
   some ⟨engine, stream, (impl.view engine).epoch, direction, limits,
     reader.start (mode direction), true, false⟩
 
@@ -470,7 +470,7 @@ theorem encoder_read {σ χ : Type} (impl : Engine σ) (reader : Qpack.Streaming
 theorem decoder_read {σ χ : Type} (impl : Engine σ) (reader : Qpack.Streaming.Reader χ)
     (correct : Qpack.Streaming.ReaderObligations reader) (state : State σ χ) (input history : Bytes)
     (adapter : Adapter) (config : Config) (row : Stream) (instruction : DecoderInstr)
-    (direction : state.direction = .decoder) (limits : state.limits = adapter.limits)
+    (direction : state.direction = .decoder) (limits : state.limits = adapter.decoderLimits)
     (found : (impl.view state.engine).streams state.stream = some row)
     (reading : row.receivingOpen = true) (typed : row.kind = .decoder)
     (meaning : PrefixMeaning state.limits state.direction history (reader.view state.parser))
@@ -484,9 +484,9 @@ theorem decoder_read {σ χ : Type} (impl : Engine σ) (reader : Qpack.Streaming
   have decoded := parse future
   rw [direction, limits] at decoded
   simp only [mode, Qpack.Streaming.read_decoder] at decoded
-  have actual : Qpack.parseDecoderInstr adapter.limits (history ++ consumed ++ future) =
+  have actual : Qpack.parseDecoderInstr adapter.decoderLimits (history ++ consumed ++ future) =
       .ok (instruction, future) := by
-    cases parsed : Qpack.parseDecoderInstr adapter.limits (history ++ consumed ++ future) with
+    cases parsed : Qpack.parseDecoderInstr adapter.decoderLimits (history ++ consumed ++ future) with
     | error failure =>
       simp only [Qpack.Streaming.mapResult, parsed] at decoded
       cases decoded
@@ -501,6 +501,23 @@ theorem decoder_read {σ χ : Type} (impl : Engine σ) (reader : Qpack.Streaming
   | cons first rest =>
     rw [bytes] at actual
     simp [readNext, found, reading, typed, actual]
+
+/-- Every decoder instruction the incremental reader completes is in the
+machine domain (`InDomain`): it is exactly what `readNext` would deliver for
+the same octets (`decoder_read`), and `readNext` delivers only events in the
+domain (`readNext_inDomain`). -/
+theorem decoder_read_inDomain {σ χ : Type} (impl : Engine σ) (reader : Qpack.Streaming.Reader χ)
+    (correct : Qpack.Streaming.ReaderObligations reader) (state : State σ χ) (input history : Bytes)
+    (adapter : Adapter) (config : Config) (row : Stream) (instruction : DecoderInstr)
+    (direction : state.direction = .decoder) (limits : state.limits = adapter.decoderLimits)
+    (found : (impl.view state.engine).streams state.stream = some row)
+    (reading : row.receivingOpen = true) (typed : row.kind = .decoder)
+    (meaning : PrefixMeaning state.limits state.direction history (reader.view state.parser))
+    (complete : reader.finish (reader.feed state.limits state.parser input).1 = .ok (.decoder instruction)) :
+    InDomain (.decoder state.stream instruction) := by
+  obtain ⟨_, _, read⟩ := decoder_read impl reader correct state input history adapter config row instruction
+    direction limits found reading typed meaning complete
+  exact readNext_inDomain (read [])
 
 namespace Examples
 
@@ -521,7 +538,7 @@ instruction runs. The full engine witness remains in the separate module. -/
 noncomputable def engine (upperRoom : Nat) : Engine Connection where
   start := initial
   supports _ := True
-  capacity := fun _ => ⟨0, upperRoom, 0, 10⟩
+  capacity := fun _ => ⟨0, upperRoom, 0, 10, 0, upperRoom⟩
   prepare := fun state event => (next state event).map fun after =>
     { lowerTaken := state.lower.length, lowerAdded := after.lower,
       upperTaken := state.upper.length, upperAdded := after.upper,
@@ -540,7 +557,7 @@ def encoder : State Connection Qpack.Streaming.State :=
     .head .encoder, true, false⟩
 
 def decoder : State Connection Qpack.Streaming.State :=
-  ⟨connection, 7, 0, .decoder, adapter.limits, .head .decoder, true, false⟩
+  ⟨connection, 7, 0, .decoder, adapter.decoderLimits, .head .decoder, true, false⟩
 
 noncomputable def prefixRead : State Connection Qpack.Streaming.State :=
   (feed (engine 8) Qpack.Streaming.referenceReader encoder [0x3f]).state
@@ -598,6 +615,27 @@ example : (feed (engine 8) Qpack.Streaming.referenceReader
       { encoder with engine := { connection with restartPending := some 1 } } [0x3f]).state.parser = .head .encoder := by
   decide +kernel
 
+/-- Reader limits wider than 64 bits: integers up to 2^70, twelve octets. -/
+def wideAdapter : Adapter :=
+  ⟨⟨fun _ => 2 ^ 70, fun _ => 12, 4096, fun _ => by decide, fun _ => by decide⟩,
+    ⟨false, false, false, false⟩⟩
+
+/-- `decoderLimits` still stops at 2^64 - 1: a Section Acknowledgment of
+stream 2^64 on the peer's decoder stream `7` is read as a decoder-stream
+error, and one of stream 2^64 - 1 is delivered. -/
+example : readNext wideAdapter Http3Engine.Examples.tableConfig connection 7
+    (Qpack.DecoderInstr.sectionAck (2 ^ 64)).encode = .input (.malformed 7 ⟨.decoderStream, .connection⟩) [] := by
+  have parsed : Qpack.parseDecoderInstr wideAdapter.decoderLimits (Qpack.DecoderInstr.sectionAck (2 ^ 64)).encode =
+      .error .overLimit := by decide +kernel
+  have encoded : ∃ b bs, (Qpack.DecoderInstr.sectionAck (2 ^ 64)).encode = b :: bs := ⟨_, _, rfl⟩
+  obtain ⟨b, bs, hb⟩ := encoded
+  rw [hb] at parsed ⊢
+  exact decoder_limits_read (r := { kind := .decoder, isLocal := false, sendingOpen := false })
+    (by simp [connection, putStream]) rfl rfl parsed (by decide)
+
+example : Qpack.parseDecoderInstr wideAdapter.decoderLimits (Qpack.DecoderInstr.sectionAck (2 ^ 64 - 1)).encode =
+    .ok (.sectionAck (2 ^ 64 - 1), []) := by decide +kernel
+
 end Examples
 
 #print axioms feed_trace
@@ -608,5 +646,6 @@ end Examples
 #print axioms feed_bounded
 #print axioms encoder_read
 #print axioms decoder_read
+#print axioms decoder_read_inDomain
 
 end Http3Engine.Interface.Instructions

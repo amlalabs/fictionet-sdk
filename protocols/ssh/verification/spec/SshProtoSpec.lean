@@ -59,7 +59,7 @@ endpoint predicates; the existing scope discussion below excludes them.
 | 4253 7.2 | Derive keys with the exchange hash algorithm and the prescribed K, H, letters and session identifier | `kexHashOf`, `deriveKey`, `dirLetters`, `epochFromKex` |
 | 4253 7.2 | Take key bytes from the start of hash output and extend when necessary | `deriveKey`, `extendKey` |
 | 4253 7.3 | After sending NEWKEYS use new send keys; after receiving it use new receive keys | `epochIdxExcept`, `epochAt`, `DirectionWire` |
-| 4253 8 | Neither send nor accept e or f outside 1 through p-1 | `dhValueOk`, `DhExchangeOk`, `DhValueBad`, `MustNotProcess` |
+| 4253 8, 8268 4 | Neither send nor accept e or f unless 1 < e, f < p-1 | `dhValueOk`, `DhExchangeOk`, `DhValueBad`, `MustNotProcess` |
 | 4253 8 | Sign H rather than its unhashed input | `ServerKexdhReplyOk`, `ClientAcceptsReply`, `exchangeHash` |
 | 4253 9 | Respond to a new peer KEXINIT; do not change client/server roles | `KexOrderOk`, `kexinitObligation`, `Conn.side` |
 | 4253 10 | Disconnect on service rejection; accept a supported permitted service with SERVICE_ACCEPT | `ServiceTraceOk`, `serviceObligation` |
@@ -1930,10 +1930,13 @@ def dhGroupOf (kex : Bytes) : Option DhGroup :=
   else if kex = nm "diffie-hellman-group14-sha1" then some group14
   else none
 
-/-- "Values of 'e' or 'f' that are not in the range [1, p-1] MUST NOT be sent
-or accepted by either side. If this condition is violated, the key exchange
-fails." -/
-def dhValueOk (G : DhGroup) (v : Int) : Bool := 1 ≤ v && v ≤ (G.p : Int) - 1
+/-- RFC 8268 section 4, which amends RFC 4253 section 8: "DH Public Key
+values MUST be checked and both conditions: 1 < e < p-1, 1 < f < p-1 MUST be
+true. Values not within these bounds MUST NOT be sent or accepted by either
+side. If either one of these conditions is violated, then the key exchange
+fails." (RFC 4253's own text, "the range [1, p-1]", included the endpoints in
+error.) -/
+def dhValueOk (G : DhGroup) (v : Int) : Bool := 1 < v && v < (G.p : Int) - 1
 
 /-- Step 1: "C generates a random number x (1 < x < q) and computes
 e = g^x mod p." Step 2: "S generates a random number y (0 < y < q) and

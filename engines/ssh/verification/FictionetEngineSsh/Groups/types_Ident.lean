@@ -5,6 +5,7 @@ public import FictionetEngineSsh.Groups.types_Method
 public import FictionetEngineSsh.Groups.world_Forward
 public import FictionetEngineSsh.Groups.world_Field
 public import FictionetEngineSsh.Groups.world_Group
+public import FictionetEngineSsh.Groups.types_TerminalMode
 public import FictionetEngineSsh.Groups.types_ChanReq
 public import FictionetEngineSsh.Groups.types_ChanType
 public import FictionetEngineSsh.Groups.types_KexInit
@@ -76,6 +77,8 @@ structure world.World (Self : Type _) (B : Type _) (Self_Num : Type _)
   supported_channel : Self → types.ChanType B → Result Bool
   authorize_open : Self → B → types.ChanType B → Result Bool
   authorize_request : Self → B → types.ChanReq B → Result Bool
+  terminal_modes : Self → B → Result (alloc.vec.Vec types.TerminalMode)
+  filter_display : Self → B → Result B
   environment_allowed : Self → B → Result Bool
   privileges_dropped : Self → Result Bool
   signals_supported : Self → Result Bool

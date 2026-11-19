@@ -83,18 +83,29 @@ private theorem value_container_source {input : Slice U8} {start depth : Usize} 
         exact (core.result.Result.Ok.inj (ok_injective returned)) ▸ advance
   refine ⟨?_, advance_value advance⟩
   unfold parse.value at accepted
-  obtain ⟨byte, opened, accepted⟩ := (bind_returns _ _ _).mp accepted
-  split at accepted
-  case' h_8 =>
-    split at accepted
-    case' isTrue => split at accepted
-  all_goals try (solve | simp at accepted)
-  all_goals
-    obtain ⟨row, _⟩ := value_row accepted
-    have same := congrArg Node.kind row
-    simp only [kind, ContainerKind.parserKind] at same
-    cases container <;> simp only [reduceCtorEq] at same
-    all_goals exact opened
+  obtain ⟨parts, read, returned⟩ := (bind_returns _ _ _).mp accepted
+  cases parts with
+  | Err _ =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at returned
+  | Ok parts =>
+    obtain ⟨parsedKind, span⟩ := parts
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at returned
+    have same := core.result.Result.Ok.inj (ok_injective returned)
+    subst node
+    change parsedKind = container.parserKind at kind
+    unfold parse.value_parts at read
+    obtain ⟨byte, opened, read⟩ := (bind_returns _ _ _).mp read
+    split at read
+    case' h_8 =>
+      split at read
+      case' isTrue => split at read
+    all_goals try (solve | simp at read)
+    all_goals
+      obtain ⟨sameKind, _, _⟩ := value_parts_row read
+      rw [kind] at sameKind
+      cases container <;> simp only [ContainerKind.parserKind, reduceCtorEq] at sameKind
+      all_goals exact opened
 
 private theorem prefix_source {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {parent : Node} {position start : Usize} {nameSpan : Span} {header : List Token}

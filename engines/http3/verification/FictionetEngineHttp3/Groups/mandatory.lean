@@ -33,5 +33,10 @@ def mandatory (out : Lower) : Result Bool := do
   | Lower.Keepalive => ok true
   | Lower.DiscardEarly _ _ => ok true
   | Lower.StreamCancel _ _ => ok true
+  | Lower.Goaway _ _ => ok true
+  | Lower.MaxPushId _ _ => ok true
+  | Lower.Status _ _ => ok false
+  | Lower.Finish _ => ok false
+  | Lower.Encoder _ _ => ok false
 
 end fictionet_engine_http3

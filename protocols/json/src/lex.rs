@@ -1,3 +1,5 @@
+use fictionet_simd::{self as simd, Bytes};
+
 use crate::encode::Writer;
 use crate::{Error, Spelling};
 
@@ -12,6 +14,73 @@ const fn is_digit(value: u8) -> bool {
     (value >= b'0') & (value <= b'9')
 }
 
+const fn plain_string_byte(value: u8) -> bool {
+    matches!(value, 0x20..=0x7f) && value != b'"' && value != b'\\'
+}
+
+#[inline]
+fn special_mask(block: Bytes<16>) -> u64 {
+    let escapes = simd::or(
+        simd::eq(block, simd::splat(b'"')),
+        simd::eq(block, simd::splat(b'\\')),
+    );
+    let non_plain = simd::or(simd::lt(block, simd::splat(0x20)), block);
+    simd::mask(simd::or(escapes, non_plain))
+}
+
+#[inline]
+fn first_special(bytes: &[u8], mut at: usize) -> usize {
+    while let Some(block) = simd::load::<16>(bytes, at) {
+        let bits = special_mask(block);
+        if bits != 0 {
+            return at + simd::lowest(bits) as usize;
+        }
+        at += 16;
+    }
+    at
+}
+
+#[inline]
+fn vector_plain_prefix(
+    bytes: &[u8],
+    at: usize,
+    string_bytes_max: usize,
+    decoded_bytes: usize,
+) -> (usize, usize) {
+    if !simd::FAST {
+        return (at, decoded_bytes);
+    }
+    let end = first_special(bytes, at);
+    let count = end - at;
+    if count > string_bytes_max.saturating_sub(decoded_bytes) {
+        return (at, decoded_bytes);
+    }
+    (end, decoded_bytes + count)
+}
+
+#[inline]
+fn scan_plain_run(
+    bytes: &[u8],
+    mut at: usize,
+    string_bytes_max: usize,
+    mut decoded_bytes: usize,
+) -> Result<(usize, usize), Error> {
+    let (end, count) = vector_plain_prefix(bytes, at, string_bytes_max, decoded_bytes);
+    at = end;
+    decoded_bytes = count;
+    while at < bytes.len() {
+        if !plain_string_byte(bytes[at]) {
+            break;
+        }
+        decoded_bytes += 1;
+        if decoded_bytes > string_bytes_max {
+            return Err(Error::StringLimit);
+        }
+        at += 1;
+    }
+    Ok((at, decoded_bytes))
+}
+
 pub fn scan_string(
     bytes: &[u8],
     start: usize,
@@ -23,6 +92,39 @@ pub fn scan_string(
     let mut at = start + 1;
     let mut decoded_bytes = 0;
     let mut spelling = Spelling::Canonical;
+    loop {
+        let (end, count) = scan_plain_run(bytes, at, string_bytes_max, decoded_bytes)?;
+        at = end;
+        decoded_bytes = count;
+        if byte(bytes, at)? == b'"' {
+            return Ok((at + 1, spelling));
+        }
+        let (end, scalar, scalar_spelling) = scalar_at(bytes, at)?;
+        decoded_bytes += utf8_width(scalar);
+        if decoded_bytes > string_bytes_max {
+            return Err(Error::StringLimit);
+        }
+        if matches!(scalar_spelling, Spelling::Alternate) {
+            spelling = Spelling::Alternate;
+        }
+        at = end;
+    }
+}
+
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "translated reference for the string scanner proof"
+    )
+)]
+fn scan_string_reference_body(
+    bytes: &[u8],
+    mut at: usize,
+    string_bytes_max: usize,
+    mut decoded_bytes: usize,
+    mut spelling: Spelling,
+) -> Result<(usize, Spelling), Error> {
     loop {
         if byte(bytes, at)? == b'"' {
             return Ok((at + 1, spelling));
@@ -583,5 +685,53 @@ fn emit_exponent(exponent: i16, writer: &mut Writer<'_>) -> Result<(), Error> {
         writer.put(b'0' + (magnitude / divisor) as u8)?;
         magnitude %= divisor;
         divisor /= 10;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, Spelling, byte, scan_string, scan_string_reference_body};
+
+    fn compare(bytes: &[u8], start: usize, limit: usize) {
+        let reference = match byte(bytes, start) {
+            Ok(b'"') => scan_string_reference_body(bytes, start + 1, limit, 0, Spelling::Canonical),
+            _ => Err(Error::Syntax),
+        };
+        let visible = |(end, spelling)| (end, matches!(spelling, Spelling::Canonical));
+        assert_eq!(
+            scan_string(bytes, start, limit).map(visible),
+            reference.map(visible)
+        );
+    }
+
+    #[test]
+    fn plain_runs_preserve_reference_errors_and_spelling() {
+        for byte in u8::MIN..=u8::MAX {
+            let input = [b'"', b'a', byte, b'\\', b'n', b'"'];
+            for limit in 0..=6 {
+                compare(&input, 0, limit);
+            }
+        }
+        let input = br#""a long plain run at the beginning\u0062 and after an escape""#;
+        for end in 0..=input.len() {
+            for limit in [0, 1, 15, 16, 17, input.len()] {
+                compare(&input[..end], 0, limit);
+            }
+        }
+    }
+
+    #[test]
+    fn string_scan_matches_reference_in_every_vector_lane() {
+        let mut input = *b"\"abcdefghijklmnopq abcdefghijklmnopq\"";
+        for position in 1..=16 {
+            let original = input[position];
+            for byte in u8::MIN..=u8::MAX {
+                input[position] = byte;
+                for limit in [position - 1, position, input.len()] {
+                    compare(&input, 0, limit);
+                }
+            }
+            input[position] = original;
+        }
     }
 }

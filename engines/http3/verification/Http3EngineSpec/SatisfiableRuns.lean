@@ -10,14 +10,22 @@ open Interface
 /-- The corrected contract rejects the old zero-storage, never-starting
 counterexample for every engine, independently of its transition choices. -/
 theorem zero_capacity_rejected {σ : Type} (impl : Engine σ) (trust : SetupTrust)
-    (sup : impl.supports config)
     (zero : (impl.capacity (impl.start config negotiated)).mandatory = 0) :
     ¬ Obligations trust impl := by
   intro meets
-  have floor := meets.startFloor config negotiated config_valid sup
+  have floor := meets.startFloor config negotiated config_valid
   unfold Output.Floor Output.startupCharge at floor
   rw [zero] at floor
   omega
+
+/-- An engine that supports no configuration has no reachable state, and
+the contract rejects it for every trust (owner decision 1: the supported
+domain is never empty). -/
+theorem unsupported_rejected {σ : Type} (impl : Engine σ) (trust : SetupTrust)
+    (none : ∀ c, ¬ impl.supports c) : ¬ Obligations trust impl := by
+  intro meets
+  obtain ⟨c, _, _, _, sup⟩ := meets.supported
+  exact none c sup
 
 /-- A valid request delivers its actual fields and content before FIN. -/
 def deliveredFields : List FieldLine := grammarGet

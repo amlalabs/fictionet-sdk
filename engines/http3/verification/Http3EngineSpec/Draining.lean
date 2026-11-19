@@ -94,6 +94,10 @@ theorem Output.applicationCharge_drop (outs : List Lower) (count : Nat) :
     Output.applicationCharge (outs.drop count) ≤ Output.applicationCharge outs :=
   Admission.charge_sublist_le _ ((List.drop_sublist count outs).filter _)
 
+theorem Output.applicationItems_drop (outs : List Lower) (count : Nat) :
+    Output.applicationItems (outs.drop count) ≤ Output.applicationItems outs :=
+  ((List.drop_sublist count outs).filter _).length_le
+
 theorem Output.upper_drop (outs : List Upper) (count : Nat) :
     ((outs.drop count).map Output.upper).sum ≤ (outs.map Output.upper).sum :=
   Admission.charge_drop_le Output.upper count outs
@@ -104,7 +108,9 @@ theorem Output.drained_bounded {capacity : Output.Capacity} {state : Connection}
     Output.Bounded capacity (drained state lowerCount upperCount) :=
   ⟨(Output.applicationCharge_drop _ _).trans bounded.1,
     (Nat.add_le_add_right (Output.mandatoryCharge_drop _ _) _).trans bounded.2.1,
-    (Output.upper_drop _ _).trans bounded.2.2.1, bounded.2.2.2⟩
+    (Output.upper_drop _ _).trans bounded.2.2.1, bounded.2.2.2.1,
+    (Output.applicationItems_drop _ _).trans bounded.2.2.2.2.1,
+    ((List.drop_sublist _ _).length_le.trans bounded.2.2.2.2.2)⟩
 
 /-- From every reachable state the engine takes every drain the spec permits,
 and reaches exactly the drained state. No room, credit or poll is assumed
