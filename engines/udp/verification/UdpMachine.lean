@@ -2,6 +2,7 @@ import IpSteps
 import Send
 import UdpInitial
 import UdpSpecDone
+import UdpLayer
 
 /-! # The engine as a machine
 
@@ -125,14 +126,8 @@ theorem Run.append {a b c : UdpSpec.State} {xs ys : List UdpSpec.Action}
 /-- Only a new view changes the host's addresses or IP's services. -/
 theorem Transition.env {a a' : UdpSpec.State} {act : UdpSpec.Action} {o : UdpSpec.Observation}
     (h : UdpSpec.Transition a act o a') (keeps : ∀ v, act ≠ .setHost v) :
-    a'.addresses = a.addresses ∧ a'.ip = a.ip := by
-  have hv := h.view
-  have e : act.viewAfter a.view = a.view := by
-    cases act with
-    | setHost v => exact absurd rfl (keeps v)
-    | _ => rfl
-  rw [e] at hv
-  exact ⟨congrArg (·.addresses) hv, congrArg (·.services) hv⟩
+    a'.addresses = a.addresses ∧ a'.ip = a.ip :=
+  h.keepsView keeps
 
 theorem Run.env {a a' : UdpSpec.State} {xs : List UdpSpec.Action} {os : List UdpSpec.Observation}
     (h : UdpSpec.Run a xs os a') (keeps : ∀ x ∈ xs, ∀ v, x ≠ .setHost v) :
