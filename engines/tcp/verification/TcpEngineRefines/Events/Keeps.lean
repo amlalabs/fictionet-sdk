@@ -41,7 +41,6 @@ structure Keeps (t t' : TcpSpec.Tcb) : Prop where
   ipOptionOctets : t'.ipOptionOctets = t.ipOptionOctets
   sentCapacity : t'.sentCapacity = t.sentCapacity
   now : t'.now = t.now
-  peerFin : t'.peerFin = t.peerFin
   finSeq : t'.finSeq = t.finSeq
 
 /-- The send cursor keeps across a TCB edit that keeps `Keeps`' fields and

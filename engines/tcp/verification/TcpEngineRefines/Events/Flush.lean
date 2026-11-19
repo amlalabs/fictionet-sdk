@@ -125,7 +125,7 @@ theorem flush_mid (W : World B S)
     rcases (show n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7 by omega) with
       h | h | h | h | h | h | h | h <;> subst h <;> rfl
   -- The send side: no retained text, an empty queue, no records.
-  obtain ⟨base, text, view, sv, -, -, -⟩ := b.send
+  obtain ⟨base, text, view, sv, -, -, -, -⟩ := b.send
   obtain ⟨rg, hrg, rv, rgg⟩ := ranges_reset_spec W s.ranges base text view 0#u64
   obtain ⟨q, hq, qv, -⟩ := sent_clear_spec s.sent sv.head (0#u64).val []
   -- The scoreboard: no bit set.
@@ -229,10 +229,11 @@ theorem flush_mid (W : World B S)
   exact
     { body :=
         { tcb := r'
-          window := ⟨sh', re', by rw [nx']; simp only [TcpSpec.flush]; omega,
+          window := ⟨sh', re', by rw [nx']; simp [TcpSpec.flush]; omega,
             by rw [rd']; rfl, by rw [hd']; exact List.Perm.refl _⟩
-          send := ⟨0, [], rv, by simpa [liveStamps, TcpSpec.flush] using qv, rfl, rfl, by
-            simp [TcpSpec.flush]⟩
+          send := ⟨0, [], rv, by simpa [liveStamps, TcpSpec.flush] using qv, rfl, rfl,
+            by simp [TcpSpec.flush],
+            fun h => by simp [TcpSpec.flush, TcpSpec.holdsSequence] at h⟩
           gather := by rw [rgg]; exact b.gather
           board := board_clear_view pw pc pclear bd.span bd.una
             (by simp [TcpSpec.currentBoard, TcpSpec.flush])
@@ -271,7 +272,8 @@ theorem recover_core (W : World B S)
   have k : Keeps (TcpSpec.flush t)
       { TcpSpec.flush t with quietUntil := some (t.now + TcpSpec.seconds 120) } := by
     constructor <;> rfl
-  obtain ⟨s2, h2, -, m2⟩ := push_fx_mid W (mid_tcb m1 r' k) (.Notice .Reset) (by simp)
+  obtain ⟨s2, h2, -, m2⟩ := push_fx_mid W (mid_tcb m1 r' k (SendCursor.keep k fun h => h))
+    (.Notice .Reset) (by simp)
   refine ⟨s2, ?_, ?_⟩
   · simp only [rules.Tcp.command_core, rules.Tcp.recover, h1, hu, bind_ok, rules.Tcp.tell, h2,
       TcpSpec.stepCore]
