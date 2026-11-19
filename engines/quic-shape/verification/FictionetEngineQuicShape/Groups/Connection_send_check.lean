@@ -45,7 +45,7 @@ def Connection.send_check
         if (i != 0#u64) && (i1 != self.streams.local_bit)
         then ok (some SendRefusal.UnknownStream)
         else
-          let b2 ← PacketSpace.can_send self.application
+          let b2 ← PacketSpace.can_track self.application
           if b2
           then ok none
           else ok (some SendRefusal.Tracking)
