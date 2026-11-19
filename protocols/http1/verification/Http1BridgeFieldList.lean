@@ -69,20 +69,21 @@ theorem dropWhile_length_le (p : Http1Spec.Byte → Bool) (s : Bytes) :
 
 /-- `field::list`'s loop is `listGo`: when the list is read, its elements are
 those `listGo` gives, folded into the member's state in order. -/
-theorem list_loop_spec {M α : Type} (inst : http1.field.Member M) (sec : Slice U8)
+theorem list_loop_spec_on {M α : Type} (inv : M → Prop) (inst : http1.field.Member M)
+    (sec : Slice U8)
     (rows : Slice http1.lines.Row) (scan : Bytes → Option (α × Bytes)) (absorb : M → α → M)
-    (hm : MemberReads inst sec rows scan absorb) (sender : Bool) :
+    (hm : MemberReadsOn inv inst sec rows scan absorb) (sender : Bool) :
     ∀ (fuel : Nat) (c : http1.field.Cursor) (s : Bytes) (m : M) (first open_ bound valid : Bool),
-      s.length < fuel → Reads sec rows c s →
+      inv m → s.length < fuel → Reads sec rows c s →
       ∃ v m', http1.field.list_loop inst sec rows m sender c valid first open_ bound true =
           ok (v, m') ∧
         v = (listGo scan sender fuel first open_ bound s).isSome ∧
         ∀ es, listGo scan sender fuel first open_ bound s = some es → m' = es.foldl absorb m := by
   intro fuel
   induction fuel with
-  | zero => intro c s m first open_ bound valid hl; omega
+  | zero => intro c s m first open_ bound valid _ hl; omega
   | succ f ih =>
-    intro c s m first open_ bound valid hl h
+    intro c s m first open_ bound valid hi hl h
     obtain ⟨c1, hc1, _, _, h1⟩ := ows_spec h
     rw [list_loop_eq inst sec rows m sender c c1 (startsWs s) valid first open_ bound hc1,
       peek_spec h1, bind_ok]
@@ -119,7 +120,7 @@ theorem list_loop_spec {M α : Type} (inst : http1.field.Member M) (sec : Slice 
         rw [hc2, bind_ok]
         simp only [List.tail_cons] at h2
         cases hso : (sender && open_)
-        · exact ih c2 r m first true false true (by simp at hxl; omega) h2
+        · exact ih c2 r m first true false true hi (by simp at hxl; omega) h2
         · simp only [Bool.not_true, ↓reduceIte]
           rw [list_loop_stop]
           exact ⟨false, m, rfl, rfl, fun es hes => by cases hes⟩
@@ -132,7 +133,7 @@ theorem list_loop_spec {M α : Type} (inst : http1.field.Member M) (sec : Slice 
         cases hob : (open_ && !(startsWs s && bound))
         · rw [list_loop_stop]
           exact ⟨false, m, rfl, rfl, fun es hes => by cases hes⟩
-        · obtain ⟨b, m1, c2, hmem, hb, hab⟩ := hm.read m c1 x r h1 hc hxw
+        · obtain ⟨b, m1, c2, hmem, hb, hab⟩ := hm.read m c1 x r hi h1 hc hxw
           rw [hmem, bind_ok]
           cases hsc : scan (x :: r) with
           | none =>
@@ -147,7 +148,8 @@ theorem list_loop_spec {M α : Type} (inst : http1.field.Member M) (sec : Slice 
             subst hb'
             obtain ⟨hm1, h2⟩ := hab a rest hsc
             have hrl : rest.length < (x :: r).length := hm.shrink _ _ _ hsc
-            obtain ⟨v, m', hl', hv, hes⟩ := ih c2 rest m1 false false true true (by omega) h2
+            obtain ⟨v, m', hl', hv, hes⟩ := ih c2 rest m1 false false true true
+              (hm1 ▸ hm.absorb_inv m a hi) (by omega) h2
             refine ⟨v, m', hl', ?_, ?_⟩
             · rw [hv]
               cases listGo scan sender f false false true rest <;> rfl
@@ -160,6 +162,61 @@ theorem list_loop_spec {M α : Type} (inst : http1.field.Member M) (sec : Slice 
                 rw [← hes', List.foldl_cons, ← hm1]
                 exact hes es' hg
 
+theorem list_loop_spec {M α : Type} (inst : http1.field.Member M) (sec : Slice U8)
+    (rows : Slice http1.lines.Row) (scan : Bytes → Option (α × Bytes)) (absorb : M → α → M)
+    (hm : MemberReads inst sec rows scan absorb) (sender : Bool) :
+    ∀ (fuel : Nat) (c : http1.field.Cursor) (s : Bytes) (m : M) (first open_ bound valid : Bool),
+      s.length < fuel → Reads sec rows c s →
+      ∃ v m', http1.field.list_loop inst sec rows m sender c valid first open_ bound true =
+          ok (v, m') ∧
+        v = (listGo scan sender fuel first open_ bound s).isSome ∧
+        ∀ es, listGo scan sender fuel first open_ bound s = some es → m' = es.foldl absorb m :=
+  fun fuel c s m first open_ bound valid hl h =>
+    list_loop_spec_on _ inst sec rows scan absorb hm.on sender fuel c s m first open_ bound valid
+      trivial hl h
+
+/-- The list a recipient reads (`recipientList`, RFC 9110 5.6.1.2), or the
+list a sender writes (`senderList`, RFC 9110 5.6.1.1). -/
+def listOf {α : Type} (sender : Bool) (scan : Bytes → Option (α × Bytes)) (v : Bytes) :
+    Option (List α) :=
+  if sender then senderList scan v else recipientList scan v
+
+/-- `field::list` over the combined value `v`: whether `v` is a list
+(`recipientList`, or `senderList` for a sender), and the member's state with
+the elements folded in, in order. -/
+theorem list_spec_on {M α : Type} (inv : M → Prop) (inst : http1.field.Member M)
+    (sec : Slice U8) (rows : Slice http1.lines.Row) (scan : Bytes → Option (α × Bytes))
+    (absorb : M → α → M) (hm : MemberReadsOn inv inst sec rows scan absorb)
+    (hhead : ∀ x r a rest, scan (x :: r) = some (a, rest) → x ≠ bComma ∧ isWsp x = false)
+    (hnil : scan [] = none) (first : Usize) (v : Bytes) (hj : Joined sec rows first.val v)
+    (m : M) (hi : inv m) (sender : Bool) :
+    ∃ m', http1.field.list inst sec rows first m sender = ok ((listOf sender scan v).isSome, m') ∧
+      ∀ es, listOf sender scan v = some es → m' = es.foldl absorb m := by
+  unfold http1.field.list
+  obtain ⟨c, hc, hr⟩ := new_spec sec rows first v hj
+  rw [hc, bind_ok]
+  obtain ⟨b, m', hl, hb, hes⟩ := list_loop_spec_on inv inst sec rows scan absorb hm sender
+    (v.length + 1) c v m true true true true hi (by omega) hr
+  have hg : listGo scan sender (v.length + 1) true true true v = listOf sender scan v := by
+    cases sender
+    · exact listGo_recipient scan hm.shrink hhead v
+    · exact listGo_sender scan hm.shrink hhead hnil v
+  rw [hg] at hb hes
+  exact ⟨m', hb ▸ hl, hes⟩
+
+theorem list_spec {M α : Type} (inst : http1.field.Member M)
+    (sec : Slice U8) (rows : Slice http1.lines.Row) (scan : Bytes → Option (α × Bytes))
+    (absorb : M → α → M) (hm : MemberReads inst sec rows scan absorb)
+    (hhead : ∀ x r a rest, scan (x :: r) = some (a, rest) → x ≠ bComma ∧ isWsp x = false)
+    (hnil : scan [] = none) (first : Usize) (v : Bytes) (hj : Joined sec rows first.val v)
+    (m : M) (sender : Bool) :
+    ∃ m', http1.field.list inst sec rows first m sender = ok ((listOf sender scan v).isSome, m') ∧
+      ∀ es, listOf sender scan v = some es → m' = es.foldl absorb m :=
+  list_spec_on _ inst sec rows scan absorb hm.on hhead hnil first v hj m trivial sender
+
+#print axioms list_loop_spec_on
 #print axioms list_loop_spec
+#print axioms list_spec_on
+#print axioms list_spec
 
 end Http1Bridge.Field
