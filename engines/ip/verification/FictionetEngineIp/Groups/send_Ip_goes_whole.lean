@@ -132,8 +132,7 @@ def send.Ip.encode_icmp
                    options := a,
                    options_len := i3,
                    ext6 := e
-                 }, h, header, i5, (ipv6 && (o.message.kind >= 1#u8)) &&
-                (o.message.kind <= 4#u8), whole))
+                 }, h, header, i5, ipv6 && (o.message.kind < 128#u8), whole))
           else
             let header ←
               send.icmp_header bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
@@ -170,8 +169,7 @@ def send.Ip.encode_icmp
                  options := a,
                  options_len := i3,
                  ext6 := e
-               }, h, header, i5, (ipv6 && (o.message.kind >= 1#u8)) &&
-              (o.message.kind <= 4#u8), whole))
+               }, h, header, i5, ipv6 && (o.message.kind < 128#u8), whole))
     | types.Address.V6 _ => ok none
   | types.Address.V6 _ =>
     match o.destination with
@@ -180,8 +178,8 @@ def send.Ip.encode_icmp
       if (¬ whole) && ((¬ o.fragment) || (size > 65535#u64))
       then ok none
       else
-        if ((ipv6 && (o.message.kind >= 1#u8)) && (o.message.kind <= 4#u8)) &&
-          (self.error_send_credit < 1000#u64)
+        if (ipv6 && (o.message.kind < 128#u8)) && (self.error_send_credit <
+          1000#u64)
         then ok none
         else
           let header ←
@@ -218,8 +216,7 @@ def send.Ip.encode_icmp
                options := a,
                options_len := i2,
                ext6 := e
-             }, h, header, i4, (ipv6 && (o.message.kind >= 1#u8)) &&
-            (o.message.kind <= 4#u8), whole))
+             }, h, header, i4, ipv6 && (o.message.kind < 128#u8), whole))
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::encode_first]:
     Source: 'engines/ip/src/send.rs' -/

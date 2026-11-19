@@ -1747,6 +1747,51 @@ fn an_icmp_message_with_more_fragments_than_rows_is_refused() {
     }
 }
 
+/// An IPv4 message too large to go whole and not marked to go in fragments
+/// goes back up refused with the queue emptied
+/// (`Transition.emitIcmpTooLarge`), and the message behind it goes next.
+/// Every message the engine queues itself is marked to go in fragments, so
+/// the head is unmarked here by hand. MTU 100: an Echo Reply with 200 data
+/// octets is 228 octets whole.
+#[test]
+fn an_icmp_message_too_large_to_go_whole_is_refused() {
+    let mut cfg = config();
+    cfg.mtu4 = 100;
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    let data = std::vec![9u8; 200];
+    for _ in 0..2 {
+        assert!(e.step(Message::Packet4(
+            buf(echo_request4(3, &data)),
+            LinkCast::Unicast
+        )));
+    }
+    assert_eq!(e.icmp.len(), 2);
+    let mut head = match e.icmp.pop_front() {
+        Some(o) => o,
+        None => panic!("no message queued"),
+    };
+    head.fragment = false;
+    let behind = match e.icmp.pop_front() {
+        Some(o) => o,
+        None => panic!("no second message queued"),
+    };
+    assert!(e.icmp.push_back(head).is_ok());
+    assert!(e.icmp.push_back(behind).is_ok());
+    assert!(e.emit_icmp());
+    assert!(e.take_transmitted().is_none());
+    match e.take_received() {
+        Some(Output::Refused(r)) => assert_eq!(r.payload.len(), 8 + data.len() as u64),
+        _ => panic!("not refused"),
+    }
+    assert_eq!(e.icmp.len(), 1);
+    assert_eq!(recount(&mut e), e.storage());
+    // The message behind it is marked, and goes in fragments.
+    assert!(e.emit_icmp());
+    assert!(e.take_transmitted().is_some());
+    assert_eq!(e.icmp.len(), 0);
+    assert_eq!(recount(&mut e), e.storage());
+}
+
 /// An ICMP error larger than the link MTU goes in fragments
 /// (`Transition.emitIcmp4Fragments`): with an MTU of 300, a Protocol
 /// Unreachable quoting 548 octets no longer stalls the queue.

@@ -3572,6 +3572,22 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (unplanned : ¬ Plannable4 cfg s (o.request payload)) :
       Transition cfg s .emitIcmp
         ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload)))
+  /-- An IPv4 message that does not fit EMTU_S whole and is not marked to go
+  in fragments goes neither way: `emitIcmp4` needs it to fit, and
+  `emitIcmp4Fragments` and `emitIcmpTooMany` need the mark. It goes back up
+  refused, so the messages behind it are not held for it: a host may drop an
+  ICMP message for "a shortage of ... resources" (RFC 1122 3.2.2.3), "there
+  are still no guarantees that ... a control message will be returned"
+  (RFC 792), and SEND may return an error indication to the layer above
+  (RFC 1122 3.4). -/
+  | emitIcmpTooLarge (s o rest payload hop routes)
+      (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
+      (encoded : IcmpEncoded o payload) (whole : o.fragment = false)
+      (route : IcmpRoute cfg s o hop routes)
+      (large : emtuS4 cfg s o.source o.destination o.tos <
+        20 + 4 * ((o.options.length + 3) / 4) + payload.length) :
+      Transition cfg s .emitIcmp
+        ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload)))
   | probe4 (s req mtu bytes hop routes) (family : req.ipv6 = false)
       (allowed : ProbeSendable cfg s req mtu) (emits : Emits4 s req bytes)
       (fresh : FreshId s req bytes)

@@ -29,8 +29,9 @@ the Path MTU estimates, the route cache and the failed marks as they are
   no step in any state: its packet does not fit and its refusal carries its
   octets.
 
-The ICMP message too large to go whole and not marked to fragment is
-`IpSpec.admitted_emit4_big` (`IpRustEmit4.lean`).
+The IPv4 ICMP message too large to go whole and not marked to fragment is
+no longer a hole: it goes back up refused (`Transition.emitIcmpTooLarge`,
+`IpRust.admitted_emit4_big`).
 -/
 
 namespace IpSpec
