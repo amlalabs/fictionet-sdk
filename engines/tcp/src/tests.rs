@@ -521,6 +521,48 @@ fn abort_resets_the_peer() {
     assert!(run.b.told(|n| matches!(n, Notice::Error(Error::Reset))));
 }
 
+/// A FIN after text, delivered in pieces under a small delivery limit, then
+/// an abort: the flushed receive window starts at RCV.NXT, which counts the
+/// FIN (RFC 9293 sections 3.4 and 3.10.7.4; `TcpSpec.flush` keeps the
+/// receive sequence).
+#[test]
+fn a_flush_after_the_peer_fin_starts_the_window_at_rcv_next() {
+    let a_config = Config {
+        delivery_limit: 100,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(a_config, plain(), CLEAN, 41);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(43);
+    run.b.to_write = data(&mut rng, 300);
+    let now = run.now;
+    run.b.write_some(now, 300);
+    run.b.command(now, Command::Close);
+    assert!(run.until(100, 10, |r| r.a.eof), "A sees the end");
+    assert_eq!(run.a.read, run.b.written);
+    let pieces = run
+        .a
+        .notices
+        .iter()
+        .filter(|n| matches!(n, Notice::Data(_)))
+        .count();
+    assert!(pieces >= 3, "the limit splits the delivery");
+    let ends = run
+        .a
+        .notices
+        .iter()
+        .filter(|n| matches!(n, Notice::EndOfStream))
+        .count();
+    assert_eq!(ends, 1);
+    assert_eq!(run.a.tcp.state(), State::CloseWait);
+    assert_eq!(run.a.tcp.window.next() + 1, run.a.tcp.tcb.rcv_next);
+    let now = run.now;
+    run.a.command(now, Command::Abort);
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    assert_eq!(run.a.tcp.window.next(), run.a.tcp.tcb.rcv_next);
+}
+
 /// A write beyond the send buffer is refused and nothing of it is queued.
 #[test]
 fn writes_beyond_the_send_buffer_are_refused() {
@@ -968,6 +1010,47 @@ fn an_unsplit_retransmission_keeps_its_timestamp() {
         before,
         "the echo is sampled"
     );
+}
+
+/// A retransmission shorter than its timestamped entry, with a free place
+/// in the queue, splits the entry. The old timestamp record is keyed by the
+/// entry's end, which the tail keeps, so only the tail carries it; the
+/// prefix gets its own stamp when the segment is emitted (RFC 7323 section
+/// 4; `TcpSpec.retransmitHead` leaves `tsHistory` alone).
+#[test]
+fn a_split_retransmission_leaves_the_old_stamp_on_the_tail_only() {
+    let config = Config {
+        nagle: false,
+        timestamps_enabled: true,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 47);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(53);
+    run.a.to_write = data(&mut rng, 100);
+    let now = run.now;
+    run.a.write_some(now, 100);
+    // The first transmission is lost.
+    assert_eq!(run.a.outputs().len(), 1);
+    let old = run.a.tcp.sent.front().expect("the entry");
+    let stamp = old.ts.expect("the entry is stamped");
+    // The path shrinks, so the retransmission carries less than the entry.
+    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(100))]));
+    SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    assert!(feed.0.is_empty());
+    let due = run.a.tcp.tcb.deadline(control::RETRANSMIT).expect("armed");
+    run.a.tcp.tcb.advance(due);
+    // The poll's core, before finalization stamps the emitted prefix.
+    run.a.tcp.poll();
+    assert_eq!(run.a.tcp.sent.len(), 2, "the entry splits");
+    let prefix = run.a.tcp.sent.get(0);
+    let tail = run.a.tcp.sent.get(1);
+    assert!(prefix.len < old.len);
+    assert_eq!(prefix.start + prefix.len, tail.start);
+    assert_eq!(tail.end(), old.end());
+    assert_eq!(tail.ts, Some(stamp), "the tail keeps the old record");
+    assert_eq!(prefix.ts, None, "no record is keyed by the prefix's end");
 }
 
 // ---- The machine shell against core's laws (`Machines.Spec.Progress` and

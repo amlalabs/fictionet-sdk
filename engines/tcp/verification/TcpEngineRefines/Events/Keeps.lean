@@ -24,6 +24,9 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 /-- The spec fields `Body` reads besides `TcbRel`. -/
 structure Keeps (t t' : TcpSpec.Tcb) : Prop where
   rcvNext : t'.rcvNext = t.rcvNext
+  /-- The receive window's cursor is RCV.NXT less the FIN (fork A's
+  `WindowView.next`, decision 4). -/
+  peerFin : t'.peerFin = t.peerFin
   ready : t'.ready = t.ready
   held : t'.held = t.held
   outstanding : t'.outstanding = t.outstanding
@@ -38,7 +41,6 @@ structure Keeps (t t' : TcpSpec.Tcb) : Prop where
   ipOptionOctets : t'.ipOptionOctets = t.ipOptionOctets
   sentCapacity : t'.sentCapacity = t.sentCapacity
   now : t'.now = t.now
-  peerFin : t'.peerFin = t.peerFin
   finSeq : t'.finSeq = t.finSeq
 
 /-- The send cursor keeps across a TCB edit that keeps `Keeps`' fields and
