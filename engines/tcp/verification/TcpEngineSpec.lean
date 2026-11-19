@@ -1975,7 +1975,10 @@ def receiveSegment (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool :
     let ack := p.ack.map (liftSeq t.sndUna)
     if ack.any (fun a => decide (a ≤ t.iss ∨ t.sndNext < a)) then quiet (t, resetReply p)
     else if p.rst then
-      if ack.isSome ∧ liftSeq t.rcvNext p.seq = t.rcvNext then
+      -- RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: in
+      -- SYN-SENT a reset is acceptable when its ACK acknowledges the SYN;
+      -- RCV.NXT is not yet known, so its sequence number is not checked.
+      if ack.isSome then
         quiet (flush t, [.error .reset, .reset]) else (t, [], false)
     else if p.syn then
       let u := { (negotiate t c p) with
@@ -3783,6 +3786,18 @@ example :
     (step rfcOldSyn.1 {} 0 (.segment
       { segment := message (seq := 91) (rst := true) } 0)).1.state = .listen ∧
     rfcOldReply.1.state = .synSent := by
+  decide +kernel
+
+/-- RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: in SYN-SENT a
+    reset whose ACK acknowledges the SYN closes the connection, whatever its
+    sequence number; one with no ACK, or an ACK outside the SYN, is dropped. -/
+example :
+    (step rfcOpenA.1 {} 0 (.segment
+      { segment := message (seq := 7777) (ack := some 101) (rst := true) } 0)).1.state = .closed ∧
+    (step rfcOpenA.1 {} 0 (.segment
+      { segment := message (seq := 7777) (rst := true) } 0)).1.state = .synSent ∧
+    (step rfcOpenA.1 {} 0 (.segment
+      { segment := message (seq := 7777) (ack := some 334) (rst := true) } 0)).1.state = .synSent := by
   decide +kernel
 
 /-- RFC 9293 figure 9: a half-open peer challenges the new SYN with its current ACK. -/
