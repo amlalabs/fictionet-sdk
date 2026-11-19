@@ -1140,6 +1140,164 @@ theorem application_send_witness :
 
 #print axioms application_send_witness
 
+private def earlySendConfig : TlsEngine.Config :=
+  { config with psks := [{ TlsEngine.HandshakeExample.externalPsk with earlyLimit := 2 }] }
+
+private def earlySendHello : Tls.ClientHello :=
+  { pskHello with extensions := some [⟨43, [2, 3, 4]⟩, ⟨45, [1, 0]⟩, ⟨42, []⟩,
+      ⟨41, TlsEngine.HandshakeExample.offeredBytes⟩] }
+
+private abbrev earlySendCodec := TlsEngine.HandshakeExample.pskCodec
+
+private def earlySendState : TlsEngine.State :=
+  { phase := .answerHello, hello := some earlySendHello, firstHello := some earlySendHello,
+    earlyOffered := true, earlySuite := 0x1301, earlyWrite := some ⟨.early, List.replicate 32 0, 0⟩,
+    earlyExporterMaster := List.replicate 32 0, randomCounter := 2,
+    transcript := earlySendCodec.encode (.clientHello earlySendHello) }
+
+private def largerApplication : Slice U8 := Slice.from [42#u8, 0#u8, 1#u8] (by scalar_tac)
+
+private abbrev AppSendSession := Session (Connection Own (ApplicationSend.Directions Unit Unit)) Unit 4#usize
+
+/-- At two octets of remaining PSK allowance, an over-budget send returns both
+owners and preserves the endpoint. The same endpoint takes a two-octet send
+and consumes one early nonce while leaving its regular write key untouched. -/
+theorem early_application_send_witness :
+    let fits : fictionet_core.piece.Piece Own := ⟨outgoingApplication, 0#usize, 2#usize⟩
+    let large : fictionet_core.piece.Piece Own := ⟨largerApplication, 0#usize, 3#usize⟩
+    ∃ (session : AppSendSession) (start next : AppSendMachine) (buffer : record.SendBuffer)
+      (target : TlsEngine.Endpoint),
+      Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) ∧
+      record.SendBuffer.new = ok buffer ∧
+      send.TransportSessionConnectionBWriteAReadAReceiveSendStatePTOutputN.early_application
+        sliceRef fixtureAead start large buffer = ok (.Err (large, buffer), start) ∧
+      (∀ d, ¬ TlsEngine.Transition earlySendCodec crypto earlySendConfig ⟨earlySendState, []⟩
+        (.input (.earlyApplication [42, 0, 1])) .silent d) ∧
+      send.TransportSessionConnectionBWriteAReadAReceiveSendStatePTOutputN.early_application
+        sliceRef fixtureAead start fits buffer = ok (.Ok (), next) ∧
+      TlsEngine.Transition earlySendCodec crypto earlySendConfig ⟨earlySendState, []⟩
+        (.input (.earlyApplication [42, 0])) .silent target ∧
+      ∃ (live : AppSendSession) (key : record.Traffic Unit), next.read = .Open live ∧
+        live.state.state.key = .Plaintext ∧ live.state.state.early = .Offered key ∧ Sequence.count key = 1 ∧
+        live.state.state.state.state.handshake.early_sent_bytes.val = 2 := by
+  dsimp only
+  let c := earlySendState
+  let cfg := earlySendConfig
+  let w := earlySendCodec
+  let owner : fictionet_core.piece.Piece Own := ⟨outgoingApplication, 0#usize, 2#usize⟩
+  let large : fictionet_core.piece.Piece Own := ⟨largerApplication, 0#usize, 3#usize⟩
+  have seesSmall : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef owner =
+      ok outgoingApplication := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, owner,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, outgoingApplication]
+  have seesLarge : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef large =
+      ok largerApplication := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, large,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, largerApplication]
+  let key : record.Traffic Unit := ⟨(), Array.repeat 12#usize 0#u8, 0#u64, .Records fixtureRecordLimit, 0#usize, false⟩
+  let hello := holdHello earlySendHello (by decide +kernel)
+  have first : view hello = w.encode (.clientHello earlySendHello) := by decide +kernel
+  obtain ⟨cache, _, _⟩ := setupTickets
+  obtain ⟨fragments, _, _⟩ := TableProofs.ok_of_spec (Reassembly.starts (alloc.vec.Vec.new U8))
+  let rx : read.Read Unit (delivery.Receive (send.SendState Unit)) :=
+    ⟨.Plaintext, none, .Regular, 0#u64, 0#u64,
+      ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 2#u64, ⟨false, 0#u64, ()⟩⟩⟩
+  let keys : exporter.Exporters := { initialExporters with early := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
+  let session : AppSendSession := ⟨⟨⟨.Client, some hello, false, false, false⟩, keys,
+    ⟨.Plaintext, false, rx, .Offered key⟩⟩, cache⟩
+  let rest : ApplicationSend.Directions Unit Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun tx _ s => tx.key = .Plaintext ∧ tx.state.state.handshake.early_sent_bytes.val = s.earlySent ∧
+      ∃ key, tx.early = .Offered key ∧ some (Sequence.count key) = s.earlyWrite.map TlsEngine.Traffic.sequence
+  have live : Live view rest cfg session c := by
+    exact ⟨rfl, congrArg some first, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, fun h => Bool.noConfusion h, fun _ => rfl⟩, rfl, rfl, key, rfl, rfl⟩
+  obtain ⟨queue, made, held⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
+  let start : AppSendMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
+  have built : Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) := by
+    simp [Transport.new, made, SendCursor.new, start]
+  have rel : Related view rest fixtureEffect cfg start ⟨c, []⟩ :=
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], held, rfl, TransportProofs.cursor_starts _⟩
+  have allowed : TlsEngine.earlyAllowed cfg c true := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have budget : TlsEngine.earlyLimit w cfg c = 2 := rfl
+  have base : ApplicationSend.Admission w cfg session.state c := by
+    refine ⟨rfl, rfl, rfl, ?_, rfl, budget.symm⟩
+    exact ⟨fun _ => ⟨allowed.2.1, allowed.2.2.1, allowed.2.2.2.1, allowed.2.2.2.2.1⟩, fun _ no => by cases no⟩
+  have cipher : Alerts.DirectionRep w crypto fixtureAead
+      (ApplicationSend.selectedKey session.state.state) c (TlsEngine.recordTraffic cfg c 23) :=
+    ⟨TlsEngine.HandshakeExample.info, by decide, rfl, rfl, rfl, rfl, rfl, fixture_seals⟩
+  have oneLive (s : AppSendSession) (seen : start.read = .Open s ∨ start.read = .Closed s) : s = session := by
+    rcases seen with same | impossible
+    · exact (ReadState.Open.inj same).symm
+    · cases impossible
+  have keeps (data : Tls.Bytes) : ∀ before after cache, rest before cache c →
+      ApplicationSend.Advanced .Early data c before after → rest after cache (ApplicationSend.target cfg c .Early data) := by
+    rintro before after cache ⟨regular, priorCount, installed, offered, counted⟩
+      ⟨old, updated, selected, bumped, _, _, _, _, sent, size, rfl⟩
+    have same : old = installed := by simpa only [ApplicationSend.selectedKey, offered, record.WriteKey.Protected.injEq] using selected.symm
+    subst old
+    have count : Sequence.count installed = 0 := Option.some.inj counted
+    refine ⟨?_, size, updated, ?_, ?_⟩
+    · simpa only [ApplicationSend.counted, ApplicationSend.replaceKey, offered] using regular
+    · simp only [ApplicationSend.counted, ApplicationSend.replaceKey, offered]
+    · exact congrArg some (bumped.trans (by rw [count]; rfl))
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, aead, _, records, _, _⟩ :=
+    TlsEngine.HandshakeExample.pskSupported
+  obtain ⟨buffer, created, room⟩ := TableProofs.ok_of_spec ApplicationSend.buffer_starts
+  have checked (owner : fictionet_core.piece.Piece Own) (payload : Slice U8)
+      (seen : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef owner = ok payload) :=
+    ApplicationSend.send_step w crypto fixtureAead records aead rel .Early
+      (fun s h => by rw [oneLive s h]; exact base) (fun s h => by rw [oneLive s h]; exact cipher)
+      sliceRef owner payload seen buffer room (keeps (bytes payload))
+  have refuse d : ¬ TlsEngine.Transition w crypto cfg ⟨c, []⟩
+      (.input (.earlyApplication [42, 0, 1])) .silent d := by
+    intro move
+    cases move with
+    | input _ _ _ _ _ step _ =>
+      cases step with
+      | earlyApplication _ _ _ _ _ _ _ count _ _ =>
+        rw [budget] at count
+        exact (by decide : ¬ 3 ≤ 2) count
+  have rejected := checked large largerApplication seesLarge
+  have callRefused : _ := match rejected with
+    | Or.inl ⟨_, _, _, move, _⟩ => (refuse _ move).elim
+    | Or.inr ⟨call, _⟩ => call
+  let d := ApplicationSend.target cfg c .Early [42, 0]
+  let wire : Tls.Bytes := [23, 3, 3, 0, 3, 42, 0, 23]
+  have sealed : TlsEngine.SendRecord w crypto cfg c 23 [42, 0] (TlsEngine.bumpWrite cfg c 23) wire := by
+    apply TlsEngine.SendRecord.encrypted c 23 [42, 0] 0 TlsEngine.HandshakeExample.info [42, 0, 23]
+    all_goals first | rfl | decide +kernel | simp [TlsEngine.SendContentOk]
+  have legal : TlsEngine.Transition w crypto cfg ⟨c, []⟩ (.input (.earlyApplication [42, 0])) .silent
+      ⟨d, [.wire wire]⟩ :=
+    .input _ _ [] _ _ (.earlyApplication _ _ _ _ rfl rfl rfl allowed (by rw [budget]; decide) sealed rfl) (by decide)
+  rcases checked owner outgoingApplication seesSmall with ⟨next, target, ran, step, related⟩ | ⟨_, refused⟩
+  · have targetState : target.connection = d := by
+      cases step with
+      | input _ _ _ _ _ moved _ =>
+        cases moved with
+        | earlyApplication _ _ _ _ _ _ _ _ sent _ =>
+          cases sent with
+          | plain _ _ invalid _ _ _ => exact (invalid rfl).elim
+          | encrypted => rfl
+    have retained : ∃ (live : AppSendSession) (key : record.Traffic Unit), next.read = .Open live ∧
+        live.state.state.key = .Plaintext ∧ live.state.state.early = .Offered key ∧ Sequence.count key = 1 ∧
+        live.state.state.state.state.handshake.early_sent_bytes.val = 2 := by
+      have live := related.2.2.1.2
+      cases status : next.read with
+      | Open session =>
+        simp only [status, targetState] at live
+        obtain ⟨_, _, _, _, _, _, _, _, regular, size, installed, early, count⟩ := live
+        exact ⟨session, installed, rfl, regular, early, Option.some.inj count, size⟩
+      | Closed =>
+        simp only [status, targetState] at live
+        exact Bool.noConfusion live.2.1
+      | Failed =>
+        have erased : d = TlsEngine.erase d := by simpa only [status, targetState] using live
+        exact Bool.noConfusion (congrArg TlsEngine.State.failed erased)
+    exact ⟨session, start, next, buffer, target, built, created, callRefused, refuse, ran, step, retained⟩
+  · exact (refused _ legal).elim
+
+#print axioms early_application_send_witness
+
 private def protectedCloseWire : Slice U8 :=
   Slice.from [23#u8, 3#u8, 3#u8, 0#u8, 4#u8, 1#u8, 0#u8, 21#u8, 0#u8] (by scalar_tac)
 
