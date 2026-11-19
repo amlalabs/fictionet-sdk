@@ -65,9 +65,9 @@ theorem reply_allowed (s : ServerState) (id : UInt8) (word : UInt32)
     change Packed [] (packet id).message
       { replyBase config (packet id).message .offer 0xc0000201 with
         yiaddr := 0xc000020a, leaseTime := some .infinity } (reply id)
-    refine ⟨rfl, Or.inl rfl, Or.inl rfl, .refl _, Or.inr rfl, reply_fits id, ?_⟩
+    refine ⟨rfl, Or.inl rfl, Or.inl rfl, Subselection.nil _, Or.inr rfl, reply_fits id, ?_⟩
     intro other _ _ _ sub _ _
-    have empty : other.parameters = [] := List.sublist_nil.mp sub
+    have empty : other.parameters = [] := sub.of_nil
     simp [empty]
   · simp [leaseFrom, reply, replyBase, config, packet, relativeTimer, deadline, Dhcp.ltT]
 

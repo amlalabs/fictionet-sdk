@@ -31,7 +31,13 @@ public import FictionetEngineDhcp.Groups.Kind
 public import FictionetEngineDhcp.Groups.Facts
 public import FictionetEngineDhcp.Groups.Times
 public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Same
+public import FictionetEngineDhcp.Groups.U8_Insts_Fictionet_engine_dhcpSame_same
+public import FictionetEngineDhcp.Groups.U16_Insts_Fictionet_engine_dhcpSame_same
+public import FictionetEngineDhcp.Groups.U32_Insts_Fictionet_engine_dhcpSame_same
+public import FictionetEngineDhcp.Groups.PairU32U32_Insts_Fictionet_engine_dhcpSame_same
 public import FictionetEngineDhcp.Groups.same_loop
+public import FictionetEngineDhcp.Groups.node_class
 public import FictionetEngineDhcp.Groups.contains_loop
 public import FictionetEngineDhcp.Groups.listed_loop
 public import FictionetEngineDhcp.Groups.without_lease_codes_loop
@@ -157,6 +163,8 @@ public import FictionetEngineDhcp.Groups.server_reply_subnet_parameters_loop
 public import FictionetEngineDhcp.Groups.server_reply_to_front_loop
 public import FictionetEngineDhcp.Groups.server_reply_position_loop
 public import FictionetEngineDhcp.Groups.server_reply_has_code_loop
+public import FictionetEngineDhcp.Groups.server_reply_selects
+public import FictionetEngineDhcp.Groups.server_reply_conflict
 public import FictionetEngineDhcp.Groups.server_ClientKey_Insts_CoreCloneClone_clone
 public import FictionetEngineDhcp.Groups.server_ClientKey_Insts_CoreMarkerStructuralPartialEq
 public import FictionetEngineDhcp.Groups.server_ClientKey_Insts_CoreCmpPartialEqClientKey_eq

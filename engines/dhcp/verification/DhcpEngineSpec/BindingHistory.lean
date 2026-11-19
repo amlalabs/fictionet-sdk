@@ -52,9 +52,9 @@ theorem reply_allowed (s : ServerState) (id : UInt8) (word : UInt32)
       { replyBase config (request id).message .ack 0xc0000201 with
         yiaddr := 0xc000020a, leaseTime := some (.seconds 3),
         renewalTime := some (.seconds 1), rebindingTime := some (.seconds 2) } (reply id)
-    refine ⟨rfl, Or.inl rfl, Or.inl rfl, .refl _, Or.inr rfl, reply_fits id, ?_⟩
+    refine ⟨rfl, Or.inl rfl, Or.inl rfl, Subselection.nil _, Or.inr rfl, reply_fits id, ?_⟩
     intro other _ _ _ sub _ _
-    have empty : other.parameters = [] := List.sublist_nil.mp sub
+    have empty : other.parameters = [] := sub.of_nil
     simp [empty]
   · simp [leaseFrom, reply, replyBase, config, OfferCapacity.config,
       request, OfferCapacity.packet, relativeTimer, deadline, Dhcp.ltT]
@@ -69,14 +69,14 @@ theorem duration_allowed (s : ServerState) (id : UInt8) :
   cases kind
 
 def committed : ServerState := commitBinding {} (request 1).message (reply 1) 0
-  (.seconds 3) (destination 1)
+  (deadline 0 (.seconds 3)) (destination 1)
 def waiting : ServerState := { committed with outputs := [], storage := .waiting }
 def completed : ServerState := {
   waiting with storage := .ready, outputs := waiting.afterStored, afterStored := [] }
 def idle : ServerState := { completed with outputs := [] }
 def expired : ServerState := serverTick idle 3000
 def reassigned : ServerState := commitBinding (serverTick expired 0)
-  (request 2).message (reply 2) 0 (.seconds 3) (destination 2)
+  (request 2).message (reply 2) 0 (deadline (serverTick expired 0).now (.seconds 3)) (destination 2)
 
 /-- The former key-only replacement, including the original durable
 write and deferred ACK. It is retained for the old counterexample. -/
