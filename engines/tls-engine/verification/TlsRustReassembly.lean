@@ -614,19 +614,23 @@ theorem epoch_agrees (a b : handshake.Epoch) :
     handshake.Epoch.same a b = ok (decide (Epoch.spec a = Epoch.spec b)) := by
   cases a <;> cases b <;> simp [handshake.Epoch.same, Epoch.spec]
 
+theorem accepts_epoch_spec (rx : handshake.Receiver) (epoch : handshake.Epoch) :
+    handshake.Receiver.accepts_epoch rx epoch =
+      ok (decide (Control.vecBytes rx.fragments.buffer = [] ∨
+        Epoch.spec rx.epoch = Epoch.spec epoch)) := by
+  by_cases empty : rx.fragments.buffer.val = [] <;>
+    simp [handshake.Receiver.accepts_epoch, handshake.Receiver.pending,
+      handshake.Reassembly.pending, core.slice.Slice.is_empty, alloc.vec.Vec.deref,
+      Slice.length, Control.vecBytes, List.length_eq_zero_iff, List.map_eq_nil_iff,
+      empty, epoch_agrees]
+
 /-- A continuation may use the current epoch exactly when the receiver has
 no pending prefix or that prefix was buffered under the same epoch. -/
 theorem accepts_epoch (rx : handshake.Receiver) (staged : Tls.Bytes)
     (held : Held rx.fragments staged) (epoch : handshake.Epoch) :
     handshake.Receiver.accepts_epoch rx epoch =
       ok (decide (staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch)) := by
-  obtain ⟨visible, value⟩ := pending rx.fragments held
-  have empty : (alloc.vec.Vec.deref rx.fragments.buffer).val = [] ↔ staged = [] := by
-    rw [← value]
-    exact List.map_eq_nil_iff.symm
-  by_cases stagedEmpty : staged = [] <;>
-    simp [handshake.Receiver.accepts_epoch, handshake.Receiver.pending, visible,
-      core.slice.Slice.is_empty, Slice.length, empty, stagedEmpty, epoch_agrees]
+  simpa only [held.1] using accepts_epoch_spec rx epoch
 
 private theorem incomplete_excludes_frame {whole frame rest : Tls.Bytes}
     (incomplete : TlsEngine.Incomplete whole) (split : TlsEngine.Frame whole frame rest) : False := by
@@ -662,32 +666,18 @@ theorem retain_pending (rx : handshake.Receiver) (staged : Tls.Bytes) (record : 
       | Pending => exact ⟨next, ranNext, by simpa [Frames] using frames.1⟩
       | Assembled _ => exact (incomplete_excludes_frame (classification.mp ready) (by simpa using frames.2.2)).elim
       | Direct _ => exact (incomplete_excludes_frame (classification.mp ready) (by simpa using frames.2.2.2.2)).elim
-  have emptyBuffer : (alloc.vec.Vec.deref rx.fragments.buffer).val = [] ↔ staged = [] := by
-    rw [← (pending rx.fragments held).2]
-    exact List.map_eq_nil_iff.symm
-  simp only [handshake.Receiver.retain_pending, handshake.Receiver.pending, (pending rx.fragments held).1,
-    bind_ok, core.slice.Slice.is_empty, Slice.length, List.length_eq_zero_iff, emptyBuffer, decide_eq_true_eq,
-    ran, epoch_agrees]
+  simp only [handshake.Receiver.retain_pending, accepts_epoch_spec, held.1,
+    bind_ok, decide_eq_true_eq, ran]
   by_cases allowed : staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch
   · cases checked with
     | false =>
       have complete : ¬ TlsEngine.Incomplete (staged ++ bytes record) := fun h => Bool.noConfusion (classification.mpr h)
-      by_cases empty : staged = []
-      · subst staged
-        simp only [List.nil_append] at complete
-        simp [complete]
-      · simp [empty, allowed.resolve_left empty, complete]
+      simp [allowed, complete]
     | true =>
       obtain ⟨after, buffered, preserved⟩ := accepts rfl
       have proper := classification.mp rfl
-      by_cases empty : staged = []
-      · subst staged
-        simp only [List.nil_append] at preserved proper
-        simp [buffered, preserved, proper]
-      · simp [empty, allowed.resolve_left empty, buffered, preserved, proper]
-  · have occupied : staged ≠ [] := fun h => allowed (.inl h)
-    have changed : Epoch.spec rx.epoch ≠ Epoch.spec epoch := fun h => allowed (.inr h)
-    simp [occupied, changed]
+      simp [allowed, buffered, preserved, proper]
+  · simp [allowed]
 
 /-- A nonempty continuation under a different read key is rejected before
 the framer sees or copies any of the new record's octets. -/
@@ -696,14 +686,7 @@ theorem epoch_rejects (rx : handshake.Receiver) (record : Slice U8) (start : Usi
     (epoch : handshake.Epoch) (different : Epoch.spec rx.epoch ≠ Epoch.spec epoch) :
     handshake.Receiver.next_message rx record start epoch =
       ok (.Ok (.Alert 10#u8), rx) := by
-  obtain ⟨visible, value⟩ := pending rx.fragments held
-  have notEmpty : (alloc.vec.Vec.deref rx.fragments.buffer).val ≠ [] := by
-    intro empty
-    apply nonempty
-    rw [← value]
-    simp [bytes, empty]
-  simp [handshake.Receiver.next_message, handshake.Receiver.pending, visible,
-    core.slice.Slice.is_empty, notEmpty, epoch_agrees, different]
+  simp [handshake.Receiver.next_message, accepts_epoch_spec, held.1, nonempty, different]
 
 /-- A complete frame takes exactly the staged prefix and this record's
 octets through the stopping position. -/
@@ -747,16 +730,9 @@ theorem next_message (rx : handshake.Receiver) (staged : Tls.Bytes)
       ∃ verdict, decode_aligned frame (decide (stop = record.len)) = ok verdict) :
     handshake.Receiver.next_message rx record start epoch
       ⦃ out => Checked rx staged record start epoch out ⦄ := by
-  obtain ⟨visible, view⟩ := pending rx.fragments held
-  have empty : (alloc.vec.Vec.deref rx.fragments.buffer).val = [] ↔ staged = [] := by
-    rw [← view, bytes, List.map_eq_nil_iff]
   have ready : handshake.Receiver.next_message rx record start epoch =
       handshake.Receiver.frame_message rx record start epoch := by
-    by_cases h : staged = []
-    · simp [handshake.Receiver.next_message, handshake.Receiver.pending, visible,
-        core.slice.Slice.is_empty, empty.mpr h]
-    · simp [handshake.Receiver.next_message, handshake.Receiver.pending, visible,
-        core.slice.Slice.is_empty, epoch_agrees, same.resolve_left h]
+    simp [handshake.Receiver.next_message, accepts_epoch_spec, held.1, same]
   rw [ready]
   obtain ⟨⟨out, saved⟩, framed, spec⟩ := ok_of_spec (next rx.fragments record start inside held)
   cases out with
@@ -817,6 +793,7 @@ theorem next_message (rx : handshake.Receiver) (staged : Tls.Bytes)
         exact (WP.spec_ok _).mpr ⟨rfl, frame, stop, divided, verified⟩
 
 #print axioms next_message
+#print axioms accepts_epoch_spec
 
 private def receiveSlice (l : List U8) (fits : l.length ≤ Usize.max) : Slice U8 := Slice.from l fits
 
@@ -913,9 +890,7 @@ private noncomputable def alertCode (out : core.result.Result MessageFragment ha
 private theorem receiver_on_empty (rx : handshake.Receiver) (held : Held rx.fragments [])
     (record : Slice U8) : handshake.Receiver.next_message rx record 0#usize .Early =
       handshake.Receiver.frame_message rx record 0#usize .Early := by
-  have empty := List.map_eq_nil_iff.mp held.1
-  simp [handshake.Receiver.next_message, handshake.Receiver.pending, handshake.Reassembly.pending,
-    alloc.vec.Vec.deref, empty]
+  simp [handshake.Receiver.next_message, accepts_epoch_spec, held.1]
 
 private noncomputable def run_direct_alert (record : Slice U8) : Result U8 := do
   let rx ← recv
@@ -988,8 +963,7 @@ private theorem run_split_eoed (tail : Slice U8) (length : U8) (content : List U
     simp [receiver_on_empty _ held, handshake.Receiver.frame_message, first, waiting]
   have ready : handshake.Receiver.next_message waiting tail 0#usize .Early =
       handshake.Receiver.frame_message waiting tail 0#usize .Early := by
-    simp [handshake.Receiver.next_message, handshake.Receiver.pending, handshake.Reassembly.pending,
-      alloc.vec.Vec.deref, waiting, List.length_eq_zero_iff, handshake.Epoch.same]
+    simp [handshake.Receiver.next_message, accepts_epoch_spec, waiting]
   have visible : handshake.Receiver.pending { waiting with fragments := done_ } =
       ok (alloc.vec.Vec.deref done_.buffer) := rfl
   rw [run_split, built, bind_ok, firstStep, bind_ok]

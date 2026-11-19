@@ -194,10 +194,8 @@ impl Receiver {
     /// Such a record can be committed with zero output slots. A complete
     /// message or a continuation in a different epoch leaves the buffer intact.
     pub(crate) fn retain_pending(&mut self, record: &[u8], epoch: Epoch) -> bool {
-        if !self.pending().is_empty() {
-            if !self.epoch.same(epoch) {
-                return false;
-            }
+        if !self.accepts_epoch(epoch) {
+            return false;
         }
         if !self.fragments.incomplete(record) {
             return false;
@@ -224,10 +222,8 @@ impl Receiver {
         start: usize,
         epoch: Epoch,
     ) -> Result<MessageFragment, Error> {
-        if !self.pending().is_empty() {
-            if !self.epoch.same(epoch) {
-                return Ok(MessageFragment::Alert(10));
-            }
+        if !self.accepts_epoch(epoch) {
+            return Ok(MessageFragment::Alert(10));
         }
         self.frame_message(record, start, epoch)
     }

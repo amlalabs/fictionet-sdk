@@ -9,7 +9,6 @@ public import FictionetEngineTls.Groups.handshake_Epoch
 public import FictionetEngineTls.Groups.handshake_Reassembly
 public import FictionetEngineTls.Groups.delivery_Received
 public import FictionetEngineTls.Groups.read_OpenedWith
-public import FictionetEngineTls.Groups.handshake_Reassembly_pending
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.read_ReadKey
 public import FictionetEngineTls.Groups.record_WriteKey
@@ -147,8 +146,7 @@ def handshake.Receiver.retain_pending
   :
   Result (Bool × handshake.Receiver)
   := do
-  let s ← handshake.Receiver.pending self
-  let b ← core.slice.Slice.is_empty s
+  let b ← handshake.Receiver.accepts_epoch self epoch
   if b
   then
     let b1 ← handshake.Reassembly.incomplete self.fragments record
@@ -163,23 +161,7 @@ def handshake.Receiver.retain_pending
         | handshake.Fragment.Pending => ok (true, { fragments := r1, epoch })
       | core.result.Result.Err _ => fail panic
     else ok (false, self)
-  else
-    let b1 ← handshake.Epoch.same self.epoch epoch
-    if b1
-    then
-      let b2 ← handshake.Reassembly.incomplete self.fragments record
-      if b2
-      then
-        let (r, r1) ← handshake.Reassembly.next self.fragments record 0#usize
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | handshake.Fragment.Direct _ => fail panic
-          | handshake.Fragment.Assembled _ => fail panic
-          | handshake.Fragment.Pending => ok (true, { fragments := r1, epoch })
-        | core.result.Result.Err _ => fail panic
-      else ok (false, self)
-    else ok (false, self)
+  else ok (false, self)
 
 /-- [fictionet_engine_tls::delivery::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, fictionet_engine_tls::delivery::Receive<S>>>>, P, T>, fictionet_engine_tls::control::Output<fictionet_engine_tls::delivery::Received<B>>, N>}::retain_handshake_fragment]:
     Source: 'engines/tls-engine/src/delivery.rs' -/
