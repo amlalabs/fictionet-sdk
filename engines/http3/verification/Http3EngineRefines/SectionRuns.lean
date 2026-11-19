@@ -2,6 +2,7 @@ import Http3EngineRefines.CancelRuns
 import Http3EngineRefines.Sections
 import Http3EngineRefines.Terminal
 import Http3EngineRefines.DecoderRuns
+import Http3EngineRefines.TooLarge
 
 /-! # Witness runs: a field section begins, is cut short, and blocks
 
@@ -326,6 +327,86 @@ theorem prefix_taken {c : Http3Engine.Config} {n : Http3Engine.Negotiated} {s : 
       rel qb.closed rfl trivial ready ho charge commit bounded
     exact ⟨s', h', rel', st⟩
 
+/-! ## The section is too large (`sectionTooLarge`, RFC 9114 sections 4.2.2 and 10.5.1) -/
+
+/-- `startedRow0` in the engine. -/
+def engineStartedRow0 : fictionet_engine_http3.Row :=
+  { engineRequestRow with pending := .Started ⟨0#u64, false, 5#u64, 0#u64, 0#u64, none⟩ }
+
+theorem engine_started_row : row engineStartedRow0 = startedRow0 := by
+  simp [row, kind, startedRow0, requestRow, engineStartedRow0, engineRequestRow, startedSection, pendingOf,
+    sendingOf, Http3Engine.prefixBase]
+  decide
+
+/-- After the section on stream `0` needs more than the field section limit:
+the 431 response, FIN and STOP_SENDING with H3_NO_ERROR, and a Stream
+Cancellation owed when the decoder table is in use. -/
+def tooLargeSent (c : Http3Engine.Config) (n : Http3Engine.Negotiated) : Http3Engine.Connection :=
+  refusedLarge (sectionStarted c n) 0 engineStartedRow0 (decide (Http3Engine.DecoderRequired c))
+
+theorem too_large_sent_eq {c : Http3Engine.Config} (n : Http3Engine.Negotiated) (server : c.role = .server) :
+    Http3Engine.receiveSectionTooLarge c (sectionStarted c n) 0 = tooLargeSent c n := by
+  have h0 : (sectionStarted c n).streams 0 = some (row engineStartedRow0) := by
+    rw [engine_started_row]; simp [sectionStarted, Http3Engine.putStream]
+  rw [too_large_eq server h0 rfl rfl rfl rfl]
+  simp [tooLargeSent, engineStartedRow0, engineRequestRow]
+
+/-- The 431 response from a quiet state fits a capacity with room for it:
+15 in the application budget, two application descriptors, and the floor's
+mandatory budget for STOP_SENDING and the owed Stream Cancellation. -/
+theorem large_bounded {c : Http3Engine.Config} {a : Http3Engine.Connection} (q : Quiet a) (w : Nat)
+    (v : fictionet_engine_http3.Row) (abandon : Bool) {cap : Output.Capacity} (floor : Output.Floor c cap)
+    (room : 15 ≤ cap.lower ∧ 2 ≤ cap.lowerItems) : Output.Bounded cap (refusedLarge a w v abandon) := by
+  obtain ⟨oA, oM, oI⟩ := largeOut_charges w
+  have hl : (refusedLarge a w v abandon).lower = largeOut w := by
+    simp [refusedLarge, Http3Engine.emit, largeMid_lower, q.lower]
+  have hu : (refusedLarge a w v abandon).upper = [] := by
+    simp [refusedLarge, Http3Engine.emit, largeMid_upper, q.upper]
+  have hd : Output.deferred (refusedLarge a w v abandon) = if abandon then 1 else 0 := by
+    have : Output.deferred a = 0 := by simp [Output.deferred, q.deferred, q.feedback]
+    simp only [refusedLarge, deferred_emit, largeMid_deferred, this, Nat.zero_add]
+  have ho : (refusedLarge a w v abandon).qpack.outstanding = [] := by
+    simp [refusedLarge, Http3Engine.emit, largeMid_outstanding, q.outstanding]
+  have fl := floor.1
+  unfold Output.startupCharge at fl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hl, oA]; exact room.1
+  · rw [hl, oM, hd]; cases abandon <;> simp <;> omega
+  · simp [hu]
+  · simp [ho, Http3Engine.outstandingStorage]
+  · rw [hl, oI]; exact room.2
+  · simp [hu]
+
+/-- From `sectionStarted`, a server takes `SectionTooLarge 0 m` for a size
+past its field section limit and at least one line's 32: the row ends both
+halves and the 431 response, FIN and STOP_SENDING go out. -/
+theorem too_large_taken {c : Http3Engine.Config} {n : Http3Engine.Negotiated} {s : Engine ROWS LOWER UPPER}
+    (rel : Rel c s (sectionStarted c n)) (server : c.role = .server) (m : U64) (over : c.fieldMax < m.val)
+    (low : 32 ≤ m.val) (room : 15 ≤ s.config.capacity.lower.val ∧ 2 ≤ s.config.capacity.lower_items.val) :
+    ∃ s', Http3.handle s (.SectionTooLarge 0#u64 m) = ok (.Ok (), s') ∧ Rel c s' (tooLargeSent c n) ∧
+      Http3Engine.Step c (sectionStarted c n) (.sectionTooLarge 0 m.val) (tooLargeSent c n) := by
+  have qs : Quiet (sectionStarted c n) := quiet_put (quiet_put (quiet_opened c n) 0 _) 0 _
+  have ready : Http3Engine.InputReady c (sectionStarted c n) (.sectionTooLarge (0#u64).val m.val) := by
+    simp [Http3Engine.InputReady, qs.restart, server]
+  have h0 : (sectionStarted c n).streams 0 = some startedRow0 := by simp [sectionStarted, Http3Engine.putStream]
+  have cs : Http3Engine.CoreStep c (sectionStarted c n) (.sectionTooLarge 0 m.val) (tooLargeSent c n) := by
+    rw [← too_large_sent_eq n server]
+    exact (sectionTooLarge_iff m.hBounds).mpr ⟨rfl, ⟨over, startedRow0, _, h0, rfl, rfl⟩, low⟩
+  have st : Http3Engine.Step c (sectionStarted c n) (.sectionTooLarge 0 m.val) (tooLargeSent c n) :=
+    step_core rel.toCore qs.closed ready cs (Or.inl (by rw [tooLargeSent, refusedLarge_closed]; exact qs.closed))
+  obtain ⟨o, ho, hp, hto⟩ := live_section_too_large rel qs.closed 0#u64 m ready
+  cases o with
+  | none => exact absurd ⟨_, st⟩ hp
+  | some q =>
+    obtain ⟨_, charge, commit⟩ := hto _ rfl
+    have e1 : Http3Engine.receiveSectionTooLarge c (sectionStarted c n) (0#u64).val = tooLargeSent c n :=
+      too_large_sent_eq n server
+    rw [e1] at charge commit
+    obtain ⟨s', h', rel'⟩ := handle_taken (ev := .SectionTooLarge 0#u64 m) (e := .sectionTooLarge (0#u64).val m.val)
+      rel qs.closed rfl trivial ready ho charge commit
+      (large_bounded qs _ _ _ rel.floor (by simpa [capacity] using room))
+    exact ⟨s', h', rel', st⟩
+
 /-- A server takes the client's request stream `0`, the prefix of a
 HEADERS section with Required Insert Count 0, then the rest of the prefix:
 sign 0 and Delta Base 5. The row holds the whole prefix, Base 5. A second
@@ -337,8 +418,10 @@ theorem prefix_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
     (remembered : n.remembered.getD {} = settings setup.remembered)
     (server : c.role = .server)
-    (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
-    ∃ s1 s2 s3 s4, Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
+    (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s))
+    (m : U64) (over : cfg.field_max.val < m.val) (low : 32 ≤ m.val)
+    (room : 15 ≤ cfg.capacity.lower.val ∧ 2 ≤ cfg.capacity.lower_items.val) :
+    ∃ s1 s2 s3 s4 s5, Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
         .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧ Rel c s1 (serverOpened c n) ∧
       Http3.handle s1 (.SectionRequired 0#u64 none 0#u64) = ok (.Ok (), s2) ∧ Rel c s2 (sectionBegun c n) ∧
       Http3.handle s2 (.SectionPrefix 0#u64 none basePrefix) = ok (.Ok (), s3) ∧ Rel c s3 (sectionStarted c n) ∧
@@ -348,10 +431,18 @@ theorem prefix_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
       Http3.handle s2 (.SectionPrefix 0#u64 none negativePrefix) = ok (.Ok (), s4) ∧
       Rel c s4 (prefixFailed c n) ∧ (prefixFailed c n).closed = true ∧
       (prefixFailed c n).lower = [.close .decompression] ∧
+      Http3.handle s3 (.SectionTooLarge 0#u64 m) = ok (.Ok (), s5) ∧ Rel c s5 (tooLargeSent c n) ∧
+      (tooLargeSent c n).closed = false ∧ (tooLargeSent c n).lower = largeOut 0 ∧
+      (∃ r, (tooLargeSent c n).streams 0 = some r ∧ r.receivingOpen = false ∧ r.sendingOpen = false ∧
+        r.sending = { phase := .finished, complete := true } ∧ r.pending = []) ∧
+      Http3.handle s3 (.SectionTooLarge 0#u64 cfg.field_max) = ok (.Err .Pending, s3) ∧
+      Http3.handle s3 (.SectionTooLarge 0#u64 31#u64) = ok (.Err .Pending, s3) ∧
       Http3Engine.Run c (Http3Engine.initial c n)
         [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 3, .drain 2 0, .peerOpen 0,
-          .sectionRequired 0 none 0, .sectionPrefix 0 none ⟨0, false, 5⟩] (sectionStarted c n) := by
-  obtain ⟨s1, t1, rel1, run1, _⟩ := server_open_run hc n setup attempted accepted remembered server s started
+          .sectionRequired 0 none 0, .sectionPrefix 0 none ⟨0, false, 5⟩, .sectionTooLarge 0 m.val]
+        (tooLargeSent c n) := by
+  obtain ⟨s1, t1, rel1, run1, _, cfg1⟩ := server_open_run hc n setup attempted accepted remembered server s
+    started
   have qb : Quiet (sectionBegun c n) := quiet_put (quiet_opened c n) 0 _
   obtain ⟨s2, h2, rel2, st2⟩ := section_taken rel1 server 0#u64 (section_begun_eq (c := c) n) (Or.inl qb.closed)
     (quiet_bounded qb _)
@@ -380,8 +471,35 @@ theorem prefix_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config
   simp only [hw, Bool.false_eq_true, ↓reduceIte] at refused
   have hf : (prefixFailed c n).closed = true ∧ (prefixFailed c n).lower = [.close .decompression] := by
     simp [prefixFailed, Http3Engine.connectionError, Http3Engine.emit, qb.lower]
-  exact ⟨s1, s2, s3, s4, t1, rel1, h2, rel2, h3, rel3, h0, rfl, refused, h4, rel4, hf.1, hf.2,
-    run_append run1 (.cons _ _ _ _ _ st2 (.cons _ _ _ _ _ st3 (.nil _)))⟩
+  -- the section needs more than the field section limit: the 431 response
+  have cfg3 : s3.config = cfg := by
+    rw [handle_config rel2 (ev := .SectionPrefix 0#u64 none basePrefix) rfl h3,
+      handle_config rel1 (ev := .SectionRequired 0#u64 none 0#u64) rfl h2, cfg1]
+  have hfm : c.fieldMax = cfg.field_max.val := hc.fieldMax
+  obtain ⟨s5, h5, rel5, st5⟩ := too_large_taken rel3 server m (by omega) low (by rw [cfg3]; exact room)
+  have hl5 : (tooLargeSent c n).lower = largeOut 0 ∧ (tooLargeSent c n).closed = false := by
+    refine ⟨?_, by rw [tooLargeSent, refusedLarge_closed]; exact qs.closed⟩
+    simp [tooLargeSent, refusedLarge, Http3Engine.emit, largeMid_lower, qs.lower]
+  have hr5 : ∃ r, (tooLargeSent c n).streams 0 = some r ∧ r.receivingOpen = false ∧ r.sendingOpen = false ∧
+      r.sending = { phase := .finished, complete := true } ∧ r.pending = [] := by
+    refine ⟨row (largeRow engineStartedRow0 (decide (Http3Engine.DecoderRequired c))), ?_, rfl, rfl, rfl, rfl⟩
+    unfold tooLargeSent refusedLarge largeMid oweFeedback
+    split <;> simp [Http3Engine.emit, Http3Engine.putStream]
+  -- at the limit, or below one line's 32: no step, nothing changes
+  have small : ∀ k : U64, (k.val ≤ c.fieldMax ∨ k.val < 32) →
+      Http3.handle s3 (.SectionTooLarge 0#u64 k) = ok (.Err .Pending, s3) := by
+    intro k hk
+    have none_ : ¬ ∃ a', Http3Engine.Step c (sectionStarted c n) (.sectionTooLarge (0#u64).val k.val) a' := by
+      refine no_step (fun a' hcs => ?_) (by simp) (by simp)
+      obtain ⟨_, ⟨over', _⟩, low'⟩ := (sectionTooLarge_iff k.hBounds).mp hcs
+      omega
+    have r := refused_no_step rel3 (ev := .SectionTooLarge 0#u64 k) (e := .sectionTooLarge (0#u64).val k.val)
+      rfl none_
+    have hw : Output.world (.sectionTooLarge (0#u64).val k.val) = false := rfl
+    simpa only [hw, Bool.false_eq_true, ↓reduceIte] using r
+  exact ⟨s1, s2, s3, s4, s5, t1, rel1, h2, rel2, h3, rel3, h0, rfl, refused, h4, rel4, hf.1, hf.2, h5, rel5,
+    hl5.2, hl5.1, hr5, small _ (Or.inl (by omega)), small 31#u64 (Or.inr (by simp)),
+    run_append run1 (.cons _ _ _ _ _ st2 (.cons _ _ _ _ _ st3 (.cons _ _ _ _ _ st5 (.nil _))))⟩
 
 /-! ## A blocked section and the blocked-stream limit -/
 
@@ -698,7 +816,7 @@ theorem example_section_run : ∃ (s s1 s2 s3 : Engine 110#usize 27#usize 16#usi
   exact ⟨s, s1, s2, s3, hs, t, h2, rel2, h3, rel3⟩
 
 /-- The prefix run on the example server. -/
-theorem example_prefix_run : ∃ (s s1 s2 s3 s4 : Engine 110#usize 27#usize 16#usize),
+theorem example_prefix_run : ∃ (s s1 s2 s3 s4 s5 : Engine 110#usize 27#usize 16#usize),
     Http3.new 110#usize 27#usize 16#usize exampleServerConfig noSetup = ok (some s) ∧
     Takes s [.SendOpportunity, .Drain 1#u64 0#u64, .Opened ⟨0#u64, 0#u64, .Uni⟩ 3#u64,
       .Drain 2#u64 0#u64, .PeerOpen 0#u64] s1 ∧
@@ -707,11 +825,20 @@ theorem example_prefix_run : ∃ (s s1 s2 s3 s4 : Engine 110#usize 27#usize 16#u
     Rel serverConfig s3 (sectionStarted serverConfig Http3Engine.Examples.negotiated) ∧
     Http3.handle s3 (.SectionPrefix 0#u64 none basePrefix) = ok (.Err .Pending, s3) ∧
     Http3.handle s2 (.SectionPrefix 0#u64 none negativePrefix) = ok (.Ok (), s4) ∧
-    Rel serverConfig s4 (prefixFailed serverConfig Http3Engine.Examples.negotiated) := by
+    Rel serverConfig s4 (prefixFailed serverConfig Http3Engine.Examples.negotiated) ∧
+    Http3.handle s3 (.SectionTooLarge 0#u64 16385#u64) = ok (.Ok (), s5) ∧
+    Rel serverConfig s5 (tooLargeSent serverConfig Http3Engine.Examples.negotiated) ∧
+    (tooLargeSent serverConfig Http3Engine.Examples.negotiated).lower = largeOut 0 ∧
+    (∃ r, (tooLargeSent serverConfig Http3Engine.Examples.negotiated).streams 0 = some r ∧
+      r.receivingOpen = false ∧ r.sendingOpen = false ∧ r.sending = { phase := .finished, complete := true } ∧
+      r.pending = []) ∧
+    Http3.handle s3 (.SectionTooLarge 0#u64 16384#u64) = ok (.Err .Pending, s3) ∧
+    Http3.handle s3 (.SectionTooLarge 0#u64 31#u64) = ok (.Err .Pending, s3) := by
   obtain ⟨s, hs⟩ := example_server_new
-  obtain ⟨s1, s2, s3, s4, t, _, h2, _, h3, rel3, _, _, r3, h4, rel4, _⟩ := prefix_run exampleServerConfig_rel
-    Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered rfl s hs
-  exact ⟨s, s1, s2, s3, s4, hs, t, h2, h3, rel3, r3, h4, rel4⟩
+  obtain ⟨s1, s2, s3, s4, s5, t, _, h2, _, h3, rel3, _, _, r3, h4, rel4, _, _, h5, rel5, _, l5, row5, f5, t5, _⟩ :=
+    prefix_run exampleServerConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered rfl s hs
+      16385#u64 (by decide) (by decide) ⟨by decide, by decide⟩
+  exact ⟨s, s1, s2, s3, s4, s5, hs, t, h2, h3, rel3, r3, h4, rel4, h5, rel5, l5, row5, f5, t5⟩
 
 /-- The blocked run on the example blocking server. -/
 theorem example_blocked_run : ∃ (s s1 s2 s3 s4 : Engine 110#usize 29#usize 16#usize),
@@ -733,6 +860,7 @@ theorem example_blocked_run : ∃ (s s1 s2 s3 s4 : Engine 110#usize 29#usize 16#
 #print axioms section_run
 #print axioms blocked_run
 #print axioms prefix_run
+#print axioms too_large_taken
 #print axioms example_prefix_run
 #print axioms example_section_run
 #print axioms example_blocked_run

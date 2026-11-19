@@ -132,7 +132,32 @@ theorem sectionTooLarge_saturate {c : Config} {s s' : Connection} {id m : Nat} (
     obtain ⟨_, rest⟩ := ready
     exact (sectionTooLarge_iff (by omega)).mpr ⟨rfl, ⟨by omega, rest⟩, by omega⟩
 
+/-- The taken side of saturation: when the reader has read lines whose sum
+passes 64 bits and delivers 2^64 - 1, every core step at 2^64 - 1 is a core
+step at the sum actually read, with the same successor. With
+`sectionTooLarge_saturate` the two sizes step alike. -/
+theorem sectionTooLarge_unsaturate {c : Config} {s s' : Connection} {id : Nat} {limits : Qpack.Limits}
+    {bytes : Bytes} {lines : List Rep} (lengthBound : VarInt bytes.length)
+    (parsed : Qpack.Interface.readReps limits bytes = .ok lines)
+    (big : 2 ^ 64 ≤ (lines.map representationMinimum).sum) (small : c.fieldMax < 2 ^ 62)
+    (h : CoreStep c s (.sectionTooLarge id (2 ^ 64 - 1)) s') :
+    CoreStep c s (.sectionTooLarge id (lines.map representationMinimum).sum) s' := by
+  obtain ⟨rfl, ⟨_, rest⟩, _⟩ := (sectionTooLarge_iff (by omega)).mp h
+  exact .sectionTooLarge s id limits bytes lines lengthBound parsed ⟨by omega, rest⟩
+
+/-- Both sides at once: for lines the reader has read whose sum passes 64
+bits, the core steps at the sum and at 2^64 - 1 are the same. -/
+theorem sectionTooLarge_saturate_iff {c : Config} {s s' : Connection} {id : Nat} {limits : Qpack.Limits}
+    {bytes : Bytes} {lines : List Rep} (lengthBound : VarInt bytes.length)
+    (parsed : Qpack.Interface.readReps limits bytes = .ok lines)
+    (big : 2 ^ 64 ≤ (lines.map representationMinimum).sum) (small : c.fieldMax < 2 ^ 62) :
+    CoreStep c s (.sectionTooLarge id (lines.map representationMinimum).sum) s' ↔
+      CoreStep c s (.sectionTooLarge id (2 ^ 64 - 1)) s' :=
+  ⟨fun h => (sectionTooLarge_saturate small big h).1, sectionTooLarge_unsaturate lengthBound parsed big small⟩
+
 #print axioms sectionTooLarge_iff
 #print axioms sectionTooLarge_saturate
+#print axioms sectionTooLarge_unsaturate
+#print axioms sectionTooLarge_saturate_iff
 
 end Http3Engine.Interface
