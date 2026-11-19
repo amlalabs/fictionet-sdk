@@ -54,6 +54,18 @@ theorem Ready.of_mid {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine}
   exact ⟨m.wf.1, m.allowed, p, clock, stamped.stale, ⟨S, Y, e.ipCapacity, side.1⟩,
     opened.readable, counts⟩
 
+/-- `Ready` from the spec invariants the machine carries: `opened` from
+`Tcb.Opened` and the octet count from `Tcb.Unacked` and the margin (`Within
+n`, at most three events past it). The segment count has no bound in the
+spec (a reception batch of any length adds to it), so it stays a premise;
+the local MSS is a setting no event changes. -/
+theorem Ready.of_inv {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} {n : Nat}
+    (m : Mid P L c e) (st : EStamp e) (p : Positions e.tcb) (clock : e.tcb.now < horizon)
+    (opened : e.tcb.Opened) (unacked : e.tcb.Unacked) (near : e.tcb.Within n) (few : n ≤ 3)
+    (segments : e.tcb.unackedSegments < 2 ^ 62) (mss : e.tcb.localMss < 2 ^ 62) :
+    Ready c e.tcb :=
+  Ready.of_mid m st p clock opened ⟨unacked.bytes_lt near few, segments, mss⟩
+
 /-! ## The clock part of a step -/
 
 /-- The polls of the clock, each with room for its own work, keep the
@@ -132,6 +144,7 @@ theorem finishEffects_plain (before t : Tcb) (es : List Effect)
 
 #print axioms Tcb.Unacked.bytes_lt
 #print axioms Ready.of_mid
+#print axioms Ready.of_inv
 #print axioms Clock.positions
 #print axioms finishEffects_plain
 
