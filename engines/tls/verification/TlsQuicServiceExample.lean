@@ -294,7 +294,7 @@ def clientService : QuicTlsService retryCodec where
       subst h
       exact ⟨_, _, rfl, rfl, EventStep.secret (by simp [levelSecret, clientState2_secrets.2])⟩
     | i + 4, h => simp [clientEvents] at h
-  fresh := ⟨clientState0, rfl, _, _, _, rfl⟩
+  fresh := ⟨clientState0, rfl, _, _, _, by decide, rfl⟩
   completed := false
   keysFirst := by
     intro i level m ne
@@ -699,7 +699,7 @@ def ticketService (zero : Bool) (t : NewSessionTicket) (which : t = plainTicket 
         (serverTicketChecks t which).2 ⟨syn, short⟩ (by simp [stateLevel, messageLevel])
         (serverEnc_short t short _ (by simp))⟩
     | i + 7, h => simp [serverEvents] at h
-  fresh := ⟨serverState0, rfl, _, [], 0, rfl⟩
+  fresh := ⟨serverState0, rfl, _, [], 0, by decide, rfl⟩
   completed := false
   keysFirst := by
     intro i level m ne
@@ -884,7 +884,7 @@ def refusalService (ch : ClientHello) (a : UInt8)
       subst h
       exact ⟨_, _, rfl, rfl, EventStep.refused rfl refused⟩
     | i + 1, h => simp at h
-  fresh := ⟨serverState0, rfl, _, [], 0, rfl⟩
+  fresh := ⟨serverState0, rfl, _, [], 0, by decide, rfl⟩
   completed := false
   keysFirst := by
     intro i level m _
@@ -1307,7 +1307,7 @@ def handshakeService : QuicTlsService retryCodec where
       subst h
       exact ⟨_, _, rfl, rfl, EventStep.secret (by simp [levelSecret, clientState7_is.2.2.2.2.2])⟩
     | i + 11, h => simp [handshakeEvents] at h
-  fresh := ⟨clientState0, rfl, _, _, _, rfl⟩
+  fresh := ⟨clientState0, rfl, _, _, _, by decide, rfl⟩
   completed := true
   keysFirst := by
     intro i level m ne
@@ -1463,7 +1463,7 @@ theorem handshakeService_authentic :
       handshakeService.events[i]? = some (QuicEvent.took .handshake (.finished v)) ∧
       handshakeService.states[i]? = some ci ∧ ci.phase ≠ .connected ∧
       Good (handshakeChecks retryCodec certCrypto certQuicConfig ci Side.server (.finished v)) :=
-  Walk.complete_authentic handshakeService.walk rfl ⟨_, _, _, rfl⟩
+  Walk.complete_authentic handshakeService.walk rfl ⟨_, _, _, by decide, rfl⟩
     (c := clientState7) (by simp [handshakeService, handshakeStates])
     ⟨clientState7_is.2.2.2.2.1, clientState7_is.2.2.2.1⟩
 

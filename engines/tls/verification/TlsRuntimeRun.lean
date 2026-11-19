@@ -108,10 +108,8 @@ theorem ReceiveRecordL.fromPeer {w : Codec} {k : Crypto} {cfg : Config} {c d : S
   cases h with
   | plain _ _ _ _ _ _ _ delivered => exact delivered.fromPeer
   | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.fromPeer
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.fromPeer
   | badHeader _ _ _ _ _ _ _ abort => exact abort.fromPeer
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.fromPeer
   | exhausted _ _ _ _ _ abort => exact abort.fromPeer

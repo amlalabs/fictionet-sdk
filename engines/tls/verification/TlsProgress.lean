@@ -185,9 +185,6 @@ theorem ReceiveRecord.length_le {w : Codec} {k : Crypto} {cfg : Config} {c d : S
     have bound := delivered.length_le
     rw [room_bumpRead] at bound
     exact bound
-  case handshakeAlert =>
-    rename_i delivered
-    exact delivered.length_le
   case skip => simp
   all_goals
     exact Nat.le_trans (Abort.length_le (by assumption)) (Nat.le_add_left _ _)
@@ -396,36 +393,17 @@ theorem ReceiveRecord.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : 
       exact ⟨_, _, ReceiveRecord.encrypted c d r info clear content kind effects good application
         suite plain fresh opened (by omega) parts delivered⟩
   | none =>
-    cases fallback : alertFallback w k cfg c r with
-    | none =>
-      by_cases skippable : Skippable cfg c r
-      · have declined : c.earlyAccepted = false := skippable.2.2.1
-        refine skipOrFail skippable short (Or.inr ?_)
-        intro other found
-        rw [suite] at found
-        cases found
-        rw [readTraffic_of_not_accepted cfg c declined] at opened
-        exact opened
-      · obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c 20
-        exact ⟨_, _, ReceiveRecord.badMac c _ r info effects good application suite plain skippable
-          opened fallback abort⟩
-    | some clear =>
-      by_cases long : clear.length > 16385
-      · obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c 22
-        exact ⟨_, _, ReceiveRecord.badHandshakeAlert c _ r info clear 22 effects good application
-          suite opened fallback (by simp [long]) abort⟩
-      by_cases alerting : ∃ content, splitInner clear = some (21, content)
-      · obtain ⟨content, parts⟩ := alerting
-        obtain ⟨d, effects, delivered⟩ := Deliver.exists w k cfg framing aead
-          { c with read := bump c.read } 21 content
-        exact ⟨_, _, ReceiveRecord.handshakeAlert c d r info clear content effects good application
-          suite opened fallback (by omega) parts delivered⟩
-      · obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c 10
-        refine ⟨_, _, ReceiveRecord.badHandshakeAlert c _ r info clear 10 effects good application
-          suite opened fallback ?_ abort⟩
-        simp only [long, ite_false, and_true]
-        intro content parts
-        exact alerting ⟨content, parts⟩
+    by_cases skippable : Skippable cfg c r
+    · have declined : c.earlyAccepted = false := skippable.2.2.1
+      refine skipOrFail skippable short (Or.inr ?_)
+      intro other found
+      rw [suite] at found
+      cases found
+      rw [readTraffic_of_not_accepted cfg c declined] at opened
+      exact opened
+    · obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c 20
+      exact ⟨_, _, ReceiveRecord.badMac c _ r info effects good application suite plain skippable
+        opened abort⟩
 
 /-- RFC 8446 section 4.4.4: an endpoint reads a record unless it is a client
 between the server's Finished and its own (`ReadsRecords`), or it has stopped
@@ -531,7 +509,8 @@ once, unless it is a record the endpoint does not yet read. -/
 theorem reachable_takes_arrival {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {e : Endpoint} (reach : Reachable w k cfg e)
     {input : Input} (arrives : Arrives input) (reads : ReadsArrival cfg e.connection input)
-    (space : e.output.length + (cfg.ticketLimit + 6) ≤ cfg.outputLimit) :
+    (space : e.output.length + (cfg.ticketLimit + 6) ≤ cfg.outputLimit)
+    (clock : ∀ elapsed, input = .tick elapsed → e.connection.nowMs + elapsed < clockLimit) :
     ∃ e', Transition w k cfg e (.input input) .silent e' := by
   have framing : CodecFraming w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have aead : AeadServicesOk k := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -557,7 +536,7 @@ theorem reachable_takes_arrival {w : Codec} {k : Crypto} {cfg : Config}
   | transportFailure =>
     obtain ⟨d, effects, step, few⟩ := Step.transportFailure_exists w k cfg c
     exact admit d effects step (by omega)
-  | tick elapsed => exact admit _ _ (Step.tick c elapsed) (by simp)
+  | tick elapsed => exact admit _ _ (Step.tick c elapsed (clock elapsed rfl)) (by simp)
 
 /-- What the endpoint does itself before an arrival it does not yet read.
 Only a record reaching a client that owes its Finished flight waits; the
@@ -576,11 +555,13 @@ theorem readsArrival_of_failed {cfg : Config} {c : State} (failed : c.failed = t
 /-- Spec done check 4. From every reachable endpoint, drain the queue and
 the next arrival is taken: a record of any bytes, the transport's end, or a
 clock tick. No hypothesis says the arrival is well formed or that its
-effects fit. A record reaching a client between the server's Finished and its
+effects fit. A tick is taken assuming the clock does not overflow
+(decision 1): one that would pass `clockLimit` has no step. A record reaching a client between the server's Finished and its
 own waits for one local step first (`owed`, RFC 8446 section 4.4.4). -/
 theorem reachable_no_deadlock {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {e : Endpoint} (reach : Reachable w k cfg e)
-    {input : Input} (arrives : Arrives input) :
+    {input : Input} (arrives : Arrives input)
+    (clock : ∀ elapsed, input = .tick elapsed → e.connection.nowMs + elapsed < clockLimit) :
     ∃ e', Path w k cfg e
       (List.replicate e.output.length .drain ++ owed cfg e.connection input ++ [.input input])
       ((e.output.map fun effect => .output (some effect)) ++
@@ -595,7 +576,7 @@ theorem reachable_no_deadlock {w : Codec} {k : Crypto} {cfg : Config}
   have reachDrained := drained.reachable reach
   by_cases reads : ReadsArrival cfg c input
   · obtain ⟨e', taken⟩ := reachable_takes_arrival supported reachDrained arrives reads
-      (by simpa using fits)
+      (by simpa using fits) clock
     refine ⟨e', ?_⟩
     simp only [owed, reads, ite_true, List.append_nil, List.map_nil]
     exact drained.append (Path.cons taken (Path.nil _))
@@ -629,10 +610,16 @@ theorem reachable_no_deadlock {w : Codec} {k : Crypto} {cfg : Config}
 /-- The link spec's form of the same fact: drain, then a complete tick. -/
 theorem reachable_drain_then_tick {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {e : Endpoint} (reach : Reachable w k cfg e)
-    (elapsedMs : Nat) :
+    (elapsedMs : Nat) (clock : e.connection.nowMs + elapsedMs < clockLimit) :
     ∃ e', Path w k cfg e (List.replicate e.output.length .drain ++ [.input (.tick elapsedMs)])
-      ((e.output.map fun effect => .output (some effect)) ++ [.silent]) e' :=
-  by simpa [owed, ReadsArrival] using reachable_no_deadlock supported reach (Arrives.tick elapsedMs)
+      ((e.output.map fun effect => .output (some effect)) ++ [.silent]) e' := by
+  have clock' : ∀ elapsed, Input.tick elapsedMs = .tick elapsed →
+      e.connection.nowMs + elapsed < clockLimit := by
+    intro elapsed same
+    cases same
+    exact clock
+  simpa [owed, ReadsArrival] using
+    reachable_no_deadlock supported reach (Arrives.tick elapsedMs) clock'
 
 #print axioms reachable_no_deadlock
 
