@@ -77,7 +77,6 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeDecoder
 @[default_target] lean_lib Http1BridgeEncoder
 
-
 @[default_target] lean_lib Http1BridgeEncoderBody
 @[default_target] lean_lib Http1BridgeSend
 
@@ -103,7 +102,6 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1BridgeLinesModel
 
-
 @[default_target] lean_lib Http1BridgeFieldListRef
 
 @[default_target] lean_lib Http1BridgeFieldList
@@ -111,7 +109,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeFieldMember
 
 @[default_target] lean_lib Http1BridgeFieldKnown
-
-@[default_target] lean_lib Http1BridgeStartVersion
 
 @[default_target] lean_lib Http1BridgeEncoderHead
