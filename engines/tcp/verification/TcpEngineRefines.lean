@@ -67,6 +67,7 @@ import TcpEngineRefines.Events.Recent
 import TcpEngineRefines.Events.Flush
 import TcpEngineRefines.Events.RecentMid
 import TcpEngineRefines.Timers.Sample
+import TcpEngineRefines.Timers.TakeSample
 import TcpEngineRefines.Receive.Accept
 import TcpEngineRefines.Receive.Window
 import TcpEngineRefines.Receive.Text
