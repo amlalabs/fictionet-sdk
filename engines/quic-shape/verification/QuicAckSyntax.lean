@@ -595,8 +595,7 @@ theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams
     (ecnTail : EcnTail payload rangeEnd ecn frameEnd) (ring : QuicShapeProofs.Ring space)
     (visitedFits : summary.visited.val + 256 ≤ U64.max)
     (ackedFits : summary.acked.val + 256 ≤ U64.max)
-    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max)
-    (elicitingFits : summary.acked_eliciting.val + 256 ≤ U64.max) :
+    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max) :
     ∃ fresh marked ackSummary,
       space.unacknowledged_sent_at fields.largest = ok fresh ∧
       QuicShapeProofs.SameShape marked space ∧
@@ -619,7 +618,7 @@ theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams
   obtain ⟨⟨result, marked, ackSummary⟩, applied, shape, visited, _, _, _, _, notLost, exactEnd, counted, marks, _⟩ :=
     TableProofs.ok_of_spec (QuicShapeProofs.read_ranges_refines space ring payload fields.afterFirst
       low fields.largest fields.count summary fields.first_inside (by omega)
-      visitedFits ackedFits rangesFit elicitingFits)
+      visitedFits ackedFits rangesFit)
   obtain ⟨fresh, freshRun, _⟩ := TableProofs.ok_of_spec
     (unacknowledged_sent_at_total space fields.largest ring)
   have appliedEnd := (exactEnd rangeEnd).mpr rangeSyntax
@@ -646,8 +645,7 @@ theorem read_ack_frame_to_loss (space : PacketSpace) (streams : Streams)
       space.sent_fin.val.getD ((space.head.val + i) % 128) false = false)
     (visitedFits : summary.visited.val + 256 ≤ U64.max)
     (ackedFits : summary.acked.val + 256 ≤ U64.max)
-    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max)
-    (elicitingFits : summary.acked_eliciting.val + 256 ≤ U64.max) :
+    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max) :
     ∃ (marked noted : PacketSpace) (finStreams : Streams) (finSummary : Summary),
       QuicShapeProofs.Marks marked space (fun n =>
         (fields.largest.val - fields.first.val ≤ n ∧ n ≤ fields.largest.val) ∨
@@ -672,7 +670,7 @@ theorem read_ack_frame_to_loss (space : PacketSpace) (streams : Streams)
         ok (core.result.Result.Ok frameEnd, space, streams, summary)) := by
   obtain ⟨fresh, marked, ackSummary, _, shape, counted, visited, notLost, exactMarks, prefixed⟩ :=
     read_ack_frame_after_validation space streams payload start ecn summary fields rangeEnd frameEnd
-      firstFits sent ranges ecnTail ring visitedFits ackedFits rangesFit elicitingFits
+      firstFits sent ranges ecnTail ring visitedFits ackedFits rangesFit
   have marks := exactMarks consistent
   obtain ⟨noted, notedRun, notedExact⟩ := TableProofs.ok_of_spec (note_largest_acked_spec marked fields.largest)
   have notedState : noted = { marked with
@@ -742,8 +740,8 @@ theorem read_frames_first_ack_refusal (space : PacketSpace) (streams : Streams) 
     (tagRead : payload.index_usize 0#usize = ok (if ecn then 3#u8 else 2#u8))
     (error : fictionet_engine_quic_shape.Error)
     (refused : space.read_ack_frame streams payload 1#usize ecn
-      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
-        ok (.Err error, space, streams, ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩)) :
+      ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+        ok (.Err error, space, streams, ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩)) :
     read_frames space streams peer recovery payload context = ok (.Err error, space, streams, peer, recovery) := by
   have entered : (0#usize : Usize) < Slice.len payload := by
     rw [UScalar.lt_equiv, Slice.len_val]
@@ -752,7 +750,7 @@ theorem read_frames_first_ack_refusal (space : PacketSpace) (streams : Streams) 
     (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
   have next : (0#usize : Usize) + 1#usize = ok 1#usize :=
     (UScalar.eq_of_val_eq advance : after = 1#usize) ▸ added
-  let walk : Walk := ⟨recovery, ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩⟩
+  let walk : Walk := ⟨recovery, ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩⟩
   have firstFrame := read_frame_ack space streams peer walk payload 0#usize 1#usize ecn
     context tagRead next
   simp (config := { autoUnfold := true }) only [read_ack_step, walk, refused, bind_ok] at firstFrame

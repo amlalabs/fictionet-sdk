@@ -450,8 +450,7 @@ theorem read_ack_frame_spec (space : PacketSpace) (streams : Streams)
     (visitedFits : summary.visited.val + 384 ≤ U64.max)
     (ackedFits : summary.acked.val + 256 ≤ U64.max)
     (lostFits : summary.lost.val + 128 ≤ U64.max)
-    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max)
-    (elicitingFits : summary.acked_eliciting.val + 256 ≤ U64.max) :
+    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max) :
     ∃ marked noted finStreams finSummary,
       Marks marked space (fun n =>
         (fields.largest.val - fields.first.val ≤ n ∧ n ≤ fields.largest.val) ∨
@@ -474,7 +473,7 @@ theorem read_ack_frame_spec (space : PacketSpace) (streams : Streams)
             ok (core.result.Result.Ok frameEnd, after, ready, observed) := by
   obtain ⟨marked, noted, fins, counters, marks, notedExact, settled, rangeCount, visits, losses, decoded⟩ :=
     read_ack_frame_to_loss space streams payload start ecn now delay summary fields rangeEnd frameEnd
-      firstFits sent ranges ecnTail ring consistent rows emptyFin (by omega) ackedFits rangesFit elicitingFits
+      firstFits sent ranges ecnTail ring consistent rows emptyFin (by omega) ackedFits rangesFit
   refine ⟨marked, noted, fins, counters, marks, notedExact, settled, rangeCount, ?_⟩
   have notedRing : Ring noted := by rw [notedExact]; exact marks.shape.ring ring
   have occupancy := ring.1
@@ -513,10 +512,10 @@ theorem read_frames_ack_only (space : PacketSpace) (streams : Streams) (peer : P
     (inside : 0 < payload.length)
     (tag : payload.index_usize 0#usize = ok (if ecn then 3#u8 else 2#u8))
     (decoded : space.read_ack_frame streams payload 1#usize ecn
-      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+      ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
         ok (.Ok { read with «end» := Slice.len payload }, marked, ackStreams, walk.summary))
     (recovered : ack_recovery recovery marked { read with «end» := Slice.len payload }
-      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ walk.summary context = ok walk.recovery)
+      ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ walk.summary context = ok walk.recovery)
     (delayRead : rtt_loss_delay walk.recovery.rtt = ok delay)
     (lossRead : marked.detect_lost ackStreams context.now_ms delay walk.summary = ok (after, ready, stats))
     (rangeCount : walk.summary.ranges ≠ 0#u64) (ring : Ring after)
@@ -532,7 +531,7 @@ theorem read_frames_ack_only (space : PacketSpace) (streams : Streams) (peer : P
     (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
   have nextExact : (0#usize : Usize) + 1#usize = ok 1#usize :=
     (UScalar.eq_of_val_eq advanced : next = 1#usize) ▸ added
-  let initialWalk : Walk := ⟨recovery, ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩⟩
+  let initialWalk : Walk := ⟨recovery, ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩⟩
   let finished : Walk := ⟨{ walk.recovery with
     timer_set := if stats.lost != walk.summary.lost then context.now_ms else walk.recovery.timer_set }, stats⟩
   have frame := read_frame_ack space streams peer initialWalk payload 0#usize 1#usize ecn

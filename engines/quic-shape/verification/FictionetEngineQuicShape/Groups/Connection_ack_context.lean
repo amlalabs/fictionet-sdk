@@ -38,7 +38,7 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
         role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending
@@ -48,7 +48,7 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
         role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending
@@ -58,7 +58,7 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Confirmed,
         role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Complete
@@ -68,7 +68,7 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
         role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending
@@ -78,7 +78,7 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
         role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending
@@ -88,7 +88,7 @@ def Connection.ack_context
       {
         now_ms := now,
         ack_delay_exponent := self.peer_ack_delay_exponent,
-        max_ack_delay := self.max_ack_delay,
+        peer_max_ack_delay := self.peer_max_ack_delay,
         confirmation := fictionet_core.rtt.quic.Confirmation.Unconfirmed,
         role := self.role,
         peer_validation := fictionet_core.rtt.quic.PeerValidation.Pending

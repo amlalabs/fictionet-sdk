@@ -48,17 +48,19 @@ def read_ack_step
   Result ((core.result.Result Std.Usize Error) × PacketSpace × Streams ×
     Walk)
   := do
-  let (r, space1, streams1, before) ←
-    PacketSpace.read_ack_frame space streams payload «at» ecn walk.summary
+  let (r, space1, streams1, s) ←
+    PacketSpace.read_ack_frame space streams payload «at» ecn
+      { walk.summary with newly_eliciting := false }
   match r with
   | core.result.Result.Ok read =>
     let r1 ←
-      ack_recovery walk.recovery space1 read walk.summary before context
+      ack_recovery walk.recovery space1 read
+        { walk.summary with newly_eliciting := false } s context
     ok (core.result.Result.Ok read.end, space1, streams1,
-      { recovery := r1, summary := before })
+      { recovery := r1, summary := s })
   | core.result.Result.Err error =>
     ok (core.result.Result.Err error, space1, streams1,
-      { walk with summary := before })
+      { walk with summary := s })
 
 /-- [fictionet_engine_quic_shape::read_frame]:
     Source: 'engines/quic-shape/src/lib.rs' -/

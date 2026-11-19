@@ -52,7 +52,8 @@ structure Connection (A : Type _) where
   auth_failures : Std.U64
   integrity_limit : Std.U64
   close_error : Option Error
-  max_ack_delay : Std.U64
+  local_max_ack_delay : Std.U64
+  peer_max_ack_delay : Std.U64
   peer_ack_delay_exponent : Std.U8
   idle_timeout : Std.U64
   idle_armed_by_send : Bool
