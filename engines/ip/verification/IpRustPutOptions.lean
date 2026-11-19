@@ -490,13 +490,13 @@ theorem loop0_spec (asked : Slice U8) (e : Usize) (he : 20 ≤ e.val) (he72 : e.
     (L0 : List UInt8) (hL0 : L0.length = 72) :
     ∀ n (X : Array U8 72#usize) (k : Usize), e.val - 20 - k.val = n → k.val ≤ e.val - 20 →
       octets X.val = L0.take 20 ++ padded (octets asked.val) k.val ++ L0.drop (20 + k.val) →
-      options.put_options4_loop0 X asked e k ⦃ X' =>
+      options.pad_options4_loop X asked e k ⦃ X' =>
         octets X'.val = L0.take 20 ++ padded (octets asked.val) (e.val - 20) ++ L0.drop e.val ⦄ := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
   intro X k hn hk hX
-  unfold options.put_options4_loop0
+  unfold options.pad_options4_loop
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.sub_spec (x := e) (y := 20#usize) (by scalar_tac))
   simp only [hi, bind_ok]
   by_cases lt : k.val < i.val
@@ -529,38 +529,36 @@ theorem loop0_spec (asked : Slice U8) (e : Usize) (he : 20 ≤ e.val) (he72 : e.
 /-- The options from header offset `at` (`R`), framed with no error and
 breaking no rule in sender mode, are stamped by the second loop as
 `stampArea` with `fresh` stamps them; what lies before and after is kept. -/
-theorem loop1_spec (now : U64) (me : U32) (len : Usize) (hlen : len.val ≤ 40) :
+theorem loop1_spec (now : U64) (me : U32) (e : Usize) (he : e.val ≤ 60) :
     ∀ n (X : Array U8 72#usize) (p : Usize) (Y R T : List UInt8) (fuel : Nat),
       R.length = n → octets X.val = Y ++ R ++ T → Y.length = p.val →
-      p.val + R.length = 20 + len.val → R.length ≤ fuel →
+      p.val + R.length = e.val → R.length ≤ fuel →
       (frameIpv4Options p.val R).error = none →
       (∀ item ∈ (frameIpv4Options p.val R).items, ipv4OptionErrors item.1 item.2 true = []) →
-      options.put_options4_loop1 X now me len p ⦃ X' =>
+      options.put_options4_loop X now me e p ⦃ X' =>
         octets X'.val = Y ++ IpSpec.stampArea now.val (some (a4 me)) true fuel R ++ T ⦄ := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
   intro X p Y R T fuel hn hX hY hend hfuel framed clear
   have L : (octets X.val).length = 72 := by simp [octets]
-  unfold options.put_options4_loop1
-  obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := 20#usize) (y := len) (by scalar_tac))
-  simp at hiv
-  simp only [hi, bind_ok, full_slice]
+  unfold options.put_options4_loop
+  simp only [bind_ok, full_slice]
   have tv : X.to_slice.val = X.val := Array.val_to_slice X
   have rd : ∀ j, j < R.length → byteAt (octets X.val) (p.val + j) = byteAt R j := by
     intro j hj; rw [hX, ← hY, byteAt_mid _ _ _ _ hj]
   cases R with
   | nil =>
-    have stop : ¬ p < i := fun h => by have := (UScalar.lt_equiv _ _).mp h; simp at hend; omega
+    have stop : ¬ p < e := fun h => by have := (UScalar.lt_equiv _ _).mp h; simp at hend; omega
     simp only [stop, ↓reduceIte, WP.spec_ok, hX]
     cases fuel <;> simp [IpSpec.stampArea]
   | cons kind rest =>
-    have lt : p < i := (UScalar.lt_equiv _ _).mpr (by simp at hend; omega)
+    have lt : p < e := (UScalar.lt_equiv _ _).mpr (by simp at hend; omega)
     obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by simp at hfuel; omega⟩
     simp only [lt, ↓reduceIte]
     have r0 : byteAt (octets X.val) p.val = kind.toNat := by
       have := rd 0 (by simp); simpa [byteAt] using this
-    obtain ⟨b, hb, hbv⟩ := ok_of_spec (fresh_here_step X.to_slice p i (by simp at hend; omega))
+    obtain ⟨b, hb, hbv⟩ := ok_of_spec (fresh_here_step X.to_slice p e (by simp at hend; omega))
     rw [hb, bind_ok]
     rw [tv] at hbv
     rw [frameIpv4Options.eq_def] at framed clear
@@ -568,7 +566,7 @@ theorem loop1_spec (now : U64) (me : U32) (len : Usize) (hlen : len.val ≤ 40) 
     · -- End of Option List: the rest is padding, kept as it is.
       have nb : b = false := by rw [hbv, r0, k0]; simp
       simp only [nb, Bool.false_eq_true, ↓reduceIte, bind_ok]
-      obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (option_end_step (h := X.to_slice) i p (by simp at hend; omega))
+      obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (option_end_step (h := X.to_slice) e p (by simp at hend; omega))
       rw [tv] at ha1v
       simp only [endNat, r0, k0, ↓reduceIte] at ha1v
       have post := ih 0 (by simp at hn; omega) X a1 (Y ++ kind :: rest) [] T 0 rfl (by simp [hX])
@@ -581,7 +579,7 @@ theorem loop1_spec (now : U64) (me : U32) (len : Usize) (hlen : len.val ≤ 40) 
       · -- No Operation: one octet.
         have nb : b = false := by rw [hbv, r0, k1]; simp
         simp only [nb, Bool.false_eq_true, ↓reduceIte, bind_ok]
-        obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (option_end_step (h := X.to_slice) i p (by simp at hend; omega))
+        obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (option_end_step (h := X.to_slice) e p (by simp at hend; omega))
         rw [tv] at ha1v
         simp only [endNat, r0, k1, ↓reduceIte, Nat.one_ne_zero] at ha1v
         simp only [k1, ↓reduceIte, Nat.one_ne_zero] at framed clear
@@ -616,7 +614,7 @@ theorem loop1_spec (now : U64) (me : U32) (len : Usize) (hlen : len.val ≤ 40) 
             intro h68
             by_contra small
             simp [ipv4OptionErrors, h68, show len8.toNat < 4 by omega] at head
-          have hend' : p.val + (2 + data.length) = 20 + len.val := by simp at hend; omega
+          have hend' : p.val + (2 + data.length) = e.val := by simp at hend; omega
           have hfuel' : 2 + data.length ≤ f + 1 := by simp at hfuel; omega
           -- Whether the engine stamps it, and whether the spec does.
           by_cases st : kind.toNat = 68 ∧ byteAt (kind :: len8 :: data.take (len8.toNat - 2)) 2 = 5
@@ -648,7 +646,7 @@ theorem loop1_spec (now : U64) (me : U32) (len : Usize) (hlen : len.val ≤ 40) 
             have s1 : byteAt (octets X1.val) (p.val + 1) = len8.toNat := by
               rw [hpost1, ← hY, byteAt_mid _ _ _ _ (by rw [keepL]; omega), keepB 1 (by omega)]
               simp [byteAt]
-            obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (option_end_step (h := X1.to_slice) i p
+            obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (option_end_step (h := X1.to_slice) e p
               (by simp at hend; omega))
             rw [Array.val_to_slice] at ha1v
             simp only [endNat, s0, s1, show ¬ (68 = 0) by decide, show ¬ (68 = 1) by decide,
@@ -677,7 +675,7 @@ theorem loop1_spec (now : U64) (me : U32) (len : Usize) (hlen : len.val ≤ 40) 
                   have e : len8.toNat - 2 = (len8.toNat - 3) + 1 := by omega
                   simp [byteAt, e]⟩ st
             simp only [nb, Bool.false_eq_true, ↓reduceIte, bind_ok]
-            obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (option_end_step (h := X.to_slice) i p
+            obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (option_end_step (h := X.to_slice) e p
               (by simp at hend; omega))
             rw [tv] at ha1v
             simp only [endNat, r0, r1, k0, k1, ↓reduceIte, show ¬ len8.toNat < 2 by omega] at ha1v
@@ -696,21 +694,21 @@ theorem loop1_spec (now : U64) (me : U32) (len : Usize) (hlen : len.val ≤ 40) 
             rw [ite_no (by simpa using st')]
             simp
 
-/-- `put_options4` on options of at most 40 octets that frame and break no
-rule in sender mode: the header ends at `20 + 4 * ceil(len / 4)`, and from
-octet 20 it holds the options stamped as `stampArea` with `fresh` stamps
-them (`originOptions4`), then zero padding to the end (`wireOptions4`);
-the octets before 20 and after the end are as they were. -/
-theorem put_options4_spec (out : Array U8 72#usize) (asked : Slice U8) (now : U64) (me : U32)
-    (h40 : asked.length ≤ 40)
-    (framed : (frameIpv4Options 20 (octets asked.val)).error = none)
-    (clear : ∀ item ∈ (frameIpv4Options 20 (octets asked.val)).items,
-      ipv4OptionErrors item.1 item.2 true = []) :
-    ∃ e out', options.put_options4 out asked now me = ok (e, out') ∧
+/-- The requested options zero padded to the 32-bit boundary (`IpSpec.paddedOptions4`). -/
+def padArea (A : List UInt8) : List UInt8 :=
+  A ++ List.replicate (4 * ((A.length + 3) / 4) - A.length) 0
+
+theorem padArea_length (A : List UInt8) : (padArea A).length = 4 * ((A.length + 3) / 4) := by
+  simp [padArea]; omega
+
+/-- `pad_options4` on at most 40 octets: the header ends at
+`20 + 4 * ceil(len / 4)`, and from octet 20 it holds the padded area
+(`IpSpec.paddedOptions4`); the octets before 20 and after the end are as they
+were. -/
+theorem pad_options4_spec (out : Array U8 72#usize) (asked : Slice U8) (h40 : asked.length ≤ 40) :
+    ∃ e out', options.pad_options4 out asked = ok (e, out') ∧
       e.val = 20 + 4 * ((asked.length + 3) / 4) ∧
-      octets out'.val = (octets out.val).take 20 ++
-        (IpSpec.stampArea now.val (some (a4 me)) true asked.length (octets asked.val) ++
-          List.replicate (4 * ((asked.length + 3) / 4) - asked.length) 0) ++
+      octets out'.val = (octets out.val).take 20 ++ padArea (octets asked.val) ++
         (octets out.val).drop e.val := by
   have lv : (Slice.len asked).val = asked.length := Slice.len_val asked
   have al : (octets asked.val).length = asked.length := octets_length _
@@ -726,16 +724,36 @@ theorem put_options4_spec (out : Array U8 72#usize) (asked : Slice U8) (now : U6
     _ out 0#usize rfl (by simp) (by simp [padded]))
   rw [padded_eq _ _ (by rw [al]; omega), al, show e.val - 20 = 4 * ((asked.length + 3) / 4) by omega]
     at h1v
-  obtain ⟨out2, h2, h2v⟩ := ok_of_spec (loop1_spec now me (Slice.len asked) (by omega) _ out1
-    20#usize ((octets out.val).take 20) (octets asked.val)
-    (List.replicate (4 * ((asked.length + 3) / 4) - asked.length) 0 ++ (octets out.val).drop e.val)
-    asked.length rfl (by rw [h1v]; simp only [List.append_assoc])
-    (by simp [L0]) (by simp [al, lv]) (by omega) framed clear)
-  refine ⟨e, out2, ?_, ev, ?_⟩
-  · unfold options.put_options4
-    simp only [core.num.Usize.div_ceil, hq, hq4, he, h1, h2, bind_ok]
-  · rw [h2v]
-    simp only [List.append_assoc]
+  refine ⟨e, out1, ?_, ev, ?_⟩
+  · unfold options.pad_options4
+    simp only [core.num.Usize.div_ceil, hq, hq4, he, h1, bind_ok]
+  · rw [h1v, padArea, al]
+
+/-- `put_options4` on options of at most 40 octets whose padded area frames
+and breaks no rule in sender mode: the header ends at `20 + 4 * ceil(len / 4)`,
+and from octet 20 it holds the padded area stamped as `stampArea` with `fresh`
+stamps it (`wireOptions4`); the octets before 20 and after the end are as they
+were. -/
+theorem put_options4_spec (out : Array U8 72#usize) (asked : Slice U8) (now : U64) (me : U32)
+    (h40 : asked.length ≤ 40)
+    (framed : (frameIpv4Options 20 (padArea (octets asked.val))).error = none)
+    (clear : ∀ item ∈ (frameIpv4Options 20 (padArea (octets asked.val))).items,
+      ipv4OptionErrors item.1 item.2 true = []) :
+    ∃ e out', options.put_options4 out asked now me = ok (e, out') ∧
+      e.val = 20 + 4 * ((asked.length + 3) / 4) ∧
+      octets out'.val = (octets out.val).take 20 ++
+        IpSpec.stampArea now.val (some (a4 me)) true (padArea (octets asked.val)).length
+          (padArea (octets asked.val)) ++
+        (octets out.val).drop e.val := by
+  obtain ⟨e, out1, h1, ev, h1v⟩ := pad_options4_spec out asked h40
+  have pl : (padArea (octets asked.val)).length = 4 * ((asked.length + 3) / 4) := by
+    rw [padArea_length, octets_length]
+  obtain ⟨out2, h2, h2v⟩ := ok_of_spec (loop1_spec now me e (by omega) _ out1
+    20#usize ((octets out.val).take 20) (padArea (octets asked.val)) ((octets out.val).drop e.val)
+    _ rfl h1v (by simp [octets]) (by rw [pl, ev]; simp) le_rfl framed clear)
+  refine ⟨e, out2, ?_, ev, h2v⟩
+  unfold options.put_options4
+  simp [h1, h2]
 
 end Loops
 
@@ -744,4 +762,5 @@ end IpRust
 #print axioms IpRust.stamp_fresh_spec
 #print axioms IpRust.loop0_spec
 #print axioms IpRust.loop1_spec
+#print axioms IpRust.pad_options4_spec
 #print axioms IpRust.put_options4_spec

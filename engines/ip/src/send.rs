@@ -12,7 +12,7 @@ use crate::engine::{
     Frame, IcmpOutgoing, Ip, Key, Output, Recent, Route, Send, Sent, frame_storage, loopback4,
     multicast4, multicast6, outgoing_storage, output_storage, route_on, route_tos,
 };
-use crate::options::{put_options4, sendable_options4, strict_route4};
+use crate::options::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::types::{Address, END, Held};
 use crate::wire::{byte_at, put16, put32, put128};
 
@@ -222,18 +222,19 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Where the header of an IPv4 send with options `asked` ends, when they may
     /// be sent (`IpSpec.Sendable4`, RFC 791 3.1): at most 40 octets, valid
-    /// as they go on the wire (`wireOptions4`, `SendOptions4`), and a strict
-    /// route only to a connected destination (RFC 1122 3.2.1.8(c)).
+    /// (`SendOptions4`), and a strict route only to a connected destination
+    /// (RFC 1122 3.2.1.8(c)). The padded area is checked as asked: stamping
+    /// it for the wire (`put_options4`) keeps every rule.
     fn header_end4(&self, asked: &[u8], source: u32, destination: u32) -> Option<usize> {
         if asked.len() > 40 {
             return None;
         }
-        let mut wire = [0u8; 72];
-        let end = put_options4(&mut wire, asked, self.now, source);
-        if !sendable_options4(&wire[..], end) {
+        let mut padded = [0u8; 72];
+        let end = pad_options4(&mut padded, asked);
+        if !sendable_options4(&padded[..], end) {
             return None;
         }
-        if strict_route4(&wire[..], end) & !self.config.connected4(source, destination) {
+        if strict_route4(&padded[..], end) & !self.config.connected4(source, destination) {
             return None;
         }
         Some(end)
