@@ -511,8 +511,67 @@ theorem LabeledRun.frames_prefix {n n' : Nat} (le : n ≤ n') : r.frames n <+: r
       | _ =>
         rw [(r.frames_succ n').2 (Or.inr (Or.inl (fun wire h => by rw [input] at h; cases h)))]
 
+/-- The record inputs of the first `n` steps, in order. -/
+def LabeledRun.inputRecords (n : Nat) : List Bytes :=
+  (List.range n).filterMap fun m => match r.inputs m with
+    | .record wire => some wire
+    | _ => none
+
+/-- The first `n` steps keep the connection up, and each record among them
+arrives while the endpoint reads. -/
+def LabeledRun.Reading (n : Nat) : Prop :=
+  ∀ m, m < n → (r.states (m + 1)).failed = false ∧
+    ∀ wire, r.inputs m = .record wire → (r.states m).failed = false ∧ (r.states m).readClosed = false
+
+theorem LabeledRun.Reading.mono {r : LabeledRun w k cfg} {n n' : Nat} (h : r.Reading n')
+    (le : n ≤ n') : r.Reading n := fun m lt => h m (by omega)
+
+/-- The frames do not stop while the run keeps reading. -/
+theorem LabeledRun.Reading.open_ {r : LabeledRun w k cfg} {n : Nat} (h : r.Reading n) :
+    (r.frameAcc n).stopped = false := by
+  cases s : (r.frameAcc n).stopped with
+  | false => rfl
+  | true =>
+    obtain ⟨m, lt, _, stop⟩ := (r.stopped_iff n).mp s
+    obtain ⟨up, reads⟩ := h m lt
+    rcases stop with ⟨wire, input, none_⟩ | ⟨_, failed⟩
+    · obtain ⟨failed, closed⟩ := reads wire input
+      have some_ := (r.frameRead_isSome_iff input).mpr ⟨failed, closed, up⟩
+      rw [none_] at some_
+      cases some_
+    · rw [up] at failed
+      cases failed
+
+/-- While the run keeps reading, the frames are exactly its record inputs,
+one each, in order: nothing is dropped and nothing is added. -/
+theorem LabeledRun.frames_wires {n : Nat} (h : r.Reading n) :
+    (r.frames n).map (fun f => f.record.wire) = r.inputRecords n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have before := h.mono (Nat.le_succ n)
+    have records : r.inputRecords (n + 1) = r.inputRecords n ++
+        (match r.inputs n with | .record wire => [wire] | _ => []) := by
+      unfold LabeledRun.inputRecords
+      rw [List.range_succ, List.filterMap_append]
+      congr 1
+      cases hn : r.inputs n <;> simp [hn]
+    rw [records, ← ih before]
+    obtain ⟨up, reads⟩ := h n (by omega)
+    cases input : r.inputs n with
+    | record wire =>
+      obtain ⟨failed, closed⟩ := reads wire input
+      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp
+        ((r.frameRead_isSome_iff input).mpr ⟨failed, closed, up⟩)
+      rw [(r.frames_succ n).1 before.open_ wire x input hx]
+      simp [LabeledRun.frameOf]
+    | _ =>
+      rw [(r.frames_succ n).2 (Or.inr (Or.inl (fun wire h' => by rw [input] at h'; cases h')))]
+      simp
+
 end Run
 
+#print axioms LabeledRun.frames_wires
 #print axioms StepL.readOutcome
 #print axioms LabeledRun.frameRead_isSome_iff
 #print axioms LabeledRun.frames_succ
