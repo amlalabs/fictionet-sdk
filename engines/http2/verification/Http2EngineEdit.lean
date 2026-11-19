@@ -137,6 +137,11 @@ theorem dec_u64 (v w : U64) : decide (v = w) = decide (v.val = w.val) :=
 theorem dec_i64 (v w : I64) : decide (v = w) = decide (v.val = w.val) :=
   decide_eq_decide.mpr ⟨fun h => h ▸ rfl, IScalar.eq_of_val_eq⟩
 
+/-- `Declared::present`: a content-length is kept. -/
+theorem present_spec (d : fictionet_engine_http2.fields.Declared) :
+    fictionet_engine_http2.fields.Declared.present d = ok (!decide (keptLength d = none)) := by
+  cases d <;> simp [fictionet_engine_http2.fields.Declared.present, keptLength]
+
 /-- `Stream::is_default` is the spec's test against `{}`. -/
 theorem is_default_spec (r : RecordOf) :
     fictionet_engine_http2.streams.Stream.is_default r = ok (decide (stream r = {})) := by
@@ -144,8 +149,8 @@ theorem is_default_spec (r : RecordOf) :
   have hw : fictionet_engine_http2.streams.INITIAL_WINDOW = 65535#i64 := by
     unfold fictionet_engine_http2.streams.INITIAL_WINDOW; rfl
   cases hs : r.state <;>
-    simp [hs, stream, state, idle_spec, idleS, hw, Http2EngineView.optional, InitialWindow,
-      Http2.defaultWindow]
+    simp [hs, stream, state, idle_spec, idleS, hw, Http2EngineView.optional, present_spec,
+      InitialWindow, Http2.defaultWindow]
   cases hp : r.send_phase <;> cases hq : r.recv_phase <;>
     simp [fictionet_engine_http2.streams.Phase.initial, phase, dec_u64, dec_i64]
   rw [Bool.eq_iff_iff]

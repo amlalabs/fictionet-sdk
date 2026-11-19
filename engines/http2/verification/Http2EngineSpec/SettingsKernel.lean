@@ -484,7 +484,7 @@ theorem good_sendHeaders (c : Connection) (id : Nat) (last : Bool) (fields : Fie
         let (out, next) := HandleFrame {} c .send id (.headers last)
         if out.wire.isEmpty then (out, next) else
           (out, Put next id { Lookup next id with
-            sendDeclared := if empty || tunnel then none else length
+            sendDeclared := if empty || tunnel then none else length.map capLength
             sendNoContent := empty, tunnel := tunnel })) := by
     apply good_ite <;> intro _
     · exact good_quiet c h {} rfl

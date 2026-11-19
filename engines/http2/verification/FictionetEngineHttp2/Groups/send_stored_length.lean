@@ -31,18 +31,21 @@ namespace fictionet_engine_http2
     Source: 'engines/http2/src/send.rs' -/
 def send.stored_length
   (length : fields.Declared) (last : Bool) (plain : Bool) :
-  Result (Option (Option Std.U64))
+  Result (Option fields.Declared)
   := do
   if plain
   then
     match length with
-    | fields.Declared.Absent => ok (some none)
+    | fields.Declared.Absent => ok (some fields.Declared.Absent)
     | fields.Declared.Exactly n =>
       if last && (n != 0#u64)
       then ok none
-      else ok (some (some n))
-    | fields.Declared.Beyond => ok none
-  else ok (some none)
+      else ok (some length)
+    | fields.Declared.Beyond =>
+      if last
+      then ok none
+      else ok (some fields.Declared.Beyond)
+  else ok (some fields.Declared.Absent)
 
 /-- [fictionet_engine_http2::send::{fictionet_engine_http2::Http2<B>}::plan_response]:
     Source: 'engines/http2/src/send.rs' -/

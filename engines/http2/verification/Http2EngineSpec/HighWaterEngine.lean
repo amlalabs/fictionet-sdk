@@ -51,7 +51,7 @@ theorem sendHeaders (c : Connection) (id : Nat) (last : Bool) (fields : Fields) 
         let (out, next) := HandleFrame {} c .send id (.headers last)
         if out.wire.isEmpty then (out, next) else
           (out, Put next id { Lookup next id with
-            sendDeclared := if empty || tunnel then none else length
+            sendDeclared := if empty || tunnel then none else length.map capLength
             sendNoContent := empty, tunnel := tunnel })).2 := by
     apply branch <;> intro _
     · exact Mono.refl c

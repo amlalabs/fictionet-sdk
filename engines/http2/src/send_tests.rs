@@ -161,15 +161,26 @@ fn a_declared_length_is_kept() {
     assert!(!send(&mut engine, 1, true, &post));
     assert_eq!(snapshot(&engine), before);
     assert!(send(&mut engine, 1, false, &post));
-    assert_eq!(engine.stream(1).send_declared(), Some(5));
-    // 2^64: the spec refuses it with END_STREAM; without, it is past the
-    // 64-bit counters and refused (owner decision 1).
+    assert!(matches!(
+        engine.stream(1).send_declared,
+        fields::Declared::Exactly(5)
+    ));
+    // 2^64: refused with END_STREAM (not zero); without, kept as `Beyond`
+    // (the spec's `capLength`), and trailers cannot end the message, since
+    // no content was sent.
     fields[4] = ("content-length", "18446744073709551616");
     let huge = list(&fields);
     assert!(!send(&mut engine, 3, true, &huge));
-    assert!(!send(&mut engine, 3, false, &huge));
+    assert!(send(&mut engine, 3, false, &huge));
+    assert!(matches!(
+        engine.stream(3).send_declared,
+        fields::Declared::Beyond
+    ));
+    let before = snapshot(&engine);
+    assert!(!send(&mut engine, 3, true, &list(&[("x-checksum", "1")])));
+    assert_eq!(snapshot(&engine), before);
     fields[4] = ("content-length", "0");
-    assert!(send(&mut engine, 3, true, &list(&fields)));
+    assert!(send(&mut engine, 5, true, &list(&fields)));
 }
 
 /// Calls the spec sends no frame for change nothing (`localReady`).

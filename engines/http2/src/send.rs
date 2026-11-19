@@ -24,7 +24,7 @@ enum Head {
     Frame,
     /// A request: the content-length sent, and the method.
     Request {
-        declared: Option<u64>,
+        declared: Declared,
         head: bool,
         connect: bool,
     },
@@ -32,7 +32,7 @@ enum Head {
     /// no content (RFC 9110 sections 6.4.1 and 9.3.2), and whether it opens
     /// a tunnel (RFC 9113 section 8.5).
     Response {
-        declared: Option<u64>,
+        declared: Declared,
         empty: bool,
         tunnel: bool,
     },
@@ -70,11 +70,13 @@ fn sequence_allowed(phase: Phase, sent: Sent) -> bool {
 }
 
 /// RFC 9113 section 8.1.1 (`Length declared sent 0 last`): no more content
-/// follows, so a message that ends must have sent all it declared.
-fn length_ok(declared: Option<u64>, sent: u64, last: bool) -> bool {
+/// follows, so a message that ends must have sent all it declared. A
+/// 64-bit count is below any length at or past 2^64 (`Beyond`).
+fn length_ok(declared: Declared, sent: u64, last: bool) -> bool {
     match declared {
-        Some(n) => (sent <= n) & (!last | (sent == n)),
-        None => true,
+        Declared::Exactly(n) => (sent <= n) & (!last | (sent == n)),
+        Declared::Beyond => !last,
+        Declared::Absent => true,
     }
 }
 
@@ -89,23 +91,28 @@ fn room(count: usize, limit: Option<u32>) -> bool {
 /// RFC 9113 section 8.1.1 (`SendHeaders`'s `send`): the content-length the
 /// record keeps (`sendDeclared`), or `None` when the call is refused. A
 /// response with no content or a tunnel keeps none (`plain` false). A
-/// message ended here must declare no content. A declared length of 2^64
-/// or more on a message that goes on is past the 64-bit content counters
-/// (owner decision 1: fail closed).
-fn stored_length(length: Declared, last: bool, plain: bool) -> Option<Option<u64>> {
+/// message ended here must declare no content. A length of 2^64 or more
+/// is kept as `Beyond` (`capLength`).
+fn stored_length(length: Declared, last: bool, plain: bool) -> Option<Declared> {
     if !plain {
-        return Some(None);
+        return Some(Declared::Absent);
     }
     match length {
-        Declared::Absent => Some(None),
+        Declared::Absent => Some(Declared::Absent),
         Declared::Exactly(n) => {
             if last & (n != 0) {
                 None
             } else {
-                Some(Some(n))
+                Some(length)
             }
         }
-        Declared::Beyond => None,
+        Declared::Beyond => {
+            if last {
+                None
+            } else {
+                Some(length)
+            }
+        }
     }
 }
 
@@ -280,7 +287,7 @@ impl<B> Http2<B> {
         }
         let phase = s.send_phase;
         let body = matches!(phase, Phase::Body);
-        !body | length_ok(s.send_declared(), s.sent_content, last)
+        !body | length_ok(s.send_declared, s.sent_content, last)
     }
 
     /// A local HEADERS call (`sendHeaders`). False, changing nothing, when
@@ -423,7 +430,7 @@ fn store_head(record: &mut Stream, head: Head) {
             head,
             connect,
         } => {
-            store_declared(record, declared);
+            record.send_declared = declared;
             record.send_no_content = false;
             record.tunnel = false;
             record.head_requested = head;
@@ -434,23 +441,9 @@ fn store_head(record: &mut Stream, head: Head) {
             empty,
             tunnel,
         } => {
-            store_declared(record, declared);
+            record.send_declared = declared;
             record.send_no_content = empty;
             record.tunnel = tunnel;
-        }
-    }
-}
-
-/// `sendDeclared`, as a value with its flag.
-fn store_declared(record: &mut Stream, declared: Option<u64>) {
-    match declared {
-        Some(n) => {
-            record.send_declared = n;
-            record.has_send_declared = true;
-        }
-        None => {
-            record.send_declared = 0;
-            record.has_send_declared = false;
         }
     }
 }

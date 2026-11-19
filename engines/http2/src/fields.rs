@@ -31,6 +31,13 @@ pub enum Declared {
     Beyond,
 }
 
+impl Declared {
+    /// Whether a content-length is declared.
+    pub fn present(self) -> bool {
+        !matches!(self, Declared::Absent)
+    }
+}
+
 /// What a field list says (the spec's `Fields`, as `classify` makes it).
 #[derive(Clone, Copy)]
 pub enum Classified {

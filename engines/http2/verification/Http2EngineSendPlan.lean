@@ -11,10 +11,10 @@ planned frame followed by `storeS`, so `planS` is not a copy that could
 drift from the spec.
 
 The engine's `plan` takes that decision. `plan_spec` is two-sided: the
-engine plans a frame exactly when the spec does and the input is inside
-the supported domain (`sendBeyond` false); it refuses exactly when the
-spec sends nothing or the input is outside it (`sendBeyond` true: a
-declared content-length of 2^64 or more that the record would keep).
+engine plans the spec's frame and keeping exactly when the spec sends a
+frame, and refuses exactly when the spec sends nothing. A declared
+content-length of 2^64 or more is kept as `Beyond`, the spec's
+`capLength` of it (owner decision 1).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -37,7 +37,7 @@ def planS (c : Connection) (id : Nat) (last : Bool) : Fields → Option (Message
   | .request head connect length =>
     if c.role != .client || (Lookup c id).state != .idle || (head && connect) then none
     else if last && length.any (· != 0) then none
-    else some (.headers last, .request length head connect)
+    else some (.headers last, .request (length.map capLength) head connect)
   | .response status length =>
     let s := Lookup c id
     if c.role != .server || s.sendPhase != .initial || status < 100 || 599 < status then none
@@ -48,7 +48,7 @@ def planS (c : Connection) (id : Nat) (last : Bool) : Fields → Option (Message
       let tunnel := s.connectRequested && status < 300
       let empty := !tunnel && (s.headRequested || status == 204 || status == 304)
       if last && !empty && !tunnel && length.any (· != 0) then none
-      else some (.headers last, .response (if empty || tunnel then none else length) empty tunnel)
+      else some (.headers last, .response (if empty || tunnel then none else length.map capLength) empty tunnel)
   | .trailers pseudo =>
     if pseudo || (Lookup c id).sendPhase != .body || !last then none
     else some (.headers last, .frame)
@@ -135,85 +135,101 @@ def SentIs : fictionet_engine_http2.send.Sent → Message → Prop
 /-- What the engine keeps is what the spec keeps. -/
 def HeadIs : fictionet_engine_http2.send.Head → HeadS → Prop
   | .Frame, .frame => True
-  | .Request d h k, .request d' h' k' => d.map (·.val) = d' ∧ h = h' ∧ k = k'
-  | .Response d e t, .response d' e' t' => d.map (·.val) = d' ∧ e = e' ∧ t = t'
+  | .Request d h k, .request d' h' k' => keptLength d = d' ∧ h = h' ∧ k = k'
+  | .Response d e t, .response d' e' t' => keptLength d = d' ∧ e = e' ∧ t = t'
   | _, _ => False
 
-/-- Two-sided: the engine refuses exactly when the spec plans no frame or
-the input is outside the supported domain (`beyond`); it plans the
-spec's frame and keeping otherwise. -/
+/-- Two-sided: the engine refuses exactly when the spec plans no frame,
+and plans the spec's frame and keeping otherwise. -/
 def PlanIs : Option (fictionet_engine_http2.send.Sent × fictionet_engine_http2.send.Head) →
-    Option (Message × HeadS) → Bool → Prop
-  | none, p, beyond => p = none ∨ beyond = true
-  | some (st, hd), some (m, h), beyond => SentIs st m ∧ HeadIs hd h ∧ beyond = false
-  | some _, none, _ => False
+    Option (Message × HeadS) → Prop
+  | none, p => p = none
+  | some (st, hd), some (m, h) => SentIs st m ∧ HeadIs hd h
+  | some _, none => False
+
+theorem keptLength_absent : keptLength .Absent = none := rfl
+
+/-- The engine's `Declared` read from the fields, kept: the spec's
+`capLength` of the declared number. -/
+theorem keptLength_declared (d : fictionet_engine_http2.fields.Declared) (n : Option Nat)
+    (hd : DeclaredIs d n) : keptLength d = n.map capLength := by
+  cases d <;> cases n <;> simp only [DeclaredIs] at hd
+  · rfl
+  · rename_i v m
+    subst hd
+    have : v.val < 2 ^ 64 := by scalar_tac
+    simp [keptLength, capLength]; omega
+  · rename_i m
+    simp [keptLength, capLength]; omega
 
 /-- RFC 9113 section 8.1.1 (`send` in `SendHeaders`): the content-length a
 record keeps. A message that ends here with a declared non-zero length
-sends nothing; a length of 2^64 or more is refused (outside the domain);
-otherwise the declared length is kept exactly. -/
+sends nothing; otherwise the record keeps `capLength` of the declared
+length (owner decision 1). -/
 theorem stored_length_spec (d : fictionet_engine_http2.fields.Declared) (n : Option Nat)
     (hd : DeclaredIs d n) (last plain : Bool) :
     ∃ r, fictionet_engine_http2.send.stored_length d last plain = ok r ∧
-      (plain = false → r = some none) ∧
+      (plain = false → r = some .Absent) ∧
       (plain = true → match r with
-        | none => (last && n.any (· != 0)) = true ∨ ∃ m, n = some m ∧ 2 ^ 64 ≤ m
-        | some dv => (last && n.any (· != 0)) = false ∧ dv.map (·.val) = n ∧
-            ∀ m, n = some m → m < 2 ^ 64) := by
+        | none => (last && n.any (· != 0)) = true
+        | some dv => (last && n.any (· != 0)) = false ∧ keptLength dv = n.map capLength) := by
+  have hk := keptLength_declared d n hd
   unfold fictionet_engine_http2.send.stored_length
   cases plain
   · exact ⟨_, rfl, fun _ => rfl, fun h => absurd h (by simp)⟩
   · cases d with
     | Absent =>
       cases n with
-      | none => exact ⟨_, rfl, fun h => absurd h (by simp), fun _ => by simp⟩
+      | none => exact ⟨_, rfl, fun h => absurd h (by simp), fun _ => by simp [keptLength]⟩
       | some _ => exact absurd hd (by simp [DeclaredIs])
     | Beyond =>
       cases n with
       | none => exact absurd hd (by simp [DeclaredIs])
-      | some m => exact ⟨_, rfl, fun h => absurd h (by simp), fun _ => Or.inr ⟨m, rfl, hd⟩⟩
+      | some m =>
+        simp only [DeclaredIs] at hd
+        have hm : m ≠ 0 := by omega
+        cases last
+        · exact ⟨_, rfl, fun h => absurd h (by simp), fun _ => ⟨by simp, hk⟩⟩
+        · exact ⟨none, rfl, fun h => absurd h (by simp), fun _ => by simp [hm]⟩
     | Exactly v =>
       cases n with
       | none => exact absurd hd (by simp [DeclaredIs])
       | some m =>
         simp only [DeclaredIs] at hd
         subst hd
-        have hv : v.val < 2 ^ 64 := by scalar_tac
         by_cases e : v.val = 0
         · have hv0 : v = 0#u64 := UScalar.eq_of_val_eq (by simp [e])
-          refine ⟨some (some v), by simp [hv0], fun h => absurd h (by simp),
-            fun _ => ⟨by simp [e], rfl, fun m hm => by simp at hm; omega⟩⟩
+          refine ⟨some (.Exactly v), by simp [hv0], fun h => absurd h (by simp),
+            fun _ => ⟨by simp [e], hk⟩⟩
         · have hv0 : v ≠ 0#u64 := fun q => e (by rw [q]; rfl)
           cases last
-          · refine ⟨some (some v), by simp, fun h => absurd h (by simp),
-              fun _ => ⟨by simp, rfl, fun m hm => by simp at hm; omega⟩⟩
-          · exact ⟨none, by simp [hv0], fun h => absurd h (by simp), fun _ => Or.inl (by simp [e])⟩
+          · exact ⟨some (.Exactly v), by simp, fun h => absurd h (by simp), fun _ => ⟨by simp, hk⟩⟩
+          · exact ⟨none, by simp [hv0], fun h => absurd h (by simp), fun _ => by simp [e]⟩
 
 theorem stored_length_kept (d : fictionet_engine_http2.fields.Declared) (last : Bool) :
-    fictionet_engine_http2.send.stored_length d last false = ok (some none) := rfl
+    fictionet_engine_http2.send.stored_length d last false = ok (some .Absent) := rfl
 
 set_option maxHeartbeats 1000000 in
-/-- RFC 9113 sections 5.1, 8.1, 8.1.1 and 8.5, with owner decision 1: on a
-record read as the spec's `Lookup` and a classification that is the spec's,
-the engine's `plan` refuses exactly when the spec's `planS` sends nothing
-or the input is outside the supported domain (`sendBeyond`), and otherwise
-plans the spec's frame and keeps what the spec keeps. -/
+/-- RFC 9113 sections 5.1, 8.1, 8.1.1 and 8.5: on a record read as the
+spec's `Lookup` and a classification that is the spec's, the engine's
+`plan` refuses exactly when the spec's `planS` sends nothing, and
+otherwise plans the spec's frame and keeps what the spec keeps. -/
 theorem plan_spec {B : Type} (x : Conn B) (c : Connection) (hrole : c.role = role x.role)
     (id : Nat) (s : RecordOf) (hs : stream s = Lookup c id) (last : Bool)
     (cl : fictionet_engine_http2.fields.Classified) (f : Fields) (hcl : ClassifiedIs cl f) :
     ∃ r, fictionet_engine_http2.send.Http2.plan x s last cl = ok r ∧
-      PlanIs r (planS c id last f) (sendBeyond c id f) := by
+      PlanIs r (planS c id last f) := by
   cases cl with
   | Malformed =>
     cases f <;> simp only [ClassifiedIs] at hcl
-    exact ⟨none, rfl, Or.inl rfl⟩
+    exact ⟨none, rfl, rfl⟩
   | Trailers =>
     cases f <;> simp only [ClassifiedIs] at hcl
     rename_i p
     cases p
     rotate_left
     · exact hcl.elim
-    unfold fictionet_engine_http2.send.Http2.plan planS sendBeyond
+    unfold fictionet_engine_http2.send.Http2.plan planS
     rw [← hs]
     cases hp : s.send_phase <;> cases last <;>
       simp [stream, phase, hp, PlanIs, SentIs, HeadIs]
@@ -223,10 +239,7 @@ theorem plan_spec {B : Type} (x : Conn B) (c : Connection) (hrole : c.role = rol
     obtain ⟨rfl, rfl, hd⟩ := hcl
     obtain ⟨r, hr, -, hq⟩ := stored_length_spec length n hd last true
     have hq := hq rfl
-    have hb : sendBeyond c id (.request head connect n) = n.any (fun m => decide (2 ^ 64 ≤ m)) := by
-      cases n <;> rfl
     have hst : (Lookup c id).state = state s.state := by rw [← hs]; rfl
-    rw [hb]
     unfold fictionet_engine_http2.send.Http2.plan planS
     simp only [role_server_spec, idle_spec, bind_ok, hr, hst, hrole]
     cases r with
@@ -234,18 +247,9 @@ theorem plan_spec {B : Type} (x : Conn B) (c : Connection) (hrole : c.role = rol
       refine ⟨none, ?_, ?_⟩
       · cases hro : x.role <;> cases hs' : s.state <;> cases head <;> cases connect <;>
           simp [Http2EngineView.role, idleS]
-      · rcases hq with hq | ⟨m, rfl, hm⟩
-        · left
-          split <;> simp_all
-        · right
-          simp; omega
+      · split <;> simp_all [PlanIs]
     | some dv =>
-      obtain ⟨hlast, hdv, hlt⟩ := hq
-      have hnb : n.any (fun m => decide (2 ^ 64 ≤ m)) = false := by
-        cases n with
-        | none => rfl
-        | some m => simpa using hlt m rfl
-      rw [hnb]
+      obtain ⟨hlast, hdv⟩ := hq
       cases hro : x.role <;> cases hs' : s.state <;> cases head <;> cases connect <;>
         simp [Http2EngineView.role, idleS, state, hlast, PlanIs, SentIs, HeadIs, hdv]
   | Response status length =>
@@ -255,13 +259,6 @@ theorem plan_spec {B : Type} (x : Conn B) (c : Connection) (hrole : c.role = rol
     obtain ⟨r, hr, -, hq⟩ := stored_length_spec length n hd last true
     have hq := hq rfl
     have hl : (Lookup c id) = stream s := hs.symm
-    have hb : sendBeyond c id (.response status.val n) =
-        (decide (200 ≤ status.val) && !(s.connect_requested && decide (status.val < 300)) &&
-          !(!(s.connect_requested && decide (status.val < 300)) &&
-            (s.head_requested || status.val == 204 || status.val == 304)) &&
-          n.any (fun m => decide (2 ^ 64 ≤ m))) := by
-      cases n <;> simp [sendBeyond, hl, stream]
-    rw [hb]
     unfold fictionet_engine_http2.send.Http2.plan fictionet_engine_http2.send.Http2.plan_response
       planS
     simp only [hl, hrole, role_server_spec, bind_ok]
@@ -280,20 +277,20 @@ theorem plan_spec {B : Type} (x : Conn B) (c : Connection) (hrole : c.role = rol
     simp only [h100, h200, h300, h599, h204, h304, v100, v200, v300, v599, v204, v304]
     cases hro : x.role
     · refine ⟨none, by cases s.send_phase <;> simp [Http2EngineView.role, fictionet_engine_http2.streams.Phase.initial],
-        Or.inl ?_⟩
-      simp [Http2EngineView.role]
+        ?_⟩
+      simp [PlanIs, Http2EngineView.role]
     cases hp : s.send_phase
     rotate_left
     · refine ⟨none, by simp [Http2EngineView.role, fictionet_engine_http2.streams.Phase.initial],
-        Or.inl ?_⟩
-      simp [Http2EngineView.role, stream, phase, hp]
+        ?_⟩
+      simp [PlanIs, Http2EngineView.role, stream, phase, hp]
     · refine ⟨none, by simp [Http2EngineView.role, fictionet_engine_http2.streams.Phase.initial],
-        Or.inl ?_⟩
-      simp [Http2EngineView.role, stream, phase, hp]
+        ?_⟩
+      simp [PlanIs, Http2EngineView.role, stream, phase, hp]
     by_cases g1 : status.val < 100 ∨ 599 < status.val
     · refine ⟨none, by simp [Http2EngineView.role, fictionet_engine_http2.streams.Phase.initial, g1],
-        Or.inl ?_⟩
-      simp [Http2EngineView.role, stream, phase, hp, g1]
+        ?_⟩
+      simp [PlanIs, Http2EngineView.role, stream, phase, hp, g1]
     have hlo : ¬ status.val < 100 := fun h => g1 (Or.inl h)
     have hhi : ¬ 599 < status.val := fun h => g1 (Or.inr h)
     by_cases g2 : status.val < 200
@@ -303,36 +300,22 @@ theorem plan_spec {B : Type} (x : Conn B) (c : Connection) (hrole : c.role = rol
         simp [PlanIs, SentIs, HeadIs, Http2EngineView.role, stream, phase, hp, hlo, hhi, g2]
       · refine ⟨none, by
           simp [Http2EngineView.role, fictionet_engine_http2.streams.Phase.initial, hlo, hhi, g2],
-          Or.inl ?_⟩
-        simp [Http2EngineView.role, stream, phase, hp, hlo, hhi, g2]
+          ?_⟩
+        simp [PlanIs, Http2EngineView.role, stream, phase, hp, hlo, hhi, g2]
     have g2' : 200 ≤ status.val := by omega
     cases r with
     | none =>
-      rcases hq with hq | ⟨m, rfl, hm⟩
-      · have hlast : last = true := by cases last <;> simp_all
-        subst hlast
-        have hq' : n.any (fun x => x != 0) = true := by simpa using hq
-        by_cases g3 : status.val < 300 <;> by_cases g4 : status.val = 204 <;>
-          by_cases g5 : status.val = 304 <;> (try (exfalso; omega)) <;>
-          cases hcr : s.connect_requested <;> cases hrd : s.connect_ready <;>
-          cases hhr : s.head_requested <;>
-          simp [Http2EngineView.role, fictionet_engine_http2.streams.Phase.initial, stream, phase,
-            hp, hcr, hrd, hhr, hlo, hhi, g2, g3, g4, g5, hr, stored_length_kept, PlanIs, SentIs, HeadIs, hq']
-      · have hm' : 18446744073709551616 ≤ m := by simpa using hm
-        by_cases g3 : status.val < 300 <;> by_cases g4 : status.val = 204 <;>
-          by_cases g5 : status.val = 304 <;> (try (exfalso; omega)) <;>
-          cases hcr : s.connect_requested <;> cases hrd : s.connect_ready <;>
-          cases hhr : s.head_requested <;> cases last <;>
-          simp [Http2EngineView.role, fictionet_engine_http2.streams.Phase.initial, stream, phase,
-            hp, hcr, hrd, hhr, hlo, hhi, g2, g3, g4, g5, hr, stored_length_kept, PlanIs, SentIs, HeadIs, hm'] <;>
-          omega
+      have hlast : last = true := by cases last <;> simp_all
+      subst hlast
+      have hq' : n.any (fun x => x != 0) = true := by simpa using hq
+      by_cases g3 : status.val < 300 <;> by_cases g4 : status.val = 204 <;>
+        by_cases g5 : status.val = 304 <;> (try (exfalso; omega)) <;>
+        cases hcr : s.connect_requested <;> cases hrd : s.connect_ready <;>
+        cases hhr : s.head_requested <;>
+        simp [Http2EngineView.role, fictionet_engine_http2.streams.Phase.initial, stream, phase,
+          hp, hcr, hrd, hhr, hlo, hhi, g2, g3, g4, g5, hr, stored_length_kept, PlanIs, SentIs, HeadIs, hq', keptLength_absent]
     | some dv =>
-      obtain ⟨hlast, hdv, hlt⟩ := hq
-      have hnb : n.any (fun m => decide (2 ^ 64 ≤ m)) = false := by
-        cases n with
-        | none => rfl
-        | some m => simpa using hlt m rfl
-      have hnb' : n.any (fun m => decide (18446744073709551616 ≤ m)) = false := by simpa using hnb
+      obtain ⟨hlast, hdv⟩ := hq
       by_cases g3 : status.val < 300 <;> by_cases g4 : status.val = 204 <;>
         by_cases g5 : status.val = 304 <;> (try (exfalso; omega)) <;>
         cases hcr : s.connect_requested <;> cases hrd : s.connect_ready <;>
@@ -340,7 +323,7 @@ theorem plan_spec {B : Type} (x : Conn B) (c : Connection) (hrole : c.role = rol
         (try simp only [Bool.true_and] at hlast) <;>
         simp [Http2EngineView.role, fictionet_engine_http2.streams.Phase.initial, stream, phase,
           hp, hcr, hrd, hhr, hlo, hhi, g2, g3, g4, g5, hr, stored_length_kept, PlanIs, SentIs,
-          HeadIs, hdv, hnb', hlast]
+          HeadIs, hdv, hlast, keptLength_absent]
 
 #print axioms sendHeaders_plan
 #print axioms stored_length_spec
