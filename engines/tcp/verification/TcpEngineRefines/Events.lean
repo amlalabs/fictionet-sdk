@@ -1,4 +1,6 @@
 import TcpEngineRefines.Shell
+import TcpEngineSpec.Ready
+import TcpEngineSpec.Guarded
 
 /-! # The events a step runs, as hypotheses of the shell
 
@@ -37,8 +39,8 @@ def BelowEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
     Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (x : types.Below B) (P : TcpSpec.SocketPair) (L : UInt64),
-    Rel W s a → TcpSpec.Mid P L a.choice a.engine → TcpSpec.EStamp a.engine →
-    a.choice.reopenTimeWait = false →
+    Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
+    TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
     ∃ s' e', Tcp.below_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeBelow W.source a.choice a.engine (below W.view x) e' ∧
@@ -51,9 +53,67 @@ def CommandEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USER
     Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (x : types.Command B) (P : TcpSpec.SocketPair) (L : UInt64),
-    Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
-    TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
+    Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
+    a.engine.tcb.Clear → TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
+    ∃ s' e', Tcp.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
+      TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x) e' ∧
+      Rel W s' { a with engine := e' }
+
+/-! ## The contract of an event core (audit D3)
+
+Every event is `before`, its core, then `finalize`. A core is proved from
+the start of the event (`Rel.mid`: `Mid W s a t [] []` with nothing
+released) and whatever `TcpSpec.Ready` says of the spec TCB, and ends in
+the middle of the event with the guarded core's TCB, its released segments
+and its own effects staged. The trunk's wrappers (`command_event_of_core`,
+`below_event_of_core`) turn a core into the event's public step theorem;
+no core takes any other premise. -/
+
+/-- The core of the command `x` (`command_core`), against the guarded core
+of the spec's event for `x` with an ISS the world draws. -/
+def CommandCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
+    (x : types.Command B) : Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (t : TcpSpec.Tcb),
+    Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
+    ∃ iss, ((command W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
+      ((command W.view x).event iss).IssInCycle ∧
+      ∃ s' fx, rules.Tcp.command_core W.asRef W.asMut W.clone W.services s x =
+          ok ((TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).2.2, s') ∧
+        (TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).2.1 =
+          TcpSpec.guardedRelease t a.choice ((command W.view x).event iss) ++ fx ∧
+        Mid W s' a (TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).1
+          (TcpSpec.guardedRelease t a.choice ((command W.view x).event iss)) fx
+
+/-- The core of the input `x` from IP (`below_core`), the same way. -/
+def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
+    (x : types.Below B) : Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (t : TcpSpec.Tcb),
+    Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
+    ∃ iss, ((below W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
+      ((below W.view x).event iss).IssInCycle ∧
+      ∃ s' fx, rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+          ok ((TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.2, s') ∧
+        (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.1 =
+          TcpSpec.guardedRelease t a.choice ((below W.view x).event iss) ++ fx ∧
+        Mid W s' a (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).1
+          (TcpSpec.guardedRelease t a.choice ((below W.view x).event iss)) fx
+
+/-- The public step theorem of one command `x`: `CommandEvent` at `x`,
+with the two spec invariants `TcpSpec.Ready` needs beyond the machine's
+`Mid` and `EStamp` (`Opened`, `Counts`; fork S's finding 2). They leave
+this statement once the machine's `Inv` carries them, and `CommandEvent`
+is then `∀ x, CommandEventAt W x`. -/
+def CommandEventAt (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
+    (x : types.Command B) : Prop :=
+  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (P : TcpSpec.SocketPair) (L : UInt64),
+    Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
+    a.engine.tcb.Clear → TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
+    a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
+    a.engine.tcb.Opened → a.engine.tcb.Counts →
     ∃ s' e', Tcp.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x) e' ∧
       Rel W s' { a with engine := e' }

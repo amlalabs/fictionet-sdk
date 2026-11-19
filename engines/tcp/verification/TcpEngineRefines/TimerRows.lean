@@ -1,6 +1,7 @@
 import TcpEngineRefines.Trunk
 import TcpEngineRefines.Timers.Later
 import TcpEngineRefines.TimerReads
+import TcpEngineRefines.Timers.Rto
 
 /-! # The timer rows of `finalize`
 
@@ -10,9 +11,8 @@ one row's value, read from an engine whose connection state is the spec
 TCB after `finishEffects` (`Body W s t`), as the spec computes it in
 `finalizeRest`, stored the way the timer table stores it (`min · far`).
 
-The RTO enters as the getter's value: `tc.rto` is `min t.rtt.rto far`
-(fork D's `rto_spec`, Timers/Rto.lean). It is a premise here only until
-that file is in this branch; every caller discharges it with `rto_spec`.
+The RTO is the getter's value: `tc.rto` is `min t.rtt.rto far` (fork D's
+`rto_spec`, Timers/Rto.lean).
 
 - `retransmit_at_spec`: RFC 6298 section 5, the retransmission deadline of
   a live connection: restarted at now plus the RTO, or kept, and never
@@ -53,13 +53,13 @@ deadline of a live connection (the engine's choice sets no deadline of its
 own), as stored. -/
 theorem retransmit_at_spec (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
-    (body : Body W s t) (restart : Bool) (x : U64) (hrto : control.Tcb.rto s.tcb = ok x)
-    (hx : x.val = min t.rtt.rto far) :
+    (body : Body W s t) (restart : Bool) :
     ∃ r, rules.Tcp.retransmit_at W.asRef W.asMut W.clone W.services s restart = ok r ∧
       r.val = min (max (TcpSpec.timerFloor t)
         (if restart || t.retransmitAt.isNone then t.now + t.rtt.rto
           else t.retransmitAt.getD (t.now + t.rtt.rto))) far := by
   have r := body.tcb
+  obtain ⟨x, hrto, hx⟩ := rto_spec r
   obtain ⟨base, text, -, view, -⟩ := body.send
   have hnow : s.tcb.now.val = t.now := r.now
   obtain ⟨cur, hcur, hcurv⟩ := deadline_spec s.tcb control.RETRANSMIT

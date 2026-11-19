@@ -154,6 +154,7 @@ theorem initial_tcb_rel (W : World B S) (SENT : Usize) (c : Config) (rc : rtt.Tc
         rttInitial := cg2
         sackHistoryLen := by simp
         tsClockRange := by simp
+        probeInterval := by simp [far]
         sendFraction := fs
         receiveFraction := fr } ?_
   all_goals first
@@ -345,7 +346,7 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
         ⟨by intro h; simp [startOf, TcpSpec.initial, TcpSpec.holdsSequence] at h, trivial,
           by simp [startOf, TcpSpec.initial], fun _ => by simp [startOf, TcpSpec.initial]⟩⟩,
         ?_, bview, by simp,
-      by simp, by simp [taken, startOf, TcpSpec.initial], rfl, rfl, rfl,
+      by simp, by simp [taken, startOf, TcpSpec.initial], rfl, (fun _ h => by cases h), rfl, rfl,
       by simp [startOf, TcpSpec.initial, TcpSpec.horizon],
       by simpa [startOf, TcpSpec.initial, specConfig] using rcap,
       by simpa [startOf, TcpSpec.initial, specConfig] using sack⟩,
@@ -360,7 +361,7 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
       refine ⟨by simp [startOf, TcpSpec.initial], by simp [startOf, TcpSpec.initial], ?_,
         by simp [startOf, TcpSpec.initial],
         by simpa [startOf, TcpSpec.initial, specConfig] using cap, ?_,
-        by simp [startOf, TcpSpec.initial]⟩
+        by simp [startOf, TcpSpec.initial], by simp [startOf, TcpSpec.initial]⟩
       · show TcpSpec.honoredWindow (TcpSpec.initial (specConfig W SENT.val c) c.recovery) < 2 ^ 32
         unfold TcpSpec.honoredWindow TcpSpec.initial
         refine Nat.max_lt.mpr ⟨?_, by simp⟩

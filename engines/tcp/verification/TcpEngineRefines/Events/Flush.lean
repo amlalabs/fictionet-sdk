@@ -243,6 +243,7 @@ theorem flush_mid (W : World B S)
           deferredFull := by simp
           deferred := by simp [taken, TcpSpec.flush]
           retained := rfl
+          retainedExact := fun _ h => by cases h
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits

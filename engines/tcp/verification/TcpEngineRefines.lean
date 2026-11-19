@@ -18,7 +18,6 @@ import TcpEngineRefines.View.Tcb
 import TcpEngineRefines.View.Send
 import TcpEngineRefines.View.Board
 import TcpEngineRefines.Rel
-import TcpEngineRefines.PositionsKeep
 import TcpEngineRefines.ReportCount
 import TcpEngineRefines.TimerRows
 import TcpEngineRefines.Sources
@@ -82,7 +81,6 @@ import TcpEngineRefines.Timers.Rto
 import TcpEngineRefines.Timers.Due
 import TcpEngineRefines.Timers.Poll
 import TcpEngineRefines.Timers.PollKeep
-import TcpEngineRefines.Events.Moves
 import TcpEngineRefines.Events.Request
 import TcpEngineRefines.Events.ResetReply
 import TcpEngineRefines.Events.Abort
