@@ -135,7 +135,6 @@ package ipSpec where
 @[default_target] lean_lib IpRustRoutes
 @[default_target] lean_lib IpRustEncode
 @[default_target] lean_lib IpRustIds
-@[default_target] lean_lib IpRustFreshId6
 @[default_target] lean_lib IpRustProbe
 @[default_target] lean_lib IpRustSizes
 @[default_target] lean_lib IpRustAdvise
@@ -225,7 +224,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustEmit4
 @[default_target] lean_lib IpRustEmitFragments4
 @[default_target] lean_lib IpRustEmit6
-@[default_target] lean_lib IpRustTransmitFragments6
+@[default_target] lean_lib IpRustCommitFragments6
 @[default_target] lean_lib IpRustEmitFragments6
 @[default_target] lean_lib IpRustEmitIcmp
 @[default_target] lean_lib IpRustDispatch6
@@ -238,3 +237,5 @@ package ipSpec where
 @[default_target] lean_lib IpRustKeep6
 @[default_target] lean_lib IpRustFragmentable6
 @[default_target] lean_lib IpRustSendFragments6
+@[default_target] lean_lib IpRustFreshId6
+@[default_target] lean_lib IpFragmentsPlanned6
