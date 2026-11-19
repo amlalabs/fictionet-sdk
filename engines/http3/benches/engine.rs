@@ -27,8 +27,8 @@ use std::mem::size_of;
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_engine_http3::{
-    Capacity, Config, Critical, DecoderInstruction, Direction, Event, Http3, Lower, PeerSettings,
-    Prefix, Role, Row, Setup, Upper,
+    Capacity, Config, Critical, DecoderInstruction, Direction, Error, Event, Http3, Lower,
+    PeerSettings, Prefix, Role, Row, Setup, Status, Upper,
 };
 
 const ROWS: usize = 128;
@@ -311,10 +311,60 @@ fn too_large_once(engine: &mut Engine, next: &mut u64) -> (u64, u64) {
     (accepted, drained)
 }
 
+/// Once, outside timing, the transaction `too_large_once` measures: after
+/// the application's Stream Cancellation the lower queue holds the 431
+/// response, FIN, STOP_SENDING with H3_NO_ERROR (RFC 9114 section 4.1.1)
+/// and the Stream Cancellation on decoder stream 11, in that order, and the
+/// upper queue nothing.
+fn check_too_large(live: u64) {
+    let mut engine = requests_running(live);
+    let stream = 4 * live;
+    for event in [
+        Event::PeerOpen(stream),
+        Event::SectionRequired {
+            stream,
+            push: None,
+            encoded: 0,
+        },
+        Event::SectionPrefix {
+            stream,
+            push: None,
+            prefix: Prefix {
+                insert_count: 0,
+                sign: false,
+                delta_base: 0,
+            },
+        },
+        Event::SectionTooLarge {
+            stream,
+            minimum: 16385,
+        },
+        Event::Feedback(DecoderInstruction::StreamCancel(stream)),
+    ] {
+        assert!(take(&mut engine, event));
+    }
+    assert!(matches!(
+        engine.pop_lower(),
+        Some(Lower::Status { stream: s, status: Status::FieldsTooLarge }) if s == stream
+    ));
+    assert!(matches!(engine.pop_lower(), Some(Lower::Finish(s)) if s == stream));
+    assert!(matches!(
+        engine.pop_lower(),
+        Some(Lower::Stop { stream: s, error: Error::NoError }) if s == stream
+    ));
+    assert!(matches!(
+        engine.pop_lower(),
+        Some(Lower::StreamCancel { decoder: 11, stream: s }) if s == stream
+    ));
+    assert!(engine.pop_lower().is_none());
+    assert!(engine.pop_upper().is_none());
+}
+
 /// Field-section admission and 431 handling (RFC 9114 sections 4.2.2 and
 /// 10.5.1) on a stream table holding 1, 50 or 99 other request rows.
 #[divan::bench(args = [1, 50, 99])]
 fn too_large(bencher: Bencher, live: u64) {
+    check_too_large(live);
     let mut engine = requests_running(live);
     let mut next = 4 * live;
     let mut accepted = 0;

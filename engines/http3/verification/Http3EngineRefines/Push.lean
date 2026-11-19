@@ -487,9 +487,9 @@ theorem cancel_push_prepared {w : Nat} {r : Http3Engine.Stream} {push : U64} {v 
   | none =>
     obtain ⟨hnone, hnin⟩ := hmo
     have room := push_room h.toCore hids hnd hst hgr hnin
-    obtain ⟨p1, hp1, hph1⟩ := Http3Rows.push_spec fictionet_engine_http3.Push.Insts.CoreMarkerCopy s.pushes ps hps push
-      { cancelled := true, first_seen := s.now } room
     have hnin' : push.val ∉ ps.map (·.1.val) := by rw [← hids]; exact hnin
+    obtain ⟨p1, hp1, hph1⟩ := Http3Rows.push_spec fictionet_engine_http3.Push.Insts.CoreMarkerCopy s.pushes ps hps push
+      { cancelled := true, first_seen := s.now } room hnin'
     refine ⟨{ s with pushes := p1 }, ?_, rfl, cancelled_core h.toCore client hgr p1 _ hph1
       (by simp only [List.map_append, List.map_cons, List.map_nil]
           exact List.nodup_append.mpr ⟨hnd, List.nodup_singleton _, fun y hy z hz => by

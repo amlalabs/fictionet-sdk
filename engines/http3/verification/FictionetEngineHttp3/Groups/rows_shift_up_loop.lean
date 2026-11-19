@@ -5,6 +5,7 @@ public import FictionetEngineHttp3.Groups.Push
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_set
+public import FictionetEngineHttp3.Groups.rows_Rows_lower_bound_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,6 +23,33 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http3
+/-- [fictionet_engine_http3::rows::shift_up]: loop 0:
+    Source: 'engines/http3/src/rows.rs' -/
+@[rust_loop]
+def rows.shift_up_loop
+  {T : Type _} {N : Std.Usize} (items : Array T N) («at» : Std.Usize)
+  (next : Std.Usize) :
+  Result (Array T N)
+  := do
+  if next > «at»
+  then
+    let i ← next - 1#usize
+    let earlier ← Array.index_usize items i
+    let a ← Array.update items next earlier
+    rows.shift_up_loop a «at» i
+  else ok items
+partial_fixpoint
+
+/-- [fictionet_engine_http3::rows::shift_up]:
+    Source: 'engines/http3/src/rows.rs' -/
+@[reducible]
+def rows.shift_up
+  {T : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy T)
+  (items : Array T N) («at» : Std.Usize) (live : Std.Usize) :
+  Result (Array T N)
+  := do
+  rows.shift_up_loop items «at» live
+
 /-- [fictionet_engine_http3::rows::{fictionet_engine_http3::rows::Rows<V, N>}::push]:
     Source: 'engines/http3/src/rows.rs'
     Visibility: public -/
@@ -36,8 +64,16 @@ def rows.Rows.push
     let slot ← Array.index_usize self.order self.live
     let a ← Array.update self.ids slot id
     let a1 ← Array.update self.values slot value
+    let key ←
+      rows.Rows.lower_bound coremarkerCopyInst
+        { self with ids := a, values := a1 } id
+    let a2 ← rows.shift_up core.marker.CopyU64 self.keys key self.live
+    let a3 ← rows.shift_up core.marker.CopyUsize self.places key self.live
+    let a4 ← Array.update a2 key id
+    let a5 ← Array.update a3 key self.live
     let i ← self.live + 1#usize
-    ok (true, { self with ids := a, values := a1, live := i })
+    ok (true,
+      { self with ids := a, values := a1, keys := a4, places := a5, live := i })
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::cancel_remembered]:
     Source: 'engines/http3/src/lib.rs' -/

@@ -612,7 +612,7 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
         rw [← h.config.maxBidirectional] at hmb
         obtain ⟨sm, su⟩ := sum_rowCost_le s.config.decoder_required bound.val rs
         obtain ⟨m', u', hloop, hm', hu'⟩ := rejection_cost_loop_spec s.rows rs hrs bound
-          s.config.decoder_required s.rows.live hrs.1 rs.length 0#u64 0#u64 0#usize (by simp) (by simp)
+          s.config.decoder_required s.rows.live hrs.1.1 rs.length 0#u64 0#u64 0#usize (by simp) (by simp)
           (by simp; omega) (by simp; omega)
         simp only [List.drop_zero, Nat.zero_add, show (0#usize : Usize).val = 0 from rfl,
           show (0#u64 : U64).val = 0 from rfl] at hm' hu'
@@ -669,7 +669,7 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
             (bounded_of_fold server bound.val _ rs _ hnd rowsN (by rw [← e]; exact b))
           obtain ⟨rs1, hrs1, _, hids1, _⟩ := h1.rowsHeld
           have hlen1 : s1.rows.live.val = (a.streamIds).length := by
-            rw [hrs1.1, ← g8, hids1, List.length_map]
+            rw [hrs1.1.1, ← g8, hids1, List.length_map]
           obtain ⟨s', hs', hc', h'⟩ := reject_from_loop_spec server bound a.streamIds s1.rows.live hlen1
             _ s1 next 0#usize rfl (by simp) h1 g8 (by rw [hc1]; simpa using b)
           refine ⟨s', ?_, by rw [hc', hc1], by simpa using h'⟩
@@ -775,8 +775,8 @@ theorem peer_rejected_commit (h : Core c s a) (w : U64) (server : c.role = .serv
   have hp : rs1[rs1.length - 1] = (w, engineRequestRow) := Prod.ext (UScalar.eq_of_val_eq hid) hv
   have hreq : kind rs1[rs1.length - 1].2.kind = .request := by rw [hv]; rfl
   obtain ⟨at_, hat, hatv, _⟩ := ok_of_spec (Usize.sub_spec (x := s1.rows.live) (y := 1#usize)
-    (by rw [hrs1.1]; simp; omega))
-  have hatv' : at_.val = rs1.length - 1 := by rw [hatv, hrs1.1]; rfl
+    (by rw [hrs1.1.1]; simp; omega))
+  have hatv' : at_.val = rs1.length - 1 := by rw [hatv, hrs1.1.1]; rfl
   have hk : at_.val < rs1.length := by omega
   have hdr : s1.config.decoder_required = decide (Http3Engine.DecoderRequired c) := by
     rw [hc1]; exact h.config.decoder

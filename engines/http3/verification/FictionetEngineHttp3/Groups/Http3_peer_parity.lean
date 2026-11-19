@@ -5,7 +5,7 @@ public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.client
 public import FictionetEngineHttp3.Groups.rows_Rows_id
 public import FictionetEngineHttp3.Groups.Http3
-public import FictionetEngineHttp3.Groups.rows_shift_down_loop
+public import FictionetEngineHttp3.Groups.rows_Rows_lower_bound_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

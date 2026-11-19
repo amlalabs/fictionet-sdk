@@ -7,6 +7,7 @@ public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.row_retirable
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3
+public import FictionetEngineHttp3.Groups.rows_Rows_lower_bound_loop
 public import FictionetEngineHttp3.Groups.Http3_is_server
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,36 +26,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http3
-/-- [fictionet_engine_http3::rows::{fictionet_engine_http3::rows::Rows<V, N>}::find]: loop 0:
-    Source: 'engines/http3/src/rows.rs'
-    Visibility: public -/
-@[rust_loop]
-def rows.Rows.find_loop
-  {V : Type _} {N : Std.Usize} (self : rows.Rows V N) (id : Std.U64)
-  («at» : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  if «at» < self.live
-  then
-    let i ← Array.index_usize self.order «at»
-    let i1 ← Array.index_usize self.ids i
-    if i1 = id
-    then ok (some «at»)
-    else let at1 ← «at» + 1#usize
-         rows.Rows.find_loop self id at1
-  else ok none
-partial_fixpoint
-
 /-- [fictionet_engine_http3::rows::{fictionet_engine_http3::rows::Rows<V, N>}::find]:
     Source: 'engines/http3/src/rows.rs'
     Visibility: public -/
-@[reducible]
 def rows.Rows.find
   {V : Type _} {N : Std.Usize} (coremarkerCopyInst : core.marker.Copy V)
   (self : rows.Rows V N) (id : Std.U64) :
   Result (Option Std.Usize)
   := do
-  rows.Rows.find_loop self id 0#usize
+  let «at» ← rows.Rows.lower_bound coremarkerCopyInst self id
+  if «at» < self.live
+  then
+    let i ← Array.index_usize self.keys «at»
+    if i = id
+    then let i1 ← Array.index_usize self.places «at»
+         ok (some i1)
+    else ok none
+  else ok none
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::prepare_retire]:
     Source: 'engines/http3/src/lib.rs' -/
