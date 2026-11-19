@@ -5624,6 +5624,47 @@ theorem decoder_inDomain {id : Nat} {i : DecoderInstr} (h : decoderValue i < 2 ^
     InDomain (.decoder id i) := by
   cases i <;> exact h
 
+/-- RFC 9204 section 4.5.1.1: a table of fewer than 2^62 octets holds fewer
+than 2^57 entries, so an encoded Required Insert Count of 2^58 or more is
+more than twice the entries, a value no encoder sends. -/
+theorem reconstructRequired_beyond {table inserts encoded : Nat} (small : table < 2 ^ 62)
+    (beyond : 2 ^ 58 ≤ encoded) : reconstructRequired table inserts encoded = none := by
+  have h0 : encoded ≠ 0 := by omega
+  have h1 : encoded > 2 * Qpack.maxEntries table := by unfold Qpack.maxEntries; omega
+  simp [reconstructRequired, Qpack.decodeRequiredInsertCount, h0, h1]
+
+/-- The reader's side of the `sectionRequired` clause of `InDomain`: an
+encoded Required Insert Count of 2^64 or more steps exactly as 2^64 - 1
+does, under a table capacity below 2^62. A reader whose prefixed integer
+does not fit in 64 bits delivers `.sectionRequired id push (2 ^ 64 - 1)`,
+which is in the domain, and loses nothing. -/
+theorem receiveSectionRequired_saturate (c : Config) (s : Connection) (id : Nat) (push : Option Nat)
+    {encoded : Nat} (small : (settingsValues c.localSettings).table < 2 ^ 62) (big : 2 ^ 64 ≤ encoded) :
+    receiveSectionRequired c s id push encoded = receiveSectionRequired c s id push (2 ^ 64 - 1) := by
+  unfold receiveSectionRequired
+  simp only [reconstructRequired_beyond small (by omega : 2 ^ 58 ≤ encoded),
+    reconstructRequired_beyond small (by omega : 2 ^ 58 ≤ 2 ^ 64 - 1)]
+
+theorem sectionRequired_saturate (c : Config) (s s' : Connection) (id : Nat) (push : Option Nat)
+    {encoded : Nat} (small : (settingsValues c.localSettings).table < 2 ^ 62) (big : 2 ^ 64 ≤ encoded) :
+    CoreStep c s (.sectionRequired id push encoded) s' ↔ CoreStep c s (.sectionRequired id push (2 ^ 64 - 1)) s' := by
+  constructor
+  · intro h
+    cases h with
+    | sectionRequired _ _ _ pushBound source ready =>
+      rw [receiveSectionRequired_saturate c s id push small big]
+      exact .sectionRequired _ _ _ _ pushBound source ready
+  · intro h
+    cases h with
+    | sectionRequired _ _ _ pushBound source ready =>
+      rw [← receiveSectionRequired_saturate c s id push small big]
+      exact .sectionRequired _ _ _ _ pushBound source ready
+
+theorem sectionRequired_saturate_inDomain (id : Nat) (push : Option Nat) :
+    InDomain (.sectionRequired id push (2 ^ 64 - 1)) := by
+  show 2 ^ 64 - 1 < 2 ^ 64
+  omega
+
 theorem fieldInput_inDomain (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream)
     (f : Frame) (bytes : Bytes) : InDomain (fieldInput a c s id r f bytes) := by
   unfold fieldInput
@@ -6281,6 +6322,8 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
 #print axioms Engine.initialized_reachable
 #print axioms Obligations.settings_writer_encodes
 #print axioms Interface.readNext_inDomain
+#print axioms Interface.receiveSectionRequired_saturate
+#print axioms Interface.sectionRequired_saturate
 #print axioms Interface.decoder_limits_read
 
 end Interface

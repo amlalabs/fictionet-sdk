@@ -461,6 +461,26 @@ theorem live_section_required (h : Rel c s a) (closed : a.closed = false) (w : U
       none enc hrecv cstep
     exact ⟨some p, by simp [hp], hpre.prepared, fun q hq => by cases hq; exact hpre⟩
 
+/-- An encoded Required Insert Count that does not fit in 64 bits has an
+engine input: `SectionRequired w push u64::MAX`. Under the engine's table
+bound (`Small.tableCapacity`) the spec's core step and successor are the
+same for both (`Interface.sectionRequired_saturate`), so
+`live_section_required` at `u64::MAX` decides the larger count too. The
+step 5 reader saturates the integer to `u64::MAX`. -/
+theorem section_saturated (h : Core c s a) (id : Nat) (push : Option Nat) {encoded : Nat}
+    (big : 2 ^ 64 ≤ encoded) (a' : Http3Engine.Connection) :
+    (Http3Engine.CoreStep c a (.sectionRequired id push encoded) a' ↔
+      Http3Engine.CoreStep c a (.sectionRequired id push (U64.max : Nat)) a') ∧
+    Http3Engine.receiveSectionRequired c a id push encoded =
+      Http3Engine.receiveSectionRequired c a id push (U64.max : Nat) := by
+  have small : (Http3Engine.settingsValues c.localSettings).table < 2 ^ 62 := by
+    rw [h.config.table]; exact h.small.tableCapacity
+  have hm : (U64.max : Nat) = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
+  rw [hm]
+  exact ⟨Http3Engine.Interface.sectionRequired_saturate c a a' id push small big,
+    Http3Engine.Interface.receiveSectionRequired_saturate c a id push small big⟩
+
 #print axioms live_section_required
+#print axioms section_saturated
 
 end Http3EngineRefines
