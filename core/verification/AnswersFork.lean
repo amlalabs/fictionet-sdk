@@ -118,6 +118,62 @@ end Fork
 #print axioms Answers.forkSecond
 #print axioms Answers.forkFirst
 
+/-! ## A fork whose lower machine is a stack
+
+The tower's fork: a lower machine `Sp` (IP), an upper machine with two faces
+`Su` and `So` on it (the seam), and an upper machine on each face (`SpP` on
+`Su`, `SpQ` on `So`). `Spec.stack_faces` makes the two stacks the two faces
+of the fork's lower machine. They answer over one rank, `t.pair tS`, when
+the two faces `Su` and `So` answer over one rank `tS`
+(`Answers.stack g fit`, `Answers.stack g fito`). So the fork asks four fits
+and nothing else: the lower machine with each face, and each face with the
+machine on it. -/
+
+section StackFork
+
+variable {A₁ A₂ Ap Aq B D X Y X' Y' U₁ W₁ U₂ W₂ X₁' Y₁' X₂' Y₂' Up Wp Uq Wq : Type}
+  {Sp : Spec A₁ B X Y D} {Su : Spec A₂ X' U₁ W₁ Y'} {So : Spec A₂ X' U₂ W₂ Y'}
+  {SpP : Spec Ap X₁' Up Wp Y₁'} {SpQ : Spec Aq X₂' Uq Wq Y₂'}
+  {f : X → X'} {g : Y' → Y} {f₁ : U₁ → X₁'} {g₁ : Y₁' → W₁} {f₂ : U₂ → X₂'} {g₂ : Y₂' → W₂}
+  {t : Tiers A₁} {tS : Tiers A₂} {tP : Tiers Ap} {tQ : Tiers Aq}
+  {c : Answers Sp t} {cu : Answers Su tS} {co : Answers So tS}
+  {cP : Answers SpP tP} {cQ : Answers SpQ tQ}
+
+variable (g g₁ g₂) in
+/-- The second joint of a fork whose lower machine is a stack under a
+two-faced upper: the stack on the first face with the first upper machine,
+seen from the stack on the second face, with the second upper machine. The
+first joint is `joint g₁ fit₁` over `stack g fit`. -/
+noncomputable def stackForkJoint (fit : Fits f c cu) (fito : Fits f c co)
+    (fit₁ : Fits f₁ cu cP) (fit₂ : Fits f₂ co cQ) :
+    Joint ((Spec.stack (joint g fit)).aside SpP f₁ g₁ (Spec.stack (joint g fito))) SpQ f₂ g₂ :=
+  forkJoint g₁ g₂ (c₁ := stack g fit) (c₂ := stack g fito) fit₁ fit₂
+
+variable (g g₁ g₂) in
+/-- That fork seen from above its second upper machine answers. -/
+noncomputable def stackForkSecond (fit : Fits f c cu) (fito : Fits f c co)
+    (fit₁ : Fits f₁ cu cP) (fit₂ : Fits f₂ co cQ) :
+    Answers (Spec.forkSecond (stackForkJoint g g₁ g₂ fit fito fit₁ fit₂))
+      (((t.pair tS).pair tP).pair tQ) :=
+  forkSecond g₁ g₂ (c₁ := stack g fit) (c₂ := stack g fito) fit₁ fit₂
+
+variable (g g₁ g₂) in
+/-- That fork seen from above its first upper machine answers, over the
+same rank. -/
+noncomputable def stackForkFirst (fit : Fits f c cu) (fito : Fits f c co)
+    (fit₁ : Fits f₁ cu cP) (fit₂ : Fits f₂ co cQ) :
+    Answers
+      (Spec.forkFirst (joint g₁ (c₁ := stack g fit) (c₂ := cP) fit₁)
+        (Spec.stack (joint g fito)) SpQ f₂ g₂)
+      (((t.pair tS).pair tP).pair tQ) :=
+  forkFirst g₁ g₂ (c₁ := stack g fit) (c₂ := stack g fito) fit₁ fit₂
+
+end StackFork
+
+#print axioms Answers.stackForkJoint
+#print axioms Answers.stackForkSecond
+#print axioms Answers.stackForkFirst
+
 end Answers
 
 end Machines
