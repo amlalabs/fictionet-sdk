@@ -504,6 +504,35 @@ fn close_from_both_sides_ends_in_closed() {
     }
 }
 
+/// RFC 9293 section 3.8.5 (MUST-33): with no urgent pointer received there
+/// is no urgent data, also after the peer's FIN (which RCV.NXT counts).
+#[test]
+fn urgent_status_after_an_ordinary_fin_reports_none() {
+    let config = plain();
+    let mut run = Run::<160>::new(config, config, CLEAN, 11);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(9);
+    run.a.to_write = data(&mut rng, 300);
+    let now = run.now;
+    run.a.write_some(now, 300);
+    let now = run.now;
+    run.a.command(now, Command::Close);
+    assert!(run.until(100, 10, |r| r.b.eof));
+    assert_eq!(run.b.read, run.a.written);
+    let first = run.b.notices.len();
+    let now = run.now;
+    run.b.command(now, Command::UrgentStatus);
+    let told: Vec<Option<u64>> = run.b.notices[first..]
+        .iter()
+        .map(|n| match n {
+            Notice::Urgent(left) => Some(*left),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [Some(0)], "no urgent data");
+}
+
 #[test]
 fn abort_resets_the_peer() {
     let config = plain();
@@ -590,28 +619,58 @@ fn writes_beyond_the_send_buffer_are_refused() {
     assert_eq!(run.a.tcp.unsent() + run.a.tcp.in_flight(), before);
 }
 
-/// With the receiver's window held at zero, the sender keeps probing and
-/// the connection stays up; once the window opens, the text arrives.
+/// RFC 9293 section 3.8.6.1: count actual post-write probes and their ACKs
+/// past R2, then reopen the window. One-octet probes are this engine's
+/// choice; the RFC also permits larger probes.
 #[test]
 fn zero_window_probes_keep_the_connection_and_text_flows_after() {
     let config = plain();
-    let mut run = Run::<160>::new(config, config, CLEAN, 8);
+    let mut run = Run::<160>::new(
+        config,
+        Config {
+            hold_window: true,
+            ..config
+        },
+        CLEAN,
+        8,
+    );
     run.open();
     assert!(run.until(10, 10, established));
-    let now = run.now;
-    run.b.command(now, Command::HoldWindow(true));
-    run.round(10);
+    let syn_ack = run
+        .b
+        .sent
+        .iter()
+        .find(|p| p.flags & (flags::SYN | flags::ACK) == (flags::SYN | flags::ACK))
+        .unwrap();
+    assert_eq!(syn_ack.window, 0);
+    let seq = syn_ack.ack;
+    assert_eq!(run.a.tcp.snd_wnd(), 0);
+    let (a0, b0) = (run.a.sent.len(), run.b.sent.len());
     let mut rng = Rng(77);
     run.a.to_write = data(&mut rng, 3000);
     let now = run.now;
     run.a.write_some(now, 3000);
-    let mut probes = 0;
-    for _ in 0..40 {
+    for _ in 0..600 {
         run.round(1000);
-        probes += run.a.sent.len();
-        run.a.sent.clear();
     }
-    assert!(probes > 0, "the sender probes the closed window");
+    let probes = run.a.sent[a0..]
+        .iter()
+        .filter(|p| {
+            p.seq == seq
+                && p.payload.len() == 1
+                && p.payload.first.bytes().first() == run.a.written.first()
+        })
+        .count();
+    assert!(
+        probes >= 2,
+        "the first unsent octet is probed and retransmitted"
+    );
+    let answers = run.b.sent[b0..]
+        .iter()
+        .filter(|p| p.flags & flags::ACK != 0 && p.ack == seq && p.window == 0)
+        .count();
+    assert!(answers >= 2, "the closed receiver answers the probes");
+    assert!(run.b.read.is_empty());
     assert_eq!(run.a.tcp.state(), State::Established);
     assert_eq!(run.b.tcp.state(), State::Established);
     let now = run.now;
@@ -1051,6 +1110,57 @@ fn a_split_retransmission_leaves_the_old_stamp_on_the_tail_only() {
     assert_eq!(tail.end(), old.end());
     assert_eq!(tail.ts, Some(stamp), "the tail keeps the old record");
     assert_eq!(prefix.ts, None, "no record is keyed by the prefix's end");
+}
+
+/// RFC 9293 section 3.4: serial order at SND.NXT 0 (before the first SYN)
+/// and far above it, on both sides of half a cycle, which counts as below.
+#[test]
+fn serial_order_is_exact_below_one_cycle() {
+    use crate::control::{HALF, at_or_after};
+    assert!(at_or_after(0, (HALF - 1) as u32));
+    assert!(!at_or_after(0, HALF as u32));
+    assert!(!at_or_after(0, u32::MAX));
+    let far = 1u64 << 40;
+    assert!(at_or_after(far, (far + HALF - 1) as u32));
+    assert!(!at_or_after(far, (far + HALF) as u32));
+    assert!(at_or_after(5, 5));
+    assert!(!at_or_after(5, 4));
+}
+
+/// RFC 9293 section 3.8.5: the urgent field of a segment whose start lifts
+/// below 0 at SND.NXT 0 counts from that negative start.
+#[test]
+fn urgent_field_counts_from_a_start_below_zero() {
+    use crate::control::HALF;
+    let mut e = engine::<160>(plain(), 5);
+    assert_eq!(e.tcb.snd_next, 0);
+    e.tcb.snd_up = Some(10);
+    assert_eq!(e.tcb.urgent_at(0), Some(10));
+    assert_eq!(e.tcb.urgent_at(10), None);
+    assert_eq!(e.tcb.urgent_at(u32::MAX), Some(11), "start -1");
+    assert_eq!(e.tcb.urgent_at(HALF as u32), Some(65535), "start -2^31");
+    e.tcb.snd_up = None;
+    assert_eq!(e.tcb.urgent_at(u32::MAX), None);
+}
+
+/// Astra 19:07 must-fix 2: reopening the receive window in CLOSED, before
+/// any SYN, stages a plain ACK at SND.NXT 0. It carries neither CWR nor URG.
+#[test]
+fn an_ack_before_the_first_syn_has_no_cwr_or_urgent() {
+    let mut a = Side::<160>::new(engine(
+        Config {
+            hold_window: true,
+            ..Config::default()
+        },
+        5,
+    ));
+    a.command(0, Command::HoldWindow(false));
+    let out = a.outputs();
+    assert!(!out.is_empty(), "the reopened window is announced");
+    for p in &out {
+        assert_eq!(p.flags & (flags::CWR | flags::URG), 0);
+        assert_eq!(p.urgent, 0);
+    }
 }
 
 // ---- The machine shell against core's laws (`Machines.Spec.Progress` and

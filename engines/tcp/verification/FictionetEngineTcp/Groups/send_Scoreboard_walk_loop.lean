@@ -142,4 +142,15 @@ def send.Scoreboard.add
   let (_, self1) ← send.Scoreboard.walk self left right 1#u8
   ok self1
 
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::Scoreboard<W>}::remove]:
+    Source: 'engines/tcp/src/send.rs'
+    Visibility: public -/
+def send.Scoreboard.remove
+  {W : Std.Usize} (self : send.Scoreboard W) (left : Std.U64) (right : Std.U64)
+  :
+  Result (send.Scoreboard W)
+  := do
+  let (_, self1) ← send.Scoreboard.walk self left right 2#u8
+  ok self1
+
 end fictionet_engine_tcp

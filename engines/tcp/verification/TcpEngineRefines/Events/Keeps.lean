@@ -42,6 +42,10 @@ structure Keeps (t t' : TcpSpec.Tcb) : Prop where
   sentCapacity : t'.sentCapacity = t.sentCapacity
   now : t'.now = t.now
   finSeq : t'.finSeq = t.finSeq
+  /-- `SendShape.fin` reads it. -/
+  closeQueued : t'.closeQueued = t.closeQueued
+  /-- `Body.recvFits` reads it. -/
+  receiveCapacity : t'.receiveCapacity = t.receiveCapacity
 
 /-- The send cursor keeps across a TCB edit that keeps `Keeps`' fields and
 enters a state holding sequence space only from one that held it. A move
@@ -54,14 +58,52 @@ theorem SendCursor.keep {t t' : TcpSpec.Tcb} (k : Keeps t t')
   rw [k.sndNext, k.unsent, k.finSeq]
   exact c (st h)
 
+/-- The send side's shape keeps across a TCB edit that keeps `Keeps`'
+fields and neither enters nor leaves the states that hold sequence space.
+An edit that does (the handshake, `flush`, `sendFin`) proves it itself. -/
+theorem SendShape.keep {t t' : TcpSpec.Tcb} (k : Keeps t t')
+    (st : TcpSpec.holdsSequence t'.state = TcpSpec.holdsSequence t.state)
+    (base : Int) (text : List UInt8) (c : SendShape base text t) : SendShape base text t' :=
+  { cursor := SendCursor.keep k (fun h => st ▸ h) base text c.cursor
+    packed := by rw [k.outstanding]; exact c.packed
+    fin := by rw [k.finSeq, k.closeQueued, k.unsent]; exact c.fin
+    quiet := fun h => by rw [k.finSeq]; exact c.quiet (st ▸ h) }
+
+/-- What `Body` reads besides `TcbRel` and the send side's shape: `Keeps`
+less `finSeq` and `closeQueued`, which only `SendShape` reads. An edit that
+queues a close (`.close`) changes `closeQueued` and proves the shape itself. -/
+structure KeepsBody (t t' : TcpSpec.Tcb) : Prop where
+  rcvNext : t'.rcvNext = t.rcvNext
+  peerFin : t'.peerFin = t.peerFin
+  ready : t'.ready = t.ready
+  held : t'.held = t.held
+  outstanding : t'.outstanding = t.outstanding
+  tsHistory : t'.tsHistory = t.tsHistory
+  sndUna : t'.sndUna = t.sndUna
+  sndNext : t'.sndNext = t.sndNext
+  unsent : t'.unsent = t.unsent
+  sendCapacity : t'.sendCapacity = t.sendCapacity
+  peerSacks : t'.peerSacks = t.peerSacks
+  deferredSegments : t'.deferredSegments = t.deferredSegments
+  retainedSyn : t'.retainedSyn = t.retainedSyn
+  ipOptionOctets : t'.ipOptionOctets = t.ipOptionOctets
+  sentCapacity : t'.sentCapacity = t.sentCapacity
+  now : t'.now = t.now
+  receiveCapacity : t'.receiveCapacity = t.receiveCapacity
+
+theorem Keeps.body {t t' : TcpSpec.Tcb} (k : Keeps t t') : KeepsBody t t' :=
+  ⟨k.rcvNext, k.peerFin, k.ready, k.held, k.outstanding, k.tsHistory, k.sndUna, k.sndNext,
+    k.unsent, k.sendCapacity, k.peerSacks, k.deferredSegments, k.retainedSyn, k.ipOptionOctets,
+    k.sentCapacity, k.now, k.receiveCapacity⟩
+
 /-- The relation in the middle of an event moves to a new engine TCB `tc`
-related to a spec TCB `t'` that keeps what the rest of `Body` reads, given
-that the send cursor keeps (`SendCursor.keep` for most edits). -/
-theorem mid_tcb {W : World B S}
+related to a spec TCB `t'` that keeps what the rest of `Body` reads
+(`KeepsBody`), given that the send side's shape keeps. -/
+theorem mid_body {W : World B S}
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t' : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {tc : control.Tcb}
-    (mid : Mid W s a t rel fx) (r : TcbRel tc t') (k : Keeps t t')
-    (cur : ∀ base text, SendCursor base text t → SendCursor base text t') :
+    (mid : Mid W s a t rel fx) (r : TcbRel tc t') (k : KeepsBody t t')
+    (cur : ∀ base text, SendShape base text t → SendShape base text t') :
     Mid W { s with tcb := tc } a t' rel fx := by
   have b := mid.body
   have o := mid.outlets
@@ -81,9 +123,11 @@ theorem mid_tcb {W : World B S}
           by rw [k.sndUna, k.sndNext]; exact bd.clear, bd.count⟩,
         b.deferredLen, b.deferredFull, by rw [k.deferredSegments]; exact b.deferred,
         by rw [k.retainedSyn]; exact b.retained, by rw [k.ipOptionOctets]; exact b.options,
-        by rw [k.sentCapacity]; exact b.sentCapacity, by rw [k.now]; exact b.clock⟩
+        by rw [k.sentCapacity]; exact b.sentCapacity, by rw [k.now]; exact b.clock,
+        by rw [k.receiveCapacity]; exact b.recvFits, by rw [k.sendCapacity]; exact b.sackFits⟩
       outlets := ⟨o.ip, o.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
+        f.recv, f.deferFits⟩
       staged := mid.staged
       releasing := mid.releasing
       released := mid.released
@@ -91,6 +135,16 @@ theorem mid_tcb {W : World B S}
   obtain ⟨base, text, rv, sv, hu, hu2, htext, c⟩ := b.send
   rw [hl, k.outstanding, k.unsent]
   exact ⟨base, text, rv, sv, hu, hu2, htext, cur base text c⟩
+
+/-- `mid_body` for an edit that keeps every field of `Keeps`
+(`SendShape.keep` for most edits). -/
+theorem mid_tcb {W : World B S}
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t t' : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {tc : control.Tcb}
+    (mid : Mid W s a t rel fx) (r : TcbRel tc t') (k : Keeps t t')
+    (cur : ∀ base text, SendShape base text t → SendShape base text t') :
+    Mid W { s with tcb := tc } a t' rel fx :=
+  mid_body mid r k.body cur
 
 /-- The translated `PartialEq` of `types::State`. -/
 theorem state_eq_spec (x y : types.State) :
@@ -111,6 +165,7 @@ theorem RttRel.leave {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64}
   ⟨rel.valid, rel.bounded, rel.estimate, rel.rto, rel.granularity, rel.minimum, rel.maximum,
     rel.ceiling, rel.shortSyn, fun _ h => absurd h opened⟩
 
+#print axioms mid_body
 #print axioms mid_tcb
 #print axioms state_eq_spec
 
