@@ -250,7 +250,7 @@ theorem source_choice_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
     | none => simp [optAddr, IpSpec.storageAddress]
     | some a => cases a <;> simp [optAddr, addr, IpSpec.storageAddress, length_a4, length_a16]
   obtain ⟨r, s', run, cfg, kept, out⟩ := emit_spec bytes inst s m rel (.Source o) c charge
-    (by simp only [output, IpSpec.Output.storage]; exact hcv) small trivial trivial
+    (by simp only [output, IpSpec.Output.storage]; exact hcv) (by omega) trivial trivial
   refine ⟨r, s', by rw [ho, bind_ok]; exact run, cfg, kept, ?_⟩
   by_cases taken : r = true
   · rw [ite_yes taken] at out ⊢
