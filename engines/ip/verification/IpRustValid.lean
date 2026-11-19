@@ -376,7 +376,8 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) :
         fragments := by simp only [conf]; omega
         budget := by simp only [conf, IpSpec.datagramBudget]; omega
         recent := by simp only [conf]; omega
-        routes := by simp only [conf]; omega }
+        routes := by simp only [conf]; omega
+        gateways := ⟨by simp [conf, length_a4], by simp [conf, length_a16]⟩ }
     · intro interval hi
       simp [conf] at hi
       obtain ⟨x, hx, rfl⟩ := hi
