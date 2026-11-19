@@ -4,11 +4,15 @@ import all JoseBase64
 import all JsonProtoSpec.Base64
 import JoseProtoFacts
 import all JoseWireAgreement
+import all JsonProtoSpec.CanonicalWireTrace
 import all JsonProtoSpec.Grammar
+import all JsonProtoSpec.IndexedFits
+import all JsonProtoSpec.Interface
 import all JsonProtoSpec.InterfaceLexical
 import all JsonProtoSpec.Lexical
+import all JsonProtoSpec.Rfc
 
-open Aeneas.Std Wire JoseProtoSpec
+open Aeneas Aeneas.Std Wire JoseProtoSpec
 
 namespace JoseProtoExamples
 
@@ -80,7 +84,21 @@ theorem exp_checked_at_expiration (uri : Bytes → Prop) :
   have h := valid.2.2.2.1 (7201 / 4 : Rat) (by rfl)
   exact (lt_irrefl _ h)
 
-private def rawHeader : Bytes := utf8 "{\"\\u0061lg\":\"Ed25519\",\"typ\":\"aa-agent+jwt\"}"
+private def headerText := "{\"\\u0061lg\":\"Ed25519\",\"typ\":\"aa-agent+jwt\"}"
+private def rawHeader : Bytes := utf8 headerText
+private def headerTokens : List JsonProtoSpec.Token :=
+  [.leftBrace, .string "alg".toList, .colon, .string "Ed25519".toList, .comma,
+    .string "typ".toList, .colon, .string "aa-agent+jwt".toList, .rightBrace]
+private def headerMembers : List (List Char × JsonProtoSpec.Value) :=
+  [("alg".toList, .string "Ed25519".toList), ("typ".toList, .string "aa-agent+jwt".toList)]
+
+private theorem header_document : JsonProtoSpec.Document headerTokens (.object headerMembers) :=
+  ⟨_, .object (.firstMember .string (.moreMembers .string .closeMembers))⟩
+
+set_option maxRecDepth 3000 in
+private theorem header_lexed : JsonProtoSpec.generalTokens headerText.toList = some headerTokens := by
+  decide +kernel
+
 private def rawClaims : Bytes :=
   utf8 ("{\"iss\":\"issuer\",\"sub\":\"guest\",\"aud\":[\"proxy\"],\"exp\":1800.25," ++
     "\"nbf\":1700,\"iat\":1700,\"jti\":\"once\"}")
@@ -89,17 +107,50 @@ set_option maxRecDepth 3000 in
 theorem openssl_protected_fields_from_wire :
     JoseCodec.WireJsonObject JoseCodec.headerJsonValue rawHeader parsedHeader.reverse ∧
       HeaderGrammar jwtType parsedHeader.reverse := by
-  let text := "{\"\\u0061lg\":\"Ed25519\",\"typ\":\"aa-agent+jwt\"}"
-  let tokens : List JsonProtoSpec.Token :=
-    [.leftBrace, .string "alg".toList, .colon, .string "Ed25519".toList, .comma,
-      .string "typ".toList, .colon, .string "aa-agent+jwt".toList, .rightBrace]
-  let members : List (List Char × JsonProtoSpec.Value) :=
-    [("alg".toList, .string "Ed25519".toList), ("typ".toList, .string "aa-agent+jwt".toList)]
-  refine ⟨⟨text, tokens, members, by decide +kernel, by decide +kernel, ?_, ?_⟩, ?_⟩
-  · exact ⟨_, .object (.firstMember .string (.moreMembers .string .closeMembers))⟩
-  · rfl
+  refine ⟨⟨headerText, headerTokens, headerMembers, by decide +kernel, header_lexed, header_document, rfl⟩, ?_⟩
   · unfold HeaderGrammar NamesUnique
     decide
+
+private def headerSource : Slice U8 := Slice.from rawHeader (by
+  have size : rawHeader.length ≤ 64 := by decide +kernel
+  scalar_tac)
+private def headerExpected : Slice U8 := Slice.from jwtType (by
+  have size : jwtType.length ≤ 12 := by decide +kernel
+  scalar_tac)
+private def headerLimits : fictionet_proto_json.Limits := ⟨64#usize, 1#usize, 2#usize, 12#usize⟩
+
+set_option maxRecDepth 3000 in
+private theorem header_bounded : JoseCodec.BoundedWireObject 3#usize headerLimits headerSource headerMembers := by
+  let limits := JsonProtoSpec.Runtime.profileLimits headerLimits 3#usize
+  have fitsString (chars : List Char) (size : JsonProtoSpec.stringBytes chars ≤ limits.stringBytesMax)
+      (ascii : chars.all (fun c => decide (c.toNat < 128)) = true) : JsonProtoSpec.FitsString limits chars := by
+    refine ⟨size, fun scalar member => ?_⟩
+    have small : scalar.toNat < 128 := of_decide_eq_true (List.all_eq_true.mp ascii scalar member)
+    unfold JsonProtoSpec.interoperableScalar JsonProtoSpec.Rfc.InteroperableScalar
+    omega
+  refine ⟨by decide +kernel, headerText, headerTokens, by decide +kernel, header_lexed, header_document,
+    3, by decide +kernel, ?_⟩
+  refine .object (by decide +kernel) (by decide +kernel) (by decide +kernel) (by simp)
+    (.cons ?_ (.string ?_) (.cons ?_ (.string ?_) .nil)) <;>
+    exact fitsString _ (by decide +kernel) (by decide +kernel)
+
+/-- The translated parser and header checker accept the escaped header
+from the signed fixture at exactly three JSON slots and two members. -/
+theorem openssl_protected_header_translated :
+    ∃ snapshot, fictionet_proto_jose.indexed.object 3#usize headerSource headerLimits =
+      Result.ok (.Ok snapshot) ∧
+      fictionet_proto_jose.jwt.check_header
+        (fictionet_proto_jose.indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject 3#usize)
+        snapshot headerSource headerExpected = Result.ok (.Ok ()) := by
+  have accepted : HeaderGrammar headerExpected.val (JoseCodec.headerJsonMembers headerMembers) :=
+    openssl_protected_fields_from_wire.2
+  obtain ⟨_, _, decoded, indexed, grammar⟩ :=
+    JoseCodec.typed_header_iff_wire.mpr ⟨_, header_bounded, accepted⟩
+  obtain ⟨snapshot, parsed⟩ := JoseCodec.translated_object_of_meaning decoded indexed
+  have ascii : JoseAsciiAgreement.IsAscii headerExpected.val := .of_all (by decide +kernel)
+  obtain ⟨_, _, decoded', indexed', checked⟩ := JoseCodec.snapshot_json_header parsed ascii
+  rw [JoseCodec.decoded_object_members_unique decoded' decoded indexed' indexed] at checked
+  exact ⟨snapshot, parsed, checked.mpr grammar⟩
 
 set_option exponentiation.threshold 1200 in
 set_option maxRecDepth 3000 in
