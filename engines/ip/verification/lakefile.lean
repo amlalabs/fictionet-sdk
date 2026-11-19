@@ -15,6 +15,8 @@ package ipSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib IpEngineSpec
+@[default_target] lean_lib IpKeptSlots
+@[default_target] lean_lib IpKeptDelivered6
 @[default_target] lean_lib IpGood
 
 @[default_target] lean_lib IpAdapterPreservation
@@ -175,7 +177,9 @@ package ipSpec where
 @[default_target] lean_lib IpSend4Whole
 @[default_target] lean_lib IpRustSend4Whole
 @[default_target] lean_lib IpRustSendMixed
+@[default_target] lean_lib IpRustSendFragments4
 @[default_target] lean_lib IpRustSend6
+@[default_target] lean_lib IpRustReassembly6
 @[default_target] lean_lib IpRustFrame
 @[default_target] lean_lib IpRustEngine
 
@@ -183,3 +187,4 @@ package ipSpec where
 -- the shared Admission keyed rows, and their equivalence with them. Nothing
 -- imports it.
 @[default_target] lean_lib IpHistoryEquivalence
+@[default_target] lean_lib IpRustProbe4

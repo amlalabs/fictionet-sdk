@@ -33,7 +33,7 @@ theorem admitted_send_mixed {cfg : Config} {m m' : Machine} {req : Send}
     | send4 _ _ _ _ ok => exact absurd ok (n4 m)
     | send6 _ _ _ _ ok => exact absurd ok (n6 m)
     | sendFragments4 _ _ _ _ _ _ _ valid => exact absurd valid (n4 _)
-    | sendFragments6 _ _ _ _ _ _ valid => exact absurd valid (n6 _)
+    | sendFragments6 _ _ _ _ _ _ _ valid => exact absurd valid (n6 _)
     | refuse => exact ⟨rfl, room⟩
   | congested lower => exact lower.elim
 
