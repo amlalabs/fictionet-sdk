@@ -183,7 +183,7 @@ def rules.Tcp.receive_text
       let i5 ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
       let i6 ← lift (UScalar.cast .U64 i5)
       let i7 ←
-        if self1.tcb.local_mss <= i6
+        if (self1.tcb.local_mss <= i6) && (self1.tcb.unacked_segments < 2#u64)
         then self1.tcb.unacked_segments + 1#u64
         else ok self1.tcb.unacked_segments
       let o ← if drained = 0#u64
