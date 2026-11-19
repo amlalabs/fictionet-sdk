@@ -54,6 +54,12 @@ structure Kept (cfg : Config) (m : Machine) : Prop where
   zero4 : ∀ e ∈ m.slots, ∀ z, e.2.zero = some z → ∀ a b c d, e.1 = .v4 a b c d →
     z.header.length = v4Ihl z.header * 4 ∧ optionsFault4 z.header = none ∧
       z.invoking.length ≤ 65535
+  /-- Every stored IPv6 offset-zero header, the headers before the Fragment
+  header, fits a Payload Length of 65,535 after the fixed header: a first
+  fragment is kept only when its reassembled packet's Payload Length can be
+  at most 65,535 (RFC 8200 4.5, `Queueable`). -/
+  zero6 : ∀ e ∈ m.slots, ∀ z, e.2.zero = some z → ∀ a b c, e.1 = .v6 a b c →
+    z.header.length ≤ 40 + 65535
   /-- Every kept fragment ends at or before the known end of its datagram
   (RFC 791 3.2, RFC 1122 3.3.2, RFC 8200 4.5). -/
   ends : ∀ e ∈ m.slots, ∀ n, e.2.last = some n → ∀ f ∈ e.2.fragments, f.finish ≤ n
@@ -86,8 +92,8 @@ structure Kept (cfg : Config) (m : Machine) : Prop where
 theorem Kept.start (cfg : Config) (now : Nat) : Kept cfg (start cfg now) :=
   ⟨by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
     by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
-    by simp [Interface.start], icmpOptions4_start cfg now, sentLength_start cfg now,
-    sentOptions4_start cfg now⟩
+    by simp [Interface.start], by simp [Interface.start], icmpOptions4_start cfg now,
+    sentLength_start cfg now, sentOptions4_start cfg now⟩
 
 theorem slotsOk_of {cfg : Config} {m : Machine} (headers : ∀ e ∈ m.slots, ZeroHasHeader e)
     (k : Kept cfg m) : SlotsOk m := by
@@ -95,7 +101,8 @@ theorem slotsOk_of {cfg : Config} {m : Machine} (headers : ∀ e ∈ m.slots, Ze
   refine ⟨?_, k.ecn e mem, k.fragmentEnd e mem, k.ends e mem⟩
   intro z stored
   obtain ⟨header, named, v4⟩ := k.zeroStored e mem z stored
-  exact ⟨header, named, v4, headers e mem z stored, k.zero4 e mem z stored⟩
+  exact ⟨header, named, v4, headers e mem z stored, k.zero4 e mem z stored,
+    k.zero6 e mem z stored⟩
 
 theorem slotsOk_kept {cfg : Config} {m : Machine} (ok : SlotsOk m)
     (delivered : DeliveredWhole6 m) (normal : ∀ e ∈ m.pathMtu, routeTos e.ipv6 e.tos = e.tos)
@@ -103,7 +110,8 @@ theorem slotsOk_kept {cfg : Config} {m : Machine} (ok : SlotsOk m)
     (∀ e ∈ m.slots, ZeroHasHeader e) ∧ Kept cfg m := by
   refine ⟨fun e mem z stored => ((ok e mem).1 z stored).2.2.2.1,
     ⟨?_, fun e mem => (ok e mem).2.1, delivered, normal,
-      fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2,
+      fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2.1,
+      fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2.2,
       fun e mem => (ok e mem).2.2.2, fun e mem => (ok e mem).2.2.1, icmp, sentLength,
       sentOptions4⟩⟩
   intro e mem z stored

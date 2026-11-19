@@ -185,7 +185,8 @@ theorem receive6_whole {cfg : Config} {s s' : Machine} {p : List UInt8}
       Reassembly6.walk_fragment cfg p limit _ _ _ _ _ _ fld walked
     have slot := zeroOk_accumulate ok (key6 p fp) (piece6 p limit fp)
       (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))
-      (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim)
+      (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim
+          (queueable_zero_small queueable))
     obtain ⟨start, named, _, _⟩ := slot z done.2.2
     change 40 ≤ z.header.length at start
     have length : (rebuildEcn6 z out code).length = z.header.length + n := by
