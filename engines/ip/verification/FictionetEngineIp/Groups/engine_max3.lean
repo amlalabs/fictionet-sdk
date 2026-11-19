@@ -304,21 +304,21 @@ def engine.Ip.tick
       if ((i <= i3) && (i4 <= i8)) && b
       then
         let self3 ←
-          engine.Ip.announce_aging bufferBufferInst
+          engine.Ip.expire_slots bufferBufferInst
             { self2 with now, error_credit := i13, error_send_credit := i14 }
-            self2.now now
+            now true false
         let self4 ←
-          engine.Ip.expire_slots bufferBufferInst self3 now true false
+          engine.Ip.announce_aging bufferBufferInst self3 self2.now now
         ok (true, self4)
       else
         if ((i <= i3) && (i4 <= i8)) && b1
         then
           let self3 ←
-            engine.Ip.announce_aging bufferBufferInst
+            engine.Ip.expire_slots bufferBufferInst
               { self2 with now, error_credit := i13, error_send_credit := i14 }
-              self2.now now
+              now true true
           let self4 ←
-            engine.Ip.expire_slots bufferBufferInst self3 now true true
+            engine.Ip.announce_aging bufferBufferInst self3 self2.now now
           ok (true, self4)
         else
           let self3 ←
