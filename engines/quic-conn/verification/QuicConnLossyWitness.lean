@@ -130,10 +130,10 @@ theorem ack_one_frame :
       l9f := by
   refine FrameStep.ack (ranges := [(1, 1)]) (rtt := DutiesWitness.firstSample) (count := l9.ptoCount)
     (armed := l9.now) (by losimp) (by losimp) (fun n cov => by losimp at cov ⊢; omega) ⟨.inl ?_, .inl ?_⟩
-  · refine ⟨40, ⟨1, 1, [], rec1, rfl, by losimp, by losimp, by losimp, by losimp,
-      1, rec1, by losimp, by losimp, by losimp, by losimp, by losimp⟩, ?_⟩
+  · refine ⟨40, ⟨1, 1, [], rec1, rfl, ⟨by losimp, by losimp, rfl, rfl, by losimp⟩, by losimp, by losimp,
+      1, rec1, ⟨by losimp, by losimp, rfl, rfl, by losimp⟩, by losimp, by losimp⟩, ?_⟩
     exact RttUpdate.first (by losimp; decide)
-  · refine ⟨⟨1, by losimp, by losimp, by losimp⟩, rfl, .inr ⟨?_, rfl⟩⟩
+  · refine ⟨⟨1, rec1, by losimp, by losimp, rfl, rfl, by losimp⟩, rfl, .inr ⟨?_, rfl⟩⟩
     rintro (⟨server | confirmed | ⟨n, acked⟩⟩ | handshake)
     · losimp at server
     · losimp at confirmed
@@ -235,8 +235,8 @@ theorem lexpire : Step l16 (.clock 6100000) [] l17 := by
 /-- RFC 9002 section 5.1: the sample is taken from Initial 1, the largest
 acknowledged, ack-eliciting and newly acknowledged: 1041 - 1001 = 40 ms. -/
 theorem sample_from_one : RttSample l9 .initial [(1, 1)] 40 :=
-  ⟨1, 1, [], rec1, rfl, by losimp, by losimp, by losimp, by losimp,
-    1, rec1, by losimp, by losimp, by losimp, by losimp, by losimp⟩
+  ⟨1, 1, [], rec1, rfl, ⟨by losimp, by losimp, rfl, rfl, by losimp⟩, by losimp, by losimp,
+    1, rec1, ⟨by losimp, by losimp, rfl, rfl, by losimp⟩, by losimp, by losimp⟩
 
 /-! ## The run -/
 
