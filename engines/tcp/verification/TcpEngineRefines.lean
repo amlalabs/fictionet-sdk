@@ -111,6 +111,9 @@ import TcpEngineRefines.Receive.Urgent
 import TcpEngineRefines.FinishPlain
 import TcpEngineRefines.Finalize
 import TcpEngineRefines.CommandWrap
+import TcpEngineRefines.CommandSettings
+import TcpEngineRefines.CommandRun
+import TcpEngineRefines.FinishScan
 import TcpEngineRefines.Receive.RunScan
 import TcpEngineRefines.Receive.BlockRuns
 import TcpEngineRefines.Receive.ReportBlocks

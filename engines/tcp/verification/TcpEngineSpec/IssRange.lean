@@ -548,6 +548,10 @@ theorem initial_issBelow (c : Tcb) (recovery : Bool) : (initial c recovery).IssB
   intro h
   cases h
 
+/-- An event that moves no position carries no ISS. -/
+theorem Event.Still.issInCycle {ev : Event} (still : ev.Still = true) : ev.IssInCycle := by
+  cases ev <;> simp_all [Event.Still, Event.IssInCycle]
+
 /-! ## Readers -/
 
 /-- SND.UNA is at least `2^32` while the connection holds sequence space. -/

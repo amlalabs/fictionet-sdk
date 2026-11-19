@@ -1,5 +1,6 @@
 import TcpEngineSpec.Room
 import TcpEngineSpec.EStamp
+import TcpEngineSpec.Carried
 import Machine
 
 /-!
@@ -323,7 +324,9 @@ here yet; see HANDOFF.md.
 holds no record at or below SND.UNA while data is in flight, and each
 record above it is an entry end. It is kept by every step
 (`StepWith.stamp`, `ShellStamps.lean`), and the engine's poll, which
-moves `Rel.stale` forward, needs it. -/
+moves `Rel.stale` forward, needs it. Last come the invariants the cores
+read (`Tcb.Carried`: `Opened`, `Unacked` and a 16-bit local MSS), which
+`Mid` carries through every part of a step. -/
 noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     Machines.Spec Shell Below Effect Command IpOutput where
   init s := s = start ∧ (∃ cfg recovery, s.engine.tcb = initial cfg recovery) ∧
@@ -339,7 +342,7 @@ noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     s.engine.tcb.deliveryLimit = start.engine.tcb.deliveryLimit ∧
     (∀ o ∈ s.engine.ipQueue ++ s.trace.down, o.Promised start.engine.pair) ∧
     (∀ u ∈ s.engine.userQueue ++ s.trace.up, u.Promised start.engine.tcb.deliveryLimit) ∧
-    EStamp s.engine
+    EStamp s.engine ∧ s.engine.tcb.Carried
   takeBelow s now xs did s' :=
     ∃ s₁, StepWith k (fun s => ¬ s.engine.Spent ∧ s.engine.Room k) (TakeBelow src s.choice)
       s now xs did s₁ ∧ s' = { s₁ with trace := { s.trace with below := s.trace.below ++ xs } }

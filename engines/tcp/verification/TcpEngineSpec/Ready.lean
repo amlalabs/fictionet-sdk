@@ -12,7 +12,9 @@ structure (the Fable audit of 2026-11-18, decisions D3 and D9). A core takes
 inductive form `Tcb.Opened`: once the peer's FIN is taken the connection is
 in CLOSE-WAIT, CLOSING, LAST-ACK or TIME-WAIT until a flush clears it (RFC
 9293 section 3.10.7.4, eighth step; `takeFin` leaves every readable state).
-`counts` are the word bounds the receive cores compute with.
+`counts` are the bounds the receive cores compute with. Both come from
+`Mid`, which carries `Tcb.Carried` (decision 4); the segment count's bound
+is a premise until the spec lemma that keeps it lands (fork B).
 -/
 
 namespace TcpSpec
@@ -20,9 +22,11 @@ namespace TcpSpec
 set_option pp.structureInstances false
 
 /-- The counters the receive path adds to, and the local MSS it compares
-them with, inside the words the engine computes them in. -/
+them with: the octets inside a word, at most two full-sized segments (RFC
+9293 section 3.8.6.3 acknowledges at the second; `receiveText` counts no
+further), and the MSS a 16-bit value (section 3.7.1). -/
 def Tcb.Counts (t : Tcb) : Prop :=
-  t.unackedBytes < 2 ^ 62 ∧ t.unackedSegments < 2 ^ 62 ∧ t.localMss < 2 ^ 62
+  t.unackedBytes < 2 ^ 62 ∧ t.unackedSegments ≤ 2 ∧ t.localMss ≤ 65535
 
 /-- The octets received since the last ACK fit a word: they are at most
 RCV.NXT (`Tcb.Unacked`), which is below `2^62` up to three events past the
@@ -50,32 +54,23 @@ structure Ready (c : Choice) (t : Tcb) : Prop where
   2^33)` and at or below SND.UNA (`Tcb.IssBelow`, kept by `step_issBelow`). -/
   iss : t.IssBelow
 
-/-- `Ready` from the machine's invariants between the parts of a step. -/
-theorem Ready.of_mid {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine}
+/-- `Ready` from the machine's invariants between the parts of a step:
+`opened`, the octet count (from `Tcb.Unacked` and the margin, `Within n` at
+most three events past it) and the MSS from `Mid.carried`. -/
+theorem Ready.of_mid {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} {n : Nat}
     (m : Mid P L c e) (st : EStamp e) (p : Positions e.tcb) (clock : e.tcb.now < horizon)
-    (opened : e.tcb.Opened) (counts : e.tcb.Counts) (iss : e.tcb.IssBelow) : Ready c e.tcb := by
+    (near : e.tcb.Within n) (few : n ≤ 3) (segments : e.tcb.unackedSegments ≤ 2)
+    (iss : e.tcb.IssBelow) : Ready c e.tcb := by
   obtain ⟨⟨stamped, -⟩, S, Y, side⟩ := st
+  obtain ⟨opened, unacked, mss⟩ := m.carried
   exact ⟨m.wf.1, m.allowed, p, clock, stamped.stale, ⟨S, Y, e.ipCapacity, side.1⟩,
-    opened.readable, counts, iss⟩
+    opened.readable, ⟨unacked.bytes_lt near few, segments, mss⟩, iss⟩
 
 /-- SND.UNA and SND.NXT are at least `2^32` while the connection holds
 sequence space. -/
 theorem Ready.sndPositions {c : Choice} {t : Tcb} (r : Ready c t)
     (holds : holdsSequence t.state = true) : 2 ^ 32 ≤ t.sndUna ∧ 2 ^ 32 ≤ t.sndNext :=
   ⟨r.iss.una holds, r.iss.nxt r.wf holds⟩
-
-/-- `Ready` from the spec invariants the machine carries: `opened` from
-`Tcb.Opened` and the octet count from `Tcb.Unacked` and the margin (`Within
-n`, at most three events past it). The segment count has no bound in the
-spec (a reception batch of any length adds to it), so it stays a premise;
-the local MSS is a setting no event changes. -/
-theorem Ready.of_inv {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} {n : Nat}
-    (m : Mid P L c e) (st : EStamp e) (p : Positions e.tcb) (clock : e.tcb.now < horizon)
-    (opened : e.tcb.Opened) (unacked : e.tcb.Unacked) (near : e.tcb.Within n) (few : n ≤ 3)
-    (segments : e.tcb.unackedSegments < 2 ^ 62) (mss : e.tcb.localMss < 2 ^ 62)
-    (iss : e.tcb.IssBelow) :
-    Ready c e.tcb :=
-  Ready.of_mid m st p clock opened ⟨unacked.bytes_lt near few, segments, mss⟩ iss
 
 /-! ## The clock part of a step -/
 
@@ -155,7 +150,6 @@ theorem finishEffects_plain (before t : Tcb) (es : List Effect)
 
 #print axioms Tcb.Unacked.bytes_lt
 #print axioms Ready.of_mid
-#print axioms Ready.of_inv
 #print axioms Ready.sndPositions
 #print axioms Clock.positions
 #print axioms finishEffects_plain

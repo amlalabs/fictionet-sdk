@@ -16,7 +16,7 @@ per command by computation).
 - `recover_event`: recovery after losing sequence-space memory (RFC 9293
   section 3.4.3).
 
-Both rest on `TimersSpec`, fork D's `timers_spec`, until it lands.
+`timers` is fork D's `timers_spec`, so neither takes a hypothesis.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -36,15 +36,14 @@ def PlainCommand (W : World B S) (x : types.Command B) : Prop :=
 /-- A command whose core meets the contract and whose spec core releases
 nothing and emits no segment has its public step theorem. -/
 theorem command_event_plain (W : World B S)
-    (timers : TimersSpec W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (x : types.Command B) (spec : PlainCommand W x)
     (core : CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
-  intro s a P L rel near inv clear stamp off free opened counts issBelow
+  intro s a P L rel near inv clear stamp off free segments issBelow
   obtain ⟨b, hb, base, text, -, -, before⟩ := before_spec W s a.engine.tcb rel.body
   obtain ⟨mid, quiet⟩ := rel.mid
-  have ready := TcpSpec.Ready.of_mid inv stamp rel.positions rel.body.clock opened counts
-    issBelow
+  have ready := TcpSpec.Ready.of_mid inv stamp rel.positions rel.body.clock near (by norm_num)
+    segments issBelow
   obtain ⟨iss, fresh, cycle, s1, fx, hcore, split, mid1⟩ := core s a a.engine.tcb mid quiet ready
   obtain ⟨none, plainAll⟩ := spec a.engine.tcb a.choice iss
   have plain : TcpSpec.Plain fx := by
@@ -56,7 +55,7 @@ theorem command_event_plain (W : World B S)
     ⟨iss, fresh, rfl⟩
   have after := (take.mid off inv clear free).1
   have stamped := take.stamp off inv clear free stamp
-  obtain ⟨s', hfin, rel'⟩ := finalize_plain_spec W timers ((command W.view x).event iss) rel inv
+  obtain ⟨s', hfin, rel'⟩ := finalize_plain_spec W ((command W.view x).event iss) rel inv
     near cycle after stamped before none split mid1 plain
   refine ⟨s', _, ?_, take, rel'⟩
   unfold Tcp.command_event
@@ -86,10 +85,9 @@ theorem passive_open_contract (W : World B S) :
 
 /-- RFC 9293 section 3.10.1: the translated passive OPEN is the machine's
 step for it. -/
-theorem passive_open_event (W : World B S)
-    (timers : TimersSpec W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+theorem passive_open_event (W : World B S) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .PassiveOpen :=
-  command_event_plain W timers _ (passive_open_plain W) (passive_open_contract W)
+  command_event_plain W _ (passive_open_plain W) (passive_open_contract W)
 
 /-! ## `.recover` -/
 
@@ -115,10 +113,9 @@ theorem recover_contract (W : World B S) :
 
 /-- RFC 9293 section 3.4.3: the translated recovery is the machine's step
 for it. -/
-theorem recover_event (W : World B S)
-    (timers : TimersSpec W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+theorem recover_event (W : World B S) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .Recover :=
-  command_event_plain W timers _ (recover_plain W) (recover_contract W)
+  command_event_plain W _ (recover_plain W) (recover_contract W)
 
 #print axioms command_event_plain
 #print axioms passive_open_event
