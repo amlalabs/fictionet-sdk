@@ -213,9 +213,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
             }
             _ => unreachable!("only an open read direction can admit a record"),
         };
-        if matches!(plan, Delivery::Handshake) {
-            return self.retain_handshake_fragment(ready);
+        match plan {
+            Delivery::Handshake => self.retain_handshake_fragment(ready),
+            Delivery::Reject(description) => self.reject_content(ready, description),
+            _ => self.deliver_with_room(ready, plan),
         }
+    }
+
+    fn deliver_with_room(&mut self, ready: RecordPreview<B>, plan: Delivery) -> ContentStep<B> {
         if !self.output_room(plan.slots()) {
             let (original, reuse) = ready.defer();
             return ContentStep::Blocked(original, reuse);
@@ -234,9 +239,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
             .receiver
             .retain_pending(ready.payload(), content.epoch)
         {
-            return ContentStep::Handshake(ready);
+            if rx.state.receiver.accepts_epoch(content.epoch) {
+                return ContentStep::Handshake(ready);
+            }
+            return self.reject_content(ready, 10);
         }
         rx.commit(&content.opened_with);
+        ContentStep::Taken(ready.defer().1)
+    }
+
+    fn reject_content(&mut self, ready: RecordPreview<B>, description: u8) -> ContentStep<B> {
+        assert!(
+            self.abort(description),
+            "the rejected record belongs to a live endpoint"
+        );
         ContentStep::Taken(ready.defer().1)
     }
 
@@ -285,13 +301,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
                 self.push_received(Received::PeerAlert(90));
             }
             Delivery::PeerFatal(description) => self.peer_failure(description),
-            Delivery::Reject(description) => {
-                assert!(
-                    self.abort(description),
-                    "the checked record belongs to a live endpoint"
-                );
-            }
-            _ => unreachable!("application and handshake payloads use their own delivery"),
+            _ => unreachable!("this delivery commits only alerts and discarded data"),
         }
         ready.defer().1
     }

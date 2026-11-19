@@ -426,7 +426,8 @@ theorem regular_application_step (w : Codec) (k : Crypto)
         Transport.live_mut, open_, RecordPreview.impl.content, selected, committed, transfer, push]
     refine ⟨.Taken ready.scratch, next, ?_, rfl, ?_, ?_⟩
     · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed,
-        TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver, Transport.read_state, open_,
+        TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room, Transport.read_state, open_,
         RecordPreview.impl.content, peeked, classified, delivery.Delivery.slots, room, outputRoom, commit]
     · have received := (regular_receive_iff w k cfg _ c _ _ _ _ authenticated).mpr appDelivered
       have step := TlsEngine.Step.receive _ _ (bytes held.wire) raw _ live.1 live.2.1 reading decoded received
@@ -434,8 +435,7 @@ theorem regular_application_step (w : Codec) (k : Crypto)
     · simpa [Control.Related, TransportProofs.effect, Control.output, CloseReceive.effect,
         payloadView part payload visible] using final
   · have refused := Delivery.receive_content_defers (writer := writer) ready.original scratch ready previewed rfl
-      session open_ payload peeked .Application classified (by intro h; cases h)
-      1#usize rfl (by simpa [room] using outputRoom)
+      session open_ payload peeked .Application classified 1#usize rfl (by decide) (by simpa [room] using outputRoom)
     exact ⟨.Blocked ready.original ready.scratch, rust, refused, rfl, rfl, rfl,
       application_no_room w k cfg spec _ raw c _ decoded
         (fun d out => (regular_receive_iff w k cfg _ d _ _ _ out authenticated).mp)
@@ -528,7 +528,8 @@ theorem early_application_step (w : Codec) (k : Crypto)
         Transport.live_mut, open_, RecordPreview.impl.content, selected, committed, transfer, push]
     refine ⟨.Taken ready.scratch, next, ?_, rfl, ?_, ?_⟩
     · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed,
-        TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver, Transport.read_state, open_,
+        TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room, Transport.read_state, open_,
         RecordPreview.impl.content, peeked, classified, delivery.Delivery.slots, room, outputRoom, commit]
     · have received := (authenticated_receive_iff w k cfg _ after _ _ _ _ authenticated).mpr appDelivered
       have step := TlsEngine.Step.receive _ _ (bytes held.wire) raw _ live.1 live.2.1 reading decoded received
@@ -537,8 +538,7 @@ theorem early_application_step (w : Codec) (k : Crypto)
     · simpa [Control.Related, TransportProofs.effect, Control.output, CloseReceive.effect,
         payloadView part payload visible] using final
   · have refused := Delivery.receive_content_defers (writer := writer) ready.original scratch ready previewed rfl
-      session open_ payload peeked (.EarlyApplication count) classified (by intro h; cases h)
-      1#usize rfl (by simpa [room] using outputRoom)
+      session open_ payload peeked (.EarlyApplication count) classified 1#usize rfl (by decide) (by simpa [room] using outputRoom)
     exact ⟨.Blocked ready.original ready.scratch, rust, refused, rfl, rfl, rfl,
       application_no_room w k cfg spec _ raw c _ decoded
         (fun d out => (authenticated_receive_iff w k cfg _ d _ _ _ out authenticated).mp)

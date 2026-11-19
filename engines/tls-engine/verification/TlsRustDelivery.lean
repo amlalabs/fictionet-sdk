@@ -340,15 +340,15 @@ theorem delivery_defers (ready : RecordPreview B) (session : LiveSession B A S P
     (peeked : ready.payload = ok payload) (plan : delivery.Delivery)
     (classified : Receive.classify session.state.state.state.state session.state.progress
       ready.content.opened_with ready.content.kind payload = ok plan)
-    (nonHandshake : plan ≠ .Handshake) (slots : Usize)
-    (count : plan.slots = ok slots) (noRoom : Transport.output_room rust slots = ok false) :
+    (slots : Usize) (count : plan.slots = ok slots) (positive : 0 < slots.val) (noRoom : Transport.output_room rust slots = ok false) :
     TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver reader writer inst rust ready =
       ok (.Blocked ready.original ready.scratch, rust) := by
   unfold TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver
   simp only [Transport.read_state, opened, bind_ok, RecordPreview.impl.content, peeked, classified]
-  cases plan <;> first
-  | exact (nonHandshake rfl).elim
-  | simp [count, noRoom, RecordPreview.defer]
+  cases plan <;> simp only [delivery.Delivery.slots, Result.ok.injEq] at count <;> subst slots
+  all_goals simp at positive
+  all_goals simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room,
+      delivery.Delivery.slots, noRoom, RecordPreview.defer]
 
 /-- The public receive entry returns the exact ciphertext and endpoint on
 room refusal after authenticating and classifying the record. -/
@@ -360,12 +360,11 @@ theorem receive_content_defers (wire : Piece B) (scratch : RecordScratch) (ready
     (plan : delivery.Delivery)
     (classified : Receive.classify session.state.state.state.state session.state.progress
       ready.content.opened_with ready.content.kind payload = ok plan)
-    (nonHandshake : plan ≠ .Handshake) (slots : Usize)
-    (count : plan.slots = ok slots) (noRoom : Transport.output_room rust slots = ok false) :
+    (slots : Usize) (count : plan.slots = ok slots) (positive : 0 < slots.val) (noRoom : Transport.output_room rust slots = ok false) :
     TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content
       reader writer inst rust wire scratch = ok (.Blocked wire ready.scratch, rust) := by
   have waits := delivery_defers (reader := reader) (writer := writer) (inst := inst)
-    ready session opened payload peeked plan classified nonHandshake slots count noRoom
+    ready session opened payload peeked plan classified slots count positive noRoom
   simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content,
     previewed, waits, owner]
 
@@ -432,7 +431,8 @@ theorem deliver_close (ready : RecordPreview B) (session : LiveSession B A S P T
     dsimp only [live, withReader] at tail
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery,
       Transport.live_mut, opened, RecordPreview.impl.content, committed, tail]
-  simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver, Transport.read_state,
+  simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room, Transport.read_state,
     opened, RecordPreview.impl.content, peeked, classified, delivery.Delivery.slots, room, commitRun]
 
 /-- A committed user_canceled alert appends exactly one effect and keeps
@@ -471,7 +471,8 @@ theorem deliver_cancel (ready : RecordPreview B) (session : LiveSession B A S P 
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.commit_delivery,
       Transport.live_mut, opened, RecordPreview.impl.content, committed, alert]
   refine ⟨{ canceled with output := q }, ?_, rfl, rfl, rfl, exactQueue⟩
-  simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver, Transport.read_state,
+  simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver_with_room, Transport.read_state,
     opened, RecordPreview.impl.content, peeked, classified, delivery.Delivery.slots, room, commitRun]
 
 end Endpoint
