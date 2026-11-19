@@ -26,7 +26,7 @@ example : Inner ({} : Choice) 0 recoveryWitness ∧
         Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
         Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
         Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
-        Tcb.AllowanceWord, Tcb.SentOrder, Scoreboard.Sep]
+        Tcb.AllowanceWord, Tcb.SentOrder, Tcb.UpQueued, beforeEstablished, Scoreboard.Sep]
   · have value : (ackAdvance recoveryWitness {} {} (2 ^ 32 + 2)).congestion.cwnd =
         horizon := by decide
     rw [value]
@@ -66,7 +66,7 @@ private theorem deliveryState_bound (bytes : List UInt8) (length : bytes.length 
         Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
         Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
         Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
-        Tcb.AllowanceWord, Tcb.SentOrder, Scoreboard.Sep]
+        Tcb.AllowanceWord, Tcb.SentOrder, Tcb.UpQueued, beforeEstablished, Scoreboard.Sep]
   · norm_num [deliveryState, horizon]
   · norm_num [deliveryState, horizon]
   · norm_num [deliveryState, horizon]

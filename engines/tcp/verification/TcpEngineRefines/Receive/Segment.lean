@@ -908,7 +908,7 @@ theorem inside_synReceived {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h :
       ⟨⟨TcpSpec.SendShort.negotiate_mss t c P, i.sendFacts.1.2.1,
         fun _ => i.sendFacts.1.2.2 (Or.inl holds)⟩,
         i.sendFacts.2.1, TcpSpec.negotiate_allowanceWord t c P i.sendFacts.allowance,
-        i.sendFacts.sentOrder⟩⟩⟩, S',
+        i.sendFacts.sentOrder, fun _ x hx => i.sendFacts.upQueued (by rw [sent]; rfl) x hx⟩⟩⟩, S',
     max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
   exact TcpSpec.SendReach.samestate_side (synTaken t c P)
     { synTaken t c P with state := .synReceived, passive := false } (synTaken_side t c P sd)
@@ -937,6 +937,12 @@ theorem estab_not_syn (b : Bool) :
 theorem estab_not_pending (b : Bool) :
     ¬ (if b = true then TcpSpec.State.finWaitOne else .established) = .pending := by
   cases b <;> decide
+
+/-- An opened state is past the five before ESTABLISHED. -/
+theorem estab_past (b : Bool) :
+    TcpSpec.beforeEstablished (if b = true then TcpSpec.State.finWaitOne else .established) =
+      false := by
+  cases b <;> rfl
 
 /-- `handshakeTcb` is `Inside` at the event's own slack. -/
 theorem inside_handshake {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
@@ -985,7 +991,8 @@ theorem inside_handshake {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : I
         fun _ => i.sendFacts.1.2.2 (Or.inl holds)⟩,
         i.sendFacts.2.1, TcpSpec.negotiate_allowanceWord t c P i.sendFacts.allowance,
         ⟨i.sendFacts.sentOrder.1.filter _,
-          fun s hs => i.sendFacts.sentOrder.2 s (List.mem_of_mem_filter hs)⟩⟩⟩⟩,
+          fun s hs => i.sendFacts.sentOrder.2 s (List.mem_of_mem_filter hs)⟩,
+        TcpSpec.Tcb.UpQueued.of_past (estab_past _)⟩⟩⟩,
     S', max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
   exact TcpSpec.SendReach.established_side (synTaken t c P) _ a (synTaken_side t c P sd) sent lo hi
     (by show (if (synTaken t c P).closeQueued then TcpSpec.State.finWaitOne else .established) =
@@ -1288,7 +1295,8 @@ theorem inside_accept {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Insi
       i.carried.more.2.1, i.carried.more.2.2,
       ⟨⟨i.sendFacts.1.1, i.sendFacts.1.2.1, fun hh => i.sendFacts.1.2.2 (hh.elim
         (fun e => absurd (show TcpSpec.holdsSequence .listen = true from e) (by decide))
-        Or.inr)⟩, i.sendFacts.2.1, i.sendFacts.allowance, i.sendFacts.sentOrder⟩⟩⟩, S', Y, D,
+        Or.inr)⟩, i.sendFacts.2.1, i.sendFacts.allowance, i.sendFacts.sentOrder,
+        fun _ x hx => i.sendFacts.upQueued (by rw [pend]; rfl) x hx⟩⟩⟩, S', Y, D,
     ?_⟩
   exact TcpSpec.SendReach.samestate_side { t with retainedSyn := none } (acceptTcb t) sd
     (by show TcpSpec.holdsSequence .listen = TcpSpec.holdsSequence t.state; rw [pend]; rfl)

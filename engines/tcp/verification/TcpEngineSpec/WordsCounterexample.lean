@@ -41,7 +41,7 @@ example : thresholdWitness.Wf ∧ thresholdWitness.Carried ∧
   · norm_num [thresholdWitness, Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence,
       Tcb.IssBelow, Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore,
       Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn, Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord,
-      Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep, Tcb.AllowanceWord, Tcb.SentOrder, Scoreboard.Sep]
+      Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep, Tcb.AllowanceWord, Tcb.SentOrder, Tcb.UpQueued, beforeEstablished, Scoreboard.Sep]
 
 private def limitedWitness : Tcb :=
   { state := .established, iss := 2 ^ 32, sndUna := 2 ^ 32 + 1, sndNext := 2 ^ 32 + 1,
@@ -60,6 +60,6 @@ example : Inner ({} : Choice) 0 limitedWitness ∧
       Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
       Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord,
       Tcb.SynText, Tcb.PendingSyn, Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort,
-      Tcb.SendHigh, Tcb.SacksSep, Tcb.AllowanceWord, Tcb.SentOrder, Scoreboard.Sep]
+      Tcb.SendHigh, Tcb.SacksSep, Tcb.AllowanceWord, Tcb.SentOrder, Tcb.UpQueued, beforeEstablished, Scoreboard.Sep]
 
 end TcpSpec

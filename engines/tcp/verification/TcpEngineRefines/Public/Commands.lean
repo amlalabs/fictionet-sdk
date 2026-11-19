@@ -92,7 +92,7 @@ means the same. Quiet time may block the request; either way it releases
 no deferred segment. -/
 theorem request_contract (W : World B S) (syn : types.Arrival B) (wait : U64) :
     CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Request syn wait) := by
-  intro s a t mid _ _
+  intro s a t mid _ _ _
   refine ⟨0, trivial, trivial, ?_⟩
   simp only [command, TcpSpec.Command.event]
   have none : TcpSpec.guardedRelease t a.choice (.request (arrival W.view syn) wait.val) = [] := by
