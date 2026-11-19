@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Advice
 public import FictionetEngineUdp.Groups.Datagram
-public import FictionetEngineUdp.Groups.Send
 public import FictionetEngineUdp.Groups.Outgoing
+public import FictionetEngineUdp.Groups.Send
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +30,6 @@ inductive IpOutput (B : Type _) where
 | Send : Outgoing B → IpOutput B
 | Advise : fictionet_core.endpoints.Advice → IpOutput B
 | PortUnreachable : Datagram B → IpOutput B
+| Release : IpOutput B
 
 end fictionet_engine_udp

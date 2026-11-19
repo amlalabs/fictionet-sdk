@@ -30,7 +30,6 @@ structure Outgoing (B : Type _) where
   options : B
   ttl : Option Std.U8
   tos : Option Std.U8
-  id : Option Std.U16
   dont_fragment : Bool
 
 end fictionet_engine_udp

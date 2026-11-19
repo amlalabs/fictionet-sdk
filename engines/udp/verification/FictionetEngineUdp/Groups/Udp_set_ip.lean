@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineUdp.Groups.Request
-public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.Udp
+public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.Udp_drop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

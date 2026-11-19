@@ -16,12 +16,14 @@ def sendAction (k : Sample) : UdpSpec.Action :=
 def ipResult (k : Sample) : UdpSpec.Observation :=
   .ip (some (.send (UdpSpec.outgoing (Reply.commandFor (replyBytes k)) serverAddress)))
 
+/-- Each datagram: taken from IP, its release given to IP (one verdict per
+datagram, unit U1), read, answered, and the answer's send given to IP. -/
 def sampleActions (k : Sample) : List UdpSpec.Action :=
-  [incoming k, .drainUser socket, sendAction k, .drainIp, .drainAnswer]
+  [incoming k, .drainIp, .drainUser socket, sendAction k, .drainIp, .drainAnswer]
 
 def sampleOutputs (k : Sample) : List UdpSpec.Observation :=
-  [.stepped true, .delivery socket (some (.datagram (receipt k))), .stepped true,
-    ipResult k, .answer (some (.sent (.ok serverAddress)))]
+  [.stepped true, .ip (some .release), .delivery socket (some (.datagram (receipt k))),
+    .stepped true, ipResult k, .answer (some (.sent (.ok serverAddress)))]
 
 def actions : List UdpSpec.Action :=
   [listen, .drainAnswer] ++ sampleActions .query ++ sampleActions .malformed ++ sampleActions .query
@@ -29,7 +31,8 @@ def actions : List UdpSpec.Action :=
 def outputs : List UdpSpec.Observation :=
   [.stepped true, boundAnswer] ++ sampleOutputs .query ++ sampleOutputs .malformed ++ sampleOutputs .query
 
-/-- The arbitration turn changes on the first send, even when no ICMP report is waiting. -/
+/-- The arbitration turn between a send and a verdict changes on every
+output to IP, even when only one of them waits. -/
 def listening (turn : UdpSpec.IpTurn) : UdpSpec.State := { ready with ipTurn := turn }
 
 private inductive Schedule : UdpSpec.State → List UdpSpec.Action → List UdpSpec.Observation →
@@ -75,20 +78,27 @@ private theorem setup : Schedule initial [listen, .drainAnswer] [.stepped true, 
     exact ⟨rfl, rfl⟩
 
 private theorem cycle (turn : UdpSpec.IpTurn) (k : Sample) :
-    Schedule (listening turn) (sampleActions k) (sampleOutputs k) (listening .report) := by
+    Schedule (listening turn) (sampleActions k) (sampleOutputs k) (listening .verdict) := by
   let arrived := UdpSpec.receive (listening turn) (datagram k)
-  let sent := UdpSpec.send (listening turn) (Reply.commandFor (replyBytes k)) (.ok serverAddress)
+  let sent := UdpSpec.send (listening .send) (Reply.commandFor (replyBytes k)) (.ok serverAddress)
   refine .cons (m := arrived) (by cases k <;> constructor <;> decide +kernel)
     (by intro eq; cases eq) ?_ ?_
   · intro o next step
-    cases step
-    exact ⟨rfl, rfl⟩
-  refine .cons (m := listening turn) trivial (by intro eq; cases eq) ?_ ?_
+    cases step with
+    | ipFull _ busy => cases busy
+    | ipInput _ _ => exact ⟨rfl, rfl⟩
+  refine .cons (m := (UdpSpec.ipOutput arrived).2) trivial (by intro eq; cases eq) ?_ ?_
   · intro o next step
     cases step
     constructor
     · cases k <;> rfl
-    · have reset := congrArg (fun s : UdpSpec.State => { s with ipTurn := turn }) (readState_ready k)
+    · rfl
+  refine .cons (m := listening .send) trivial (by intro eq; cases eq) ?_ ?_
+  · intro o next step
+    cases step
+    constructor
+    · cases k <;> rfl
+    · have reset := readState_ready k
       cases k <;> exact reset
   refine .cons (m := sent) (by cases k <;> constructor <;> decide +kernel)
     (by intro eq; cases eq) ?_ ?_
@@ -96,7 +106,7 @@ private theorem cycle (turn : UdpSpec.IpTurn) (k : Sample) :
     cases step with
     | userFull _ busy => cases busy
     | userSend _ result _ allowed =>
-      have chosen : UdpSpec.sendResult (listening turn) (Reply.commandFor (replyBytes k)) =
+      have chosen : UdpSpec.sendResult (listening .send) (Reply.commandFor (replyBytes k)) =
           .ok serverAddress := by cases k <;> rfl
       have same := Eq.trans allowed chosen
       rw [same]
@@ -111,14 +121,15 @@ private theorem cycle (turn : UdpSpec.IpTurn) (k : Sample) :
   exact ⟨rfl, rfl⟩
 
 /-- A single construction, binding, and translated API run serves all three
-datagrams on the same socket, including the sends and both result drains. -/
+datagrams on the same socket, including each datagram's release, the sends
+and both result drains. -/
 theorem persistent :
     ∃ start last : Runtime, UdpClosed.start udpConfig [serverAddress] services = some start ∧
       UdpMachine.run bytesOf ipI asRef start (actions.map callOf) = .ok (last, outputs) ∧
-      UdpSpec.Run initial actions outputs (listening .report) ∧ Good last (listening .report) := by
+      UdpSpec.Run initial actions outputs (listening .verdict) ∧ Good last (listening .verdict) := by
   obtain ⟨s, started, good⟩ := rust_start
-  have script := ((setup.append (cycle .send .query)).append (cycle .report .malformed)).append
-    (cycle .report .query)
+  have script := ((setup.append (cycle .send .query)).append (cycle .verdict .malformed)).append
+    (cycle .verdict .query)
   obtain ⟨last, calls, spec, final⟩ := script.execute s good
   exact ⟨s, last, started, calls, spec, final⟩
 

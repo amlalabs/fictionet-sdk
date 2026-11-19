@@ -2,6 +2,7 @@ import IpSteps
 import Send
 import UdpInitial
 import UdpSpecDone
+import UdpLayer
 
 /-! # The engine as a machine
 
@@ -33,7 +34,7 @@ variable {P B : Type} {N M : Usize}
 /-- An IP step's input: an ordered, finite source and the time. -/
 structure IpFeed (B : Type) where
   {I : Type}
-  src : fictionet_core.Source I (IpInput B)
+  src : fictionet_core.Source I (fictionet_core.stack.Up (IpInput B))
   held : I → List (IpInput B)
   valid : I → Prop
   ordered : UdpIpSteps.Ordered src held valid
@@ -44,7 +45,7 @@ structure IpFeed (B : Type) where
 /-- A user step's input: a source, what its `next` gives, and the time. -/
 structure CmdFeed (B : Type) where
   {J : Type}
-  src : fictionet_core.Source J (Command B)
+  src : fictionet_core.Source J (fictionet_core.stack.Down (Command B))
   start : J
   input : Option (Command B)
   after : J
@@ -87,19 +88,20 @@ observations. -/
 def run1 (bytes : B → List UdpSpec.Octet) (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
     (s : Udp P B N M) : Call P B → Result (Udp P B N M × List UdpSpec.Observation)
   | .ip f => do
-    let (_, s', _) ← Udp.Insts.Fictionet_coreSMIpInput.step ipI asRef f.src s f.now f.start
-    ok (s', List.replicate (f.held f.start).length (.stepped true))
+    let (_, s', after) ← Udp.Insts.Fictionet_coreSMUpIpInput.step ipI asRef f.src s f.now f.start
+    ok (s', UdpIpSteps.shown ((f.held f.start).length - (f.held after).length)
+      (f.held f.start).length)
   | .user f => do
-    let (t, s', _) ← Udp.Insts.Fictionet_coreSMCommand.step ipI asRef f.src s f.now f.start
+    let (t, s', _) ← Udp.Insts.Fictionet_coreSMDownCommand.step ipI asRef f.src s f.now f.start
     ok (s', [.stepped t.isSome])
   | .read b => do
     let (o, s') ← Udp.read ipI asRef s b
     ok (s', [.delivery (binding b) (o.map (delivery bytes))])
   | .answer => do
-    let (o, s') ← Udp.Insts.Fictionet_coreSourceAnswer.next s
+    let (o, s') ← Udp.impl.answer ipI asRef s
     ok (s', [.answer (o.map answerOf)])
   | .out => do
-    let (o, s') ← Udp.Insts.Fictionet_coreSourceIpOutput.next s
+    let (o, s') ← Udp.Insts.Fictionet_coreSourceDownIpOutput.next ipI asRef s
     ok (s', [.ip (o.map (ipOutput bytes))])
   | .host p _ => do
     let s' ← Udp.set_ip ipI asRef s p
@@ -124,14 +126,8 @@ theorem Run.append {a b c : UdpSpec.State} {xs ys : List UdpSpec.Action}
 /-- Only a new view changes the host's addresses or IP's services. -/
 theorem Transition.env {a a' : UdpSpec.State} {act : UdpSpec.Action} {o : UdpSpec.Observation}
     (h : UdpSpec.Transition a act o a') (keeps : ∀ v, act ≠ .setHost v) :
-    a'.addresses = a.addresses ∧ a'.ip = a.ip := by
-  have hv := h.view
-  have e : act.viewAfter a.view = a.view := by
-    cases act with
-    | setHost v => exact absurd rfl (keeps v)
-    | _ => rfl
-  rw [e] at hv
-  exact ⟨congrArg (·.addresses) hv, congrArg (·.services) hv⟩
+    a'.addresses = a.addresses ∧ a'.ip = a.ip :=
+  h.keepsView keeps
 
 theorem Run.env {a a' : UdpSpec.State} {xs : List UdpSpec.Action} {os : List UdpSpec.Observation}
     (h : UdpSpec.Run a xs os a') (keeps : ∀ x ∈ xs, ∀ v, x ≠ .setHost v) :
@@ -172,9 +168,12 @@ theorem run1_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     exact ⟨s', os, a', hr, hrel, by rw [hsip, hc], by rw [hsip, e1, e2]; exact hip, hrun⟩
   cases c with
   | ip f =>
-    obtain ⟨s', a', i', hs, -, -, hrel, hrun, hsip⟩ := UdpIpSteps.step_refines bytes ipI asRef hasRef
-      f.src f.held f.valid f.ordered s a h f.now f.start f.start_valid
-    exact keep rfl s' _ a' (by simp [run1, hs]) hrel hsip hrun
+    obtain ⟨s', a', i', k, hk, hs, -, he, hrel, hrun, -, hsip⟩ :=
+      UdpIpSteps.step_refines bytes ipI asRef hasRef
+        f.src f.held f.valid f.ordered s a h f.now f.start f.start_valid
+    have taken : (f.held f.start).length - (f.held i').length = k := by
+      rw [he, List.length_drop]; omega
+    exact keep rfl s' _ a' (by simp [run1, hs, taken]) hrel hsip hrun
       (fun x hx v e => by
         simp only [actionsOf, UdpIpSteps.actions, List.mem_map] at hx
         obtain ⟨y, -, rfl⟩ := hx
@@ -211,13 +210,13 @@ theorem run1_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     rw [ho]
     exact .cons (.drainUser a (binding b)) (.nil _)
   | answer =>
-    obtain ⟨o, s', hs, ho, hrel, hsip⟩ := UdpOutputs.answer_refines bytes s a h
+    obtain ⟨o, s', hs, ho, hrel, hsip⟩ := UdpOutputs.answer_refines bytes ipI asRef s a h
     refine keep rfl s' _ _ (by simp only [run1, hs, bind_ok]; rfl) hrel hsip ?_
       (fun x hx v e => by simp only [actionsOf, List.mem_singleton] at hx; subst hx; cases e)
     rw [ho]
     exact .cons (.drainAnswer a) (.nil _)
   | out =>
-    obtain ⟨o, s', hs, ho, hrel, hsip⟩ := UdpOutputs.ip_refines bytes s a h
+    obtain ⟨o, s', hs, ho, hrel, hsip⟩ := UdpOutputs.ip_refines bytes ipI asRef s a h
     refine keep rfl s' _ _ (by simp only [run1, hs, bind_ok]; rfl) hrel hsip ?_
       (fun x hx v e => by simp only [actionsOf, List.mem_singleton] at hx; subst hx; cases e)
     rw [ho]
