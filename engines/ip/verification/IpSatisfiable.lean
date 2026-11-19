@@ -13,8 +13,8 @@ contracts accept (`IpSpec.Interface.hostDelivery4_accept`,
 protocol's reassembly, ICMP responder and rate-limit contracts are joined to
 the engine in `IpReassembly4`, `IpReassembly6`, `IpIcmpResponder` and
 `IpRateLimit`. `run_input_rejected`
-checks the corrected shared route-option interpretation. `reachable_storage`
-meets the retained-state bound for all admitted deliveries and outputs.
+checks the corrected shared route-option interpretation. `reachable_fits`
+meets the retained-state bound and the table rows for all admitted deliveries and outputs.
 Discarded packets are not retained; `malformed6_no_growth` checks arbitrary
 input sequences. A refusal fills the one-entry output budget and the next
 upper request is busy.
@@ -848,18 +848,17 @@ theorem reachable_config {cfg : IpSpec.Config} {st : IpSpec.Config × IpSpec.Mac
     rw [← ih]
     exact (engine_step_sound s after message stepped).1
 
-theorem reachable_storage {cfg : IpSpec.Config} {st : IpSpec.Config × IpSpec.Machine}
-    (h : engine.Reachable cfg st) : st.2.storage ≤ cfg.stateBudget := by
+theorem reachable_fits {cfg : IpSpec.Config} {st : IpSpec.Config × IpSpec.Machine}
+    (h : engine.Reachable cfg st) : st.2.Fits cfg := by
   induction h with
   | initial now s valid created =>
     rw [engine_new cfg valid now] at created
     cases created
-    rw [IpSpec.Interface.start_storage]
-    exact Nat.zero_le _
+    exact IpSpec.Interface.start_fits cfg now
   | step s after message reachable stepped ih =>
     have action := (engine_step_sound s after message stepped).2
     rw [reachable_config reachable] at action
-    exact action.storage ih
+    exact action.fits ih
 
 theorem engine_obligations : IpSpec.Interface.Obligations engine where
   initializes cfg now valid := ⟨_, engine_new cfg valid now⟩
@@ -876,7 +875,7 @@ theorem engine_obligations : IpSpec.Interface.Obligations engine where
     have hc : c = cfg := reachable_config reachable
     subst hc
     exact ⟨_, engine_step c m message enabled⟩
-  capacity _ _ reachable := reachable_storage reachable
+  capacity _ _ reachable := reachable_fits reachable
   peekReceived _ _ _ := rfl
   peekTransmitted _ _ _ := rfl
   pendingIcmp _ _ _ := rfl
@@ -1071,7 +1070,7 @@ theorem run_busy : engine.submit (oneOutputConfig, oneOutputFull) (.setTtl 0) = 
       cases action with
       | setTtl ok => omega
       | setTtlRefused => exact (by decide +kernel :
-          ¬ (oneOutputFull.emit (.refusedSetting 0)).storage ≤ oneOutputConfig.stateBudget) room
+          ¬ (oneOutputFull.emit (.refusedSetting 0)).Fits oneOutputConfig) room
     | congested lower => exact lower
   change (if h : ∃ after, IpSpec.Admitted oneOutputConfig oneOutputFull (.setTtl 0) after then
     some (oneOutputConfig, Classical.choose h) else none) = none
@@ -1191,8 +1190,8 @@ theorem run_send :
   | cons frame rest =>
     have more : ∃ after, IpSpec.Admitted config (Classical.choose enabled) .takeTransmitted after :=
       ⟨_, .accept (.transmitted _ frame rest hq)
-        (Nat.le_trans (IpSpec.Interface.storage_transmit _ _ _ hq)
-          ((Classical.choose_spec enabled).storage (by decide +kernel)))⟩
+        (IpSpec.Interface.fits_transmit _ _ _ hq
+          ((Classical.choose_spec enabled).fits (by decide +kernel)))⟩
     refine ⟨frame, (config, Classical.choose more), ?_⟩
     unfold IpSpec.Interface.Engine.transmit
     rw [show engine.peekTransmitted (config, Classical.choose enabled) = some frame by
@@ -1217,5 +1216,5 @@ end IpSatisfiable
 #print axioms IpSatisfiable.Runs.run_refusal_delivered
 #print axioms IpSatisfiable.Runs.run_take_ttl7
 #print axioms IpSatisfiable.Runs.run_send
-#print axioms IpSatisfiable.reachable_storage
+#print axioms IpSatisfiable.reachable_fits
 #print axioms IpSatisfiable.Runs.run_busy

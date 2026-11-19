@@ -51,9 +51,10 @@ def PacketSpace.detect_lost_loop
   Result (Std.U64 × Std.U64 × Bool × Std.U64 × Std.Usize × Std.Usize ×
     (Array Std.U64 128#usize) × (Array Std.U64 128#usize) × (Array Bool
     128#usize) × (Array Bool 128#usize) × (Array Std.U64 128#usize) × (Array
-    Std.U64 128#usize) × Std.U64 × Std.U64 × Bool × Std.U64 × (Array
-    Std.U64 32#usize) × (Array Std.U64 32#usize) × Std.Usize × Bool ×
-    Streams × Summary)
+    Std.U64 128#usize) × (Array Std.U64 128#usize) × Std.U64 × Std.U64 ×
+    Bool × Std.U64 × (Array Std.U64 32#usize) × (Array Std.U64 32#usize) ×
+    Std.Usize × Bool × Std.U64 × (Array Bool 128#usize) × (Array Bool
+    128#usize) × Std.Usize × Streams × Summary)
   := do
   if i < self.len
   then
@@ -64,9 +65,10 @@ def PacketSpace.detect_lost_loop
       ok (self.next, self.largest_acked, self.acked_any, self.base, self.head,
         self.len, self.sent_time, self.sent_bytes, self.sent_outstanding,
         self.sent_eliciting, self.sent_stream, self.sent_offset,
-        self.in_flight, self.largest_received, self.received_any,
-        self.receive_floor, self.range_low, self.range_high, self.ranges,
-        self.ack_owed, streams, summary)
+        self.sent_stream_bytes, self.in_flight, self.largest_received,
+        self.received_any, self.receive_floor, self.range_low, self.range_high,
+        self.ranges, self.ack_owed, self.largest_eliciting, self.sent_fin,
+        self.sent_acknowledged, self.fin_packets, streams, summary)
     else
       let i2 ← self.head + i
       let row ← i2 % SENT_SLOTS
@@ -90,10 +92,11 @@ def PacketSpace.detect_lost_loop
   else
     ok (self.next, self.largest_acked, self.acked_any, self.base, self.head,
       self.len, self.sent_time, self.sent_bytes, self.sent_outstanding,
-      self.sent_eliciting, self.sent_stream, self.sent_offset, self.in_flight,
-      self.largest_received, self.received_any, self.receive_floor,
-      self.range_low, self.range_high, self.ranges, self.ack_owed, streams,
-      summary)
+      self.sent_eliciting, self.sent_stream, self.sent_offset,
+      self.sent_stream_bytes, self.in_flight, self.largest_received,
+      self.received_any, self.receive_floor, self.range_low, self.range_high,
+      self.ranges, self.ack_owed, self.largest_eliciting, self.sent_fin,
+      self.sent_acknowledged, self.fin_packets, streams, summary)
 partial_fixpoint
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::PacketSpace}::detect_lost]:
@@ -106,8 +109,8 @@ def PacketSpace.detect_lost
   := do
   if self.acked_any
   then
-    let (i, i1, b, i2, i3, i4, a, a1, a2, a3, a4, a5, i5, i6, b1, i7, a6, a7,
-      i8, b2, streams1, summary1) ←
+    let (i, i1, b, i2, i3, i4, a, a1, a2, a3, a4, a5, a6, i5, i6, b1, i7, a7,
+      a8, i8, b2, i9, a9, a10, i10, streams1, summary1) ←
       PacketSpace.detect_lost_loop self streams now loss_delay summary 0#usize
     ok
       ({
@@ -123,14 +126,19 @@ def PacketSpace.detect_lost
          sent_eliciting := a3,
          sent_stream := a4,
          sent_offset := a5,
+         sent_stream_bytes := a6,
          in_flight := i5,
          largest_received := i6,
          received_any := b1,
          receive_floor := i7,
-         range_low := a6,
-         range_high := a7,
+         range_low := a7,
+         range_high := a8,
          ranges := i8,
-         ack_owed := b2
+         ack_owed := b2,
+         largest_eliciting := i9,
+         sent_fin := a9,
+         sent_acknowledged := a10,
+         fin_packets := i10
        }, streams1, summary1)
   else ok (self, streams, summary)
 

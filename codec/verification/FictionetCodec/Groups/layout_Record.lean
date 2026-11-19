@@ -14,7 +14,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_span_at
 public import FictionetCodec.Groups.layout_Parts
-public import FictionetCodec.Groups.layout_Wires
+public import FictionetCodec.Groups.layout_FieldPlace
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -134,8 +134,9 @@ def layout.record_show
   let i1 ← WritesInst.OPENS
   let i2 ← WritesInst.FieldsInst.COVERED
   let output2 ←
-    WritesInst.WiresInst.«show» viewViewInst values s1 0#usize i1 i2 «at»
-      bytes output1
+    WritesInst.WiresInst.«show» viewViewInst values
+      { names := s1, nth := 0#usize, opens := i1, covered := i2 } «at» bytes
+      output1
   viewViewInst.close output2
 
 /-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::settle]: loop 0:
@@ -275,6 +276,28 @@ def layout.Record.new
       out := none
     }
 
+/-- [fictionet_codec::layout::{impl core::default::Default for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::default]:
+    Source: 'codec/src/layout.rs'
+    Visibility: public -/
+def layout.Record.Insts.CoreDefaultDefault.default
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts) :
+  Result (layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  := do
+  layout.Record.new FieldsInst
+
+/-- Trait implementation: [fictionet_codec::layout::{impl core::default::Default for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}]
+    Source: 'codec/src/layout.rs' -/
+@[reducible]
+def layout.Record.Insts.CoreDefaultDefault {F : Type _} {Clause0_Error :
+  Type _} {Clause0_Seen : Type _} {Clause0_Parts : Type _} (FieldsInst :
+  layout.Fields F Clause0_Error Clause0_Seen Clause0_Parts) :
+  core.default.Default (layout.Record F Clause0_Error Clause0_Seen
+  Clause0_Parts) := {
+  default := layout.Record.Insts.CoreDefaultDefault.default FieldsInst
+}
+
 /-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::covered]:
     Source: 'codec/src/layout.rs' -/
 def layout.Record.covered
@@ -339,9 +362,7 @@ def layout.Record.advance_byte
     else
       let t ← FieldsInst.PartsInst.byte_at self.parts self.at byte
       let b1 ← layout.Record.covered FieldsInst { self with parts := t }
-      let spent ← if b1
-                    then ok 1#usize
-                    else ok 0#usize
+      let spent ← lift (core.convert.num.FromUsizeBool.from b1)
       layout.Record.fed FieldsInst { self with parts := t } spent
 
 /-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::ran]:

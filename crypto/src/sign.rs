@@ -2,13 +2,38 @@ use crate::{Error, Random};
 use p256::ecdsa::signature::{Signer, Verifier};
 use rsa::{RsaPublicKey, pkcs1::DecodeRsaPublicKey, traits::PublicKeyParts};
 
+/// A signature scheme that can check signatures.
 pub trait Signature {
+    /// Checks that `signature` is a valid signature of `message` under the
+    /// encoded public key `public`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Key`] or [`Error::Length`] when `public` cannot be decoded
+    /// or is not acceptable, and [`Error::Signature`] when `signature`
+    /// cannot be decoded or does not verify.
     fn verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error>;
 }
 
+/// A signature scheme that can also make signatures.
 pub trait Sign: Signature {
+    /// A decoded private key.
     type Private: Clone;
+    /// Decodes a private key from its raw bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] when `bytes` has the wrong length, and
+    /// [`Error::Key`] when it is not a valid key.
     fn private(bytes: &[u8]) -> Result<Self::Private, Error>;
+    /// Signs `message` with `private`, writes the encoded signature to the
+    /// start of `out` and returns its length. `random` is for schemes that
+    /// sign with fresh randomness; the ones here are deterministic.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] when `out` is too short for the signature, and
+    /// [`Error::Signature`] when signing fails.
     fn sign<R: Random>(
         private: &Self::Private,
         random: &mut R,
@@ -18,7 +43,8 @@ pub trait Sign: Signature {
 }
 
 macro_rules! ecdsa {
-    ($name:ident, $curve:ident, $len:literal) => {
+    ($name:ident, $curve:ident, $len:literal, $doc:literal) => {
+        #[doc = $doc]
         #[derive(Clone, Copy)]
         pub struct $name;
 
@@ -62,9 +88,25 @@ macro_rules! ecdsa {
     };
 }
 
-ecdsa!(EcdsaP256Sha256, p256, 32);
-ecdsa!(EcdsaP384Sha384, p384, 48);
+ecdsa!(
+    EcdsaP256Sha256,
+    p256,
+    32,
+    "ECDSA over NIST P-256 with SHA-256. Public keys are SEC1 points, \
+     private keys 32-byte scalars, and signatures DER, signed with \
+     deterministic nonces (RFC 6979)."
+);
+ecdsa!(
+    EcdsaP384Sha384,
+    p384,
+    48,
+    "ECDSA over NIST P-384 with SHA-384. Public keys are SEC1 points, \
+     private keys 48-byte scalars, and signatures DER, signed with \
+     deterministic nonces (RFC 6979)."
+);
 
+/// Ed25519 (RFC 8032). Keys are 32 bytes and signatures 64; verification
+/// is strict, refusing small-order keys and non-canonical signatures.
 #[derive(Clone, Copy)]
 pub struct Ed25519;
 
@@ -103,7 +145,11 @@ impl Sign for Ed25519 {
 }
 
 macro_rules! rsa {
-    ($name:ident, $scheme:ident, $hash:ident, $constructor:ident $(, $salt:literal)?) => {
+    ($doc:literal, $name:ident, $scheme:ident, $hash:ident, $constructor:ident $(, $salt:literal)?) => {
+        #[doc = $doc]
+        #[doc = ""]
+        #[doc = "Verification only. Public keys are DER `RSAPublicKey` structures \
+                 (RFC 8017 appendix A.1.1), and keys under 2048 bits are refused."]
         #[derive(Clone, Copy)]
         pub struct $name;
 
@@ -122,9 +168,48 @@ macro_rules! rsa {
     };
 }
 
-rsa!(RsaPkcs1Sha256, pkcs1v15, Sha256, new);
-rsa!(RsaPkcs1Sha384, pkcs1v15, Sha384, new);
-rsa!(RsaPkcs1Sha512, pkcs1v15, Sha512, new);
-rsa!(RsaPssSha256, pss, Sha256, new_with_salt_len, 32);
-rsa!(RsaPssSha384, pss, Sha384, new_with_salt_len, 48);
-rsa!(RsaPssSha512, pss, Sha512, new_with_salt_len, 64);
+rsa!(
+    "RSASSA-PKCS1-v1_5 with SHA-256 (RFC 8017 section 8.2).",
+    RsaPkcs1Sha256,
+    pkcs1v15,
+    Sha256,
+    new
+);
+rsa!(
+    "RSASSA-PKCS1-v1_5 with SHA-384 (RFC 8017 section 8.2).",
+    RsaPkcs1Sha384,
+    pkcs1v15,
+    Sha384,
+    new
+);
+rsa!(
+    "RSASSA-PKCS1-v1_5 with SHA-512 (RFC 8017 section 8.2).",
+    RsaPkcs1Sha512,
+    pkcs1v15,
+    Sha512,
+    new
+);
+rsa!(
+    "RSASSA-PSS with SHA-256, MGF1 with SHA-256 and a 32-byte salt (RFC 8017 section 8.1).",
+    RsaPssSha256,
+    pss,
+    Sha256,
+    new_with_salt_len,
+    32
+);
+rsa!(
+    "RSASSA-PSS with SHA-384, MGF1 with SHA-384 and a 48-byte salt (RFC 8017 section 8.1).",
+    RsaPssSha384,
+    pss,
+    Sha384,
+    new_with_salt_len,
+    48
+);
+rsa!(
+    "RSASSA-PSS with SHA-512, MGF1 with SHA-512 and a 64-byte salt (RFC 8017 section 8.1).",
+    RsaPssSha512,
+    pss,
+    Sha512,
+    new_with_salt_len,
+    64
+);

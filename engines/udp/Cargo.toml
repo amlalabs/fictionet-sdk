@@ -7,8 +7,8 @@ description = "The UDP engine for Fictionet: a state machine between IP and appl
 license = "MIT OR Apache-2.0"
 publish = false
 
-[lints.rust]
-unsafe_code = "forbid"
+[lints]
+workspace = true
 
 [dependencies]
 fictionet-codec = { path = "../../codec" }

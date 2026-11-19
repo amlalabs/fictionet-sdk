@@ -13,7 +13,9 @@ theorem dh_ready (c : Config) (s : State) (e : Int) :
   dsimp only
   split
   · simp
-  · exact Nat.le_refl _
+  · split
+    · simp
+    · exact Nat.le_refl _
 
 theorem kexinit_ready (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     (receiveKexinit c s k payload).ready.length ≤ s.ready.length := by
@@ -130,7 +132,7 @@ theorem step_ready_bound {c : Config} {s t : State} {i : Input}
       t.ready.length ≤ c.readyLimit := by unfold readyRoom at room; omega
   cases step
   case receive => exact (receive_ready c s _).trans bounded
-  case process room _ => exact (grow_process c s requests).ready.trans room
+  case process room _ _ _ => exact (grow_process c s requests).ready.trans room
   case flushTransport m tail _ _ _ _ head _ _ _ =>
     simp only [flushTransport, head]
     exact (sent_ready c _ m).trans bounded
@@ -234,7 +236,7 @@ theorem close_batch_exact (s : State) (ch : Channel) (n : Nat)
 
 theorem empty_batch_room (c : Config) (valid : c.Valid) (s : State) (empty : s.ready = []) :
     readyBatchRoom c s := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, batch⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, batch, _⟩ := valid
   simpa only [readyBatchRoom, empty, List.length_nil, Nat.zero_add] using batch
 
 /-- Even a zero-length application write spends a queue entry; a zero

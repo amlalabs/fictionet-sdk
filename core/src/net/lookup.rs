@@ -46,7 +46,7 @@ impl Routing {
         self.added.push((prefix, port));
         match prefix.address {
             Address::V4(network) => {
-                grow(&mut self.v4, (network as u128) << 96, prefix.length, port)
+                grow(&mut self.v4, u128::from(network) << 96, prefix.length, port);
             }
             Address::V6(network) => grow(&mut self.v6, network, prefix.length, port),
         }
@@ -56,7 +56,7 @@ impl Routing {
     /// among equals.
     pub(super) fn port_for(&self, wanted: Address) -> Option<usize> {
         match wanted {
-            Address::V4(value) => find(&self.v4, (value as u128) << 96, 32),
+            Address::V4(value) => find(&self.v4, u128::from(value) << 96, 32),
             Address::V6(value) => find(&self.v6, value, 128),
         }
     }
@@ -64,7 +64,7 @@ impl Routing {
 
 /// Bit `at` of an address held in the top bits of `aligned`, counting from
 /// its first bit.
-fn bit(aligned: u128, at: u32) -> usize {
+const fn bit(aligned: u128, at: u32) -> usize {
     ((aligned >> (127 - at)) & 1) as usize
 }
 
@@ -84,7 +84,7 @@ fn child(nodes: &mut Vec<Node>, node: usize, side: usize) -> usize {
 fn grow(nodes: &mut Vec<Node>, aligned: u128, length: u8, port: usize) {
     let mut node = 0;
     let mut at = 0;
-    while at < length as u32 {
+    while at < u32::from(length) {
         let side = bit(aligned, at);
         node = child(nodes, node, side);
         at += 1;
@@ -96,7 +96,7 @@ fn grow(nodes: &mut Vec<Node>, aligned: u128, length: u8, port: usize) {
 }
 
 /// The port of a deeper node, if it has one, else the best so far.
-fn deeper(best: Option<usize>, port: Option<usize>) -> Option<usize> {
+const fn deeper(best: Option<usize>, port: Option<usize>) -> Option<usize> {
     match port {
         Some(port) => Some(port),
         None => best,
@@ -105,7 +105,7 @@ fn deeper(best: Option<usize>, port: Option<usize>) -> Option<usize> {
 
 /// The port of the deepest node with one on the path of the first `width`
 /// bits of `aligned`.
-fn find(nodes: &[Node], aligned: u128, width: u32) -> Option<usize> {
+const fn find(nodes: &[Node], aligned: u128, width: u32) -> Option<usize> {
     let mut node = 0;
     let mut best = nodes[0].port;
     let mut at = 0;

@@ -17,9 +17,8 @@ struct Way<B, const N: usize> {
 
 impl<B: AsRef<[u8]>, const N: usize> Way<B, N> {
     fn new(capacity: usize, segment: usize, backing: usize) -> Option<Self> {
-        let writes = match Buffers::new(capacity, segment, backing) {
-            Some(writes) => writes,
-            None => return None,
+        let Some(writes) = Buffers::new(capacity, segment, backing) else {
+            return None;
         };
         Some(Self {
             writes,
@@ -34,6 +33,11 @@ impl<B: AsRef<[u8]>, const N: usize> Way<B, N> {
     }
 }
 
+/// Two byte-stream endpoints joined in memory.
+///
+/// The endpoint `false` is `First` and the endpoint `true` is `Second`. What
+/// one writes, the other receives as `Event::Data`. Each direction queues at
+/// most `N` ranges.
 pub struct Pipe<B, const N: usize> {
     ways: [Way<B, N>; 2],
     failed: bool,
@@ -44,17 +48,20 @@ pub struct Pipe<B, const N: usize> {
 }
 
 impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
+    /// An open pipe. Each direction holds up to `capacity` visible octets,
+    /// takes ranges of at most `segment` octets, and takes a range only if
+    /// its backing buffer is at most `backing` bytes. `None` when `capacity`,
+    /// `segment` or `N` is zero, or `segment` is larger than `capacity`.
+    #[must_use]
     pub fn new(capacity: usize, segment: usize, backing: usize) -> Option<Self> {
         if (capacity == 0) | (segment == 0) | (N == 0) {
             return None;
         }
-        let first = match Way::new(capacity, segment, backing) {
-            Some(way) => way,
-            None => return None,
+        let Some(first) = Way::new(capacity, segment, backing) else {
+            return None;
         };
-        let second = match Way::new(capacity, segment, backing) {
-            Some(way) => way,
-            None => return None,
+        let Some(second) = Way::new(capacity, segment, backing) else {
+            return None;
         };
         Some(Self {
             ways: [first, second],
@@ -68,31 +75,34 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
 
     /// Visible bytes still owned by the pipe in this sending direction.
     pub fn charged(&self, end: bool) -> usize {
-        self.ways[end as usize].writes.charged()
+        self.ways[usize::from(end)].writes.charged()
     }
 
     /// Capacity for any valid next data command, before pulling it.
     pub fn room(&self, end: bool) -> bool {
-        let w = &self.ways[end as usize];
+        let w = &self.ways[usize::from(end)];
         !self.failed & !w.sealed & w.writes.room()
     }
 
     /// A terminal sender can still take controls and report late writes
     /// as failures. Data capacity matters only while the send half is open.
     pub fn command_room(&self, end: bool) -> bool {
-        self.failed | self.ways[end as usize].sealed | self.room(end)
+        self.failed | self.ways[usize::from(end)].sealed | self.room(end)
     }
 
     /// Whether a stepped producer violated the shared input contract.
-    pub fn invalid_input(&self) -> bool {
+    pub const fn invalid_input(&self) -> bool {
         self.invalid_input
     }
 
     /// The largest segment accepted by this pipe.
-    pub fn segment_limit(&self) -> usize {
+    pub const fn segment_limit(&self) -> usize {
         self.ways[0].writes.segment_limit()
     }
 
+    /// Fails both directions: drops every queued range and gives each end
+    /// that has not closed `Event::Failed(cause)`. Does nothing if the pipe
+    /// has already failed.
     pub fn fail(&mut self, cause: Failure) {
         if !self.failed {
             self.failed = true;
@@ -103,9 +113,18 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
         }
     }
 
+    /// Applies a command from endpoint `end`.
+    ///
     /// A refused write returns its owner; no accepted bytes are lost.
+    ///
+    /// # Errors
+    ///
+    /// Only a `Command::Write` is refused, and it comes back unchanged when
+    /// the other end has closed (this also fails the pipe with code 1), when
+    /// the pipe has failed or `end` has finished writing, or when the queue
+    /// refuses the range (see `Buffers::push`).
     pub fn take(&mut self, end: bool, c: Command<B>) -> Result<(), Command<B>> {
-        let out = end as usize;
+        let out = usize::from(end);
         let inn = 1 - out;
         match c {
             Command::Write { span } => {
@@ -154,8 +173,9 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
         let _ = self.take(end, command);
     }
 
+    /// Whether `give(end)` has an event for endpoint `end`.
     pub fn holds(&self, end: bool) -> bool {
-        let out = end as usize;
+        let out = usize::from(end);
         let inn = 1 - out;
         if self.closed[out] {
             return false;
@@ -170,8 +190,14 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
             | (self.closing[out] & !self.closed[out] & self.ways[out].writes.is_empty())
     }
 
+    /// The next event for endpoint `end`, or `None` when there is none or
+    /// `end` has closed. A failure comes first. Then a closing end, once its
+    /// writes are taken, gets `WriteFinished` (unless the pipe failed) and
+    /// then `Closed`. Otherwise a
+    /// finished send half gets `WriteFinished`, and the other end's writes
+    /// arrive in order, followed by `Ended` once that end finished writing.
     pub fn give(&mut self, end: bool) -> Option<Event<B>> {
-        let out = end as usize;
+        let out = usize::from(end);
         let inn = 1 - out;
         if self.closed[out] {
             return None;
@@ -634,7 +660,7 @@ mod tests {
             let mut read = [Vec::new(), Vec::new()];
             let mut random = 31u32;
             for sequence in 0..4096u32 {
-                random = random.wrapping_mul(1664525).wrapping_add(1013904223);
+                random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 let side = (random >> 31) as usize;
                 if random & 3 != 0 {
                     let bytes = vec![(sequence % 251) as u8; 1 + sequence as usize % segment];

@@ -66,7 +66,8 @@ def net.Network.arrive
     let v := index_mut_back { l with held := i1 }
     let self1 ←
       net.Network.schedule { self with lanes := v, held := i2, taken := i }
-        target { packet, source := self.at, ordinal := self.taken, due }
+        target
+        { packet, source := self.at, ordinal := self.taken, deadline := due }
     ok (self1, notes)
   | net.Fate.Held target base pair «until» =>
     let (l, index_mut_back) ←
@@ -91,7 +92,7 @@ def net.Network.arrive
         ok ({ self with lanes := v1, holds := v2, held := i2, taken := i },
           notes)
       | some until1 =>
-        let i4 ← lift (UScalar.cast .U128 until1)
+        let i4 ← lift (core.convert.num.FromU128U64.from until1)
         let r ←
           heap.Ranked.set core.marker.CopyU128
             U128.Insts.Fictionet_coreHeapBefore self.edges pair i4

@@ -131,7 +131,7 @@ theorem allowedAt_complete {c : Conn} {h : FrameHeader} {p : Bytes} {view : Sett
   by_cases hd : c.discardable h.streamId = true
   · simp only [hd, ↓reduceIte] at hr ⊢
     obtain ⟨_, hv⟩ := hr
-    simp only [allowedAt, hd, Bool.true_and, List.all_eq_true]
+    simp only [allowedAt, fastHpackDecoder_eq, hd, Bool.true_and, List.all_eq_true]
     intro v hv'
     have := hv v hv'
     cases hm : v.mandatory <;> simp_all
@@ -141,7 +141,7 @@ theorem allowedAt_complete {c : Conn} {h : FrameHeader} {p : Bytes} {view : Sett
         (fun v => !v.mandatory) = true :=
       List.all_eq_true.mpr (fun v hv' => by simp [hv v hv'])
     rw [allowed_env] at h1
-    simp [allowedAt, hd', hf, h1]
+    simp [allowedAt, fastHpackDecoder_eq, hd', hf, h1]
 
 /-- Completeness: for captures whose sent field blocks each end in one
 frame, a run of the spec's endpoint is accepted by the checker. -/
@@ -168,7 +168,7 @@ theorem check_complete : ∀ (c : Conn) (obs : List Obs), blocksEnd obs = true �
           | none => rfl
           | some fragment =>
             have hb1 : f.endsBlock = true := by simpa [hf, hfr] using hb1
-            simp only [hb1, hfr, ↓reduceIte] at hcomp ⊢
+            simp only [hb1, hfr, ↓reduceIte, fastHpackDecoder_eq] at hcomp ⊢
             exact hcomp
       · simp [eventOf, hf, henc] at he
   | c, .received bs :: rest, hb, ⟨e, c', env, he, hs, hr⟩ => by
@@ -200,7 +200,7 @@ theorem check_complete : ∀ (c : Conn) (obs : List Obs), blocksEnd obs = true �
             simp only [recvOk, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
               List.any_eq_true]
             exact ⟨⟨⟨⟨hcl, hmg⟩, hph⟩, hlen⟩, view, hview, allowedAt_complete hat⟩
-          · rw [observeSettings_env] at hr
+          · rw [observeSettings_env, ← fastHpackDecoder_eq] at hr
             exact check_complete _ rest hb hr
 
 theorem check_iff (c : Conn) (obs : List Obs) (hb : blocksEnd obs = true) :

@@ -161,7 +161,7 @@ structure LaneMid (held pend : List Held) (t : Nat) (l : net.Lane Packet) (first
   heap : Heap dueLt l.rows.val l.scheduled.val
   rows : ((contents l.rows.val l.scheduled.val).map dueRow).Perm ((dueAt held t).map dueModel)
   held : l.held.val = occ held t + pendFor pend t
-  first : first.map (·.val) = (get l.rows.val 0).map (fun d => d.due.val)
+  first : first.map (·.val) = (get l.rows.val 0).map (fun d => d.deadline.val)
 
 /-- A pair's rows from `next` on stand for the rows held between its ports,
 or for its pending rows, in order. -/

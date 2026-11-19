@@ -6,6 +6,7 @@ require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require protoHuffman from "../../huffman/verification"
 require protoPrefixInt from "../../prefix-int/verification"
+require protoHpackSpec from "spec"
 
 package protoHpack where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -13,3 +14,8 @@ package protoHpack where
 
 @[default_target] lean_lib FictionetProtoHpack
 @[default_target] lean_lib HpackParserWork
+-- The translated decoder refines `Hpack.Reference.decode`.
+@[default_target] lean_lib HpackRefines
+-- RFC 7541 Appendix C on the translated decoder; nothing imports it.
+@[default_target] lean_lib HpackDecoderWitnesses where
+  roots := #[`HpackRefines.Witnesses]

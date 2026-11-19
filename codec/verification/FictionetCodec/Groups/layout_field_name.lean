@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_span_at
-public import FictionetCodec.Groups.layout_Wires
+public import FictionetCodec.Groups.layout_FieldPlace
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,33 +45,29 @@ def Pair.Insts.Fictionet_codecLayoutWiresPair.show
   : layout.Layout W Clause0_Value Clause0_Error Clause0_Parser Clause0_Emitter
   Clause0_Clause2_Error) (WiresInst : layout.Wires R Clause1_Values)
   (viewViewInst : view.View V) (values : (Clause0_Value × Clause1_Values))
-  (names : Slice Str) (nth : Std.Usize) (opens : Std.U64) (covered : Std.U64)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (output : V) :
+  (fields : layout.FieldPlace) («at» : Std.Usize) (bytes : Slice Std.U8)
+  (output : V) :
   Result V
   := do
-  let «name» ← layout.field_name names nth
+  let «name» ← layout.field_name fields.names fields.nth
   let (t, t1) := values
   let size ←
     LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.size
       t
-  let next ← lift (core.num.Usize.saturating_add nth 1#usize)
+  let next ← layout.FieldPlace.next fields
   let after ← lift (core.num.Usize.saturating_add «at» size)
-  let i ← lift (opens &&& 1#u64)
+  let i ← lift (fields.opens &&& 1#u64)
   if i != 0#u64
   then
-    let i1 ← covered >>> 1#i32
-    let length ← WiresInst.covered t1 i1
+    let length ← WiresInst.covered t1 next.covered
     let s ← layout.span_at «at» size
-    let i2 ← lift (UScalar.cast .U128 length)
-    let output1 ← viewViewInst.field output «name» s (view.Value.Number i2)
-    let i3 ← opens >>> 1#i32
-    WiresInst.«show» viewViewInst t1 names next i3 i1 after bytes output1
+    let i1 ← lift (UScalar.cast .U128 length)
+    let output1 ← viewViewInst.field output «name» s (view.Value.Number i1)
+    WiresInst.«show» viewViewInst t1 next after bytes output1
   else
     let output1 ←
       LayoutStaticWClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.«show»
         viewViewInst t «name» «at» bytes output
-    let i1 ← opens >>> 1#i32
-    let i2 ← covered >>> 1#i32
-    WiresInst.«show» viewViewInst t1 names next i1 i2 after bytes output1
+    WiresInst.«show» viewViewInst t1 next after bytes output1
 
 end fictionet_codec

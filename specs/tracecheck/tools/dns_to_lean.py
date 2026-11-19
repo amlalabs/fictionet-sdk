@@ -130,22 +130,21 @@ def endpoint(e):
 
 
 def relations(t):
-    """(name, relation, clause report, relation on the capture with AD and CD cleared)."""
+    """(name, relation, clause report)."""
     i = t["id"]
     if t["transport"] == "udp":
-        q, mq = "%sQuery" % i, "(clearAdCd %sQuery)" % i
-        out = [("query", "QueryConforms " + q, "queryFailures " + q, "QueryConforms " + mq)]
+        q = "%sQuery" % i
+        out = [("query", "QueryConforms " + q, "queryFailures " + q)]
         if t["r"] is not None:
-            r, mr = "%sReply" % i, "(clearAdCd %sReply)" % i
+            r = "%sReply" % i
             ends = " ".join("%s%s" % (i, n) for n in ("QuerySrc", "QueryDst", "ReplySrc", "ReplyDst"))
-            out.append(("reply", "UdpAnswerConforms %s %s" % (q, r), "udpAnswerFailures %s %s" % (q, r),
-                        "UdpAnswerConforms %s %s" % (mq, mr)))
+            out.append(("reply", "UdpAnswerConforms %s %s" % (q, r), "udpAnswerFailures %s %s" % (q, r)))
             out.append(("match", "UdpReplyMatches %s %s %s" % (q, r, ends),
-                        "udpMatchFailures %s %s %s" % (q, r, ends), None))
+                        "udpMatchFailures %s %s %s" % (q, r, ends)))
         return out
     c = "%sChunks" % i
-    return [("client", "TcpClientConforms " + c, "tcpClientFailures " + c, None),
-            ("server", "TcpServerConforms " + c, "tcpServerFailures " + c, None)]
+    return [("client", "TcpClientConforms " + c, "tcpClientFailures " + c),
+            ("server", "TcpServerConforms " + c, "tcpServerFailures " + c)]
 
 
 def data(t, out):
@@ -172,18 +171,17 @@ def main():
             out.write("import DnsTrace.Diagnose\n\nnamespace %s\nopen Dns DnsTrace\n\n" % module)
             for t in traces:
                 data(t, out)
-                for name, rel, why, masked in relations(t):
-                    m = "{decide (%s)}" % masked if masked else "none"
-                    out.write('#eval IO.println s!"%s %s {decide (%s)} %s '
-                              '{(repr (%s)).pretty 100000}"\n' % (t["id"], name, rel, m, why))
+                for name, rel, why in relations(t):
+                    out.write('#eval IO.println s!"%s %s {decide (%s)} '
+                              '{(repr (%s)).pretty 100000}"\n' % (t["id"], name, rel, why))
             out.write("\nend %s\n" % module)
         return
     verdicts = {}
     with open(sys.argv[4]) as f:
         for line in f:
-            parts = line.rstrip("\n").split(" ", 4)
-            if len(parts) == 5:
-                verdicts[(parts[0], parts[1])] = (parts[2] == "true", parts[3], parts[4])
+            parts = line.rstrip("\n").split(" ", 3)
+            if len(parts) == 4:
+                verdicts[(parts[0], parts[1])] = (parts[2] == "true", parts[3])
     traces = load(sys.argv[5:])
     with open(out_path, "w") as out:
         out.write("import DnsTrace.Diagnose\n\n")
@@ -191,17 +189,14 @@ def main():
         out.write("namespace %s\nopen Dns DnsTrace\n\n" % module)
         for t in traces:
             data(t, out)
-            for name, rel, why, masked in relations(t):
-                ok, masked_ok, failures = verdicts[(t["id"], name)]
+            for name, rel, why in relations(t):
+                ok, failures = verdicts[(t["id"], name)]
                 if ok:
                     out.write("theorem %s_%s : %s := by decide +kernel\n\n" % (t["id"], name, rel))
                     continue
                 out.write("theorem %s_%s : ¬ %s := by decide +kernel\n\n" % (t["id"], name, rel))
                 out.write("theorem %s_%s_clauses : %s =\n    %s := by decide +kernel\n\n"
                           % (t["id"], name, why, failures))
-                if masked:
-                    out.write("theorem %s_%s_without_ad_cd : %s%s := by decide +kernel\n\n"
-                              % (t["id"], name, "" if masked_ok == "true" else "¬ ", masked))
         out.write("end %s\n" % module)
 
 
