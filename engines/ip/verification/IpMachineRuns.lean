@@ -37,65 +37,67 @@ namespace IpSpec
 
 /-- From `a` to `a'` the configuration is kept and the spec machine moved by
 admitted steps only. -/
-def Moved (a a' : Shell) : Prop :=
+def Shell.Moved (a a' : Shell) : Prop :=
   a'.cfg = a.cfg ∧ AdmittedRun a.cfg a.machine a'.machine
 
-theorem Moved.refl (a : Shell) : Moved a a := ⟨rfl, .refl⟩
+theorem Shell.Moved.refl (a : Shell) : Shell.Moved a a := ⟨rfl, .refl⟩
 
-theorem Moved.trans {a b c : Shell} (h₁ : Moved a b) (h₂ : Moved b c) : Moved a c := by
+theorem Shell.Moved.trans {a b c : Shell} (h₁ : Shell.Moved a b) (h₂ : Shell.Moved b c) :
+    Shell.Moved a c := by
   obtain ⟨c₁, r₁⟩ := h₁
   obtain ⟨c₂, r₂⟩ := h₂
   rw [c₁] at r₂
   exact ⟨c₂.trans c₁, r₁.trans r₂⟩
 
-theorem Shell.Took.moved {a a' : Shell} {msg : Message} (t : a.Took msg a') : Moved a a' :=
+theorem Shell.Took.moved {a a' : Shell} {msg : Message} (t : a.Took msg a') : Shell.Moved a a' :=
   ⟨t.cfg, .step msg .refl t.admitted⟩
 
 theorem OfferedBelow.moved {a a' : Shell} {x : Interface.LinkInput} (h : OfferedBelow a x a') :
-    Moved a a' := by
+    Shell.Moved a a' := by
   cases h with
   | taken t => exact t.moved
-  | refused _ => exact Moved.refl a
+  | refused _ => exact Shell.Moved.refl a
 
-theorem OfferedAbove.moved {a a' : Shell} {x : Ask} (h : OfferedAbove a x a') : Moved a a' := by
+theorem OfferedAbove.moved {a a' : Shell} {x : Ask} (h : OfferedAbove a x a') :
+    Shell.Moved a a' := by
   cases h with
   | taken _ t => exact t.moved
   | held _ => exact ⟨rfl, .refl⟩
-  | dropped _ => exact Moved.refl a
+  | dropped _ => exact Shell.Moved.refl a
 
-theorem Retried.moved {a a' : Shell} (h : Retried a a') : Moved a a' := by
+theorem Retried.moved {a a' : Shell} (h : Retried a a') : Shell.Moved a a' := by
   unfold Retried at h
   split at h
   · rw [h]
-    exact Moved.refl a
+    exact Shell.Moved.refl a
   · exact h.moved
 
-theorem Drained.moved {a a' : Shell} (h : Drained a a') : Moved a a' := by
+theorem Drained.moved {a a' : Shell} (h : Drained a a') : Shell.Moved a a' := by
   induction h with
-  | stop _ => exact Moved.refl _
+  | stop _ => exact Shell.Moved.refl _
   | emit t _ ih => exact t.moved.trans ih
 
-theorem Clock.moved {a a' : Shell} {now : Nat} (h : Clock a now a') : Moved a a' := by
+theorem Clock.moved {a a' : Shell} {now : Nat} (h : Clock a now a') : Shell.Moved a a' := by
   by_cases later : a.machine.now < now
   · exact (h.1 later).moved
   · rw [h.2 later]
-    exact Moved.refl a
+    exact Shell.Moved.refl a
 
 theorem Offers.moved {X : Type} {offered : Shell → X → Shell → Prop} {room : Shell → Prop}
-    (each : ∀ {a a' : Shell} {x : X}, offered a x a' → Moved a a')
-    {a a' : Shell} {xs : List X} (h : Offers offered room a xs a') : Moved a a' := by
+    (each : ∀ {a a' : Shell} {x : X}, offered a x a' → Shell.Moved a a')
+    {a a' : Shell} {xs : List X} (h : Offers offered room a xs a') : Shell.Moved a a' := by
   induction h with
-  | nil _ => exact Moved.refl _
+  | nil _ => exact Shell.Moved.refl _
   | cons _ first _ ih => exact (each first).trans ih
 
 theorem Step.moved {X : Type} {offered : Shell → X → Shell → Prop} {room : Shell → Prop}
-    (each : ∀ {a a' : Shell} {x : X}, offered a x a' → Moved a a')
+    (each : ∀ {a a' : Shell} {x : X}, offered a x a' → Shell.Moved a a')
     {a a' : Shell} {now : U64} {xs : List X} {did : Bool} (h : Step offered room a now xs did a') :
-    Moved a a' := by
+    Shell.Moved a a' := by
   cases did with
   | false =>
     rw [h.2.2 rfl]
-    exact Moved.refl a
+    exact Shell.Moved.refl a
   | true =>
     obtain ⟨a₁, a₂, a₃, clock, offers, retried, drained⟩ := h.2.1 rfl
     exact clock.moved.trans ((offers.moved each).trans (retried.moved.trans drained.moved))
@@ -103,20 +105,20 @@ theorem Step.moved {X : Type} {offered : Shell → X → Shell → Prop} {room :
 /-- Every run of the machine keeps the configuration, moves the spec machine
 by admitted steps only, and keeps the invariant. -/
 theorem run_moved (cfg : Config) (now : Nat) {a a' : Shell} (sound : a.Sound)
-    (run : (machine cfg now).Run a a') : Moved a a' ∧ a'.Sound := by
+    (run : (machine cfg now).Run a a') : Shell.Moved a a' ∧ a'.Sound := by
   induction run with
-  | start => exact ⟨Moved.refl a, sound⟩
+  | start => exact ⟨Shell.Moved.refl a, sound⟩
   | fromBelow _ h ih =>
     obtain ⟨moved, s⟩ := ih
     obtain ⟨a₁, step, rfl⟩ := h
     have s' := (step.keeps offeredBelow_each).2.2 s
-    have m' : Moved _ a₁ := step.moved (fun o => o.moved)
+    have m' : Shell.Moved _ a₁ := step.moved (fun o => o.moved)
     exact ⟨moved.trans ⟨m'.1, m'.2⟩, ⟨s'.valid, s'.good, s'.kept⟩⟩
   | fromAbove _ h ih =>
     obtain ⟨moved, s⟩ := ih
     obtain ⟨a₁, step, rfl⟩ := h
     have s' := (step.keeps (fun o => o.keeps)).2.2 s
-    have m' : Moved _ a₁ := step.moved (fun o => o.moved)
+    have m' : Shell.Moved _ a₁ := step.moved (fun o => o.moved)
     exact ⟨moved.trans ⟨m'.1, m'.2⟩, ⟨s'.valid, s'.good, s'.kept⟩⟩
   | @giveUp a₁ a₂ o _ h ih =>
     obtain ⟨moved, s⟩ := ih
