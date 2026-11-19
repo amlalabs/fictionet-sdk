@@ -1,4 +1,5 @@
 import TlsClientMessages
+import TlsEarlyRead
 
 /-! # The client window's record invariant
 
@@ -38,10 +39,10 @@ def HsPhase (p : Phase) : Prop :=
     p = .clientFinished
 
 /-- The phases after the EncryptedExtensions and before EndOfEarlyData can
-have been sent. -/
-def AfterEE (p : Phase) : Prop :=
-  p = .serverAuth ∨ p = .serverCertificate ∨ p = .serverVerify ∨ p = .serverFinished ∨
-    p = .clientStart
+have been sent: the early window, the same phases on both sides. -/
+abbrev AfterEE (p : Phase) : Prop := EarlyWindow p
+
+example (p : Phase) : AfterEE p ↔ EarlyWindow p := Iff.rfl
 
 /-- The handshake messages a client still owes under its handshake key:
 Certificate, CertificateVerify and Finished (RFC 8446 section 2, Figure 1). -/
@@ -143,11 +144,11 @@ def RecordsShape (cfg : Config) (c : State) : Prop :=
 theorem RecordsShape.start (cfg : Config) (now : Nat) :
     RecordsShape cfg ({ nowMs := now } : State) := by
   intro _
-  simp [HsPhase, AfterEE]
+  simp [HsPhase, AfterEE, EarlyWindow]
 
 theorem RecordsShape.erase (cfg : Config) (c : State) : RecordsShape cfg (erase c) := by
   intro _
-  simp [TlsEngine.erase, HsPhase, AfterEE]
+  simp [TlsEngine.erase, HsPhase, AfterEE, EarlyWindow]
 
 theorem RecordsShape.abort {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
     {effects : List Effect} (abort : Abort w k cfg c a d effects) : RecordsShape cfg d := by
@@ -406,7 +407,7 @@ theorem nextPhase_into_afterEE (order : nextPhase w c s m = some p) (after : Aft
     AfterEE c.phase ∨ ∃ es, m = .encryptedExtensions es := by
   cases m <;> cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order <;>
     (try obtain ⟨_, _, rfl⟩ := order) <;>
-    simp_all [AfterEE]
+    simp_all [AfterEE, EarlyWindow]
   all_goals (split at after <;> simp_all)
 
 /-- Into the phases with no early write key: from one, by a message that
@@ -602,7 +603,7 @@ theorem RecordsShape.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State} 
       | none => rfl
       | some t =>
         rcases earlyKeys t hw with old | ⟨ch, q, eq, _⟩
-        · have := h6 (by simp [AfterEE, start]) (by simp [old])
+        · have := h6 (by simp [AfterEE, EarlyWindow, start]) (by simp [old])
           rw [refused] at this; cases this
         · cases eq
     · exact commit_earlyWrite_cleared (Or.inr (Or.inr cleared))
@@ -615,12 +616,12 @@ theorem RecordsShape.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State} 
         rw [commit_earlyAccepted]
         cases m
         case serverHello sh =>
-          cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order; simp_all [AfterEE]
+          cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order; simp_all [AfterEE, EarlyWindow]
         case encryptedExtensions es =>
-          cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order; simp [AfterEE, hph] at before
+          cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order; simp [AfterEE, EarlyWindow, hph] at before
         all_goals exact accepted
       · obtain ⟨_, rfl⟩ := nextPhase_clientHello_sender order
-        simp [AfterEE] at after
+        simp [AfterEE, EarlyWindow] at after
     · rw [commit_earlyAccepted]
       have has := commit_earlyWrite_ee (k := k) (cfg := cfg) (c := c) (s := s) (p := p) some_
       simp [has]
