@@ -5,16 +5,15 @@ import TcpEngineSpec.IssRange
 
 /-!
 Everything a core may read of the spec state at an event's start, as one
-structure (the Fable audit of 2026-11-18, decisions D3 and D9). A core takes
-`Ready c t` and no other spec-only premise.
+structure. A core takes `Ready c t` and no other spec-only premise.
 
 `opened` (a readable state has not taken the peer's FIN) comes from the
 inductive form `Tcb.Opened`: once the peer's FIN is taken the connection is
 in CLOSE-WAIT, CLOSING, LAST-ACK or TIME-WAIT until a flush clears it (RFC
 9293 section 3.10.7.4, eighth step; `takeFin` leaves every readable state).
 `counts` are the bounds the receive cores compute with. Both come from
-`Mid`, which carries `Tcb.Carried` (decision 4); the segment count's bound
-is a premise until the spec lemma that keeps it lands (fork B).
+`Mid`, which carries `Tcb.Carried`, including the segment count and ISS
+range.
 -/
 
 namespace TcpSpec
@@ -59,10 +58,9 @@ structure Ready (c : Choice) (t : Tcb) : Prop where
 most three events past it) and the MSS from `Mid.carried`. -/
 theorem Ready.of_mid {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} {n : Nat}
     (m : Mid P L c e) (st : EStamp e) (p : Positions e.tcb) (clock : e.tcb.now < horizon)
-    (near : e.tcb.Within n) (few : n ≤ 3) (segments : e.tcb.unackedSegments ≤ 2)
-    (iss : e.tcb.IssBelow) : Ready c e.tcb := by
+    (near : e.tcb.Within n) (few : n ≤ 3) : Ready c e.tcb := by
   obtain ⟨⟨stamped, -⟩, S, Y, side⟩ := st
-  obtain ⟨opened, unacked, mss⟩ := m.carried
+  obtain ⟨opened, unacked, mss, segments, iss, -⟩ := m.carried
   exact ⟨m.wf.1, m.allowed, p, clock, stamped.stale, ⟨S, Y, e.ipCapacity, side.1⟩,
     opened.readable, ⟨unacked.bytes_lt near few, segments, mss⟩, iss⟩
 
