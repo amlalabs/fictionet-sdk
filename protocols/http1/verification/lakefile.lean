@@ -40,3 +40,7 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeStartVersion
 
 @[default_target] lean_lib Http1BridgeUriMirror
+
+@[default_target] lean_lib Http1BridgeUriStop
+
+@[default_target] lean_lib Http1BridgeUriStop4
