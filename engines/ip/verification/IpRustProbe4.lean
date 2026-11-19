@@ -797,7 +797,7 @@ theorem admitted_probe6 {cfg : Config} {m m' : Machine} {req : Send} {mtu : Nat}
     (v6 : req.ipv6 = true) (h : Admitted cfg m (.probe req mtu) m') :
     (ProbeSendable cfg m req mtu ∧ ∃ P hop rs, Emits6 m req P ∧
         NextHop cfg m true req.source req.destination req.tos hop rs ∧
-        m' = { IpRust.sent6 cfg m P hop rs with pathMtu := m.putPath (probeEntry cfg m req mtu) } ∧
+        m' = { IpRust.sentWhole6 cfg m P hop rs with pathMtu := m.putPath (probeEntry cfg m req mtu) } ∧
         m'.Fits cfg) ∨
       (¬ ProbeSendable cfg m req mtu ∧ m' = m.emit (.refused req) ∧ m'.Fits cfg) := by
   cases h with
@@ -833,85 +833,6 @@ def SuppliedJumbo6Holds (cfg : IpSpec.Config) : Prop :=
   ∀ (m : IpSpec.Machine) (req : IpSpec.Send), IpSpec.Sendable6 cfg m req →
     65535 < req.payload.length → req.protocol = 0 →
     suppliedJumbo6 req.payload = some req.payload.length
-
-theorem held_is_empty_spec (inst : core.convert.AsRef B (Slice U8)) (h : types.Held B)
-    (hin : HeldIn bytes h) :
-    types.Held.is_empty inst h = ok (decide (held bytes h = [])) := by
-  unfold types.Held.is_empty
-  have l := held_length bytes h hin
-  congr 1
-  rw [Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff, ← List.length_eq_zero_iff, l,
-    UScalar.le_equiv]
-  omega
-
-theorem probe_payload_length6 (inst : core.convert.AsRef B (Slice U8)) (r : engine.Send B)
-    (hin : SendIn bytes r) (small : (held bytes r.payload).length + 8 < 2 ^ 64) :
-    ∃ n, send6.send_payload_length6 inst r = ok n ∧
-      n.val = IpSpec.sendPayloadLength6 (send bytes r) := by
-  obtain ⟨l, hl, hlv⟩ := held_len bytes inst r.payload hin.2
-  unfold send6.send_payload_length6
-  rw [hl, bind_ok]
-  have vp : (send bytes r).payload = held bytes r.payload := rfl
-  have vpr : (send bytes r).protocol = r.protocol.val := rfl
-  by_cases c : 65535 < l.val ∧ r.protocol.val ≠ 0
-  · have c1 : l > 65535#u64 := (UScalar.lt_equiv _ _).mpr (by simp; omega)
-    have c2 : r.protocol ≠ 0#u8 := fun e => c.2 (by rw [e]; rfl)
-    obtain ⟨n, hn, hnv⟩ := ok_of_spec (U64.add_spec (x := l) (y := 8#u64) (by scalar_tac))
-    refine ⟨n, by simp [c1, c2, hn], ?_⟩
-    simp only [IpSpec.sendPayloadLength6, vp, vpr, ← hlv]
-    rw [ite_yes ⟨c.1, c.2⟩]
-    simp at hnv; omega
-  · refine ⟨l, ?_, ?_⟩
-    · simp
-      intro a b
-      exact absurd ⟨a, b⟩ c
-    · simp only [IpSpec.sendPayloadLength6, vp, vpr, ← hlv]
-      rw [ite_no (fun h => c ⟨h.1, h.2⟩)]
-      simp
-
-theorem probe_jumbo_inserted (inst : core.convert.AsRef B (Slice U8)) (r : engine.Send B)
-    (hin : SendIn bytes r) :
-    ∃ b, send6.jumbo_inserted inst r = ok b ∧
-      (b = true ↔ 65535 < (send bytes r).payload.length ∧ (send bytes r).protocol ≠ 0) := by
-  obtain ⟨l, hl, hlv⟩ := held_len bytes inst r.payload hin.2
-  unfold send6.jumbo_inserted
-  rw [hl, bind_ok]
-  refine ⟨_, rfl, ?_⟩
-  have vp : (send bytes r).payload = held bytes r.payload := rfl
-  have vpr : (send bytes r).protocol = r.protocol.val := rfl
-  rw [vp, vpr, ← hlv]
-  simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, gt_iff_lt, UScalar.lt_equiv]
-  constructor
-  · rintro ⟨a, b⟩
-    exact ⟨by simpa using a, fun z => b (UScalar.eq_of_val_eq (by simpa using z))⟩
-  · rintro ⟨a, b⟩
-    exact ⟨by simpa using a, fun z => b (by rw [z]; rfl)⟩
-
-theorem probe_head6 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (s : engine.Ip B Q S F H) (r : engine.Send B) (hin : SendIn bytes r)
-    (dst : U128) (hd : r.destination = .V6 dst) :
-    ∃ h, send.Ip.head_of inst s r 0#u16 0#u32 = ok h ∧ h.source = r.source ∧
-      h.destination = r.destination ∧ h.protocol = r.protocol ∧ h.tos = r.tos ∧
-      h.hop_limit = r.hop_limit.getD s.hop_limit ∧ h.ext6 = .None := by
-  obtain ⟨sl, hsl, -⟩ := held_bytes bytes laws r.options hin.1
-  obtain ⟨a, len, ha, -, -⟩ := options_of_spec sl
-  unfold send.Ip.head_of
-  rw [hd]
-  simp only [types.Address.is_v6, bind_ok, hsl, ha, Bool.true_or]
-  cases r.hop_limit with
-  | none =>
-    refine ⟨⟨r.source, .V6 dst, r.protocol, r.tos, s.hop_limit, true,
-      0#u16, 0#u32, a, len, .None⟩, ?_, rfl, rfl, rfl, rfl, ?_, rfl⟩
-    · simp only [↓reduceIte, bind_ok]
-      rfl
-    · simp only [Option.getD_none]
-  | some v =>
-    refine ⟨⟨r.source, .V6 dst, r.protocol, r.tos, v, true,
-      0#u16, 0#u32, a, len, .None⟩, ?_, rfl, rfl, rfl, rfl, ?_, rfl⟩
-    · simp only [bind_ok]
-      rfl
-    · simp only [Option.getD_some]
 
 /-- `probe_sendable` for a request to an IPv6 destination, at the row
 `path_index` gives, decides `ProbeSendable` of the related state, given
@@ -1020,7 +941,8 @@ theorem probe_sendable6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
     have c5' : 40 ≤ mtu.val := by
       by_contra hc
       exact c5 ((UScalar.lt_equiv _ _).mpr (by simp; omega))
-    obtain ⟨n, hn, hnv⟩ := probe_payload_length6 bytes inst.coreconvertAsRefSelfSliceU8Inst r hin
+    obtain ⟨n, hn, hnv⟩ := send_payload_length6_spec bytes inst.coreconvertAsRefSelfSliceU8Inst r
+      hin.2
       small
     obtain ⟨d4, hd4, hd4v⟩ := ok_of_spec (U64.sub_spec (x := size) (y := 40#u64)
       (by simp; omega))
@@ -1155,8 +1077,10 @@ theorem probe6_refines_of {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
     simp only [IpSpec.probeEntry, IpSpec.Machine.pathEntry, he, Option.getD_some]
   -- The packet.
   obtain ⟨h, hh, hsrc, hdst, hproto, htos, hhop, hext⟩ :=
-    probe_head6 bytes inst laws s r' hin dst hd'
-  obtain ⟨b3, hb3, b3iff⟩ := probe_jumbo_inserted bytes inst.coreconvertAsRefSelfSliceU8Inst r' hin
+    head_of6_spec bytes inst laws s r' hin dst hd'
+  obtain ⟨b3, hb3, b3iff⟩ : ∃ b3, send6.jumbo_inserted inst.coreconvertAsRefSelfSliceU8Inst r' = ok b3 ∧
+      (b3 = true ↔ 65535 < (send bytes r').payload.length ∧ (send bytes r').protocol ≠ 0) :=
+    ⟨_, jumbo_inserted_spec bytes inst.coreconvertAsRefSelfSliceU8Inst r' hin.2, by simp⟩
   let h1 : send.Head := if b3 then { h with ext6 := send.Ext6.Jumbo } else h
   have head1 : (if (isV6 r'.destination && b3) = true then
       (ok { h with ext6 := send.Ext6.Jumbo } : Result send.Head) else ok h) = ok h1 := by
@@ -1208,7 +1132,7 @@ theorem probe6_refines_of {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
         obtain ⟨st, len⟩ := IpSpec.putPath_same_size hat' on rel.onePath (some m.now)
           (some mtu.val)
         exact nofit P' hop rs e' nh' ((IpSpec.fits_paths (conf s.config Q S F H)
-          (sent6 (conf s.config Q S F H) m P' hop rs) _ st len).mp fits)
+          (sentWhole6 (conf s.config Q S F H) m P' hop rs) _ st len).mp fits)
       · exact nps ps
 
 /-- `probe` on any request, of either family: the spec's `UpperStep` for
@@ -1235,10 +1159,6 @@ end IpRust
 
 #print axioms IpSpec.probeSendable6_iff
 #print axioms IpSpec.admitted_probe6
-#print axioms IpRust.held_is_empty_spec
-#print axioms IpRust.probe_payload_length6
-#print axioms IpRust.probe_jumbo_inserted
-#print axioms IpRust.probe_head6
 #print axioms IpRust.probe_sendable6_spec
 #print axioms IpRust.probe6_refines_of
 #print axioms IpRust.probe_refines_of
