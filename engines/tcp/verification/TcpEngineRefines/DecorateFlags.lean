@@ -40,38 +40,18 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 theorem payload_empty_spec (W : World B S) (p : types.Payload B)
     (exact : PayloadExact W.view p) :
     types.Payload.is_empty W.asRef p = ok (payload W.view p).isEmpty := by
-  obtain ⟨h1, h2, hm⟩ := exact
-  unfold types.Payload.is_empty types.Payload.len
-  simp only [OctetsProofs.len_spec, bind_ok]
-  have hsum : (OctetsProofs.length p.first).val + (OctetsProofs.length p.second).val ≤
-      Usize.max := by
-    rw [h1, h2]
-    simpa [payload] using hm
-  obtain ⟨n, hn, hnv⟩ := TableProofs.ok_of_spec
-    (Usize.add_spec (x := OctetsProofs.length p.first) (y := OctetsProofs.length p.second) hsum)
-  simp only [hn, bind_ok]
-  have key : n = 0#usize ↔ (payload W.view p).isEmpty = true := by
-    have hl : (payload W.view p).length =
-        (octets W.view p.first).length + (octets W.view p.second).length := by
-      simp [payload]
-    rw [List.isEmpty_iff, ← List.length_eq_zero_iff, hl]
-    constructor
-    · intro e
-      have : n.val = 0 := by rw [e]; rfl
-      omega
-    · intro e
-      apply UScalar.eq_of_val_eq
-      rw [hnv]
-      show _ = 0
-      omega
+  obtain ⟨h1, h2⟩ := exact
+  unfold types.Payload.is_empty
+  simp only [byte_stream.octets.Octets.is_empty, OctetsProofs.len_spec, bind_ok]
+  have zero : ∀ x : Usize, x = 0#usize ↔ x.val = 0 := fun x =>
+    ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq (by rw [e]; rfl)⟩
+  have hl : (payload W.view p).length =
+      (octets W.view p.first).length + (octets W.view p.second).length := by
+    simp [payload]
   congr 1
-  cases hb : (payload W.view p).isEmpty
-  · simp only [decide_eq_false_iff_not]
-    intro e
-    rw [key.mp e] at hb
-    cases hb
-  · simp only [decide_eq_true_eq]
-    exact key.mpr hb
+  rw [Bool.eq_iff_iff, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, zero, zero,
+    h1, h2, List.isEmpty_iff, ← List.length_eq_zero_iff, hl]
+  omega
 
 /-- RFC 3168 section 6.1.5: `new_data` is `TcpSpec.newData`, from the
 before-event fields (`BeforeRel`), the queue after the event (`SentView`,

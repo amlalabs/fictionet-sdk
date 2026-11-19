@@ -73,7 +73,7 @@ theorem answer_core (W : World B S)
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (n : types.Notice B) :
     ∃ s', rules.Tcp.tell W.asRef W.asMut W.clone W.services s n = ok s' ∧
       Mid W s' a t [] [notice W.view n] := by
-  obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice n) (by simp)
+  obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice n) (by simp) (by simp)
   exact ⟨s', by simp only [rules.Tcp.tell, hp], m⟩
 
 /-- A taken write: the engine with the pushed ranges, the larger unsent
@@ -125,8 +125,10 @@ theorem write_mid (W : World B S)
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
           deferred := b.deferred
+          deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits

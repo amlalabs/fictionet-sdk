@@ -7,12 +7,12 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.endpoints_One
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.table_Table
-public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
 public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.IP_WORK
 public import FictionetEngineTcp.Groups.host_TcpHost_release
 public import FictionetEngineTcp.Groups.Tcp_settle_loop0
@@ -48,7 +48,9 @@ def Tcp.room_above
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result Bool
   := do
-  let b ← control.Tcb.spent self.tcb
+  let b ←
+    Tcp.spent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
   let b1 ←
     Tcp.output_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self

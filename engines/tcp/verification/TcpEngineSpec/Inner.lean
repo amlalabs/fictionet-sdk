@@ -22,8 +22,10 @@ margin (`Within 1` before it, plus the clock's poll), which leaves four
 moves inside one event; a composite sub-function with its own `Moves` lemma
 (`receiveSynchronized_moves`, `receiveSegment_moves`) counts as one.
 
-`Ready`'s `stale` and `side` are not here: they are facts about a finished
-step (EStamp), and `dispatch` alone does not keep `stale`.
+`dispatch` alone does not keep `Ready.stale`. The send invariant is also
+absent: the unrestricted sub-function contracts do not all preserve it.
+`InnerSide` gives a checked counterexample and the additional preservation
+lemmas for the functions that do.
 -/
 
 namespace TcpSpec
@@ -46,9 +48,18 @@ structure Inner (c : Choice) (n : Nat) (t : Tcb) : Prop where
   few : n ≤ innerSlack
   clock : t.now < horizon
   carried : t.Carried
-  segments : t.unackedSegments ≤ 2
-  iss : t.IssBelow
-  sack : t.SackSafe
+
+theorem Inner.segments {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.unackedSegments ≤ 2 := i.carried.2.2.2.1
+
+theorem Inner.iss {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.IssBelow := i.carried.2.2.2.2.1
+
+theorem Inner.sack {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.SackSafe := i.carried.2.2.2.2.2.1
+
+theorem Inner.deferredMore {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.DeferredMore := i.carried.2.2.2.2.2.2
 
 /-- The fields `Inner` reads that no sub-function of an event changes: the
 clock (only `advance` moves it) and the timer slack (`Allowed`). -/
@@ -83,7 +94,7 @@ theorem Inner.positions {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) : Pos
 /-- The octets counted for the delayed ACK are at most RCV.NXT, below
 `2^62` up to six cycles past the margin. -/
 theorem Inner.counts {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) : t.Counts := by
-  refine ⟨?_, i.segments, i.carried.2.2⟩
+  refine ⟨?_, i.segments, i.carried.2.2.1⟩
   have w := i.within.2
   rw [horizon_margin] at w
   have few := i.few
@@ -108,6 +119,9 @@ theorem Inner.mono {c : Choice} {n m : Nat} {t : Tcb} (i : Inner c n t) (le : n 
     (few : m ≤ innerSlack) : Inner c m t :=
   { i with within := i.within.mono le, few }
 
+theorem Inner.up {c : Choice} {n m : Nat} {t : Tcb} (i : Inner c n t) (le : n ≤ m)
+    (few : m ≤ innerSlack) : Inner c m t := i.mono le few
+
 /-! ## Building `Inner` -/
 
 /-- `Inner` at an event's start, from the machine's invariants between the
@@ -115,26 +129,22 @@ parts of a step (`Mid`, which carries `Tcb.Carried`) and the spec facts the
 step carries beside it. -/
 theorem Inner.of_mid {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} {n : Nat}
     (m : Mid P L c e) (p : Positions e.tcb) (clock : e.tcb.now < horizon) (near : e.tcb.Within n)
-    (few : n ≤ innerSlack) (segments : e.tcb.unackedSegments ≤ 2) (iss : e.tcb.IssBelow)
-    (sack : e.tcb.SackSafe) : Inner c n e.tcb :=
-  ⟨m.wf.1, m.allowed, p.base, p.sendCapacity, p.peerWindow, near, few, clock, m.carried, segments,
-    iss, sack⟩
+    (few : n ≤ innerSlack) : Inner c n e.tcb :=
+  ⟨m.wf.1, m.allowed, p.base, p.sendCapacity, p.peerWindow, near, few, clock, m.carried⟩
 
-/-- `Inner` from `Ready`, the slack, and the two inductive facts `Ready`
-reads only in their derived form. -/
+/-- `Inner` from `Ready`, the slack, and the inductive facts the machine carries. -/
 theorem Inner.of_ready {c : Choice} {t : Tcb} {n : Nat} (r : Ready c t) (near : t.Within n)
-    (few : n ≤ innerSlack) (carried : t.Carried) (sack : t.SackSafe) : Inner c n t :=
+    (few : n ≤ innerSlack) (carried : t.Carried) : Inner c n t :=
   ⟨r.wf, r.allowed, r.positions.base, r.positions.sendCapacity, r.positions.peerWindow, near, few,
-    r.clock, carried, r.counts.2.1, r.iss, sack⟩
+    r.clock, carried⟩
 
 /-- A sub-function that moves no position keeps `Inner` at the same slack. -/
 theorem Inner.keep {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (wf : u.Wf) (k : Kept t u)
-    (frame : t.Frame u) (carried : u.Carried) (segments : u.unackedSegments ≤ 2)
-    (iss : u.IssBelow) (sack : u.SackSafe) : Inner c n u := by
+    (frame : t.Frame u) (carried : u.Carried) : Inner c n u := by
   obtain ⟨rcv, snd, wnd, cap⟩ := k
   refine ⟨wf, ?_, by rw [rcv]; exact i.base, by rw [cap]; exact i.capacity,
     by rw [wnd]; exact i.peerWindow, i.within.congr rcv snd, i.few, by rw [frame.1]; exact i.clock,
-    carried, segments, iss, sack⟩
+    carried⟩
   intro d hd
   rw [frame.2]
   exact i.allowed d hd
@@ -142,8 +152,7 @@ theorem Inner.keep {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (wf : u.
 /-- A sub-function that moves the positions by at most one cycle keeps
 `Inner` with one more cycle of slack. -/
 theorem Inner.move {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (room : n < innerSlack)
-    (wf : u.Wf) (m : Moves t u) (frame : t.Frame u) (carried : u.Carried)
-    (segments : u.unackedSegments ≤ 2) (iss : u.IssBelow) (sack : u.SackSafe) :
+    (wf : u.Wf) (m : Moves t u) (frame : t.Frame u) (carried : u.Carried) :
     Inner c (n + 1) u := by
   have w := i.within
   unfold Tcb.Within at w
@@ -170,7 +179,7 @@ theorem Inner.move {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (room : 
     · rcases sndB with h | h <;> omega
     · rcases rcvB with h | h <;> omega
   refine ⟨wf, ?_, m.base, by rw [m.sendCapacity]; exact i.capacity, m.sndWindow, within, room,
-    by rw [frame.1]; exact i.clock, carried, segments, iss, sack⟩
+    by rw [frame.1]; exact i.clock, carried⟩
   intro d hd
   rw [frame.2]
   exact i.allowed d hd
@@ -178,6 +187,7 @@ theorem Inner.move {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (room : 
 #print axioms Positions.of_within
 #print axioms Inner.positions
 #print axioms Inner.counts
+#print axioms Inner.up
 #print axioms Inner.of_mid
 #print axioms Inner.of_ready
 #print axioms Inner.keep
