@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineUdp.Groups.Command
+public import FictionetCore.Groups.stack_Down
 public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Udp_user_room
+public import FictionetEngineUdp.Groups.Command
 public import FictionetEngineUdp.Groups.Udp_command
+public import FictionetEngineUdp.Groups.Udp_user_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,15 +26,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{impl fictionet_core::SM<fictionet_engine_udp::Command<B>> for fictionet_engine_udp::Udp<P, B, N, M>}::step]:
-    Source: 'engines/udp/src/lib.rs'
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::SM<fictionet_core::stack::Down<fictionet_engine_udp::Command<B>>> for fictionet_engine_udp::Udp<P, B, N, M>}::step]:
+    Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
-def Udp.Insts.Fictionet_coreSMCommand.step
+def Udp.Insts.Fictionet_coreSMDownCommand.step
   {P : Type _} {B : Type _} {I : Type _} {N : Std.Usize} {M : Std.Usize}
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (fictionet_coreSourceICommandInst : fictionet_core.Source I (Command B))
-  (self : Udp P B N M) (now : fictionet_core.Time) (inputs : I) :
+  (fictionet_coreSourceIDownCommandInst : fictionet_core.Source I
+  (fictionet_core.stack.Down (Command B))) (self : Udp P B N M)
+  (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (Udp P B N M) × I)
   := do
   let b ←
@@ -41,13 +43,13 @@ def Udp.Insts.Fictionet_coreSMCommand.step
       self
   if b
   then
-    let (o, inputs1) ← fictionet_coreSourceICommandInst.next inputs
+    let (o, inputs1) ← fictionet_coreSourceIDownCommandInst.next inputs
     match o with
     | none => ok (none, self, inputs1)
-    | some command =>
+    | some d =>
       let self1 ←
         Udp.command fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-          self command
+          self d
       ok (some now, self1, inputs1)
   else ok (none, self, inputs)
 

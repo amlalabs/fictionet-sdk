@@ -30,6 +30,10 @@ pub use fictionet_core::net::Address;
 use fictionet_core::{Piece, Queue, SM, Source, Time};
 use fictionet_proto_udp::udp::{self, HEADER_LEN};
 
+mod layer;
+
+pub use layer::HostUp;
+
 /// Whether `a` and `b` are both IPv4 or both IPv6.
 const fn same_family(a: &Address, b: &Address) -> bool {
     a.is_v4() == b.is_v4()
@@ -397,6 +401,9 @@ pub struct Udp<P, B, const N: usize, const M: usize> {
     report: Option<Datagram<B>>,
     /// The Port Unreachable report goes before a waiting request.
     report_turn: bool,
+    /// The row the upward search for a delivery starts at: the one after
+    /// the row that gave last, so the bindings take turns.
+    next_row: usize,
     drops: [u64; 14],
 }
 
@@ -514,6 +521,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             pending: None,
             report: None,
             report_turn: false,
+            next_row: 0,
             drops: [0; 14],
         })
     }
@@ -941,11 +949,21 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
     }
 
+    /// The answer to the last command, given once.
+    pub const fn answer(&mut self) -> Option<Answer> {
+        self.answer.take()
+    }
+
     /// The next delivery for binding `b`, in arrival order.
     pub fn read(&mut self, b: &Binding) -> Option<Delivery<B>> {
         let Some(at) = self.bindings.find(b) else {
             return None;
         };
+        self.take(at)
+    }
+
+    /// The next delivery of row `at`, in arrival order.
+    fn take(&mut self, at: usize) -> Option<Delivery<B>> {
         let Some(delivery) = self.inboxes[at].pop() else {
             return None;
         };
@@ -956,66 +974,6 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             }
         }
         Some(delivery)
-    }
-}
-
-/// Datagrams and ICMP errors from IP. A datagram engine takes every input:
-/// what it cannot keep it drops and counts.
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> SM<IpInput<B>> for Udp<P, B, N, M> {
-    fn step<I: Source<IpInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut took = false;
-        while let Some(input) = inputs.next() {
-            self.ip_input(input);
-            took = true;
-        }
-        if took { Some(now) } else { None }
-    }
-}
-
-/// Commands from applications, one at a time: a command is taken only when
-/// no command and no answer waits.
-impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> SM<Command<B>> for Udp<P, B, N, M> {
-    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if !self.user_room() {
-            return None;
-        }
-        match inputs.next() {
-            Some(command) => {
-                self.command(command);
-                Some(now)
-            }
-            None => None,
-        }
-    }
-}
-
-/// The answer to the last command.
-impl<P, B, const N: usize, const M: usize> Source<Answer> for Udp<P, B, N, M> {
-    fn next(&mut self) -> Option<Answer> {
-        self.answer.take()
-    }
-}
-
-/// What goes to IP. A waiting request and a Port Unreachable report take
-/// turns, so neither starves the other.
-impl<P, B, const N: usize, const M: usize> Source<IpOutput<B>> for Udp<P, B, N, M> {
-    fn next(&mut self) -> Option<IpOutput<B>> {
-        let report_first = self.report_turn | self.pending.is_none();
-        if report_first && let Some(r) = self.report.take() {
-            self.report_turn = false;
-            return Some(IpOutput::PortUnreachable(r));
-        }
-        match self.pending.take() {
-            Some(Request::Send(o)) => {
-                self.report_turn = true;
-                Some(IpOutput::Send(o))
-            }
-            Some(Request::Advise(a)) => {
-                self.report_turn = true;
-                Some(IpOutput::Advise(a))
-            }
-            None => None,
-        }
     }
 }
 

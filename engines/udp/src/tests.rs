@@ -1,4 +1,5 @@
 use super::*;
+use fictionet_core::{Down, Holds, Room, Up, Wake};
 use std::vec::Vec;
 
 struct Host;
@@ -36,9 +37,31 @@ fn engine() -> Engine {
 }
 
 fn command(udp: &mut Engine, c: Command<Vec<u8>>) -> Option<Answer> {
-    let mut one = fictionet_core::FromIter(std::iter::once(c));
-    SM::<Command<Vec<u8>>>::step(udp, Time(0), &mut one);
-    Source::<Answer>::next(udp)
+    let mut one = fictionet_core::FromIter(std::iter::once(Down(c)));
+    SM::<Down<Command<Vec<u8>>>>::step(udp, Time(0), &mut one);
+    answer(udp)
+}
+
+/// The answer waiting, if any, pulled from the upward source. An answer
+/// goes up before any delivery, so a delivery here is a fault.
+fn answer<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize>(
+    udp: &mut Udp<P, B, N, M>,
+) -> Option<Answer> {
+    if udp.answer.is_none() {
+        return None;
+    }
+    match Source::<Up<HostUp<B>>>::next(udp) {
+        Some(Up(HostUp::Answer(a))) => Some(a),
+        Some(Up(HostUp::Delivery { .. })) => panic!("a delivery went up before the answer"),
+        None => None,
+    }
+}
+
+/// The next request for IP, if any.
+fn to_ip<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize>(
+    udp: &mut Udp<P, B, N, M>,
+) -> Option<IpOutput<B>> {
+    Source::<Down<IpOutput<B>>>::next(udp).map(|Down(o)| o)
 }
 
 fn bind(udp: &mut Engine, port: u16) -> Result<Binding, BindError> {
@@ -71,7 +94,7 @@ fn send(from: Binding, to: Address, port: u16, data: &[u8]) -> Command<Vec<u8>> 
 }
 
 fn wire(udp: &mut Engine) -> (Address, Address, Vec<u8>) {
-    match Source::<IpOutput<Vec<u8>>>::next(udp) {
+    match to_ip(udp) {
         Some(IpOutput::Send(o)) => {
             let mut bytes = o.header.to_vec();
             bytes.extend_from_slice(&o.payload);
@@ -92,8 +115,8 @@ fn arrive(udp: &mut Engine, source: Address, destination: Address, bytes: Vec<u8
         reply_allowed: true,
         directed_broadcast: false,
     };
-    let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
-    SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one);
+    let mut one = fictionet_core::FromIter(std::iter::once(Up(IpInput::Datagram(datagram))));
+    SM::<Up<IpInput<Vec<u8>>>>::step(udp, Time(0), &mut one);
 }
 
 #[test]
@@ -106,8 +129,8 @@ fn diagnostic_counts_wrap_without_blocking_or_changing_other_reasons() {
 
     assert_eq!(udp.drops(DropReason::FamilyMismatch), 0);
     assert_eq!(udp.drops(DropReason::BadChecksum), 7);
-    assert!(Source::<Answer>::next(&mut udp).is_none());
-    assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+    assert!(answer(&mut udp).is_none());
+    assert!(to_ip(&mut udp).is_none());
 
     arrive(&mut udp, Address::V6(1), HERE, Vec::new());
     assert_eq!(udp.drops(DropReason::FamilyMismatch), 1);
@@ -183,8 +206,8 @@ fn icmp(udp: &mut Engine, kind: u8, port: u16) {
         remote: THERE,
         quoted: [p0, p1, 0, 53, 0, 8, 0, 0].to_vec(),
     };
-    let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Icmp(error)));
-    SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one);
+    let mut one = fictionet_core::FromIter(std::iter::once(Up(IpInput::Icmp(error))));
+    SM::<Up<IpInput<Vec<u8>>>>::step(udp, Time(0), &mut one);
 }
 
 #[test]
@@ -270,9 +293,9 @@ fn a_withdrawn_address_sends_nothing_more_and_a_new_one_is_used() {
     };
     let mut udp: Udp<Lease, Vec<u8>, 2, 5> = Udp::new(config, Lease(HERE)).expect("valid");
     let call = |udp: &mut Udp<Lease, Vec<u8>, 2, 5>, c: Command<Vec<u8>>| {
-        let mut one = fictionet_core::FromIter(std::iter::once(c));
-        SM::<Command<Vec<u8>>>::step(udp, Time(0), &mut one);
-        Source::<Answer>::next(udp)
+        let mut one = fictionet_core::FromIter(std::iter::once(Down(c)));
+        SM::<Down<Command<Vec<u8>>>>::step(udp, Time(0), &mut one);
+        answer(udp)
     };
     let Some(Answer::Bound {
         result: Ok(any), ..
@@ -312,7 +335,7 @@ fn a_withdrawn_address_sends_nothing_more_and_a_new_one_is_used() {
 
     udp.set_ip(Lease(next));
 
-    assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+    assert!(to_ip(&mut udp).is_none());
     assert_eq!(udp.drops(DropReason::SourceWithdrawn), 1);
     assert!(matches!(
         call(&mut udp, Command::SourceAddress { remote: THERE, tos: 0 }),
@@ -327,14 +350,14 @@ fn a_withdrawn_address_sends_nothing_more_and_a_new_one_is_used() {
         Some(Answer::Sent(Ok(a))) if a == next
     ));
     assert!(matches!(
-        Source::<IpOutput<Vec<u8>>>::next(&mut udp),
+        to_ip(&mut udp),
         Some(IpOutput::Send(o)) if o.source == next
     ));
     assert!(matches!(udp.read(&any), Some(Delivery::Datagram(r)) if r.source_port == 8));
 }
 
 fn loop_back(udp: &mut Udp<Lease, Vec<u8>, 2, 5>) {
-    let Some(IpOutput::Send(outgoing)) = Source::<IpOutput<Vec<u8>>>::next(udp) else {
+    let Some(IpOutput::Send(outgoing)) = to_ip(udp) else {
         panic!("a send goes to IP");
     };
     let mut looped = outgoing.header.to_vec();
@@ -349,8 +372,8 @@ fn loop_back(udp: &mut Udp<Lease, Vec<u8>, 2, 5>) {
         reply_allowed: true,
         directed_broadcast: false,
     };
-    let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
-    SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one);
+    let mut one = fictionet_core::FromIter(std::iter::once(Up(IpInput::Datagram(datagram))));
+    SM::<Up<IpInput<Vec<u8>>>>::step(udp, Time(0), &mut one);
 }
 
 /// The octets of one block of a pool of fixed blocks: however few octets a
@@ -380,12 +403,12 @@ fn the_receive_budget_counts_the_udp_length_and_the_block_moves_whole() {
         require_checksum: false,
     };
     let mut udp: Udp<Host, Block, 2, 16> = Udp::new(config, Host).expect("valid");
-    let mut one = fictionet_core::FromIter(std::iter::once(Command::Bind {
+    let mut one = fictionet_core::FromIter(std::iter::once(Down(Command::Bind {
         address: None,
         port: 9,
-    }));
-    SM::<Command<Block>>::step(&mut udp, Time(0), &mut one);
-    let Some(Answer::Bound { result: Ok(to), .. }) = Source::<Answer>::next(&mut udp) else {
+    })));
+    SM::<Down<Command<Block>>>::step(&mut udp, Time(0), &mut one);
+    let Some(Answer::Bound { result: Ok(to), .. }) = answer(&mut udp) else {
         panic!("bound");
     };
     // A UDP Length of 60 in 100 octets IP handed up, in a block of 2048.
@@ -409,8 +432,8 @@ fn the_receive_budget_counts_the_udp_length_and_the_block_moves_whole() {
             reply_allowed: true,
             directed_broadcast: false,
         };
-        let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
-        SM::<IpInput<Block>>::step(&mut udp, Time(0), &mut one);
+        let mut one = fictionet_core::FromIter(std::iter::once(Up(IpInput::Datagram(datagram))));
+        SM::<Up<IpInput<Block>>>::step(&mut udp, Time(0), &mut one);
     }
     // Two UDP Lengths fit the budget of 120; two visible lengths would not.
     assert_eq!(udp.drops(DropReason::Full), 1);
@@ -424,4 +447,76 @@ fn the_receive_budget_counts_the_udp_length_and_the_block_moves_whole() {
         }
     }
     assert!(udp.read(&to).is_none());
+}
+
+/// A datagram for `port` with no checksum and one data octet, `tag`.
+fn datagram_to(port: u16, tag: u8) -> Vec<u8> {
+    let [high, low] = port.to_be_bytes();
+    std::vec![0, 7, high, low, 0, 9, 0, 0, tag]
+}
+
+/// The binding and data octet of the next delivery going up.
+fn delivered(udp: &mut Engine) -> Option<(u16, u8)> {
+    match Source::<Up<HostUp<Vec<u8>>>>::next(udp) {
+        Some(Up(HostUp::Delivery {
+            binding,
+            delivery: Delivery::Datagram(r),
+        })) => Some((binding.port, r.bytes[r.data.start])),
+        Some(_) => panic!("only datagrams wait"),
+        None => None,
+    }
+}
+
+#[test]
+fn deliveries_go_up_with_their_binding_and_the_bindings_take_turns() {
+    let mut udp = engine();
+    let first = bind(&mut udp, 7000).expect("free");
+    let second = bind(&mut udp, 7001).expect("free");
+    arrive(&mut udp, THERE, HERE, datagram_to(first.port, 1));
+    arrive(&mut udp, THERE, HERE, datagram_to(first.port, 2));
+    arrive(&mut udp, THERE, HERE, datagram_to(second.port, 3));
+    arrive(&mut udp, THERE, HERE, datagram_to(second.port, 4));
+    assert!(Holds::<Up<HostUp<Vec<u8>>>>::holds(&udp));
+    assert_eq!(delivered(&mut udp), Some((7000, 1)));
+    assert_eq!(delivered(&mut udp), Some((7001, 3)));
+    assert_eq!(delivered(&mut udp), Some((7000, 2)));
+    assert_eq!(delivered(&mut udp), Some((7001, 4)));
+    assert_eq!(delivered(&mut udp), None);
+    assert!(!Holds::<Up<HostUp<Vec<u8>>>>::holds(&udp));
+    assert!(udp.read(&first).is_none());
+}
+
+#[test]
+fn a_waiting_answer_or_request_closes_the_room_for_commands() {
+    let mut udp = engine();
+    assert!(Room::<Down<Command<Vec<u8>>>>::room(&udp));
+    let mut one = fictionet_core::FromIter(std::iter::once(Down(Command::Bind {
+        address: None,
+        port: 7000,
+    })));
+    assert_eq!(
+        SM::<Down<Command<Vec<u8>>>>::step(&mut udp, Time(5), &mut one),
+        Some(Time(5))
+    );
+    assert!(!Room::<Down<Command<Vec<u8>>>>::room(&udp));
+    assert!(Holds::<Up<HostUp<Vec<u8>>>>::holds(&udp));
+    let Some(Answer::Bound {
+        result: Ok(from), ..
+    }) = answer(&mut udp)
+    else {
+        panic!("bound");
+    };
+    assert!(Room::<Down<Command<Vec<u8>>>>::room(&udp));
+    assert!(command(&mut udp, send(from, THERE, 9, b"x")).is_some());
+    assert!(!Room::<Down<Command<Vec<u8>>>>::room(&udp));
+    assert!(Holds::<Down<IpOutput<Vec<u8>>>>::holds(&udp));
+    let mut more = fictionet_core::FromIter(std::iter::once(Down(Command::Unbind(from))));
+    assert_eq!(
+        SM::<Down<Command<Vec<u8>>>>::step(&mut udp, Time(6), &mut more),
+        None
+    );
+    assert!(wire(&mut udp).2.ends_with(b"x"));
+    assert!(!Holds::<Down<IpOutput<Vec<u8>>>>::holds(&udp));
+    assert!(Room::<Down<Command<Vec<u8>>>>::room(&udp));
+    assert_eq!(Wake::wake(&udp), None);
 }

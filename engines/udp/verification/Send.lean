@@ -197,14 +197,14 @@ theorem user_step_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
     (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a)
     (hip : IpLaw ipI s.ip a.addresses a.ip) (c : Command B) (room : UdpSpec.userRoom a = true)
-    {I : Type} (src : fictionet_core.Source I (Command B)) (now : fictionet_core.Time) (i i' : I)
+    {I : Type} (src : fictionet_core.Source I (fictionet_core.stack.Down (Command B))) (now : fictionet_core.Time) (i i' : I)
     (hn : src.next i = ok (some c, i')) :
-    ∃ s' a', Udp.Insts.Fictionet_coreSMCommand.step ipI asRef src s now i =
+    ∃ s' a', Udp.Insts.Fictionet_coreSMDownCommand.step ipI asRef src s now i =
         ok (some now, s', i') ∧ Rel bytes s' a' ∧
       UdpSpec.Transition a (.userStep (some (UdpCommands.commandOf bytes c))) (.stepped true) a' ∧
       s'.ip = s.ip := by
   obtain ⟨s', a', hs, hrel, ht, hsip⟩ := command_refines bytes ipI asRef hasRef s a h hip c room
-  exact ⟨s', a', by simp [Udp.Insts.Fictionet_coreSMCommand.step,
+  exact ⟨s', a', by simp [Udp.Insts.Fictionet_coreSMDownCommand.step,
     UdpCommands.user_room_refines bytes ipI asRef s a h, room, hn, hs], hrel, ht, hsip⟩
 
 /-- Protocol and engine joined, for sending: a send the engine accepts
