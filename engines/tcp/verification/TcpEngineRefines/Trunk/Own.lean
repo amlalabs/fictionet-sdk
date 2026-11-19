@@ -15,10 +15,11 @@ run three events of the engine's own (lib.rs `poll_event`, `dispatch_event`,
 `rules::deliver`), then `finalize`, and read two values on the way
 (`dispatch_count`, `dispatch_would`). This file proves each event from its
 core's contract (`Contracts.lean`) and the finalizer's (`FinalizeContract`),
-and the two reads.
+and `dispatch_would` (`WouldRead`); `dispatch_count` (`CountRead`) is
+`count_read` in `Send/Dispatch.lean`.
 
-The idle restart (RFC 5681 section 4.1) the two reads compute before they
-look at the windows is `TcpSpec.restarted` (`restart_spec`); the engine
+The idle restart (RFC 5681 section 4.1) both reads compute before they
+look at the windows is `TcpSpec.restarted` (`own_restart_spec`); the engine
 restores its congestion state after, so each read leaves the engine as it was.
 
 Every event starts from `Rel`, so its core starts from `Rel.mid` with the
@@ -103,7 +104,7 @@ theorem Mid.shell {W : World B S}
 /-- RFC 5681 section 4.1: the idle restart the engine computes before a send
 (`dispatch_count`, `dispatch_would`) is `TcpSpec.restarted`, and the engine
 with it is related to the restarted TCB. -/
-theorem restart_spec (W : World B S)
+theorem own_restart_spec (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) :
     ∃ idle rto c, control.sub0 s.tcb.now s.tcb.last_sent_at = ok idle ∧
@@ -130,36 +131,7 @@ theorem restart_spec (W : World B S)
   exact ⟨idle, x, c, hi, hx, hc, rt,
     mid_tcb mid rt k (fun base text sh => SendShape.keep k rfl base text sh)⟩
 
-/-! ## The two reads -/
-
-/-- `dispatch_count` is the spec's `ownCount` and leaves the engine as it
-was (RFC 9293 section 3.8.6.2.1, RFC 5681 sections 3.2 and 4.1): as much as
-both windows, the unsent text and one segment allow, after the idle
-restart. -/
-theorem count_read (W : World B S) :
-    CountRead W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a P L rel m _
-  obtain ⟨mid0, -⟩ := rel.mid
-  obtain ⟨idle, rto, c, hi, hr, hc, r1, mid1⟩ := restart_spec W mid0
-  obtain ⟨x, hx, hxv⟩ := usable_right_spec r1 rel.positions.sendWindow
-  obtain ⟨rm, hrm, hrmv⟩ := TableProofs.ok_of_spec (sub0_spec x s.tcb.snd_next)
-  have above : ∀ e ∈ (TcpSpec.restarted a.engine.tcb a.choice).held,
-      (TcpSpec.restarted a.engine.tcb a.choice).rcvNext < e.1 :=
-    fun e he => (m.wf.1.2.2.1.2.2.2.2.1 e he).1
-  obtain ⟨pl, hpl, hplv⟩ := payload_limit_spec W mid1.body mid1.frame.serves above
-  obtain ⟨i2, hi2, hi2v⟩ := TableProofs.ok_of_spec (min64_spec s.unsent pl)
-  obtain ⟨cnt, hcnt, hcntv⟩ := TableProofs.ok_of_spec (min64_spec rm i2)
-  refine ⟨cnt, ?_, ?_⟩
-  · unfold Tcp.dispatch_count
-    simp only [hi, hr, hc, hx, hrm, hpl, hi2, hcnt, bind_ok]
-  · have hn : ((s.tcb.snd_next.val : Nat) : Int) = (TcpSpec.restarted a.engine.tcb a.choice).sndNext :=
-      rel.body.tcb.sndNext
-    obtain ⟨-, -, -, -, hlen, -⟩ := rel.body.send
-    have hu : s.unsent.val = (TcpSpec.restarted a.engine.tcb a.choice).unsent.length := hlen
-    unfold TcpSpec.ownCount
-    dsimp only
-    rw [hcntv, hrmv, hi2v, hplv, hu]
-    omega
+/-! ## The send read -/
 
 /-- `dispatch_would` of the engine's count is the spec's `ownWould` and
 leaves the engine as it was (RFC 9293 sections 3.8.6.2.1 and 3.10.4): the
@@ -176,7 +148,7 @@ theorem would_read (W : World B S)
   rw [fr, bind_ok]
   cases hf : TcpSpec.finReady a.engine.tcb
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨idle, rto, c, hi, hr, hc, r1, mid1⟩ := restart_spec W mid0
+    obtain ⟨idle, rto, c, hi, hr, hc, r1, mid1⟩ := own_restart_spec W mid0
     have ins := (start_inside m st rel.positions rel.body.clock room.1).restarted a.choice
     obtain ⟨b2, hb2, iff⟩ := may _ a 0 _ [] count mid1 ins
     rw [hi, bind_ok, hr, bind_ok, hc, bind_ok, sending_spec r1, bind_ok, hb2, bind_ok]
@@ -319,8 +291,7 @@ theorem poll_event (W : World B S)
 
 #print axioms advance_now
 #print axioms idle_restart_capped
-#print axioms restart_spec
-#print axioms count_read
+#print axioms own_restart_spec
 #print axioms would_read
 #print axioms own_finalize
 #print axioms deliver_event
