@@ -1208,7 +1208,8 @@ theorem finish_effects_spec (W : World B S)
           releasing := 0#usize } R1.1 :=
       ⟨g1.body.clear_release hz, g1.serves, g1.keeps, g1.honored, g1.hist⟩
     -- The rooms for the staged loop, after the release loop's items.
-    have c1 := (fold_counts W.pair t0 st _ st []).1
+    have c1 := (fold_counts W.pair t0 st ((taken s.deferred s.releasing).map
+      (fun p => TcpSpec.Effect.segment (segment W.view p))) st []).1
     rw [← hR1] at c1
     have lx : xs1.length = xs.length + (taken s.deferred s.releasing).length := by
       have e := congrArg List.length out1.ip
@@ -1217,7 +1218,10 @@ theorem finish_effects_spec (W : World B S)
       simp only [List.flatMap_nil, List.length_nil, Nat.zero_add]
       rw [← rcount, hrel, releasedFx]
     obtain ⟨tc, sr, ip', user', fx', xs', ys', hl2, g3, hip2, huser2, out2⟩ :=
-      finish_effects_loop2_spec W start br pg _ _ s.fx_len.val _ 0#usize (taken s.fx s.fx_len) R1.1
+      finish_effects_loop2_spec W start br pg _ _ s.fx_len.val
+        { s with
+          tcb := tc1, sent := sr1, ip := ip1, deferred := dfr, deferred_len := 0#usize,
+          releasing := 0#usize } 0#usize (taken s.fx s.fx_len) R1.1
         xs1 ys R1.2 (R1.2.any (TcpSpec.carriesAck st.rcvNext)) (by simp) (by simp) le
         items segs g2 hip1 huser out1 (by rw [lx]; omega) (by omega)
     rw [hfe]
