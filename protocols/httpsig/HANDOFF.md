@@ -92,7 +92,13 @@ Branch `rebuild/proto-httpsig` started from SDK `main` at `5d3e2f106991551febc34
 
 ## Benchmarks
 
-Divan and `fictionet-bench-support` reuse caller buffers across iterations. The SDK base exposes `Bench::run`. Its requested `Bench::steady_state` API is absent. The latest 100-sample run reported median 86.25 ns and 2,716 instructions to parse the 104-byte Signature-Input field, 100.6 ns and 3,418 instructions to serialize it, and 270.3 ns and 9,272 instructions to write the 266-byte AAuth base. Divan reported no allocation activity.
+Divan and `fictionet-bench-support` reuse caller buffers across iterations. The 100-sample continuation run reported the following Linux measurements. Divan observed zero allocation activity in the measured calls. The SDK branch exposes `Bench::run`, which reports allocation telemetry.
+
+| Operation | Bytes | Median | Instructions per call |
+| --- | ---: | ---: | ---: |
+| Parse Signature-Input | 104 | 150.8 ns | 2,716 |
+| Serialize Signature-Input | 104 | 176.3 ns | 3,418 |
+| Write the AAuth signature base | 266 | 290.3 ns | 9,272 |
 
 ## Continuation proofs
 
@@ -112,13 +118,18 @@ Divan and `fictionet-bench-support` reuse caller buffers across iterations. The 
 | `query_utf8_continuation_refines`, `query_utf8_unit_refines`, `query_utf8_unit_decodes` | The translated UTF-8 unit scan applies the RFC form decoder's continuation bounds, consumes one to four available bytes, and leaves the exact remainder for the next scalar. Replacement emits U+FFFD once per malformed subsequence. |
 | `query_write_unit_refines`, `encoded_query_octets_bound` | The translated unit writer emits the exact escaped octets into the caller's output and preserves the unwritten region. The canonical percent encoding uses at most three output octets per source octet. |
 | `query_encoded_prefix_refines` | At any in-bounds name cursor, the translated matcher advances by exactly the escaped prefix length when the octets agree. A mismatching or incomplete prefix returns Invalid. |
+| `decode_utf8_scalar`, `query_encoded_text_eq` | A valid UTF-8 unit contains precisely its decoded scalar's UTF-8 octets. The implementation-facing encoded octet list is the UTF-8 representation of the RFC form text. |
+| `query_write_encoded_refines`, `query_matches_encoded_refines` | The complete translated UTF-8 loops emit and match exactly the canonical percent encoding, including replacement of malformed subsequences. Output beyond the written prefix is preserved. |
+| `query_write_param_refines`, `query_param_scratch_fits_of_length` | The translated scan follows `encodedFormPairs` in order and writes the unique canonical value. Missing and Duplicate preserve the output. The raw query length suffices for scratch, whose capacity is preserved. |
+| `request_query_parameter_selection_refines`, `request_query_parameter_canonical_writes` | The translated public component operation selects the target or originating request and writes the RFC query-parameter value for its represented form query and encoded name. |
+| `represented_signature_writes`, `represented_signature_base_write` | The represented Signature-Input arena supplies the ordered identifiers and signature parameters. Given the HTTP context's per-component resolution witnesses, the translated public writer emits the successful RFC base. |
 | `key_loop_work`, `token_loop_work`, `spaces_refines_with_work`, `ows_refines_with_work` | Translated prefix scanners perform one guard per consumed byte and one terminal guard. |
 | `digits_refines_with_work`, `scan_base64_work` | A translated decimal scan costs one guard per consumed digit plus one, including when the digit limit rejects. The two Base64 scans cover disjoint advancing ranges and cost one guard per consumed digit or pad plus two. |
 | `string_loop_work`, `display_loop_work` | Every translated body loop execution follows its metered transitions. Loop visits are bounded by the cursor advance plus one, including syntax, truncated escape, and UTF-8 failure. |
+| `bare_run_work`, `ParameterScanRun.budget`, `parameters_scan_run_bound` | The measured Bare Item and Parameter traces follow the translated calls and include early failures. A Bare Item uses at most `3 * (consumed octets + 1)` visits. The Parameters loop uses at most `32 * consumed octets + 1` scanner visits. |
+| `parse_scan_work_bound`, `field_scan_run_erases`, `parse_work_bound` | The public Item, List, and Dictionary scanner traces erase to the translated parse result, including Syntax and Capacity. Scanner and framing visits are at most `32 * input octets + 16`. The combined scanner and search budget is `input octets * (5 * arena slots + 34) + 16`. It counts continuing Parameters guards in both meters. |
 
 ## Remaining proof and integration work
 
-1. The parser aggregate meters ordered-map work. Local lexical and payload scan bounds are proved over the translation. The whole-parser work bound still needs to compose those costs with the number of scanner calls through Parameters, Items, Inner Lists, and collections. The writer measures traversal with conservative primitive allowances and proves termination for represented fields with adequate output space.
-2. Complete the translated `@query-param` end-to-end proof. Raw splitting, octet decoding, UTF-8 unit refinement, and the percent-escape writer and matcher are proved. The remaining steps connect valid UTF-8 to the decoded scalar's UTF-8 bytes, compose those results through the UTF-8 writer and matcher loops, and relate the outer query scan to unique pair selection. The full `CanonicalSignatureWrites` theorem takes the component agreement contracts.
-3. Establish the HTTP adapter's whole-context agreement, including raw field framing for RFC 9112 obsolete folds and the selected request's host, port, and scheme. The authority and folded-field proofs start from explicit represented inputs.
-4. Integrate the shared `Bench::steady_state` API and workspace lint configuration. The root lockfile entry is generated when building this crate and belongs to integration.
+1. Connect an HTTP engine adapter to the represented signature context. SDK `main` at `64c137f81d` has no HTTPSig caller outside the crate. The adapter needs to establish field occurrence framing and trailer availability, host and port selection, effective scheme, the original request target, and the form-query premise. HTTP/1 delivery already substitutes the target authority for Host on absolute-form requests under RFC 9112 §3.2.2 and maps rejected obsolete folds to malformed input. A signature adapter needs the effective authority and the original target octets. Any engine path that accepts obsolete folds needs a proof of the normalization it supplies under RFC 9421 §§2.1–2.2 and RFC 9112 §5.2.
+2. Adopt shared `Bench::steady_state` and workspace lint inheritance after the SDK base includes them. Both the named lane and SDK `main` at `64c137f81d` lack those interfaces. The shared implementation and reallocation check are in `157fe2040b` and `f8df50fc3e`, and the workspace lint base is in `1c7a57a691`. The lane uses strict crate-local lints. SDK `main` already has the HTTPSig lockfile entry.
