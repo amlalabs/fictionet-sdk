@@ -111,7 +111,7 @@ theorem open_request_spec (h : Core c s a) (recv : Bool) :
   obtain ⟨rs, hrs, hnd, hids, hst⟩ := h.rowsHeld
   unfold fictionet_engine_http3.open_request
   rw [Http3Rows.len_spec, bind_ok]
-  refine ⟨_, open_request_loop_spec rs s.rows hrs recv s.rows.live hrs.1 rs.length 0#usize (by simp [hrs.1]), ?_⟩
+  refine ⟨_, open_request_loop_spec rs s.rows hrs recv s.rows.live hrs.1.1 rs.length 0#usize (by simp [hrs.1.1]), ?_⟩
   rw [decide_eq_true_iff, show (0#usize : Usize).val = 0 from rfl, List.drop_zero]
   constructor
   · rintro ⟨p, hp, hk, ho⟩
@@ -326,7 +326,7 @@ theorem live_excessive (h : Rel c s a) (closed : a.closed = false)
     ∃ o, Http3.prepare_live s .Excessive = ok o ∧ Prepared c s a .excessive o := by
   obtain ⟨ps, hps, _, hids, _⟩ := h.pushesHeld
   have hlen : (UScalar.cast .U64 s.pushes.live).val = a.pushIds.length := by
-    rw [cast_u64_val, hps.1, hids, List.length_map]
+    rw [cast_u64_val, hps.1.1, hids, List.length_map]
   have hiff : Http3Engine.Excessive c a ↔
       (role s.config.role = .client ∧ s.config.maximum_remembered_pushes < UScalar.cast .U64 s.pushes.live) ∨
         s.config.maximum_unknown_bytes < s.unknown_bytes := by

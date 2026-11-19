@@ -166,6 +166,7 @@ theorem control_commit (h : Core c s a) (hn : a.restartPending = none) (w : U64)
   obtain ⟨rs, hrs, hnd, hids, hst⟩ := h.rowsHeld
   have room := local_room h rs hids (by simp [miss])
   obtain ⟨r', hr', hh⟩ := Http3Rows.push_spec fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows rs hrs w (criticalRow .Control) room
+      (by rw [← lookup_none_iff, ← hst]; exact fresh.2.1)
   obtain ⟨hrows, hpb, hpu, hlr, hcr, hro, hpbd, hlc, hpe, hpv⟩ := local_core h rs hnd hids hst w
     (criticalRow .Control) fresh (Or.inl rfl) rfl r' hh [some w.val, a.localEncoder, a.localDecoder]
     (by simp [miss])
@@ -232,6 +233,7 @@ theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk 
       simpa [Http3Engine.missingCritical, critical] using miss
     have room := local_room h rs hids (by simp [miss'])
     obtain ⟨r', hr', hh⟩ := Http3Rows.push_spec fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows rs hrs w (criticalRow .Encoder) room
+      (by rw [← lookup_none_iff, ← hst]; exact fresh.2.1)
     obtain ⟨hrows, hpb, hpu, hlr, hcr, hro, hpbd, hlc, hpe, hpv⟩ := local_core h rs hnd hids hst w
       (criticalRow .Encoder) fresh (Or.inr (Or.inl rfl)) rfl r' hh [a.localControl, some w.val, a.localDecoder]
       (by rcases hA : a.localControl <;> rcases hB : a.localEncoder <;> rcases hC : a.localDecoder <;> simp_all)
@@ -273,6 +275,7 @@ theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk 
       simpa [Http3Engine.missingCritical, critical] using miss
     have room := local_room h rs hids (by simp [miss'])
     obtain ⟨r', hr', hh⟩ := Http3Rows.push_spec fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows rs hrs w (criticalRow .Decoder) room
+      (by rw [← lookup_none_iff, ← hst]; exact fresh.2.1)
     obtain ⟨hrows, hpb, hpu, hlr, hcr, hro, hpbd, hlc, hpe, hpv⟩ := local_core h rs hnd hids hst w
       (criticalRow .Decoder) fresh (Or.inr (Or.inr rfl)) rfl r' hh [a.localControl, a.localEncoder, some w.val]
       (by rcases hA : a.localControl <;> rcases hB : a.localEncoder <;> rcases hC : a.localDecoder <;> simp_all)

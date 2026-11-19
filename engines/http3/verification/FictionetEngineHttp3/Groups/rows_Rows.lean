@@ -28,6 +28,8 @@ structure rows.Rows (V : Type _) (N : Std.Usize) where
   ids : Array Std.U64 N
   values : Array V N
   order : Array Std.Usize N
+  keys : Array Std.U64 N
+  places : Array Std.Usize N
   live : Std.Usize
 
 /-- [fictionet_engine_http3::rows::{fictionet_engine_http3::rows::Rows<V, N>}::get]:

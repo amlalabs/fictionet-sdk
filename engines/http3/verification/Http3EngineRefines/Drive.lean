@@ -152,8 +152,8 @@ theorem first_retirable_spec (h : Core c s a) :
   obtain ⟨rs, hrs, hnd, hids, hst⟩ := h.rowsHeld
   unfold fictionet_engine_http3.first_retirable
   rw [Http3Rows.len_spec, bind_ok]
-  obtain ⟨o, ho, hov⟩ := first_retirable_loop_spec (c := c) rs s.rows hrs s.rows.live hrs.1 rs.length 0#usize
-    (by simp [hrs.1])
+  obtain ⟨o, ho, hov⟩ := first_retirable_loop_spec (c := c) rs s.rows hrs s.rows.live hrs.1.1 rs.length 0#usize
+    (by simp [hrs.1.1])
   have z0 : (0#usize : Usize).val = 0 := rfl
   rw [z0] at hov
   simp only [Nat.add_zero, List.drop_zero] at hov

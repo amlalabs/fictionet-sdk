@@ -90,7 +90,7 @@ theorem blocked_rows_spec (table : fictionet_engine_http3.rows.Rows fictionet_en
   unfold fictionet_engine_http3.blocked_rows
   rw [Http3Rows.len_spec, bind_ok]
   have hc : rs.countP (isBlocked ins.val) ≤ rs.length := List.countP_le_length
-  obtain ⟨b, hb, hbv⟩ := blocked_rows_loop_spec table rs hr ins table.live hr.1 _ 0#u64 0#usize rfl
+  obtain ⟨b, hb, hbv⟩ := blocked_rows_loop_spec table rs hr ins table.live hr.1.1 _ 0#u64 0#usize rfl
     (by simp) (by simp; omega)
   exact ⟨b, hb, by simpa using hbv⟩
 

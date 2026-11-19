@@ -88,9 +88,9 @@ theorem push_rows (_h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.rows
       w.val ∉ rs.map (·.1.val) ∧ ((rs ++ [(w, v)]).map (·.1.val)).Nodup ∧
       (Http3Engine.putStream a w.val (row v)).streamIds = (rs ++ [(w, v)]).map (·.1.val) ∧
       ∀ id, (Http3Engine.putStream a w.val (row v)).streams id = lookup (rs ++ [(w, v)]) id := by
-  obtain ⟨r', hr', hh⟩ := Http3Rows.push_spec _ s.rows rs hrs w v room
   have hw : w.val ∉ rs.map (·.1.val) := by
     rw [← lookup_none_iff, ← hst]; exact habs
+  obtain ⟨r', hr', hh⟩ := Http3Rows.push_spec _ s.rows rs hrs w v room hw
   refine ⟨r', hr', hh, hw, ?_, ?_, fun id => ?_⟩
   · have := List.Nodup.concat hw hnd; simpa [List.concat_eq_append] using this
   · simp only [Http3Engine.putStream, ← hids]
