@@ -8,7 +8,6 @@ public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineIpTransport.Groups.Waiting
 public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.held
-public import FictionetEngineIpTransport.Groups.tcp_Pairs_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,17 +41,9 @@ def IpTransport.new
     let q ←
       fictionet_core.queue.Queue.new (fictionet_engine_tcp.host.IpInput B) P
     let q1 ← fictionet_core.queue.Queue.new Waiting H
-    let p ← tcp.Pairs.new P
     let a := Array.repeat 3#usize 0#u64
     ok (some
-      {
-        view,
-        tcp_up := q,
-        udp_up := none,
-        down := none,
-        held := q1,
-        pairs := p,
-        drops := a
+      { view, tcp_up := q, udp_up := none, down := none, held := q1, drops := a
       })
 
 end fictionet_engine_ip_transport

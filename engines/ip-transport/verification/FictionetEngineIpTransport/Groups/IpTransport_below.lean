@@ -10,7 +10,7 @@ public import FictionetEngineIpTransport.Groups.wire_UDP
 public import FictionetEngineIpTransport.Groups.wire_TCP
 public import FictionetEngineIpTransport.Groups.udp_IpTransport_udp_report
 public import FictionetEngineIpTransport.Groups.udp_IpTransport_udp_deliver
-public import FictionetEngineIpTransport.Groups.tcp_IpTransport_tcp_path_loop
+public import FictionetEngineIpTransport.Groups.tcp_IpTransport_tcp_path
 public import FictionetEngineIpTransport.Groups.tcp_IpTransport_tcp_report
 public import FictionetEngineIpTransport.Groups.tcp_IpTransport_tcp_deliver
 @[expose] public section
