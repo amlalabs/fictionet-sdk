@@ -470,13 +470,14 @@ theorem rel_send_credit {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.
 
 /-- The last step of `emit_icmp` once the message went (`transmit` or
 `transmit_fragments6` took it): the head is popped and an ICMPv6 error
-spends 1000 of the send credit. With the head's queue `o :: xs` and the
+spends 1000 of the send credit. With the head popped (`dq`) and the
 credit the encoding checked, the result is related to the spec's
 `spendError6` successor. -/
 theorem pop_spend6 {Q S F H : Usize} (s1 : engine.Ip B Q S F H) (m1 : IpSpec.Machine)
-    (o : engine.IcmpOutgoing B) (xs : List (engine.IcmpOutgoing B))
-    (holds : DequeProofs.Holds s1.icmp (o :: xs))
-    (relq : ∀ q, DequeProofs.Holds q xs → Rel bytes { s1 with icmp := q } m1)
+    (o : engine.IcmpOutgoing B)
+    (dq : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
+    (hpop : fictionet_core.deque.Deque.pop_front s1.icmp = ok (some o, dq))
+    (r1 : Rel bytes { s1 with icmp := dq } m1)
     (credit : m1.errorSendCredit = s1.error_send_credit.val)
     (enough : (outgoing bytes o).error6 = true → 1000 ≤ s1.error_send_credit.val) :
     ∃ s2, (do
@@ -489,10 +490,8 @@ theorem pop_spend6 {Q S F H : Usize} (s1 : engine.Ip B Q S F H) (m1 : IpSpec.Mac
       s2.delivered_chain = s1.delivered_chain ∧ s2.serials = s1.serials ∧
       s2.next_serial = s1.next_serial ∧
       Rel bytes s2 (m1.spendError6 (outgoing bytes o)) := by
-  obtain ⟨dq, hpop, hdq⟩ := DequeProofs.pop_front_spec s1.icmp (o :: xs) holds
   rw [hpop]
   simp only [bind_ok]
-  have r1 := relq dq hdq
   cases e : (outgoing bytes o).error6
   · refine ⟨{ s1 with icmp := dq }, by simp, rfl, rfl, rfl, rfl, rfl, ?_⟩
     have same : m1.spendError6 (outgoing bytes o) = { m1 with errorSendCredit := m1.errorSendCredit } := by
@@ -874,7 +873,7 @@ theorem emit_icmp_whole6 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
   · -- Taken.
     simp only [↓reduceIte] at out
     obtain ⟨hop, routes, nh, fits, relq, -⟩ := out
-    have holds' : DequeProofs.Holds s'.icmp (o :: xs) := by rw [icmpEq]; exact holds
+    obtain ⟨dq, hpop, hdq⟩ := DequeProofs.pop_front_spec s.icmp (o :: xs) holds
     have m1c : (sentWhole6 (conf s.config Q S F H)
         ({ m with icmpTransmitted := xs.map (outgoing bytes) } : IpSpec.Machine) P hop
         routes).errorSendCredit = s'.error_send_credit.val := by
@@ -882,7 +881,7 @@ theorem emit_icmp_whole6 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
     have enough : (outgoing bytes o).error6 = true → 1000 ≤ s'.error_send_credit.val := by
       intro e; rw [creditEq]; by_contra lt; exact credit ⟨e, by omega⟩
     obtain ⟨s2, hrun, c2, e1, e2, e3, e4, rel2⟩ :=
-      pop_spend6 bytes s' _ o xs holds' relq m1c enough
+      pop_spend6 bytes s' _ o dq (by rw [icmpEq]; exact hpop) (relq dq hdq) m1c enough
     have hr : send.Ip.emit_icmp inst s = ok (true, s2) := by
       unfold send.Ip.emit_icmp; simp [fr, tl, henc, run, is_v6_spec]; simpa using hrun
     refine ⟨true, s2, hr, by rw [c2, cfgEq],
