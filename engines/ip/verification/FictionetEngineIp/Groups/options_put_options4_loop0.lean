@@ -51,24 +51,23 @@ partial_fixpoint
 @[rust_loop]
 def options.put_options4_loop1
   (out : Array Std.U8 72#usize) (now : Std.U64) (me : Std.U32)
-  (len : Std.Usize) («at» : Std.Usize) :
+  («end» : Std.Usize) («at» : Std.Usize) :
   Result (Array Std.U8 72#usize)
   := do
-  let i ← 20#usize + len
-  if «at» < i
+  if «at» < «end»
   then
     let s ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeFullSlice Std.U8)) out ()
-    let b ← options.fresh_here s «at» i
+    let b ← options.fresh_here s «at» «end»
     let out1 ← if b
                  then options.stamp_fresh out «at» now me
                  else ok out
     let s1 ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeFullSlice Std.U8)) out1 ()
-    let at1 ← options.option_end s1 i «at»
-    options.put_options4_loop1 out1 now me len at1
+    let at1 ← options.option_end s1 «end» «at»
+    options.put_options4_loop1 out1 now me «end» at1
   else ok out
 partial_fixpoint
 
@@ -79,12 +78,12 @@ def options.put_options4
   (me : Std.U32) :
   Result (Std.Usize × (Array Std.U8 72#usize))
   := do
-  let len := Slice.len asked
-  let i ← core.num.Usize.div_ceil len 4#usize
-  let i1 ← i * 4#usize
-  let «end» ← 20#usize + i1
+  let i := Slice.len asked
+  let i1 ← core.num.Usize.div_ceil i 4#usize
+  let i2 ← i1 * 4#usize
+  let «end» ← 20#usize + i2
   let out1 ← options.put_options4_loop0 out asked «end» 0#usize
-  let out2 ← options.put_options4_loop1 out1 now me len 20#usize
+  let out2 ← options.put_options4_loop1 out1 now me «end» 20#usize
   ok («end», out2)
 
 /-- [fictionet_engine_ip::send::write_head]:

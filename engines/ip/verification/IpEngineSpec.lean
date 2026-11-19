@@ -2489,15 +2489,24 @@ def SourceChoice (cfg : Config) (ipv6 : Bool) : Option (List UInt8) → Prop
   | some a => Assignable cfg ipv6 a
   | none => ∀ a, ¬ Assignable cfg ipv6 a
 
+/-- The requested options zero padded to the 32-bit boundary IHL counts
+(RFC 791 3.1: "The internet header padding is used to ensure that the internet
+header ends on a 32 bit boundary. The padding is zero."). -/
+@[simp] def paddedOptions4 (req : Send) : List UInt8 :=
+  req.options ++ List.replicate (4 * ((req.options.length + 3) / 4) - req.options.length) 0
+
 /-- RFC 1122 3.2.1.8(e): record the originating host's timestamp when the
 requested option has an empty first slot. Already stamped reflected options
-are sent as they stand. -/
+are sent as they stand. The stamping reads the padded area: an option ends
+where its length octet says (RFC 791 3.1: "The option-length octet counts the
+option-type octet and the option-length octet as well as the option-data
+octets"), which may lie in the padding. -/
 def originOptions4 (s : Machine) (req : Send) : List UInt8 :=
-  stampArea s.now (some req.source) true req.options.length req.options
+  stampArea s.now (some req.source) true (paddedOptions4 req).length (paddedOptions4 req)
 
-/-- The option area actually emitted, including the padding required by IHL. -/
+/-- The option area actually emitted: the stamped padded area. -/
 def wireOptions4 (s : Machine) (req : Send) : List UInt8 :=
-  originOptions4 s req ++ List.replicate (4 * ((req.options.length + 3) / 4) - req.options.length) 0
+  originOptions4 s req
 
 /-- RFC 791 3.1: originate structurally valid options, with the assigned
 Security levels and at most one instance of each unique option. Timestamp
@@ -2587,8 +2596,7 @@ def Emits4 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   v4DF bytes = req.dontFragment ∧ v4MF bytes = false ∧ v4FragmentOffset bytes = 0 ∧
   v4Ttl bytes = req.hopLimit.getD s.ttl ∧ v4Protocol bytes = req.protocol ∧
   source4 bytes = req.source ∧ destination4 bytes = req.destination ∧
-  slice bytes 20 (length - 20) =
-    originOptions4 s req ++ List.replicate (length - 20 - req.options.length) 0 ∧
+  slice bytes 20 (length - 20) = wireOptions4 s req ∧
   ChecksumVerifies (bytes.take length) ∧
   bytes.take length = FictionetSpec.Ip.withChecksum (bytes.take length) 10 ∧
   bytes.drop length = req.payload
@@ -4349,7 +4357,8 @@ example (s : Machine) (req : Send) (now : s.now = 5) (source : req.source = [10,
       originOptions4 s req = [68, 8, 9, 0, 128, 0, 0, 5]) ∧
     (req.options = [68, 8, 9, 0, 128, 0, 0, 2] →
       originOptions4 s req = [68, 8, 9, 0, 128, 0, 0, 2]) := by
-  constructor <;> intro options <;> rw [originOptions4, now, source, options] <;> decide +kernel
+  constructor <;> intro options <;> rw [originOptions4, paddedOptions4, now, source, options] <;>
+    decide +kernel
 
 /-- RFC 791 3.2 step (14), "TL <- TDL+(IHL*4)": the offset-zero fragment's
 header (Total Length 28, Don't Fragment clear, More Fragments set) for a
