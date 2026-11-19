@@ -307,3 +307,6 @@ package tlsSpec where
 
 -- earlyClientRun: a client that sends early data and cancels.
 @[default_target] lean_lib TlsEarlyClientExample
+
+-- The receive frames of a run (Tls.ReceiveFrame), and their totality.
+@[default_target] lean_lib TlsReceiveFrames
