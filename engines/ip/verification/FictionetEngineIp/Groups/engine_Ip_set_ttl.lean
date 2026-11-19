@@ -69,9 +69,13 @@ def engine.Ip.step
   := do
   match message with
   | engine.Message.Packet4 bytes link =>
-    receive.Ip.packet4 bufferBufferInst self bytes link
+    if self.next_serial = core.num.U64.MAX
+    then ok (false, self)
+    else receive.Ip.packet4 bufferBufferInst self bytes link
   | engine.Message.Packet6 bytes group =>
-    receive6.Ip.packet6 bufferBufferInst self bytes group
+    if self.next_serial = core.num.U64.MAX
+    then ok (false, self)
+    else receive6.Ip.packet6 bufferBufferInst self bytes group
   | engine.Message.LinkFailure failure =>
     engine.Ip.link_failure bufferBufferInst self failure
   | engine.Message.Tick now => engine.Ip.tick bufferBufferInst self now

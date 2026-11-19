@@ -25,18 +25,4 @@ structure send6.Plan6 where
   chunk : Std.U64
   count : Std.U64
 
-/-- [fictionet_engine_ip::send6::{fictionet_engine_ip::send6::Plan6}::end]:
-    Source: 'engines/ip/src/send6.rs' -/
-def send6.Plan6.end (self : send6.Plan6) (k : Std.U64) : Result Std.U64 := do
-  let i ← k + 1#u64
-  let «end» ← i * self.chunk
-  if «end» < self.length
-  then ok «end»
-  else ok self.length
-
-/-- [fictionet_engine_ip::send6::{fictionet_engine_ip::send6::Plan6}::start]:
-    Source: 'engines/ip/src/send6.rs' -/
-def send6.Plan6.start (self : send6.Plan6) (k : Std.U64) : Result Std.U64 := do
-  k * self.chunk
-
 end fictionet_engine_ip
