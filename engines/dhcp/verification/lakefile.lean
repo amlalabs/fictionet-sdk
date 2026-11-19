@@ -243,6 +243,9 @@ client, under the supported domain of decision 1. -/
 /-- The address (`offerAddresses`) and the lease time (`offerDuration`) of an offer. -/
 @[default_target] lean_lib DhcpServerOffer
 
+/-- The renewal and rebinding times of a reply (`serverTimers`). -/
+@[default_target] lean_lib DhcpServerTimers
+
 -- The recommended retransmission delay as it was before it used the shared
 -- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
 -- the shared randomized exponential backoff. Nothing imports it.
