@@ -1062,6 +1062,11 @@ holds TCP-1 and TCP-2 only, both with verdicts in item 5, so none was new):
 100. #print axioms of every new theorem: propext, Classical.choice,
    Quot.sound. `lake build --wfail` of the whole package (5202 jobs)
    passes at 2459215316. No sorry, admit or native_decide.
+101. Local gate on 2459215316 (record verify-runs/1795050317597969144.json,
+   this worktree): translations unchanged and passed; Lake startup failed
+   ("Lake did not complete its protocol"), the same infrastructure failure
+   as rounds 5 to 16, before any TCP file was checked. The coordinator
+   needs to gate this tip.
 
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
