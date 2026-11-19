@@ -27,6 +27,7 @@ whose sizes are at most `Usize.max`. That covers `UdpSpec.ipOctets`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine UdpMachine
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpClosed
 
@@ -150,13 +151,14 @@ def usz (n : Nat) : Usize :=
 theorem usz_val (n : Nat) (h : n ≤ Usize.max) : (usz n).val = n := by
   simp [usz, h]
 
-/-- The engine's three IP calls, answered by the host. -/
+/-- The shared IP calls, answered by the host. UDP never asks about broadcasts. -/
 def ipI : Ip Host where
   is_local h a := ok (decide (addr a ∈ h.addresses))
   source h r t := ok ((h.services.source (addr r) (octet t)).map unaddr)
   max_sizes h l r t :=
     ok (usz (h.services.maxSizes (addr l) (addr r) (octet t)).1,
       usz (h.services.maxSizes (addr l) (addr r) (octet t)).2)
+  directed_broadcast _ _ := ok false
 
 theorem ip_law (h : Host) (within : h.services.Within Usize.max) :
     IpLaw ipI h h.addresses h.services := by

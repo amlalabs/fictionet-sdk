@@ -35,7 +35,6 @@ theorem close_mid_quiet (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (hc : choice s.choice = c) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
-    (synExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload)
     (quiet : ¬ closeSendsFin t) :
     ∃ s', rules.Tcp.close W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.stepCore t c .close).1 [] (TcpSpec.stepCore t c .close).2.1 := by
@@ -50,7 +49,7 @@ theorem close_mid_quiet (W : World B S)
     simp only []
   · obtain ⟨s1, h1, -, m1⟩ := fail_mid W mid .Nonexistent (by simp)
     exact ⟨s1, h1, by simpa [error] using m1⟩
-  · exact reject_mid W mid rcvBound synExact
+  · exact reject_mid W mid rcvBound
   · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound (.Error .Closing) .Closed
     exact ⟨s', by simpa [rules.Tcp.fail] using h, by simpa [notice, error] using m⟩
   · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound (.Error .Closing) .Closed
@@ -80,13 +79,12 @@ theorem close_core_quiet (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (hc : choice s.choice = c) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
-    (synExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload)
     (quiet : ¬ closeSendsFin t) :
     ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Close =
         ok ((TcpSpec.stepCore t c .close).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .close).1 (TcpSpec.releasedBy t c .close)
         (TcpSpec.stepCore t c .close).2.1 := by
-  obtain ⟨s', h, m⟩ := close_mid_quiet W c hc mid rcvBound synExact quiet
+  obtain ⟨s', h, m⟩ := close_mid_quiet W c hc mid rcvBound quiet
   refine ⟨s', ?_, ?_⟩
   · have hf : (TcpSpec.stepCore t c .close).2.2 = false := by
       unfold closeSendsFin at quiet
@@ -165,7 +163,7 @@ theorem close_mid_fin (W : World B S)
     | (exfalso; simp at fin; done)
     | exact go .SynReceived (by rw [← hst]; rfl) (by rw [← hst]; rfl) (by rw [← hst]; rfl) rt
     | exact go .FinWaitOne (by rw [← hst]; rfl) (by rw [← hst]; rfl) (by rw [← hst]; simp [state])
-        (rt.leave (by simp [state]))
+        rt.leave
     | (have hcq : t.closeQueued = false := by simpa using fin
        rw [hq, hcq]
        exact go .CloseWait (by rw [← hst]; rfl) (by rw [← hst]; rfl) (by rw [← hst]; rfl) rt)
@@ -180,13 +178,11 @@ theorem close_refresh (t : TcpSpec.Tcb) (c : TcpSpec.Choice) :
 /-- RFC 9293 section 3.10.4: the `.close` command in every state, Mid -> Mid
 against `TcpSpec.stepCore`. `hc` is the step's choice (`Frame.choice`),
 `pos` the relation's `Positions` and `side` the spec's send-side invariant,
-at the event's start. `synExact` is the retained SYN's exact payload until
-the core clip lands. -/
+at the event's start. -/
 theorem close_core (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (hc : choice s.choice = c) (mid : Mid W s a t [] [])
-    (pos : Positions t) {SS Y D : Nat} (side : TcpSpec.SendReach.Side SS Y D t)
-    (synExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload) :
+    (pos : Positions t) {SS Y D : Nat} (side : TcpSpec.SendReach.Side SS Y D t) :
     ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Close =
         ok ((TcpSpec.stepCore t c .close).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .close).1 (TcpSpec.releasedBy t c .close)
@@ -195,7 +191,7 @@ theorem close_core (W : World B S)
   · obtain ⟨s', h, m⟩ := close_mid_fin W c mid pos side fin
     refine ⟨s', ?_, by simpa only [TcpSpec.releasedBy] using m⟩
     simp only [rules.Tcp.command_core, h, bind_ok, close_refresh]
-  · exact close_core_quiet W c hc mid pos.rcvHigh synExact fin
+  · exact close_core_quiet W c hc mid pos.rcvHigh fin
 
 #print axioms close_mid_quiet
 #print axioms close_core_quiet
