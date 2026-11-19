@@ -1052,8 +1052,433 @@ theorem finish4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
 end Finish
 
 
+
+section Arm
+
+variable {B : Type} (bytes : B → List U8)
+
+/-- A chain holds one list. -/
+theorem chainHolds_unique {T : Type} {N : Usize} {l : types.Links T N} {c : types.Chain}
+    {xs ys : List T} (hx : ChainHolds l c xs) (hy : ChainHolds l c ys) : xs = ys := by
+  have len : xs.length = ys.length := by rw [← hx.length, ← hy.length]
+  apply List.ext_getElem len
+  intro k hk hk'
+  obtain ⟨r, hr, ix⟩ := hx.items k hk
+  obtain ⟨r', hr', iy⟩ := hy.items k hk'
+  rw [hr] at hr'
+  cases hr'
+  rw [ix] at iy
+  simpa using iy
+
+/-- Erasing a key leaves no reassembly under it. -/
+theorem lookup_put_self (m : IpSpec.Machine) (k : IpSpec.Key) : (m.put k none).lookup k = none := by
+  simp only [IpSpec.Machine.lookup, IpSpec.Machine.put_eq, List.append_nil, Option.map_eq_none_iff,
+    List.find?_eq_none, List.mem_filter, bne_iff_ne, ne_eq, beq_iff_eq]
+  intro e he same
+  exact he.2 same
+
+/-- Erasing another key keeps a reassembly. -/
+theorem lookup_put_other (m : IpSpec.Machine) (k k' : IpSpec.Key) (ne : k ≠ k') {r : IpSpec.Reassembly}
+    (look : m.lookup k' = some r) : (m.put k none).lookup k' ≠ none := by
+  obtain ⟨e, he, ek, -⟩ := IpSpec.lookup_mem look
+  simp only [IpSpec.Machine.lookup, IpSpec.Machine.put_eq, List.append_nil, ne_eq,
+    Option.map_eq_none_iff, List.find?_eq_none, List.mem_filter, bne_iff_ne, beq_iff_eq, not_forall,
+    not_not]
+  exact ⟨e, ⟨he, by rw [ek]; exact fun h => ne h.symm⟩, ek⟩
+
+/-- The row `Frees` names for a held key is that key's position. -/
+theorem frees_held {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    {found : Usize} {k : IpSpec.Key} {r : IpSpec.Reassembly}
+    (fr : Frees s m found (m.put k none)) (look : m.lookup k = some r) (big : types.END ≥ S)
+    (small : found.val < S.val) :
+    ∃ pos : Nat, (rowsOf s.slots s.slot_chain)[pos]? = some found.val ∧
+      (m.slots[pos]?).map Prod.fst = some k := by
+  rcases fr with ⟨hE, -⟩ | ⟨pos, k', row, hk, meq⟩
+  · rw [hE] at small
+    have := (UScalar.le_equiv _ _).mp big
+    omega
+  · refine ⟨pos, row, ?_⟩
+    rw [hk]
+    by_cases same : k' = k
+    · rw [same]
+    · exfalso
+      have a := lookup_put_other m k' k same look
+      rw [← meq, lookup_put_self] at a
+      exact a rfl
+
+/-- A codepoint `scan` reports as the first is the new fragment's or a held
+one's. -/
+theorem first_code_mem (fs : List (engine.Fragment B)) (c : Nat) :
+    fs.foldl (fun c f => if f.arrival.val = 0 then f.ecn.val % 4 else c) c = c ∨
+      ∃ f ∈ fs, fs.foldl (fun c f => if f.arrival.val = 0 then f.ecn.val % 4 else c) c =
+        f.ecn.val % 4 := by
+  induction fs generalizing c with
+  | nil => exact .inl rfl
+  | cons f fs ih =>
+    simp only [List.foldl_cons]
+    rcases ih (if f.arrival.val = 0 then f.ecn.val % 4 else c) with h | ⟨g, hg, h⟩
+    · rw [h]
+      split
+      · exact .inr ⟨f, List.mem_cons_self, rfl⟩
+      · exact .inl rfl
+    · exact .inr ⟨g, List.mem_cons_of_mem _ hg, h⟩
+
+end Arm
+
+section FinishArm
+
+variable {B : Type} (bytes : B → List U8)
+
+/-- RFC 791 3.2 steps (14) to (16) (`Receive4.finish`, `Transition.finishFull4`):
+an aligned fragment, short enough, with a slot and an end that fits, no CE
+with Not-ECT, that completes its datagram with an offset-zero header no
+larger than the receive limit allows is taken: the datagram is
+reassembled and dispatched, or dropped with its reassembly when its result
+has no room. -/
+theorem fragment4_finish {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (packet : B) (ihl total : Usize)
+    (link : types.LinkCast) (call : Fragment4Call bytes s packet ihl total link)
+    (aligned : IpSpec.Aligned (IpSpec.piece4 (octets (bytes packet))))
+    (fits : 20 + (IpSpec.piece4 (octets (bytes packet))).finish ≤
+      IpSpec.limit4 (conf s.config Q S F H))
+    (room : IpSpec.Available (conf s.config Q S F H) m (IpSpec.key4 (octets (bytes packet))))
+    (ends : ∀ r, m.lookup (IpSpec.key4 (octets (bytes packet))) = some r →
+      IpSpec.EndFits r.fragments r.last (IpSpec.piece4 (octets (bytes packet))))
+    (compatible : ∃ code, IpSpec.ReassemblyEcn
+      (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)).fragments
+        code)
+    (n : Nat) (z : IpSpec.Zero)
+    (done : IpSpec.Finished
+      (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)) n z)
+    (sized : z.header.length + n ≤ IpSpec.limit4 (conf s.config Q S F H))
+    (arms : Dispatch4Arms bytes inst s m) :
+    Fragment4Step bytes inst s m packet ihl total link := by
+  -- What `fragment4` reads, as `fragment4_setup` reads it, keeping all of `scan`.
+  obtain ⟨sl, flags, start, length, finish, src, dst, pr, idn, hsl, hv, hf, more, hstart, startV,
+    hlen, lengthV, hfin, finishV, hsrc, hdst, hpr, hidn, hk⟩ :=
+    fragment4_front bytes laws s packet ihl total link call
+  obtain ⟨found, hd, fs, hfound, hhold, holdF, inside, sorted, fsEnds, ecns, perm, lastV, zeroV,
+    foundV, frees, row0⟩ := fragment4_held bytes inst s m rel kept.ecn kept.fragmentEnd src dst pr idn
+  rw [hk] at perm lastV zeroV foundV frees row0
+  have long : 20 ≤ sl.val.length := by
+    have := call.wf.1; rw [← hv, octets_length] at this; exact this
+  obtain ⟨i13, hi13, hi13v⟩ := ok_of_spec
+    (Slice.index_usize_spec sl 1#usize (by simp [Slice.length]; omega))
+  have codeV : (i13 &&& 3#u8).val % 4 = (IpSpec.piece4 (octets (bytes packet))).ecn := by
+    rw [UScalar.val_and, show (3#u8).val = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+    simp only [IpSpec.piece4, Nat.mod_mod]
+    rw [← hv]
+    simp [FictionetSpec.Ip.byteAt, octets,
+      List.getElem?_eq_getElem (show 1 < sl.val.length by omega), hi13v, octet_toNat]
+  have code4 : (i13 &&& 3#u8).val < 4 := by
+    rw [UScalar.val_and]; exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+  have codeEq : (i13 &&& 3#u8).val = (IpSpec.piece4 (octets (bytes packet))).ecn := by
+    rw [← codeV, Nat.mod_eq_of_lt code4]
+  have c64 : ∀ x : U32, (UScalar.cast .U64 x).val = x.val := fun x => by
+    rw [UScalar.cast_val_eq]; have := x.hBounds; simp at this ⊢; omega
+  obtain ⟨sc, hscan, reachV, heldV, seenV, firstV, -, -⟩ := scan_spec bytes
+    inst.coreconvertAsRefSelfSliceU8Inst s.fragments hd.chain fs holdF inside
+    (fun f hf => Nat.lt_of_le_of_lt (fsEnds f hf) (by decide))
+    (UScalar.cast .U64 start) (UScalar.cast .U64 finish) (i13 &&& 3#u8)
+  have gc : (IpSpec.piece4 (octets (bytes packet))).ecn < 4 := by
+    simp only [IpSpec.piece4]; omega
+  have reachIff : ∀ n, n ≤ sc.reach.val ↔ ∀ pos, pos < n →
+      ∃ f ∈ heldFrags m (octets (bytes packet)) ++ [IpSpec.piece4 (octets (bytes packet))],
+        f.start ≤ pos ∧ pos < f.finish := by
+    intro n
+    rw [reachV, c64, c64, startV, finishV]
+    exact scan_reach_iff bytes fs sorted _ perm _ n
+  have endV : (IpSpec.piece4 (octets (bytes packet))).finish < sc.held_end.val ↔
+      ∃ f ∈ heldFrags m (octets (bytes packet)),
+        (IpSpec.piece4 (octets (bytes packet))).finish < f.finish := by
+    rw [heldV]
+    exact scan_heldEnd_iff bytes fs _ perm _
+  have seen9 : sc.seen &&& 9#u8 = 9#u8 ↔
+      0 ∈ (heldFrags m (octets (bytes packet)) ++ [IpSpec.piece4 (octets (bytes packet))]).map
+        IpSpec.Fragment.ecn ∧
+      3 ∈ (heldFrags m (octets (bytes packet)) ++ [IpSpec.piece4 (octets (bytes packet))]).map
+        IpSpec.Fragment.ecn := by
+    rw [← scan_seen_iff bytes fs (heldFrags m (octets (bytes packet))) perm ecns _ gc,
+      Nat.mod_eq_of_lt gc, ← codeV, ← seenV]
+    constructor
+    · intro h; have := congrArg UScalar.val h; simpa [UScalar.val_and] using this
+    · intro h; apply UScalar.eq_of_val_eq; simpa [UScalar.val_and] using h
+  have unmixed : ¬ sc.seen &&& 9#u8 = 9#u8 := by
+    rw [seen9, ← accumulated4_fragments (conf s.config Q S F H) m _ (linkCast link)]
+    obtain ⟨code, ok⟩ := compatible
+    exact not_mixed ok
+  obtain ⟨zr0, newZ, noZ, run⟩ := fragment4_rest bytes laws s m rel packet ihl total link call
+    aligned fits room ends sl flags start length finish src dst pr idn found hd i13 sc hsl hv hf
+    more hstart hlen hfin hsrc hdst hpr hidn hfound hhold hi13 hscan lengthV finishV lastV foundV
+    endV unmixed
+  obtain ⟨lastN, cover, zeroZ⟩ := done
+  -- The engine's end is the spec's `n`.
+  have lastR : ∃ nr : U32, (if FictionetSpec.Ip.v4MF (octets (bytes packet)) then hd.last
+      else some finish) = some nr ∧ nr.val = n := by
+    have lastN' := lastN
+    rw [accumulated4_last] at lastN'
+    unfold IpSpec.FinalEnd at lastN'
+    have pm : (IpSpec.piece4 (octets (bytes packet))).more =
+        FictionetSpec.Ip.v4MF (octets (bytes packet)) := rfl
+    cases mf : FictionetSpec.Ip.v4MF (octets (bytes packet))
+    · simp only [pm, mf] at lastN'
+      simp only [Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at lastN'
+      refine ⟨finish, rfl, ?_⟩
+      rw [finishV, ← lastN']
+    · simp only [pm, mf] at lastN'
+      simp only [↓reduceIte] at lastN' ⊢
+      rw [lastN'] at lastV
+      cases hl : hd.last with
+      | none => rw [hl] at lastV; cases lastV
+      | some nr =>
+        rw [hl] at lastV
+        exact ⟨nr, rfl, Option.some.inj lastV⟩
+  obtain ⟨nr, hnr, nrV⟩ := lastR
+  -- The data reaches the end.
+  have reached : nr.val ≤ sc.reach.val := by
+    rw [reachIff, nrV]
+    obtain ⟨n', lastN', cov⟩ := cover
+    rw [lastN] at lastN'
+    cases lastN'
+    rw [accumulated4_fragments] at cov
+    exact cov
+  -- A reassembly is held: alone, the fragment would be whole.
+  obtain ⟨r0, look⟩ : ∃ r, m.lookup (IpSpec.key4 (octets (bytes packet))) = some r := by
+    cases look : m.lookup (IpSpec.key4 (octets (bytes packet))) with
+    | some r => exact ⟨r, rfl⟩
+    | none =>
+      exfalso
+      have l1 := lastN
+      have z1 := zeroZ
+      rw [accumulated4_last, look] at l1
+      rw [accumulated4_zero, look] at z1
+      unfold IpSpec.FinalEnd at l1
+      apply call.fragmented
+      have mf : (IpSpec.piece4 (octets (bytes packet))).more = false := by
+        cases h : (IpSpec.piece4 (octets (bytes packet))).more
+        · rfl
+        · rw [h] at l1; simp at l1
+      have st : (IpSpec.piece4 (octets (bytes packet))).start = 0 := by
+        by_contra h
+        simp [IpSpec.zeroIf4, h] at z1
+      simp only [IpSpec.piece4] at mf st
+      exact ⟨mf, by omega⟩
+  have small : found.val < S.val := by
+    by_contra h
+    have := foundV.mp (by omega)
+    rw [look] at this
+    cases this
+  obtain ⟨pos, row, hkey⟩ := frees_held frees look (end_ge rel) small
+  -- The fragment's row is the spec's fragment.
+  obtain ⟨len20, -, ihl5, ihlTotal, totalLen, -⟩ := call.wf
+  have plen : (octets (bytes packet)).length = (bytes packet).length := octets_length _
+  have ihlV := call.ihl
+  have totalV := call.total
+  have hpiece : fragment bytes (newPiece4 packet ihl total start
+      (FictionetSpec.Ip.v4MF (octets (bytes packet))) (i13 &&& 3#u8)
+      (UScalar.cast .U32 hd.chain.len)) = IpSpec.piece4 (octets (bytes packet)) := by
+    have bytesV : held bytes { buf := packet, span := { start := ihl, «end» := total } } =
+        IpSpec.payload4 (octets (bytes packet)) := by
+      simp only [held_range, IpSpec.payload4, FictionetSpec.Ip.slice, ihlV, totalV]
+    simp only [fragment, newPiece4, bytesV, codeEq, startV]
+    rfl
+  have pieceIn : FragmentIn bytes (newPiece4 packet ihl total start
+      (FictionetSpec.Ip.v4MF (octets (bytes packet))) (i13 &&& 3#u8)
+      (UScalar.cast .U32 hd.chain.len)) := by
+    simp only [FragmentIn, HeldIn, newPiece4]
+    omega
+  -- The offset-zero record: the fragment's own at offset 0, otherwise none.
+  obtain ⟨pr9, hpr9, hpr9v⟩ := ok_of_spec
+    (Slice.index_usize_spec sl 9#usize (by simp [Slice.length]; omega))
+  have prEq : pr = pr9 := by have e := hpr.symm.trans hpr9; simpa using e
+  have p9 : (octets (bytes packet))[9]? = some (octet pr) := by
+    rw [← hv, octets_get, List.getElem?_eq_getElem (show 9 < sl.val.length by omega), prEq,
+      hpr9v]
+    rfl
+  have prv : pr.val = FictionetSpec.Ip.v4Protocol (octets (bytes packet)) := by
+    simp [FictionetSpec.Ip.v4Protocol, FictionetSpec.Ip.byteAt, p9, octet_toNat]
+  have hzero : zr0.map (IpRust.zero bytes) = IpSpec.zeroIf4 (conf s.config Q S F H)
+      (octets (bytes packet)) (linkCast link) (IpSpec.piece4 (octets (bytes packet))) := by
+    by_cases z0 : start.val = 0
+    · obtain ⟨t, htv, hz⟩ := newZ z0
+      have st : (IpSpec.piece4 (octets (bytes packet))).start = 0 := by rw [← startV]; exact z0
+      rw [hz]
+      simp only [IpSpec.zeroIf4, st, ↓reduceIte, Option.map_some, Option.some.injEq]
+      have hdr : held bytes { buf := t, span := { start := 0#usize, «end» := ihl } } =
+          IpSpec.header4 (octets (bytes packet)) := by
+        simp [held_range, htv, IpSpec.header4, ihlV]
+      have inv : held bytes { buf := t, span := { start := 0#usize, «end» := total } } =
+          IpSpec.datagram4 (octets (bytes packet)) := by
+        simp [held_range, htv, IpSpec.datagram4, totalV]
+      have setSelf : (IpSpec.header4 (octets (bytes packet))).set 9 (octet pr) =
+          IpSpec.header4 (octets (bytes packet)) := by
+        apply List.ext_getElem?
+        intro j
+        by_cases j9 : j = 9
+        · subst j9
+          rw [List.getElem?_set_self (by simp [IpSpec.header4]; omega), IpSpec.header4,
+            List.getElem?_take_of_lt (by omega), p9]
+        · rw [List.getElem?_set_ne (Ne.symm j9)]
+      simp only [IpRust.zero, newZero4, IpSpec.zero4of, hdr, inv,
+        show ((9#u32).val : Nat) = 9 from rfl, setSelf, prv]
+    · rw [noZ z0]
+      have st : (IpSpec.piece4 (octets (bytes packet))).start ≠ 0 := by rw [← startV]; exact z0
+      simp [IpSpec.zeroIf4, st]
+  have zeroIn : ∀ zr ∈ zr0, HeldIn bytes zr.header ∧ HeldIn bytes zr.invoking := by
+    intro zr hzr
+    by_cases z0 : start.val = 0
+    · obtain ⟨t, htv, hz⟩ := newZ z0
+      rw [hz] at hzr
+      cases hzr
+      simp only [HeldIn, newZero4, htv]
+      refine ⟨⟨Nat.zero_le _, ?_⟩, ⟨Nat.zero_le _, ?_⟩⟩ <;> omega
+    · rw [noZ z0] at hzr
+      cases hzr
+  have hasZ : (zr0.isSome || hd.has_zero) = true := by
+    by_cases z0 : start.val = 0
+    · obtain ⟨t, -, hz⟩ := newZ z0
+      simp [hz]
+    · have st : (IpSpec.piece4 (octets (bytes packet))).start ≠ 0 := by rw [← startV]; exact z0
+      have zz := zeroZ
+      rw [accumulated4_zero] at zz
+      simp only [IpSpec.zeroIf4, st, ↓reduceIte] at zz
+      rw [zeroV, zz]
+      simp
+  -- What `scan` found of the codepoints.
+  have ce : (sc.seen &&& 8#u8) ≠ 0#u8 ↔ 3 ∈ (accumulated4 (conf s.config Q S F H) m
+      (octets (bytes packet)) (linkCast link)).fragments.map IpSpec.Fragment.ecn := by
+    have bit : (sc.seen &&& 8#u8) ≠ 0#u8 ↔ sc.seen.val.testBit 3 = true := by
+      have v : (sc.seen &&& 8#u8).val = 2 ^ 3 * (sc.seen.val.testBit 3).toNat := by
+        rw [UScalar.val_and, show (8#u8).val = 2 ^ 3 from rfl, Nat.and_two_pow, Nat.mul_comm]
+      constructor
+      · intro h
+        by_contra hb
+        apply h
+        apply UScalar.eq_of_val_eq
+        rw [v]
+        simp [Bool.eq_false_iff.mpr hb]
+      · intro h e
+        have := congrArg UScalar.val e
+        rw [v, h] at this
+        simp at this
+    rw [bit, seenV, testBit_foldl_or, Nat.testBit_two_pow, accumulated4_fragments]
+    simp only [List.map_append, List.map_cons, List.map_nil, List.mem_append, List.mem_singleton,
+      List.mem_map, decide_eq_true_eq, codeV]
+    constructor
+    · rintro (h | ⟨x, ⟨f, hf, rfl⟩, h⟩)
+      · exact .inr h.symm
+      · rw [Nat.testBit_two_pow] at h
+        simp only [decide_eq_true_eq] at h
+        refine .inl ⟨fragment bytes f, perm.mem_iff.mp (List.mem_map_of_mem hf), ?_⟩
+        show f.ecn.val = 3
+        rw [Nat.mod_eq_of_lt (ecns f hf)] at h
+        exact h
+    · rintro (⟨g, hg, hg3⟩ | h)
+      · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp (perm.symm.mem_iff.mp hg)
+        refine .inr ⟨_, ⟨f, hf, rfl⟩, ?_⟩
+        rw [Nat.testBit_two_pow]
+        simp only [decide_eq_true_eq]
+        rw [Nat.mod_eq_of_lt (ecns f hf)]
+        exact hg3
+      · exact .inl h.symm
+  have first : sc.first_code.val ∈ (accumulated4 (conf s.config Q S F H) m
+      (octets (bytes packet)) (linkCast link)).fragments.map IpSpec.Fragment.ecn ∧
+      sc.first_code.val < 4 := by
+    rw [firstV, accumulated4_fragments]
+    rcases first_code_mem fs ((i13 &&& 3#u8).val % 4) with h | ⟨f, hf, h⟩
+    · rw [h, codeV]
+      exact ⟨by simp, gc⟩
+    · rw [h, Nat.mod_eq_of_lt (ecns f hf)]
+      refine ⟨List.mem_map.mpr ⟨fragment bytes f, List.mem_append_left _
+        (perm.mem_iff.mp (List.mem_map_of_mem hf)), rfl⟩, ecns f hf⟩
+  obtain ⟨s', hrun, step⟩ := finish4_spec bytes laws s m rel kept packet ihl total link call fits
+    room ends compatible n z ⟨lastN, cover, zeroZ⟩ sized arms found pos _ zr0 nr sc row hkey
+    hpiece pieceIn hzero zeroIn nrV ce first
+  refine ⟨s', ?_, step⟩
+  rw [run, hnr]
+  simp only [fragment4Rest, reached, hasZ, and_self, ↓reduceIte]
+  exact hrun
+
+end FinishArm
+
+section Join
+
+variable {B : Type} (bytes : B → List U8)
+
+/-- The cases of `fragment4` (`Receive4` on a fragment): every fragment is one
+arm's, in the Rust's test order, given the `keep` arm (`keep`, I5's
+`fragment4_keep` statement). -/
+theorem fragment4_cases {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (packet : B) (ihl total : Usize)
+    (link : types.LinkCast) (call : Fragment4Call bytes s packet ihl total link)
+    (arms : Dispatch4Arms bytes inst s m)
+    (keep : IpSpec.Aligned (IpSpec.piece4 (octets (bytes packet))) →
+      20 + (IpSpec.piece4 (octets (bytes packet))).finish ≤
+        IpSpec.limit4 (conf s.config Q S F H) →
+      IpSpec.Available (conf s.config Q S F H) m (IpSpec.key4 (octets (bytes packet))) →
+      (∀ r, m.lookup (IpSpec.key4 (octets (bytes packet))) = some r →
+        IpSpec.EndFits r.fragments r.last (IpSpec.piece4 (octets (bytes packet)))) →
+      (∃ code, IpSpec.ReassemblyEcn
+        (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)).fragments
+          code) →
+      (∀ n z, ¬ IpSpec.Finished
+        (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)) n z) →
+      Fragment4Step bytes inst s m packet ihl total link) :
+    Fragment4Step bytes inst s m packet ihl total link := by
+  by_cases shape : IpSpec.Aligned (IpSpec.piece4 (octets (bytes packet))) ∧
+      20 + (IpSpec.piece4 (octets (bytes packet))).finish ≤ IpSpec.limit4 (conf s.config Q S F H)
+  swap
+  · apply fragment4_irregularShape bytes laws s m rel kept packet ihl total link call
+    by_cases a : IpSpec.Aligned (IpSpec.piece4 (octets (bytes packet)))
+    · exact .inr (Nat.lt_of_not_le (fun h => shape ⟨a, h⟩))
+    · exact .inl a
+  obtain ⟨aligned, fits⟩ := shape
+  by_cases full : m.lookup (IpSpec.key4 (octets (bytes packet))) = none ∧
+      (conf s.config Q S F H).slots ≤ m.slots.length
+  · exact fragment4_full bytes laws s m rel kept packet ihl total link call aligned fits full.1
+      full.2
+  have room : IpSpec.Available (conf s.config Q S F H) m (IpSpec.key4 (octets (bytes packet))) := by
+    unfold IpSpec.Available
+    by_cases look : m.lookup (IpSpec.key4 (octets (bytes packet))) = none
+    · exact .inr (Nat.lt_of_not_le (fun h => full ⟨look, h⟩))
+    · exact .inl look
+  by_cases bad : ∃ r, m.lookup (IpSpec.key4 (octets (bytes packet))) = some r ∧
+      ¬ IpSpec.EndFits r.fragments r.last (IpSpec.piece4 (octets (bytes packet)))
+  · obtain ⟨r, held, notFits⟩ := bad
+    exact fragment4_irregularEnd bytes laws s m rel kept packet ihl total link call aligned fits r
+      held notFits
+  have ends : ∀ r, m.lookup (IpSpec.key4 (octets (bytes packet))) = some r →
+      IpSpec.EndFits r.fragments r.last (IpSpec.piece4 (octets (bytes packet))) := by
+    intro r held
+    by_contra h
+    exact bad ⟨r, held, h⟩
+  by_cases compatible : ∃ code, IpSpec.ReassemblyEcn
+      (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)).fragments
+        code
+  swap
+  · exact fragment4_ecnConflict bytes laws s m rel kept packet ihl total link call aligned fits
+      room ends (fun code h => compatible ⟨code, h⟩)
+  by_cases done : ∃ n z, IpSpec.Finished
+      (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)) n z
+  · obtain ⟨n, z, done⟩ := done
+    by_cases sized : z.header.length + n ≤ IpSpec.limit4 (conf s.config Q S F H)
+    · exact fragment4_finish bytes laws s m rel kept packet ihl total link call aligned fits room
+        ends compatible n z done sized arms
+    · exact fragment4_finishOversize bytes laws s m rel kept packet ihl total link call aligned fits
+        room ends compatible n z done (by omega)
+  · exact keep aligned fits room ends compatible (fun n z h => done ⟨n, z, h⟩)
+
+end Join
 end IpRust
 
 #print axioms IpRust.writeAt_get
 #print axioms IpRust.gather_spec
 #print axioms IpRust.finish4_spec
+#print axioms IpRust.fragment4_finish
+#print axioms IpRust.fragment4_cases
