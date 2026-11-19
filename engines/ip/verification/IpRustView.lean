@@ -611,6 +611,18 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   oneFailed : m.failed.Nodup
   /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
   clock : m.now < 2 ^ 62
+  /-- Every recent Identification expires at most one maximum datagram
+  lifetime after the clock, the larger IPv6 bound (`remember` appends
+  `now + mdl`, the ICMPv6 fragments `now + max mdl 60000`; the clock only
+  advances). With the expiry order this keeps the order when a send appends. -/
+  recentDeadline : ∀ e ∈ m.recent, e.2 ≤ m.now + max (conf s.config Q S F H).mdl 60000
+  /-- Every kept sent packet expires at most two maximum datagram lifetimes
+  after the clock (`Machine.record` appends `now + 2 * mdl`). -/
+  sentDeadline : ∀ p ∈ m.sent, p.expires ≤ m.now + 2 * (conf s.config Q S F H).mdl
+  /-- Every reassembly started at or before the clock and is not yet due
+  (`IpSpec.Fresh`; every transition keeps it, `transition_fresh`). With `clock`
+  it bounds `first + timeout`, which `slot_due` adds in u64. -/
+  freshSlots : IpSpec.Fresh (conf s.config Q S F H) m
   /-- The configuration is valid: the constructor checks it
   (`config::valid`, `checks_valid`) and no step changes it. -/
   valid : (conf s.config Q S F H).Valid

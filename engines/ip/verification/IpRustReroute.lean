@@ -395,7 +395,7 @@ theorem mark_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
       distinct := rel.distinct, oneRoute := rel.oneRoute, onePath := rel.onePath
       pathFamily := rel.pathFamily, pathTimes := rel.pathTimes
       routeFamily := rel.routeFamily, oneFailed := fail_ok
-      clock := rel.clock, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+      clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, valid := rel.valid, ids := rel.ids, issued := rel.issued }
 
 /-! ## The moves, against the spec -/
 
@@ -576,7 +576,7 @@ theorem reroute_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
           simp only [v0, length_addr, fam]
         · exact rel.routeFamily r0 h0
       oneFailed := rel.oneFailed
-      clock := rel.clock, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+      clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, valid := rel.valid, ids := rel.ids, issued := rel.issued }
 
 /-! ## Taking a gateway failure -/
 

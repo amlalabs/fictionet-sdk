@@ -24,16 +24,22 @@ set_option linter.unusedSimpArgs false
 
 namespace IpRust
 
-/-- `redirect_gateway_on_net` is the on-link clause of `RedirectValid`. -/
-theorem redirect_gateway_on_net_spec (c : config.Config) (Q S F H : Usize)
-    (gateway : types.Address) :
-    ∃ b, engine.Config.redirect_gateway_on_net c gateway = ok b ∧
+/-- `redirect_on_net` is the on-link clause of `RedirectValid`, for a
+sender and a new gateway of one family (a sender that names a route has
+the route's family, `sender_family`). -/
+theorem redirect_on_net_spec (c : config.Config) (Q S F H : Usize)
+    (sender gateway : types.Address) (fam : isV6 sender = isV6 gateway) :
+    ∃ b, engine.Config.redirect_on_net c sender gateway = ok b ∧
       (b = true ↔ (isV6 gateway = false → ∃ a, (conf c Q S F H).local4 a = true ∧
+        IpSpec.sameNet4 (conf c Q S F H) a (addr sender) = true ∧
         IpSpec.sameNet4 (conf c Q S F H) a (addr gateway) = true)) := by
   cases gateway with
   | V4 g =>
-    obtain ⟨b, hb, iff⟩ := on_local_net4_spec c Q S F H g
-    exact ⟨b, by simp only [engine.Config.redirect_gateway_on_net, hb], by simp [isV6, addr, iff]⟩
+    cases sender with
+    | V4 x =>
+      obtain ⟨b, hb, iff⟩ := shares_local_net4_spec c Q S F H x g
+      exact ⟨b, by simp only [engine.Config.redirect_on_net, hb], by simp [isV6, addr, iff]⟩
+    | V6 x => simp [isV6] at fam
   | V6 g => exact ⟨true, rfl, by simp [isV6]⟩
 
 /-- A row's change test is the spec's: named by the Redirect, and its
@@ -394,7 +400,7 @@ theorem redirect_moves_rel {Q S F H : Usize} (s1 : engine.Ip B Q S F H) (m : IpS
           simp only [hit.1.1.1, length_addr, fam]
         · exact rel1.routeFamily r0 h0
       oneFailed := rel1.oneFailed
-      clock := rel1.clock, valid := rel1.valid, ids := rel1.ids, issued := rel1.issued }
+      clock := rel1.clock, recentDeadline := rel1.recentDeadline, sentDeadline := rel1.sentDeadline, freshSlots := rel1.freshSlots, valid := rel1.valid, ids := rel1.ids, issued := rel1.issued }
 
 set_option maxHeartbeats 4000000 in
 /-- RFC 1122 3.2.2.2, RFC 4861 8.1 and 8.3: a Redirect, two-sided
@@ -458,7 +464,7 @@ theorem redirect_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
       (addr destination) (tos.map (·.val))) = true :=
     List.any_eq_true.mpr ⟨route r0, by rw [hm]; exact List.mem_map_of_mem r0mem, r0hit⟩
   -- An IPv4 gateway on no connected network.
-  obtain ⟨b2, hb2, iff2⟩ := redirect_gateway_on_net_spec s.config Q S F H gateway
+  obtain ⟨b2, hb2, iff2⟩ := redirect_on_net_spec s.config Q S F H sender gateway (sfam.trans hf.symm)
   cases b2 with
   | false =>
     refine ⟨true, s, by
@@ -709,7 +715,7 @@ end Redirect
 
 end IpRust
 
-#print axioms IpRust.redirect_gateway_on_net_spec
+#print axioms IpRust.redirect_on_net_spec
 #print axioms IpRust.redirTo_route
 #print axioms IpRust.redirected_routes_spec
 #print axioms IpRust.fits_after_none

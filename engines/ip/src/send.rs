@@ -839,7 +839,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             self.free_slot(release);
             return true;
         }
-        if !self.config.redirect_gateway_on_net(&gateway) {
+        if !self.config.redirect_on_net(&sender, &gateway) {
             self.free_slot(release);
             return true;
         }

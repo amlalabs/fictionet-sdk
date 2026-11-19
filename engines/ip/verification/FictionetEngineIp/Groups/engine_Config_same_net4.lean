@@ -50,10 +50,10 @@ def engine.Config.connected4
     else engine.Config.broadcast_to4 self destination
   else engine.Config.broadcast_to4 self destination
 
-/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::config::Config}::on_local_net4]: loop 0:
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::config::Config}::shares_local_net4]: loop 0:
     Source: 'engines/ip/src/engine.rs' -/
 @[rust_loop]
-def engine.Config.on_local_net4_loop
+def engine.Config.shares_local_net4_loop
   (l : config.List config.Local4) (l1 : config.List Std.U32)
   (l2 : config.List Std.U32) (l3 : config.List Std.U128)
   (l4 : config.List Std.U128) (l5 : config.List Std.U128)
@@ -63,7 +63,8 @@ def engine.Config.on_local_net4_loop
   (i3 : Std.U32) (i4 : Std.U32) (i5 : Std.U32) (i6 : Std.U32) (i7 : Std.U8)
   (i8 : Std.U8) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U32) (b : Bool)
   (b1 : Bool) (b2 : Bool) (o : Option Std.U32) (i12 : Std.U64)
-  (a : Array Std.U8 32#usize) (g : Std.U32) (n : Std.Usize) (i13 : Std.Usize) :
+  (a : Array Std.U8 32#usize) (sender : Std.U32) (g : Std.U32) (n : Std.Usize)
+  (i13 : Std.Usize) :
   Result Bool
   := do
   if i13 < n
@@ -102,36 +103,75 @@ def engine.Config.on_local_net4_loop
           pmtu_age := o,
           state_budget := i12,
           id_seed := a
+        } l9.address sender
+    let b4 ←
+      engine.Config.same_net4
+        {
+          local4 := l,
+          broadcast4 := l1,
+          groups4 := l2,
+          own6 := l3,
+          anycast6 := l4,
+          groups6 := l5,
+          on_link6 := l6,
+          gateways4 := l7,
+          gateways6 := l8,
+          upper4 := s,
+          upper6 := s1,
+          known_option6 := s2,
+          mtu4 := i,
+          mtu6 := i1,
+          emtu4 := i2,
+          emtu6 := i3,
+          timeout4 := i4,
+          slots := i5,
+          mdl_beyond_minute := i6,
+          default_ttl := i7,
+          default_hop_limit := i8,
+          error_rate := i9,
+          error_burst := i10,
+          probe_interval := i11,
+          unreachable6 := b,
+          discover4 := b1,
+          discover6 := b2,
+          pmtu_age := o,
+          state_budget := i12,
+          id_seed := a
         } l9.address g
-    if b3
+    if b3 && b4
     then ok true
     else
       let i14 ← i13 + 1#usize
-      engine.Config.on_local_net4_loop l l1 l2 l3 l4 l5 l6 l7 l8 s s1 s2 i i1
-        i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 b b1 b2 o i12 a g n i14
+      engine.Config.shares_local_net4_loop l l1 l2 l3 l4 l5 l6 l7 l8 s s1 s2 i
+        i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 b b1 b2 o i12 a sender g n i14
   else ok false
 partial_fixpoint
 
-/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::config::Config}::on_local_net4]:
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::config::Config}::shares_local_net4]:
     Source: 'engines/ip/src/engine.rs' -/
-def engine.Config.on_local_net4
-  (self : config.Config) (g : Std.U32) : Result Bool := do
+def engine.Config.shares_local_net4
+  (self : config.Config) (sender : Std.U32) (g : Std.U32) : Result Bool := do
   let n ← config.List.count config.Local4.Insts.CoreMarkerCopy self.local4
-  engine.Config.on_local_net4_loop self.local4 self.broadcast4 self.groups4
+  engine.Config.shares_local_net4_loop self.local4 self.broadcast4 self.groups4
     self.own6 self.anycast6 self.groups6 self.on_link6 self.gateways4
     self.gateways6 self.upper4 self.upper6 self.known_option6 self.mtu4
     self.mtu6 self.emtu4 self.emtu6 self.timeout4 self.slots
     self.mdl_beyond_minute self.default_ttl self.default_hop_limit
     self.error_rate self.error_burst self.probe_interval self.unreachable6
     self.discover4 self.discover6 self.pmtu_age self.state_budget self.id_seed
-    g n 0#usize
+    sender g n 0#usize
 
-/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::config::Config}::redirect_gateway_on_net]:
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::config::Config}::redirect_on_net]:
     Source: 'engines/ip/src/engine.rs' -/
-def engine.Config.redirect_gateway_on_net
-  (self : config.Config) (gateway : types.Address) : Result Bool := do
+def engine.Config.redirect_on_net
+  (self : config.Config) (sender : types.Address) (gateway : types.Address) :
+  Result Bool
+  := do
   match gateway with
-  | types.Address.V4 g => engine.Config.on_local_net4 self g
+  | types.Address.V4 g =>
+    match sender with
+    | types.Address.V4 s => engine.Config.shares_local_net4 self s g
+    | types.Address.V6 _ => ok false
   | types.Address.V6 _ => ok true
 
 end fictionet_engine_ip

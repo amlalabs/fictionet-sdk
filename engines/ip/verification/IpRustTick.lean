@@ -2,6 +2,10 @@ import IpRustView
 import IpRustStarts
 import IpRustIds
 import IpRustRoutes
+import IpRustProbe
+import IpRustCharge
+import IpRustFail
+import IpSendOptions4
 
 /-! # The leaves of `tick`
 
@@ -18,12 +22,22 @@ The translated `tick` (`src/engine.rs`) against `IpSpec.Machine.tick` and
   (`Machine.tick`'s `keepLive`, `tick_eq`'s filter) and releases exactly
   their spec charges (`recentCharges`, `recent_storage_spec`,
   `release_storage_spec`); nothing else changes.
+- `expire_sent_loop_spec`: the same for the sent packets (`sentCharges`,
+  `sent_storage_spec`). Both loops take their list side from one pair of
+  facts about a history in expiry order (`expiry_live`, `expiry_due`).
 - `age_due_from_spec`: the aging test of one Path MTU entry is
   `IpSpec.pmtuAgeDue` from the old clock to `now` (`max3_spec`).
+- `aging_due_spec`, `announce_aging_loop_spec`: the count and charge of
+  the due aging notices, and the notices queued in row order, are those of
+  `agingDue` (`Machine.tick`'s `s.pathMtu.filter (pmtuAgeDue ..)`), each
+  charged as `Machine.storage` counts its entry (`pathCharges`).
+- `slot_due_spec`, `slot_first_small`: the due test of a reassembly is the
+  spec's `due`; under `Rel` (`freshSlots`, `clock`) its u64 add cannot overflow.
+- `IpSpec.tick_now`, `IpSpec.tick_discards`: after a tick to the time the
+  caller offers, no reassembly due by then is held (RFC 1122 3.3.2, RFC 8200
+  4.5), on either side of `tick`/`tickFull`.
 
-Next, for `tick_refines`: the same loop for `sent`, the aging count
-(`aging_due`) and notices (`announce_aging`) against
-`(s.pathMtu.filter (pmtuAgeDue ..)).map ..`, the slot expiry
+Next, for `tick_refines`: the slot expiry
 (`due_reports`, `expire_slots`) over `error_action`, and `tick_least`.
 -/
 
@@ -170,6 +184,38 @@ theorem fifo_get_empty {T : Type} {N : Usize} {f : types.Fifo T N} (h : FifoHold
   have past : (0#usize : Usize) ≥ f.len := (UScalar.le_equiv _ _).mpr (by simp at hl ⊢; omega)
   simp [past]
 
+/-! ## The expired prefix of a history
+
+Both histories (`recent`, `sent`) are kept in expiry order (`Rel.recent`,
+`Rel.sent`), and both expiry loops pop from the front while the first row
+has expired. These two facts are the whole list side of each loop step. -/
+
+/-- The first row of a history in expiry order is live at `now`: so is
+every row, and none has expired. -/
+theorem expiry_live {T : Type} (exp : T → Nat) (now : Nat) {x : T} {rest : List T}
+    (sorted : (x :: rest).Pairwise (fun a b => exp a ≤ exp b)) (live : now < exp x) :
+    (x :: rest).filter (fun e => decide (now < exp e)) = x :: rest ∧
+      (x :: rest).filter (fun e => decide (exp e ≤ now)) = [] := by
+  have all : ∀ e ∈ x :: rest, now < exp e := by
+    intro e he
+    rcases List.mem_cons.mp he with rfl | he
+    · exact live
+    · exact Nat.lt_of_lt_of_le live ((List.pairwise_cons.mp sorted).1 e he)
+  exact ⟨List.filter_eq_self.mpr (fun e he => by simpa using all e he),
+    List.filter_eq_nil_iff.mpr (fun e he => by have := all e he; simp; omega)⟩
+
+/-- The first row of a history has expired at `now`: it leaves the live
+rows, heads the expired ones, and its charge is the first term of theirs. -/
+theorem expiry_due {T V : Type} (exp : T → Nat) (now : Nat) (view : T → V) (size : V → Nat)
+    {x : T} {rest : List T} (due : exp x ≤ now) :
+    (x :: rest).filter (fun e => decide (now < exp e)) =
+        rest.filter (fun e => decide (now < exp e)) ∧
+      IpSpec.storageList size (((x :: rest).filter (fun e => decide (exp e ≤ now))).map view) =
+        1 + size (view x) +
+          IpSpec.storageList size ((rest.filter (fun e => decide (exp e ≤ now))).map view) := by
+  refine ⟨by simp [Nat.not_lt.mpr due], ?_⟩
+  simp [due, IpSpec.storageList, Admission.charge]
+
 /-! ## Identifications whose lifetime is over -/
 
 /-- A recent Identification's charge, as the spec counts it in
@@ -222,36 +268,118 @@ theorem expire_recent_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.
     have g : types.Fifo.get s.recent 0#usize = ok (some x) := by
       simpa using fifo_get_spec h 0#usize (by simp)
     simp only [g, bind_ok]
-    have later : ∀ e ∈ rest, x.expires.val ≤ e.expires.val := (List.pairwise_cons.mp sorted).1
     by_cases due : x.expires ≤ now
     · have dv := (UScalar.le_equiv _ _).mp due
       unfold engine.Ip.recent_charge
       obtain ⟨c, hc, hcv⟩ := recent_storage_spec x
       obtain ⟨f', hp, h'⟩ := fifo_pop_spec h
+      obtain ⟨live, cons⟩ := expiry_due (fun e : engine.Recent => e.expires.val) now.val
+        (fun e : engine.Recent => (key e.key, e.expires.val)) (fun e => e.1.storage) dv
+        (rest := rest)
       have cons : recentCharges ((x :: rest).filter (fun e => decide (e.expires.val ≤ now.val))) =
           c.val + recentCharges (rest.filter (fun e => decide (e.expires.val ≤ now.val))) := by
-        simp [recentCharges, IpSpec.storageList, dv, hcv]
+        unfold recentCharges; rw [cons, hcv]
       rw [cons] at room
       obtain ⟨v, hv, hvv⟩ := release_storage_spec inst { s with recent := f' } c (by simp; omega)
       simp only [due, decide_true, ↓reduceIte, g, hc, hp, bind_ok]
       obtain ⟨f2, v2, hl, h2, hv2⟩ := expire_recent_loop_spec inst now rest
         { s with recent := f', storage := v } h' (List.pairwise_cons.mp sorted).2
         (by simp only at hvv ⊢; omega)
-      refine ⟨f2, v2, by simp [hv, hl], ?_, ?_⟩
-      · simpa [List.filter_cons, dv, Nat.not_lt.mpr dv] using h2
-      · rw [hv2, cons]; simp only at hvv ⊢; omega
+      refine ⟨f2, v2, by simp [hv, hl], by rw [live]; exact h2, ?_⟩
+      rw [hv2, cons]; simp only at hvv ⊢; omega
     · have dv : now.val < x.expires.val := by
         exact Nat.lt_of_not_le (fun e => due ((UScalar.le_equiv _ _).mpr e))
-      have all : ∀ e ∈ x :: rest, now.val < e.expires.val := by
-        intro e he
-        rcases List.mem_cons.mp he with rfl | he
-        · exact dv
-        · exact Nat.lt_of_lt_of_le dv (later e he)
-      have keep : (x :: rest).filter (fun e => decide (now.val < e.expires.val)) = x :: rest :=
-        List.filter_eq_self.mpr (fun e he => by simpa using all e he)
-      have none : (x :: rest).filter (fun e => decide (e.expires.val ≤ now.val)) = [] :=
-        List.filter_eq_nil_iff.mpr (fun e he => by have := all e he; simp; omega)
+      obtain ⟨keep, none⟩ := expiry_live (fun e : engine.Recent => e.expires.val) now.val sorted dv
       refine ⟨s.recent, s.storage, by simp [due], by rw [keep]; exact h, by rw [none]; simp [recentCharges, IpSpec.storageList]⟩
+
+/-! ## Sent packets past their lifetime -/
+
+section Sent
+
+variable (bytes : B → List U8)
+
+/-- A kept sent packet's charge is its spec storage, `1 +` its octets
+(`Machine.storage`: `storageList (fun p => p.bytes.length) sent`). -/
+theorem sent_storage_spec (inst : core.convert.AsRef B (Slice U8)) (p : engine.Sent B)
+    (hin : SentIn bytes p) (small : 1 + (sentBytes bytes p).length ≤ U64.max) :
+    ∃ c, send.sent_storage inst p = ok c ∧ c.val = 1 + (sentBytes bytes p).length := by
+  have len : (sentBytes bytes p).length = p.head_len.val + (held bytes p.body).length := by
+    have hl : p.head.val.length = 72 := by simp
+    simp only [sentBytes, octets, List.length_append, List.length_map, List.length_take]
+    have := hin.1
+    omega
+  unfold send.sent_storage
+  obtain ⟨n, hn, hnv⟩ := held_len bytes inst p.body hin.2
+  have hcast : (UScalar.cast .U64 p.head_len).val = p.head_len.val := by
+    have : p.head_len.val < 2 ^ 8 := by scalar_tac
+    simp [UScalar.cast_val_eq]; omega
+  obtain ⟨a, ha, hav⟩ := ok_of_spec (U64.add_spec (x := 1#u64) (y := UScalar.cast .U64 p.head_len)
+    (by rw [hcast]; scalar_tac))
+  obtain ⟨c, hc, hcv⟩ := ok_of_spec (U64.add_spec (x := a) (y := n) (by
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    rw [hav, hcast, h1, hnv]; omega))
+  refine ⟨c, by simp [lift, ha, hn, hc], ?_⟩
+  have h1 : (1#u64 : U64).val = 1 := rfl
+  rw [hcv, hav, hcast, h1, hnv, len]; omega
+
+/-- The spec's charge of the sent packets `xs`. -/
+def sentCharges (xs : List (engine.Sent B)) : Nat :=
+  IpSpec.storageList (fun p => p.bytes.length)
+    (xs.map (fun p : engine.Sent B => (⟨p.ipv6, sentBytes bytes p, p.expires.val⟩ : IpSpec.SentPacket)))
+
+/-- `expire_sent`'s loop: with the ring holding `xs`, expiries in order and
+each packet inside its buffer (`Rel.sent`), and the charges of the expired
+ones within the storage (`Rel.storage`), it releases exactly the sent
+packets past their lifetime at `now` and their charges; nothing else
+changes. -/
+theorem expire_sent_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (now : U64) :
+    ∀ (xs : List (engine.Sent B)) (s : engine.Ip B Q S F H),
+      FifoHolds s.sent xs → xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val) →
+      (∀ p ∈ xs, SentIn bytes p) →
+      sentCharges bytes (xs.filter (fun e => decide (e.expires.val ≤ now.val))) ≤ s.storage.val →
+      ∃ f v, engine.Ip.expire_sent_loop inst s now = ok { s with sent := f, storage := v } ∧
+        FifoHolds f (xs.filter (fun e => decide (now.val < e.expires.val))) ∧
+        v.val = s.storage.val - sentCharges bytes (xs.filter (fun e => decide (e.expires.val ≤ now.val)))
+  | [], s, h, _, _, _ => by
+    rw [engine.Ip.expire_sent_loop]
+    unfold engine.Ip.sent_expired
+    simp only [fifo_get_empty h, bind_ok]
+    exact ⟨s.sent, s.storage, by simp, by simpa using h, by simp [sentCharges, IpSpec.storageList]⟩
+  | x :: rest, s, h, sorted, inside, room => by
+    rw [engine.Ip.expire_sent_loop]
+    unfold engine.Ip.sent_expired
+    have g : types.Fifo.get s.sent 0#usize = ok (some x) := by
+      simpa using fifo_get_spec h 0#usize (by simp)
+    simp only [g, bind_ok]
+    by_cases due : x.expires ≤ now
+    · have dv := (UScalar.le_equiv _ _).mp due
+      unfold engine.Ip.sent_charge
+      obtain ⟨live, cons⟩ := expiry_due (fun e : engine.Sent B => e.expires.val) now.val
+        (fun p : engine.Sent B => (⟨p.ipv6, sentBytes bytes p, p.expires.val⟩ : IpSpec.SentPacket))
+        (fun p => p.bytes.length) dv (rest := rest)
+      have cons : sentCharges bytes ((x :: rest).filter (fun e => decide (e.expires.val ≤ now.val))) =
+          1 + (sentBytes bytes x).length +
+            sentCharges bytes (rest.filter (fun e => decide (e.expires.val ≤ now.val))) := by
+        unfold sentCharges; rw [cons]
+      rw [cons] at room
+      have st : s.storage.val ≤ U64.max := by scalar_tac
+      obtain ⟨c, hc, hcv⟩ := sent_storage_spec bytes inst.coreconvertAsRefSelfSliceU8Inst x
+        (inside x (by simp)) (by omega)
+      obtain ⟨f', hp, h'⟩ := fifo_pop_spec h
+      obtain ⟨v, hv, hvv⟩ := release_storage_spec inst { s with sent := f' } c (by simp; omega)
+      simp only [due, decide_true, ↓reduceIte, g, hc, hp, bind_ok]
+      obtain ⟨f2, v2, hl, h2, hv2⟩ := expire_sent_loop_spec inst now rest
+        { s with sent := f', storage := v } h' (List.pairwise_cons.mp sorted).2
+        (fun p hp => inside p (by simp [hp])) (by simp only at hvv ⊢; omega)
+      refine ⟨f2, v2, by simp [hv, hl], by rw [live]; exact h2, ?_⟩
+      rw [hv2, cons]; simp only at hvv ⊢; omega
+    · have dv : now.val < x.expires.val := by
+        exact Nat.lt_of_not_le (fun e => due ((UScalar.le_equiv _ _).mpr e))
+      obtain ⟨keep, none⟩ := expiry_live (fun e : engine.Sent B => e.expires.val) now.val sorted dv
+      refine ⟨s.sent, s.storage, by simp [due], by rw [keep]; exact h, by rw [none]; simp [sentCharges, IpSpec.storageList]⟩
+
+end Sent
 
 /-! ## Path MTU aging -/
 
@@ -371,4 +499,291 @@ theorem age_due_from_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
       · rename_i en
         simp [en]
 
+/-- The spec's charge of the Path MTU entries `xs`, as `Machine.storage`
+counts them; an aging notice for an entry is charged the same
+(`Output.storage` of `pathMtuProbeDue`). -/
+def pathCharges (xs : List engine.PathMtu) : Nat :=
+  IpSpec.storageList (fun p : IpSpec.PathMtu => p.source.length + p.destination.length)
+    (xs.map path)
+
+/-- The entries of `xs` whose aging notice is due from machine `m`'s clock
+to `now` (`Machine.tick`'s `s.pathMtu.filter (pmtuAgeDue cfg s now)`). -/
+def agingDue (cfg : IpSpec.Config) (m : IpSpec.Machine) (now : Nat) (xs : List engine.PathMtu) :
+    List engine.PathMtu :=
+  xs.filter (fun e => IpSpec.pmtuAgeDue cfg m now (path e))
+
+theorem addr_length_le (a : types.Address) : (addr a).length ≤ 16 := by
+  cases a <;> simp [addr, length_a4, length_a16]
+
+/-- `aging_due`'s loop from row `j`: it adds the count and the charge of the
+entries from `j` on whose notice is due. -/
+theorem aging_due_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (self : engine.Ip B Q S F H) {ys : List engine.PathMtu} (h : RowsHolds self.paths ys)
+    (now : U64) (m : IpSpec.Machine) (hm : m.now = self.now.val) :
+    ∀ n (j : Usize) (notices : Usize) (octets : U64), ys.length - j.val = n → j.val ≤ ys.length →
+      notices.val + (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)).length ≤
+        ys.length →
+      octets.val + pathCharges (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)) ≤
+        U64.max →
+      ∃ r : Usize × U64, engine.Ip.aging_due_loop inst self now notices octets j = ok r ∧
+        r.1.val = notices.val +
+          (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)).length ∧
+        r.2.val = octets.val +
+          pathCharges (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val))
+  | n, j, notices, octets, hn, hj, hc, ho => by
+    rw [engine.Ip.aging_due_loop]
+    have hl := h.1
+    have hH := h.2.1
+    by_cases lt : j < self.paths.len
+    · have lt' : j.val < ys.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
+      have dropj : ys.drop j.val = ys[j.val] :: ys.drop (j.val + 1) := List.drop_eq_getElem_cons lt'
+      rw [dropj] at hc ho
+      rw [dropj]
+      have pa := path_at_spec inst self h j lt'
+      obtain ⟨a, ha, hav⟩ := octets_addr ys[j.val].source
+      obtain ⟨a1, ha1, ha1v⟩ := add_ok 1#u64 a (by have := addr_length_le ys[j.val].source; simp; omega)
+      obtain ⟨b, hb, hbv⟩ := octets_addr ys[j.val].destination
+      obtain ⟨sz, hsz, hszv⟩ := add_ok a1 b (by
+        have := addr_length_le ys[j.val].source; have := addr_length_le ys[j.val].destination
+        simp at ha1v; omega)
+      have age := age_due_from_spec inst self ys[j.val] self.now now m hm
+      obtain ⟨j2, hj2, hj2v⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
+      rw [show engine.Ip.path_at inst self j = ok (true, ys[j.val]) from pa, bind_ok]
+      have szv : sz.val = 1 + ((path ys[j.val]).source.length + (path ys[j.val]).destination.length) := by
+        simp only [path]; simp at ha1v; omega
+      have hmax : U64.max = 2 ^ 64 - 1 := by scalar_tac
+      have umax : ys.length ≤ Usize.max := by scalar_tac
+      simp at hj2v
+      by_cases d : IpSpec.pmtuAgeDue (conf self.config Q S F H) m now.val (path ys[j.val]) = true
+      · have cons : agingDue (conf self.config Q S F H) m now.val (ys[j.val] :: ys.drop (j.val + 1)) =
+            ys[j.val] :: agingDue (conf self.config Q S F H) m now.val (ys.drop (j.val + 1)) := by
+          unfold agingDue; rw [List.filter_cons]; simp only [d, ↓reduceIte]
+        have chg : pathCharges (ys[j.val] :: agingDue (conf self.config Q S F H) m now.val
+            (ys.drop (j.val + 1))) = sz.val + pathCharges (agingDue (conf self.config Q S F H) m
+              now.val (ys.drop (j.val + 1))) := by
+          rw [szv]; simp [pathCharges, IpSpec.storageList, Admission.charge]
+        rw [cons] at hc ho ⊢
+        rw [chg] at ho ⊢
+        simp only [List.length_cons] at hc ⊢
+        obtain ⟨n2, hn2, hn2v⟩ := ok_of_spec (Usize.add_spec (x := notices) (y := 1#usize)
+          (by scalar_tac))
+        obtain ⟨o2, ho2, ho2v⟩ := add_ok octets sz (by omega)
+        simp at hn2v
+        obtain ⟨r, run, r1, r2⟩ := aging_due_loop_spec inst self h now m hm (n - 1) j2 n2 o2
+          (by omega) (by omega) (by rw [hj2v, hn2v]; omega) (by rw [hj2v, ho2v]; omega)
+        refine ⟨r, by simp [ha, ha1, hb, hsz, age, d, hn2, ho2, hj2, run], ?_, ?_⟩
+        · rw [r1, hj2v, hn2v]; omega
+        · rw [r2, hj2v, ho2v]; omega
+      · have cons : agingDue (conf self.config Q S F H) m now.val (ys[j.val] :: ys.drop (j.val + 1)) =
+            agingDue (conf self.config Q S F H) m now.val (ys.drop (j.val + 1)) := by
+          unfold agingDue; rw [List.filter_cons]; simp only [d, ↓reduceIte, Bool.false_eq_true]
+        rw [cons] at hc ho ⊢
+        obtain ⟨r, run, r1, r2⟩ := aging_due_loop_spec inst self h now m hm (n - 1) j2 notices octets
+          (by omega) (by omega) (by rw [hj2v]; exact hc) (by rw [hj2v]; exact ho)
+        refine ⟨r, by simp [ha, ha1, hb, hsz, age, d, hj2, run], ?_, ?_⟩
+        · rw [r1, hj2v]
+        · rw [r2, hj2v]
+    · have ge : ys.length ≤ j.val := by
+        have := Nat.le_of_not_lt (fun h' => lt ((UScalar.lt_equiv _ _).mpr (by omega))); omega
+      have nil : ys.drop j.val = [] := List.drop_eq_nil_of_le ge
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, nil]
+      exact ⟨(notices, octets), rfl, by simp [agingDue], by simp [agingDue, pathCharges,
+        IpSpec.storageList]⟩
+
+
+/-- The count and charge of the due notices, from the start. -/
+theorem aging_due_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (self : engine.Ip B Q S F H) {ys : List engine.PathMtu} (h : RowsHolds self.paths ys)
+    (now : U64) (m : IpSpec.Machine) (hm : m.now = self.now.val)
+    (small : pathCharges (agingDue (conf self.config Q S F H) m now.val ys) ≤ U64.max) :
+    ∃ r : Usize × U64, engine.Ip.aging_due inst self now = ok r ∧
+      r.1.val = (agingDue (conf self.config Q S F H) m now.val ys).length ∧
+      r.2.val = pathCharges (agingDue (conf self.config Q S F H) m now.val ys) := by
+  have le : (agingDue (conf self.config Q S F H) m now.val ys).length ≤ ys.length :=
+    List.length_filter_le _ _
+  obtain ⟨r, run, r1, r2⟩ := aging_due_loop_spec inst self h now m hm _ 0#usize 0#usize 0#u64
+    rfl (by simp) (by simp; omega) (by simp; omega)
+  exact ⟨r, run, by simpa using r1, by simpa using r2⟩
+
+/-- The due notices are among the entries: their charge is at most the
+entries' (`Machine.storage` counts the entries, so it fits). -/
+theorem agingDue_charge_le (cfg : IpSpec.Config) (m : IpSpec.Machine) (now : Nat)
+    (ys : List engine.PathMtu) :
+    (agingDue cfg m now ys).length ≤ ys.length ∧ pathCharges (agingDue cfg m now ys) ≤ pathCharges ys := by
+  have sub : (agingDue cfg m now ys).Sublist ys := List.filter_sublist
+  refine ⟨sub.length_le, ?_⟩
+  unfold pathCharges IpSpec.storageList Admission.charge
+  rw [List.map_map, List.map_map]
+  exact (sub.map _).sum_le_sum (fun _ _ => Nat.zero_le _)
+
+/-- The aging notice of a Path MTU entry (`announce_aging`). -/
+def agingNotice (e : engine.PathMtu) : engine.Output B :=
+  .PathMtuProbeDue { source := e.source, destination := e.destination, tos := e.tos, mtu := e.mtu }
+
+/-- The spec's notice for the entry's view (`Machine.tick`). -/
+theorem output_agingNotice (bytes : B → List U8) (e : engine.PathMtu) :
+    output bytes (agingNotice e) =
+      .pathMtuProbeDue (path e).ipv6 (path e).source (path e).destination (path e).tos
+        (path e).mtu := rfl
+
+/-- `announce_aging`'s loop from row `j`: it queues the notice of every entry
+from `j` on that is due from `old` to `now`, in row order, and charges each. -/
+theorem announce_aging_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {ys : List engine.PathMtu} (old now : U64) (m : IpSpec.Machine) (hm : m.now = old.val) :
+    ∀ n (self : engine.Ip B Q S F H) (j : Usize) (xs : List (engine.Output B)),
+      RowsHolds self.paths ys → QueueProofs.Holds self.received xs →
+      ys.length - j.val = n → j.val ≤ ys.length →
+      xs.length + (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)).length ≤ Q.val →
+      self.storage.val + pathCharges (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)) ≤
+        U64.max →
+      ∃ q v, engine.Ip.announce_aging_loop inst self old now j =
+          ok (fieldsOf { self with received := q, storage := v }) ∧
+        QueueProofs.Holds q (xs ++ (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)).map
+          agingNotice) ∧
+        v.val = self.storage.val +
+          pathCharges (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val))
+  | n, self, j, xs, h, hq, hn, hj, room, small => by
+    rw [engine.Ip.announce_aging_loop]
+    have hl := h.1
+    have hmax : U64.max = 2 ^ 64 - 1 := by scalar_tac
+    by_cases lt : j < self.paths.len
+    · have lt' : j.val < ys.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
+      have dropj : ys.drop j.val = ys[j.val] :: ys.drop (j.val + 1) := List.drop_eq_getElem_cons lt'
+      rw [dropj] at room small
+      rw [dropj]
+      have pa := path_at_spec inst self h j lt'
+      have age := age_due_from_spec inst self ys[j.val] old now m hm
+      obtain ⟨j2, hj2, hj2v⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
+      simp at hj2v
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
+      rw [show engine.Ip.path_at inst self j = ok (true, ys[j.val]) from pa, bind_ok]
+      by_cases d : IpSpec.pmtuAgeDue (conf self.config Q S F H) m now.val (path ys[j.val]) = true
+      · have cons : agingDue (conf self.config Q S F H) m now.val (ys[j.val] :: ys.drop (j.val + 1)) =
+            ys[j.val] :: agingDue (conf self.config Q S F H) m now.val (ys.drop (j.val + 1)) := by
+          unfold agingDue; rw [List.filter_cons]; simp only [d, ↓reduceIte]
+        rw [cons] at room small ⊢
+        have dl := length_addr ys[j.val].source
+        have gl := length_addr ys[j.val].destination
+        obtain ⟨c, hc, hcv⟩ := address_pair ys[j.val].source ys[j.val].destination (by
+          rw [dl, gl]; split <;> split <;> simp)
+        have charge : engine.output_storage inst.coreconvertAsRefSelfSliceU8Inst
+            (agingNotice ys[j.val]) = ok c := by
+          simp only [engine.output_storage, agingNotice]; exact hc
+        obtain ⟨c1, hc1, hc1v⟩ := add_ok 1#u64 c (by
+          rw [hcv, dl, gl]; split <;> split <;> simp)
+        have chg : pathCharges (ys[j.val] :: agingDue (conf self.config Q S F H) m now.val
+            (ys.drop (j.val + 1))) = c1.val + pathCharges (agingDue (conf self.config Q S F H) m
+              now.val (ys.drop (j.val + 1))) := by
+          rw [hc1v, hcv]; simp [pathCharges, IpSpec.storageList, Admission.charge, path]
+        rw [chg] at small ⊢
+        simp only [List.length_cons] at room
+        obtain ⟨res, q, push, cases⟩ := QueueProofs.push_spec self.received xs hq (agingNotice ys[j.val])
+        rcases cases with ⟨_, rfl, hq'⟩ | ⟨long, -, -⟩
+        · obtain ⟨st, hst, hstv⟩ := add_ok self.storage c1 (by omega)
+          obtain ⟨q2, v2, run, hq2, hv2⟩ := announce_aging_loop_spec inst old now m hm (n - 1)
+            { self with storage := st, received := q } j2 (xs ++ [agingNotice ys[j.val]]) h hq'
+            (by omega) (by omega) (by rw [hj2v]; simp; omega) (by rw [hj2v]; simp only; omega)
+          rw [hj2v] at hq2 hv2
+          simp only at hv2
+          refine ⟨q2, v2, ?_, by simpa using hq2, by rw [hv2, hstv]; omega⟩
+          have run' := run
+          simp only [agingNotice] at charge push run'
+          simp [age, d, charge, hc1, push, core.result.Result.is_ok, hst, hj2, run']
+        · omega
+      · have cons : agingDue (conf self.config Q S F H) m now.val (ys[j.val] :: ys.drop (j.val + 1)) =
+            agingDue (conf self.config Q S F H) m now.val (ys.drop (j.val + 1)) := by
+          unfold agingDue; rw [List.filter_cons]; simp only [d, ↓reduceIte, Bool.false_eq_true]
+        rw [cons] at room small ⊢
+        obtain ⟨q2, v2, run, hq2, hv2⟩ := announce_aging_loop_spec inst old now m hm (n - 1)
+          { self with storage := self.storage, received := self.received } j2 xs h hq
+          (by omega) (by omega) (by rw [hj2v]; exact room) (by rw [hj2v]; exact small)
+        refine ⟨q2, v2, ?_, by rw [← hj2v]; exact hq2, by rw [hv2, hj2v]⟩
+        simp [age, d, hj2]
+        exact run
+    · have ge : ys.length ≤ j.val := by
+        have := Nat.le_of_not_lt (fun h' => lt ((UScalar.lt_equiv _ _).mpr (by omega))); omega
+      have nil : ys.drop j.val = [] := List.drop_eq_nil_of_le ge
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, nil]
+      exact ⟨self.received, self.storage, rfl, by simpa [agingDue] using hq,
+        by simp [agingDue, pathCharges, IpSpec.storageList]⟩
+
+
+/-! ## Due reassemblies -/
+
+/-- `slot_due` is the spec's `due` (`r.first + timeout ≤ now`) for a
+reassembly that started below 2^62 (`Rel.freshSlots` and `Rel.clock`): the
+u64 add cannot overflow. -/
+theorem slot_due_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (r : engine.Reassembly B) (now : U64) (small : r.first.val < 2 ^ 62) :
+    engine.Ip.slot_due inst s r now =
+      ok (decide (r.first.val + IpSpec.timeout (conf s.config Q S F H) (key r.key) ≤ now.val)) := by
+  unfold engine.Ip.slot_due
+  have t4 : s.config.timeout4.val < 2 ^ 32 := by scalar_tac
+  have cv : (UScalar.cast .U64 s.config.timeout4).val = s.config.timeout4.val := by
+    simp [UScalar.cast_val_eq]; omega
+  cases hk : r.key with
+  | V4 a b c d =>
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := r.first)
+      (y := UScalar.cast .U64 s.config.timeout4) (by rw [cv]; scalar_tac))
+    simp only [hi, bind_ok]
+    have e : (i ≤ now) ↔ r.first.val + IpSpec.timeout (conf s.config Q S F H) (key (.V4 a b c d)) ≤
+        now.val := by
+      rw [UScalar.le_equiv, hiv, cv]; rfl
+    simp only [ok.injEq]
+    exact decide_eq_decide.mpr e
+  | V6 a b c =>
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := r.first) (y := 60000#u64) (by scalar_tac))
+    simp only [hi, bind_ok]
+    have e : (i ≤ now) ↔ r.first.val + IpSpec.timeout (conf s.config Q S F H) (key (.V6 a b c)) ≤
+        now.val := by
+      rw [UScalar.le_equiv, hiv]; rfl
+    simp only [ok.injEq]
+    exact decide_eq_decide.mpr e
+
+/-- Under `Rel`, every held reassembly started below 2^62: `Rel.freshSlots`
+puts its start at or before the clock, and `Rel.clock` the clock below 2^62. -/
+theorem slot_first_small {bytes : B → List U8} {Q S F H : Usize} {s : engine.Ip B Q S F H}
+    {m : IpSpec.Machine} (rel : Rel bytes s m) {xs : List (engine.Reassembly B)}
+    (hx : List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
+        Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots) :
+    ∀ r ∈ xs, r.first.val < 2 ^ 62 := by
+  intro r hr
+  obtain ⟨e, he, ⟨fs, -, ar, -⟩⟩ := IpSpec.forall₂_mem_left hx hr
+  obtain ⟨-, gs, -, -, -, he'⟩ := ar
+  have f := (rel.freshSlots e he).1
+  rw [he'] at f
+  have c := rel.clock
+  simp only [slot] at f
+  omega
+
 end IpRust
+
+/-! ## Reassembly progress over the clock the caller offers
+
+`IpSpec.reassembly_ends` assumes the clock passes every bound, which no
+related run meets (`Rel.clock` keeps it below 2^62). These state it for the
+one tick the caller offers instead: whatever `now` a tick takes, every
+reassembly whose deadline is at or before it is gone after the tick, on
+either side of `Transition.tick`/`tickFull`. -/
+
+namespace IpSpec
+
+/-- A tick sets the clock to the time offered, whether its reports fit or
+not. -/
+theorem tick_now {cfg : Config} {s s' : Machine} {n : Nat} (h : Transition cfg s (.tick n) s') :
+    s'.now = n := by
+  cases h with
+  | tick =>
+    rename_i handled
+    rw [(icmpDrain_keeps handled).1]; rfl
+  | tickFull => rfl
+
+/-- RFC 1122 3.3.2 ("MUST be discarded"), RFC 8200 4.5: after a tick to `n`,
+no reassembly whose deadline is at or before `n` is held. -/
+theorem tick_discards {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {n : Nat}
+    (fresh : Fresh cfg s) (h : Transition cfg s (.tick n) s') (e : Key × Reassembly)
+    (late : e.2.first + timeout cfg e.1 ≤ n) : e ∉ s'.slots :=
+  expired_absent (transition_fresh valid h fresh) e (by rw [tick_now h]; exact late)
+
+end IpSpec

@@ -117,7 +117,7 @@ def send.Ip.redirect_freeing
       let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
       ok (true, self1)
     else
-      let b2 ← engine.Config.redirect_gateway_on_net self.config gateway
+      let b2 ← engine.Config.redirect_on_net self.config sender gateway
       if b2
       then
         let i ← lift (UScalar.cast .Usize changes)
