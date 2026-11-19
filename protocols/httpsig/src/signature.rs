@@ -125,7 +125,7 @@ pub struct Signatures<'a> {
 pub enum AAuthProfile {
     /// The common required coverage.
     Common,
-    /// A body-bearing PS, AS, or revocation request.
+    /// A body-bearing PS or AS request, or any revocation request.
     EndpointWithBody,
     /// Resource requiring Content-Digest in addition to common coverage.
     ResourceWithContentDigest,

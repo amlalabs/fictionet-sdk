@@ -92,13 +92,13 @@ Branch `rebuild/proto-httpsig` started from SDK `main` at `5d3e2f106991551febc34
 
 ## Benchmarks
 
-Divan and `fictionet-bench-support` reuse caller buffers across iterations. The 100-sample continuation run reported the following Linux measurements. Divan observed zero allocation activity in the measured calls. The SDK branch exposes `Bench::run`, which reports allocation telemetry.
+Divan and `fictionet-bench-support` reuse caller buffers across iterations. The latest 100-sample run reported the following Linux measurements. Divan observed zero allocation activity in the measured calls. The SDK branch exposes `Bench::run`, which reports allocation telemetry.
 
 | Operation | Bytes | Median | Instructions per call |
 | --- | ---: | ---: | ---: |
-| Parse Signature-Input | 104 | 150.8 ns | 2,716 |
-| Serialize Signature-Input | 104 | 176.3 ns | 3,418 |
-| Write the AAuth signature base | 266 | 290.3 ns | 9,272 |
+| Parse Signature-Input | 104 | 88.75 ns | 2,716 |
+| Serialize Signature-Input | 104 | 104.3 ns | 3,418 |
+| Write the AAuth signature base | 266 | 277.8 ns | 9,272 |
 
 ## Continuation proofs
 
@@ -123,6 +123,7 @@ Divan and `fictionet-bench-support` reuse caller buffers across iterations. The 
 | `query_write_param_refines`, `query_param_scratch_fits_of_length` | The translated scan follows `encodedFormPairs` in order and writes the unique canonical value. Missing and Duplicate preserve the output. The raw query length suffices for scratch, whose capacity is preserved. |
 | `request_query_parameter_selection_refines`, `request_query_parameter_canonical_writes` | The translated public component operation selects the target or originating request and writes the RFC query-parameter value for its represented form query and encoded name. |
 | `represented_signature_writes`, `represented_signature_base_write` | The represented Signature-Input arena supplies the ordered identifiers and signature parameters. Given the HTTP context's per-component resolution witnesses, the translated public writer emits the successful RFC base. |
+| `represented_signature_bases_eq_iff` | For a fixed represented Signature-Input, two translated public writes with successful RFC resolutions, per-component witnesses, and sufficient caller storage produce equal written byte prefixes exactly when the ordered canonical values agree. The two writes can use independent output and scratch buffers. |
 | `key_loop_work`, `token_loop_work`, `spaces_refines_with_work`, `ows_refines_with_work` | Translated prefix scanners perform one guard per consumed byte and one terminal guard. |
 | `digits_refines_with_work`, `scan_base64_work` | A translated decimal scan costs one guard per consumed digit plus one, including when the digit limit rejects. The two Base64 scans cover disjoint advancing ranges and cost one guard per consumed digit or pad plus two. |
 | `string_loop_work`, `display_loop_work` | Every translated body loop execution follows its metered transitions. Loop visits are bounded by the cursor advance plus one, including syntax, truncated escape, and UTF-8 failure. |
