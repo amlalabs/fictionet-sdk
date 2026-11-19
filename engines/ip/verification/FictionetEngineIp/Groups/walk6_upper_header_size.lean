@@ -94,10 +94,10 @@ def walk6.header_step
             let i2 ← wire.byte_at p position
             ok (walk6.HeaderStep.Next i2 i1)
 
-/-- [fictionet_engine_ip::walk6::headers_included]: loop 0:
+/-- [fictionet_engine_ip::walk6::headers_end]: loop 0:
     Source: 'engines/ip/src/walk6.rs' -/
 @[rust_loop]
-def walk6.headers_included_loop
+def walk6.headers_end_loop
   (p : Slice Std.U8) (limit : Std.Usize) (left : Std.Usize) (nh : Std.U8)
   («at» : Std.Usize) :
   Result Bool
@@ -108,20 +108,18 @@ def walk6.headers_included_loop
     let hs ← walk6.header_step p limit nh «at»
     match hs with
     | walk6.HeaderStep.Next next position =>
-      walk6.headers_included_loop p limit left1 next position
+      walk6.headers_end_loop p limit left1 next position
     | walk6.HeaderStep.Done found => ok found
   else ok false
 partial_fixpoint
 
-/-- [fictionet_engine_ip::walk6::headers_included]:
+/-- [fictionet_engine_ip::walk6::headers_end]:
     Source: 'engines/ip/src/walk6.rs' -/
-def walk6.headers_included
-  (p : Slice Std.U8) (limit : Std.Usize) (fragment : Std.Usize) :
+def walk6.headers_end
+  (p : Slice Std.U8) (limit : Std.Usize) (first : Std.U8) (start : Std.Usize) :
   Result Bool
   := do
   let left ← limit + 1#usize
-  let nh ← wire.byte_at p fragment
-  let «at» ← fragment + 8#usize
-  walk6.headers_included_loop p limit left nh «at»
+  walk6.headers_end_loop p limit left first start
 
 end fictionet_engine_ip
