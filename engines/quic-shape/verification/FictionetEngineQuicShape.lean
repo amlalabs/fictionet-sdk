@@ -96,7 +96,6 @@ public import FictionetEngineQuicShape.Groups.Connection_send_check
 public import FictionetEngineQuicShape.Groups.Connection_write_header_loop0
 public import FictionetEngineQuicShape.Groups.write_stream_offset
 public import FictionetEngineQuicShape.Groups.stream_frame_type
-public import FictionetEngineQuicShape.Groups.Connection_write_stream_frame_loop
 public import FictionetEngineQuicShape.Groups.stream_payload_bytes
 public import FictionetEngineQuicShape.Groups.padded_payload_loop
 public import FictionetEngineQuicShape.Groups.Connection_after_send

@@ -20,6 +20,20 @@
 | Decoded 32-packet threshold losses followed by late ACK | 4,850 [4,850–4,850] | 156.45 [148.59–166.79] | 0 |
 
 - The full local engine `lake build --wfail` passed 8,174 jobs using the private Aeneas library. The new declarations depend only on `propext`, `Classical.choice` and `Quot.sound`. All 48 Rust tests, engine-only all-targets and all-features Clippy with warnings denied, formatting, rustdoc and the Cargo repair benchmark passed. Forced Aeneas regeneration reproduced the checked-in translation and freshness passed. The Mac gate delegates to an atomic push to remote verifier refs. The explicit no-push rule leaves the gate pending.
+- `Connection::write_stream_frame` now copies the bounded payload slice in one operation. `QuicPacketSize.write_stream_frame_bytes` proves the exact frame cursor and unchanged packet capacity and gives byte-for-byte equality over the copied prefix. `write_stream_frame_extent` keeps its original statement. The Aeneas translation has zero axioms. The updated full local build passed 8,172 jobs. All 48 Rust tests, engine-only Clippy, fmt, rustdoc, Aeneas regeneration and freshness, and the Cargo repair benchmark passed. [RFC 9000 §19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.8)
+- The paired copy measurements alternate the previous vectorized byte-loop binary and the new slice-copy binary on CPU 10, at one and two million operations, with ten pairs per workload. The protected send benchmark uses null protection. Its 1,200-byte payload rate is 39.34 GB/s at the median. Connection memory is 20,776 bytes with null protection. Allocation counts stayed 17, 17, 21, 21, 19 and 15 at both scales and in both binaries. Raw samples are in `../engine-quic-scratch/run18-copy-paired.log`.
+
+| Workload | Loop instructions/op | Copy instructions/op, median [range] | Loop ns/op | Copy ns/op, median [range] |
+| --- | ---: | ---: | ---: | ---: |
+| Send 1,200 bytes with batched ACKs | 1,302 | 938 [938–938] | 35.53 | 30.50 [29.89–31.57] |
+| Send and receive 1,200 bytes with batched ACKs | 2,280 | 1,916 [1,892–1,928] | 69.54 | 65.57 [63.55–73.92] |
+| Four-packet recovery | 7,153 | 5,703 [5,673–5,709] | 278.43 | 300.01 [218.58–331.70] |
+| Four-packet recovery and owner settlement | 8,368 | 6,912 [6,888–6,924] | 354.37 | 341.43 [268.74–390.98] |
+| Owned repair | 13,068 | 11,953 [11,929–12,001] | 594.15 | 556.36 [510.62–627.36] |
+| Decoded 32-packet losses followed by late ACK | 4,850 | 4,849 [4,849–4,849] | 187.09 | 180.97 [149.16–255.98] |
+
+- The four-packet recovery timing ranges overlap. A second ten-pair run with cycles counted measured 1,719 [1,473–1,986] cycles and 339.73 [289.79–383.78] ns with the loop, and 1,356 [1,178–1,740] cycles and 267.41 [226.54–340.51] ns with the copy. Those samples are in `../engine-quic-scratch/run18-recovery-paired.log`.
+- Reconfirmed that `Step.sealFailure` can consume the next packet number on every live, keyed step with `Reserve` and `skip` even when there was no attempt to build and seal a packet. Tie the event to a prepared packet and the protection provider's failure verdict. Keep the skip and key-limit premises. The current Rust protection trait has an infallible seal call, so there is no scheduled failure input to refine yet. [RFC 9000 §§12.3, 17.1 and 21.4](https://www.rfc-editor.org/rfc/rfc9000.html#section-21.4), [RFC 9001 §5.3](https://www.rfc-editor.org/rfc/rfc9001.html#section-5.3)
 
 ## Run 17
 
