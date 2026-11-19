@@ -323,3 +323,9 @@ package tlsSpec where
 -- quiet_reachable, the client window: own QUIC events reach a quiet state.
 @[default_target] lean_lib TlsQuietClient
 @[default_target] lean_lib TlsQuietClientWitness
+
+-- The receive frames of a run (Tls.ReceiveFrame), and their totality.
+@[default_target] lean_lib TlsReceiveFrames
+
+-- The frames of earlyRun: its four received records, in order.
+@[default_target] lean_lib TlsReceiveFramesExample
