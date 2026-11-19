@@ -261,3 +261,6 @@ package tlsSpec where
 -- Every state that reads with a key name holds the same key.
 @[default_target] lean_lib TlsKeyStability
 @[default_target] lean_lib TlsKeyStabilityRun
+
+-- Fable's client-window message invariant and `client_messages_enabled`.
+@[default_target] lean_lib TlsClientMessages
