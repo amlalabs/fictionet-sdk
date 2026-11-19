@@ -675,3 +675,112 @@ fn ipv6_probes_are_their_size_on_the_wire_with_or_without_a_jumbo_header() {
         assert_eq!(path.probe_mtu, Some(mtu));
     }
 }
+
+/// RFC 2675 2-3 at the send boundary: a request's own Jumbo option must be
+/// one a sender may write (four octets, at 4n+2, only one), a short payload
+/// carries none (its Payload Length is not zero), and no Jumbo packet has
+/// a Fragment header, inserted Jumbo header or not.
+#[test]
+fn invalid_jumbo_options_and_fragment_headers_under_jumbo_are_refused() {
+    let mut rng = Rng(0x6a75_6d62_7265_6675);
+    for _ in 0..40 {
+        let destination = peer(&mut rng);
+        let length = 65536 + rng.below(20_000) as usize;
+        let mut cfg = config();
+        cfg.mtu6 = (48 + length) as u32;
+        cfg.emtu6 = cfg.mtu6;
+        let mut e = Engine::new(cfg, 0).unwrap();
+        // A valid supplied header: Jumbo at offset 2 of eight octets.
+        let mut good = std::vec![17, 0, 194, 4];
+        good.extend_from_slice(&(length as u32).to_be_bytes());
+        good.extend_from_slice(&rng.bytes(length - 8));
+        let r = request(&mut rng, destination, 0, &good);
+        send(&mut e, &r);
+        assert_eq!(frames(&mut e).len(), 1);
+        // Misaligned: PadN of one octet first puts the option at 4n+1.
+        let mut misaligned = std::vec![17, 1, 1, 1, 0, 194, 4];
+        misaligned.extend_from_slice(&(length as u32).to_be_bytes());
+        misaligned.extend_from_slice(&[0; 5]);
+        misaligned.extend_from_slice(&rng.bytes(length - 16));
+        refused(&mut e, &request(&mut rng, destination, 0, &misaligned));
+        // Opt Data Len 6, the length in its first four octets.
+        let mut wide = std::vec![17, 1, 194, 6];
+        wide.extend_from_slice(&(length as u32).to_be_bytes());
+        wide.extend_from_slice(&[0; 8]);
+        wide.extend_from_slice(&rng.bytes(length - 16));
+        refused(&mut e, &request(&mut rng, destination, 0, &wide));
+        // Two Jumbo options, both naming the length.
+        let mut twice = std::vec![17, 1, 194, 4];
+        twice.extend_from_slice(&(length as u32).to_be_bytes());
+        twice.extend_from_slice(&[0, 0, 194, 4]);
+        twice.extend_from_slice(&(length as u32).to_be_bytes());
+        twice.extend_from_slice(&rng.bytes(length - 16));
+        refused(&mut e, &request(&mut rng, destination, 0, &twice));
+        // A Fragment header after the request's own Jumbo header.
+        let mut fragment = good.clone();
+        fragment[0] = 44;
+        refused(&mut e, &request(&mut rng, destination, 0, &fragment));
+        // A Fragment header first, under an inserted Jumbo header.
+        let data = rng.bytes(length);
+        refused(&mut e, &request(&mut rng, destination, 44, &data));
+        // A Destination Options header, then a Fragment header.
+        let mut chained = std::vec![44, 0, 1, 4, 0, 0, 0, 0];
+        chained.extend_from_slice(&rng.bytes(length - 8));
+        refused(&mut e, &request(&mut rng, destination, 60, &chained));
+        // A short payload with a Jumbo option.
+        let short_length = 8 + rng.below(1000) as usize;
+        let mut short = std::vec![17, 0, 194, 4];
+        short.extend_from_slice(&(short_length as u32).to_be_bytes());
+        short.extend_from_slice(&rng.bytes(short_length - 8));
+        refused(&mut e, &request(&mut rng, destination, 0, &short));
+        // The same short payload with the option made PadN is sent.
+        short[2] = 1;
+        let r = request(&mut rng, destination, 0, &short);
+        send(&mut e, &r);
+        assert_eq!(frames(&mut e).len(), 1);
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// RFC 8200 4.5: the fewest fragments. At EMTU_S 1,285 a fragment that is
+/// not the last carries 1,232 octets and the last up to 1,237, so 2,465
+/// octets go in two. With one free row in the transmit queue the send
+/// waits, changing nothing; with two it goes.
+#[test]
+fn fragments_are_as_few_as_the_path_allows_and_a_send_waits_for_its_rows() {
+    let mut rng = Rng(0x726f_7773_6672_6167);
+    for _ in 0..20 {
+        let destination = peer(&mut rng);
+        let mut cfg = config();
+        cfg.mtu6 = 1285;
+        let mut e = Engine::new(cfg, 0).unwrap();
+        let mut data = rng.bytes(2465);
+        data[4..6].copy_from_slice(&2465u16.to_be_bytes());
+        let r = request(&mut rng, destination, 17, &data);
+        // Fill all but one row of the queue with small sends.
+        for _ in 0..63 {
+            let small = rng.bytes(8);
+            send(&mut e, &request(&mut rng, destination, 17, &small));
+        }
+        let before = e.storage();
+        assert!(!e.step(Message::Send(copy(&r))));
+        assert_eq!(e.storage(), before);
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+        assert!(e.take_transmitted().is_some());
+        send(&mut e, &r);
+        assert!(e.take_received().is_none());
+        let packets = frames(&mut e);
+        assert_eq!(packets.len(), 64);
+        let sent = &packets[62..];
+        assert_eq!(sent[0].len(), 48 + 1232);
+        assert_eq!(sent[1].len(), 48 + 1233);
+        fragments(sent, &r, e.hop_limit, 1285);
+        let mut rx = receiver(destination);
+        for p in sent {
+            step(&mut rx, Message::Packet6(buf(p.clone()), false));
+        }
+        delivery(&mut rx, &r);
+    }
+}
