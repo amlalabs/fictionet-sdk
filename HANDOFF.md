@@ -2,7 +2,7 @@
 
 Branch `rebuild/engine-http2`, worktree
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2`. Main
-`64c137f81d` is merged (main has not moved since; checked in round 15). Cargo target dir:
+`64c137f81d` is merged (main has not moved since; checked in round 16). Cargo target dir:
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2-target`.
 
 The brief is `crm/ideas/lane-briefs-fable-20261118/http2.md` (Fable,
@@ -44,9 +44,10 @@ loop, and `let hit = if flag { a == b } else { c == d }` (Lean gets a
 ## What exists
 
 Rust, `engines/http2/src`: the engine `Http2<B>`, all storage allocated by
-`new`. Inputs: `Tick`, `RttEstimate`, `SettingsTimeout`, `DrainWire`,
-`DrainEvent`, `DrainFields`, `DecoderError`, `CompressionFailure`, `Ping`,
-`EndStream`, `Closed`, `TunnelConnected`.
+`new`. Inputs: `SendHeaders` (round 16, no theorem yet), `Tick`,
+`RttEstimate`, `SettingsTimeout`, `DrainWire`, `DrainEvent`,
+`DrainFields`, `DecoderError`, `CompressionFailure`, `Ping`, `EndStream`,
+`Closed`, `TunnelConnected`.
 
 New this round, `src/fields.rs`: `classify(octets, lengths, site,
 scratch)`, the spec's `Interface.classify` with
@@ -78,7 +79,7 @@ host, IPv4, IPv6, IPvFuture, CONNECT authority), content-length, and the
   case). Decide before the `sendHeaders` step theorem.
 - `fields_tests.rs`: 50 field lists, each expected result the spec's
   `classify` evaluated in Lean (`scratch/ClassifyEval.lean`).
-- Not yet called: `#[allow(dead_code)]` on the module until `sendHeaders`.
+- Called by `send_headers` since round 16 (`src/send.rs`).
 
 Spec change this round (RFC 3986 section 3.2.3, port = *DIGIT):
 `portNumber` (digits only, then `toNat?`) in `originKey` and
@@ -146,10 +147,94 @@ Classical.choice, Quot.sound). The classify law, bottom up:
   `FiniteNormal` and `outputBytesRoom`), `Http2EngineStep`
   (`StepRefines`, `of_taken`, the always-taken steps), `Edit`, `Local`
   (`of_local`, `tunnel_steps`, `end_steps`, `closed_steps`), `Ping`
-  (`ping_steps`, `step_refines : ∀ i, StepRefines bytes i`), `Run`
+  (`ping_steps`, `proved_steps : Proved i → StepRefines bytes i`, every
+  input but `SendHeaders`, since round 16), `Run`
   (`run0`, `run_refused`, `run_room` with `pingClosed`), `Unique`
   (`Represents.unique`, `view`, `view_eq`), `Steps`/`Drains`/`Fail`/
   `Fits`/`Find`/`Sweep`/`Table`/`Arena`/`Starts`/`Codec`.
+
+## Round 16
+
+Fable check of round 15, one finding: `canonicalHost_parses`
+(`Http2EngineHost.lean`) was stated on a copy of the expression inside
+`canonicalHost`, so it would survive a change to `canonicalHost`.
+Strengthened in `fd9a2c473d`, as Fable gave it:
+- `canonicalHost_parses (x) (ws) (hb : bracketed) (h : ipv6Words inner =
+  some ws) : ∃ inner, canonicalHost (uriString x) = "[" ++ inner ++ "]" ∧
+  ipv6Words inner = some ws`;
+- `canonicalHost_idem (x) : canonicalHost (canonicalHost (uriString x)) =
+  canonicalHost (uriString x)`, every host;
+- `canonicalHost_bracket` (any bracketed text, unfolded), and the old
+  statement kept as the lemma `render_parses`.
+The optional lift to `originKey` (`originKey s (originKey s a).2 =
+originKey s a` for bracketed authorities) is not done: it needs
+`lower` and `percentNormalize` idempotent on keys. Open, optional.
+
+Astra: `reviews-62b/findings/rebuild-engine-http2.md` is unchanged since
+17:26 (review 1709); every finding in it has a verdict (rounds 11 and 15).
+
+Step 3.2 (`2ee13c26bb`), Rust `Input::SendHeaders`, `src/send.rs`:
+- `Input<'a>::SendHeaders { stream, end_stream, octets, lengths }`; the
+  spec input is `.sendHeaders id last (Http2EngineClassify.fieldsOf
+  octets lengths)` (`Http2EngineSteps.input`). Field `i` is cut as
+  `decode` cuts it (`fields::cut`, `fields::end`).
+- `send_headers`: `localReady`'s `fieldBytes ≤ outputByteLimit` first
+  (count checked against `output_bytes / 32` before multiplying), then
+  failure and transport closed (`Advance`), `send_site` (`sectionSite`),
+  `fields::classify` into `scratch`, `plan` (`SendHeaders`: request,
+  final response, interim 1xx, trailers; `stored_length` is `send`'s
+  content-length rule), `allowed` and `headers_allowed` (`FrameError` on
+  a sent HEADERS or interim head: identifier bound, interim rules, GOAWAY
+  received, `HeadersTransition` with `Finish`, tunnel, `SequenceAllowed`,
+  `Fresh`, `Room`/`ReceiveRoom` over the active counts, trailers'
+  `Length`), `headers_fit` (`fits` with one transmission of `fieldBytes`
+  octets, `Opened` when the stream opens, a record when none is stored),
+  then `accept_headers` (`AcceptFrame`: state, initial windows, phase,
+  `closedAt := CloseMark`, `requested`/`responded`, then `send`'s and the
+  request's `Put`s, `Establish`'s high-water mark).
+  `headers_allowed` reads `Lookup`'s idle where the spec reads the stored
+  record's: past `HeadersTransition` they agree (a stored idle record
+  at or below its mark reads as closed, which no send passes).
+- `Transmission::Headers { stream, end, fields, bytes }` (an interim head
+  has `end` false, as `transmission` sends it); the lists in `WireFields`
+  (byte ring of `queued_output_byte_limit` octets, lengths ring of a
+  32nd of it: every field costs at least 32 of the budget), released on
+  `DrainWire`, dropped by `drop_wire_after` past the kept prefix.
+- `scratch: 3 * queued_output_byte_limit + 128` at `new`.
+- One divergence, on purpose: `Declared::Beyond` (2^64 or more) on a
+  message that goes on, where the spec stores it in `sendDeclared`, is
+  refused. With END_STREAM the spec refuses it too; for a response with no
+  content or a tunnel the spec stores none and the Rust takes it. Making
+  the spec agree is the decision-1 item below (3.4).
+- Tests: `send_tests.rs`, 10, each against its rule (43 in all).
+- Translation: no axioms. Aeneas refused two shapes, both fixed: a loop
+  matching on a borrowed ring item (`fields_before`; the match moved into
+  `transmission_carried`, as `bytes_after` does), and Rust locals named
+  `octets`, which shadow the translation's `octets` namespace in Lean
+  (`octets.ByteRing.pop` read as a field of the local).
+
+Lean, to keep the build whole until 3.3 and 3.4:
+- `lengthsAgree (.Headers ..) = False`: no represented state queues a
+  HEADERS, so no theorem says anything about `sendHeaders` yet; and
+  `Represents.wireFields`: the wire's field storage is empty. 3.3
+  replaces both with the real relation.
+- `carried_spec`, `release_zero` (Drains), `fields_before_spec`,
+  `keep_empty`, `byte_keep_empty` (Fail): `drain_wire` and `fail` over the
+  new code; `starts` over the new allocations.
+- `step_refines` (`∀ i`) is now `proved_steps (hi : Proved i)`, every
+  input but `SendHeaders`. Not a weakening of what is proved: the new
+  input has no theorem yet. The `∀ i` form returns with 3.4.
+
+Checks at `2ee13c26bb`: cargo test 43, clippy `--all-targets --no-deps -D
+warnings`, fmt, `cargo xtask aeneas` and `--check`, `lake build --wfail`
+(4583 jobs, no sorry; axioms propext, Classical.choice, Quot.sound). No
+spec file changed, so `specs/endtoend` was not rebuilt. Main's gate: Lake
+dies at startup again after the Mathlib post-update hooks (record
+`verify-runs/1795056719794078285.json`, worktree
+`.fictionet-comp-work/engine-http2`); it needs the coordinator's routing.
+
+No input was added to the proved list: the brief's order puts the Rust
+(3.2) and the wire relation (3.3) before the step theorem (3.4).
 
 ## Round 15
 
@@ -683,57 +768,56 @@ Step 3 (`sendHeaders`, client side first), in this order:
    bound; see "Round 14"). What it leaves to 3.4: discharge `hsize`,
    `hmax`, `hsmax` from the engine's scratch and budget invariant (Fable
    round-12 finding, part 2).
-2. Rust `Input::SendHeaders { stream, end_stream, octets, lengths }`
-   (shared slices; `Input` gains a lifetime), the wire's field storage
-   (a `Notices`-like pair of rings, octets and lengths, for
-   `Transmission::Headers`, released on `DrainWire`, dropped with the
-   transmissions `fail` drops), scratch at `new`, and `SendHeaders`
-   (`Http2EngineSpec.lean:1610`): `classify` (site from `sectionSite`),
-   `FrameError` and `AcceptFrame` for `.send (.headers last)` (Fresh,
-   `Room` over `ActiveCount`, GOAWAY received, `Establish`, the two
-   `Put`s), the server's response and interim paths, trailers, and
-   `localReady`'s `fieldBytes ≤ outputByteLimit`. `hmax` of the
-   classify theorems follows from the field bytes being at most the
-   output budget (2^28); so does `hroom` of `section_valid_request_spec`.
-   Waits on a decision: the `Beyond` content-length representation (Astra
-   1441 HTTP2-H1, confirmed; see "Round 15"): digits in stream-owned
-   storage do not fit a fixed allocation (rejected in round 15), so the
-   fix is a saturating `declared`/`sendDeclared` with 64-bit content
-   counters in the engine spec under decision 1. A send-only refusal does
-   not cover received HEADERS. The spec owner (or Fable) makes that spec
-   change before the step theorem; the Rust `Input::SendHeaders` plumbing
-   and wire storage do not depend on it.
-3. `Represents.wire` over the new storage; re-prove `drain_wire`, `fail`,
-   `ping`, `starts`, `unique` for it.
-4. `send_headers_steps`, two-sided through `of_local`.
+2. Rust `Input::SendHeaders`: done in round 16 (`2ee13c26bb`, see
+   "Round 16"). It refuses a declared content-length of 2^64 or more on a
+   message that goes on, where the spec stores it (the decision below).
+3. `Represents.wire` over the new storage, the next step. Replace
+   `lengthsAgree (.Headers ..) = False` and `Represents.wireFields` with
+   the relation `events` uses for the notice rings: `∃ ws os fs,
+   RingHolds x.wire ws ∧ OctetsHold x.wire_fields.octets os ∧ RingHolds
+   x.wire_fields.fields fs ∧ a.wire = transmissionsOf ws os fs ∧
+   wireCarried ws fs = (os.length, fs.length)`, a HEADERS taking its list
+   (`Http2EngineView.fieldsOf`) from the front, `bytes` its `fieldBytes`
+   and `fields` its length. Re-prove `drain_wire` (`WireFields.release`
+   drops the head's list), `fail` (`fields_before` counts the kept
+   prefix; `Ring.keep`/`ByteRing.keep` keep its list), `ping`, `starts`,
+   `unique` for it. Needs a lemma that `Http2EngineView.fieldsOf` of the
+   cut lengths (`fields::cut`) and `octets[..end]` is
+   `Http2EngineClassify.fieldsOf octets lengths`.
+4. `send_headers_steps`, two-sided through `of_local`; then
+   `proved_steps` becomes `step_refines : ∀ i` again. Discharge `hsize`,
+   `hmax`, `hsmax` of the classify theorems from `scratch`'s length and
+   `fieldBytes ≤ output_bytes ≤ 2^28`. Waits on a decision for the
+   `Beyond` content-length (Astra 1441 HTTP2-H1, confirmed; see "Round
+   15"): the Rust refuses it on a message that goes on; the spec must
+   agree, either by an `Input.supported` clause for `.sendHeaders` whose
+   `classify` result stores a length of 2^64 or more (decision 1, fail
+   closed; it covers sends only), or by the saturating
+   `declared`/`sendDeclared` with 64-bit counters that also covers
+   received HEADERS. The spec owner (or Fable) picks; the send-only clause
+   is enough for this step theorem.
 5. The run: client `new`, `SendHeaders 1`, `DrainWire` twice; a stored
    record (Fable round-8 finding 1), `.EndStream`/`.Closed` on it and the
    sweep, an `end_steps` room refusal, and a `.Ping` while it is closed
    and not swept (HTTP2-H2's repeated key there too).
 
-All three sites of `classify` are proved, so 3.2 can start: the client's
-first `sendHeaders` (a request site) uses `classify_request_spec`, a
-server's response and received responses use `classify_response_spec`.
-
 Steps 4 to 8 as the brief orders them: receive (split `lib.rs` into
-`receive.rs`, `send.rs`, `control.rs` first; `receive` classifies
-decoded fields with the same `fields::classify`, so
+`receive.rs` and `control.rs` first; `send.rs` exists; `receive`
+classifies decoded fields with the same `fields::classify`, so
 `classify_response_spec`/`classify_trailers_spec` already cover received
 responses and trailers), local sends, controls, reader/writer/HPACK
 (decoder law, HTTP2-D1/D3), the top theorem.
 
-Coverage now (spec input constructors; unchanged in rounds 10 to 15. Rounds 10 to 14
-spent on the classify law that `sendHeaders` and every HEADERS
-receive need first, finished in round 14; round 15 fixed Astra 1709 HTTP2-H1):
+Coverage now (spec input constructors). Rounds 10 to 14 went to the
+classify law, round 15 to Astra 1709 HTTP2-H1, round 16 to the Fable
+round-15 finding and the `sendHeaders` Rust:
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.
-- Rust only: none as an input. `fields::classify` is in Rust and proved
-  against the spec's `classify` on all three sites; `step` does not reach
-  it yet (3.2).
-- Neither: receive (all frame types), sendHeaders, sendData, pushPromise,
-  priority, windowUpdate, reset, extension, settings, deliver, shutdown,
-  finish, terminate, transportLost, tunnelFailed, frameSizeError.
+- Rust only: sendHeaders (step theorem is 3.4).
+- Neither: receive (all frame types), sendData, pushPromise, priority,
+  windowUpdate, reset, extension, settings, deliver, shutdown, finish,
+  terminate, transportLost, tunnelFailed, frameSizeError.
 
 Benchmarks: unchanged (ping 296, idle tick 76, HPACK 385/field indexed,
 1,110/field literal with insertion); the brief defers new ones until DATA
