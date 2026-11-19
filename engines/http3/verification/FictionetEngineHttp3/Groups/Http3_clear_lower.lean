@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.Push
 public import FictionetEngineHttp3.Groups.mandatory
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_clear
@@ -68,10 +69,12 @@ def Http3.restart
           early_attempted := false,
           early_accepted := false
       }
+  let r1 ← rows.Rows.clear Push.Insts.CoreMarkerCopy self1.pushes
   ok
     {
       self1
         with
+        pushes := r1,
         peer_bidi := 0#u64,
         peer_uni := 0#u64,
         unknown_bytes := 0#u64,
@@ -92,7 +95,8 @@ def Http3.restart
         settings_received := false,
         peer_goaway := none,
         peer_maximum_push := none,
-        sent_goaway := none
+        sent_goaway := none,
+        sent_maximum_push := none
     }
 
 end fictionet_engine_http3

@@ -151,6 +151,8 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
       Core c s' (Http3Engine.earlyRestarted c a nw.val) := by
   obtain ⟨rs, hrs, _, _, _⟩ := h.rowsHeld
   obtain ⟨r1, hr1, hh1⟩ := Http3Rows.clear_spec fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows rs hrs
+  obtain ⟨ps, hps, _, _, _⟩ := h.pushesHeld
+  obtain ⟨p1, hp1, hph1⟩ := Http3Rows.clear_spec fictionet_engine_http3.Push.Insts.CoreMarkerCopy s.pushes ps hps
   obtain ⟨f1, hf1, hfh⟩ := DequeProofs.clear_spec s.feedback
   obtain ⟨d, hd, hdh⟩ := DequeProofs.clear_spec s.lower
   obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec f1 [] hfh
@@ -180,8 +182,9 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
       local_control := none, local_encoder := none, local_decoder := none
       peer_control := none, peer_encoder := none, peer_decoder := none
       peer_settings := ⟨none, 0#u64, 0#u64⟩, settings_received := false, peer_goaway := none
-      peer_maximum_push := none, sent_goaway := none }, ?_, rfl, rfl, ?_⟩
-  · simp only [Http3.restart, hr1, hf1, bind_ok, Http3.clear_lower, hd, hn, lift, hz]
+      peer_maximum_push := none, sent_goaway := none, sent_maximum_push := none, pushes := p1 },
+      ?_, rfl, rfl, ?_⟩
+  · simp only [Http3.restart, hr1, hf1, bind_ok, Http3.clear_lower, hd, hn, lift, hz, hp1]
   obtain ⟨ys, hys, hya⟩ := h.upperHeld
   exact {
     config := h.config
@@ -217,6 +220,8 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
     peerGoaway := rfl
     peerMaximumPush := rfl
     sentGoaway := rfl
+    sentMaximumPush := rfl
+    pushesHeld := ⟨[], hph1, by simp, rfl, fun id => rfl⟩
     lowerHeld := ⟨[], hdh, rfl⟩
     application := rfl
     applicationItems := rfl
@@ -232,14 +237,13 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
     peerUni := rfl
     localRows := rfl
     unfilled := {
-      pushIds := rfl
-      pushPermissions := rfl
-      pushes := fun _ => rfl
       goawayFloor := h.unfilled.goawayFloor
       deferred := rfl
-      sentMaximumPush := rfl
       qpack := rfl
       pushCount := rfl }
+    pushPermissions := by simp [Http3Engine.earlyRestarted, Http3Engine.initial, Http3Engine.grantedPushes]
+    pushGrant := by simp [Http3Engine.earlyRestarted, Http3Engine.initial, Http3Engine.grantedPushes]
+    pushRecords := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs
     barriers := fun _ out hout => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hout
     restartClient := fun _ => client
     openingTicket := fun _ hr => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hr

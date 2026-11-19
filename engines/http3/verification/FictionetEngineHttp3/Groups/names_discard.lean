@@ -39,6 +39,7 @@ def names_discard
     | Lower.DiscardEarly o n => ok ((o = old) && (n = new))
     | Lower.StreamCancel _ _ => ok false
     | Lower.Goaway _ _ => ok false
+    | Lower.MaxPushId _ _ => ok false
 
 /-- [fictionet_engine_http3::names]:
     Source: 'engines/http3/src/lib.rs' -/
@@ -55,5 +56,6 @@ def names (out : Option Lower) (target : Lower) : Result Bool := do
   | Lower.DiscardEarly old new => names_discard out old new
   | Lower.StreamCancel _ _ => ok false
   | Lower.Goaway _ _ => ok false
+  | Lower.MaxPushId _ _ => ok false
 
 end fictionet_engine_http3

@@ -1,4 +1,4 @@
-import Http3EngineRefines.Settings
+import Http3EngineRefines.Push
 
 /-! # Both sides of `prepare_live` for every frame the Rust names
 
@@ -7,9 +7,9 @@ receives, or a row that is neither a control nor a request stream has no
 spec step (`frame_none`). On the peer's control stream, SETTINGS comes
 first and once (`settings_prepared`, H3_FRAME_UNEXPECTED on a second),
 every other frame before SETTINGS is H3_MISSING_SETTINGS, and after it
-GOAWAY, MAX_PUSH_ID and unknown frames are `FrameStep.lean`'s; CANCEL_PUSH
-names no push this engine allows (H3_ID_ERROR, RFC 9114 section 7.2.3). On a
-request stream only an unknown frame type is allowed (sections 4.1 and 7.2).
+GOAWAY, MAX_PUSH_ID and unknown frames are `FrameStep.lean`'s and CANCEL_PUSH
+is `Push.lean`'s (RFC 9114 section 7.2.3). On a request stream only an
+unknown frame type is allowed (sections 4.1 and 7.2).
 
 For a Rust frame no spec frame is, `prepare_live` gives no transition
 (`frame_unfit_none`) and `handle` refuses it with the state unchanged
@@ -37,20 +37,6 @@ theorem control_missing {w : Nat} {r : Http3Engine.Stream} {v : Http3Engine.Fram
   | settings ss => exact absurd rfl (hv ss)
   | _ => unfold Http3Engine.controlFrame; simp [seen, error]
 
-/-- CANCEL_PUSH after SETTINGS: this engine sends no MAX_PUSH_ID and
-promises no push, so every push ID is H3_ID_ERROR. -/
-theorem control_cancel_push (h : Core c s a) {w : Nat} {r : Http3Engine.Stream} {push d : _}
-    (seen : r.settingsSeen = true) :
-    Http3Engine.controlFrame c a w r (.cancelPush push) d = Http3Engine.connectionError a (error .Id) := by
-  have hc := h.unfilled.pushCount
-  have hs := h.unfilled.sentMaximumPush
-  unfold Http3Engine.controlFrame
-  simp only [seen, hc, hs]
-  by_cases server : c.role = .server
-  · simp only [server, ↓reduceIte, error]
-    split_ifs <;> simp_all
-  · simp only [server, ↓reduceIte, error]
-    split_ifs <;> simp_all
 
 theorem frame_none_row {w : Nat} {v : Http3Engine.Frame} {d x rp : Bool} {rv : fictionet_engine_http3.Row}
     (hs : a.streams w = some (row rv)) (hn : ¬ Http3Engine.FramedSource (row rv)) :
@@ -136,9 +122,7 @@ theorem live_frame (h : Rel c s a) (closed : a.closed = false) (w : U64)
         simp [seen, error]
       | Goaway b => exact goaway_prepared h closed ready hf hs source he seen
       | MaxPushId n => exact max_push_prepared h closed ready hf hs source he seen
-      | CancelPush n =>
-        obtain ⟨rfl, _⟩ := id hf
-        exact err _ (control_cancel_push h.toCore seen)
+      | CancelPush n => exact cancel_push_prepared h closed ready hf hs source he seen
       | Unknown kind length =>
         refine unknown_prepared h closed ready hf hs source fun bytes hb => ?_
         subst hb

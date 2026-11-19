@@ -17,6 +17,7 @@ public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_set
 public import FictionetEngineHttp3.Groups.Http3_clear_lower
 public import FictionetEngineHttp3.Groups.Http3_peer_parity
+public import FictionetEngineHttp3.Groups.rows_Rows_push
 public import FictionetEngineHttp3.Groups.Http3_stop_receiving
 public import FictionetEngineHttp3.Groups.Http3_charge_command
 public import FictionetEngineHttp3.Groups.Http3_notify
@@ -25,7 +26,7 @@ public import FictionetEngineHttp3.Groups.Http3_abort
 public import FictionetEngineHttp3.Groups.Http3_cancel
 public import FictionetEngineHttp3.Groups.Http3_request_stop
 public import FictionetEngineHttp3.Groups.Http3_set_type
-public import FictionetEngineHttp3.Groups.rows_Rows_push
+public import FictionetEngineHttp3.Groups.Http3_peer_row
 public import FictionetEngineHttp3.Groups.Http3_complete_allocation
 public import FictionetEngineHttp3.Groups.Http3_clear_pending
 public import FictionetEngineHttp3.Groups.Http3_clear_available
@@ -178,5 +179,10 @@ def Http3.commit
       fictionet_core.deque.Deque.push_back self.lower (Lower.StreamCancel
         decoder stream)
     ok { self with lower := d1, feedback := d }
+  | Transition.IncreasePush stream push =>
+    Http3.command { self with sent_maximum_push := (some push) }
+      (Lower.MaxPushId stream push)
+  | Transition.PushCancelled «at» push =>
+    Http3.cancel_remembered self «at» push
 
 end fictionet_engine_http3

@@ -10,9 +10,12 @@
 //! stream allocation, peer stream admission and stream types, unknown
 //! streams, terminal stream callbacks on the streams it admits, row
 //! retirement, early-data outcome and restart, timers, every kind of
-//! connection closure, and the drain of both queues. Events of the spec
-//! this engine does not take yet (frames, field sections, QPACK
-//! instructions, messages and push) have no `Event` variant.
+//! connection closure, the frames that carry no field section or content,
+//! decoder-stream instructions, a client's MAX_PUSH_ID and the pushes a
+//! CANCEL_PUSH names, and the drain of both queues. Events of the spec
+//! this engine does not take yet (field sections, DATA, encoder-stream
+//! instructions, messages, promises and push streams) have no `Event`
+//! variant.
 //!
 //! Each event is taken in the spec's two stages (`Engine.submit`).
 //! `prepare` decides the transition without changing anything: `None` when
@@ -264,6 +267,18 @@ pub struct Row {
     pub decoding_abandoned: bool,
 }
 
+/// A push the engine remembers (`Push` in the spec). The spec's other push
+/// fields keep their initial values on every push this engine records: a
+/// client records a push when the peer's CANCEL_PUSH names a push ID it
+/// allowed, before any promise or push stream for it (RFC 9114 section
+/// 7.2.3). Promises and push streams come with the push path.
+#[derive(Clone, Copy, Debug)]
+pub struct Push {
+    pub cancelled: bool,
+    /// When the push was first seen (`firstSeen`).
+    pub first_seen: u64,
+}
+
 /// A command for the stream provider (`Lower` in the spec).
 #[derive(Clone, Copy, Debug)]
 pub enum Lower {
@@ -303,6 +318,12 @@ pub enum Lower {
     Goaway {
         stream: u64,
         bound: u64,
+    },
+    /// A MAX_PUSH_ID frame with `push` on the local control stream
+    /// `stream` (RFC 9114 section 7.2.7).
+    MaxPushId {
+        stream: u64,
+        push: u64,
     },
 }
 
@@ -457,6 +478,9 @@ pub enum Event {
     /// The application sends one owed decoder instruction on the local
     /// decoder stream (`feedback`, RFC 9204 section 4.4).
     Feedback(DecoderInstruction),
+    /// A client allows the server push IDs up to this one (MAX_PUSH_ID,
+    /// `increasePush`, RFC 9114 sections 4.6 and 7.2.7).
+    IncreasePush(u64),
     Tick(u64),
     TransportActivity,
     EarlyOutcome {
@@ -688,8 +712,8 @@ enum Transition {
         values: PeerSettings,
     },
     /// The peer's GOAWAY with this bound. No row this engine keeps is one
-    /// GOAWAY cancels: a client keeps no request rows and nobody keeps push
-    /// rows yet (`goawayStream`).
+    /// GOAWAY cancels: a client keeps no request rows, and a server
+    /// remembers no push (`goawayStream`, `rejectPush`).
     PeerGoaway(u64),
     /// The peer's MAX_PUSH_ID.
     PeerMaxPush(u64),
@@ -724,6 +748,18 @@ enum Transition {
         at: usize,
         decoder: u64,
         stream: u64,
+    },
+    /// MAX_PUSH_ID with `push` on the local control stream `stream`
+    /// (`increasePush`).
+    IncreasePush {
+        stream: u64,
+        push: u64,
+    },
+    /// The peer's CANCEL_PUSH for a push ID a client allowed: the push at
+    /// position `at`, or a new push when there is none, is cancelled.
+    PushCancelled {
+        at: Option<usize>,
+        push: u64,
     },
 }
 
@@ -895,6 +931,7 @@ fn lower_charge(out: &Lower, settings: u64) -> u64 {
     match out {
         Lower::Settings { .. } => 2 + settings,
         Lower::Goaway { .. } => 2,
+        Lower::MaxPushId { .. } => 2,
         _ => 1,
     }
 }
@@ -1104,6 +1141,7 @@ fn world(event: &Event) -> bool {
         Event::SendGoaway(_) => true,
         Event::GracefulClose => true,
         Event::Feedback(_) => true,
+        Event::IncreasePush(_) => true,
         _ => false,
     }
 }
@@ -1380,6 +1418,10 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     now: u64,
     last_activity: u64,
     config: Config,
+    /// The pushes the engine remembers, in the order it first saw them
+    /// (`pushes`, `pushIds`). Declared before `rows`: the translation
+    /// names the type `rows.Rows`, which a field named `rows` would hide.
+    pushes: Rows<Push, ROWS>,
     rows: Rows<Row, ROWS>,
     lower: Deque<Lower, LOWER>,
     upper: Deque<Upper, UPPER>,
@@ -1423,6 +1465,11 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     peer_maximum_push: Option<u64>,
     /// The bound of the last GOAWAY sent (`sentGoaway`).
     sent_goaway: Option<u64>,
+    // Push (RFC 9114 sections 4.6 and 7.2.7).
+    /// The last MAX_PUSH_ID sent (`sentMaximumPush`). A client remembers
+    /// every push ID it allowed and has not discarded, so a client that
+    /// discards none allows the IDs up to this one.
+    sent_maximum_push: Option<u64>,
 }
 
 impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWER, UPPER> {
@@ -1501,6 +1548,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             peer_goaway: None,
             peer_maximum_push: None,
             sent_goaway: None,
+            sent_maximum_push: None,
+            pushes: Rows::new(Push {
+                cancelled: false,
+                first_seen: 0,
+            }),
         })
     }
 
@@ -1531,8 +1583,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// request open in application charge and application items. The
     /// command queue holds the application items and the mandatory
     /// commands, each of which charges at least one; the notification
-    /// queue holds the notification items. The counts stay below 2^62 so
-    /// no charge sum overflows.
+    /// queue holds the notification items. The push table holds every push
+    /// a client may remember. The counts stay below 2^62 so no charge sum
+    /// overflows.
     fn fits(config: &Config) -> bool {
         let capacity = config.capacity;
         let small = (capacity.lower <= VARINT_MAX)
@@ -1557,7 +1610,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             config.max_bidirectional + config.max_unidirectional + config.maximum_local_streams + 3;
         let held = (capacity.lower_items + capacity.mandatory <= LOWER as u64)
             & (capacity.upper_items <= UPPER as u64)
-            & (rows <= ROWS as u64);
+            & (rows <= ROWS as u64)
+            & (config.maximum_remembered_pushes <= ROWS as u64);
         floor & held
     }
 
@@ -1870,6 +1924,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Event::SendGoaway(bound) => self.prepare_send_goaway(*bound),
             Event::GracefulClose => self.prepare_graceful(),
             Event::Feedback(instruction) => self.prepare_feedback(*instruction),
+            Event::IncreasePush(push) => self.prepare_increase_push(*push),
             Event::Tick(now) => {
                 if *now < self.now {
                     return None;
@@ -1879,12 +1934,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Event::TransportActivity => Some((Transition::Activity, self.charge)),
             Event::EarlyOutcome { epoch, accepted } => self.prepare_early(*epoch, *accepted),
             Event::EarlyRestarted { old, new } => self.prepare_restarted(*old, *new),
-            Event::Excessive => {
-                if self.config.maximum_unknown_bytes < self.unknown_bytes {
-                    return Some(self.error(Error::ExcessiveLoad));
-                }
-                None
-            }
+            Event::Excessive => self.prepare_excessive(),
             Event::Keepalive => self.prepare_keepalive(),
             Event::IdleClose => self.prepare_idle(),
             Event::AbortConnection => Some(self.error(Error::NoError)),
@@ -1893,6 +1943,20 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Event::ServiceUnavailable => Some((Transition::Fallback, self.plus_upper(1))),
             Event::Drain { .. } => None,
         }
+    }
+
+    /// `CoreStep.excessive` (`Excessive`, RFC 9114 section 10.5): a client
+    /// remembers more pushes than it may, or unknown input passed its
+    /// limit.
+    fn prepare_excessive(&self) -> Option<(Transition, Charge)> {
+        let remembered = self.pushes.len() as u64;
+        let pushes =
+            client(&self.config.role) & (self.config.maximum_remembered_pushes < remembered);
+        let unknown = self.config.maximum_unknown_bytes < self.unknown_bytes;
+        if pushes | unknown {
+            return Some(self.error(Error::ExcessiveLoad));
+        }
+        None
     }
 
     /// A connection error (`connectionError`).
@@ -2438,15 +2502,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 }
                 self.max_push_id(push)
             }
-            // CANCEL_PUSH names a push ID no MAX_PUSH_ID this engine sent
-            // allows, or, on a server, one it never promised: H3_ID_ERROR
-            // (RFC 9114 section 7.2.3). This engine promises no push and
-            // sends no MAX_PUSH_ID yet.
-            PeerFrame::CancelPush(_) => {
+            PeerFrame::CancelPush(push) => {
                 if !seen {
                     return self.error(Error::MissingSettings);
                 }
-                self.error(Error::Id)
+                self.cancel_push(push)
             }
             PeerFrame::Unknown { kind, length } => {
                 if !seen {
@@ -2521,6 +2581,26 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             return self.error(Error::Id);
         }
         (Transition::PeerMaxPush(push), self.charge)
+    }
+
+    /// CANCEL_PUSH (RFC 9114 section 7.2.3). A push ID no MAX_PUSH_ID
+    /// allows, or on a server one it never promised, is H3_ID_ERROR; this
+    /// engine promises no push yet. A client remembers the push as
+    /// cancelled, first seen now when it is new: it has discarded no push
+    /// ID it allowed, so each is one it may still receive.
+    fn cancel_push(&self, push: u64) -> (Transition, Charge) {
+        if self.is_server() {
+            return self.error(Error::Id);
+        }
+        let allowed = match self.sent_maximum_push {
+            Some(maximum) => push <= maximum,
+            None => false,
+        };
+        if !allowed {
+            return self.error(Error::Id);
+        }
+        let at = self.pushes.find(push);
+        (Transition::PushCancelled { at, push }, self.charge)
     }
 
     /// A frame of an unknown type has no meaning and counts toward
@@ -2814,7 +2894,8 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
     /// server then rejects every request row at or above the bound, as
     /// `cancelRequest` rejects one; this engine processes no request yet,
     /// so no row is excluded from that and no processed row limits the
-    /// bound. A client cancels nothing: it keeps no push IDs.
+    /// bound. A client cancels nothing: every push it remembers is
+    /// cancelled already (`rejectPush`).
     fn prepare_send_goaway(&self, bound: u64) -> Option<(Transition, Charge)> {
         let stream = match self.local_control {
             Some(stream) => stream,
@@ -2842,6 +2923,33 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             upper_items: self.charge.upper_items + upper,
         };
         Some((transition, charge))
+    }
+
+    /// `CoreStep.increasePush` (`CanIncreasePush`, RFC 9114 sections 4.6
+    /// and 7.2.7): a client with its control stream open sends MAX_PUSH_ID.
+    /// The maximum never shrinks, and the client remembers each push ID it
+    /// allows: the IDs up to `push`, which must number at most
+    /// `maximum_remembered_pushes`.
+    fn prepare_increase_push(&self, push: u64) -> Option<(Transition, Charge)> {
+        if self.is_server() {
+            return None;
+        }
+        let stream = match self.local_control {
+            Some(stream) => stream,
+            None => return None,
+        };
+        let shrinks = match self.sent_maximum_push {
+            Some(old) => push < old,
+            None => false,
+        };
+        let unremembered = push >= self.config.maximum_remembered_pushes;
+        if (push > VARINT_MAX) | shrinks | unremembered {
+            return None;
+        }
+        Some((
+            Transition::IncreasePush { stream, push },
+            self.plus_mandatory(2),
+        ))
     }
 
     /// `CoreStep.gracefulClose` (RFC 9114 sections 5.2 and 8): once a
@@ -3053,6 +3161,11 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     self.reject_from(bound);
                 }
             }
+            Transition::IncreasePush { stream, push } => {
+                self.sent_maximum_push = Some(push);
+                self.command(Lower::MaxPushId { stream, push });
+            }
+            Transition::PushCancelled { at, push } => self.cancel_remembered(at, push),
             Transition::ConnectionError(error) => self.connection_error(error),
             Transition::Typed {
                 at,
@@ -3535,6 +3648,32 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         );
     }
 
+    /// Cancels the push at `at`, or remembers `push` as a new cancelled
+    /// push first seen now (`putPush` with `cancelled`).
+    fn cancel_remembered(&mut self, at: Option<usize>, push: u64) {
+        match at {
+            Some(at) => {
+                let found = self.pushes.get(at);
+                self.pushes.set(
+                    at,
+                    Push {
+                        cancelled: true,
+                        ..found
+                    },
+                );
+            }
+            None => {
+                let _ = self.pushes.push(
+                    push,
+                    Push {
+                        cancelled: true,
+                        first_seen: self.now,
+                    },
+                );
+            }
+        }
+    }
+
     /// Forgets the row at `at` and its counts.
     fn retire(&mut self, at: usize) {
         let stream = self.rows.id(at);
@@ -3585,5 +3724,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.peer_goaway = None;
         self.peer_maximum_push = None;
         self.sent_goaway = None;
+        self.sent_maximum_push = None;
+        self.pushes.clear();
     }
 }

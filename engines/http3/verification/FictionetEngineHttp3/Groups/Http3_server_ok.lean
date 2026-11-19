@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.Push
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.PeerSettings
@@ -95,6 +96,9 @@ def Http3.new
       let d ← fictionet_core.deque.Deque.new Lower LOWER
       let d1 ← fictionet_core.deque.Deque.new Upper UPPER
       let d2 ← fictionet_core.deque.Deque.new Std.U64 LOWER
+      let r1 ←
+        rows.Rows.new ROWS Push.Insts.CoreMarkerCopy
+          { cancelled := false, first_seen := 0#u64 }
       ok (some
         {
           closed := false,
@@ -104,6 +108,7 @@ def Http3.new
           now := 0#u64,
           last_activity := 0#u64,
           config,
+          pushes := r1,
           rows := r,
           lower := d,
           upper := d1,
@@ -141,7 +146,8 @@ def Http3.new
           settings_received := false,
           peer_goaway := none,
           peer_maximum_push := none,
-          sent_goaway := none
+          sent_goaway := none,
+          sent_maximum_push := none
         })
     else ok none
   else ok none

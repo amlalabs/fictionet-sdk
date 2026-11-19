@@ -16,6 +16,7 @@ public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_find_loop
 public import FictionetEngineHttp3.Groups.Http3_plus_error
 public import FictionetEngineHttp3.Groups.Http3_unknown_fits
+public import FictionetEngineHttp3.Groups.Http3_cancel_push
 public import FictionetEngineHttp3.Groups.Http3_max_push_id
 public import FictionetEngineHttp3.Groups.Http3_goaway
 @[expose] public section
@@ -79,9 +80,9 @@ def Http3.control_frame
     if found.settings_seen
     then Http3.max_push_id self push
     else Http3.error self Error.MissingSettings
-  | PeerFrame.CancelPush _ =>
+  | PeerFrame.CancelPush push =>
     if found.settings_seen
-    then Http3.error self Error.Id
+    then Http3.cancel_push self push
     else Http3.error self Error.MissingSettings
   | PeerFrame.Unknown kind length =>
     if found.settings_seen

@@ -34,5 +34,6 @@ def startup_output (out : Lower) : Result Bool := do
   | Lower.DiscardEarly _ _ => ok true
   | Lower.StreamCancel _ _ => ok false
   | Lower.Goaway _ _ => ok false
+  | Lower.MaxPushId _ _ => ok false
 
 end fictionet_engine_http3
