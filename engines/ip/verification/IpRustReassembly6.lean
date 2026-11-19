@@ -802,7 +802,7 @@ def Released6 {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
       m1 = ks.foldl (fun m k => m.put k none) m
 
 /-- Nothing is released at the start of a walk. -/
-theorem Released6.none {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
+theorem Released6.start {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
     Released6 s m (receive6.Released.NONE S) m := by
   refine ⟨by simp [receive6.Released.NONE], by simp [releasedRows, receive6.Released.NONE],
     [], ?_, rfl⟩
@@ -930,6 +930,159 @@ theorem Released6.frees {Draft : Type} {Q S F H : Usize} {s : engine.Ip B Q S F 
     FreesAll inst s m (releasedRows released) m1 := by
   obtain ⟨-, nd, ks, rows, rfl⟩ := h
   exact frees_of_rows bytes inst _ ks s m rel nd rows
+
+/-! ## The spec state the walk stands in -/
+
+
+/-- Removing the keys `ks` in order keeps everything but the slots, and the
+slots lose exactly those keys. -/
+theorem fold_put_none (ks : List IpSpec.Key) (m : IpSpec.Machine) :
+    ks.foldl (fun m k => m.put k none) m =
+      { m with slots := m.slots.filter (fun e => decide (e.1 ∉ ks)) } := by
+  induction ks generalizing m with
+  | nil => simp
+  | cons k ks ih =>
+    rw [List.foldl_cons, ih]
+    simp only [IpSpec.Machine.put_eq, List.append_nil, List.filter_filter]
+    congr 1
+    apply List.filter_congr
+    intro e _
+    by_cases h1 : e.1 = k <;> by_cases h2 : e.1 ∈ ks <;> simp [h1, h2]
+
+set_option linter.unusedSimpArgs false in
+theorem lookup_filter (l : List (IpSpec.Key × IpSpec.Reassembly)) (ks : List IpSpec.Key)
+    (k : IpSpec.Key) :
+    ((l.filter (fun e => decide (e.1 ∉ ks))).find? (fun e => e.1 == k)).map (·.2) =
+      if k ∈ ks then none else (l.find? (fun e => e.1 == k)).map (·.2) := by
+  induction l with
+  | nil => split <;> rfl
+  | cons e l ih =>
+    rw [List.filter_cons]
+    by_cases he : e.1 ∈ ks
+    · rw [ite_eq_right (by simp [he]), ih]
+      by_cases hk : k ∈ ks
+      · rw [ite_eq_left hk, ite_eq_left hk]
+      · have ne : (e.1 == k) = false := by
+          simp only [beq_eq_false_iff_ne]; rintro rfl; exact hk he
+        rw [ite_eq_right hk, ite_eq_right hk]
+        simp only [List.find?_cons, ne]
+    · rw [ite_eq_left (by simp [he])]
+      by_cases ek : e.1 = k
+      · have eq : (e.1 == k) = true := by simp [ek]
+        have hk : k ∉ ks := by rw [← ek]; exact he
+        rw [ite_eq_right hk]
+        simp only [List.find?_cons, eq]
+      · have ne : (e.1 == k) = false := by simpa using ek
+        simp only [List.find?_cons, ne]
+        exact ih
+
+/-- A key the spec state lost is looked up as absent; any other as before. -/
+theorem lookup_fold (ks : List IpSpec.Key) (m : IpSpec.Machine) (k : IpSpec.Key) :
+    (ks.foldl (fun m k => m.put k none) m).lookup k = if k ∈ ks then none else m.lookup k := by
+  rw [fold_put_none]
+  exact lookup_filter m.slots ks k
+
+/-- Removing distinct keys that the slots hold, once each, removes that many
+slots. -/
+theorem length_filter_keys :
+    ∀ (ks : List IpSpec.Key) (l : List (IpSpec.Key × IpSpec.Reassembly)),
+      (l.map Prod.fst).Nodup → ks.Nodup → (∀ k ∈ ks, k ∈ l.map Prod.fst) →
+      (l.filter (fun e => decide (e.1 ∉ ks))).length + ks.length = l.length
+  | [], l, _, _, _ => by simp
+  | k :: ks, l, nd, ndk, sub => by
+    have nk := List.nodup_cons.mp ndk
+    have eq : l.filter (fun e => decide (e.1 ∉ k :: ks)) =
+        (l.filter (fun e => e.1 != k)).filter (fun e => decide (e.1 ∉ ks)) := by
+      rw [List.filter_filter]
+      apply List.filter_congr
+      intro e _
+      by_cases h1 : e.1 = k <;> by_cases h2 : e.1 ∈ ks <;> simp [h1, h2]
+    obtain ⟨p, hp, hpk⟩ := List.getElem_of_mem (sub k (List.mem_cons_self))
+    have hpl : p < l.length := by simpa using hp
+    have hpk' : l[p].1 = k := by simpa using hpk
+    have er : l.filter (fun e => e.1 != k) = l.eraseIdx p := by
+      rw [← hpk']; exact filter_key_eraseIdx l p hpl nd
+    have nd' : ((l.filter (fun e => e.1 != k)).map Prod.fst).Nodup :=
+      nd.sublist ((List.filter_sublist).map _)
+    have sub' : ∀ k' ∈ ks, k' ∈ (l.filter (fun e => e.1 != k)).map Prod.fst := by
+      intro k' hk'
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp (sub k' (List.mem_cons_of_mem _ hk'))
+      refine List.mem_map.mpr ⟨e, List.mem_filter.mpr ⟨he, ?_⟩, rfl⟩
+      simp only [bne_iff_ne, ne_eq]
+      intro h
+      exact nk.1 (h ▸ hk')
+    have ih := length_filter_keys ks _ nd' nk.2 sub'
+    rw [eq, List.length_cons]
+    rw [er, List.length_eraseIdx_of_lt hpl] at ih
+    rw [er]
+    omega
+
+/-- Under `Rel`, a row with its key is at a position of the slot chain whose
+spec slot has that key. -/
+theorem rowKey_pos {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    (rel : Rel bytes s m) {row : Usize} {k : IpSpec.Key} (rk : RowKey s row k) :
+    ∃ p, ∃ hp : p < m.slots.length, (rowsOf s.slots s.slot_chain)[p]? = some row.val ∧
+      m.slots[p].1 = k := by
+  obtain ⟨okS, xs, holdS, okF, inSlots, rin⟩ := rel.slots
+  obtain ⟨mem, r, hr, hk⟩ := rk
+  obtain ⟨p, hpr⟩ := List.mem_iff_getElem?.mp mem
+  have rowsLen : (rowsOf s.slots s.slot_chain).length = xs.length := by
+    simp [rowsOf, chainRows_length, holdS.length]
+  have hpx : p < xs.length := by rw [← rowsLen]; exact (List.getElem?_eq_some_iff.mp hpr).1
+  have hpm : p < m.slots.length := by have := inSlots.length_eq; omega
+  obtain ⟨r', hr', item⟩ := holdS.items p hpx
+  rw [hpr] at hr'; cases hr'
+  have rx : r = xs[p] := by rw [hr] at item; simpa using item
+  exact ⟨p, hpm, hpr, by rw [slot_key bytes inSlots p hpx hpm, ← rx, hk]⟩
+
+/-- The released keys are distinct keys of `m`'s slots, and `m1` has the
+others: as many fewer slots as rows were released. -/
+theorem Released6.keys {Q S F H : Usize} {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine}
+    {released : receive6.Released S} (rel : Rel bytes s m) (h : Released6 s m released m1) :
+    ∃ ks, List.Forall₂ (RowKey s) (releasedRows released) ks ∧
+      m1 = ks.foldl (fun m k => m.put k none) m ∧
+      m1.slots.length + released.count.val = m.slots.length := by
+  obtain ⟨cnt, nd, ks, rows, rfl⟩ := h
+  refine ⟨ks, rows, rfl, ?_⟩
+  have lenR : (releasedRows released).length = released.count.val := by
+    simp [releasedRows]
+    have := released.rows.property
+    omega
+  have lenK : ks.length = released.count.val := by rw [← rows.length_eq, lenR]
+  -- Each key is a slot's, and distinct rows give distinct keys.
+  have pos : ∀ row k, RowKey s row k → ∃ p, ∃ hp : p < m.slots.length,
+      (rowsOf s.slots s.slot_chain)[p]? = some row.val ∧ m.slots[p].1 = k :=
+    fun row k rk => rowKey_pos bytes rel rk
+  have sub : ∀ k ∈ ks, k ∈ m.slots.map Prod.fst := by
+    intro k hk
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hk
+    have hir : i < (releasedRows released).length := by rw [rows.length_eq]; exact hi
+    obtain ⟨p, hp, -, kp⟩ := pos _ _ (rows.get hir hi)
+    exact List.mem_map.mpr ⟨m.slots[p], List.getElem_mem hp, kp⟩
+  have ndk : ks.Nodup := by
+    rw [List.nodup_iff_injective_get]
+    intro ⟨i, hi⟩ ⟨j, hj⟩ e
+    simp only [List.get_eq_getElem] at e
+    have hir : i < (releasedRows released).length := by rw [rows.length_eq]; exact hi
+    have hjr : j < (releasedRows released).length := by rw [rows.length_eq]; exact hj
+    obtain ⟨p, hp, hpr, kp⟩ := pos _ _ (rows.get hir hi)
+    obtain ⟨q, hq, hqr, kq⟩ := pos _ _ (rows.get hjr hj)
+    have pq : p = q := by
+      have d := rel.distinct
+      unfold IpSpec.SlotsDistinct at d
+      rw [List.nodup_iff_injective_get] at d
+      have := @d ⟨p, by simpa using hp⟩ ⟨q, by simpa using hq⟩ (by simp [kp, kq, e])
+      simpa using this
+    subst pq
+    rw [hpr] at hqr
+    have rr := Option.some.inj hqr
+    have := List.nodup_iff_injective_get.mp nd (a₁ := ⟨i, hir⟩) (a₂ := ⟨j, hjr⟩)
+      (by simp only [List.get_eq_getElem]; exact UScalar.eq_of_val_eq rr)
+    simpa using this
+  rw [fold_put_none]
+  have := length_filter_keys ks m.slots rel.distinct ndk sub
+  simp only
+  omega
 
 /-! ## The arms of `fragment6` -/
 
