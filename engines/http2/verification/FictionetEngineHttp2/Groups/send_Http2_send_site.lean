@@ -87,11 +87,15 @@ def send.Http2.send_headers
     else
       let i4 ← lift (UScalar.cast .U64 «end»)
       let bytes ← i4 + i2
+      let octets1 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) octets
+          { «end» }
       let place ← streams.Streams.find self.streams id
       let s ← Http2.lookup_at self place id
       let site ← send.Http2.send_site self s.send_phase
       let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.scratch)
-      let (classified, s2) ← fields.classify octets lengths site s1
+      let (classified, s2) ← fields.classify octets1 lengths site s1
       let v := deref_mut_back s2
       let o ← send.Http2.plan { self with scratch := v } s last classified
       match o with
@@ -118,7 +122,8 @@ def send.Http2.send_headers
             let i5 ← lift (UScalar.cast .U32 count)
             let self2 ←
               Http2.queue self1 (Transmission.Headers id end_stream i5 bytes)
-            let wf ← WireFields.push self2.wire_fields octets lengths «end»
+            let wf ←
+              WireFields.push self2.wire_fields octets1 lengths «end»
             if opened
             then
               let self3 ←

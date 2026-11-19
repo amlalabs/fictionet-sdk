@@ -239,15 +239,16 @@ theorem request_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengt
     (scratch : Slice U8) (hsmax : scratch.val.length + 2 ≤ Usize.max)
     (hroom : RequestRoom (Http2EngineClassify.fieldsOf o l) scratch.val.length) :
     ∃ r s', fictionet_engine_http2.fields.request o l d scratch = ok (r, s') ∧
-      ClassifiedIs r (requestArm (Http2EngineClassify.fieldsOf o l) n) := by
+      ClassifiedIs r (requestArm (Http2EngineClassify.fieldsOf o l) n) ∧
+      s'.val.length = scratch.val.length := by
   unfold fictionet_engine_http2.fields.request
   obtain ⟨r1, hr1, hf1⟩ := one_spec o l .Method
   have hm := one_some o _ _ r1 hf1
   rw [show wordText .Method = ":method" from rfl] at hm
   simp only [hr1, bind_ok]
   cases r1 with
-  | Absent => exact ⟨_, _, rfl, by rw [requestArm_none _ _ hm]; trivial⟩
-  | Many => exact ⟨_, _, rfl, by rw [requestArm_none _ _ hm]; trivial⟩
+  | Absent => exact ⟨_, _, rfl, (by rw [requestArm_none _ _ hm]; trivial), rfl⟩
+  | Many => exact ⟨_, _, rfl, (by rw [requestArm_none _ _ hm]; trivial), rfl⟩
   | One m0 m1 =>
     obtain ⟨hm01, hm1, _⟩ := hf1
     simp only [foundValue] at hm
@@ -256,7 +257,7 @@ theorem request_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengt
     by_cases hc : ((seg o m0.val m1.val).map octet == Http2Spec.Interface.ascii "CONNECT") = true
     · simp only [hc, ↓reduceIte]
       rw [requestArm_connect _ _ _ hm hc]
-      exact ⟨_, _, rfl, rfl, rfl, hdn⟩
+      exact ⟨_, _, rfl, ⟨rfl, rfl, hdn⟩, rfl⟩
     · simp only [Bool.not_eq_true] at hc
       simp only [hc, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨r2, hr2, hf2⟩ := one_spec o l .Scheme
@@ -264,20 +265,20 @@ theorem request_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengt
       rw [show wordText .Scheme = ":scheme" from rfl] at hsc
       simp only [hr2, bind_ok]
       cases r2 with
-      | Absent => exact ⟨_, _, rfl, by rw [requestArm_noscheme _ _ _ hm hc hsc]; trivial⟩
-      | Many => exact ⟨_, _, rfl, by rw [requestArm_noscheme _ _ _ hm hc hsc]; trivial⟩
+      | Absent => exact ⟨_, _, rfl, (by rw [requestArm_noscheme _ _ _ hm hc hsc]; trivial), rfl⟩
+      | Many => exact ⟨_, _, rfl, (by rw [requestArm_noscheme _ _ _ hm hc hsc]; trivial), rfl⟩
       | One s0 s1 =>
         obtain ⟨hs01, hs1, _⟩ := hf2
         simp only [foundValue] at hsc
         rw [requestArm_scheme _ _ _ _ hm hc hsc]
-        obtain ⟨b, s', hd, hb⟩ := authority_differs_spec o l s0 s1 hs01 hs1 scratch hsmax
+        obtain ⟨b, s', hd, hb, hl⟩ := authority_differs_spec o l s0 s1 hs01 hs1 scratch hsmax
           (fun a ha => hroom _ a hsc ha)
         rw [← hb]
         cases b with
-        | true => exact ⟨.Malformed, s', by simp [hd], trivial⟩
+        | true => exact ⟨.Malformed, s', by simp [hd], trivial, hl⟩
         | false =>
           exact ⟨.Request ((seg o m0.val m1.val).map octet == Http2Spec.Interface.ascii "HEAD")
-            false d, s', by simp [hd], rfl, rfl, hdn⟩
+            false d, s', by simp [hd], ⟨rfl, rfl, hdn⟩, hl⟩
 
 /-- RFC 9113 sections 8.1.1, 8.2, 8.3.1 and 8.3.2 with RFC 3986: on a
 request site the engine classifies a field list exactly as the spec's
@@ -291,7 +292,7 @@ theorem classify_request_spec (o : Slice U8) (l : Slice fictionet_engine_http2.F
     (hroom : RequestRoom (Http2EngineClassify.fieldsOf o l) scratch.val.length) :
     ∃ r s', fictionet_engine_http2.fields.classify o l .Request scratch = ok (r, s') ∧
       ClassifiedIs r (Http2Spec.Interface.classify c sending id promise
-        (Http2EngineClassify.fieldsOf o l)) := by
+        (Http2EngineClassify.fieldsOf o l)) ∧ s'.val.length = scratch.val.length := by
   unfold fictionet_engine_http2.fields.classify
   rw [all_valid_spec, bind_ok]
   by_cases hv : (Http2EngineClassify.fieldsOf o l).all Http2Spec.Interface.fieldValid = true
@@ -308,7 +309,7 @@ theorem classify_request_spec (o : Slice U8) (l : Slice fictionet_engine_http2.F
           revert hri
           cases Http2Spec.Interface.contentLength (Http2EngineClassify.fieldsOf o l) <;>
             simp [LengthIs]
-        refine ⟨_, _, rfl, ?_⟩
+        refine ⟨_, _, rfl, ?_, rfl⟩
         unfold Http2Spec.Interface.classify
         have ht : (HttpSemantics.Section.request == HttpSemantics.Section.trailers) = false := by
           decide
@@ -323,19 +324,19 @@ theorem classify_request_spec (o : Slice U8) (l : Slice fictionet_engine_http2.F
           cases Http2Spec.Interface.contentLength (Http2EngineClassify.fieldsOf o l) with
           | none => simp [LengthIs]
           | some n => intro h; exact ⟨n, rfl, h⟩
-        obtain ⟨r, s', hr, hri'⟩ := request_spec o l d n hdn scratch hsmax hroom
+        obtain ⟨r, s', hr, hri', hl⟩ := request_spec o l d n hdn scratch hsmax hroom
         simp only [hr]
-        refine ⟨r, s', rfl, ?_⟩
+        refine ⟨r, s', rfl, ?_, hl⟩
         rw [classify_request c sending id promise _ n hv hsite (by simpa [sems] using hs) hcl]
         exact hri'
     · simp only [Bool.not_eq_true] at hs
       simp only [hs, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨_, _, rfl, ?_⟩
+      refine ⟨_, _, rfl, ?_, rfl⟩
       rw [classify_malformed_section c sending id promise _ (by rw [hsite]; simpa [sems] using hs)]
       trivial
   · simp only [Bool.not_eq_true] at hv
     simp only [hv, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨_, _, rfl, ?_⟩
+    refine ⟨_, _, rfl, ?_, rfl⟩
     rw [classify_malformed_fields c sending id promise _ hv]
     trivial
 
