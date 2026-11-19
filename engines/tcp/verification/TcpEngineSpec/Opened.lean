@@ -1115,4 +1115,286 @@ theorem step_unacked (t : Tcb) (c : Choice) (time : Tick) (ev : Event) (wf : t.W
 #print axioms stepCore_unacked
 #print axioms step_unacked
 
+/-! Preservation of the configured local MSS. -/
+
+theorem flush_localMss (t : Tcb) (state : State) :
+    (flush t state).localMss = t.localMss := rfl
+
+theorem returnToListen_localMss (t : Tcb) :
+    (returnToListen t).localMss = t.localMss := rfl
+
+theorem enterTimeWait_localMss (t : Tcb) :
+    (enterTimeWait t).localMss = t.localMss := rfl
+
+theorem startSyn_localMss (t : Tcb) (iss : Int) (passive : Bool) :
+    (startSyn t iss passive).1.localMss = t.localMss := rfl
+
+theorem negotiate_localMss (t : Tcb) (c : Choice) (p : Segment) :
+    (negotiate t c p).localMss = t.localMss := rfl
+
+theorem finishHandshake_localMss (t : Tcb) (c : Choice) :
+    (finishHandshake t c).localMss = t.localMss := by
+  unfold finishHandshake
+  split <;> rfl
+
+theorem updateRecent_localMss (t : Tcb) (p : Segment) :
+    (updateRecent t p).localMss = t.localMss := by
+  unfold updateRecent
+  repeat' (first | rfl | split)
+
+theorem receiveText_localMss (t : Tcb) (p : Segment) :
+    (receiveText t p).1.localMss = t.localMss := by
+  unfold receiveText
+  repeat' (first | rfl | split)
+
+theorem settleFin_localMss (t : Tcb) : (settleFin t).localMss = t.localMss := by
+  unfold settleFin
+  split <;> rfl
+
+theorem takeFin_localMss (t : Tcb) : (takeFin t).localMss = t.localMss := by
+  exact settleFin_localMss _
+
+theorem receiveFin_localMss (t : Tcb) (p : Segment) :
+    (receiveFin t p).1.localMss = t.localMss := by
+  unfold receiveFin
+  dsimp only
+  repeat' (first | rfl | exact takeFin_localMss t | split)
+
+theorem receiveUrgent_localMss (t : Tcb) (p : Segment) :
+    (receiveUrgent t p).1.localMss = t.localMss := by
+  obtain ⟨up, hu⟩ := receiveUrgent_shape t p
+  rw [hu]
+
+theorem receiveData_localMss (t : Tcb) (p : Segment) :
+    (receiveData t p).1.localMss = t.localMss := by
+  unfold receiveData
+  dsimp only
+  rw [receiveFin_localMss, receiveText_localMss]
+  repeat' (first | exact receiveUrgent_localMss t p | split)
+
+theorem acknowledge_localMss (t : Tcb) (c : Choice) (need : AckNeed) :
+    (acknowledge t c need).1.localMss = t.localMss := by
+  unfold acknowledge
+  repeat' (first | rfl | split)
+
+theorem challenge_localMss (t : Tcb) : (challenge t).1.localMss = t.localMss := by
+  unfold challenge
+  dsimp only
+  repeat' (first | rfl | split)
+
+theorem holdAcks_localMss (more : Bool) (r : Tcb × List Effect × Bool) :
+    (holdAcks more r).1.localMss = r.1.localMss := by
+  unfold holdAcks
+  split <;> rfl
+
+theorem updatePath_localMss (t : Tcb) (mtu : Nat) :
+    (updatePath t mtu).localMss = t.localMss := rfl
+
+theorem reactEcn_localMss (before after : Tcb) (p : Segment) :
+    (reactEcn before after p).localMss = after.localMss := by
+  unfold reactEcn
+  repeat' (first | rfl | split)
+
+theorem ackWindow_localMss (t : Tcb) (p : Segment) (ack : Int) (u : Tcb) :
+    (ackWindow t p ack u).localMss = u.localMss := by
+  unfold ackWindow
+  split <;> rfl
+
+theorem ackFin_localMss (t : Tcb) (ack : Int) (u : Tcb) :
+    (ackFin t ack u).localMss = u.localMss := by
+  unfold ackFin
+  repeat' (first | rfl | split)
+
+theorem retransmitHead_localMss (t : Tcb) :
+    (retransmitHead t).1.localMss = t.localMss := by
+  rcases retransmitHead_cases t with same | ⟨s, rest, kept, tail, timing, last, _, same, _⟩
+  · rw [same]
+  · rw [same]
+
+theorem takeTimestampSample_localMss (t : Tcb) (p : Segment) (ack : Int) :
+    (takeTimestampSample t p ack).localMss = t.localMss := by
+  rw [(takeTimestampSample_shape t p ack).choose_spec.choose_spec]
+
+theorem ackAdvance_localMss (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
+    (ackAdvance t c p ack).localMss = t.localMss := by
+  unfold ackAdvance
+  dsimp only
+  split
+  · exact takeTimestampSample_localMss t p ack
+  · rfl
+
+theorem sendFin_localMss (t : Tcb) : (sendFin t).1.localMss = t.localMss := by
+  unfold sendFin
+  split <;> rfl
+
+theorem dispatch_localMss (t : Tcb) (c : Choice) (count : Nat) :
+    (dispatch t c count).1.localMss = t.localMss := by
+  unfold dispatch
+  dsimp only
+  split <;> exact sendFin_localMss _
+
+theorem receiveAck_localMss (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
+    (receiveAck t c p ack).1.localMss = t.localMss := by
+  unfold receiveAck
+  dsimp only
+  repeat' (first
+    | rw [dispatch_localMss]
+    | rw [retransmitHead_localMss]
+    | rw [ackFin_localMss, ackWindow_localMss, reactEcn_localMss, ackAdvance_localMss]
+    | split)
+
+theorem retainedData_localMss (t : Tcb) (ack : Int) (u : Tcb) :
+    (retainedData t ack u).1.localMss = u.localMss := by
+  unfold retainedData
+  repeat' (first | rfl | exact receiveData_localMss _ _ | split)
+
+theorem ackStart_localMss (t : Tcb) (c : Choice) (ack : Int) :
+    (ackStart t c ack).localMss = t.localMss := by
+  unfold ackStart
+  dsimp only
+  repeat' (first | rfl | rw [finishHandshake_localMss] | split)
+
+theorem completeAck_localMss (t : Tcb) (c : Choice) (p : Segment) (ack : Int) :
+    (completeAck t c p ack).1.localMss = t.localMss := by
+  unfold completeAck
+  dsimp only
+  rw [acknowledge_localMss, receiveData_localMss, retainedData_localMss, receiveAck_localMss]
+  split <;> exact ackStart_localMss t c ack
+
+theorem receiveAccepted_localMss (t : Tcb) (c : Choice) (p : Segment) :
+    (receiveAccepted t c p).1.localMss = t.localMss := by
+  unfold receiveAccepted
+  repeat' (first | rfl | exact completeAck_localMss t c p _ | split)
+
+theorem receiveReset_localMss (t : Tcb) :
+    (receiveReset t).1.localMss = t.localMss := by
+  unfold receiveReset
+  repeat' (first | rfl | split)
+
+theorem receiveSynchronized_localMss (t : Tcb) (c : Choice) (p : Segment) (ce : Bool) :
+    (receiveSynchronized t c p ce).1.localMss = t.localMss := by
+  unfold receiveSynchronized
+  dsimp only [quiet]
+  repeat' (first
+    | rfl
+    | exact receiveReset_localMss t
+    | exact challenge_localMss t
+    | exact updateRecent_localMss t p
+    | rw [receiveAccepted_localMss]
+    | split)
+
+theorem receiveSegment_localMss (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool) :
+    (receiveSegment t c p iss ce).1.localMss = t.localMss := by
+  unfold receiveSegment
+  dsimp only [quiet]
+  repeat' (first
+    | rfl
+    | exact receiveSynchronized_localMss t c p ce
+    | rw [retransmitHead_localMss]
+    | rw [receiveData_localMss, finishHandshake_localMss]
+    | rw [takeTimestampSample_localMss]
+    | split)
+
+theorem reject_localMss (t : Tcb) : (reject t).1.localMss = t.localMss := rfl
+
+theorem abort_localMss (t : Tcb) : (abort t).1.localMss = t.localMss := by
+  unfold abort
+  split <;> rfl
+
+theorem deliver_localMss (t : Tcb) : (deliver t).1.localMss = t.localMss := by
+  unfold deliver
+  dsimp only
+  repeat' (first | rfl | split)
+
+theorem zeroWindowProbe_localMss (t : Tcb) :
+    (zeroWindowProbe t).1.localMss = t.localMss := by
+  unfold zeroWindowProbe
+  split <;> rfl
+
+theorem sendKeepAlive_localMss (t : Tcb) (c : Choice) :
+    (sendKeepAlive t c).1.localMss = t.localMss := by
+  unfold sendKeepAlive
+  split <;> rfl
+
+theorem poll_localMss (t : Tcb) (c : Choice) : (poll t c).1.localMss = t.localMss := by
+  unfold poll
+  by_cases h0 : t.state = .pending ∧ due t.now t.pendingUntil = true
+  · simp only [h0, and_self, ↓reduceIte]
+    rfl
+  simp only [h0, ↓reduceIte]
+  by_cases h1 : due t.now t.applicationDeadline = true
+  · simp only [h1, ↓reduceIte]
+    rfl
+  simp only [h1, Bool.false_eq_true, ↓reduceIte]
+  by_cases h2 : failureReady t = true ∧ due t.now t.userDeadline = true
+  · simp only [h2, and_self, ↓reduceIte]
+    rfl
+  simp only [h2, ↓reduceIte]
+  by_cases h3 : t.state = .timeWait ∧ due t.now t.timeWaitUntil = true
+  · simp only [h3, and_self, ↓reduceIte]
+    rfl
+  simp only [h3, ↓reduceIte]
+  by_cases h4 : due t.now t.retransmitAt = true ∧ t.sndUna < t.sndNext
+  · simp only [h4, and_self, ↓reduceIte]
+    exact retransmitHead_localMss _
+  simp only [h4, ↓reduceIte]
+  repeat' (first
+    | rfl
+    | exact zeroWindowProbe_localMss t
+    | exact sendKeepAlive_localMss t c
+    | exact dispatch_localMss _ c _
+    | split)
+
+theorem receiveIcmp_localMss (t : Tcb) (e : IcmpError) :
+    (receiveIcmp t e).1.localMss = t.localMss := by
+  unfold receiveIcmp
+  dsimp only
+  repeat' (first | rfl | split)
+
+theorem finishEffects_localMss (before t : Tcb) (effects : List Effect) :
+    (finishEffects before t effects).1.localMss = t.localMss := by
+  unfold finishEffects
+  dsimp only
+  apply foldl_keeps (fun acc : Tcb × List Effect => acc.1.localMss = t.localMss)
+  · intro acc effect kept
+    cases effect <;> exact kept
+  · rfl
+
+theorem finalize_localMss (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb)
+    (effects : List Effect) : (finalize before c refresh after effects).1.localMss = after.localMss := by
+  unfold finalize
+  dsimp only
+  exact finishEffects_localMss before _ _
+
+theorem stepCore_localMss (t : Tcb) (c : Choice) (ev : Event) :
+    (stepCore t c ev).1.localMss = t.localMss := by
+  cases ev <;> dsimp only [stepCore, quiet]
+  all_goals repeat' (first
+    | rfl
+    | rw [receiveSegment_localMss]
+    | rw [sendFin_localMss]
+    | rw [abort_localMss]
+    | rw [deliver_localMss]
+    | rw [dispatch_localMss]
+    | rw [poll_localMss]
+    | rw [holdAcks_localMss]
+    | rw [receiveIcmp_localMss]
+    | rw [updatePath_localMss]
+    | split)
+
+theorem advance_localMss (t : Tcb) (time : Tick) :
+    (advance t time).localMss = t.localMss := rfl
+
+/-- Every event preserves the configured local MSS, including output and timers. -/
+theorem step_localMss (t : Tcb) (c : Choice) (time : Tick) (ev : Event) :
+    (step t c time ev).1.localMss = t.localMss := by
+  unfold step
+  dsimp only
+  rw [finalize_localMss]
+  split
+  · exact advance_localMss t time
+  · rw [stepCore_localMss, advance_localMss]
+
+#print axioms step_localMss
+
 end TcpSpec
