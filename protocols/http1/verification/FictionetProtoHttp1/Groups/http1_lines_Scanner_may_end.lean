@@ -44,7 +44,7 @@ def http1.lines.Scanner.may_end
     else
       let i ← lift (core.num.Usize.wrapping_add self.line 1#usize)
       ok (i = self.at)
-  else ok (¬ self.bare)
+  else ok ((¬ self.bare) && (¬ bounds.whole))
 
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::window]:
     Source: 'protocols/http1/src/http1/lines.rs' -/
