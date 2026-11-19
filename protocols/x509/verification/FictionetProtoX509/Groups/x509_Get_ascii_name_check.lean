@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,7 +28,13 @@ namespace fictionet_proto_x509
     Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.ascii_name_check
   (self : x509.Get) : Result (core.result.Result Unit x509.Error) := do
-  if (self.length = 0#usize) || (¬ self.ascii)
+  let b ←
+    match self.length.val with
+    | 0 => ok true
+    | _ => if self.ascii
+           then ok false
+           else ok true
+  if b
   then ok (core.result.Result.Err x509.Error.Value)
   else ok (core.result.Result.Ok ())
 
@@ -44,7 +51,13 @@ def x509.Get.general_name_check
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      if (self.length = 1#usize) && (self.first = 32#u8)
+      let b ←
+        match self.length.val with
+        | 1 => match self.first with
+               | 32#uscalar => ok true
+               | _ => ok false
+        | _ => ok false
+      if b
       then ok (core.result.Result.Err x509.Error.Value)
       else ok (core.result.Result.Ok ())
     | core.ops.control_flow.ControlFlow.Break residual =>
@@ -71,7 +84,13 @@ def x509.Get.general_name_check
     then ok (core.result.Result.Ok ())
     else ok (core.result.Result.Err x509.Error.Value)
   | 8#uscalar =>
-    if (self.length = 0#usize) || self.oid_continued
+    let b ←
+      match self.length.val with
+      | 0 => ok true
+      | _ => if self.oid_continued
+             then ok true
+             else ok false
+    if b
     then ok (core.result.Result.Err x509.Error.Value)
     else ok (core.result.Result.Ok ())
   | _ => ok (core.result.Result.Ok ())

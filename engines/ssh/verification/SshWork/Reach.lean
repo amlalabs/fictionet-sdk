@@ -50,7 +50,9 @@ theorem key_dh (c : Config) (s : State) (e : Int) : authKey (receiveDh c s e) = 
   dsimp only
   split
   · exact key_disconnect _ _
-  · rfl
+  · split
+    · exact key_disconnect _ _
+    · rfl
 
 theorem key_kexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     authKey (receiveKexinit c s k payload) = authKey s := by

@@ -84,7 +84,7 @@ private theorem sname_bound {b : Bytes} {ov : Option Dhcp.Overload} {s : Dhcp.Ar
     simp [Dhcp.Work.instanceBytes]
 
 open Dhcp DhcpSpecFacts in
-private theorem decode_shape {b : Bytes} {rd : Dhcp.Reading} (h : Dhcp.decode b = .ok rd) :
+theorem decode_shape {b : Bytes} {rd : Dhcp.Reading} (h : Dhcp.decode b = .ok rd) :
     ∃ ov fs ss, FixedOk b ∧ AreasOk b ov fs ss ∧ rd.msg = msgOf b (opOf b) ov (instsOf b fs ss) := by
   have noError {e : Dhcp.Reject} (he : Dhcp.decode b = .error e) : False := by
     rw [h] at he

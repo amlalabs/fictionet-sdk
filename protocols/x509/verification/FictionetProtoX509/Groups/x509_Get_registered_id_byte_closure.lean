@@ -5,7 +5,7 @@ public import FictionetProtoAsn1.Groups.asn1_MAX_OID_LEN
 public import FictionetProtoX509.Groups.core_num_U8_is_ascii
 public import FictionetProtoX509.Groups.core_option_Option_and_then
 public import FictionetProtoX509.Groups.x509_Error
-public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_uri_scheme_state
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -63,7 +63,13 @@ def x509.Get.registered_id_byte
   if self.length >= fictionet_proto_asn1.asn1.MAX_OID_LEN
   then ok (core.result.Result.Err x509.Error.Value, self)
   else
-    if (¬ self.oid_continued) && (byte = 128#u8)
+    let b ←
+      if self.oid_continued
+      then ok false
+      else match byte with
+           | 128#uscalar => ok true
+           | _ => ok false
+    if b
     then ok (core.result.Result.Err x509.Error.Value, self)
     else
       let o ← lift (U128.checked_mul self.oid_arc 128#u128)

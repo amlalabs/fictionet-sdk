@@ -1756,6 +1756,7 @@ theorem baseAdvance_inv (ch : Choice) (s : State) (input : Input) (hc : Inv s.en
   case tunnelFailed id => exact (good_advance {} s.engine (.tunnelFailed id) hc trivial).1
   case frameSizeError id fault => exact (good_advance ch s.engine (.sizeError id fault) hc trivial).1
   case compressionFailure => exact (good_advance {} s.engine (.connectionError .compressionError) hc rfl).1
+  case drainWire => exact hc.same rfl rfl rfl rfl rfl
   all_goals exact hc
 
 theorem sweep_inv (s : State) (hc : Inv s.engine) : Inv (sweep s).engine := by
@@ -1778,8 +1779,8 @@ theorem attempted_inv (options : Options) (s : State) (input : Input) (hc : Inv 
     | _ => false)
   let overloaded : Bool := match input with
     | .receive f decoded =>
-      s.wire.length + s.events.length + s.processFields.length + s.fragments.length ≥ s.outputLimit ||
-      (s.fragments.map fragmentSize).sum + fragmentSize f > s.blockLimit ||
+      s.wire.length + s.events.length + s.processFields.length + s.fragments.frames ≥ s.outputLimit ||
+      s.fragments.bytes.length + fragmentSize f > s.blockLimit ||
       decoded.any (fun (fs : List Field) =>
         (fs.map (fun field => field.name.length + field.value.length + 32)).sum > s.blockLimit)
     | _ => false

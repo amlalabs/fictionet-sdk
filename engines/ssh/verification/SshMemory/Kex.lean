@@ -138,6 +138,8 @@ theorem kex_receiveDh {c : Config} {s : State} (h : KexOk s) (e : Int) :
           · dsimp only
             split
             · exact kex_disconnect h _
+            split
+            · exact kex_disconnect h _
             · unfold KexOk at h ⊢
               rw [hx] at h
               obtain ⟨hk, hr, hw, ⟨_, fresh, recv⟩, hs⟩ := h

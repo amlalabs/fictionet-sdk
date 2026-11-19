@@ -19,3 +19,10 @@ package protoQpack where
 -- The translated prefix arithmetic against the spec (RFC 9204 section 4.5.1).
 @[default_target] lean_lib QpackProtoRefines where
   globs := #[.andSubmodules `QpackProtoRefines]
+
+-- The translated decoder refines the QPACK decoding spec.
+@[default_target] lean_lib QpackRefines
+
+-- RFC 9204 Appendix B and rejected inputs on the translated decoder; nothing
+-- imports it, so its kernel evaluations run once.
+@[default_target] lean_lib QpackWitnesses

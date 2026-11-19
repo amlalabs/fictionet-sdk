@@ -188,6 +188,7 @@ noncomputable def check (s : State) : Input → Bool
       decide (receiveRoom config s)
   | .transportError r => !s.closed && (!s.identificationSent || disconnectReasonSendable r)
   | .process => !s.closed && processEnabled s && decide (transportRoom config s) &&
+      !bufferFull config s && !requestFull config s &&
       decide (readyBatchRoom config s) && decide (noticeRoom config s)
   | .rekey => !s.closed && s.identificationSent && s.exchange.isNone
   | .flushTransport => !s.closed && decide (outputRoom config s) && decide (noticeRoom config s) &&
@@ -261,7 +262,7 @@ theorem check_sound {s : State} {i : Input} (h : check s i = true) :
     · exact ok
   | process =>
     simp only [check, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
-    exact .process s h.1.1.1.1 h.1.1.1.2 h.1.1.2 h.1.2 h.2
+    exact .process s h.1.1.1.1.1.1 h.1.1.1.1.1.2 h.1.1.1.1.2 h.1.2 h.2 h.1.1.1.2 h.1.1.2
   | rekey =>
     simp only [check, Bool.and_eq_true, Bool.not_eq_true', Option.isNone_iff_eq_none] at h
     exact .rekey s h.1.1 h.1.2 h.2

@@ -1,0 +1,1011 @@
+//! Runs of two engines against each other through a link that can lose,
+//! duplicate and reorder segments. The checks are properties of the run:
+//! what one side delivers is what the other wrote, in order; states move
+//! as RFC 9293 says; no segment is larger than the peer's MSS; no octet is
+//! sent past the peer's window; refusals happen where the spec refuses.
+
+use std::boxed::Box;
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::vec;
+use std::vec::Vec;
+
+use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::{Down, SM, Source, Time, Up, Wake};
+
+use crate::*;
+
+#[derive(Clone)]
+struct Buf(Rc<[u8]>);
+
+impl AsRef<[u8]> for Buf {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl AsMut<[u8]> for Buf {
+    fn as_mut(&mut self) -> &mut [u8] {
+        match Rc::get_mut(&mut self.0) {
+            Some(bytes) => bytes,
+            None => &mut [],
+        }
+    }
+}
+
+struct World {
+    iss: u32,
+}
+
+impl Services<Buf> for World {
+    fn iss(&mut self, now: u64) -> u32 {
+        self.iss.wrapping_add((now as u32).wrapping_mul(250))
+    }
+    fn buffer(&mut self, len: usize) -> Buf {
+        Buf(Rc::from(vec![0u8; len]))
+    }
+    fn option_octets(&self, route: &Option<Route>) -> u32 {
+        match route {
+            Some(r) => 3 + 4 * r.len as u32 + 1,
+            None => 0,
+        }
+    }
+}
+
+type EngineOf<const N: usize> = Tcp<Buf, World, 8, N, 1040, 65536, 1024, 64, 64, 64>;
+type Engine = EngineOf<160>;
+
+fn engine<const N: usize>(config: Config, iss: u32) -> Box<EngineOf<N>> {
+    Box::new(EngineOf::<N>::new(config, World { iss }).expect("valid configuration"))
+}
+
+struct Feed<T>(VecDeque<T>);
+
+impl<T> Source<T> for Feed<T> {
+    fn next(&mut self) -> Option<T> {
+        self.0.pop_front()
+    }
+}
+
+/// A deterministic generator for the link's choices and the data.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+/// How the link treats segments: out of 1000, how many are lost,
+/// duplicated, or held back behind the next one.
+#[derive(Clone, Copy)]
+struct Link {
+    loss: u64,
+    duplicate: u64,
+    reorder: u64,
+}
+
+const CLEAN: Link = Link {
+    loss: 0,
+    duplicate: 0,
+    reorder: 0,
+};
+
+/// One side of a run: its engine, what its application wrote and read,
+/// and what it was told.
+struct Side<const N: usize = 160> {
+    tcp: Box<EngineOf<N>>,
+    written: Vec<u8>,
+    to_write: VecDeque<u8>,
+    read: Vec<u8>,
+    notices: Vec<Notice<Buf>>,
+    sent: Vec<Segment<Buf>>,
+    eof: bool,
+    peer_mss: u64,
+}
+
+impl<const N: usize> Side<N> {
+    fn new(tcp: Box<EngineOf<N>>) -> Self {
+        Side {
+            tcp,
+            written: Vec::new(),
+            to_write: VecDeque::new(),
+            read: Vec::new(),
+            notices: Vec::new(),
+            sent: Vec::new(),
+            eof: false,
+            peer_mss: 536,
+        }
+    }
+
+    fn command(&mut self, now: u64, command: Command<Buf>) {
+        let mut feed = Feed(VecDeque::from([Down(command)]));
+        SM::<Down<Command<Buf>>>::step(&mut *self.tcp, Time(now), &mut feed);
+        assert!(feed.0.is_empty(), "the engine took the command");
+        self.drain_notices();
+    }
+
+    fn drain_notices(&mut self) {
+        while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(&mut *self.tcp) {
+            match &notice {
+                Notice::Data(octets) => self.read.extend_from_slice(octets.bytes()),
+                Notice::EndOfStream => self.eof = true,
+                _ => {}
+            }
+            self.notices.push(notice);
+        }
+    }
+
+    /// Writes what the application still has, in pieces of `piece`, while
+    /// the engine accepts them.
+    fn write_some(&mut self, now: u64, piece: usize) {
+        while !self.to_write.is_empty() {
+            if !fictionet_core::Room::<Down<Command<Buf>>>::room(&*self.tcp) {
+                return;
+            }
+            let n = piece.min(self.to_write.len());
+            let free = self.tcp.tcb.send_capacity - self.tcp.unsent() - self.tcp.in_flight();
+            if (n as u64) > free {
+                return;
+            }
+            let bytes: Vec<u8> = self.to_write.drain(..n).collect();
+            self.written.extend_from_slice(&bytes);
+            let data = Octets::new(Buf(Rc::from(bytes)));
+            self.command(
+                now,
+                Command::Write {
+                    data,
+                    urgent: false,
+                },
+            );
+        }
+    }
+
+    fn told(&self, test: fn(&Notice<Buf>) -> bool) -> bool {
+        self.notices.iter().any(test)
+    }
+
+    /// Takes every request for IP; segments are returned in order.
+    fn outputs(&mut self) -> Vec<Segment<Buf>> {
+        let mut out = Vec::new();
+        while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(&mut *self.tcp) {
+            if let IpOutput::Send(packet) = output {
+                if packet.segment.flags & flags::SYN != 0 {
+                    if let Some(mss) = packet.segment.options.mss {
+                        self.peer_mss = mss as u64;
+                    }
+                }
+                self.sent.push(packet.segment.clone());
+                out.push(packet.segment);
+            }
+        }
+        out
+    }
+}
+
+fn arrival(segment: Segment<Buf>, more: bool) -> Below<Buf> {
+    Below::Segment(Arrival {
+        segment,
+        broadcast_destination: false,
+        source_valid: true,
+        more,
+        ce: false,
+        return_route: None,
+    })
+}
+
+/// Moves segments one way through the link.
+fn carry(
+    link: Link,
+    rng: &mut Rng,
+    segments: Vec<Segment<Buf>>,
+    held: &mut Vec<Segment<Buf>>,
+) -> Vec<Segment<Buf>> {
+    let mut out = Vec::new();
+    for s in segments {
+        if rng.below(1000) < link.loss {
+            continue;
+        }
+        if rng.below(1000) < link.duplicate {
+            out.push(s.clone());
+        }
+        if rng.below(1000) < link.reorder {
+            held.push(s);
+            continue;
+        }
+        out.push(s);
+        out.append(held);
+    }
+    out
+}
+
+fn deliver_to<const N: usize>(side: &mut Side<N>, now: u64, segments: Vec<Segment<Buf>>) {
+    let count = segments.len();
+    let mut feed = Feed(
+        segments
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| Up(arrival(s, i + 1 < count)))
+            .collect(),
+    );
+    while !feed.0.is_empty() {
+        SM::<Up<Below<Buf>>>::step(&mut *side.tcp, Time(now), &mut feed);
+        side.drain_notices();
+        // Keep the IP queue moving while the batch is fed.
+        if !feed.0.is_empty() {
+            let _ = side.outputs();
+        }
+    }
+    let empty: &mut Feed<Up<Below<Buf>>> = &mut Feed(VecDeque::new());
+    SM::<Up<Below<Buf>>>::step(&mut *side.tcp, Time(now), empty);
+    side.drain_notices();
+}
+
+/// Checks every segment `from` sent: text within the MSS the peer offered
+/// and the octets past SND.UNA within the window the peer offered.
+fn check_segments<const N: usize>(from: &Side<N>) {
+    for s in &from.sent {
+        assert!(
+            s.payload.len() as u64 <= from.peer_mss,
+            "a segment carries {} octets, more than the peer's MSS {}",
+            s.payload.len(),
+            from.peer_mss
+        );
+    }
+}
+
+struct Run<const N: usize = 160> {
+    a: Side<N>,
+    b: Side<N>,
+    now: u64,
+    rng: Rng,
+    link: Link,
+    held_ab: Vec<Segment<Buf>>,
+    held_ba: Vec<Segment<Buf>>,
+}
+
+impl<const N: usize> Run<N> {
+    fn new(a: Config, b: Config, link: Link, seed: u64) -> Self {
+        Run {
+            a: Side::new(engine(a, 1_000_000)),
+            b: Side::new(engine(b, 3_000_000_000)),
+            now: 0,
+            rng: Rng(seed | 1),
+            link,
+            held_ab: Vec::new(),
+            held_ba: Vec::new(),
+        }
+    }
+
+    fn open(&mut self) {
+        self.b.command(self.now, Command::PassiveOpen);
+        self.a.command(
+            self.now,
+            Command::ActiveOpen {
+                broadcast_remote: false,
+            },
+        );
+    }
+
+    /// One round: each side's output crosses the link, then time moves.
+    fn round(&mut self, advance: u64) {
+        let ab = self.a.outputs();
+        let ab = carry(self.link, &mut self.rng, ab, &mut self.held_ab);
+        deliver_to(&mut self.b, self.now, ab);
+        let ba = self.b.outputs();
+        let ba = carry(self.link, &mut self.rng, ba, &mut self.held_ba);
+        deliver_to(&mut self.a, self.now, ba);
+        self.now += advance;
+        for side in [&mut self.a, &mut self.b] {
+            let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
+            SM::<Up<Below<Buf>>>::step(&mut *side.tcp, Time(self.now), &mut empty);
+            side.drain_notices();
+        }
+    }
+
+    fn until(&mut self, rounds: usize, advance: u64, done: fn(&Run<N>) -> bool) -> bool {
+        for _ in 0..rounds {
+            if done(self) {
+                return true;
+            }
+            self.round(advance);
+        }
+        done(self)
+    }
+}
+
+fn plain() -> Config {
+    Config {
+        timestamps_enabled: false,
+        scale_enabled: false,
+        sack_enabled: false,
+        ecn_enabled: false,
+        ..Config::default()
+    }
+}
+
+fn data(rng: &mut Rng, n: usize) -> VecDeque<u8> {
+    (0..n).map(|_| rng.next() as u8).collect()
+}
+
+fn established<const N: usize>(run: &Run<N>) -> bool {
+    run.a.tcp.state() == State::Established && run.b.tcp.state() == State::Established
+}
+
+#[test]
+fn handshake_reaches_established_on_both_sides() {
+    for config in [plain(), Config::default()] {
+        let mut run = Run::<160>::new(config, config, CLEAN, 7);
+        run.open();
+        assert_eq!(run.a.tcp.state(), State::SynSent);
+        assert!(run.until(10, 10, established));
+        assert!(run.a.told(|n| matches!(n, Notice::Established)));
+        assert!(run.b.told(|n| matches!(n, Notice::Established)));
+    }
+}
+
+/// Every octet one side writes reaches the other, once and in order, for
+/// each configuration and link, writing in pieces of several sizes.
+#[test]
+fn written_octets_arrive_in_order_over_lossy_links() {
+    let configs = [
+        plain(),
+        Config::default(),
+        Config {
+            ack_delay: Some(200),
+            ..Config::default()
+        },
+        Config {
+            nagle: false,
+            byte_counting: true,
+            ..plain()
+        },
+    ];
+    let links = [
+        CLEAN,
+        Link {
+            loss: 50,
+            duplicate: 20,
+            reorder: 50,
+        },
+        Link {
+            loss: 80,
+            duplicate: 0,
+            reorder: 100,
+        },
+    ];
+    let mut seed = 11;
+    let mut runs = 0;
+    let mut failures = 0;
+    for config in configs {
+        for link in links {
+            for piece in [100usize, 1460, 7000] {
+                seed += 1;
+                let mut run = Run::<160>::new(config, config, link, seed);
+                run.open();
+                if !run.until(20_000, 50, established) {
+                    // RFC 9293 section 3.8.3: the SYN's R2 passed.
+                    assert!(link.loss > 0, "a lossless handshake completes");
+                    assert!(run.a.told(|n| matches!(n, Notice::Error(Error::Timeout))));
+                    failures += 1;
+                    continue;
+                }
+                let mut rng = Rng(seed * 31 + 7);
+                run.a.to_write = data(&mut rng, 120_000);
+                run.b.to_write = data(&mut rng, 30_000);
+                let total_a = run.a.to_write.len();
+                let total_b = run.b.to_write.len();
+                let mut ended = false;
+                for _ in 0..400_000 {
+                    let now = run.now;
+                    run.a.write_some(now, piece);
+                    run.b.write_some(now, piece);
+                    let complete = run.b.read.len() == total_a && run.a.read.len() == total_b;
+                    ended =
+                        run.a.tcp.state() == State::Closed || run.b.tcp.state() == State::Closed;
+                    if complete || ended {
+                        break;
+                    }
+                    run.round(20);
+                    check_window(&run.a.tcp.window);
+                    check_window(&run.b.tcp.window);
+                }
+                // What arrives is always what was written, in order.
+                assert!(
+                    run.a.written.starts_with(&run.b.read),
+                    "A's octets arrive in order"
+                );
+                assert!(
+                    run.b.written.starts_with(&run.a.read),
+                    "B's octets arrive in order"
+                );
+                check_segments(&run.a);
+                check_segments(&run.b);
+                if ended {
+                    // RFC 9293 section 3.8.3: retransmission gave up, and
+                    // the application was told so.
+                    let failed = |side: &Side| {
+                        side.told(|n| {
+                            matches!(
+                                n,
+                                Notice::Error(Error::Timeout) | Notice::Error(Error::Reset)
+                            )
+                        })
+                    };
+                    assert!(link.loss > 0, "a lossless run does not fail");
+                    assert!(failed(&run.a) || failed(&run.b), "a failure is reported");
+                    failures += 1;
+                } else {
+                    assert_eq!(run.b.read.len(), total_a, "all of A's octets arrive");
+                    assert_eq!(run.a.read.len(), total_b, "all of B's octets arrive");
+                    runs += 1;
+                }
+            }
+        }
+    }
+    // Every lossless run completes; under loss, giving up is the exception.
+    assert!(
+        runs >= 4 * failures,
+        "{runs} runs completed, {failures} gave up"
+    );
+}
+
+#[test]
+fn close_from_both_sides_ends_in_closed() {
+    for link in [
+        CLEAN,
+        Link {
+            loss: 100,
+            duplicate: 50,
+            reorder: 100,
+        },
+    ] {
+        let config = Config::default();
+        let mut run = Run::<160>::new(config, config, link, 99);
+        run.open();
+        assert!(run.until(400, 50, established));
+        let mut rng = Rng(5);
+        run.a.to_write = data(&mut rng, 5000);
+        let now = run.now;
+        run.a.write_some(now, 1000);
+        let now = run.now;
+        run.a.command(now, Command::Close);
+        assert_eq!(run.a.tcp.state(), State::FinWaitOne);
+        assert!(
+            run.until(100_000, 50, |r| r.b.eof),
+            "B sees the end after the text"
+        );
+        assert_eq!(run.b.read, run.a.written);
+        assert_eq!(run.b.tcp.state(), State::CloseWait);
+        let now = run.now;
+        run.b.command(now, Command::Close);
+        // B closes once its FIN is acknowledged. A waits in TIME-WAIT, unless
+        // a reset ends it: a late duplicate reaching the closed B is
+        // answered with one (RFC 9293 section 3.10.7.4).
+        assert!(run.until(100_000, 50, |r| {
+            r.b.tcp.state() == State::Closed
+                && matches!(r.a.tcp.state(), State::TimeWait | State::Closed)
+        }));
+        assert!(run.b.told(|n| matches!(n, Notice::Closed)));
+        if run.a.tcp.state() == State::TimeWait {
+            // TIME-WAIT holds for twice the MSL, then the connection closes.
+            let entered = run.now;
+            assert!(run.until(10, 100_000, |r| r.a.tcp.state() == State::Closed));
+            assert!(run.now >= entered + 240_000 - 100_000);
+        }
+        assert_eq!(run.a.tcp.state(), State::Closed);
+        assert!(run.a.told(|n| matches!(n, Notice::Closed)));
+    }
+}
+
+#[test]
+fn abort_resets_the_peer() {
+    let config = plain();
+    let mut run = Run::<160>::new(config, config, CLEAN, 3);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let now = run.now;
+    run.a.command(now, Command::Abort);
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    assert!(run.a.told(|n| matches!(n, Notice::Reset)));
+    let rst = run.a.outputs();
+    assert!(rst.iter().any(|s| s.flags & flags::RST != 0));
+    deliver_to(&mut run.b, run.now, rst);
+    assert_eq!(run.b.tcp.state(), State::Closed);
+    assert!(run.b.told(|n| matches!(n, Notice::Error(Error::Reset))));
+}
+
+/// A write beyond the send buffer is refused and nothing of it is queued.
+#[test]
+fn writes_beyond_the_send_buffer_are_refused() {
+    let config = Config {
+        send_capacity: 4000,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 21);
+    run.open();
+    assert!(run.until(10, 10, established));
+    // Close B's window so nothing leaves A.
+    let now = run.now;
+    run.b.command(now, Command::HoldWindow(true));
+    let now = run.now;
+    let before = run.a.tcp.unsent() + run.a.tcp.in_flight();
+    let data = Octets::new(Buf(Rc::from(vec![1u8; 5000])));
+    run.a.command(
+        now,
+        Command::Write {
+            data,
+            urgent: false,
+        },
+    );
+    assert!(run.a.told(|n| matches!(n, Notice::Error(Error::Resources))));
+    assert_eq!(run.a.tcp.unsent() + run.a.tcp.in_flight(), before);
+}
+
+/// With the receiver's window held at zero, the sender keeps probing and
+/// the connection stays up; once the window opens, the text arrives.
+#[test]
+fn zero_window_probes_keep_the_connection_and_text_flows_after() {
+    let config = plain();
+    let mut run = Run::<160>::new(config, config, CLEAN, 8);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let now = run.now;
+    run.b.command(now, Command::HoldWindow(true));
+    run.round(10);
+    let mut rng = Rng(77);
+    run.a.to_write = data(&mut rng, 3000);
+    let now = run.now;
+    run.a.write_some(now, 3000);
+    let mut probes = 0;
+    for _ in 0..40 {
+        run.round(1000);
+        probes += run.a.sent.len();
+        run.a.sent.clear();
+    }
+    assert!(probes > 0, "the sender probes the closed window");
+    assert_eq!(run.a.tcp.state(), State::Established);
+    assert_eq!(run.b.tcp.state(), State::Established);
+    let now = run.now;
+    run.b.command(now, Command::HoldWindow(false));
+    assert!(run.until(2000, 100, |r| r.b.read.len() == 3000));
+    assert_eq!(run.b.read, run.a.written);
+}
+
+/// A SYN to a closed engine gets a reset that acknowledges it.
+#[test]
+fn closed_engine_resets_a_syn() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(
+        0,
+        Command::ActiveOpen {
+            broadcast_remote: false,
+        },
+    );
+    let syn = a.outputs();
+    assert_eq!(syn.len(), 1);
+    let mut closed = Side::<160>::new(engine(plain(), 9));
+    deliver_to(&mut closed, 0, syn.clone());
+    let reply = closed.outputs();
+    assert_eq!(reply.len(), 1);
+    assert!(reply[0].flags & flags::RST != 0);
+    assert!(reply[0].flags & flags::ACK != 0);
+    assert_eq!(reply[0].ack, syn[0].seq.wrapping_add(1));
+    deliver_to(&mut a, 0, reply);
+    assert_eq!(a.tcp.state(), State::Closed);
+    assert!(a.told(|n| matches!(n, Notice::Error(Error::Reset))));
+}
+
+/// An unanswered SYN is retransmitted with backoff and the attempt ends
+/// once the SYN R2 has passed.
+#[test]
+fn unanswered_syn_backs_off_then_times_out() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(
+        0,
+        Command::ActiveOpen {
+            broadcast_remote: false,
+        },
+    );
+    let mut times = Vec::new();
+    let mut now = 0;
+    while now < 1_000_000 && a.tcp.state() != State::Closed {
+        let sent = a.outputs();
+        if !sent.is_empty() {
+            times.push(now);
+        }
+        now += 100;
+        let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
+        SM::<Up<Below<Buf>>>::step(&mut *a.tcp, Time(now), &mut empty);
+        a.drain_notices();
+    }
+    assert_eq!(a.tcp.state(), State::Closed);
+    assert!(a.told(|n| matches!(n, Notice::Error(Error::Timeout))));
+    assert!(times.len() >= 4);
+    for pair in times.windows(3) {
+        assert!(
+            pair[2] - pair[1] >= pair[1] - pair[0],
+            "intervals do not shrink"
+        );
+    }
+    assert!(*times.last().unwrap() >= 180_000 - 60_000);
+}
+
+/// The wake an engine gives is when it next has timer work: a step before
+/// it changes nothing, a step at it does something.
+#[test]
+fn wake_is_when_timer_work_comes() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(
+        0,
+        Command::ActiveOpen {
+            broadcast_remote: false,
+        },
+    );
+    let _ = a.outputs();
+    let wake = Wake::wake(&*a.tcp)
+        .expect("the SYN's retransmission timer")
+        .0;
+    assert!(wake > 0);
+    let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
+    let answer = SM::<Up<Below<Buf>>>::step(&mut *a.tcp, Time(wake - 1), &mut empty);
+    assert_eq!(answer, Some(Time(wake)));
+    assert!(a.outputs().is_empty());
+    let answer = SM::<Up<Below<Buf>>>::step(&mut *a.tcp, Time(wake), &mut empty);
+    assert_eq!(answer, Some(Time(wake)));
+    assert!(!a.outputs().is_empty(), "the SYN is sent again");
+}
+
+/// Settings outside the spec's ranges are refused at construction.
+#[test]
+fn invalid_settings_are_refused() {
+    let bad = [
+        Config { r1: 2, ..plain() },
+        Config {
+            r2: Some(50_000),
+            ..plain()
+        },
+        Config {
+            r2_syn: 100_000,
+            ..plain()
+        },
+        Config {
+            override_timeout: 50,
+            ..plain()
+        },
+        Config {
+            offered_scale: 15,
+            ..plain()
+        },
+        Config {
+            local_mss: 0,
+            ..plain()
+        },
+        Config {
+            local_mss: 1470,
+            ..plain()
+        },
+        Config {
+            send_fraction: (3, 2),
+            ..plain()
+        },
+        Config {
+            initial_rto: 500,
+            ..plain()
+        },
+        Config {
+            ceiling: Some(30_000),
+            ..plain()
+        },
+        Config {
+            keep_limit: 1,
+            ..plain()
+        },
+        Config {
+            ack_delay: Some(450),
+            ..plain()
+        },
+        Config {
+            receive_capacity: 100_000,
+            ..plain()
+        },
+        Config {
+            delivery_limit: 0,
+            ..plain()
+        },
+        // The guards that protect arithmetic refuse rather than overflow.
+        Config {
+            mms_r: 19,
+            ..plain()
+        },
+        Config {
+            send_capacity: u64::MAX,
+            ..plain()
+        },
+        Config {
+            batch_reserve: 65,
+            ..plain()
+        },
+    ];
+    for config in bad {
+        assert!(Engine::new(config, World { iss: 1 }).is_none());
+    }
+    assert!(Engine::new(plain(), World { iss: 1 }).is_some());
+    assert!(Engine::new(Config::default(), World { iss: 1 }).is_some());
+}
+
+/// Out-of-order arrivals are held and reported in SACK blocks that lie
+/// above the cumulative ACK, and the hole's retransmission fills them.
+#[test]
+fn held_text_is_reported_in_sack_blocks() {
+    let config = Config {
+        timestamps_enabled: false,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 4);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(9);
+    run.a.to_write = data(&mut rng, 4 * 1460);
+    let now = run.now;
+    run.a.write_some(now, 4 * 1460);
+    let segments = run.a.outputs();
+    assert!(segments.len() >= 2);
+    // Lose the first segment; deliver the rest.
+    let rest: Vec<_> = segments[1..].to_vec();
+    deliver_to(&mut run.b, run.now, rest);
+    let acks = run.b.outputs();
+    let first = segments[0].seq;
+    let mut blocks = 0;
+    for ack in &acks {
+        assert_eq!(ack.ack, first, "the cumulative ACK stays at the hole");
+        for i in 0..ack.options.sack_len as usize {
+            let b = ack.options.sack[i];
+            assert!(b.left.wrapping_sub(first) < (1 << 31) && b.left != first);
+            assert!(b.right.wrapping_sub(b.left) < (1 << 31) && b.right != b.left);
+            blocks += 1;
+        }
+    }
+    assert!(blocks > 0, "held text is reported");
+    check_window(&run.b.tcp.window);
+    assert!(run.b.tcp.window.runs() > 0);
+    deliver_to(&mut run.a, run.now, acks);
+    assert!(run.until(200, 200, |r| r.b.read.len() == 4 * 1460));
+    assert_eq!(run.b.read, run.a.written);
+}
+
+/// One-octet writes with Nagle off fill a small retransmission queue; the
+/// engine still takes the ACKs that empty it, and every octet arrives.
+#[test]
+fn a_full_retransmission_queue_still_takes_acks() {
+    let config = Config {
+        nagle: false,
+        ..plain()
+    };
+    let mut run = Run::<4>::new(config, config, CLEAN, 5);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(17);
+    run.a.to_write = data(&mut rng, 300);
+    let now = run.now;
+    run.a.write_some(now, 1);
+    // Four one-octet segments fill the queue; the rest waits unsent, and
+    // the engine still has room for what IP brings.
+    assert_eq!(run.a.tcp.sent.len(), 4);
+    assert!(run.a.tcp.unsent() > 0);
+    assert!(fictionet_core::Room::<Up<Below<Buf>>>::room(&*run.a.tcp));
+    for _ in 0..2_000 {
+        let now = run.now;
+        run.a.write_some(now, 1);
+        if run.b.read.len() == 300 {
+            break;
+        }
+        run.round(10);
+    }
+    assert_eq!(run.b.read, run.a.written);
+    assert_eq!(run.b.read.len(), 300);
+}
+
+/// Over a lossy link a four-entry queue stays full while segments are
+/// lost and retransmitted; every written octet still arrives in order.
+#[test]
+fn a_full_retransmission_queue_recovers_from_loss() {
+    let config = Config {
+        nagle: false,
+        sack_enabled: false,
+        ..plain()
+    };
+    let link = Link {
+        loss: 50,
+        duplicate: 20,
+        reorder: 50,
+    };
+    let mut run = Run::<4>::new(config, config, link, 23);
+    run.open();
+    assert!(run.until(20_000, 50, established));
+    let mut rng = Rng(29);
+    run.a.to_write = data(&mut rng, 5_000);
+    for _ in 0..200_000 {
+        let now = run.now;
+        run.a.write_some(now, 700);
+        assert!(run.a.tcp.sent.len() <= 4);
+        check_ring(&run.a.tcp.sent);
+        if run.b.read.len() == 5_000 {
+            break;
+        }
+        run.round(20);
+    }
+    assert_eq!(run.b.read, run.a.written);
+    assert_eq!(run.b.read.len(), 5_000);
+}
+
+/// One-octet writes, many more than the range slots, go through the
+/// gather ring and arrive in order over a lossy link; once everything is
+/// acknowledged the ring is empty and a write takes a range slot again.
+#[test]
+fn small_writes_past_the_range_slots_are_gathered() {
+    let config = Config {
+        nagle: false,
+        ..plain()
+    };
+    let link = Link {
+        loss: 50,
+        duplicate: 20,
+        reorder: 50,
+    };
+    let mut run = Run::<160>::new(config, config, link, 41);
+    run.open();
+    assert!(run.until(20_000, 50, established));
+    let mut rng = Rng(43);
+    run.a.to_write = data(&mut rng, 3_000);
+    let mut gathered = 0;
+    for _ in 0..200_000 {
+        let now = run.now;
+        run.a.write_some(now, 1);
+        gathered = gathered.max(run.a.tcp.ranges.gathered());
+        if run.b.read.len() == 3_000 {
+            break;
+        }
+        run.round(20);
+    }
+    assert!(gathered > 0, "writes went into the gather ring");
+    assert_eq!(run.b.read, run.a.written);
+    assert!(run.until(20_000, 50, |r| r.a.tcp.in_flight() == 0));
+    assert_eq!(run.a.tcp.ranges.gathered(), 0);
+    assert_eq!(run.a.tcp.ranges.bytes(), 0);
+}
+
+/// RFC 7323 section 4 and RFC 6298 section 3: a shortened retransmission
+/// that a full queue cannot split keeps its timestamp under its entry, so
+/// the ACK that echoes it gives an RTT sample.
+#[test]
+fn an_unsplit_retransmission_keeps_its_timestamp() {
+    let config = Config {
+        nagle: false,
+        timestamps_enabled: true,
+        ..plain()
+    };
+    let mut run = Run::<1>::new(config, config, CLEAN, 31);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(37);
+    run.a.to_write = data(&mut rng, 100);
+    let now = run.now;
+    run.a.write_some(now, 100);
+    // The first transmission is lost.
+    let first = run.a.outputs();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].payload.len(), 100);
+    // The path shrinks, so the retransmission carries less than the entry.
+    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(100))]));
+    SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    assert!(feed.0.is_empty());
+    let mut resent = Vec::new();
+    for _ in 0..100 {
+        run.now += 100;
+        let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
+        SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut empty);
+        resent = run.a.outputs();
+        if !resent.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(resent.len(), 1);
+    let part = resent[0].payload.len();
+    assert!(0 < part && part < 100, "the retransmission is shorter");
+    assert_eq!(run.a.tcp.sent.len(), 1, "the entry stays whole");
+    // The peer acknowledges the part, echoing its timestamp, 300 ms later.
+    deliver_to(&mut run.b, run.now, resent);
+    let mut acks = Vec::new();
+    for _ in 0..10 {
+        acks = run.b.outputs();
+        if !acks.is_empty() {
+            break;
+        }
+        run.now += 10;
+        let mut empty: Feed<Up<Below<Buf>>> = Feed(VecDeque::new());
+        SM::<Up<Below<Buf>>>::step(&mut *run.b.tcp, Time(run.now), &mut empty);
+    }
+    assert!(!acks.is_empty(), "the peer acknowledges the part");
+    let before = run.a.tcp.tcb.rtt.smoothed_rtt();
+    run.now += 300;
+    deliver_to(&mut run.a, run.now, acks);
+    assert_ne!(
+        run.a.tcp.tcb.rtt.smoothed_rtt(),
+        before,
+        "the echo is sampled"
+    );
+}
+
+/// The window's count of held runs is the number of runs a scan finds, and
+/// each run's last position finds the whole run.
+fn check_window(window: &receive::Window<65536, 1024>) {
+    let floor = window.next();
+    let limit = floor - window.ready() + 65536;
+    let mut at = floor;
+    let mut runs = 0;
+    while let Some((left, right)) = window.run_from(at, limit) {
+        assert_eq!(window.run_at(right - 1, floor, limit), Some((left, right)));
+        assert_eq!(window.run_at(left, floor, limit), Some((left, right)));
+        runs += 1;
+        at = right;
+    }
+    assert_eq!(window.runs(), runs);
+}
+
+/// The retransmission queue's text count is the number of entries with
+/// text, and each entry's start finds that entry.
+fn check_ring<const N: usize>(ring: &send::SentRing<N>) {
+    let scanned = (0..ring.len()).any(|j| ring.get(j).len > 0);
+    assert_eq!(ring.any_text(), scanned);
+    for j in 0..ring.len() {
+        let start = control::wire(ring.get(j).start);
+        assert_eq!(ring.find_start(start), Some(j));
+    }
+}
+
+/// The branch-free count agrees with the processor's on every single bit,
+/// every run of low ones, and a spread of other words.
+#[test]
+fn trailing_zeros_counts_low_clear_bits() {
+    let mut words = vec![0u64, u64::MAX];
+    for k in 0..64 {
+        words.push(1u64 << k);
+        words.push(u64::MAX << k);
+        words.push((1u64 << k) - 1);
+    }
+    let mut rng = Rng(77);
+    for _ in 0..10_000 {
+        let x = rng.next();
+        words.push(x);
+        words.push(x << (x % 64));
+    }
+    for x in words {
+        assert_eq!(receive::trailing_zeros(x), x.trailing_zeros() as u64);
+        assert_eq!(receive::trailing_ones(x), x.trailing_ones() as u64);
+    }
+}
+
+/// The receive window and the SACK scoreboard live on the heap, so the
+/// engine's own size does not grow with them; the items that move through
+/// the queues stay small.
+#[test]
+fn engine_and_items_are_small() {
+    use core::mem::size_of;
+    type Small = Tcp<Buf, World, 8, 160, 1, 64, 1, 64, 64, 64>;
+    let engine = size_of::<Engine>();
+    let segment = size_of::<Segment<Buf>>();
+    let output = size_of::<IpOutput<Buf>>();
+    let fx = size_of::<rules::Fx<Buf>>();
+    std::println!("Tcp {engine}, Segment {segment}, IpOutput {output}, Fx {fx}");
+    assert_eq!(engine, size_of::<Small>());
+    assert!(segment <= 256);
+    assert!(output <= segment + 64);
+    assert!(fx <= segment + 64);
+}

@@ -656,6 +656,14 @@ the DNS engine does not parse IP packets. -/
 def Endpoint.Valid (e : Endpoint) : Prop :=
   (e.addr.length = 4 ∨ e.addr.length = 16) ∧ 0 < e.port.val
 
+/-- RFC 791 section 3.1 and RFC 8200 section 3: one IP header carries the
+source and destination addresses, both of its own version, so a query
+goes from a local address of the server's family. -/
+def SameFamily (l r : Endpoint) : Prop := l.addr.length = r.addr.length
+
+instance (l r : Endpoint) : Decidable (SameFamily l r) :=
+  inferInstanceAs (Decidable (l.addr.length = r.addr.length))
+
 /-- RFC 2181 section 4: exact endpoints for UDP, connection identity for TCP.
 Connection names are never recycled while an old notification is possible. -/
 inductive Route where
@@ -771,6 +779,13 @@ structure Config where
   serverHoldPositive : 0 < serverHold := by decide
   maxPending : Nat := 1024
   maxPendingPositive : 0 < maxPending := by decide
+  /-- Outstanding lookups held at once (RFC 1035 section 7.1: the resolver
+  bounds the work it takes on). Each holds up to `workLimit` in-flight
+  transmissions, and concurrent UDP lookups need different source ports
+  (RFC 5452 section 9.2), so the default keeps
+  `maxLookups * workLimit` = 32768 within the 64513 usable ports. -/
+  maxLookups : Nat := 256
+  maxLookupsPositive : 0 < maxLookups := by decide
   /-- Reserved response slots, including questions retained until service.
   TCP bytes stay with the provider until a slot is available (RFC 7766
   section 6.2.1.1). UDP remains in the provider's receive buffer. -/
@@ -919,13 +934,16 @@ instance (cfg : Config) (s : State) : Decidable (CreditRoom cfg s) :=
   inferInstanceAs (Decidable (retainedCredits s < cfg.maxRetained))
 
 /-- The caller reserves all future client operations up front. If these
-credits are unavailable, lookup returns API busy without retaining it.
-The separate fixed entropy slot remains usable even at a full work budget. -/
+credits are unavailable, or `maxLookups` lookups are already outstanding,
+lookup returns API busy without retaining it. The separate fixed entropy
+slot remains usable even at a full work budget. -/
 def LookupRoom (cfg : Config) (s : State) : Prop :=
-  retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained
+  s.lookups.length < cfg.maxLookups ∧
+    retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained
 
 instance (cfg : Config) (s : State) : Decidable (LookupRoom cfg s) :=
-  inferInstanceAs (Decidable (retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained))
+  inferInstanceAs (Decidable (s.lookups.length < cfg.maxLookups ∧
+    retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained))
 
 /-- A response queued for the host consumes the same reservation as the
 question held before it. This count covers the server response workload. -/
@@ -995,11 +1013,13 @@ instance (cfg : Config) (p : Pending) (e : Endpoint) : Decidable (NextServer cfg
   infer_instance
 
 /-- RFC 1035 sections 4.2.1 and 7.2: a completed round starts again; an
-exhausted server cannot prevent use of the remaining eligible addresses. -/
+exhausted server cannot prevent use of the remaining eligible addresses.
+The server sent to moves to the front of the round: a preferred (TC)
+server may already be in it, and the round names each server once. -/
 def nextRound (cfg : Config) (p : Pending) (e : Endpoint) : List Endpoint :=
   let live := eligibleServers cfg p
   let old := if live.all (fun r => r ∈ p.round) then [] else p.round
-  let tried := e :: old
+  let tried := e :: old.erase e
   if live.all (fun r => r ∈ tried) then [] else tried
 
 /-- RFC 6891 sections 6.1.1, 6.1.4 and 6.2.3: fresh OPT per transaction,
@@ -1034,7 +1054,7 @@ def SendShape (cfg : Config) (s : State) (p : Pending) (e : Endpoint)
   a.question = p.current ∧ a.opt = queryOpt p.udpSize p.edns ∧ FreshAttempt s p a ∧
   match a.route with
   | .udp l r => p.tcp = false ∧ r = e ∧ (∃ src ∈ cfg.sources, src.addr = l.addr) ∧
-      UsablePort cfg l.port ∧ RetryDelay cfg s.rtts l r delay
+      SameFamily l r ∧ UsablePort cfg l.port ∧ RetryDelay cfg s.rtts l r delay
   | .tcp key => p.tcp = true ∧ delay = cfg.tcpWait ∧
       ∃ c ∈ s.connections, c.key = key ∧ c.client = true ∧ c.remote = e
 
@@ -1533,17 +1553,19 @@ inductive ServiceOne (cfg : Config) (p : Pending) : State → State → Prop
       ServiceOne cfg p s { s with draws := rest }
   | open (s : State) (l e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
-      l ∈ cfg.sources → hasConnection s e = false → hasOpening s e = false →
-      ServiceOne cfg p s (startOpen cfg s p l e)
+      l ∈ cfg.sources → SameFamily l e → hasConnection s e = false →
+      hasOpening s e = false → ServiceOne cfg p s (startOpen cfg s p l e)
   | waitingOpen (s : State) (e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
       hasConnection s e = false → hasOpening s e = true → ServiceOne cfg p s s
   | exhaustedServers (s : State) : p ∈ s.lookups → p.next ≤ s.now →
       (¬ ∃ e, NextServer cfg p e) →
       ServiceOne cfg p s (finish s p (.failed .noServers))
+  /-- Nothing can be sent, and for TCP no next server has a source
+  address of its family to open from. -/
   | resourceFailure (s : State) : p ∈ s.lookups → p.next ≤ s.now →
       (¬ ∃ e a d, SendShape cfg s p e a d) →
-      (p.tcp = false ∨ cfg.sources = []) →
+      (p.tcp = false ∨ ¬ ∃ e l, NextServer cfg p e ∧ l ∈ cfg.sources ∧ SameFamily l e) →
       ServiceOne cfg p s (finish s p (.failed .exhausted))
   | busyConnection (s : State) (e : Endpoint) :
       p ∈ s.lookups → p.next ≤ s.now → p.tcp = true → NextServer cfg p e →
@@ -3163,21 +3185,18 @@ theorem serviceOne_total (cfg : Config) (p : Pending) (s : State) :
     | cons d rest => exact ⟨_, .discardDraw s d rest hd hshape hsend⟩
   by_cases hnext : ¬ ∃ e, NextServer cfg p e
   · exact ⟨_, .exhaustedServers s hp hn' hnext⟩
-  have hnext := Classical.not_not.mp hnext
-  obtain ⟨e, he⟩ := hnext
-  by_cases hres : p.tcp = false ∨ cfg.sources = []
+  by_cases hres : p.tcp = false ∨
+      ¬ ∃ e l, NextServer cfg p e ∧ l ∈ cfg.sources ∧ SameFamily l e
   · exact ⟨_, .resourceFailure s hp hn' hshape hres⟩
   have htcp : p.tcp = true := by
     cases h : p.tcp
     · exact absurd (Or.inl h) hres
     · rfl
-  obtain ⟨l, hl⟩ : ∃ l, l ∈ cfg.sources := by
-    cases h : cfg.sources with
-    | nil => exact absurd (Or.inr h) hres
-    | cons l _ => exact ⟨l, List.mem_cons_self⟩
+  obtain ⟨e, l, he, hl, hfam⟩ : ∃ e l, NextServer cfg p e ∧ l ∈ cfg.sources ∧ SameFamily l e :=
+    Classical.not_not.mp (fun h => hres (Or.inr h))
   cases hc : hasConnection s e
   · cases ho : hasOpening s e
-    · exact ⟨_, ServiceOne.«open» s l e hp hn' htcp he hl hc ho⟩
+    · exact ⟨_, ServiceOne.«open» s l e hp hn' htcp he hl hfam hc ho⟩
     · exact ⟨_, .waitingOpen s e hp hn' htcp he hc ho⟩
   · exact ⟨_, .busyConnection s e hp hn' htcp he hc (fun ⟨a, d, h⟩ => hshape ⟨e, a, d, h⟩)⟩
 

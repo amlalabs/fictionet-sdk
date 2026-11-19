@@ -118,11 +118,12 @@ theorem evens_up_spec : SourceRefines evens.up evensSpec.up evensR := by
   intro s a r
   cases e : s.up with
   | none =>
-    exact ⟨none, s, _, by simp [stack.example.Evens.Insts.Fictionet_coreSourceUpU8.next, e],
+    exact ⟨none, s, _, by simp [stack.example.Evens.Insts.Fictionet_coreSourceUpU8.next, e]; rw [← e],
       ⟨by rw [← r.1, e], rfl⟩, e, r.2⟩
   | some x =>
     exact ⟨some x, { s with up := none }, _,
-      by simp [stack.example.Evens.Insts.Fictionet_coreSourceUpU8.next, e],
+      by simp [stack.example.Evens.Insts.Fictionet_coreSourceUpU8.next, e, P.Insts.CoreOpsFunctionFnOnceTupleTUp.call_once,
+        stack.Up.constructor],
       ⟨by rw [← r.1, e], rfl⟩, rfl, r.2⟩
 
 theorem evens_down_spec : SourceRefines evens.down evensSpec.down evensR := by
@@ -130,11 +131,12 @@ theorem evens_down_spec : SourceRefines evens.down evensSpec.down evensR := by
   intro s a r
   cases e : s.down with
   | none =>
-    exact ⟨none, s, _, by simp [stack.example.Evens.Insts.Fictionet_coreSourceDownU8.next, e],
+    exact ⟨none, s, _, by simp [stack.example.Evens.Insts.Fictionet_coreSourceDownU8.next, e]; rw [← e],
       ⟨by rw [← r.2, e], rfl⟩, r.1, e⟩
   | some x =>
     exact ⟨some x, { s with down := none }, _,
-      by simp [stack.example.Evens.Insts.Fictionet_coreSourceDownU8.next, e],
+      by simp [stack.example.Evens.Insts.Fictionet_coreSourceDownU8.next, e, P.Insts.CoreOpsFunctionFnOnceTupleTDown.call_once,
+        stack.Down.constructor],
       ⟨by rw [← r.2, e], rfl⟩, r.1, rfl⟩
 
 theorem evens_refines : Refines evens evensSpec evensR where
@@ -207,11 +209,12 @@ theorem slot_up_spec : SourceRefines slot.up slotSpec.up slotR := by
   intro s a r
   cases e : s.up with
   | none =>
-    exact ⟨none, s, _, by simp [stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next, e],
+    exact ⟨none, s, _, by simp [stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next, e]; rw [← e],
       ⟨by rw [← r.1, e], rfl⟩, e, r.2⟩
   | some x =>
     exact ⟨some x, { s with up := none }, _,
-      by simp [stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next, e],
+      by simp [stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next, e, P.Insts.CoreOpsFunctionFnOnceTupleTUp.call_once,
+        stack.Up.constructor],
       ⟨by rw [← r.1, e], rfl⟩, rfl, r.2⟩
 
 theorem slot_down_spec : SourceRefines slot.down slotSpec.down slotR := by
@@ -219,11 +222,12 @@ theorem slot_down_spec : SourceRefines slot.down slotSpec.down slotR := by
   intro s a r
   cases e : s.down with
   | none =>
-    exact ⟨none, s, _, by simp [stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next, e],
+    exact ⟨none, s, _, by simp [stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next, e]; rw [← e],
       ⟨by rw [← r.2, e], rfl⟩, r.1, e⟩
   | some x =>
     exact ⟨some x, { s with down := none }, _,
-      by simp [stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next, e],
+      by simp [stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next, e, P.Insts.CoreOpsFunctionFnOnceTupleTDown.call_once,
+        stack.Down.constructor],
       ⟨by rw [← r.2, e], rfl⟩, r.1, rfl⟩
 
 theorem slot_refines : Refines slot slotSpec slotR where

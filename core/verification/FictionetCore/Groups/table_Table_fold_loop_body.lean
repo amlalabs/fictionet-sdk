@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_quic_Choice
+public import FictionetCore.Groups.rtt_quic_Confirmation
+public import FictionetCore.Groups.rtt_quic_Role
+public import FictionetCore.Groups.rtt_quic_PeerValidation
 public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.table_Fold
 public import FictionetCore.Groups.rtt_quic_Newly_Insts_Fictionet_coreTableFoldU64PacketAcknowledged_row
@@ -84,13 +87,60 @@ def rtt.quic.Quic.receive
     table.Table.fold
       rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged
       ack.newly () { eliciting := false, top := none }
-  let o ← rtt.quic.sample ack acknowledged
-  let next ←
-    rtt.quic.Quic.sample_update before choice ack.space ack.confirmed o
-      ack.delay ack.max_ack_delay
-  let b := core.option.Option.is_some acknowledged.top
-  if b && ((¬ ack.client) || ack.peer_validated)
-  then ok { next with count := 0#u8 }
-  else ok next
+  match ack.confirmation with
+  | rtt.quic.Confirmation.Unconfirmed =>
+    let o ← rtt.quic.sample ack acknowledged
+    let next ←
+      rtt.quic.Quic.sample_update before choice ack.space false o ack.delay
+        ack.max_ack_delay
+    let b := core.option.Option.is_some acknowledged.top
+    match ack.role with
+    | rtt.quic.Role.Client =>
+      match ack.peer_validation with
+      | rtt.quic.PeerValidation.Pending =>
+        if b && (false || false)
+        then ok { next with count := 0#u8 }
+        else ok next
+      | rtt.quic.PeerValidation.Complete =>
+        if b && (false || true)
+        then ok { next with count := 0#u8 }
+        else ok next
+    | rtt.quic.Role.Server =>
+      match ack.peer_validation with
+      | rtt.quic.PeerValidation.Pending =>
+        if b && (true || false)
+        then ok { next with count := 0#u8 }
+        else ok next
+      | rtt.quic.PeerValidation.Complete =>
+        if b && (true || true)
+        then ok { next with count := 0#u8 }
+        else ok next
+  | rtt.quic.Confirmation.Confirmed =>
+    let o ← rtt.quic.sample ack acknowledged
+    let next ←
+      rtt.quic.Quic.sample_update before choice ack.space true o ack.delay
+        ack.max_ack_delay
+    let b := core.option.Option.is_some acknowledged.top
+    match ack.role with
+    | rtt.quic.Role.Client =>
+      match ack.peer_validation with
+      | rtt.quic.PeerValidation.Pending =>
+        if b && (false || false)
+        then ok { next with count := 0#u8 }
+        else ok next
+      | rtt.quic.PeerValidation.Complete =>
+        if b && (false || true)
+        then ok { next with count := 0#u8 }
+        else ok next
+    | rtt.quic.Role.Server =>
+      match ack.peer_validation with
+      | rtt.quic.PeerValidation.Pending =>
+        if b && (true || false)
+        then ok { next with count := 0#u8 }
+        else ok next
+      | rtt.quic.PeerValidation.Complete =>
+        if b && (true || true)
+        then ok { next with count := 0#u8 }
+        else ok next
 
 end fictionet_core
