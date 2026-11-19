@@ -116,6 +116,33 @@ theorem received {w : TlsEngine.Codec} {k : TlsEngine.Crypto}
   exact TlsEngine.Transition.input c d pending effects (.record wire)
     (.receive c d wire r effects active opened reads decode receive) room
 
+/-- A record whose every outcome is an abort has no transition while no
+abort fits the queue: the refused record waits (decision 5; RFC 8446
+sections 5.3 and 6.2). -/
+theorem refused {w : TlsEngine.Codec} {k : TlsEngine.Crypto}
+    {wire : Tls.Bytes} {r : Tls.TLSPlaintext}
+    (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false)
+    (decode : TlsEngine.decodeRecord wire = .ok r)
+    (aborts : ∀ d effects, TlsEngine.ReceiveRecord w k cfg spec.connection r d effects →
+      ∃ a, TlsEngine.Abort w k cfg spec.connection a d effects)
+    (excluded : ∀ a d effects, TlsEngine.Abort w k cfg spec.connection a d effects →
+      cfg.outputLimit < (TlsEngine.queueAfter spec.connection d spec.output effects).length) :
+    ∀ target, ¬ TlsEngine.Transition w k cfg spec (.input (.record wire)) .silent target := by
+  rcases spec with ⟨c, pending⟩
+  change c.failed = false at active
+  change c.readClosed = false at opened
+  intro target transition
+  cases transition with
+  | input _ _ _ _ _ step capacity =>
+    cases step with
+    | ignored _ stopped => simp [active, opened] at stopped
+    | malformedRecord _ _ _ _ _ _ _ error _ => simp [decode] at error
+    | receive _ _ record _ _ _ _ decoded received =>
+      have same : record = r := by simpa [decode] using decoded.symm
+      subst record
+      obtain ⟨a, aborted⟩ := aborts _ _ received
+      exact Nat.not_le_of_lt (excluded _ _ _ aborted) capacity
+
 /-- The record prefix implements ignored records, framing failures and compatibility CCS.
 A refusal preserves both state and input; a non-CCS body is returned intact for the
 next receive stage. -/

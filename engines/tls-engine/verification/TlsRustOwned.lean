@@ -257,7 +257,35 @@ theorem restore_saved {A S P E : Type} {T N : Usize} (inst : Aead A)
     ok (back restored)) = ok original
   rw [copy, bind_ok, replace _ rfl, held.unchanged]
 
-private theorem read_all {reader : core.convert.AsRef B (Slice U8)}
+/-- What a staged record keeps for a refusal (`receive_checked_body`). A
+record staged with no copy had room for every outcome: two delivery slots,
+and a fatal alert behind the queued records. A record staged with a copy
+restores to the record as received. -/
+def Staged {A : Type} (S P E : Type) (T N : Usize) (inst : Aead A)
+    (reader : core.convert.AsRef B (Slice U8)) (writer : core.convert.AsMut B (Slice U8))
+    (cfg : TlsEngine.Config) (spec : TlsEngine.Endpoint) (wire : Piece B)
+    (ready : read.ReadyRecord B) : Prop :=
+  match ready.saved with
+  | none => spec.output.length + 2 ≤ cfg.outputLimit ∧
+      (spec.output.filter TlsEngine.Effect.isWire).length + 4 ≤ cfg.outputLimit
+  | some _ => read.TransportSessionConnectionBWriteAReadPTOutputN.restore S P E T N inst reader writer
+      ready.wire ready.saved = ok wire
+
+/-- A delivery that finds no room returns the record as received: without
+room for two slots the record was copied. -/
+theorem Staged.restores {A S P E : Type} {T N : Usize} {inst : Aead A}
+    {reader : core.convert.AsRef B (Slice U8)} {writer : core.convert.AsMut B (Slice U8)}
+    {cfg : TlsEngine.Config} {spec : TlsEngine.Endpoint} {wire : Piece B} {ready : read.ReadyRecord B}
+    (staged : Staged S P E T N inst reader writer cfg spec wire ready)
+    (noRoom : ¬ spec.output.length + 2 ≤ cfg.outputLimit) :
+    read.TransportSessionConnectionBWriteAReadPTOutputN.restore S P E T N inst reader writer
+      ready.wire ready.saved = ok wire := by
+  unfold Staged at staged
+  cases saved : ready.saved with
+  | none => rw [saved] at staged; exact (noRoom staged.1).elim
+  | some copy => rw [saved] at staged; exact staged
+
+private theorem read_all{reader : core.convert.AsRef B (Slice U8)}
     {writer : core.convert.AsMut B (Slice U8)} {p : Piece B} (held : RangeBorrow reader writer p)
     (ordered : p.start.val ≤ p.end.val) (edited : Slice U8) (size : edited.length = held.wire.length) :
     Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader (held.commit edited) = ok edited := by

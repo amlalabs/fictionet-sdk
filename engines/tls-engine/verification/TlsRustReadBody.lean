@@ -235,6 +235,36 @@ theorem inspect_early_length (inst : Aead A) (traffic : Traffic A) (decrypt : De
   · simp only [exhausted, ↓reduceIte, Prod.mk.injEq] at meaning
     exact congrArg Slice.length meaning.2
 
+/-- Every verdict of the regular opener leaves a body of the received length. -/
+theorem inspect_regular_length (inst : Aead A) (r : Read A S) (epoch : Epoch) (traffic : Traffic A)
+    (key : r.key = .Protected epoch traffic) (decrypt : Decrypt)
+    (crypto : Open.Opens inst traffic.aead traffic.expansion.val decrypt)
+    (wire : Slice U8) (header : Header) (extent : header.length.val + 5 = wire.length)
+    (verdict : BodyCheck) (edited : Slice U8)
+    (inspected : Read.inspect_regular inst r header wire = ok (verdict, edited)) :
+    edited.length = wire.length := by
+  obtain ⟨⟨result, opened⟩, ran, meaning⟩ := ok_of_spec
+    (Open.inspect_ciphertext inst traffic decrypt crypto wire header.length extent)
+  have same : edited = opened := by
+    cases result with
+    | Ok content =>
+      simp [Read.inspect_regular, key, ran] at inspected
+      exact inspected.2.symm
+    | Err error =>
+      cases error <;> cases mode : r.early <;>
+        simp [Read.inspect_regular, key, ran, mode, read.inner_alert] at inspected <;>
+        exact inspected.2.symm
+  rw [same]
+  dsimp only at meaning
+  cases exhausted : traffic.exhausted
+  · simp only [exhausted, Bool.false_eq_true, ↓reduceIte] at meaning
+    cases decrypted : decrypt (Tls.recordNonce (traffic.iv.val.map byte) traffic.sequence.val)
+        ((bytes wire).take 5) ((bytes wire).drop 5) with
+    | none => rw [decrypted] at meaning; exact meaning.2
+    | some clear => rw [decrypted] at meaning; exact meaning.1
+  · simp only [exhausted, ↓reduceIte, Prod.mk.injEq] at meaning
+    exact congrArg Slice.length meaning.2
+
 /-- The two AEAD inputs of the translated record path are precisely the
 received header and ciphertext in the engine specification. -/
 theorem record_crypto_inputs (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
@@ -287,6 +317,44 @@ theorem KeyAgreement.authenticates {w : TlsEngine.Codec} {k : TlsEngine.Crypto} 
   have count : traffic.sequence.val = t.sequence := by simpa [Sequence.count, available] using key.count
   simp only [cleartext, DecryptFor, TlsEngine.nonce, aad, cipher, key.iv, count]
 
+/-- What a transition of a protected application-data record is: its
+content opened under the selected read key, the record skipped as rejected
+early data, or an abort. -/
+theorem protected_receive {w : TlsEngine.Codec} {k : TlsEngine.Crypto} {cfg : TlsEngine.Config}
+    {c d : TlsEngine.State} {r : Tls.TLSPlaintext} {effects : List TlsEngine.Effect}
+    (step : TlsEngine.ReceiveRecord w k cfg c r d effects)
+    (protected_ : (TlsEngine.readTraffic cfg c).epoch ≠ .plaintext) (outer : r.ctype = 23) :
+    (∃ info clear, k.suite c.suite = some info ∧ (TlsEngine.readTraffic cfg c).sequence < 2 ^ 64 ∧
+      k.aeadOpen c.suite (TlsEngine.keyBytes w k c (TlsEngine.readTraffic cfg c) info)
+        (TlsEngine.nonce w k c (TlsEngine.readTraffic cfg c) info)
+        (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = some clear ∧
+      clear.length ≤ 16385 ∧ (TlsEngine.splitInner clear).isSome) ∨
+    (TlsEngine.Skippable cfg c r ∧
+      (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
+        k.aeadOpen c.suite (TlsEngine.keyBytes w k c c.read info) (TlsEngine.nonce w k c c.read info)
+          (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none)) ∨
+    ∃ a, TlsEngine.Abort w k cfg c a d effects := by
+  cases step with
+  | ccs _ ccs _ => rw [outer] at ccs; cases ccs
+  | plain _ _ _ _ _ plain _ => exact absurd plain protected_
+  | encrypted _ _ info clear content kind _ _ _ suite _ seq opened small split _ =>
+    exact Or.inl ⟨info, clear, suite, seq, opened, small, by simp [split]⟩
+  | badHeader _ _ a _ _ _ abort => exact Or.inr (Or.inr ⟨a, abort⟩)
+  | badMac _ _ _ _ _ _ _ _ _ _ abort => exact Or.inr (Or.inr ⟨20, abort⟩)
+  | badInner _ _ _ _ a _ _ _ _ _ _ abort => exact Or.inr (Or.inr ⟨a, abort⟩)
+  | skip _ skippable _ trial _ => exact Or.inr (Or.inl ⟨skippable, trial⟩)
+  | skipExceeded _ _ _ _ _ _ _ abort => exact Or.inr (Or.inr ⟨10, abort⟩)
+  | exhausted _ _ _ _ abort => exact Or.inr (Or.inr ⟨80, abort⟩)
+
+/-- A fatal verdict is the record's only outcome: the abort it names is a
+transition of the record, and every transition of the record is an abort. -/
+def FatalOnly (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
+    (c : TlsEngine.State) (raw : Tls.TLSPlaintext) (alert : U8) : Prop :=
+  (∀ target effects, TlsEngine.Abort w k cfg c (byte alert) target effects →
+    TlsEngine.ReceiveRecord w k cfg c raw target effects) ∧
+  ∀ target effects, TlsEngine.ReceiveRecord w k cfg c raw target effects →
+    ∃ a, TlsEngine.Abort w k cfg c a target effects
+
 def AcceptedEarlyDelivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
     (c : TlsEngine.State) (raw : Tls.TLSPlaintext) (wire : Slice U8)
     (outcome : BodyCheck × Slice U8) : Prop :=
@@ -298,8 +366,7 @@ def AcceptedEarlyDelivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : Tl
       ∀ target effects,
         TlsEngine.Deliver w k cfg (TlsEngine.bumpRead cfg { c with earlySkipEnded := true })
           (byte content.kind) payload target effects → TlsEngine.ReceiveRecord w k cfg c raw target effects
-  | .Fatal alert => ∀ target effects, TlsEngine.Abort w k cfg c (byte alert) target effects →
-      TlsEngine.ReceiveRecord w k cfg c raw target effects
+  | .Fatal alert => FatalOnly w k cfg c raw alert
 
 /-- Accepted early data authenticates with the early direction. A failed
 open closes the connection with bad_record_mac under RFC 8446 section
@@ -323,13 +390,33 @@ theorem inspect_accepted_early_record (w : TlsEngine.Codec) (k : TlsEngine.Crypt
   have selected : TlsEngine.readTraffic cfg c = readEarly := by
     simp [TlsEngine.readTraffic, active.1, active.2.1, active.2.2, earlySpec]
   have suite := earlyAgreement.suite
+  have notSkip : ¬ TlsEngine.Skippable cfg c raw := by
+    intro skip
+    have rejected := skip.2.2.1
+    rw [active.2.1] at rejected
+    cases rejected
+  have readEpoch : (TlsEngine.readTraffic cfg c).epoch ≠ .plaintext := by simp [selected, earlyEpoch]
+  have onlyAborts (noOpen : ∀ clear, readEarly.sequence < 2 ^ 64 →
+        k.aeadOpen c.suite (TlsEngine.keyBytes w k c readEarly info) (TlsEngine.nonce w k c readEarly info)
+          (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = some clear →
+        clear.length ≤ 16385 → (TlsEngine.splitInner clear).isSome → False) :
+      ∀ target effects, TlsEngine.ReceiveRecord w k cfg c raw target effects →
+        ∃ a, TlsEngine.Abort w k cfg c a target effects := by
+    intro target effects step
+    rcases protected_receive step readEpoch outer with
+      ⟨found, clear, lookup, seq, opened, small, split⟩ | ⟨skip, _⟩ | abort
+    · cases Option.some.inj (lookup.symm.trans suite)
+      rw [selected] at seq opened
+      exact (noOpen clear seq opened small split).elim
+    · exact (notSkip skip).elim
+    · exact abort
   rw [ran, WP.spec_ok]
   cases exhausted : early.exhausted
   case true =>
     simp only [Primary, exhausted, ↓reduceIte, Prod.mk.injEq] at inspected
     obtain ⟨rfl, _⟩ := inspected
     have count : readEarly.sequence = 2 ^ 64 := by simpa [Sequence.count, exhausted] using earlyAgreement.count.symm
-    intro target effects abort
+    refine ⟨fun target effects abort => ?_, onlyAborts (fun _ seq _ _ _ => by omega)⟩
     exact .exhausted _ _ _ _ (by rw [selected, count]) (by simpa [byte] using abort)
   case false =>
     have available := earlyAgreement.sequence_in_range exhausted
@@ -342,29 +429,32 @@ theorem inspect_accepted_early_record (w : TlsEngine.Codec) (k : TlsEngine.Crypt
     cases clear with
     | none =>
       obtain ⟨rfl, _⟩ := inspected
-      have notSkip : ¬ TlsEngine.Skippable cfg c raw := by
-        intro skip
-        have rejected := skip.2.2.1
-        rw [active.2.1] at rejected
-        cases rejected
-      intro target effects abort
-      exact .badMac _ _ _ info _ checked outer suite (by simp [selected, earlyEpoch])
-        notSkip (by rwa [selected]) (by simpa [byte] using abort)
+      refine ⟨fun target effects abort => ?_, onlyAborts (fun other _ opened _ _ => ?_)⟩
+      · exact .badMac _ _ _ info _ checked outer suite (by simp [selected, earlyEpoch])
+          notSkip (by rwa [selected]) (by simpa [byte] using abort)
+      · rw [dec] at opened
+        cases opened
     | some clear =>
       by_cases large : 16385 < clear.length
       · simp only [large, ↓reduceIte] at inspected
         subst verdict
-        intro target effects abort
-        exact .badInner _ _ _ info clear 22 _ checked outer suite (by rwa [selected])
-          (by simp [large]) (by simpa [byte] using abort)
+        refine ⟨fun target effects abort => ?_, onlyAborts (fun other _ opened small _ => ?_)⟩
+        · exact .badInner _ _ _ info clear 22 _ checked outer suite (by rwa [selected])
+            (by simp [large]) (by simpa [byte] using abort)
+        · rw [dec] at opened
+          cases opened
+          omega
       · simp only [large, ↓reduceIte] at inspected
         cases split : TlsEngine.splitInner clear with
         | none =>
           simp only [split] at inspected
           subst verdict
-          intro target effects abort
-          exact .badInner _ _ _ info clear 10 _ checked outer suite (by rwa [selected])
-            (by simp [large, split]) (by simpa [byte] using abort)
+          refine ⟨fun target effects abort => ?_, onlyAborts (fun other _ opened _ parts => ?_)⟩
+          · exact .badInner _ _ _ info clear 10 _ checked outer suite (by rwa [selected])
+              (by simp [large, split]) (by simpa [byte] using abort)
+          · rw [dec] at opened
+            cases opened
+            simp [split] at parts
         | some inner =>
           rcases inner with ⟨kind, payload⟩
           simp only [split] at inspected
@@ -391,11 +481,10 @@ def RegularDelivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngin
         TlsEngine.ReceiveRecord w k cfg c raw target effects
   | .RejectedEarly =>
     outcome.2.length = wire.length ∧ TlsEngine.Skippable cfg c raw ∧
-    ∀ info, k.suite c.suite = some info →
+    c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
       k.aeadOpen c.suite (TlsEngine.keyBytes w k c c.read info) (TlsEngine.nonce w k c c.read info)
         (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = none
-  | .Fatal alert => ∀ target effects, TlsEngine.Abort w k cfg c (byte alert) target effects →
-      TlsEngine.ReceiveRecord w k cfg c raw target effects
+  | .Fatal alert => FatalOnly w k cfg c raw alert
 
 theorem inspect_regular_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
     (c : TlsEngine.State) (inst : Aead A) (r : Read A S) (epoch : Epoch) (traffic : Traffic A)
@@ -407,18 +496,39 @@ theorem inspect_regular_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg
     (checked : TlsEngine.Good (TlsEngine.recordChecks cfg c raw)) (outer : raw.ctype = 23)
     (protected_ : c.read.epoch ≠ .plaintext)
     (regular : ¬ (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false))
+    (afterHello : ¬ (TlsEngine.Skippable cfg c raw ∧ c.serverHello = none))
     (trial : r.early = .TrialAfterServerHello ↔ TlsEngine.Skippable cfg c raw) :
     Read.inspect_regular inst r header wire ⦃ result => RegularDelivery w k cfg c raw wire epoch result ⦄ := by
   obtain ⟨⟨verdict, edited⟩, ran, agreesBody⟩ := ok_of_spec
     (inspect_regular inst r traffic epoch key (DecryptFor w k c c.read info) agrees.opens wire header extent)
   have selected : TlsEngine.readTraffic cfg c = c.read := by simp [TlsEngine.readTraffic, regular]
+  have readEpoch : (TlsEngine.readTraffic cfg c).epoch ≠ .plaintext := selected ▸ protected_
+  have onlyAborts (noOpen : ∀ clear, c.read.sequence < 2 ^ 64 →
+        k.aeadOpen c.suite (TlsEngine.keyBytes w k c c.read info) (TlsEngine.nonce w k c c.read info)
+          (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = some clear →
+        clear.length ≤ 16385 → (TlsEngine.splitInner clear).isSome → False)
+      (noTrial : TlsEngine.Skippable cfg c raw → c.read.sequence < 2 ^ 64 →
+        k.aeadOpen c.suite (TlsEngine.keyBytes w k c c.read info) (TlsEngine.nonce w k c c.read info)
+          (w.header raw.ctype raw.legacyRecordVersion raw.fragment.length) raw.fragment = none → False) :
+      ∀ target effects, TlsEngine.ReceiveRecord w k cfg c raw target effects →
+        ∃ a, TlsEngine.Abort w k cfg c a target effects := by
+    intro target effects step
+    rcases protected_receive step readEpoch outer with
+      ⟨found, clear, lookup, seq, opened, small, split⟩ | ⟨skip, before | ⟨seq, failed⟩⟩ | abort
+    · cases Option.some.inj (lookup.symm.trans agrees.suite)
+      rw [selected] at seq opened
+      exact (noOpen clear seq opened small split).elim
+    · exact (afterHello ⟨skip, before⟩).elim
+    · exact (noTrial skip seq (failed info agrees.suite)).elim
+    · exact abort
   rw [ran, WP.spec_ok]
   cases exhausted : traffic.exhausted
   case true =>
     simp only [Primary, exhausted, ↓reduceIte, Prod.mk.injEq] at agreesBody
     obtain ⟨rfl, _⟩ := agreesBody
     have count : c.read.sequence = 2 ^ 64 := by simpa [Sequence.count, exhausted] using agrees.count.symm
-    intro target effects abort
+    refine ⟨fun target effects abort => ?_,
+      onlyAborts (fun _ seq _ _ _ => by omega) (fun _ seq _ => by omega)⟩
     exact .exhausted _ _ _ _ (by rw [selected, count]) (by simpa [byte] using abort)
   case false =>
     have available := agrees.sequence_in_range exhausted
@@ -435,32 +545,47 @@ theorem inspect_regular_record (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg
       case TrialAfterServerHello =>
         simp only [onRegularFailure, mode] at agreesBody
         obtain ⟨rfl, sized⟩ := agreesBody
-        refine ⟨sized, trial.mp mode, fun other lookup => ?_⟩
+        refine ⟨sized, trial.mp mode, available, fun other lookup => ?_⟩
         cases Option.some.inj (lookup.symm.trans agrees.suite)
         exact dec
       all_goals
         simp only [onRegularFailure, mode] at agreesBody
         obtain ⟨rfl, _⟩ := agreesBody
         have notSkip : ¬ TlsEngine.Skippable cfg c raw := fun h => by cases mode.symm.trans (trial.mpr h)
-        intro target effects abort
-        apply TlsEngine.ReceiveRecord.badMac c target raw info effects checked outer agrees.suite
-          (selected ▸ protected_) notSkip _ (by simpa [byte] using abort)
-        rwa [selected]
+        refine ⟨fun target effects abort => ?_,
+          onlyAborts (fun other _ opened _ _ => ?_) (fun skip _ _ => notSkip skip)⟩
+        · apply TlsEngine.ReceiveRecord.badMac c target raw info effects checked outer agrees.suite
+            (selected ▸ protected_) notSkip _ (by simpa [byte] using abort)
+          rwa [selected]
+        · rw [dec] at opened
+          cases opened
     | some clear =>
       by_cases large : 16385 < clear.length
       · simp only [large, ↓reduceIte] at agreesBody
         subst verdict
-        intro target effects abort
-        exact .badInner _ _ _ info clear 22 _ checked outer agrees.suite (by rwa [selected])
-          (by simp [large]) (by simpa [byte] using abort)
+        refine ⟨fun target effects abort => ?_,
+          onlyAborts (fun other _ opened small _ => ?_) (fun _ _ failed => ?_)⟩
+        · exact .badInner _ _ _ info clear 22 _ checked outer agrees.suite (by rwa [selected])
+            (by simp [large]) (by simpa [byte] using abort)
+        · rw [dec] at opened
+          cases opened
+          omega
+        · rw [dec] at failed
+          cases failed
       · simp only [large, ↓reduceIte] at agreesBody
         cases split : TlsEngine.splitInner clear with
         | none =>
           simp only [split] at agreesBody
           subst verdict
-          intro target effects abort
-          exact .badInner _ _ _ info clear 10 _ checked outer agrees.suite (by rwa [selected])
-            (by simp [large, split]) (by simpa [byte] using abort)
+          refine ⟨fun target effects abort => ?_,
+            onlyAborts (fun other _ opened _ parts => ?_) (fun _ _ failed => ?_)⟩
+          · exact .badInner _ _ _ info clear 10 _ checked outer agrees.suite (by rwa [selected])
+              (by simp [large, split]) (by simpa [byte] using abort)
+          · rw [dec] at opened
+            cases opened
+            simp [split] at parts
+          · rw [dec] at failed
+            cases failed
         | some inner =>
           rcases inner with ⟨kind, payload⟩
           simp only [split] at agreesBody

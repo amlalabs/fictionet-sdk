@@ -42,8 +42,67 @@ def Meaning (w : Codec) (k : Crypto) (cfg : Config) (c : State)
   | .Cancel => Deliver w k cfg c kind payload { c with readCanceled := true } [.peerAlert 90]
   | .PeerFatal description => Deliver w k cfg c kind payload (TlsEngine.erase c)
       [.peerAlert (byte description), .log (byte description), .failed (byte description), .closeWrite]
-  | .Reject description => (c.readCanceled = false ∨ kind = 21) ∧
-      fault (contentChecks w cfg c kind payload) = some (byte description)
+  | .Reject description =>
+      ((c.readCanceled = false ∨ kind = 21) ∧
+        fault (contentChecks w cfg c kind payload) = some (byte description)) ∨
+      (c.readCanceled = true ∧ kind ≠ 21 ∧
+        fault (TlsEngine.shapeChecks c kind payload) = some (byte description))
+
+/-- A rejected content is delivered as the abort its first failed check
+names: a content check, or after the peer's user_canceled a record-layer
+check (decision 10; RFC 8446 sections 5.1, 5.4 and 6.1). -/
+theorem Meaning.rejects {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {kind : UInt8}
+    {payload : Tls.Bytes} {description : U8} {effects : List Effect}
+    (rejected : Meaning w k cfg c kind payload (.Reject description))
+    (abort : TlsEngine.Abort w k cfg c (byte description) d effects) :
+    Deliver w k cfg c kind payload d effects := by
+  rcases rejected with ⟨reading, failed⟩ | ⟨canceled, nonAlert, failed⟩
+  · exact .rejected _ _ _ _ _ _ reading failed abort
+  · exact .canceledRejected _ _ _ _ _ _ canceled nonAlert failed abort
+
+/-- A rejected content has no delivery but an abort. -/
+theorem Meaning.only_aborts {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {kind : UInt8}
+    {payload : Tls.Bytes} {description : U8} {effects : List Effect}
+    (rejected : Meaning w k cfg c kind payload (.Reject description))
+    (delivery : Deliver w k cfg c kind payload d effects) :
+    ∃ a, TlsEngine.Abort w k cfg c a d effects := by
+  rcases rejected with ⟨reading, failed⟩ | ⟨canceled, nonAlert, failed⟩
+  · have bad : ¬ Good (contentChecks w cfg c kind payload) := fun good => by
+      rw [(TlsEngine.fault_eq_none _).mpr good] at failed
+      cases failed
+    cases delivery
+    case handshake => exact (bad (by assumption)).elim
+    case application => exact (bad (by assumption)).elim
+    case canceledData =>
+      have stopped : c.readCanceled = true := by assumption
+      have other : kind ≠ 21 := by assumption
+      rcases reading with reading | alert
+      · rw [reading] at stopped
+        cases stopped
+      · exact (other alert).elim
+    case canceledRejected => exact ⟨_, by assumption⟩
+    case closure => exact (bad (by assumption)).elim
+    case canceled => exact (bad (by assumption)).elim
+    case fatal => exact (bad (by assumption)).elim
+    case rejected => exact ⟨_, by assumption⟩
+  · have bad : ¬ Good (TlsEngine.shapeChecks c kind payload) := fun good => by
+      rw [(TlsEngine.fault_eq_none _).mpr good] at failed
+      cases failed
+    cases delivery
+    case handshake =>
+      have reading : c.readCanceled = false := by assumption
+      rw [canceled] at reading
+      cases reading
+    case application =>
+      have reading : c.readCanceled = false := by assumption
+      rw [canceled] at reading
+      cases reading
+    case canceledData => exact (bad (by assumption)).elim
+    case canceledRejected => exact ⟨_, by assumption⟩
+    case closure => exact (nonAlert rfl).elim
+    case canceled => exact (nonAlert rfl).elim
+    case fatal => exact (nonAlert rfl).elim
+    case rejected => exact ⟨_, by assumption⟩
 
 private theorem byte_eq (a b : U8) : byte a = byte b ↔ a = b := by
   constructor
@@ -208,9 +267,40 @@ theorem classify_agrees (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     rw [← rep.fragment]
     exact (List.map_eq_nil_iff (f := byte)).symm
   by_cases discarded : c.readCanceled = true ∧ kind ≠ 21#u8
-  · have discard := Deliver.canceledData (w := w) (k := k) (cfg := cfg) c (byte kind)
-      (bytes payload) discarded.1 (fun eq => discarded.2 (alertType.mp eq))
-    simpa [Receive.classify, rep.canceled, discarded.1, discarded.2, Meaning] using discard
+  · have nonAlert : byte kind ≠ 21 := fun eq => discarded.2 (alertType.mp eq)
+    have selected : (rx.read_canceled && (kind != 21#u8)) = true := by
+      simp [rep.canceled, discarded.1, discarded.2]
+    have ignored (good : Good (TlsEngine.shapeChecks c (byte kind) (bytes payload))) :
+        Meaning w k cfg c (byte kind) (bytes payload) .Discard :=
+      Deliver.canceledData c _ _ discarded.1 nonAlert good
+    have refused (bad : fault (TlsEngine.shapeChecks c (byte kind) (bytes payload)) = some 10) :
+        Meaning w k cfg c (byte kind) (bytes payload) (.Reject 10#u8) :=
+      Or.inr ⟨discarded.1, nonAlert, bad⟩
+    simp only [Receive.classify, selected, ite_true, Receive.classify_canceled]
+    by_cases kindHandshake : kind = 22#u8
+    · subst kind
+      by_cases empty : payload.val = []
+      · have bad : fault (TlsEngine.shapeChecks c (byte 22#u8) (bytes payload)) = some 10 := by
+          simp [fault, bytes, empty, byte]
+        simpa [core.slice.Slice.is_empty, Slice.length, empty] using refused bad
+      · have good : Good (TlsEngine.shapeChecks c (byte 22#u8) (bytes payload)) := by
+          simp [Good, bytes, empty, byte]
+        simpa [core.slice.Slice.is_empty, Slice.length, empty] using ignored good
+    · simp only [kindHandshake, ite_false, handshake.Receiver.pending, handshake.Reassembly.pending,
+        bind_ok, core.slice.Slice.is_empty, Slice.length, List.length_eq_zero_iff, emptyFragment,
+        decide_eq_true_eq]
+      by_cases kindApp : kind = 23#u8
+      · subst kind
+        by_cases noFragment : c.incomingFragment = []
+        · have good : Good (TlsEngine.shapeChecks c (byte 23#u8) (bytes payload)) := by
+            simp [Good, noFragment, byte]
+          simpa [noFragment] using ignored good
+        · have bad : fault (TlsEngine.shapeChecks c (byte 23#u8) (bytes payload)) = some 10 := by
+            simp [fault, noFragment, byte]
+          simpa [noFragment] using refused bad
+      · have bad : fault (TlsEngine.shapeChecks c (byte kind) (bytes payload)) = some 10 := by
+          simp [fault, alertType, handshakeType, appType, kindHandshake, kindApp, discarded.2]
+        simpa [kindApp] using refused bad
   have reading : c.readCanceled = false ∨ byte kind = 21 := by
     by_cases kindAlert : kind = 21#u8
     · exact Or.inr (alertType.mpr kindAlert)
@@ -244,7 +334,7 @@ theorem classify_agrees (w : Codec) (k : Crypto) (cfg : Config) (c : State)
         · have ordinary : opened ≠ .Early := fun eq => early ((earlyKey rfl).mp eq)
           exact application_regular w k cfg c rx progress payload rep active noFragment early opened ordinary
       · have reject : Meaning w k cfg c (byte kind) (bytes payload) (.Reject 10#u8) :=
-          ⟨reading, by simp [fault, contentChecks, alertType, handshakeType, appType, kindHandshake,
+          Or.inl ⟨reading, by simp [fault, contentChecks, alertType, handshakeType, appType, kindHandshake,
             kindAlert, kindApp]; rfl⟩
         split
         · contradiction
@@ -252,7 +342,7 @@ theorem classify_agrees (w : Codec) (k : Crypto) (cfg : Config) (c : State)
         · exact (WP.spec_ok _).mpr reject
     · rw [ite_eq_right noFragment]
       apply (WP.spec_ok _).mpr
-      refine ⟨reading, ?_⟩
+      refine Or.inl ⟨reading, ?_⟩
       change fault (contentChecks w cfg c (byte kind) (bytes payload)) = some 10
       by_cases kindAlert : kind = 21#u8
       · subst kind
