@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineUdp.Groups.DropReason
+public import FictionetEngineUdp.Groups.DropReason_index
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
 @[expose] public section

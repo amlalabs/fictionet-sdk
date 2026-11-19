@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetEngineUdp.Groups.Address
+public import FictionetEngineUdp.Groups.IpInput
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Udp_receive_icmp
+public import FictionetEngineUdp.Groups.Udp_ip_input
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,18 +62,5 @@ def Udp.Insts.Fictionet_coreSMIpInput.step
   if took
   then ok (some now, self1, inputs1)
   else ok (none, self1, inputs1)
-
-/-- Trait implementation: [fictionet_engine_udp::{impl fictionet_core::SM<fictionet_engine_udp::IpInput<B>> for fictionet_engine_udp::Udp<P, B, N, M>}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Udp.Insts.Fictionet_coreSMIpInput {P : Type _} {B : Type _} (N : Std.Usize)
-  (M : Std.Usize) (IpInst : Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) : fictionet_core.SM (Udp P B N M)
-  (IpInput B) := {
-  step := fun {I : Type} (fictionet_coreSourcePIpInputInst :
-    fictionet_core.Source I (IpInput B)) =>
-    Udp.Insts.Fictionet_coreSMIpInput.step IpInst coreconvertAsRefBSliceU8Inst
-    fictionet_coreSourcePIpInputInst
-}
 
 end fictionet_engine_udp

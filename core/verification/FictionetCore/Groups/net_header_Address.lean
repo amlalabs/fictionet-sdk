@@ -29,167 +29,132 @@ inductive net.header.Address where
 | V4 : Std.U32 → net.header.Address
 | V6 : Std.U128 → net.header.Address
 
-/-- [fictionet_core::net::header::{impl core::clone::Clone for fictionet_core::net::header::Address}::clone]:
-    Source: 'core/src/net/header.rs'
+/-- [fictionet_core::endpoints::{fictionet_core::net::header::Address}::is_v4]:
+    Source: 'core/src/endpoints.rs'
     Visibility: public -/
-def net.header.Address.Insts.CoreCloneClone.clone
-  (self : net.header.Address) : Result net.header.Address := do
-  ok self
+def endpoints.Address.is_v4 (self : net.header.Address) : Result Bool := do
+  match self with
+  | net.header.Address.V4 _ => ok true
+  | net.header.Address.V6 _ => ok false
 
-/-- Trait implementation: [fictionet_core::net::header::{impl core::clone::Clone for fictionet_core::net::header::Address}]
-    Source: 'core/src/net/header.rs' -/
-@[reducible]
-def net.header.Address.Insts.CoreCloneClone : core.clone.Clone
-  net.header.Address := {
-  clone := net.header.Address.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_core::net::header::{impl core::marker::Copy for fictionet_core::net::header::Address}]
-    Source: 'core/src/net/header.rs' -/
-@[reducible]
-def net.header.Address.Insts.CoreMarkerCopy : core.marker.Copy
-  net.header.Address := {
-  cloneInst := net.header.Address.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_core::net::header::{impl core::marker::StructuralPartialEq for fictionet_core::net::header::Address}]
-    Source: 'core/src/net/header.rs' -/
-@[reducible]
-def net.header.Address.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq net.header.Address := {
-}
-
-/-- [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Address> for fictionet_core::net::header::Address}::eq]:
-    Source: 'core/src/net/header.rs'
+/-- [fictionet_core::endpoints::{fictionet_core::net::header::Address}::same]:
+    Source: 'core/src/endpoints.rs'
     Visibility: public -/
-def net.header.Address.Insts.CoreCmpPartialEqAddress.eq
+def endpoints.Address.same
   (self : net.header.Address) (other : net.header.Address) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | net.header.Address.V4 __self_0 =>
-      match other with
-      | net.header.Address.V4 __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
-      | net.header.Address.V6 _ => fail panic
-    | net.header.Address.V6 __self_0 =>
-      match other with
-      | net.header.Address.V4 _ => fail panic
-      | net.header.Address.V6 __arg1_0 =>
-        lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
-  else ok false
+  match self with
+  | net.header.Address.V4 a =>
+    match other with
+    | net.header.Address.V4 b => ok (a = b)
+    | net.header.Address.V6 _ => ok false
+  | net.header.Address.V6 a =>
+    match other with
+    | net.header.Address.V4 _ => ok false
+    | net.header.Address.V6 b => ok (a = b)
 
-/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Address> for fictionet_core::net::header::Address}]
-    Source: 'core/src/net/header.rs' -/
-@[reducible]
-def net.header.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
-  net.header.Address net.header.Address := {
-  eq := net.header.Address.Insts.CoreCmpPartialEqAddress.eq
-}
-
-/-- [fictionet_core::net::header::{impl core::cmp::Eq for fictionet_core::net::header::Address}::assert_fields_are_eq]:
-    Source: 'core/src/net/header.rs'
+/-- [fictionet_core::endpoints::{fictionet_core::net::header::Address}::is_group]:
+    Source: 'core/src/endpoints.rs'
     Visibility: public -/
-def net.header.Address.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : net.header.Address) : Result Unit := do
-  ok ()
+def endpoints.Address.is_group (self : net.header.Address) : Result Bool := do
+  match self with
+  | net.header.Address.V4 a =>
+    let i ← a >>> 28#i32
+    if i = 14#u32
+    then ok true
+    else ok (a = core.num.U32.MAX)
+  | net.header.Address.V6 a => let i ← a >>> 120#i32
+                               ok (i = 255#u128)
 
-/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::Eq for fictionet_core::net::header::Address}]
-    Source: 'core/src/net/header.rs' -/
-@[reducible]
-def net.header.Address.Insts.CoreCmpEq : core.cmp.Eq net.header.Address := {
-  partialEqInst := net.header.Address.Insts.CoreCmpPartialEqAddress
-  assert_fields_are_eq :=
-    net.header.Address.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_core::net::header::Prefix]
-    Source: 'core/src/net/header.rs'
+/-- [fictionet_core::endpoints::Binding]
+    Source: 'core/src/endpoints.rs'
     Visibility: public -/
-structure net.header.Prefix where
-  address : net.header.Address
-  length : Std.U8
+structure endpoints.Binding where
+  address : Option net.header.Address
+  port : Std.U16
 
-/-- [fictionet_core::net::header::{impl core::clone::Clone for fictionet_core::net::header::Prefix}::clone]:
-    Source: 'core/src/net/header.rs'
+/-- [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::Binding}::clone]:
+    Source: 'core/src/endpoints.rs'
     Visibility: public -/
-def net.header.Prefix.Insts.CoreCloneClone.clone
-  (self : net.header.Prefix) : Result net.header.Prefix := do
+def endpoints.Binding.Insts.CoreCloneClone.clone
+  (self : endpoints.Binding) : Result endpoints.Binding := do
   ok self
 
-/-- Trait implementation: [fictionet_core::net::header::{impl core::clone::Clone for fictionet_core::net::header::Prefix}]
-    Source: 'core/src/net/header.rs' -/
+/-- Trait implementation: [fictionet_core::endpoints::{impl core::clone::Clone for fictionet_core::endpoints::Binding}]
+    Source: 'core/src/endpoints.rs' -/
 @[reducible]
-def net.header.Prefix.Insts.CoreCloneClone : core.clone.Clone net.header.Prefix
+def endpoints.Binding.Insts.CoreCloneClone : core.clone.Clone endpoints.Binding
   := {
-  clone := net.header.Prefix.Insts.CoreCloneClone.clone
+  clone := endpoints.Binding.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [fictionet_core::net::header::{impl core::marker::Copy for fictionet_core::net::header::Prefix}]
-    Source: 'core/src/net/header.rs' -/
+/-- Trait implementation: [fictionet_core::endpoints::{impl core::marker::Copy for fictionet_core::endpoints::Binding}]
+    Source: 'core/src/endpoints.rs' -/
 @[reducible]
-def net.header.Prefix.Insts.CoreMarkerCopy : core.marker.Copy net.header.Prefix
+def endpoints.Binding.Insts.CoreMarkerCopy : core.marker.Copy endpoints.Binding
   := {
-  cloneInst := net.header.Prefix.Insts.CoreCloneClone
+  cloneInst := endpoints.Binding.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [fictionet_core::net::header::{impl core::marker::StructuralPartialEq for fictionet_core::net::header::Prefix}]
-    Source: 'core/src/net/header.rs' -/
-@[reducible]
-def net.header.Prefix.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq net.header.Prefix := {
-}
-
-/-- [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Prefix> for fictionet_core::net::header::Prefix}::eq]:
-    Source: 'core/src/net/header.rs'
+/-- [fictionet_core::endpoints::{fictionet_core::endpoints::Binding}::same]:
+    Source: 'core/src/endpoints.rs'
     Visibility: public -/
-def net.header.Prefix.Insts.CoreCmpPartialEqPrefix.eq
-  (self : net.header.Prefix) (other : net.header.Prefix) : Result Bool := do
-  if self.length = other.length
-  then
-    net.header.Address.Insts.CoreCmpPartialEqAddress.eq self.address
-      other.address
-  else ok false
+def endpoints.Binding.same
+  (self : endpoints.Binding) (other : endpoints.Binding) : Result Bool := do
+  if self.port != other.port
+  then ok false
+  else
+    match self.address with
+    | none => match other.address with
+              | none => ok true
+              | some _ => ok false
+    | some a =>
+      match other.address with
+      | none => ok false
+      | some b => endpoints.Address.same a b
 
-/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::PartialEq<fictionet_core::net::header::Prefix> for fictionet_core::net::header::Prefix}]
-    Source: 'core/src/net/header.rs' -/
+/-- [fictionet_core::endpoints::{fictionet_core::endpoints::Binding}::overlaps]:
+    Source: 'core/src/endpoints.rs'
+    Visibility: public -/
+def endpoints.Binding.overlaps
+  (self : endpoints.Binding) (other : endpoints.Binding) : Result Bool := do
+  if self.port != other.port
+  then ok false
+  else
+    match self.address with
+    | none => ok true
+    | some a =>
+      match other.address with
+      | none => ok true
+      | some b => endpoints.Address.same a b
+
+/-- [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Binding}::eq]:
+    Source: 'core/src/endpoints.rs'
+    Visibility: public -/
+def endpoints.Binding.Insts.CoreCmpPartialEqBinding.eq
+  (self : endpoints.Binding) (other : endpoints.Binding) : Result Bool := do
+  endpoints.Binding.same self other
+
+/-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::PartialEq<fictionet_core::endpoints::Binding> for fictionet_core::endpoints::Binding}]
+    Source: 'core/src/endpoints.rs' -/
 @[reducible]
-def net.header.Prefix.Insts.CoreCmpPartialEqPrefix : core.cmp.PartialEq
-  net.header.Prefix net.header.Prefix := {
-  eq := net.header.Prefix.Insts.CoreCmpPartialEqPrefix.eq
+def endpoints.Binding.Insts.CoreCmpPartialEqBinding : core.cmp.PartialEq
+  endpoints.Binding endpoints.Binding := {
+  eq := endpoints.Binding.Insts.CoreCmpPartialEqBinding.eq
 }
 
-/-- [fictionet_core::net::header::{impl core::cmp::Eq for fictionet_core::net::header::Prefix}::assert_fields_are_eq]:
-    Source: 'core/src/net/header.rs'
-    Visibility: public -/
-def net.header.Prefix.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : net.header.Prefix) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_core::net::header::{impl core::cmp::Eq for fictionet_core::net::header::Prefix}]
-    Source: 'core/src/net/header.rs' -/
+/-- Trait implementation: [fictionet_core::endpoints::{impl core::cmp::Eq for fictionet_core::endpoints::Binding}]
+    Source: 'core/src/endpoints.rs' -/
 @[reducible]
-def net.header.Prefix.Insts.CoreCmpEq : core.cmp.Eq net.header.Prefix := {
-  partialEqInst := net.header.Prefix.Insts.CoreCmpPartialEqPrefix
-  assert_fields_are_eq :=
-    net.header.Prefix.Insts.CoreCmpEq.assert_fields_are_eq
+impl_def endpoints.Binding.Insts.CoreCmpEq : core.cmp.Eq endpoints.Binding := {
+  partialEqInst := endpoints.Binding.Insts.CoreCmpPartialEqBinding
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    endpoints.Binding.Insts.CoreCmpEq
 }
 
-/-- [fictionet_core::net::header::{fictionet_core::net::header::Prefix}::new]:
-    Source: 'core/src/net/header.rs'
+/-- [fictionet_core::endpoints::Exact]
+    Source: 'core/src/endpoints.rs'
     Visibility: public -/
-def net.header.Prefix.new
-  (address : net.header.Address) (length : Std.U8) :
-  Result (Option net.header.Prefix)
-  := do
-  let width ←
-    match address with
-    | net.header.Address.V4 _ => ok 32#u8
-    | net.header.Address.V6 _ => ok 128#u8
-  if length > width
-  then ok none
-  else ok (some { address, length })
+@[reducible]
+def endpoints.Exact := endpoints.Binding
 
 end fictionet_core

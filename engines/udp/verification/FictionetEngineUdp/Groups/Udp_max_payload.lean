@@ -2,14 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
-public import FictionetEngineUdp.Groups.Address
-public import FictionetEngineUdp.Groups.SendError
-public import FictionetEngineUdp.Groups.Outgoing
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Udp_foreign
-public import FictionetEngineUdp.Groups.Udp_unbind
-public import FictionetEngineUdp.Groups.Udp_header_for
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,41 +36,5 @@ def Udp.max_payload
                  then ok size
                  else ok field
   ok (core.num.Usize.saturating_sub capped fictionet_proto_udp.udp.HEADER_LEN)
-
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::command]:
-    Source: 'engines/udp/src/lib.rs' -/
-def Udp.command
-  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : Udp P B N M) (command : Command B) :
-  Result (Udp P B N M)
-  := do
-  match command with
-  | Command.Bind address port =>
-    Udp.bind IpInst coreconvertAsRefBSliceU8Inst self address port
-  | Command.Unbind b => Udp.unbind IpInst coreconvertAsRefBSliceU8Inst self b
-  | Command.Send c => Udp.send IpInst coreconvertAsRefBSliceU8Inst self c
-  | Command.SourceAddress remote tos =>
-    let result ← IpInst.source self.ip remote tos
-    ok { self with answer := (some (Answer.Source remote tos result)) }
-  | Command.MaxSizes local_address remote tos =>
-    let (receive, send) ← IpInst.max_sizes self.ip local_address remote tos
-    let b ← Address.is_v4 remote
-    let i ← Udp.max_payload N M IpInst coreconvertAsRefBSliceU8Inst b receive
-    let i1 ← Udp.max_payload N M IpInst coreconvertAsRefBSliceU8Inst b send
-    ok
-      {
-        self
-          with
-          answer := (some (Answer.MaxSizes local_address remote tos i i1))
-      }
-  | Command.Advise a =>
-    ok
-      {
-        self
-          with
-          answer := (some (Answer.Advised a)),
-          pending := (some (Request.Advise a))
-      }
 
 end fictionet_engine_udp

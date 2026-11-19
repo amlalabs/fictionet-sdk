@@ -97,6 +97,14 @@ fn identifiers(text: &str) -> Vec<String> {
     tokens
 }
 
+/// Whether `token` names `name` or something under it (a constructor,
+/// projection or equation of the declaration).
+fn prefix_of(name: &str, token: &str) -> bool {
+    token
+        .strip_prefix(name)
+        .is_some_and(|rest| rest.starts_with('.'))
+}
+
 fn declarations<'a>(body: &'a str, namespace: &str) -> io::Result<Vec<Declaration<'a>>> {
     if body.trim().is_empty() {
         return Ok(Vec::new());
@@ -382,9 +390,21 @@ impl<'a> Groups<'a> {
         range: Range<usize>,
         imports: &'i Imports,
     ) -> io::Result<BTreeSet<&'i String>> {
+        // A crate's instance of its own trait for another crate's type is
+        // declared under that crate's prefix inside this namespace; it is
+        // local, not an import.
+        let local: BTreeSet<&str> = self
+            .blocks
+            .iter()
+            .flat_map(|block| block.names.iter().map(String::as_str))
+            .collect();
         let mut external = BTreeSet::new();
         for index in range {
             for token in identifiers(self.blocks[index].text) {
+                let bare = token.strip_prefix("_root_.").unwrap_or(&token);
+                if local.contains(bare) || local.iter().any(|name| prefix_of(name, bare)) {
+                    continue;
+                }
                 for declarations in imports.values() {
                     let mut name = token.strip_prefix("_root_.").unwrap_or(&token);
                     let namespace = name.split_once('.').map(|(namespace, _)| namespace);
