@@ -228,6 +228,12 @@ client, under the supported domain of decision 1. -/
 /-- Concrete runs through the step theorems. -/
 @[default_target] lean_lib DhcpClientRuns
 
+/-- The translated server as the spec server: views, the relation, the invariant. -/
+@[default_target] lean_lib DhcpServerView
+
+/-- The server's restart, clock, storage completion and drain. -/
+@[default_target] lean_lib DhcpServerSteps
+
 -- The recommended retransmission delay as it was before it used the shared
 -- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
 -- the shared randomized exponential backoff. Nothing imports it.

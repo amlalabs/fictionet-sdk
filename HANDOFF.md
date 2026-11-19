@@ -1,5 +1,33 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 22 in one paragraph: server step (a) done. `DhcpServerView.lean`:
+the view of a translated server as a `ServerState` (keys, bindings,
+replies as engine `Message`s, `Dest`, outputs, held offers, pending
+checks through `msg`, storage, `after_stored` as `Option.toList`), the
+configuration correspondence `Corresponds OUT cfg c` (every
+`ServerConfig` field, `recognizesHostParameter` as the Rust code set,
+`outputCapacity = OUT`), `Related` (configuration plus the queue's
+contents; nothing pinned), `related_unique`, and `Inv` (clock and entropy
+count within `LIMIT`, `ServerProgress.StorageSafe`,
+`Capacity.outputSize ≤ outputCapacity`, storage ready exactly when no
+reply waits). `DhcpServerSteps.lean`, two-sided, standard axioms only:
+`new_spec` (some: `Related` to `serverInitial` and `Inv`; none exactly
+when the clock is past `LIMIT` or `OUT < 2`), `new_of_sound`,
+`tick_spec` (taken: `ServerTransition.tick` to `serverTick`; refused
+with the server unchanged exactly when the clock would pass `LIMIT`),
+`stored_spec` (taken exactly when storage is waiting; refused with the
+server unchanged and no spec transition otherwise), `drain_spec`
+(`drainEmpty`, `drain` or `drainStore`, never refused), `room_spec`
+(`room` is `ServerRoom`), and `Inv.step` (the invariant after any
+allowed transition within the counters). The loops `expire_bindings` and
+`held_offers` are proved against `serverTick`'s binding and offer
+rules. Spec change: `ServerProgress.isPersist` is public (was private),
+so `StorageSafe` can be used outside its file. No Fable finding; the
+Astra file has nothing after the 18:25 note, which round 21 verdicted.
+Rule slip, round 22: one Bash call used an empty heredoc to write a
+scratch file outside the repository, removed at once; nothing ran from
+it.
+
 Round 21 in one paragraph: the DHCP server engine is started (owner,
 2026-11-18 18:25: "yes start the dhcp server engine"). Step 1 is done
 and gated (bbbc525d8b): `Interface.Server` and `ServerObligations` have
@@ -1252,17 +1280,16 @@ several. What remains is outside the client:
    with `OUT < 2`), `tick` (refused past `LIMIT`), `stored` (refused
    unless `Storage::Waiting`), `drain` and `room` (`ServerRoom`). Next,
    in order:
-   a. `DhcpServerView.lean`: the view of a Rust server as a
-      `ServerState` (keys, bindings through the client's parameter view,
-      `Reply` as an engine `Message`, `Dest`, outputs, `after_stored` as
-      `Option.toList`, pending checks through `msgOf` of the stored
-      `Received`), `Related`, and `Inv` (`now ≤ LIMIT`, entropy index ≤
-      `LIMIT`, `ServerProgress.StorageSafe`, `after_stored` set exactly
-      while `storage ≠ Ready`). Then two-sided theorems for `new`
-      (`serverInitial`, refused side), `tick`, `stored` (refused exactly
-      when no transition), `drain` (`drainEmpty`, `drain`,
-      `drainStore` from `StorageSafe`). That puts tick, stored and drain
-      in the first list.
+   a. Done in round 22 (`DhcpServerView.lean`, `DhcpServerSteps.lean`;
+      see the round-22 paragraph at the top). tick, stored and drain have
+      Rust and two-sided step theorems over `Related ∧ Inv`. Use
+      `room_spec` for the busy/full split of receive and probe, and
+      `Inv.step` for the invariant after them (it needs the new entropy
+      count within `LIMIT`, so the Rust receive and probe must refuse,
+      state unchanged, when `entropy_index` is at `LIMIT`, as `tick`
+      refuses past it). `new` does not check `ServerConfig.Sound`; the
+      Interface's `start` does not need it (the laws assume `c.Sound`),
+      and `new_of_sound` gives the start under it.
    b. Receive, Rust then proofs, one function per spec function:
       `receivePool`, `registered`, `available`, `offerAddresses`,
       `offerDuration`/`policyDuration`, `selectParameters`
