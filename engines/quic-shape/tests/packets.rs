@@ -874,11 +874,14 @@ fn frame_error_rolls_back_the_packet_and_enters_closing() {
     incomplete_ecn[0] = 0x03;
     incomplete_ecn.extend_from_slice(&[0, 0]);
 
+    // Largest names an unsent packet, but the additional range falls below zero.
+    let unsent_with_negative_range = ack_frame(2, 0, &[(1, 0)]);
+
     let mut later_error = ack_frame(0, 0, &[]);
     // Valid MAX_DATA and STREAM, followed by a MAX_DATA missing its value.
     later_error.extend_from_slice(&[0x10, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
     later_error.extend_from_slice(&[0x0a, 1, 1, b'x', 0x10]);
-    for frames in [incomplete_ecn, later_error] {
+    for frames in [incomplete_ecn, unsent_with_negative_range, later_error] {
         let (mut client, mut server) = pair();
         let row = client.streams.open_local(0).unwrap();
         let sent_bytes = send(&mut client, row, b"data").len() as u64;
@@ -902,6 +905,28 @@ fn frame_error_rolls_back_the_packet_and_enters_closing() {
             Err(SendRefusal::Closed)
         ));
     }
+}
+
+#[test]
+fn ack_ecn_consumes_exactly_three_counts_before_ping() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    send(&mut client, row, b"data");
+
+    let mut frames = ack_frame(0, 0, &[]);
+    frames[0] = 0x03;
+    // ECT(0) and ECT(1) use a longer legal encoding. The final 0x01 is PING.
+    frames.extend_from_slice(&[0x40, 0x01, 0x80, 0x00, 0x00, 0x02, 0x03, 0x01]);
+    let mut wire = protected_frames(&mut server, 0, &frames);
+    let Ok(received) = client.receive(&mut wire, Time(20)) else {
+        panic!("valid ACK_ECN followed by PING was refused");
+    };
+
+    assert_eq!(received.summary.acked, 1);
+    assert_eq!(received.summary.ranges, 1);
+    assert!(received.summary.eliciting);
+    assert_eq!(client.application.in_flight, 0);
+    assert_eq!(client.application.len, 0);
 }
 
 #[test]

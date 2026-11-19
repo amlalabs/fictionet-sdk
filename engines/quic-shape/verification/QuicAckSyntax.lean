@@ -10,19 +10,6 @@ open fictionet_engine_quic_shape
 
 namespace QuicAckSyntax
 
-/-- RFC 9000 section 19.3.1. Each additional ACK range supplies a gap
-and length. Both offsets are measured down from the preceding range.
-Zero additional ranges consume no bytes. -/
-def Ranges (payload : Slice U8) (start : Usize) (low : Nat) :
-    Nat → Usize → Prop
-  | 0, stop => stop = start
-  | count + 1, stop =>
-    ∃ (gap length : U64) (afterGap afterLength : Usize),
-      read_varint payload start = ok (some (gap, afterGap)) ∧
-      read_varint payload afterGap = ok (some (length, afterLength)) ∧
-      gap.val + 2 ≤ low ∧ length.val ≤ low - gap.val - 2 ∧
-      Ranges payload afterLength (low - gap.val - 2 - length.val) count stop
-
 private theorem uniqueField {a b : U64} {x y : Usize}
     (equal : ok (some (a, x)) = ok (some (b, y))) : a = b ∧ x = y := by
   simpa only [Result.ok.injEq, Option.some.injEq, Prod.mk.injEq] using equal
@@ -118,6 +105,68 @@ theorem validate_ack_ranges_spec (payload : Slice U8) (start : Usize) (low count
             exact enough gaps
           simp [invalid]
 
+/-- RFC 9000 section 19.3.2. An ACK_ECN tail carries ECT(0), ECT(1) and
+CE counts in that order. An ordinary ACK has no ECN fields. -/
+def EcnTail (payload : Slice U8) (start : Usize) (ecn : Bool) (stop : Usize) : Prop :=
+  if ecn then
+    ∃ (ect0 ect1 ce : U64) (afterEct0 afterEct1 : Usize),
+      read_varint payload start = ok (some (ect0, afterEct0)) ∧
+      read_varint payload afterEct0 = ok (some (ect1, afterEct1)) ∧
+      read_varint payload afterEct1 = ok (some (ce, stop))
+  else stop = start
+
+/-- Skipping the counters accepts precisely a complete ECN tail and
+advances by between three and twenty-four octets when the counters exist. -/
+theorem skip_ecn_spec (payload : Slice U8) (start : Usize) (ecn : Bool)
+    (inside : start.val ≤ payload.length) :
+    skip_ecn payload start ecn ⦃ result =>
+      (∀ stop, result = some stop ↔ EcnTail payload start ecn stop) ∧
+      (∀ stop, result = some stop → stop.val ≤ payload.length ∧
+        (ecn = true → start.val + 3 ≤ stop.val ∧ stop.val ≤ start.val + 24)) ⦄ := by
+  unfold skip_ecn
+  cases ecn with
+  | false =>
+    rw [ite_eq_right (show ¬ false = true by decide), WP.spec_ok]
+    refine ⟨fun stop => ?_, ?_⟩
+    · change some start = some stop ↔ stop = start
+      rw [Option.some.injEq]
+      exact eq_comm
+    · intro stop equal
+      cases equal
+      exact ⟨inside, fun h => by cases h⟩
+  | true =>
+    simp only [↓reduceIte]
+    obtain ⟨field0, read0, spec0⟩ := TableProofs.ok_of_spec
+      (QuicShapeProofs.read_varint_spec payload start)
+    rw [read0, bind_ok]
+    cases field0 with
+    | none => simp [EcnTail, read0]
+    | some field0 =>
+      obtain ⟨ect0, afterEct0⟩ := field0
+      obtain ⟨field1, read1, spec1⟩ := TableProofs.ok_of_spec
+        (QuicShapeProofs.read_varint_spec payload afterEct0)
+      simp (config := { autoUnfold := true }) only [read1, bind_ok]
+      cases field1 with
+      | none => simp [EcnTail, read0, read1]
+      | some field1 =>
+        obtain ⟨ect1, afterEct1⟩ := field1
+        obtain ⟨fieldCe, readCe, specCe⟩ := TableProofs.ok_of_spec
+          (QuicShapeProofs.read_varint_spec payload afterEct1)
+        simp (config := { autoUnfold := true }) only [readCe, bind_ok]
+        cases fieldCe with
+        | none => simp [EcnTail, read0, read1, readCe]
+        | some fieldCe =>
+          obtain ⟨ce, endCe⟩ := fieldCe
+          simp only [WP.spec_ok, Option.some.injEq]
+          constructor
+          · intro stop
+            simp [EcnTail, read0, read1, readCe]
+          · rintro stop rfl
+            obtain ⟨advance0, _, width0, _⟩ := spec0 _ _ rfl
+            obtain ⟨advance1, _, width1, _⟩ := spec1 _ _ rfl
+            obtain ⟨advanceCe, endInside, widthCe, _⟩ := specCe _ _ rfl
+            exact ⟨endInside, fun _ => ⟨by omega, by omega⟩⟩
+
 structure Prefix (payload : Slice U8) (start : Usize) where
   largest : U64
   delay : U64
@@ -132,52 +181,256 @@ structure Prefix (payload : Slice U8) (start : Usize) where
   countRead : read_varint payload afterDelay = ok (some (count, afterCount))
   firstRead : read_varint payload afterCount = ok (some (first, afterFirst))
 
-/-- If a decoded prefix names a sent packet and a fitting first range but
-the rest of the range sequence is malformed, the translated ACK entry
-point rejects before affecting flight, stream FINs, or any summary field. -/
-theorem read_ack_rejects_bad_ranges (space : PacketSpace) (streams : Streams)
-    (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
-    (fields : Prefix payload start)
-    (firstFits : fields.first ≤ fields.largest) (sent : fields.largest < space.next)
-    (invalid : ∀ stop, ¬ Ranges payload fields.afterFirst
-      (fields.largest.val - fields.first.val) fields.count.val stop) :
-    space.read_ack_frame streams payload start ecn timing summary =
-      ok (.Err .FrameEncoding, space, streams, summary) := by
+private theorem Prefix.first_inside {payload : Slice U8} {start : Usize}
+    (fields : Prefix payload start) : fields.afterFirst.val ≤ payload.length := by
   obtain ⟨firstResult, readFirst, firstSpec⟩ := TableProofs.ok_of_spec
     (QuicShapeProofs.read_varint_spec payload fields.afterCount)
   have firstRead : firstResult = some (fields.first, fields.afterFirst) := by
     simpa only [Result.ok.injEq] using readFirst.symm.trans fields.firstRead
-  obtain ⟨_, inside, _, _⟩ := firstSpec _ _ firstRead
+  exact (firstSpec _ _ firstRead).2.1
+
+/-- If any of the four prefix varints is incomplete, no ACK range has
+been applied and all three mutable arguments are returned unchanged. -/
+theorem read_ack_rejects_incomplete_prefix (space : PacketSpace) (streams : Streams)
+    (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
+    (incomplete : ¬ Nonempty (Prefix payload start)) :
+    space.read_ack_frame streams payload start ecn timing summary =
+      ok (.Err .FrameEncoding, space, streams, summary) := by
+  unfold PacketSpace.read_ack_frame
+  obtain ⟨largestField, largestRead, _⟩ := TableProofs.ok_of_spec
+    (QuicShapeProofs.read_varint_spec payload start)
+  rw [largestRead, bind_ok]
+  rcases largestField with _ | ⟨largest, afterLargest⟩
+  · rfl
+  obtain ⟨delayField, delayRead, _⟩ := TableProofs.ok_of_spec
+    (QuicShapeProofs.read_varint_spec payload afterLargest)
+  simp (config := { autoUnfold := true }) only [delayRead, bind_ok]
+  rcases delayField with _ | ⟨delay, afterDelay⟩
+  · rfl
+  obtain ⟨countField, countRead, _⟩ := TableProofs.ok_of_spec
+    (QuicShapeProofs.read_varint_spec payload afterDelay)
+  simp (config := { autoUnfold := true }) only [countRead, bind_ok]
+  rcases countField with _ | ⟨count, afterCount⟩
+  · rfl
+  obtain ⟨firstField, firstRead, _⟩ := TableProofs.ok_of_spec
+    (QuicShapeProofs.read_varint_spec payload afterCount)
+  simp (config := { autoUnfold := true }) only [firstRead, bind_ok]
+  rcases firstField with _ | ⟨first, afterFirst⟩
+  · rfl
+  exact False.elim (incomplete ⟨⟨largest, delay, count, first, afterLargest, afterDelay,
+    afterCount, afterFirst, largestRead, delayRead, countRead, firstRead⟩⟩)
+
+/-- A first range below packet zero is a frame encoding error. The
+reader returns the whole packet space, streams and summary unchanged. -/
+theorem read_ack_rejects_first_underflow (space : PacketSpace) (streams : Streams)
+    (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
+    (fields : Prefix payload start) (underflow : fields.largest < fields.first) :
+    space.read_ack_frame streams payload start ecn timing summary =
+      ok (.Err .FrameEncoding, space, streams, summary) := by
+  unfold PacketSpace.read_ack_frame
+  simp (config := { autoUnfold := true }) only [fields.largestRead, fields.delayRead,
+    fields.countRead, fields.firstRead, bind_ok, ite_eq_left underflow]
+
+private theorem read_ack_frame_after_prefix (space : PacketSpace) (streams : Streams)
+    (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
+    (fields : Prefix payload start) (low : U64)
+    (sub : fields.largest - fields.first = ok low) (firstFits : fields.first ≤ fields.largest) :
+    space.read_ack_frame streams payload start ecn timing summary = (do
+      let rangeEnd ← validate_ack_ranges payload fields.afterFirst low fields.count
+      match rangeEnd with
+      | none => ok (.Err .FrameEncoding, space, streams, summary)
+      | some rangeEnd =>
+        let frameEnd ← skip_ecn payload rangeEnd ecn
+        match frameEnd with
+        | none => ok (.Err .FrameEncoding, space, streams, summary)
+        | some frameEnd =>
+          if fields.largest ≥ space.next then
+            ok (.Err .ProtocolViolation, space, streams, summary)
+          else
+            let (out, marked, ackSummary) ←
+              space.read_ranges payload fields.afterFirst low fields.largest fields.count summary
+            match out with
+            | .Ok _ =>
+              let marked ← marked.note_largest_acked fields.largest
+              let (streams, ackSummary) ← marked.acknowledge_fins streams ackSummary
+              let (space, streams, summary) ←
+                marked.detect_lost streams timing.now_ms timing.loss_delay_ms ackSummary
+              ok (.Ok frameEnd, space, streams, summary)
+            | .Err _ => ok (out, marked, streams, ackSummary)) := by
+  unfold PacketSpace.read_ack_frame
+  simp (config := { autoUnfold := true }) only [fields.largestRead, fields.delayRead,
+    fields.countRead, fields.firstRead, bind_ok,
+    ite_eq_right (show ¬ fields.largest < fields.first by scalar_tac), sub]
+  rfl
+
+/-- With a fitting first range but malformed additional ranges, the reader
+reports a frame encoding error and preserves every mutable argument. -/
+theorem read_ack_rejects_bad_ranges (space : PacketSpace) (streams : Streams)
+    (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
+    (fields : Prefix payload start)
+    (firstFits : fields.first ≤ fields.largest)
+    (invalid : ∀ stop, ¬ Ranges payload fields.afterFirst
+      (fields.largest.val - fields.first.val) fields.count.val stop) :
+    space.read_ack_frame streams payload start ecn timing summary =
+      ok (.Err .FrameEncoding, space, streams, summary) := by
   obtain ⟨low, sub, value, _⟩ := TableProofs.ok_of_spec (U64.sub_spec firstFits)
   obtain ⟨result, ran, exactResult, _⟩ := TableProofs.ok_of_spec
-    (validate_ack_ranges_spec payload fields.afterFirst low fields.count inside)
+    (validate_ack_ranges_spec payload fields.afterFirst low fields.count fields.first_inside)
   have noneResult : result = none := by
     cases result with
     | none => rfl
     | some stop =>
       exact False.elim (invalid stop (by simpa only [value] using (exactResult stop).mp rfl))
-  suffices executed : space.read_ack_frame streams payload start ecn timing summary ⦃ out =>
-      out = (.Err .FrameEncoding, space, streams, summary) ⦄ by
-    obtain ⟨out, executed, rfl⟩ := TableProofs.ok_of_spec executed
-    exact executed
-  unfold PacketSpace.read_ack_frame
-  have exactRead {α : Type} {call : Result α} {expected : α} (h : call = ok expected) :
-      call ⦃ out => out = expected ⦄ := by
-    simp [h]
-  step with exactRead fields.largestRead as ⟨largest, equal⟩
-  subst largest
-  step with exactRead fields.delayRead as ⟨delay, equal⟩
-  subst delay
-  step with exactRead fields.countRead as ⟨count, equal⟩
-  subst count
-  step with exactRead fields.firstRead as ⟨first, equal⟩
-  subst first
-  change (if fields.first > fields.largest then _ else _) ⦃ _ ⦄
-  simp only [show ¬ fields.largest < fields.first by scalar_tac,
-    show ¬ space.next ≤ fields.largest by scalar_tac, ↓reduceIte, sub, bind_ok,
-    ran, noneResult, WP.spec_ok]
+  rw [read_ack_frame_after_prefix space streams payload start ecn timing summary
+    fields low sub firstFits, ran, noneResult, bind_ok]
+
+/-- An otherwise valid ACK_ECN with a truncated count tail is rejected
+before the packet space, stream FIN state or frame summary can change. -/
+theorem read_ack_rejects_bad_ecn (space : PacketSpace) (streams : Streams)
+    (payload : Slice U8) (start : Usize) (timing : AckTiming) (summary : Summary)
+    (fields : Prefix payload start) (rangeEnd : Usize)
+    (firstFits : fields.first ≤ fields.largest)
+    (ranges : Ranges payload fields.afterFirst
+      (fields.largest.val - fields.first.val) fields.count.val rangeEnd)
+    (invalid : ∀ stop, ¬ EcnTail payload rangeEnd true stop) :
+    space.read_ack_frame streams payload start true timing summary =
+      ok (.Err .FrameEncoding, space, streams, summary) := by
+  obtain ⟨low, sub, value, _⟩ := TableProofs.ok_of_spec (U64.sub_spec firstFits)
+  obtain ⟨rangeResult, rangeRan, exactRanges, rangeBounds⟩ := TableProofs.ok_of_spec
+    (validate_ack_ranges_spec payload fields.afterFirst low fields.count fields.first_inside)
+  have parsed := (exactRanges rangeEnd).mpr (by simpa only [value] using ranges)
+  obtain ⟨ecnResult, ecnRan, exactEcn, _⟩ := TableProofs.ok_of_spec
+    (skip_ecn_spec payload rangeEnd true (rangeBounds _ parsed).2)
+  have missing : ecnResult = none := by
+    cases ecnResult with
+    | none => rfl
+    | some stop => exact False.elim (invalid stop ((exactEcn stop).mp rfl))
+  simp (config := { autoUnfold := true }) only [read_ack_frame_after_prefix space streams payload start true timing summary
+    fields low sub firstFits, rangeRan, parsed, bind_ok, ecnRan, missing, bind_ok]
+
+private theorem preflight_valid (payload : Slice U8) (start rangeEnd frameEnd : Usize)
+    (low count : U64) (ecn : Bool) (inside : start.val ≤ payload.length)
+    (ranges : Ranges payload start low.val count.val rangeEnd)
+    (ecnTail : EcnTail payload rangeEnd ecn frameEnd) :
+    validate_ack_ranges payload start low count = ok (some rangeEnd) ∧
+      skip_ecn payload rangeEnd ecn = ok (some frameEnd) := by
+  obtain ⟨_, rangeRan, exactRanges, rangeBounds⟩ := TableProofs.ok_of_spec
+    (validate_ack_ranges_spec payload start low count inside)
+  have parsed := (exactRanges rangeEnd).mpr ranges
+  obtain ⟨_, ecnRan, exactEcn, _⟩ := TableProofs.ok_of_spec
+    (skip_ecn_spec payload rangeEnd ecn (rangeBounds _ parsed).2)
+  exact ⟨by rw [rangeRan, parsed], by rw [ecnRan, (exactEcn frameEnd).mpr ecnTail]⟩
+
+/-- A syntactically valid ACK for a packet beyond the last issued number
+returns a protocol violation without applying any range. -/
+theorem read_ack_rejects_unsent (space : PacketSpace) (streams : Streams)
+    (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
+    (fields : Prefix payload start) (rangeEnd frameEnd : Usize)
+    (firstFits : fields.first ≤ fields.largest) (unsent : space.next ≤ fields.largest)
+    (ranges : Ranges payload fields.afterFirst
+      (fields.largest.val - fields.first.val) fields.count.val rangeEnd)
+    (ecnTail : EcnTail payload rangeEnd ecn frameEnd) :
+    space.read_ack_frame streams payload start ecn timing summary =
+      ok (.Err .ProtocolViolation, space, streams, summary) := by
+  obtain ⟨low, sub, value, _⟩ := TableProofs.ok_of_spec (U64.sub_spec firstFits)
+  obtain ⟨parsedRanges, parsedEcn⟩ := preflight_valid payload fields.afterFirst rangeEnd frameEnd
+    low fields.count ecn fields.first_inside (by simpa only [value] using ranges) ecnTail
+  simp (config := { autoUnfold := true }) only [read_ack_frame_after_prefix space streams payload start ecn timing summary
+    fields low sub firstFits, parsedRanges, bind_ok, parsedEcn, ite_eq_left unsent]
+
+/-- Once the frame syntax and packet numbers are valid, the range mutation
+pass returns the same cursor as validation. The subsequent FIN and loss
+steps use the marked ring and return the cursor after the ECN tail. -/
+theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams)
+    (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
+    (fields : Prefix payload start) (rangeEnd frameEnd : Usize)
+    (firstFits : fields.first ≤ fields.largest) (sent : fields.largest < space.next)
+    (ranges : Ranges payload fields.afterFirst
+      (fields.largest.val - fields.first.val) fields.count.val rangeEnd)
+    (ecnTail : EcnTail payload rangeEnd ecn frameEnd) (ring : QuicShapeProofs.Ring space)
+    (visitedFits : summary.visited.val + 256 ≤ U64.max)
+    (ackedFits : summary.acked.val + 256 ≤ U64.max)
+    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max) :
+    ∃ marked ackSummary,
+      QuicShapeProofs.SameShape marked space ∧
+      ackSummary.ranges.val = summary.ranges.val + 1 + fields.count.val ∧
+      space.read_ack_frame streams payload start ecn timing summary = (do
+        let marked ← marked.note_largest_acked fields.largest
+        let (streams, ackSummary) ← marked.acknowledge_fins streams ackSummary
+        let (space, streams, summary) ←
+          marked.detect_lost streams timing.now_ms timing.loss_delay_ms ackSummary
+        ok (.Ok frameEnd, space, streams, summary)) := by
+  obtain ⟨low, sub, value, _⟩ := TableProofs.ok_of_spec (U64.sub_spec firstFits)
+  have rangeSyntax : Ranges payload fields.afterFirst low.val fields.count.val rangeEnd :=
+    by simpa only [value] using ranges
+  obtain ⟨parsedRanges, parsedEcn⟩ := preflight_valid payload fields.afterFirst rangeEnd frameEnd
+    low fields.count ecn fields.first_inside rangeSyntax ecnTail
+  obtain ⟨⟨result, marked, ackSummary⟩, applied, shape, _, _, _, _, _, _, exactEnd, counted⟩ :=
+    TableProofs.ok_of_spec (QuicShapeProofs.read_ranges_spec space ring payload fields.afterFirst
+      low fields.largest fields.count summary fields.first_inside (by omega)
+      visitedFits ackedFits rangesFit)
+  have appliedEnd := (exactEnd rangeEnd).mpr rangeSyntax
+  refine ⟨marked, ackSummary, shape, counted rangeEnd appliedEnd, ?_⟩
+  change result = .Ok rangeEnd at appliedEnd
+  simp (config := { autoUnfold := true }) only [read_ack_frame_after_prefix space streams payload start ecn timing summary
+    fields low sub firstFits, parsedRanges, bind_ok, parsedEcn,
+    ite_eq_right (show ¬ space.next ≤ fields.largest by scalar_tac), applied, appliedEnd]
+
+/-- The translated frame dispatcher consumes the ACK tag and passes its
+ECN flag to the reader. The peer CID state is carried through intact. -/
+theorem read_frame_ack (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (payload : Slice U8) (tagAt bodyAt : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
+    (tagRead : payload.index_usize tagAt = ok (if ecn then 3#u8 else 2#u8))
+    (next : tagAt + 1#usize = ok bodyAt) :
+    read_frame space streams peer payload tagAt timing summary = (do
+      let (out, space, streams, summary) ← space.read_ack_frame streams payload bodyAt ecn timing summary
+      ok (out, space, streams, peer, summary)) := by
+  unfold read_frame
+  rw [tagRead, bind_ok, next, bind_ok]
+  cases ecn <;> simp (config := { decide := true })
+
+/-- The public frame walk returns the original draft on refusal of the
+first ACK frame. Both frame tags go through the same in-order loop. -/
+theorem read_frames_first_ack_refusal (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (payload : Slice U8) (ecn : Bool) (now lossDelay : U64)
+    (inside : 0 < payload.length)
+    (tagRead : payload.index_usize 0#usize = ok (if ecn then 3#u8 else 2#u8))
+    (error : fictionet_engine_quic_shape.Error)
+    (refused : space.read_ack_frame streams payload 1#usize ecn ⟨now, lossDelay⟩
+      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+        ok (.Err error, space, streams, ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩)) :
+    read_frames space streams peer payload now lossDelay = ok (.Err error, space, streams, peer) := by
+  have entered : (0#usize : Usize) < Slice.len payload := by
+    rw [UScalar.lt_equiv, Slice.len_val]
+    exact inside
+  obtain ⟨after, added, advance⟩ := TableProofs.ok_of_spec
+    (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
+  have next : (0#usize : Usize) + 1#usize = ok 1#usize :=
+    (UScalar.eq_of_val_eq advance : after = 1#usize) ▸ added
+  have firstFrame := read_frame_ack space streams peer payload 0#usize 1#usize ecn
+    ⟨now, lossDelay⟩ ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ tagRead next
+  rw [refused] at firstFrame
+  have draft : read_frames_in_order space streams peer payload now lossDelay =
+      ok (.Err error, space, streams, peer) := by
+    unfold read_frames_in_order
+    simp only [Summary.new, bind_ok]
+    rw [read_frames_in_order_loop.eq_1]
+    simp (config := { autoUnfold := true }) only [entered, ↓reduceIte, firstFrame, bind_ok]
+  have nonempty : core.slice.Slice.is_empty payload = ok false := by
+    simp [core.slice.Slice.is_empty, Nat.ne_of_gt inside]
+  unfold read_frames
+  rw [nonempty, bind_ok]
+  cases ecn <;> simp (config := { autoUnfold := true, decide := true }) only [tagRead, bind_ok, draft, ↓reduceIte]
 
 #print axioms validate_ack_ranges_spec
+#print axioms skip_ecn_spec
+#print axioms read_ack_rejects_incomplete_prefix
+#print axioms read_ack_rejects_first_underflow
+#print axioms read_ack_rejects_unsent
 #print axioms read_ack_rejects_bad_ranges
+#print axioms read_ack_rejects_bad_ecn
+#print axioms read_ack_frame_after_validation
+#print axioms read_frame_ack
+#print axioms read_frames_first_ack_refusal
 
 end QuicAckSyntax
