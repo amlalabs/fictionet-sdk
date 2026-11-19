@@ -121,11 +121,12 @@ theorem ingress_link {State : Type} (link : LinkEngineSpec.Interface.Engine Stat
 
 theorem ingress_ip_consumed {State : Type} {engine : IpSpec.Interface.Engine State}
     (obligations : IpSpec.Interface.Obligations engine) (cfg : IpSpec.Config)
-    {before : State} (reachable : engine.Reachable cfg before) (input : IpSpec.Interface.LinkInput) :
+    {before : State} (reachable : engine.Reachable cfg before) (input : IpSpec.Interface.LinkInput)
+    (taken : engine.takes before input.message) :
     ∃ after, engine.input before input = some after ∧
       IpSpec.Interface.Guarantees cfg (engine.view before) input.message (engine.view after) ∧
       engine.Reachable cfg after := by
-  obtain ⟨after, accepted⟩ := obligations.packet_input cfg reachable input
+  obtain ⟨after, accepted⟩ := obligations.packet_input cfg reachable input taken
   exact ⟨after, accepted, (obligations.input cfg reachable input).1 after accepted⟩
 
 /-- The lower IPv4 send uses IP's chosen next hop as the ARP lookup key.

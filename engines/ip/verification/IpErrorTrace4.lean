@@ -119,7 +119,8 @@ theorem reports4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machine}
     rw [protocol_header4 p wf] at other unknown
     exact reportCause4_unknown cfg p b wf addressed clean whole.2 other unknown
   | finish =>
-    rename_i g n z out code fits sized wf clean fragmented shape room addressed done reassembled ecn dispatch
+    rename_i g n z out code fits sized wf clean fragmented shape room _ addressed done reassembled ecn
+      dispatch
     obtain ⟨tracked, _, _⟩ :=
       Reassembly4.held_arriving valid held fresh b wf clean fragmented shape
     obtain ⟨tp, among, initial, header, invoking⟩ := tracked.zero z done.2.2
@@ -177,7 +178,8 @@ theorem deliveries4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machin
     rw [protocol_header4 p wf] at known
     exact ⟨p, b, rfl, wf, addressed, clean, whole.2, known⟩
   | finish =>
-    rename_i g n z out code fits sized wf clean fragmented shape room addressed done reassembled ecn dispatch
+    rename_i g n z out code fits sized wf clean fragmented shape room _ addressed done reassembled ecn
+      dispatch
     obtain ⟨tracked, _, _⟩ :=
       Reassembly4.held_arriving valid held fresh b wf clean fragmented shape
     obtain ⟨tp, among, initial, header, invoking⟩ := tracked.zero z done.2.2

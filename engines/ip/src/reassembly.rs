@@ -19,20 +19,20 @@ use crate::wire::{be16, be32};
 /// What one pass along a reassembly's fragments finds, with a new fragment
 /// `[start, finish)` counted.
 #[derive(Clone, Copy)]
-struct Scan {
+pub(crate) struct Scan {
     /// How far from octet 0 the fragments reach without a gap.
-    reach: u64,
+    pub(crate) reach: u64,
     /// Where the held fragments end, at the furthest.
-    held_end: u64,
+    pub(crate) held_end: u64,
     /// A bit per ECN codepoint seen.
-    seen: u8,
+    pub(crate) seen: u8,
     /// The codepoint of the fragment that came first.
-    first_code: u8,
+    pub(crate) first_code: u8,
     /// The last held row starting at or before the new fragment: it goes
     /// right after (`END`: first).
-    after: usize,
+    pub(crate) after: usize,
     /// Whether the new fragment has been counted.
-    placed: bool,
+    pub(crate) placed: bool,
 }
 
 /// A held fragment's place, end, codepoint and arrival number.
@@ -129,7 +129,7 @@ fn step(scan: Scan, p: Piece, row: usize, start: u64, finish: u64) -> Scan {
 
 /// One pass along `chain` with the new fragment `[start, finish)` of
 /// codepoint `code` counted.
-fn scan<B: AsRef<[u8]>, const F: usize>(
+pub(crate) fn scan<B: AsRef<[u8]>, const F: usize>(
     links: &Links<Fragment<B>, F>,
     chain: Chain,
     start: u64,
@@ -157,7 +157,7 @@ fn scan<B: AsRef<[u8]>, const F: usize>(
 
 /// Writes the octets of every fragment of `chain` into `draft`, each at
 /// `offset` plus where it starts.
-fn gather<B: Buffer, const F: usize>(
+pub(crate) fn gather<B: Buffer, const F: usize>(
     links: &Links<Fragment<B>, F>,
     chain: Chain,
     offset: usize,
@@ -175,7 +175,7 @@ fn gather<B: Buffer, const F: usize>(
 }
 
 /// Frees every fragment row of `chain`.
-fn free_chain<B, const F: usize>(links: &mut Links<Fragment<B>, F>, chain: Chain) {
+pub(crate) fn free_chain<B, const F: usize>(links: &mut Links<Fragment<B>, F>, chain: Chain) {
     let mut c = chain;
     let mut k = 0;
     let n = chain.len;
@@ -187,19 +187,22 @@ fn free_chain<B, const F: usize>(links: &mut Links<Fragment<B>, F>, chain: Chain
 }
 
 /// What the offset-zero fragment of the datagram brings: its header, the
-/// datagram an error would quote, and whether an error may be sent.
+/// octet of it that names the protocol and that protocol, the datagram an
+/// error would quote, and whether an error may be sent.
 struct First<B> {
     header: Held<B>,
+    field: usize,
+    next: u8,
     invoking: Held<B>,
     reportable: bool,
 }
 
 /// What a reassembly holds that the next fragment is checked against.
 #[derive(Clone, Copy)]
-struct Hold {
-    chain: Chain,
-    last: Option<u32>,
-    has_zero: bool,
+pub(crate) struct Hold {
+    pub(crate) chain: Chain,
+    pub(crate) last: Option<u32>,
+    pub(crate) has_zero: bool,
 }
 
 const NO_HOLD: Hold = Hold {
@@ -240,12 +243,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         END
     }
 
-    fn slot_limit(&self) -> usize {
+    pub(crate) fn slot_limit(&self) -> usize {
         let wanted = self.config.slots as usize;
         if wanted < S { wanted } else { S }
     }
 
-    fn hold(&self, found: usize) -> Hold {
+    pub(crate) fn hold(&self, found: usize) -> Hold {
         match self.slots.get(found) {
             Some(r) => hold_of::<B, F>(r),
             None => NO_HOLD,
@@ -380,7 +383,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// in the table's order (`IpSpec.Machine.put`). When it does not fit
     /// (no fragment row, no reassembly row, or not the storage) the engine
     /// is left as it was (`Admitted.congested`).
-    fn keep(
+    pub(crate) fn keep(
         &mut self,
         found: usize,
         key: Key,
@@ -432,8 +435,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 self.add_fragment(row, piece, None, last, END);
             }
         }
-        self.storage += added;
+        // The replaced record is released first: `fits_after` bounds the
+        // storage after the release plus `added` by the budget, so the sum
+        // cannot overflow.
         self.release_storage(replaced);
+        self.storage += added;
         true
     }
 
@@ -451,7 +457,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// The octets the offset-zero record of the reassembly in row `row` holds.
-    fn zero_storage(&self, row: usize) -> u64 {
+    pub(crate) fn zero_storage(&self, row: usize) -> u64 {
         match self.slots.get(row) {
             Some(r) => match &r.zero {
                 Some(z) => z.header.len() + z.invoking.len(),
@@ -461,7 +467,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    fn slot_fragments(&self, row: usize) -> Chain {
+    pub(crate) fn slot_fragments(&self, row: usize) -> Chain {
         match self.slots.get(row) {
             Some(r) => r.fragments,
             None => Chain::EMPTY,
@@ -496,6 +502,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if let Some(z) = zero {
             return Some(First {
                 header: z.header.clone(),
+                field: z.next_header_field as usize,
+                next: z.next_header,
                 invoking: z.invoking.clone(),
                 reportable: z.reportable,
             });
@@ -504,6 +512,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Some(r) => match &r.zero {
                 Some(z) => Some(First {
                     header: z.header.clone(),
+                    field: z.next_header_field as usize,
+                    next: z.next_header,
                     invoking: z.invoking.clone(),
                     reportable: z.reportable,
                 }),
@@ -513,10 +523,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// `Receive4.finish` and `finishOversize`: the datagram of `n` data
-    /// octets is complete. Its reassembly goes; the datagram, written once,
-    /// goes to its protocol. Its result is checked for room with the
-    /// reassembly's storage freed, before anything changes.
+    /// `Receive4.finish`, `finishOversize` and `Transition.finishFull4`: the
+    /// datagram of `n` data octets is complete. Its reassembly goes; the
+    /// datagram, written once, goes to its protocol. Its result is checked
+    /// for room with the reassembly's storage freed, before anything
+    /// changes; a result with no room is dropped (RFC 1122 3.2.2.3).
     fn finish4(
         &mut self,
         found: usize,
@@ -551,6 +562,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             k += 1;
         }
+        // The protocol octet as kept with the header (`IpRustView.zero`).
+        if first.field < 60 {
+            header[first.field] = first.next;
+        }
         let source = be32(head, 12);
         let destination = be32(head, 16);
         let protocol = header[9];
@@ -580,8 +595,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 end: out_len,
             },
         };
-        // When the result does not fit, nothing changed (`Admitted.congested`).
-        let _ = self.dispatch4(
+        // When the result does not fit, nothing changed; the datagram is
+        // then dropped and its reassembly freed (`Transition.finishFull4`).
+        let taken = self.dispatch4(
             source,
             destination,
             protocol,
@@ -592,6 +608,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             true,
             found,
         );
+        if !taken {
+            self.free_slot(found);
+        }
         true
     }
 }

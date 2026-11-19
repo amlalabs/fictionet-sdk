@@ -176,7 +176,7 @@ set_option linter.unusedSimpArgs false in
 theorem walk_problem_sound (cfg : Config) (p : Bytes) (limit : Nat) (mc : Bool)
     (fuel nh position field : Nat) (first : Bool) (bounded : limit ≤ p.length)
     (ordered : position ≤ limit)
-    (normal : ¬ (first = true ∧ nh = 0 ∧ v6PayloadLength p = 0 ∧ jumboField6 p = none))
+    (normal : ¬ (first = true ∧ nh = 0 ∧ v6PayloadLength p = 0 ∧ validJumbo6 p = none))
     (code pointer : Nat) (exempt : Bool)
     (walked : walk cfg p limit mc fuel nh position field first = .problem code pointer exempt) :
     ∃ e, ChainHasError
@@ -226,7 +226,7 @@ theorem walk_problem_sound (cfg : Config) (p : Bytes) (limit : Nat) (mc : Bool)
         · simp only [fragment, ite_false] at walked
           by_cases extension : nh = 0 ∨ nh = 60 ∨ nh = 43
           · simp only [extension, ite_true] at walked
-            have missing : (first && nh == 0 && v6PayloadLength p == 0 && (jumboField6 p).isNone) = false := by
+            have missing : (first && nh == 0 && v6PayloadLength p == 0 && (validJumbo6 p).isNone) = false := by
               apply Bool.eq_false_iff.mpr
               simpa [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] using normal
             simp only [missing, Bool.false_eq_true, ite_false] at walked

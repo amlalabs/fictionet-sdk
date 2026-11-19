@@ -25,7 +25,7 @@ theorem savedPrefix6_rebuilt_context {cfg : Config} {z : Zero}
     let q := rebuildEcn6 z out code
     WellFormed6 q ∧ z.header.length + out.length = 40 + payloadLength6 q ∧
     payloadLength6 q ≤ 65535 ∧
-    ¬ (v6PayloadLength q = 0 ∧ byteAt q 6 = 0 ∧ jumboField6 q = none) ∧
+    ¬ (v6PayloadLength q = 0 ∧ byteAt q 6 = 0 ∧ validJumbo6 q = none) ∧
     byteAt q z.nextHeaderField = z.nextHeader ∧
     ParsedPrefix6 cfg q (z.header.length + out.length) z.header.length z.nextHeaderField false := by
   obtain ⟨p, limit, fp, field, lm, first, rfl, parsed, wellFormed, declared,
@@ -45,7 +45,7 @@ theorem savedPrefix6_rebuilt_context {cfg : Config} {z : Zero}
   have nextField : byteAt q field = fragNext p fp :=
     rebuild_next_field6 cfg p out limit fp field code lm bounds.1 inside low bounds.2.1
   have nonzero : byteAt q field ≠ 0 := fun bad => next (nextField.symm.trans bad)
-  have normal : ¬ (v6PayloadLength q = 0 ∧ byteAt q 6 = 0 ∧ jumboField6 q = none) := by
+  have normal : ¬ (v6PayloadLength q = 0 ∧ byteAt q 6 = 0 ∧ validJumbo6 q = none) := by
     rintro ⟨empty, hop, _⟩
     have atRoot : fp = 40 := by omega
     have rootField := parsed.field_at_40 atRoot
@@ -57,7 +57,7 @@ theorem savedPrefix6_rebuilt_context {cfg : Config} {z : Zero}
     (Or.inr nonzero)
   change WellFormed6 q ∧ fp + out.length = 40 + payloadLength6 q ∧
     payloadLength6 q ≤ 65535 ∧
-    ¬ (v6PayloadLength q = 0 ∧ byteAt q 6 = 0 ∧ jumboField6 q = none) ∧
+    ¬ (v6PayloadLength q = 0 ∧ byteAt q 6 = 0 ∧ validJumbo6 q = none) ∧
     byteAt q field = fragNext p fp ∧ ParsedPrefix6 cfg q (fp + out.length) fp field false
   refine ⟨rebuild_wellFormed6 cfg p out limit fp field code lm bounds.1 inside low
     wellFormed.2.1 small, by omega, by omega, normal, nextField, ?_⟩

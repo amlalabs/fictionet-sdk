@@ -244,11 +244,13 @@ theorem refuse4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
 /-- The step of a datagram whose `Receive4` successor is `mid`, given what
 `refuse4` gives: a fitting drain of `mid` with the engine related to it, or
 the engine unchanged with `mid` drained by no fitting result
-(`Admitted.congested`). -/
+(`Admitted.congested`). The datagram's options are not clean, so it
+finishes no reassembly (`Transition.finishFull4` needs `Clean4`). -/
 theorem refused_step {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {m mid : IpSpec.Machine}
     {p : List UInt8} {b : IpSpec.LinkCast} (rel : Rel bytes s m)
     (receive : IpSpec.Receive4 (conf s.config Q S F H) m p b mid)
     (unique : ∀ mid', IpSpec.Receive4 (conf s.config Q S F H) m p b mid' → mid' = mid)
+    (dirty : ¬ IpSpec.Clean4 p)
     (cfg' : s'.config = s.config) (hs : HandlesStep s s')
     (out : (∃ after, IpSpec.IcmpDrain (conf s.config Q S F H) mid after ∧
         after.Fits (conf s.config Q S F H) ∧ Rel bytes s' after) ∨
@@ -265,6 +267,7 @@ theorem refused_step {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {m mid : IpS
     | packet4 mid' _ _ _ receive' drain' =>
       rw [unique mid' receive'] at drain'
       exact none ⟨after', drain', fits'⟩
+    | finishFull4 => exact dirty ‹IpSpec.Clean4 p›
 
 /-- The checks `packet4` makes before its options, on a well-formed
 datagram addressed to this host: the header length and Total Length it
@@ -340,7 +343,8 @@ theorem packet4_badOption {Draft : Type} {draft : Draft → List U8} {Q S F H : 
       simp [hsl, hw, hsrc, hdst, ha, hf, ne20, hr, run]
     · have receive := IpSpec.Receive4.badOption m _ _ k ok_ addressed fault
       refine refused_step bytes rel receive
-        (fun mid' h => receive4_badOption_only ok_ addressed fault h) cfg' hs ?_
+        (fun mid' h => receive4_badOption_only ok_ addressed fault h)
+        (fun c => by rw [c.1] at fault; cases fault) cfg' hs ?_
       simpa [IpSpec.Machine.drop, IpSpec.problem4, pv] using out
 
 /-- RFC 1122 3.3.5 (`Receive4.sourceRouteFailed`): a well-formed datagram
@@ -386,7 +390,8 @@ theorem packet4_routeFailed {Draft : Type} {draft : Draft → List U8} {Q S F H 
     simp [hsl, hw, hsrc, hdst, ha, hf, ne20, hr, rnone, ro, run]
   · have receive := IpSpec.Receive4.sourceRouteFailed m _ _ ok_ addressed sound open_
     refine refused_step bytes rel receive
-      (fun mid' h => receive4_routeFailed_only ok_ addressed sound open_ h) cfg' hs ?_
+      (fun mid' h => receive4_routeFailed_only ok_ addressed sound open_ h)
+      (fun c => by rw [c.2] at open_; cases open_) cfg' hs ?_
     simpa [IpSpec.Machine.drop, IpSpec.routeFailed4] using out
 end Arms
 end IpRust
