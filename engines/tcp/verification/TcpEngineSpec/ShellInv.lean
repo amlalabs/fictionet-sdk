@@ -180,6 +180,7 @@ theorem Mid.advance {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h :
 segments only with a batch pending. -/
 theorem Mid.queue {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : Mid P L c e)
     (off : c.reopenTimeWait = false) (time : Tick) (ev : Event)
+    (cycle : ev.IssInCycle)
     (fits : (enqueue e (step e.tcb c time ev)).Fits)
     (batched : (step e.tcb c time ev).1.Batched) :
     Mid P L c (enqueue e (step e.tcb c time ev)) := by
@@ -210,7 +211,7 @@ theorem Mid.queue {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : M
   · rw [tcb]
     exact batched
   · rw [tcb]
-    exact step_carried e.tcb c time ev h.wf.1 h.carried
+    exact step_carried e.tcb c time ev h.wf.1 h.carried cycle
 
 /-- Ending a batch keeps `Mid` and clears the batch. -/
 theorem Mid.endBatch {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : Mid P L c e)
@@ -218,7 +219,7 @@ theorem Mid.endBatch {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h 
     Mid P L c (enqueue e (step e.tcb c e.tcb.now .finishBatch)) ∧
       (enqueue e (step e.tcb c e.tcb.now .finishBatch)).tcb.Clear := by
   have ended := step_finishBatch_clear e.tcb c e.tcb.now
-  refine ⟨h.queue off _ _ (finishBatch_fits e c h.fits) ended.batched, ?_⟩
+  refine ⟨h.queue off _ _ trivial (finishBatch_fits e c h.fits) ended.batched, ?_⟩
   rw [enqueue_tcb_clear _ _ h.clear]
   exact ended
 
@@ -233,7 +234,9 @@ theorem Mid.own {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} (h : Mid
     intro a iss
     rcases own with rfl | ⟨n, rfl⟩ | rfl <;> intro h <;> cases h
   have after := step_other_clear e.tcb c time ev notBatch notSeg clear
-  refine ⟨h.queue off _ _ (work_fits e c time ev h.clear own room) after.batched, ?_⟩
+  have cycle : ev.IssInCycle := by
+    rcases own with rfl | ⟨n, rfl⟩ | rfl <;> trivial
+  refine ⟨h.queue off _ _ cycle (work_fits e c time ev h.clear own room) after.batched, ?_⟩
   rw [enqueue_tcb_clear _ _ h.clear]
   exact after
 
@@ -265,19 +268,19 @@ theorem TakeBelow.mid {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choic
     {a a' : Engine} {x : Below} (take : TakeBelow src c a x a') (off : c.reopenTimeWait = false)
     (h : Mid P L c a) (room : a.Free engineReserve.ip engineReserve.user) : Mid P L c a' := by
   have fits := takeBelow_fits src c a a' x h.clear off room take
-  obtain ⟨iss, -, rfl⟩ := take
+  obtain ⟨iss, -, cycle, rfl⟩ := take
   split
   · rename_i first
     simp only [first, ↓reduceIte] at fits
     simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at first
     obtain ⟨m, clear⟩ := h.endBatch off
     obtain ⟨notBatch, notSeg⟩ := Below.event_segment (iss := iss) first.2
-    refine m.queue off _ _ ?_ (step_other_clear _ c _ _ notBatch notSeg clear).batched
+    refine m.queue off _ _ cycle ?_ (step_other_clear _ c _ _ notBatch notSeg clear).batched
     exact fits
   · rename_i first
     have fits' : (enqueue a (step a.tcb c a.tcb.now (x.event iss))).Fits := by
       simpa [first] using fits
-    refine h.queue off _ _ fits' ?_
+    refine h.queue off _ _ cycle fits' ?_
     cases seg : x.isSegment with
     | true =>
       cases x with
@@ -296,10 +299,10 @@ theorem TakeAbove.mid {src : IssSource} {P : SocketPair} {L : UInt64} {c : Choic
     {a a' : Engine} {x : Command} (take : TakeAbove src c a x a') (off : c.reopenTimeWait = false)
     (h : Mid P L c a) (clear : a.tcb.Clear) (room : a.Free engineReserve.ip engineReserve.user) :
     Mid P L c a' ∧ a'.tcb.Clear := by
-  obtain ⟨iss, -, rfl⟩ := take
+  obtain ⟨iss, -, cycle, rfl⟩ := take
   obtain ⟨notBatch, notSeg⟩ := Command.event_other iss x
   have after := step_other_clear a.tcb c a.tcb.now _ notBatch notSeg clear
-  refine ⟨h.queue off _ _ (room_fits a c _ h.clear room) after.batched, ?_⟩
+  refine ⟨h.queue off _ _ cycle (room_fits a c _ h.clear room) after.batched, ?_⟩
   rw [enqueue_tcb_clear _ _ h.clear]
   exact after
 
