@@ -2881,6 +2881,15 @@ impl<
     /// RFC 6298 section 5 and RFC 9293 sections 3.8.3, 3.8.4 and 3.8.6
     /// (`TcpSpec.finalize`), then `enqueue`.
     pub(crate) fn finalize(&mut self, before: &Before, refresh: bool) {
+        let resent = self.advise(before);
+        let acked = self.finish_effects(before);
+        self.timers(before, refresh, resent, acked);
+    }
+
+    /// The first part of `finalize`: RFC 9293 section 3.8.3's R1 advice
+    /// after a retransmission of the head entry, and RFC 3168 section 6.1.2's
+    /// CWR after a window reduction. Returns whether the head was resent.
+    fn advise(&mut self, before: &Before) -> bool {
         let head = self.sent.front();
         let count = match head {
             Some(s) => sub0(s.transmissions, 1),
@@ -2906,8 +2915,7 @@ impl<
             self.tcb.cwr_pending = true;
             self.tcb.congestion_end = max64(self.tcb.snd_next, self.tcb.congestion_end);
         }
-        let acked = self.finish_effects(before);
-        self.timers(before, refresh, resent, acked);
+        resent
     }
 
     /// The timer bookkeeping of `finalize`.

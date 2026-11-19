@@ -19,8 +19,8 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_ip_option_bytes
-public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_FX
+public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_Tcp_emit
 public import FictionetEngineTcp.Groups.rules_Tcp_clear_deferred_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_fail
