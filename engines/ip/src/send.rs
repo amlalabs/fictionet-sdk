@@ -861,7 +861,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if changes as usize > Q - self.received.len() {
             return false;
         }
-        if !self.fits_after(octets, self.slot_charge(release)) {
+        // The Redirect also drops the sender's failed mark
+        // (`IpSpec.Machine.redirect`), and the storage it frees pays for the
+        // notices first. A gateway is marked at most once.
+        let mark = if self.marks(&sender) == 0 {
+            0
+        } else {
+            1 + sender.octets()
+        };
+        let added = if octets > mark { octets - mark } else { 0 };
+        if !self.fits_after(added, self.slot_charge(release)) {
             return false;
         }
         self.free_slot(release);

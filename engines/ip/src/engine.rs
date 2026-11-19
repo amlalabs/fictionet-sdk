@@ -1280,7 +1280,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// How many failed marks `g` has.
-    fn marks(&self, g: &Address) -> usize {
+    pub(crate) fn marks(&self, g: &Address) -> usize {
         let mut n = 0;
         let mut i = 0;
         while i < self.failed.len() {
