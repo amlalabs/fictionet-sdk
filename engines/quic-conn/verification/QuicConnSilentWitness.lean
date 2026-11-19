@@ -117,9 +117,17 @@ theorem ewrite : Step (e0 rows) (.write .initial hello) [] (e1 rows) :=
 
 theorem esend0 : Step (e1 rows) (.send .initial 0 1200 (hdr 0) chFrames)
     (sendOut (e1 rows) .initial 0 1200 (hdr 0) chFrames) (e2 rows) := by
-  refine .send (after := 1) ?_ ?_ (.next (by esimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by esimp))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
+  refine Step.send (after := 1)
+    { sending := ?_, keys := ?_, reserve := (.next (by esimp) (by decide) (fun _ => rfl)),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := (fun _ _ => atMost_empty _ (by esimp)), responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
   all_goals esimp
 
 theorem eflush0 : Step (e2 rows) (.flush 1200) [.datagram 1200 addr] (e3 rows) := by
@@ -279,11 +287,19 @@ theorem eprobe4 (two : 2 ≤ rows) : Step (e4 rows) (.probe .initial) [] (e5 row
 set_option maxHeartbeats 1000000 in
 theorem esend5 (two : 2 ≤ rows) : Step (e5 rows) (.send .initial 1 1200 (hdr 1) pingFrames)
     (sendOut (e5 rows) .initial 1 1200 (hdr 1) pingFrames) (e6 rows) := by
-  apply Step.send (after := 2) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
-    (reserve := .next (by esimp) (by decide) (fun h => by esimp at h))
-    (room := fun _ _ => AtMost.le (by esimp; omega) (atMost_single (a := (Space.initial, 0))
+  refine Step.send (after := 2)
+    { sending := ?_, keys := ?_, reserve := .next (by esimp) (by decide) (fun h => by esimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => AtMost.le (by esimp; omega) (atMost_single (a := (Space.initial, 0))
       fun ⟨sp, k⟩ ⟨r, at_, _, _⟩ => by
-        cases sp <;> by_cases k0 : k = 0 <;> esimp at at_ ⊢ <;> simp_all))
+        cases sp <;> by_cases k0 : k = 0 <;> esimp at at_ ⊢ <;> simp_all),
+      responseCount := ?_, doneFirst := ?_, firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_,
+      sameId := ?_, packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
   all_goals first | (esimp; done) | (esimp; intro higher; cases higher <;> simp)
 
 theorem eflush6 : Step (e6 rows) (.flush 1200) [.datagram 1200 addr] (e7 rows) := by
@@ -324,11 +340,19 @@ theorem gprobe8 : Step (e8 3) (.probe .initial) [] g9 :=
 set_option maxHeartbeats 1000000 in
 theorem gsend9 : Step g9 (.send .initial 2 1200 (hdr 2) pingFrames)
     (sendOut g9 .initial 2 1200 (hdr 2) pingFrames) g10 := by
-  apply Step.send (after := 3) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
-    (reserve := .next (by esimp) (by decide) (fun h => by esimp at h))
-    (room := fun _ _ => AtMost.le (by esimp) (atMost_pair (a := (Space.initial, 0)) (b := (Space.initial, 1))
+  refine Step.send (after := 3)
+    { sending := ?_, keys := ?_, reserve := .next (by esimp) (by decide) (fun h => by esimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => AtMost.le (by esimp) (atMost_pair (a := (Space.initial, 0)) (b := (Space.initial, 1))
       fun ⟨sp, k⟩ ⟨r, at_, _, _⟩ => by
-        cases sp <;> by_cases k0 : k = 0 <;> by_cases k1 : k = 1 <;> esimp at at_ ⊢ <;> simp_all))
+        cases sp <;> by_cases k0 : k = 0 <;> by_cases k1 : k = 1 <;> esimp at at_ ⊢ <;> simp_all),
+      responseCount := ?_, doneFirst := ?_, firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_,
+      sameId := ?_, packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
   all_goals first | (esimp; done) | (esimp; intro higher; cases higher <;> simp) |
     (esimp; exact ⟨0, by simp⟩)
 
