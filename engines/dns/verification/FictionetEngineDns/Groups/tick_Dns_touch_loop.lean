@@ -2,14 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
-public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Route
+public import FictionetEngineDns.Groups.Connection
+public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Config
+public import FictionetEngineDns.Groups.Asked
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.Dns_enqueue
-public import FictionetEngineDns.Groups.lookup_count_send
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,17 +28,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::touch]: loop 0:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::touch]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.touch_loop
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   (key : Std.U64) («at» : Std.Usize) :
   Result (Std.U64 × Std.Usize × Std.Usize × Std.U64 × (Option (Std.U16 ×
-    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue Queued Q) ×
-    (Config P X) × (slots.Slots (Pending S A) L) × (slots.Slots Rtt
-    1024#usize) × (Array Connection C) × (Array Open C))
+    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue (Queued B) Q)
+    × (fictionet_core.queue.Queue (Asked B) Q) × Std.U64 × (Config P X) ×
+    (slots.Slots (Pending S A) L) × (slots.Slots Rtt 1024#usize) × (Array
+    Connection C) × (Array Open C))
   := do
   if «at» < self.connection_count
   then
@@ -58,21 +60,22 @@ def tick.Dns.touch_loop
   else
     ok (self.now, self.connection_count, self.opening_count,
       self.client_credits, self.draw, self.server_idle, self.output,
-      self.config, self.lookups, self.rtts, self.connections, self.opening)
+      self.asked, self.next_handle, self.config, self.lookups, self.rtts,
+      self.connections, self.opening)
 partial_fixpoint
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::touch]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::touch]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.touch
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
   (route : Route) :
-  Result (Dns L S A C Q P X)
+  Result (Dns B L S A C Q P X)
   := do
   match route with
   | Route.Udp _ _ => ok self
   | Route.Tcp key =>
-    let (i, i1, i2, i3, o, o1, q, c, s, s1, a, a1) ←
+    let (i, i1, i2, i3, o, o1, q, q1, i4, c, s, s1, a, a1) ←
       tick.Dns.touch_loop self key 0#usize
     ok
       {
@@ -83,43 +86,13 @@ def tick.Dns.touch
         draw := o,
         server_idle := o1,
         output := q,
+        asked := q1,
+        next_handle := i4,
         config := c,
         lookups := s,
         rtts := s1,
         connections := a,
         opening := a1
       }
-
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::send]:
-    Source: 'engines/dns/src/tick.rs' -/
-def tick.Dns.send
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) (server : Std.Usize) (route : Route) (id : Std.U16)
-  (delay : Std.U64) (all_in : Bool) :
-  Result (Dns L S A C Q P X)
-  := do
-  if slot < L
-  then
-    let p ← Array.index_usize self.lookups.rows slot
-    let opt ← if p.edns
-                then ok (some p.udp_size)
-                else ok none
-    let (p1, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
-    let p2 ←
-      lookup.record p1 server { route, id, opt, sent := self.now } delay
-        self.config.retry_limit all_in
-    let i ← self.client_credits - 2#u64
-    let a := index_mut_back p2
-    let self1 ←
-      tick.Dns.touch
-        {
-          self
-            with
-            client_credits := i, lookups := { self.lookups with rows := a }
-        } route
-    let i1 ← lift (UScalar.cast .U16 slot)
-    Dns.enqueue { self1 with draw := none } (Queued.Query route id i1 opt)
-  else ok self
 
 end fictionet_engine_dns

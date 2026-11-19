@@ -1185,14 +1185,18 @@ def ageRecords (milliseconds : Nat) (rs : List RR) : List RR :=
     let remaining := Dns.RR.ttl r - (milliseconds + 999) / 1000
     { r with ttlRaw := ⟨remaining % 2^31, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩ }
 
-/-- RFC 2181 section 9: ignore truncated data; use larger capacity if any
-exists. A UDP query without OPT is limited to 512 octets whatever size is
-configured, so its truncated reply always goes to TCP.
+/-- RFC 2181 section 9: ignore truncated data and query again "using a
+mechanism, such as a TCP connection, that will permit larger replies".
+A truncated UDP reply always goes to TCP: the payload size a query offers
+is the requestor's own reassembly limit (RFC 6891 section 6.2.3), and the
+responder may answer within a smaller UDP limit of its own (RFC 6891
+sections 6.2.4 and 6.2.5), so even a 65535-octet offer does not mean TCP
+cannot carry the answer. Only a truncated TCP reply leaves nothing larger.
 RFC 6891 section 6.2.2: required extensions cannot silently vanish.
 RFC 2308 section 2: distinguish absence, referrals and canonical continuations. -/
 def classify (cfg : Config) (now : Nat) (p : Pending) (m : Message) : ReplyAction :=
   if m.header.tc then
-    if p.tcp || (p.edns && p.udpSize.val == 65535) then .finish (.failed .truncated) else .tcp
+    if p.tcp then .finish (.failed .truncated) else .tcp
   else if m.rcode = 16 || (p.edns && m.opt?.isNone &&
       (m.rcode = 1 || m.rcode = 4 || p.request.edns == .required)) then .ednsFailure
   else if m.rcode != 0 && m.rcode != 3 then .serverFault

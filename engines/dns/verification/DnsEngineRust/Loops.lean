@@ -5,7 +5,7 @@ import Queue
 
 `table.any` and `table.remove` are generic over the row test, so each is
 proved once here, for every test that returns a pure Boolean
-(`any_spec`, `remove_spec`). `drop_outputs_spec` is the output queue's
+(`any_spec`, `remove_spec`). `drop_where_spec` is a queue's
 filter. Every theorem is about the Aeneas translation of
 `engines/dns/src`, for every input. -/
 
@@ -160,14 +160,14 @@ theorem remove_spec {T K : Type} {N : Usize} (copy : core.marker.Copy T)
       (by simp) (by simp) (by simp)
   exact ⟨k, rows', run, hk, by simpa using ht⟩
 
-/-! ## The output queue -/
+/-! ## Queues (the outputs and the held questions) -/
 
-theorem drop_outputs_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queued) (test : K)
-    (p : Queued → Bool)
+theorem drop_where_loop_spec {T K : Type} {Q : Usize} (inst : table.Test K T) (test : K)
+    (p : T → Bool)
     (hp : ∀ o, inst.test test o = ok (p o)) :
-    ∀ rest kept (q : fictionet_core.queue.Queue Queued Q) (left : Usize),
+    ∀ rest kept (q : fictionet_core.queue.Queue T Q) (left : Usize),
       QueueProofs.Holds q (rest ++ kept) → left.val = rest.length →
-      ∃ q', table.drop_outputs_loop inst q test left = ok q' ∧
+      ∃ q', table.drop_where_loop inst q test left = ok q' ∧
         QueueProofs.Holds q' (kept ++ rest.filter (fun o => !p o)) := by
   intro rest
   induction rest with
@@ -176,7 +176,7 @@ theorem drop_outputs_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queue
     have zero : left = 0#usize := by scalar_tac
     subst zero
     refine ⟨q, ?_, by simpa using holds⟩
-    rw [table.drop_outputs_loop]
+    rw [table.drop_where_loop]
     simp
   | cons item rest ih =>
     intro kept q left holds value
@@ -191,7 +191,7 @@ theorem drop_outputs_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queue
       rw [one] at subValue
       simp at value
       omega
-    rw [table.drop_outputs_loop]
+    rw [table.drop_where_loop]
     cases hit : p item with
     | true =>
       obtain ⟨q', run, held⟩ := ih kept q1 left1 q1holds leftValue
@@ -210,27 +210,110 @@ theorem drop_outputs_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queue
         simp only [List.length_cons, List.length_append] at bound full
         omega
 
-/-- `drop_outputs` keeps the queued outputs the test does not pick, in
+/-- `drop_where` keeps the queued items the test does not pick, in
 order. -/
-theorem drop_outputs_spec {K : Type} {Q : Usize} (inst : table.Test K Queued)
-    (test : K) (q : fictionet_core.queue.Queue Queued Q)
-    (p : Queued → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List Queued)
+theorem drop_where_spec {T K : Type} {Q : Usize} (inst : table.Test K T)
+    (test : K) (q : fictionet_core.queue.Queue T Q)
+    (p : T → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List T)
     (holds : QueueProofs.Holds q xs) :
-    ∃ q', table.drop_outputs inst q test = ok q' ∧
+    ∃ q', table.drop_where inst q test = ok q' ∧
       QueueProofs.Holds q' (xs.filter (fun o => !p o)) := by
   obtain ⟨n, hlen, hn⟩ := QueueProofs.len_spec q xs holds
-  obtain ⟨q', run, held⟩ := drop_outputs_loop_spec inst test p hp xs [] q n
+  obtain ⟨q', run, held⟩ := drop_where_loop_spec inst test p hp xs [] q n
     (by simpa using holds) hn
   refine ⟨q', ?_, by simpa using held⟩
-  simp only [table.drop_outputs]
+  simp only [table.drop_where]
   rw [show fictionet_core.queue.Queue.impl.len q = ok n from hlen]
   simp [run]
 
-theorem queued_any_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queued) (test : K)
-    (p : Queued → Bool) (hp : ∀ o, inst.test test o = ok (p o)) :
-    ∀ rest kept (q : fictionet_core.queue.Queue Queued Q) (found : Bool) (left : Usize),
+/-- The items `take_where`'s loop leaves after `rest`: all of them once an
+item is taken, else all but the first one the test picks. -/
+def takeRest {T : Type} (p : T → Bool) : Option T → List T → List T
+  | some _, rest => rest
+  | none, rest => rest.eraseP p
+
+theorem take_where_loop_spec {T K : Type} {Q : Usize} (inst : table.Test K T) (test : K)
+    (p : T → Bool) (hp : ∀ o, inst.test test o = ok (p o)) :
+    ∀ rest kept (taken : Option T) (q : fictionet_core.queue.Queue T Q) (left : Usize),
       QueueProofs.Holds q (rest ++ kept) → left.val = rest.length →
-      ∃ q', table.queued_any_loop inst q test found left = ok (found || rest.any p, q') ∧
+      ∃ q', table.take_where_loop inst q test taken left = ok (taken.or (rest.find? p), q') ∧
+        QueueProofs.Holds q' (kept ++ takeRest p taken rest) := by
+  intro rest
+  induction rest with
+  | nil =>
+    intro kept taken q left holds value
+    have zero : left = 0#usize := by scalar_tac
+    subst zero
+    refine ⟨q, ?_, ?_⟩
+    · rw [table.take_where_loop]
+      cases taken <;> simp
+    · cases taken <;> simpa [takeRest] using holds
+  | cons item rest ih =>
+    intro kept taken q left holds value
+    have positive : left > 0#usize := by scalar_tac
+    obtain ⟨q1, pop, q1holds⟩ := QueueProofs.pop_spec q (item :: rest ++ kept) holds
+    change fictionet_core.queue.Queue.pop q = ok (some item, q1) at pop
+    change QueueProofs.Holds q1 (rest ++ kept) at q1holds
+    obtain ⟨left1, sub, subValue⟩ := TableProofs.ok_of_spec
+      (Usize.sub_spec (x := left) (y := 1#usize) (by scalar_tac))
+    have leftValue : left1.val = rest.length := by
+      have one : (1#usize).val = 1 := rfl
+      rw [one] at subValue
+      simp at value
+      omega
+    have bound := holds.2.1
+    simp only [List.length_cons, List.length_append] at bound
+    have arranged : rest ++ (kept ++ [item]) = (rest ++ kept) ++ [item] := by simp
+    rw [table.take_where_loop]
+    cases taken with
+    | some first =>
+      obtain ⟨result, q2, push, pushed⟩ := QueueProofs.push_spec q1 (rest ++ kept) q1holds item
+      rcases pushed with success | full
+      · obtain ⟨_, _, q2holds⟩ := success
+        rw [← arranged] at q2holds
+        obtain ⟨q', run, held⟩ := ih (kept ++ [item]) (some first) q2 left1 q2holds leftValue
+        refine ⟨q', ?_, by simpa [takeRest] using held⟩
+        simp [positive, pop, table.keep_or_take, push, sub, run]
+      · simp only [List.length_append] at full
+        omega
+    | none =>
+      cases hit : p item with
+      | true =>
+        obtain ⟨q', run, held⟩ := ih kept (some item) q1 left1 q1holds leftValue
+        refine ⟨q', ?_, by simpa [takeRest, List.eraseP_cons, hit] using held⟩
+        simp [positive, pop, table.keep_or_take, hp, hit, sub, run]
+      | false =>
+        obtain ⟨result, q2, push, pushed⟩ := QueueProofs.push_spec q1 (rest ++ kept) q1holds item
+        rcases pushed with success | full
+        · obtain ⟨_, _, q2holds⟩ := success
+          rw [← arranged] at q2holds
+          obtain ⟨q', run, held⟩ := ih (kept ++ [item]) none q2 left1 q2holds leftValue
+          refine ⟨q', ?_, by simpa [takeRest, List.eraseP_cons, hit] using held⟩
+          simp [positive, pop, table.keep_or_take, hp, hit, push, sub, run]
+        · simp only [List.length_append] at full
+          omega
+
+/-- `take_where` takes out the first queued item the test picks, if any,
+and the queue holds the others in order. -/
+theorem take_where_spec {T K : Type} {Q : Usize} (inst : table.Test K T)
+    (test : K) (q : fictionet_core.queue.Queue T Q)
+    (p : T → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List T)
+    (holds : QueueProofs.Holds q xs) :
+    ∃ q', table.take_where inst q test = ok (xs.find? p, q') ∧
+      QueueProofs.Holds q' (xs.eraseP p) := by
+  obtain ⟨n, hlen, hn⟩ := QueueProofs.len_spec q xs holds
+  obtain ⟨q', run, held⟩ := take_where_loop_spec inst test p hp xs [] none q n
+    (by simpa using holds) hn
+  refine ⟨q', ?_, by simpa [takeRest] using held⟩
+  simp only [table.take_where]
+  rw [show fictionet_core.queue.Queue.impl.len q = ok n from hlen]
+  simpa using run
+
+theorem queue_any_loop_spec {T K : Type} {Q : Usize} (inst : table.Test K T) (test : K)
+    (p : T → Bool) (hp : ∀ o, inst.test test o = ok (p o)) :
+    ∀ rest kept (q : fictionet_core.queue.Queue T Q) (found : Bool) (left : Usize),
+      QueueProofs.Holds q (rest ++ kept) → left.val = rest.length →
+      ∃ q', table.queue_any_loop inst q test found left = ok (found || rest.any p, q') ∧
         QueueProofs.Holds q' (kept ++ rest) := by
   intro rest
   induction rest with
@@ -239,7 +322,7 @@ theorem queued_any_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queued)
     have zero : left = 0#usize := by scalar_tac
     subst zero
     refine ⟨q, ?_, by simpa using holds⟩
-    rw [table.queued_any_loop]
+    rw [table.queue_any_loop]
     simp
   | cons item rest ih =>
     intro kept q found left holds value
@@ -261,25 +344,25 @@ theorem queued_any_loop_spec {K : Type} {Q : Usize} (inst : table.Test K Queued)
       rw [← arranged] at q2holds
       obtain ⟨q', run, held⟩ := ih (kept ++ [item]) q2 (found || p item) left1 q2holds leftValue
       refine ⟨q', ?_, by simpa using held⟩
-      rw [table.queued_any_loop]
+      rw [table.queue_any_loop]
       simp [positive, pop, hp, push, sub, run, Bool.or_assoc]
     · have bound := holds.2.1
       simp only [List.length_cons, List.length_append] at bound full
       omega
 
-/-- `queued_any` reports whether a queued output passes the test, and the
-queue holds the same outputs in the same order. -/
-theorem queued_any_spec {K : Type} {Q : Usize} (inst : table.Test K Queued)
-    (test : K) (q : fictionet_core.queue.Queue Queued Q)
-    (p : Queued → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List Queued)
+/-- `queue_any` reports whether a queued item passes the test, and the
+queue holds the same items in the same order. -/
+theorem queue_any_spec {T K : Type} {Q : Usize} (inst : table.Test K T)
+    (test : K) (q : fictionet_core.queue.Queue T Q)
+    (p : T → Bool) (hp : ∀ o, inst.test test o = ok (p o)) (xs : List T)
     (holds : QueueProofs.Holds q xs) :
-    ∃ q', table.queued_any inst q test = ok (xs.any p, q') ∧
+    ∃ q', table.queue_any inst q test = ok (xs.any p, q') ∧
       QueueProofs.Holds q' xs := by
   obtain ⟨n, hlen, hn⟩ := QueueProofs.len_spec q xs holds
-  obtain ⟨q', run, held⟩ := queued_any_loop_spec inst test p hp xs [] q false n
+  obtain ⟨q', run, held⟩ := queue_any_loop_spec inst test p hp xs [] q false n
     (by simpa using holds) hn
   refine ⟨q', ?_, by simpa using held⟩
-  simp only [table.queued_any]
+  simp only [table.queue_any]
   rw [show fictionet_core.queue.Queue.impl.len q = ok n from hlen]
   simp [run]
 

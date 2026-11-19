@@ -930,7 +930,11 @@ dependencies = [
 name = "fictionet-engine-dns"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
+ "hickory-proto",
+ "rand 0.10.3",
 ]
 
 [[package]]

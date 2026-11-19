@@ -3,7 +3,7 @@
 
 use crate::*;
 
-type Engine = Dns<8, 2, 4, 8, 8, 2, 2>;
+type Engine = Dns<Received, 8, 2, 4, 8, 8, 2, 2>;
 
 fn config() -> Config<2, 2> {
     Config {
@@ -20,6 +20,28 @@ fn config() -> Config<2, 2> {
         source_count: 1,
         excluded: [5000, 0],
         excluded_count: 1,
+        listeners: [Endpoint::ZERO; 2],
+        listener_count: 0,
+        unicast: [address(1), address(2)],
+        unicast_count: 2,
+        server_hold_ms: 5000,
+        held_max: 1024,
+    }
+}
+
+fn address(last: u8) -> Address {
+    let mut addr = [0; 16];
+    addr[0] = 192;
+    addr[1] = 0;
+    addr[2] = 2;
+    addr[3] = last;
+    Address { addr, wide: false }
+}
+
+fn address_of(endpoint: Endpoint) -> Address {
+    Address {
+        addr: endpoint.addr,
+        wide: endpoint.wide,
     }
 }
 
@@ -62,7 +84,7 @@ fn request(handle: u64, deadline: u64) -> Lookup<2> {
     }
 }
 
-fn drain(engine: &mut Engine) -> std::vec::Vec<Output> {
+fn drain(engine: &mut Engine) -> std::vec::Vec<Output<Received>> {
     let mut out = std::vec::Vec::new();
     while let Some(o) = engine.step(Input::Drain) {
         out.push(o);
@@ -95,18 +117,18 @@ fn max_lookups_bounds_the_table_and_admission() {
         max_lookups: 1,
         ..config()
     };
-    assert!(Dns::<1, 2, 4, 8, 8, 2, 2>::new(one).is_some());
+    assert!(Dns::<Received, 1, 2, 4, 8, 8, 2, 2>::new(one).is_some());
     let two = Config {
         max_lookups: 2,
         ..config()
     };
-    assert!(Dns::<1, 2, 4, 8, 8, 2, 2>::new(two).is_none());
+    assert!(Dns::<Received, 1, 2, 4, 8, 8, 2, 2>::new(two).is_none());
     let none = Config {
         max_lookups: 0,
         ..config()
     };
     assert!(Engine::new(none).is_none());
-    let mut engine = Dns::<1, 2, 4, 8, 8, 2, 2>::new(one).expect("valid config");
+    let mut engine = Dns::<Received, 1, 2, 4, 8, 8, 2, 2>::new(one).expect("valid config");
     assert!(engine.step(Input::Lookup(request(1, 1000))).is_none());
     assert_eq!(engine.lookups(), 1);
     assert!(engine.credit_room());
@@ -139,6 +161,47 @@ fn new_refuses_a_source_with_port_zero() {
     assert!(Engine::new(unused).is_some());
 }
 
+/// `Config.Valid` on the other tables: `new` refuses a source whose
+/// address is not one of the host's unicast addresses, a listener on port
+/// 0, listeners none of which is on port 53, and listeners with no unicast
+/// address to answer from; it takes a listener on another port beside one
+/// on 53.
+#[test]
+fn new_refuses_tables_outside_config_valid() {
+    let foreign = Config {
+        sources: [endpoint(3, 50000), endpoint(2, 50000)],
+        ..config()
+    };
+    assert!(Engine::new(foreign).is_none());
+    let portless = Config {
+        listeners: [endpoint(1, 53), endpoint(1, 0)],
+        listener_count: 2,
+        ..config()
+    };
+    assert!(Engine::new(portless).is_none());
+    let no_53 = Config {
+        listeners: [endpoint(1, 5353), endpoint(1, 53)],
+        listener_count: 1,
+        ..config()
+    };
+    assert!(Engine::new(no_53).is_none());
+    let no_unicast = Config {
+        sources: [endpoint(1, 50000), endpoint(2, 50000)],
+        source_count: 0,
+        listeners: [endpoint(1, 53), endpoint(1, 5353)],
+        listener_count: 1,
+        unicast_count: 0,
+        ..config()
+    };
+    assert!(Engine::new(no_unicast).is_none());
+    let both = Config {
+        listeners: [endpoint(1, 5353), endpoint(1, 53)],
+        listener_count: 2,
+        ..config()
+    };
+    assert!(Engine::new(both).is_some());
+}
+
 /// Runs `body` on a thread with room on its stack for an engine at the
 /// spec's default sizes (about 14 MB, built by value by `Dns::new`).
 fn with_big_stack(body: fn()) {
@@ -150,7 +213,7 @@ fn with_big_stack(body: fn()) {
         .expect("no panic");
 }
 
-type Defaults = Dns<256, 4, 128, 65536, 65536, 2, 2>;
+type Defaults = Dns<Received, 256, 4, 128, 65536, 65536, 2, 2>;
 
 /// The spec's default budgets (`Config`: 128 units of work, 65536 retained
 /// credits, 256 lookups, a 4096-octet UDP offer) fit tables of 256 lookups
@@ -186,12 +249,12 @@ fn the_spec_defaults_build_an_engine() {
             max_lookups: 504,
             ..defaults
         };
-        assert!(Dns::<504, 1, 128, 65536, 65536, 2, 2>::new(ports).is_none());
+        assert!(Dns::<Received, 504, 1, 128, 65536, 65536, 2, 2>::new(ports).is_none());
         let fits = Config {
             max_lookups: 503,
             ..defaults
         };
-        assert!(Dns::<504, 1, 128, 65536, 65536, 2, 2>::new(fits).is_some());
+        assert!(Dns::<Received, 504, 1, 128, 65536, 65536, 2, 2>::new(fits).is_some());
     });
 }
 
@@ -401,14 +464,14 @@ fn two_sends() -> Engine {
 fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
     let mut engine = two_sends();
     engine.step(Input::Lookup(request(1, 100_000)));
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(engine.queued(), 0);
     assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].remaining, 2);
     engine.step(Input::Entropy {
         id: 77,
         port: 40000,
     });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(engine.draw.is_none());
     let out = drain(&mut engine);
     let source = config().sources[0];
@@ -438,10 +501,10 @@ fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
         id: 78,
         port: 40001,
     });
-    engine.tick(10);
+    engine.step(Input::Tick { elapsed_ms: 10 });
     assert_eq!(engine.queued(), 0);
     // Due: the other server is next in the round.
-    engine.tick(7500);
+    engine.step(Input::Tick { elapsed_ms: 7500 });
     match drain(&mut engine).as_slice() {
         [Output::Query { route, id: 78, .. }] => match route {
             Route::Udp { remote, .. } => assert!(remote.same(&request(1, 0).servers[1])),
@@ -458,18 +521,18 @@ fn an_unusable_or_taken_draw_is_used_up_unsent() {
     // Port 5000 is excluded, port 80 is below 1024.
     for port in [5000, 80] {
         engine.step(Input::Entropy { id: 1, port });
-        engine.tick(0);
+        engine.step(Input::Tick { elapsed_ms: 0 });
         assert!(engine.draw.is_none());
         assert_eq!(engine.queued(), 0);
         assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].remaining, 2);
     }
     // A port another lookup has in flight is taken.
     engine.step(Input::Entropy { id: 1, port: 2000 });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
     engine.step(Input::Lookup(request(2, 100_000)));
     engine.step(Input::Entropy { id: 2, port: 2000 });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(engine.draw.is_none());
     assert_eq!(engine.queued(), 0);
 }
@@ -481,10 +544,10 @@ fn deadlines_and_used_up_work_finish_lookups() {
     engine.step(Input::Lookup(request(2, 1000)));
     engine.step(Input::Entropy { id: 5, port: 3000 });
     // Lookup 1 sends its one unit of work; lookup 2 waits for a draw.
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
     // Lookup 1 has no work left: the next tick finishes it.
-    engine.tick(200);
+    engine.step(Input::Tick { elapsed_ms: 200 });
     let out = drain(&mut engine);
     assert!(matches!(
         out.as_slice(),
@@ -493,7 +556,9 @@ fn deadlines_and_used_up_work_finish_lookups() {
             why: Failure::Exhausted
         }]
     ));
-    engine.tick(200_000);
+    engine.step(Input::Tick {
+        elapsed_ms: 200_000,
+    });
     let out = drain(&mut engine);
     assert!(matches!(
         out.as_slice(),
@@ -516,7 +581,7 @@ fn tcp_lookups_share_one_open_and_send_on_the_connection() {
     second.server_count = 1;
     engine.step(Input::Lookup(first));
     engine.step(Input::Lookup(second));
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     let out = drain(&mut engine);
     assert!(matches!(out.as_slice(), [Output::Connect { .. }]));
     assert_eq!(engine.opening(), 1);
@@ -533,7 +598,7 @@ fn tcp_lookups_share_one_open_and_send_on_the_connection() {
     }));
     assert_eq!(engine.opening(), 0);
     engine.step(Input::Entropy { id: 3, port: 0 });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [Output::Query {
@@ -544,7 +609,7 @@ fn tcp_lookups_share_one_open_and_send_on_the_connection() {
     ));
     // Lookup 1 used its two units of work (the open and the send), so the
     // next tick finishes it, and then its connection is idle.
-    engine.tick(1);
+    engine.step(Input::Tick { elapsed_ms: 1 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [
@@ -574,13 +639,13 @@ fn idle_client_connections_close_on_the_next_tick() {
         client: true,
         activity: 0,
     }));
-    engine.tick(1);
+    engine.step(Input::Tick { elapsed_ms: 1 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [Output::Close { key: 5 }]
     ));
     // The server connection waits out its idle time.
-    engine.tick(5000);
+    engine.step(Input::Tick { elapsed_ms: 5000 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [Output::Close { key: 4 }]
@@ -596,12 +661,12 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
     engine.step(Input::Lookup(request(1, 100)));
     let slot = engine.lookups.slot(0);
     engine.step(Input::Entropy { id: 7, port: 40000 });
-    engine.tick(0);
-    let held = match drain(&mut engine).as_slice() {
-        [query @ Output::Query { .. }] => *query,
-        _ => panic!("one query"),
-    };
-    engine.tick(100);
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    let mut sent = drain(&mut engine);
+    assert_eq!(sent.len(), 1);
+    let held = sent.remove(0);
+    assert!(matches!(held, Output::Query { .. }));
+    engine.step(Input::Tick { elapsed_ms: 100 });
     assert!(matches!(
         drain(&mut engine).as_slice(),
         [Output::Failed {
@@ -615,7 +680,7 @@ fn a_drained_query_keeps_its_question_after_its_slot_is_reused() {
     engine.step(Input::Lookup(other));
     assert_eq!(engine.lookups.slot(0), slot);
     engine.step(Input::Entropy { id: 8, port: 40001 });
-    engine.tick(0);
+    engine.step(Input::Tick { elapsed_ms: 0 });
     match drain(&mut engine).as_slice() {
         [Output::Query { question, .. }] => {
             assert_eq!(question.name.bytes(), other.question.name.bytes());
@@ -653,6 +718,7 @@ fn two_sources(first: Endpoint, second: Endpoint) -> Engine {
         work_limit: 2,
         sources: [first, second],
         source_count: 2,
+        unicast: [address_of(first), address_of(second)],
         ..config()
     })
     .expect("valid config")
@@ -679,7 +745,7 @@ fn a_udp_query_goes_from_a_source_of_the_servers_family() {
         let mut engine = two_sources(first, second);
         engine.step(Input::Lookup(request6(1, false)));
         engine.step(Input::Entropy { id: 9, port: 40000 });
-        engine.tick(0);
+        engine.step(Input::Tick { elapsed_ms: 0 });
         match drain(&mut engine).as_slice() {
             [
                 Output::Query {
@@ -707,7 +773,7 @@ fn a_tcp_open_goes_from_a_source_of_the_servers_family() {
     ] {
         let mut engine = two_sources(first, second);
         engine.step(Input::Lookup(request6(1, true)));
-        engine.tick(0);
+        engine.step(Input::Tick { elapsed_ms: 0 });
         match drain(&mut engine).as_slice() {
             [Output::Connect { local, remote }] => {
                 assert!(local.same(&endpoint6(1, 50000)));
@@ -730,7 +796,7 @@ fn no_source_of_the_servers_family_exhausts_the_lookup() {
             if draw {
                 engine.step(Input::Entropy { id: 9, port: 40000 });
             }
-            engine.tick(0);
+            engine.step(Input::Tick { elapsed_ms: 0 });
             assert!(matches!(
                 drain(&mut engine).as_slice(),
                 [Output::Failed {
@@ -742,4 +808,1444 @@ fn no_source_of_the_servers_family_exhausts_the_lookup() {
             assert_eq!(engine.retained(), 0);
         }
     }
+}
+
+#[test]
+fn a_tick_past_the_clock_limit_is_refused_and_changes_nothing() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Tick { elapsed_ms: 10 });
+    assert_eq!(engine.now(), 10);
+    let queued = engine.queued();
+    assert!(
+        engine
+            .step(Input::Tick {
+                elapsed_ms: CLOCK_LIMIT - 10
+            })
+            .is_none()
+    );
+    assert_eq!(engine.now(), 10);
+    assert_eq!(engine.lookups(), 1);
+    assert_eq!(engine.queued(), queued);
+    engine.step(Input::Tick {
+        elapsed_ms: CLOCK_LIMIT - 11,
+    });
+    assert_eq!(engine.now(), CLOCK_LIMIT - 1);
+    assert_eq!(engine.lookups(), 0);
+}
+
+#[test]
+fn a_size_fallback_applies_only_where_the_spec_allows_it() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let slot = engine.lookups.slot(0);
+    let retained = engine.retained();
+    let reduce = |size_bytes| Input::ReduceUdp {
+        handle: 1,
+        size_bytes,
+    };
+    // Not due yet, or an unknown handle: nothing changes.
+    for input in [
+        reduce(512),
+        Input::ReduceUdp {
+            handle: 2,
+            size_bytes: 512,
+        },
+    ] {
+        assert!(engine.step(input).is_none());
+        assert_eq!(engine.lookups.rows[slot].udp_size, 1232);
+    }
+    // Due, but below 512 or not below the offer: nothing changes.
+    engine.step(Input::Tick { elapsed_ms: 10_000 });
+    for size_bytes in [511, 1232, 1300] {
+        engine.step(reduce(size_bytes));
+        assert_eq!(engine.lookups.rows[slot].udp_size, 1232);
+        assert_eq!(engine.retained(), retained);
+    }
+    // Due, with a transmission in flight: the offer drops to 512 (this
+    // endpoint receives less than 1280) for one unit of work.
+    engine.step(reduce(512));
+    let row = &engine.lookups.rows[slot];
+    assert_eq!(row.udp_size, 512);
+    assert_eq!(row.remaining, 0);
+    assert_eq!(engine.retained(), retained - 2);
+}
+
+/// The octets of a received message, held in a `Vec`.
+struct Received(std::vec::Vec<u8>);
+
+impl message::Octets for Received {
+    fn octets(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+#[test]
+fn a_received_name_matches_through_pointers_and_without_case() {
+    // A header, then `WWW.Example.` at 12, then a name at 25 that is the
+    // label `www` and a pointer to `Example.` at 16 (RFC 1035 4.1.4).
+    let mut octets = std::vec![0u8; 12];
+    octets[2] = 0x86;
+    octets.extend_from_slice(b"\x03WWW\x07Example\x00");
+    octets.extend_from_slice(b"\x03www\xc0\x10");
+    let held = message::Message {
+        octets: Received(octets),
+        question_at: 12,
+        question_end: 25,
+        records: [message::Record::ZERO; 1],
+        answers: 0,
+        authorities: 0,
+        additionals: 0,
+    };
+    assert!(held.response() & held.authoritative() & held.truncated());
+    let www = name(&[b"www", b"example"]);
+    assert!(held.name_is(12, &www));
+    assert!(held.name_is(25, &www));
+    assert!(held.name_is(16, &name(&[b"example"])));
+    assert!(!held.name_is(25, &name(&[b"www", b"example", b"com"])));
+    assert!(!held.name_is(25, &name(&[b"web", b"example"])));
+    assert!(!held.name_is(12, &name(&[b"www"])));
+}
+
+#[test]
+fn the_extended_rcode_comes_from_the_opt_row_only() {
+    // RFC 6891 6.1.3: the 12-bit RCODE is OPT's TTL high octet above the
+    // header's four bits. The scan looks only at the additional rows.
+    let low = 4u8;
+    let high = 1u32;
+    let mut octets = std::vec![0u8; 12];
+    octets[3] = low;
+    let opt = message::Record {
+        kind: 41,
+        ttl: high << 24,
+        ..message::Record::ZERO
+    };
+    let plain = message::Record {
+        kind: 1,
+        ttl: 0x0700_0000,
+        ..message::Record::ZERO
+    };
+    let held = |records: [message::Record; 2], answers: u16, additionals: u16| message::Message {
+        octets: Received(octets.clone()),
+        question_at: 12,
+        question_end: 12,
+        records,
+        answers,
+        authorities: 0,
+        additionals,
+    };
+    let with_opt = held([plain, opt], 1, 1);
+    assert!(with_opt.has_opt());
+    assert_eq!(with_opt.full_rcode(), (high as u16) * 16 + low as u16);
+    // The same OPT row counted as an answer is not OPT.
+    let opt_as_answer = held([opt, plain], 1, 1);
+    assert!(!opt_as_answer.has_opt());
+    assert_eq!(opt_as_answer.full_rcode(), low as u16);
+}
+
+#[test]
+fn a_referral_is_ns_in_authority_without_soa_or_aa() {
+    // RFC 1034 4.3.1, RFC 2308 2.2: NS in the authority section with no
+    // SOA and AA clear. Only the authority rows count.
+    let row = |kind: u16| message::Record {
+        kind,
+        ..message::Record::ZERO
+    };
+    let held = |flags: u8, records: [message::Record; 3], answers: u16, authorities: u16| {
+        let mut octets = std::vec![0u8; 12];
+        octets[2] = flags;
+        message::Message {
+            octets: Received(octets),
+            question_at: 12,
+            question_end: 12,
+            records,
+            answers,
+            authorities,
+            additionals: 3 - answers - authorities,
+        }
+    };
+    let aa = 4u8;
+    assert!(held(0, [row(1), row(2), row(1)], 1, 1).referral());
+    assert!(!held(aa, [row(1), row(2), row(1)], 1, 1).referral());
+    assert!(!held(0, [row(2), row(6), row(1)], 0, 2).referral());
+    // NS as an answer or an additional row is not a referral.
+    assert!(!held(0, [row(2), row(1), row(2)], 1, 1).referral());
+    // SOA outside the authority section does not cancel one.
+    assert!(held(0, [row(6), row(2), row(6)], 1, 1).referral());
+}
+
+/// A reply to the query `two_sends` sends first: ID 77, from the first
+/// server to the source on port 40000, asking `WWW.example.` A IN.
+fn reply(id: u16, flags: u8, qtype: u8, size: usize) -> message::Message<Received, 1> {
+    let mut octets = std::vec![0u8; 12];
+    octets[0] = (id >> 8) as u8;
+    octets[1] = id as u8;
+    octets[2] = flags;
+    octets[5] = 1;
+    octets.extend_from_slice(b"\x03WWW\x07example\x00\x00");
+    octets.push(qtype);
+    octets.extend_from_slice(&[0, 1]);
+    octets.resize(size.max(octets.len()), 0);
+    message::Message {
+        octets: Received(octets),
+        question_at: 12,
+        question_end: 29,
+        records: [message::Record::ZERO; 1],
+        answers: 0,
+        authorities: 0,
+        additionals: 0,
+    }
+}
+
+#[test]
+fn a_reply_matches_its_route_id_question_and_offered_size() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let server = request(1, 0).servers[0];
+    let route = Route::Udp {
+        local,
+        remote: server,
+    };
+    let none = engine.lookups.count;
+    // RFC 5452 section 9.1: route, ID and question; QR set, OPCODE 0.
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x80, 1, 0)), 0);
+    assert_eq!(engine.reply_lookup(&route, &reply(78, 0x80, 1, 0)), none);
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x00, 1, 0)), none);
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x88, 1, 0)), none);
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x80, 28, 0)), none);
+    let other = Route::Udp {
+        local,
+        remote: request(1, 0).servers[1],
+    };
+    assert_eq!(engine.reply_lookup(&other, &reply(77, 0x80, 1, 0)), none);
+    // RFC 6891 section 6.2.3: within the 1232 octets the query offered.
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x80, 1, 1232)), 0);
+    assert_eq!(engine.reply_lookup(&route, &reply(77, 0x80, 1, 1233)), none);
+    // A TCP reply needs a live connection.
+    let tcp = Route::Tcp { key: 9 };
+    assert_eq!(engine.reply_lookup(&tcp, &reply(77, 0x80, 1, 0)), none);
+}
+
+/// The RTT cache row for `local`'s address and `remote`, if any.
+fn rtt_rows(engine: &Engine, local: &Endpoint, remote: &Endpoint) -> std::vec::Vec<(usize, u64)> {
+    let mut rows = std::vec::Vec::new();
+    for at in 0..engine.rtts.count {
+        let row = &engine.rtts.rows[engine.rtts.slot(at)];
+        if row.is_for(local, remote) {
+            rows.push((at, row.value));
+        }
+    }
+    rows
+}
+
+#[test]
+fn a_reply_to_the_one_transmission_on_its_route_updates_the_rtt_cache() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let server = request(1, 0).servers[0];
+    let route = Route::Udp {
+        local,
+        remote: server,
+    };
+    let slot = engine.lookups.slot(0);
+    engine.step(Input::Tick { elapsed_ms: 3000 });
+    // RFC 1035 section 7.2: TCP and a route with no transmission give no
+    // sample.
+    engine.record_rtt(slot, &Route::Tcp { key: 1 });
+    let other = Route::Udp {
+        local,
+        remote: request(1, 0).servers[1],
+    };
+    engine.record_rtt(slot, &other);
+    assert_eq!(engine.rtts.count, 0);
+    // The sample is the time since the send.
+    engine.record_rtt(slot, &route);
+    assert_eq!(rtt_rows(&engine, &local, &server), [(0, 3000)]);
+    assert_eq!(engine.predicted(&local, &server), 3000);
+    // A second sample is averaged with the remembered value, and the row
+    // for the pair is replaced, not added.
+    engine.step(Input::Tick { elapsed_ms: 1000 });
+    engine.record_rtt(slot, &route);
+    assert_eq!(rtt_rows(&engine, &local, &server), [(0, (3000 + 4000) / 2)]);
+    assert_eq!(engine.rtts.count, 1);
+}
+
+/// A lookup of `request(handle, ..)` with only its first server.
+fn one_server(handle: u64) -> Lookup<2> {
+    Lookup {
+        server_count: 1,
+        ..request(handle, 100_000)
+    }
+}
+
+#[test]
+fn two_transmissions_on_one_route_give_no_rtt_sample() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(one_server(1)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    // The retry goes to the same server from the same port, with another ID.
+    engine.step(Input::Tick { elapsed_ms: 7500 });
+    engine.step(Input::Entropy {
+        id: 78,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let slot = engine.lookups.slot(0);
+    assert_eq!(engine.lookups.rows[slot].attempt_count, 2);
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let server = request(1, 0).servers[0];
+    // RFC 1035 section 7.2: the reply could answer either, so no sample.
+    engine.record_rtt(
+        slot,
+        &Route::Udp {
+            local,
+            remote: server,
+        },
+    );
+    assert_eq!(engine.rtts.count, 0);
+}
+
+#[test]
+fn the_rtt_key_is_the_local_address_without_its_port() {
+    let mut engine = two_sends();
+    let server = request(1, 0).servers[0];
+    let mut first = config().sources[0];
+    first.port = 40000;
+    let mut second = first;
+    second.port = 40001;
+    engine.step(Input::Lookup(one_server(1)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let slot = engine.lookups.slot(0);
+    engine.step(Input::Tick { elapsed_ms: 2000 });
+    engine.record_rtt(
+        slot,
+        &Route::Udp {
+            local: first,
+            remote: server,
+        },
+    );
+    // The retry at 7500 ms goes from another port: each route has one
+    // transmission, so each gives a sample.
+    engine.step(Input::Tick { elapsed_ms: 5500 });
+    engine.step(Input::Entropy {
+        id: 78,
+        port: 40001,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    assert_eq!(engine.lookups.rows[slot].attempt_count, 2);
+    engine.step(Input::Tick { elapsed_ms: 1000 });
+    engine.record_rtt(
+        slot,
+        &Route::Udp {
+            local: second,
+            remote: server,
+        },
+    );
+    // One row for the address and server: the mean of 2000 and 1000,
+    // remembered with the second port.
+    assert_eq!(rtt_rows(&engine, &first, &server), [(0, 1500)]);
+    assert_eq!(engine.rtts.rows[engine.rtts.slot(0)].local.port, 40001);
+    assert_eq!(engine.rtts.count, 1);
+}
+
+#[test]
+fn a_full_rtt_cache_drops_its_oldest_row_for_a_new_pair() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(drain(&mut engine).len(), 1);
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let server = request(1, 0).servers[0];
+    // Fill the cache with other pairs; the first one pushed is the oldest.
+    for at in 0..RTT_ROWS {
+        let remote = Endpoint {
+            port: 1000 + at as u16,
+            ..endpoint(99, 0)
+        };
+        engine.rtts.push_front(Rtt {
+            local,
+            remote,
+            value: at as u64,
+        });
+    }
+    assert_eq!(engine.rtts.count, RTT_ROWS);
+    let oldest = Endpoint {
+        port: 1000,
+        ..endpoint(99, 0)
+    };
+    assert_eq!(rtt_rows(&engine, &local, &oldest).len(), 1);
+    let slot = engine.lookups.slot(0);
+    engine.step(Input::Tick { elapsed_ms: 2500 });
+    engine.record_rtt(
+        slot,
+        &Route::Udp {
+            local,
+            remote: server,
+        },
+    );
+    assert_eq!(engine.rtts.count, RTT_ROWS);
+    assert_eq!(rtt_rows(&engine, &local, &server), [(0, 2500)]);
+    assert!(rtt_rows(&engine, &local, &oldest).is_empty());
+}
+
+/// A reply header with flags `flags` (octet 2) and RCODE `low`, with an OPT
+/// row whose TTL carries the extended RCODE `high` when there is one.
+fn header_reply(flags: u8, low: u8, high: Option<u8>) -> message::Message<Received, 1> {
+    let mut octets = std::vec![0u8; 12];
+    octets[2] = flags;
+    octets[3] = low;
+    let (records, additionals) = match high {
+        Some(high) => (
+            [message::Record {
+                kind: 41,
+                ttl: u32::from(high) << 24,
+                ..message::Record::ZERO
+            }],
+            1,
+        ),
+        None => ([message::Record::ZERO], 0),
+    };
+    message::Message {
+        octets: Received(octets),
+        question_at: 12,
+        question_end: 12,
+        records,
+        answers: 0,
+        authorities: 0,
+        additionals,
+    }
+}
+
+#[test]
+fn the_reply_header_decides_truncation_extension_failures_and_server_faults() {
+    use reply::{HeaderAction, classify_header};
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    let udp = engine.lookups.rows[engine.lookups.slot(0)];
+    assert!(udp.edns & !udp.tcp);
+    let decide = |row: &Pending<2, 4>, flags: u8, low: u8, high: Option<u8>| {
+        classify_header(row, &header_reply(flags, low, high))
+    };
+    // RFC 2181 section 9: TC over UDP moves to TCP, even at the largest
+    // EDNS size (the responder may have a smaller UDP limit, RFC 6891
+    // sections 6.2.3 to 6.2.5); over TCP nothing larger is left.
+    assert!(matches!(decide(&udp, 0x82, 0, Some(0)), HeaderAction::Tcp));
+    let tcp = Pending { tcp: true, ..udp };
+    assert!(matches!(
+        decide(&tcp, 0x82, 0, Some(0)),
+        HeaderAction::Truncated
+    ));
+    let largest = Pending {
+        udp_size: 65535,
+        ..udp
+    };
+    assert!(matches!(
+        decide(&largest, 0x82, 0, Some(0)),
+        HeaderAction::Tcp
+    ));
+    // RFC 6891 sections 6.1.3 and 6.2.2: BADVERS, and FORMERR or NOTIMP
+    // without OPT to an EDNS query.
+    assert!(matches!(
+        decide(&udp, 0x80, 0, Some(1)),
+        HeaderAction::EdnsFailure
+    ));
+    assert!(matches!(
+        decide(&udp, 0x80, 1, None),
+        HeaderAction::EdnsFailure
+    ));
+    assert!(matches!(
+        decide(&udp, 0x80, 4, None),
+        HeaderAction::EdnsFailure
+    ));
+    let classic = Pending { edns: false, ..udp };
+    assert!(matches!(
+        decide(&classic, 0x80, 1, None),
+        HeaderAction::ServerFault
+    ));
+    // A lookup that requires EDNS fails on any reply without OPT.
+    let required = Pending {
+        request: Lookup {
+            edns: EdnsMode::Required,
+            ..udp.request
+        },
+        ..udp
+    };
+    assert!(matches!(
+        decide(&required, 0x80, 0, None),
+        HeaderAction::EdnsFailure
+    ));
+    // Other error RCODEs are server faults; NOERROR and NXDOMAIN go on to
+    // the answer section.
+    assert!(matches!(
+        decide(&udp, 0x80, 2, Some(0)),
+        HeaderAction::ServerFault
+    ));
+    assert!(matches!(
+        decide(&udp, 0x80, 0, Some(0)),
+        HeaderAction::Answer
+    ));
+    assert!(matches!(decide(&udp, 0x80, 3, None), HeaderAction::Answer));
+}
+
+/// The octets of a message with a 12-octet header whose third octet is
+/// `flags`, and `extra` octets after it.
+fn malformed_octets(flags: u8, extra: usize) -> Received {
+    let mut octets = std::vec![0u8; 12 + extra];
+    octets[0] = 0x12;
+    octets[1] = 0x34;
+    octets[2] = flags;
+    Received(octets)
+}
+
+/// The one response drained: its route, octets and OPT finding.
+fn one_response(engine: &mut Engine) -> (Route, std::vec::Vec<u8>, bool) {
+    let mut out = drain(engine);
+    assert_eq!(out.len(), 1);
+    match out.remove(0) {
+        Output::Respond {
+            route,
+            origin:
+                Origin::Malformed {
+                    octets,
+                    opt_present,
+                },
+        } => (route, octets.0, opt_present),
+        _ => panic!("a response"),
+    }
+}
+
+/// RFC 1035 section 4.1.1 and RFC 6891 section 7 (`Transition.malformed`):
+/// a query the codec could not decode gets FORMERR on the route it came
+/// by, with its octets handed back; a response, a short header, a
+/// non-listener, a client connection or a closed one get nothing.
+#[test]
+fn a_malformed_query_to_a_listener_gets_formerr_and_nothing_else_does() {
+    let listener = endpoint(1, 53);
+    let group = Endpoint {
+        addr: {
+            let mut addr = [0; 16];
+            addr[0] = 224;
+            addr[3] = 251;
+            addr
+        },
+        wide: false,
+        port: 5353,
+    };
+    let mut wide = [0; 16];
+    wide[0] = 0x20;
+    wide[1] = 0x01;
+    wide[15] = 1;
+    let mut config = Config {
+        listeners: [listener, group],
+        listener_count: 2,
+        ..config()
+    };
+    // A v6 address first, so the group reply must pick the v4 one.
+    config.unicast = [
+        Address {
+            addr: wide,
+            wide: true,
+        },
+        address(1),
+    ];
+    let mut engine = Engine::new(config).expect("valid config");
+    let peer = endpoint(9, 40000);
+    let udp = Route::Udp {
+        local: listener,
+        remote: peer,
+    };
+    engine.step(Input::Malformed {
+        route: udp,
+        octets: malformed_octets(0x00, 3),
+        opt_present: true,
+    });
+    let (route, octets, opt) = one_response(&mut engine);
+    assert!(route.same(&udp));
+    assert_eq!(octets.len(), 15);
+    assert!(opt);
+    // To the group: from the host's v4 address, with the group's port.
+    engine.step(Input::Malformed {
+        route: Route::Udp {
+            local: group,
+            remote: peer,
+        },
+        octets: malformed_octets(0x00, 0),
+        opt_present: false,
+    });
+    let (route, _, opt) = one_response(&mut engine);
+    assert!(!opt);
+    match route {
+        Route::Udp { local, remote } => {
+            assert!(local.same(&endpoint(1, 5353)));
+            assert!(remote.same(&peer));
+        }
+        Route::Tcp { .. } => panic!("udp"),
+    }
+    // A response, a short header and a datagram to another port: nothing.
+    for (route, octets) in [
+        (udp, malformed_octets(0x80, 0)),
+        (udp, Received(std::vec![0u8; 11])),
+        (
+            Route::Udp {
+                local: endpoint(1, 54),
+                remote: peer,
+            },
+            malformed_octets(0x00, 0),
+        ),
+    ] {
+        engine.step(Input::Malformed {
+            route,
+            octets,
+            opt_present: true,
+        });
+        assert!(drain(&mut engine).is_empty());
+    }
+    // TCP: a peer's connection to the listener gets FORMERR on it, and the
+    // message counts as activity; a client connection gets nothing.
+    engine.step(Input::Tick { elapsed_ms: 70 });
+    for (key, local, client) in [(4, listener, false), (5, endpoint(1, 40001), true)] {
+        engine.step(Input::Established(Connection {
+            key,
+            local,
+            remote: peer,
+            client,
+            activity: 0,
+        }));
+    }
+    engine.step(Input::Malformed {
+        route: Route::Tcp { key: 4 },
+        octets: malformed_octets(0x00, 0),
+        opt_present: false,
+    });
+    let (route, _, _) = one_response(&mut engine);
+    assert!(route.same(&Route::Tcp { key: 4 }));
+    assert_eq!(engine.connections[0].activity, 70);
+    for key in [5, 6] {
+        engine.step(Input::Malformed {
+            route: Route::Tcp { key },
+            octets: malformed_octets(0x00, 0),
+            opt_present: false,
+        });
+        assert!(drain(&mut engine).is_empty());
+    }
+}
+
+/// `two_sends` with lookup 1 sent once to its first server, at 1000 ms,
+/// its query still queued. Returns the lookup's slot.
+fn sent_once(engine: &mut Engine) -> usize {
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 77,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    engine.step(Input::Tick { elapsed_ms: 1000 });
+    assert_eq!(engine.queued(), 1);
+    engine.lookups.slot(0)
+}
+
+#[test]
+fn a_classic_retry_drops_the_queued_query_and_starts_a_round_without_opt() {
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    let before = engine.retained();
+    engine.retry_classic(slot);
+    let row = &engine.lookups.rows[slot];
+    assert_eq!(engine.queued(), 0);
+    assert_eq!(row.attempt_count, 0);
+    assert!(!row.edns);
+    assert_eq!(row.round_count, 0);
+    assert!(row.preferred.is_none());
+    assert_eq!(row.next, 1000);
+    // The query and one unit of work (two credits) are released.
+    assert_eq!(row.remaining, 0);
+    assert_eq!(engine.retained(), before - 3);
+    // With no work left the next retry spends nothing.
+    engine.retry_classic(slot);
+    assert_eq!(engine.retained(), before - 3);
+}
+
+#[test]
+fn a_tcp_retry_goes_to_the_server_that_truncated() {
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    let round = engine.lookups.rows[slot].round_count;
+    engine.retry_tcp(slot, 0);
+    let row = &engine.lookups.rows[slot];
+    assert_eq!(engine.queued(), 0);
+    assert!(row.tcp);
+    assert_eq!(row.preferred, Some(0));
+    assert_eq!(row.attempt_count, 0);
+    assert_eq!(row.round_count, round);
+    assert!(row.edns);
+    assert_eq!(row.next, 1000);
+    assert_eq!(row.remaining, 0);
+}
+
+#[test]
+fn a_failed_server_leaves_the_lookup_until_none_is_left() {
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    assert_eq!(engine.lookups.rows[slot].round_count, 1);
+    // Server 1 is still live: server 0 is removed and leaves the round,
+    // the queued query stays, and the lookup is due now.
+    engine.remove_server(0, slot, 0);
+    let row = &engine.lookups.rows[slot];
+    assert_eq!(row.removed, 1);
+    assert_eq!(row.round_count, 0);
+    assert_eq!(row.attempt_count, 1);
+    assert_eq!(row.next, 1000);
+    assert_eq!(row.remaining, 0);
+    assert_eq!(engine.queued(), 1);
+    // Removing the last live server fails the lookup.
+    engine.remove_server(0, slot, 1);
+    assert_eq!(engine.lookups(), 0);
+    match drain(&mut engine).as_slice() {
+        [
+            Output::Failed {
+                handle: 1,
+                why: Failure::NoServers,
+            },
+        ] => {}
+        _ => panic!("expected noServers alone"),
+    }
+}
+
+#[test]
+fn an_answered_transmission_leaves_the_lookup_and_its_queued_query_stays() {
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    let sent = engine.lookups.rows[slot].attempts[0];
+    // Another ID on the same route answers nothing.
+    engine.consume_attempt(slot, sent.route, sent.id ^ 1);
+    assert_eq!(engine.lookups.rows[slot].attempt_count, 1);
+    engine.consume_attempt(slot, sent.route, sent.id);
+    assert_eq!(engine.lookups.rows[slot].attempt_count, 0);
+    assert_eq!(engine.queued(), 1);
+    // The lookup fails; its query no longer names a transmission of it,
+    // so it stays queued (`clearQueries`) and still asks its question.
+    engine.remove_server(0, slot, 0);
+    engine.remove_server(0, slot, 1);
+    assert_eq!(engine.lookups(), 0);
+    let asked = request(1, 100_000).question;
+    match drain(&mut engine).as_slice() {
+        [
+            Output::Query {
+                route,
+                id,
+                question,
+                ..
+            },
+            Output::Failed {
+                handle: 1,
+                why: Failure::NoServers,
+            },
+        ] => {
+            assert!(route.same(&sent.route));
+            assert_eq!(*id, sent.id);
+            assert_eq!(question.name.bytes(), asked.name.bytes());
+            assert_eq!(
+                (question.qtype, question.qclass),
+                (asked.qtype, asked.qclass)
+            );
+        }
+        _ => panic!("expected the orphaned query, then noServers"),
+    }
+}
+
+#[test]
+fn leaving_the_round_keeps_the_other_entries_in_order() {
+    let mut row = lookup::empty::<4, 4>();
+    row.request.server_count = 4;
+    row.round = [3, 1, 2, 0];
+    row.round_count = 3;
+    lookup::leave_round(&mut row, 1);
+    assert_eq!(row.round_count, 2);
+    assert_eq!(&row.round[..2], &[3, 2]);
+    // A server not in the round leaves it as it was.
+    lookup::leave_round(&mut row, 0);
+    assert_eq!(row.round_count, 2);
+    assert_eq!(&row.round[..2], &[3, 2]);
+    // Every other live server was tried: 2 and 3 are in the round, 0 is
+    // removed.
+    row.removed = 1;
+    assert!(lookup::others_tried(&row, 1));
+    assert!(!lookup::others_tried(&row, 3));
+    assert!(lookup::others_live(&row, 1));
+    row.removed = 0b1101;
+    assert!(!lookup::others_live(&row, 1));
+    assert!(lookup::others_live(&row, 0));
+}
+
+/// A query with header octet 2 `flags`, QDCOUNT `questions`, one question
+/// `example.` of QTYPE `qtype` (when `questions` is not 0), and the
+/// additional rows `extra`, padded to `size` octets.
+fn query(
+    flags: u8,
+    questions: u8,
+    qtype: u16,
+    extra: [message::Record; 2],
+    additionals: u16,
+    size: usize,
+) -> message::Message<Received, 2> {
+    let mut octets = std::vec![0u8; 12];
+    octets[2] = flags;
+    octets[5] = questions;
+    let mut end = 12;
+    if questions > 0 {
+        octets.extend_from_slice(b"\x07example\x00");
+        octets.extend_from_slice(&qtype.to_be_bytes());
+        octets.extend_from_slice(&[0, 1]);
+        end = octets.len() as u16;
+    }
+    octets.resize(size.max(octets.len()), 0);
+    message::Message {
+        octets: Received(octets),
+        question_at: 12,
+        question_end: end,
+        records: extra,
+        answers: 0,
+        authorities: 0,
+        additionals,
+    }
+}
+
+#[test]
+fn a_query_gets_an_immediate_error_in_the_spec_order() {
+    let opt = |version: u32| message::Record {
+        kind: 41,
+        ttl: version << 16,
+        ..message::Record::ZERO
+    };
+    let none = [message::Record::ZERO; 2];
+    let one = [opt(0), message::Record::ZERO];
+    // A standard query with one question and at most one OPT of version 0.
+    assert_eq!(query(0, 1, 1, none, 0, 0).immediate_error(), None);
+    assert_eq!(query(0, 1, 1, one, 1, 0).immediate_error(), None);
+    // Two OPT rows: FORMERR before anything else, even a bad version.
+    assert_eq!(
+        query(0, 1, 1, [opt(1), opt(0)], 2, 0).immediate_error(),
+        Some(1)
+    );
+    // Two questions in a standard query: FORMERR before BADVERS.
+    assert_eq!(
+        query(0, 2, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),
+        Some(1)
+    );
+    // EDNS version 1: BADVERS, also for another opcode.
+    assert_eq!(
+        query(0, 1, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),
+        Some(16)
+    );
+    assert_eq!(
+        query(2 << 3, 2, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),
+        Some(16)
+    );
+    // Opcode 2 (STATUS): NOTIMP, whatever the question count.
+    assert_eq!(query(2 << 3, 2, 1, none, 0, 0).immediate_error(), Some(4));
+    // No question: FORMERR.
+    assert_eq!(query(0, 0, 1, none, 0, 0).immediate_error(), Some(1));
+    // A zone transfer (AXFR 252, IXFR 251): REFUSED.
+    assert_eq!(query(0, 1, 252, none, 0, 0).immediate_error(), Some(5));
+    assert_eq!(query(0, 1, 251, none, 0, 0).immediate_error(), Some(5));
+}
+
+#[test]
+fn a_udp_query_fits_512_octets_or_the_receive_size_with_opt() {
+    let engine = Engine::new(config()).expect("valid config");
+    let udp = Route::Udp {
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+    };
+    let tcp = Route::Tcp { key: 3 };
+    let none = [message::Record::ZERO; 2];
+    let opt = [
+        message::Record {
+            kind: 41,
+            ..message::Record::ZERO
+        },
+        message::Record::ZERO,
+    ];
+    assert!(engine.server_size_ok(&udp, &query(0, 1, 1, none, 0, 512), 512));
+    assert!(!engine.server_size_ok(&udp, &query(0, 1, 1, none, 0, 513), 513));
+    // With OPT, up to this host's receive size (1232 in `config`).
+    assert!(engine.server_size_ok(&udp, &query(0, 1, 1, opt, 1, 1232), 1232));
+    assert!(!engine.server_size_ok(&udp, &query(0, 1, 1, opt, 1, 1233), 1233));
+    // What the server does with each, given whether the held questions
+    // are full. The engine has no listener, so it drops everything.
+    let plain = query(0, 1, 1, none, 0, 40);
+    assert_eq!(
+        engine.server_action(&udp, &plain, 40, false),
+        server::ServerAction::Drop
+    );
+    let listening = Engine::new(Config {
+        listeners: [endpoint(1, 53), Endpoint::ZERO],
+        listener_count: 1,
+        ..config()
+    })
+    .expect("valid config");
+    assert_eq!(
+        listening.server_action(&udp, &plain, 40, false),
+        server::ServerAction::Keep
+    );
+    // Full: dropped over UDP; a TCP query is refused (but this TCP key is
+    // not a connection to the listener, so it is not for the server).
+    assert_eq!(
+        listening.server_action(&udp, &plain, 40, true),
+        server::ServerAction::Drop
+    );
+    assert_eq!(
+        listening.server_action(&tcp, &plain, 40, true),
+        server::ServerAction::Drop
+    );
+    // A TCP query on a connection a peer opened to the listener is kept,
+    // and refused with SERVFAIL when full.
+    let mut serving = listening;
+    serving.step(Input::Established(Connection {
+        key: 3,
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+        client: false,
+        activity: 0,
+    }));
+    assert_eq!(
+        serving.server_action(&tcp, &plain, 40, false),
+        server::ServerAction::Keep
+    );
+    assert_eq!(
+        serving.server_action(&tcp, &plain, 40, true),
+        server::ServerAction::Respond { rcode: 2 }
+    );
+    let listening = serving;
+    // An immediate error is returned whether or not the table is full.
+    let axfr = query(0, 1, 252, none, 0, 40);
+    assert_eq!(
+        listening.server_action(&udp, &axfr, 40, true),
+        server::ServerAction::Respond { rcode: 5 }
+    );
+    // Too large: dropped before the error is looked at.
+    assert_eq!(
+        listening.server_action(&udp, &axfr, 513, false),
+        server::ServerAction::Drop
+    );
+    // TCP takes any framed message.
+    assert!(engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 65535), 65535));
+    assert!(!engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 0), 65536));
+}
+
+/// A held question in the table, as `keepQuestion` leaves it; `mark` is the
+/// query's first octet, to tell the rows apart.
+fn hold(engine: &mut Engine, handle: u64, route: Route, deadline: u64, mark: u8) {
+    let mut query = malformed_octets(0, 0);
+    query.0[0] = mark;
+    let row = Asked {
+        handle,
+        route,
+        query,
+        deadline,
+    };
+    assert!(engine.asked.push(row).is_ok());
+}
+
+/// The responses drained: route, the first octet of the query each
+/// answers, and its RCODE.
+fn held_replies(engine: &mut Engine) -> std::vec::Vec<(Route, u8, u16)> {
+    drain(engine)
+        .into_iter()
+        .map(|out| match out {
+            Output::Respond {
+                route,
+                origin: Origin::Query { octets, rcode },
+            } => (route, octets.0[0], rcode),
+            _ => panic!("a reply to a held question"),
+        })
+        .collect()
+}
+
+/// `Transition.answer` and `staleAnswer` (RFC 1034 section 4.3.2): the
+/// application's answer to a live, connected held question queues its
+/// reply (REFUSED: the engine holds no zone) and drops the row; any other
+/// handle, a second answer, or an expired question change nothing.
+#[test]
+fn the_application_answers_a_live_held_question_once() {
+    let mut engine = Engine::new(config()).expect("valid config");
+    let route = Route::Udp {
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+    };
+    hold(&mut engine, 3, route, 100, 0xa3);
+    hold(&mut engine, 4, route, 0, 0xa4);
+    assert_eq!(engine.retained(), 2);
+    assert!(engine.step(Input::Answer { handle: 7 }).is_none());
+    assert_eq!((engine.held(), engine.queued()), (2, 0));
+    // Handle 4 expired at 0, so it is not answered.
+    assert!(engine.step(Input::Answer { handle: 4 }).is_none());
+    assert_eq!((engine.held(), engine.queued()), (2, 0));
+    assert!(engine.step(Input::Answer { handle: 3 }).is_none());
+    assert_eq!(engine.held(), 1);
+    let replies = held_replies(&mut engine);
+    assert!(matches!(replies.as_slice(), [(r, 0xa3, REFUSED)] if r.same(&route)));
+    assert!(engine.step(Input::Answer { handle: 3 }).is_none());
+    assert_eq!((engine.held(), engine.queued()), (1, 0));
+}
+
+/// `expireAsked`, `AnswerAll` and `loseConnection` (RFC 7766 sections
+/// 6.2.1.1 and 6.2.4): a tick gives SERVFAIL to each held question past
+/// its deadline and answers the others, oldest first, touching their
+/// connection; a lost connection takes its held questions with it, with
+/// no reply.
+#[test]
+fn a_tick_expires_or_answers_every_held_question() {
+    let mut engine = Engine::new(config()).expect("valid config");
+    let udp = Route::Udp {
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+    };
+    let served = |key| Connection {
+        key,
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40001),
+        client: false,
+        activity: 0,
+    };
+    engine.step(Input::Established(served(1)));
+    engine.step(Input::Established(served(2)));
+    hold(&mut engine, 0, Route::Tcp { key: 1 }, 50, 0xb0);
+    hold(&mut engine, 1, udp, 10, 0xb1);
+    hold(&mut engine, 2, Route::Tcp { key: 2 }, 50, 0xb2);
+    hold(&mut engine, 3, Route::Tcp { key: 1 }, 10, 0xb3);
+    // Connection 2 goes, and its question with it.
+    engine.step(Input::Closed { key: 2 });
+    assert_eq!((engine.held(), engine.queued()), (3, 0));
+    engine.step(Input::Tick { elapsed_ms: 20 });
+    assert_eq!(engine.held(), 0);
+    let replies = held_replies(&mut engine);
+    let expected = [
+        (udp, 0xb1, SERVFAIL),
+        (Route::Tcp { key: 1 }, 0xb3, SERVFAIL),
+    ];
+    assert_eq!(replies.len(), 3);
+    for (got, want) in replies.iter().zip(expected.iter()) {
+        assert!(got.0.same(&want.0) & (got.1 == want.1) & (got.2 == want.2));
+    }
+    assert!(replies[2].0.same(&Route::Tcp { key: 1 }) & (replies[2].1 == 0xb0));
+    assert_eq!(replies[2].2, REFUSED);
+    // The answer was a complete message on connection 1: it is activity.
+    assert_eq!(engine.connections[0].activity, 20);
+}
+
+/// `Receive` with QR clear (RFC 1035 section 4.2, RFC 7766 section
+/// 6.2.1.1): a query to a listener is held under the next handle until
+/// `server_hold_ms` from now, and the application's answer goes back on
+/// the route it came by; an immediate error is answered at once; with
+/// `held_max` questions held, a UDP query is dropped and a TCP one gets
+/// SERVFAIL.
+#[test]
+fn a_query_to_a_listener_is_held_answered_at_once_or_refused_when_full() {
+    let mut engine = Engine::new(Config {
+        listeners: [endpoint(1, 53), Endpoint::ZERO],
+        listener_count: 1,
+        held_max: 1,
+        ..config()
+    })
+    .expect("valid config");
+    let udp = Route::Udp {
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+    };
+    let none = [message::Record::ZERO; 2];
+    let mut plain = query(0, 1, 1, none, 0, 40);
+    plain.octets.0[0] = 0xc1;
+    engine.serve_query(udp, plain, 40);
+    assert_eq!(
+        (engine.held(), engine.queued(), engine.next_handle),
+        (1, 0, 1)
+    );
+    assert_eq!(engine.asked.pop().map(|row| row.deadline), Some(5000));
+    hold(&mut engine, 0, udp, 5000, 0xc1);
+    // An AXFR query is answered at once with REFUSED (5, `immediateError`).
+    engine.serve_query(udp, query(0, 1, 252, none, 0, 40), 40);
+    assert_eq!(engine.queued(), 1);
+    match drain(&mut engine).remove(0) {
+        Output::Respond {
+            route,
+            origin: Origin::Query { rcode, .. },
+        } => assert!(route.same(&udp) & (rcode == 5)),
+        _ => panic!("an immediate error"),
+    }
+    // Full (one held of one): a UDP query is dropped.
+    engine.serve_query(udp, query(0, 1, 1, none, 0, 40), 40);
+    assert_eq!(
+        (engine.held(), engine.queued(), engine.next_handle),
+        (1, 0, 1)
+    );
+    // The held question is answered on its route.
+    engine.step(Input::Answer { handle: 0 });
+    let replies = held_replies(&mut engine);
+    assert!(matches!(replies.as_slice(), [(r, 0xc1, REFUSED)] if r.same(&udp)));
+    // A TCP query on a connection to the listener, while full, gets SERVFAIL.
+    hold(&mut engine, 1, udp, 5000, 0xc2);
+    engine.step(Input::Established(Connection {
+        key: 3,
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40001),
+        client: false,
+        activity: 0,
+    }));
+    let tcp = Route::Tcp { key: 3 };
+    engine.serve_query(tcp, query(0, 1, 1, none, 0, 40), 40);
+    match drain(&mut engine).remove(0) {
+        Output::Respond {
+            route,
+            origin: Origin::Query { rcode, .. },
+        } => assert!(route.same(&tcp) & (rcode == SERVFAIL)),
+        _ => panic!("SERVFAIL"),
+    }
+}
+
+/// `wake`: nothing to do is no wake; a queued output is now; a lookup
+/// wakes at its due time or deadline, a TCP lookup waiting for its open at
+/// the open's timeout; a held question is now; an idle server connection
+/// at its close time, saturating at `u64::MAX`; a busy one not at all.
+#[test]
+fn the_wake_is_the_earliest_time_work_is_due() {
+    let mut engine = two_sends();
+    assert_eq!(engine.wake(), None);
+    // A UDP lookup is due at once.
+    engine.step(Input::Lookup(request(1, 900)));
+    assert_eq!(engine.wake(), Some(0));
+    engine.step(Input::Entropy { id: 7, port: 40000 });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    // The query is queued: now.
+    assert_eq!(engine.wake(), Some(0));
+    drain(&mut engine);
+    // Sent: due again at the retry time, which is before the deadline.
+    let after_send = engine.wake().expect("a lookup is live");
+    assert!((after_send > 0) & (after_send <= 900));
+    let mut late = request(2, 50);
+    late.question.qtype = 28;
+    engine.step(Input::Lookup(late));
+    engine.step(Input::Tick { elapsed_ms: 1 });
+    drain(&mut engine);
+    // Lookup 2 had no draw at tick 1, so it is still due from its
+    // admission at time 0.
+    assert_eq!(engine.wake(), Some(0));
+
+    // A TCP lookup with its open pending wakes at the open's timeout.
+    let mut engine = two_sends();
+    let mut tcp = request(3, 100_000);
+    tcp.tcp_first = true;
+    tcp.server_count = 1;
+    engine.step(Input::Lookup(tcp));
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    drain(&mut engine);
+    assert_eq!(engine.opening(), 1);
+    assert_eq!(engine.wake(), Some(10000));
+
+    // An idle server connection wakes at activity plus its idle time; a
+    // held question on it keeps it from closing and wakes now.
+    let mut engine = Engine::new(config()).expect("valid config");
+    let served = Connection {
+        key: 4,
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+        client: false,
+        activity: 7,
+    };
+    engine.step(Input::Established(served));
+    assert_eq!(engine.wake(), Some(5007));
+    engine.step(Input::ServerIdlePolicy {
+        milliseconds: u64::MAX,
+    });
+    assert_eq!(engine.wake(), Some(u64::MAX));
+    hold(&mut engine, 0, Route::Tcp { key: 4 }, 50, 0xb0);
+    assert_eq!(engine.wake(), Some(0));
+    assert_eq!(engine.held(), 1);
+}
+
+/// Two names placed at the given offsets of one buffer, with filler
+/// octets around them, so the reads start away from 0.
+fn placed(first: &Name, second: &Name) -> (std::vec::Vec<u8>, usize, usize) {
+    let mut octets = std::vec![0xee, 0x41];
+    let a = octets.len();
+    octets.extend_from_slice(first.bytes());
+    octets.push(0x5a);
+    let b = octets.len();
+    octets.extend_from_slice(second.bytes());
+    octets.push(0x07);
+    (octets, a, b)
+}
+
+#[test]
+fn flat_names_compare_without_case_label_by_label() {
+    let www = name(&[b"www", b"Example", b"COM"]);
+    let cases = [
+        (name(&[b"WWW", b"example", b"com"]), true),
+        (name(&[b"www", b"example", b"con"]), false),
+        (name(&[b"www", b"example"]), false),
+        (name(&[b"www", b"example", b"com", b"x"]), false),
+        (name(&[b"wwwexample", b"com"]), false),
+        (name(&[b"www@", b"example", b"com"]), false),
+        (Name::ROOT, false),
+    ];
+    for (other, same) in cases {
+        let (octets, a, b) = placed(&www, &other);
+        assert_eq!(zones::same_name(&octets, a, &octets, b), same);
+        assert_eq!(zones::same_name(&octets, b, &octets, a), same);
+        assert_eq!(zones::same_name(www.bytes(), 0, other.bytes(), 0), same);
+    }
+    // '@' (0x40) and '`' (0x60) are not letters: they fold to themselves.
+    let at = name(&[b"a@"]);
+    let tick = name(&[b"a`"]);
+    assert!(!zones::same_name(at.bytes(), 0, tick.bytes(), 0));
+    assert!(zones::same_name(
+        Name::ROOT.bytes(),
+        0,
+        Name::ROOT.bytes(),
+        0
+    ));
+}
+
+#[test]
+fn a_flat_name_is_valid_with_short_labels_and_255_octets_at_most() {
+    let mut long = std::vec![0xee];
+    long.push(64);
+    long.extend_from_slice(&[b'a'; 64]);
+    long.push(0);
+    assert!(!zones::valid_name(&long, 1));
+    assert_eq!(zones::name_end(&long, 1), long.len());
+    let mut edge = std::vec![0xee];
+    edge.push(63);
+    edge.extend_from_slice(&[b'a'; 63]);
+    edge.push(0);
+    assert!(zones::valid_name(&edge, 1));
+    assert_eq!(zones::name_end(&edge, 1), edge.len());
+    // Four labels of 63 octets and one of 1: 4 * 64 + 2 + 1 = 259 octets.
+    // Three of 63 and one of 61: 3 * 64 + 62 + 1 = 255, the most allowed.
+    for (last, valid) in [(61usize, true), (62, false)] {
+        let mut name = std::vec![];
+        for _ in 0..3 {
+            name.push(63);
+            name.extend_from_slice(&[b'b'; 63]);
+        }
+        name.push(last as u8);
+        name.extend(core::iter::repeat_n(b'c', last));
+        name.push(0);
+        assert_eq!(zones::valid_name(&name, 0), valid);
+        assert_eq!(zones::name_end(&name, 0), name.len());
+    }
+    assert!(zones::valid_name(Name::ROOT.bytes(), 0));
+    // A name the octets cut off before its root is not valid.
+    assert!(!zones::valid_name(&[3, b'w', b'w', b'w'], 0));
+}
+
+/// One record in the zone set's layout: owner, TYPE, CLASS, TTL, a
+/// 4-octet RDATA length, RDATA.
+fn zone_record(owner: &Name, kind: u16, class: u16, ttl: u32, rdata: &[u8]) -> std::vec::Vec<u8> {
+    let mut out = owner.bytes().to_vec();
+    out.extend_from_slice(&kind.to_be_bytes());
+    out.extend_from_slice(&class.to_be_bytes());
+    out.extend_from_slice(&ttl.to_be_bytes());
+    out.extend_from_slice(&(rdata.len() as u32).to_be_bytes());
+    out.extend_from_slice(rdata);
+    out
+}
+
+#[test]
+fn a_zone_record_has_a_valid_owner_the_zone_class_a_ttl_and_a_data_type() {
+    let origin = name(&[b"example", b"com"]);
+    let www = name(&[b"WWW", b"example", b"com"]);
+    let check = |owner: &Name, kind: u16, class: u16, ttl: u32| {
+        let mut octets = origin.bytes().to_vec();
+        let at = octets.len();
+        octets.extend(zone_record(owner, kind, class, ttl, &[192, 0, 2, 1]));
+        zones::record_fields_ok(&octets, at, 0, 1)
+    };
+    assert!(check(&www, 1, 1, 3600));
+    assert!(check(&origin, 2, 1, 0x7fff_ffff));
+    assert!(!check(&name(&[b"www", b"example", b"org"]), 1, 1, 3600));
+    assert!(!check(&www, 1, 3, 3600));
+    assert!(!check(&www, 1, 1, 0x8000_0000));
+    assert!(!check(&www, 41, 1, 3600));
+    for meta in 251..=255 {
+        assert!(!check(&www, meta, 1, 3600));
+    }
+    assert!(check(&www, 250, 1, 3600));
+    assert!(check(&www, 256, 1, 3600));
+    // An owner with a 64-octet label is not valid.
+    let mut octets = origin.bytes().to_vec();
+    let at = octets.len();
+    octets.push(64);
+    octets.extend_from_slice(&[b'a'; 64]);
+    octets.extend_from_slice(origin.bytes());
+    octets.extend_from_slice(&[0, 1, 0, 1, 0, 0, 0, 60, 0, 0, 0, 0]);
+    assert!(!zones::record_fields_ok(&octets, at, 0, 1));
+}
+
+/// One zone in the zone set's layout: origin, CLASS, primary, record
+/// count, records.
+fn zone_octets(
+    origin: &Name,
+    class: u16,
+    primary: &Name,
+    records: &[std::vec::Vec<u8>],
+) -> std::vec::Vec<u8> {
+    let mut out = origin.bytes().to_vec();
+    out.extend_from_slice(&class.to_be_bytes());
+    out.extend_from_slice(primary.bytes());
+    out.extend_from_slice(&(records.len() as u32).to_be_bytes());
+    for record in records {
+        out.extend_from_slice(record);
+    }
+    out
+}
+
+#[test]
+fn a_zone_header_and_every_record_pass_the_field_checks() {
+    let origin = name(&[b"example", b"com"]);
+    let primary = name(&[b"ns1", b"example", b"com"]);
+    let ns = zone_record(&origin, 2, 1, 3600, primary.bytes());
+    let www = zone_record(
+        &name(&[b"www", b"example", b"com"]),
+        1,
+        1,
+        60,
+        &[192, 0, 2, 1],
+    );
+    let wrong = zone_record(
+        &name(&[b"www", b"example", b"org"]),
+        1,
+        1,
+        60,
+        &[192, 0, 2, 1],
+    );
+    let zone = zone_octets(&origin, 1, &primary, &[ns.clone(), www.clone()]);
+    assert!(zones::zone_fields_ok(&zone, 0));
+    let mut placed = std::vec![0x11, 0x22, 0x33];
+    placed.extend_from_slice(&zone);
+    assert!(zones::zone_fields_ok(&placed, 3));
+    let first = origin.bytes().len() + 2 + primary.bytes().len() + 4;
+    assert_eq!(zones::record_end(&zone, first), first + ns.len());
+    assert_eq!(zones::record_end(&zone, first + ns.len()), zone.len());
+    // The last record is the one that fails.
+    let bad = zone_octets(&origin, 1, &primary, &[ns.clone(), www.clone(), wrong]);
+    assert!(!zones::zone_fields_ok(&bad, 0));
+    // The count says how many records are read: one fewer skips it.
+    let mut short = bad.clone();
+    let count_at = first - 4;
+    short[count_at + 3] = 2;
+    assert!(zones::zone_fields_ok(&short, 0));
+    assert!(!zones::zone_fields_ok(
+        &zone_octets(&origin, 255, &primary, &[]),
+        0
+    ));
+    assert!(!zones::zone_fields_ok(
+        &zone_octets(&origin, 1, &name(&[b"EXAMPLE", b"com"]), &[]),
+        0
+    ));
+    assert!(zones::zone_fields_ok(
+        &zone_octets(&origin, 1, &primary, &[]),
+        0
+    ));
+    let mut long_primary = origin.bytes().to_vec();
+    long_primary.extend_from_slice(&[0, 1]);
+    long_primary.push(64);
+    long_primary.extend_from_slice(&[b'n'; 64]);
+    long_primary.push(0);
+    long_primary.extend_from_slice(&[0, 0, 0, 0]);
+    assert!(!zones::zone_fields_ok(&long_primary, 0));
+}
+
+#[test]
+fn a_zone_has_an_apex_ns_only_if_a_record_of_type_ns_is_owned_by_the_origin() {
+    let origin = name(&[b"Example", b"com"]);
+    let primary = name(&[b"ns1", b"example", b"com"]);
+    let first = origin.bytes().len() + 2 + primary.bytes().len() + 4;
+    let apex_ns = zone_record(&name(&[b"example", b"COM"]), 2, 1, 3600, primary.bytes());
+    let below_ns = zone_record(
+        &name(&[b"sub", b"example", b"com"]),
+        2,
+        1,
+        3600,
+        primary.bytes(),
+    );
+    let apex_a = zone_record(&origin, 1, 1, 3600, &[192, 0, 2, 1]);
+    let check = |records: &[std::vec::Vec<u8>]| {
+        let zone = zone_octets(&origin, 1, &primary, records);
+        zones::has_apex_ns(&zone, first, records.len() as u32, 0)
+    };
+    assert!(check(core::slice::from_ref(&apex_ns)));
+    assert!(check(&[apex_a.clone(), below_ns.clone(), apex_ns.clone()]));
+    assert!(!check(&[apex_a.clone(), below_ns.clone()]));
+    assert!(!check(&[]));
+    // A count that stops before the apex NS does not see it.
+    let zone = zone_octets(&origin, 1, &primary, &[apex_a, apex_ns]);
+    assert!(!zones::has_apex_ns(&zone, first, 1, 0));
+}
+
+#[test]
+fn a_flat_name_is_below_its_ancestors_only() {
+    let www = name(&[b"www", b"Example", b"com"]);
+    let cases = [
+        (Name::ROOT, true),
+        (name(&[b"COM"]), true),
+        (name(&[b"example", b"com"]), true),
+        (name(&[b"WWW", b"example", b"com"]), true),
+        (name(&[b"xample", b"com"]), false),
+        (name(&[b"ample", b"com"]), false),
+        (name(&[b"example", b"org"]), false),
+        (name(&[b"a", b"www", b"example", b"com"]), false),
+    ];
+    for (parent, is_below) in cases {
+        let (octets, a, b) = placed(&www, &parent);
+        assert_eq!(zones::below(&octets, a, &octets, b), is_below);
+        assert_eq!(zones::below(www.bytes(), 0, parent.bytes(), 0), is_below);
+    }
+    assert!(zones::below(Name::ROOT.bytes(), 0, Name::ROOT.bytes(), 0));
+    assert!(!zones::below(
+        Name::ROOT.bytes(),
+        0,
+        name(&[b"com"]).bytes(),
+        0
+    ));
 }
