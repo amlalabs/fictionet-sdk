@@ -1,4 +1,5 @@
 import TcpEngineRefines.DecorateFlags
+import TcpEngineRefines.Events.Recent
 
 /-! # Segment acceptance (RFC 9293 section 3.10.7.4, table six)
 
@@ -9,10 +10,12 @@ related TCB (`TcbRel`) and the segment's view (`segment`):
   (RFC 7323 section 2.4, rule 1). Receive positions are the spec's plus
   `2^32`, so the right edge less RCV.NXT is the spec's difference.
 - `segment_length_spec`: `segment_length` is `TcpSpec.segmentLength`
-  (RFC 9293 section 3.4: the text, plus one for SYN, plus one for FIN).
-- `acceptable_spec`: both sides of the acceptability test. The engine's
-  answer is `true` exactly when `TcpSpec.acceptable` holds of the spec TCB
-  and the segment, in all four cases of the table.
+  (RFC 9293 section 3.4: the text, plus one for SYN, plus one for FIN),
+  with a text of `2^33` octets or more counted by `longText`.
+- `acceptable_spec`: both sides of the acceptability test, for an arrival
+  of any length. The engine's answer is `true` exactly when
+  `TcpSpec.acceptable` holds of the spec TCB and the segment, in all four
+  cases of the table.
 
 `RecvBounds` names the facts about the receive side these reads need for
 their 64-bit arithmetic: RCV.NXT is at least the spec's 0 (the engine
@@ -20,9 +23,7 @@ keeps it at or above `RECEIVE_BASE = 2^32`, so the lift is the spec's), it
 stays below the work margin (`Engine.Spent`'s receive clause gives
 `rcvNext + 2^32 < horizon - 2^32 < 2^63`), and the honored window is below
 `2^32` (`Tcb.WindowFits` with `receive_capacity < 2^32`, which `valid`
-requires). The arrival's text is below `2^32` octets: an IPv6 jumbogram's
-payload length is a 32-bit field (RFC 2675 section 2), and nothing longer
-reaches TCP.
+requires). The arrival's text may have any length the model admits.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -85,26 +86,112 @@ theorem add_ok (x y : U64) (h : x.val + y.val < 2 ^ 64) :
   obtain ⟨z, hz, hv⟩ := TableProofs.ok_of_spec (U64.add_spec (x := x) (y := y) (by scalar_tac))
   exact ⟨z, hz, hv⟩
 
-/-- RFC 9293 section 3.4 (`TcpSpec.segmentLength`): the text, then one for
-SYN and one for FIN. -/
-theorem segment_length_spec (W : World B S) (p : types.Segment B)
-    (exact : PayloadExact W.view p.payload) (small : (payload W.view p.payload).length < 2 ^ 32) :
-    ∃ n, rules.segment_length W.asRef p = ok n ∧
-      n.val = TcpSpec.segmentLength (segment W.view p) := by
+/-! ## The text length (`text_length`, `LONG`)
+
+`text_length` counts a text of `2^33` octets or more as `2^33` plus its
+length modulo `2^32` (`longText`). The receive tests read lengths only
+through it. Every one of them answers for such a text as for its true
+length, because a lifted position is within `2^31` of RCV.NXT and the
+honored window is below `2^32` (`RecvBounds`): the text then ends past the
+honored right edge either way. The wire value of SEG.SEQ + SEG.LEN is kept
+(`longText_mod`). -/
+
+/-- The length `text_length` gives a text of `k` octets. -/
+def longText (k : Nat) : Nat := if k < 2 ^ 33 then k else 2 ^ 33 + k % 2 ^ 32
+
+theorem longText_short {k : Nat} (h : k < 2 ^ 33) : longText k = k := by
+  unfold longText
+  split <;> omega
+
+theorem longText_long {k : Nat} (h : 2 ^ 33 ≤ k) :
+    2 ^ 33 ≤ longText k ∧ longText k < 2 ^ 33 + 2 ^ 32 := by
+  have := Nat.mod_lt k (show 0 < 2 ^ 32 by norm_num)
+  simp only [longText, show ¬ k < 2 ^ 33 by omega, ↓reduceIte]
+  omega
+
+/-- A text is either counted exactly, or counted at `2^33` or more and is
+at least that long. -/
+theorem longText_cases (k : Nat) :
+    longText k = k ∨ (2 ^ 33 ≤ k ∧ 2 ^ 33 ≤ longText k ∧ longText k < 2 ^ 33 + 2 ^ 32) := by
+  by_cases h : k < 2 ^ 33
+  · exact Or.inl (longText_short h)
+  · exact Or.inr ⟨by omega, longText_long (by omega)⟩
+
+theorem longText_lt (k : Nat) : longText k < 2 ^ 33 + 2 ^ 32 := by
+  have := Nat.mod_lt k (show 0 < 2 ^ 32 by norm_num)
+  unfold longText
+  split <;> omega
+
+/-- The segment length with the text counted by `longText`: the spec's, or
+at least `2^33` (below `2^34`) for a segment at least that long. -/
+theorem segmentLength_long (p : TcpSpec.Segment) :
+    longText p.data.length + (if p.syn then 1 else 0) + (if p.fin then 1 else 0) =
+        TcpSpec.segmentLength p ∨
+      (2 ^ 33 ≤ longText p.data.length + (if p.syn then 1 else 0) + (if p.fin then 1 else 0) ∧
+        longText p.data.length + (if p.syn then 1 else 0) + (if p.fin then 1 else 0) < 2 ^ 34 ∧
+        2 ^ 33 ≤ TcpSpec.segmentLength p) := by
+  unfold TcpSpec.segmentLength
+  rcases longText_cases p.data.length with h | ⟨h1, h2, h3⟩
+  · left; rw [h]
+  · right; refine ⟨?_, ?_, ?_⟩ <;> split <;> split <;> omega
+
+theorem longText_mod (k : Nat) : longText k % 2 ^ 32 = k % 2 ^ 32 := by
+  unfold longText
+  split
+  · rfl
+  · omega
+
+theorem long_spec : rules.LONG = ok 8589934592#u64 := by
+  unfold rules.LONG
+  rfl
+
+/-- `text_length` is `longText` of the payload's length. -/
+theorem text_length_spec (W : World B S) (p : types.Segment B)
+    (exact : PayloadExact W.view p.payload) :
+    ∃ n, rules.text_length W.asRef p = ok n ∧ n.val = longText (payload W.view p.payload).length := by
   obtain ⟨n, hn, hnv⟩ := payload_len_spec W p.payload exact
-  have hc : (UScalar.cast .U64 n).val = n.val := by
-    rw [UScalar.cast_val_eq]
-    simp only [UScalarTy.numBits]
-    rw [Nat.mod_eq_of_lt (by omega)]
-  obtain ⟨z1, hz1, hz1v⟩ := add_ok (UScalar.cast .U64 n) (if p.flags.val.testBit 1 then 1#u64 else 0#u64)
-    (by rw [hc, bit_val]; split <;> omega)
+  have hc : (UScalar.cast .U64 n).val = n.val := wide n
+  unfold rules.text_length
+  simp only [hn, lift, bind_ok, long_spec]
+  by_cases hs : (payload W.view p.payload).length < 2 ^ 33
+  · have hlt : UScalar.cast .U64 n < 8589934592#u64 := by
+      show (UScalar.cast .U64 n).val < (8589934592#u64 : U64).val
+      rw [hc, hnv]; exact hs
+    simp only [hlt, ↓reduceIte]
+    exact ⟨_, rfl, by rw [hc, hnv, longText_short hs]⟩
+  · have hge : ¬ UScalar.cast .U64 n < 8589934592#u64 := by
+      show ¬ (UScalar.cast .U64 n).val < (8589934592#u64 : U64).val
+      rw [hc, hnv]; exact hs
+    simp only [hge, ↓reduceIte]
+    have hm := masked (UScalar.cast .U64 n)
+    obtain ⟨z, hz, hzv⟩ := add_ok 8589934592#u64 (UScalar.cast .U64 n &&& 4294967295#u64)
+      (by rw [hm]; have := Nat.mod_lt (UScalar.cast .U64 n).val (show 0 < 4294967296 by norm_num)
+          have : (8589934592#u64 : U64).val = 8589934592 := rfl
+          omega)
+    refine ⟨z, hz, ?_⟩
+    rw [hzv, hm, hc, hnv]
+    simp only [longText, hs, ↓reduceIte]
+    rfl
+
+/-- RFC 9293 section 3.4 (`TcpSpec.segmentLength`): the text, then one for
+SYN and one for FIN, with the text counted by `longText`. The count is
+`TcpSpec.segmentLength` itself for every text below `2^33` octets
+(`segment_length_exact`). -/
+theorem segment_length_spec (W : World B S) (p : types.Segment B)
+    (exact : PayloadExact W.view p.payload) :
+    ∃ n, rules.segment_length W.asRef p = ok n ∧
+      n.val = longText (segment W.view p).data.length +
+        (if (segment W.view p).syn then 1 else 0) + (if (segment W.view p).fin then 1 else 0) := by
+  obtain ⟨n, hn, hnv⟩ := text_length_spec W p exact
+  have hb : n.val < 2 ^ 33 + 2 ^ 32 := by rw [hnv]; exact longText_lt _
+  obtain ⟨z1, hz1, hz1v⟩ := add_ok n (if p.flags.val.testBit 1 then 1#u64 else 0#u64)
+    (by rw [bit_val]; split <;> omega)
   obtain ⟨z2, hz2, hz2v⟩ := add_ok z1 (if p.flags.val.testBit 0 then 1#u64 else 0#u64)
-    (by rw [hz1v, hc, bit_val, bit_val]; split <;> split <;> omega)
+    (by rw [hz1v, bit_val, bit_val]; split <;> split <;> omega)
   refine ⟨z2, ?_, ?_⟩
   · unfold rules.segment_length
-    simp only [has_syn, has_fin, bind_ok, bit_ok, hn, lift, hz1, hz2]
-  · rw [hz2v, hz1v, hc, bit_val, bit_val, hnv]
-    simp only [TcpSpec.segmentLength, TcpSpec.Segment.syn, TcpSpec.Segment.fin]
+    simp only [has_syn, has_fin, bind_ok, bit_ok, hn, hz1, hz2]
+  · rw [hz2v, hz1v, bit_val, bit_val, hnv]
     rfl
 
 /-! ## The honored window -/
@@ -138,29 +225,13 @@ theorem in_window_ok (next window position : U64) (h : next.val + window.val < 2
 
 /-! ## Acceptability -/
 
-/-- The engine's lift of a received sequence number is the spec's, shifted
-to the receive side. -/
-theorem rcv_lift_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
-    (r : TcbRel s.tcb t) (bd : RecvBounds t) (q : U32) :
-    ∃ x, rules.Tcp.rcv_lift W.asRef W.asMut W.clone W.services s q = ok x ∧
-      (x.val : Int) = TcpSpec.liftSeq t.rcvNext (seq q) + 2 ^ 32 := by
-  have hrn := r.rcvNext
-  unfold rpos at hrn
-  have b1 := bd.base
-  have b2 := bd.high
-  obtain ⟨x, hx, hxv⟩ := lift_seq_total s.tcb.rcv_next q (by omega)
-  refine ⟨x, hx, ?_⟩
-  rw [hxv (by omega), hrn]
-  exact liftSeq_shift t.rcvNext (seq q)
-
 /-- RFC 9293 section 3.10.7.4, table six, both sides: `acceptable` returns
 `true` exactly when the spec's `acceptable` holds, and `false` exactly when
 it fails. -/
 theorem acceptable_spec (W : World B S)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (bd : RecvBounds t) (p : types.Segment B)
-    (exact : PayloadExact W.view p.payload) (small : (payload W.view p.payload).length < 2 ^ 32) :
+    (exact : PayloadExact W.view p.payload) :
     ∃ b, rules.Tcp.acceptable W.asRef W.asMut W.clone W.services s p = ok b ∧
       (b = true ↔ TcpSpec.acceptable t (segment W.view p)) := by
   have hrn := r.rcvNext
@@ -168,12 +239,14 @@ theorem acceptable_spec (W : World B S)
   have b1 := bd.base
   have b2 := bd.high
   have b3 := bd.window
-  obtain ⟨pos, hpos, hposv⟩ := rcv_lift_spec W s r bd p.seq
+  obtain ⟨pos, hpos, hposv⟩ := rcv_lift_rpos_spec W s r ⟨bd.base, bd.high⟩ p.seq
+  unfold rpos at hposv
   obtain ⟨w, hw, hwv⟩ := honored_window_spec r
-  obtain ⟨n, hn, hnv⟩ := segment_length_spec W p exact small
+  obtain ⟨n, hn, hnv⟩ := segment_length_spec W p exact
   have range := TcpSpec.liftSeq_range t.rcvNext (seq p.seq)
-  have hsl : TcpSpec.segmentLength (segment W.view p) ≤ (payload W.view p.payload).length + 2 := by
-    simp only [TcpSpec.segmentLength]; split <;> split <;> simp [segment]
+  -- The engine's count is the spec's, or both are at least `2^33`.
+  have hcase := segmentLength_long (segment W.view p)
+  rw [← hnv] at hcase
   have hseg : (segment W.view p).seq = seq p.seq := rfl
   have edge : s.tcb.rcv_next.val + w.val < 2 ^ 64 := by omega
   unfold rules.Tcp.acceptable
@@ -182,7 +255,8 @@ theorem acceptable_spec (W : World B S)
   simp only [hseg]
   by_cases hn0 : n = 0#u64
   · have hl : TcpSpec.segmentLength (segment W.view p) = 0 := by
-      rw [← hnv, hn0]; rfl
+      have : n.val = 0 := by rw [hn0]; rfl
+      omega
     simp only [hn0, ↓reduceIte, hl]
     by_cases hw0 : w = 0#u64
     · have hh : TcpSpec.honoredWindow t = 0 := by rw [← hwv, hw0]; rfl
@@ -199,10 +273,14 @@ theorem acceptable_spec (W : World B S)
       refine ⟨_, rfl, ?_⟩
       rw [decide_eq_true_iff]
       omega
-  · have hl : TcpSpec.segmentLength (segment W.view p) ≠ 0 := by
-      intro e; apply hn0; apply UScalar.eq_of_val_eq; rw [hnv, e]; rfl
+  · have hnz : n.val ≠ 0 := by
+      intro e; apply hn0; apply UScalar.eq_of_val_eq; rw [e]; rfl
+    have hl : TcpSpec.segmentLength (segment W.view p) ≠ 0 := by omega
     simp only [hn0, ↓reduceIte, hl]
     rw [in_window_ok _ _ _ edge]
+    have hnb : n.val < 2 ^ 34 := by
+      have := longText_lt (segment W.view p).data.length
+      rw [hnv]; split <;> split <;> omega
     obtain ⟨i, hi, hiv⟩ := add_ok pos n (by omega)
     obtain ⟨i1, hi1, hi1v⟩ := TableProofs.ok_of_spec (U64.sub_spec (x := i) (y := 1#u64) (by
       have : (1#u64 : U64).val = 1 := rfl
@@ -223,6 +301,7 @@ theorem acceptable_spec (W : World B S)
       · exact ⟨by omega, Or.inr ⟨by omega, by omega⟩⟩
 
 #print axioms has_fin
+#print axioms text_length_spec
 #print axioms segment_length_spec
 #print axioms honored_window_spec
 #print axioms acceptable_spec
