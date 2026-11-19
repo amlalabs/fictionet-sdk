@@ -94,3 +94,6 @@ package quicConnectionProofs where
 -- RFC 9000 section 14.1: a 1200-byte Initial ACK with no PADDING (review 1441
 -- QUIC-H2).
 @[default_target] lean_lib QuicConnInitialAckWitness
+
+-- RFC 9002 section 7.6.2: a loss interval before the first RTT sample and one after.
+@[default_target] lean_lib QuicConnCongestionWitness
