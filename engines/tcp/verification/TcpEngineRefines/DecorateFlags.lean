@@ -35,13 +35,6 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-! ## The reads -/
 
-/-- A payload whose length fields count exactly the octets its view shows:
-true of every segment the engine builds (a range inside its buffer, or a
-short copy). -/
-def PayloadExact (view : B → Slice U8) (p : types.Payload B) : Prop :=
-  (OctetsProofs.length p.first).val = (octets view p.first).length ∧
-  (OctetsProofs.length p.second).val = (octets view p.second).length ∧
-  (payload view p).length ≤ Usize.max
 
 /-- `Payload::is_empty` is whether the payload's view is empty. -/
 theorem payload_empty_spec (W : World B S) (p : types.Payload B)

@@ -251,6 +251,7 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   scaling : t.scaling = a.scaling
   timestampsActive : t.timestamps_active = a.timestampsActive
   sackPeer : t.sack_peer = a.sackPeer
+  sackReported : t.sack_reported = a.sackReported
   ecnActive : t.ecn_active = a.ecnActive
   batchPending : t.batch_pending = a.batchPending
   peerFin : t.peer_fin = a.peerFin
@@ -279,7 +280,9 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   probe : storedRow (row t control.PROBE.val) a.probeAt
   override : storedRow (row t control.OVERRIDE.val) a.overrideAt
   keep : storedRow (row t control.KEEP.val) a.keepAt
-  probeInterval : t.probe_interval.val = a.probeInterval
+  /-- RFC 9293 section 3.8.6.1: the persist interval, stopped at `far` as
+  `Tcb::rto` stops the RTO it starts from (audit D8). -/
+  probeInterval : t.probe_interval.val = min a.probeInterval far
   unackedBytes : t.unacked_bytes.val = a.unackedBytes
   unackedSegments : t.unacked_segments.val = a.unackedSegments
   timing : t.timing.map timed = a.timing
@@ -291,7 +294,10 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   tsRecent : t.ts_recent.map (fun x => (seq x.1, x.2.val)) = a.tsRecent
   lastPeerTimestamp : t.last_peer_timestamp.map seq = a.lastPeerTimestamp
   tsLastSent : seq t.ts_last_sent = a.tsLastSent
-  tsClockStart : spos t.ts_clock_start a.tsClockStart
+  /-- The timestamp clock start, signed (`lift_signed` of SND.NXT; Astra
+  19:07 must-fix 1). It is within half a cycle of a position below `2^64`. -/
+  tsClockStart : t.ts_clock_start.val = a.tsClockStart
+  tsClockRange : -(2 ^ 31 : Int) ≤ t.ts_clock_start.val ∧ t.ts_clock_start.val < 2 ^ 64 + 2 ^ 31
   echoCe : t.echo_ce = a.echoCe
   cwrPending : t.cwr_pending = a.cwrPending
   congestionEnd : spos t.congestion_end a.congestionEnd

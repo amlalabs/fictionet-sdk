@@ -144,6 +144,7 @@ theorem flush_mid (W : World B S)
       scaling := false
       timestamps_active := false
       sack_peer := false
+      sack_reported := false
       ecn_active := false
       batch_pending := false
       send_scale := 0#u8
@@ -193,6 +194,7 @@ theorem flush_mid (W : World B S)
       scaling := rfl
       timestampsActive := rfl
       sackPeer := rfl
+      sackReported := rfl
       ecnActive := rfl
       batchPending := rfl
       peerFin := rfl
@@ -243,6 +245,7 @@ theorem flush_mid (W : World B S)
           deferredFull := by simp
           deferred := by simp [taken, TcpSpec.flush]
           retained := rfl
+          retainedExact := fun _ h => by cases h
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_wire
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Error
@@ -95,7 +96,8 @@ def rules.Tcp.hold_window
           with
           tcb := { self.tcb with rcv_window := window, hold_window := on }
       } types.Notice.Ok
-  if self.tcb.rcv_window < window
+  let b ← control.synchronized self1.tcb.state
+  if b && (self.tcb.rcv_window < window)
   then
     let self2 ←
       rules.Tcp.emit_acknowledgment coreconvertAsRefBSliceU8Inst

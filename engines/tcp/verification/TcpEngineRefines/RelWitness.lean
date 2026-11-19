@@ -94,7 +94,8 @@ def tcb (tab : timers.TimerTable 8#usize 8#usize) : control.Tcb :=
     last_ack_sent := 4294967298#u64, snd_wl1 := 4294967298#u64, snd_wl2 := 100#u64,
     congestion := cong0,
     state := .Established, passive := false, scaling := false, timestamps_active := true,
-    sack_peer := true, ecn_active := false, batch_pending := false, peer_fin := false,
+    sack_peer := true, sack_reported := false, ecn_active := false, batch_pending := false,
+    peer_fin := false,
     end_sent := false, close_queued := false, syn_retransmitted := false, send_scale := 0#u8,
     receive_scale := 0#u8, iss := 99#u64, max_window := 1000#u64, peer_mss := some 1460#u16,
     snd_up := none, rcv_up := none, held_fin := none, fin_seq := none, delivered := 0#u64,
@@ -106,7 +107,7 @@ def tcb (tab : timers.TimerTable 8#usize 8#usize) : control.Tcb :=
                     maximum := none },
     ceiling := none, ts_recent := some (55#u32, 9#u64), last_peer_timestamp := some 55#u32,
     ts_last_sent := 77#u32,
-    ts_clock_start := 0#u64, echo_ce := false, cwr_pending := false,
+    ts_clock_start := 0#i128, echo_ce := false, cwr_pending := false,
     congestion_end := 100#u64, ecn_blocked_until := none, sack_trigger := none,
     sack_history := Array.repeat 4#usize (0#u64, 0#u64), sack_history_len := 0#usize,
     keep_probes := 0#u64, last_received := 10#u64, quiet_until := none, source_route := none,
@@ -413,6 +414,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         unfold row at h
         rw [show (tcb tab).timers = tab from rfl, rows r] at h
         cases h
+      probeInterval := by simp [tcb, far]
       table := table
       rtt := by
         refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, (fun h => ?_), (fun h => ?_)⟩
@@ -424,6 +426,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         · simp [tcb] at h
       rttInitial := rfl
       sackHistoryLen := by simp [tcb]
+      tsClockRange := by simp [tcb]
       sendFraction := by simp [tcb]
       receiveFraction := by simp [tcb] }
   have live : liveStamps (shell W tab w3).engine.tcb = [(seq 77#u32, 5, 104)] := by
@@ -449,6 +452,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           deferredFull := by intro o ho; simp [engine] at ho
           deferred := rfl
           retained := rfl
+          retainedExact := fun _ h => by cases h
           options := rfl
           sentCapacity := rfl
           recvFits := by simp [shell, tcbOf, tcb]
@@ -464,8 +468,8 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         subst hh
         simp [shell, tcbOf, tcb] at le
       positions := by
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-          simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.honoredWindow] }
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.honoredWindow, TcpSpec.largestWindow] }
   have keys : (heldList w3).map Prod.fst = [4, 5] := by
     simp only [heldList, start3, ready3, held3]
     show (heldFrom 64 [48#u64] w3.bytes.val 4294967298 62).map Prod.fst = _
@@ -490,13 +494,17 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
   have inv : (TcpSpec.shell src TcpSpec.engineReserve start).Inv (shell W tab w3) := by
     have tcbEq : (shell W tab w3).engine.tcb = tcbOf (base W w3) (tcb tab) := rfl
     refine ⟨⟨?wf, (fun old h => by cases h)⟩, ?fits, ?sized, ?allowed, rfl, rfl, rfl, rfl, ?now,
-      rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3⟩
+      rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3, ?carried⟩
     case fits => simp [TcpSpec.Engine.Fits, shell, tcbOf, base, tcb]
     case sized => simp [TcpSpec.Engine.Sized, TcpSpec.engineReserve, shell]
     case allowed =>
       intro d h
       simp [shell, choice, choice0] at h
     case now => simp [tcbEq, tcbOf, tcb, TcpSpec.horizon]
+    case carried =>
+      rw [tcbEq]
+      refine ⟨fun h => by simp [tcbOf, tcb] at h, ⟨by simp [tcbOf, base, tcb, rposOf],
+        fun _ => by simp [tcbOf, tcb]⟩, by simp [tcbOf, tcb]⟩
     case wf =>
       rw [tcbEq]
       refine ⟨⟨(by simp [tcbOf, base]), (by simp [tcbOf, base])⟩,
