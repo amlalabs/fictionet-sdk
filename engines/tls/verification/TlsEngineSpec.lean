@@ -1415,6 +1415,58 @@ def RetryOpen (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
   ((∃ g ∈ cfg.groups, grouped w (helloOf c) g) ∧ Has (helloOf c).exts 13) ∨
     ∃ i, BinderPsk w k cfg c i
 
+/-- RFC 8446 sections 4.2.3 and 4.4.2.2. -/
+def ChainFits (w : Codec) (k : Crypto) (es : List Extension) (cred : Credential) : Prop :=
+  (∃ leaf rest, cred.chain = leaf :: rest ∧ ∃ ss scheme, sigs w es ss ∧
+    scheme ∈ ss ∧ scheme ∈ cred.schemes ∧ k.keyCompatible leaf scheme = true) ∧
+  (cred.certificateType = 0 → ∀ cert ∈ cred.chain, k.beginsPath cert = false →
+    ∃ ss scheme, certSigs w es ss ∧ k.certScheme cert = some scheme ∧ scheme ∈ ss)
+
+/-- RFC 8446 sections 4.2.3. -/
+def NoSha1 (k : Crypto) (cred : Credential) : Prop :=
+  ∀ cert ∈ cred.chain, k.beginsPath cert = false →
+    ∀ scheme, k.certScheme cert = some scheme → sha1 scheme = false
+
+/-- RFC 8446 sections 4.2.3, 4.4.2.2 and 4.4.3: an X.509 credential whose
+certificates, apart from those that begin a path, are signed with schemes
+the peer advertised for certificates. When no credential is, "no valid
+certificate chain can be produced without unsupported algorithms", and a
+server's CertificateVerify may use a scheme the client did not offer. -/
+def ChainSigned (w : Codec) (k : Crypto) (es : List Extension) (cred : Credential) : Prop :=
+  cred.certificateType = 0 ∧ cred.chain ≠ [] ∧
+  ∀ cert ∈ cred.chain, k.beginsPath cert = false →
+    ∃ ss scheme, certSigs w es ss ∧ k.certScheme cert = some scheme ∧ scheme ∈ ss
+
+/-- Sections 4.4.2.2 and 4.4.3: a nonempty credential store alone does not
+provide a usable authentication choice. The leaf must sign with an allowed
+CertificateVerify scheme, and a compatible chain is preferred when available.
+Raw public keys use the negotiated certificate-type offer. -/
+def UsableCredential (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
+  ∃ cred ∈ cfg.credentials, ∃ leaf rest scheme,
+    cred.chain = leaf :: rest ∧ scheme ∈ cred.schemes ∧ scheme ∈ cfg.signatureAlgorithms ∧
+    legacySignature scheme = false ∧ unallocatedSignature scheme = false ∧
+    k.keyCompatible leaf scheme = true ∧
+    (cred.certificateType = 0 → k.signingAllowed leaf = true) ∧
+    (cred.certificateType = 0 ∨
+      (cred.certificateType = 2 ∧ rest = [] ∧ ∃ types,
+        ExtIs w (helloOf c).exts 20 (.certificateTypes types) ∧ 2 ∈ types)) ∧
+    ((∃ available ∈ cfg.credentials, available.certificateType = cred.certificateType ∧
+       ChainFits w k (helloOf c).exts available) →
+      ChainFits w k (helloOf c).exts cred) ∧
+    (cred.certificateType = 0 → ∀ certificate ∈ cred.chain,
+      k.beginsPath certificate = false → ∀ scheme, k.certScheme certificate = some scheme →
+        sha1 scheme = true → ∃ ss, certSigs w (helloOf c).exts ss ∧ scheme ∈ ss) ∧
+    ((∃ available ∈ cfg.credentials, ChainFits w k (helloOf c).exts available ∧ NoSha1 k available) →
+      NoSha1 k cred) ∧
+    (cred.certificateType = 0 →
+      (∃ available ∈ cfg.credentials, ChainSigned w k (helloOf c).exts available) →
+      ChainSigned w k (helloOf c).exts cred) ∧
+    (cred.certificateType = 0 →
+      (∃ available ∈ cfg.credentials, available.certificateType = 0 ∧ available.chain ≠ [] ∧
+        k.ownChainValid available.chain = true ∧
+        NoSha1 k available) → NoSha1 k cred) ∧
+    ∃ schemes, sigs w (helloOf c).exts schemes ∧ scheme ∈ schemes
+
 /-- The sender's rules for a ServerHello or HelloRetryRequest. A
 HelloRetryRequest carries only supported_versions, cookie and key_share,
 and a ServerHello only supported_versions, key_share and pre_shared_key,
@@ -1448,7 +1500,15 @@ the server does not select it. Without this clause the engine could select
 an expired ticket whose binder validates and then abort with decrypt_error
 (`Step.invalidSelectedBinder`, whose `SelectedBinder` includes freshness),
 an abort `Tls.ServerAbort` does not allow. RFC 8446 sections 4.2.11 and
-4.6.1. -/
+4.6.1.
+
+A ServerHello that selects no PSK is sent only with a usable credential
+(`UsableCredential`). It commits the server to a Certificate and a
+CertificateVerify whose algorithm "MUST be one offered in the client's
+signature_algorithms extension" (section 4.4.3); a server that cannot
+negotiate "MUST abort the handshake with either a handshake_failure or
+insufficient_security fatal alert" (section 4.1.1), which
+`LocalAbortAllowed` allows exactly there. -/
 def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
@@ -1461,8 +1521,12 @@ def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
         k.publicKey entry.group secret = entry.keyExchange) ∧
       ∀ ks, ExtIs w (helloOf c).exts 51 (.shares ks) → ∀ e ∈ ks, e.group = entry.group →
         k.validPublic e.group e.keyExchange = true) ∧
-    ∀ p, selectedPsk w cfg (helloOf c) sh = some p →
+    (∀ p, selectedPsk w cfg (helloOf c) sh = some p →
       p.external = true ∨ (p.issuedAt ≤ c.nowMs ∧ c.nowMs - p.issuedAt ≤ p.lifetime * 1000)) ∧
+    -- Sections 4.1.1 and 4.4.3: a ServerHello without pre_shared_key commits the
+    -- server to a Certificate and a CertificateVerify, so it is sent only with a
+    -- credential it can use; otherwise the server aborts (`LocalAbortAllowed`).
+    (selectedPsk w cfg (helloOf c) sh = none → UsableCredential w k cfg c)) ∧
   (∀ e ∈ sh.exts, if sh.random = w.retryRandom then
     (e.etype = 43 ∨ e.etype = 44 ∨ e.etype = 51) ∧ Tls.ExtBodyValid .hrr e.etype e.data
    else (e.etype = 43 ∨ e.etype = 51 ∨ e.etype = 41) ∧ Tls.ExtBodyValid .sh e.etype e.data)
@@ -1625,28 +1689,6 @@ def certificateChecks (w : Codec) (k : Crypto) (cfg : Config)
    ((∀ entry ∈ cert.certificateList, ∀ response,
       ExtIs w entry.extensions 5 (.status response) →
         sender ≠ cfg.side → k.ocsp entry.certData response c.nowMs = true), 113)]
-
-/-- RFC 8446 sections 4.2.3 and 4.4.2.2. -/
-def ChainFits (w : Codec) (k : Crypto) (es : List Extension) (cred : Credential) : Prop :=
-  (∃ leaf rest, cred.chain = leaf :: rest ∧ ∃ ss scheme, sigs w es ss ∧
-    scheme ∈ ss ∧ scheme ∈ cred.schemes ∧ k.keyCompatible leaf scheme = true) ∧
-  (cred.certificateType = 0 → ∀ cert ∈ cred.chain, k.beginsPath cert = false →
-    ∃ ss scheme, certSigs w es ss ∧ k.certScheme cert = some scheme ∧ scheme ∈ ss)
-
-/-- RFC 8446 sections 4.2.3. -/
-def NoSha1 (k : Crypto) (cred : Credential) : Prop :=
-  ∀ cert ∈ cred.chain, k.beginsPath cert = false →
-    ∀ scheme, k.certScheme cert = some scheme → sha1 scheme = false
-
-/-- RFC 8446 sections 4.2.3, 4.4.2.2 and 4.4.3: an X.509 credential whose
-certificates, apart from those that begin a path, are signed with schemes
-the peer advertised for certificates. When no credential is, "no valid
-certificate chain can be produced without unsupported algorithms", and a
-server's CertificateVerify may use a scheme the client did not offer. -/
-def ChainSigned (w : Codec) (k : Crypto) (es : List Extension) (cred : Credential) : Prop :=
-  cred.certificateType = 0 ∧ cred.chain ≠ [] ∧
-  ∀ cert ∈ cred.chain, k.beginsPath cert = false →
-    ∃ ss scheme, certSigs w es ss ∧ k.certScheme cert = some scheme ∧ scheme ∈ ss
 
 /-- RFC 8446 sections 4.4.2.2 and 4.4.2.3. A server's end-entity key must
 sign with a scheme from the client's "signature_algorithms" (section 4.4.2.2:
@@ -2282,36 +2324,6 @@ def KnownPsk (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
     CommonSuite k cfg c suite ∧ k.suite suite = some info ∧ info.hash = p.hash ∧
     (modes w (helloOf c) 0 ∨ (modes w (helloOf c) 1 ∧
       ∃ group ∈ cfg.groups, grouped w (helloOf c) group))
-
-/-- Sections 4.4.2.2 and 4.4.3: a nonempty credential store alone does not
-provide a usable authentication choice. The leaf must sign with an allowed
-CertificateVerify scheme, and a compatible chain is preferred when available.
-Raw public keys use the negotiated certificate-type offer. -/
-def UsableCredential (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
-  ∃ cred ∈ cfg.credentials, ∃ leaf rest scheme,
-    cred.chain = leaf :: rest ∧ scheme ∈ cred.schemes ∧ scheme ∈ cfg.signatureAlgorithms ∧
-    legacySignature scheme = false ∧ unallocatedSignature scheme = false ∧
-    k.keyCompatible leaf scheme = true ∧
-    (cred.certificateType = 0 → k.signingAllowed leaf = true) ∧
-    (cred.certificateType = 0 ∨
-      (cred.certificateType = 2 ∧ rest = [] ∧ ∃ types,
-        ExtIs w (helloOf c).exts 20 (.certificateTypes types) ∧ 2 ∈ types)) ∧
-    ((∃ available ∈ cfg.credentials, available.certificateType = cred.certificateType ∧
-       ChainFits w k (helloOf c).exts available) →
-      ChainFits w k (helloOf c).exts cred) ∧
-    (cred.certificateType = 0 → ∀ certificate ∈ cred.chain,
-      k.beginsPath certificate = false → ∀ scheme, k.certScheme certificate = some scheme →
-        sha1 scheme = true → ∃ ss, certSigs w (helloOf c).exts ss ∧ scheme ∈ ss) ∧
-    ((∃ available ∈ cfg.credentials, ChainFits w k (helloOf c).exts available ∧ NoSha1 k available) →
-      NoSha1 k cred) ∧
-    (cred.certificateType = 0 →
-      (∃ available ∈ cfg.credentials, ChainSigned w k (helloOf c).exts available) →
-      ChainSigned w k (helloOf c).exts cred) ∧
-    (cred.certificateType = 0 →
-      (∃ available ∈ cfg.credentials, available.certificateType = 0 ∧ available.chain ≠ [] ∧
-        k.ownChainValid available.chain = true ∧
-        NoSha1 k available) → NoSha1 k cred) ∧
-    ∃ schemes, sigs w (helloOf c).exts schemes ∧ scheme ∈ schemes
 
 /-- Sections 4.1.1 and 6.2: refusal is tied to an actual negotiation failure. -/
 def LocalAbortAllowed (w : Codec) (k : Crypto) (cfg : Config)
