@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_Report
+public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.types_Rows
@@ -73,18 +74,17 @@ def engine.Ip.slot_report
 def engine.Ip.expire_slot
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (row : Std.Usize) (reports : Bool)
-  (short : Bool) :
+  (self : engine.Ip B Q S F H) (row : Std.Usize) (reports : engine.Reports) :
   Result (engine.Ip B Q S F H)
   := do
-  if reports
-  then
+  match reports with
+  | engine.Reports.Send quote =>
     let report ← engine.Ip.slot_report bufferBufferInst self row
     let self1 ← reassembly.Ip.free_slot bufferBufferInst self row
     match report with
     | none => ok self1
     | some report1 =>
-      engine.Ip.error_action bufferBufferInst self1 report1 short
-  else reassembly.Ip.free_slot bufferBufferInst self row
+      engine.Ip.error_action bufferBufferInst self1 report1 quote
+  | engine.Reports.Silent => reassembly.Ip.free_slot bufferBufferInst self row
 
 end fictionet_engine_ip

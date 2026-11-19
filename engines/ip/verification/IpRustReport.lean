@@ -13,10 +13,10 @@ one report, `IpLeast.lean`). Under `Rel`:
 
 * `errorSource4_iff`, `error_source4_spec`: the source `error_source` picks
   is one `ErrorSource` permits, none exactly when there is none.
-* `quote_length4_spec`: the short quote is `shortQuote4`, the long one at
-  most 548 octets.
-* `encoded4`: the message `error_action` writes is `errorMessage` of the
-  report, for each kind the engine raises (`Raised4`).
+* `quote_length4_spec`: the quote is `quoteFor4`: `shortQuote4` with
+  `Shortest`, at most 548 octets with `Longest`.
+* `error_message_spec`: the message `error_action` writes is `errorMessage`
+  of the report, for every kind, code and pointer (RFC 792, 1191, 4443).
 * `outgoing_charge`: `outgoing_storage` is the addresses, options and data
   of a waiting message.
 * `error_action4_run`: on a ring with room, `error_action` queues one
@@ -24,8 +24,8 @@ one report, `IpLeast.lean`). Under `Rel`:
   the state is unchanged. For callers outside `Rel` (the tick's loop).
 * `errorAction_errors`, `drain_one`, `sent4_fits`: `ErrorAction` on the
   drain's machines, the one-report drain, and the fit of its result.
-* `error_action_spec`: `error_action` is `ErrorAction` with the shortest
-  (`short`) or longest quote; `error_goes` is the octets that effect charges,
+* `error_action_spec`: `error_action` is `ErrorAction` with the quote
+  `quoteFor4` names; `error_goes` is the octets that effect charges,
   none exactly when it charges nothing; when the result fits, `Rel` holds
   after.
 * `report_spec`: `report` takes a drain of the one report that fits, or,
@@ -47,47 +47,154 @@ def linkCast : types.LinkCast → IpSpec.LinkCast
 
 /-! ## The message -/
 
-/-- The IPv4 reports the engine raises, by kind (RFC 792, RFC 1122 3.2.2):
-Destination Unreachable other than code 4 (Protocol Unreachable 2, Port
-Unreachable 3, Source Route Failed 5), Time Exceeded (11) and Parameter
-Problem (12). `error_action` writes their second word: the pointer in its
-first octet for type 12, zero for the others. A code-4 Destination
-Unreachable (Fragmentation Needed) carries the next-hop MTU there (RFC 1191
-4); it is a router's report, and this host raises none. -/
-def Raised4 (kind code : Nat) : Prop := kind = 11 ∨ kind = 12 ∨ (kind = 3 ∧ code ≠ 4)
+/-- The octets of the message `error_action` writes, read as the protocol
+reads them: type, code, the second word, and the data after it. -/
+theorem frame_reads (k c : U8) (rest : U32) (data : List UInt8) :
+    byteAt ([octet k, octet c, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data) 0 = k.val ∧
+    byteAt ([octet k, octet c, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data) 1 = c.val ∧
+    byteAt ([octet k, octet c, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data) 4 =
+      rest.val / 16777216 % 256 ∧
+    FictionetSpec.Ip.be32 ([octet k, octet c, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data)
+      4 = rest.val ∧
+    FictionetSpec.Ip.be16 ([octet k, octet c, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data)
+      6 = rest.val % 65536 ∧
+    ([octet k, octet c, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data).drop 8 = data := by
+  have hr : rest.val < 4294967296 := by scalar_tac
+  refine ⟨by simp [byteAt, octet_toNat], by simp [byteAt, octet_toNat],
+    by simp [byteAt, FictionetSpec.Ip.natBytes], ?_, ?_, by simp [FictionetSpec.Ip.natBytes]⟩
+  · simp only [List.cons_append, List.nil_append]
+    exact be32_rest _ _ _ _ _ hr _
+  · simp [FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat, FictionetSpec.Ip.byteAt, List.range_succ,
+      FictionetSpec.Ip.natBytes]
+    omega
+/-- A literal pattern of a translated `match` (`v#uscalar`) has value `v`. -/
+theorem mk_val {ty : UScalarTy} (b : BitVec ty.numBits) : (UScalar.mk b : UScalar ty).val = b.toNat :=
+  rfl
 
-/-- The second word `error_action` writes for an IPv4 report. -/
-def rest4 (kind pointer : Nat) : Nat := if kind = 12 then pointer % 256 * 16777216 else 0
+/-- An IPv4 report of a kind other than 3 and 11 is a Parameter Problem
+(`IpSpec.errorMessage`'s last case). -/
+theorem errorMessage_v4_other (k c p : Nat) (inv q : List UInt8) (h3 : k ≠ 3) (h11 : k ≠ 11) :
+    IpSpec.errorMessage ⟨false, k, c, p, inv⟩ q =
+      .v4 (.parameterProblem (BitVec.ofNat 8 c) (BitVec.ofNat 8 p) q) := by
+  unfold IpSpec.errorMessage
+  split <;> simp_all
 
-/-- The message `error_action` writes for an IPv4 report the engine raises
-is the spec's `errorMessage` of that report and quote. -/
-theorem encoded4 (kind code : U8) (pointer rest : U32) (invoking data : List UInt8)
-    (raised : Raised4 kind.val code.val) (hrest : rest.val = rest4 kind.val pointer.val) :
-    message false ([octet kind, octet code, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data) =
-      IpSpec.errorMessage ⟨false, kind.val, code.val, pointer.val, invoking⟩ data := by
-  have b0 : byteAt ([octet kind, octet code, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data)
-      0 = kind.val := by simp [byteAt, octet_toNat]
-  have b1 : byteAt ([octet kind, octet code, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data)
-      1 = code.val := by simp [byteAt, octet_toNat]
-  have b4 : byteAt ([octet kind, octet code, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data)
-      4 = rest.val / 16777216 % 256 := by
-    simp [byteAt, FictionetSpec.Ip.natBytes]
-  have drop8 : ([octet kind, octet code, 0, 0] ++ FictionetSpec.Ip.natBytes 4 rest.val ++ data).drop 8
-      = data := by simp [FictionetSpec.Ip.natBytes]
-  simp only [message, Bool.false_eq_true, ↓reduceIte, IpSpec.icmp4Message, IpSpec.errorMessage, b0,
-    b1, b4, drop8]
-  rcases raised with k | k | ⟨k, c⟩
-  · rw [k]
-    rfl
-  · have : rest.val / 16777216 % 256 = pointer.val % 256 := by
-      rw [hrest, rest4, ite_yes k]; omega
-    rw [k, this]
-    simp only [IpSpec.IcmpMessage.v4.injEq, FictionetSpec.Ip.Icmp4Message.parameterProblem.injEq,
-      true_and, and_true]
-    apply BitVec.eq_of_toNat_eq
-    simp
-  · rw [k]
-    simp [c]
+/-- An IPv6 report of a kind other than 1, 2 and 3 is a Parameter Problem
+(`IpSpec.errorMessage`'s last case). -/
+theorem errorMessage_v6_other (k c p : Nat) (inv q : List UInt8) (h1 : k ≠ 1) (h2 : k ≠ 2)
+    (h3 : k ≠ 3) :
+    IpSpec.errorMessage ⟨true, k, c, p, inv⟩ q =
+      .v6 (.parameterProblem (BitVec.ofNat 8 c) (BitVec.ofNat 32 p) q) := by
+  unfold IpSpec.errorMessage
+  split <;> simp_all
+
+/-- RFC 792, RFC 1191 4, RFC 4443 3: `error_message` writes the spec's
+`errorMessage` of the report, for every family, kind, code and pointer. Its
+type is one the engine queues, and its second word keeps the octets the RFCs
+reserve at zero. -/
+theorem error_message_spec {B : Type} (bytes : B → List U8) (ipv6 : Bool) (kind code : U8)
+    (pointer : U32) (data : types.Held B) (invoking : List UInt8) :
+    ∃ out, engine.error_message ipv6 kind code pointer data = ok out ∧ out.data = data ∧
+      QueuedKind ipv6 out.kind.val ∧ RestOk ipv6 out.kind.val out.code.val out.rest.val ∧
+      message ipv6 ([octet out.kind, octet out.code, 0, 0] ++
+        FictionetSpec.Ip.natBytes 4 out.rest.val ++ held bytes data) =
+        IpSpec.errorMessage ⟨ipv6, kind.val, code.val, pointer.val, invoking⟩ (held bytes data) := by
+  have pv : pointer.val < 4294967296 := by scalar_tac
+  unfold engine.error_message
+  cases ipv6
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    split
+    · split
+      · rename_i c
+        have cv : code.val = 4 := by rw [c]; rfl
+        have av : (pointer &&& 65535#u32).val = pointer.val % 65536 := by
+          rw [UScalar.val_and, show (65535#u32).val = 2 ^ 16 - 1 from rfl,
+            Nat.and_two_pow_sub_one_eq_mod]
+        refine ⟨{ kind := 3#u8, code, rest := pointer &&& 65535#u32, data }, by simp [lift], rfl,
+          by simp [QueuedKind], ?_, ?_⟩
+        · simp only [RestOk, Bool.false_eq_true, ↓reduceIte, cv, av]
+          refine ⟨fun _ => by omega, by simp, by simp⟩
+        · obtain ⟨b0, b1, -, -, b16, d8⟩ := frame_reads 3#u8 code (pointer &&& 65535#u32)
+            (held bytes data)
+          simp only [message, Bool.false_eq_true, ↓reduceIte, IpSpec.icmp4Message]
+          rw [b0, b1, b16, d8]
+          simp [IpSpec.errorMessage, cv, av, mk_val]
+          apply BitVec.eq_of_toNat_eq
+          simp [BitVec.toNat_setWidth]
+      · rename_i c
+        have cv : code.val ≠ 4 := fun h => c (UScalar.eq_of_val_eq (by rw [h]; rfl))
+        refine ⟨{ kind := 3#u8, code, rest := 0#u32, data }, rfl, rfl, by simp [QueuedKind], ?_, ?_⟩
+        · simp [RestOk, cv]
+        · obtain ⟨b0, b1, -, -, -, d8⟩ := frame_reads 3#u8 code 0#u32 (held bytes data)
+          simp only [message, Bool.false_eq_true, ↓reduceIte, IpSpec.icmp4Message]
+          rw [b0, b1, d8]
+          simp [IpSpec.errorMessage, cv, mk_val]
+    · refine ⟨{ kind := 11#u8, code, rest := 0#u32, data }, rfl, rfl, by simp [QueuedKind], ?_, ?_⟩
+      · simp [RestOk]
+      · obtain ⟨b0, b1, -, -, -, d8⟩ := frame_reads 11#u8 code 0#u32 (held bytes data)
+        simp only [message, Bool.false_eq_true, ↓reduceIte, IpSpec.icmp4Message]
+        rw [b0, b1, d8]
+        simp [IpSpec.errorMessage, mk_val]
+    · rename_i k3 k11
+      have h3 : kind.val ≠ 3 := fun h => k3 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+      have h11 : kind.val ≠ 11 := fun h => k11 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+      have and8 : (pointer &&& 255#u32).val = pointer.val % 256 := by
+        rw [UScalar.val_and, show (255#u32).val = 2 ^ 8 - 1 from rfl,
+          Nat.and_two_pow_sub_one_eq_mod]
+      obtain ⟨z, hz, hzv⟩ := ok_of_spec (U32.ShiftLeft_IScalar_spec (x := pointer &&& 255#u32)
+        (y := 24#i32) (by decide) (by decide))
+      have zv : z.val = pointer.val % 256 * 16777216 := by
+        rw [hzv.1, and8]
+        have : (24#i32).toNat = 24 := by decide
+        rw [this, Nat.shiftLeft_eq]
+        have size : U32.size = 4294967296 := by simp [U32.size, U32.numBits]
+        rw [size]
+        apply Nat.mod_eq_of_lt
+        have := Nat.mod_lt pointer.val (show 0 < 256 by omega)
+        omega
+      refine ⟨{ kind := 12#u8, code, rest := z, data }, by simp [lift, hz], rfl,
+        by simp [QueuedKind], ?_, ?_⟩
+      · simp [RestOk, zv]
+      · obtain ⟨b0, b1, b4, -, -, d8⟩ := frame_reads 12#u8 code z (held bytes data)
+        simp only [message, Bool.false_eq_true, ↓reduceIte, IpSpec.icmp4Message]
+        rw [b0, b1, b4, d8]
+        have e : z.val / 16777216 % 256 = pointer.val % 256 := by rw [zv]; omega
+        rw [errorMessage_v4_other _ _ _ _ _ h3 h11]
+        simp [e]
+        apply BitVec.eq_of_toNat_eq
+        simp [BitVec.toNat_setWidth]
+  · simp only [↓reduceIte]
+    split
+    · refine ⟨{ kind := 1#u8, code, rest := 0#u32, data }, rfl, rfl, by simp [QueuedKind], ?_, ?_⟩
+      · simp [RestOk]
+      · obtain ⟨b0, b1, -, -, -, d8⟩ := frame_reads 1#u8 code 0#u32 (held bytes data)
+        simp only [message, ↓reduceIte, IpSpec.icmp6Message]
+        rw [b0, b1, d8]
+        simp [IpSpec.errorMessage, mk_val]
+    · refine ⟨{ kind := 3#u8, code, rest := 0#u32, data }, rfl, rfl, by simp [QueuedKind], ?_, ?_⟩
+      · simp [RestOk]
+      · obtain ⟨b0, b1, -, -, -, d8⟩ := frame_reads 3#u8 code 0#u32 (held bytes data)
+        simp only [message, ↓reduceIte, IpSpec.icmp6Message]
+        rw [b0, b1, d8]
+        simp [IpSpec.errorMessage, mk_val]
+    · refine ⟨{ kind := 2#u8, code := 0#u8, rest := pointer, data }, rfl, rfl,
+        by simp [QueuedKind], ?_, ?_⟩
+      · simp [RestOk]
+      · obtain ⟨b0, -, -, b32, -, d8⟩ := frame_reads 2#u8 0#u8 pointer (held bytes data)
+        simp only [message, ↓reduceIte, IpSpec.icmp6Message]
+        rw [b0, b32, d8]
+        simp [IpSpec.errorMessage, mk_val]
+    · rename_i k1 k3 k2
+      have h1 : kind.val ≠ 1 := fun h => k1 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+      have h2 : kind.val ≠ 2 := fun h => k2 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+      have h3 : kind.val ≠ 3 := fun h => k3 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+      refine ⟨{ kind := 4#u8, code, rest := pointer, data }, rfl, rfl, by simp [QueuedKind], ?_, ?_⟩
+      · simp [RestOk]
+      · obtain ⟨b0, b1, -, b32, -, d8⟩ := frame_reads 4#u8 code pointer (held bytes data)
+        simp only [message, ↓reduceIte, IpSpec.icmp6Message]
+        rw [b0, b1, b32, d8]
+        rw [errorMessage_v6_other _ _ _ _ _ h1 h2 h3]
+        simp
 
 /-- Four octets at `i` read most significant first are the address `x`. -/
 theorem slice_a4 (o : List UInt8) (i : Nat) (x : U32) (hi : 4 ≤ i) (h : i + 4 ≤ o.length)
@@ -143,30 +250,37 @@ theorem error_source4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
   | none => exact ⟨none, rfl, fun a e => hc a ((errorSource4_iff _ _ v4' a).mp e)⟩
   | some a => exact ⟨some (.V4 a), rfl, a, rfl, (errorSource4_iff _ _ v4' _).mpr hc⟩
 
-/-- The quote of an IPv4 error (`quote_length`): with `short`, the
-invoking datagram's header and eight data octets (`shortQuote4`, the least
-`ErrorAction.send` permits); otherwise up to 548 octets (576 in all). -/
+/-- The quote `error_action` sends for an IPv4 report about `d`: the
+longest, up to 548 octets (576 in all, RFC 1122 3.2.2), or the shortest,
+its header and eight data octets (`IpSpec.shortQuote4`, RFC 792). -/
+def quoteFor4 (d : List UInt8) : engine.Quote → List UInt8
+  | .Longest => d.take 548
+  | .Shortest => IpSpec.shortQuote4 d
+
+/-- The quote of an IPv4 error (`quote_length`) is `quoteFor4`'s length:
+with `Shortest`, the invoking datagram's header and eight data octets
+(`shortQuote4`, the least `ErrorAction.send` permits); with `Longest`, up to
+548 octets (576 in all). -/
 theorem quote_length4_spec {Draft : Type} {draft : Draft → List U8}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft) (r : engine.Report B)
-    (v4 : r.ipv6 = false) (hin : HeldIn bytes r.invoking) (short : Bool) :
-    ∃ q, engine.quote_length inst.coreconvertAsRefSelfSliceU8Inst r short = ok q ∧
-      q.val = if short then (IpSpec.shortQuote4 (held bytes r.invoking)).length
-        else min (held bytes r.invoking).length 548 := by
+    (v4 : r.ipv6 = false) (hin : HeldIn bytes r.invoking) (quote : engine.Quote) :
+    ∃ q, engine.quote_length inst.coreconvertAsRefSelfSliceU8Inst r quote = ok q ∧
+      q.val = (quoteFor4 (held bytes r.invoking) quote).length := by
   obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst r.invoking hin
   unfold engine.quote_length
   simp only [hn, bind_ok, v4, Bool.false_eq_true, ↓reduceIte]
-  cases short with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+  cases quote with
+  | Longest =>
+    simp only [bind_ok, quoteFor4, List.length_take]
     by_cases lt : n < 548#u64
     · have : n.val < 548 := lt
       exact ⟨n, by simp [lt], by omega⟩
     · have : ¬ n.val < 548 := lt
       exact ⟨548#u64, by simp [lt], by simp; omega⟩
-  | true =>
+  | Shortest =>
     obtain ⟨sl, hsl, hsv⟩ := held_bytes bytes laws r.invoking hin
     obtain ⟨b, hb, hbv⟩ := byte_at_spec sl 0#usize
-    simp only [↓reduceIte, hsl, hb, bind_ok, lift]
+    simp only [hsl, hb, bind_ok, lift, quoteFor4]
     have b15 : (b &&& 15#u8).val = b.val % 16 := by
       rw [UScalar.val_and, show (15#u8).val = 2 ^ 4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
     have small : b.val % 16 < 16 := Nat.mod_lt _ (by omega)
@@ -184,31 +298,33 @@ theorem quote_length4_spec {Draft : Type} {draft : Draft → List U8}
     · have : ¬ n.val < cap.val := lt
       exact ⟨cap, by simp [lt], by simp [IpSpec.shortQuote4]; omega⟩
 
-/-- The quote `error_action` sends for an IPv4 report about `d`: with
-`short`, its header and eight data octets (`IpSpec.shortQuote4`), else up to
-548 octets. -/
-def quoteFor4 (d : List UInt8) (short : Bool) : List UInt8 :=
-  if short then IpSpec.shortQuote4 d else d.take 548
-
-theorem quoteFor4_length_le (d : List UInt8) (short : Bool) : (quoteFor4 d short).length ≤ 548 := by
+theorem quoteFor4_length_le (d : List UInt8) (quote : engine.Quote) :
+    (quoteFor4 d quote).length ≤ 548 := by
   have : FictionetSpec.Ip.v4Ihl d < 16 := by unfold FictionetSpec.Ip.v4Ihl; omega
-  cases short
+  cases quote
   · simp [quoteFor4]
   · simp [quoteFor4, IpSpec.shortQuote4]; omega
 
-theorem quote_take (d : List UInt8) (short : Bool) (q : Nat)
-    (hq : q = if short then (IpSpec.shortQuote4 d).length else min d.length 548) :
-    d.take q = quoteFor4 d short := by
-  cases short
-  · simp only [quoteFor4, Bool.false_eq_true, ↓reduceIte] at hq ⊢
+/-- Each quote is a prefix of the invoking datagram. -/
+theorem quote_take (d : List UInt8) (quote : engine.Quote) :
+    d.take (quoteFor4 d quote).length = quoteFor4 d quote := by
+  cases quote
+  · simp only [quoteFor4, List.length_take]
     rw [List.take_eq_take_iff]; omega
-  · simp only [quoteFor4, ↓reduceIte, IpSpec.shortQuote4, List.length_take] at hq ⊢
+  · simp only [quoteFor4, IpSpec.shortQuote4, List.length_take]
     rw [List.take_eq_take_iff]; omega
 
-theorem quoteFor4_length (d : List UInt8) (short : Bool) :
-    (quoteFor4 d short).length =
-      if short then (IpSpec.shortQuote4 d).length else min d.length 548 := by
-  cases short <;> simp [quoteFor4, Nat.min_comm]
+/-- Each quote holds at least the header and eight data octets
+(`ErrorAction.send`'s `quoted`). -/
+theorem quoteFor4_quoted (d : List UInt8) (quote : engine.Quote) :
+    quoteFor4 d quote <+: d ∧
+      min d.length (FictionetSpec.Ip.v4Ihl d * 4 + 8) ≤ (quoteFor4 d quote).length := by
+  have : FictionetSpec.Ip.v4Ihl d < 16 := by unfold FictionetSpec.Ip.v4Ihl; omega
+  cases quote
+  · simp only [quoteFor4, List.length_take]
+    exact ⟨List.take_prefix _ _, by omega⟩
+  · simp only [quoteFor4, IpSpec.shortQuote4, List.length_take]
+    exact ⟨List.take_prefix _ _, by omega⟩
 
 /-- A Usize cast of a value below 2^32 keeps it. -/
 theorem cast_usize_small (q : U64) (h : q.val < 2 ^ 32) : (UScalar.cast .Usize q).val = q.val := by
@@ -247,92 +363,70 @@ theorem held_prefix (h : types.Held B) (e : Usize) (q : Nat) (he : e.val = h.spa
   congr 2
   omega
 
-/-- `error_action` on an IPv4 report the engine raises, from the source
-`a` that `error_source` picks, on a ring holding `xs` with room for one more
-and storage that does not overflow: it queues one message, whose view is the
+/-- `error_action` on any IPv4 report, from the source `a` that
+`error_source` picks, on a ring holding `xs` with room for one more and
+storage that does not overflow: it queues one message, whose view is the
 spec's `ErrorAction.send` message for the quote `quoteFor4` (the field
 values only: the state is otherwise the same), and charges
 `1 + 4 + 4 +` the quote. -/
 theorem error_action4_run {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (r : engine.Report B) (v4 : r.ipv6 = false)
-    (raised : Raised4 r.kind.val r.code.val) (hin : HeldIn bytes r.invoking)
-    (long : 16 ≤ (held bytes r.invoking).length) (short : Bool) (a : U32)
+    (hin : HeldIn bytes r.invoking)
+    (long : 16 ≤ (held bytes r.invoking).length) (quote : engine.Quote) (a : U32)
     (source : engine.Ip.error_source inst s r = ok (some (.V4 a)))
     (xs : List (engine.IcmpOutgoing B)) (ring : DequeProofs.Holds s.icmp xs) (room : xs.length < Q.val)
-    (budget : s.storage.val + (9 + (quoteFor4 (held bytes r.invoking) short).length) < 2 ^ 64) :
-    ∃ o f v, engine.Ip.error_action inst s r short = ok { s with storage := v, icmp := f } ∧
+    (budget : s.storage.val + (9 + (quoteFor4 (held bytes r.invoking) quote).length) < 2 ^ 64) :
+    ∃ o f v, engine.Ip.error_action inst s r quote = ok { s with storage := v, icmp := f } ∧
       DequeProofs.Holds f (xs ++ [o]) ∧ OutgoingIn bytes o ∧
       outgoing bytes o = ⟨a4 a, IpSpec.source4 (held bytes r.invoking), 0, s.ttl.val, [],
-        IpSpec.errorMessage (reportView bytes r) (quoteFor4 (held bytes r.invoking) short), true⟩ ∧
-      v.val = s.storage.val + (9 + (quoteFor4 (held bytes r.invoking) short).length) := by
+        IpSpec.errorMessage (reportView bytes r) (quoteFor4 (held bytes r.invoking) quote), true⟩ ∧
+      v.val = s.storage.val + (9 + (quoteFor4 (held bytes r.invoking) quote).length) := by
   obtain ⟨sl, hsl, hslv⟩ := held_bytes bytes laws r.invoking hin
   have sllen : 16 ≤ sl.val.length := by rw [← octets_length, hslv]; exact long
   obtain ⟨d, hd, hdv⟩ := ok_of_spec (be32_val sl 12#usize (by simp))
   have dst : a4 d = IpSpec.source4 (held bytes r.invoking) := by
     rw [← hslv, IpSpec.source4]
     exact (slice_a4 _ 12 d (by omega) (by rw [octets_length]; omega) (by simpa using hdv)).symm
-  obtain ⟨q, hq, hqv⟩ := quote_length4_spec bytes laws r v4 hin short
-  have qq : q.val = (quoteFor4 (held bytes r.invoking) short).length := by
-    rw [hqv, quoteFor4_length]
-  have qsmall : q.val ≤ 548 := by rw [qq]; exact quoteFor4_length_le _ _
+  obtain ⟨q, hq, hqv⟩ := quote_length4_spec bytes laws r v4 hin quote
+  have qsmall : q.val ≤ 548 := by rw [hqv]; exact quoteFor4_length_le _ _
   have qle : q.val ≤ (held bytes r.invoking).length := by
-    rw [qq]; cases short <;> simp [quoteFor4, IpSpec.shortQuote4]
+    rw [hqv]; cases quote <;> simp [quoteFor4, IpSpec.shortQuote4]
   have lv : (UScalar.cast .Usize q).val = q.val := cast_usize_small q (by omega)
-  have hrest : ∃ rest : U32, (if r.kind = 12#u8 then (r.pointer &&& 255#u32) <<< 24#i32
-      else ok 0#u32) = ok rest ∧ rest.val = rest4 r.kind.val r.pointer.val := by
-    by_cases k : r.kind = 12#u8
-    · have kv : r.kind.val = 12 := by rw [k]; rfl
-      have and8 : (r.pointer &&& 255#u32).val = r.pointer.val % 256 := by
-        rw [UScalar.val_and, show (255#u32).val = 2 ^ 8 - 1 from rfl,
-          Nat.and_two_pow_sub_one_eq_mod]
-      obtain ⟨z, hz, hzv⟩ := ok_of_spec (U32.ShiftLeft_IScalar_spec (x := r.pointer &&& 255#u32)
-        (y := 24#i32) (by decide) (by decide))
-      refine ⟨z, by simp [k, hz], ?_⟩
-      rw [hzv.1, rest4, ite_yes kv, and8]
-      have : (24#i32).toNat = 24 := by decide
-      rw [this, Nat.shiftLeft_eq]
-      have size : U32.size = 4294967296 := by simp [U32.size, U32.numBits]
-      rw [size]
-      apply Nat.mod_eq_of_lt
-      have := Nat.mod_lt r.pointer.val (show 0 < 256 by omega)
-      omega
-    · have kv : r.kind.val ≠ 12 := fun e => k (UScalar.eq_of_val_eq (by rw [e]; rfl))
-      exact ⟨0#u32, by simp [k], by rw [rest4, ite_no kv]; rfl⟩
-  obtain ⟨rest, hr, hrv⟩ := hrest
   obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := r.invoking.span.start)
     (y := UScalar.cast .Usize q) (by have := held_length bytes r.invoking hin; have := hin.2; scalar_tac))
   obtain ⟨t, ht, htv⟩ := laws.clone r.invoking.buf
+  let data : types.Held B :=
+    { buf := r.invoking.buf, span := { start := r.invoking.span.start, «end» := e } }
+  obtain ⟨out, hout, outData, outKind, outRest, outMsg⟩ :=
+    error_message_spec bytes false r.kind r.code r.pointer data (held bytes r.invoking)
   unfold engine.Ip.error_action
-  simp only [v4, Bool.false_eq_true, ↓reduceIte, source, bind_ok, hsl, hd, hq, lift, hr, he, ht]
+  simp only [v4, Bool.false_eq_true, ↓reduceIte, source, bind_ok, hsl, hd, hq, lift, he, ht]
   simp only [decide_not, decide_false, Bool.not_false]
+  have hout' : engine.error_message false r.kind r.code r.pointer
+      { r.invoking with span := { r.invoking.span with «end» := e } } = ok out := hout
+  rw [hout', bind_ok]
   have ev : e.val = r.invoking.span.start.val + q.val := by rw [hev, lv]
   have span := held_length bytes r.invoking hin
   have endb := hin.2
-  have dataIn : HeldIn bytes
-      ({ buf := r.invoking.buf, span := { start := r.invoking.span.start, «end» := e } } :
-        types.Held B) := ⟨by simp only; omega, by simp only; omega⟩
+  have dataIn : HeldIn bytes data := ⟨by simp only [data]; omega, by simp only [data]; omega⟩
   have optIn : HeldIn bytes
       ({ buf := t, span := { start := 0#usize, «end» := 0#usize } } : types.Held B) :=
     ⟨le_refl _, by simp⟩
   have optNil : held bytes
       ({ buf := t, span := { start := 0#usize, «end» := 0#usize } } : types.Held B) = [] := by
     simp [held, octets]
-  have dataQ : held bytes
-      ({ buf := r.invoking.buf, span := { start := r.invoking.span.start, «end» := e } } :
-        types.Held B) = quoteFor4 (held bytes r.invoking) short := by
-    rw [held_prefix bytes r.invoking e q.val ev (by omega), quote_take _ _ _ hqv]
+  have dataQ : held bytes data = quoteFor4 (held bytes r.invoking) quote := by
+    rw [held_prefix bytes r.invoking e q.val ev (by omega), hqv, quote_take]
   let o : engine.IcmpOutgoing B :=
     { source := .V4 a, destination := .V4 d, tos := 0#u8, hop_limit := s.ttl,
       options := { buf := t, span := { start := 0#usize, «end» := 0#usize } },
-      message :=
-        { kind := r.kind, code := r.code, rest := rest,
-          data := { buf := r.invoking.buf, span := { start := r.invoking.span.start, «end» := e } } },
-      fragment := true }
-  have qlen := quoteFor4_length_le (held bytes r.invoking) short
-  obtain ⟨n, hn, hnv⟩ := outgoing_charge bytes inst.coreconvertAsRefSelfSliceU8Inst o optIn dataIn
-    (by simp only [o, addr, length_a4, optNil, dataQ, List.length_nil]; omega)
-  simp only [o, addr, length_a4, optNil, dataQ, List.length_nil] at hnv
+      message := out, fragment := true }
+  have qlen := quoteFor4_length_le (held bytes r.invoking) quote
+  obtain ⟨n, hn, hnv⟩ := outgoing_charge bytes inst.coreconvertAsRefSelfSliceU8Inst o optIn
+    (by simp only [o]; rw [outData]; exact dataIn)
+    (by simp only [o, addr, length_a4, optNil, outData, dataQ, List.length_nil]; omega)
+  simp only [o, addr, length_a4, optNil, outData, dataQ, List.length_nil] at hnv
   obtain ⟨charge, hc, hcv⟩ := add_ok 1#u64 n (by rw [show (1#u64).val = 1 from rfl]; omega)
   obtain ⟨res, f, hpush, cases⟩ := DequeProofs.push_back_spec s.icmp xs ring o
   rcases cases with ⟨_, rfl, ring'⟩ | ⟨full, -, -⟩
@@ -340,22 +434,12 @@ theorem error_action4_run {Draft : Type} {draft : Draft → List U8} {Q S F H : 
     refine ⟨o, f, v, ?_, ring', ?_, ?_, ?_⟩
     · simp only [o] at hn hpush
       simp [hn, hc, hpush, core.result.Result.is_ok, hv]
-    · refine ⟨optIn, dataIn, ?_, ?_, rfl, ?_⟩
-      · simp only [o, isV6, QueuedKind, Bool.false_eq_true, ↓reduceIte]
-        rcases raised with k | k | ⟨k, _⟩ <;> omega
-      · simp only [o, isV6, RestOk, Bool.false_eq_true, ↓reduceIte, hrv, rest4]
-        refine ⟨fun k3 => ?_, fun k11 => ?_, fun _ => ?_⟩
-        · rcases raised with k | k | ⟨_, c⟩
-          · omega
-          · omega
-          · rw [ite_no c, ite_no (by omega)]
-        · rw [ite_no (by omega)]
-        · split <;> omega
-      · simp only [o]; rw [dataQ]; unfold maxDraft; omega
+    · refine ⟨optIn, by simp only [o]; rw [outData]; exact dataIn, outKind, outRest, rfl, ?_⟩
+      simp only [o]; rw [outData, dataQ]; unfold maxDraft; omega
     · have rv : reportView bytes r = ⟨false, r.kind.val, r.code.val, r.pointer.val,
           held bytes r.invoking⟩ := by simp [reportView, v4]
       simp only [o, outgoing, addr, isV6, dst, optNil, rv]
-      rw [dataQ, encoded4 r.kind r.code r.pointer rest _ _ raised hrv]
+      rw [outData, outMsg, dataQ]
       rfl
     · rw [show (1#u64).val = 1 from rfl] at hcv
       omega
@@ -380,41 +464,41 @@ theorem errorAction_errors {cfg : IpSpec.Config} {m : IpSpec.Machine} {r : IpSpe
   | disabled family kind disabled => exact .disabled family kind disabled
   | noSource absent => exact .noSource absent
 
-/-- RFC 792, RFC 1122 3.2.2: `error_action` for an IPv4 report the engine
-raises (`Raised4`), from any state under `Rel`, quoting as `short` says.
+/-- RFC 792, RFC 1122 3.2.2: `error_action` for an IPv4 report
+of any kind, from any state under `Rel`, quoting as `quote` says.
 
 There is an effect the spec's `ErrorAction` permits such that: `error_goes`,
 with any credit, is none exactly when the effect is empty, and otherwise the
 octets the effect adds to the machine's storage; an empty effect is
 `ErrorAction.noSource` and `error_action` changes nothing; any other effect
 queues the message `ErrorAction.send` makes from a valid source with the
-quote `quoteFor4` (`IpSpec.shortQuote4` with `short`, the least the spec
-permits, else up to 548 octets); and when the machine after the effect fits,
+quote `quoteFor4` (`IpSpec.shortQuote4` with `Shortest`, the least the spec
+permits, or up to 548 octets with `Longest`); and when the machine after the effect fits,
 `error_action` returns a state related to it. -/
 theorem error_action_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (r : engine.Report B)
-    (v4 : r.ipv6 = false) (raised : Raised4 r.kind.val r.code.val) (hin : HeldIn bytes r.invoking)
-    (long : 16 ≤ (held bytes r.invoking).length) (short : Bool) (credit : U64) :
+    (v4 : r.ipv6 = false) (hin : HeldIn bytes r.invoking)
+    (long : 16 ≤ (held bytes r.invoking).length) (quote : engine.Quote) (credit : U64) :
     ∃ effect goes, IpSpec.ErrorAction (conf s.config Q S F H) m (reportView bytes r) effect ∧
-      engine.Ip.error_goes inst s r credit short = ok goes ∧
+      engine.Ip.error_goes inst s r credit quote = ok goes ∧
       (goes = none ↔ effect = {}) ∧
       (∀ n, goes = some n → (effect.apply m).storage = m.storage + n.val) ∧
-      (effect = {} → engine.Ip.error_action inst s r short = ok s ∧
+      (effect = {} → engine.Ip.error_action inst s r quote = ok s ∧
         ∀ a, ¬ IpSpec.ErrorSource (conf s.config Q S F H) (reportView bytes r) a) ∧
       (effect ≠ {} → ∃ a, IpSpec.ErrorSource (conf s.config Q S F H) (reportView bytes r) a ∧
-        effect.apply m = IpSpec.sent4 m (reportView bytes r) a (quoteFor4 (held bytes r.invoking) short)) ∧
+        effect.apply m = IpSpec.sent4 m (reportView bytes r) a (quoteFor4 (held bytes r.invoking) quote)) ∧
       ((effect.apply m).Fits (conf s.config Q S F H) →
-        ∃ s', engine.Ip.error_action inst s r short = ok s' ∧ s'.config = s.config ∧
+        ∃ s', engine.Ip.error_action inst s r quote = ok s' ∧ s'.config = s.config ∧
           HandlesStep s s' ∧ Rel bytes s' (effect.apply m)) := by
   have rv4 : (reportView bytes r).ipv6 = false := by simp [reportView, v4]
   obtain ⟨o, ho, hc⟩ := error_source4_spec bytes inst s m rel r v4
   cases o with
   | none =>
-    have g : engine.Ip.error_goes inst s r credit short = ok none := by
+    have g : engine.Ip.error_goes inst s r credit quote = ok none := by
       unfold engine.Ip.error_goes
       simp [v4, ho]
-    have act : engine.Ip.error_action inst s r short = ok s := by
+    have act : engine.Ip.error_action inst s r quote = ok s := by
       unfold engine.Ip.error_action
       simp [v4, ho]
     refine ⟨{}, none, .noSource hc, g, ⟨fun _ => rfl, fun _ => rfl⟩, fun n h => (by simp at h),
@@ -422,47 +506,43 @@ theorem error_action_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : 
       fun _ => ⟨s, act, rfl, HandlesStep.refl s, by rw [empty_apply]; exact rel⟩⟩
   | some x =>
     obtain ⟨a, rfl, valid⟩ := hc
-    let quote := quoteFor4 (held bytes r.invoking) short
+    let msg := quoteFor4 (held bytes r.invoking) quote
     have ihl : FictionetSpec.Ip.v4Ihl (held bytes r.invoking) < 16 := by
       unfold FictionetSpec.Ip.v4Ihl; omega
-    have quoted : quote <+: held bytes r.invoking ∧
+    have quoted : msg <+: held bytes r.invoking ∧
         min (held bytes r.invoking).length (FictionetSpec.Ip.v4Ihl (held bytes r.invoking) * 4 + 8)
-          ≤ quote.length := by
-      cases short
-      · simp only [quote, quoteFor4, Bool.false_eq_true, ↓reduceIte, List.length_take]
-        exact ⟨List.take_prefix _ _, by omega⟩
-      · simp only [quote, quoteFor4, ↓reduceIte, IpSpec.shortQuote4, List.length_take]
-        exact ⟨List.take_prefix _ _, by omega⟩
-    have qlen : quote.length ≤ 548 := quoteFor4_length_le _ _
+          ≤ msg.length :=
+      quoteFor4_quoted _ _
+    have qlen : msg.length ≤ 548 := quoteFor4_length_le _ _
     have act : IpSpec.ErrorAction (conf s.config Q S F H) m (reportView bytes r)
-        { outgoing := [IpSpec.errorOut4 m (reportView bytes r) (a4 a) quote] } := by
+        { outgoing := [IpSpec.errorOut4 m (reportView bytes r) (a4 a) msg] } := by
       have e := IpSpec.ErrorAction.send (cfg := conf s.config Q S F H) (s := m)
-        (r := reportView bytes r) (a4 a) quote valid (by simp [rv4]) (by simp [rv4])
+        (r := reportView bytes r) (a4 a) msg valid (by simp [rv4]) (by simp [rv4])
         (by simpa only [rv4, reportView, v4, Bool.false_eq_true, ↓reduceIte] using quoted)
         (by simp only [rv4, Bool.false_eq_true, ↓reduceIte]; omega)
       simpa [rv4, IpSpec.errorOut4] using e
-    have apply : ({ outgoing := [IpSpec.errorOut4 m (reportView bytes r) (a4 a) quote] } :
-        IpSpec.IcmpEffect).apply m = IpSpec.sent4 m (reportView bytes r) (a4 a) quote := by
+    have apply : ({ outgoing := [IpSpec.errorOut4 m (reportView bytes r) (a4 a) msg] } :
+        IpSpec.IcmpEffect).apply m = IpSpec.sent4 m (reportView bytes r) (a4 a) msg := by
       cases m
       simp [IpSpec.IcmpEffect.apply, IpSpec.sent4]
     have src4 : (IpSpec.source4 (held bytes r.invoking)).length = 4 := by
       simp [IpSpec.source4, FictionetSpec.Ip.slice]; omega
-    have stor : (IpSpec.sent4 m (reportView bytes r) (a4 a) quote).storage =
-        m.storage + (9 + quote.length) := by
+    have stor : (IpSpec.sent4 m (reportView bytes r) (a4 a) msg).storage =
+        m.storage + (9 + msg.length) := by
       rw [IpSpec.sent4_storage, length_a4]
       simp only [reportView, src4]
       omega
-    obtain ⟨q, hq, hqv⟩ := quote_length4_spec bytes laws r v4 hin short
-    have qq : q.val = quote.length := by rw [hqv, quoteFor4_length]
+    obtain ⟨q, hq, hqv⟩ := quote_length4_spec bytes laws r v4 hin quote
+    have qq : q.val = msg.length := hqv
     obtain ⟨n4, hn4, hn4v⟩ := octets_addr (.V4 a)
     have four : n4.val = 4 := by rw [hn4v]; exact length_a4 a
     obtain ⟨i1, h1, v1⟩ := ok_of_spec (U64.mul_spec (x := 2#u64) (y := n4) (by scalar_tac))
     obtain ⟨i2, h2, v2⟩ := ok_of_spec (U64.add_spec (x := 1#u64) (y := i1) (by scalar_tac))
     obtain ⟨n, hn, hnv⟩ := ok_of_spec (U64.add_spec (x := i2) (y := q) (by scalar_tac))
-    have goes : engine.Ip.error_goes inst s r credit short = ok (some n) := by
+    have goes : engine.Ip.error_goes inst s r credit quote = ok (some n) := by
       unfold engine.Ip.error_goes
       simp only [v4, Bool.false_eq_true, ↓reduceIte, ho, bind_ok, hn4, h1, h2, hq, hn]
-    have nv : n.val = 9 + quote.length := by
+    have nv : n.val = 9 + msg.length := by
       rw [hnv, v2, v1, four, qq]; rfl
     refine ⟨_, some n, act, goes, ⟨fun h => (by simp at h), fun h => (by simp at h)⟩,
       fun n' h => ?_, fun h => (by simp at h), fun _ => ⟨a4 a, valid, apply⟩, fun fit => ?_⟩
@@ -475,16 +555,16 @@ theorem error_action_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : 
         simp only [IpSpec.sent4, List.length_append, List.length_singleton, hm, List.length_map,
           conf] at this
         omega
-      have budget : s.storage.val + (9 + quote.length) < 2 ^ 64 := by
+      have budget : s.storage.val + (9 + msg.length) < 2 ^ 64 := by
         have := fit.1
         rw [stor, rel.storage] at this
         have := s.config.state_budget.hBounds
         simp only [conf] at *
         scalar_tac
       obtain ⟨o, f, v, run, ring', oin, hov, hv⟩ :=
-        error_action4_run bytes laws s r v4 raised hin long short a ho xs ring room budget
+        error_action4_run bytes laws s r v4 hin long quote a ho xs ring room budget
       refine ⟨_, run, rfl, HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
-      have storage : (IpSpec.sent4 m (reportView bytes r) (a4 a) quote).storage = v.val := by
+      have storage : (IpSpec.sent4 m (reportView bytes r) (a4 a) msg).storage = v.val := by
         rw [stor, hv, rel.storage]
       exact
         { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
@@ -541,7 +621,7 @@ quote (548 octets at most) when that fits, else the shortest
 theorem report_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (r : engine.Report B)
-    (v4 : r.ipv6 = false) (raised : Raised4 r.kind.val r.code.val) (hin : HeldIn bytes r.invoking)
+    (v4 : r.ipv6 = false) (hin : HeldIn bytes r.invoking)
     (long : 16 ≤ (held bytes r.invoking).length) :
     ∃ b s', receive.Ip.report inst s r types.END = ok (b, s') ∧ s'.config = s.config ∧
       HandlesStep s s' ∧
@@ -555,7 +635,7 @@ theorem report_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
           { m with errors := [reportView bytes r] } after ∧ after.Fits (conf s.config Q S F H) := by
   have rv4 : (reportView bytes r).ipv6 = false := by simp [reportView, v4]
   obtain ⟨effL, goesL, actL, hgoesL, iffL, storL, emptyL, sendL, fitL⟩ :=
-    error_action_spec bytes laws s m rel r v4 raised hin long false s.error_credit
+    error_action_spec bytes laws s m rel r v4 hin long .Longest s.error_credit
   unfold receive.Ip.report
   rw [slot_charge_end bytes inst s m rel, bind_ok, hgoesL, bind_ok]
   cases goesL with
@@ -617,7 +697,7 @@ theorem report_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
         exact ⟨_, drain_one rel.controls rel.errors actL, fit, rel'⟩
       · simp only [fitsL, decide_false]
         obtain ⟨effS, goesS, actS, hgoesS, iffS, storS, emptyS, sendS, fitS⟩ :=
-          error_action_spec bytes laws s m rel r v4 raised hin long true s.error_credit
+          error_action_spec bytes laws s m rel r v4 hin long .Shortest s.error_credit
         rw [hgoesS, bind_ok]
         cases goesS with
         | none => exact absurd valid ((emptyS (iffS.mp rfl)).2 _)
@@ -644,7 +724,7 @@ theorem report_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
             have least := IpSpec.report4_least _ m _ rv4 rel.controls rel.errors a' valid' anyFit
             have st := least.1
             have e : IpSpec.shortQuote4 (reportView bytes r).invoking =
-                quoteFor4 (held bytes r.invoking) true := by simp [quoteFor4, reportView]
+                quoteFor4 (held bytes r.invoking) .Shortest := by simp [quoteFor4, reportView]
             rw [e, storS', rel.storage] at st
             simp only [conf] at st
             exact fitsT st
@@ -653,8 +733,7 @@ end Report
 
 end IpRust
 
-
-#print axioms IpRust.encoded4
+#print axioms IpRust.error_message_spec
 #print axioms IpRust.errorSource4_iff
 #print axioms IpRust.error_source4_spec
 #print axioms IpRust.quote_length4_spec

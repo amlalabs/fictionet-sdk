@@ -574,11 +574,13 @@ theorem icmp_header_spec {Draft : Type} {draft : Draft → List U8}
         rw [be32_rest _ _ _ _ _ r32, r11 e]
       · rw [k0] at e
         exact slice_rest _ _ _ _ _ (r12 e) _
-    · refine ⟨fun e => ?_, fun e => ?_⟩
+    · obtain ⟨r2, r13⟩ := rest
+      refine ⟨fun e => ?_, fun e => ?_⟩
       · rw [k0] at e
-        rcases kind with k | k | k | k <;> rw [k] at e <;> simp at e
+        have : o.message.code.val < 256 := by scalar_tac
+        simp [FictionetSpec.Ip.byteAt, octet_eq, UInt8.toNat_ofNat, Nat.mod_eq_of_lt this, r2 e]
       · rw [k0] at e
-        rw [be32_rest _ _ _ _ _ r32, rest e]
+        rw [be32_rest _ _ _ _ _ r32, r13 e]
 
 /-! ## The request a refused ICMP message stands for -/
 
@@ -653,7 +655,7 @@ theorem queued_of_kind (ipv6 : Bool) (b : List UInt8)
   cases ipv6 <;> simp only [message, Bool.false_eq_true, ↓reduceIte] at kind ⊢
   · rcases kind with k | k | k | k <;>
       simp [IpSpec.icmp4Message, k, IpSpec.Interface.Queued]
-  · rcases kind with k | k | k | k <;>
+  · rcases kind with k | k | k | k | k <;>
       simp [IpSpec.icmp6Message, k, IpSpec.Interface.Queued]
 
 /-- Every spec state related to an engine state is `IcmpReady`: each waiting
