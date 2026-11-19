@@ -366,6 +366,53 @@ theorem icmp_checksum6_spec (sl : Slice U8) (src dst : U128) :
       exact ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
     exact zero.trans verifies
 
+/-! ## The walk's silent ends -/
+
+section Steps
+
+variable {B : Type} (bytes : B → List U8)
+
+theorem orderFirst_firstOf (o : walk6.Order) : orderFirst o = firstOf o := by
+  cases o <;> rfl
+
+/-- RFC 8200 4 and 4.7: a header walk that ends with No Next Header, a
+silent discard or a header running past the packet frees the released rows
+and takes the packet; the whole packet is the spec's `LowerStep`. -/
+theorem step6_quiet {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (p0 : List UInt8) (lm : Bool) (packet : B) (at_ : receive6.Walking)
+    (released : receive6.Released S)
+    (w : Walk6 (conf s.config Q S F H) m p0 lm m1 (octets (bytes packet)) at_)
+    (rs : Released6 s m released m1)
+    (by_limit : at_.position.val ≤ at_.limit.val) (room : at_.limit.val + 2400 ≤ Usize.max)
+    (quiet : IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+        at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .noNext ∨
+      IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+        at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .discard ∨
+      IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+        at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .truncated) :
+    ∃ s', receive6.Ip.step6 inst s packet at_ released = ok (.Done, s') ∧
+      LowerStep bytes s m (.packet6 p0 lm) s' := by
+  obtain ⟨sl, hsl, slv⟩ := laws.read packet
+  obtain ⟨wk, hwk, wkv⟩ := walk6_spec s.config Q S F H sl at_.limit at_.nh at_.position
+    at_.field at_.order by_limit room
+  rw [slv, orderFirst_firstOf] at wkv
+  obtain ⟨s', hfree, rel', freed⟩ := free_released_spec bytes inst s m rel released rs.1 m1
+    (rs.frees bytes inst rel)
+  have here : ReceiveAt (conf s.config Q S F H) m1 (octets (bytes packet)) at_ m1 := by
+    rcases quiet with h | h | h
+    · exact .noNext _ _ _ _ _ _ _ _ _ h
+    · exact .discard _ _ _ _ _ _ _ _ _ (.inl h)
+    · exact .discard _ _ _ _ _ _ _ _ _ (.inr h)
+  refine ⟨s', ?_, walk6_drop bytes w here rel' freed⟩
+  unfold receive6.Ip.step6
+  simp only [hsl, hwk, bind_ok]
+  rcases quiet with h | h | h <;> rw [h] at wkv <;> cases wk <;> simp [walkOf] at wkv <;>
+    simp [hfree]
+
+end Steps
+
 end IpRust
 
 #print axioms IpRust.known_icmp6_spec
@@ -373,3 +420,4 @@ end IpRust
 #print axioms IpRust.spec_dest6_spec
 #print axioms IpRust.icmp_checksum6_spec
 #print axioms IpRust.may_report6_overflow_example
+#print axioms IpRust.step6_quiet
