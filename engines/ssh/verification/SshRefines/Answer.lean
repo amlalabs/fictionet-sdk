@@ -117,10 +117,10 @@ def applied (ch : engine.Channel B) (x : types.ChanReq B) : engine.Channel B :=
 tells the terminal service its size (room from `noticeRoom`). -/
 theorem apply_request_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (wf : Wf s) (ag : Agrees s.settings c)
+    (s : engine.Ssh B W A N M) (wf : Wf s)
     (laws : Laws bi wi ai m c s.world) {key : Std.Usize} {ch : engine.Channel B}
     (held : s.channels.slots.val[key.val]? = some (some ch))
-    (nroom : (ringList s.notices).length < c.noticeLimit) (x : types.ChanReq B) :
+    (nfits : (ringList s.notices).length < s.notices.slots.val.length) (x : types.ChanReq B) :
     ∃ s', connection.Ssh.apply_request bi wi ai s key x = ok s' ∧ Wf s' ∧
       s'.settings = s.settings ∧ s'.world = s.world ∧ s'.ready = s.ready ∧ s'.auth = s.auth ∧
       view m c s' = SshSpec.applyRequest c (view m c s) (channel m ch) (chanReq m x) := by
@@ -132,8 +132,6 @@ theorem apply_request_spec (bi : world.Bytes B) (wi : world.World W B N M)
     ⟨bslots, border, blen⟩
   have wfw := Wf.written (ch' := applied ch x) wf held rfl rfl rfl rfl w
   have put := put_channel_view (m := m) (c := c) (ch' := applied ch x) wf held rfl rfl rfl w
-  have nfits : (ringList s.notices).length < s.notices.slots.val.length := by
-    have := wf.caps.notices; rw [← ag.noticeLimit] at this; omega
   have clone := laws.cloneBytes
   cases x
   case PtyReq term cols rows width height modes =>
@@ -338,7 +336,9 @@ theorem answerRequest_refines (bi : world.Bytes B) (wi : world.World W B N M)
     exact request_allowed_spec bi wi ai m c s1 laws ch1 q.request
   have authEq := laws.authorizeRequest s.auth.user q.request
   obtain ⟨s2, happ, wf2, set2, world2, ready2, auth2, view2⟩ :=
-    apply_request_spec bi wi ai m c s1 wf1 ag laws held1 nroom q.request
+    apply_request_spec bi wi ai m c s1 wf1 laws held1
+      (show (ringList s.notices).length < s.notices.slots.val.length by
+        have := wf.caps.notices; rw [← ag.noticeLimit] at this; omega) q.request
   generalize hal : SshSpec.requestAllowed c (channel m ch) (chanReq m q.request) = al at allowedEq
   generalize hau : c.authorizeRequest (m.bytes s.auth.user) (chanReq m q.request) = au at authEq
   have rfits : (ringList s.ready).length < s.ready.slots.val.length := by
