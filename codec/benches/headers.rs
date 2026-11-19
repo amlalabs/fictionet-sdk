@@ -3,7 +3,13 @@
 //! Each parse reads every fixed field and sums the same values. Each emit
 //! preserves the supplied checksum and sums every output byte. No timed row
 //! verifies or computes an Internet checksum. Kept parsers reset per message;
-//! output arrays and the Hickory encoder's Vec are reused.
+//! output arrays and the Hickory encoder's Vec are reused. Every side sums its
+//! value through `black_box`, so each sums the same loads.
+//!
+//! The `parse` rows drive the byte parser over the message, as a stream
+//! reader does. The `read` rows call `Layout::read` on the slice, as a caller
+//! holding the whole header does, and use the parser only when it gives
+//! nothing; the option `read` rows walk the options with `Layout::read`.
 //!
 //! These are native API comparisons, with different validation contracts.
 //! Fictionet checks DNS's reserved Z bit; Hickory ignores it. Fictionet fixes
