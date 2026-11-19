@@ -178,6 +178,31 @@ example : parseSignatureFields [octets "a=(), a=()"] [octets "a=:AQ==:"] =
 example : parseSignatureFields [octets "a=()"] [octets "b=:AQ==:"] =
     .error .mismatchedLabels := by cbv
 
+theorem signatureFields_combineSection :
+    parseSignatureFields [octets "a=()", octets "b=()"] [octets "b=:Ag==:", octets "a=:AQ==:"] =
+      .ok [("a", ⟨[], []⟩, [1]), ("b", ⟨[], []⟩, [2])] := by cbv
+
+theorem signatureFields_rejectEmptyOccurrence :
+    parseSignatureFields [octets "a=()", octets "", octets "b=()"] [octets "a=:AQ==:, b=:Ag==:"] =
+      .error .malformedField := by cbv
+
+theorem signatureFields_combineSplitString :
+    parseSignatureFields [octets "a=();nonce=\"foo", octets "bar\""] [octets "a=:AQ==:"] =
+      .ok [("a", ⟨[], [("nonce", .string "foo, bar".toList)]⟩, [1])] := by cbv
+
+theorem signatureSections_rejectSplitString :
+    parseSignatureSections [octets "a=();nonce=\"foo"] [octets "a=:AQ==:"] [octets "bar\""] [] =
+      .error .malformedField := by cbv
+
+theorem signatureSections_pairAcrossSections :
+    parseSignatureSections [octets "a=()"] [octets "b=:Ag==:"]
+      [octets "b=()"] [octets "a=:AQ==:"] =
+      .ok [("a", ⟨[], []⟩, [1]), ("b", ⟨[], []⟩, [2])] := by cbv
+
+theorem signatureSections_rejectRepeatedLabel :
+    parseSignatureSections [octets "a=()"] [octets "a=:AQ==:"] [octets "a=()"] [] =
+      .error .duplicateLabel := by cbv
+
 example : parseSignatureFields [octets (renderSignatureInput [("sig", digestInput)])]
     [octets (renderSignature [("sig", [0, 1, 2])])] =
     .ok [("sig", digestInput, [0, 1, 2])] := by cbv
