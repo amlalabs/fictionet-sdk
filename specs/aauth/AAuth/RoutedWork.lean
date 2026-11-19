@@ -36,8 +36,8 @@ private theorem record_revocation_result (api : Interface f) (rows : Table Revok
   rfl
 
 private theorem consume_result (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (job : Job f) (retry : Option (Call f)) :
-    (consumeScanning p api r s a job retry : Charged _).result = consume p api r s a job retry := by
+    (a : AuthClaims f) (envelope : f.Jose) (job : Job f) (retry : Option (Call f)) :
+    (consumeScanning p api r s a envelope job retry : Charged _).result = consume p api r s a envelope job retry := by
   cases status : job.status <;>
     simp only [consume, consumeScanning, status, Charged.result_bind, Charged.result_visit,
       Charged.result_ite, Charged.result_pure, Charged.result_throw] <;> rfl
@@ -52,8 +52,8 @@ private theorem credential_result (api : Interface f) (r : Resource f p) (now : 
       Charged.result_throw, Charged.result_except] <;> rfl
 
 private theorem complete_result (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (g : Grant) (job : Job f) (retry : Option (Call f)) :
-    (completeScanning p api r s a g job retry : Charged _).result = complete p api r s a g job retry := by
+    (a : AuthClaims f) (envelope : f.Jose) (g : Grant) (job : Job f) (retry : Option (Call f)) :
+    (completeScanning p api r s a envelope g job retry : Charged _).result = complete p api r s a envelope g job retry := by
   simp only [complete, completeScanning, Charged.result_bind, Charged.result_visit,
     Charged.result_except, consume_result]
   rfl
@@ -74,8 +74,8 @@ private theorem record_revocation_visits (api : Interface f) (rows : Table Revok
   repeat' first | omega | split
 
 private theorem consume_visits (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (job : Job f) (retry : Option (Call f)) :
-    (consumeScanning p api r s a job retry : Charged _).visits ≤ 2 * p.limits.entries := by
+    (a : AuthClaims f) (envelope : f.Jose) (job : Job f) (retry : Option (Call f)) :
+    (consumeScanning p api r s a envelope job retry : Charged _).visits ≤ 2 * p.limits.entries := by
   have bounded := r.jobs.bounded
   cases status : job.status <;> simp [consumeScanning, status, Charged.visits_bind]
   all_goals repeat' first | omega | split
@@ -90,14 +90,14 @@ private theorem credential_visits (api : Interface f) (r : Resource f p) (now : 
   all_goals repeat' first | omega | split
 
 private theorem complete_visits (api : Interface f) (r : Resource f p) (s : Stamp)
-    (a : AuthClaims f) (g : Grant) (job : Job f) (retry : Option (Call f))
+    (a : AuthClaims f) (envelope : f.Jose) (g : Grant) (job : Job f) (retry : Option (Call f))
     (admitted : grantBound p g) :
-    (completeScanning p api r s a g job retry : Charged _).visits ≤
+    (completeScanning p api r s a envelope g job retry : Charged _).visits ≤
       p.limits.operations + 3 * p.limits.entries := by
   have granted := admitted.1
   change g.granted.operations.length ≤ p.limits.operations at granted
   have bounded := r.revoked.bounded
-  have consumed := consume_visits api r s a job retry
+  have consumed := consume_visits api r s a envelope job retry
   simp [completeScanning, Charged.visits_bind]
   repeat' first | omega | split
 
@@ -205,7 +205,8 @@ private theorem person_issue_visits (api : Interface f) (ps : PersonServer f p) 
 private theorem person_revocation_visits (api : Interface f) (ps : PersonServer f p) (now : Time)
     (req : Request f) (notice : Revocation) :
     (receivePersonServerRevocationScanning p api ps now req notice : Charged _).visits ≤
-      httpRequestVisitBound p.limits.components + 2 * p.limits.entries := by
+      httpRequestVisitBound p.limits.components + 3 * p.limits.entries := by
+  have approvals := ps.approvals.bounded
   simp [receivePersonServerRevocationScanning]
   repeat' first
     | omega

@@ -127,11 +127,9 @@ def rtt.Tcp.smoothed_rtt (self : rtt.Tcp) : Result (Option Std.U64) := do
   match self.estimate with
   | none => ok none
   | some estimate =>
-    let i ← estimate.smoothed.upper + rtt.SCALE
-    let i1 ← i - 1#u128
-    let i2 ← i1 / rtt.SCALE
-    let i3 ← lift (UScalar.cast .U64 i2)
-    ok (some i3)
+    let i ← core.num.U128.div_ceil estimate.smoothed.upper rtt.SCALE
+    let i1 ← lift (UScalar.cast .U64 i)
+    ok (some i1)
 
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::may_retransmit]:
     Source: 'core/src/rtt.rs'
@@ -145,6 +143,30 @@ def rtt.Tcp.may_retransmit
   let i2 ← lift (UScalar.cast .U128 now)
   ok (i1 <= i2)
 
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{closure}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Tcp.timer.closure := Std.U64
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{impl core::ops::function::FnOnce<(u64,), fictionet_core::rtt::TimerOutcome> for fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{closure}<'_0>}::call_once]:
+    Source: 'core/src/rtt.rs' -/
+def
+  rtt.Tcp.timer.closure.Insts.CoreOpsFunctionFnOnceTupleU64TimerOutcome.call_once
+  (c : rtt.Tcp.timer.closure) (tupled_args : Std.U64) :
+  Result rtt.TimerOutcome
+  := do
+  let i ← lift (core.convert.num.FromU128U64.from tupled_args)
+  rtt.deadline i c
+
+/-- Trait implementation: [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{impl core::ops::function::FnOnce<(u64,), fictionet_core::rtt::TimerOutcome> for fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer::{closure}<'_0>}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Tcp.timer.closure.Insts.CoreOpsFunctionFnOnceTupleU64TimerOutcome :
+  core.ops.function.FnOnce rtt.Tcp.timer.closure Std.U64 rtt.TimerOutcome := {
+  call_once :=
+    rtt.Tcp.timer.closure.Insts.CoreOpsFunctionFnOnceTupleU64TimerOutcome.call_once
+}
+
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer]:
     Source: 'core/src/rtt.rs'
     Visibility: public -/
@@ -157,12 +179,12 @@ def rtt.Tcp.timer
   | rtt.TcpTimerEvent.DataSent =>
     match running with
     | none =>
-      let i ← lift (UScalar.cast .U128 now)
+      let i ← lift (core.convert.num.FromU128U64.from now)
       let i1 ← i + self.rto
       let «to» ← rtt.deadline i1 idle_deadline
       ok (some «to»)
     | some time =>
-      let i ← lift (UScalar.cast .U128 time)
+      let i ← lift (core.convert.num.FromU128U64.from time)
       let «to» ← rtt.deadline i idle_deadline
       ok (some «to»)
   | rtt.TcpTimerEvent.Acknowledgment new_data outstanding =>
@@ -170,20 +192,17 @@ def rtt.Tcp.timer
     then
       if new_data
       then
-        let i ← lift (UScalar.cast .U128 now)
+        let i ← lift (core.convert.num.FromU128U64.from now)
         let i1 ← i + self.rto
         let «to» ← rtt.deadline i1 idle_deadline
         ok (some «to»)
       else
-        match running with
-        | none => ok none
-        | some time =>
-          let i ← lift (UScalar.cast .U128 time)
-          let «to» ← rtt.deadline i idle_deadline
-          ok (some «to»)
+        core.option.Option.map
+          rtt.Tcp.timer.closure.Insts.CoreOpsFunctionFnOnceTupleU64TimerOutcome
+          running idle_deadline
     else ok none
   | rtt.TcpTimerEvent.RestartedAfterExpiry =>
-    let i ← lift (UScalar.cast .U128 now)
+    let i ← lift (core.convert.num.FromU128U64.from now)
     let i1 ← i + self.rto
     let «to» ← rtt.deadline i1 idle_deadline
     ok (some «to»)

@@ -44,9 +44,12 @@ def http3.allowed_length
       | 13#uscalar => ok true
       | _ => ok false
     if b
-    then if length >= 1#u64
-         then ok (length <= 8#u64)
-         else ok false
+    then
+      if 1#u64 <= length
+      then if length <= 8#u64
+           then ok true
+           else ok false
+      else ok false
     else ok true
   else ok false
 

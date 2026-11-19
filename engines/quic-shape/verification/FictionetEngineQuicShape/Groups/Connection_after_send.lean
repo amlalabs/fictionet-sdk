@@ -8,8 +8,11 @@ public import FictionetEngineQuicShape.Groups.LOSS_TIMER
 public import FictionetEngineQuicShape.Groups.STREAM_OVERHEAD
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.fits_window
+public import FictionetEngineQuicShape.Groups.SentStream
 public import FictionetEngineQuicShape.Groups.PacketSpace
 public import FictionetEngineQuicShape.Groups.Streams_sendable
+public import FictionetEngineQuicShape.Groups.Streams_carries_fin
+public import FictionetEngineQuicShape.Groups.Streams_sent_fin
 public import FictionetEngineQuicShape.Groups.Streams_advance
 public import FictionetEngineQuicShape.Groups.seal_packet
 public import FictionetEngineQuicShape.Groups.SendRefusal
@@ -39,21 +42,29 @@ namespace fictionet_engine_quic_shape
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::after_send]:
     Source: 'engines/quic-shape/src/lib.rs' -/
 def Connection.after_send
-  {A : Type _} (AeadInst : Aead A) (self : Connection A) (row : Std.Usize)
-  (offset : Std.U64) (take : Std.U64) (total : Std.Usize)
-  (now : fictionet_core.Time) :
+  {A : Type _} (AeadInst : Aead A) (self : Connection A) (stream : SentStream)
+  (total : Std.Usize) (now : fictionet_core.Time) :
   Result (Std.Usize × (Connection A))
   := do
   let i ← lift (UScalar.cast .U64 total)
-  let i1 ← lift (UScalar.cast .U64 row)
-  let (_, ps) ← PacketSpace.record_sent self.application now i i1 offset
-  let s ← Streams.advance self.streams row take
-  let i2 ←
-    Connection.pto AeadInst { self with application := ps, streams := s }
-  let i3 ← now + i2
+  let (_, ps) ← PacketSpace.record_packet self.application now i stream
+  let row ← lift (UScalar.cast .Usize stream.row)
+  let s ← Streams.advance self.streams row stream.length_bytes
+  let s1 ← if stream.fin
+             then Streams.sent_fin s row
+             else ok s
+  let i1 ←
+    Connection.pto AeadInst { self with application := ps, streams := s1 }
+  let i2 ← lift (core.num.U64.saturating_add now i1)
   let (_, tt) ←
-    fictionet_core.timers.TimerTable.arm self.timers LOSS_TIMER i3
-  ok (total, { self with application := ps, streams := s, timers := tt })
+    fictionet_core.timers.TimerTable.arm self.timers LOSS_TIMER i2
+  if self.idle_armed_by_send
+  then ok (total, { self with application := ps, streams := s1, timers := tt })
+  else
+    let self1 ←
+      Connection.restart_idle AeadInst
+        { self with application := ps, streams := s1, timers := tt } now
+    ok (total, { self1 with idle_armed_by_send := true })
 
 /-- [fictionet_engine_quic_shape::{fictionet_engine_quic_shape::Connection<A>}::send_stream]:
     Source: 'engines/quic-shape/src/lib.rs'
@@ -74,35 +85,36 @@ def Connection.send_stream
     if octets = 0#usize
     then ok (core.result.Result.Err SendRefusal.Unencodable, self, packet)
     else
-      let i ← 1#usize + self.peer_cid_len
-      let header ← i + octets
-      let i1 := Slice.len packet
-      let i2 ← header + STREAM_OVERHEAD
-      let i3 ← i2 + TAG
-      let i4 ← i3 + 4#usize
-      if i1 < i4
+      let i ← Array.index_usize self.peer_ids.length self.peer_ids.selected
+      let i1 ← lift (UScalar.cast .Usize i)
+      let pn_offset ← 1#usize + i1
+      let header ← pn_offset + octets
+      let i2 := Slice.len packet
+      let i3 ← header + STREAM_OVERHEAD
+      let i4 ← i3 + TAG
+      let i5 ← i4 + 4#usize
+      if i2 < i5
       then ok (core.result.Result.Err SendRefusal.NoRoom, self, packet)
       else
-        let i5 := Slice.len packet
-        let i6 ← i5 - header
-        let i7 ← i6 - STREAM_OVERHEAD
-        let i8 ← i7 - TAG
-        let room ← lift (UScalar.cast .U64 i8)
-        let i9 := Slice.len data
-        let i10 ← lift (UScalar.cast .U64 i9)
-        let take ← Streams.sendable self.streams row i10 room
-        if take = 0#u64
+        let i6 := Slice.len packet
+        let i7 ← i6 - header
+        let i8 ← i7 - STREAM_OVERHEAD
+        let i9 ← i8 - TAG
+        let room ← lift (UScalar.cast .U64 i9)
+        let i10 := Slice.len data
+        let available ← lift (UScalar.cast .U64 i10)
+        let take ← Streams.sendable self.streams row available room
+        let ends ← Streams.carries_fin self.streams row take available fin
+        if (take = 0#u64) && (¬ ends)
         then ok (core.result.Result.Err SendRefusal.Blocked, self, packet)
         else
-          let i11 := Slice.len data
-          let i12 ← lift (UScalar.cast .U64 i11)
           let offset ← Array.index_usize self.streams.send_next row
           let («at», packet1) ←
             Connection.write_header AeadInst self packet octets
               self.application.next
           let («end», packet2) ←
             Connection.write_stream_frame AeadInst self packet1 «at» row data
-              take (fin && (take = i12))
+              take ends
           let (payload, packet3) ←
             padded_payload packet2 header «end» octets
           let (packet4, sealed, o1) ←
@@ -112,7 +124,7 @@ def Connection.send_stream
             | some k =>
               do
               let (b, k1, packet5) ←
-                seal_packet AeadInst k packet3 i octets payload
+                seal_packet AeadInst k packet3 pn_offset octets payload
                   self.application.next
               let r ←
                 if b
@@ -121,12 +133,15 @@ def Connection.send_stream
               ok (packet5, r, some k1)
           match sealed with
           | core.result.Result.Ok _ =>
-            let i13 ← header + payload
-            let i14 ← i13 + TAG
-            let (i15, self1) ←
+            let i11 ← lift (UScalar.cast .U64 row)
+            let i12 ← header + payload
+            let i13 ← i12 + TAG
+            let (i14, self1) ←
               Connection.after_send AeadInst
-                { self with application_write := o1 } row offset take i14 now
-            ok (core.result.Result.Ok i15, self1, packet4)
+                { self with application_write := o1 }
+                { row := i11, offset, length_bytes := take, fin := ends } i13
+                now
+            ok (core.result.Result.Ok i14, self1, packet4)
           | core.result.Result.Err r =>
             ok (core.result.Result.Err r,
               { self with application_write := o1 }, packet4)

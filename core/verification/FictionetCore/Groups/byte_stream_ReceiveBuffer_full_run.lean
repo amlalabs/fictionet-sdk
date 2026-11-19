@@ -140,46 +140,58 @@ def byte_stream.ReceiveBuffer.insert
   := do
   let i := Slice.len data
   let length ← lift (UScalar.cast .U64 i)
-  match choice.overflow with
-  | byte_stream.OnOverflow.Trim =>
-    let (skip, first, count) ←
-      byte_stream.ReceiveBuffer.overlap self offset length
-    match choice.conflict with
-    | byte_stream.OnConflict.KeepFirst =>
-      let self1 ← byte_stream.ReceiveBuffer.store self data skip first count
-      let self2 ← byte_stream.ReceiveBuffer.advance self1
-      ok (core.result.Result.Ok (), self2)
-    | byte_stream.OnConflict.Refuse =>
-      let b ← byte_stream.ReceiveBuffer.conflicts self data skip first count
-      if b
-      then ok (core.result.Result.Err byte_stream.Refusal.Conflict, self)
-      else
-        let self1 ←
-          byte_stream.ReceiveBuffer.store self data skip first count
-        let self2 ← byte_stream.ReceiveBuffer.advance self1
-        ok (core.result.Result.Ok (), self2)
-  | byte_stream.OnOverflow.Refuse =>
-    let b ← byte_stream.ReceiveBuffer.overflows self offset length
-    if b
+  let b ←
+    match choice.overflow with
+    | byte_stream.OnOverflow.Trim => ok false
+    | byte_stream.OnOverflow.Refuse => ok true
+  if b
+  then
+    let b1 ← byte_stream.ReceiveBuffer.overflows self offset length
+    if b1
     then ok (core.result.Result.Err byte_stream.Refusal.Overflow, self)
     else
       let (skip, first, count) ←
         byte_stream.ReceiveBuffer.overlap self offset length
-      match choice.conflict with
-      | byte_stream.OnConflict.KeepFirst =>
-        let self1 ←
-          byte_stream.ReceiveBuffer.store self data skip first count
-        let self2 ← byte_stream.ReceiveBuffer.advance self1
-        ok (core.result.Result.Ok (), self2)
-      | byte_stream.OnConflict.Refuse =>
-        let b1 ←
+      let b2 ←
+        match choice.conflict with
+        | byte_stream.OnConflict.KeepFirst => ok false
+        | byte_stream.OnConflict.Refuse => ok true
+      if b2
+      then
+        let b3 ←
           byte_stream.ReceiveBuffer.conflicts self data skip first count
-        if b1
+        if b3
         then ok (core.result.Result.Err byte_stream.Refusal.Conflict, self)
         else
           let self1 ←
             byte_stream.ReceiveBuffer.store self data skip first count
           let self2 ← byte_stream.ReceiveBuffer.advance self1
           ok (core.result.Result.Ok (), self2)
+      else
+        let self1 ←
+          byte_stream.ReceiveBuffer.store self data skip first count
+        let self2 ← byte_stream.ReceiveBuffer.advance self1
+        ok (core.result.Result.Ok (), self2)
+  else
+    let (skip, first, count) ←
+      byte_stream.ReceiveBuffer.overlap self offset length
+    let b1 ←
+      match choice.conflict with
+      | byte_stream.OnConflict.KeepFirst => ok false
+      | byte_stream.OnConflict.Refuse => ok true
+    if b1
+    then
+      let b2 ← byte_stream.ReceiveBuffer.conflicts self data skip first count
+      if b2
+      then ok (core.result.Result.Err byte_stream.Refusal.Conflict, self)
+      else
+        let self1 ←
+          byte_stream.ReceiveBuffer.store self data skip first count
+        let self2 ← byte_stream.ReceiveBuffer.advance self1
+        ok (core.result.Result.Ok (), self2)
+    else
+      let self1 ← byte_stream.ReceiveBuffer.store self data skip first count
+      let self2 ← byte_stream.ReceiveBuffer.advance self1
+      ok (core.result.Result.Ok (), self2)
 
 end fictionet_core
