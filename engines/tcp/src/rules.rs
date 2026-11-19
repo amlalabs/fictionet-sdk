@@ -2449,13 +2449,15 @@ impl<
 
     fn urgent_status(&mut self) -> bool {
         let t = &self.tcb;
-        let fin = if t.peer_fin { 1 } else { 0 };
-        let up = match t.rcv_up {
-            Some(up) => up,
-            None => t.rcv_next,
+        // RFC 9293 section 3.8.5: with no urgent pointer there is no urgent
+        // data; RCV.NXT counts the FIN, so it is not a pointer.
+        let left = match t.rcv_up {
+            Some(up) => {
+                let fin = if t.peer_fin { 1 } else { 0 };
+                sub0(up, t.rcv_next - fin - self.window.ready())
+            }
+            None => 0,
         };
-        let consumed = t.rcv_next - fin - self.window.ready();
-        let left = sub0(up, consumed);
         self.tell(Notice::Urgent(left));
         false
     }

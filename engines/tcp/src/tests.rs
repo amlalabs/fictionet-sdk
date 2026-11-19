@@ -504,6 +504,35 @@ fn close_from_both_sides_ends_in_closed() {
     }
 }
 
+/// RFC 9293 section 3.8.5 (MUST-33): with no urgent pointer received there
+/// is no urgent data, also after the peer's FIN (which RCV.NXT counts).
+#[test]
+fn urgent_status_after_an_ordinary_fin_reports_none() {
+    let config = plain();
+    let mut run = Run::<160>::new(config, config, CLEAN, 11);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(9);
+    run.a.to_write = data(&mut rng, 300);
+    let now = run.now;
+    run.a.write_some(now, 300);
+    let now = run.now;
+    run.a.command(now, Command::Close);
+    assert!(run.until(100, 10, |r| r.b.eof));
+    assert_eq!(run.b.read, run.a.written);
+    let first = run.b.notices.len();
+    let now = run.now;
+    run.b.command(now, Command::UrgentStatus);
+    let told: Vec<Option<u64>> = run.b.notices[first..]
+        .iter()
+        .map(|n| match n {
+            Notice::Urgent(left) => Some(*left),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [Some(0)], "no urgent data");
+}
+
 #[test]
 fn abort_resets_the_peer() {
     let config = plain();

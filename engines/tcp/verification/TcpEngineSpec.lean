@@ -2292,7 +2292,10 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     if t.state = .closed then (t, [.error .nonexistent], false)
     else (t, [.status t.state t.unsent.length t.ready.length], false)
   | .urgentStatus =>
-    (t, [.urgent ((t.rcvUp.getD t.rcvNext - (t.rcvNext - (if t.peerFin then 1 else 0) - t.ready.length)).toNat)], false)
+    -- RFC 9293 section 3.8.5 (MUST-33): the urgent octets left are those
+    -- below RCV.UP the user has not consumed; with no RCV.UP there are none.
+    let consumed := t.rcvNext - (if t.peerFin then 1 else 0) - t.ready.length
+    (t, [.urgent ((t.rcvUp.map (fun up => (up - consumed).toNat)).getD 0)], false)
   | .icmp e => quiet (receiveIcmp t e)
   | .pathMtu mtu =>
     if (if t.ipv6 then 1280 else 68) ≤ mtu ∧
@@ -2313,6 +2316,12 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
   | .illegalOptions =>
     if c.illegalOptionReset && synchronized t.state then quiet (abort t) else (t, [], false)
   | .recover => ({ (flush t) with quietUntil := some (t.now + seconds 120) }, [.reset], false)
+
+/-- RFC 9293 section 3.8.5: with no urgent pointer received the query
+    reports no urgent data, whatever RCV.NXT, the FIN and the ready text. -/
+theorem urgentStatus_no_pointer (t : Tcb) (c : Choice) (absent : t.rcvUp = none) :
+    stepCore t c .urgentStatus = (t, [.urgent 0], false) := by
+  simp [stepCore, absent]
 
 /-- RFC 9293 section 3.3.2: states in which the connection holds sequence space. -/
 def holdsSequence : State → Bool
