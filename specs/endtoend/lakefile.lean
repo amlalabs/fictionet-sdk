@@ -61,6 +61,7 @@ package endToEnd where
 @[default_target] lean_lib H2EndToEnd
 @[default_target] lean_lib H2Recorder
 @[default_target] lean_lib EndToEndAll
+@[default_target] lean_lib WorldDriver
 
 require sshProofs from "../../engines/ssh/verification"
 require protoSsh from "../../protocols/ssh/verification"
