@@ -1,85 +1,125 @@
 # TLS spec completion: handoff
 
-## Split status (supervisor, iteration 1, 2026-11-18)
+## Split status (supervisor, iteration 2, 2026-11-18)
 The lane runs as a split workflow: forks A (client flight), B (receive) and C
-(stability and bounds) work in parallel and a supervisor merges, reviews and
-decides. The board is `.fictionet-comp-work/tls-split/board.md`; the
-decisions are also in the CRM, crm/ideas/tls-split-decisions.md.
+(stability and bounds) work in parallel, fork D is the Rust engine on
+rebuild/engine-tls, and a supervisor merges, reviews and decides. The board
+is `.fictionet-comp-work/tls-split/board.md`; the decisions are also in the
+CRM, crm/ideas/tls-split-decisions.md. The workflow counts this supervisor
+round as its iteration 1; the forks and the board call it iteration 2.
 
-**Tip.** 5adbfe9059 plus this handoff: merges 6afe6a3b9c (fork C),
-2a4e960f0c (fork A), 5adbfe9059 (fork B). One conflict, lakefile.lean, both
-sides' library lines kept. `lake build --wfail` of all of
-engines/tls/verification is green (3963 jobs), with no sorry, admit, axiom,
-native_decide or bv_decide. Not pushed.
+**Tip.** 173431b3fb plus this handoff: merges c4cda46398 (fork C, which
+brings main 5a98eb194c), ba284f6e3a (fork A), 173431b3fb (fork B). One
+conflict, lakefile.lean, both sides' library lines kept. No proof was
+dropped or changed in a merge. `lake build --wfail` of all of
+engines/tls/verification passes on the merge (3987 jobs), with no sorry,
+admit, axiom, native_decide or bv_decide. Not pushed.
 
-**Gate.** One Mac gate of 5adbfe90592f7047d77a5c6213aef8dbf7eaad3c was
-started at 19:19 on 2026-11-18 (slot 2, queued behind the Rust TLS lane's
-gate). Log: `force-all/mac-gate-logs/5adbfe90592f7047d77a5c6213aef8dbf7eaad3c.log`.
+**Gate.** The gate of 5adbfe9059 (iteration 1) passed: "mac gate exit 0
+after 1840 s". One Mac gate of 173431b3fbb704f298986ab23bc70b702b25fbf9 was
+started at 21:03 on 2026-11-18 (slot 1, waiting for its lock). Log:
+`force-all/mac-gate-logs/173431b3fbb704f298986ab23bc70b702b25fbf9.log`.
 Result not known yet; the next iteration reads the log.
 
 **Proved this iteration.**
-- Fork A: `Reachable.recordsShape`; `reachable_clientRecordsInv` at Fable's
-  `3 * 1025`; `client_flight_enabled` and `client_flight_enabled_with`,
-  Fable's statements, with no liveness hypothesis;
-  `client_flight_enabled_with_verify` (a nonempty Certificate is followed by
-  exactly its CertificateVerify and the Finished);
-  `reachable_accepted_early_write` (the client holds and writes under its
-  accepted early key); witness 3 on `mainAuthRun` with an empty and a
-  nonempty Certificate.
-- Fork B: `keyedCrypto` (a record opens only under the key and sequence it
-  was sealed with), `earlyRun` (a server that accepts early data),
-  `handshakeKeyed_refused` and `handshakeKeyed_abort` (a handshake-key
-  record while early data is read ends in bad_record_mac, and that step
-  exists), `earlyRun_finishedKeys` (`KeysAgree` on keys written by value),
-  `earlyClientRun` and `earlyClientRun_cancel`.
-- Fork C: `LabeledRun.writeAt_stable` and `recordSeal_at` (write half of key
-  stability); `Config.Fits` with the early-data limits; `reachable_fits`
-  (decision 1: every machine integer stays in range); `reachable_secret_bytes`
-  (13 secrets of at most 48 octets).
+- Fork A: `AfterEE` is `EarlyWindow` (decision 8); `mainCertRun` with
+  `mainCertRun_flight_events` and `mainCertRun_clientVerifyEventOk` (the
+  explicit-run half of TLS-H1 17:09); `earlyFlightRun` (EndOfEarlyData under
+  the early key, the Finished under the handshake key, the two wires equal
+  to `earlyRun`'s inputs 5 and 6); `quiet_client_window` with `EventPath`,
+  `QuietAfter`, `quiet_iff`, `OwnEvents`, and the witness `mFinished_quiet`.
+- Fork B: `LabeledRun.frames` (TlsReceiveFrames.lean) with the totality of
+  the reads (`StepL.readOutcome`, `frameRead_isSome_iff`, `FrameAt.receive`,
+  `frames_succ`, `stopped_iff`, `frames_prefix`, `frames_reads`,
+  `frames_wires`); `EngineEnvironment.statelessServer` and `receivePolicy`;
+  the witnesses `earlyRun_frames` and `earlyRun_frameKeys`.
+- Fork C: decision 3 (`FreshOk` in `Supported`, the private-share and
+  certificate-key bounds, the negative checks of TlsServiceLaws.lean);
+  decision 1 (`recordReserve`, `AlertRoom`, `Step.cancel` once,
+  `Step.cancelClose`, and in TlsAlertRoom.lean `reachable_roomAll`,
+  `reachable_alert_room`, `reachable_abort_alert`, `Step.cancel_cases`,
+  `close_enabled`, `cancel_enabled`, `cancel_then_close`).
+- Fork D (Rust, on rebuild/engine-tls, gated there): decision 2 (the engine
+  stores no draw counter), decisions 3 and 1 in the Rust, one
+  `accepts_epoch` guard, two codec fixes from the differential tests.
 
-**Engine definitions changed this iteration.** Only `Config.Fits` (two new
-fields, `counterLimit`), commit b2ea4b990c. Relayed to
-codex-wave2/header.md. `Supported`, `Step`, `StepL` and TlsQuicInterface.lean
-did not change.
+**Engine definitions changed this iteration** (all already implemented by
+fork D on rebuild/engine-tls):
+- 9f09b32a56: `Supported` gains `FreshOk k`; `GroupServicesOk` gains a
+  1024-octet bound on the private share; `CertificateServicesOk` gains
+  `(k.certKey bytes).length ≤ bytes.length`.
+- b8369c20a6: `recordReserve`; `SendRecord.encrypted` has one room premise
+  `sequence + recordReserve kind < recordLimit`; `AlertRoom`; `Step.cancel`
+  and `StepL.cancel` need `writeCanceled = false` and `AlertRoom … 2`; new
+  `Step.cancelClose` and `StepL.cancelClose`.
+- bd00ef862d: `EngineEnvironment` gains `statelessServer = false` (proof
+  side only, nothing for the Rust).
+TlsQuicInterface.lean did not change. The QUIC lane has a note on
+quic-split/board.md for `Supported` and the new `Step` case.
 
-**Decisions (board, "Supervisor decision, iteration 1").**
-1. Record reserve and cancel (finding 7, review must-fix 6): application
-   data leaves two records under its key, a handshake record one, an alert
-   may take the last; `.cancel` once per connection, and with one record left
-   it sends close_notify alone (`Step.cancelClose`). Fork C.
-2. Entropy counter (must-fix 3): no spec change. Fable's clock decision
-   stands; the Rust removes its stored draw index. Rust lane.
-3. `Supported` gains `FreshOk` (must-fix 2) and a 1024-octet bound on
-   private key shares; the peer key is no longer than the leaf. Fork C.
-4. `Config.Fits`' PSK early-limit field: confirmed.
-5. A fatal alert never crosses a gap (must-fix 5): no alert while sealed
-   records are held (`Abort.held`); queued wire records stay ahead of an
-   alert (`queueAfter`). Fork C, then fork B's terminal frames.
-6. Data after the peer's user_canceled stays ignored (RFC 8446 section 6.1).
-7. Rename `earlyRun_keys` and `earlyRun_finishedKeys`. Fork B.
-8. `AfterEE` becomes an abbreviation of `EarlyWindow`. Fork A.
-9. Differential tests and the performance table: fork A, on Sol.
+**Decisions (board, "Supervisor decision, iteration 2").**
+10. Data after the peer's user_canceled (replaces decision 6): the
+    record-layer checks of sections 5.1 and 5.4 run first (`shapeChecks`),
+    then non-alert content is ignored. The protocol spec's
+    `AcceptedReceiveRunOk` gains the section 6.1 clause (`PeerClosing`).
+    Fork B; the Rust reorders `classify`.
+11. A server reads no record while it owes its hello reply:
+    `ReadsRecords` gains `¬ (cfg.side = .server ∧ c.phase = .answerHello)`
+    and `Skippable` loses its `.answerHello` case (RFC 8446 section 4.2.10
+    names both skip rules by the reply). Fork C lands it with decision 12.
+12. Decision 5 amended (review 1907 item 7): `ReadsRecords` also gains
+    `c.outgoing = []`, so a peer record is never read while a sealed record
+    is held and a required alert is never lost. `Abort.held` then covers
+    local failures only. Fork C.
+13. `Abort.exhausted` stays, as the fail-closed case of a total relation;
+    `reachable_abort_alert` says it is never taken.
+14. `Step.exporter` and `StepL.exporter` gain `c.exporterMaster ≠ []`
+    (RFC 8446 section 7.5, RFC 5869 section 2.3), with
+    `reachable_exporterMaster` so no reachable export is refused. Fork A.
+15. The X.509 effective key has no flat cap; its bound is a theorem (leaf
+    plus inherited parameters). Fork C, in check 1.
+16. The QUIC lane's `h3Service` walk: fork A, as bulk work on Sol.
+17. `quiet_reachable`: lift the invariants over `EventStep` first, then the
+    server twin and the hello phases. Fork A.
 
 **Open must-fix.**
-- Review 20261118-1834 must-fix 2, 5 and 6: decided, to land (fork C).
-  Must-fix 3: with the Rust lane. Must-fix 1 and 4: closed.
-- R1 (this review): write stability has no witness over a crypto with
-  distinct secrets, and none with a KeyUpdate (fork C).
-- TLS-H1 of 14:41, the receive history: `r.frames`, `AcceptedReceiveRunOk`,
+- R3 (this review, fork B): the sent side of `LabeledRun.frames` has no
+  totality. `LabeledRun.chunks` falls back to `[]` and `sealed` to `[]`,
+  and nothing proves that every sealed record of a run reaches a frame.
+- Review 1907 must-fix 1 (the early environment), 3 (decision 10) and
+  4 (decision 11): fork B and fork C.
+- Review 1834 must-fix 5 and 1907 item 7 (decisions 5 and 12): fork C.
+- Decision 1's two boundary witnesses, R1 (keyed write-stability
+  witnesses), R2 (the byte table with every `State` field): fork C.
+- TLS-H1 of 14:41, the receive history: `AcceptedReceiveRunOk`,
   `EarlyTrafficBound`, `connectionRunOk` (fork B).
-- S1 to S12, TLS-D1 and TLS-D2 keep the verdicts in crm/ideas/tls-complete-opus-20261117.md;
-  they were not re-examined in this iteration.
+- `quiet_reachable` on a walk, the server twin and the hello phases (fork A).
+- Review 1907 item 6: the receive path is slower than rustls 0.23.46 by 6 to
+  10 percent on the ring provider (fork A's table); fork D owns the fix.
+- S1 to S12, TLS-D1 and TLS-D2 keep the verdicts in
+  crm/ideas/tls-complete-opus-20261117.md; not re-examined in this iteration.
+
+**Closed this iteration.** Review 1834 must-fix 2 (9f09b32a56), must-fix 3
+(5de224cdce on rebuild/engine-tls), must-fix 6 and finding 7 for the
+definitions and theorems (b8369c20a6 to 079821e8fa), speedups 1 and 2.
+Review 1907 must-fix 2 (bd00ef862d, 8da002913d), speedup 1 (ef6657e0b6),
+quality item 2 (31a644ffac). TLS-H1 of 17:09, the explicit run
+(bb18b99156).
 
 **Remaining, in order, per fork.**
-- A: `AfterEE`; `mainCertRun`; `earlyFlightRun` (branching from B's `cEe`);
-  `quiet_reachable` (client window, server twin, hello phases after
-  `FreshOk`); the differential tests and perf table on Sol.
-- B: the renames; `r.frames` with totality first; `AcceptedReceiveRunOk`;
-  `EarlyTrafficBound`; `connectionRunOk` and its three instances; terminal
-  frames after decision 5 lands; the ignored-empty-record lemma.
-- C: decision 3, then 1, then 5, each definitions change in its own commit
-  with the whole package building; R1; the rest of the byte bound (check 1,
-  every `State` field in one table); the work bound (check 5).
+- A: decision 14; the walk lifting (decision 17), then the server twin and
+  the hello phases; `h3Service` on Sol (decision 16); re-confirm the
+  review's `FreshState` finding before the hello phases.
+- B: R3 first; then `ReadRunOk`; the early environment and
+  `EarlyTrafficBound`; decision 10; `ReceiveContextBound` after fork C's
+  decision 11 commit; `AcceptedReceiveRunOk`, `connectionRunOk` and its
+  instances; terminal frames after decision 5.
+- C: decisions 11 and 12 as one definitions commit, first; decision 5's
+  `Abort.held` and `queueAfter`; the boundary witnesses; R1; R2 with the
+  X.509 key bound; check 5.
+- D: decisions 10, 11, 12 and 14 as their definitions commits are posted;
+  the receive-path copies; then `Send`, `SendFlight`, `AbortNegotiation`
+  and the endpoint dispatcher.
 
 The sections below are the handoffs of rounds 28 and 27, kept as they were.
 
