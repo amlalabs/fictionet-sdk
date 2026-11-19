@@ -9,6 +9,7 @@ simd/verification/spec SimdSpec.lt_spec
 simd/verification/spec SimdSpec.mask_spec
 simd/verification/spec SimdSpec.mask16_spec
 simd/verification/spec SimdSpec.or_spec
+simd/verification/spec SimdSpec.or_16_spec
 simd/verification/spec SimdSpec.shl32_spec
 simd/verification/spec SimdSpec.shl32_16_spec
 simd/verification/spec SimdSpec.shr32_spec
@@ -21,6 +22,7 @@ simd/verification/spec SimdSpec.sub_spec
 simd/verification/spec SimdSpec.subs_spec
 simd/verification/spec SimdSpec.Published.armMask_mask
 simd/verification/spec SimdSpec.Published.pmovmskb_mask
+simd/verification/spec SimdSpec.Published.por_or
 simd/verification/spec SimdSpec.Published.pslld_shl32
 simd/verification/spec SimdSpec.Published.psrld_shr32
 simd/verification/spec SimdSpec.Published.pshufb_shuffle
@@ -34,11 +36,17 @@ protocols/json/verification/spec JsonProtoSpec.scan_string_loop_eq_reference
 protocols/json/verification/spec JsonProtoSpec.scan_string_spec
 protocols/json/verification/spec JsonProtoSpec.scan_string_iff
 protocols/json/verification/spec JsonProtoSpec.Runtime.child_stages
+protocols/json/verification/spec JsonProtoSpec.Runtime.canonical_decode_iff
+protocols/json/verification/spec JsonProtoSpec.Runtime.general_decode_iff
+protocols/json/verification/spec JsonProtoSpec.Runtime.encode_decode_roundtrip
+protocols/json/verification/spec JsonProtoSpec.StringSimd.first_special_exact
 protocols/json/verification/spec JsonProtoSpec.StringSimd.first_special_spec
 protocols/json/verification/spec JsonProtoSpec.StringSimd.vector_plain_prefix_spec
 protocols/json/verification/spec JsonProtoSpec.reference_advance_plain
 protocols/json/verification/spec JsonProtoSpec.scan_plain_run_eq_loop
 codec/verification CodecInputProofs.pull_refines
+codec/verification/meaning CodecMeaning.ChecksumSimd.internet_simd_spec
+codec/verification/meaning CodecMeaning.ChecksumSimd.work_partition
 codec/verification/meaning CodecMeaning.Work.chunk_refines
 codec/verification/prelude Wire.beNat_append
 codec/verification/records CodecMeaning.Ethernet.header_round_trip

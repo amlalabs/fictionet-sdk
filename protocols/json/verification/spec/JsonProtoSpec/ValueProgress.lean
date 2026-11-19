@@ -103,6 +103,14 @@ private theorem value_end_progress {input : Slice U8} {start ending depth : Usiz
       have advances := advance_value addition
       exact ⟨by omega, by omega⟩
 
+private theorem value_parts_returned {input : Slice U8} {start depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling}
+    (parsed : parse.value input start depth limits mode = ok result) :
+    ∃ parts, parse.value_parts input start depth limits mode = ok parts := by
+  unfold parse.value at parsed
+  obtain ⟨parts, read, _⟩ := (bind_returns _ _ _).mp parsed
+  exact ⟨parts, read⟩
+
 private theorem value_parts_row {input : Slice U8} {start depth : Usize} {scannedKind kind : Kind}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {span : Span}
     (accepted : (do
