@@ -1,4 +1,5 @@
 import TlsRustCloseReceive
+import TlsRustReassembly
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_tls control delivery read record transport write
@@ -31,11 +32,12 @@ private theorem abort_after_read (w : Codec) (k : Crypto) (cfg : Config)
   rw [eq]
   cases aborting with
   | closed _ closed => exact .closed _ _ closed
-  | exhausted _ epoch usage =>
-    exact .exhausted _ _
+  | held _ open_ held => exact .held _ _ open_ held
+  | exhausted _ open_ epoch usage =>
+    exact .exhausted _ _ open_
       (by simpa [TlsEngine.recordTraffic, TlsEngine.writeTraffic] using epoch)
       (by simpa [TlsEngine.recordTraffic, TlsEngine.writeTraffic, TlsEngine.trafficSuite] using usage)
-  | alert _ _ wire open_ sent =>
+  | alert _ _ wire open_ noHeld sent =>
     let after := { c with read := r, earlyRead := e, earlySkipEnded := s }
     have sending : ∃ d, TlsEngine.SendRecord w k cfg { after with outgoing := [] } 21
         (Tls.alertG.enc ⟨2, description⟩) d wire := by
@@ -45,11 +47,12 @@ private theorem abort_after_read (w : Codec) (k : Crypto) (cfg : Config)
       | encrypted padding info ciphertext suite epoch ccs seq reserve inner nonempty sealed limit content =>
         exact ⟨_, .encrypted _ _ _ padding info ciphertext suite epoch ccs seq reserve inner nonempty sealed limit content⟩
     obtain ⟨d, send⟩ := sending
-    exact .alert after d description wire open_ send
+    exact .alert after d description wire open_ noHeld send
 
 private theorem reject_after_open (w : Codec) (k : Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (notifies : Control.Notifies (CloseReceive.effect view))
     (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
     (opened : rust.read = .Open session) (reading : TlsEngine.ReadsRecords cfg spec.connection)
     (keys : Alerts.WriteKeyRep w k inst cfg session.state.state spec.connection)
@@ -62,14 +65,16 @@ private theorem reject_after_open (w : Codec) (k : Crypto)
       (byte ready.content.kind) (bytes payload) d out → ReceiveRecord w k cfg spec.connection raw d out) :
     ∃ next effects,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content reader writer inst
-        rust description = ok (.Taken, next) ∧
+        rust ready description = ok (.Taken, next) ∧
       TlsEngine.Abort w k cfg spec.connection (byte description) (TlsEngine.erase spec.connection) effects ∧
-      Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection, effects⟩ ∧
-      Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
+      Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection,
+        TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects⟩ ∧
+      Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection,
+        TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects⟩ := by
   have live := rep.2.2.1.2
   simp only [opened] at live
-  obtain ⟨next, effects, abortCall, abortSpec, related⟩ :=
-    Alerts.abort_agrees w k services aead inst description rep live.1 (by simpa [opened] using keys)
+  obtain ⟨next, effects, abortCall, abortSpec, bounded, related⟩ :=
+    Alerts.abort_agrees w k services aead inst description rep notifies live.1 (by simpa [opened] using keys)
   refine ⟨next, effects, ?_, abortSpec, ?_, related⟩
   · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content,
       abortCall]
@@ -78,15 +83,14 @@ private theorem reject_after_open (w : Codec) (k : Crypto)
       (abort_after_read w k cfg spec.connection ready.content.opened_with _ effects abortSpec)
     have step := TlsEngine.Step.receive _ _ (bytes visible) raw effects live.1 live.2.1 reading decoded
       (receive _ _ delivery)
-    have bounded := Control.pending_bound related
-    simpa [TlsEngine.erase, live.1] using
-      (Transition.input _ _ spec.output _ _ step (by simpa [TlsEngine.erase, live.1] using bounded))
+    exact Transition.input _ _ spec.output _ _ step bounded
 
 /-- A failed content check consumes the input and replaces the FIFO with
 the effects of the first failed check, even when all slots were occupied. -/
 theorem receive_rejected_content_step (w : Codec) (k : Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (notifies : Control.Notifies (CloseReceive.effect view))
     (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
     (opened : rust.read = .Open session) (reading : TlsEngine.ReadsRecords cfg spec.connection)
     (keys : Alerts.WriteKeyRep w k inst cfg session.state.state spec.connection)
@@ -105,10 +109,12 @@ theorem receive_rejected_content_step (w : Codec) (k : Crypto)
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
         rust wire = ok (.Taken, next) ∧
       TlsEngine.Abort w k cfg spec.connection (byte description) (TlsEngine.erase spec.connection) effects ∧
-      Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection, effects⟩ ∧
-      Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
+      Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection,
+        TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects⟩ ∧
+      Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection,
+        TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects⟩ := by
   obtain ⟨next, effects, rejectedCall, abortSpec, step, related⟩ := reject_after_open
-    w k services aead (reader := reader) (writer := writer) rep session opened reading keys
+    w k services aead (reader := reader) (writer := writer) rep notifies session opened reading keys
     visible ready raw decoded payload description rejected receive
   refine ⟨next, effects, ?_, abortSpec, step, related⟩
   simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, staged,
@@ -120,6 +126,7 @@ unexpected_message transition before copying any of the new prefix. -/
 theorem receive_wrong_epoch_step (w : Codec) (k : Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (notifies : Control.Notifies (CloseReceive.effect view))
     (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
     (opened : rust.read = .Open session) (reading : TlsEngine.ReadsRecords cfg spec.connection)
     (keys : Alerts.WriteKeyRep w k inst cfg session.state.state spec.connection)
@@ -144,8 +151,10 @@ theorem receive_wrong_epoch_step (w : Codec) (k : Crypto)
     ∃ next effects,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
         rust wire = ok (.Taken, next) ∧
-      Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection, effects⟩ ∧
-      Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
+      Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection,
+        TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects⟩ ∧
+      Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection,
+        TlsEngine.queueAfter spec.connection (TlsEngine.erase spec.connection) spec.output effects⟩ := by
   let prepared := deliveryState cfg spec.connection ready.content.opened_with
   obtain ⟨_, _, _, directions⟩ := CloseReceive.prepared_read_state cfg spec.connection ready.content.opened_with
   change prepared = _ at directions
@@ -161,7 +170,7 @@ theorem receive_wrong_epoch_step (w : Codec) (k : Crypto)
       occupied, wrongEpoch]
     rfl
   obtain ⟨next, effects, rejectedCall, _, step, related⟩ := reject_after_open
-    w k services aead (reader := reader) (writer := writer) rep session opened reading keys
+    w k services aead (reader := reader) (writer := writer) rep notifies session opened reading keys
     visible ready raw decoded payload 10#u8 rejected receive
   let receiver := session.state.state.state.state.receiver
   obtain ⟨⟨took, saved⟩, retainCall, accepted, outcome⟩ := TableProofs.ok_of_spec
@@ -261,18 +270,19 @@ theorem receive_prefix_step (w : Codec) (k : Crypto)
     simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, staged,
       TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver, Transport.read_state, opened,
       ReadyRecord.impl.content, peeked, classified, tail]
-  · simpa [active] using (Transition.input _ _ spec.output _ _ step
-      (by simpa [active] using Control.pending_bound rep))
+  · simpa [TlsEngine.queueAfter, active] using (Transition.input _ _ spec.output _ _ step
+      (by simpa [TlsEngine.queueAfter, active] using Control.pending_bound rep))
   · obtain ⟨capacity, enough, ⟨clock, _⟩, items, pending, order, cursor⟩ := rep
-    obtain ⟨side, first, client, server, closed, exports, component⟩ := live.2.2
+    obtain ⟨side, first, client, server, closed, reply, exports, component⟩ := live.2.2
     refine ⟨capacity, enough, ⟨?_, ?_⟩, items, pending, order, ?_⟩
     · simpa only [next, retained, directions] using clock
-    · refine ⟨active, ?_, side, ?_, ?_, ?_, ?_, ?_, keeps component⟩
+    · refine ⟨active, ?_, side, ?_, ?_, ?_, ?_, ?_, ?_, keeps component⟩
       · simpa only [retained, directions] using live.2.1
       · simpa only [retained, directions, updated] using first
       · simpa only [retained, directions, updated] using client
       · simpa only [retained, directions, updated] using server
       · simpa only [retained, directions, updated] using closed
+      · simpa only [retained, directions, updated, Control.HelloOwed] using reply
       · simpa only [retained, directions, updated, Control.ExportKeys] using exports
     · simpa only [next, retained, directions] using cursor
 

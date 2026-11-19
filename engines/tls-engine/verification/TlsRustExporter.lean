@@ -85,13 +85,15 @@ private def empty : Slice U8 := (Aeneas.Std.Array.empty U8).to_slice
 private def exporterLabel : Slice U8 :=
   (Array.make 8#usize [101#u8, 120#u8, 112#u8, 111#u8, 114#u8, 116#u8, 101#u8, 114#u8]).to_slice
 
-private def secretSlice (key : exporter.ExportKey) : Slice U8 :=
-  (key.secret.map digestSlice).getD empty
+private theorem digest_hash (d : exporter.Digest) :
+    exporter.Digest.hash d = ok (digestHash d) := by
+  cases d <;> rfl
 
-private theorem secret_bytes (key : exporter.ExportKey) :
-    bytes (secretSlice key) = exportSecret key := by
-  unfold secretSlice exportSecret
-  cases key.secret <;> rfl
+private theorem digest_size (d : exporter.Digest) :
+    (bytes (digestSlice d)).length = (exportHash (digestHash d)).length := by
+  cases d with
+  | Sha256 v => simp [bytes, digestSlice, digestHash, exportHash, Tls.HashAlg.length, v.property]
+  | Sha384 v => simp [bytes, digestSlice, digestHash, exportHash, Tls.HashAlg.length, v.property]
 
 private theorem digest_bytes (d : exporter.Digest) : exporter.Digest.bytes d = ok (digestSlice d) := by
   cases d <;> rfl
@@ -103,79 +105,75 @@ variable {C : Type} {api : exporter.Hkdf C} {crypto : C}
   {w : TlsEngine.Codec} {k : TlsEngine.Crypto}
 
 private theorem derive (service : HkdfOk api crypto w k) (fixed : TlsEngine.RecordServicesOk w k)
-    (key : exporter.ExportKey) (label : Slice U8) (context : Option (Slice U8)) (len : Usize)
-    (secretSize : (exportSecret key).length = (exportHash key.hash).length)
-    (okLabel : fits (exportHash key.hash) label len) :
-    ∃ v, exporter.ExportKey.derive api key crypto label context len = ok v ∧
-      vecBytes v = keyingMaterial w k (exportHash key.hash) (exportSecret key) (bytes label)
+    (key : exporter.Digest) (label : Slice U8) (context : Option (Slice U8)) (len : Usize)
+    (secretSize : (bytes (digestSlice key)).length = (exportHash (digestHash key)).length)
+    (okLabel : fits (exportHash (digestHash key)) label len) :
+    ∃ v, exporter.Digest.derive api key crypto label context len = ok v ∧
+      vecBytes v = keyingMaterial w k (exportHash (digestHash key)) (bytes (digestSlice key)) (bytes label)
         ((contextBytes context).getD []) len.val := by
-  obtain ⟨emptyHash, hashEmpty, emptyHashBytes⟩ := service.hash key.hash empty
+  obtain ⟨emptyHash, hashEmpty, emptyHashBytes⟩ := service.hash (digestHash key) empty
   have verifiedEmpty : bytes empty = [] := rfl
-  have ctxSize (input : Slice U8) : (k.hash (exportHash key.hash) (bytes input)).length ≤ 255 := by
+  have ctxSize (input : Slice U8) : (k.hash (exportHash (digestHash key)) (bytes input)).length ≤ 255 := by
     rw [fixed.hashLength]
-    exact (hash_small key.hash).trans (by decide)
+    exact (hash_small (digestHash key)).trans (by decide)
   obtain ⟨derived, makeDerived, derivedBytes⟩ :=
-    service.expandDigest key.hash (secretSlice key) label (digestSlice emptyHash)
-      (by rw [secret_bytes]; exact secretSize) okLabel.1.1
+    service.expandDigest (digestHash key) (digestSlice key) label (digestSlice emptyHash)
+      secretSize okLabel.1.1
       okLabel.1.2.1 (by rw [emptyHashBytes]; exact ctxSize empty)
   have performed : ∃ ctxHash, (match context with
-      | none => ok emptyHash | some ctx => api.hash crypto key.hash ctx) = ok ctxHash ∧
-      bytes (digestSlice ctxHash) = k.hash (exportHash key.hash) ((contextBytes context).getD []) := by
+      | none => ok emptyHash | some ctx => api.hash crypto (digestHash key) ctx) = ok ctxHash ∧
+      bytes (digestSlice ctxHash) = k.hash (exportHash (digestHash key)) ((contextBytes context).getD []) := by
     cases context with
     | none => exact ⟨emptyHash, rfl, emptyHashBytes⟩
-    | some ctx => exact service.hash key.hash ctx
+    | some ctx => exact service.hash (digestHash key) ctx
   obtain ⟨ctxHash, hashContext, ctxHashBytes⟩ := performed
   have hctx : (bytes (digestSlice ctxHash)).length ≤ 255 := by
     rw [ctxHashBytes, fixed.hashLength]
-    exact (hash_small key.hash).trans (by decide)
-  have derivedSize : (bytes (digestSlice derived)).length = (exportHash key.hash).length := by
+    exact (hash_small (digestHash key)).trans (by decide)
+  have derivedSize : (bytes (digestSlice derived)).length = (exportHash (digestHash key)).length := by
     rw [derivedBytes, TlsEngine.expandLabel, fixed.expandLength]
-  obtain ⟨v, expanded, expandedBytes⟩ := service.expand key.hash (digestSlice derived)
+  obtain ⟨v, expanded, expandedBytes⟩ := service.expand (digestHash key) (digestSlice derived)
     exporterLabel (digestSlice ctxHash) len derivedSize (by decide +kernel) (by decide +kernel)
     hctx okLabel.2
   refine ⟨v, ?_, ?_⟩
-  · have init : (match key.secret with
-        | none => api.expand_digest crypto key.hash empty label (digestSlice emptyHash)
-        | some d => api.expand_digest crypto key.hash (digestSlice d) label (digestSlice emptyHash)) =
-        ok derived := by
-      cases hs : key.secret <;> simpa [secretSlice, hs] using makeDerived
-    simp only [empty, exporterLabel] at hashEmpty init expanded
-    simp only [exporter.ExportKey.derive, lift, bind_ok, hashEmpty, digest_bytes]
-    cases hs : key.secret <;> cases context <;>
-      simp_all only [bind_ok]
+  · simp only [empty, exporterLabel] at hashEmpty expanded
+    simp only [exporter.Digest.derive, digest_hash, lift, bind_ok, hashEmpty, digest_bytes,
+      makeDerived]
+    cases context <;> simp only at hashContext ⊢ <;> rw [hashContext] <;>
+      simp only [bind_ok, expanded]
   · have labelBytes : bytes exporterLabel = TlsEngine.text "exporter" := by decide +kernel
     rw [expandedBytes, derivedBytes, emptyHashBytes, verifiedEmpty, labelBytes, ctxHashBytes,
-      secret_bytes, keyingMaterial]
+      keyingMaterial]
 
 private def Reply (admitted : Prop) (expected : Tls.Bytes)
     (run : Result (Option (alloc.vec.Vec U8))) : Prop :=
   (admitted → ∃ v, run = ok (some v) ∧ vecBytes v = expected) ∧ (¬ admitted → run = ok none)
 
 private theorem checked (service : HkdfOk api crypto w k) (fixed : TlsEngine.RecordServicesOk w k)
-    (key : exporter.ExportKey) (label : Slice U8) (context : Option (Slice U8)) (len : Usize)
-    (secretSize : (exportSecret key).length = (exportHash key.hash).length) :
-    Reply (fits (exportHash key.hash) label len)
-      (keyingMaterial w k (exportHash key.hash) (exportSecret key) (bytes label)
+    (key : exporter.Digest) (label : Slice U8) (context : Option (Slice U8)) (len : Usize)
+    (secretSize : (bytes (digestSlice key)).length = (exportHash (digestHash key)).length) :
+    Reply (fits (exportHash (digestHash key)) label len)
+      (keyingMaterial w k (exportHash (digestHash key)) (bytes (digestSlice key)) (bytes label)
         ((contextBytes context).getD []) len.val)
-      (exporter.ExportKey.checked api key crypto label context len) := by
-  let hashLen : Usize := match key.hash with | .Sha256 => 32#usize | .Sha384 => 48#usize
-  have outputLen : exporter.Hash.output_len key.hash = ok hashLen := by
+      (exporter.Digest.checked api key crypto label context len) := by
+  let hashLen : Usize := match (digestHash key) with | .Sha256 => 32#usize | .Sha384 => 48#usize
+  have outputLen : exporter.Hash.output_len (digestHash key) = ok hashLen := by
     unfold hashLen
-    cases key.hash <;> rfl
-  have hashSize : hashLen.val = (exportHash key.hash).length := by
+    cases (digestHash key) <;> rfl
+  have hashSize : hashLen.val = (exportHash (digestHash key)).length := by
     unfold hashLen
-    cases key.hash <;> rfl
+    cases (digestHash key) <;> rfl
   obtain ⟨limit, mul, cap⟩ := ok_of_spec (Usize.mul_spec (x := 255#usize) (y := hashLen) (by
-    have := hash_small key.hash
+    have := hash_small (digestHash key)
     scalar_tac))
-  have capEq : limit.val = 255 * (exportHash key.hash).length := by simpa [hashSize] using cap
+  have capEq : limit.val = 255 * (exportHash (digestHash key)).length := by simpa [hashSize] using cap
   obtain ⟨good, asciiRun, asciiOk⟩ := label_ascii label
   have lengths : (bytes label).length = label.val.length := by simp [bytes]
   have labelSize : (0 < (bytes label).length ∧ (bytes label).length + 6 ≤ 255) ↔
       ¬ (label.val = [] ∨ 249 < label.val.length) := by
     rw [← List.length_eq_zero_iff, lengths]
     omega
-  have sizeCheck : len.val ≤ limit.val ↔ len.val ≤ 255 * (exportHash key.hash).length := by
+  have sizeCheck : len.val ≤ limit.val ↔ len.val ≤ 255 * (exportHash (digestHash key)).length := by
     rw [capEq]
   refine ⟨?_, ?_⟩
   · intro eligible
@@ -183,7 +181,7 @@ private theorem checked (service : HkdfOk api crypto w k) (fixed : TlsEngine.Rec
     have labelOk := labelSize.mp ⟨eligible.1.1, eligible.1.2.1⟩
     obtain ⟨v, run, correct⟩ := derive service fixed key label context len secretSize eligible
     refine ⟨v, ?_, correct⟩
-    simp [exporter.ExportKey.checked, outputLen, mul, Nat.not_lt.mpr lenOk,
+    simp [exporter.Digest.checked, digest_hash, outputLen, mul, Nat.not_lt.mpr lenOk,
       core.slice.Slice.is_empty, Slice.length, labelOk, asciiRun, asciiOk.mpr eligible.1.2.2, run]
   · intro refused
     by_cases lenOk : len.val ≤ limit.val
@@ -191,30 +189,19 @@ private theorem checked (service : HkdfOk api crypto w k) (fixed : TlsEngine.Rec
       by_cases labelOk : 0 < (bytes label).length ∧ (bytes label).length + 6 ≤ 255
       · have notAscii : good = false := Bool.eq_false_iff.mpr (fun hg =>
           refused ⟨⟨labelOk.1, labelOk.2, asciiOk.mp hg⟩, sizeCheck.mp lenOk⟩)
-        simp [exporter.ExportKey.checked, outputLen, mul, core.slice.Slice.is_empty,
+        simp [exporter.Digest.checked, digest_hash, outputLen, mul, core.slice.Slice.is_empty,
           Slice.length, asciiRun, notAscii]
       · have bad : label.val = [] ∨ 249 < label.val.length := by
           by_contra! h
           exact labelOk (labelSize.mpr (by simp [h.1, h.2]))
-        simp [exporter.ExportKey.checked, outputLen, mul, core.slice.Slice.is_empty,
+        simp [exporter.Digest.checked, digest_hash, outputLen, mul, core.slice.Slice.is_empty,
           Slice.length, bad]
     · have above : limit.val < len.val := Nat.lt_of_not_ge lenOk
-      simp [exporter.ExportKey.checked, outputLen, mul, above]
+      simp [exporter.Digest.checked, digest_hash, outputLen, mul, above]
 
 private abbrev ready (early : Bool) (c : TlsEngine.State) (label : Slice U8) (len : Usize) : Prop :=
-  (if early then c.earlyExporterMaster ≠ [] else c.clientFinished = true) ∧
+  (if early then c.earlyExporterMaster ≠ [] else c.clientFinished = true ∧ c.exporterMaster ≠ []) ∧
     fits (if early then c.earlyHash else c.hash) label len
-
-private theorem has_secret (key : exporter.ExportKey) :
-    key.secret.isSome = true ↔ exportSecret key ≠ [] := by
-  cases h : key.secret with
-  | none => simp [exportSecret, h]
-  | some d =>
-    have sz : (bytes (digestSlice d)).length ≠ 0 := by
-      cases d with
-      | Sha256 v => simp [bytes, digestSlice, v.property]
-      | Sha384 v => simp [bytes, digestSlice, v.property]
-    simpa [exportSecret, h, ← List.length_eq_zero_iff] using sz
 
 private theorem gate {admitted : Prop} [Decidable admitted] {valid : Prop}
     {expected : Tls.Bytes} {run : Result (Option (alloc.vec.Vec U8))}
@@ -231,31 +218,39 @@ private theorem live_export (service : HkdfOk api crypto w k) (fixed : TlsEngine
     Reply (ready early c label len)
       (TlsEngine.exporter w k c early (bytes label) (contextBytes context) len.val)
       (exporter.Connection.export api rust crypto early label context len) := by
-  obtain ⟨normalHash, normalSecret, earlyHash, earlySecret, normalSize, earlySize⟩ := keys
+  rcases keys with ⟨normal, earlyKey⟩
   cases early
-  · have good := gate (admitted := c.clientFinished = true) (fun available =>
-      checked service fixed rust.exporters.normal label context len
-        (by rw [normalHash, normalSecret]; exact normalSize available))
-    simpa [ready, TlsEngine.exporter, keyingMaterial, exporter.Connection.export, finished,
-      normalHash, normalSecret] using good
-  · have good := gate (admitted := c.earlyExporterMaster ≠ []) (fun available =>
-      checked service fixed rust.exporters.early label context len
-        (by rw [earlyHash, earlySecret]; exact earlySize available))
-    have guarded :
-        (if core.option.Option.is_none rust.exporters.early.secret then ok none
-         else exporter.ExportKey.checked api rust.exporters.early crypto label context len) =
-        (if c.earlyExporterMaster ≠ []
-         then exporter.ExportKey.checked api rust.exporters.early crypto label context len
-         else ok none) := by
-      have availability := (has_secret rust.exporters.early).trans
-        (show exportSecret rust.exporters.early ≠ [] ↔ c.earlyExporterMaster ≠ [] by rw [earlySecret])
-      cases h : rust.exporters.early.secret <;> simp_all [core.option.Option.is_none]
-    have call : exporter.Connection.export api rust crypto true label context len =
-        if c.earlyExporterMaster ≠ [] then
-          exporter.ExportKey.checked api rust.exporters.early crypto label context len
-        else ok none := guarded
-    rw [call]
-    simpa [ready, TlsEngine.exporter, keyingMaterial, earlyHash, earlySecret] using good
+  · cases hn : rust.exporters.normal with
+    | none =>
+      have absent : c.exporterMaster = [] := by simpa [ExportSlot, hn] using normal
+      simp [Reply, ready, absent, exporter.Connection.export, hn]
+    | some d =>
+      have slot : exportHash (digestHash d) = c.hash ∧ bytes (digestSlice d) = c.exporterMaster := by
+        simpa [ExportSlot, hn] using normal
+      have present : c.exporterMaster ≠ [] := by
+        intro absent
+        have size := digest_size d
+        rw [slot.2, absent] at size
+        cases d <;> simp [exportHash, digestHash, Tls.HashAlg.length] at size
+      have good := gate (admitted := c.clientFinished = true) (fun _ =>
+        checked service fixed d label context len (digest_size d))
+      simpa [ready, present, TlsEngine.exporter, keyingMaterial, exporter.Connection.export,
+        hn, finished, slot.1, slot.2] using good
+  · cases he : rust.exporters.early with
+    | none =>
+      have absent : c.earlyExporterMaster = [] := by simpa [ExportSlot, he] using earlyKey
+      simp [Reply, ready, absent, exporter.Connection.export, he]
+    | some d =>
+      have slot : exportHash (digestHash d) = c.earlyHash ∧ bytes (digestSlice d) = c.earlyExporterMaster := by
+        simpa [ExportSlot, he] using earlyKey
+      have present : c.earlyExporterMaster ≠ [] := by
+        intro absent
+        have size := digest_size d
+        rw [slot.2, absent] at size
+        cases d <;> simp [exportHash, digestHash, Tls.HashAlg.length] at size
+      have good := checked service fixed d label context len (digest_size d)
+      simpa [ready, present, TlsEngine.exporter, keyingMaterial, exporter.Connection.export,
+        he, slot.1, slot.2] using good
 
 private abbrev allowed (cfg : TlsEngine.Config) (s : TlsEngine.Endpoint) (early : Bool)
     (label : Slice U8) (len : Usize) : Prop :=
@@ -279,10 +274,10 @@ private theorem spec_step (cfg : TlsEngine.Config) (s : TlsEngine.Endpoint) (ear
       .exported (TlsEngine.exporter w k c early (bytes label) (contextBytes context) len.val) early] := by
     rcases can.2.2 with ⟨available, ⟨nonempty, short, ascii⟩, length⟩
     cases early
-    · exact .exporter c _ _ _ can.1 available nonempty short ascii length
+    · exact .exporter c _ _ _ can.1 available.1 available.2 nonempty short ascii length
     · exact .earlyExporter c _ _ _ can.1 available nonempty short ascii length
-  simpa [c, can.1] using (TlsEngine.Transition.input c c s.output _ _ action
-    (by simpa [c, can.1] using can.2.1) :
+  simpa [c, TlsEngine.queueAfter, can.1] using (TlsEngine.Transition.input c c s.output _ _ action
+    (by simpa [c, TlsEngine.queueAfter, can.1] using can.2.1) :
     TlsEngine.Transition w k cfg ⟨c, s.output⟩ (.input (input early label context len)) .silent _)
 
 private theorem spec_requires (cfg : TlsEngine.Config) (s target : TlsEngine.Endpoint)
@@ -295,14 +290,16 @@ private theorem spec_requires (cfg : TlsEngine.Config) (s target : TlsEngine.End
     cases step with
     | input _ _ _ _ _ step capacity =>
       cases step
-      rename_i active progress nonempty short ascii length
-      exact ⟨active, by simpa [active] using capacity, progress, ⟨nonempty, short, ascii⟩, length⟩
+      rename_i active progress secret nonempty short ascii length
+      exact ⟨active, by simpa [TlsEngine.queueAfter, active] using capacity,
+        ⟨progress, secret⟩, ⟨nonempty, short, ascii⟩, length⟩
   · change TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input (.earlyExporter _ _ _)) .silent target at step
     cases step with
     | input _ _ _ _ _ step capacity =>
       cases step
       rename_i active secret nonempty short ascii length
-      exact ⟨active, by simpa [active] using capacity, secret, ⟨nonempty, short, ascii⟩, length⟩
+      exact ⟨active, by simpa [TlsEngine.queueAfter, active] using capacity,
+        secret, ⟨nonempty, short, ascii⟩, length⟩
 
 section Endpoint
 
@@ -328,15 +325,17 @@ private theorem export_value (service : HkdfOk api crypto w k) (fixed : TlsEngin
   · cases h : rust.read with
     | Open s =>
       simp only [h] at read
-      have r := live_export service fixed s.state spec.connection read.2.2.2.2.2.2.2.1
-        read.2.2.2.2.1 early label context len
-      simpa [allowed, read.1, room, exporter.TransportSessionConnectionPTOutputN.export_value,
+      rcases read with ⟨active, _, _, _, finished, _, _, _, keys, _⟩
+      have r := live_export service fixed s.state spec.connection keys
+        finished early label context len
+      simpa [allowed, active, room, exporter.TransportSessionConnectionPTOutputN.export_value,
         Transport.read_state, queue, h] using r
     | Closed s =>
       simp only [h] at read
-      have r := live_export service fixed s.state spec.connection read.2.2.2.2.2.2.2.1
-        read.2.2.2.2.1 early label context len
-      simpa [allowed, read.1, room, exporter.TransportSessionConnectionPTOutputN.export_value,
+      rcases read with ⟨active, _, _, _, finished, _, _, _, keys, _⟩
+      have r := live_export service fixed s.state spec.connection keys
+        finished early label context len
+      simpa [allowed, active, room, exporter.TransportSessionConnectionPTOutputN.export_value,
         Transport.read_state, queue, h] using r
     | Failed =>
       simp only [h] at read

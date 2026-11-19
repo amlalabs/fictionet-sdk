@@ -31,7 +31,7 @@ theorem Step.wire_nothing_held {c d : State} {input : Input} {effects : List Eff
     (step : Step w k cfg c input d effects) (notFlush : input ≠ .flush)
     (wire : effects.any Effect.isWire = true) : c.outgoing.any Effect.isWire = false := by
   cases step
-  case receive reads _ _ => rw [reads.2.2]; rfl
+  case receive reads _ _ => rw [reads.2]; rfl
   case flush => exact absurd rfl notFlush
   case transportFailure =>
     split at wire <;> simp [Effect.isWire] at wire
@@ -48,7 +48,7 @@ theorem Step.quiet_when_failed {c d : State} {input : Input} {effects : List Eff
   cases step with
   | receive _ _ _ _ _ _ reads _ received =>
     rcases OutgoingKept.receiveRecord received with same | none
-    · rw [same, reads.2.2]
+    · rw [same, reads.2]
     · exact none
   | send sent m phase _ running _ _ _ _ _ _ chunks _ _ _ _ emit =>
     have ok := emit.preserve (fun s => s.failed = false) (fun _ _ h => h)
@@ -135,8 +135,8 @@ theorem Step.pipeline {c d : State} {input : Input} {effects : List Effect}
     (step : Step w k cfg c input d effects) (quiet : c.failed = true → c.outgoing = []) :
     StepPipeline c d effects := by
   cases step
-  case receive reads _ _ => exact .of_outgoing reads.2.2
-  case malformedRecord reads _ _ => exact .of_outgoing reads.2.2
+  case receive reads _ _ => exact .of_outgoing reads.2
+  case malformedRecord reads _ _ => exact .of_outgoing reads.2
   case ignored => right; simp
   case abortNegotiation running _ abort => exact .abort running abort
   case invalidSelectedBinder running _ _ _ _ _ _ _ _ abort => exact .abort running abort
@@ -328,28 +328,26 @@ theorem read_abort_wire {e : Endpoint} (supported : Supported w k cfg)
   cases step with
   | receive =>
     rename_i reads _ received
-    exact received.readFailure supported ⟨room, running, open_, reads.2.2⟩ fails
+    exact received.readFailure supported ⟨room, running, open_, reads.2⟩ fails
   | malformedRecord =>
     rename_i reads _ abort
-    exact ReadReady.abort_failure supported ⟨room, running, open_, reads.2.2⟩ abort
+    exact ReadReady.abort_failure supported ⟨room, running, open_, reads.2⟩ abort
   | ignored => rw [running] at fails; cases fails
 
-/-- Decision 12: an endpoint that is not in the two windows of section 4.4.4
-and 4.2.10 reaches, by drains and flushes alone, a state that reads: the same
+/-- Decisions 12, 18 and 19: an endpoint that owes no flight (`OwesFlight`)
+reaches, by drains and flushes alone, a state that reads: the same
 connection with nothing held, where every record the transport hands over
-has a step. No hypothesis beyond `Supported` and `Reachable`. -/
+has a step. -/
 theorem read_enabled {e : Endpoint} (supported : Supported w k cfg) (reach : Reachable w k cfg e)
     (running : e.connection.failed = false)
-    (flight : ¬ (cfg.side = .client ∧ e.connection.serverFinished = true ∧
-      e.connection.clientFinished = false))
-    (reply : ¬ (cfg.side = .server ∧ e.connection.phase = .answerHello)) :
+    (free : ¬ OwesFlight cfg e.connection) :
     ∃ actions observations, Path w k cfg e actions observations
       ⟨{ e.connection with outgoing := [] }, []⟩ ∧
       (∀ a ∈ actions, a = .drain ∨ a = .input .flush) ∧
       ReadsRecords cfg { e.connection with outgoing := [] } ∧
       ∀ wire, ∃ d effects, Step w k cfg { e.connection with outgoing := [] } (.record wire) d effects := by
   obtain ⟨actions, observations, path, kinds⟩ := quiet_path supported running
-  have reads : ReadsRecords cfg { e.connection with outgoing := [] } := ⟨flight, reply, rfl⟩
+  have reads : ReadsRecords cfg { e.connection with outgoing := [] } := ⟨free, rfl⟩
   refine ⟨actions, observations, path, kinds, reads, fun wire => ?_⟩
   have framing : CodecFraming w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have aead : AeadServicesOk k := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1

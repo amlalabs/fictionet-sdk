@@ -28,7 +28,7 @@ private def view : fictionet_core.byte_stream.octets.Octets Own → Tls.Bytes
 
 private def fixtureEffect (_ : Unit) : TlsEngine.Effect := .closeWrite
 
-private def initialExporters : exporter.Exporters := ⟨⟨.Sha256, none⟩, ⟨.Sha256, none⟩⟩
+private def initialExporters : exporter.Exporters := ⟨none, none⟩
 
 private theorem setupTickets :
     ∃ t : tickets.Tickets Unit 4#usize, tickets.Tickets.new Unit 4#usize = ok t ∧ t.len.val = 0 := by
@@ -79,14 +79,10 @@ theorem initial_internal_failure_witness :
   let rest : write.Write Empty Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun out cache c => out.canceled = c.writeCanceled ∧ cache.len.val = c.tickets.length
   obtain ⟨cache, ticketStart, empty⟩ := setupTickets
-  let sess : WriteSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
+  let sess : WriteSession := ⟨⟨⟨.Client, none, false, false, false, .Settled⟩, initialExporters,
     ⟨.Plaintext, false, (), .Unavailable⟩⟩, cache⟩
   have start : Live view rest config sess (TlsEngine.initial config).connection := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, rfl, empty⟩
-    · intro impossible
-      cases impossible
-    · intro impossible
-      exact (impossible rfl).elim
+    exact ⟨rfl, rfl, rfl, rfl, rfl, (by decide +kernel), ⟨rfl, rfl⟩, rfl, empty⟩
   obtain ⟨initial, built, read, related⟩ := TransportProofs.transport_starts (N := 16#usize)
     (Live view rest config) (output fixtureEffect) config sess 0#u64 rfl rfl (by decide) start
   have plain : Alerts.PlainOrClosed config initial (TlsEngine.initial config).connection := by
@@ -99,11 +95,11 @@ theorem initial_internal_failure_witness :
       (.input .internalFailure) .silent target := by
     apply TlsEngine.Transition.input _ _ _ _ .internalFailure
     · apply TlsEngine.Step.internalFailure _ _ _ rfl
-      apply TlsEngine.Abort.alert _ (TlsEngine.initial config).connection _ _ rfl
+      apply TlsEngine.Abort.alert _ (TlsEngine.initial config).connection _ _ rfl rfl
       exact TlsEngine.SendRecord.plain _ 21 _ 0x0303 rfl (by decide) (by decide)
         (Or.inl rfl) (by simp [TlsEngine.SendContentOk, Tls.alertG])
     · decide
-  rcases Alerts.internal_failure_step_plain_or_closed codec crypto services noInstalledKey related plain with
+  rcases Alerts.internal_failure_step_plain_or_closed codec crypto services noInstalledKey related (fun _ => rfl) plain with
     ⟨next, found, ran, step, final⟩ | ⟨_, notEnabled⟩
   · have exactTarget : found = target := by
       cases step with
@@ -112,11 +108,12 @@ theorem initial_internal_failure_witness :
         | internalFailure =>
           rename_i aborted
           cases aborted with
-          | alert _ _ _ _ sent =>
+          | alert _ _ _ _ _ sent =>
             cases sent with
             | plain => simp_all [target, wire, TlsEngine.initial]
             | encrypted => simp_all [TlsEngine.recordTraffic, TlsEngine.initial]
           | closed => simp_all [TlsEngine.initial]
+          | held => simp_all [TlsEngine.initial]
           | exhausted => simp_all [TlsEngine.initial, TlsEngine.recordTraffic]
     subst found
     obtain ⟨out, drained, _, popped, move, _⟩ := TransportProofs.drain_step
@@ -143,7 +140,7 @@ theorem initial_ccs_refusal_witness :
       ∀ s, ¬ TlsEngine.Transition codec crypto config (TlsEngine.initial config)
         (.input .changeCipherSpec) .silent s := by
   obtain ⟨t, ht, _⟩ := setupTickets
-  let p : Progress Own := ⟨.Client, none, false, false, false⟩
+  let p : Progress Own := ⟨.Client, none, false, false, false, .Settled⟩
   let sess : LiveSession := ⟨⟨p, initialExporters, ()⟩, t⟩
   obtain ⟨initial, made, read, clock, held, cursor⟩ := queueStart sess
   refine ⟨sess, initial, rfl, ht, made, ?_, ?_⟩
@@ -185,7 +182,7 @@ theorem ccs_witness :
         .silent ⟨afterHello, [.wire (CCS_RECORD.val.map byte)]⟩ ∧
       (record.decode ccsSlice ⦃ result => frame ccsSlice result = .ok ⟨20, 771, [1]⟩ ⦄) := by
   obtain ⟨t, _, hcache⟩ := setupTickets
-  let sess : LiveSession := ⟨⟨⟨.Client, some heldHello, false, false, false⟩, initialExporters, ()⟩, t⟩
+  let sess : LiveSession := ⟨⟨⟨.Client, some heldHello, false, false, false, .Settled⟩, initialExporters, ()⟩, t⟩
   obtain ⟨initial, _, read, clock, held, cursor⟩ := queueStart sess
   let rest : Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun _ cache c => cache.len.val = c.tickets.length
@@ -195,14 +192,10 @@ theorem ccs_witness :
     · rw [cursor]
       exact TransportProofs.cursor_starts _
     rw [read]
-    refine ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, ?_⟩
+    refine ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, (by decide +kernel), ⟨rfl, rfl⟩, ?_⟩
     · change some (view heldHello) = some _
       rw [hello_view]
       rfl
-    · intro finished
-      exact Bool.noConfusion finished
-    · intro impossible
-      exact (impossible rfl).elim
     · change t.len.val = afterHello.tickets.length
       rw [hcache]
       rfl
@@ -275,13 +268,13 @@ private theorem export_move (w : TlsEngine.Codec) (cfg : TlsEngine.Config)
     cases move with
     | input _ _ _ _ _ step _ =>
       cases step
-      simp [witnessOutput, TlsEngine.exporter, TlsEngine.expandLabel, crypto]
+      simp [TlsEngine.queueAfter, witnessOutput, TlsEngine.exporter, TlsEngine.expandLabel, crypto]
   · change TlsEngine.Transition w crypto cfg ⟨c, []⟩
       (.input (.earlyExporter (bytes label) none 8)) .silent target at move
     cases move with
     | input _ _ _ _ _ step _ =>
       cases step
-      simp [witnessOutput, TlsEngine.exporter, TlsEngine.expandLabel, crypto]
+      simp [TlsEngine.queueAfter, witnessOutput, TlsEngine.exporter, TlsEngine.expandLabel, crypto]
 
 private theorem drain_export (w : TlsEngine.Codec) (cfg : TlsEngine.Config)
     (c : TlsEngine.State) (early : Bool) {o : TlsEngine.Observation} {target : TlsEngine.Endpoint}
@@ -324,7 +317,7 @@ private theorem run_exporter (w : TlsEngine.Codec) (cfg : TlsEngine.Config)
     supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have specMove : TlsEngine.Transition w crypto cfg ⟨c, []⟩ (.input (witnessInput early)) .silent
         ⟨c, [witnessOutput early]⟩ := by
-    simpa [active] using (TlsEngine.Transition.input c c [] _ _ legal (by simp [active, capacity]) :
+    simpa [TlsEngine.queueAfter, active] using (TlsEngine.Transition.input c c [] _ _ legal (by simp [TlsEngine.queueAfter, active, capacity]) :
       TlsEngine.Transition w crypto cfg ⟨c, []⟩ (.input (witnessInput early)) .silent _)
   have run : InputResult (Related view rest fixtureEffect cfg) w crypto cfg initial
       ⟨c, []⟩ (witnessInput early)
@@ -345,17 +338,13 @@ private theorem run_exporter (w : TlsEngine.Codec) (cfg : TlsEngine.Config)
 /-- The translated normal exporter and drain after the client handshake
 fixture, with that fixture's hash and HKDF services. -/
 theorem exporter_witness : ExportWitness codec config connected false := by
-  let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
-  let progress : Progress Own := ⟨.Client, some heldHello, true, true, false⟩
+  let keys : exporter.Exporters := { initialExporters with normal := some (fixtureDigest .Sha256) }
+  let progress : Progress Own := ⟨.Client, some heldHello, true, true, false, .Settled⟩
   apply run_exporter codec config supported rfl connected progress keys false rfl rfl rfl rfl
   · intro t
-    refine ⟨rfl, ?_, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, trivial⟩
+    refine ⟨rfl, ?_, rfl, rfl, rfl, (by decide +kernel), ⟨⟨rfl, rfl⟩, rfl⟩, trivial⟩
     · exact congrArg some hello_view
-    · intro _
-      rfl
-    · intro none_
-      exact (none_ rfl).elim
-  · exact .exporter connected _ _ _ rfl rfl (by decide) (by decide) (by decide) (by decide)
+  · exact .exporter connected _ _ _ rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- The translated early exporter and drain after the server accepts the
 PSK ClientHello in the spec's ticket fixture. -/
@@ -372,20 +361,17 @@ theorem early_exporter_witness : ExportWitness ticketCodec pskConfig pskHeard tr
       TlsEngine.HandshakeExample.offered, externalPsk, derive, expandLabel, crypto, Tls.HashAlg.length]
   obtain ⟨clock, active, open_, write, first, client, server, hash, secret, earlyHash, earlySecret⟩ :=
     installed
-  let keys : exporter.Exporters := { initialExporters with early := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
-  let progress : Progress Own := ⟨.Server, some heldPskHello, false, false, false⟩
+  let keys : exporter.Exporters := { initialExporters with early := some (fixtureDigest .Sha256) }
+  let progress : Progress Own := ⟨.Server, some heldPskHello, false, false, false, .Owed⟩
   have vacant : pskHeard.outgoing = [] := by
     simp only [pskHeard, TlsEngine.commitMessage_outgoing]
     rfl
   apply run_exporter ticketCodec pskConfig ticketSupported rfl pskHeard progress keys true clock active open_ vacant
   · intro t
-    refine ⟨rfl, ?_, client.symm, server.symm, write.symm,
-      ⟨hash.symm, secret.symm, earlyHash.symm, earlySecret.symm, ?_, ?_⟩, trivial⟩
+    refine ⟨rfl, ?_, client.symm, server.symm, write.symm, (by decide +kernel),
+      ⟨secret.symm, earlyHash.symm, earlySecret.symm⟩, trivial⟩
     · rw [first]
       exact congrArg some psk_hello_view
-    · simp [client]
-    · intro _
-      simp [earlySecret, earlyHash, Tls.HashAlg.length]
   · exact .earlyExporter pskHeard _ _ _ active (by rw [earlySecret]; decide) (by decide)
       (by decide) (by decide) (by rw [earlyHash]; decide)
 
@@ -412,9 +398,6 @@ private theorem fixture_opens : TlsRust.Open.Opens fixtureAead () 0 (fun _ _ wir
     simp [fixtureAead, TlsRust.Open.segment, List.take_of_length_le size.le]
   · intro _ _ cipher clear equal
     simp [← Option.some.inj equal]
-  · intro nonce wire inner out _ opened
-    have same : wire = out := by simpa only [fixtureAead, Result.ok.injEq, Prod.mk.injEq, true_and] using opened
-    simpa [fixtureAead] using congrArg Result.ok same.symm
 
 private def paddedApplication : Slice U8 :=
   Slice.from [23#u8, 3#u8, 3#u8, 0#u8, 5#u8, 42#u8, 0#u8, 23#u8, 0#u8, 0#u8]
@@ -483,8 +466,8 @@ theorem protected_close_witness :
   let dir : record.Traffic Unit := ⟨(), iv, 0#u64, .Records fixtureRecordLimit, 0#usize, false⟩
   have built : record.Traffic.new fixtureAead () iv (.Records fixtureRecordLimit) = ok (some dir) := by
     simpa [dir] using Sequence.new_expansion fixtureAead () iv (.Records fixtureRecordLimit) 0#usize rfl
-  let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
-  let progress : Progress Own := ⟨.Client, some heldHello, true, true, false⟩
+  let keys : exporter.Exporters := { initialExporters with normal := some (fixtureDigest .Sha256) }
+  let progress : Progress Own := ⟨.Client, some heldHello, true, true, false, .Settled⟩
   let otherState : Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun _ cache c => cache.len.val = c.tickets.length
   let rel := Alerts.WriteRep codec crypto fixtureAead config otherState
@@ -494,8 +477,8 @@ theorem protected_close_witness :
   let sess : Session (Connection Own (write.Write Unit Unit)) Unit 4#usize :=
     ⟨⟨progress, keys, ⟨.Protected dir, false, (), .Unavailable⟩⟩, cache⟩
   have live : Live view rel config sess connected := by
-    refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩, fits, rfl, size⟩
+    refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl, (by decide +kernel),
+      ⟨⟨rfl, rfl⟩, rfl⟩, fits, rfl, size⟩
   obtain ⟨queue, _, empty⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
   let initial : Alerts.Endpoint Own Unit Unit Unit Unit 4#usize 16#usize :=
     ⟨.Open sess, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
@@ -559,16 +542,16 @@ theorem protected_cancel_witness (last : Bool) :
   let c := { connected with write := { connected.write with sequence := seq.val } }
   let dir : record.Traffic Unit :=
     ⟨(), Array.repeat 12#usize 0#u8, seq, .Records fixtureRecordLimit, 0#usize, false⟩
-  let keys := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
+  let keys := { initialExporters with normal := some (fixtureDigest .Sha256) }
   let rest : Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun _ cache state => cache.len.val = state.tickets.length
   let rel := Alerts.WriteRep codec crypto fixtureAead config rest
   obtain ⟨cache, _, size⟩ := setupTickets
   let session : Session (Connection Own (write.Write Unit Unit)) Unit 4#usize :=
-    ⟨⟨⟨.Client, some heldHello, true, true, false⟩, keys, ⟨.Protected dir, false, (), .Unavailable⟩⟩, cache⟩
+    ⟨⟨⟨.Client, some heldHello, true, true, false, .Settled⟩, keys, ⟨.Protected dir, false, (), .Unavailable⟩⟩, cache⟩
   have live : Live view rel config session c := by
-    refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩,
+    refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl, (by decide +kernel),
+      ⟨⟨rfl, rfl⟩, rfl⟩,
       ⟨TlsEngine.HandshakeExample.info, by change TlsEngine.Epoch.application false ≠ .plaintext; decide,
         rfl, rfl, rfl, rfl, rfl, fixture_seals⟩, rfl, size⟩
   obtain ⟨queue, created, empty⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
@@ -688,7 +671,7 @@ theorem unprotected_application_witness :
   obtain ⟨ticketCache, _, empty⟩ := setupTickets
   let rest : HeaderState → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun _ cache c => cache.len.val = c.tickets.length
-  let session : HeaderSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
+  let session : HeaderSession := ⟨⟨⟨.Client, none, false, false, false, .Settled⟩, initialExporters,
     ⟨.Plaintext, false, ⟨.Plaintext, none, .Regular, 0#u64, 0#u64, ()⟩, .Unavailable⟩⟩, ticketCache⟩
   let c := (TlsEngine.initial config).connection
   have projection : ReadHeader.ReadProjection config session.state.state.state c := by
@@ -705,9 +688,7 @@ theorem unprotected_application_witness :
       · intro h; cases h
       · intro h; cases h.1.1
   have live : Live view (ReadHeader.ReadRest config rest) config session c := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, projection, empty⟩
-    · intro h; cases h
-    · intro h; exact (h rfl).elim
+    exact ⟨rfl, rfl, rfl, rfl, rfl, (by decide +kernel), ⟨rfl, rfl⟩, projection, empty⟩
   obtain ⟨start, started, readState, rep⟩ := TransportProofs.transport_starts (N := 16#usize)
     (Live view (ReadHeader.ReadRest config rest) config) (output fixtureEffect) config session
     0#u64 rfl rfl (by decide) live
@@ -724,17 +705,17 @@ theorem unprotected_application_witness :
   let alert := codec.recordBytes ⟨21, 771, Tls.alertG.enc ⟨2, 10⟩⟩
   have abort : TlsEngine.Abort codec crypto config c 10 (TlsEngine.erase c)
       [.wire alert, .log 10, .failed 10, .closeWrite] := by
-    apply TlsEngine.Abort.alert c _ _ _ rfl
+    apply TlsEngine.Abort.alert c _ _ _ rfl rfl
     exact .plain c 21 _ 0x0303 rfl (by decide) (by decide) (Or.inl rfl)
       (by simp [TlsEngine.SendContentOk, Tls.alertG])
   have bad : TlsEngine.ReceiveRecord codec crypto config c raw (TlsEngine.erase c)
       [.wire alert, .log 10, .failed 10, .closeWrite] := .badHeader _ _ _ _ _ fault (.inl notEarly) abort
-  have reads : TlsEngine.ReadsRecords config c := fun h => by cases h.2.1
+  have reads : TlsEngine.ReadsRecords config c := by decide +kernel
   have legal := Receive.received (spec := TlsEngine.initial config) rfl rfl reads decoded bad (by decide)
   have aead : TlsEngine.AeadServicesOk crypto :=
     supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨result, next, ran, checked⟩ := ReadHeader.receive_record_header_step codec crypto services aead
-    noInstalledKey rep (by rw [readState]; rfl) sliceRef wire applicationWire visible
+    noInstalledKey rep (fun _ => rfl) (by rw [readState]; rfl) sliceRef wire applicationWire visible
   cases result with
   | Taken =>
     obtain ⟨target, moved, _⟩ := checked
@@ -821,10 +802,10 @@ private theorem stage_owned {A S P E : Type} {T N : Usize}
       bytes part = TlsRust.Open.segment edited 5 (5 + content.content_bytes.val) ∧
       read.ReadyRecord.into_content sliceRef ready = ok (ready.content, owned) ∧
       fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef owned = ok part ∧
-      ready = ⟨content, held.commit edited⟩ := by
+      ready = ⟨content, held.commit edited, ready.saved⟩ := by
   obtain ⟨owned, part, extract, _, _, _, actual, data, peeked⟩ :=
     Owned.ready_record_content held edited width content fits
-  refine ⟨⟨content, held.commit edited⟩, part, owned, ?_, rfl, peeked, data, extract, actual, rfl⟩
+  refine ⟨⟨content, held.commit edited, none⟩, part, owned, ?_, rfl, peeked, data, extract, actual, rfl⟩
   simp [read.TransportSessionConnectionBWriteAReadPTOutputN.receive_checked_body,
     Transport.read_state, opened, held.borrowed, checked]
 
@@ -856,7 +837,7 @@ theorem plaintext_close_witness :
   let rx : read.Read Empty (delivery.Receive Unit) :=
     ⟨.Plaintext, none, .Regular, 0#u64, 0#u64,
       ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ()⟩⟩
-  let session : CloseSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
+  let session : CloseSession := ⟨⟨⟨.Client, none, false, false, false, .Settled⟩, initialExporters,
     ⟨.Plaintext, false, rx, .Unavailable⟩⟩, cache⟩
   let rest : write.Write Empty (read.Read Empty (delivery.Receive Unit)) →
       tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
@@ -864,9 +845,7 @@ theorem plaintext_close_witness :
       Reassembly.Held state.state.state.receiver.fragments c.incomingFragment ∧
       state.state.state.read_canceled = c.readCanceled ∧ cache.len.val = c.tickets.length
   have related : Live view rest config session spec.connection := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, held, rfl, empty⟩
-    · intro h; cases h
-    · exact fun h => (h rfl).elim
+    exact ⟨rfl, rfl, rfl, rfl, rfl, (by decide +kernel), ⟨rfl, rfl⟩, held, rfl, empty⟩
   obtain ⟨start, built, opened, rep⟩ := TransportProofs.transport_starts (N := 16#usize)
     (Live view rest config) (output (CloseReceive.effect seePayload)) config session 0#u64
     rfl rfl (by decide) related
@@ -891,7 +870,7 @@ theorem plaintext_close_witness :
       write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
       write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
       control.TransportSessionConnectionPTOutputN.frame_record,
-      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.owes_flight, SendCursor.is_empty,
       Transport.read_state, Transport.live_mut, opened, session, rx, visible, framed, header,
       read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
       record.PLAINTEXT_LIMIT]
@@ -922,7 +901,7 @@ theorem plaintext_close_witness :
   have noFragment : (alloc.vec.Vec.deref session.state.state.state.state.receiver.fragments.buffer).val = [] := by
     have represented := (Reassembly.pending _ held).2
     exact List.map_eq_nil_iff.mp represented
-  have reading : TlsEngine.ReadsRecords config spec.connection := fun h => by cases h.2.1
+  have reading : TlsEngine.ReadsRecords config spec.connection := by decide +kernel
   obtain ⟨result, next, ran, outcome⟩ := CloseReceive.plaintext_close_step codec crypto noInstalledKey
     sliceRef sliceMut rep session opened reading wire closeWire ready staged
     deferred 771 1#u8 part decoded peeked shape
@@ -990,13 +969,11 @@ theorem handshake_prefix_witness :
   let rx : read.Read Empty (delivery.Receive Unit) :=
     ⟨.Plaintext, none, .Regular, 0#u64, 0#u64,
       ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ()⟩⟩
-  let session : CloseSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
+  let session : CloseSession := ⟨⟨⟨.Client, none, false, false, false, .Settled⟩, initialExporters,
     ⟨.Plaintext, false, rx, .Unavailable⟩⟩, cache⟩
   have related : Live view initialHandshakeRest config session c := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, (by decide +kernel), ⟨rfl, rfl⟩,
       held, rfl, empty, rfl, rfl, rfl, rfl, rfl⟩
-    · intro h; cases h
-    · exact fun h => (h rfl).elim
   obtain ⟨start, built, opened, rep⟩ := TransportProofs.transport_starts (N := 16#usize)
     (Live view initialHandshakeRest config) (output (CloseReceive.effect seePayload)) config session 0#u64
     rfl rfl (by decide) related
@@ -1036,7 +1013,7 @@ theorem handshake_prefix_witness :
       write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
       write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
       control.TransportSessionConnectionPTOutputN.frame_record,
-      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.owes_flight, SendCursor.is_empty,
       Transport.read_state, Transport.live_mut, opened, session, rx, visible, framed, header,
       read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
       record.PLAINTEXT_LIMIT]
@@ -1063,7 +1040,7 @@ theorem handshake_prefix_witness :
       ready.content.opened_with ready.content.kind part = ok .Handshake := by
     simp [delivery.Receive.classify, session, rx, chosen, content, core.slice.Slice.is_empty,
       Slice.length, partNonempty]
-  have reads : TlsEngine.ReadsRecords config c := fun h => by cases h.2.1
+  have reads : TlsEngine.ReadsRecords config c := by decide +kernel
   have checks : TlsEngine.Good (TlsEngine.contentChecks codec config c 22 (bytes part)) := by
     simp [TlsEngine.Good, TlsEngine.contentChecks, c, spec, TlsEngine.initial, data]
   have valid : TlsEngine.Good (TlsEngine.recordChecks config c raw) := by
@@ -1114,7 +1091,7 @@ theorem handshake_prefix_witness :
     obtain ⟨_, _, ⟨clock, _⟩, effects, queue, effectView, _⟩ := afterRep
     have noEffects : effects = [] := List.map_eq_nil_iff.mp effectView.symm
     have nowZero : next.now_ms = 0#u64 := UScalar.eq_of_val_eq clock.symm
-    have state := active.2.2.2.2.2.2.2.2
+    have state := active.2.2.2.2.2.2.2.2.2
     exact ⟨session, start, next, after,
       by simp [handshake.Receiver.new, initialized, session, rx], built, ran, step,
       openedAfter, nowZero, noEffects ▸ queue, state.1, state.2.1, relatedAfter⟩
@@ -1155,12 +1132,15 @@ theorem interleaved_alert_witness :
   change Related view initialHandshakeRest (CloseReceive.effect seePayload) config intermediate ⟨c, []⟩ at rep
   have live := rep.2.2.1.2
   simp only [opened] at live
-  obtain ⟨side, _, _, serverFinished, _, _, rest⟩ := live.2.2
+  obtain ⟨side, _, _, serverFinished, writeClosed, _, _, rest⟩ := live.2.2
   obtain ⟨_, _, _, canceled, mode, readKey, writeKey, earlyWrite⟩ := rest
   have client : after.state.progress.side = .Client := by
     cases h : after.state.progress.side <;> simp_all [Side.spec, config]
   have notFinished : after.state.progress.server_finished = false := serverFinished
   have notCanceled : after.state.state.state.state.read_canceled = false := canceled
+  obtain ⟨_, _, _, cursor⟩ := rep.2.2.2
+  have emptyCursor := TransportProofs.cursor_empty cursor
+  change SendCursor.is_empty intermediate.outgoing = ok true at emptyCursor
   have pending : (alloc.vec.Vec.deref after.state.state.state.state.receiver.fragments.buffer).val ≠ [] := by
     intro none
     have represented := (Reassembly.pending _ held).2
@@ -1186,10 +1166,10 @@ theorem interleaved_alert_witness :
       write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
       write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
       control.TransportSessionConnectionPTOutputN.frame_record,
-      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.owes_flight, SendCursor.is_empty,
       Transport.read_state, Transport.live_mut, opened, visible, framed, header, client, notFinished,
       read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
-      mode, readKey, record.PLAINTEXT_LIMIT, unchanged]
+      mode, readKey, record.PLAINTEXT_LIMIT, unchanged, emptyCursor, writeClosed]
   have inspected : read.Read.inspect_body noInstalledKey after.state.state.state header closeWire =
       ok (.Ready content, closeWire) := by
     simp [read.Read.inspect_body, read.Read.inspect_regular, mode, readKey, header, content]
@@ -1236,8 +1216,9 @@ theorem interleaved_alert_witness :
   have effects : out = [.wire [21, 3, 3, 0, 2, 2, 10], .log 10, .failed 10, .closeWrite] := by
     cases abort with
     | closed _ closed => cases closed
-    | exhausted _ protected_ _ => exact (protected_ rfl).elim
-    | alert _ _ _ _ sent =>
+    | held _ _ held => cases held
+    | exhausted _ _ protected_ _ => exact (protected_ rfl).elim
+    | alert _ _ _ _ _ sent =>
       cases sent with
       | encrypted _ _ _ _ protected_ _ _ _ _ _ _ _ _ => exact (protected_ rfl).elim
       | plain version _ _ _ permitted _ =>
@@ -1261,111 +1242,6 @@ theorem interleaved_alert_witness :
 
 #print axioms interleaved_alert_witness
 
-section HeldAlert
-
-open TlsEngine TlsEngine.HandshakeExample
-
-attribute [local simp] postConfig config start shared pAfterHello
-  pAfterServerHello pAfterExtensions readTraffic writeTraffic
-attribute [local simp]
-  recordTraffic trafficSuite helloOf serverOf earlyPsk selectedIdentity
-  selectedIndex selectedShare selectedPsk agreement extract derive expandLabel
-attribute [local simp]
-  zeros finished finishedBase authenticationTranscript authenticationCertificate
-  certificateType certificateExtensions certificateFailure requestFor
-  authenticationKey certificateKey peerKeyOf
-attribute [local simp]
-  publicValid spkiValid postCodec postExtension crypto info clientHello postHello serverHello
-  encryptedExtensions certificate verify finishedBytes mainRequest mainCertificate
-  Tls.ClientHello.exts Tls.ServerHello.exts Side.peer
-attribute [local simp]
-  findExt Has ExtIs extension sigs certSigs TlsEngine.offered grouped modes
-attribute [local simp] Tls.HashAlg.length Tls.suiteHash
-attribute [local simp] placeVersions placeGroups placeSchemes placeShares
-  placeCertificateTypes placeVersion placeShare placeCertificateType
-attribute [local simp] goodNil goodCons handshakeChecks messageChecks quicChecks Tls.QuicExt helloChecks
-  commonHelloChecks ServerChecks eeChecks certificateChecks cvChecks requestChecks
-attribute [local simp] extChecks extTypes placements interpreted
-attribute [local simp]
-  Responses nextPhase SenderChecks SentHello SentCertificate legacySignature
-  unallocatedSignature sha1 recordChecks contentChecks boundaryMessage compatibilityEffects
-  messageEffects nameOf
-attribute [local simp] mRecv mRequested mCertified mVerified mFinished mResponding mPlanned
-  commitMessage applyMessage append bumpRead bump installApplication setTraffic
-
-attribute [local simp] mHeld mReleased heldEffects
-
-
-private def heldAbortWire : Tls.Bytes := postCodec.recordBytes ⟨23, 771,
-  TlsEngine.inner 21 (Tls.alertG.enc ⟨2, 80⟩) 0⟩
-
-attribute [local simp] heldAbortWire Tls.alertG SendContentOk
-
-/-- The current engine spec permits a fatal alert at handshake sequence one
-while dropping the sealed record at sequence zero. The alert is observable
-before or after a flush of that record, as long as it has not been drained. -/
-theorem spec_abort_drops_undrained_ciphertext :
-    let effects := [TlsEngine.Effect.wire heldAbortWire, .log 80, .failed 80, .closeWrite]
-    let held : TlsEngine.Endpoint := ⟨mHeld, []⟩
-    let flushed : TlsEngine.Endpoint := ⟨mReleased, heldEffects⟩
-    let next : TlsEngine.Endpoint := ⟨TlsEngine.erase mHeld, effects⟩
-    TlsEngine.Reachable postCodec crypto postConfig held ∧
-    heldEffects.head? = some (.wire heldWire) ∧
-    (TlsEngine.recordTraffic postConfig mFinished 22).epoch = .handshake ∧
-    (TlsEngine.recordTraffic postConfig mFinished 22).sequence = 0 ∧
-    (TlsEngine.recordTraffic postConfig mReleased 21).epoch = .handshake ∧
-    (TlsEngine.recordTraffic postConfig mReleased 21).sequence = 1 ∧
-    (TlsEngine.recordTraffic postConfig mReleased 21).secret =
-      (TlsEngine.recordTraffic postConfig mFinished 22).secret ∧
-    TlsEngine.nonce postCodec crypto mReleased (TlsEngine.recordTraffic postConfig mReleased 21) info ≠
-      TlsEngine.nonce postCodec crypto mFinished (TlsEngine.recordTraffic postConfig mFinished 22) info ∧
-    TlsEngine.Transition postCodec crypto postConfig held (.input .flush) .silent flushed ∧
-    TlsEngine.Transition postCodec crypto postConfig held (.input .internalFailure) .silent next ∧
-    TlsEngine.Transition postCodec crypto postConfig flushed (.input .internalFailure) .silent next ∧
-    TlsEngine.Transition postCodec crypto postConfig next .drain (.output (some (.wire heldAbortWire)))
-      ⟨TlsEngine.erase mHeld, [.log 80, .failed 80, .closeWrite]⟩ := by
-  dsimp only
-  have beforeEpoch : (TlsEngine.recordTraffic postConfig mFinished 22).epoch = .handshake := by simp
-  have beforeSeq : (TlsEngine.recordTraffic postConfig mFinished 22).sequence = 0 := by simp
-  have afterEpoch : (TlsEngine.recordTraffic postConfig mReleased 21).epoch = .handshake := by simp [bumpWrite]
-  have afterSeq : (TlsEngine.recordTraffic postConfig mReleased 21).sequence = 1 := by simp [bumpWrite]
-  have different : TlsEngine.nonce postCodec crypto mReleased
-      (TlsEngine.recordTraffic postConfig mReleased 21) info ≠ TlsEngine.nonce postCodec crypto mFinished
-      (TlsEngine.recordTraffic postConfig mFinished 22) info := by
-    simp only [TlsEngine.nonce, beforeEpoch, afterEpoch, beforeSeq, afterSeq]
-    change Tls.recordNonce (List.replicate 12 0) 1 ≠ Tls.recordNonce (List.replicate 12 0) 0
-    decide +kernel
-  have sent : TlsEngine.SendRecord postCodec crypto postConfig mReleased 21
-      (Tls.alertG.enc ⟨2, 80⟩) (TlsEngine.bumpWrite postConfig mReleased 21) heldAbortWire := by
-    apply TlsEngine.SendRecord.encrypted (padding := 0) (info := info)
-    all_goals simp +decide [bumpWrite]
-  have emptyCursor : { mReleased with outgoing := [] } = mReleased := rfl
-  have heldOpen : mHeld.failed = false := by simp [bumpWrite]
-  have flushedOpen : mReleased.failed = false := heldOpen
-  have sameErased : TlsEngine.erase mReleased = TlsEngine.erase mHeld := rfl
-  have heldAbort := TlsEngine.Abort.alert mHeld _ 80 heldAbortWire (by simp [bumpWrite]) sent
-  have flushedAbort := TlsEngine.Abort.alert mReleased _ 80 heldAbortWire (by simp [bumpWrite]) (emptyCursor ▸ sent)
-  have flushing : TlsEngine.Step postCodec crypto postConfig mHeld .flush mReleased heldEffects :=
-    .flush mHeld heldEffects [] heldOpen (by simp) (by simp)
-  refine ⟨TlsEngine.HandshakeExample.mHeld_reachable, rfl, beforeEpoch, beforeSeq,
-    afterEpoch, afterSeq, ?_, different, ?_, ?_, ?_, .drain _ _ _⟩
-  · simp [bumpWrite]
-  · simpa only [flushedOpen, Bool.false_and, Bool.false_eq_true, ↓reduceIte, List.nil_append] using
-      (TlsEngine.Transition.input _ _ [] _ _ flushing (by simp +decide [bumpWrite]))
-  · simpa only [heldOpen, show (TlsEngine.erase mHeld).failed = true from rfl, Bool.not_false,
-      Bool.and_self, ↓reduceIte] using
-      (TlsEngine.Transition.input _ _ [] _ _ (.internalFailure _ _ _ heldOpen heldAbort)
-        (by simp only [heldOpen, show (TlsEngine.erase mHeld).failed = true from rfl, Bool.not_false,
-          Bool.and_self, ↓reduceIte]; decide +kernel))
-  · simpa only [sameErased, flushedOpen, show (TlsEngine.erase mHeld).failed = true from rfl,
-      Bool.not_false, Bool.and_self, ↓reduceIte] using
-      (TlsEngine.Transition.input _ _ heldEffects _ _ (.internalFailure _ _ _ flushedOpen flushedAbort)
-        (by simp only [flushedOpen, show (TlsEngine.erase mReleased).failed = true from rfl, Bool.not_false,
-          Bool.and_self, ↓reduceIte]; decide +kernel))
-
-#print axioms spec_abort_drops_undrained_ciphertext
-
-end HeldAlert
 
 private def receivedBytes (p : fictionet_core.piece.Piece Own) : Tls.Bytes :=
   if p.start.val ≤ p.end.val ∧ p.end.val ≤ p.bytes.length then seePayload p else []
@@ -1423,8 +1299,8 @@ theorem protected_application_receive_witness :
   obtain ⟨fragments, _, fragmentEmpty⟩ := TableProofs.ok_of_spec (Reassembly.starts (alloc.vec.Vec.new U8))
   let rx : AppReader := ⟨.Protected (.Application false) key, none, .Regular, 0#u64, 0#u64,
     ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ()⟩⟩
-  let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
-  let session : AppSession := ⟨⟨⟨.Client, some heldHello, true, true, false⟩, keys,
+  let keys : exporter.Exporters := { initialExporters with normal := some (fixtureDigest .Sha256) }
+  let session : AppSession := ⟨⟨⟨.Client, some heldHello, true, true, false, .Settled⟩, keys,
     ⟨.Plaintext, false, rx, .Unavailable⟩⟩, cache⟩
   let rest : write.Write Unit AppReader → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun direction cache state =>
@@ -1433,8 +1309,8 @@ theorem protected_application_receive_witness :
       ∃ traffic, direction.state.key = .Protected (.Application false) traffic ∧
         Sequence.count traffic = state.read.sequence
   have live : Live view rest config session c := by
-    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩,
+    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl, (by decide +kernel),
+      ⟨⟨rfl, rfl⟩, rfl⟩,
       fragmentEmpty, ticketsEmpty, key, rfl, authKey.count⟩
   obtain ⟨queue, queueCreated, empty⟩ := QueueProofs.new_spec
     (transport.Effect (Output (delivery.Received Own))) 16#usize
@@ -1463,7 +1339,7 @@ theorem protected_application_receive_witness :
       write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
       write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
       control.TransportSessionConnectionPTOutputN.frame_record,
-      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.owes_flight, SendCursor.is_empty,
       Transport.read_state, Transport.live_mut, start, session, rx, visible, framed,
       read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
       record.CIPHERTEXT_LIMIT, tag, UScalar.lt_equiv, width]
@@ -1536,7 +1412,7 @@ theorem protected_application_receive_witness :
     rwa [payloadBytes]
   have visibleDecoded : TlsEngine.decodeRecord (bytes held.wire) = .ok raw := range ▸ decoded
   have reading : TlsEngine.ReadsRecords config c := by
-    simp [TlsEngine.ReadsRecords, show c.clientFinished = true from rfl]
+    exact ⟨by decide +kernel, rfl⟩
   obtain ⟨result, next, ran, outcome⟩ := ApplicationReceive.regular_application_step
     (reader := sliceRef) (writer := sliceMut) (inst := fixtureAead) codec crypto
     initial session rfl reading input ready handled deferred held payload peek owned extracted ownedView
@@ -1610,15 +1486,15 @@ theorem application_send_witness :
   let rx : read.Read Unit (delivery.Receive (send.SendState Unit)) :=
     ⟨.Plaintext, none, .Regular, 0#u64, 0#u64,
       ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ⟨false, 0#u64, ()⟩⟩⟩
-  let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
+  let keys : exporter.Exporters := { initialExporters with normal := some (fixtureDigest .Sha256) }
   let session : Session (Connection Own (ApplicationSend.Directions Unit Unit)) Unit 4#usize :=
-    ⟨⟨⟨.Client, some heldHello, true, true, false⟩, keys, ⟨.Protected key, false, rx, .Unavailable⟩⟩, cache⟩
+    ⟨⟨⟨.Client, some heldHello, true, true, false, .Settled⟩, keys, ⟨.Protected key, false, rx, .Unavailable⟩⟩, cache⟩
   let rest : ApplicationSend.Directions Unit Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun tx table c => table.len.val = c.tickets.length ∧ tx.early = .Unavailable ∧
       ∃ installed, tx.key = .Protected installed ∧ Sequence.count installed = c.write.sequence
   have live : Live view rest config session connected := by
-    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩, size, rfl, key, rfl, rfl⟩
+    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl, (by decide +kernel),
+      ⟨⟨rfl, rfl⟩, rfl⟩, size, rfl, key, rfl, rfl⟩
   obtain ⟨queue, made, held⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
   let start : AppSendMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
   have built : Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) := by
@@ -1744,15 +1620,15 @@ theorem early_application_send_witness :
   let rx : read.Read Unit (delivery.Receive (send.SendState Unit)) :=
     ⟨.Plaintext, none, .Regular, 0#u64, 0#u64,
       ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 2#u64, ⟨false, 0#u64, ()⟩⟩⟩
-  let keys : exporter.Exporters := { initialExporters with early := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
-  let session : AppSendSession := ⟨⟨⟨.Client, some hello, false, false, false⟩, keys,
+  let keys : exporter.Exporters := { initialExporters with early := some (fixtureDigest .Sha256) }
+  let session : AppSendSession := ⟨⟨⟨.Client, some hello, false, false, false, .Settled⟩, keys,
     ⟨.Plaintext, false, rx, .Offered key⟩⟩, cache⟩
   let rest : ApplicationSend.Directions Unit Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun tx _ s => tx.key = .Plaintext ∧ tx.state.state.handshake.early_sent_bytes.val = s.earlySent ∧
       ∃ key, tx.early = .Offered key ∧ some (Sequence.count key) = s.earlyWrite.map TlsEngine.Traffic.sequence
   have live : Live view rest cfg session c := by
-    exact ⟨rfl, congrArg some first, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, fun h => Bool.noConfusion h, fun _ => rfl⟩, rfl, rfl, key, rfl, rfl⟩
+    exact ⟨rfl, congrArg some first, rfl, rfl, rfl, (by decide +kernel),
+      ⟨rfl, rfl, rfl⟩, rfl, rfl, key, rfl, rfl⟩
   obtain ⟨queue, made, held⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
   let start : AppSendMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
   have built : Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) := by
@@ -1827,7 +1703,7 @@ theorem early_application_send_witness :
       cases status : next.read with
       | Open session =>
         simp only [status, targetState] at live
-        obtain ⟨_, _, _, _, _, _, _, _, regular, size, installed, early, count⟩ := live
+        obtain ⟨_, _, _, _, _, _, _, _, _, regular, size, installed, early, count⟩ := live
         exact ⟨session, installed, rfl, regular, early, Option.some.inj count, size⟩
       | Closed =>
         simp only [status, targetState] at live
@@ -1909,16 +1785,16 @@ theorem protected_close_receive_witness :
   obtain ⟨fragments, _, fragmentEmpty⟩ := TableProofs.ok_of_spec (Reassembly.starts (alloc.vec.Vec.new U8))
   let rx : AppReader := ⟨.Protected (.Application false) key, none, .Regular, 0#u64, 0#u64,
     ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ()⟩⟩
-  let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
-  let session : AppSession := ⟨⟨⟨.Client, some heldHello, true, true, false⟩, keys,
+  let keys : exporter.Exporters := { initialExporters with normal := some (fixtureDigest .Sha256) }
+  let session : AppSession := ⟨⟨⟨.Client, some heldHello, true, true, false, .Settled⟩, keys,
     ⟨.Plaintext, false, rx, .Unavailable⟩⟩, cache⟩
   let rest : write.Write Unit AppReader → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun dir cache c => Reassembly.Held dir.state.state.receiver.fragments c.incomingFragment ∧
       cache.len.val = c.tickets.length ∧ ∃ traffic,
         dir.state.key = .Protected (.Application false) traffic ∧ Sequence.count traffic = c.read.sequence
   have rel : Live view rest config session connected := by
-    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩,
+    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl, (by decide +kernel),
+      ⟨⟨rfl, rfl⟩, rfl⟩,
       fragmentEmpty, ticketsEmpty, key, rfl, rfl⟩
   obtain ⟨queue, queueCreated, holds⟩ := QueueProofs.new_spec
     (transport.Effect (Output (delivery.Received Own))) 16#usize
@@ -1959,7 +1835,7 @@ theorem protected_close_receive_witness :
       write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
       write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
       control.TransportSessionConnectionPTOutputN.frame_record,
-      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.owes_flight, SendCursor.is_empty,
       Transport.read_state, Transport.live_mut, start, session, rx, visible, framed, header,
       read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
       record.CIPHERTEXT_LIMIT]
@@ -2001,7 +1877,7 @@ theorem protected_close_receive_witness :
     exact (List.map_inj_right fun _ _ eq => UScalar.eq_of_val_eq
       (by simpa only [byte_toNat] using congrArg UInt8.toNat eq)).mp octets
   have reading : TlsEngine.ReadsRecords config connected := by
-    simp [TlsEngine.ReadsRecords, show connected.clientFinished = true from rfl]
+    exact ⟨by decide +kernel, rfl⟩
   have authenticated : ApplicationReceive.RegularRecord codec crypto config connected raw 21 [1, 0] := by
     refine ⟨rfl, ?_, by decide +kernel, by decide +kernel, by decide,
       fun h => (by decide : config.side ≠ .server) h.1 |>.elim,
@@ -2088,7 +1964,7 @@ theorem early_bad_mac_receive_witness :
   let spec : TlsEngine.Endpoint := ⟨earlyAlertState, []⟩
   obtain ⟨rx, header, result, accepts, earlyKey, framed, inspected, fatal, _⟩ := ReadBody.early_bad_mac_witness
   obtain ⟨cache, _, empty⟩ := setupTickets
-  let session : EarlyAlertSession := ⟨⟨⟨.Server, none, false, false, false⟩, initialExporters,
+  let session : EarlyAlertSession := ⟨⟨⟨.Server, none, false, false, false, .Settled⟩, initialExporters,
     ⟨.Plaintext, false, rx, .Unavailable⟩⟩, cache⟩
   let rest : write.Write Bool (read.Read Bool Unit) → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun state cache c => cache.len.val = c.tickets.length ∧
@@ -2098,8 +1974,8 @@ theorem early_bad_mac_receive_witness :
   have built : Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) := by
     simp [Transport.new, SendCursor.new, createdQueue, start]
   have rep : Related view rest fixtureEffect earlyAlertConfig start spec :=
-    ⟨rfl, by decide, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, fun h => (Bool.noConfusion h), fun h => (h rfl).elim⟩,
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, (by decide +kernel),
+      ⟨rfl, rfl⟩,
       empty, ⟨fun _ => rfl, fun _ => accepts⟩, earlyKey⟩, [], holds, rfl, TransportProofs.cursor_starts _⟩
   have viewed : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef wire =
       ok ReadBody.alertWire := by
@@ -2123,7 +1999,7 @@ theorem early_bad_mac_receive_witness :
       write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
       write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
       control.TransportSessionConnectionPTOutputN.frame_record,
-      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.owes_flight, SendCursor.is_empty,
       Transport.read_state, Transport.live_mut, start, session, viewed, framed,
       read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
       accepts, earlyKey, kind, width, record.CIPHERTEXT_LIMIT]
@@ -2132,13 +2008,24 @@ theorem early_bad_mac_receive_witness :
   have recordServices : TlsEngine.RecordServicesOk codec earlyAlertCrypto :=
     ⟨services.recordBytes, services.header, services.expandLength, services.hashLength,
       services.hmacLength, services.nonceParameters, services.suiteHash⟩
-  obtain ⟨next, out, abort, transition, related⟩ := Alerts.abort_agrees codec earlyAlertCrypto
-    recordServices aead ReadBody.trialAead 20#u8 rep rfl (by rfl)
+  let alert := codec.recordBytes ⟨21, 771, Tls.alertG.enc ⟨2, 20⟩⟩
+  have possible : TlsEngine.Abort codec earlyAlertCrypto earlyAlertConfig earlyAlertState 20
+      (TlsEngine.erase earlyAlertState) [.wire alert, .log 20, .failed 20, .closeWrite] := by
+    apply TlsEngine.Abort.alert earlyAlertState earlyAlertState 20 alert rfl rfl
+    exact .plain earlyAlertState 21 _ 771 rfl (by decide) (by decide) (.inl rfl)
+      (by simp [TlsEngine.SendContentOk, Tls.alertG])
+  obtain ⟨next, out, abort, transition, _, related⟩ := (Alerts.abort_agrees codec earlyAlertCrypto
+    recordServices aead ReadBody.trialAead 20#u8 rep (fun _ => rfl) rfl (by rfl)).resolve_right (by
+      intro refusal
+      have impossible := refusal.2 _ _ possible
+      change 16 < 4 at impossible
+      omega)
   have effects : ∃ frame, out = [.wire frame, .log 20, .failed 20, .closeWrite] := by
     cases transition with
-    | alert _ _ frame _ _ => exact ⟨frame, rfl⟩
+    | alert _ _ frame _ _ _ => exact ⟨frame, rfl⟩
     | closed _ closed => exact (Bool.noConfusion closed)
-    | exhausted _ protected_ _ => exact (protected_ rfl).elim
+    | held _ _ held => cases held
+    | exhausted _ _ protected_ _ => exact (protected_ rfl).elim
   obtain ⟨sent, rfl⟩ := effects
   have failed : next.read = .Failed := by
     have phase := related.2.2.1.2
@@ -2213,7 +2100,7 @@ theorem rejected_early_record_witness :
   obtain ⟨tickets, _, _⟩ := setupTickets
   let rest : HeaderState → fictionet_engine_tls.tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun _ _ c => c.nowMs = 0
-  let session : HeaderSession := ⟨⟨⟨.Server, none, false, false, false⟩, initialExporters,
+  let session : HeaderSession := ⟨⟨⟨.Server, none, false, false, false, .Owed⟩, initialExporters,
     ⟨.Plaintext, false, ⟨.Plaintext, none, .SkipBeforeServerHello, 0#u64, 1#u64, ()⟩, .Unavailable⟩⟩, tickets⟩
   let tracked := ReadHeader.ReadRest skipConfig (EarlySkip.SkipRest skipConfig rest)
   have projection : ReadHeader.ReadProjection skipConfig session.state.state.state skipping := by
@@ -2231,9 +2118,7 @@ theorem rejected_early_record_witness :
       · intro h; cases h
       · intro h; cases h.2
   have live : Live view tracked skipConfig session skipping := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, projection, rfl, rfl, rfl⟩
-    · intro h; cases h
-    · intro h; exact (h rfl).elim
+    exact ⟨rfl, rfl, rfl, rfl, rfl, (by decide +kernel), ⟨rfl, rfl⟩, projection, rfl, rfl, rfl⟩
   obtain ⟨queue, _, empty⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
   let start : HeaderMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
   have rep : Related view tracked fixtureEffect skipConfig start ⟨skipping, []⟩ :=
@@ -2280,14 +2165,11 @@ theorem incoming_ccs_witness :
     fun _ cache c => cache.len.val = c.tickets.length
   obtain ⟨cache, _, empty⟩ := setupTickets
   obtain ⟨queue, built, pending⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
-  let sess : WriteSession := ⟨⟨⟨.Client, some heldHello, false, false, false⟩, initialExporters,
+  let sess : WriteSession := ⟨⟨⟨.Client, some heldHello, false, false, false, .Settled⟩, initialExporters,
     ⟨.Plaintext, false, (), .Unavailable⟩⟩, cache⟩
   let start : AlertMachine := ⟨.Open sess, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
   have live : Live view rest config sess afterHello := by
-    refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, empty⟩
-    · intro impossible; cases impossible
-    · intro impossible; exact (impossible rfl).elim
+    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl, (by decide +kernel), ⟨rfl, rfl⟩, empty⟩
   have rep : Related view rest fixtureEffect config start ⟨afterHello, []⟩ :=
     ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], pending, rfl, TransportProofs.cursor_starts _⟩
   let input : fictionet_core.piece.Piece Own := ⟨ccsSlice, 0#usize, 6#usize⟩
@@ -2321,11 +2203,11 @@ theorem incoming_ccs_witness :
       write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
       write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
       TransportSessionConnectionPTOutputN.frame_record, TransportSessionConnectionPTOutputN.admit_record,
-      Transport.read_state, Progress.reads_records, start, sess, held, decoded, ccs, valid]
+      Transport.read_state, Progress.owes_flight, SendCursor.is_empty, start, sess, held, decoded, ccs, valid]
   have aead : TlsEngine.AeadServicesOk crypto :=
     supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨result, next, ran, checked⟩ := Receive.receive_record_prefix_step codec crypto services aead
-    noInstalledKey rep (by rfl) sliceRef input ccsSlice held
+    noInstalledKey rep (fun _ => rfl) (by rfl) sliceRef input ccsSlice held
   rw [taken] at ran
   simp only [Result.ok.injEq, Prod.mk.injEq] at ran
   obtain ⟨resultEq, nextEq⟩ := ran
@@ -2350,13 +2232,11 @@ theorem initial_overflow_record_witness :
   let rest : write.Write Empty Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
     fun out cache c => out.canceled = c.writeCanceled ∧ cache.len.val = c.tickets.length
   obtain ⟨cache, _, empty⟩ := setupTickets
-  let sess : WriteSession := ⟨⟨⟨.Client, none, false, false, false⟩, initialExporters,
+  let sess : WriteSession := ⟨⟨⟨.Client, none, false, false, false, .Settled⟩, initialExporters,
     ⟨.Plaintext, false, (), .Unavailable⟩⟩, cache⟩
   let c := (TlsEngine.initial config).connection
   have live : Live view rest config sess c := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩, rfl, empty⟩
-    · intro impossible; cases impossible
-    · intro impossible; exact (impossible rfl).elim
+    exact ⟨rfl, rfl, rfl, rfl, rfl, (by decide +kernel), ⟨rfl, rfl⟩, rfl, empty⟩
   obtain ⟨initial, built, initialRead, related⟩ := TransportProofs.transport_starts (N := 16#usize)
     (Live view rest config) (output fixtureEffect) config sess 0#u64 rfl rfl (by decide) live
   let wire : Tls.Bytes := [21, 3, 3, 0, 2, 2, 22]
@@ -2365,14 +2245,12 @@ theorem initial_overflow_record_witness :
   have legal : TlsEngine.Transition codec crypto config (TlsEngine.initial config)
       (.input (.record (bytes overflowWire))) .silent target := by
     apply TlsEngine.Transition.input _ _ _ _ (.record (bytes overflowWire))
-    · have reads : TlsEngine.ReadsRecords config c := by
-        intro impossible
-        cases impossible.2.1
+    · have reads : TlsEngine.ReadsRecords config c := by decide +kernel
       have sent : TlsEngine.SendRecord codec crypto config { c with outgoing := [] } 21
             (Tls.alertG.enc ⟨2, 22⟩) c wire :=
         .plain c 21 _ 0x0303 rfl (by decide) (by decide) (Or.inl rfl)
           (by simp [TlsEngine.SendContentOk, Tls.alertG])
-      exact .malformedRecord c _ _ 22 _ rfl rfl reads decoded (.alert c c 22 wire rfl sent)
+      exact .malformedRecord c _ _ 22 _ rfl rfl reads decoded (.alert c c 22 wire rfl rfl sent)
     · decide
   let input : fictionet_core.piece.Piece Own := ⟨overflowWire, 0#usize, 5#usize⟩
   have inputRan : fictionet_core.piece.Piece.new sliceRef overflowWire = ok input := by
@@ -2387,7 +2265,7 @@ theorem initial_overflow_record_witness :
   have aead : TlsEngine.AeadServicesOk crypto :=
     supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨result, next, ran, checked⟩ := Alerts.receive_envelope_step codec crypto services aead
-    noInstalledKey related (by rw [initialRead]; rfl) sliceRef input overflowWire visible
+    noInstalledKey related (fun _ => rfl) (by rw [initialRead]; rfl) sliceRef input overflowWire visible
   cases result with
   | Blocked => exact (checked.2.2 _ legal).elim
   | Body =>
@@ -2406,7 +2284,7 @@ theorem initial_overflow_record_witness :
           have eq : code = 22 := Except.error.inj (failed.symm.trans decoded)
           subst code
           cases aborting with
-          | alert _ _ _ _ sent =>
+          | alert _ _ _ _ _ sent =>
             cases sent with
             | plain version _ _ _ validVersion _ =>
               rcases validVersion with same | ⟨_, _, badType, _⟩
@@ -2415,6 +2293,7 @@ theorem initial_overflow_record_witness :
               · cases badType
             | encrypted => contradiction
           | closed => contradiction
+          | held _ _ held => cases held
           | exhausted =>
             have protected_ : (TlsEngine.recordTraffic config c 21).epoch ≠ .plaintext := by assumption
             exact (protected_ rfl).elim

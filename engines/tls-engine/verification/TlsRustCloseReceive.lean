@@ -94,7 +94,7 @@ private theorem no_room (w : Codec) (k : Crypto) (cfg : Config) (spec : TlsEngin
       have same := Except.ok.inj (parsed.symm.trans decoded)
       subst parsedRaw
       obtain ⟨rfl, rfl⟩ := close_delivery_exact w k cfg prepared _ level _ noFragment (receive _ _ taken)
-      exact full (by simpa [closed, stillActive, effects] using capacity)
+      exact full (by simpa [TlsEngine.queueAfter, closed, stillActive, effects] using capacity)
 
 /-- Preparing a delivery advances only the selected read state and ends
 the rejected early-data skip window when a protected record opens. -/
@@ -124,7 +124,9 @@ theorem close_step_after_open (w : Codec) (k : Crypto) (inst : Aead A)
     (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
     (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
       ok (.Ready ready, rust))
-      (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
+    (restored : ¬ spec.output.length + 2 ≤ cfg.outputLimit →
+      TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+        inst reader writer ready.wire ready.saved = ok wire)
     (raw : Tls.TLSPlaintext) (level : U8) (payload : Slice U8)
     (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
     (peeked : ready.payload reader = ok payload) (shape : payload.val = [level, 0#u8])
@@ -171,20 +173,22 @@ theorem close_step_after_open (w : Codec) (k : Crypto) (inst : Aead A)
         .closure _ _ ⟨byte level, 0⟩ (good_content w cfg _ _ emptyFragment) rfl rfl
       have taken := Step.receive (w := w) (k := k) (cfg := cfg) spec.connection (closed prepared)
         (bytes visible) _ effects live.1 live.2.1 reading decoded ((receive _ _).mpr delivery)
-      simpa [closed, stillActive] using
-        (Transition.input _ _ spec.output _ _ taken (by simpa [closed, stillActive, effects] using fits))
+      simpa [TlsEngine.queueAfter, closed, stillActive] using
+        (Transition.input _ _ spec.output _ _ taken
+          (by simpa [TlsEngine.queueAfter, closed, stillActive, effects] using fits))
     · refine ⟨capacity, enough, ⟨by simpa only [closed, now, specRead] using clock, ?_⟩, _, queued, ?_, ?_⟩
       · rw [shut]
-        obtain ⟨side, first, client, server, closedWrite, exp, restHolds⟩ := live.2.2
-        refine ⟨stillActive, rfl, side, ?_, ?_, ?_, ?_, ?_, retained restHolds⟩
+        obtain ⟨side, first, client, server, closedWrite, reply, exp, restHolds⟩ := live.2.2
+        refine ⟨stillActive, rfl, side, ?_, ?_, ?_, ?_, ?_, ?_, retained restHolds⟩
         · simpa only [closed, specRead] using first
         · simpa only [closed, specRead] using client
         · simpa only [closed, specRead] using server
         · simpa only [closed, specRead] using closedWrite
+        · simpa only [closed, specRead, Control.HelloOwed] using reply
         · simpa only [closed, specRead, Control.ExportKeys] using exp
       · simp [listed, TransportProofs.effect, Control.output, effect, effects, byte]
       · simpa only [closed, specRead, cursorSame] using cursor
-  · have ran := receive_content_defers (writer := writer) wire ready staged deferred
+  · have ran := receive_content_defers (writer := writer) wire ready staged (restored fits)
       session opened payload peeked .Close classified 2#usize rfl (by decide) (by simpa [fits] using outputRoom)
     exact ⟨.Blocked wire, rust, ran, rfl, rfl,
       no_room w k cfg spec _ raw (byte level) prepared decoded emptyFragment stillActive
@@ -202,7 +206,9 @@ theorem plaintext_close_step (w : Codec) (k : Crypto) (inst : Aead A)
     (wire : Piece B) (visible : Slice U8) (ready : ReadyRecord B)
     (staged : TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery inst reader writer rust wire =
       ok (.Ready ready, rust))
-      (deferred : TransportSessionConnectionBWriteAReadPTOutputN.defer_record inst reader writer rust ready = ok wire)
+    (restored : ¬ spec.output.length + 2 ≤ cfg.outputLimit →
+      TransportSessionConnectionBWriteAReadPTOutputN.restore (Receive S) P (Received B) T N
+        inst reader writer ready.wire ready.saved = ok wire)
     (version : UInt16) (level : U8) (payload : Slice U8)
     (decoded : TlsEngine.decodeRecord (bytes visible) = .ok ⟨21, version, [byte level, 0]⟩)
     (peeked : ready.payload reader = ok payload) (shape : payload.val = [level, 0#u8])
@@ -223,7 +229,7 @@ theorem plaintext_close_step (w : Codec) (k : Crypto) (inst : Aead A)
           ∀ target, ¬ Transition w k cfg spec (.input (.record (bytes visible))) .silent target
       | .Handshake _ => False := by
   refine close_step_after_open w k inst reader writer rep session opened reading wire visible ready staged
-    deferred _ level payload decoded peeked shape kind ?_ session.state.state.state ?_ noFragment fragment ?_
+    restored _ level payload decoded peeked shape kind ?_ session.state.state.state ?_ noFragment fragment ?_
   · intro d out
     simp only [key, deliveryState]
     constructor

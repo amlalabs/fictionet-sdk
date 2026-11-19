@@ -30,7 +30,9 @@ private theorem advance_spec (w : Codec) (k : Crypto) (cfg : Config) (before : E
   have continues : ((advanced cfg before.connection elapsed).failed && !before.connection.failed) = false := by
     change (before.connection.failed && !before.connection.failed) = false
     cases before.connection.failed <;> rfl
-  simpa [continues] using (Transition.input _ _ before.output _ _ step (by simpa [continues] using capacity))
+  simpa [TlsEngine.queueAfter, continues] using
+    (Transition.input _ _ before.output _ _ step
+      (by simpa [TlsEngine.queueAfter, continues] using capacity))
 
 variable {S P E : Type} {T N : Usize}
 

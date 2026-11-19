@@ -688,8 +688,8 @@ private theorem prepared_relation (k : TlsEngine.Crypto) (group : UInt16)
   refine ⟨capacity, space, ⟨clock, ?_⟩, effects, queue, shape, cursor⟩
   rcases live with pos | pos <;> simp only [withLive, pos] at held ⊢
   all_goals
-    obtain ⟨active, closed, side, first, client, server, writeClosed, exports, component⟩ := held
-    exact ⟨active, closed, side, first, client, server, writeClosed, exports, keep component⟩
+    obtain ⟨active, closed, side, first, client, server, writeClosed, reply, exports, component⟩ := held
+    exact ⟨active, closed, side, first, client, server, writeClosed, reply, exports, keep component⟩
 
 /-- Both sides of preparing a share at the public endpoint call. The
 taken side emits no effect, takes the source's next block, and is the spec
@@ -727,7 +727,7 @@ theorem prepare_share_step {S : Type} (w : TlsEngine.Codec) (k : TlsEngine.Crypt
     all_goals
       simp only [status] at live
       have present : rust.read = .Open session ∨ rust.read = .Closed session := by simp [status]
-      obtain ⟨current, entropy⟩ := held _ _ live.2.2.2.2.2.2.2.2
+      obtain ⟨current, entropy⟩ := held _ _ live.2.2.2.2.2.2.2.2.2
       obtain ⟨⟨take, changed⟩, ran, result⟩ := ok_of_spec
         (prepare_local source inst k cfg position (hello session.state.state) spec.connection keyBytes
           current entropy service crypto group)
@@ -751,9 +751,9 @@ theorem prepare_share_step {S : Type} (w : TlsEngine.Codec) (k : TlsEngine.Crypt
           (fun before => keep _ _ _ before now drawn)⟩
         · simp [TransportSessionConnectionBWriteAReadAReceiveSendStateHelloStatePTOutputN.prepare_share,
             Transport.live_mut, status, ran, next, withLive, withHello]
-        · simpa [preparedState, live.1] using
+        · simpa [TlsEngine.queueAfter, preparedState, live.1] using
             (TlsEngine.Transition.input _ _ spec.output [] _ step
-              (by simpa [live.1] using Control.pending_bound rep))
+              (by simpa [TlsEngine.queueAfter, preparedState, live.1] using Control.pending_bound rep))
 
 section Witness
 
@@ -850,11 +850,11 @@ theorem prepare_share_witness :
   obtain ⟨timers, _, _⟩ := TimersProofs.new_spec 4#usize 4#usize
   obtain ⟨fragments, _, _⟩ := ok_of_spec (Reassembly.starts (alloc.vec.Vec.new U8))
   let initialHello : HelloState Source PrivateKey := ⟨.Start, table, stream⟩
-  let exports : exporter.Exporters := ⟨⟨.Sha256, none⟩, ⟨.Sha256, none⟩⟩
+  let exports : exporter.Exporters := ⟨none, none⟩
   let rx : Read Empty (Receive (SendState (HelloState Source PrivateKey))) :=
     ⟨.Plaintext, none, .Regular, 0#u64, 0#u64,
       ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ⟨false, 0#u64, initialHello⟩⟩⟩
-  let session : ExampleSession := ⟨⟨⟨.Client, none, false, false, false⟩, exports,
+  let session : ExampleSession := ⟨⟨⟨.Client, none, false, false, false, .Settled⟩, exports,
     ⟨.Plaintext, false, rx, .Unavailable⟩⟩, ⟨rows, timers, Array.repeat 4#usize 0#usize, 0#usize⟩⟩
   let octets : fictionet_core.byte_stream.octets.Octets Unit → Tls.Bytes := fun _ => []
   let other : Unit → TlsEngine.Effect := fun _ => .log 0
@@ -862,10 +862,10 @@ theorem prepare_share_witness :
     fun tx cache c => HelloRep keyOctets config position (hello tx) c ∧ StreamAt (hello tx).entropy ∧
       cache.len.val = c.tickets.length
   have live : Control.Live octets rest config session origin.connection := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, by
+      change (HelloReply.Settled = .Owed ↔ TlsEngine.Side.client = .server ∧ _)
+      simp, ⟨rfl, rfl⟩,
       ⟨rfl, empty, startPosition⟩, startAt, rfl⟩
-    · intro h; cases h
-    · intro h; exact (h rfl).elim
   obtain ⟨start, built, _, rep⟩ := TransportProofs.transport_starts (N := 16#usize)
     (Control.Live octets rest config) (Control.output other) config session 0#u64 rfl rfl (by decide) live
   have derive : ShareService privateShare witnessCrypto () keyOctets := by
@@ -900,7 +900,7 @@ theorem prepare_share_witness :
       simp only [status] at state
       have tracked : HelloRep keyOctets config position (hello live.state.state)
           (preparedState witnessCrypto origin.connection 29) :=
-        state.2.2.2.2.2.2.2.2.1
+        state.2.2.2.2.2.2.2.2.2.1
       exact ⟨stream, table, session, live, start, next, seeded, created, built, ran, moved, status,
         tracked.draws, tracked.shares.retained⟩
     | Closed _ =>

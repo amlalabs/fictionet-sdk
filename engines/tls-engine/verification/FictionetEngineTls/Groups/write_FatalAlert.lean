@@ -24,6 +24,7 @@ namespace fictionet_engine_tls
 @[discriminant isize]
 inductive write.FatalAlert where
 | Closed : write.FatalAlert
+| Held : write.FatalAlert
 | Exhausted : write.FatalAlert
 | Wire : record.AlertRecord → write.FatalAlert
 

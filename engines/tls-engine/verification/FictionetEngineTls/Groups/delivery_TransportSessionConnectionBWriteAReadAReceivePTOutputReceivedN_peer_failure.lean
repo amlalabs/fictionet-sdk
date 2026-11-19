@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.queue_Queue_new_closure
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.tickets_Tickets
 public import FictionetEngineTls.Groups.transport_Effect
@@ -20,13 +20,12 @@ public import FictionetEngineTls.Groups.transport_push_terminal
 public import FictionetEngineTls.Groups.transport_SendCursor_new
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
 public import FictionetEngineTls.Groups.read_RecordDelivery
+public import FictionetEngineTls.Groups.transport_Transport_output_room
 public import FictionetEngineTls.Groups.read_Protection
 public import FictionetEngineTls.Groups.read_ReadyRecord_payload
 public import FictionetEngineTls.Groups.read_ReadyRecord_impl_content
-public import FictionetEngineTls.Groups.delivery_TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN_reject_content
+public import FictionetEngineTls.Groups.read_ReadyRecord_into_saved
 public import FictionetEngineTls.Groups.handshake_Reassembly_start_fragment
-public import FictionetEngineTls.Groups.transport_Transport_output_room
-public import FictionetEngineTls.Groups.record_Traffic_reseal
 public import FictionetEngineTls.Groups.read_ReadyRecord_into_content
 public import FictionetEngineTls.Groups.delivery_TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN_push_received
 public import FictionetEngineTls.Groups.transport_Transport_close_read
@@ -349,9 +348,9 @@ def
       self ready plan
   else
     let p ←
-      read.TransportSessionConnectionBWriteAReadPTOutputN.defer_record
-        recordAeadInst coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self ready
+      delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.received
+        S P T N coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        recordAeadInst ready
     ok (delivery.ContentStep.Blocked p, self)
 
 /-- [fictionet_engine_tls::delivery::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, fictionet_engine_tls::delivery::Receive<S>>>>, P, T>, fictionet_engine_tls::control::Output<fictionet_engine_tls::delivery::Received<B>>, N>}::deliver]:
@@ -409,7 +408,7 @@ def
     | delivery.Delivery.Reject description =>
       delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        recordAeadInst self description
+        recordAeadInst self ready description
   | transport.ReadState.Closed _ => fail panic
   | transport.ReadState.Failed => fail panic
 

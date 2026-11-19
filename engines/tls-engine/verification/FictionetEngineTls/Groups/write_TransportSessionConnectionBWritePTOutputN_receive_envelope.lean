@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.exporter_Digest
 public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.record_Header
 public import FictionetEngineTls.Groups.tickets_Tickets
@@ -11,7 +11,7 @@ public import FictionetEngineTls.Groups.record_HEADER
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_RecordIntake
-public import FictionetEngineTls.Groups.transport_Transport_live_mut
+public import FictionetEngineTls.Groups.transport_SendCursor_holds_record_loop
 public import FictionetEngineTls.Groups.write_TransportSessionConnectionBWritePTOutputN_valid_peer_ccs
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,12 +50,13 @@ def write.TransportSessionConnectionBWritePTOutputN.receive_envelope
   | control.FramedRecord.Ignored => ok (write.RecordIntake.Taken, self)
   | control.FramedRecord.Blocked wire1 =>
     ok (write.RecordIntake.Blocked wire1, self)
-  | control.FramedRecord.Malformed description =>
+  | control.FramedRecord.Malformed description wire1 =>
     let (b, self1) ←
       write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst self
         description
-    massert b
-    ok (write.RecordIntake.Taken, self1)
+    if b
+    then ok (write.RecordIntake.Taken, self1)
+    else ok (write.RecordIntake.Blocked wire1, self1)
   | control.FramedRecord.Complete header wire1 =>
     ok (write.RecordIntake.Body header wire1, self)
 
