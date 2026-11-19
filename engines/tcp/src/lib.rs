@@ -684,7 +684,7 @@ impl<
             self.finish_batch_event();
         }
         let before = self.before();
-        let refresh = self.below_core(&below);
+        let refresh = self.below_core(below);
         self.finalize(&before, refresh);
     }
 
