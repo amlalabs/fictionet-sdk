@@ -135,7 +135,8 @@ theorem leastNagle_notSpent (pair : SocketPair) : ¬ (leastNagle pair).Spent := 
   have c : (leastNagle pair).tcb.delivered = (initial {}).delivered := rfl
   have d : (leastNagle pair).tcb.congestion = (initial {}).congestion := rfl
   have e : (leastNagle pair).tcb.probeInterval = (initial {}).probeInterval := rfl
-  rw [a, b, c, d, e]
+  have f : (leastNagle pair).tcb.outstanding = (initial {}).outstanding := rfl
+  rw [a, b, c, d, e, f]
   decide
 
 theorem leastStart_deadlines (pair : SocketPair) :
