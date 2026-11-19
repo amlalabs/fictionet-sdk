@@ -16,6 +16,10 @@ Commits:
   lints for other crates).
 - 4b30c7f533: row lookup by binary search (HTTP3-H1 (1441), HTTP3-H3
   (2107)) and the untimed check of the `too_large` transaction.
+- 6f10ca94fe: this text, first version.
+- 9d8f90d2c7: `apply_spec` (protocols/qpack) needs insert-count room only
+  for inserting instructions (HTTP3-H1 (2107)).
+- a0b20737e8: `Decoder::apply` public (HTTP3-H1 (2107)).
 - The commit that adds this text.
 
 Main has not moved since (still f1fecf0200).
@@ -82,12 +86,12 @@ draft of this text; each was re-checked against the code, spec and RFC:
   - `apply_spec` takes `st.table.insertCount + 1 < insertedMax` for every
     instruction, Set Dynamic Table Capacity included, though a resize
     inserts nothing (the hypothesis is unconditional in its signature).
-    Fix in `protocols/qpack/verification` when 3d uses it: split on the
-    instruction first, `set_capacity_spec` with no count premise.
+    Fixed (9d8f90d2c7): the premise is now `(∀ c, spec ≠ .setCapacity c)
+    → insertCount + 1 < insertedMax`, a stronger theorem.
   - `Decoder::encoder_stream` applies every complete instruction in a loop
     and returns the error after earlier ones were applied: the wrong
-    boundary for one engine event. 3d needs `apply` (now private) made
-    public as the one-instruction operation.
+    boundary for one engine event. Fixed (a0b20737e8): `apply`, the
+    one-instruction step `apply_spec` covers, is public.
   - The 2^62 lifetime insertion bound: `Memory.DecoderWithin` bounds the
     resident size, not lifetime inserts. Open; it must come from the
     byte accounting or a domain statement, not a premise on every event.
@@ -198,6 +202,14 @@ At 4b30c7f533: cargo test (38 unit, 85 difftest), clippy -D warnings
 `engine-http3-target/verify-runs/1795071297823563643.json` names this
 worktree and 4b30c7f533 (only HANDOFF.md changed).
 
+At a0b20737e8: cargo test -p fictionet-proto-qpack, clippy -D warnings
+(`--no-deps`, proto-qpack and engine-http3), fmt; `cargo xtask aeneas
+proto-qpack` and `engine-http3`; `lake build --wfail` of
+`protocols/qpack/verification` (4834 jobs) and of this package (6138
+jobs). Main's gate passed: record
+`engine-http3-target/verify-runs/1795072116522628380.json` names this
+worktree and a0b20737e8 (only HANDOFF.md changed).
+
 ### Rule slips
 
 Shell no-ops that should not have been run, none of which touched
@@ -218,12 +230,13 @@ In order:
    the arena: `Http3` holds a `fictionet_proto_qpack::decoder::Decoder`
    in place of `insert_count`/decoding capacity; `Event::Encoder` carries
    the instruction octets (a borrowed slice) and the instruction as
-   `decoder::read_instruction` read it; `Decoder::apply` made public as
-   the one-instruction step; `Rel` gets `DecoderHolds s.decoder st` with
-   `st.table = tableView a.qpack.decoding` and `TableReachable`. Fix
-   `apply_spec`'s count premise for Set Dynamic Table Capacity in
-   `protocols/qpack/verification`. This closes round-16 finding 2 on the
-   decoder side and makes `encoder` two-sided over any table.
+   `decoder::read_instruction` read it; the public `Decoder::apply`
+   (a0b20737e8) is the step, `apply_spec` (premise fixed in 9d8f90d2c7)
+   its theorem; `Rel` gets `DecoderHolds s.decoder st` with
+   `st.table = tableView a.qpack.decoding` and `TableReachable`. This
+   closes round-16 finding 2 on the decoder side and makes `encoder`
+   two-sided over any table. Open inside it: the 2^62 lifetime insert
+   bound (HTTP3-H1 (2107), third sub-point).
 3. Octet storage: core `Octets`/`Piece` for DATA; the fields arena from
    HTTP/2 once it moves to core (requested on its board). Then 3b (request
    receive: `sectionComplete` with `decoder::Lines`, DATA payload with a
