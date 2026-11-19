@@ -162,7 +162,7 @@ theorem started : ∃ s, engine.Ip.new 4#usize 2#usize 70#usize 4#usize sliceBuf
   obtain ⟨r, hr, out⟩ := new_starts Slice.val sliceBuffer 4#usize 2#usize 70#usize 4#usize host 0#u64
   cases r with
   | none =>
-    exact absurd ⟨host_valid, by decide, by simp [endRow], by simp [endRow], by simp [endRow]⟩ out
+    exact absurd ⟨host_valid, by simp [endRow], by simp [endRow], by simp [endRow]⟩ out
   | some s => exact ⟨s, hr, out⟩
 
 /-- The engine host at time 0, the spec's start state. -/

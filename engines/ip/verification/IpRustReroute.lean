@@ -393,9 +393,9 @@ theorem mark_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
         omega
       fits := fit
       distinct := rel.distinct, oneRoute := rel.oneRoute, onePath := rel.onePath
-      pathFamily := rel.pathFamily, pathTimes := rel.pathTimes
+      pathFamily := rel.pathFamily
       routeFamily := rel.routeFamily, oneFailed := fail_ok
-      clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+      freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid, ids := rel.ids, issued := rel.issued }
 
 /-! ## The moves, against the spec -/
 
@@ -561,10 +561,6 @@ theorem reroute_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
         obtain ⟨e0, h0, -, a, b, -⟩ := pkeys e he
         rw [a, b]
         exact rel.pathFamily e0 h0
-      pathTimes := fun e he => by
-        obtain ⟨e0, h0, -, -, -, -, a, b, c⟩ := pkeys e he
-        obtain ⟨tE, tI, tP⟩ := rel.pathTimes e0 h0
-        exact ⟨fun t ht => tE t (a ▸ ht), fun t ht => tI t (b ▸ ht), fun t ht => tP t (c ▸ ht)⟩
       routeFamily := fun r hr0 => by
         simp only [IpSpec.Machine.movedTo] at hr0
         obtain ⟨r0, h0, rfl⟩ := List.mem_map.mp hr0
@@ -576,7 +572,7 @@ theorem reroute_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
           simp only [v0, length_addr, fam]
         · exact rel.routeFamily r0 h0
       oneFailed := rel.oneFailed
-      clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+      freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid, ids := rel.ids, issued := rel.issued }
 
 /-! ## Taking a gateway failure -/
 

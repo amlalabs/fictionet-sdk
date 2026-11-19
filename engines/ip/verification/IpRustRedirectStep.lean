@@ -387,10 +387,6 @@ theorem redirect_moves_rel {Q S F H : Usize} (s1 : engine.Ip B Q S F H) (m : IpS
         obtain ⟨e0, h0, -, a, b, -⟩ := pkeys e he
         rw [a, b]
         exact rel1.pathFamily e0 h0
-      pathTimes := fun e he => by
-        obtain ⟨e0, h0, -, -, -, -, a, b, c⟩ := pkeys e he
-        obtain ⟨tE, tI, tP⟩ := rel1.pathTimes e0 h0
-        exact ⟨fun t ht => tE t (a ▸ ht), fun t ht => tI t (b ▸ ht), fun t ht => tP t (c ▸ ht)⟩
       routeFamily := fun r hr0 => by
         obtain ⟨r0, h0, rfl⟩ := List.mem_map.mp hr0
         unfold IpSpec.redirectTo
@@ -400,7 +396,7 @@ theorem redirect_moves_rel {Q S F H : Usize} (s1 : engine.Ip B Q S F H) (m : IpS
           simp only [hit.1.1.1, length_addr, fam]
         · exact rel1.routeFamily r0 h0
       oneFailed := rel1.oneFailed
-      clock := rel1.clock, recentDeadline := rel1.recentDeadline, sentDeadline := rel1.sentDeadline, freshSlots := rel1.freshSlots, valid := rel1.valid, ids := rel1.ids, issued := rel1.issued }
+      freshSlots := rel1.freshSlots, zeroHeaders := rel1.zeroHeaders, valid := rel1.valid, ids := rel1.ids, issued := rel1.issued }
 
 set_option maxHeartbeats 4000000 in
 /-- RFC 1122 3.2.2.2, RFC 4861 8.1 and 8.3: a Redirect, two-sided

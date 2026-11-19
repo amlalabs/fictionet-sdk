@@ -2803,15 +2803,18 @@ def EchoSource6 (cfg : Config) (c : Control) (source : List UInt8) : Prop :=
       cfg.anycast6 source = false ∧ unspecified6 source = false ∧ loopback6 source = false
   else source = c.destination
 
-/-- RFC 792 and RFC 1122 3.2.2.6: identifier and sequence are preserved,
-code is zero, and IPv4 data is truncated only to the actual available MTU
-after retaining the complete reflected options. IPv6 data is always intact. -/
-def echoReply4 (cfg : Config) (s : Machine) (c : Control) (source : List UInt8)
+/-- RFC 792 and RFC 1122 3.2.2.6: identifier and sequence are preserved and
+code is zero. "Data received in an ICMP Echo Request MUST be entirely included
+in the resulting Echo Reply"; truncation is allowed only to a host that does
+not fragment, and this engine fragments its ICMPv4 output, so the reply may be
+fragmented and keeps the data whole up to the 65535-octet datagram (RFC 791
+3.1, Total Length), after the complete reflected options. IPv6 data is always
+intact. -/
+def echoReply4 (_cfg : Config) (s : Machine) (c : Control) (source : List UInt8)
     (id sq : BitVec 16) (data : List UInt8) : IcmpOutgoing :=
   let opts := echoOptions4 s c source
-  let dst := (returnRoute4 c).1
-  let room := min 65535 (emtuS4 cfg s source dst 0) - (20 + 4 * ((opts.length + 3) / 4) + 8)
-  ⟨source, dst, 0, s.ttl, opts, .v4 (.echoReply 0 id sq (data.take room)), false⟩
+  let room := 65535 - (20 + 4 * ((opts.length + 3) / 4) + 8)
+  ⟨source, (returnRoute4 c).1, 0, s.ttl, opts, .v4 (.echoReply 0 id sq (data.take room)), true⟩
 
 def echoReply6 (s : Machine) (c : Control) (source : List UInt8)
     (id sq : BitVec 16) (data : List UInt8) : IcmpOutgoing :=
@@ -3712,6 +3715,19 @@ theorem reassembles_original (original : List UInt8) (fragments : List Fragment)
 /-- No reassembly has outlived its deadline, and none started in the future. -/
 def Fresh (cfg : Config) (s : Machine) : Prop :=
   ∀ e ∈ s.slots, e.2.first ≤ s.now ∧ s.now < e.2.first + timeout cfg e.1
+
+/-- The fixed header of a key's family: 20 octets for IPv4 (RFC 791 3.1),
+40 for IPv6 (RFC 8200 3). -/
+def headerOf : Key → Nat
+  | .v4 .. => 20
+  | .v6 .. => 40
+
+/-- A reassembly's kept offset-zero fragment holds at least its fixed header
+in the octets a Time Exceeded quotes (RFC 1122 3.3.2 keeps "the first
+fragment header"; RFC 792 and RFC 4443 3.3 quote the invoking packet from
+its header on). -/
+def ZeroHasHeader (e : Key × Reassembly) : Prop :=
+  ∀ z, e.2.zero = some z → headerOf e.1 ≤ z.invoking.length
 
 /-- Every reassembly after a step was there before with the same start, or
 started now; the clock did not move. -/
