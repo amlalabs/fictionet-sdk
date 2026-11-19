@@ -237,7 +237,7 @@ noncomputable def h14 : Machine := clocked h13 3
 
 set_option linter.unusedSimpArgs false in
 /-- Evaluates the premises of a step on this section's concrete states. -/
-macro "rsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
+macro "rsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons,
   h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, cryptoIn, credited, delivered,
   srvPacket, siPacket, hsPacket, srvId, rxCrypto, received, clocked, BurstLimit, initial_smoothed,
   peerMaxAckDelay, exampleWritten, exampleStart, exampleConfig, exampleAddress, helloHdr,
