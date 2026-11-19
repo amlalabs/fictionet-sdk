@@ -118,17 +118,31 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
       ∀ listeners : List TcpSpec.Listener,
         (listenerRows s').map (fun r => bindingOf r.1) = listeners.map (·.binding) →
         TcpHostSpec.ListenersOk listeners
-  unbind : ∀ binding,
-    ∃ (found : Option Usize) (listeners : endpoints.Endpoints host.Listener N),
-      host.TcpHost.unbind ip asRef asMut clone world s binding =
-        (match found with
-        | none => ok s
-        | some _ => host.TcpHost.detach ip asRef asMut clone world { s with listeners } binding) ∧
+  unbind : ∀ (now : Time) binding,
+    ∃ found : Option Usize,
       found.map (·.val) = s.listeners.table.rows.val.findIdx?
         (TableProofs.hit (fun k => decide (k = binding))) ∧
-      listeners.table.rows.val = match found with
-        | none => s.listeners.table.rows.val
-        | some r => s.listeners.table.rows.val.set r.val none
+      match found with
+      | none => host.TcpHost.unbind ip asRef asMut clone world s now binding = ok (true, s)
+      | some r =>
+          host.TcpHost.unbind ip asRef asMut clone world s now binding =
+            (host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize >>=
+              fun p => if p.2 then
+                endpoints.Endpoints.remove p.1.listeners r >>=
+                  fun q => ok (p.2, { p.1 with listeners := q.2 })
+              else ok (p.2, p.1)) ∧
+          ∀ s₁ done,
+            host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize =
+              ok (s₁, done) →
+            ∃ listeners : endpoints.Endpoints host.Listener N,
+              listeners.table.rows.val = s₁.listeners.table.rows.val.set r.val none ∧
+              host.TcpHost.unbind ip asRef asMut clone world s now binding =
+                ok (done, if done then { s₁ with listeners } else s₁)
+  embryonic : ∀ r b, host.TcpHost.embryonic ip asRef asMut clone world s r b =
+    ok (match rowAt s r with
+      | none => false
+      | some row => decide (row.origin = some b) &&
+          (row.engine.tcb.state matches .SynReceived))
   connectPort : ∀ m, ConnRel s h.protocol m → ∀ key range
       (ordered : range.low.val ≤ range.high.val) offset next,
     ∃ p, endpoints.select_port
@@ -203,6 +217,7 @@ theorem host_obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Sl
   bind := bind_spec ip asRef asMut clone world s
   bindSafe := bind_listeners_ok ip asRef asMut clone world s h rel.listeners
   unbind := unbind_spec ip asRef asMut clone world s
+  embryonic := embryonic_spec ip asRef asMut clone world s
   connectPort := connect_port_spec ip asRef asMut clone world s h.protocol
   connectNamed := local_for_named_spec ip asRef asMut clone world s h.protocol
   source := source_address_spec ip asRef asMut clone world s view h rel
