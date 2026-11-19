@@ -361,7 +361,7 @@ def retryRun : Run retryCodec crypto config where
     | 2 => exact retryStep
     | 3 => exact secondHelloStep
     | n + 4 => simpa [retryStates, retryInputs, retryEffects] using
-        Step.tick (w := retryCodec) (k := crypto) (cfg := config) afterSecond 0
+        Step.tick (w := retryCodec) (k := crypto) (cfg := config) afterSecond 0 (by set_option linter.unusedSimpArgs false in simp [afterSecond, afterRetry, afterHello, shared, start, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
 
 #print axioms retryRun
 
@@ -407,7 +407,7 @@ theorem retryRun_secondClientHelloOk :
       r.toRun = retryRun ∧
       SendsHello (r.inputs 3) secondHello ∧
       Tls.historyRetry (hist (r.trace 3)) = some retryRequest ∧
-      ∃ m ch1, m < 3 ∧ SendsHello (r.inputs m) ch1 ∧
+      ∃ m ch1, m < 3 ∧ SendsHello (r.inputs m) ch1 ∧ Tls.headHello (r.trace m) = none ∧
         (Tls.historyClientHellos (hist (r.trace 3))).head? = some ch1 ∧
         Tls.SecondClientHelloOk
           (senderPolicy retryCodec crypto config r.supported.records (r.states m).nowMs (some ch1))
@@ -641,6 +641,7 @@ def serverRun : Run retryCodec crypto serverConfig where
     | 1 => exact serverRetryStep
     | n + 2 =>
       have h := Step.tick (w := retryCodec) (k := crypto) (cfg := serverConfig) serverRetried 0
+        (by simp [serverRetried, serverHeard, commit_nowMs, clockLimit, serverStart, serverConfig, config])
       rwa [tick_idle serverRetried _ retriedTickets] at h
 
 #print axioms serverRun

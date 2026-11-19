@@ -195,28 +195,7 @@ inductive ReceiveRecordL (w : Codec) (k : Crypto) (cfg : Config) :
       k.aeadOpen c.suite (keyBytes w k c (readTraffic cfg c) info)
         (nonce w k c (readTraffic cfg c) info)
         (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none →
-      alertFallback w k cfg c r = none →
       AbortL w k cfg c 20 d effects obs → ReceiveRecordL w k cfg c r d effects obs
-  | handshakeAlert (c d : State) (r : TLSPlaintext) (info : SuiteInfo)
-      (clear content : Bytes) (effects : List Effect) (obs : List Obs) :
-      Good (recordChecks cfg c r) → r.ctype = 23 → k.suite c.suite = some info →
-      k.aeadOpen c.suite (keyBytes w k c (readTraffic cfg c) info)
-        (nonce w k c (readTraffic cfg c) info)
-        (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none →
-      alertFallback w k cfg c r = some clear → clear.length ≤ 16385 →
-      splitInner clear = some (21, content) →
-      DeliverL w k cfg { c with read := bump c.read } 21 content d effects obs →
-      ReceiveRecordL w k cfg c r d effects obs
-  | badHandshakeAlert (c d : State) (r : TLSPlaintext) (info : SuiteInfo)
-      (clear : Bytes) (a : UInt8) (effects : List Effect) (obs : List Obs) :
-      Good (recordChecks cfg c r) → r.ctype = 23 → k.suite c.suite = some info →
-      k.aeadOpen c.suite (keyBytes w k c (readTraffic cfg c) info)
-        (nonce w k c (readTraffic cfg c) info)
-        (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none →
-      alertFallback w k cfg c r = some clear →
-      (if clear.length > 16385 then a = 22 else
-        (∀ content, splitInner clear ≠ some (21, content)) ∧ a = 10) →
-      AbortL w k cfg c a d effects obs → ReceiveRecordL w k cfg c r d effects obs
   | badInner (c d : State) (r : TLSPlaintext) (info : SuiteInfo) (clear : Bytes)
       (a : UInt8) (effects : List Effect) (obs : List Obs) :
       Good (recordChecks cfg c r) → r.ctype = 23 → k.suite c.suite = some info →
@@ -361,6 +340,7 @@ inductive StepL (w : Codec) (k : Crypto) (cfg : Config) :
       c.failed = false → AbortL w k cfg c 80 d effects obs →
       StepL w k cfg c .internalFailure d effects obs
   | tick (c : State) (elapsed : Nat) :
+      c.nowMs + elapsed < clockLimit →
       StepL w k cfg c (.tick elapsed)
         { c with nowMs := c.nowMs + elapsed, tickets := c.tickets.filter fun p =>
           c.nowMs + elapsed - p.issuedAt ≤ min p.lifetime 604800 * 1000 ∧
@@ -486,8 +466,6 @@ theorem ReceiveRecordL.receive {c d : State} {r : TLSPlaintext} {effects : List 
     | (apply ReceiveRecord.encrypted <;> first | assumption | exact DeliverL.deliver ‹_›)
     | (apply ReceiveRecord.badHeader <;> premises)
     | (apply ReceiveRecord.badMac <;> premises)
-    | (apply ReceiveRecord.handshakeAlert <;> first | assumption | exact DeliverL.deliver ‹_›)
-    | (apply ReceiveRecord.badHandshakeAlert <;> premises)
     | (apply ReceiveRecord.badInner <;> premises)
     | (apply ReceiveRecord.skip <;> assumption)
     | (apply ReceiveRecord.skipExceeded <;> premises)
@@ -506,10 +484,6 @@ theorem ReceiveRecord.label {c d : State} {r : TLSPlaintext} {effects : List Eff
     rename_i delivered
     obtain ⟨_, delivered⟩ := delivered.label
     apply Exists.intro; (apply ReceiveRecordL.encrypted <;> assumption)
-  case handshakeAlert =>
-    rename_i delivered
-    obtain ⟨_, delivered⟩ := delivered.label
-    apply Exists.intro; (apply ReceiveRecordL.handshakeAlert <;> assumption)
   all_goals
     rename_i abort
     obtain ⟨_, abort⟩ := abort.label
@@ -517,7 +491,6 @@ theorem ReceiveRecord.label {c d : State} {r : TLSPlaintext} {effects : List Eff
     first
     | (apply ReceiveRecordL.badHeader <;> assumption)
     | (apply ReceiveRecordL.badMac <;> assumption)
-    | (apply ReceiveRecordL.badHandshakeAlert <;> assumption)
     | (apply ReceiveRecordL.badInner <;> assumption)
     | (apply ReceiveRecordL.skipExceeded <;> assumption)
     | (apply ReceiveRecordL.exhausted <;> assumption)
@@ -560,7 +533,7 @@ theorem StepL.step {c d : State} {input : Input} {effects : List Effect} {obs : 
     | (apply Step.truncatedEnd <;> assumption)
     | exact Step.transportFailure _
     | (apply Step.internalFailure <;> premises)
-    | exact Step.tick _ _
+    | exact Step.tick _ _ ‹_›
     | (apply Step.exporter <;> assumption)
     | (apply Step.earlyExporter <;> assumption)
     | (apply Step.flush <;> assumption)
@@ -596,7 +569,7 @@ theorem Step.label {c d : State} {input : Input} {effects : List Effect}
     obtain ⟨_, abort⟩ := abort.label
     apply Exists.intro; (apply StepL.internalFailure <;> assumption)
   case transportFailure => exact ⟨_, StepL.transportFailure _⟩
-  case tick => exact ⟨_, StepL.tick _ _⟩
+  case tick => exact ⟨_, StepL.tick _ _ ‹_›⟩
   all_goals apply Exists.intro
   all_goals first
     | (apply StepL.ignored <;> assumption)
@@ -1450,6 +1423,12 @@ local macro "field" f:term : tactic => `(tactic| (
     (repeat' split) <;> first | rfl | simp_all))
 
 theorem commit_failed : (commitMessage w k cfg c s m phase).failed = c.failed := by field (State.failed)
+theorem commit_nowMs : (commitMessage w k cfg c s m phase).nowMs = c.nowMs := by field (State.nowMs)
+theorem bumpWrite_nowMs (kind : UInt8) : (bumpWrite cfg c kind).nowMs = c.nowMs := by
+  unfold bumpWrite; split <;> rfl
+theorem sentFlight_nowMs (planned sent : State) : (sentFlight c planned sent).nowMs = planned.nowMs := rfl
+theorem bumpRead_nowMs : (bumpRead cfg c).nowMs = c.nowMs := by
+  unfold bumpRead; split <;> rfl
 theorem commit_readClosed : (commitMessage w k cfg c s m phase).readClosed = c.readClosed := by
   field (State.readClosed)
 theorem commit_readCanceled :
@@ -3060,18 +3039,9 @@ theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
     unfold ReadsRecords at *
     rw [v.serverFinished, v.clientFinished]
     exact reads
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    have v : SameView c { c with read := bump c.read } :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    exact delivered.agree (bumped _ v) running reading reads ext hsnap
   | badHeader _ _ a _ _ faulted _ abort =>
     exact abort.agreeAt agree running (fault_errorCode (recordChecks_codes _ _ _) faulted) hsnap
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
-  | badHandshakeAlert _ _ _ _ a _ _ _ _ _ _ _ which abort =>
-    refine abort.agreeAt agree running ?_ hsnap
-    split at which
-    · rw [which]; decide
-    · rw [which.2]; decide
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
   | badInner _ _ _ _ a _ _ _ _ _ _ which abort =>
     refine abort.agreeAt agree running ?_ hsnap
     split at which
@@ -3292,10 +3262,8 @@ theorem ReceiveRecordL.failedSecrets {w : Codec} {k : Crypto} {cfg : Config} {c 
   | plain _ _ _ _ _ _ _ delivered => exact delivered.failedSecrets running
   | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
     exact delivered.failedSecrets (by unfold bumpRead; split <;> exact running)
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered => exact delivered.failedSecrets running
   | badHeader _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact failed_secrets_of_abort abort
   | exhausted _ _ _ _ _ abort => exact failed_secrets_of_abort abort
