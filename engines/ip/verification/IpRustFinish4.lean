@@ -1057,19 +1057,6 @@ section Arm
 
 variable {B : Type} (bytes : B → List U8)
 
-/-- A chain holds one list. -/
-theorem chainHolds_unique {T : Type} {N : Usize} {l : types.Links T N} {c : types.Chain}
-    {xs ys : List T} (hx : ChainHolds l c xs) (hy : ChainHolds l c ys) : xs = ys := by
-  have len : xs.length = ys.length := by rw [← hx.length, ← hy.length]
-  apply List.ext_getElem len
-  intro k hk hk'
-  obtain ⟨r, hr, ix⟩ := hx.items k hk
-  obtain ⟨r', hr', iy⟩ := hy.items k hk'
-  rw [hr] at hr'
-  cases hr'
-  rw [ix] at iy
-  simpa using iy
-
 /-- Erasing a key leaves no reassembly under it. -/
 theorem lookup_put_self (m : IpSpec.Machine) (k : IpSpec.Key) : (m.put k none).lookup k = none := by
   simp only [IpSpec.Machine.lookup, IpSpec.Machine.put_eq, List.append_nil, Option.map_eq_none_iff,
@@ -1474,6 +1461,21 @@ theorem fragment4_cases {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
         room ends compatible n z done (by omega)
   · exact keep aligned fits room ends compatible (fun n z h => done ⟨n, z, h⟩)
 
+/-- `fragment4` on any fragment (`IpSpec.Receive4` on a fragment, RFC 791
+3.2, RFC 815): it takes the fragment and is a spec step, given the
+`dispatch4` arms a finished datagram goes to. `fragment4_cases` with its
+`keep` arm proved (`fragment4_keep`). -/
+theorem fragment4_refines {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (packet : B) (ihl total : Usize)
+    (link : types.LinkCast) (call : Fragment4Call bytes s packet ihl total link)
+    (arms : Dispatch4Arms bytes inst s m) :
+    Fragment4Step bytes inst s m packet ihl total link :=
+  fragment4_cases bytes laws s m rel kept packet ihl total link call arms
+    (fragment4_keep bytes laws s m rel kept packet ihl total link call)
+
 end Join
 end IpRust
 
@@ -1482,3 +1484,4 @@ end IpRust
 #print axioms IpRust.finish4_spec
 #print axioms IpRust.fragment4_finish
 #print axioms IpRust.fragment4_cases
+#print axioms IpRust.fragment4_refines

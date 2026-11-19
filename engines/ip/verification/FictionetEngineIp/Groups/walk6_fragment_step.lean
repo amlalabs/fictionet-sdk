@@ -36,17 +36,20 @@ def walk6.fragment_step
   if i > 65535#usize
   then ok (walk6.WalkStep.Done (walk6.Walk.Problem 0#u8 position false))
   else
-    let i1 ← position + 8#usize
-    if limit < i1
+    if position > limit
     then ok (walk6.WalkStep.Done walk6.Walk.Truncated)
     else
-      let i2 ← position + 2#usize
-      let i3 ← wire.be16 p i2
-      let i4 ← i3 / 8#u16
-      let i5 ← wire.byte_at p position
-      if (i4 = 0#u16) && (i5 = 0#u8)
-      then ok (walk6.WalkStep.Done (walk6.Walk.Problem 1#u8 position false))
-      else ok (walk6.WalkStep.Done (walk6.Walk.Fragment position field))
+      let i1 ← limit - position
+      if i1 < 8#usize
+      then ok (walk6.WalkStep.Done walk6.Walk.Truncated)
+      else
+        let i2 ← position + 2#usize
+        let i3 ← wire.be16 p i2
+        let i4 ← i3 / 8#u16
+        let i5 ← wire.byte_at p position
+        if (i4 = 0#u16) && (i5 = 0#u8)
+        then ok (walk6.WalkStep.Done (walk6.Walk.Problem 1#u8 position false))
+        else ok (walk6.WalkStep.Done (walk6.Walk.Fragment position field))
 
 /-- [fictionet_engine_ip::walk6::{fictionet_engine_ip::config::Config}::walk_step]:
     Source: 'engines/ip/src/walk6.rs' -/
@@ -94,22 +97,22 @@ def walk6.Config.walk_step
     Source: 'engines/ip/src/walk6.rs' -/
 @[rust_loop]
 def walk6.Config.walk6_loop
-  (self : config.Config) (p : Slice Std.U8) (limit : Std.Usize)
-  (multicast : Bool) (left : Std.Usize) (header : Std.U8) («at» : Std.Usize)
-  (named : Std.Usize) (place : walk6.Order) :
+  (place : walk6.Order) (self : config.Config) (p : Slice Std.U8)
+  (limit : Std.Usize) (multicast : Bool) (left : Std.Usize) (header : Std.U8)
+  («at» : Std.Usize) (named : Std.Usize) :
   Result walk6.Walk
   := do
-  if left > 0#usize
-  then
-    let left1 ← left - 1#usize
-    let ws ←
-      walk6.Config.walk_step self p limit multicast header «at» named place
-    match ws with
-    | walk6.WalkStep.Next next start «from» =>
-      walk6.Config.walk6_loop self p limit multicast left1 next start «from»
-        walk6.Order.Later
-    | walk6.WalkStep.Done result => ok result
-  else ok walk6.Walk.Discard
+  let ws ←
+    walk6.Config.walk_step self p limit multicast header «at» named place
+  match ws with
+  | walk6.WalkStep.Next next start «from» =>
+    if left = 0#usize
+    then ok walk6.Walk.Discard
+    else
+      let left1 ← left - 1#usize
+      walk6.Config.walk6_loop walk6.Order.Later self p limit multicast left1
+        next start «from»
+  | walk6.WalkStep.Done result => ok result
 partial_fixpoint
 
 /-- [fictionet_engine_ip::walk6::{fictionet_engine_ip::config::Config}::walk6]:
@@ -120,8 +123,7 @@ def walk6.Config.walk6
   Result walk6.Walk
   := do
   let i ← wire.byte_at p 24#usize
-  let left ← limit + 1#usize
-  walk6.Config.walk6_loop self p limit (i = 255#u8) left nh position field
-    order
+  walk6.Config.walk6_loop order self p limit (i = 255#u8) limit nh position
+    field
 
 end fictionet_engine_ip

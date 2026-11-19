@@ -21,6 +21,8 @@ namespace fictionet_engine_ip
 /-- [fictionet_engine_ip::send6::Plan6]
     Source: 'engines/ip/src/send6.rs' -/
 structure send6.Plan6 where
+  «prefix» : Std.U64
+  field : Std.U64
   length : Std.U64
   chunk : Std.U64
   count : Std.U64
