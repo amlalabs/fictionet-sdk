@@ -815,15 +815,12 @@ already exists".
 
 Beyond `Ready`, the core reads two invariants of the machine:
 `Tcb.Opened` (no FIN taken in CLOSED or LISTEN, kept in `Tcb.Carried`) and
-`up` (before the connection holds sequence space, a send urgent pointer
-lies in the queued text). -/
+`Tcb.UpQueued` (before ESTABLISHED a send urgent pointer lies in the
+queued text, kept in `Tcb.SendFacts`). -/
 theorem active_open_core (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (ready : TcpSpec.Ready a.choice t)
-    (opened : t.Opened)
-    (up : TcpSpec.holdsSequence t.state = false → ∀ u, t.sndUp = some u →
-      t.sndNext ≤ u ∧ u ≤ t.sndNext + (t.unsent.length : Int))
-    (b : Bool) :
+    (opened : t.Opened) (up : t.UpQueued) (b : Bool) :
     let x : types.Command B := .ActiveOpen b
     ∃ iss, ((command W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
       ((command W.view x).event iss).IssInCycle ∧
@@ -881,8 +878,10 @@ theorem active_open_core (W : World B S)
       have phase := ready.wf.2.2.2.1 (by rcases opening with h | h <;> simp [h,
         TcpSpec.beforeEstablished])
       have noFin := opened.noFin (by rcases opening with h | h <;> simp [h, TcpSpec.finTaken])
+      have five : TcpSpec.beforeEstablished t.state = true := by
+        rcases opening with h | h <;> simp [h, TcpSpec.beforeEstablished]
       obtain ⟨s2, hs2, m2⟩ := start_syn_mid W m1 (by simp) iss (by omega) false holds noFin
-        phase (side.idle holds) (by have := pos.sendCapacity; omega) (up holds) pos.scale
+        phase (side.idle holds) (by have := pos.sendCapacity; omega) (up five) pos.scale
       refine ⟨(iss.val : Int), ?_, ?_, s2, (TcpSpec.startSyn t iss.val false).2, ?_, rfl, ?_⟩
       · simp only [TcpSpec.Event.freshIss, issv]
         rw [mid.frame.pair, ← r.now, ← hseq]
@@ -915,18 +914,15 @@ theorem active_open_core (W : World B S)
 /-! ## The contracts of `Contracts.lean`
 
 `syn_mss_of`, `syn_scale_of`, `negotiate_of` and `take_syn_of` are the
-contracts word for word. `start_syn_of_up` and `active_open_of_up` take one
-more fact about every `Inside` TCB, `up`: before the connection holds
-sequence space, a send urgent pointer lies in the queued text. Without it
-both contracts are false (ledger 02:52); TS adds it to `Tcb.Carried`
-(ledger 02:55, T0 03:07), and then `up` is `Inside`'s `carried` and both
-contracts follow in one line each. Until then they are not counted. -/
+contracts word for word. `start_syn_of`, `active_open_of` and
+`listen_syn_of` read the send urgent pointer before ESTABLISHED from
+`Inside`'s `carried` (`Tcb.UpQueued`, in `Tcb.SendFacts`; T0 07:44
+ruling 2). -/
 
-/-- The fact `start_syn` and `active_open` need of every `Inside` TCB. -/
-def UpInside : Prop :=
-  ∀ (c : TcpSpec.Choice) (n : Nat) (t : TcpSpec.Tcb), Inside c n t →
-    TcpSpec.holdsSequence t.state = false → ∀ u, t.sndUp = some u →
-      t.sndNext ≤ u ∧ u ≤ t.sndNext + (t.unsent.length : Int)
+/-- CLOSED and LISTEN are before ESTABLISHED. -/
+theorem five_of_opening {t : TcpSpec.Tcb} (st : t.state = .closed ∨ t.state = .listen) :
+    TcpSpec.beforeEstablished t.state = true := by
+  rcases st with h | h <;> simp [h, TcpSpec.beforeEstablished]
 
 theorem syn_mss_of (W : World B S) : SynMssContract W := fun p => syn_mss_spec W p
 
@@ -960,14 +956,31 @@ theorem start_facts {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (ins : Insi
     i.wf.2.2.2.1 (by rcases st with h | h <;> simp [h, TcpSpec.beforeEstablished]),
     side.idle holds, by omega, i.positions.scale⟩
 
-theorem start_syn_of_up (W : World B S) (up : UpInside) :
+theorem start_syn_of (W : World B S) :
     StartSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
   intro s a n t fx iss passive mid ins st _ _ hi room
   obtain ⟨holds, noFin, phase, idle, small, scale⟩ := start_facts ins st
   exact start_syn_mid W mid (by simpa [TcpSpec.startSyn] using room) iss hi passive holds noFin
-    phase idle small (up _ _ _ ins holds) scale
+    phase idle small (ins.1.sendFacts.upQueued (five_of_opening st)) scale
 
-theorem active_open_of_up (W : World B S) (up : UpInside) :
+/-- A SYN in LISTEN (RFC 9293 section 3.10.7.2): `take_syn`, then
+`start_syn(iss, true)` from the TCB `take_syn` leaves. That TCB keeps the
+state, the retransmission queue, the queued text and the send urgent
+pointer of the listener, so `start_syn_mid` reads them from `Inside` in
+LISTEN; its receive shift is the one `negotiate` sets, at most 14. -/
+theorem listen_syn_of (W : World B S) :
+    ListenSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx p iss mid ins _ st clip _ _ hi room
+  obtain ⟨holds, noFin, phase, idle, small, -⟩ := start_facts ins (Or.inr st)
+  obtain ⟨s1, h1, m1⟩ := take_syn_mid W mid p clip noFin phase
+  have scale : (synTaken t a.choice (segment W.view p)).receiveScale ≤ 14 := by
+    simp only [synTaken, TcpSpec.negotiate]
+    split <;> omega
+  obtain ⟨s2, h2, m2⟩ := start_syn_mid W m1 (by simpa [TcpSpec.startSyn] using room) iss hi true
+    holds noFin phase idle small (ins.1.sendFacts.upQueued (five_of_opening (Or.inr st))) scale
+  exact ⟨s1, s2, h1, h2, m2⟩
+
+theorem active_open_of (W : World B S) :
     ActiveOpenContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
   intro s a n t b mid ins _
   have r := mid.body.tcb
@@ -1014,7 +1027,7 @@ theorem active_open_of_up (W : World B S) (up : UpInside) :
       have m1 := services_mid mid st' serves'
       obtain ⟨holds, noFin, phase, idle, small, scale⟩ := start_facts ins opening
       obtain ⟨s2, hs2, m2⟩ := start_syn_mid W m1 (by simp) iss (by omega) false holds noFin
-        phase idle small (up _ _ _ ins holds) scale
+        phase idle small (ins.1.sendFacts.upQueued (five_of_opening opening)) scale
       rw [← drawn]
       refine ⟨s2, ?_, by simpa [TcpSpec.quiet] using m2⟩
       rw [hdraw, bind_ok]
@@ -1041,8 +1054,9 @@ theorem active_open_of_up (W : World B S) (up : UpInside) :
 #print axioms negotiate_of
 #print axioms take_syn_of
 #print axioms start_facts
-#print axioms start_syn_of_up
-#print axioms active_open_of_up
+#print axioms start_syn_of
+#print axioms listen_syn_of
+#print axioms active_open_of
 #print axioms services_mid
 #print axioms fresh_iss
 #print axioms active_open_core

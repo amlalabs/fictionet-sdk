@@ -44,14 +44,26 @@ def Tcb.SentOrder (t : Tcb) : Prop :=
   t.outstanding.Pairwise (fun a b => b.transmissions ≤ a.transmissions) ∧
     ∀ s ∈ t.outstanding, 1 ≤ s.transmissions
 
+/-- RFC 9293 sections 3.8.5 and 3.10.2: in the five states before
+ESTABLISHED (CLOSED, PENDING, LISTEN, SYN-SENT, SYN-RECEIVED) a send urgent
+pointer lies in the queued text, between SND.NXT and its end. SEND data
+queued before the connection is ESTABLISHED keeps its urgent mark, and the
+SYN moves the pointer with it (`startSyn`). T0 07:44, ruling 2. -/
+def Tcb.UpQueued (t : Tcb) : Prop :=
+  beforeEstablished t.state = true → ∀ u, t.sndUp = some u →
+    t.sndNext ≤ u ∧ u ≤ t.sndNext + t.unsent.length
+
 /-- The send facts together: `Tcb.SendOut`, the separated SACK scoreboard
-(`Tcb.SacksSep`), `Tcb.AllowanceWord` and the queue's order of counts
-(`Tcb.SentOrder`). -/
+(`Tcb.SacksSep`), `Tcb.AllowanceWord`, the queue's order of counts
+(`Tcb.SentOrder`) and the send urgent pointer before ESTABLISHED
+(`Tcb.UpQueued`). -/
 def Tcb.SendFacts (t : Tcb) : Prop :=
-  t.SendOut ∧ Scoreboard.Sep t.peerSacks ∧ t.AllowanceWord ∧ t.SentOrder
+  t.SendOut ∧ Scoreboard.Sep t.peerSacks ∧ t.AllowanceWord ∧ t.SentOrder ∧ t.UpQueued
 
 theorem Tcb.SendFacts.allowance {t : Tcb} (h : t.SendFacts) : t.AllowanceWord := h.2.2.1
 
-theorem Tcb.SendFacts.sentOrder {t : Tcb} (h : t.SendFacts) : t.SentOrder := h.2.2.2
+theorem Tcb.SendFacts.sentOrder {t : Tcb} (h : t.SendFacts) : t.SentOrder := h.2.2.2.1
+
+theorem Tcb.SendFacts.upQueued {t : Tcb} (h : t.SendFacts) : t.UpQueued := h.2.2.2.2
 
 end TcpSpec

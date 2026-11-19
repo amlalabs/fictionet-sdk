@@ -169,9 +169,10 @@ theorem flush_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
       SendFacts.flush t i.sendFacts⟩
 
 /-- `empty` is required by `returnToListen_wf`; `fin` is required by
-`returnToListen_opened`. -/
+`returnToListen_opened`; `five` by `SendFacts.returnToListen`. -/
 theorem returnToListen_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
-    (empty : t.ready = []) (fin : t.peerFin = false) : Inner c n (returnToListen t) := by
+    (empty : t.ready = []) (fin : t.peerFin = false) (five : beforeEstablished t.state = true) :
+    Inner c n (returnToListen t) := by
   exact i.keep (returnToListen_wf t i.wf empty) (returnToListen_kept t) (returnToListen_frame t)
     ⟨returnToListen_opened t fin, returnToListen_unacked t i.carried.2.1,
       by rw [returnToListen_localMss]; exact i.carried.2.2.1,
@@ -182,7 +183,7 @@ theorem returnToListen_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       returnToListen_pendingSyn t,
       CarriedFold.returnToListen_pathMtu t i.more.2.1,
       CarriedFold.returnToListen_probeMtu t i.more.2.1,
-      SendFacts.returnToListen t i.sendFacts⟩
+      SendFacts.returnToListen t five i.sendFacts⟩
 
 /-- `holds` is the sequence space premise of `enterTimeWait_stable`. -/
 theorem enterTimeWait_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
@@ -202,11 +203,13 @@ theorem enterTimeWait_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
 /-- `ready` and `held` are required by `startSyn_wf`. `fin` and `zero` are
 required by `startSyn_opened` and `startSyn_unacked`. The lower bound of
 `cycle` is required by `startSyn_issBelow`; its upper bound keeps the new
-send position within one sequence cycle, as in `startSyn_passive_moves`. -/
+send position within one sequence cycle, as in `startSyn_passive_moves`.
+`five` is required by `SendFacts.startSyn`. -/
 theorem startSyn_inner {c : Choice} {n : Nat} {t : Tcb} (iss : Int) (passive : Bool)
     (i : Inner c n t) (room : n < innerSlack) (ready : t.ready = []) (held : t.held = [])
     (fin : t.peerFin = false) (zero : t.unackedBytes = 0)
-    (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) : Inner c (n + 1) (startSyn t iss passive).1 := by
+    (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) (five : beforeEstablished t.state = true) :
+    Inner c (n + 1) (startSyn t iss passive).1 := by
   have cap : t.rcvWindow ≤ t.receiveCapacity := by
     have fits := i.wf.2.2.1.2.2.1
     unfold Tcb.WindowFits honoredWindow at fits
@@ -228,7 +231,7 @@ theorem startSyn_inner {c : Choice} {n : Nat} {t : Tcb} (iss : Int) (passive : B
       startSyn_pendingSyn t iss passive,
       CarriedFold.startSyn_pathMtu t iss passive i.more,
       CarriedFold.startSyn_probeMtu t iss passive i.more,
-      SendFacts.startSyn t iss passive cycle.1 i.sendFacts⟩
+      SendFacts.startSyn t iss passive cycle.1 five i.sendFacts⟩
 
 theorem receiveText_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     (i : Inner c n t) (room : n < innerSlack) : Inner c (n + 1) (receiveText t p).1 := by
@@ -667,7 +670,8 @@ theorem zeroWindowProbe_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       zeroWindowProbe_pendingSyn t i.pendingSyn,
       CarriedFold.zeroWindowProbe_pathMtu t i.more,
       CarriedFold.zeroWindowProbe_probeMtu t i.more,
-      SendFacts.zeroWindowProbe t (i.sndPositions (SendShort.sending_holds t active)).2 i.sendFacts⟩
+      SendFacts.zeroWindowProbe t (i.sndPositions (SendShort.sending_holds t active)).2 active
+        i.sendFacts⟩
 
 theorem sendKeepAlive_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (sendKeepAlive t c).1 := by

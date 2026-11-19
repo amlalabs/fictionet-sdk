@@ -45,37 +45,4 @@ theorem Tcb.Carried.sendFacts {t : Tcb} (h : t.Carried) : t.SendFacts :=
 /-- Moving the clock keeps them. -/
 theorem advance_carried (t : Tcb) (time : Tick) (h : t.Carried) : (advance t time).Carried := h
 
-
-private def urgentReset : Tcb :=
-  { state := .synReceived, passive := true, iss := 2 ^ 32, sndUna := 2 ^ 32,
-    sndNext := 2 ^ 32 + 1, sndUp := some (2 ^ 32),
-    outstanding := [{ start := 2 ^ 32, syn := true }] }
-
-/-- A passive reset exposes a queued pointer unconstrained in SYN-RECEIVED. -/
-theorem reset_upQueued_counterexample :
-    urgentReset.Wf ∧ urgentReset.Carried ∧ urgentReset.UpQueued ∧ urgentReset.MtuWord ∧
-      (Event.segment { segment := message (rst := true) } (2 ^ 32)).IssInCycle ∧
-      ¬(step urgentReset {} 0
-        (.segment { segment := message (rst := true) } (2 ^ 32))).1.UpQueued := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · norm_num [urgentReset, Tcb.Wf, Tcb.SentFits, Tcb.SequenceWf, Sent.length,
-      Tcb.WindowWf, Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished,
-      honoredWindow, largestWindow]
-  · norm_num [urgentReset, Tcb.Carried, Tcb.Opened, Tcb.Unacked, Tcb.IssBelow,
-      holdsSequence, Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore,
-      Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn, Tcb.SendFacts, Tcb.SendOut,
-      Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.AllowanceWord, Tcb.SentOrder, Scoreboard.Sep]
-  · simp [urgentReset, Tcb.UpQueued, holdsSequence]
-  · norm_num [urgentReset, Tcb.MtuWord]
-  · norm_num [Event.IssInCycle]
-  · intro h
-    have bad := h (by decide) (2 ^ 32) (by decide)
-    have next : (step urgentReset {} 0
-        (.segment { segment := message (rst := true) } (2 ^ 32))).1.sndNext =
-        2 ^ 32 + 1 := by decide
-    rw [next] at bad
-    omega
-
-#print axioms reset_upQueued_counterexample
-
 end TcpSpec
