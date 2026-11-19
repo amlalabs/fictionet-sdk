@@ -122,22 +122,15 @@ partial_fixpoint
 def send6.Ip.commit_fragments6
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (head : send.Head)
-  (drawn : (Std.U32 × Std.U32)) (hop : send.Hop) (body : types.Held B)
-  (icmp : Option (Array Std.U8 8#usize)) (plan : send6.Plan6) (freed : Std.U64)
-  :
+  (self : engine.Ip B Q S F H) (head : send.Head) (source : Std.U128)
+  (destination : Std.U128) (drawn : (Std.U32 × Std.U32)) (hop : send.Hop)
+  (body : types.Held B) (icmp : Option (Array Std.U8 8#usize))
+  (plan : send6.Plan6) (freed : Std.U64) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let (source, destination) ←
-    match head.source with
-    | types.Address.V4 _ => ok (0#u128, 0#u128)
-    | types.Address.V6 s =>
-      match head.destination with
-      | types.Address.V4 _ => ok (0#u128, 0#u128)
-      | types.Address.V6 d => ok (s, d)
-  let (i, i1) := drawn
   let dropped ←
     send.Ip.dropped bufferBufferInst self self.config.discover6 plan.count
+  let (i, i1) := drawn
   let i2 ← send.key_charge (some (engine.Key.V6 source destination i))
   let i3 ← send.route_charge hop.added
   let charge ← i2 + i3
