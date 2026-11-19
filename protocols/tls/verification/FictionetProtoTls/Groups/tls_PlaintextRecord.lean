@@ -880,37 +880,27 @@ def
         if b
         then
           let b1 ←
-            if 769#u16 <= legacy_version
-            then if legacy_version <= 771#u16
+            if 0#u16 <= length
+            then if length <= 16384#u16
                  then ok true
                  else ok false
             else ok false
           if b1
           then
-            let b2 ←
-              if 0#u16 <= length
-              then if length <= 16384#u16
-                   then ok true
-                   else ok false
-              else ok false
-            if b2
+            if length != 0#u16
             then
-              if length != 0#u16
+              let pr ←
+                tls.PlaintextRecord.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairToEndTupleErrorSeenPartsPairU8PairU16PairU16PairSpanTuple.from_values
+                  (content_type, (legacy_version, (length, (fragment, ()))))
+              ok (some (pr, «end»))
+            else
+              if content_type = 23#u8
               then
                 let pr ←
                   tls.PlaintextRecord.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairToEndTupleErrorSeenPartsPairU8PairU16PairU16PairSpanTuple.from_values
                     (content_type, (legacy_version, (length, (fragment, ()))))
                 ok (some (pr, «end»))
-              else
-                if content_type = 23#u8
-                then
-                  let pr ←
-                    tls.PlaintextRecord.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairToEndTupleErrorSeenPartsPairU8PairU16PairU16PairSpanTuple.from_values
-                      (content_type, (legacy_version, (length, (fragment,
-                      ()))))
-                  ok (some (pr, «end»))
-                else ok none
-            else ok none
+              else ok none
           else ok none
         else ok none
 

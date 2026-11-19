@@ -5,9 +5,8 @@ public import FictionetCore.Groups.rtt_quic_Keys
 public import FictionetCore.Groups.rtt_quic_Packet
 public import FictionetCore.Groups.rtt_quic_Space
 public import FictionetCore.Groups.rtt_quic_decode_ack_delay
+public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.table_Table_fold_loop_body
-public import FictionetCore.Groups.table_Table_insert
-public import FictionetCore.Groups.table_Table_new_closure
 public import FictionetEngineQuicShape.Groups.SENT_SLOTS
 public import FictionetEngineQuicShape.Groups.PN_LIMIT
 public import FictionetEngineQuicShape.Groups.Summary

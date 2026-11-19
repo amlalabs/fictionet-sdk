@@ -738,36 +738,27 @@ def
         if b
         then
           let b1 ←
-            if 769#u16 <= legacy_version
-            then if legacy_version <= 771#u16
+            if 0#u16 <= length
+            then if length <= 18432#u16
                  then ok true
                  else ok false
             else ok false
           if b1
           then
-            let b2 ←
-              if 0#u16 <= length
-              then if length <= 18432#u16
-                   then ok true
-                   else ok false
-              else ok false
-            if b2
+            if length != 0#u16
             then
-              if length != 0#u16
+              let rh ←
+                tls.RecordHeader.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BeTupleErrorSeenPartsPairU8PairU16PairU16Tuple.from_values
+                  (content_type, (legacy_version, (length, ())))
+              ok (some (rh, «end»))
+            else
+              if content_type = 23#u8
               then
                 let rh ←
                   tls.RecordHeader.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BeTupleErrorSeenPartsPairU8PairU16PairU16Tuple.from_values
                     (content_type, (legacy_version, (length, ())))
                 ok (some (rh, «end»))
-              else
-                if content_type = 23#u8
-                then
-                  let rh ←
-                    tls.RecordHeader.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BeTupleErrorSeenPartsPairU8PairU16PairU16Tuple.from_values
-                      (content_type, (legacy_version, (length, ())))
-                  ok (some (rh, «end»))
-                else ok none
-            else ok none
+              else ok none
           else ok none
         else ok none
 
