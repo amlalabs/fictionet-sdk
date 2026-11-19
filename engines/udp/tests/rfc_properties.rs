@@ -7,8 +7,7 @@ mod support;
 
 use fictionet_core::{FromIter, SM, Source, Time};
 use fictionet_engine_udp::{
-    Address, Advice, Answer, Command, Delivery, DropReason, IcmpError, IpInput, IpOutput,
-    SendError,
+    Address, Advice, Answer, Command, Delivery, DropReason, IcmpError, IpInput, IpOutput, SendError,
 };
 use support::*;
 
@@ -17,7 +16,7 @@ const THERE4: Address = v4(198, 51, 100, 2);
 const HERE6: Address = v6([0x2001, 0xdb8, 0, 0, 0, 0, 0, 1]);
 const THERE6: Address = v6([0x2001, 0xdb8, 1, 0, 0, 0, 0, 2]);
 
-fn pairs() -> [(Address, Address); 2] {
+const fn pairs() -> [(Address, Address); 2] {
     [(HERE4, THERE4), (HERE6, THERE6)]
 }
 
@@ -69,7 +68,11 @@ fn no_port_unreachable_for_groups_or_where_forbidden() {
         v6([0xff05, 0, 0, 0, 0, 0, 1, 3]),
     ];
     for group in groups {
-        let (here, there) = if group.is_v4() { (HERE4, THERE4) } else { (HERE6, THERE6) };
+        let (here, there) = if group.is_v4() {
+            (HERE4, THERE4)
+        } else {
+            (HERE6, THERE6)
+        };
         let mut udp = engine(Host::new(&[here]));
         let mut d = datagram(there, group, build(&there, &group, (5353, 5353), b"m"));
         d.specific_destination = here;
@@ -91,7 +94,10 @@ fn no_port_unreachable_for_groups_or_where_forbidden() {
         let mut c = config();
         c.report_unreachable = false;
         let mut quiet = engine_with(Host::new(&[here]), c);
-        arrive(&mut quiet, datagram(there, here, build(&there, &here, (1, 2), b"x")));
+        arrive(
+            &mut quiet,
+            datagram(there, here, build(&there, &here, (1, 2), b"x")),
+        );
         assert!(!reported(&mut quiet));
     }
 }
@@ -121,10 +127,12 @@ fn a_bad_checksum_is_discarded_silently() {
         zero[6] = 0;
         zero[7] = 0;
         arrive(&mut udp, datagram(there, here, zero));
-        assert!(next_out(&mut udp).is_none());
         if here.is_v4() {
-            assert_eq!(udp.drops(DropReason::NoPort), 0);
+            // Over IPv4 a zero field means no checksum (RFC 768): the
+            // datagram is valid, and no port listens on 3.
+            assert!(reported(&mut udp));
         } else {
+            assert!(next_out(&mut udp).is_none());
             assert_eq!(udp.drops(DropReason::Ipv6ZeroChecksum), 1);
         }
     }
@@ -160,24 +168,38 @@ fn octets_past_the_length_are_not_data() {
 /// address, not the local address IP picked (RFC 1122 4.1.3.5).
 #[test]
 fn the_sum_pads_odd_data_and_uses_the_ip_destination() {
-    let mut udp = engine(Host::new(&[HERE4]));
+    // The most a binding may hold with 64 rows, 4 kept for reports.
+    let mut c = config();
+    c.receive_buffer = 480;
+    let mut udp = engine_with(Host::new(&[HERE4]), c);
     let b = bind(&mut udp, None, 67).expect("a free port");
-    for len in [1usize, 3, 255, 1001] {
+    for len in [1usize, 3, 255, 471] {
         let payload = pattern(len, len as u64);
         let mut d = datagram(THERE4, HERE4, build(&THERE4, &HERE4, (68, 67), &payload));
         d.specific_destination = HERE4;
         arrive(&mut udp, d);
-        assert_eq!(data(&received(&mut udp, &b).expect("delivered")), &payload[..]);
+        assert_eq!(
+            data(&received(&mut udp, &b).expect("delivered")),
+            &payload[..]
+        );
     }
     let broadcast = v4(255, 255, 255, 255);
-    let mut d = datagram(v4(0, 0, 0, 0), broadcast, build(&v4(0, 0, 0, 0), &broadcast, (68, 67), b"discover"));
+    let mut d = datagram(
+        v4(0, 0, 0, 0),
+        broadcast,
+        build(&v4(0, 0, 0, 0), &broadcast, (68, 67), b"discover"),
+    );
     d.specific_destination = HERE4;
     arrive(&mut udp, d);
     let r = received(&mut udp, &b).expect("delivered");
     assert!(r.destination.same(&broadcast) && r.specific_destination.same(&HERE4));
     assert!(r.checksummed);
     // The same datagram summed with the local address does not verify.
-    let mut d = datagram(v4(0, 0, 0, 0), broadcast, build(&v4(0, 0, 0, 0), &HERE4, (68, 67), b"discover"));
+    let mut d = datagram(
+        v4(0, 0, 0, 0),
+        broadcast,
+        build(&v4(0, 0, 0, 0), &HERE4, (68, 67), b"discover"),
+    );
     d.specific_destination = HERE4;
     arrive(&mut udp, d);
     assert_eq!(udp.drops(DropReason::BadChecksum), 1);
@@ -190,7 +212,10 @@ fn a_source_port_of_zero_is_delivered() {
     for (here, there) in pairs() {
         let mut udp = engine(Host::new(&[here]));
         let b = bind(&mut udp, None, 2).expect("a free port");
-        arrive(&mut udp, datagram(there, here, build(&there, &here, (0, 2), b"anon")));
+        arrive(
+            &mut udp,
+            datagram(there, here, build(&there, &here, (0, 2), b"anon")),
+        );
         assert_eq!(received(&mut udp, &b).expect("delivered").source_port, 0);
     }
 }
@@ -207,8 +232,14 @@ fn a_group_source_is_discarded() {
     ] {
         let mut udp = engine(Host::new(&[here]));
         let b = bind(&mut udp, None, 2).expect("a free port");
-        arrive(&mut udp, datagram(source, here, build(&source, &here, (1, 2), b"x")));
-        arrive(&mut udp, datagram(source, here, build(&source, &here, (1, 9), b"x")));
+        arrive(
+            &mut udp,
+            datagram(source, here, build(&source, &here, (1, 2), b"x")),
+        );
+        arrive(
+            &mut udp,
+            datagram(source, here, build(&source, &here, (1, 9), b"x")),
+        );
         assert!(udp.read(&b).is_none());
         assert!(next_out(&mut udp).is_none(), "no ICMP error to a group");
         assert_eq!(udp.drops(DropReason::InvalidSource), 2);
@@ -229,7 +260,10 @@ fn a_required_checksum_discards_unchecksummed_ipv4() {
     arrive(&mut udp, datagram(THERE4, HERE4, bytes));
     assert!(udp.read(&b).is_none());
     assert_eq!(udp.drops(DropReason::NoChecksum), 1);
-    arrive(&mut udp, datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 2), b"x")));
+    arrive(
+        &mut udp,
+        datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 2), b"x")),
+    );
     assert!(received(&mut udp, &b).expect("delivered").checksummed);
 }
 
@@ -252,12 +286,15 @@ fn checksums_off_are_refused_over_ipv6_and_zero_over_ipv4() {
 
 /// RFC 1122 4.1.3.5 and 3.2.1.3: the source is the application's when it
 /// names one, which must be this host's and of the destination's family;
-/// otherwise IP's GET_SRCADDR picks one.
+/// otherwise IP's `GET_SRCADDR` picks one.
 #[test]
 fn the_source_is_named_or_picked_by_ip() {
     let mut udp = engine(Host::new(&[HERE4]));
     let b = bind(&mut udp, None, 2).expect("a free port");
-    assert_eq!(send(&mut udp, request(b, THERE6, 3, b"x")), Err(SendError::NoSourceAddress));
+    assert_eq!(
+        send(&mut udp, request(b, THERE6, 3, b"x")),
+        Err(SendError::NoSourceAddress)
+    );
     let mut s = request(b, THERE6, 3, b"x");
     s.source = Some(HERE4);
     assert_eq!(send(&mut udp, s), Err(SendError::FamilyMismatch));
@@ -267,12 +304,18 @@ fn the_source_is_named_or_picked_by_ip() {
         Some(Answer::Source { result: Some(a), .. }) if a.same(&HERE4)
     ));
     assert!(matches!(
-        command(&mut udp, Command::SourceAddress { remote: THERE6, tos: 0 }),
+        command(
+            &mut udp,
+            Command::SourceAddress {
+                remote: THERE6,
+                tos: 0
+            }
+        ),
         Some(Answer::Source { result: None, .. })
     ));
 }
 
-/// RFC 1122 3.4 ADVISE_DELIVPROB: the advice goes to IP as given.
+/// RFC 1122 3.4 `ADVISE_DELIVPROB`: the advice goes to IP as given.
 #[test]
 fn advice_goes_to_ip() {
     let mut udp = engine(Host::new(&[HERE4]));
@@ -282,7 +325,9 @@ fn advice_goes_to_ip() {
         remote: THERE4,
         tos: 0x10,
     };
-    assert!(matches!(command(&mut udp, Command::Advise(advice)), Some(Answer::Advised(a)) if a == advice));
+    assert!(
+        matches!(command(&mut udp, Command::Advise(advice)), Some(Answer::Advised(a)) if a == advice)
+    );
     assert!(matches!(next_out(&mut udp), Some(IpOutput::Advise(a)) if a == advice));
 }
 
@@ -293,9 +338,15 @@ fn reports_and_sends_take_turns() {
     let mut udp = engine(Host::new(&[HERE4]));
     let b = bind(&mut udp, None, 2).expect("a free port");
     for _ in 0..3 {
-        arrive(&mut udp, datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 9), b"x")));
+        arrive(
+            &mut udp,
+            datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 9), b"x")),
+        );
         assert!(send(&mut udp, request(b, THERE4, 1, b"y")).is_ok());
-        arrive(&mut udp, datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 9), b"z")));
+        arrive(
+            &mut udp,
+            datagram(THERE4, HERE4, build(&THERE4, &HERE4, (1, 9), b"z")),
+        );
         let first = next_out(&mut udp);
         let second = next_out(&mut udp);
         let kinds = [first, second].map(|o| match o {
@@ -319,7 +370,7 @@ fn deliveries_keep_their_order_and_errors_are_not_blocked_by_data() {
     c.receive_buffer = 2 * (8 + 1);
     let mut udp = engine_with(Host::new(&[HERE4]), c);
     let b = bind(&mut udp, None, 2).expect("a free port");
-    let quoted = build(&HERE4, &THERE4, (2, 1), b"").to_vec();
+    let quoted = build(&HERE4, &THERE4, (2, 1), b"");
     let error = || IcmpError {
         sender: THERE4,
         destination: HERE4,
@@ -340,7 +391,10 @@ fn deliveries_keep_their_order_and_errors_are_not_blocked_by_data() {
         IpInput::Datagram(one(2)),
         IpInput::Icmp(error()),
     ];
-    assert!(SM::<IpInput<Vec<u8>>>::step(&mut udp, Time(0), &mut FromIter(inputs.into_iter())).is_some());
+    assert!(
+        SM::<IpInput<Vec<u8>>>::step(&mut udp, Time(0), &mut FromIter(inputs.into_iter()))
+            .is_some()
+    );
     assert_eq!(udp.drops(DropReason::Full), 1, "the third datagram");
     let mut seen = Vec::new();
     while let Some(d) = udp.read(&b) {
@@ -359,7 +413,10 @@ fn a_delivery_names_both_ends() {
     for (here, there) in pairs() {
         let mut udp = engine(Host::new(&[here]));
         let b = bind(&mut udp, Some(here), 4242).expect("a free port");
-        arrive(&mut udp, datagram(there, here, build(&there, &here, (999, 4242), b"x")));
+        arrive(
+            &mut udp,
+            datagram(there, here, build(&there, &here, (999, 4242), b"x")),
+        );
         let r = received(&mut udp, &b).expect("delivered");
         assert!(r.source.same(&there) && r.destination.same(&here));
         assert!(r.specific_destination.same(&here));

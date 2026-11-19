@@ -20,7 +20,7 @@ struct Family {
     other: Address,
 }
 
-fn families() -> [Family; 2] {
+const fn families() -> [Family; 2] {
     [
         Family {
             local: v4(192, 168, 1, 1),
@@ -35,8 +35,17 @@ fn families() -> [Family; 2] {
     ]
 }
 
-fn from_remote(f: &Family, to: Address, port: u16, payload: &[u8]) -> fictionet_engine_udp::Datagram<Vec<u8>> {
-    datagram(f.remote, to, build(&f.remote, &to, (REMOTE_PORT, port), payload))
+fn from_remote(
+    f: &Family,
+    to: Address,
+    port: u16,
+    payload: &[u8],
+) -> fictionet_engine_udp::Datagram<Vec<u8>> {
+    datagram(
+        f.remote,
+        to,
+        build(&f.remote, &to, (REMOTE_PORT, port), payload),
+    )
 }
 
 /// smoltcp refuses `bind(0)`; the engine's port 0 asks for an ephemeral
@@ -137,10 +146,16 @@ fn send_dispatch() {
         let o = outgoing(&mut udp);
         assert!(o.source.same(&f.local) && o.destination.same(&f.remote));
         let bytes = wire(&o);
-        assert_eq!(&bytes[..8], &build(&f.local, &f.remote, (LOCAL_PORT, REMOTE_PORT), PAYLOAD)[..8]);
+        assert_eq!(
+            &bytes[..8],
+            &build(&f.local, &f.remote, (LOCAL_PORT, REMOTE_PORT), PAYLOAD)[..8]
+        );
         assert_eq!(&o.payload[..], PAYLOAD);
         assert!(SM::<Command<Vec<u8>>>::step(&mut udp, Time(0), &mut second).is_some());
-        assert!(matches!(Source::<Answer>::next(&mut udp), Some(Answer::Sent(Ok(_)))));
+        assert!(matches!(
+            Source::<Answer>::next(&mut udp),
+            Some(Answer::Sent(Ok(_)))
+        ));
         assert_eq!(&outgoing(&mut udp).payload[..], b"123456");
     }
 }
@@ -240,7 +255,10 @@ fn a_send_larger_than_mms_s_is_refused() {
         );
         assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
         assert_eq!(
-            send(&mut udp, request(b, f.remote, REMOTE_PORT, &too_large[..64])),
+            send(
+                &mut udp,
+                request(b, f.remote, REMOTE_PORT, &too_large[..64])
+            ),
             Ok(f.local)
         );
     }
@@ -255,7 +273,7 @@ fn an_empty_datagram_is_delivered() {
         let b = bind(&mut udp, None, LOCAL_PORT).expect("a free port");
         arrive(&mut udp, from_remote(&f, f.local, LOCAL_PORT, &[]));
         let r = received(&mut udp, &b).expect("delivered");
-        assert!(data(&r).is_empty());
+        assert_eq!(data(&r), b"");
         assert_eq!(r.source_port, REMOTE_PORT);
     }
 }

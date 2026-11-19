@@ -5,7 +5,7 @@
 //! a port, and where datagrams go), `cmsg_sender.c` (per-datagram IP
 //! settings) and the `IP_RECVERR` path (ICMP errors to the sender).
 //! Socket options with no UDP RFC behind them (segmentation offload,
-//! SO_REUSEADDR, SO_REUSEPORT, IPV6_V6ONLY) have no counterpart.
+//! `SO_REUSEADDR`, `SO_REUSEPORT`, `IPV6_V6ONLY`) have no counterpart.
 
 mod support;
 
@@ -41,7 +41,7 @@ fn sends(udp: &mut Engine, b: Binding, to: Address, len: usize, options: usize) 
 }
 
 /// `udpgso.c` without offload, on a 1500-octet MTU with the path's MTU
-/// enforced: one byte and one MSS go, one MSS plus a byte does not. MMS_S
+/// enforced: one byte and one MSS go, one MSS plus a byte does not. `MMS_S`
 /// is the MTU less the IP header (RFC 1122 3.3.3), the UDP header in it.
 #[test]
 fn udpgso_one_mss_fits_and_one_more_octet_does_not() {
@@ -77,7 +77,7 @@ fn udpgso_the_length_fields_cap_a_datagram() {
     }
 }
 
-/// GET_MAXSIZES answers in UDP data octets: MMS less the UDP header, under
+/// `GET_MAXSIZES` answers in UDP data octets: MMS less the UDP header, under
 /// the length fields' cap (RFC 1122 3.4, 4.1.4).
 #[test]
 fn max_sizes_answer_in_data_octets() {
@@ -111,7 +111,7 @@ fn max_sizes_answer_in_data_octets() {
     }
 }
 
-fn ranged(low: u16, high: u16) -> Config {
+const fn ranged(low: u16, high: u16) -> Config {
     Config {
         ephemeral_low: low,
         ephemeral_high: high,
@@ -175,7 +175,7 @@ fn an_inverted_or_privileged_range_is_refused() {
 }
 
 /// `bind_wildcard.c` `v4_any_v4_local` and `v4_local_v4_any`, without
-/// SO_REUSEADDR: a wildcard and a named address on one port conflict,
+/// `SO_REUSEADDR`: a wildcard and a named address on one port conflict,
 /// whichever comes first. Two different named addresses do not.
 #[test]
 fn a_wildcard_and_a_named_address_share_no_port() {
@@ -224,7 +224,13 @@ fn per_datagram_ip_settings_go_to_ip_unchanged() {
         let mut udp = engine(Host::new(&[here]));
         let b = bind(&mut udp, None, 9001).expect("a free port");
         for (ttl, tos, id, df, options) in [
-            (Some(1u8), Some(0xb8u8), Some(1u16), true, vec![0x94, 4, 0, 0]),
+            (
+                Some(1u8),
+                Some(0xb8u8),
+                Some(1u16),
+                true,
+                vec![0x94, 4, 0, 0],
+            ),
             (Some(255), Some(0), None, false, vec![]),
             (None, None, Some(0xffff), false, vec![1, 1, 1, 0]),
         ] {
@@ -247,7 +253,7 @@ fn per_datagram_ip_settings_go_to_ip_unchanged() {
 /// The receive side of the same: RFC 1122 4.1.4 "UDP MUST pass any IP
 /// option that it receives from the IP layer transparently to the
 /// application layer", and 4.1.4 / 3.2.1.6 pass the received TOS up (Linux
-/// IP_RECVTOS, IP_RECVOPTS).
+/// `IP_RECVTOS`, `IP_RECVOPTS`).
 #[test]
 fn received_options_and_tos_reach_the_application() {
     let mut udp = engine(Host::new(&[HERE4]));
@@ -290,7 +296,10 @@ fn an_icmp_error_reaches_the_sender() {
         // Port Unreachable: ICMPv4 type 3 code 3, ICMPv6 type 1 code 4. IP
         // quotes at least the first 8 octets.
         let code = if here.is_v4() { 3 } else { 4 };
-        arrive_icmp(&mut udp, icmp(unreachable, code, here, there, sent[..8].to_vec()));
+        arrive_icmp(
+            &mut udp,
+            icmp(unreachable, code, here, there, sent[..8].to_vec()),
+        );
         match udp.read(&b) {
             Some(Delivery::IcmpError(r)) => {
                 assert_eq!((r.local_port, r.remote_port), (b.port, 9));

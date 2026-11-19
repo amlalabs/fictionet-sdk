@@ -8,8 +8,8 @@
 
 mod support;
 
-use fictionet_engine_udp::{Address, Command, DropReason, IpOutput};
 use fictionet_core::Source;
+use fictionet_engine_udp::{Address, Command, DropReason, IpOutput};
 use smoltcp::phy::ChecksumCapabilities;
 use smoltcp::wire::{IpAddress, UdpPacket, UdpRepr};
 use support::*;
@@ -74,7 +74,7 @@ const SRC6: Address = v6([0xfe80, 0, 0, 0, 0, 0, 0, 1]);
 const DST6: Address = v6([0xfe80, 0, 0, 0, 0, 0, 0, 2]);
 
 /// The engine's verdict: the datagram passed validation when it was
-/// delivered, reached the no-port path (reported or counted as NoPort), or
+/// delivered, reached the no-port path (reported or counted as `NoPort`), or
 /// found its binding's buffer full, which comes after validation.
 fn ours_accepts(source: Address, destination: Address, bytes: &[u8]) -> bool {
     let host = Host::new(&[destination]);
@@ -90,10 +90,7 @@ fn ours_accepts(source: Address, destination: Address, bytes: &[u8]) -> bool {
         None
     };
     arrive(&mut udp, datagram(source, destination, bytes.to_vec()));
-    let delivered = match bound {
-        Some(b) => received(&mut udp, &b).is_some(),
-        None => false,
-    };
+    let delivered = bound.is_some_and(|b| received(&mut udp, &b).is_some());
     let reported = matches!(
         Source::<IpOutput<Vec<u8>>>::next(&mut udp),
         Some(IpOutput::PortUnreachable(_))
@@ -314,7 +311,10 @@ fn the_engine_gives_the_rfc_verdict_and_smoltcp_differs_only_where_classified() 
             }
         }
     }
-    assert!(zero_v6 > 0 && port_zero > 0, "the classified cases were run");
+    assert!(
+        zero_v6 > 0 && port_zero > 0,
+        "the classified cases were run"
+    );
 }
 
 /// Every datagram the engine sends is the one RFC 768 defines, and the one
