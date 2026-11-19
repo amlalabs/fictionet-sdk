@@ -145,7 +145,8 @@ theorem frame_work {c : Config} {s t : Connection} {id : Nat} {f : Frame}
     {duplicates excess repair : Bool} (reach : Reach c s)
     (step : CoreStep c s (.frame id f duplicates excess repair) t) :
     (receiveFrameW c s id f duplicates excess repair).1 = t ∧
-      (receiveFrameW c s id f duplicates excess repair).2 ≤ stateBound c s + 7 * frameEntries f := by
+      (receiveFrameW c s id f duplicates excess repair).2 ≤
+        stateBound c s + 7 * frameEntries f + settingsEntries f * settingsEntries f := by
   cases step with
   | frame _ raw limits row _ _ _ _ _ _ _ _ _ =>
     refine ⟨receiveFrameW_value _ _ _ _ _ _ _, ?_⟩
@@ -157,6 +158,71 @@ theorem frame_work {c : Config} {s t : Connection} {id : Nat} {f : Frame}
     unfold stateBound
     omega
 
+theorem settingsParamsAux_length (fuel : Nat) (p : Bytes) :
+    (Http3Spec.settingsParamsAux fuel p).1.length ≤ fuel := by
+  induction fuel generalizing p with
+  | zero => simp [Http3Spec.settingsParamsAux]
+  | succ fuel ih =>
+    cases p with
+    | nil => simp [Http3Spec.settingsParamsAux]
+    | cons b rest =>
+      simp only [Http3Spec.settingsParamsAux]
+      split
+      · simp
+      · split
+        · simp
+        · rename_i r' _
+          have := ih r'
+          simp only [List.length_cons]
+          omega
+
+/-- A decoded SETTINGS frame carries at most one parameter per payload
+octet (each parameter is two variable-length integers). -/
+theorem settings_entries_payload (limits : Qpack.Limits) (c : Config) (s : Connection) (row : Stream)
+    (raw : Http3Spec.RawFrame) :
+    settingsEntries (decodedPeerFrame limits c s row raw) ≤ raw.payload.length := by
+  have params := settingsParamsAux_length raw.payload.length raw.payload
+  have fields : ∀ (f : Frame) (bytes : Bytes), (f matches .headers _ ∨ f matches .pushPromise _ _) →
+      settingsEntries ((decodePeerFields limits c s row f bytes).toOption.getD (.data [])) = 0 := by
+    intro f bytes kind
+    unfold decodePeerFields
+    split_ifs
+    · split
+      · simp [settingsEntries, Except.toOption]
+      · rcases f with _ | _ | _ | _ | _ | _ | _ | _ <;> simp_all [Frame.withSection, settingsEntries, Except.toOption]
+    · rcases f with _ | _ | _ | _ | _ | _ | _ | _ <;> simp_all [settingsEntries, Except.toOption]
+  unfold decodedPeerFrame decodePeerFrame
+  split
+  · simp [settingsEntries, Except.toOption]
+  · split
+    · simp [settingsEntries, Except.toOption]
+    · simp [settingsEntries, Except.toOption]
+    · refine (fields _ _ ?_).trans_le (Nat.zero_le _)
+      exact Or.inl rfl
+    · simp [settingsEntries, Except.toOption]
+    · rename_i settings found
+      simp only [Except.toOption, Option.getD_some, settingsEntries]
+      unfold Http3Spec.checkPayload at found
+      simp only [Http3Spec.settingsParams] at found params
+      split_ifs at found <;> (try split at found) <;> (try split at found) <;> simp_all
+    · refine (fields _ _ ?_).trans_le (Nat.zero_le _)
+      exact Or.inr rfl
+    · simp [settingsEntries, Except.toOption]
+    · simp [settingsEntries, Except.toOption]
+    · simp [settingsEntries, Except.toOption]
+
+/-- Per octet: the optional duplicate-identifier check of a SETTINGS frame
+(the `settingsEntries` square in `frame_work`) costs at most the square of
+the frame's payload length, so at most the payload length per octet of that
+frame. A control stream accepts one SETTINGS frame; a second is a
+connection error before the check runs (`controlFrameW`, RFC 9114 section
+7.2.4). -/
+theorem settings_check_payload (limits : Qpack.Limits) (c : Config) (s : Connection) (row : Stream)
+    (raw : Http3Spec.RawFrame) :
+    settingsEntries (decodedPeerFrame limits c s row raw) * settingsEntries (decodedPeerFrame limits c s row raw) ≤
+      raw.payload.length * raw.payload.length :=
+  Nat.mul_le_mul (settings_entries_payload limits c s row raw) (settings_entries_payload limits c s row raw)
+
 theorem dataChunk_work {c : Config} {s t : Connection} {id : Nat} {bytes : Bytes} (reach : Reach c s)
     (step : CoreStep c s (.dataChunk id bytes) t) :
     (receiveFrameW c s id (.data bytes) false false false).1 = t ∧
@@ -167,7 +233,7 @@ theorem dataChunk_work {c : Config} {s t : Connection} {id : Nat} {bytes : Bytes
     (advertised_fieldMax reach.valid) reach.catalog reach.shape
   have rows := reach.rows
   have permissions := reach.permissions
-  simp only [frameEntries, sectionDecodeWork] at work
+  simp only [frameEntries, settingsEntries, sectionDecodeWork] at work
   unfold stateBound
   omega
 
@@ -339,3 +405,5 @@ end
 #print axioms Http3Engine.Work.encoder_work
 #print axioms Http3Engine.Work.decoder_work
 #print axioms Http3Engine.Work.resume_work
+#print axioms Http3Engine.Work.settings_entries_payload
+#print axioms Http3Engine.Work.settings_check_payload

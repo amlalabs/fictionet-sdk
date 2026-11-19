@@ -54,54 +54,6 @@ def tcp.HeaderParser.fixed
     let i2 ← lift (i ||| i1)
     ok (core.result.Result.Ok (),
       { self with value := { self.value with destination := i2 } })
-  | 4 =>
-    let i ← self.value.sequence <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU32U8.from byte)
-    let i2 ← lift (i ||| i1)
-    ok (core.result.Result.Ok (),
-      { self with value := { self.value with sequence := i2 } })
-  | 5 =>
-    let i ← self.value.sequence <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU32U8.from byte)
-    let i2 ← lift (i ||| i1)
-    ok (core.result.Result.Ok (),
-      { self with value := { self.value with sequence := i2 } })
-  | 6 =>
-    let i ← self.value.sequence <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU32U8.from byte)
-    let i2 ← lift (i ||| i1)
-    ok (core.result.Result.Ok (),
-      { self with value := { self.value with sequence := i2 } })
-  | 7 =>
-    let i ← self.value.sequence <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU32U8.from byte)
-    let i2 ← lift (i ||| i1)
-    ok (core.result.Result.Ok (),
-      { self with value := { self.value with sequence := i2 } })
-  | 8 =>
-    let i ← self.value.acknowledgment <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU32U8.from byte)
-    let i2 ← lift (i ||| i1)
-    ok (core.result.Result.Ok (),
-      { self with value := { self.value with acknowledgment := i2 } })
-  | 9 =>
-    let i ← self.value.acknowledgment <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU32U8.from byte)
-    let i2 ← lift (i ||| i1)
-    ok (core.result.Result.Ok (),
-      { self with value := { self.value with acknowledgment := i2 } })
-  | 10 =>
-    let i ← self.value.acknowledgment <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU32U8.from byte)
-    let i2 ← lift (i ||| i1)
-    ok (core.result.Result.Ok (),
-      { self with value := { self.value with acknowledgment := i2 } })
-  | 11 =>
-    let i ← self.value.acknowledgment <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU32U8.from byte)
-    let i2 ← lift (i ||| i1)
-    ok (core.result.Result.Ok (),
-      { self with value := { self.value with acknowledgment := i2 } })
   | 12 =>
     let words ← byte >>> 4#i32
     if words < 5#u8
@@ -169,6 +121,39 @@ def tcp.HeaderParser.fixed
     let i2 ← lift (i ||| i1)
     ok (core.result.Result.Ok (),
       { self with value := { self.value with urgent_pointer := i2 } })
-  | _ => ok (core.result.Result.Err tcp.Error.Length, self)
+  | _ =>
+    if 4#usize <= self.at
+    then
+      if self.at <= 7#usize
+      then
+        let i ← self.value.sequence <<< 8#i32
+        let i1 ← lift (core.convert.num.FromU32U8.from byte)
+        let i2 ← lift (i ||| i1)
+        ok (core.result.Result.Ok (),
+          { self with value := { self.value with sequence := i2 } })
+      else
+        if 8#usize <= self.at
+        then
+          if self.at <= 11#usize
+          then
+            let i ← self.value.acknowledgment <<< 8#i32
+            let i1 ← lift (core.convert.num.FromU32U8.from byte)
+            let i2 ← lift (i ||| i1)
+            ok (core.result.Result.Ok (),
+              { self with value := { self.value with acknowledgment := i2 } })
+          else ok (core.result.Result.Err tcp.Error.Length, self)
+        else ok (core.result.Result.Err tcp.Error.Length, self)
+    else
+      if 8#usize <= self.at
+      then
+        if self.at <= 11#usize
+        then
+          let i ← self.value.acknowledgment <<< 8#i32
+          let i1 ← lift (core.convert.num.FromU32U8.from byte)
+          let i2 ← lift (i ||| i1)
+          ok (core.result.Result.Ok (),
+            { self with value := { self.value with acknowledgment := i2 } })
+        else ok (core.result.Result.Err tcp.Error.Length, self)
+      else ok (core.result.Result.Err tcp.Error.Length, self)
 
 end fictionet_proto_tcp

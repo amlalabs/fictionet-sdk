@@ -108,25 +108,25 @@ theorem show_total {V : Type} (vv : view.View V) (htotal : ViewTotal vv)
     (v : modbus.MaskWrite) (nm : view.Name) (pos : Usize)
     (bytes : Slice U8) (output : V) :
     ∃ shown, (ML).«show» vv v nm pos bytes output = ok shown := by
-  have h1 : ∀ names nth opens covered pos bytes output, ∃ shown,
-      (W1).«show» vv (v.or_mask, ()) names nth opens covered pos bytes output = ok shown := by
-    intro names nth opens covered pos bytes output
+  have h1 : ∀ fields pos bytes output, ∃ shown,
+      (W1).«show» vv (v.or_mask, ()) fields pos bytes output = ok shown := by
+    intro fields pos bytes output
     exact wires_pair_show_total _ _ vv htotal v.or_mask ()
       ⟨2#usize, int16_size _ v.or_mask⟩
       (fun c => let ⟨n, hn, _⟩ := wires_unit.covered c; ⟨n, hn⟩)
       (fun nm pos bytes output => int16_show_total _ vv htotal v.or_mask nm pos bytes output)
-      (fun names nth opens covered pos bytes output =>
-        ⟨output, wires_unit_show_total vv names nth opens covered pos bytes output⟩)
-      names nth opens covered pos bytes output
+      (fun fields pos bytes output =>
+        ⟨output, wires_unit_show_total vv fields pos bytes output⟩)
+      fields pos bytes output
   have hs1 := wires_pair W16 _ v.or_mask () 2#usize [] (int16_size _ v.or_mask) wires_unit
-  have h2 : ∀ names nth opens covered pos bytes output, ∃ shown,
-      (W2).«show» vv (v.and_mask, v.or_mask, ()) names nth opens covered pos bytes output = ok shown := by
-    intro names nth opens covered pos bytes output
+  have h2 : ∀ fields pos bytes output, ∃ shown,
+      (W2).«show» vv (v.and_mask, v.or_mask, ()) fields pos bytes output = ok shown := by
+    intro fields pos bytes output
     exact wires_pair_show_total _ _ vv htotal v.and_mask (v.or_mask, ())
       ⟨2#usize, int16_size _ v.and_mask⟩
       (fun c => let ⟨n, hn, _⟩ := hs1.covered c; ⟨n, hn⟩)
       (fun nm pos bytes output => int16_show_total _ vv htotal v.and_mask nm pos bytes output)
-      h1 names nth opens covered pos bytes output
+      h1 fields pos bytes output
   have hs2 := wires_pair W16 _ v.and_mask (v.or_mask, ()) 2#usize [2]
     (int16_size _ v.and_mask) hs1
   exact record_show_total MW vv htotal v nm pos bytes output
@@ -139,7 +139,7 @@ theorem show_total {V : Type} (vv : view.View V) (htotal : ViewTotal vv)
       ⟨2#usize, int16_size _ v.address⟩
       (fun c => let ⟨n, hn, _⟩ := hs2.covered c; ⟨n, hn⟩)
       (fun nm pos bytes output => int16_show_total _ vv htotal v.address nm pos bytes output)
-      h2 _ _ _ _ _ _ opened)
+      h2 _ _ _ opened)
 
 theorem done_spec : (MF).DONE = ok 3#usize := by
   simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE,

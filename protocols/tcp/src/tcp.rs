@@ -32,14 +32,21 @@ pub const MAX_OPTIONS: usize = 40;
 
 /// TCP control bits in the order specified by the header.
 pub mod flags {
-    #![allow(missing_docs)]
+    /// Sender has finished sending data.
     pub const FIN: u8 = 0x01;
+    /// Synchronizes sequence numbers when opening a connection.
     pub const SYN: u8 = 0x02;
+    /// Resets the connection.
     pub const RST: u8 = 0x04;
+    /// Requests prompt delivery of the data to the receiver.
     pub const PSH: u8 = 0x08;
+    /// The acknowledgment number is valid.
     pub const ACK: u8 = 0x10;
+    /// The urgent pointer is valid.
     pub const URG: u8 = 0x20;
+    /// Echoes congestion notification or negotiates ECN.
     pub const ECE: u8 = 0x40;
+    /// Signals a reduced congestion window or negotiates ECN.
     pub const CWR: u8 = 0x80;
 }
 
@@ -63,22 +70,32 @@ pub enum Error {
 /// covers the header's bytes after the first twenty, including padding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Header {
+    /// Source port.
     pub source: u16,
+    /// Destination port.
     pub destination: u16,
+    /// First sequence number carried by the segment.
     pub sequence: u32,
+    /// Next sequence number the sender expects to receive.
     pub acknowledgment: u32,
+    /// Control flags carried in the TCP header.
     pub flags: u8,
+    /// Advertised receive window before applying any negotiated scale.
     pub window: u16,
+    /// TCP checksum as carried on the wire.
     pub checksum: u16,
+    /// Offset from the segment sequence number to the end of urgent data.
     pub urgent_pointer: u16,
+    /// Span of the header's options and padding.
     pub options: Span,
 }
 
 impl Header {
     /// A parser at the start of a header.
+    #[must_use]
     pub const fn parser() -> HeaderParser {
         HeaderParser {
-            value: Header {
+            value: Self {
                 source: 0,
                 destination: 0,
                 sequence: 0,
@@ -100,8 +117,12 @@ impl Header {
         }
     }
 
-    /// Writes this header and its options. Payload is not part of this
-    /// emitter; the checksum is supplied by the caller.
+    /// Writes the header and its options with the caller's checksum.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the option span is outside `bytes`, the option
+    /// list is malformed or misaligned, or an option conflicts with the flags.
     pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<Seq<PutArray<20>, PutBytes<'a>>, Error> {
         let options = self.options.of(bytes).ok_or(Error::Span)?;
         if options.len() > MAX_OPTIONS || !options.len().is_multiple_of(4) {
@@ -184,16 +205,13 @@ pub struct HeaderParser {
 }
 
 impl HeaderParser {
-    // Byte positions as lists of constants, not ranges: a range pattern is a
-    // chain of comparisons that Charon copies once per way into each arm.
-    #[allow(clippy::manual_range_patterns)]
     fn fixed(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
             0 | 1 => self.value.source = (self.value.source << 8) | u16::from(byte),
             2 | 3 => self.value.destination = (self.value.destination << 8) | u16::from(byte),
-            4 | 5 | 6 | 7 => self.value.sequence = (self.value.sequence << 8) | u32::from(byte),
-            8 | 9 | 10 | 11 => {
-                self.value.acknowledgment = (self.value.acknowledgment << 8) | u32::from(byte)
+            4..=7 => self.value.sequence = (self.value.sequence << 8) | u32::from(byte),
+            8..=11 => {
+                self.value.acknowledgment = (self.value.acknowledgment << 8) | u32::from(byte);
             }
             12 => {
                 let words = byte >> 4;
@@ -207,7 +225,7 @@ impl HeaderParser {
             14 | 15 => self.value.window = (self.value.window << 8) | u16::from(byte),
             16 | 17 => self.value.checksum = (self.value.checksum << 8) | u16::from(byte),
             18 | 19 => {
-                self.value.urgent_pointer = (self.value.urgent_pointer << 8) | u16::from(byte)
+                self.value.urgent_pointer = (self.value.urgent_pointer << 8) | u16::from(byte);
             }
             _ => return Err(Error::Length),
         }
@@ -350,16 +368,33 @@ impl Parse for HeaderParser {
 /// list parser, rather than being collapsed into one field per kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TcpOption {
+    /// Marks the end of options before any zero padding.
     End,
+    /// One-byte padding option that can align later options.
     Nop,
+    /// Maximum TCP payload the sender can receive, in bytes.
     MaximumSegmentSize(u16),
+    /// Receive-window scaling shift as carried on the wire.
     WindowScale(u8),
-    Timestamp { value: u32, echo: u32 },
-    Other { kind: u8, data: Span },
+    /// Timestamp value and echo carried by the segment.
+    Timestamp {
+        /// Timestamp supplied by the sender.
+        value: u32,
+        /// Echo of a received timestamp.
+        echo: u32,
+    },
+    /// Option with an unrecognized kind.
+    Other {
+        /// Kind number from the wire.
+        kind: u8,
+        /// Span of the option's data after its kind and length.
+        data: Span,
+    },
 }
 
 impl TcpOption {
     /// A parser for one standalone option, including its kind and length.
+    #[must_use]
     pub const fn parser() -> OptionParser {
         OptionParser {
             at: 0,
@@ -370,7 +405,12 @@ impl TcpOption {
         }
     }
 
-    /// Writes one option. Unknown data is borrowed from `bytes`.
+    /// Writes one option using any opaque data from `bytes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid kind or scale, an out-of-bounds data
+    /// span, or an option longer than the header's option area.
     pub fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<OptionEncoder<'a>, Error> {
         Ok(match *self {
             Self::End => OptionEncoder::Single(PutArray::new([0])),
@@ -386,9 +426,11 @@ impl TcpOption {
                 OptionEncoder::WindowScale(PutArray::new([3, 3, shift]))
             }
             Self::Timestamp { value, echo } => {
-                let [a, b, c, d] = value.to_be_bytes();
-                let [e, f, g, h] = echo.to_be_bytes();
-                OptionEncoder::Timestamp(PutArray::new([8, 10, a, b, c, d, e, f, g, h]))
+                let [value0, value1, value2, value3] = value.to_be_bytes();
+                let [echo0, echo1, echo2, echo3] = echo.to_be_bytes();
+                OptionEncoder::Timestamp(PutArray::new([
+                    8, 10, value0, value1, value2, value3, echo0, echo1, echo2, echo3,
+                ]))
             }
             Self::Other { kind, data } => {
                 if matches!(kind, 0..=3 | 8) {
@@ -408,10 +450,15 @@ impl TcpOption {
 
 /// The emitter's alternatives have only fixed fields and borrowed data.
 pub enum OptionEncoder<'a> {
+    /// End of Option List or No Operation.
     Single(PutArray<1>),
+    /// Maximum Segment Size option.
     MaximumSegmentSize(PutArray<4>),
+    /// Window Scale option.
     WindowScale(PutArray<3>),
+    /// Timestamps option.
     Timestamp(PutArray<10>),
+    /// Kind and length followed by opaque option data.
     Other(Seq<PutArray<2>, PutBytes<'a>>),
 }
 
@@ -543,7 +590,9 @@ impl Parse for OptionParser {
 /// What an ordered option list gives its inspector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OptionEvent {
+    /// One option in the order it appeared.
     Option(TcpOption),
+    /// Signals that the list ended successfully.
     End,
 }
 
@@ -562,6 +611,8 @@ pub struct Options {
 }
 
 impl Options {
+    /// Starts inspection of an option list.
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             option: TcpOption::parser(),
@@ -753,9 +804,9 @@ mod tests {
         ] {
             let bytes = emit_in(option.emitter(&[0; 8])?, 1);
             let mut tree = crate::drive::Tree::default();
-            assert!(
-                fictionet_codec::view::read(&mut TcpOption::parser(), &bytes, 0, &mut tree)?
-                    == bytes.len()
+            assert_eq!(
+                fictionet_codec::view::read(&mut TcpOption::parser(), &bytes, 0, &mut tree)?,
+                bytes.len()
             );
             tree.closed();
             assert!(
@@ -796,9 +847,9 @@ mod tests {
             .copy_from_slice(&options);
         let bytes = emit_in(value.emitter(&backing)?, 1);
         let mut tree = crate::drive::Tree::default();
-        assert!(
-            fictionet_codec::view::read(&mut Header::parser(), &bytes, 0, &mut tree)?
-                == bytes.len()
+        assert_eq!(
+            fictionet_codec::view::read(&mut Header::parser(), &bytes, 0, &mut tree)?,
+            bytes.len()
         );
         tree.closed();
         let theirs = etherparse::TcpHeaderSlice::from_slice(&bytes).map_err(|_| Error::Length)?;
@@ -821,7 +872,7 @@ mod tests {
         let mut piece = Piece::new(repeated);
         let mut parser = Header::parser();
         parser.step(Time(0), &mut piece);
-        assert!(piece.len() == bytes.len());
+        assert_eq!(piece.len(), bytes.len());
         assert!(parser.next().is_some());
         assert!(parser.step(Time(0), &mut piece).is_none());
         Ok(())
@@ -835,10 +886,10 @@ mod tests {
             .iter()
             .filter(|event| matches!(event, Fed::More(OptionEvent::Option(TcpOption::Nop))))
             .count();
-        assert!(nops == 2);
+        assert_eq!(nops, 2);
         for event in &events {
             if let Fed::More(OptionEvent::Option(TcpOption::Other { data, .. })) = event {
-                assert!(data.of(&bytes) == bytes.get(4..6));
+                assert_eq!(data.of(&bytes), bytes.get(4..6));
             }
         }
         let mut parser = Options::new();

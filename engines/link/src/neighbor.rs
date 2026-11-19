@@ -77,7 +77,7 @@ impl<B, const N: usize, const Q: usize> Neighbors<B, N, Q> {
                     if changed {
                         entry.nud = Nud::Stale;
                     }
-                    self.order.move_to_back(address);
+                    self.order.move_to_back(&address);
                     Some(at)
                 } else {
                     None
@@ -147,7 +147,7 @@ impl<B, const N: usize, const Q: usize> Neighbors<B, N, Q> {
         entry.confirmed_at = u128::from(now);
         entry.probes = 0;
 
-        self.order.move_to_back(address);
+        self.order.move_to_back(&address);
     }
 }
 

@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Span_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,23 +27,23 @@ namespace fictionet_proto_x509
 @[reducible]
 def x509.Put.new.closure_1 := Unit
 
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}::call_once]:
+/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}::call_once]:
     Source: 'protocols/x509/src/x509.rs' -/
 def
-  x509.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize.call_once
+  x509.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan.call_once
   (c : x509.Put.new.closure_1) (tupled_args : fictionet_codec.parse.Span) :
-  Result Std.Usize
+  Result fictionet_codec.parse.Span
   := do
-  fictionet_codec.parse.Span.len tupled_args
+  ok tupled_args
 
-/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}]
+/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}]
     Source: 'protocols/x509/src/x509.rs' -/
 @[reducible]
-def x509.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize :
+def x509.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan :
   core.ops.function.FnOnce x509.Put.new.closure_1 fictionet_codec.parse.Span
-  Std.Usize := {
+  fictionet_codec.parse.Span := {
   call_once :=
-    x509.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize.call_once
+    x509.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan.call_once
 }
 
 end fictionet_proto_x509

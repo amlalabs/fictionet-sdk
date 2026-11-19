@@ -632,7 +632,7 @@ theorem send_image {s t : Machine} {space : Space} {number bytes : Nat} {header 
           (SendPacket space v header spin sealed).packetType? = some (protocolPacketType space) ∧
           image.length = bytes := by
   cases step with
-  | send _ _ _ _ _ _ _ _ version _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
+  | send _ _ _ _ _ _ _ _ version _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
     have size : bytes = PacketBytes space header.destinationId header.sourceId header.token
         (header.bits / 8) (FramesBytes frames) := by
       exact packetSize.2.2.1.1

@@ -9,34 +9,49 @@ pub struct Instant {
 impl Instant {
     pub(crate) const ZERO: Self = Self { micros: 0 };
 
+    /// The instant this many microseconds after the origin, or before it
+    /// if negative.
     pub fn from_micros(micros: impl Into<i64>) -> Self {
         Self {
             micros: micros.into(),
         }
     }
 
+    /// The instant this many milliseconds from the origin, or `None` if
+    /// that many microseconds overflow an `i64`.
     pub fn checked_from_millis(millis: impl Into<i64>) -> Option<Self> {
         Some(Self::from_micros(millis.into().checked_mul(1000)?))
     }
 
+    /// The instant this many seconds from the origin, or `None` if that
+    /// many microseconds overflow an `i64`.
     pub fn checked_from_secs(secs: impl Into<i64>) -> Option<Self> {
         Some(Self::from_micros(secs.into().checked_mul(1_000_000)?))
     }
 
+    /// Microseconds since the origin, negative before it.
+    #[must_use]
     pub const fn total_micros(self) -> i64 {
         self.micros
     }
 
+    /// The instant `duration` later, or `None` if it overflows.
+    #[must_use]
     pub fn checked_add(self, duration: Duration) -> Option<Self> {
         let micros = i128::from(self.micros).checked_add(i128::from(duration.micros))?;
         Some(Self::from_micros(i64::try_from(micros).ok()?))
     }
 
+    /// The instant `duration` earlier, or `None` if it overflows.
+    #[must_use]
     pub fn checked_sub(self, duration: Duration) -> Option<Self> {
         let micros = i128::from(self.micros).checked_sub(i128::from(duration.micros))?;
         Some(Self::from_micros(i64::try_from(micros).ok()?))
     }
 
+    /// The time from `earlier` to this instant, or `None` if `earlier` is
+    /// later.
+    #[must_use]
     pub fn checked_duration_since(self, earlier: Self) -> Option<Duration> {
         if self < earlier {
             return None;
@@ -52,37 +67,59 @@ pub struct Duration {
 }
 
 impl Duration {
+    /// A duration of this many microseconds.
+    #[must_use]
     pub const fn from_micros(micros: u64) -> Self {
         Self { micros }
     }
 
+    /// A duration of this many milliseconds, or `None` if that many
+    /// microseconds overflow a `u64`.
+    #[must_use]
     pub fn checked_from_millis(millis: u64) -> Option<Self> {
         Some(Self::from_micros(millis.checked_mul(1000)?))
     }
 
+    /// A duration of this many seconds, or `None` if that many
+    /// microseconds overflow a `u64`.
+    #[must_use]
     pub fn checked_from_secs(secs: u64) -> Option<Self> {
         Some(Self::from_micros(secs.checked_mul(1_000_000)?))
     }
 
+    /// The whole milliseconds in this duration, rounded down.
+    #[must_use]
     pub const fn total_millis(self) -> u64 {
         self.micros / 1000
     }
+
+    /// The microseconds in this duration.
+    #[must_use]
     pub const fn total_micros(self) -> u64 {
         self.micros
     }
 
+    /// The sum of two durations, or `None` if it overflows.
+    #[must_use]
     pub fn checked_add(self, rhs: Self) -> Option<Self> {
         Some(Self::from_micros(self.micros.checked_add(rhs.micros)?))
     }
 
+    /// This duration less `rhs`, or `None` if `rhs` is longer.
+    #[must_use]
     pub fn checked_sub(self, rhs: Self) -> Option<Self> {
         Some(Self::from_micros(self.micros.checked_sub(rhs.micros)?))
     }
 
+    /// This duration `rhs` times over, or `None` if it overflows.
+    #[must_use]
     pub fn checked_mul(self, rhs: u32) -> Option<Self> {
         Some(Self::from_micros(self.micros.checked_mul(u64::from(rhs))?))
     }
 
+    /// This duration divided by `rhs`, rounded down, or `None` if `rhs` is
+    /// zero.
+    #[must_use]
     pub fn checked_div(self, rhs: u32) -> Option<Self> {
         Some(Self::from_micros(self.micros.checked_div(u64::from(rhs))?))
     }

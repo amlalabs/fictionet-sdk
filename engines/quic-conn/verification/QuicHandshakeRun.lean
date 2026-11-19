@@ -161,7 +161,7 @@ end Blockers
 
 section Run
 
-open QuicConnSpec.TrackedWitness (pad flushed sendOut atMost_empty clocked initial_smoothed received)
+open QuicConnSpec.TrackedWitness (pad pad_eq mem_pad pad_any pad_all pad_bytes flushed sendOut atMost_empty clocked initial_smoothed received)
 
 /-- The server's Source Connection ID. -/
 def srvId : List UInt8 := List.replicate 8 9
@@ -179,26 +179,69 @@ def finBytes : List UInt8 := exampleCodec.encode (.finished TlsEngine.QuicExampl
 CRYPTO frame. -/
 def flightBytes : List UInt8 := eeBytes ++ certBytes ++ cvBytes ++ finBytes
 
-theorem shBytes_len : shBytes.length < 1000 := by decide +kernel
-theorem flightBytes_len : flightBytes.length < 1000 := by decide +kernel
+theorem shBytes_length : shBytes.length = 90 := by decide +kernel
+theorem flightBytes_length : flightBytes.length = 223 := by decide +kernel
+theorem shBytes_len : shBytes.length < 1000 := by rw [shBytes_length]; decide
+theorem flightBytes_len : flightBytes.length < 1000 := by rw [flightBytes_length]; decide
 
 theorem shBytes_ne : shBytes ≠ [] := by
   intro e; have := congrArg List.length e
   simp [shBytes, TlsEngine.Codec.encode, Tls.handshakeG, Tls.u8] at this
 
+/-- The frames of a server packet carrying `data` at offset 0. RFC 9000
+section 14.1: a server's ack-eliciting Initial packets reach 1200 bytes, here
+with PADDING frames (1164 bytes of frames with this header, `serverSize`);
+a Handshake packet is not padded. -/
+def srvFrames (space : Space) (data : List UInt8) : List Frame :=
+  if space = .initial then [.crypto 0 data] ++ pad (1164 - FrameBytes (.crypto 0 data))
+  else [.crypto 0 data]
+
+/-- RFC 9000 sections 17.2.2 and 17.2.4: the encoded size of a server packet
+to the client's ID [1] from the server's ID, with no token and a one-byte
+packet number (`PacketBytes`). -/
+def serverSize (space : Space) (data : List UInt8) : Nat :=
+  PacketBytes space [1] srvId [] 1 (FramesBytes (srvFrames space data))
+
 /-- A server packet to the client's ID [1] from the server's ID, carrying one
-CRYPTO frame with `data` at offset 0. -/
+CRYPTO frame with `data` at offset 0, alone in its datagram, of its encoded
+size. -/
 def srvPacket (space : Space) (data : List UInt8) : Packet :=
-  { source := exampleAddress, space := space, number := 0, bits := 8, truncated := 0, bytes := 1200,
-    datagramBytes := 1200, version := 1, destinationId := [1], leadId := [1],
+  { source := exampleAddress, space := space, number := 0, bits := 8, truncated := 0,
+    bytes := serverSize space data, datagramBytes := serverSize space data, version := 1,
+    destinationId := [1], leadId := [1],
     sourceId := some srvId, token := [], generation := 0, fixedBit := true,
-    reservedZero := true, authenticated := true, frames := [.crypto 0 data] }
+    reservedZero := true, authenticated := true, frames := srvFrames space data }
 
 /-- RFC 9000 sections 7 and 17.2.2: the server's Initial with the ServerHello. -/
 def siPacket : Packet := srvPacket .initial shBytes
 
 /-- RFC 9000 section 17.2.4: the server's Handshake packet with its flight. -/
 def hsPacket : Packet := srvPacket .handshake flightBytes
+
+/-- RFC 9000 section 19.1: PADDING frames change nothing when received. -/
+theorem frames_pad {s : Machine} {p : Packet} (live : Live s.phase) (k : Nat) :
+    Frames s p (pad k) (.ok [] s) := by
+  rw [pad_eq]
+  induction k with
+  | zero => exact .nil
+  | succ k ih => simpa [List.replicate_succ] using Frames.cons live FrameStep.padding ih
+
+@[simp] theorem pad_cost (k : Nat) : ((pad k).map FrameCost).sum = k := by
+  rw [pad_eq]; simp [FrameCost]
+
+set_option linter.unusedSimpArgs false in
+/-- RFC 9000 section 14.1: the server's Initial is 1200 bytes: a 94-byte
+CRYPTO frame with the ServerHello and 1070 PADDING frames (review 1907 item 3). -/
+theorem si_size : serverSize .initial shBytes = 1200 := by
+  simp [-List.reduceReplicate, serverSize, srvFrames, srvId, PacketBytes, FrameBytes, VarintBytes,
+    TagBytes, frames_bytes_append, shBytes_length]
+
+set_option linter.unusedSimpArgs false in
+/-- The server's Handshake packet carries its own length: 262 bytes for the
+223 bytes of its flight. -/
+theorem hs_size : serverSize .handshake flightBytes = 262 := by
+  simp [-List.reduceReplicate, serverSize, srvFrames, srvId, PacketBytes, FrameBytes, VarintBytes,
+    TagBytes, FramesBytes, flightBytes_length]
 
 /-- The state after a CRYPTO frame of `data` at offset 0 at `space`. -/
 def cryptoIn (s : Machine) (space : Space) (data : List UInt8) : Machine :=
@@ -237,11 +280,11 @@ noncomputable def h14 : Machine := clocked h13 3
 
 set_option linter.unusedSimpArgs false in
 /-- Evaluates the premises of a step on this section's concrete states. -/
-macro "rsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
+macro "rsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons,
   h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, cryptoIn, credited, delivered,
-  srvPacket, siPacket, hsPacket, srvId, rxCrypto, received, clocked, BurstLimit, initial_smoothed,
+  srvPacket, srvFrames, si_size, hs_size, pad_cost, siPacket, hsPacket, srvId, rxCrypto, received, clocked, BurstLimit, initial_smoothed,
   peerMaxAckDelay, exampleWritten, exampleStart, exampleConfig, exampleAddress, helloHdr,
-  helloFrames, exampleBytes_len, exampleBytes_ne, shBytes_ne, initial,
+  helloFrames, exampleBytes_len, exampleBytes_ne, shBytes_ne, shBytes_length, flightBytes_length, initial,
   List.foldl_append, frames_bytes_append, FrameBytes,
   PacketBytes, TagBytes, SampleRoom, VarintBytes,
   recordSend, flushed, expirePaths, CurrentBytes, OutstandingBytes,
@@ -288,7 +331,16 @@ theorem crypto_frames (s : Machine) (space : Space) (data : List UInt8) (short :
       intro ge
       exact present (by simp [rxCrypto]; omega)
     simp [rxCrypto]; omega
-  exact .cons live (.crypto keep insert room (by simpa [srvPacket] using old)) .nil
+  have frame : FrameStep s (srvPacket space data) (.crypto 0 data) [] (cryptoIn s space data) :=
+    .crypto keep insert room (by simpa [srvPacket] using old)
+  have live' : Live (cryptoIn s space data).phase := live
+  show Frames s (srvPacket space data) (srvFrames space data) (.ok [] (cryptoIn s space data))
+  unfold srvFrames
+  split
+  · have h := Frames.cons live frame (frames_pad live' (p := srvPacket space data)
+      (1164 - FrameBytes (.crypto 0 data)))
+    simpa using h
+  · exact .cons live frame .nil
 
 /-- A receive step whose frames emit nothing gives TLS no bytes. -/
 @[simp] theorem recv_delivers (sp : Space) (s : Machine) (p : Packet) (t : Machine) :
@@ -304,8 +356,8 @@ theorem siRecv : Step h4 (.packet siPacket) (recvOut h4 siPacket [] (cryptoIn h4
   have frames := crypto_frames h4 .initial shBytes shBytes_len (by rsimp) (by rsimp)
     (h4_crypto .initial).1 (by rsimp) (by rsimp) (by rsimp)
   exact .receive (validates := false) (migrate := false) (by rsimp)
-    (by rsimp; refine ⟨⟨0, by simp [ActiveLocal, LocalCid, setAt]; rfl⟩, ?_⟩; have := shBytes_len; omega) rfl (by rsimp)
-    rfl (by rsimp) (by rsimp) (by rsimp; have := shBytes_len; have := flightBytes_len; omega)
+    (by rsimp; exact ⟨0, by simp [ActiveLocal, LocalCid, setAt]; rfl⟩) rfl (by rsimp)
+    rfl (by rsimp) (by rsimp) (by rsimp)
     (by rsimp) (by rsimp)
     (by rsimp) rfl (by intro full; rsimp at full) frames (fun h => by cases h)
     (by rsimp)
@@ -341,8 +393,8 @@ theorem hsRecv : Step h10 (.packet hsPacket)
   have frames := crypto_frames h10 .handshake flightBytes flightBytes_len (by rsimp) (by rsimp)
     h10_crypto.1 (by rsimp) (by rsimp) (by rsimp)
   exact .receive (validates := false) (migrate := false) (by rsimp)
-    (by rsimp; refine ⟨⟨0, by simp [ActiveLocal, LocalCid, setAt]; rfl⟩, ?_⟩; have := flightBytes_len; omega) rfl (by rsimp)
-    rfl (by rsimp) (by rsimp) (by rsimp; have := shBytes_len; have := flightBytes_len; omega)
+    (by rsimp; exact ⟨0, by simp [ActiveLocal, LocalCid, setAt]; rfl⟩) rfl (by rsimp)
+    rfl (by rsimp) (by rsimp) (by rsimp)
     (by rsimp) (by rsimp)
     (by rsimp) rfl (by intro full; rsimp at full) frames (fun h => by cases h)
     (by rsimp)

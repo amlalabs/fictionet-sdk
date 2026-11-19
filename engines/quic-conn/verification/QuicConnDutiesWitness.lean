@@ -236,7 +236,7 @@ it (`send_small_refused`). -/
 def small : Machine := recordSend c1 .initial 0 49 (hdr 0) chCore
 
 theorem small_datagram : small.datagram =
-    [{ space := .initial, bytes := 49, eliciting := true, pathResponse := false, challenges := [],
+    [{ space := .initial, number := 0, bytes := 49, eliciting := true, pathResponse := false, challenges := [],
        destinationId := cid, address := addr }] := by
   simp only [small]; wsimp
 
@@ -255,7 +255,7 @@ theorem small_not_flushable : ¬ FlushOk small := by
 datagram already holds an Initial packet. -/
 theorem small_not_coalescable : ¬ Coalescable small := by
   rintro ⟨space, number, after, bytes, header, frames, _, keys, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, onePerLevel, _⟩
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, onePerLevel, _⟩
   cases space with
   | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact onePerLevel q mem sp
   | handshake => simp only [small] at keys; wsimp at keys
@@ -267,7 +267,7 @@ theorem send_small_if_padded (padded : FlushOk small ∨ Coalescable small) :
     Step c1 (.send .initial 0 49 (hdr 0) chCore) (sendOut c1 .initial 0 49 (hdr 0) chCore)
       small := by
   refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ padded
   all_goals wsimp
 
@@ -299,7 +299,7 @@ theorem small_initial_stuck : Due small .flush ∧ (¬ ∃ bytes out t, Step sma
         simp at big
   · rintro ⟨space, number, bytes, header, frames, out, t, h, ok⟩
     cases h with
-    | send _ keys _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ onePerLevel =>
+    | send _ keys _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ onePerLevel =>
         cases space with
         | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact onePerLevel q mem sp
         | handshake => simp only [small] at keys; wsimp at keys
@@ -560,7 +560,7 @@ theorem amp_exact_taken : Step ampExact (.send .initial 0 39 (shdr 0) (ackTo 0))
 theorem amp_short_refused (h : Step ampShort (.send .initial 0 bytes (shdr 0) (ackTo 0)) out t) :
     False := by
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize permit _ =>
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize permit _ =>
     have charged : bytes = 39 := packetSize.2.2.1.1.trans ack_to_zero_bytes
     have amp := permit.1 (by simp [ampShort, ampExact])
     simp only [ampShort, ampExact, charged] at amp
@@ -576,7 +576,7 @@ theorem two_byte_length_no_step (out : List Effect) (t : Machine) :
     ¬ Step ampExact (.send .initial 0 40 (shdr 0) (ackTo 0)) out t := by
   intro h
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
     have charged : (40 : Nat) = 39 := packetSize.2.2.1.1.trans ack_to_zero_bytes
     omega
   | exhaust _ exhausted => simp only [ampExact] at exhausted; ssimp at exhausted
@@ -722,7 +722,9 @@ def r4 : Machine :=
     initialFailures := setAt c3.initialFailures c3.config.startVersion 0,
     inFlight := c3.inFlight - SpaceFlight c3 .initial,
     rtt := initialRtt, ptoCount := 0, timerSet := c3.now,
-    lastEliciting := setAt c3.lastEliciting .initial none }
+    lastEliciting := setAt c3.lastEliciting .initial none,
+    datagram := [], datagramProbe := false, probeOwed := none, probeBudget := 0,
+    window := InitialWindow c3.maxDatagram, recoveryCredit := false, burst := 0 }
 
 /-- The server's Initial 0 after the Retry: from the Retry's connection ID, to
 the client's ID, with a PING. -/
@@ -738,7 +740,7 @@ ClientHello. -/
 noncomputable def noHello : Machine := received c0 q0 c0
 
 /-- Evaluates the premises on the states of `firstRun`. -/
-macro "fsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
+macro "fsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons,
   owedFirst, noHello, r4, q0, retryPeer, shortToken, c3, c2, c1, c0, initial, hdr, chFrames, chCore, hello,
   BurstLimit, initial_smoothed, peerMaxAckDelay,
   cfg, addr, cid, own, recordSend, flushed, received, creditNew, creditBytes, Known, observePath,
@@ -753,7 +755,7 @@ macro "fsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-Li
   SmallInitial, OldKeysAfterNew, MigrationAllowed, ReceiveFull, EcnFull, WindowBlocked,
   CarriesStreamFrame, ChallengeFrames, ChosenId, List.range_succ, List.range_zero] $[$loc]?)
 
-theorem retry3 : Step c3 (.retry retryPeer shortToken) [.recoveryDiscard .initial] r4 :=
+theorem retry3 : Step c3 (.retry retryPeer shortToken) [.recoveryDiscard .initial, .recoveryReset] r4 :=
   .retry (by wsimp) (by wsimp) (by wsimp) (by wsimp) (by simp [shortToken]) (by simp [retryPeer])
     (by wsimp; decide) (by rw [show c3.localId = own by wsimp]; decide) (by wsimp)
 
@@ -881,7 +883,7 @@ def q1 : Packet :=
 noncomputable def laterOwed : Machine := received c3 q1 c3
 
 /-- `fsimp` with the states of `laterOwed`. -/
-macro "lsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
+macro "lsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons,
   laterOwed, q1, rec0, retryPeer, c3, c2, c1, c0, initial, hdr, chFrames, chCore, hello,
   cfg, addr, cid, own, recordSend, flushed, received, creditNew, creditBytes, Known, observePath,
   recordReceive, applyGeneration, discard, Live, Retiring, KeysSpent, Unusable, SendFrame,
@@ -935,7 +937,9 @@ theorem later_owed_due : Due laterOwed (.ack .initial 0) ∧ ¬ FirstOwed laterO
 last row is kept for a PTO probe (engine choice under RFC 9002 section 6.2.4).
 A client's Initial ACK is padded to 1200 bytes and so in flight, so the ACK
 waits for the PTO and goes out with the probe (`ackPiggyback`). The duty is
-still due (`later_owed_due`). With `sentLimit ≥ 3` the row is there. -/
+still due (`later_owed_due`). With `sentLimit ≥ 3` the row is there. A packet
+that is not in flight holds one ACK frame (`Step.send`'s `oneAck`) and is too short
+for a client's Initial datagram (`later_owed_not_enabled`, QuicConnInitialAckWitness). -/
 theorem later_owed_no_row (frames : List Frame) (inFlight : InFlight frames) :
     ¬ ∃ out t, Step laterOwed (.send space number bytes header frames) out t := by
   rintro ⟨out, t, h⟩
@@ -943,7 +947,7 @@ theorem later_owed_no_row (frames : List Frame) (inFlight : InFlight frames) :
     have one := z [(Space.initial, 0)] (by simp) (by simpa using later_owed_held.1)
     simp at one
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ room =>
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ room =>
     have r := room (by lsimp) inFlight
     have owed : laterOwed.probeOwed = none := by lsimp
     have limit : laterOwed.config.sentLimit = 2 := by lsimp
@@ -991,7 +995,7 @@ def a1f : Machine :=
 noncomputable def ackedZero : Machine := received a1 qa a1f
 
 /-- `lsimp` with the states of `ackedZero`. -/
-macro "asimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
+macro "asimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons,
   ackedZero, a1f, ackedTable, a1, qa, ackZero, firstSample, clocked, q1, rec0, retryPeer, c3, c2, c1, c0, initial,
   hdr, chFrames, chCore, hello, cfg, addr, cid, own, recordSend, flushed, received, creditNew,
   creditBytes, Known, observePath, recordReceive, applyGeneration, discard, Live, Retiring, expirePaths,
@@ -1105,7 +1109,7 @@ noncomputable def e5 : Machine := recordSend e4 .initial 1 39 (shdr 1) (ackTo 1)
 noncomputable def e6 : Machine := flushed e5 39 addr
 
 /-- `ssimp` on the states of `elicitRun`. -/
-macro "esimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, e6, e5,
+macro "esimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons, e6, e5,
   e4, e3, e2, e1, e0f, e0, ecfg, s6, received, p0, p1, cpkt, shdr, ackTo, initial,
   BurstLimit, initial_smoothed, peerMaxAckDelay,
   chCore, hello, cfg, addr, cid, own, TlsFit.rxCrypto, creditNew, creditBytes, Known,

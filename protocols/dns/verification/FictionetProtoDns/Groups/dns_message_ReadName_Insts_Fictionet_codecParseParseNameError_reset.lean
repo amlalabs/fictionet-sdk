@@ -43,11 +43,13 @@ def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.reset
   let ns ← dns_message.NameScan.new self.scan.start
   ok
     {
-      lengths := a,
-      scan := ns,
-      offset := self.scan.start,
-      done := false,
-      out := none
+      self
+        with
+        lengths := a,
+        scan := ns,
+        offset := self.scan.start,
+        done := false,
+        out := none
     }
 
 end fictionet_proto_dns

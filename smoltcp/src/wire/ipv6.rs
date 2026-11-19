@@ -8,7 +8,7 @@ use super::IpProtocol as Protocol;
 
 pub use core::net::Ipv6Addr as Address;
 
-pub(crate) trait AddressExt {
+pub trait AddressExt {
     /// Query whether the IPv6 address is an [unicast address].
     ///
     /// [unicast address]: https://tools.ietf.org/html/rfc4291#section-2.5
@@ -25,12 +25,12 @@ impl AddressExt for Address {
 
 /// A read/write wrapper around an Internet Protocol version 6 packet buffer.
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub(crate) struct Packet<T: AsRef<[u8]>> {
+pub struct Packet<T: AsRef<[u8]>> {
     buffer: T,
 }
 
 mod field {
-    use crate::wire::field::*;
+    use crate::wire::field::Field;
     pub(super) const VER_TC_FLOW: Field = 0..4;
     pub(super) const LENGTH: Field = 4..6;
     pub(super) const NXT_HDR: usize = 6;
@@ -40,21 +40,21 @@ mod field {
 }
 
 /// Length of an IPv6 header.
-pub(crate) const HEADER_LEN: usize = field::DST_ADDR.end;
+pub const HEADER_LEN: usize = field::DST_ADDR.end;
 
 impl<T: AsRef<[u8]>> Packet<T> {
     /// Create a raw octet buffer with an IPv6 packet structure.
     #[inline]
-    pub(crate) const fn new_unchecked(buffer: T) -> Packet<T> {
-        Packet { buffer }
+    pub(crate) const fn new_unchecked(buffer: T) -> Self {
+        Self { buffer }
     }
 
-    /// Shorthand for a combination of [new_unchecked] and [check_len].
+    /// Shorthand for a combination of [`new_unchecked`] and [`check_len`].
     ///
     /// [new_unchecked]: #method.new_unchecked
     /// [check_len]: #method.check_len
     #[inline]
-    pub(crate) fn new_checked(buffer: T) -> Result<Packet<T>> {
+    pub(crate) fn new_checked(buffer: T) -> Result<Self> {
         let packet = Self::new_unchecked(buffer);
         packet.check_len()?;
         Ok(packet)
@@ -63,7 +63,7 @@ impl<T: AsRef<[u8]>> Packet<T> {
     /// Ensure that no accessor method will panic if called.
     /// Returns `Err(Error)` if the buffer is too short.
     ///
-    /// The result of this check is invalidated by calling [set_payload_len].
+    /// The result of this check is invalidated by calling [`set_payload_len`].
     ///
     /// [set_payload_len]: #method.set_payload_len
     #[inline]
@@ -74,12 +74,6 @@ impl<T: AsRef<[u8]>> Packet<T> {
         } else {
             Ok(())
         }
-    }
-
-    /// Return the header length.
-    #[inline]
-    pub(crate) const fn header_len(&self) -> usize {
-        field::DST_ADDR.end
     }
 
     /// Return the version field.
@@ -99,7 +93,7 @@ impl<T: AsRef<[u8]>> Packet<T> {
     /// Return the payload length added to the known header length.
     #[inline]
     pub(crate) fn total_len(&self) -> usize {
-        self.header_len() + self.payload_len() as usize
+        HEADER_LEN + usize::from(self.payload_len())
     }
 
     /// Return the next header field.
@@ -151,7 +145,7 @@ impl<T: AsRef<[u8]> + AsMut<[u8]>> Packet<T> {
     #[inline]
     pub(crate) fn set_flow_label(&mut self, value: u32) {
         let data = self.buffer.as_mut();
-        let raw = (((data[1] & 0xf0) as u32) << 16) | (value & 0x0fffff);
+        let raw = (u32::from(data[1] & 0xf0) << 16) | (value & 0x000f_ffff);
         NetworkEndian::write_u24(&mut data[1..4], raw);
     }
 
@@ -208,12 +202,12 @@ pub struct Repr {
 
 impl Repr {
     /// Parse an Internet Protocol version 6 packet and return a high-level representation.
-    pub(crate) fn parse<T: AsRef<[u8]> + ?Sized>(packet: &Packet<&T>) -> Result<Repr> {
+    pub(crate) fn parse<T: AsRef<[u8]> + ?Sized>(packet: &Packet<&T>) -> Result<Self> {
         packet.check_len()?;
         if packet.version() != 6 {
             return Err(Error);
         }
-        Ok(Repr {
+        Ok(Self {
             src_addr: packet.src_addr(),
             dst_addr: packet.dst_addr(),
             next_header: packet.next_header(),
@@ -222,18 +216,14 @@ impl Repr {
         })
     }
 
-    /// Return the length of a header that will be emitted from this high-level representation.
-    pub(crate) const fn buffer_len(&self) -> usize {
-        field::DST_ADDR.end
-    }
-
     /// Emit a high-level representation into an Internet Protocol version 6 packet.
     pub(crate) fn emit<T: AsRef<[u8]> + AsMut<[u8]>>(&self, packet: &mut Packet<T>) {
         packet.set_version(6);
         packet.set_traffic_class(0);
         packet.set_flow_label(0);
 
-        let payload_len = self.payload_len as u16;
+        let payload_len =
+            u16::try_from(self.payload_len).expect("an IPv6 payload fits its 16-bit length field");
 
         packet.set_payload_len(payload_len);
         packet.set_hop_limit(self.hop_limit);

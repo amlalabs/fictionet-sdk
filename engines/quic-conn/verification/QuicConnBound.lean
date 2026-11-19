@@ -2098,7 +2098,7 @@ private theorem send_send_bounded (h : SendBounded s) (peers : PeerBounded s)
   | exhaust => exact h.view rfl
   | keysExhausted => exact h.view rfl
   | send sending keys reserve _ applicationReady fresh usable nonempty version negotiated framesValid
-      encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly ackPiggyback
+      encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly ackPiggyback oneAck
       closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom room =>
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ :=
       send_frames_send header.address frames s

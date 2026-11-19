@@ -201,7 +201,7 @@ budget, the engine's admitted step leaves the whole machine as it was, so no
 ICMP message is queued or sent. -/
 theorem congestion_originates_nothing {cfg : Config} {s after : Machine} {m : Message}
     (h : Admitted cfg s m after)
-    (congested : ¬ ∃ result, Transition cfg s m result ∧ result.storage ≤ cfg.stateBudget)
+    (congested : ¬ ∃ result, Transition cfg s m result ∧ result.Fits cfg)
     (originated : Bool)
     (observed : originated = true →
       after.icmpTransmitted ≠ s.icmpTransmitted ∨ after.errors ≠ s.errors ∨

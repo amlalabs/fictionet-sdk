@@ -31,12 +31,17 @@ def x509.PemBlocks.clear_line
       self
         with
         line_len := 0#usize,
-        «prefix» := 0#usize,
-        discard := false,
-        label_len := 0#usize,
-        dashes := 0#usize,
-        separator := false,
-        suffix := false
+        boundary :=
+          {
+            self.boundary
+              with
+              «prefix» := 0#usize,
+              discard := false,
+              label_len := 0#usize,
+              dashes := 0#usize,
+              separator := false,
+              suffix := false
+          }
     }
 
 end fictionet_proto_x509
