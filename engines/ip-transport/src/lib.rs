@@ -53,8 +53,8 @@
 //! octets are decoded strictly over IP's pseudo-header (RFC 9293 3.1,
 //! MUST-2 and MUST-3) and go up as the host's segment, or are dropped. A
 //! delivery to UDP goes up as UDP's datagram and is held until UDP's
-//! verdict, a Port Unreachable request (RFC 1122 4.1.3.1). Any other
-//! delivery is released. An ICMP error goes to the transport it quotes
+//! verdict, one per datagram: a release or a Port Unreachable request
+//! (RFC 1122 4.1.3.1). Any other delivery is released. An ICMP error goes to the transport it quotes
 //! (RFC 9293 3.9.2.2, RFC 1122 4.1.3.3). A new Path MTU goes to every TCP
 //! connection that has sent on that path (RFC 1191 6.2, RFC 8201 5.2).
 //! IP's other outputs are no transport's.
