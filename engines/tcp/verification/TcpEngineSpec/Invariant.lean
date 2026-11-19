@@ -129,11 +129,12 @@ theorem takeTimestampSample_shape (t : Tcb) (p : Segment) (ack : Int) :
     exact ⟨_, _, rfl⟩ | split)
 
 theorem finishHandshake_shape (t : Tcb) (c : Choice) :
-    ∃ rtt congestion, finishHandshake t c = { t with rtt, congestion } := by
+    ∃ rtt congestion synRetransmitted,
+      finishHandshake t c = { t with rtt, congestion, synRetransmitted } := by
   unfold finishHandshake
   split
-  · exact ⟨_, _, rfl⟩
-  · exact ⟨t.rtt, t.congestion, rfl⟩
+  · exact ⟨_, _, _, rfl⟩
+  · exact ⟨t.rtt, t.congestion, t.synRetransmitted, rfl⟩
 
 theorem updateRecent_wf (t : Tcb) (p : Segment) (wf : t.Wf) : (updateRecent t p).Wf := by
   unfold updateRecent
@@ -1140,7 +1141,7 @@ theorem step_wf (t : Tcb) (c : Choice) (time : Tick) (e : Event) (wf : t.Wf) :
 theorem initial_wf (config : Tcb) (recovery : Bool) (valid : ValidConfig (initial config recovery)) :
     (initial config recovery).Wf := by
   have positive : 0 < (initial config recovery).sentCapacity :=
-    valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    valid.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have honored : honoredWindow (initial config recovery) = (initial config recovery).rcvWindow := by
     simp [honoredWindow, initial]
   have window : (initial config recovery).rcvWindow ≤ 65535 ∧

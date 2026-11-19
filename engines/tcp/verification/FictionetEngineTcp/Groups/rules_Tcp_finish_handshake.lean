@@ -49,7 +49,9 @@ def rules.Tcp.finish_handshake
             {
               self.tcb
                 with
-                congestion := { self.tcb.congestion with cwnd := i }, rtt := t1
+                congestion := { self.tcb.congestion with cwnd := i },
+                syn_retransmitted := false,
+                rtt := t1
             }
       }
   else ok self

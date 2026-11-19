@@ -1006,7 +1006,8 @@ def Allowed (t : Tcb) (c : Choice) : Prop :=
     `negotiate` also accounts for actual option space. The MSS sent is at
     most MMS_R - 20 (section 3.7.1, MUST-67). Fs and Fr are fractions (sections
     3.8.6.2.1 and 3.8.6.2.2). The timer slack leaves part of the half second
-    of MUST-40 for the delayed ACK itself. -/
+    of MUST-40 for the delayed ACK itself. The path MTU fits 32 bits, as the
+    engine's `valid` requires. -/
 def ValidConfig (t : Tcb) : Prop :=
   3 ≤ t.r1 ∧ (∀ r2, t.r2 = some r2 → 100000 ≤ r2 ∧ retryDuration t.rtt t.r1 < r2) ∧
   180000 ≤ t.r2Syn ∧ retryDuration t.rtt t.r1 < t.r2Syn ∧
@@ -1019,7 +1020,7 @@ def ValidConfig (t : Tcb) : Prop :=
   t.rtt.granularity > 0 ∧ t.initialRto ≥ 1000 ∧ t.rtt.rto ≥ 1000 ∧
   t.rtt.ceiling.all (fun cap => decide (60000 ≤ cap))
   ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit ∧ 0 < t.deliveryLimit.toNat
-  ∧ 0 < t.sentCapacity
+  ∧ 0 < t.sentCapacity ∧ t.pathMtu < 2 ^ 32
 
 /-- RFC 9293 sections 3.3.2 and 3.10.7.4: states with sequence validation. -/
 def synchronized : State → Bool
@@ -1799,12 +1800,14 @@ def receiveAck (t : Tcb) (c : Choice) (p : Segment) (ack : Int) : Tcb × List Ef
 /-- RFC 6298 rule 5.7 and RFC 5681 section 3.1: after a lost SYN or SYN-ACK,
     an RTO below three seconds becomes three seconds when data transmission
     begins, and the initial congestion window is "one segment consisting of
-    at most SMSS bytes". -/
+    at most SMSS bytes". Both apply once, when data transmission begins, so
+    the lost-SYN fact is cleared here. -/
 def finishHandshake (t : Tcb) (c : Choice) : Tcb :=
   if t.synRetransmitted then
     { t with
       rtt := { t.rtt with rto := max 3000 t.rtt.rto },
-      congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss } }
+      congestion := { t.congestion with cwnd := pick c.oneSegment 1 t.congestion.mss },
+      synRetransmitted := false }
   else t
 
 /-- RFC 9293 sections 3.5.3 and 3.10.7.4: passive SYN-RECEIVED resets return to
