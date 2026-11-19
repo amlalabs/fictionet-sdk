@@ -130,8 +130,12 @@ fn main() {
     }
 }
 
+/// Packets on the shared link: each side allocates the packet and one
+/// shared handle for it, and decoding views the packet without a copy.
+type Packet = Rc<Vec<u8>>;
+
 #[derive(Clone)]
-struct Buf(Rc<[u8]>);
+struct Buf(Packet);
 impl AsRef<[u8]> for Buf {
     fn as_ref(&self) -> &[u8] {
         &self.0
@@ -139,7 +143,9 @@ impl AsRef<[u8]> for Buf {
 }
 impl AsMut<[u8]> for Buf {
     fn as_mut(&mut self) -> &mut [u8] {
-        Rc::get_mut(&mut self.0).expect("unique output buffer")
+        Rc::get_mut(&mut self.0)
+            .expect("unique output buffer")
+            .as_mut_slice()
     }
 }
 struct World(u32);
@@ -148,7 +154,7 @@ impl Services<Buf> for World {
         self.0
     }
     fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Rc::from(vec![0; len]))
+        Buf(Rc::new(vec![0; len]))
     }
     fn option_octets(&self, _: &Option<Route>) -> u32 {
         0
@@ -170,28 +176,33 @@ fn checksum(bytes: &[u8]) -> u16 {
     sum.value()
 }
 
+#[inline(never)]
 fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
-    let mut options = Vec::new();
+    // Options are written in place, as smoltcp does: no allocation.
+    let mut space = [0u8; 40];
+    let mut len = 0;
+    let mut put = |bytes: &[u8]| {
+        space[len..len + bytes.len()].copy_from_slice(bytes);
+        len += bytes.len();
+    };
     if let Some(mss) = p.options.mss {
-        options.extend_from_slice(&[2, 4]);
-        options.extend_from_slice(&mss.to_be_bytes());
+        put(&[2, 4]);
+        put(&mss.to_be_bytes());
     }
     if let Some(scale) = p.options.window_scale {
-        options.extend_from_slice(&[3, 3, scale]);
+        put(&[3, 3, scale]);
     }
     if p.options.sack_permitted {
-        options.extend_from_slice(&[4, 2]);
+        put(&[4, 2]);
     }
     if p.options.sack_len > 0 {
-        options.extend_from_slice(&[5, 2 + 8 * p.options.sack_len]);
+        put(&[5, 2 + 8 * p.options.sack_len]);
         for block in &p.options.sack[..p.options.sack_len as usize] {
-            options.extend_from_slice(&block.left.to_be_bytes());
-            options.extend_from_slice(&block.right.to_be_bytes());
+            put(&block.left.to_be_bytes());
+            put(&block.right.to_be_bytes());
         }
     }
-    while !options.len().is_multiple_of(4) {
-        options.push(0);
-    }
+    let options = &space[..len.next_multiple_of(4)];
     let tcp_len = 20 + options.len() + p.payload.len();
     let mut bytes = vec![0; 20 + tcp_len];
     let ip = Ipv4 {
@@ -225,7 +236,7 @@ fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
             end: options.len(),
         },
     };
-    let (header_len, done) = h.emitter(&options).unwrap().emit(&mut bytes[20..]);
+    let (header_len, done) = h.emitter(options).unwrap().emit(&mut bytes[20..]);
     assert!(done);
     let at = 20 + header_len;
     let first = p.payload.first.bytes();
@@ -248,7 +259,8 @@ where
         .found()
 }
 
-fn decode(bytes: Vec<u8>) -> (Segment<Buf>, bool) {
+#[inline(never)]
+fn decode(bytes: Packet) -> (Segment<Buf>, bool) {
     let ip = parsed(ReadIpv4::new(), &bytes);
     assert_eq!(ip.protocol, 6);
     assert_eq!(checksum(&bytes[20..]), 0, "TCP checksum");
@@ -291,7 +303,7 @@ fn decode(bytes: Vec<u8>) -> (Segment<Buf>, bool) {
     let payload = if end == bytes.len() {
         Payload::empty()
     } else {
-        let octets = Octets::new(Buf(Rc::from(bytes))).part(end, ip.payload_length as usize + 20);
+        let octets = Octets::new(Buf(bytes)).part(end, ip.payload_length as usize + 20);
         Payload::one(octets)
     };
     (
@@ -310,8 +322,8 @@ fn decode(bytes: Vec<u8>) -> (Segment<Buf>, bool) {
 
 /// The packet policy is shared by the two implementations.
 struct Link {
-    ready: VecDeque<Vec<u8>>,
-    held: Vec<Vec<u8>>,
+    ready: VecDeque<Packet>,
+    held: Vec<Packet>,
     case: Option<Case>,
     originals: usize,
     high: Option<u32>,
@@ -398,23 +410,23 @@ impl Link {
                     return;
                 }
                 if self.case == Some(Case::Held) && matches!(self.originals, 1 | 3) {
-                    self.held.push(bytes);
+                    self.held.push(Rc::new(bytes));
                     return;
                 }
                 if matches!(self.case, Some(Case::SackNew | Case::SackDuplicate)) {
-                    self.held.push(bytes);
+                    self.held.push(Rc::new(bytes));
                     return;
                 }
             }
         }
-        self.ready.push_back(bytes);
+        self.ready.push_back(Rc::new(bytes));
     }
     fn release(&mut self) {
         self.ready.extend(self.held.drain(..));
     }
 }
 
-struct Receive(Vec<u8>);
+struct Receive(Packet);
 impl RxToken for Receive {
     fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
         f(&self.0)
@@ -463,26 +475,53 @@ trait Pair: Sized {
     fn check_prefill(&mut self);
 }
 
-struct Ours {
+struct Ours<const E: bool = false> {
     a: Box<Engine>,
     b: Box<Engine>,
     now: u64,
     link: Link,
     received: Vec<u8>,
 }
-impl Ours {
+thread_local! {
+    /// Set only in the engine-only replay: counts the instructions spent
+    /// inside the engine's own calls, none of the codec or the link.
+    static ENGINE: std::cell::RefCell<Option<Counter>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs one engine call; in the engine-only replay (`E`), under its counter.
+/// The paired runs (`E` false) compile to the bare call.
+#[inline(always)]
+fn in_engine<const E: bool, R>(call: impl FnOnce() -> R) -> R {
+    if !E {
+        return call();
+    }
+    ENGINE.with_borrow(|counter| {
+        if let Some(c) = counter {
+            c.enable();
+        }
+        let out = call();
+        if let Some(c) = counter {
+            c.disable();
+        }
+        out
+    })
+}
+
+impl<const E: bool> Ours<E> {
     fn command(engine: &mut Engine, now: u64, command: Command<Buf>) {
         let mut feed = Feed(Some(Down(command)));
-        SM::<Down<Command<Buf>>>::step(engine, Time(now), &mut feed);
+        in_engine::<E, _>(|| SM::<Down<Command<Buf>>>::step(engine, Time(now), &mut feed));
         assert!(feed.0.is_none());
     }
     fn outputs(engine: &mut Engine, client: bool, link: &mut Link, received: &mut Vec<u8>) {
-        while let Some(Down(output)) = Source::<Down<IpOutput<Buf>>>::next(engine) {
+        while let Some(Down(output)) =
+            in_engine::<E, _>(|| Source::<Down<IpOutput<Buf>>>::next(engine))
+        {
             if let IpOutput::Send(p) = output {
                 link.push(encode(p.segment, client));
             }
         }
-        while let Some(Up(notice)) = Source::<Up<Notice<Buf>>>::next(engine) {
+        while let Some(Up(notice)) = in_engine::<E, _>(|| Source::<Up<Notice<Buf>>>::next(engine)) {
             match notice {
                 Notice::Data(bytes) => {
                     assert!(!client);
@@ -494,7 +533,7 @@ impl Ours {
         }
     }
 }
-impl Pair for Ours {
+impl<const E: bool> Pair for Ours<E> {
     fn new(capacity: usize) -> Self {
         let config = Config {
             nagle: false,
@@ -531,7 +570,7 @@ impl Pair for Ours {
             &mut self.a,
             self.now,
             Command::Write {
-                data: Octets::new(Buf(Rc::from(bytes))),
+                data: Octets::new(Buf(Rc::new(bytes.to_vec()))),
                 urgent: false,
             },
         );
@@ -540,7 +579,9 @@ impl Pair for Ours {
         self.now += ms;
         let mut empty = Feed(None::<Up<Below<Buf>>>);
         for (engine, client) in [(&mut self.a, true), (&mut self.b, false)] {
-            SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut empty);
+            in_engine::<E, _>(|| {
+                SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut empty)
+            });
             Self::outputs(engine, client, &mut self.link, &mut self.received);
         }
         for _ in 0..10000 {
@@ -557,7 +598,9 @@ impl Pair for Ours {
                 ce: false,
                 return_route: None,
             }))));
-            SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut feed);
+            in_engine::<E, _>(|| {
+                SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut feed)
+            });
             assert!(feed.0.is_none());
             Self::outputs(engine, !to_server, &mut self.link, &mut self.received);
         }
@@ -763,7 +806,7 @@ fn settle<P: Pair>(p: &mut P, read: bool) {
 struct Input<P: Pair> {
     pair: P,
     bytes: Vec<u8>,
-    packet: Option<Vec<u8>>,
+    packet: Option<Packet>,
 }
 
 impl<P: Pair> Drop for Input<P> {
@@ -958,7 +1001,7 @@ fn control_step(engine: &mut Engine, arrival: Arrival<Buf>) {
 }
 
 fn prepare_control(case: Control) -> ControlInput {
-    let mut p = Ours::new(0);
+    let mut p = Ours::<false>::new(0);
     establish(&mut p);
     let mut packets = 0;
     for _ in 0..case.entries {
@@ -1104,9 +1147,46 @@ fn record<P: Pair>(name: &str, case: Case) {
     ));
 }
 
+/// A third replay, on separate fresh pairs, that counts only the
+/// instructions inside Fictionet's engine calls (steps and output
+/// draining), leaving out the codec, the link and the adapter. The
+/// counter's own enable and disable cost a few instructions per call.
+fn record_engine(case: Case) {
+    if !std::env::args().any(|a| a == "--bench") {
+        return;
+    }
+    let mut counts = Vec::new();
+    for _ in 0..20 {
+        let mut input = prepare::<Ours<true>>(case);
+        let Some(counter) = Counter::open() else {
+            continue;
+        };
+        ENGINE.set(Some(counter));
+        exercise(&mut input, case);
+        let counter = ENGINE.take().expect("the engine counter");
+        counts.push(counter.read());
+    }
+    counts.sort_unstable();
+    let count = if counts.is_empty() {
+        "unavailable".to_owned()
+    } else {
+        format!(
+            "{} [{}..{}]",
+            (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
+            counts[0],
+            counts[counts.len() - 1]
+        )
+    };
+    ROWS.lock().unwrap().push(format!(
+        "replay fictionet-engine {case}: instructions {count}; counted {}/20",
+        counts.len()
+    ));
+}
+
 #[divan::bench(args = CASES, sample_count = 100, sample_size = 1)]
 fn fictionet(bencher: Bencher, case: Case) {
     record::<Ours>("fictionet", case);
+    record_engine(case);
     bencher
         .counter(BytesCount::new(case.size()))
         .with_inputs(|| prepare::<Ours>(case))
