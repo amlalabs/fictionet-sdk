@@ -78,6 +78,12 @@ pub(crate) fn be16(bytes: &[u8], at: usize) -> u16 {
     ((octet(bytes, at) as u16) << 8) | (octet(bytes, at + 1) as u16)
 }
 
+/// The four octets at `at` as a big-endian number, 0 past the end.
+#[allow(dead_code)]
+pub(crate) fn be32(bytes: &[u8], at: usize) -> u32 {
+    ((be16(bytes, at) as u32) << 16) | (be16(bytes, at + 2) as u32)
+}
+
 /// The octets hold a whole header (RFC 1035 section 4.1.1, 12 octets) with
 /// QR clear: a query.
 pub fn query_header(bytes: &[u8]) -> bool {

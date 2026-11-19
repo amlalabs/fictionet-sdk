@@ -2122,6 +2122,107 @@ fn a_zone_record_has_a_valid_owner_the_zone_class_a_ttl_and_a_data_type() {
     assert!(!zones::record_fields_ok(&octets, at, 0, 1));
 }
 
+/// One zone in the zone set's layout: origin, CLASS, primary, record
+/// count, records.
+fn zone_octets(
+    origin: &Name,
+    class: u16,
+    primary: &Name,
+    records: &[std::vec::Vec<u8>],
+) -> std::vec::Vec<u8> {
+    let mut out = origin.bytes().to_vec();
+    out.extend_from_slice(&class.to_be_bytes());
+    out.extend_from_slice(primary.bytes());
+    out.extend_from_slice(&(records.len() as u32).to_be_bytes());
+    for record in records {
+        out.extend_from_slice(record);
+    }
+    out
+}
+
+#[test]
+fn a_zone_header_and_every_record_pass_the_field_checks() {
+    let origin = name(&[b"example", b"com"]);
+    let primary = name(&[b"ns1", b"example", b"com"]);
+    let ns = zone_record(&origin, 2, 1, 3600, primary.bytes());
+    let www = zone_record(
+        &name(&[b"www", b"example", b"com"]),
+        1,
+        1,
+        60,
+        &[192, 0, 2, 1],
+    );
+    let wrong = zone_record(
+        &name(&[b"www", b"example", b"org"]),
+        1,
+        1,
+        60,
+        &[192, 0, 2, 1],
+    );
+    let zone = zone_octets(&origin, 1, &primary, &[ns.clone(), www.clone()]);
+    assert!(zones::zone_fields_ok(&zone, 0));
+    let mut placed = std::vec![0x11, 0x22, 0x33];
+    placed.extend_from_slice(&zone);
+    assert!(zones::zone_fields_ok(&placed, 3));
+    let first = origin.bytes().len() + 2 + primary.bytes().len() + 4;
+    assert_eq!(zones::record_end(&zone, first), first + ns.len());
+    assert_eq!(zones::record_end(&zone, first + ns.len()), zone.len());
+    // The last record is the one that fails.
+    let bad = zone_octets(&origin, 1, &primary, &[ns.clone(), www.clone(), wrong]);
+    assert!(!zones::zone_fields_ok(&bad, 0));
+    // The count says how many records are read: one fewer skips it.
+    let mut short = bad.clone();
+    let count_at = first - 4;
+    short[count_at + 3] = 2;
+    assert!(zones::zone_fields_ok(&short, 0));
+    assert!(!zones::zone_fields_ok(
+        &zone_octets(&origin, 255, &primary, &[]),
+        0
+    ));
+    assert!(!zones::zone_fields_ok(
+        &zone_octets(&origin, 1, &name(&[b"EXAMPLE", b"com"]), &[]),
+        0
+    ));
+    assert!(zones::zone_fields_ok(
+        &zone_octets(&origin, 1, &primary, &[]),
+        0
+    ));
+    let mut long_primary = origin.bytes().to_vec();
+    long_primary.extend_from_slice(&[0, 1]);
+    long_primary.push(64);
+    long_primary.extend_from_slice(&[b'n'; 64]);
+    long_primary.push(0);
+    long_primary.extend_from_slice(&[0, 0, 0, 0]);
+    assert!(!zones::zone_fields_ok(&long_primary, 0));
+}
+
+#[test]
+fn a_zone_has_an_apex_ns_only_if_a_record_of_type_ns_is_owned_by_the_origin() {
+    let origin = name(&[b"Example", b"com"]);
+    let primary = name(&[b"ns1", b"example", b"com"]);
+    let first = origin.bytes().len() + 2 + primary.bytes().len() + 4;
+    let apex_ns = zone_record(&name(&[b"example", b"COM"]), 2, 1, 3600, primary.bytes());
+    let below_ns = zone_record(
+        &name(&[b"sub", b"example", b"com"]),
+        2,
+        1,
+        3600,
+        primary.bytes(),
+    );
+    let apex_a = zone_record(&origin, 1, 1, 3600, &[192, 0, 2, 1]);
+    let check = |records: &[std::vec::Vec<u8>]| {
+        let zone = zone_octets(&origin, 1, &primary, records);
+        zones::has_apex_ns(&zone, first, records.len() as u32, 0)
+    };
+    assert!(check(core::slice::from_ref(&apex_ns)));
+    assert!(check(&[apex_a.clone(), below_ns.clone(), apex_ns.clone()]));
+    assert!(!check(&[apex_a.clone(), below_ns.clone()]));
+    assert!(!check(&[]));
+    // A count that stops before the apex NS does not see it.
+    let zone = zone_octets(&origin, 1, &primary, &[apex_a, apex_ns]);
+    assert!(!zones::has_apex_ns(&zone, first, 1, 0));
+}
+
 #[test]
 fn a_flat_name_is_below_its_ancestors_only() {
     let www = name(&[b"www", b"Example", b"com"]);

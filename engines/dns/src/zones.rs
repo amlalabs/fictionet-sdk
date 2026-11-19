@@ -9,7 +9,7 @@
 //! `Input::ReplaceZones` (brief step 5) is the caller of everything here;
 //! until it lands only the tests call it.
 
-use crate::message::{be16, octet};
+use crate::message::{be16, be32, octet};
 use fictionet_core::domain_names::fold_case;
 
 /// The name at `a` is valid (RFC 1035 sections 2.3.4 and 3.1, RFC 2181
@@ -65,6 +65,65 @@ pub(crate) fn record_fields_ok(x: &[u8], at: usize, origin: usize, class: u16) -
         && octet(x, end + 4) < 128
         && kind != 41
         && !(251 <= kind && kind <= 255)
+}
+
+/// Where the record at `at` ends: after its owner, the 12 octets of fixed
+/// fields and as many RDATA octets as its length field says.
+#[allow(dead_code)]
+pub(crate) fn record_end(x: &[u8], at: usize) -> usize {
+    let end = name_end(x, at);
+    end + 12 + be32(x, end + 8) as usize
+}
+
+/// `record_fields_ok` for each of the `count` records from `here` on.
+fn records_fields_ok(x: &[u8], here: usize, count: u32, origin: usize, class: u16) -> bool {
+    let mut at = here;
+    let mut k = 0;
+    while k < count {
+        if !record_fields_ok(x, at, origin, class) {
+            return false;
+        }
+        at = record_end(x, at);
+        k += 1;
+    }
+    true
+}
+
+/// Some record of the `count` from `here` on is an NS record (TYPE 2)
+/// owned by the origin, the name at `origin`: the zone's apex NS set
+/// (RFC 1034 section 4.2.1, RFC 2181 section 6).
+#[allow(dead_code)]
+pub(crate) fn has_apex_ns(x: &[u8], here: usize, count: u32, origin: usize) -> bool {
+    let mut at = here;
+    let mut k = 0;
+    while k < count {
+        if be16(x, name_end(x, at)) == 2 && same_name(x, at, x, origin) {
+            return true;
+        }
+        at = record_end(x, at);
+        k += 1;
+    }
+    false
+}
+
+/// The checks `Zone.Valid` makes of the zone at `at` that read only its
+/// header and its records' owners and fixed fields. A zone in the zone set
+/// is its origin name, CLASS (2 octets), the primary server's name, the
+/// record count (4 octets) and the records. The origin and the primary are
+/// valid names, the CLASS is not ANY (255, RFC 1035 section 3.2.5: a query
+/// class), the primary is not the origin (RFC 2181 section 7.3), and every
+/// record passes `record_fields_ok`.
+#[allow(dead_code)]
+pub(crate) fn zone_fields_ok(x: &[u8], at: usize) -> bool {
+    let class_at = name_end(x, at);
+    let class = be16(x, class_at);
+    let primary = class_at + 2;
+    let count_at = name_end(x, primary);
+    valid_name(x, at)
+        && valid_name(x, primary)
+        && class != 255
+        && !same_name(x, primary, x, at)
+        && records_fields_ok(x, count_at + 4, be32(x, count_at), at, class)
 }
 
 /// The names at `a` in `x` and at `b` in `y` are the same without regard
