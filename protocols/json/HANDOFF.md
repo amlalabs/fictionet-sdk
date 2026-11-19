@@ -181,7 +181,20 @@
 | `Runtime.child_predecessor_ready`, `Runtime.child_ready`, `Runtime.step_child_ready`, `Runtime.step_comma_ready`, `Runtime.step_close_ready`, `Runtime.decode_trace_ready` | A fresh decoded name with the required order selects a predecessor. With capacity, a valid child step occupies exactly one new slot. Delimiter steps advance to the next phase or enclosing container. A finite complete translated trace returns the corresponding index through the public decoder. |
 | `Runtime.scalar_acceptance_complete` | Every independently accepted bounded scalar decodes in the selected mode to one occupied slot with the exact specified value. This includes permitted surrounding whitespace in general mode. |
 | `Runtime.decode_acceptance_complete`, `Runtime.canonical_decode_complete`, `Runtime.general_decode_complete` | Any independent bounded acceptance yields a finite successful translated run. Its index gives the same value in canonical mode and a recursively equivalent value in general mode. The trace is built by decreasing unread token count while preserving the remaining capacity and member-name constraints. |
+| `Runtime.canonical_decode_iff`, `Runtime.general_decode_iff`, `Runtime.decode_refines_ijson` | Public success agrees exactly with bounded acceptance in each profile. Successful decoding of the original bytes satisfies mandatory I-JSON requirements. |
 | `canonical_render_document`, `Runtime.indexed_root_renderable_decimals`, `Runtime.rendered_document_accepts`, `Runtime.encode_decode_roundtrip` | The canonical grammar reads the rendering of every indexed value, with exact decimals. If the bytes fit, the translated encoder writes the canonical rendering, preserves the buffer suffix and canonical decoding of the returned prefix recovers that same complete value. |
+| `Runtime.decode_dispatch_reads_bound`, `Runtime.decode_loop_child_prefix_reads_bound` | On either result, the initial skip, outer skips and dispatch, and final attempt take at most `2N + 2` byte-reader calls. Interior object-prefix skips and colon reads in the loop take at most the unread length plus two, including the last refusal. |
+| `Runtime.scan_string_trace`, `Runtime.StringScanTrace.work`, `Runtime.document_string_work`, `Runtime.document_refusal_string_work` | The translated quoted-string scanner tracks opening, scalar and terminal visits. Across the full document they total at most `N` on success and `N + 2*(S+2)` on refusal, with `S` the decoded string limit. |
+| `scan_number_work`, `scan_number_success_work`, `Runtime.document_number_work`, `Runtime.document_refusal_number_work` | The translated number loops count integer, fraction, exponent and endpoint comparison visits and their reads. Across full inputs, success takes at most `8N` visits and `10N` reads. Refusal takes at most `12N+4` visits and `15N` reads. |
+| `Runtime.literal_work_spec`, `Runtime.value_end_literal_work` | Translated literal reads compare at most five input/reference octet pairs per value, including a terminal mismatch. Input truncation before the loop uses zero comparisons. |
+
+`N` is the input length in bytes. These bounds account for work at the
+listed call sites. Numeric byte-read counts include reference bytes for
+endpoint comparisons and leave up to seven fixed scanner-wrapper probes
+per number outside the count. String counts are scanner dispatch attempts.
+UTF-8 continuation and hexadecimal reads inside a scalar attempt remain
+separate from that dispatch count. The implementation bounds those reads
+by the UTF-8 width and the four-hex-digit escape width.
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -433,11 +446,10 @@ is `proto-json-target/bench-comparison-index-acceptance.log`.
 | `8a0dc5036d` | Connect the grammar's scalar value to the returned index and check an exact array token trace. |
 | `cf729801b7` | Prove recursive wire-to-index agreement, bounded acceptance soundness and canonical uniqueness across the interface. |
 | `e54bf25d1e` | Prove scalar completeness and the translated reads and mutations used in a successful trace. |
+| `8bd6b561dc` | Prove full bounded decoder completeness, recursive canonical rendering and redecoding, and a nested translated round trip at exact limits. |
 
 ## Open
 
-1. Complete end-to-end scanner operation accounting. Outer attempt counts and
-   member-name comparison work, including terminal refusals, are proved.
-2. The workspace glob includes the crate without a members edit. Cargo
+1. The workspace glob includes the crate without a members edit. Cargo
    generates a lockfile entry for the new member. The root lockfile is outside
    this lane's permitted change scope.

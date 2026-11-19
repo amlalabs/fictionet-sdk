@@ -55,6 +55,21 @@ private def literalText : Kind → Slice U8
   | .True => Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 4#usize [116#u8, 114#u8, 117#u8, 101#u8])
   | _ => Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 0#usize [])
 
+/-- A null or Boolean value reads at most five input/reference octet
+pairs, including a terminal mismatch. The translated literal stage bypasses
+the comparison loop when the remaining input is too short. -/
+theorem value_end_literal_work {input : Slice U8} {start depth : Usize}
+    {limits : fictionet_proto_json.Limits} {mode : Spelling} {kind : Kind}
+    (literalKind : kind = .Null ∨ kind = .False ∨ kind = .True) (inside : start.val ≤ input.length) :
+    ∃ result text comparisons, parse.value_end input start kind depth limits mode = ok result ∧
+      parse.literal input start text = ok result ∧ LiteralWork input text start result comparisons ∧
+      comparisons ≤ 5 := by
+  obtain ⟨result, read, ⟨comparisons, trace⟩, _⟩ := ok_value (literal_work_spec input (literalText kind) start inside)
+  have width : (literalText kind).length ≤ 5 := by
+    rcases literalKind with rfl | rfl | rfl <;> decide
+  refine ⟨result, literalText kind, comparisons, ?_, read, trace, trace.bound.trans width⟩
+  rcases literalKind with rfl | rfl | rfl <;> simpa [parse.value_end, literalText, lift] using read
+
 private theorem fixed_value_ready {input : Slice U8} {start depth : Usize}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {token : Token}
     {word tail : List Char} {kind : Kind}
