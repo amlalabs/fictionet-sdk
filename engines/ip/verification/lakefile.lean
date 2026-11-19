@@ -186,5 +186,4 @@ package ipSpec where
 -- the shared Admission keyed rows, and their equivalence with them. Nothing
 -- imports it.
 @[default_target] lean_lib IpHistoryEquivalence
-@[default_target] lean_lib IpRustEmit4
 @[default_target] lean_lib IpRustProbe4
