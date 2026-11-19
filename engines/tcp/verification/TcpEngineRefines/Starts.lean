@@ -217,7 +217,8 @@ theorem heldFrom_clear {n : Nat} {l : List U64} {bytes : List U8} (hn : 0 < n)
 position 0, with room for every position the relation needs. -/
 theorem window_new_view (RECV RECV_WORDS : Usize) (hN : RECV.val = 64 * RECV_WORDS.val)
     (hW : 0 < RECV_WORDS.val) (small : RECV.val < 2 ^ 32) (t : TcpSpec.Tcb) (next : t.rcvNext = 0)
-    (ready : t.ready = []) (held : t.held = []) (base : U64) (hb : base.val = 2 ^ 32) :
+    (ready : t.ready = []) (held : t.held = []) (fin : t.peerFin = false) (base : U64)
+    (hb : base.val = 2 ^ 32) :
     ∃ w w', receive.Window.new RECV RECV_WORDS = ok w ∧ receive.Window.reset w base = ok w' ∧
       WindowView w' t := by
   obtain ⟨w, hw, sh, re, -, -, -⟩ := new_spec RECV RECV_WORDS hN hW
@@ -225,7 +226,7 @@ theorem window_new_view (RECV RECV_WORDS : Usize) (hN : RECV.val = 64 * RECV_WOR
   obtain ⟨w', hw', sh', re', start', ready', count'⟩ := reset_spec w sh re base
     (by simp only [U64.max, U64.numBits, UScalarTy.numBits]; omega)
   refine ⟨w, w', hw, hw', sh', re', ?_, ?_, ?_⟩
-  · simp only [nextPos, start', ready', hb, next]
+  · simp only [nextPos, start', ready', hb, next, fin, Bool.false_eq_true, ↓reduceIte]
     omega
   · simp [readyList, ready', ready]
   · rw [held]
@@ -314,7 +315,7 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
     simp only [st, sizes] at sl se rw rr rs
     obtain ⟨rb, hrb, hrbv⟩ := TableProofs.ok_of_spec receive_base_spec
     obtain ⟨w, w', hw, hw', wview⟩ := window_new_view RECV RECV_WORDS rr rw rs
-      (TcpSpec.initial (specConfig W SENT.val c) c.recovery) rfl rfl rfl rb hrbv
+      (TcpSpec.initial (specConfig W SENT.val c) c.recovery) rfl rfl rfl rfl rb hrbv
     obtain ⟨q, hq, qview⟩ := sent_new_view SENT se
     have hcast : (UScalar.cast .Usize c.send_capacity).val = c.send_capacity.val := by
       rw [UScalar.cast_val_eq]
@@ -339,15 +340,28 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
         simp [Tcp.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment.call_mut]))
     simp only [bind_ok, ↓reduceIte, hrc, ht, hw, hrb, hw', hq, hr, hbd, hipq, huserq, hfx, hdf]
     refine ⟨_, rfl, ⟨⟨trel, wview,
-      ⟨0, [], rview, qview, rfl, rfl, by simp [startOf, TcpSpec.initial]⟩, ?_, bview, by simp,
+      ⟨0, [], rview, qview, rfl, rfl, by simp [startOf, TcpSpec.initial],
+        by intro h; simp [startOf, TcpSpec.initial, TcpSpec.holdsSequence] at h⟩, ?_, bview, by simp,
       by simp, by simp [taken, startOf, TcpSpec.initial], rfl, rfl, rfl,
       by simp [startOf, TcpSpec.initial, TcpSpec.horizon]⟩,
       ⟨⟨[], ipv, rfl⟩, ⟨[], userv, rfl⟩⟩,
-      ⟨rfl, rfl, rfl, rfl, choice_new c, serves⟩, ⟨rfl, rfl⟩, rfl, ?_⟩, ?_⟩
+      ⟨rfl, rfl, rfl, rfl, choice_new c, serves⟩, ⟨rfl, rfl⟩, rfl, ?_, ?_⟩, ?_⟩
     · rw [rlen, hcast]
       rfl
     · intro h hh
       simp [startOf, TcpSpec.initial] at hh
+    · obtain ⟨-, -, -, sz⟩ := a
+      have cap := sz.send.1
+      refine ⟨by simp [startOf, TcpSpec.initial], ?_, by simp [startOf, TcpSpec.initial],
+        by simpa [startOf, TcpSpec.initial, specConfig] using cap, ?_,
+        by simp [startOf, TcpSpec.initial]⟩
+      · show TcpSpec.honoredWindow (TcpSpec.initial (specConfig W SENT.val c) c.recovery) < 2 ^ 32
+        unfold TcpSpec.honoredWindow TcpSpec.initial
+        refine Nat.max_lt.mpr ⟨?_, by simp⟩
+        dsimp only
+        split <;> omega
+      · simp only [startOf, TcpSpec.initial, specConfig]
+        omega
     · obtain ⟨vc, al, sz, -⟩ := a
       exact ⟨rfl, ⟨_, _, rfl⟩, vc, al, rfl, sz, rfl, rfl, rfl, rfl, rfl⟩
 

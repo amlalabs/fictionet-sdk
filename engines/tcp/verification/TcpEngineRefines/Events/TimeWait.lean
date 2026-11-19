@@ -29,10 +29,12 @@ theorem keep_val : control.KEEP.val = 7 := by unfold control.KEEP; rfl
 
 /-- RFC 9293 section 3.10.7.4: entering TIME-WAIT starts the 2 MSL timer
 and turns off every other timer of the connection but the keep-alive,
-pending and application rows. -/
+pending and application rows. It is entered only from a state that holds
+sequence space (`st`: FIN-WAIT-2, CLOSING, TIME-WAIT), so the send cursor keeps. -/
 theorem enter_time_wait_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
-    {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) :
+    {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
+    (st : TcpSpec.holdsSequence t.state = true) :
     ∃ s', rules.Tcp.enter_time_wait W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.enterTimeWait t) rel fx := by
   have r := mid.body.tcb
@@ -97,7 +99,7 @@ theorem enter_time_wait_mid (W : World B S)
         rw [rows]; exact h
       rtt := r.rtt.leave (by simp [TcpSpec.enterTimeWait]) }
   have k : Keeps t (TcpSpec.enterTimeWait t) := by constructor <;> rfl
-  refine ⟨_, ?_, mid_tcb mid r' k⟩
+  refine ⟨_, ?_, mid_tcb mid r' k (SendCursor.keep k fun _ => st)⟩
   unfold rules.Tcp.enter_time_wait
   simp only [hu, h1, h2, h3, h4, h5, bind_ok]
 

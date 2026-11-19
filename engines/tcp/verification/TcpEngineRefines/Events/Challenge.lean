@@ -55,7 +55,7 @@ theorem challenge_mid (W : World B S)
         { r with challengeStart := hn, challengeCount := by rw [honev]; rfl }
       have k : Keeps t { t with challengeStart := t.now, challengeCount := 0 + 1 } := by
         constructor <;> rfl
-      obtain ⟨s', h, -, m⟩ := emit_acknowledgment_mid W (mid_tcb mid r' k) scale room
+      obtain ⟨s', h, -, m⟩ := emit_acknowledgment_mid W (mid_tcb mid r' k (SendCursor.keep k fun h => h)) scale room
       refine ⟨s', h, ?_⟩
       simp only [TcpSpec.challenge, hf, decide_true, ↓reduceIte, hlim]
       exact m
@@ -69,7 +69,7 @@ theorem challenge_mid (W : World B S)
         constructor <;> rfl
       refine ⟨_, rfl, ?_⟩
       simp only [TcpSpec.challenge, hf, decide_true, ↓reduceIte, hlim, List.append_nil]
-      exact mid_tcb mid r' k
+      exact mid_tcb mid r' k (SendCursor.keep k fun h => h)
   · have hf' : ¬ e ≤ s.tcb.now := by rw [fresh]; exact hf
     simp only [hf', ↓reduceIte, bind_ok]
     by_cases hlim : t.challengeCount < t.challengeLimit
@@ -84,7 +84,7 @@ theorem challenge_mid (W : World B S)
       have k : Keeps t
           { t with challengeStart := t.challengeStart, challengeCount := t.challengeCount + 1 } := by
         constructor <;> rfl
-      obtain ⟨s', h, -, m⟩ := emit_acknowledgment_mid W (mid_tcb mid r' k) scale room
+      obtain ⟨s', h, -, m⟩ := emit_acknowledgment_mid W (mid_tcb mid r' k (SendCursor.keep k fun h => h)) scale room
       refine ⟨s', h, ?_⟩
       simp only [TcpSpec.challenge, hf, decide_false, Bool.false_eq_true, ↓reduceIte, hlim]
       exact m
@@ -100,7 +100,7 @@ theorem challenge_mid (W : World B S)
       refine ⟨_, rfl, ?_⟩
       simp only [TcpSpec.challenge, hf, decide_false, Bool.false_eq_true, ↓reduceIte, hlim,
         List.append_nil]
-      exact mid_tcb mid r' k
+      exact mid_tcb mid r' k (SendCursor.keep k fun h => h)
 
 #print axioms challenge_mid
 
