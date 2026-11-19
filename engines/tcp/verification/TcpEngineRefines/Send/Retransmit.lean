@@ -1,4 +1,5 @@
 import TcpEngineRefines.Contracts
+import TcpEngineRefines.Send.RenderAll
 import TcpEngineRefines.Send.Acknowledge
 import TcpEngineRefines.SettleReads
 import TcpEngineRefines.ReportCount
@@ -335,8 +336,10 @@ theorem mid_resent (W : World B S)
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
           deferred := b.deferred
+          deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           clock := b.clock
@@ -424,9 +427,9 @@ theorem retransmit_finish (W : World B S)
         Mid W s' a (resentTcb t out' p) [] (fx ++ [.segment (TcpSpec.render (resentTcb t out' p) p)]) := by
     intro o2 htm
     have m1 := mid_resent W mid rv hu hu2 htext shape out' q view flat packed o2 _ htm
-    obtain ⟨seg, s2, hrend, hsegv, -, -, m2⟩ :=
+    obtain ⟨seg, s2, hrend, hsegv, hex, hraw, m2⟩ :=
       render _ a n (resentTcb t out' p) fx base text (partE e i3 bud i4) p m1 ins rv prel pfits
-    obtain ⟨s3, hemit, -, m3⟩ := emit_mid W m2 seg room
+    obtain ⟨s3, hemit, -, m3⟩ := emit_mid W m2 seg room ⟨hex, hraw⟩
     refine ⟨s3, ?_, by rw [← hsegv]; exact m3⟩
     simp only [hrend, bind_ok]
     simp only [uncurry_apply_pair, hemit]
@@ -907,7 +910,7 @@ theorem poll_timeout (t : TcpSpec.Tcb) (c : TcpSpec.Choice)
 theorem backTcb_inside {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
     (c' : TcpSpec.Choice) : Inside c n (backTcb t c') := by
   obtain ⟨i, SS, YY, DD, side⟩ := h
-  exact ⟨i.keep i.wf ⟨rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl⟩ i.carried i.segments i.iss i.sack, SS, YY, DD,
+  exact ⟨i.keep i.wf ⟨rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl⟩ i.carried, SS, YY, DD,
     TcpSpec.SendReach.clearSacks_side t _ side rfl⟩
 
 /-- RFC 6298 sections 2.2 to 2.5: the RTO `Tcb::rto` schedules with, from
@@ -965,8 +968,10 @@ theorem mid_backoff (W : World B S)
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
           deferred := b.deferred
+          deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           clock := b.clock
@@ -1012,8 +1017,10 @@ theorem mid_queue (W : World B S)
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
           deferred := b.deferred
+          deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           clock := b.clock
@@ -1266,6 +1273,39 @@ theorem timeout_mid (W : World B S)
     simp only [hfront, hre, List.head?_cons, bind_ok, uncurry_apply_pair]
     exact heq
 
+/-! ## The contracts, over `render_of` -/
+
+/-- `RetransmitHeadContract`, word for word, with `render_of` (unit T5) as
+the render. Two facts of the spec TCB are named premises until `Inside`
+carries them: SND.WND.SCALE at most 14 (RFC 7323 section 2.3; TS2's
+`Tcb.ScaleWord`, which TS folds into `Carried`) and the head's count of
+transmissions below the u64 limit (TR's `Spent` change). Not counted until
+both are discharged. -/
+theorem retransmit_head_of (W : World B S)
+    (scale : ∀ c n t, Inside c n t → t.sendScale ≤ 14)
+    (count : ∀ c n t, Inside c n t →
+      ∀ x, t.outstanding.head? = some x → x.transmissions + 1 < 2 ^ 64) :
+    RetransmitHeadContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx mid ins room
+  have sc := scale _ _ _ ins
+  exact retransmit_head_mid W (render_of W) mid ins room (by omega) (count _ _ _ ins)
+
+/-- `TimeoutContract`, word for word, with `render_of` (unit T5) as the
+render. The two premises of `retransmit_head_of`, and the congestion MSS a
+16-bit value (TS2's `congestion.mss`, into `Carried` by TS), are named
+premises until `Inside` carries them. Not counted until all three are
+discharged. -/
+theorem timeout_of (W : World B S)
+    (scale : ∀ c n t, Inside c n t → t.sendScale ≤ 14)
+    (count : ∀ c n t, Inside c n t →
+      ∀ x, t.outstanding.head? = some x → x.transmissions + 1 < 2 ^ 64)
+    (mss : ∀ c n t, Inside c n t → t.congestion.mss ≤ 65535) :
+    TimeoutContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx mid ins h0 h1 h2 h3 h4 room
+  have sc := scale _ _ _ ins
+  exact timeout_mid W (render_of W) mid ins h0 h1 h2 h3 h4 room (by omega) (count _ _ _ ins)
+    (mss _ _ _ ins)
+
 #print axioms retransmitHead_cons
 #print axioms splitHead_flat
 #print axioms packed_splitHead
@@ -1279,5 +1319,7 @@ theorem timeout_mid (W : World B S)
 #print axioms mid_queue
 #print axioms timeout_rest
 #print axioms timeout_mid
+#print axioms retransmit_head_of
+#print axioms timeout_of
 
 end TcpEngineRefines
