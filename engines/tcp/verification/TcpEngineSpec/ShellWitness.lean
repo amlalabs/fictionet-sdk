@@ -164,7 +164,7 @@ theorem least_step (src : IssSource) (pair : SocketPair) :
   refine ⟨false, leastClocked pair, leastNagle pair, ?_, ?_, ?_, ?_⟩
   · rw [target0]
     exact Clock.rest (by rw [leastStart_deadlines]; intro d h; cases h)
-  · exact ⟨⟨live, rfl, room⟩, leastNagle pair, ⟨0, trivial, rfl⟩, .nil⟩
+  · exact ⟨⟨live, rfl, room⟩, leastNagle pair, ⟨0, trivial, trivial, rfl⟩, .nil⟩
   · intro _
     refine ⟨rfl, leastNagle pair, leastNagle pair, ?_, .stop ?_, rfl, rfl, rfl, ?_⟩
     · simp only [leastNagle_tcb_batch, leastNagle_tcb_quiet, Bool.false_eq_true, ↓reduceIte,
