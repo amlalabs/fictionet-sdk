@@ -378,6 +378,13 @@ fn testing() -> bool {
 
 pub use instructions::Counter;
 
+/// The allocations this thread has made so far, reallocations included:
+/// subtract two readings to count the allocations of a part of one call.
+#[must_use]
+pub fn allocations_made() -> u64 {
+    allocations::made()
+}
+
 mod allocations {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::cell::Cell;
@@ -395,7 +402,7 @@ mod allocations {
         made() - before
     }
 
-    fn made() -> u64 {
+    pub fn made() -> u64 {
         MADE.with(Cell::get)
     }
 

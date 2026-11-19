@@ -59,6 +59,7 @@ pub struct Counted<L> {
     pub layer: L,
     counter: Option<Counter>,
     calls: Cell<u64>,
+    allocations: Cell<u64>,
 }
 
 impl<L> Counted<L> {
@@ -68,6 +69,7 @@ impl<L> Counted<L> {
             layer,
             counter: None,
             calls: Cell::new(0),
+            allocations: Cell::new(0),
         }
     }
 
@@ -77,6 +79,7 @@ impl<L> Counted<L> {
             layer,
             counter: Counter::open(),
             calls: Cell::new(0),
+            allocations: Cell::new(0),
         }
     }
 
@@ -94,16 +97,29 @@ impl<L> Counted<L> {
     /// Runs `call` as this layer's work: work a world does by hand, such
     /// as the network's steps, is counted this way with `Counted<()>`.
     pub fn measure<R>(&self, call: impl FnOnce() -> R) -> R {
-        Self::run(self.counter.as_ref(), &self.calls, call)
+        Self::run(self.counter.as_ref(), &self.calls, &self.allocations, call)
     }
 
-    fn run<R>(counter: Option<&Counter>, calls: &Cell<u64>, call: impl FnOnce() -> R) -> R {
+    /// The allocations the layer's calls made so far, if counting.
+    pub fn allocations(&self) -> Option<u64> {
+        self.counter.as_ref().map(|_| self.allocations.get())
+    }
+
+    fn run<R>(
+        counter: Option<&Counter>,
+        calls: &Cell<u64>,
+        allocations: &Cell<u64>,
+        call: impl FnOnce() -> R,
+    ) -> R {
         match counter {
             Some(counter) => {
                 calls.set(calls.get() + 1);
+                let before = fictionet_bench_support::allocations_made();
                 counter.enable();
                 let result = call();
                 counter.disable();
+                let made = fictionet_bench_support::allocations_made() - before;
+                allocations.set(allocations.get() + made);
                 result
             }
             None => call(),
@@ -143,8 +159,11 @@ impl<T, L: SM<T>> SM<T> for Counted<L> {
             layer,
             counter,
             calls,
+            allocations,
         } = self;
-        Self::run(counter.as_ref(), calls, || layer.step(now, inputs))
+        Self::run(counter.as_ref(), calls, allocations, || {
+            layer.step(now, inputs)
+        })
     }
 }
 
@@ -154,26 +173,42 @@ impl<T, L: Source<T>> Source<T> for Counted<L> {
             layer,
             counter,
             calls,
+            allocations,
         } = self;
-        Self::run(counter.as_ref(), calls, || layer.next())
+        Self::run(counter.as_ref(), calls, allocations, || layer.next())
     }
 }
 
 impl<T, L: Holds<T>> Holds<T> for Counted<L> {
     fn holds(&self) -> bool {
-        Self::run(self.counter.as_ref(), &self.calls, || self.layer.holds())
+        Self::run(
+            self.counter.as_ref(),
+            &self.calls,
+            &self.allocations,
+            || self.layer.holds(),
+        )
     }
 }
 
 impl<T, L: Room<T>> Room<T> for Counted<L> {
     fn room(&self) -> bool {
-        Self::run(self.counter.as_ref(), &self.calls, || self.layer.room())
+        Self::run(
+            self.counter.as_ref(),
+            &self.calls,
+            &self.allocations,
+            || self.layer.room(),
+        )
     }
 }
 
 impl<L: Wake> Wake for Counted<L> {
     fn wake(&self) -> Option<Time> {
-        Self::run(self.counter.as_ref(), &self.calls, || self.layer.wake())
+        Self::run(
+            self.counter.as_ref(),
+            &self.calls,
+            &self.allocations,
+            || self.layer.wake(),
+        )
     }
 }
 
