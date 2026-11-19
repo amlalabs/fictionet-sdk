@@ -306,6 +306,7 @@ theorem Body.outputs {W : World B S}
   deferredExact := b.deferredExact
   retained := b.retained
   retainedExact := b.retainedExact
+  retainedFormed := b.retainedFormed
   options := b.options
   sentCapacity := b.sentCapacity
   clock := b.clock
@@ -818,6 +819,7 @@ theorem Body.release {W : World B S}
     exact filterMap_take_set_none _ _ _ p hp)
   retained := b.retained
   retainedExact := b.retainedExact
+  retainedFormed := b.retainedFormed
   options := b.options
   sentCapacity := b.sentCapacity
   clock := b.clock
@@ -1037,6 +1039,7 @@ theorem Body.clear_release {W : World B S}
   deferredExact := fun p hp => by simp [taken] at hp
   retained := b.retained
   retainedExact := b.retainedExact
+  retainedFormed := b.retainedFormed
   options := b.options
   sentCapacity := b.sentCapacity
   clock := b.clock

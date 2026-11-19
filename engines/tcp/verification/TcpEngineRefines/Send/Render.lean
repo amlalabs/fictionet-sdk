@@ -156,6 +156,46 @@ theorem render_empty_spec (W : World B S)
     rw [hplv, eq_comm, ← List.length_eq_zero_iff, ← rel.len, empty]
   exact render_of_span W s r scale rel ts span data
 
+/-- Rendering an empty entry builds an exact payload without SACK options. -/
+theorem render_empty_built (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14)
+    {base : Int} {text : List UInt8} {e : send.Sent} {sp : TcpSpec.Sent}
+    (rel : SentRel base text e sp) (empty : e.len.val = 0)
+    (fits : e.syn = true → e.start.val + 1 < 2 ^ 64)
+    {seg : types.Segment B}
+    (rendered : rules.Tcp.render W.asRef W.asMut W.clone W.services s e = ok (seg, s)) :
+    Built W.view seg := by
+  obtain ⟨sq, hsq, -⟩ := wire_spos _ _ rel.start
+  obtain ⟨rn, hrn, -⟩ := wire_rpos _ _ r.rcvNext
+  obtain ⟨w, hw, -⟩ := advertised_spec r scale
+  obtain ⟨o, ho, -⟩ := urgent_field_spec s.tcb r e.start
+  obtain ⟨m, hm, -⟩ := TableProofs.ok_of_spec (min64_spec 65535#u64 s.tcb.rcv_window)
+  have hb := state_is (y := types.State.SynSent) r.state
+  have hts : ∃ i, send.Sent.text_start e = ok i := by
+    unfold send.Sent.text_start
+    cases hs : e.syn
+    · exact ⟨_, rfl⟩
+    · obtain ⟨i, hi, -⟩ := TableProofs.ok_of_spec (U64.add_spec (x := e.start) (y := 1#u64)
+        (by have := fits hs; scalar_tac))
+      exact ⟨i, by simp only [↓reduceIte]; exact hi⟩
+  obtain ⟨i, hi⟩ := hts
+  have zero : e.len = 0#u64 := by scalar_tac
+  have ite_ok {α : Type} (b : Bool) (x y : α) :
+      (if b then ok x else ok y : Result α) = ok (if b then x else y) := by
+    cases b <;> rfl
+  unfold rules.Tcp.render at rendered
+  simp only [hb, hsq, hi, zero, send.Ranges.span, types.Payload.empty,
+    byte_stream.octets.Short.new, bind_ok, types.Options.absent, ite_ok] at rendered
+  cases hs : e.syn <;>
+    cases hst : decide (t.state = state types.State.SynSent) <;>
+    cases o <;>
+    simp only [decide_eq_true_eq, decide_eq_false_iff_not] at hst <;>
+    simp [hs, hst, hrn, hw, ho, hm, rules.message, lift, bind_ok,
+      ok.injEq, Prod.mk.injEq] at rendered <;>
+    obtain ⟨rfl, _⟩ := rendered <;>
+    simp [Built, Raw, PayloadExact, payload, octets, OctetsProofs.length]
+
 /-- RFC 9293 sections 3.8 and 3.10.7.4: a SYN entry carries no text
 (`start_syn` makes it with `len = 0`): the segment is the spec's
 `render t sp`, with MSS (MUST-14) and Window Scale when offered (RFC 7323
