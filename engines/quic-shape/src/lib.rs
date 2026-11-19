@@ -2282,12 +2282,9 @@ impl<A: Aead> Connection<A> {
         let at = write_stream_offset(packet, at, stream.offset);
         let at = write_varint(packet, at, stream.length_bytes);
         let take = stream.length_bytes as usize;
-        let mut i = 0;
-        while i < take {
-            packet[at + i] = data[i];
-            i += 1;
-        }
-        at + take
+        let end = at + take;
+        packet[at..end].copy_from_slice(&data[..take]);
+        end
     }
 
     /// Sends fresh 1-RTT STREAM bytes or a standalone FIN at the next

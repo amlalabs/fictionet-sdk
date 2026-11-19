@@ -14,7 +14,7 @@ public import FictionetEngineQuicShape.Groups.SendRefusal
 public import FictionetEngineQuicShape.Groups.Connection
 public import FictionetEngineQuicShape.Groups.Connection_confirmed
 public import FictionetEngineQuicShape.Groups.Connection_write_header_loop0
-public import FictionetEngineQuicShape.Groups.Connection_write_stream_frame_loop
+public import FictionetEngineQuicShape.Groups.stream_frame_type
 public import FictionetEngineQuicShape.Groups.padded_payload_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

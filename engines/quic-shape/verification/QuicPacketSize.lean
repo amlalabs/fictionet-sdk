@@ -136,30 +136,8 @@ returns the first octet after that encoding and retains the packet capacity. -/
     simpa [write_stream_offset, offsetBytes, zero, nonzero] using
       write_varint_extent packet start offset (by simpa [offsetBytes, nonzero] using room)
 
-private theorem stream_copy_extent (packet data : Slice U8) (start take i : Usize)
-    (dataRoom : take.val ≤ data.length) (packetRoom : start.val + take.val ≤ packet.length) :
-    Connection.write_stream_frame_loop packet data start take i
-      ⦃ out => out.length = packet.length ⦄ := by
-  generalize h : take.val - i.val = fuel
-  induction fuel using Nat.strong_induction_on generalizing packet i with
-  | h fuel ih =>
-    rw [Connection.write_stream_frame_loop.eq_1]
-    split
-    · rename_i more
-      have left : i.val < take.val := by scalar_tac
-      step as ⟨byte, _⟩
-      step as ⟨pos, hPos⟩
-      step as ⟨out, hOut⟩
-      step as ⟨next, hNext⟩
-      have same : out.length = packet.length := by simp [hOut]
-      apply WP.spec_mono (ih _ (by omega) out next (by omega) rfl)
-      intro final lengthEq
-      exact lengthEq.trans same
-    · simp
-
-/-- The actual translated writer advances by the exact STREAM frame size
-defined by the connection specification, for zero or nonzero offset. -/
-theorem write_stream_frame_extent {A : Type} (crypto : Aead A) (conn : Connection A)
+/-- The translated writer advances by the encoded frame size and copies the exact offered prefix. -/
+theorem write_stream_frame_bytes {A : Type} (crypto : Aead A) (conn : Connection A)
     (packet data : Slice U8) (start : Usize) (stream : SentStream) (row : Usize)
     (index : UScalar.cast .Usize stream.row = row) (inside : row.val < 16)
     (dataRoom : stream.length_bytes.val ≤ data.length)
@@ -167,7 +145,9 @@ theorem write_stream_frame_extent {A : Type} (crypto : Aead A) (conn : Connectio
       stream.offset.val stream.length_bytes.val ≤ packet.length) :
     conn.write_stream_frame crypto packet start stream data ⦃ out =>
       out.1.val = start.val + frameBytes (conn.streams.id.val[row.val]'(by simpa using inside)).val
-        stream.offset.val stream.length_bytes.val ∧ out.2.length = packet.length ⦄ := by
+        stream.offset.val stream.length_bytes.val ∧ out.2.length = packet.length ∧
+      ∀ i, i < stream.length_bytes.val →
+        out.2.val.getD (out.1.val - stream.length_bytes.val + i) 0#u8 = data.val.getD i 0#u8 ⦄ := by
   unfold Connection.write_stream_frame
   rw [stream_frame_type_spec]
   simp only [index, bind_ok, lift]
@@ -182,10 +162,48 @@ theorem write_stream_frame_extent {A : Type} (crypto : Aead A) (conn : Connectio
   step as ⟨afterLength, fourth, hAfterLength, hFourth⟩
   have castLength : (UScalar.cast .Usize stream.length_bytes).val = stream.length_bytes.val :=
     usize_of_u64 _ (by scalar_tac)
-  step with stream_copy_extent fourth data afterLength
-    (UScalar.cast .Usize stream.length_bytes) 0#usize (by omega) (by omega) as ⟨out, hOut⟩
   step as ⟨endPosition, hEnd⟩
-  exact ⟨by omega, by omega⟩
+  have destinationFits : endPosition.val ≤ fourth.length := by omega
+  have prefixFits : (UScalar.cast .Usize stream.length_bytes).val ≤ data.length := by omega
+  step with core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+    { start := afterLength, «end» := endPosition } fourth (by scalar_tac) destinationFits
+    as ⟨destination, replace, _, destinationLength, replacement⟩
+  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+    { «end» := UScalar.cast .Usize stream.length_bytes } data prefixFits
+    as ⟨source, sourceBytes, sourceLength⟩
+  have sameLength : destination.length = source.length := by
+    omega
+  step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 destination source sameLength
+    as ⟨copied, copyBytes⟩
+  have fourthSize : fourth.length = packet.length := by omega
+  refine ⟨by omega, by rw [replacement, Slice.setSlice!_length, fourthSize], ?_⟩
+  intro i hi
+  have position : endPosition.val - stream.length_bytes.val = afterLength.val := by omega
+  rw [position, replacement, Slice.setSlice!_val, List.getD, List.setSlice!_getElem?_middle]
+  · rw [copyBytes, sourceBytes, List.getElem?_slice]
+    · simp [List.getD]
+    · change (UScalar.cast .Usize stream.length_bytes).val ≤ data.length ∧
+        0 + (afterLength.val + i - afterLength.val) < (UScalar.cast .Usize stream.length_bytes).val
+      omega
+  · have copiedLength : copied.val.length = stream.length_bytes.val := by rw [copyBytes]; exact sourceLength.trans castLength
+    rw [copiedLength]
+    change afterLength.val ≤ afterLength.val + i ∧
+      afterLength.val + i - afterLength.val < stream.length_bytes.val ∧
+      afterLength.val + i < fourth.length
+    omega
+
+/-- The writer uses the connection specification's STREAM geometry at zero and nonzero offsets. -/
+theorem write_stream_frame_extent {A : Type} (crypto : Aead A) (conn : Connection A)
+    (packet data : Slice U8) (start : Usize) (stream : SentStream) (row : Usize)
+    (index : UScalar.cast .Usize stream.row = row) (inside : row.val < 16)
+    (dataRoom : stream.length_bytes.val ≤ data.length)
+    (room : start.val + frameBytes (conn.streams.id.val[row.val]'(by simpa using inside)).val
+      stream.offset.val stream.length_bytes.val ≤ packet.length) :
+    conn.write_stream_frame crypto packet start stream data ⦃ out =>
+      out.1.val = start.val + frameBytes (conn.streams.id.val[row.val]'(by simpa using inside)).val
+        stream.offset.val stream.length_bytes.val ∧ out.2.length = packet.length ⦄ := by
+  apply WP.spec_mono (write_stream_frame_bytes crypto conn packet data start stream row index inside dataRoom room)
+  exact fun _ h => ⟨h.1, h.2.1⟩
 
 private theorem padding_loop_extent (packet : Slice U8) (header numberBytes payload : Usize)
     (headerContainsNumber : numberBytes.val ≤ header.val)
@@ -276,6 +294,7 @@ theorem stream_flight_charge {A : Type} (crypto : Aead A) (conn : Connection A)
 #print axioms stream_payload_bytes_spec
 #print axioms stream_frame_type_spec
 #print axioms write_stream_frame_extent
+#print axioms write_stream_frame_bytes
 #print axioms padded_payload_extent
 #print axioms stream_flight_charge
 
