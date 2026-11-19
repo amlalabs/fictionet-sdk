@@ -234,3 +234,4 @@ package ipSpec where
 @[default_target] lean_lib IpRustFragmentable6
 @[default_target] lean_lib IpRustSendFragments6
 @[default_target] lean_lib IpRustFreshId6
+@[default_target] lean_lib IpFragmentsPlanned6
