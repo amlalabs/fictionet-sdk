@@ -190,17 +190,20 @@ trailers sites. Commits, in order:
   (`keyRoom sc a ≤ n` and `keyRoom sc a + keyRoom sc h ≤ n` for the
   scheme, the authority and each Host value).
 
-Fable round-12 finding, part 2 (open, with step 3.4): `RequestRoom` is a
-hypothesis of `classify_request_spec`, never to be left free in a step
-theorem. What discharges it: a bound `keyRoom S v ≤ 3 * |v| + 52`
-(`|percentNormalize v| ≤ |v|`; `|hostB x| ≤ 2 * |x| + 49`, the IPv6 form
-being at most 49 octets once `ipv6B`'s words are shown below 65536; the
-port arm adds ":" and at most `|p|` digits), and `|a| + |h| ≤ |octets|`
-for the values of two different fields (`decode` consumes each octet
-once). With scratch fixed at `new` to `3 * queued_output_byte_limit + 128`
-and `sendHeaders` field octets at most the output budget, `RequestRoom`
-follows. Received HEADERS (step 4): size scratch for the decoder's field
-budget too, or state the refusal branch.
+Fable round-12 finding, part 2: the lemma side is done (`c4b4b37ec0`, new
+file `Http2EngineRoom.lean`): `keyRoom_le` (`keyRoom S v ≤ 3 * |v| + 52`;
+`pn_length`, `hostB_length` with `ipv6B_lt` showing the IPv6 words
+16-bit, `keyB_length`, `decimal_toString_le`), `requestRoom_of`
+(`3 * |octets| + 128 ≤ n → RequestRoom (fieldsOf o l) n`; `decode_sum`,
+`two_values`), and `classify_request_sized`: `classify_request_spec` with
+`hsize : 3 * octets + 128 ≤ scratch.len` in place of `RequestRoom`. What
+is left of the finding is in step 3.4: `send_headers_steps` uses
+`classify_request_sized` and discharges `hsize`, `hmax` and `hsmax` from
+the engine invariant (scratch length fixed at `new` to `3 *
+queued_output_byte_limit + 128`, field octets at most the output budget,
+checked first, budgets at most 2^28), never as free hypotheses. Received
+HEADERS (step 4): size scratch for the decoder's field budget too (the
+larger of the two at `new`), or state the refusal branch.
 
 Techniques learned this round:
 - The translation's pure `let (a, b) := (x, y)` and the pair binds after
@@ -514,7 +517,7 @@ the kernel OOM killer stopped the gate's scope at 17:46:29 (journal:
 ("mathlib: running post-update hooks"), so `engines/http2/verification`
 and the three spec packages after it are reported as not passed. Same
 machine limit as rounds 9 to 13. At the round tip: `lake build --wfail` of
-the package (4533 jobs), `cargo xtask aeneas --check` (unchanged, no Rust
+the package (4536 jobs at `c4b4b37ec0`), `cargo xtask aeneas --check` (unchanged, no Rust
 changed), cargo test (33 passed), clippy (`--no-deps`, `-D warnings`) and
 fmt pass. No spec file changed, so `specs/endtoend` was not rebuilt. A
 gate that completes needs the coordinator's routing.
@@ -601,12 +604,10 @@ Corrections:
 Step 3 (`sendHeaders`, client side first), in this order:
 1. The classify law: done in round 14 for all three sites
    (`classify_response_spec`, `classify_trailers_spec`,
-   `classify_request_spec`; see "Round 14"). What it leaves to 3.4: the
-   bound that discharges `RequestRoom` (Fable round-12 finding, part 2,
-   recorded under "Round 14"): `keyRoom S v ≤ 3 * |v| + 52` and `|a| + |h|
-   ≤ |octets|` for two different fields' values, so that scratch of `3 *
-   octets + 128` is enough. Prove it before `send_headers_steps`; it is
-   pure spec-side Lean (no translation needed beyond `fieldsOf`).
+   `classify_request_spec`, and `classify_request_sized` with the scratch
+   bound; see "Round 14"). What it leaves to 3.4: discharge `hsize`,
+   `hmax`, `hsmax` from the engine's scratch and budget invariant (Fable
+   round-12 finding, part 2).
 2. Rust `Input::SendHeaders { stream, end_stream, octets, lengths }`
    (shared slices; `Input` gains a lifetime), the wire's field storage
    (a `Notices`-like pair of rings, octets and lengths, for
