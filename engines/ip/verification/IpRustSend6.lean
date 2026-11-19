@@ -21,7 +21,7 @@ successor for that packet, the engine's next hop and route cache
 (`NextHop`), fits and is related to the new engine state; an IPv6 packet
 takes no Identification, so the stream is unchanged. When it returns false
 the engine is unchanged and no successor of any packet `Emits6` admits
-through any next hop fits (`sendWhole6_fits_iff`). The commit is
+through any next hop fits (`sentWhole6_fits_iff`). The commit is
 `IpRustCommit`'s, which the IPv4 send shares.
 
 `send6_whole`: the engine's `send` on a `Sendable6` request (`sendable6_at`
@@ -73,13 +73,13 @@ theorem jumboField6_supplied (H pl : List UInt8) (hl : H.length = 40) (h6 : byte
 
 /-- The state after `Transition.send6` with octets `P`, next hop `hop` and
 route cache `routes`. -/
-def sendWhole6 (cfg : IpSpec.Config) (m : IpSpec.Machine) (P hop : List UInt8)
+def sentWhole6 (cfg : IpSpec.Config) (m : IpSpec.Machine) (P hop : List UInt8)
     (routes : List IpSpec.Route) : IpSpec.Machine :=
   { m with transmitted := m.transmitted ++ [⟨hop, P⟩], routes := routes,
            sent := m.record cfg true [P] }
 
-theorem sendWhole6_sentOne (cfg : IpSpec.Config) (m : IpSpec.Machine) (P hop : List UInt8)
-    (rs : List IpSpec.Route) : sendWhole6 cfg m P hop rs = sentOne cfg m true ⟨hop, P⟩ m.recent rs :=
+theorem sentWhole6_sentOne (cfg : IpSpec.Config) (m : IpSpec.Machine) (P hop : List UInt8)
+    (rs : List IpSpec.Route) : sentWhole6 cfg m P hop rs = sentOne cfg m true ⟨hop, P⟩ m.recent rs :=
   rfl
 
 /-- RFC 8200 3: every packet `Emits6` admits for one request has one
@@ -146,7 +146,7 @@ theorem nextHop6_same {cfg : IpSpec.Config} {m : IpSpec.Machine} {src dst : List
 
 /-- Every two choices of a whole IPv6 send fit alike: the packet `Emits6`
 admits and the next hop. -/
-theorem sendWhole6_fits_iff {cfg : IpSpec.Config} {m : IpSpec.Machine} {req : IpSpec.Send}
+theorem sentWhole6_fits_iff {cfg : IpSpec.Config} {m : IpSpec.Machine} {req : IpSpec.Send}
     (d16 : req.destination.length = 16)
     (fam : ∀ r ∈ m.routes, r.gateway.length = if r.ipv6 then 16 else 4)
     (defaults : ∀ g ∈ IpSpec.gateways cfg true, g.length = 16)
@@ -154,26 +154,26 @@ theorem sendWhole6_fits_iff {cfg : IpSpec.Config} {m : IpSpec.Machine} {req : Ip
     (ep : IpSpec.Emits6 m req p) (eq : IpSpec.Emits6 m req q)
     (n1 : IpSpec.NextHop cfg m true req.source req.destination req.tos h1 r1)
     (n2 : IpSpec.NextHop cfg m true req.source req.destination req.tos h2 r2) :
-    (sendWhole6 cfg m p h1 r1).Fits cfg ↔ (sendWhole6 cfg m q h2 r2).Fits cfg := by
+    (sentWhole6 cfg m p h1 r1).Fits cfg ↔ (sentWhole6 cfg m q h2 r2).Fits cfg := by
   obtain ⟨l1, l2, rows, cost⟩ := nextHop6_same d16 fam defaults n1 n2
   have len := emits6_same_length ep eq
   obtain ⟨rs, rl⟩ := record6_one_same cfg m p q len
-  have st : (sendWhole6 cfg m p h1 r1).storage = (sendWhole6 cfg m q h2 r2).storage := by
-    simp only [IpSpec.Machine.storage, sendWhole6, IpSpec.storageList_append_one, rs, cost, len, l1, l2]
+  have st : (sentWhole6 cfg m p h1 r1).storage = (sentWhole6 cfg m q h2 r2).storage := by
+    simp only [IpSpec.Machine.storage, sentWhole6, IpSpec.storageList_append_one, rs, cost, len, l1, l2]
   unfold IpSpec.Machine.Fits
   rw [st]
-  simp only [sendWhole6, List.length_append, List.length_singleton, rl, rows]
+  simp only [sentWhole6, List.length_append, List.length_singleton, rl, rows]
 
-/-- The storage of `sendWhole6`: the frame, the history and the route cache as
+/-- The storage of `sentWhole6`: the frame, the history and the route cache as
 they become. -/
-theorem sendWhole6_storage_sum (cfg : IpSpec.Config) (m : IpSpec.Machine) (p hop : List UInt8)
+theorem sentWhole6_storage_sum (cfg : IpSpec.Config) (m : IpSpec.Machine) (p hop : List UInt8)
     (rs : List IpSpec.Route) :
-    (sendWhole6 cfg m p hop rs).storage + IpSpec.storageList (fun p => p.bytes.length) m.sent +
+    (sentWhole6 cfg m p hop rs).storage + IpSpec.storageList (fun p => p.bytes.length) m.sent +
         IpSpec.storageList (fun r => r.destination.length + r.gateway.length) m.routes =
       m.storage + (1 + (hop.length + p.length)) +
         IpSpec.storageList (fun p => p.bytes.length) (m.record cfg true [p]) +
         IpSpec.storageList (fun r => r.destination.length + r.gateway.length) rs := by
-  simp only [IpSpec.Machine.storage, sendWhole6, IpSpec.storageList_append_one, IpSpec.Frame.nextHop,
+  simp only [IpSpec.Machine.storage, sentWhole6, IpSpec.storageList_append_one, IpSpec.Frame.nextHop,
     IpSpec.Frame.bytes]
   omega
 
@@ -828,12 +828,12 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
       if r = true then
         ∃ hop routes, IpSpec.NextHop (conf s.config Q S F H) m true req.source req.destination
             req.tos hop routes ∧
-          (sendWhole6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) ∧
-          Rel bytes s' (sendWhole6 (conf s.config Q S F H) m P hop routes) ∧ s'.ids = s.ids
+          (sentWhole6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) ∧
+          Rel bytes s' (sentWhole6 (conf s.config Q S F H) m P hop routes) ∧ s'.ids = s.ids
       else s' = s ∧ ∀ P' hop routes, IpSpec.Emits6 m req P' →
         IpSpec.NextHop (conf s.config Q S F H) m true req.source req.destination req.tos
           hop routes →
-        ¬ (sendWhole6 (conf s.config Q S F H) m P' hop routes).Fits (conf s.config Q S F H) := by
+        ¬ (sentWhole6 (conf s.config Q S F H) m P' hop routes).Fits (conf s.config Q S F H) := by
   have frameFor := fun next => frame_of6_spec bytes inst.coreconvertAsRefSelfSliceU8Inst next h
     body hb s.now src dst hs hd m req rs rd rtos rproto rhop hext hbody size supplied
   obtain ⟨fr0, -, -, -, emits0⟩ := frameFor h.destination
@@ -847,13 +847,13 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
   have every : ∀ P hop routes, IpSpec.Emits6 m req P →
       IpSpec.NextHop (conf s.config Q S F H) m true req.source req.destination req.tos hop
         routes →
-      ¬ (sendWhole6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) →
+      ¬ (sentWhole6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) →
       ∀ P' hop' routes', IpSpec.Emits6 m req P' →
         IpSpec.NextHop (conf s.config Q S F H) m true req.source req.destination req.tos
           hop' routes' →
-        ¬ (sendWhole6 (conf s.config Q S F H) m P' hop' routes').Fits (conf s.config Q S F H) :=
+        ¬ (sentWhole6 (conf s.config Q S F H) m P' hop' routes').Fits (conf s.config Q S F H) :=
     fun P hop routes e nh no P' hop' routes' e' nh' fits' =>
-      no ((sendWhole6_fits_iff d16 rel.routeFamily defaults e e' nh nh').mpr fits')
+      no ((sentWhole6_fits_iff d16 rel.routeFamily defaults e e' nh nh').mpr fits')
   -- The next hop.
   obtain ⟨o, ho, hop⟩ := next_hop_spec bytes inst s m rel h.source h.destination h.tos
     (by rw [hs, hd]; rfl)
@@ -960,10 +960,10 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     rw [hrcv]; rcases added with _ | r
     · simp
     · simp [IpSpec.storageList_append_one]
-  have st := sendWhole6_storage_sum (conf s.config Q S F H) m P (addr next)
+  have st := sentWhole6_storage_sum (conf s.config Q S F H) m P (addr next)
     (m.routes ++ (added.map route).toList)
   rw [routesCost, rel.storage, nlen] at st
-  have stv : (sendWhole6 (conf s.config Q S F H) m P (addr next)
+  have stv : (sentWhole6 (conf s.config Q S F H) m P (addr next)
       (m.routes ++ (added.map route).toList)).storage + evc.val =
         s.storage.val + charge.val := by
     omega
@@ -971,7 +971,7 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
   obtain ⟨txs, htx, hmtx, txin⟩ := rel.transmitted
   obtain ⟨xs, hxs, hmxs⟩ := rel.routes
   have bv : (conf s.config Q S F H).stateBudget = s.config.state_budget.val := rfl
-  have fitsIff : (sendWhole6 (conf s.config Q S F H) m P (addr next)
+  have fitsIff : (sentWhole6 (conf s.config Q S F H) m P (addr next)
       (m.routes ++ (added.map route).toList)).Fits (conf s.config Q S F H) ↔
       (s.storage.val - rel0.val + charge.val ≤ s.config.state_budget.val ∧
         m.transmitted.length + (1#u64 : U64).val ≤ Q.val ∧
@@ -982,19 +982,19 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     constructor
     · rintro ⟨g1, -, g3, -, -, -, -, -, g9, -⟩
       refine ⟨by rw [bv] at g1; omega, ?_, by simp, ?_⟩
-      · simp only [sendWhole6, List.length_append, List.length_singleton] at g3
+      · simp only [sentWhole6, List.length_append, List.length_singleton] at g3
         show _ + 1 ≤ _; exact g3
       · intro some
-        simp only [sendWhole6, List.length_append] at g9
+        simp only [sentWhole6, List.length_append] at g9
         rcases added with _ | r
         · simp at some
         · simp only [Option.map_some, Option.toList_some, List.length_singleton, conf] at g9
           omega
     · rintro ⟨g1, g3, -, g9⟩
       refine ⟨by rw [bv]; omega, f2, ?_, f4, f5, f6, f7, f8, ?_, f10⟩
-      · simp only [sendWhole6, List.length_append, List.length_singleton]
+      · simp only [sentWhole6, List.length_append, List.length_singleton]
         exact g3
-      · simp only [sendWhole6, List.length_append]
+      · simp only [sentWhole6, List.length_append]
         rcases added with _ | r
         · simpa using f9
         · have := g9 rfl; simp only [Option.map_some, Option.toList_some, List.length_singleton,
@@ -1029,7 +1029,7 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
       simp [hv]
     · simp only [↓reduceIte]
       refine ⟨addr next, m.routes ++ (added.map route).toList, nh, fitS, ?_, trivial⟩
-      rw [sendWhole6_sentOne, ← fview]
+      rw [sentWhole6_sentOne, ← fview]
       refine sent_rel bytes s m rel true (frame bytes fr) m.recent _ rts s.recent s.ids D q v
         ⟨xs ++ added.toList, hrts, by rw [hmxs, List.map_append]; rcases added <;> rfl⟩
         (nh.routes_nodup rel.oneRoute)
@@ -1040,8 +1040,8 @@ theorem transmit6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
           rcases List.mem_append.mp hf with hf | hf
           · exact txin f hf
           · rw [List.mem_singleton.mp hf]; exact fin⟩
-        ?_ (by rw [fview, ← sendWhole6_sentOne]; exact fitS)
-      rw [fview, ← sendWhole6_sentOne, hvv, rel0v]
+        ?_ (by rw [fview, ← sentWhole6_sentOne]; exact fitS)
+      rw [fview, ← sentWhole6_sentOne, hvv, rel0v]
       change _ = s.storage.val - evc.val + charge.val
       omega
   · -- Refused.
@@ -1408,7 +1408,7 @@ theorem send6_whole {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
       else s' = s ∧ ∀ P hop routes, IpSpec.Emits6 m (send bytes r) P →
         IpSpec.NextHop (conf s.config Q S F H) m true (send bytes r).source
           (send bytes r).destination (send bytes r).tos hop routes →
-        ¬ (sendWhole6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) := by
+        ¬ (sentWhole6 (conf s.config Q S F H) m P hop routes).Fits (conf s.config Q S F H) := by
   -- Clip the request to its buffers.
   obtain ⟨o, ho, _⟩ := held_clipped_spec bytes inst laws r.options
   obtain ⟨p, hp, _⟩ := held_clipped_spec bytes inst laws r.payload
@@ -1493,8 +1493,8 @@ end Send6
 end IpRust
 
 #print axioms IpRust.jumboField6_supplied
-#print axioms IpRust.sendWhole6_fits_iff
-#print axioms IpRust.sendWhole6_storage_sum
+#print axioms IpRust.sentWhole6_fits_iff
+#print axioms IpRust.sentWhole6_storage_sum
 #print axioms IpRust.write_head6_spec
 #print axioms IpRust.frame_of6_spec
 #print axioms IpRust.kept6_record
