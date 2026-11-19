@@ -3,9 +3,9 @@
 //! Byte parsing and unavailable message inputs are explicitly left incomplete.
 
 use fictionet_engine_http3::{
-    Capacity, CloseCause, Config, Critical, DecoderInstruction, Direction, Error, Event, Http3,
-    Lower, OpenRequest, PeerFrame, PeerSettings, Prefix, Refusal, Role, SettingsFrame, Setup,
-    Upper,
+    Capacity, CloseCause, Config, Critical, DecoderInstruction, Direction, EncoderInstruction,
+    Error, Event, Http3, Lower, OpenRequest, PeerFrame, PeerSettings, Prefix, Refusal, Role,
+    SettingsFrame, Setup, Upper,
 };
 
 type Engine = Http3<160, 64, 128>;
@@ -118,6 +118,16 @@ fn peer_uni(engine: &mut Engine, stream: u64, kind: u64) {
             stream,
             kind,
             stop_unknown: false,
+        },
+    );
+}
+
+fn encoder(engine: &mut Engine, stream: u64, instruction: EncoderInstruction) {
+    take(
+        engine,
+        Event::Encoder {
+            stream,
+            instruction,
         },
     );
 }
@@ -653,12 +663,13 @@ fn h3spec_over_long_frame() {
 // Source: h3spec HTTP3Error.hs; MUST send QPACK_ENCODER_STREAM_ERROR if a new dynamic table capacity value exceeds the limit [QPACK 4.3.1].
 // RFC 9204 section 4.3.1.
 #[test]
-#[ignore = "needs encoder instructions: add table capacity input"]
 fn h3spec_large_table_capacity() {
     let mut engine = engine(Role::Server);
     peer_uni(&mut engine, 2, 2);
     assert!(!engine.is_closed());
-    // Set capacity above the advertised maximum and require QPACK_ENCODER_STREAM_ERROR.
+    // The advertised maximum is 4096 (`config`).
+    encoder(&mut engine, 2, EncoderInstruction::SetCapacity(4097));
+    closed(&mut engine, Error::EncoderStream);
 }
 
 // Source: h3spec HTTP3Error.hs; MUST send H3_CLOSED_CRITICAL_STREAM if an encoder stream ends inside an instruction [QPACK 4.2].
@@ -1706,23 +1717,29 @@ fn quiche_uni_stream_local_counting() {
 // Source: quiche quiche/src/h3/mod.rs; close_qpack_stream_after_data.
 // RFC 9204 section 4.2.
 #[test]
-#[ignore = "needs encoder instructions: add encoder stream receive path"]
 fn quiche_close_qpack_stream_after_data() {
     let mut engine = engine(Role::Server);
     peer_uni(&mut engine, 2, 2);
-    // Supply the encoder octets before the terminal stream event.
-    // Continue with the unavailable source message input before checking its result.
+    // The source's encoder octet 0x00 is Duplicate 0 on an empty table. The
+    // reference does not decode encoder instructions and waits for FIN; RFC
+    // 9204 sections 2.2.3 and 4.3.4 make a reference to a missing entry a
+    // QPACK_ENCODER_STREAM_ERROR at once.
+    encoder(&mut engine, 2, EncoderInstruction::Duplicate(0));
+    closed(&mut engine, Error::EncoderStream);
 }
 
 // Source: quiche quiche/src/h3/mod.rs; reset_qpack_stream_after_data.
 // RFC 9204 section 4.2.
 #[test]
-#[ignore = "needs encoder instructions: add encoder stream receive path"]
 fn quiche_reset_qpack_stream_after_data() {
     let mut engine = engine(Role::Server);
     peer_uni(&mut engine, 2, 2);
-    // Supply the encoder octets before the terminal stream event.
-    // Continue with the unavailable source message input before checking its result.
+    // As in `quiche_close_qpack_stream_after_data`: the source's octet 0x00
+    // is Duplicate 0 on an empty table, which the reference does not decode.
+    // RFC 9204 sections 2.2.3 and 4.3.4 close the connection with
+    // QPACK_ENCODER_STREAM_ERROR before the reset arrives.
+    encoder(&mut engine, 2, EncoderInstruction::Duplicate(0));
+    closed(&mut engine, Error::EncoderStream);
 }
 
 // Source: quiche quiche/src/h3/mod.rs; qpack_data.
@@ -2984,11 +3001,14 @@ fn h3_qpack_decoder_test_duplicate_field() {
 // Source: h3 h3/src/qpack/decoder.rs; test_dynamic_table_size_update.
 // RFC 9204 section 4.3.
 #[test]
-#[ignore = "needs encoder instructions: add encoder stream receive path"]
 fn h3_qpack_decoder_test_dynamic_table_size_update() {
     let mut engine = engine(Role::Server);
     peer_uni(&mut engine, 2, 2);
-    // Apply the source representation or instruction when its input exists.
+    commands(&mut engine);
+    encoder(&mut engine, 2, EncoderInstruction::SetCapacity(25));
+    assert!(!engine.is_closed());
+    // A capacity change sends no decoder instruction (RFC 9204 section 4.4).
+    assert!(commands(&mut engine).is_empty());
 }
 
 // Source: h3 h3/src/qpack/decoder.rs; enc_recv_buf_too_short.

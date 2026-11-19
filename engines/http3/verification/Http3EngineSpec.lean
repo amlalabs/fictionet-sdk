@@ -4494,6 +4494,9 @@ integers stop at 2^64 - 1 (RFC 9204 sections 4.1.1 and 7.4, as for
 `Adapter.decoderLimits`). Neither loses an instruction an encoder may send:
 a capacity past the advertised maximum (below 2^62) and an index past the
 table's entries are QPACK_ENCODER_STREAM_ERROR either way (`applyEncoder`).
+`encoder_limits_read` (`Http3EngineSpec/EncoderLimits.lean`) states it: on
+the peer's encoder stream, the capped reader's fault gives the connection
+that `receiveEncoder` gives for the uncapped reader's instruction.
 String lengths and name indices keep the budget a fitting insertion needs. -/
 def encoderCap (m : Qpack.IntUse → Nat) : Qpack.IntUse → Nat
   | .capacity => min (m .capacity) (2 ^ 64 - 1)
