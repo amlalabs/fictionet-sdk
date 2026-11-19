@@ -355,7 +355,234 @@ theorem slot_search_loop {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
           Aeneas.Std.uncurry, socket_pair_same_spec, eq, decide_false, Bool.false_eq_true, hn, htr]
         exact hf
 
+/-- Slot membership is exactly membership in the abstract map. -/
+theorem held_mem_iff {H : Usize} (s : host.index.Hashed H) (e : host.SocketPair × Usize) :
+    e ∈ held s ↔ ∃ (j : Nat) (hj : j < H.val),
+      (s.slots.val[j]'(by simpa using hj)) = some e := by
+  simp only [held, List.mem_filterMap]
+  constructor
+  · rintro ⟨o, ho, he⟩
+    obtain ⟨j, hj, hjo⟩ := List.getElem_of_mem ho
+    refine ⟨j, by simpa using hj, ?_⟩
+    simpa only [hjo, id_eq] using he
+  · rintro ⟨j, hj, he⟩
+    exact ⟨some e, he ▸ List.getElem_mem (by simpa using hj), rfl⟩
+
+theorem map_row_of_mem {m : Map} (hd : m.pairs.Nodup) {p : host.SocketPair} {r : Usize}
+    (hm : (p, r) ∈ m) : m.row p = some r := by
+  induction m with
+  | nil => cases hm
+  | cons e m ih =>
+    obtain ⟨q, v⟩ := e
+    simp only [Map.pairs, List.map_cons, List.nodup_cons] at hd
+    rcases List.mem_cons.mp hm with he | hm
+    · cases he
+      simp [Map.row]
+    · have hne : p ≠ q := by
+        intro h
+        apply hd.1
+        exact List.mem_map.mpr ⟨(p, r), hm, h⟩
+      simp only [Map.row, List.lookup_cons, beq_eq_false_iff_ne.mpr hne]
+      exact ih hd.2 hm
+
+theorem map_row_none {m : Map} {p : host.SocketPair}
+    (hm : ∀ r, (p, r) ∉ m) : m.row p = none := by
+  apply List.lookup_eq_none_iff.mpr
+  intro e he
+  apply bne_iff_ne.mpr
+  intro hp
+  obtain ⟨q, r⟩ := e
+  change p = q at hp
+  subst q
+  exact hm r he
+
+theorem slot_search {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
+    (s : host.index.Hashed H) (hprobe : ProbeInvariant s) (p : host.SocketPair) :
+    ∃ found, host.index.Hashed.slot_of s p = ok found ∧ SearchResult s p found := by
+  obtain ⟨pos, hp, hpv, hpb⟩ := home_slot_spec pow s p
+  have path : SearchPath s p pos H.val := by
+    intro j hj r he
+    refine ⟨probeDistance_lt hpb hj, ?_⟩
+    intro i hi hd
+    apply hprobe j hj p r he i hi
+    simpa only [hpv] using hd
+  obtain ⟨found, hf, hs⟩ := slot_search_loop pow s p H.val pos 0#usize hpb (by simp) path
+  exact ⟨found, by simp only [host.index.Hashed.slot_of, hp, bind_ok, hf], hs⟩
+
+theorem hashed_find {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
+    (s : host.index.Hashed H) (m : Map) (rel : HashedRel H s m) (p : host.SocketPair) :
+    host.index.Hashed.find s p = ok (m.row p) := by
+  obtain ⟨found, hf, hs⟩ := slot_search pow s rel.probing p
+  cases found with
+  | none =>
+    have hm : m.row p = none := map_row_none (by
+      intro r he
+      obtain ⟨j, hj, he⟩ := (held_mem_iff s (p, r)).mp (rel.entries.mem_iff.mpr he)
+      exact hs j hj r he)
+    simp only [host.index.Hashed.find, hf, bind_ok, hm]
+  | some pos =>
+    obtain ⟨hp, r, he⟩ := hs
+    have hm : m.row p = some r := map_row_of_mem rel.distinct
+      (rel.entries.mem_iff.mp ((held_mem_iff s (p, r)).mpr ⟨pos.val, hp, he⟩))
+    simp only [host.index.Hashed.find, hf, bind_ok, array_read _ _ hp, he,
+      Aeneas.Std.uncurry, hm]
+
+/-- Insertion stops at an empty slot on the remaining probe path. -/
+theorem slot_insert_loop {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
+    (s : host.index.Hashed H) (p : host.SocketPair) (r : Usize) :
+    ∀ (left : Nat) (pos tries : Usize), pos.val < H.val →
+      tries.val + left = H.val →
+      (∃ (j : Nat) (hj : j < H.val),
+        (s.slots.val[j]'(by simpa using hj)) = none ∧
+        probeDistance H.val pos.val j < left) →
+      ∃ (dest : Usize) (hd : dest.val < H.val),
+        (s.slots.val[dest.val]'(by simpa using hd)) = none ∧
+        probeDistance H.val pos.val dest.val < left ∧
+        (∀ (i : Nat) (hi : i < H.val),
+          probeDistance H.val pos.val i < probeDistance H.val pos.val dest.val →
+          (s.slots.val[i]'(by simpa using hi)) ≠ none) ∧
+        host.index.Hashed.insert_loop s p r pos tries =
+          ok (true, { s with slots := s.slots.set dest (some (p, r)) }) := by
+  intro left
+  induction left with
+  | zero =>
+    intro pos tries hp ht witness
+    obtain ⟨j, hj, he, hd⟩ := witness
+    omega
+  | succ left ih =>
+    intro pos tries hp ht witness
+    have hy : tries < H := by rw [UScalar.lt_equiv]; omega
+    have hl : pos.val < s.slots.val.length := by simpa using hp
+    cases he : s.slots.val[pos.val] with
+    | none =>
+      refine ⟨pos, hp, he, by simp, ?_, ?_⟩
+      · intro i hi hd
+        simp only [probeDistance_self] at hd
+        omega
+      · rw [host.index.Hashed.insert_loop.eq_def]
+        simp only [hy, ↓reduceIte, array_read _ _ hp, he, bind_ok,
+          core.option.Option.is_none, Option.isNone, array_write _ _ _ hp]
+    | some e =>
+      obtain ⟨next, hn, hnv, hnb⟩ := after_slot_spec H pow pos hp
+      obtain ⟨tries', htr, htv⟩ := ok_of_spec (Usize.add_spec
+        (x := tries) (y := 1#usize) (by scalar_tac))
+      obtain ⟨j, hj, he', hd⟩ := witness
+      have hne : pos.val ≠ j := by
+        intro h; subst j; rw [he] at he'; cases he'
+      have hstep := probeDistance_step hp hj hne
+      obtain ⟨dest, hdest, hempty, hdist, path, hcall⟩ := ih next tries' hnb
+        (by simp at htv; omega) ⟨j, hj, he', by rw [hnv]; omega⟩
+      have hdne : pos.val ≠ dest.val := by
+        intro h
+        have : some e = (none : Option (host.SocketPair × Usize)) := by
+          simpa only [← h, he] using hempty
+        cases this
+      have hdstep := probeDistance_step hp hdest hdne
+      refine ⟨dest, hdest, hempty, by rw [hnv] at hdist; omega, ?_, ?_⟩
+      · intro i hi hpath
+        by_cases hpi : pos.val = i
+        · subst i
+          simp only [he, ne_eq, reduceCtorEq, not_false_eq_true]
+        · apply path i hi
+          have histep := probeDistance_step hp hi hpi
+          rw [hnv]
+          rw [hnv] at hdist
+          omega
+      · rw [host.index.Hashed.insert_loop.eq_def]
+        simp only [hy, ↓reduceIte, array_read _ _ hp, he, bind_ok,
+          core.option.Option.is_none, Option.isNone, hn, htr]
+        exact hcall
+
+theorem fill_permutation {α : Type} (slots : List (Option α)) (j : Nat)
+    (hj : j < slots.length) (empty : slots[j] = none) (e : α) :
+    ((slots.set j (some e)).filterMap id).Perm (e :: slots.filterMap id) := by
+  induction slots generalizing j with
+  | nil => simp at hj
+  | cons o slots ih =>
+    cases j with
+    | zero =>
+      simp only [List.getElem_cons_zero] at empty
+      subst o
+      simp
+    | succ j =>
+      have hjs : j < slots.length := by simpa using hj
+      have he : slots[j] = none := by simpa using empty
+      have hperm := ih j hjs he
+      cases o with
+      | none => simpa using hperm
+      | some x =>
+        simpa using (List.Perm.cons x hperm).trans (List.Perm.swap e x _)
+
+theorem vacant_slot {H : Usize} (s : host.index.Hashed H)
+    (small : (held s).length < H.val) :
+    ∃ (j : Nat) (hj : j < H.val), (s.slots.val[j]'(by simpa using hj)) = none := by
+  by_contra hn
+  have full : ∀ o ∈ s.slots.val, (id o).isSome := by
+    intro o ho
+    obtain ⟨j, hj, he⟩ := List.getElem_of_mem ho
+    cases o with
+    | none => exact False.elim (hn ⟨j, by simpa using hj, he⟩)
+    | some e => rfl
+  have hlen := List.filterMap_length_eq_length.mpr full
+  have hs : s.slots.val.length = H.val := s.slots.property
+  change (s.slots.val.filterMap id).length < H.val at small
+  omega
+
+theorem fill_relation {H : Usize} (s : host.index.Hashed H) (m : Map)
+    (rel : HashedRel H s m) (p : host.SocketPair) (r : Usize) (fresh : p ∉ m.pairs)
+    (room : m.length < H.val / 2) (dest : Usize) (hd : dest.val < H.val)
+    (empty : (s.slots.val[dest.val]'(by simpa using hd)) = none)
+    (path : ∀ (i : Nat) (hi : i < H.val),
+      probeDistance H.val (homeSlot s p) i < probeDistance H.val (homeSlot s p) dest.val →
+      (s.slots.val[i]'(by simpa using hi)) ≠ none) :
+    HashedRel H { s with slots := s.slots.set dest (some (p, r)) } ((p, r) :: m) := by
+  let s' : host.index.Hashed H := { s with slots := s.slots.set dest (some (p, r)) }
+  have hkeys (q : host.SocketPair) : homeSlot s' q = homeSlot s q := rfl
+  refine ⟨?_, ?_, by simp; omega, ?_⟩
+  · simpa only [held, Aeneas.Std.Array.set_val_eq] using
+      (fill_permutation s.slots.val dest.val (by simpa using hd) empty (p, r)).trans
+        (List.Perm.cons (p, r) rel.entries)
+  · simpa only [Map.pairs, List.map_cons, List.nodup_cons] using And.intro fresh rel.distinct
+  · intro j hj q v he i hi hpath
+    change s'.slots.val[j]'(by simpa using hj) = some (q, v) at he
+    change s'.slots.val[i]'(by simpa using hi) ≠ none
+    rw [hkeys] at hpath
+    have hi' : i < s.slots.val.length := by simpa using hi
+    have hj' : j < s.slots.val.length := by simpa using hj
+    change (s.slots.set dest (some (p, r))).val[j]'(by simpa using hj) = some (q, v) at he
+    change (s.slots.set dest (some (p, r))).val[i]'(by simpa using hi) ≠ none
+    simp only [Aeneas.Std.Array.set_val_eq, List.getElem_set] at he ⊢
+    by_cases hid : dest.val = i
+    · simp [hid]
+    · simp only [hid, ↓reduceIte]
+      by_cases hjd : dest.val = j
+      · simp only [hjd, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at he
+        obtain ⟨rfl, rfl⟩ := he
+        apply path i hi
+        simpa only [← hjd] using hpath
+      · simp only [hjd, ↓reduceIte] at he
+        exact rel.probing j hj q v he i hi hpath
+
+theorem hashed_insert {H : Usize} (pow : ∃ k, H.val = 2 ^ k)
+    (s : host.index.Hashed H) (m : Map) (rel : HashedRel H s m)
+    (p : host.SocketPair) (r : Usize) (fresh : p ∉ m.pairs) (room : m.length < H.val / 2) :
+    ∃ s', host.index.Hashed.insert s p r = ok (true, s') ∧
+      HashedRel H s' ((p, r) :: m) := by
+  obtain ⟨pos, hp, hpv, hpb⟩ := home_slot_spec pow s p
+  have small : (held s).length < H.val := by
+    rw [rel.entries.length_eq]
+    omega
+  obtain ⟨j, hj, hempty⟩ := vacant_slot s small
+  obtain ⟨dest, hd, hdempty, _, path, hcall⟩ := slot_insert_loop pow s p r H.val pos 0#usize hpb
+    (by simp) ⟨j, hj, hempty, probeDistance_lt hpb hj⟩
+  refine ⟨{ s with slots := s.slots.set dest (some (p, r)) }, ?_, ?_⟩
+  · simp only [host.index.Hashed.insert, hp, bind_ok, hcall]
+  · apply fill_relation s m rel p r fresh room dest hd hdempty
+    simpa only [hpv] using path
+
 #print axioms hash_total
 #print axioms hashed_empty
+#print axioms hashed_find
+#print axioms hashed_insert
 
 end TcpHostProofs
