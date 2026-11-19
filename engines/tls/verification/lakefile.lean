@@ -342,3 +342,6 @@ package tlsSpec where
 
 -- R6: quiet_client_position at a position of h3Service.
 @[default_target] lean_lib TlsQuietWalkWitness
+
+-- Decision 14: the exporter step exists under its old premises on reachable states.
+@[default_target] lean_lib TlsExporterEnabled
