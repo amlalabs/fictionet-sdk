@@ -602,14 +602,8 @@ theorem ReceiveRecordL.postHeld {c d : State} {r : TLSPlaintext} {effects : List
       unfold bumpRead; split <;> rfl
     exact delivered.postHeld framing ext retryRandom (rep.keep v f)
       (tinv.keep (fun g => ⟨f ▸ g, tv⟩)) (inv.keep (fun g => ⟨f ▸ g, pv⟩)) (f.trans running) snap
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    exact delivered.postHeld framing ext retryRandom
-      (rep.keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl)
-      (tinv.keep (fun g => ⟨g, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-      (inv.keep (fun g => ⟨g, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩)) running snap
   | badHeader _ _ _ _ _ _ _ abort => exact abort.postHeld inv snap
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.postHeld inv snap
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.postHeld inv snap
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.postHeld inv snap
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.postHeld inv snap
   | skip => exact inv.quiet rfl (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩) snap
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.postHeld inv snap

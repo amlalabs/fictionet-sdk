@@ -107,9 +107,6 @@ theorem ReceiveRecord.application_bound {w : Codec} {k : Crypto} {cfg : Config}
     have length := splitInner_length (by assumption)
     rw [origin.2.1]
     omega
-  case handshakeAlert =>
-    have origin := Deliver.application_origin (by assumption) member
-    cases origin.1
   all_goals first
     | exact False.elim ((Abort.noApplication (by assumption)) bytes early member)
     | simp at member
@@ -234,9 +231,6 @@ theorem ReceiveRecord.ordinary_authenticated {w : Codec} {k : Crypto} {cfg : Con
     have allowed := (Deliver.application_origin (by assumption) member).2.2.2 rfl
     unfold bumpRead at allowed
     split at allowed <;> simpa only [appAllowed] using allowed
-  case handshakeAlert =>
-    have origin := Deliver.application_origin (by assumption) member
-    cases origin.1
   all_goals first
     | exact False.elim ((Abort.noApplication (by assumption)) bytes false member)
     | simp at member
