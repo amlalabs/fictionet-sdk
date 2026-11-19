@@ -177,11 +177,9 @@ def reassembly.Ip.keep
                 last types.END
             | core.result.Result.Err _ =>
               ok { self with slots := l, slot_chain := chain }
-        let i2 ← self1.storage + added
-        let self2 ←
-          engine.Ip.release_storage bufferBufferInst
-            { self1 with storage := i2 } replaced
-        ok (true, self2)
+        let self2 ← engine.Ip.release_storage bufferBufferInst self1 replaced
+        let i2 ← self2.storage + added
+        ok (true, { self2 with storage := i2 })
       else ok (true, self)
 
 /-- [fictionet_engine_ip::reassembly6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::keep6]:
