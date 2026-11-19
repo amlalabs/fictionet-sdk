@@ -167,11 +167,11 @@ theorem fragment_charge6_spec (next : types.Address) (wire : U64) (kept : Bool)
 `C`, count `c` and length `L`. -/
 theorem plan6_ends_spec (plan : send6.Plan6) (j : U64) (C c L : Nat)
     (pc : plan.chunk.val = C) (pn : plan.count.val = c) (pl : plan.length.val = L)
-    (small : j.val * C + C ≤ 65535) (hjs : j.val < 65536) :
+    (small : j.val * C ≤ 65535) (next : j.val + 1 ≠ c → (j.val + 1) * C ≤ 65535)
+    (hjs : j.val < 65536) :
     (∃ a : U64, send6.Plan6.start plan j = ok a ∧ a.val = j.val * C) ∧
     ∃ b : U64, send6.Plan6.«end» plan j = ok b ∧
       b.val = if j.val + 1 = c then L else (j.val + 1) * C := by
-  have succ : (j.val + 1) * C = j.val * C + C := Nat.succ_mul _ _
   obtain ⟨a, ha, hav⟩ := ok_of_spec (U64.mul_spec (x := j) (y := plan.chunk) (by
     rw [pc]; scalar_tac))
   refine ⟨⟨a, ha, by rw [hav, pc]⟩, ?_⟩
@@ -185,7 +185,7 @@ theorem plan6_ends_spec (plan : send6.Plan6) (j : U64) (C c L : Nat)
     exact ⟨plan.length, by simp [e], by rw [ite_yes last, pl]⟩
   · have ne : ¬ i = plan.count := fun e => last (by rw [← pn, ← e, iv])
     obtain ⟨p, hp, hpv⟩ := ok_of_spec (U64.mul_spec (x := i) (y := plan.chunk) (by
-      rw [iv, pc]; scalar_tac))
+      have := next last; rw [iv, pc]; scalar_tac))
     exact ⟨p, by simp [ne, hp], by rw [hpv, iv, pc, ite_no last]⟩
 
 /-- The charge of fragment `j` of a plan: its transmit queue row (the next
@@ -203,7 +203,7 @@ theorem commit_fragments6_loop0_spec (next : types.Address) (pre fld len ch cnt 
     (history : Bool) (d : send.Dropped) (k C c L : Nat) (pk : pre.val = k) (pc : ch.val = C)
     (pn : cnt.val = c) (pl : len.val = L) (k65 : k ≤ 65535) (c65 : c ≤ 65535)
     (pieces : ∀ j, j < c → j * C < (if j + 1 = c then L else (j + 1) * C) ∧
-      (if j + 1 = c then L else (j + 1) * C) ≤ L ∧ j * C + C ≤ 65535 ∧ L ≤ 65535) :
+      (if j + 1 = c then L else (j + 1) * C) ≤ L) (L65 : L ≤ 65535) :
     ∀ (j : U64) (charge : U64), j.val ≤ c →
       charge.val + ((List.range' j.val (c - j.val)).map
         (cost6 next k C c L history d.new.val)).sum < 2 ^ 64 →
@@ -224,10 +224,11 @@ theorem commit_fragments6_loop0_spec (next : types.Address) (pre fld len ch cnt 
         rw [List.range'_succ]
       rw [range] at small ⊢
       simp only [List.map_cons, List.sum_cons] at small ⊢
-      obtain ⟨plt, ple, pbig, L65⟩ := pieces j.val lt
+      obtain ⟨plt, ple⟩ := pieces j.val lt
       obtain ⟨⟨a, ha, av⟩, ⟨b, hb, bv⟩⟩ := plan6_ends_spec
         { «prefix» := pre, field := fld, length := len, chunk := ch, count := cnt } j C c L
-        pc pn pl pbig (by omega)
+        pc pn pl (by by_cases h : j.val + 1 = c <;> simp only [h, ↓reduceIte] at plt ple <;> omega)
+        (fun nl => by rw [ite_no nl] at ple; omega) (by omega)
       obtain ⟨i5, hi5, i5v⟩ := add_ok send6.FRAGMENT_HEADERS pre (by
         rw [fragment_headers_eq, pk]; simp; omega)
       have i5v' : i5.val = 48 + k := by rw [i5v, fragment_headers_eq, pk]; rfl
