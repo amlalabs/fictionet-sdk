@@ -2,6 +2,7 @@
 //! channel opens, data, windows, requests and closing.
 
 use alloc::boxed::Box;
+use alloc::vec::Vec;
 
 use crate::engine::{
     Channel, Opening, PROTOCOL_ERROR, PendingGlobal, PendingRequest, Segment, Spare, Ssh,
@@ -312,8 +313,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.request_allowed(ch, r)
     }
 
-    /// Spends the X11 grant of a new X11 open.
-    fn spend_x11(&mut self, kind: &ChanType<B>, local_session: bool) {
+    /// RFC 4254 section 6.3: an X11 open spends the first unspent grant
+    /// of a session of the given side (`SshSpec.x11Grant`).
+    pub(crate) fn spend_x11(&mut self, kind: &ChanType<B>, local_session: bool) {
         let x11 = match kind {
             ChanType::X11 { .. } => true,
             _ => false,
@@ -523,7 +525,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     id,
                     width: dimension(*cols, *width),
                     height: dimension(*rows, *height),
-                    modes: Some(modes.clone()),
+                    modes: self.world.terminal_modes(modes),
                 });
             }
             ChanReq::WindowChange {
@@ -536,7 +538,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     id,
                     width: dimension(*cols, *width),
                     height: dimension(*rows, *height),
-                    modes: None,
+                    modes: Vec::new(),
                 });
             }
             _ => {}

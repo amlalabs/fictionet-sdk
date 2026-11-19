@@ -439,10 +439,18 @@ pub fn dimension(cells: u32, pixels: u32) -> Option<Dimension> {
     }
 }
 
+/// RFC 4254 section 8: one encoded terminal mode, an opcode and its
+/// argument.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TerminalMode {
+    pub opcode: u8,
+    pub argument: u32,
+}
+
 /// RFC 4252 sections 5, 8; RFC 4254 sections 4-8: notifications to the
-/// application. `Display` holds the DEBUG text as received and `Terminal`
-/// its terminal modes as received; the world's `filter_display` and
-/// `terminal_modes` give their meaning.
+/// application. `Display` holds the DEBUG text as received. `Terminal`
+/// holds the known terminal modes only, as the world's `terminal_modes`
+/// reads them (unknown modes are ignored).
 pub enum Notice<B> {
     Authenticated {
         user: B,
@@ -502,7 +510,7 @@ pub enum Notice<B> {
         id: u32,
         width: Option<Dimension>,
         height: Option<Dimension>,
-        modes: Option<B>,
+        modes: Vec<TerminalMode>,
     },
     Display {
         text: B,

@@ -115,6 +115,30 @@ noncomputable def crypto : Crypto where
 def parseU32 (b : Bytes) : Option UInt32 :=
   if b.length = 4 then some (UInt32.ofNat (beVal b)) else none
 
+/-- RFC 4254 section 8: each decoded mode takes five octets of the stream. -/
+theorem decodeModes_length : ∀ (b : Bytes) (l : List (UInt8 × UInt32)) (e : ModesEnd),
+    decodeModes b = .ok (l, e) → l.length ≤ b.length
+  | [], l, e, h => by simp [decodeModes] at h
+  | op :: r, l, e, h => by
+    unfold decodeModes at h
+    by_cases h0 : op = 0
+    · simp only [h0, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.1]; simp
+    by_cases h1 : 160 ≤ op
+    · simp only [h0, h1, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.1]; simp
+    simp only [h0, h1, ↓reduceIte] at h
+    match r, h with
+    | a :: b :: c :: d :: r', h =>
+      dsimp only at h
+      rcases hd : decodeModes r' with err | ⟨l', e'⟩
+      · rw [hd] at h; simp at h
+      · rw [hd] at h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        have := decodeModes_length r' l' e' hd
+        rw [← h.1]; simp; omega
+    | [], h | [_], h | [_, _], h | [_, _, _], h => simp at h
+
 noncomputable def codec : Codec where
   identificationBody := identBody
   identificationValid v := cdecide v.SendValid
@@ -128,6 +152,10 @@ noncomputable def codec : Codec where
   terminalModes b := match decodeModes b with
     | .ok (l, _) => l
     | .error _ => []
+  terminalModes_length b := by
+    cases h : decodeModes b with
+    | error _ => simp
+    | ok p => exact decodeModes_length b p.1 p.2 h
   filterDisplay b := b
 
 def algorithms : Algorithms :=

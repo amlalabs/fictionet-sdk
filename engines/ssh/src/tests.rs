@@ -15,7 +15,7 @@ use crate::ring::{Ordered, Ring, Slab};
 use crate::step::{Input, Observation, preamble_ok};
 use crate::types::{
     AuthMethod, AuthRequest, ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated,
-    Notice, TransportOutput,
+    Notice, TerminalMode, TransportOutput,
 };
 use crate::world::{Accounts, Bytes, Field, Forward, Group, World};
 
@@ -254,6 +254,25 @@ impl World<Buf> for TestWorld {
     }
     fn authorize_request(&self, _: &Buf, _: &ChanReq<Buf>) -> bool {
         true
+    }
+    /// RFC 4254 section 8: opcode-argument pairs up to TTY_OP_END or an
+    /// undefined opcode; this world knows the modes of the RFC's table.
+    fn terminal_modes(&self, modes: &Buf) -> Vec<TerminalMode> {
+        let known =
+            |op: u8| matches!(op, 1..=18 | 30..=41 | 50..=62 | 70..=75 | 90..=93 | 128 | 129);
+        let mut out = Vec::new();
+        for pair in modes.as_ref().chunks(5) {
+            if pair.len() < 5 || pair[0] == 0 || pair[0] >= 160 {
+                break;
+            }
+            if known(pair[0]) {
+                out.push(TerminalMode {
+                    opcode: pair[0],
+                    argument: u32::from_be_bytes([pair[1], pair[2], pair[3], pair[4]]),
+                });
+            }
+        }
+        out
     }
     fn environment_allowed(&self, _: &Buf) -> bool {
         true

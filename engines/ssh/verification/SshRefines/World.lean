@@ -187,6 +187,8 @@ noncomputable def worldOf (c : SshSpec.Config) : world.World Unit Octets Int Ssh
   supported_channel := fun _ k => ok (c.supportedChannel (chanType (modelOf c) k))
   authorize_open := fun _ user k => ok (c.authorizeOpen user.val (chanType (modelOf c) k))
   authorize_request := fun _ user r => ok (c.authorizeRequest user.val (chanReq (modelOf c) r))
+  terminal_modes := fun _ b => ok (vecOf (((c.codec.terminalModes b.val).filter
+    (fun x => c.knownTerminalMode x.1)).map fun x => ⟨u8Of x.1, u32Of x.2⟩))
   environment_allowed := fun _ label => ok (c.environmentAllowed label.val)
   privileges_dropped := fun _ => ok c.privilegesDropped
   signals_supported := fun _ => ok c.signalsSupported
@@ -304,6 +306,16 @@ theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Support
   supportedChannel := fun _ => rfl
   authorizeOpen := fun _ _ => rfl
   authorizeRequest := fun _ _ => rfl
+  terminalModes := fun b => ⟨_, rfl, by
+    have short : (((c.codec.terminalModes b.val).filter (fun x => c.knownTerminalMode x.1)).map
+        fun x => (⟨u8Of x.1, u32Of x.2⟩ : types.TerminalMode)).length ≤ Usize.max := by
+      rw [List.length_map]
+      exact le_trans (List.length_filter_le _ _)
+        (le_trans (c.codec.terminalModes_length b.val) b.property)
+    have same : (mode ∘ fun x : UInt8 × UInt32 => (⟨u8Of x.1, u32Of x.2⟩ : types.TerminalMode)) =
+        id := funext fun _ => rfl
+    rw [vecOf_val short, List.map_map, same, List.map_id]
+    rfl⟩
   environmentAllowed := fun _ => rfl
   privilegesDropped := rfl
   signalsSupported := rfl

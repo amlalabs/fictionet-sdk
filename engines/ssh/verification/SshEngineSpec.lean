@@ -311,6 +311,9 @@ structure Codec where
   boundPortData : UInt32 → Bytes
   parseBoundPort : Bytes → Option UInt32
   terminalModes : Bytes → List (UInt8 × UInt32)
+  /-- RFC 4254 section 8: each encoded mode is an opcode byte and a uint32
+  argument, so the modes read from a string are no more than its octets. -/
+  terminalModes_length : ∀ b, (terminalModes b).length ≤ b.length
   filterDisplay : Bytes → Bytes
 
 /-- RFC 4253 section 6.1, RFC 4254 section 5.2: use canonical encoded
