@@ -1,6 +1,7 @@
 import TcpEngineRefines.FinishScan
 import TcpEngineRefines.QueueSegment
 import TcpEngineRefines.Send.Record
+import TcpEngineRefines.Trunk.FinishSegment
 import TcpEngineSpec.SackHistory
 import TcpEngineSpec.Decorate
 
@@ -232,6 +233,12 @@ def FinishSegmentSpec (W : World B S)
         (TcpSpec.recordSegment t (segment W.view p'), fx ++ [.segment (segment W.view p')])) ∧
       Body W { s with tcb := tc, sent := sr } (TcpSpec.recordSegment t (segment W.view p'))
 
+/-- T1's `finish_segment_spec` proves it. -/
+theorem finishSegmentSpec_holds (W : World B S) :
+    FinishSegmentSpec W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  fun _ _ _ body serves pos above hist _ _ chain hlo hhi high _ _ _ br p raw exact short sent =>
+    finish_segment_spec W body serves pos above hist chain hlo hhi high br p raw exact short sent
+
 /-- What a staged or released segment brings to `finish_segment` and
 `queue_segment`: no SACK option yet, its text exact and below `2^33` octets,
 and SND.NXT at least `2^32` if it has sequence space and is not a reset. -/
@@ -324,7 +331,6 @@ theorem Out.segment {W : World B S} {t0 st : TcpSpec.Tcb} {ip0 : List TcpSpec.Ip
 fold steps, the engine stays related, IP's queue gets the spec's send
 request, and the ACK test is `carriesAck` of the decorated segment. -/
 theorem segment_step (W : World B S)
-    (fs : FinishSegmentSpec W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     {st t0 : TcpSpec.Tcb} (start : Start st) {base0 : Int} {text0 : List UInt8} {b : rules.Before}
     (br : BeforeRel base0 text0 b t0)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {u : TcpSpec.Tcb}
@@ -352,7 +358,7 @@ theorem segment_step (W : World B S)
     rw [k.rcvNext]
     exact (start.near e he).1
   obtain ⟨lo, hi, chain, hlo, hhi⟩ := start.chain
-  obtain ⟨tc, sr, p', hfin, hpl, hstep, body'⟩ := fs s u t0 g.body g.serves pos above g.hist lo hi
+  obtain ⟨tc, sr, p', hfin, hpl, hstep, body'⟩ := finishSegmentSpec_holds W s u t0 g.body g.serves pos above g.hist lo hi
     (by rw [k.outstanding]; exact chain) (by rw [k.sndUna]; exact hlo) hhi
     (by rw [k.sndNext]; exact start.high) base0 text0 b br p ok'.raw ok'.exact ok'.short
     (by rw [k.sndNext]; exact ok'.sent)
@@ -452,7 +458,6 @@ to the TCB the fold reaches, the queues hold `enqueue`'s items for what it
 emitted, and the `acked` it returns is `finalize`'s. The room premises count
 `enqueue`'s items for the kept effects. -/
 theorem finish_effects_loop2_spec (W : World B S)
-    (fs : FinishSegmentSpec W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     {st t0 : TcpSpec.Tcb} (start : Start st) {base0 : Int} {text0 : List UInt8} {b : rules.Before}
     (br : BeforeRel base0 text0 b t0) (pg : Bool) (ip0 : List TcpSpec.IpOutput)
     (user0 : List TcpSpec.Effect) :
@@ -572,7 +577,7 @@ theorem finish_effects_loop2_spec (W : World B S)
           TcpSpec.plainUser, List.length_nil, Nat.zero_add] at rip ruser
         let s1 := { s with fx := back none }
         obtain ⟨tc, sr, p', q, o, hfin, hqs, hack, hstep, g2, hq', hout⟩ :=
-          segment_step W fs start br (s := s1) (g.outlets s.ip s.user (back none)) hip
+          segment_step W start br (s := s1) (g.outlets s.ip s.user (back none)) hip
             (by omega) acc p sok
         have out2 := out.segment o (segment W.view p') hout
         let s3 := { { s1 with tcb := tc, sent := sr } with ip := q }
