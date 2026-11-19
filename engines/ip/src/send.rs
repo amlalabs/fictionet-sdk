@@ -707,6 +707,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Some(false) => return self.refuse_first(),
             None => return false,
         }
+        // `Transition.emitIcmpTooLarge`: an IPv4 message too large to go
+        // whole and not marked to go in fragments goes back up refused.
+        if self.first_too_large() {
+            return self.refuse_first();
+        }
         let encoded = match self.encode_first() {
             Some(encoded) => encoded,
             None => return false,
@@ -774,6 +779,22 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
         }
         self.next_hop(&o.source, &o.destination, o.tos).is_some()
+    }
+
+    /// Whether the oldest waiting message is an IPv4 one that does not fit
+    /// EMTU_S whole and is not marked to go in fragments
+    /// (`Transition.emitIcmpTooLarge`); false when nothing waits.
+    fn first_too_large(&self) -> bool {
+        match self.icmp.get(0) {
+            Some(o) => {
+                if o.fragment {
+                    false
+                } else {
+                    !self.goes_whole(o, 8 + o.message.data.len())
+                }
+            }
+            None => false,
+        }
     }
 
     /// The request a waiting message with no route stands for
@@ -845,7 +866,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     fn encode_icmp(&self, o: &IcmpOutgoing<B>) -> Option<Encoded<B>> {
         let size = 8 + o.message.data.len();
         let ipv6 = o.destination.is_v6();
-        let error6 = ipv6 & (o.message.kind >= 1) & (o.message.kind <= 4);
+        // RFC 4443 2.1: the ICMPv6 error messages are the types 0 to 127
+        // (`IpSpec.IcmpOutgoing.error6`).
+        let error6 = ipv6 & (o.message.kind < 128);
         let whole = if ipv6 {
             self.goes_whole6(o, size)
         } else {
