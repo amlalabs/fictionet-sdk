@@ -138,8 +138,7 @@ public import FictionetEngineIp.Groups.engine_Ip_marks_loop
 public import FictionetEngineIp.Groups.engine_Ip_failed_at_is
 public import FictionetEngineIp.Groups.send_Ip_redirect_freeing_loop
 public import FictionetEngineIp.Groups.walk6_HeaderStep
-public import FictionetEngineIp.Groups.walk6_passed_header
-public import FictionetEngineIp.Groups.walk6_upper_header_size
+public import FictionetEngineIp.Groups.walk6_byte_after
 public import FictionetEngineIp.Groups.send6_SplitStep
 public import FictionetEngineIp.Groups.send6_Plan6
 public import FictionetEngineIp.Groups.send6_FRAGMENT_HEADERS

@@ -76,6 +76,18 @@ enum WalkStep {
     Done(Walk),
 }
 
+/// Octet `k` after `at` (`byteAt p (at + k)`: zero past the end), read
+/// without forming `at + k`, which could pass `usize::MAX` on a 32-bit
+/// target when `at` is near the end of the address space.
+fn byte_after(p: &[u8], at: usize, k: usize) -> u8 {
+    if at < p.len() {
+        if k < p.len() - at {
+            return p[at + k];
+        }
+    }
+    0
+}
+
 /// Octets `at .. at + 4` most significant first, those from `end` on read
 /// as zero.
 fn be32_before(p: &[u8], at: usize, end: usize) -> u32 {
@@ -226,11 +238,13 @@ fn option_step(
     if kind == 0 {
         return OptionStep::Next(at + 1);
     }
+    // `at < finish`, so `at + 1` and, once the option fits, `next` stay
+    // within `finish`: the comparison is by subtraction.
     let length = byte_at(p, at + 1);
-    let next = at + 2 + length as usize;
-    if finish < next {
+    if finish - at < 2 + length as usize {
         return OptionStep::Done(OptionWalk::Discard);
     }
+    let next = at + 2 + length as usize;
     // RFC 2711 2: Router Alert carries two octets.
     if (kind == 5) & hop_by_hop {
         if length != 2 {
@@ -304,7 +318,7 @@ fn fragment_step(p: &[u8], limit: usize, position: usize, field: usize) -> WalkS
             exempt: false,
         });
     }
-    if limit < position + 8 {
+    if (position > limit) || (limit - position < 8) {
         return WalkStep::Done(Walk::Truncated);
     }
     if (be16(p, position + 2) / 8 == 0) & (byte_at(p, position) == 0) {
@@ -357,10 +371,12 @@ impl Config {
         position: usize,
         order: Order,
     ) -> WalkStep {
-        let length = 8 + 8 * byte_at(p, position + 1) as usize;
+        let length = 8 + 8 * byte_after(p, position, 1) as usize;
         let missing = missing_jumbo(p, nh, order);
         let bound = if missing { p.len() } else { limit };
-        if bound < position + length {
+        // By subtraction: past this check `position + length` is at most
+        // `bound`, so every later sum stays below it.
+        if (position > bound) || (bound - position < length) {
             if missing {
                 return WalkStep::Done(Walk::Problem {
                     code: 0,
@@ -458,13 +474,14 @@ impl Config {
         order: Order,
     ) -> Walk {
         let multicast = byte_at(p, 24) == 255;
-        let mut left = limit + 1;
+        // `limit + 1` steps (`walkFrom`'s fuel), counted without forming
+        // `limit + 1`: a step, then one of `limit` more.
+        let mut left = limit;
         let mut header = nh;
         let mut at = position;
         let mut named = field;
         let mut place = order;
-        while left > 0 {
-            left -= 1;
+        loop {
             match self.walk_step(p, limit, multicast, header, at, named, place) {
                 WalkStep::Next {
                     nh: next,
@@ -478,8 +495,11 @@ impl Config {
                 }
                 WalkStep::Done(result) => return result,
             }
+            if left == 0 {
+                return Walk::Discard;
+            }
+            left -= 1;
         }
-        Walk::Discard
     }
 }
 
@@ -489,7 +509,7 @@ impl Config {
 /// and ICMPv6 8).
 fn upper_header_size(area: &[u8], nh: u8, at: usize) -> usize {
     if nh == 6 {
-        let offset = 4 * (byte_at(area, at + 12) >> 4) as usize;
+        let offset = 4 * (byte_after(area, at, 12) >> 4) as usize;
         return if offset > 20 { offset } else { 20 };
     }
     if (nh == 17) | (nh == 50) | (nh == 58) {
@@ -512,10 +532,10 @@ fn passed_header(area: &[u8], nh: u8, at: usize) -> usize {
         return 8;
     }
     if nh == 51 {
-        return 4 * (byte_at(area, at + 1) as usize + 2);
+        return 4 * (byte_after(area, at, 1) as usize + 2);
     }
     if (nh == 0) | (nh == 43) | (nh == 60) {
-        return 8 * (byte_at(area, at + 1) as usize + 1);
+        return 8 * (byte_after(area, at, 1) as usize + 1);
     }
     0
 }
@@ -539,9 +559,10 @@ fn header_step(p: &[u8], limit: usize, nh: u8, position: usize) -> HeaderStep {
     if size == 0 {
         let area = &p[..limit];
         let upper = upper_header_size(area, nh, position);
-        return HeaderStep::Done(position + upper <= limit);
+        return HeaderStep::Done(upper <= limit - position);
     }
-    if (position + 2 > limit) | (position + size > limit) {
+    // `position <= limit` here: the comparisons are by subtraction.
+    if (limit - position < 2) | (limit - position < size) {
         return HeaderStep::Done(false);
     }
     if nh == 51 {
@@ -559,6 +580,11 @@ fn header_step(p: &[u8], limit: usize, nh: u8, position: usize) -> HeaderStep {
 /// `fragment` holds every header through the upper-layer header
 /// (`IpSpec.headersIncluded`). `limit` is at most the packet's length.
 pub(crate) fn headers_included(p: &[u8], limit: usize, fragment: usize) -> bool {
+    // Past `limit` the walk finds nothing (`firstHeaderEnd`'s first test);
+    // checked here so that `fragment + 8` is not formed when it would be.
+    if (fragment > limit) || (limit - fragment < 8) {
+        return false;
+    }
     headers_end(p, limit, byte_at(p, fragment), fragment + 8)
 }
 
@@ -567,11 +593,11 @@ pub(crate) fn headers_included(p: &[u8], limit: usize, fragment: usize) -> bool 
 /// every header through the upper-layer header lies within `limit`. A
 /// source checks its first fragment with it before sending (RFC 7112 5).
 pub(crate) fn headers_end(p: &[u8], limit: usize, first: u8, start: usize) -> bool {
-    let mut left = limit + 1;
+    // `limit + 1` steps, counted without forming `limit + 1`.
+    let mut left = limit;
     let mut nh = first;
     let mut at = start;
-    while left > 0 {
-        left -= 1;
+    loop {
         match header_step(p, limit, nh, at) {
             HeaderStep::Next { nh: next, position } => {
                 nh = next;
@@ -579,6 +605,9 @@ pub(crate) fn headers_end(p: &[u8], limit: usize, first: u8, start: usize) -> bo
             }
             HeaderStep::Done(found) => return found,
         }
+        if left == 0 {
+            return false;
+        }
+        left -= 1;
     }
-    false
 }
