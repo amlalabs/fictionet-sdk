@@ -131,11 +131,11 @@ export TcpSpec (Positions)
 
 /-- A payload whose length fields count exactly the octets its view shows:
 true of every segment the engine builds (a range inside its buffer, or a
-short copy). -/
+short copy). Each part fits a `usize`; their sum need not, so the engine
+reads the whole length wide (`Payload::wide_len`). -/
 def PayloadExact (view : B → Slice U8) (p : types.Payload B) : Prop :=
   (OctetsProofs.length p.first).val = (octets view p.first).length ∧
-  (OctetsProofs.length p.second).val = (octets view p.second).length ∧
-  (payload view p).length ≤ Usize.max
+  (OctetsProofs.length p.second).val = (octets view p.second).length
 
 /-- A segment before `decorate`: no SACK option yet. -/
 def Raw (p : types.Segment B) : Prop :=
