@@ -617,6 +617,46 @@ fn a_send_goes_out_as_the_spec_describes() {
 }
 
 #[test]
+fn a_send_range_past_its_buffer_sends_the_octets_it_reaches() {
+    let mut e = engine();
+    let data: Vec<u8> = (0..40).collect();
+    // (start, end) of the payload range, and the octets that go out.
+    let cases: [(usize, usize, &[u8]); 4] = [
+        (10, 100, &data[10..]),
+        (50, 100, &[]),
+        (30, 20, &[]),
+        (5, 15, &data[5..15]),
+    ];
+    for (start, end, sent) in cases {
+        let request = Send {
+            source: Address::V4(u32::from_be_bytes(HOST4)),
+            destination: Address::V4(u32::from_be_bytes([192, 0, 2, 2])),
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: true,
+            options: Held {
+                buf: buf(Vec::new()),
+                span: fictionet_codec::parse::Span { start: 3, end: 9 },
+            },
+            payload: Held {
+                buf: buf(data.clone()),
+                span: fictionet_codec::parse::Span { start, end },
+            },
+            receiver_limit: None,
+            initializing: false,
+        };
+        assert!(e.step(Message::Send(request)));
+        let frame = e.take_transmitted().unwrap();
+        let bytes = frame_bytes(&frame);
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        assert_eq!(ip.header().ihl(), 5);
+        assert_eq!(ip.payload().payload, sent);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+#[test]
 fn non_atomic_sends_never_repeat_an_identification_within_its_lifetime() {
     // An engine with a 1024-entry history is larger than a test thread's stack.
     let run = std::thread::Builder::new()
