@@ -97,3 +97,7 @@ package quicConnectionProofs where
 
 -- RFC 9002 section 7.6.2: a loss interval before the first RTT sample and one after.
 @[default_target] lean_lib QuicConnCongestionWitness
+
+-- RFC 9001 sections 5.3 and 5.4: the seal at the protection boundary (review
+-- 1441 QUIC-H1).
+@[default_target] lean_lib QuicConnSeal
