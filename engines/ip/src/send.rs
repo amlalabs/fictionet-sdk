@@ -1417,7 +1417,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// releases in the same step. Changes nothing when it does not send them:
     /// `Unplanned` when there is no next hop, no plan within EMTU_S or more
     /// fragments than the transmit queue has rows, else
-    /// `Busy` (no Identification free, no room).
+    /// `Busy` (no data, no Identification free, no room).
     fn transmit_fragments(
         &mut self,
         head: Head,
@@ -1475,7 +1475,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let first_room = fragment_room(emtu, first_end);
         let later_room = fragment_room(emtu, later_end);
         // The first fragment holds the ICMP header; every one holds data.
-        if (first_room < 8) | (later_room < 8) | (length == 0) {
+        if (first_room < 8) | (later_room < 8) {
             return Fragmented::Unplanned;
         }
         let plan = Plan::new(
@@ -1490,6 +1490,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         // 3.4: SEND may return an error).
         if plan.count > Q as u64 {
             return Fragmented::Unplanned;
+        }
+        // Every fragment carries data (`IpSpec.Fragments4`), so an empty
+        // datagram has none, and a request that is `Plannable4` is never
+        // refused (`Transition.refuse`): it waits. Callers send an empty
+        // datagram whole; this answer only keeps the two consistent.
+        if length == 0 {
+            return Fragmented::Busy;
         }
         let drawn = match self.fresh_id(source, destination, head.protocol) {
             Some(drawn) => drawn,
