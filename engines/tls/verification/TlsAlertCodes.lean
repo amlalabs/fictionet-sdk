@@ -131,7 +131,11 @@ theorem handshakeChecks_codes (w : Codec) (k : Crypto) (cfg : Config) (c : State
 
 theorem contentChecks_codes (w : Codec) (cfg : Config) (c : State) (kind : UInt8)
     (bytes : Bytes) : ErrorCodes (contentChecks w cfg c kind bytes) := by
-  unfold contentChecks; codes
+  unfold contentChecks shapeChecks; codes
+
+theorem shapeChecks_codes (c : State) (kind : UInt8) (bytes : Bytes) :
+    ErrorCodes (shapeChecks c kind bytes) := by
+  unfold shapeChecks; codes
 
 theorem recordChecks_codes (cfg : Config) (c : State) (r : TLSPlaintext) :
     ErrorCodes (recordChecks cfg c r) := by

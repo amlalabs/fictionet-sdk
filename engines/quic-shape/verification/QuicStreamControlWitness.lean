@@ -1,6 +1,7 @@
 module
 public import QuicStreamControl
 import Table
+import QuicShapeProofs
 import all Aeneas.Std.Slice
 import all Aeneas.Std.Scalar.SaturatingOps
 @[expose] public section
@@ -72,52 +73,15 @@ private theorem add64 (a b goal : U64) (value : a.val + b.val = goal.val) :
 
 def wire : Slice U8 := Slice.from [0x15#u8, 9#u8, 0#u8] (by scalar_tac)
 
-private theorem single_octet (buf : Slice U8) (pos : Usize) (byte : U8)
-    (inside : pos.val < buf.length) (atByte : Slice.index_usize buf pos = ok byte)
-    (small : byte.val < 64) :
-    read_varint buf pos ⦃ out =>
-      ∃ value cursor, out = some (value, cursor) ∧ value.val = byte.val ∧ cursor.val = pos.val + 1 ⦄ := by
-  unfold read_varint
-  dsimp only
-  have begins : ¬ pos ≥ Slice.len buf := by
-    have := Slice.len_val buf
-    scalar_tac
-  simp only [begins, ↓reduceIte, atByte, bind_ok]
-  step as ⟨bits, hv⟩
-  have zero : bits = 0#u8 := by
-    apply UScalar.eq_of_val_eq
-    simp [hv, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt small]
-  subst bits
-  step as ⟨size, hs, _⟩
-  have one : size = 1#usize := by
-    apply UScalar.eq_of_val_eq
-    have bounded : 1 < Usize.size := by scalar_tac
-    simp [hs, Nat.mod_eq_of_lt bounded]
-  subst size
-  step as ⟨rest, hr⟩
-  have room : ¬ (1#usize : Usize) > rest := by
-    have := Slice.len_val buf
-    scalar_tac
-  have done (value : U64) : read_varint_loop buf pos 1#usize value 1#usize = ok value := by
-    rw [read_varint_loop.eq_1]
-    simp
-  simp only [room, ↓reduceIte, lift, bind_ok, done]
-  step as ⟨cursor, hc⟩
-  have value : (UScalar.cast .U64 (byte &&& 63#u8)).val = byte.val := by
-    simp only [UScalar.cast_val_eq, UScalarTy.numBits, UScalar.val_and]
-    change (byte.val &&& (2 ^ 6 - 1)) % 2 ^ 64 = byte.val
-    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt (by omega)]
-  exact ⟨_, cursor, rfl, value, by simpa using hc⟩
-
 private theorem varint_at_one : read_varint wire 1#usize = ok (some (9#u64, 2#usize)) := by
   obtain ⟨_, made, value, cursor, rfl, hv, hc⟩ := TableProofs.ok_of_spec
-    (single_octet wire 1#usize 9#u8 (by decide) rfl (by decide))
+    (QuicShapeProofs.read_varint_octet_spec wire 1#usize 9#u8 (by decide) rfl (by decide))
   rw [made, UScalar.eq_of_val_eq (show value.val = (9#u64 : U64).val from hv),
     UScalar.eq_of_val_eq (show cursor.val = (2#usize : Usize).val from hc)]
 
 private theorem varint_at_two : read_varint wire 2#usize = ok (some (0#u64, 3#usize)) := by
   obtain ⟨_, made, value, cursor, rfl, hv, hc⟩ := TableProofs.ok_of_spec
-    (single_octet wire 2#usize 0#u8 (by decide) rfl (by decide))
+    (QuicShapeProofs.read_varint_octet_spec wire 2#usize 0#u8 (by decide) rfl (by decide))
   rw [made, UScalar.eq_of_val_eq (show value.val = (0#u64 : U64).val from hv),
     UScalar.eq_of_val_eq (show cursor.val = (3#usize : Usize).val from hc)]
 

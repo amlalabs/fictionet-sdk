@@ -217,4 +217,8 @@ theorem Supported.groupServices {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) : GroupServicesOk k cfg.groups :=
   supported.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
+theorem Supported.certificateServices {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) : CertificateServicesOk k cfg :=
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
 end TlsEngine

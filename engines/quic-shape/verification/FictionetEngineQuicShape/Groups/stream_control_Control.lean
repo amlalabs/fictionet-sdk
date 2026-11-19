@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 public import FictionetEngineQuicShape.Groups.stream_ID_LIMIT
-public import FictionetEngineQuicShape.Groups.stream_control_SendLimits
+public import FictionetEngineQuicShape.Groups.stream_control_Config
+public import FictionetEngineQuicShape.Groups.stream_control_SendLimits_valid
 public import FictionetEngineQuicShape.Groups.stream_Direction
 public import FictionetEngineQuicShape.Groups.stream_Names
 public import FictionetEngineQuicShape.Groups.stream_control_StreamLimits
