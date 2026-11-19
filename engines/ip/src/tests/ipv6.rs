@@ -271,13 +271,13 @@ fn jumbo_payloads_deliver_the_declared_length_and_reject_invalid_combinations() 
                     (0, 42)
                 }
                 1 => {
+                    // Lengths below the Hop-by-Hop header are in
+                    // `a_jumbo_length_shorter_than_its_header_is_a_parameter_problem`.
                     let small = match case {
-                        0 => 0,
-                        1 => 1,
-                        2 => 7,
-                        3 => 8,
-                        4 => 65535,
-                        _ => rng.below(65536) as u32,
+                        0 => 8,
+                        1 => 9,
+                        2 => 65535,
+                        _ => 8 + rng.below(65528) as u32,
                     };
                     bad[44..48].copy_from_slice(&small.to_be_bytes());
                     bad.truncate((40 + small as usize).max(48));
@@ -309,5 +309,27 @@ fn jumbo_payloads_deliver_the_declared_length_and_reject_invalid_combinations() 
             };
             v6_problem(&mut e, &bad[..quote_length], code, pointer);
         }
+    }
+}
+
+/// RFC 2675 3: a Jumbo Payload Length of at most 65,535 is a Parameter
+/// Problem code 0 at the length field, here with a length shorter than the
+/// Hop-by-Hop header that carries it. The engine spec's `walk` checks the
+/// header against the declared bound first and calls the packet truncated
+/// (silent discard), and the engine follows the spec. Posted to the
+/// supervisor as a spec finding (fork D, 2026-11-19).
+#[test]
+#[ignore = "spec: IpSpec.walk truncates before the Jumbo option check; RFC 2675 3 wants code 0 at the length"]
+fn a_jumbo_length_shorter_than_its_header_is_a_parameter_problem() {
+    let mut rng = Rng(0x6a75_6d62_0000_0007);
+    for small in 0u32..8 {
+        let source = v6_source(&mut rng);
+        let mut body = std::vec![17, 0, 194, 4];
+        body.extend_from_slice(&small.to_be_bytes());
+        let mut packet = ipv6_packet(source, IpNumber(0), &body);
+        packet[4..6].fill(0);
+        let mut e = engine();
+        v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
+        v6_problem(&mut e, &packet[..40 + small as usize], 0, 44);
     }
 }
