@@ -378,14 +378,17 @@ pub fn effective_mss(
 /// The spec's `retryDuration`, compared with a bound without building the
 /// sum past it: whether `rto` and its successive backoffs, `count` of
 /// them, add up to less than `bound`. Once the backoff stops growing the
-/// remaining terms are equal and counted at once.
-pub fn retry_below(rto: u64, ceiling: Option<u64>, count: u64, bound: u64) -> bool {
+/// remaining terms are equal and counted at once. The RTO is the
+/// estimator's own, in 128 bits (core stops it at 2^64): with a 64-bit
+/// bound, stopping there never changes the answer
+/// (`TcpSpec.retryDuration_clip`).
+pub fn retry_below(rto: u128, ceiling: Option<u64>, count: u64, bound: u64) -> bool {
     let bound = bound as u128;
     let mut sum: u128 = 0;
-    let mut current = rto as u128;
+    let mut current = rto;
     let mut left = count;
     while left > 0 {
-        if sum + current >= bound {
+        if sum.saturating_add(current) >= bound {
             return false;
         }
         let next = bound_rto_wide(ceiling, 2 * current);

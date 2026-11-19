@@ -2355,9 +2355,8 @@ impl<
     }
 
     fn set_thresholds(&mut self, r1: u64, r2: Option<u64>) -> bool {
-        let t = &self.tcb;
         let r2_ok = match r2 {
-            Some(x) => (100000 <= x) & retry_below(t.rto(), t.ceiling, r1, x),
+            Some(x) => (100000 <= x) & self.retries_below(r1, x),
             None => true,
         };
         if (3 <= r1) & r2_ok {
@@ -2372,8 +2371,7 @@ impl<
     }
 
     fn set_syn_timeout(&mut self, duration: u64) -> bool {
-        let t = &self.tcb;
-        if (180000 <= duration) & retry_below(t.rto(), t.ceiling, t.r1, duration) {
+        if (180000 <= duration) & self.retries_below(self.tcb.r1, duration) {
             self.tcb.r2_syn = duration;
             self.tell(Notice::Ok);
             true
@@ -2381,6 +2379,13 @@ impl<
             self.fail(Error::Invalid);
             false
         }
+    }
+
+    /// RFC 9293 section 3.8.3 (`TcpSpec.retryDuration`): whether `count`
+    /// retransmissions under the current RTO and its backoffs take less
+    /// than `bound`.
+    fn retries_below(&self, count: u64, bound: u64) -> bool {
+        retry_below(self.tcb.rtt.rto(), self.tcb.ceiling, count, bound)
     }
 
     fn set_user_timeout(&mut self, duration: u64) -> bool {
