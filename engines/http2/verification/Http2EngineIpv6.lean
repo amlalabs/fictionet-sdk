@@ -14,7 +14,7 @@ where the spec reads it in full and refuses it at `ipv6B`'s length test.
 -/
 
 open Aeneas Aeneas.Std Result
-open Http2EngineView Http2EngineArena Http2EngineClassify Http2EngineUri Http2EngineLength
+open Http2EngineView Http2EngineArena Http2EngineClassify Http2EngineUri Http2EngineLength Http2EngineSection
 open Http2EngineOriginSpec Http2EngineOrigin Http2EnginePort Http2EngineSplit
 
 namespace Http2EngineIpv6
@@ -141,7 +141,7 @@ theorem push_word_spec (w : fictionet_engine_http2.fields.Words) (x : U32) (hc :
     ∃ r, fictionet_engine_http2.fields.push_word w x = ok r ∧
       match r with
       | none => w.count.val = 8
-      | some w' => w'.count.val = w.count.val + 1 ∧ wordsOf w' = wordsOf w ++ [x.val] := by
+      | some w' => w.count.val < 8 ∧ w'.count.val = w.count.val + 1 ∧ wordsOf w' = wordsOf w ++ [x.val] := by
   unfold fictionet_engine_http2.fields.push_word
   by_cases h8 : w.count = 8#usize
   · simp only [h8, ↓reduceIte]
@@ -153,7 +153,7 @@ theorem push_word_spec (w : fictionet_engine_http2.fields.Words) (x : U32) (hc :
     obtain ⟨c, hc1, hcv⟩ := usize_add w.count 1#usize (by simp; scalar_tac)
     simp only [h8, ↓reduceIte, ha, bind_ok, hc1]
     have hcv' : c.val = w.count.val + 1 := by simpa using hcv
-    refine ⟨_, rfl, hcv', ?_⟩
+    refine ⟨_, rfl, h8', hcv', ?_⟩
     simp only [wordsOf, hav, hcv']
     have hv : (w.words.set w.count x).val = w.words.val.set w.count.val x := by simp
     rw [hv, List.take_add_one, List.take_set_of_le (by omega)]
@@ -224,8 +224,223 @@ theorem ipv6SideB_split (allow : Bool) (z : List UInt8) (hz : z ≠ []) (G : Lis
     cases hl : (if y.contains 46 = true then (if allow = true then ipv4B y else none)
       else Option.map List.singleton (hexB y)) <;> simp_all
 
+/-! ## Searching scratch -/
+
+/-- A separator search answers `contains`. -/
+theorem contains_finds (o : Slice U8) (a b r : Nat) (sep : U8) (hb : b ≤ o.val.length)
+    (hf : FindsAt o a b sep r) : ((seg o a b).map octet).contains (octet sep) = decide (r < b) := by
+  have hf' := hf
+  obtain ⟨har, hrb, hne, hsep⟩ := hf
+  by_cases hlt : r < b
+  · simp only [hlt, decide_true, List.contains_iff_mem, List.mem_map]
+    refine ⟨o.val[r]'(by omega), ?_, by rw [hsep hlt (by omega)]⟩
+    rw [seg_split o a r b har hrb, seg_cons o r b hlt hb]
+    simp
+  · have hrb' : r = b := by omega
+    subst hrb'
+    simp only [hlt, decide_false, Bool.eq_false_iff, ne_eq, List.contains_iff_mem, List.mem_map,
+      not_exists, not_and]
+    intro x hx he
+    have := seg_no_sep o a r r sep hf' hb x hx
+    have hx' : (octet x == octet sep) = true := by rw [he]; simp
+    rw [octet_inj] at hx'
+    simp at hx'
+    subst hx'
+    simp at this
+
+/-- Where the last group of `s[start..e]` starts: after its last ":", or
+at `start` when it has none. -/
+def LastIs (s : Slice U8) (start e t : Nat) : Prop :=
+  start ≤ t ∧ t ≤ e ∧ (∀ k (hk : k < s.val.length), t ≤ k → k < e → s.val[k] ≠ 58#u8) ∧
+    (t = start ∨ ∃ (h : t - 1 < s.val.length), start < t ∧ s.val[t - 1] = 58#u8)
+
+theorem last_group_loop_spec (s : Slice U8) (start e : Usize) (he : e.val ≤ s.val.length) :
+    ∀ (n : Nat) (a : Usize), a.val - start.val ≤ n → start.val ≤ a.val → a.val ≤ e.val →
+      (∀ k (hk : k < s.val.length), a.val ≤ k → k < e.val → s.val[k] ≠ 58#u8) →
+      ∃ t : Usize, fictionet_engine_http2.fields.last_group_loop s start a = ok t ∧
+        LastIs s start.val e.val t.val := by
+  intro n
+  induction n with
+  | zero =>
+    intro a hn hsa hae hno
+    rw [fictionet_engine_http2.fields.last_group_loop]
+    have hlt : ¬ start < a := by rw [UScalar.lt_equiv]; omega
+    simp only [hlt, ↓reduceIte]
+    have ha : a.val = start.val := by omega
+    exact ⟨start, rfl, le_rfl, by omega, fun k hk h1 h2 => hno k hk (by omega) h2, Or.inl rfl⟩
+  | succ n ih =>
+    intro a hn hsa hae hno
+    rw [fictionet_engine_http2.fields.last_group_loop]
+    by_cases hlt : start < a
+    · have hltv : start.val < a.val := (UScalar.lt_equiv _ _).mp hlt
+      obtain ⟨i, hi, hiv⟩ := usize_sub a 1#usize (by simp; omega)
+      have hiv' : i.val = a.val - 1 := by simpa using hiv
+      simp only [hlt, ↓reduceIte, hi, bind_ok, sindex_ok s i (by omega)]
+      by_cases h58 : s.val[i.val]'(by omega) = 58#u8
+      · simp only [h58, ↓reduceIte]
+        refine ⟨a, rfl, by omega, hae, hno, Or.inr ⟨by omega, hltv, ?_⟩⟩
+        rw [← h58]; congr 1; omega
+      · simp only [h58, ↓reduceIte]
+        apply ih i (by omega) (by omega) (by omega)
+        intro k hk h1 h2
+        by_cases hk' : k = i.val
+        · subst hk'; exact h58
+        · exact hno k hk (by omega) h2
+    · simp only [hlt, ↓reduceIte]
+      have ha : a.val = start.val := by have := (UScalar.lt_equiv start a).not.mp hlt; omega
+      exact ⟨start, rfl, le_rfl, by omega, fun k hk h1 h2 => hno k hk (by omega) h2, Or.inl rfl⟩
+
+theorem last_group_spec (s : Slice U8) (start e : Usize) (hse : start.val ≤ e.val)
+    (he : e.val ≤ s.val.length) :
+    ∃ t : Usize, fictionet_engine_http2.fields.last_group s start e = ok t ∧
+      LastIs s start.val e.val t.val :=
+  last_group_loop_spec s start e he _ e le_rfl hse le_rfl (fun _ _ h1 h2 => absurd h2 (by omega))
+
+/-- The groups of `s[start..e]` at ":", by its last group `t`: those before
+`t` (each ended by ":") then the last. -/
+theorem splitOn_last (s : Slice U8) (start e t : Nat) (he : e ≤ s.val.length)
+    (hl : LastIs s start e t) :
+    (seg s start e).splitOn 58#u8 =
+      (if start < t then (seg s start (t - 1)).splitOn 58#u8 else []) ++ [seg s t e] := by
+  obtain ⟨hst, hte, hno, hcase⟩ := hl
+  have hnot : 58#u8 ∉ seg s t e := by
+    intro hm
+    rw [List.mem_iff_getElem] at hm
+    obtain ⟨j, hj, hjv⟩ := hm
+    have hjl : j < e - t := by rw [seg_length s _ _ he] at hj; exact hj
+    have : (seg s t e)[j] = s.val[t + j]'(by omega) := by
+      simp [seg, List.getElem_take, List.getElem_drop]
+    rw [this] at hjv
+    exact hno (t + j) (by omega) (by omega) (by omega) hjv
+  rcases hcase with rfl | ⟨hlen, hlt, h58⟩
+  · simp only [Nat.lt_irrefl, ↓reduceIte, List.nil_append]
+    exact List.splitOn_eq_singleton hnot
+  · simp only [hlt, ↓reduceIte]
+    rw [seg_split s start (t - 1) e (by omega) (by omega), seg_cons s (t - 1) e (by omega) he, h58,
+      show t - 1 + 1 = t by omega, List.splitOn_append_cons_self, List.splitOn_eq_singleton hnot]
+
+/-! ## `hex_groups`: the groups before the last -/
+
+/-- The engine's words against the spec's reading: the same words, or a
+refusal where the spec refuses or reads more than eight words (which
+`ipv6B` then refuses). -/
+def CapIs (r : Option fictionet_engine_http2.fields.Words) (spec : Option (List Nat)) : Prop :=
+  match r with
+  | some w => w.count.val ≤ 8 ∧ spec = some (wordsOf w)
+  | none => spec = none ∨ ∃ ws, spec = some ws ∧ 8 < ws.length
+
+/-- The groups of `s[a..tail]`, each ended by ":" (`s[tail - 1]` is ":"). -/
+def restG (s : Slice U8) (a tail : Nat) : List (List U8) :=
+  if a < tail then (seg s a (tail - 1)).splitOn 58#u8 else []
+
+/-- The spec's reading of the groups `G` after the words `pre`. -/
+def groupsAfter (pre : List Nat) (G : List (List U8)) : Option (List Nat) :=
+  (G.mapM (fun p => groupB (p.map octet))).map (fun a => pre ++ a.flatten)
+
+theorem groupsAfter_cons (pre : List Nat) (p : List U8) (G : List (List U8)) :
+    groupsAfter pre (p :: G) = (groupB (p.map octet)).bind (fun x => groupsAfter (pre ++ x) G) := by
+  unfold groupsAfter
+  rw [List.mapM_cons]
+  cases groupB (p.map octet) with
+  | none => rfl
+  | some x =>
+    cases G.mapM (fun p => groupB (p.map octet)) <;> simp
+
+theorem capIs_long (pre : List Nat) (G : List (List U8)) (h : 8 < pre.length) :
+    CapIs none (groupsAfter pre G) := by
+  unfold CapIs groupsAfter
+  cases G.mapM (fun p => groupB (p.map octet)) with
+  | none => exact Or.inl rfl
+  | some a => exact Or.inr ⟨_, rfl, by simp; omega⟩
+
+theorem octet_46 : octet 46#u8 = 46 := rfl
+
+theorem hex_groups_loop_spec (s : Slice U8) (tail : Usize) (ht : tail.val ≤ s.val.length) :
+    ∀ (n : Nat) (w : fictionet_engine_http2.fields.Words) (a : Usize), tail.val - a.val ≤ n →
+      a.val ≤ tail.val →
+      (a.val < tail.val → ∃ h : tail.val - 1 < s.val.length, s.val[tail.val - 1] = 58#u8) →
+      w.count.val ≤ 8 →
+      ∃ r, fictionet_engine_http2.fields.hex_groups_loop s tail w a = ok r ∧
+        CapIs r (groupsAfter (wordsOf w) (restG s a.val tail.val)) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro w a hn hat h58 hc
+    rw [fictionet_engine_http2.fields.hex_groups_loop]
+    by_cases hlt : a < tail
+    · have hltv : a.val < tail.val := (UScalar.lt_equiv _ _).mp hlt
+      obtain ⟨hl1, h58'⟩ := h58 hltv
+      have hs : s.val.length ≤ Usize.max := s.property
+      obtain ⟨stop, hstop, hfs⟩ := find_spec s a tail 58#u8 hat ht
+      have hst : stop.val < tail.val := by
+        obtain ⟨_, hle, hne, _⟩ := hfs
+        by_contra hc'
+        exact hne (tail.val - 1) hl1 (by omega) (by omega) h58'
+      have hfs2 : FindsAt s a.val (tail.val - 1) 58#u8 stop.val := by
+        obtain ⟨h1, _, hne, hsep⟩ := hfs
+        exact ⟨h1, by omega, hne, fun hr hl => hsep (by omega) hl⟩
+      have hrest : restG s a.val tail.val = seg s a.val stop.val :: restG s (stop.val + 1) tail.val := by
+        unfold restG
+        simp only [hltv, ↓reduceIte]
+        rw [split_seg s a.val stop.val (tail.val - 1) 58#u8 (by omega) hfs2]
+        by_cases hs1 : stop.val < tail.val - 1
+        · simp only [hs1, ↓reduceIte, show stop.val + 1 < tail.val by omega]
+        · have : stop.val = tail.val - 1 := by omega
+          rw [this]; simp only [Nat.lt_irrefl, ↓reduceIte, show ¬ tail.val - 1 + 1 < tail.val by omega]
+      have hast := hfs.1
+      obtain ⟨i, hi, hfi⟩ := find_spec s a stop 46#u8 hfs.1 (by omega)
+      have hcont := contains_finds s a.val stop.val i.val 46#u8 (by omega) hfi
+      rw [octet_46] at hcont
+      simp only [hlt, ↓reduceIte, hstop, bind_ok, hi]
+      rw [hrest, groupsAfter_cons]
+      by_cases hdot : i.val < stop.val
+      · have hne : (i != stop) = true := by
+          simp; intro h; rw [h] at hdot; omega
+        simp only [hne, ↓reduceIte]
+        refine ⟨none, rfl, Or.inl ?_⟩
+        have hg : groupB ((seg s a.val stop.val).map octet) = none := by
+          unfold groupB; rw [hcont]; simp only [hdot, decide_true, ↓reduceIte]
+        rw [hg]; rfl
+      · have hie : i = stop := UScalar.eq_of_val_eq (by have := hfi.2.1; omega)
+        simp only [hie, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+        have hgb : groupB ((seg s a.val stop.val).map octet) =
+            (hexB ((seg s a.val stop.val).map octet)).map List.singleton := by
+          unfold groupB; rw [hcont]; simp only [hdot, decide_false, Bool.false_eq_true, ↓reduceIte]
+        rw [hgb]
+        obtain ⟨r, hr, hrv⟩ := hex_word_spec s a stop hfs.1 (by omega)
+        simp only [hr, bind_ok]
+        rw [← hrv]
+        cases r with
+        | none => exact ⟨none, rfl, Or.inl rfl⟩
+        | some word =>
+          obtain ⟨o1, ho1, ho1v⟩ := push_word_spec w word hc
+          simp only [ho1, bind_ok, Option.map_some, Option.bind_some]
+          cases o1 with
+          | none =>
+            refine ⟨none, rfl, capIs_long _ _ ?_⟩
+
+            have h1 : (List.singleton word.val).length = 1 := rfl
+            rw [List.length_append, wordsOf_length w hc, ho1v, h1]; omega
+          | some more =>
+            obtain ⟨hlt8, hmc, hmw⟩ := ho1v
+            obtain ⟨a1, ha1, ha1v⟩ := usize_add stop 1#usize (by simp; omega)
+            have ha1v' : a1.val = stop.val + 1 := by simpa using ha1v
+            simp only [ha1, bind_ok]
+            obtain ⟨r', hr', hcap⟩ := ih (tail.val - a1.val) (by omega) more a1 le_rfl (by omega)
+              (fun _ => ⟨hl1, h58'⟩) (by omega)
+            refine ⟨r', hr', ?_⟩
+            rw [hmw, ha1v'] at hcap
+            exact hcap
+    · have hge : tail.val ≤ a.val := by have := (UScalar.lt_equiv a tail).not.mp hlt; omega
+      simp only [hlt, ↓reduceIte]
+      refine ⟨_, rfl, hc, ?_⟩
+      simp [groupsAfter, restG, show ¬ a.val < tail.val by omega]
+
 end Http2EngineIpv6
 
 #print axioms Http2EngineIpv6.hex_word_spec
 #print axioms Http2EngineIpv6.push_word_spec
 #print axioms Http2EngineIpv6.ipv6SideB_split
+#print axioms Http2EngineIpv6.last_group_spec
+#print axioms Http2EngineIpv6.splitOn_last
+#print axioms Http2EngineIpv6.hex_groups_loop_spec
