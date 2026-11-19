@@ -1,3 +1,5 @@
+import IpRustEngine
+import IpRustSendJumbo6
 import IpRustSend6
 import IpRustSend4
 import IpRustProbe
@@ -1162,3 +1164,75 @@ end IpRust
 #print axioms IpRust.probe_sendable6_spec
 #print axioms IpRust.probe6_refines_of
 #print axioms IpRust.probe_refines_of
+
+/-! ## `probe`, both families, in the form the closing theorem takes
+
+The two premises of `probe_refines_of` are discharged here: `Sendable6Decides`
+by I8's `sendable6_at` (its Jumbo premise by `supplied_jumbo_ok_spec`, its
+EMTU_S premise by `setPathMtu_emtuS6`), and `SuppliedJumbo6Holds` by
+`sendable6_suppliedJumbo6`. `probe_refines` is `Steps.probe`. -/
+
+namespace IpRust
+
+/-- With the path's estimate set to `mtu`, IPv6 EMTU_S for the path is `mtu`
+(an IPv6 path's TOS is 0, `routeTos`). -/
+theorem setPathMtu_emtuS6 (cfg : IpSpec.Config) (m : IpSpec.Machine) (src dst : List UInt8)
+    (tos mtu : Nat) :
+    IpSpec.emtuS6 cfg (m.setPathMtu true src dst tos mtu) src dst = mtu := by
+  have on0 : ∀ e : IpSpec.PathMtu, e.on true src dst tos = e.on true src dst 0 := fun _ => rfl
+  have hfind : ((m.setPathMtu true src dst tos mtu).pathMtu.find?
+      (·.on true src dst 0)) = some ⟨true, src, dst, IpSpec.routeTos true tos, mtu,
+        none, none, none, none⟩ := by
+    simp only [IpSpec.Machine.setPathMtu]
+    rw [List.find?_append]
+    have : (m.pathMtu.filter (fun e => !e.on true src dst tos)).find?
+        (·.on true src dst 0) = none := by
+      rw [List.find?_eq_none]
+      intro x hx
+      simp only [List.mem_filter, Bool.not_eq_true'] at hx
+      rw [← on0]
+      simp [hx.2]
+    rw [this]
+    simp [IpSpec.PathMtu.on, IpSpec.routeTos]
+  simp [IpSpec.emtuS6, IpSpec.Machine.knownMtu, hfind]
+
+section ProbeClose
+variable {B : Type} (bytes : B → List U8)
+
+theorem sendable6_decides {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
+    Sendable6Decides bytes inst s m := by
+  intro r hin src dst hs hd small emtu
+  exact sendable6_at bytes inst laws s m
+    (m.setPathMtu true (a16 src) (a16 dst) r.tos.val emtu.val) rel rfl r hin src dst hs hd emtu
+    (setPathMtu_emtuS6 _ _ _ _ _ _) small
+    ⟨_, supplied_jumbo_ok_spec bytes inst laws r hin.2, Iff.rfl⟩
+
+theorem suppliedJumbo6_holds (cfg : IpSpec.Config) : SuppliedJumbo6Holds cfg :=
+  fun _ _ ok large hbh => sendable6_suppliedJumbo6 ok large hbh
+
+/-- `step` on a Path MTU probe (`Message.probe`), of either family: the
+step theorem the closing theorem takes (`Steps.probe`). From every related
+state whose machine is `Kept`, `step` clips the request to its buffers and
+runs `probe`, and the result is both sides of `.probe` (RFC 1191 3, RFC 8201
+4): the probe goes out whole and its path's row records it, or it is refused,
+or, when no successor fits, nothing changes and no step is admitted. -/
+theorem probe_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (r : engine.Send B) (mtu : U32) :
+    Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Probe r mtu)
+      (.probe (IpRust.send bytes r) mtu.val) := by
+  intro s m rel _
+  obtain ⟨r', b, s', hc, run, up⟩ := probe_refines_of bytes inst laws s m rel
+    (sendable6_decides bytes inst laws s m rel) (suppliedJumbo6_holds _) r mtu
+  exact ⟨b, s', by simp only [engine.Ip.step, hc, bind_ok]; exact run, up.within (Limits s)⟩
+
+end ProbeClose
+
+end IpRust
+
+#print axioms IpRust.setPathMtu_emtuS6
+#print axioms IpRust.sendable6_decides
+#print axioms IpRust.suppliedJumbo6_holds
+#print axioms IpRust.probe_refines
