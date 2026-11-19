@@ -223,12 +223,27 @@ private theorem bare_quoted (reader : sf.Reader) (input : Slice U8)
   simp only [sf.Reader.bare, sf.Reader.peek, opening, bind_ok]
   rfl
 
+/-- The translated String body scan reached after the opening quote. -/
+def StringScanRun (input : Slice U8) (reader next : sf.Reader) (work : Nat) : Prop :=
+  ∃ start result,
+    sf.Reader.take reader input 34#u8 = .ok (.Ok (), {reader with «at» := start}) ∧
+    start.val = reader.at.val + 1 ∧
+    sf.payload.Reader.string_loop start reader.used input start = .ok (result, next.at) ∧
+    ScanWork (stringScanStep input) next.at start () work
+
+theorem string_scan_run_bound (trace : StringScanRun input reader next work) :
+    work ≤ next.at.val - reader.at.val + 1 := by
+  obtain ⟨start, result, _, advance, _, run⟩ := trace
+  obtain ⟨_, bound⟩ := scan_work_bound run
+  omega
+
 /-- On a quoted input, String scanning advances within the input on both
     success and syntax failure and preserves the arena cursor. -/
-theorem string_refines_bounded (reader : sf.Reader) (input : Slice U8) (body : List U8)
+theorem string_refines_with_work (reader : sf.Reader) (input : Slice U8) (body : List U8)
     (opening : input.val.drop reader.at.val = 34#u8 :: body) :
     ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
       reader.at.val < next.at.val ∧ next.at.val ≤ input.val.length ∧
+      (∃ work, StringScanRun input reader next work) ∧
       match StructuredFields.parseString (body.map charOf) with
       | none => result = .Err .Syntax
       | some (value, tail) =>
@@ -248,15 +263,17 @@ theorem string_refines_bounded (reader : sf.Reader) (input : Slice U8) (body : L
     simpa using inside
   have take : sf.Reader.take reader input 34#u8 = .ok (.Ok (), { reader with «at» := start }) := by
     simp [sf.Reader.take, atBound, Slice.index_usize, inside, first, bind_ok, inc]
-  obtain ⟨result, stop, run, stopForward, stopBound, checked, _⟩ :=
+  obtain ⟨result, stop, run, stopForward, stopBound, checked, work, trace⟩ :=
     string_loop_refines input reader.used start start body.length body drop (Nat.le_refl _) (Nat.le_refl _) bound
   have advances : reader.at.val < stop.val := by omega
   have read : sf.payload.Reader.string reader input = .ok (result, { reader with «at» := stop }) := by
     simp [sf.payload.Reader.string, take, branch_ok, bind_ok, run]
+  have scan : StringScanRun input reader { reader with «at» := stop } work :=
+    ⟨start, result, take, startVal, run, trace⟩
   cases parsed : StructuredFields.parseString (body.map charOf) with
   | none =>
     simp only [parsed, StringResult] at checked
-    refine ⟨.Err .Syntax, { reader with «at» := stop }, ?_, rfl, advances, stopBound, rfl⟩
+    refine ⟨.Err .Syntax, { reader with «at» := stop }, ?_, rfl, advances, stopBound, ⟨work, scan⟩, rfl⟩
     simp [bare_quoted reader input peek, bind_ok, read, checked, branch_syntax, residual_syntax]
   | some value =>
     simp only [parsed, StringResult] at checked
@@ -269,9 +286,24 @@ theorem string_refines_bounded (reader : sf.Reader) (input : Slice U8) (body : L
       have count := StructuredFields.parseString_size parsed
       rw [List.length_map, bodyLength, tailLength] at count
       omega
-    refine ⟨.Ok (.String ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl, advances, stopBound,
+    refine ⟨.Ok (.String ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl, advances, stopBound, ⟨work, scan⟩,
       ⟨start, finish, rfl, startVal, forward, finishVal, bounded, tail, fits⟩⟩
     simp [bare_quoted reader input peek, bind_ok, read, branch_ok]
+
+theorem string_refines_bounded (reader : sf.Reader) (input : Slice U8) (body : List U8)
+    (opening : input.val.drop reader.at.val = 34#u8 :: body) :
+    ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
+      reader.at.val < next.at.val ∧ next.at.val ≤ input.val.length ∧
+      match StructuredFields.parseString (body.map charOf) with
+      | none => result = .Err .Syntax
+      | some (value, tail) =>
+        ∃ start finish : Usize, result = .Ok (.String ⟨start, finish⟩) ∧
+          start.val = reader.at.val + 1 ∧ start.val ≤ finish.val ∧ finish.val + 1 = next.at.val ∧
+          next.at.val ≤ input.val.length ∧ (input.val.drop next.at.val).map charOf = tail ∧
+          value.length ≤ finish.val - start.val := by
+  obtain ⟨result, next, run, used, forward, bound, _, correct⟩ :=
+    string_refines_with_work reader input body opening
+  exact ⟨result, next, run, used, forward, bound, correct⟩
 
 /-- On the String branch, the translated Bare Item reader accepts exactly
     the RFC String prefixes, preserves the arena, and returns the bounds of

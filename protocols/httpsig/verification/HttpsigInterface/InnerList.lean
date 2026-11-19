@@ -102,6 +102,148 @@ private theorem inner_outcome_frame
       obtain ⟨⟨items, params⟩, tail⟩ := pair
       exact ⟨agrees.1, agrees.2.1, agrees.2.2.1, agrees.2.2.2.trans frame⟩
 
+/-- The exact SP-guard count of a translated spaces call. -/
+structure InnerSpacesScan (input : Slice U8) (reader next : sf.Reader) : Prop where
+  run : sf.Reader.spaces reader input = .ok next
+  forward : reader.at.val ≤ next.at.val
+  count : prefixScanWork StructuredFields.sp (input.val.drop reader.at.val) =
+    next.at.val - reader.at.val + 1
+
+/-- Scanner visits made by the translated Inner List loop. Terminal and
+    recursive constructors carry the translated calls that select them. -/
+inductive InnerListLoopScanRun (input : Slice U8) :
+    sf.Reader → Slice sf.Node → Usize → sf.Chain → core.result.Result Usize sf.Error →
+      sf.Reader → Slice sf.Node → Nat → Prop where
+  | closed {pos : Usize} {reader : sf.Reader}
+      (run : sf.Reader.inner_list_loop reader input nodes index chain = .ok (result, next, out))
+      (peek : sf.Reader.peek reader input = .ok 41#u8)
+      (step : pos.val = reader.at.val + 1)
+      (read : Slice.index_mut_usize nodes index = .ok (node, back))
+      (params : ParametersScanRun input {reader with «at» := pos}
+        (back {node with children := chain.first}) paramResult next paramNodes visits) :
+      InnerListLoopScanRun input reader nodes index chain result next out (1 + visits)
+  | itemRejected
+      (run : sf.Reader.inner_list_loop reader input nodes index chain = .ok (.Err error, next, out))
+      (peek : sf.Reader.peek reader input = .ok c) (notClose : c ≠ 41#u8)
+      (item : ItemScanRun input reader nodes (.Err error) next out visits) :
+      InnerListLoopScanRun input reader nodes index chain (.Err error) next out (1 + visits)
+  | separatorRejected
+      (run : sf.Reader.inner_list_loop reader input nodes index chain = .ok (.Err .Syntax, next, out))
+      (peek : sf.Reader.peek reader input = .ok c) (notClose : c ≠ 41#u8)
+      (item : ItemScanRun input reader nodes (.Ok itemIndex) next itemNodes visits)
+      (append : sf.Chain.append chain itemNodes itemIndex = .ok (linkedChain, out))
+      (separator : sf.Reader.peek next input = .ok sep)
+      (invalid : ¬ (sep = 32#u8 ∨ sep = 41#u8)) :
+      InnerListLoopScanRun input reader nodes index chain (.Err .Syntax) next out (1 + visits + 1)
+  | continued {afterItem : sf.Reader}
+      (run : sf.Reader.inner_list_loop reader input nodes index chain = .ok (result, next, out))
+      (peek : sf.Reader.peek reader input = .ok c) (notClose : c ≠ 41#u8)
+      (item : ItemScanRun input reader nodes (.Ok itemIndex) afterItem itemNodes visits)
+      (append : sf.Chain.append chain itemNodes itemIndex = .ok (linkedChain, linkedNodes))
+      (separator : sf.Reader.peek afterItem input = .ok sep)
+      (valid : sep = 32#u8 ∨ sep = 41#u8)
+      (spaces : InnerSpacesScan input afterItem spaced)
+      (tail : InnerListLoopScanRun input spaced linkedNodes index linkedChain result next out remaining) :
+      InnerListLoopScanRun input reader nodes index chain result next out
+        (1 + visits + 1 + prefixScanWork StructuredFields.sp (input.val.drop afterItem.at.val) + remaining)
+
+theorem inner_list_loop_scan_run_erases
+    (trace : InnerListLoopScanRun input reader nodes index chain result next out visits) :
+    sf.Reader.inner_list_loop reader input nodes index chain = .ok (result, next, out) := by
+  cases trace with
+  | closed run _ _ _ _ => exact run
+  | itemRejected run _ _ _ => exact run
+  | separatorRejected run _ _ _ _ _ _ => exact run
+  | continued run _ _ _ _ _ _ _ _ => exact run
+
+theorem inner_list_loop_scan_run_bound
+    (trace : InnerListLoopScanRun input reader nodes index chain result next out visits) :
+    reader.at.val ≤ next.at.val ∧ visits ≤ 32 * (next.at.val - reader.at.val) + 10 := by
+  induction trace with
+  | closed _ _ step _ params =>
+    obtain ⟨forward, bound⟩ := parameters_scan_run_bound params
+    dsimp only at forward bound
+    exact ⟨by omega, by omega⟩
+  | itemRejected _ _ _ item =>
+    obtain ⟨forward, bound⟩ := item_scan_run_bound item
+    exact ⟨forward, by omega⟩
+  | separatorRejected _ _ _ item _ _ _ =>
+    obtain ⟨forward, bound⟩ := item_scan_run_bound item
+    exact ⟨forward, by omega⟩
+  | continued _ _ _ item _ _ _ spaces _ ih =>
+    obtain ⟨itemForward, itemBound⟩ := item_scan_run_bound item
+    have spacesForward := spaces.forward
+    have spacesCount := spaces.count
+    obtain ⟨tailForward, tailBound⟩ := ih
+    exact ⟨by omega, by omega⟩
+
+/-- Inner List work includes the opening delimiter, its initial SP scan,
+    and the translated loop, except when the root exhausts the arena. -/
+inductive InnerListScanRun (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node) :
+    core.result.Result Usize sf.Error → sf.Reader → Slice sf.Node → Nat → Prop where
+  | rootFull {opened : sf.Reader}
+      (run : sf.Reader.inner_list reader input nodes = .ok (.Err .Capacity, opened, nodes))
+      (take : sf.Reader.take reader input 40#u8 = .ok (.Ok (), opened))
+      (step : opened.at.val = reader.at.val + 1)
+      (push : sf.Reader.push opened nodes innerRoot = .ok (.Err .Capacity, opened, nodes)) :
+      InnerListScanRun input reader nodes (.Err .Capacity) opened nodes 1
+  | parsed {opened pushed : sf.Reader}
+      (run : sf.Reader.inner_list reader input nodes = .ok (result, next, out))
+      (take : sf.Reader.take reader input 40#u8 = .ok (.Ok (), opened))
+      (step : opened.at.val = reader.at.val + 1)
+      (push : sf.Reader.push opened nodes innerRoot = .ok (.Ok index, pushed, pushedNodes))
+      (pushAt : pushed.at = opened.at)
+      (spaces : InnerSpacesScan input pushed spaced)
+      (tail : InnerListLoopScanRun input spaced pushedNodes index ⟨sf.NONE, sf.NONE⟩ result next out visits) :
+      InnerListScanRun input reader nodes result next out
+        (1 + prefixScanWork StructuredFields.sp (input.val.drop pushed.at.val) + visits)
+
+theorem inner_list_scan_run_erases (trace : InnerListScanRun input reader nodes result next out visits) :
+    sf.Reader.inner_list reader input nodes = .ok (result, next, out) := by
+  cases trace with
+  | rootFull run _ _ _ => exact run
+  | parsed run _ _ _ _ _ _ => exact run
+
+theorem inner_list_scan_run_bound (trace : InnerListScanRun input reader nodes result next out visits) :
+    reader.at.val ≤ next.at.val ∧
+      match result with
+      | .Ok _ => visits + 8 ≤ 32 * (next.at.val - reader.at.val)
+      | .Err _ => visits ≤ 32 * (next.at.val - reader.at.val) + 8 := by
+  cases trace with
+  | rootFull _ _ step _ => exact ⟨by omega, by omega⟩
+  | parsed _ _ step _ pushAt spaces tail =>
+    obtain ⟨forward, bound⟩ := inner_list_loop_scan_run_bound tail
+    have low := spaces.forward
+    have count := spaces.count
+    rw [← pushAt] at step
+    exact ⟨by omega, by cases result <;> omega⟩
+
+/-- The dispatch records the selected branch. Its single fixed probe is
+    outside the loop and scanner count. -/
+inductive MemberScanRun (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node) :
+    core.result.Result Usize sf.Error → sf.Reader → Slice sf.Node → Nat → Prop where
+  | inner (peek : sf.Reader.peek reader input = .ok 40#u8)
+      (trace : InnerListScanRun input reader nodes result next out visits) :
+      MemberScanRun input reader nodes result next out visits
+  | item (peek : sf.Reader.peek reader input = .ok c) (notOpening : c ≠ 40#u8)
+      (trace : ItemScanRun input reader nodes result next out visits) :
+      MemberScanRun input reader nodes result next out visits
+
+theorem member_scan_run_erases (trace : MemberScanRun input reader nodes result next out visits) :
+    sf.Reader.member reader input nodes = .ok (result, next, out) := by
+  cases trace with
+  | inner peek trace => simp [sf.Reader.member, peek, inner_list_scan_run_erases trace]
+  | item peek notOpening trace => simp [sf.Reader.member, peek, notOpening, item_scan_run_erases trace]
+
+theorem member_scan_run_bound (trace : MemberScanRun input reader nodes result next out visits) :
+    reader.at.val ≤ next.at.val ∧
+      match result with
+      | .Ok _ => visits + 8 ≤ 32 * (next.at.val - reader.at.val)
+      | .Err _ => visits ≤ 32 * (next.at.val - reader.at.val) + 8 := by
+  cases trace with
+  | inner _ trace => cases result <;> exact inner_list_scan_run_bound trace
+  | item _ _ trace => cases result <;> exact item_scan_run_bound trace
+
 private theorem inner_close_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node)
     (index : Usize) (chain : sf.Chain) (items : List StructuredFields.Item) (rest : List U8)
     (closing : input.val.drop reader.at.val = 41#u8 :: rest)
@@ -115,6 +257,7 @@ private theorem inner_close_refines (input : Slice U8) (reader : sf.Reader) (nod
       out.val.length = nodes.val.length ∧
       next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
       HasParameterWork input nodes.val.length reader.at.val next.at.val ∧
+      (∃ visits, InnerListLoopScanRun input reader nodes index chain result next out visits) ∧
       InnerOutcome input result next out nodes index (do
         let (params, tail) ← StructuredFields.parameters (rest.length + 1) [] (rest.map charOf)
         some ((items, params), tail)) := by
@@ -145,25 +288,35 @@ private theorem inner_close_refines (input : Slice U8) (reader : sf.Reader) (nod
   have work : HasParameterWork input nodes.val.length reader.at.val next.at.val :=
     (HasParameterWork.skipped (show reader.at.val ≤ start.at.val by change reader.at.val ≤ pos.val; omega)).append
       (HasParameterWork.parameters trace attachedSize)
+  obtain ⟨visits, scans⟩ := parameters_scans trace
+  have attachedEq : back { innerRoot with children := chain.first } = attached := rewrote
+  have paramScans : ParametersScanRun input {reader with «at» := pos}
+      (back {innerRoot with children := chain.first}) result next beforeLink visits := by
+    rw [attachedEq]
+    exact scans
   change reader.used.val ≤ next.used.val at grows
   have paramsInput : (input.val.drop start.at.val).map charOf = rest.map charOf := by
     simpa only [start] using congrArg (List.map charOf) suffix
   simp only [paramsInput, List.length_map] at outcome
   rcases outcome with ⟨rfl, full⟩ | outcome
-  · refine ⟨.Err .Capacity, next, beforeLink, ?_, after, bounded, grows, usage, sameSize, credit,
-      work, .inl ⟨rfl, full.trans attachedSize⟩⟩
-    rw [sf.Reader.inner_list_loop]
-    simp [peek, inc, read, rewrote, ← show start = { reader with «at» := pos } by rfl,
-      run, branch_error, residual_error]
+  · have execute : sf.Reader.inner_list_loop reader input nodes index chain =
+        .ok (.Err .Capacity, next, beforeLink) := by
+      rw [sf.Reader.inner_list_loop]
+      simp [peek, inc, read, rewrote, ← show start = { reader with «at» := pos } by rfl,
+        run, branch_error, residual_error]
+    exact ⟨.Err .Capacity, next, beforeLink, execute, after, bounded, grows, usage, sameSize, credit,
+      work, ⟨_, .closed execute peek afterClose read paramScans⟩, .inl ⟨rfl, full.trans attachedSize⟩⟩
   · cases parsed : StructuredFields.parameters (rest.length + 1) [] (rest.map charOf) with
     | none =>
       rw [parsed] at outcome
       subst result
-      refine ⟨.Err .Syntax, next, beforeLink, ?_, after, bounded, grows, usage, sameSize, credit, work, .inr ?_⟩
-      · rw [sf.Reader.inner_list_loop]
+      have execute : sf.Reader.inner_list_loop reader input nodes index chain =
+          .ok (.Err .Syntax, next, beforeLink) := by
+        rw [sf.Reader.inner_list_loop]
         simp [peek, inc, read, rewrote, ← show start = { reader with «at» := pos } by rfl,
           run, branch_error, residual_error]
-      · rfl
+      exact ⟨.Err .Syntax, next, beforeLink, execute, after, bounded, grows, usage, sameSize, credit,
+        work, ⟨_, .closed execute peek afterClose read paramScans⟩, .inr rfl⟩
     | some pair =>
       obtain ⟨params, tail⟩ := pair
       rw [parsed] at outcome
@@ -182,30 +335,32 @@ private theorem inner_close_refines (input : Slice U8) (reader : sf.Reader) (nod
       let out := beforeLink.set index linked
       have outSize : out.val.length = beforeLink.val.length := by simp [out]
       have finalSet : finalBack { withChildren with params := paramChain.first } = out := finalUpdate _
-      refine ⟨.Ok index, next, out, ?_, after, bounded, grows, by rwa [outSize],
-        outSize.trans sameSize, credit, work, .inr ?_⟩
-      · rw [sf.Reader.inner_list_loop]
+      have execute : sf.Reader.inner_list_loop reader input nodes index chain =
+          .ok (.Ok index, next, out) := by
+        rw [sf.Reader.inner_list_loop]
         simp [peek, inc, read, rewrote, ← show start = { reader with «at» := pos } by rfl,
           run, branch_ok, finalRead, finalSet]
-      · refine ⟨rfl, ⟨linked, ?_, rfl, rfl, reader.used, chain.last, paramChain,
-          rfl, rootLive, ?_, rfl, ?_⟩, tailEq, ?_⟩
-        · have bound : index.val < beforeLink.val.length := by omega
-          simp only [out, Slice.set_val_eq, List.getElem?_set_self bound]
-        · apply arena_chain_congr children (Nat.le_refl _)
-          intro i lo hi
-          have different : index.val ≠ i := by omega
-          calc
-            out.val[i]? = beforeLink.val[i]? := by
-              rw [show out = beforeLink.set index linked by rfl, Slice.set_val_eq,
-                List.getElem?_set_ne different]
-            _ = attached.val[i]? := readPrefix i hi
-            _ = nodes.val[i]? := by
-              rw [show attached = nodes.set index withChildren by rfl, Slice.set_val_eq,
-                List.getElem?_set_ne different]
-        · exact concrete_parameter_set_prefix _ _ _ _ _ _ _ _ _ _ represented rootLive
-        · have smaller := congrArg (List.take index.val) prefixEq
-          simp only [List.take_take, min_eq_left (show index.val ≤ floor by omega)] at smaller
-          simp [out, attached, List.take_set_of_le, smaller]
+      refine ⟨.Ok index, next, out, execute, after, bounded, grows, by rwa [outSize],
+        outSize.trans sameSize, credit, work, ⟨_, .closed execute peek afterClose read paramScans⟩, .inr ?_⟩
+      refine ⟨rfl, ⟨linked, ?_, rfl, rfl, reader.used, chain.last, paramChain,
+        rfl, rootLive, ?_, rfl, ?_⟩, tailEq, ?_⟩
+      · have bound : index.val < beforeLink.val.length := by omega
+        simp only [out, Slice.set_val_eq, List.getElem?_set_self bound]
+      · apply arena_chain_congr children (Nat.le_refl _)
+        intro i lo hi
+        have different : index.val ≠ i := by omega
+        calc
+          out.val[i]? = beforeLink.val[i]? := by
+            rw [show out = beforeLink.set index linked by rfl, Slice.set_val_eq,
+              List.getElem?_set_ne different]
+          _ = attached.val[i]? := readPrefix i hi
+          _ = nodes.val[i]? := by
+            rw [show attached = nodes.set index withChildren by rfl, Slice.set_val_eq,
+              List.getElem?_set_ne different]
+      · exact concrete_parameter_set_prefix _ _ _ _ _ _ _ _ _ _ represented rootLive
+      · have smaller := congrArg (List.take index.val) prefixEq
+        simp only [List.take_take, min_eq_left (show index.val ≤ floor by omega)] at smaller
+        simp [out, attached, List.take_set_of_le, smaller]
 
 theorem take_eq_of_reads (a b : List sf.Node) (length : Nat)
     (reads : ∀ i, i < length → a[i]? = b[i]?) :
@@ -255,7 +410,7 @@ private theorem inner_body (wire chars : List Char) (acc : List StructuredFields
 /-- The translated Inner List loop follows the RFC Items and Parameters in
     order. Its recursive call starts after a successfully consumed Item,
     so the length of the remaining RFC input strictly decreases. -/
-theorem inner_list_loop_refines (input : Slice U8) (index : Usize) (fuel : Nat)
+theorem inner_list_loop_refines_with_scans (input : Slice U8) (index : Usize) (fuel : Nat)
     (reader : sf.Reader) (nodes : Slice sf.Node) (chain : sf.Chain)
     (acc : List StructuredFields.Item) (wire : List Char)
     (cursor : reader.at.val ≤ input.val.length) (arena : reader.used.val ≤ nodes.val.length)
@@ -270,6 +425,7 @@ theorem inner_list_loop_refines (input : Slice U8) (index : Usize) (fuel : Nat)
       out.val.length = nodes.val.length ∧
       next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
       HasParameterWork input nodes.val.length reader.at.val next.at.val ∧
+      (∃ visits, InnerListLoopScanRun input reader nodes index chain result next out visits) ∧
       InnerOutcome input result next out nodes index (StructuredFields.inner fuel acc wire) := by
   induction fuel generalizing reader nodes chain acc wire with
   | zero => omega
@@ -300,22 +456,28 @@ theorem inner_list_loop_refines (input : Slice U8) (index : Usize) (fuel : Nat)
       have notCloseByte : bytes.head?.getD 0#u8 ≠ 41#u8 := by
         cases form : bytes.head? <;> simp_all
       rw [inner_body _ _ _ _ trimmed notClosing]
-      obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, parsedCredit, work, outcome⟩ :=
-        item_refines input reader nodes cursor arena
+      have peekStart : sf.Reader.peek reader input = .ok (bytes.head?.getD 0#u8) := peek
+      obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, parsedCredit, work,
+        ⟨_, itemTrace⟩, outcome⟩ := item_refines_with_scans input reader nodes cursor arena
       rcases outcome with ⟨rfl, full⟩ | outcome
-      · refine ⟨.Err .Capacity, next, out, ?_, forward, bounded, grows, usage, size, parsedCredit,
-          work, .inl ⟨rfl, full⟩⟩
-        rw [sf.Reader.inner_list_loop]
-        simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
-          run, branch_error, residual_error]
+      · have execute : sf.Reader.inner_list_loop reader input nodes index chain =
+            .ok (.Err .Capacity, next, out) := by
+          rw [sf.Reader.inner_list_loop]
+          simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
+            run, branch_error, residual_error]
+        exact ⟨.Err .Capacity, next, out, execute, forward, bounded, grows, usage, size, parsedCredit,
+          work, ⟨_, .itemRejected execute peekStart notCloseByte itemTrace⟩, .inl ⟨rfl, full⟩⟩
       · cases parsed : StructuredFields.item ((input.val.drop reader.at.val).map charOf) with
         | none =>
           rw [parsed] at outcome
           subst result
-          refine ⟨.Err .Syntax, next, out, ?_, forward, bounded, grows, usage, size, parsedCredit, work, .inr rfl⟩
-          rw [sf.Reader.inner_list_loop]
-          simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
-            run, branch_error, residual_error]
+          have execute : sf.Reader.inner_list_loop reader input nodes index chain =
+              .ok (.Err .Syntax, next, out) := by
+            rw [sf.Reader.inner_list_loop]
+            simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
+              run, branch_error, residual_error]
+          exact ⟨.Err .Syntax, next, out, execute, forward, bounded, grows, usage, size, parsedCredit,
+            work, ⟨_, .itemRejected execute peekStart notCloseByte itemTrace⟩, .inr rfl⟩
         | some pair =>
           obtain ⟨item, tail⟩ := pair
           rw [parsed] at outcome
@@ -337,8 +499,8 @@ theorem inner_list_loop_refines (input : Slice U8) (index : Usize) (fuel : Nat)
             rw [← tailEq, ← space, ← close, nextPeek]
             simp only [Result.ok.injEq]
           by_cases valid : innerSeparator tail
-          · obtain ⟨spaced, spacesRun, sameUsed, spacedLow, spacedBound, _, spacedTail⟩ :=
-              spaces_refines next input bounded
+          · obtain ⟨spaced, spacesRun, sameUsed, spacedLow, spacedBound, _, spacedTail, spacesCount⟩ :=
+              spaces_refines_with_work next input bounded
             rw [tailEq] at spacedTail
             have tailLength := congrArg List.length tailEq
             have wireLength := congrArg List.length trimmed
@@ -351,34 +513,64 @@ theorem inner_list_loop_refines (input : Slice U8) (index : Usize) (fuel : Nat)
               rw [frame _ (by omega), take_reads _ _ _ preserved _ rootLive, root]
             have sameAcc : (item :: acc).reverse = acc.reverse ++ [item] := List.reverse_cons
             obtain ⟨res, final, finalNodes, exec, finalLow, finalHigh, finalGrow, finalUsage, finalSize, finalCredit,
-              restWork, agrees⟩ :=
+              restWork, ⟨_, tailTrace⟩, agrees⟩ :=
               ih spaced linked appended (item :: acc) tail spacedBound (by rw [sameUsed, linkedSize]; exact usage)
                 (by rw [sameUsed]; omega) nextRoot (by rwa [sameUsed, sameAcc]) spacedTail.symm remaining
             rw [sameUsed] at finalGrow finalCredit
             rw [linkedSize, size] at restWork
-            refine ⟨res, final, finalNodes, ?_, by omega, finalHigh, by omega, finalUsage,
-              finalSize.trans (linkedSize.trans size), by omega,
-              work.append ((HasParameterWork.skipped spacedLow).append restWork), ?_⟩
-            · rw [sf.Reader.inner_list_loop]
+            have execute : sf.Reader.inner_list_loop reader input nodes index chain =
+                .ok (res, final, finalNodes) := by
+              rw [sf.Reader.inner_list_loop]
               simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
                 run, branch_ok, appendRun, nextByte, separator.mpr valid, spacesRun, exec]
-            · have prefixEq : linked.val.take index.val = nodes.val.take index.val := by
-                apply take_eq_of_reads
-                intro i lo
-                rw [frame i (by omega), take_reads _ _ _ preserved i (by omega)]
-              simp only [Option.bind_some, ite_eq_left valid]
-              exact inner_outcome_frame agrees (linkedSize.trans size) prefixEq
-          · refine ⟨.Err .Syntax, next, linked, ?_, forward, bounded, grows,
-              by simpa only [linkedSize] using usage, linkedSize.trans size, parsedCredit, work, .inr ?_⟩
-            · have notSeparator : ¬ (octet = 32#u8 ∨ octet = 41#u8) := fun h => valid (separator.mp h)
+            refine ⟨res, final, finalNodes, execute, by omega, finalHigh, by omega, finalUsage,
+              finalSize.trans (linkedSize.trans size), by omega,
+              work.append ((HasParameterWork.skipped spacedLow).append restWork), ⟨_,
+                .continued execute peekStart notCloseByte itemTrace appendRun nextPeek (separator.mpr valid)
+                  ⟨spacesRun, spacedLow, spacesCount⟩ tailTrace⟩, ?_⟩
+            have prefixEq : linked.val.take index.val = nodes.val.take index.val := by
+              apply take_eq_of_reads
+              intro i lo
+              rw [frame i (by omega), take_reads _ _ _ preserved i (by omega)]
+            simp only [Option.bind_some, ite_eq_left valid]
+            exact inner_outcome_frame agrees (linkedSize.trans size) prefixEq
+          · have notSeparator : ¬ (octet = 32#u8 ∨ octet = 41#u8) :=
+              fun h => valid (separator.mp h)
+            have execute : sf.Reader.inner_list_loop reader input nodes index chain =
+                .ok (.Err .Syntax, next, linked) := by
               rw [sf.Reader.inner_list_loop]
               simp [sf.Reader.peek, peek, ← show bytes = input.val.drop reader.at.val by rfl, notCloseByte,
                 run, branch_ok, appendRun, nextByte, notSeparator]
-            · simp [valid]
+            refine ⟨.Err .Syntax, next, linked, execute, forward, bounded, grows,
+              by simpa only [linkedSize] using usage, linkedSize.trans size, parsedCredit, work,
+              ⟨_, .separatorRejected execute peekStart notCloseByte itemTrace appendRun nextPeek notSeparator⟩,
+              .inr ?_⟩
+            simp [valid]
+
+/-- The original refinement result with its work witness forgotten. -/
+theorem inner_list_loop_refines (input : Slice U8) (index : Usize) (fuel : Nat)
+    (reader : sf.Reader) (nodes : Slice sf.Node) (chain : sf.Chain)
+    (acc : List StructuredFields.Item) (wire : List Char)
+    (cursor : reader.at.val ≤ input.val.length) (arena : reader.used.val ≤ nodes.val.length)
+    (rootLive : index.val < reader.used.val) (root : nodes.val[index.val]? = some innerRoot)
+    (children : ItemChain input nodes reader.used (index.val + 1) chain.first chain.last acc.reverse)
+    (trimmed : wire.dropWhile StructuredFields.sp = (input.val.drop reader.at.val).map charOf)
+    (enough : wire.length < fuel) :
+    ∃ result next out, sf.Reader.inner_list_loop reader input nodes index chain =
+        .ok (result, next, out) ∧
+      reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧
+      out.val.length = nodes.val.length ∧
+      next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
+      HasParameterWork input nodes.val.length reader.at.val next.at.val ∧
+      InnerOutcome input result next out nodes index (StructuredFields.inner fuel acc wire) := by
+  obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, work, _, outcome⟩ :=
+    inner_list_loop_refines_with_scans input index fuel reader nodes chain acc wire cursor arena rootLive root children trimmed enough
+  exact ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, work, outcome⟩
 
 /-- After the opening parenthesis, the entire translated Inner List reader
     follows the RFC grammar through the closing parenthesis and Parameters. -/
-theorem inner_list_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node)
+theorem inner_list_refines_with_scans (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node)
     (rest : List U8) (opening : input.val.drop reader.at.val = 40#u8 :: rest)
     (arena : reader.used.val ≤ nodes.val.length) :
     ∃ result next out, sf.Reader.inner_list reader input nodes = .ok (result, next, out) ∧
@@ -387,6 +579,7 @@ theorem inner_list_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slic
       out.val.length = nodes.val.length ∧
       next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
       HasParameterWork input nodes.val.length reader.at.val next.at.val ∧
+      (∃ visits, InnerListScanRun input reader nodes result next out visits) ∧
       InnerOutcome input result next out nodes reader.used
         (StructuredFields.inner (rest.length + 1) [] (rest.map charOf)) := by
   have taken := take_refines reader input 40#u8
@@ -400,8 +593,9 @@ theorem inner_list_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slic
     obtain ⟨afterPush, pushed, pushRun, pushAt, pushUsed, pushBound, pushedSize, update⟩ := push
     change afterPush.at = pos at pushAt
     change afterPush.used.val = reader.used.val + 1 at pushUsed
-    obtain ⟨start, spacesRun, sameUsed, spacesLow, spacesBound, _, spacesTail⟩ :=
-      spaces_refines afterPush input (by rwa [pushAt])
+    obtain ⟨start, spacesRun, sameUsed, spacesLow, spacesBound, _, spacesTail, spacesCount⟩ :=
+      spaces_refines_with_work afterPush input (by rwa [pushAt])
+    have initialSpaces : InnerSpacesScan input afterPush start := ⟨spacesRun, spacesLow, spacesCount⟩
     rw [pushAt, suffix] at spacesTail
     rw [pushAt] at spacesLow
     let empty : sf.Chain := ⟨sf.NONE, sf.NONE⟩
@@ -409,26 +603,46 @@ theorem inner_list_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slic
     have root : pushed.val[reader.used.val]? = some innerRoot := by
       rw [update, List.getElem?_set_self room]
     have startUsage : start.used.val = reader.used.val + 1 := by rw [sameUsed, pushUsed]
-    obtain ⟨result, next, out, exec, forward, bounded, grows, usage, size, parsedCredit, work, outcome⟩ :=
-      inner_list_loop_refines input reader.used (rest.length + 1) start pushed empty [] (rest.map charOf)
+    obtain ⟨result, next, out, exec, forward, bounded, grows, usage, size, parsedCredit, work,
+      ⟨_, trace⟩, outcome⟩ := inner_list_loop_refines_with_scans input reader.used (rest.length + 1) start pushed empty [] (rest.map charOf)
         spacesBound (by rw [pushedSize, sameUsed]; exact pushBound) (by omega) root
         (.empty _) spacesTail.symm (by simp)
     rw [pushedSize] at work
-    refine ⟨result, next, out, ?_, by omega, bounded, by omega, usage, size.trans pushedSize, by omega,
-      (HasParameterWork.skipped (show reader.at.val ≤ start.at.val by omega)).append work, ?_⟩
-    · have execAt : start.inner_list_loop input pushed afterOpen.used empty = .ok (result, next, out) := exec
+    have execute : sf.Reader.inner_list reader input nodes = .ok (result, next, out) := by
+      have execAt : start.inner_list_loop input pushed afterOpen.used empty = .ok (result, next, out) := exec
       simp [sf.Reader.inner_list, takeRun, ← show afterOpen = { reader with «at» := pos } by rfl,
         fresh_inner_root, pushRun, branch_ok, newChain, spacesRun, execAt]
-    · apply inner_outcome_frame outcome pushedSize
-      rw [update, List.take_set_of_le (by rfl)]
+    refine ⟨result, next, out, execute, by omega, bounded, by omega, usage, size.trans pushedSize, by omega,
+      (HasParameterWork.skipped (show reader.at.val ≤ start.at.val by omega)).append work,
+      ⟨_, .parsed execute takeRun atPos pushRun pushAt initialSpaces trace⟩, ?_⟩
+    apply inner_outcome_frame outcome pushedSize
+    rw [update, List.take_set_of_le (by rfl)]
   · rw [ite_eq_right room] at push
-    refine ⟨.Err .Capacity, afterOpen, nodes, ?_, ?_, posBound, by rfl, arena, rfl,
-      (by change reader.used.val + reader.at.val ≤ reader.used.val + pos.val; omega),
-      .skipped (by change reader.at.val ≤ pos.val; omega), .inl ⟨rfl, by change reader.used.val = nodes.val.length; omega⟩⟩
-    · simp [sf.Reader.inner_list, takeRun, ← show afterOpen = { reader with «at» := pos } by rfl,
+    have execute : sf.Reader.inner_list reader input nodes = .ok (.Err .Capacity, afterOpen, nodes) := by
+      simp [sf.Reader.inner_list, takeRun, ← show afterOpen = { reader with «at» := pos } by rfl,
         fresh_inner_root, push, branch_ok, branch_error, residual_error]
-    · change reader.at.val < pos.val
-      omega
+    refine ⟨.Err .Capacity, afterOpen, nodes, execute, ?_, posBound, by rfl, arena, rfl,
+      (by change reader.used.val + reader.at.val ≤ reader.used.val + pos.val; omega),
+      .skipped (by change reader.at.val ≤ pos.val; omega),
+      ⟨_, .rootFull execute takeRun atPos push⟩, .inl ⟨rfl, by change reader.used.val = nodes.val.length; omega⟩⟩
+    change reader.at.val < pos.val
+    omega
+
+/-- The original refinement result with its work witness forgotten. -/
+theorem inner_list_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node)
+    (rest : List U8) (opening : input.val.drop reader.at.val = 40#u8 :: rest)
+    (arena : reader.used.val ≤ nodes.val.length) :
+    ∃ result next out, sf.Reader.inner_list reader input nodes = .ok (result, next, out) ∧
+      reader.at.val < next.at.val ∧ next.at.val ≤ input.val.length ∧
+      reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧
+      out.val.length = nodes.val.length ∧
+      next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
+      HasParameterWork input nodes.val.length reader.at.val next.at.val ∧
+      InnerOutcome input result next out nodes reader.used
+        (StructuredFields.inner (rest.length + 1) [] (rest.map charOf)) := by
+  obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, work, _, outcome⟩ :=
+    inner_list_refines_with_scans input reader nodes rest opening arena
+  exact ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, work, outcome⟩
 
 /-- A List or Dictionary member has the arena representation of its RFC
     Item or Inner List value. The enclosing collection owns the root's key
@@ -485,7 +699,7 @@ private theorem member_is_item (chars : List Char) (opening : chars.head? ≠ so
 /-- Translated member dispatch accepts exactly the RFC member prefixes with
     available storage. Success preserves the old arena prefix, advances the
     cursor and returns a member with the exact RFC value and suffix. -/
-theorem member_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node)
+theorem member_refines_with_scans (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node)
     (cursor : reader.at.val ≤ input.val.length) (arena : reader.used.val ≤ nodes.val.length) :
     ∃ result next out, sf.Reader.member reader input nodes = .ok (result, next, out) ∧
       reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
@@ -493,6 +707,7 @@ theorem member_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf
       out.val.length = nodes.val.length ∧
       next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
       HasParameterWork input nodes.val.length reader.at.val next.at.val ∧
+      (∃ visits, MemberScanRun input reader nodes result next out visits) ∧
       (result = .Err .Capacity ∧ next.used.val = nodes.val.length ∨
         match StructuredFields.member ((input.val.drop reader.at.val).map charOf) with
         | none => result = .Err .Syntax
@@ -510,10 +725,12 @@ theorem member_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf
       | cons first rest =>
         have same : first = 40#u8 := by simpa [octet, form] using inner
         exact ⟨rest, by rw [same]⟩
-    obtain ⟨result, next, out, run, progress, bounded, grows, usage, size, parsedCredit, work, outcome⟩ :=
-      inner_list_refines input reader nodes rest opening arena
-    refine ⟨result, next, out, ?_, progress.le, bounded, grows, usage, size, parsedCredit, work, ?_⟩
-    · simp [sf.Reader.member, peek, inner, run]
+    obtain ⟨result, next, out, _, progress, bounded, grows, usage, size, parsedCredit, work,
+      ⟨visits, trace⟩, outcome⟩ := inner_list_refines_with_scans input reader nodes rest opening arena
+    let scans : MemberScanRun input reader nodes result next out visits :=
+      .inner (by simpa only [inner] using peek) trace
+    refine ⟨result, next, out, member_scan_run_erases scans, progress.le, bounded, grows, usage, size,
+      parsedCredit, work, ⟨visits, scans⟩, ?_⟩
     · have rfc : StructuredFields.member (bytes.map charOf) = (do
           let ((values, params), suffix) ← StructuredFields.inner (rest.length + 1) [] (rest.map charOf)
           some (.inner values params, suffix)) := by
@@ -536,10 +753,11 @@ theorem member_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf
       intro h
       have hit := (peek_delimiter input reader 40#u8 (by decide)).mpr h
       exact inner (Result.ok_injective (peek.symm.trans hit))
-    obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, parsedCredit, work, outcome⟩ :=
-      item_refines input reader nodes cursor arena
-    refine ⟨result, next, out, ?_, forward, bounded, grows, usage, size, parsedCredit, work, ?_⟩
-    · simp [sf.Reader.member, peek, inner, run]
+    obtain ⟨result, next, out, _, forward, bounded, grows, usage, size, parsedCredit, work,
+      ⟨visits, trace⟩, outcome⟩ := item_refines_with_scans input reader nodes cursor arena
+    let scans : MemberScanRun input reader nodes result next out visits := .item peek inner trace
+    refine ⟨result, next, out, member_scan_run_erases scans, forward, bounded, grows, usage, size,
+      parsedCredit, work, ⟨visits, scans⟩, ?_⟩
     · rw [member_is_item _ notOpening]
       rcases outcome with capacity | outcome
       · exact .inl capacity
@@ -552,5 +770,25 @@ theorem member_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf
           obtain ⟨item, tail⟩ := pair
           rw [show input.val.drop reader.at.val = bytes by rfl, parsed] at outcome
           exact outcome
+
+/-- The original refinement result with its work witness forgotten. -/
+theorem member_refines (input : Slice U8) (reader : sf.Reader) (nodes : Slice sf.Node)
+    (cursor : reader.at.val ≤ input.val.length) (arena : reader.used.val ≤ nodes.val.length) :
+    ∃ result next out, sf.Reader.member reader input nodes = .ok (result, next, out) ∧
+      reader.at.val ≤ next.at.val ∧ next.at.val ≤ input.val.length ∧
+      reader.used.val ≤ next.used.val ∧ next.used.val ≤ out.val.length ∧
+      out.val.length = nodes.val.length ∧
+      next.used.val + reader.at.val ≤ reader.used.val + next.at.val ∧
+      HasParameterWork input nodes.val.length reader.at.val next.at.val ∧
+      (result = .Err .Capacity ∧ next.used.val = nodes.val.length ∨
+        match StructuredFields.member ((input.val.drop reader.at.val).map charOf) with
+        | none => result = .Err .Syntax
+        | some (value, tail) =>
+          result = .Ok reader.used ∧ MemberRepresents input next.used out reader.used value ∧
+          reader.at.val < next.at.val ∧ (input.val.drop next.at.val).map charOf = tail ∧
+          out.val.take reader.used.val = nodes.val.take reader.used.val) := by
+  obtain ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, work, _, outcome⟩ :=
+    member_refines_with_scans input reader nodes cursor arena
+  exact ⟨result, next, out, run, forward, bounded, grows, usage, size, credit, work, outcome⟩
 
 end HttpsigInterface

@@ -185,6 +185,38 @@ theorem token_loop_work (input : Slice U8) (reader : sf.Reader) :
     input reader.used (fun c => (word_classifiers c).2.2.2) (by decide)
     (fun pos => by rw [sf.Reader.token_loop]) _ reader.at rfl
 
+abbrev TokenBranch (c : U8) : Prop :=
+  c.val ∉ ([34, 37, 45, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 63, 64] : List Nat)
+
+theorem token_dispatch (input : Slice U8) (reader : sf.Reader) (c : U8)
+    (peek : sf.Reader.peek reader input = .ok c) (branch : TokenBranch c) :
+    sf.Reader.bare reader input = (do
+      let (r, next) ← sf.Reader.token reader input
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | .Continue span => Result.ok (.Ok (.Token span), next)
+      | .Break residual =>
+        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          sf.Bare (core.convert.FromSame sf.Error) residual
+        .ok (error, next)) := by
+  simp only [sf.Reader.bare, peek, bind_ok]
+  unfold TokenBranch at branch
+  split <;> first | rfl | exact (branch (by decide)).elim
+
+theorem bare_branches (c : U8) :
+    TokenBranch c ∨ (charOf c = '-' ∨ StructuredFields.digits (charOf c) = true) ∨
+      c = 34#u8 ∨ c = 37#u8 ∨ c = 58#u8 ∨ c = 63#u8 ∨ c = 64#u8 := by
+  let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
+  have checked : ∀ i : Fin 256,
+      TokenBranch (octet i) ∨ (charOf (octet i) = '-' ∨ StructuredFields.digits (charOf (octet i)) = true) ∨
+      octet i = 34#u8 ∨ octet i = 37#u8 ∨ octet i = 58#u8 ∨ octet i = 63#u8 ∨ octet i = 64#u8 := by
+    decide +kernel
+  let i : Fin 256 := ⟨c.val, by scalar_tac⟩
+  have eq : octet i = c := by
+    apply UScalar.eq_imp
+    simp [octet, i]
+  simpa only [eq] using checked i
+
 /-- A charge for each loop visit, following the scanner's translated guard
     and body. Continuing visits must consume input. A stopping visit may
     leave the cursor in place or advance it before returning. -/
