@@ -7,6 +7,8 @@ import TcpEngineRefines.Batch
 import TcpEngineSpec.InnerKeep
 import TcpEngineSpec.Agreement
 import TcpEngineRefines.Clip
+import TcpEngineSpec.SynText
+import TcpEngineRefines.Timers.TakeSample
 
 /-! # A segment in any state, and what IP gives (unit T14)
 
@@ -811,6 +813,406 @@ theorem handshake_mid (W : World B S)
       rw [sacks] at hx
       simp at hx
 
+/-! ## SYN-SENT: the spec TCBs between two callees
+
+`receive_syn_sent` (RFC 9293 section 3.10.7.3) edits the TCB by hand
+between its callees. The lemmas below give each callee the `Inside` its
+contract asks, at the event's own slack: in SYN-SENT RCV.NXT is zero
+(`Tcb.PhaseWf`), so the peer's ISS plus one stays far below the margin, and
+SND.NXT does not move. -/
+
+/-- In SYN-SENT the peer's FIN has not been taken. -/
+theorem synSent_peerFin {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb}
+    (i : TcpSpec.Inner c n t) (sent : t.state = .synSent) : t.peerFin = false :=
+  i.carried.1.noFin (by rw [sent]; rfl)
+
+/-- In SYN-SENT no received octet is counted (RCV.NXT is zero). -/
+theorem synSent_unacked {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb}
+    (i : TcpSpec.Inner c n t) (sent : t.state = .synSent) : t.unackedBytes = 0 := by
+  have h1 := i.carried.2.1.1
+  have h2 := i.wf.2.2.2.2 sent
+  omega
+
+/-- Up to six cycles past the margin, SND.UNA is below `2^63`. -/
+theorem synSent_una_high {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb}
+    (i : TcpSpec.Inner c n t) : t.sndUna < 2 ^ 63 := by
+  have ord : t.sndUna ≤ t.sndNext := i.wf.2.1.1
+  have w := i.within.1
+  rw [TcpSpec.horizon_margin] at w
+  have few := i.few
+  unfold TcpSpec.innerSlack at few
+  have spread : (n : Int) * 2 ^ 32 ≤ 6 * 2 ^ 32 :=
+    Int.mul_le_mul_of_nonneg_right (by exact_mod_cast few) (by norm_num)
+  omega
+
+/-- A TCB with the same SND.NXT and RCV.NXT at most `2^32` is as far
+inside the margin. -/
+theorem synSent_within {n : Nat} {t u : TcpSpec.Tcb} (w : t.Within n)
+    (snd : u.sndNext = t.sndNext) (rcv : u.rcvNext ≤ 2 ^ 32) : u.Within n := by
+  unfold TcpSpec.Tcb.Within at w ⊢
+  rw [TcpSpec.horizon_margin] at w ⊢
+  have : (0 : Int) ≤ (n : Int) * 2 ^ 32 := by positivity
+  rw [snd]
+  exact ⟨w.1, by omega⟩
+
+/-- The peer's ISS plus one. -/
+theorem seq_succ_le (P : TcpSpec.Segment) : ((P.seq.toNat : Int) + 1) ≤ 2 ^ 32 := by
+  have := UInt32.toNat_lt P.seq
+  omega
+
+/-- A segment's window field is at most the largest window. -/
+theorem segment_window_le (P : TcpSpec.Segment) : P.window ≤ TcpSpec.largestWindow := by
+  have h1 := UInt16.toNat_lt P.header.window
+  have h2 : TcpSpec.largestWindow = 65535 * 2 ^ 14 := by norm_num [TcpSpec.largestWindow]
+  rw [h2]
+  show P.header.window.toNat ≤ _
+  omega
+
+/-- The send side after a SYN is taken in SYN-SENT: the SYN retained. -/
+theorem synTaken_side {S Y D : Nat} (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (P : TcpSpec.Segment)
+    (h : TcpSpec.SendReach.Side S Y D t) :
+    TcpSpec.SendReach.Side S (max Y (P.data.length + TcpSpec.Scoreboard.optionCells P)) D
+      (synTaken t c P) :=
+  TcpSpec.SendReach.retained_side t (synTaken t c P) P (TcpSpec.Side.widenY h (le_max_left _ _))
+    (le_max_right _ _) rfl
+
+/-- RFC 9293 section 3.10.7.3: the TCB a SYN without an ACK leaves in
+SYN-SENT, before the SYN,ACK is retransmitted. -/
+theorem inside_synReceived {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
+    (sent : t.state = .synSent) (P : TcpSpec.Segment) :
+    Inside c n { synTaken t c P with state := .synReceived, passive := false } := by
+  obtain ⟨i, S', Y, D, sd⟩ := h
+  have pf := synSent_peerFin i sent
+  have zero := synSent_unacked i sent
+  have holds : TcpSpec.holdsSequence t.state = true := by rw [sent]; rfl
+  have window := TcpSpec.synSentSyn_window t c P i.wf sent .synReceived (by simp)
+  refine ⟨⟨⟨i.wf.1, i.wf.2.1, window.1, window.2⟩, fun d hd => i.allowed d hd,
+    by show (0 : Int) ≤ (P.seq.toNat : Int) + 1; omega, i.capacity, segment_window_le P,
+    synSent_within i.within rfl (seq_succ_le P), i.few, i.clock,
+    ⟨fun hf => absurd (show t.peerFin = true from hf) (by rw [pf]; decide),
+      ⟨by show ((t.unackedBytes : Nat) : Int) ≤ (P.seq.toNat : Int) + 1; omega, fun _ => zero⟩,
+      i.carried.2.2.1, i.segments, fun _ => i.iss holds, i.sack, i.deferredMore⟩⟩, S',
+    max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
+  exact TcpSpec.SendReach.samestate_side (synTaken t c P)
+    { synTaken t c P with state := .synReceived, passive := false } (synTaken_side t c P sd)
+    (by show TcpSpec.holdsSequence .synReceived = TcpSpec.holdsSequence t.state; rw [sent]; rfl)
+    (fun e => absurd (show TcpSpec.State.synReceived = .synSent from e) (by decide))
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
+/-- RFC 9293 section 3.10.7.3: the TCB an acceptable SYN,ACK in SYN-SENT
+hands `finish_handshake`, as `TcpSpec.receiveSegment` builds it: the SYN
+taken, the timestamp sample, the state, SND.UNA and SND.WL2 at the ACK, the
+SYN no longer retained, the queue without what the ACK covers. -/
+def handshakeTcb (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (P : TcpSpec.Segment) (a : Int) :
+    TcpSpec.Tcb :=
+  { TcpSpec.takeTimestampSample (synTaken t c P) P a with
+    state := if (synTaken t c P).closeQueued then .finWaitOne else .established,
+    sndUna := a, sndWl2 := a, retainedSyn := none,
+    outstanding := (synTaken t c P).outstanding.filter (fun s => decide (a < s.start + s.length)) }
+
+/-- `handshakeTcb` is `Inside` at the event's own slack. -/
+theorem inside_handshake {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
+    (sent : t.state = .synSent) (P : TcpSpec.Segment) (a : Int) (lo : t.sndUna < a)
+    (hi : a ≤ t.sndNext) : Inside c n (handshakeTcb t c P a) := by
+  obtain ⟨i, S', Y, D, sd⟩ := h
+  have pf := synSent_peerFin i sent
+  have zero := synSent_unacked i sent
+  have holds : TcpSpec.holdsSequence t.state = true := by rw [sent]; rfl
+  have isb := i.iss holds
+  unfold handshakeTcb
+  obtain ⟨rtt, timing, hs⟩ := TcpSpec.takeTimestampSample_shape (synTaken t c P) P a
+  rw [hs]
+  have wf : ({ { synTaken t c P with rtt, timing } with
+      state := if (synTaken t c P).closeQueued then .finWaitOne else .established,
+      sndUna := a, sndWl2 := a, retainedSyn := none,
+      outstanding := (synTaken t c P).outstanding.filter
+        (fun s => decide (a < s.start + s.length)) } : TcpSpec.Tcb).Wf := by
+    have window := TcpSpec.synSentSyn_window t c P i.wf sent
+      (if t.closeQueued then .finWaitOne else .established) (by split <;> simp)
+    obtain ⟨⟨cap, len⟩, ⟨una, ends, live⟩, _, _⟩ := i.wf
+    refine ⟨⟨cap, ?_⟩, ⟨?_, fun x mem => ?_, fun ne => ?_⟩, window.1, window.2⟩
+    · dsimp only [synTaken, TcpSpec.negotiate]
+      exact le_trans (List.length_filter_le _ _) len
+    · dsimp only [synTaken, TcpSpec.negotiate]
+      omega
+    · dsimp only [synTaken, TcpSpec.negotiate] at mem ⊢
+      exact ends x (List.mem_of_mem_filter mem)
+    · dsimp only [synTaken, TcpSpec.negotiate] at ne ⊢
+      obtain ⟨x, mem⟩ := List.exists_mem_of_ne_nil _ ne
+      have inside := (List.mem_filter.mp mem).2
+      simp only [decide_eq_true_eq] at inside
+      have := ends x (List.mem_of_mem_filter mem)
+      omega
+  refine ⟨⟨wf, fun d hd => i.allowed d hd,
+    by show (0 : Int) ≤ (P.seq.toNat : Int) + 1; omega, i.capacity, segment_window_le P,
+    synSent_within i.within rfl (seq_succ_le P), i.few, i.clock,
+    ⟨fun hf => absurd (show t.peerFin = true from hf) (by rw [pf]; decide),
+      ⟨by show ((t.unackedBytes : Nat) : Int) ≤ (P.seq.toNat : Int) + 1; omega, fun _ => zero⟩,
+      i.carried.2.2.1, i.segments,
+      fun _ => ⟨isb.1, by show t.iss ≤ a; have := isb.2; omega⟩, i.sack, i.deferredMore⟩⟩,
+    S', max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
+  exact TcpSpec.SendReach.established_side (synTaken t c P) _ a (synTaken_side t c P sd) sent lo hi
+    (by show (if (synTaken t c P).closeQueued then TcpSpec.State.finWaitOne else .established) =
+        .established ∨ _; split <;> simp)
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
+/-- `takeSample` reads no retained SYN. -/
+theorem takeSample_clear (u : TcpSpec.Tcb) (a : Int) :
+    TcpSpec.takeSample { u with retainedSyn := none } a =
+      { TcpSpec.takeSample u a with retainedSyn := none } := by
+  unfold TcpSpec.takeSample
+  dsimp only
+  split
+  · split_ifs <;> rfl
+  · simp only [*]
+
+/-- `takeTimestampSample` reads no retained SYN. -/
+theorem takeTimestampSample_clear (u : TcpSpec.Tcb) (P : TcpSpec.Segment) (a : Int) :
+    TcpSpec.takeTimestampSample { u with retainedSyn := none } P a =
+      { TcpSpec.takeTimestampSample u P a with retainedSyn := none } := by
+  unfold TcpSpec.takeTimestampSample
+  dsimp only
+  by_cases h1 : a ≤ u.sndUna
+  · simp only [h1, ↓reduceIte]
+  rw [ite_eq_right h1, ite_eq_right h1]
+  by_cases h2 : (!u.timestampsActive) = true
+  · rw [ite_eq_left h2, ite_eq_left h2]
+    exact takeSample_clear u a
+  rw [ite_eq_right h2, ite_eq_right h2]
+  cases h3 : P.timestamps with
+  | none => exact takeSample_clear u a
+  | some ts =>
+    dsimp only
+    cases h4 : List.find? (fun h => h.1 == ts.2 && decide (h.2.1 < u.now)) u.tsHistory with
+    | none => exact takeSample_clear u a
+    | some x => rfl
+
+/-- The fields `handshake_mid` reads are the ones `takeTimestampSample`
+keeps. -/
+theorem sample_fields (u : TcpSpec.Tcb) (P : TcpSpec.Segment) (a : Int) :
+    (TcpSpec.takeTimestampSample u P a).state = u.state ∧
+      (TcpSpec.takeTimestampSample u P a).sndUna = u.sndUna ∧
+      (TcpSpec.takeTimestampSample u P a).sndNext = u.sndNext ∧
+      (TcpSpec.takeTimestampSample u P a).outstanding = u.outstanding ∧
+      (TcpSpec.takeTimestampSample u P a).peerSacks = u.peerSacks ∧
+      (TcpSpec.takeTimestampSample u P a).closeQueued = u.closeQueued := by
+  obtain ⟨rtt, timing, h⟩ := TcpSpec.takeTimestampSample_shape u P a
+  rw [h]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- The engine clears the retained SYN before the sample, the spec after:
+the same TCB. -/
+theorem handshake_eq (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (P : TcpSpec.Segment) (a : Int) :
+    { TcpSpec.takeTimestampSample { synTaken t c P with retainedSyn := none } P a with
+      state := if (TcpSpec.takeTimestampSample { synTaken t c P with retainedSyn := none } P a).closeQueued
+        then .finWaitOne else .established
+      sndUna := a
+      sndWl2 := a
+      outstanding :=
+        (TcpSpec.takeTimestampSample { synTaken t c P with retainedSyn := none } P a).outstanding.filter
+          (fun x => decide (a < x.start + x.length)) } = handshakeTcb t c P a := by
+  rw [takeTimestampSample_clear]
+  unfold handshakeTcb
+  obtain ⟨rtt, timing, h⟩ := TcpSpec.takeTimestampSample_shape (synTaken t c P) P a
+  rw [h]
+
+/-- The SYN-SENT arm of `TcpSpec.receiveSegment`, with the TCBs named. -/
+theorem receiveSegment_synSent (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (P : TcpSpec.Segment)
+    (iss : Int) (ce : Bool) (off : c.reopenTimeWait = false) (sent : t.state = .synSent) :
+    TcpSpec.receiveSegment t c P iss ce =
+      if (P.ack.map (TcpSpec.liftSeq t.sndUna)).any (fun a => decide (a ≤ t.iss ∨ t.sndNext < a))
+      then TcpSpec.quiet (t, TcpSpec.resetReply P)
+      else if P.rst then
+        (if (P.ack.map (TcpSpec.liftSeq t.sndUna)).isSome
+          then TcpSpec.quiet (TcpSpec.flush t, [.error .reset, .reset]) else (t, [], false))
+      else if P.syn then
+        match P.ack.map (TcpSpec.liftSeq t.sndUna) with
+        | none => TcpSpec.quiet (TcpSpec.retransmitHead
+            { synTaken t c P with state := .synReceived, passive := false })
+        | some a =>
+          if t.sndUna < a then
+            ((TcpSpec.receiveData (TcpSpec.finishHandshake (handshakeTcb t c P a) c) P).1,
+              [.established] ++
+                (TcpSpec.receiveData (TcpSpec.finishHandshake (handshakeTcb t c P a) c) P).2.1 ++
+                [TcpSpec.acknowledgment
+                  (TcpSpec.receiveData (TcpSpec.finishHandshake (handshakeTcb t c P a) c) P).1],
+              false)
+          else (t, [], false)
+      else (t, [], false) := by
+  unfold TcpSpec.receiveSegment
+  simp only [off, Bool.false_eq_true, and_false, ↓reduceIte, sent]
+  rfl
+
+/-- RFC 9293 section 3.10.7.3 (`receive_syn_sent`), for a TCB whose
+SYN-SENT queue carries no text (`Tcb.SynText`, TS2's fact, not yet in
+`Tcb.Carried`): an unacceptable ACK is answered with a reset; a reset
+whose ACK acknowledges the SYN closes; a SYN without an ACK moves to
+SYN-RECEIVED and retransmits; a SYN whose ACK acknowledges ours completes
+the handshake, takes the SYN's data and acknowledges it. -/
+theorem receive_syn_sent_text (W : World B S)
+    (takeSyn : TakeSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (retx : RetransmitHeadContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (fin : FinishHandshakeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (data : ReceiveDataContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect) (p : types.Segment B) (iss : Int)
+    (ce : Bool) (text : t.SynText)
+    (mid : Mid W s a t [] fx) (ins : Inside a.choice n t) (few : n + 1 ≤ TcpSpec.innerSlack)
+    (sent : t.state = .synSent) (clip : Clipped W.view p) (fresh : Fresh t)
+    (room : fx.length + (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.1.length
+      ≤ 24) :
+    ∃ s', rules.Tcp.receive_syn_sent W.asRef W.asMut W.clone W.services s p =
+        ok ((TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.2, s') ∧
+      Mid W s' a (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).1 []
+        (fx ++ (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.1) := by
+  have off : a.choice.reopenTimeWait = false := by rw [← mid.frame.choice]; rfl
+  have r := mid.body.tcb
+  obtain ⟨i, S', Y, D, sd⟩ := ins
+  have pos := i.positions
+  have holds : TcpSpec.holdsSequence t.state = true := by rw [sent]; rfl
+  have hu : (s.tcb.snd_una.val : Int) = t.sndUna := r.sndUna
+  have hn : (s.tcb.snd_next.val : Int) = t.sndNext := r.sndNext
+  have hi : (s.tcb.iss.val : Int) = t.iss := r.iss
+  have low := (i.sndPositions holds).1
+  have high := synSent_una_high i
+  have one := (sd.synSent sent).1
+  have chain := sd.chain holds
+  have hhi : t.sndNext < 2 ^ 64 := by have := pos.sendEnd; omega
+  rw [receiveSegment_synSent t a.choice _ iss ce off sent] at room ⊢
+  obtain ⟨ack, hack, hackv⟩ := TableProofs.ok_of_spec (lift_seq_spec s.tcb.snd_una p.ack
+    (by omega) (by omega))
+  have hv : (ack.val : Int) = TcpSpec.liftSeq t.sndUna (seq p.ack) := by rw [hackv, hu]
+  have hAck : (segment W.view p).ack =
+      if p.flags.val.testBit 4 = true then some (seq p.ack) else none := by
+    by_cases h : p.flags.val.testBit 4 = true <;> simp [TcpSpec.Segment.ack, segment, flags, h]
+  rw [hAck] at room ⊢
+  unfold rules.Tcp.receive_syn_sent
+  simp only [has_ack, hack, bind_ok]
+  by_cases hb : p.flags.val.testBit 4 = true
+  swap
+  · -- No ACK.
+    have hb' : p.flags.val.testBit 4 = false := by simpa using hb
+    simp only [hb', Bool.false_eq_true, ↓reduceIte, Option.map_none, Option.any_none,
+      Option.isSome_none, Bool.false_and] at room ⊢
+    simp only [has_rst, bind_ok]
+    by_cases hr : p.flags.val.testBit 2 = true
+    · have sr : (segment W.view p).rst = true := by rw [segment_rst]; exact hr
+      simp only [hr, sr, ↓reduceIte]
+      exact ⟨s, rfl, by simpa using mid⟩
+    have sr : (segment W.view p).rst = false := by rw [segment_rst]; simpa using hr
+    simp only [hr, sr, Bool.false_eq_true, ↓reduceIte, has_syn, bind_ok] at room ⊢
+    by_cases hy : p.flags.val.testBit 1 = true
+    swap
+    · have sy : (segment W.view p).syn = false := by rw [segment_syn]; simpa using hy
+      simp only [hy, sy, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨s, rfl, by simpa using mid⟩
+    have sy : (segment W.view p).syn = true := by rw [segment_syn]; exact hy
+    simp only [hy, sy, ↓reduceIte, TcpSpec.quiet] at room ⊢
+    obtain ⟨s1, h1, m1⟩ := takeSyn s a n t fx p mid ⟨i, S', Y, D, sd⟩ (Or.inr sent) clip
+    have m2 := syn_received_mid W m1 (u := synTaken t a.choice (segment W.view p)) (by exact sent)
+    obtain ⟨s2, h2, m3⟩ := retx _ a n _ fx m2
+      (inside_synReceived ⟨i, S', Y, D, sd⟩ sent (segment W.view p)) room
+    exact ⟨s2, by simp only [h1, h2, bind_ok], m3⟩
+  -- An ACK.
+  simp only [hb, ↓reduceIte, Option.map_some, Option.any_some, Option.isSome_some,
+    Bool.true_and] at room ⊢
+  rw [← hv] at room ⊢
+  have c1 : (ack ≤ s.tcb.iss) = ((ack.val : Int) ≤ t.iss) := by
+    rw [← hi]; apply propext; show ack.val ≤ s.tcb.iss.val ↔ _; constructor <;> intro h <;> omega
+  have c2 : (s.tcb.snd_next < ack) = (t.sndNext < (ack.val : Int)) := by
+    rw [← hn]; apply propext; show s.tcb.snd_next.val < ack.val ↔ _; constructor <;> intro h <;> omega
+  simp only [c1, c2] at ⊢
+  by_cases bad : (ack.val : Int) ≤ t.iss ∨ t.sndNext < (ack.val : Int)
+  · have bad' : (decide ((ack.val : Int) ≤ t.iss) || decide (t.sndNext < (ack.val : Int))) = true := by
+      simpa [Bool.or_eq_true, decide_eq_true_eq] using bad
+    simp only [bad, bad', decide_true, ↓reduceIte, TcpSpec.quiet] at room ⊢
+    exact reset_reply_mid W mid p clip.2.2 room
+  have bad' : (decide ((ack.val : Int) ≤ t.iss) || decide (t.sndNext < (ack.val : Int))) = false := by
+    simpa [Bool.or_eq_false_iff, decide_eq_false_iff_not] using bad
+  simp only [bad, bad', decide_false, Bool.false_eq_true, ↓reduceIte, has_rst, bind_ok]
+    at room ⊢
+  by_cases hr : p.flags.val.testBit 2 = true
+  · have sr : (segment W.view p).rst = true := by rw [segment_rst]; exact hr
+    simp only [hr, sr, ↓reduceIte, TcpSpec.quiet] at room ⊢
+    simp only [List.length_cons, List.length_nil] at room
+    obtain ⟨s1, h1, m1⟩ := flush_mid W mid pos.rcvHigh
+    obtain ⟨s2, h2, -, m2⟩ := fail_mid W m1 .Reset (by omega)
+    obtain ⟨s3, h3, -, m3⟩ := tell_mid W m2 .Reset (by simp; omega)
+    exact ⟨s3, by simp only [h1, h2, h3, bind_ok], by simpa [error, notice] using m3⟩
+  have sr : (segment W.view p).rst = false := by rw [segment_rst]; simpa using hr
+  simp only [hr, sr, Bool.false_eq_true, ↓reduceIte, has_syn, bind_ok] at room ⊢
+  by_cases hy : p.flags.val.testBit 1 = true
+  swap
+  · have sy : (segment W.view p).syn = false := by rw [segment_syn]; simpa using hy
+    simp only [hy, sy, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨s, rfl, by simpa using mid⟩
+  have sy : (segment W.view p).syn = true := by rw [segment_syn]; exact hy
+  simp only [hy, sy, ↓reduceIte] at room ⊢
+  have c3 : (s.tcb.snd_una < ack) = (t.sndUna < (ack.val : Int)) := by
+    rw [← hu]; apply propext; show s.tcb.snd_una.val < ack.val ↔ _; constructor <;> intro h <;> omega
+  simp only [c3]
+  by_cases adv : t.sndUna < (ack.val : Int)
+  swap
+  · simp only [adv, ↓reduceIte,
+      not_false_eq_true, decide_true]
+    exact ⟨s, rfl, by simpa using mid⟩
+  simp only [adv, ↓reduceIte, not_true_eq_false, decide_false,
+    Bool.false_eq_true] at room ⊢
+  -- The handshake completes.
+  have hle : (ack.val : Int) ≤ t.sndNext := by
+    rcases not_or.mp bad with ⟨-, b2⟩
+    omega
+  have heq : (ack.val : Int) = t.sndNext := by omega
+  obtain ⟨s1, h1, m1⟩ := takeSyn s a n t fx p mid ⟨i, S', Y, D, sd⟩ (Or.inr sent) clip
+  have hret := m1.body.retained
+  obtain ⟨syn, hs1⟩ : ∃ syn, s1.retained_syn = some syn := by
+    cases h : s1.retained_syn with
+    | none =>
+      rw [h] at hret
+      simp [synTaken] at hret
+    | some x => exact ⟨x, rfl⟩
+  rw [hs1] at hret
+  have hsyn : segment W.view syn = segment W.view p := by
+    simp only [synTaken, Option.map_some, Option.some.injEq] at hret
+    exact hret.symm
+  have clipSyn : Clipped W.view syn :=
+    ⟨(m1.body.retainedFormed syn hs1).1, (m1.body.retainedFormed syn hs1).2,
+      m1.body.retainedExact syn hs1⟩
+  have m1' : Mid W { s1 with retained_syn := none } a
+      { synTaken t a.choice (segment W.view p) with retainedSyn := none } [] fx :=
+    retain_mid m1 none (by simp) (by simp)
+  have f0 := sample_fields { synTaken t a.choice (segment W.view p) with retainedSyn := none }
+    (segment W.view syn) ack.val
+  obtain ⟨s2, h2, m2⟩ := take_timestamp_sample_mid W m1' (lo := t.sndUna) (hi := t.sndNext)
+    chain hhi fresh syn ack hle
+  rw [hsyn] at m2 f0
+  obtain ⟨sr, hsr, m3⟩ := handshake_mid W m2 (by rw [f0.1]; exact sent)
+    (by rw [f0.2.1, f0.2.2.1, f0.2.2.2.1]; exact chain) (by rw [f0.2.2.1]; exact hhi)
+    (by rw [f0.2.2.2.2.1]; exact (sd.synSent sent).2)
+    (by rw [f0.2.2.2.1]; exact List.flatMap_eq_nil_iff.mpr (text (Or.inl sent)))
+    ack (by rw [f0.2.1]; exact adv) (by rw [f0.2.2.1]; exact heq)
+  rw [handshake_eq] at m3
+  have insV := inside_handshake ⟨i, S', Y, D, sd⟩ sent (segment W.view p) ack.val adv hle
+  obtain ⟨s4, h4, m4⟩ := fin _ a n _ fx m3 insV
+  simp only [List.length_append, List.length_cons, List.length_nil] at room
+  obtain ⟨s5, h5, -, m5⟩ := tell_mid W m4 .Established (by omega)
+  obtain ⟨iV, SV, YV, DV, sdV⟩ := insV
+  have insF : Inside a.choice n (TcpSpec.finishHandshake (handshakeTcb t a.choice
+      (segment W.view p) ack.val) a.choice) :=
+    ⟨TcpSpec.finishHandshake_inner iV, SV, YV, DV, TcpSpec.InnerSide.finishHandshake_side _ _ sdV⟩
+  obtain ⟨need, s6, h6, -, m6⟩ := data s5 a n _ _ syn m5 insF few clipSyn
+    (by rw [hsyn]; simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+  rw [hsyn] at m6
+  have scale := (TcpSpec.receiveData_inner (segment W.view p) insF.1 (by omega)).positions.scale
+  obtain ⟨s7, h7, -, m7⟩ := emit_acknowledgment_mid W m6 scale
+    (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)
+  have hite : (if s2.tcb.close_queued then ok types.State.FinWaitOne else ok types.State.Established :
+      Result types.State) = ok (if s2.tcb.close_queued then .FinWaitOne else .Established) := by
+    split <;> rfl
+  refine ⟨s7, ?_, by simpa [notice, List.append_assoc] using m7⟩
+  simp only [h1, hs1, core.option.Option.take, Aeneas.Std.uncurry, bind_ok]
+  simp only [h2, hite, hsr, h4, h5, h6, Aeneas.Std.uncurry, h7, bind_ok]
+
 #print axioms syn_received_mid
 #print axioms handshake_mid
 #print axioms below_core_all
@@ -818,5 +1220,10 @@ theorem handshake_mid (W : World B S)
 #print axioms mid_services
 #print axioms receive_segment_of
 #print axioms segment_of
+#print axioms receive_syn_sent_text
+#print axioms inside_synReceived
+#print axioms inside_handshake
+#print axioms handshake_eq
+#print axioms receiveSegment_synSent
 
 end TcpEngineRefines
