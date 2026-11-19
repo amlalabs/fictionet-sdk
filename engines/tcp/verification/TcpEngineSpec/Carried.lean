@@ -64,7 +64,7 @@ theorem reset_upQueued_counterexample :
   · norm_num [urgentReset, Tcb.Carried, Tcb.Opened, Tcb.Unacked, Tcb.IssBelow,
       holdsSequence, Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore,
       Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn, Tcb.SendFacts, Tcb.SendOut,
-      Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.AllowanceWord, Scoreboard.Sep]
+      Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.AllowanceWord, Tcb.SentOrder, Scoreboard.Sep]
   · simp [urgentReset, Tcb.UpQueued, holdsSequence]
   · norm_num [urgentReset, Tcb.MtuWord]
   · norm_num [Event.IssInCycle]
