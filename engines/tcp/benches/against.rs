@@ -26,6 +26,9 @@
 //! TCP implementations can choose different
 //! packetization, initial congestion windows, SACK and RTO behavior; the
 //! packet policy, buffers and clock schedule are shared, not packet counts.
+//! smoltcp's poll takes every waiting packet before it sends; Fictionet
+//! gets the same packets in one step, each but the last marked `more`,
+//! and is stepped again at once while `wake_at` says work waits now.
 //! Once the wire is empty, settling advances to the next timer deadline
 //! advertised by either endpoint; retransmission deadlines can differ.
 //! smoltcp's pinned feature set has its default no-congestion-controller
@@ -328,6 +331,8 @@ struct Link {
     originals: usize,
     high: Option<u32>,
     retransmissions: u64,
+    /// Every packet either side put on the link, outside counting.
+    packets: u64,
     probes: u64,
     closed: bool,
     client_seq: u32,
@@ -343,6 +348,7 @@ impl Link {
             originals: 0,
             high: None,
             retransmissions: 0,
+            packets: 0,
             probes: 0,
             closed: false,
             client_seq: 0,
@@ -355,9 +361,11 @@ impl Link {
         self.originals = 0;
         self.high = None;
         self.retransmissions = 0;
+        self.packets = 0;
         self.probes = 0;
     }
     fn push(&mut self, bytes: Vec<u8>) {
+        self.packets += 1;
         let from_client = u16::from_be_bytes([bytes[20], bytes[21]]) == 49152;
         if bytes[33] & flags::SYN != 0 {
             let next = u32::from_be_bytes(bytes[24..28].try_into().unwrap()).wrapping_add(1);
@@ -481,7 +489,30 @@ struct Ours<const E: bool = false> {
     now: u64,
     link: Link,
     received: Vec<u8>,
+    /// The arrivals of one step, reused (allocated in setup).
+    batch: VecDeque<Up<Below<Buf>>>,
 }
+
+/// An arrival as the link hands it to the engine.
+fn arrival(segment: Segment<Buf>) -> Arrival<Buf> {
+    Arrival {
+        segment,
+        broadcast_destination: false,
+        source_valid: true,
+        more: false,
+        ce: false,
+        return_route: None,
+    }
+}
+
+/// The inputs of one step, taken in order.
+struct Drain<'a, T>(&'a mut VecDeque<T>);
+impl<T> Source<T> for Drain<'_, T> {
+    fn next(&mut self) -> Option<T> {
+        self.0.pop_front()
+    }
+}
+
 thread_local! {
     /// Set only in the engine-only replay: counts the instructions spent
     /// inside the engine's own calls, none of the codec or the link.
@@ -512,6 +543,26 @@ impl<const E: bool> Ours<E> {
         let mut feed = Feed(Some(Down(command)));
         in_engine::<E, _>(|| SM::<Down<Command<Buf>>>::step(engine, Time(now), &mut feed));
         assert!(feed.0.is_none());
+    }
+    /// Steps the engine again at once while it says work waits now
+    /// (`wake_at` is `Time(0)`), as a driver must: an ACK the batch held,
+    /// or a settle it owes.
+    fn service<const F: bool>(
+        engine: &mut Engine,
+        client: bool,
+        now: u64,
+        link: &mut Link,
+        received: &mut Vec<u8>,
+    ) {
+        let mut empty = Feed(None::<Up<Below<Buf>>>);
+        for _ in 0..64 {
+            if in_engine::<F, _>(|| engine.wake_at()) != Some(Time(0)) {
+                return;
+            }
+            in_engine::<F, _>(|| SM::<Up<Below<Buf>>>::step(engine, Time(now), &mut empty));
+            Self::outputs(engine, client, link, received);
+        }
+        panic!("the engine kept asking for a step now");
     }
     fn outputs(engine: &mut Engine, client: bool, link: &mut Link, received: &mut Vec<u8>) {
         while let Some(Down(output)) =
@@ -550,6 +601,7 @@ impl<const E: bool> Pair for Ours<E> {
             now: 0,
             link: Link::new(),
             received: Vec::with_capacity(capacity),
+            batch: VecDeque::with_capacity(128),
         }
     }
     fn open(&mut self) {
@@ -583,26 +635,42 @@ impl<const E: bool> Pair for Ours<E> {
                 SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut empty)
             });
             Self::outputs(engine, client, &mut self.link, &mut self.received);
+            Self::service::<E>(engine, client, self.now, &mut self.link, &mut self.received);
         }
         for _ in 0..10000 {
             let Some(bytes) = self.link.ready.pop_front() else {
                 return;
             };
+            // Like smoltcp's poll, which takes every received packet before
+            // it sends: the packets waiting in a row for one endpoint go in
+            // one step, each but the last marked `more` (IP holds further
+            // arrivals for the connection now).
             let (segment, to_server) = decode(bytes);
+            self.batch.push_back(Up(Below::Segment(arrival(segment))));
+            while let Some(next) = self.link.ready.front() {
+                if (u16::from_be_bytes([next[22], next[23]]) == 1234) != to_server {
+                    break;
+                }
+                if let Some(Up(Below::Segment(last))) = self.batch.back_mut() {
+                    last.more = true;
+                }
+                let (segment, _) = decode(self.link.ready.pop_front().unwrap());
+                self.batch.push_back(Up(Below::Segment(arrival(segment))));
+            }
             let engine = if to_server { &mut self.b } else { &mut self.a };
-            let mut feed = Feed(Some(Up(Below::Segment(Arrival {
-                segment,
-                broadcast_destination: false,
-                source_valid: true,
-                more: false,
-                ce: false,
-                return_route: None,
-            }))));
+            let mut feed = Drain(&mut self.batch);
             in_engine::<E, _>(|| {
                 SM::<Up<Below<Buf>>>::step(&mut **engine, Time(self.now), &mut feed)
             });
-            assert!(feed.0.is_none());
+            assert!(self.batch.is_empty());
             Self::outputs(engine, !to_server, &mut self.link, &mut self.received);
+            Self::service::<E>(
+                engine,
+                !to_server,
+                self.now,
+                &mut self.link,
+                &mut self.received,
+            );
         }
         panic!("packet exchange did not quiesce");
     }
@@ -1112,6 +1180,7 @@ fn record<P: Pair>(name: &str, case: Case) {
     // counter. Setup, counter creation, recording and teardown are outside.
     let mut counts = Vec::new();
     let mut retransmissions = Vec::new();
+    let mut packets = Vec::new();
     for replay in 0..20 {
         let mut input = prepare::<P>(case);
         let Some(counter) = Counter::open() else {
@@ -1126,6 +1195,7 @@ fn record<P: Pair>(name: &str, case: Case) {
         counter.disable();
         counts.push(counter.read());
         retransmissions.push(input.pair.link().retransmissions);
+        packets.push(input.pair.link().packets);
     }
     counts.sort_unstable();
     retransmissions.sort_unstable();
@@ -1140,10 +1210,12 @@ fn record<P: Pair>(name: &str, case: Case) {
         )
     };
     ROWS.lock().unwrap().push(format!(
-        "replay {name} {case}: instructions {count}; counted {}/20; retransmissions {:?}..{:?}",
+        "replay {name} {case}: instructions {count}; counted {}/20; retransmissions {:?}..{:?}; packets {:?}..{:?}",
         counts.len(),
         retransmissions.first(),
-        retransmissions.last()
+        retransmissions.last(),
+        packets.iter().min(),
+        packets.iter().max()
     ));
 }
 
