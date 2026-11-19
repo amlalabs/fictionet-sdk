@@ -28,22 +28,19 @@ theorem startedOf_side {S Y D : Nat} (t : Tcb) (c : Choice) (p : Segment) (ack :
   · exact start
 
 theorem clearRetainedSyn_inner {c : Choice} {n : Nat} {u : Tcb} (i : Inner c n u) :
-    Inner c n { u with retainedSyn := none } :=
-  ⟨i.wf, i.allowed, i.base, i.capacity, i.peerWindow, i.within, i.few, i.clock, i.carried⟩
+    Inner c n { u with retainedSyn := none } := by
+  have carried : ({ u with retainedSyn := none } : Tcb).Carried :=
+    ⟨i.carried.1, i.carried.2.1, i.carried.2.2.1, i.segments, i.iss, i.sack,
+      i.deferredMore, clearRetainedSyn_scaleWord u i.scaleWord,
+      clearRetainedSyn_synText u i.synText, clearRetainedSyn_pendingSyn u,
+      clearRetainedSyn_pathMtu u i.more.2.1, clearRetainedSyn_probeMtu u i.more.2, i.sendFacts⟩
+  exact ⟨i.wf, i.allowed, i.base, i.capacity, i.peerWindow, i.within, i.few, i.clock, carried⟩
 
 theorem clearRetainedSyn_side {S Y D : Nat} {u : Tcb} (side : Side S Y D u) :
     Side S Y D { u with retainedSyn := none } := by
   exact Side.make side.capacity side.room side.chain side.idle side.syns side.fins
     side.finNone side.synSent side.order side.flight side.tsNodup side.tsLen side.tsUpper
     side.sackRange side.sackHist side.deferred side.deferredLen (fun _ h => by cases h)
-
-/-- The ECN state passed from synchronized reception to ACK processing. -/
-def synchronizedEcn (t : Tcb) (p : Segment) (ce : Bool) : Tcb :=
-  if t.ecnActive && !p.syn then
-    { updateRecent t p with
-      echoCe := (ce && !p.data.isEmpty && decide (acceptable t p)) ||
-        (t.echoCe && !p.header.flags.cwr) }
-  else updateRecent t p
 
 theorem synchronizedEcn_eq (t : Tcb) (p : Segment) (ce : Bool) :
     synchronizedEcn t p ce =

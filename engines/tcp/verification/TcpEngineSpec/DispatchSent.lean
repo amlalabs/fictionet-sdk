@@ -1,24 +1,11 @@
 import TcpEngineSpec.InnerFrame
+import TcpEngineSpec.CarriedFold
 import TcpEngineSpec.SendSide
 
 namespace TcpSpec
 
 set_option autoImplicit false
 set_option pp.structureInstances false
-
-def dispatchEntry (t : Tcb) (c : Choice) (count : Nat) : Sent :=
-  let u := restarted t c
-  { start := u.sndNext, data := u.unsent.take count,
-    psh := decide (count = u.unsent.length), firstSentAt := u.now, sentAt := u.now }
-
-def dispatchSent (t : Tcb) (c : Choice) (count : Nat) : Tcb :=
-  let u := restarted t c
-  { u with
-    sndNext := u.sndNext + count, unsent := u.unsent.drop count, lastSentAt := u.now,
-    outstanding := u.outstanding ++ [dispatchEntry t c count],
-    congestion := { u.congestion with
-      limitedSent := u.congestion.limitedSent + beyondCwnd u count },
-    timing := u.timing.or (some ⟨u.sndNext, u.sndNext + count, u.now⟩) }
 
 theorem dispatch_eq_sent (t : Tcb) (c : Choice) (count : Nat)
     (send : sending (restarted t c) = true) (may : mayDispatch (restarted t c) count) :
@@ -73,6 +60,43 @@ theorem dispatchSent_side {S Y D : Nat} (t : Tcb) (c : Choice) (count : Nat)
 theorem dispatchSent_deferredMore (t : Tcb) (c : Choice) (count : Nat)
     (h : t.DeferredMore) : (dispatchSent t c count).DeferredMore := h
 
+/-- TS2's send facts after the send part of `dispatch`: the new entry
+carries at most a payload (`payloadLimit` is at most the MSS, a 16-bit
+value), SND.NXT stays at least `2^32` (the connection holds sequence space
+while sending), and the congestion words change only in `limitedSent`. -/
+theorem dispatchSent_sendFacts {t : Tcb} {c : Choice} {count : Nat} (h : t.SendFacts)
+    (send : sending (restarted t c) = true) (may : mayDispatch (restarted t c) count) :
+    (dispatchSent t c count).SendFacts := by
+  have hs : holdsSequence t.state = true := SendShort.sending_holds _ send
+  have high : (2 : Int) ^ 32 ≤ t.sndNext := h.1.2.2 (Or.inl hs)
+  have hm : (idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto).mss ≤ 65535 := by
+    rw [SendShort.idleRestart_mss]; exact h.1.1.1
+  have short : count ≤ 65535 := by
+    have hp := may.2.2.1
+    have hl := SendShort.payloadLimit_le (restarted t c)
+    have : count ≤ (idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto).mss :=
+      hp.trans hl
+    omega
+  obtain ⟨a1, a2, a3⟩ :=
+    idleRestart_allowanceWord t.congestion c (t.now - t.lastSentAt) t.rtt.rto
+  refine ⟨⟨⟨hm, h.1.1.2⟩, ⟨?_, h.1.2.1.2⟩, fun _ => ?_⟩, h.2.1, ?_, ?_, h.2.2.2.2⟩
+  · intro x hx
+    change x ∈ t.outstanding ++ [dispatchEntry t c count] at hx
+    rcases List.mem_append.mp hx with hx | hx
+    · exact h.1.2.1.1 x hx
+    · rw [List.mem_singleton] at hx
+      subst hx
+      change (List.take count t.unsent).length ≤ 65535
+      simp only [List.length_take]
+      omega
+  · change (2 : Int) ^ 32 ≤ t.sndNext + (count : Int)
+    omega
+  · change (idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto).limitedAllowance ≤
+      65535 * min 2 (idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto).duplicateAcks
+    rw [a1, a2]
+    exact h.2.2.1
+  · exact hm
+
 theorem dispatchSent_inner {c : Choice} {n : Nat} {t : Tcb} (count : Nat)
     (i : Inner c n t) (room : n < innerSlack)
     (send : sending (restarted t c) = true) (may : mayDispatch (restarted t c) count) :
@@ -87,7 +111,11 @@ theorem dispatchSent_inner {c : Choice} {n : Nat} {t : Tcb} (count : Nat)
   exact i.move room (dispatchSent_wf t c count i.wf may) (adv.moves i.wf i.positions)
     ⟨rfl, rfl⟩
     ⟨i.carried.1, i.carried.2.1, i.carried.2.2.1, i.segments,
-      fun _ => iss, i.sack, dispatchSent_deferredMore t c count i.deferredMore⟩
+      fun _ => iss, i.sack, dispatchSent_deferredMore t c count i.deferredMore,
+      dispatchSent_scaleWord t c count i.scaleWord, dispatchSent_synText t c count send,
+      dispatchSent_pendingSyn t c count i.pendingSyn,
+      dispatchSent_pathMtu t c count i.more.2.1, dispatchSent_probeMtu t c count i.more.2,
+      dispatchSent_sendFacts i.sendFacts send may⟩
 
 #print axioms dispatch_eq_sent
 #print axioms dispatchSent_wf
