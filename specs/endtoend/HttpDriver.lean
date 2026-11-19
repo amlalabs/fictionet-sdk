@@ -46,7 +46,7 @@ abbrev IpStep (cfg : IpSpec.Config) (s : IpSpec.Machine)
   IpSpec.Transition cfg s p.1 t ∧ p.2 = (t.received.drop s.received.length, t.transmitted.drop s.transmitted.length)
 
 def InitialHost (h : TcpSpec.Host) : Prop := h.now = 0 ∧ h.listeners = [] ∧ h.connections = [] ∧
-  h.ipQueue = [] ∧ h.userQueue = [] ∧ TcpSpec.SourceSound h ∧ (h.quietUntil = none ∨ h.quietUntil = some 120)
+  h.ipPending = [] ∧ h.userPending = [] ∧ TcpSpec.SourceSound h ∧ (h.quietUntil = none ∨ h.quietUntil = some 120)
 
 /-- Each layer owner supplies actual state views, constructor evidence and one
     observation-preserving refinement per call. Connection IDs select separate

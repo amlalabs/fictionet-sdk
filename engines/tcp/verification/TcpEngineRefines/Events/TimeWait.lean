@@ -97,7 +97,7 @@ theorem enter_time_wait_mid (W : World B S)
         unfold storedRow row at h ⊢
         rw [keep_val] at h ⊢
         rw [rows]; exact h
-      rtt := r.rtt.leave (by simp [TcpSpec.enterTimeWait]) }
+      rtt := r.rtt.leave }
   have k : Keeps t (TcpSpec.enterTimeWait t) := by constructor <;> rfl
   refine ⟨_, ?_, mid_tcb mid r' k (SendShape.keep k (by rw [st]; rfl))⟩
   unfold rules.Tcp.enter_time_wait
