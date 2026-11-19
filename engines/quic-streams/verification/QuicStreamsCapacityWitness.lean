@@ -28,7 +28,7 @@ noncomputable section
 def OnlyZero (m : Machine) : Prop := ∀ i, i ≠ 0 → m.streams i = none
 
 theorem total_only_zero {m : Machine} {s : Stream} {f : Stream → Nat} (only : OnlyZero m)
-    (member : m.streams 0 = some s) : total m f = f s := by
+    (member : m.streams 0 = some s) : total m f = f s + m.retiredTotal f := by
   unfold total
   rw [Finset.sum_eq_single 0]
   · simp [member]
@@ -88,8 +88,8 @@ theorem write_step {m : Machine} {s : Stream} {span : ByteStream.Service.Range}
     (only : OnlyZero m) (member : m.streams 0 = some s) (sid : s.id = 0)
     (live : m.closed = false) (phase : s.send = .ready ∨ s.send = .send)
     (open_ : s.sendFinal = none) (range : s.sendBytes.length + span.bytes.length < bound)
-    (room : WriteRoom s span.footprint) (sent : s.emitted ≤ m.peerMaxData)
-    (charged : charge s ≤ m.peerMaxData) :
+    (room : WriteRoom s span.footprint) (sent : s.emitted + m.retiredTotal (·.emitted) ≤ m.peerMaxData)
+    (charged : charge s + m.retiredTotal charge ≤ m.peerMaxData) :
     MachineStep m (.write s.id span) [] (replace m s.id (written s span)) := by
   have member' : m.streams s.id = some s := by rw [sid]; exact member
   exact (owned_write_taken span live member' phase open_ range room
@@ -99,7 +99,7 @@ theorem write_step {m : Machine} {s : Stream} {span : ByteStream.Service.Range}
 /-! ## A client with one bidirectional stream -/
 
 /-- 16 bytes of credit and one stream of each type, in both directions. -/
-def sendParameters : Parameters := ⟨16, 16, 16, 16, 1, 1⟩
+def sendParameters : Parameters := ⟨16, 16, 16, 16, 1, 1, fun _ => streamBound⟩
 
 theorem sendParameters_valid : sendParameters.Valid := by
   constructor <;> simp [sendParameters, bound, streamBound]
@@ -444,7 +444,7 @@ theorem send_run :
 /-! ## Witness 3: a receive run against both windows -/
 
 /-- This endpoint's parameters: 8 bytes of connection credit, 4 per stream. -/
-def receiveParameters : Parameters := ⟨8, 4, 4, 4, 1, 1⟩
+def receiveParameters : Parameters := ⟨8, 4, 4, 4, 1, 1, fun _ => streamBound⟩
 
 theorem receiveParameters_valid : receiveParameters.Valid := by
   constructor <;> simp [receiveParameters, bound, streamBound]
@@ -504,7 +504,9 @@ theorem recv_input :
     decide
   have frame : receiveFrame recvChoice recvStart (.stream 0 0 [1, 2, 3, 4] false) =
       .ok (recvMachine1, opened recvStart 0) := by
-    simp only [receiveFrame, prepared, data]
+    have range : ¬ 0 + ([1, 2, 3, 4] : List UInt8).length ≥ bound := by decide
+    have active : ¬ RetiredName recvStart 0 false := by simp [RetiredName, recvStart, init]
+    simp only [receiveFrame, ite_eq_right range, ite_eq_right active, prepared, data]
     unfold commit
     exact ite_eq_left fits
   unfold input
