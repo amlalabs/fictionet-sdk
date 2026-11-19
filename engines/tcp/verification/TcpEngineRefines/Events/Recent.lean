@@ -8,7 +8,7 @@ The reads `update_recent` makes, for its step theorem against the spec's
 
 - `seq_eq_iff`: two wire numbers are equal exactly when their spec
   values are (the `==` of TS.Recent against SEG.TSval).
-- `rcv_lift_spec`: `rcv_lift` is the spec's `liftSeq` around RCV.NXT, as
+- `rcv_lift_rpos_spec`: `rcv_lift` is the spec's `liftSeq` around RCV.NXT, as
   a receive position (the test of SEG.SEQ against Last.ACK.sent). The
   premise `rcvBound` places RCV.NXT where `lift_seq` lifts a wire number
   exactly (`lift_seq_spec`): the engine holds it at the spec's plus 2^32,
@@ -33,7 +33,7 @@ theorem seq_eq_iff (a b : U32) : seq a = seq b ↔ a = b := by
   · intro h; rw [h]
 
 /-- `rcv_lift` is the spec's `liftSeq` around RCV.NXT, as a receive position. -/
-theorem rcv_lift_spec (W : World B S)
+theorem rcv_lift_rpos_spec (W : World B S)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (rcvBound : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63) (w : U32) :
     ∃ x, rules.Tcp.rcv_lift W.asRef W.asMut W.clone W.services s w = ok x ∧
@@ -51,6 +51,6 @@ theorem rcv_lift_spec (W : World B S)
 
 
 #print axioms seq_eq_iff
-#print axioms rcv_lift_spec
+#print axioms rcv_lift_rpos_spec
 
 end TcpEngineRefines
