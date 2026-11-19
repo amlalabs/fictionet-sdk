@@ -176,8 +176,16 @@ fn verify_xtask(root: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// A Markdown file outside every crate and Lean package (a lane's HANDOFF.md,
+/// README.md, CONTRIBUTING.md). Nothing builds or includes these, so a change to
+/// one selects no check.
+fn is_documentation(file: &Path) -> bool {
+    file.extension().is_some_and(|extension| extension == "md")
+}
+
 /// Select checks from explicit targets and the complete candidate diff. Unmapped
-/// files require the full gate rather than trusting a request's target list.
+/// files require the full gate rather than trusting a request's target list,
+/// except Markdown documentation, which no build reads.
 fn verification_targets(
     root: &Path,
     chosen: Vec<OsString>,
@@ -228,7 +236,7 @@ fn verification_targets(
                 crates.iter().find(|known| file.starts_with(&known.folder))
             {
                 names.push(translation.name.clone());
-            } else {
+            } else if !is_documentation(file) {
                 all = true;
             }
         }
@@ -2875,6 +2883,30 @@ mod tests {
                     translation.name
                 );
             }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn documentation_outside_packages_selects_no_check() -> io::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
+        let crates = translations(root)?;
+        let packages = packages(root)?;
+        for file in ["HANDOFF.md", "README.md", "CONTRIBUTING.md"] {
+            let file = Path::new(file);
+            assert!(is_documentation(file));
+            assert!(!packages.iter().any(|known| file.starts_with(&known.folder)));
+            assert!(!crates.iter().any(|known| file.starts_with(&known.folder)));
+        }
+        for file in [
+            "Cargo.lock",
+            "Cargo.toml",
+            "rust-toolchain.toml",
+            "clippy.toml",
+        ] {
+            assert!(!is_documentation(Path::new(file)));
         }
         Ok(())
     }
