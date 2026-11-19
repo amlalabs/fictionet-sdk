@@ -1566,6 +1566,59 @@ fn fragments_follow_the_rfc_791_procedure() {
     }
 }
 
+/// A send the host can fragment is never refused (`IpSpec.Fragmentable4`,
+/// `Transition.refuse`): at MTU 100 with discovery on and the sent history
+/// full, 120 data octets go as RFC 791 3.2's two fragments (80 and 40 data
+/// octets) when the budget holds them. With one octet less the send waits:
+/// `step` returns false, the engine is unchanged and nothing is handed back
+/// refused.
+#[test]
+fn a_fragmentable_send_waits_for_room() {
+    let mut cfg = config();
+    cfg.mtu4 = 100;
+    cfg.discover4 = true;
+    let fill = |e: &mut Engine| {
+        for k in 0..256usize {
+            let small = udp_send([192, 0, 2, 9], true, &std::vec![1u8; k % 9]);
+            assert!(e.step(Message::Send(small)));
+            assert!(e.take_transmitted().is_some());
+        }
+        assert_eq!(e.sent.len(), 256);
+    };
+    let payload = std::vec![7u8; 120];
+    let mut roomy: Engine = Ip::new(cfg, 0).unwrap();
+    fill(&mut roomy);
+    let before = roomy.storage();
+    assert!(roomy.step(Message::Send(udp_send([192, 0, 2, 9], false, &payload))));
+    let after = roomy.storage();
+    for (budget, taken) in [(after, true), (after - 1, false)] {
+        cfg.state_budget = budget;
+        let mut e: Engine = Ip::new(cfg, 0).unwrap();
+        fill(&mut e);
+        assert_eq!(e.storage(), before);
+        let recent = e.recent.len();
+        let step = e.step(Message::Send(udp_send([192, 0, 2, 9], false, &payload)));
+        assert_eq!(step, taken, "budget {budget}");
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert!(e.take_received().is_none());
+        if taken {
+            let sizes: Vec<usize> = frames.iter().map(|f| f.len()).collect();
+            assert_eq!(sizes, [100, 60]);
+            assert_eq!(tiled(&frames, 100, &[], &[]), payload);
+            assert_eq!(e.recent.len(), recent + 1);
+        } else {
+            assert!(frames.is_empty());
+            assert_eq!(e.storage(), before);
+            assert_eq!(e.recent.len(), recent);
+            assert_eq!(e.sent.len(), 256);
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
 /// An ICMP error larger than the link MTU goes in fragments
 /// (`Transition.emitIcmp4Fragments`): with an MTU of 300, a Protocol
 /// Unreachable quoting 548 octets no longer stalls the queue.

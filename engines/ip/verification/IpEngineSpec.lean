@@ -3025,13 +3025,18 @@ def IcmpEncoded (o : IcmpOutgoing) (payload : List UInt8) : Prop :=
 /-- RFC 791 3.1 and 3.2 source fragmentation: one fresh Identification,
 Don't Fragment clear, eight-octet offsets, identical data, and only copied
 options in noninitial fragments. This permits all valid partitions and
-includes the case where a mandatory ICMP quote is larger than the path MTU. -/
+includes the case where a mandatory ICMP quote is larger than the path MTU.
+Each header carries the checksum a sender computes, with the field zeroed
+(RFC 791 3.1; RFC 1624 3: verification alone also accepts the all-ones
+form of zero, which a sender does not generate), as `Emits4` asks of a whole
+datagram. -/
 def Fragments4 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
     (packets : List (List UInt8)) : Prop :=
   id < 65536 ∧ packets ≠ [] ∧
   (∀ e ∈ s.recent, e.1 = Key.v4 req.source req.destination req.protocol id → e.2 ≤ s.now) ∧
   (∀ p ∈ packets,
     WellFormed4 p ∧ p.length = v4TotalLength p ∧
+    header4 p = FictionetSpec.Ip.withChecksum (header4 p) 10 ∧
     p.length ≤ emtuS4 cfg s req.source req.destination req.tos ∧
     source4 p = req.source ∧ destination4 p = req.destination ∧
     v4Protocol p = req.protocol ∧ byteAt p 1 = req.tos ∧
@@ -3046,6 +3051,60 @@ def Fragments4 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
   packets.Pairwise (fun a b => (piece4 a).finish ≤ (piece4 b).start ∨
     (piece4 b).finish ≤ (piece4 a).start) ∧
   Reassembles (packets.map piece4) req.payload.length req.payload
+
+/-- The fragments after the first of RFC 791 3.2's procedure, from `start`,
+each as (header length, data start, data finish): the rest goes whole when
+it fits in `lastRoom` octets after a later header of `later` octets, else a
+piece of `step` octets (that room cut to a multiple of eight) is cut off and
+the procedure repeats on the rest. -/
+def planRest4 (later lastRoom step length start : Nat) : List (Nat × Nat × Nat) :=
+  if _fits : length - start ≤ lastRoom then [(later, start, length)]
+  else if _none : step = 0 then []
+  else (later, start, start + step) :: planRest4 later lastRoom step length (start + step)
+termination_by length - start
+
+/-- RFC 791 3.2's fragmentation procedure for `length` data octets within
+`emtu`, with a first header of `first` octets and later ones of `later`
+octets, each fragment as (header length, data start, data finish): one
+fragment when the data fits after the first header; else the first fills
+that room cut to a multiple of eight ("NFB <- (MTU-IHL*4)/8", "Total Length
+<- (IHL*4)+(NFB*8)") under the original header ("Copy the original internet
+header"), and the rest is cut by `planRest4` under later headers. -/
+def plan4 (emtu first later length : Nat) : List (Nat × Nat × Nat) :=
+  if length ≤ emtu - first then [(first, 0, length)]
+  else (first, 0, (emtu - first) / 8 * 8) ::
+    planRest4 later (emtu - later) ((emtu - later) / 8 * 8) length ((emtu - first) / 8 * 8)
+
+/-- The options a noninitial fragment carries: those of the first fragment
+with the copied flag set, in order (RFC 791 3.1: "the copied flag indicates
+that this option is copied into all fragments on fragmentation"). -/
+def copiedOptions4 (s : Machine) (req : Send) : List UInt8 :=
+  ((optionList 40 (originOptions4 s req)).filter (fun o => byteAt o 0 / 128 == 1)).flatten
+
+/-- The fragments this host cuts a request's `length` data octets into: RFC
+791 3.2's procedure (`plan4`) at EMTU_S, the first fragment's header the
+original one with every option, the later ones with the copied options,
+padded (RFC 791 3.1, 3.2: "Selectively copy the internet header (some
+options are not copied, see option definitions)"). `Fragments4` admits every
+valid partition and header; the engine's choice is this one. -/
+def fragmentPlan4 (cfg : Config) (s : Machine) (req : Send) (length : Nat) :
+    List (Nat × Nat × Nat) :=
+  plan4 (emtuS4 cfg s req.source req.destination req.tos) (20 + (originOptions4 s req).length)
+    (20 + 4 * (((copiedOptions4 s req).length + 3) / 4)) length
+
+/-- A request the host can send in fragments (`Transition.sendFragments4`):
+IPv4 with Don't Fragment clear, sendable but for its size (`Sendable4` with
+the path's estimate at the largest datagram), and the room after the first
+and after a later header at EMTU_S holds at least eight octets, the least a
+fragment that is not the last carries (RFC 791 3.2). Such a request is never
+refused (`Transition.refuse`): when its fragments do not fit, it waits. -/
+def Fragmentable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
+  req.ipv6 = false ∧ req.dontFragment = false ∧
+  Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req ∧
+  8 ≤ (emtuS4 cfg s req.source req.destination req.tos - (20 + (originOptions4 s req).length)) /
+    8 * 8 ∧
+  8 ≤ (emtuS4 cfg s req.source req.destination req.tos -
+    (20 + 4 * (((copiedOptions4 s req).length + 3) / 4))) / 8 * 8
 
 /-- The source fragmenter's semantic contract specialized to a packet without
 extension headers before its upper-layer message. The fragment bytes use the
@@ -3232,6 +3291,8 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
       (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
       (fragments : Fragments4 cfg s (o.request payload) id packets)
+      (planned : packets.map (fun p => (v4Ihl p * 4, (piece4 p).start, (piece4 p).finish)) =
+        fragmentPlan4 cfg s (o.request payload) payload.length)
       (route : IcmpRoute cfg s o hop routes) :
       Transition cfg s .emitIcmp
         { s with
@@ -3294,6 +3355,8 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (enabled : req.dontFragment = false)
       (valid : Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req)
       (fragments : Fragments4 cfg s req id packets)
+      (planned : packets.map (fun p => (v4Ihl p * 4, (piece4 p).start, (piece4 p).finish)) =
+        fragmentPlan4 cfg s req req.payload.length)
       (route : NextHop cfg s false req.source req.destination req.tos hop routes) :
       Transition cfg s (.send req)
         { s with
@@ -3312,7 +3375,12 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
           recent := s.recent ++ [(Key.v6 req.source req.destination id, s.now + max cfg.mdl 60000)]
           sent := s.record cfg true packets }
-  | refuse (s req) (bad : ¬ Sendable4 cfg s req ∧ ¬ Sendable6 cfg s req) :
+  /-- A send that can go neither whole nor in fragments goes back refused (RFC
+  1122 3.4: SEND may return an error indication). The host fragments locally
+  (RFC 1122 3.3.3), so a request it can fragment (`Fragmentable4`) is never
+  refused: when its fragments do not fit, it waits. -/
+  | refuse (s req) (bad : ¬ Sendable4 cfg s req ∧ ¬ Sendable6 cfg s req)
+      (whole : ¬ Fragmentable4 cfg s req) :
       Transition cfg s (.send req) (s.emit (.refused req))
   /-- RFC 1122 3.2.1.7: the TTL "MUST be configurable" and never zero. -/
   | setTtl (s v) (ok : 0 < v ∧ v ≤ 255) :
