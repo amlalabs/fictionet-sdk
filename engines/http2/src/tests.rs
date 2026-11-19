@@ -3,7 +3,7 @@
 use super::*;
 use alloc::vec;
 
-fn config(role: Role) -> Config<()> {
+pub(crate) fn config(role: Role) -> Config<()> {
     Config {
         role,
         ours: Settings::initial(),
@@ -20,7 +20,7 @@ fn config(role: Role) -> Config<()> {
     }
 }
 
-fn engine(role: Role) -> Http2<()> {
+pub(crate) fn engine(role: Role) -> Http2<()> {
     match Http2::new(config(role)) {
         Some(engine) => engine,
         None => panic!("a valid configuration starts"),
@@ -28,7 +28,7 @@ fn engine(role: Role) -> Http2<()> {
 }
 
 /// The transmissions queued, oldest first, emptying the queue.
-fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission<()>> {
+pub(crate) fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission<()>> {
     let mut out = std::vec::Vec::new();
     while let Some(transmission) = engine.transmission() {
         out.push(match transmission {
@@ -54,6 +54,17 @@ fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission<()>> {
                 padding: *padding,
                 data: (),
                 length: *length,
+            },
+            Transmission::Headers {
+                stream,
+                end,
+                fields,
+                bytes,
+            } => Transmission::Headers {
+                stream: *stream,
+                end: *end,
+                fields: *fields,
+                bytes: *bytes,
             },
             Transmission::CloseTransport => Transmission::CloseTransport,
         });
@@ -284,8 +295,8 @@ fn stream_table_keeps_ascending_identifiers_and_erases_defaults() {
     }
     assert!(table.put(3, Stream::new()));
     assert_eq!(table.count(), 2);
-    assert!(table.get(3).is_default());
-    assert!(!table.get(5).is_default());
+    assert!(table.stored(table.find(3)).is_default());
+    assert!(!table.stored(table.find(5)).is_default());
     assert!(table.put(7, open));
     assert!(table.put(9, open));
     assert!(!table.put(11, open));
@@ -478,4 +489,23 @@ fn a_failed_server_resets_its_tunnels() {
     assert!(matches!(events[0], Event::Error(ErrorCode::ProtocolError)));
     assert!(matches!(events[1], Event::TunnelReset(1)));
     assert!(matches!(events[2], Event::TunnelReset(5)));
+}
+
+/// The clock reaches 2^64 - 1 exactly; a tick past it is refused and
+/// changes nothing; a failed connection's clock stops, so every tick is
+/// taken there.
+#[test]
+fn a_tick_past_the_clock_limit_is_refused() {
+    let mut engine = engine(Role::Client);
+    assert!(engine.step(Input::Tick(1000)));
+    assert!(!engine.step(Input::Tick(u64::MAX - 999)));
+    assert_eq!(engine.now(), 1000);
+    assert!(engine.step(Input::Tick(u64::MAX - 1000)));
+    assert_eq!(engine.now(), u64::MAX);
+    assert!(!engine.step(Input::Tick(1)));
+    assert!(engine.step(Input::Tick(0)));
+    assert_eq!(engine.now(), u64::MAX);
+    assert!(engine.step(Input::DecoderError(ErrorCode::ProtocolError)));
+    assert!(engine.step(Input::Tick(u64::MAX)));
+    assert_eq!(engine.now(), u64::MAX);
 }
