@@ -1798,7 +1798,9 @@ impl<
         let now = self.tcb.now;
         if (self.unsent == 0) | (self.payload_limit() == 0) | !self.sent_spare() {
             let t = &mut self.tcb;
-            let interval = 2 * t.probe_interval;
+            // Twice the interval, stopped at `FAR` like the RTO it starts
+            // from (`Tcb::rto`), so the doubling never overflows.
+            let interval = later(t.probe_interval, t.probe_interval);
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
             let probe = message(

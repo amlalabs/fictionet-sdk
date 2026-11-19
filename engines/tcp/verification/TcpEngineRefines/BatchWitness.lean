@@ -202,6 +202,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         unfold row at h
         rw [show (tcbB tab).timers = tab from rfl, rows r] at h
         cases h
+      probeInterval := by simp [tcbB, tcb, far]
       table := table
       rtt := by
         refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, (fun h => ?_), (fun h => ?_)⟩
