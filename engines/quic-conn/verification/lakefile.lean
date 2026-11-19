@@ -116,3 +116,6 @@ package quicConnectionProofs where
 
 -- Supervisor Decision 1: a failed seal closes the connection, once.
 @[default_target] lean_lib QuicConnSealFailure
+
+-- A smaller owed Initial acknowledgment can remain unsent past the bound.
+@[default_target] lean_lib QuicConnAckStarve
