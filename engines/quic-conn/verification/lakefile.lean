@@ -79,3 +79,6 @@ package quicConnectionProofs where
 -- RFC 9002 Appendix A.5 and A.8; spec done check 6: the timer state in every
 -- reachable state, wake times, and the timed theorems.
 @[default_target] lean_lib QuicConnTimed
+
+-- `Punctual` met and broken on the client of QuicConnTrackedWitness.
+@[default_target] lean_lib QuicConnTimedWitness
