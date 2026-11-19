@@ -14,7 +14,20 @@ This file proves the decoding half for every RDATA the protocol decoder
 returns from octets it read inside the message (`e ≤ msg.length`), with
 the standard profile (`opq = false`, the profile of `Dns.decode`, which
 `Encodes` and so `Provisioned` use): such RDATA decodes back to itself
-from its literal form (`decodeRData_reloads`). Imports no translation. -/
+from its literal form (`decodeRData_reloads`). Every record of a message
+`Dns.decode` returns is such RDATA (`decode_records_from`), and changing
+the letter case of its names keeps the property (`reloads_of_canon`). So
+for a record the host provisions (`Provisioned`, the `InputBelow` clause of
+`replaceZones`), `RDataOnLoad` is the length bound alone
+(`provisioned_onLoad_iff`): an engine holding a zone record's literal
+octets decides it by their length.
+
+`RDataValid` alone would not do: it allows a decode window past the end of
+its octets. A CAA record `.fields [0, 5] [] []` decodes from `[0, 5]` with
+the window `[0, 10)` (the tag length 5 is read, its octets are missing and
+the alphanumeric check passes on none), but its literal form `[0, 5]` does
+not decode. `Encodes` rules this out: `Dns.decode` reads every RDATA inside
+the message. Imports no translation. -/
 
 namespace DnsEngine.Interface
 
@@ -821,6 +834,312 @@ theorem decodeRData_reloads {msg : Dns.Bytes} {tbl t : Dns.Table} {fmt : Dns.RDa
     exact ⟨[], he⟩
   | _ => exact decodeExtension_reloads hl ht h
 
+/-! ## Every record of a decoded message -/
+
+/-- The record's RDATA is what the standard decoder read from `[s, e)`
+inside `msg`, for the record's TYPE and CLASS. -/
+def RDataFrom (msg : Dns.Bytes) (r : Dns.RR) : Prop :=
+  ∃ tbl t s e, s ≤ e ∧ e ≤ msg.length ∧ TableNamesValid tbl ∧
+    Dns.decodeRData msg false tbl (Dns.rdataFormat r.type.val r.rclass.val) s e = .ok (r.rdata, t)
+
+def AdditionalFrom (msg : Dns.Bytes) : Dns.AdditionalRecord → Prop
+  | .rr r => RDataFrom msg r
+  | .opt _ => True
+
+theorem be16_lt (msg : Dns.Bytes) (i : Nat) : Dns.be16 msg i < 2 ^ 16 := by
+  have hl : (Dns.slice msg i 2).length ≤ 2 := List.length_take_le _ _
+  unfold Dns.be16
+  generalize Dns.slice msg i 2 = bs at *
+  rcases bs with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩
+  · decide
+  · simp only [Dns.beNat, List.foldl_cons, List.foldl_nil]
+    have ha : a.toNat < 256 := a.toNat_lt_size
+    omega
+  · simp only [Dns.beNat, List.foldl_cons, List.foldl_nil]
+    have ha : a.toNat < 256 := a.toNat_lt_size
+    have hb : b.toNat < 256 := b.toNat_lt_size
+    omega
+  · simp at hl
+
+theorem decodeRecord_from {msg : Dns.Bytes} {tbl tbl' : Dns.Table} {pos endPos : Nat}
+    {r : Dns.AdditionalRecord} (ht : TableNamesValid tbl)
+    (h : Dns.decodeRecord msg false tbl pos = .ok (r, endPos, tbl')) :
+    AdditionalFrom msg r ∧ TableNamesValid tbl' := by
+  simp only [Dns.decodeRecord, bind, Except.bind] at h
+  split at h
+  · cases h
+  · rename_i result hname
+    obtain ⟨n, p, entries⟩ := result
+    have hn := decodeName_valid (Nat.le_refl _) ht hname
+    simp only at h
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · rename_i hend
+        split at h
+        · split at h
+          · cases h
+          · split at h
+            · cases h
+            · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, _, rfl⟩ := h
+              exact ⟨True.intro, hn.2⟩
+        · split at h
+          · cases h
+          · rename_i rdResult hrd
+            obtain ⟨rd, finalEntries⟩ := rdResult
+            have hr := decodeRData_names_valid (by omega) hn.2 hrd
+            simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, _, rfl⟩ := h
+            refine ⟨⟨entries, finalEntries, p + 10, p + 10 + Dns.be16 msg (p + 8), by omega, by omega,
+              hn.2, ?_⟩, hr.2⟩
+            simp only [Dns.bits, Nat.mod_eq_of_lt (be16_lt _ _)]
+            exact hrd
+
+theorem decodeRecords_from {msg : Dns.Bytes} : ∀ (count : Nat)
+    {tbl tbl' : Dns.Table} {pos endPos : Nat} {rs : List Dns.AdditionalRecord},
+    TableNamesValid tbl → Dns.decodeRecords msg false count tbl pos = .ok (rs, endPos, tbl') →
+      (∀ r ∈ rs, AdditionalFrom msg r) ∧ TableNamesValid tbl'
+  | 0, _, _, _, _, _, ht, h => by
+    simp only [Dns.decodeRecords, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, _, rfl⟩ := h
+    exact ⟨by simp, ht⟩
+  | count + 1, _, _, _, _, _, ht, h => by
+    simp only [Dns.decodeRecords, bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i result hrecord
+      obtain ⟨r, p, entries⟩ := result
+      obtain ⟨hr, he⟩ := decodeRecord_from ht hrecord
+      simp only at h
+      split at h
+      · cases h
+      · rename_i rest hrest
+        obtain ⟨tail, p', entries'⟩ := rest
+        obtain ⟨hrs, he'⟩ := decodeRecords_from count he hrest
+        simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, _, rfl⟩ := h
+        refine ⟨?_, he'⟩
+        intro x hx
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact hr
+        · exact hrs x hx
+
+theorem plainRRs_from {msg : Dns.Bytes} : ∀ {rs : List Dns.AdditionalRecord} {plain : List Dns.RR},
+    (∀ r ∈ rs, AdditionalFrom msg r) → Dns.plainRRs rs = .ok plain → ∀ r ∈ plain, RDataFrom msg r
+  | [], _, _, h => by
+    simp only [Dns.plainRRs, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    simp
+  | .opt _ :: _, _, _, h => by cases h
+  | .rr r :: rs, _, hv, h => by
+    simp only [Dns.plainRRs, bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i rest hr
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact hv (.rr x) List.mem_cons_self
+      · exact plainRRs_from (fun r hr => hv r (List.mem_cons_of_mem _ hr)) hr x hx
+
+/-- Every record of a message `Dns.decode` returns was read from inside
+the message. -/
+theorem decode_records_from {b : Dns.Bytes} {m : Dns.Message}
+    (h : Dns.decodeWith false b = .ok m) : ∀ r ∈ m.records, RDataFrom b r := by
+  simp only [Dns.decodeWith, bind, Except.bind] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · rename_i questions hquestions
+      obtain ⟨qs, p, entries⟩ := questions
+      have he := (decodeQuestions_valid _ (by intro x hx; cases hx) hquestions).2
+      simp only at h
+      split at h
+      · cases h
+      · rename_i answer hanswer
+        obtain ⟨an, pa, ta⟩ := answer
+        obtain ⟨han, hta⟩ := decodeRecords_from _ he hanswer
+        simp only at h
+        split at h
+        · cases h
+        · rename_i plain hplain
+          have hpa := plainRRs_from han hplain
+          split at h
+          · cases h
+          · rename_i authority hauthority
+            obtain ⟨ns, pn, tn⟩ := authority
+            obtain ⟨hns, htn⟩ := decodeRecords_from _ hta hauthority
+            simp only at h
+            split at h
+            · cases h
+            · rename_i plainNs hplainNs
+              have hpn := plainRRs_from hns hplainNs
+              split at h
+              · cases h
+              · rename_i additional hadd
+                obtain ⟨ar, par, tar⟩ := additional
+                have har := (decodeRecords_from _ htn hadd).1
+                simp only [pure, Except.pure, throw] at h
+                repeat' split at h
+                all_goals first | (cases h; done) | skip
+                all_goals first | contradiction | skip
+                all_goals
+                  cases h
+                  intro r hr
+                  simp only [Dns.Message.records, List.mem_append] at hr
+                  rcases hr with (hr | hr) | hr
+                  · exact hpa r hr
+                  · exact hpn r hr
+                  · obtain ⟨entry, he, hr⟩ := List.mem_filterMap.mp hr
+                    cases entry with
+                    | opt => cases hr
+                    | rr x => cases hr; exact har (.rr r) he
+
+/-! ## Names that differ only in letter case -/
+
+theorem label_canon_length (l : Dns.Label) : (Dns.Label.canon l).length = l.length := by
+  simp [Dns.Label.canon]
+
+theorem name_lengths_of_canon {a b : Dns.Name} (hc : Dns.Name.canon a = Dns.Name.canon b) :
+    a.map List.length = b.map List.length := by
+  have := congrArg (List.map List.length) hc
+  simpa [Dns.Name.canon, Function.comp_def, label_canon_length] using this
+
+theorem wireLength_of_lengths : ∀ {a b : Dns.Name}, a.map List.length = b.map List.length →
+    Dns.Name.wireLength a = Dns.Name.wireLength b
+  | [], [], _ => rfl
+  | [], _ :: _, h => by simp at h
+  | _ :: _, [], h => by simp at h
+  | x :: xs, y :: ys, h => by
+    simp only [List.map_cons, List.cons.injEq] at h
+    have := wireLength_of_lengths h.2
+    simp only [Dns.Name.wireLength, List.foldr_cons] at this ⊢
+    omega
+
+/-- Name validity depends only on label lengths, which letter case keeps. -/
+theorem name_valid_of_canon {a b : Dns.Name} (hc : Dns.Name.canon a = Dns.Name.canon b)
+    (ha : a.Valid) : b.Valid := by
+  have hl := name_lengths_of_canon hc
+  refine ⟨fun l hl' => ?_, by rw [← wireLength_of_lengths hl]; exact ha.2⟩
+  have hm : l.length ∈ a.map List.length := hl ▸ List.mem_map.mpr ⟨l, hl', rfl⟩
+  obtain ⟨l', hl'a, hlen⟩ := List.mem_map.mp hm
+  have := ha.1 l' hl'a
+  exact ⟨hlen ▸ this.1, hlen ▸ this.2⟩
+
+/-- The name-bearing constructors of RFC 1035, which `RData.canon` folds. -/
+def rdataTag : Dns.RData → Nat
+  | .ns _ => 1 | .md _ => 2 | .mf _ => 3 | .cname _ => 4 | .mb _ => 5 | .mg _ => 6
+  | .mr _ => 7 | .ptr _ => 8 | .soa .. => 9 | .minfo .. => 10 | .mx .. => 11 | _ => 0
+
+def fmtTag : Dns.RDataFormat → Nat
+  | .ns => 1 | .md => 2 | .mf => 3 | .cname => 4 | .mb => 5 | .mg => 6
+  | .mr => 7 | .ptr => 8 | .soa => 9 | .minfo => 10 | .mx => 11 | _ => 0
+
+theorem decodeRData_tag {msg : Dns.Bytes} {opq : Bool} {tbl t : Dns.Table} {fmt : Dns.RDataFormat}
+    {s e : Nat} {d : Dns.RData} (h : Dns.decodeRData msg opq tbl fmt s e = .ok (d, t)) :
+    rdataTag d = fmtTag fmt := by
+  cases fmt <;> simp only [Dns.decodeRData, Dns.decodeExtension, Dns.expectEnd, bind, Except.bind,
+    pure, Except.pure] at h
+  all_goals repeat' first | dsimp only at h | split at h
+  all_goals first
+    | (simp only [Except.ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; rfl)
+    | cases h
+
+/-- RDATA that reads back from its literal form still does when the
+letter case of its names changes. -/
+theorem reloads_of_canon {fmt : Dns.RDataFormat} {d d' : Dns.RData} {t : Dns.Table}
+    (h : Dns.decodeRData (flatRData d) false [] fmt 0 (flatRData d).length = .ok (d, t))
+    (hc : Dns.RData.canon d = Dns.RData.canon d') :
+    ∃ t', Dns.decodeRData (flatRData d') false [] fmt 0 (flatRData d').length = .ok (d', t') := by
+  have hv := (decodeRData_names_valid (Nat.le_refl _) (fun x hx => by cases hx) h).1
+  have hf := decodeRData_tag h
+  cases d <;> cases d' <;> simp only [Dns.RData.canon, reduceCtorEq] at hc
+  all_goals first
+    | (cases hc; exact ⟨t, h⟩)
+    | skip
+  all_goals first
+    | (rename_i n n'
+       have hn : Dns.Name.canon n = Dns.Name.canon n' := by injection hc
+       have hv' := name_valid_of_canon hn hv
+       cases fmt <;> simp [rdataTag, fmtTag] at hf
+       all_goals
+         obtain ⟨en, he⟩ := decodeNameRData_flat _ n' hv' [] [] []
+         simp only [List.nil_append, List.append_nil, List.length_nil, Nat.zero_add] at he
+         exact ⟨en, he⟩)
+    | skip
+  all_goals first
+    | (rename_i m1 r1 s1 f1 y1 x1 n1 m2 r2 s2 f2 y2 x2 n2
+       injection hc with hm hr hs hf' hy hx hn
+       subst hs hf' hy hx hn
+       cases fmt <;> simp [rdataTag, fmtTag] at hf
+       simpa using decodeRData_soa_flat m2 r2 (name_valid_of_canon hm hv.1)
+         (name_valid_of_canon hr hv.2) s1 f1 y1 x1 n1 [] [] [])
+    | (rename_i a1 b1 a2 b2
+       injection hc with ha hb
+       cases fmt <;> simp [rdataTag, fmtTag] at hf
+       simpa using decodeRData_minfo_flat a2 b2 (name_valid_of_canon ha hv.1)
+         (name_valid_of_canon hb hv.2) [] [] [])
+    | (rename_i p1 n1 p2 n2
+       injection hc with hp hn
+       subst hp
+       cases fmt <;> simp [rdataTag, fmtTag] at hf
+       simpa using decodeRData_mx_flat p1 n2 (name_valid_of_canon hn hv) [] [] [])
+
+theorem canon_records (x : Dns.Message) :
+    x.canon.records =
+      x.records.map (fun r => { r with name := r.name.canon, rdata := r.rdata.canon }) := by
+  simp only [Dns.Message.records, Dns.Message.canon, Dns.Message.additionalRRs, List.map_append]
+  congr 1
+  induction x.additional with
+  | nil => rfl
+  | cons a as ih => cases a <;> simp_all
+
+/-- A provisioned record's RDATA reads back from its literal form
+(`Provisioned`: `Dns.RR.WireValid`, an actual sender encoding). -/
+theorem wireValid_reloads {r : Dns.RR} (hw : r.WireValid) :
+    ∃ t, Dns.decodeRData (flatRData r.rdata) false [] (Dns.rdataFormat r.type.val r.rclass.val) 0
+      (flatRData r.rdata).length = .ok (r.rdata, t) := by
+  obtain ⟨-, m, b, ⟨⟨actual, hdec, hcanon⟩, -, -⟩, hr⟩ := hw
+  have hmem : { r with name := r.name.canon, rdata := r.rdata.canon } ∈ actual.canon.records := by
+    rw [hcanon, canon_records]
+    exact List.mem_map.mpr ⟨r, hr, rfl⟩
+  rw [canon_records] at hmem
+  obtain ⟨ra, hra, heq⟩ := List.mem_map.mp hmem
+  simp only [Dns.RR.mk.injEq] at heq
+  obtain ⟨-, htype, hclass, -, hdata⟩ := heq
+  obtain ⟨tbl, t, s, e, hse, hle, ht, hd⟩ := decode_records_from hdec ra hra
+  obtain ⟨t', hre⟩ := decodeRData_reloads hse hle ht hd
+  rw [htype, hclass] at hre
+  exact reloads_of_canon hre hdata
+
+/-- For a provisioned record, `RDataOnLoad` is the length bound alone. -/
+theorem wireValid_onLoad_iff {r : Dns.RR} (hw : r.WireValid) :
+    RDataOnLoad r ↔ (flatRData r.rdata).length < 2 ^ 16 := by
+  refine ⟨fun h => h.1, fun hlen => ⟨hlen, ?_⟩⟩
+  obtain ⟨t, h⟩ := wireValid_reloads hw
+  simp only [h]
+
+/-- Why the window must lie inside the octets (module comment): CAA RDATA
+read from `[0, 5]` through the window `[0, 10)`, whose literal form does
+not decode. -/
+theorem caa_window_past_end :
+    Dns.decodeRData [0, 5] false [] .caa 0 10 = .ok (.fields [0, 5] [] [], []) ∧
+      Dns.decodeRData (flatRData (.fields [0, 5] [] [])) false [] .caa 0 2 =
+        .error .rdataLengthMismatch :=
+  ⟨rfl, rfl⟩
+
+/-- Every record of a zone set the host provisions (`InputBelow` for
+`replaceZones`): `RDataOnLoad` is the length bound alone, so an engine
+holding the literal octets decides it. -/
+theorem provisioned_onLoad_iff {zs : List Zone} (hp : Provisioned zs) {z : Zone} (hz : z ∈ zs)
+    {r : Dns.RR} (hr : r ∈ z.records) :
+    RDataOnLoad r ↔ (flatRData r.rdata).length < 2 ^ 16 :=
+  wireValid_onLoad_iff (hp z hz r hr)
+
 end DnsEngine.Interface
 
 #print axioms DnsEngine.Interface.decodeCharStrings_flat
@@ -829,3 +1148,7 @@ end DnsEngine.Interface
 #print axioms DnsEngine.Interface.decodeRData_wks_flat
 #print axioms DnsEngine.Interface.decodeExtension_reloads
 #print axioms DnsEngine.Interface.decodeRData_reloads
+#print axioms DnsEngine.Interface.decode_records_from
+#print axioms DnsEngine.Interface.reloads_of_canon
+#print axioms DnsEngine.Interface.wireValid_reloads
+#print axioms DnsEngine.Interface.provisioned_onLoad_iff
