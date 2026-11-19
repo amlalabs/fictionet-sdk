@@ -205,17 +205,26 @@ impl<B> Http2<B> {
 
     /// RFC 9113 sections 5.1.2 and 6.5.3 (`ReceiveRoom`): room under our
     /// limit in effect or under any limit of ours not yet acknowledged.
-    fn receive_room(&self, count: usize) -> bool {
-        let mut fits = room(count, self.local.max_concurrent_streams);
+    pub(crate) fn receive_room(&self, count: usize) -> bool {
+        if room(count, self.local.max_concurrent_streams) {
+            return true;
+        }
+        self.unacked_room(count)
+    }
+
+    /// Whether any limit of ours not yet acknowledged has room for `count`
+    /// more streams; stops at the first that has.
+    fn unacked_room(&self, count: usize) -> bool {
         let mut at = 0;
         while at < self.unacked.len() {
-            match self.unacked.get(at) {
-                Some(values) => fits |= room(count, values.max_concurrent_streams),
-                None => {}
+            if let Some(values) = self.unacked.get(at) {
+                if room(count, values.max_concurrent_streams) {
+                    return true;
+                }
             }
             at += 1;
         }
-        fits
+        false
     }
 
     /// `FrameError` for a sent HEADERS or interim head on `id`, whose record
