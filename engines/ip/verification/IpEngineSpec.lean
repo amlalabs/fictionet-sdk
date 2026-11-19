@@ -3266,6 +3266,9 @@ headers. Offsets cover those octets without overlap, all fragments but the
 last have a multiple of eight octets, every fragment fits EMTU_S, and the
 first holds every header through the upper-layer header (RFC 7112 5, the
 receiver's `headersIncluded`). The request has no Fragment header of its own.
+Every fragment carries the same Flow Label: its Per-Fragment headers are the
+original packet's, with only the Payload Length and the last Next Header
+changed (RFC 8200 4.5), and one flow has one label (RFC 6437 2).
 The same 32-bit Identification cannot be reused for the same source and
 destination during the configured maximum lifetime. This relation permits
 every legal choice of fragment sizes; the transitions name the engine's
@@ -3276,6 +3279,8 @@ def Fragments6 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
   (req.protocol = 0 → jumboFieldFrom req.payload req.payload.length 2
     (8 + 8 * byteAt req.payload 1) = none) ∧
   id < 2 ^ 32 ∧ packets ≠ [] ∧
+  (∀ p ∈ packets, ∀ q ∈ packets,
+    FictionetSpec.Ip.v6FlowLabel p = FictionetSpec.Ip.v6FlowLabel q) ∧
   (∀ e ∈ s.recent, e.1 = Key.v6 req.source req.destination id → e.2 ≤ s.now) ∧
   FictionetSpec.Ip.chainHasFragment req.protocol req.payload = false ∧
   ∃ k f, split6 req = some (k, f) ∧
@@ -4593,7 +4598,7 @@ theorem identification_unique {cfg : Config} {s s' : Machine} (run : Run cfg s s
   · intro req id packets key fragments
     exact Nat.not_le_of_lt live (fragments.2.2.1 (k, free) held key)
   · intro req id packets key fragments
-    exact Nat.not_le_of_lt live (fragments.2.2.2.2.1 (k, free) held key)
+    exact Nat.not_le_of_lt live (fragments.2.2.2.2.2.1 (k, free) held key)
 
 /-! ## The ICMPv6 error rate limit (RFC 4443 2.4(f))
 
