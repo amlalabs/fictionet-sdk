@@ -506,6 +506,19 @@ New this round (hourly review 20261118-1318):
 
 ## Gate
 
+Round 14 ran main's gate locally (`gate.sh verify`, record
+`engine-http2-target/verify-runs/1795052713747182066.json`, which names
+this worktree at `ee8db573b6`): every translation passed (unchanged), then
+the kernel OOM killer stopped the gate's scope at 17:46:29 (journal:
+`run-p3729008-i95955174.scope ... oom-kill`) during Lake startup
+("mathlib: running post-update hooks"), so `engines/http2/verification`
+and the three spec packages after it are reported as not passed. Same
+machine limit as rounds 9 to 13. At the round tip: `lake build --wfail` of
+the package (4533 jobs), `cargo xtask aeneas --check` (unchanged, no Rust
+changed), cargo test (33 passed), clippy (`--no-deps`, `-D warnings`) and
+fmt pass. No spec file changed, so `specs/endtoend` was not rebuilt. A
+gate that completes needs the coordinator's routing.
+
 Round 13 ran main's gate locally (`gate.sh verify`, record
 `engine-http2-target/verify-runs/1795050446094827874.json`, which names
 this worktree at `8f5345874d`): every translation passed (unchanged), then
