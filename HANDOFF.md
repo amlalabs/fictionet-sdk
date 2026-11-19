@@ -2,7 +2,7 @@
 
 Branch `rebuild/engine-http2`, worktree
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2`. Main
-`64c137f81d` is merged (main has not moved since; checked in round 13). Cargo target dir:
+`64c137f81d` is merged (main has not moved since; checked in round 14). Cargo target dir:
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2-target`.
 
 The brief is `crm/ideas/lane-briefs-fable-20261118/http2.md` (Fable,
@@ -150,6 +150,71 @@ Classical.choice, Quot.sound). The classify law, bottom up:
   (`run0`, `run_refused`, `run_room` with `pingClosed`), `Unique`
   (`Represents.unique`, `view`, `view_eq`), `Steps`/`Drains`/`Fail`/
   `Fits`/`Find`/`Sweep`/`Table`/`Arena`/`Starts`/`Codec`.
+
+## Round 14
+
+Fable check of round 13: no findings. Astra: `reviews-62b/findings/
+rebuild-engine-http2.md` is unchanged since 14:56 (before round 11); every
+finding in it has a verdict below ("Round 11", "Review findings"). No Rust
+changed this round.
+
+Step 3.1, the classify law, is done: `classify_request_spec`
+(`Http2EngineClassifySpec`) states `fields::classify` on a request site as
+the spec's `Interface.classify` (`ClassifiedIs`), like the response and
+trailers sites. Commits, in order:
+- `8d3f9d7ee1`: `ipv4_words_spec` (CapIs against `ipv4B`; `v4Words`,
+  `v4After`, `restP`, `splitL_octets`, `ipv4B_eq`), `ipv6_side_spec`
+  (against `ipv6SideB`), and in `Http2EngineUri` `decimal_below_val` (the
+  loop now also states the number it returns; `decimal_below_spec`
+  unchanged).
+- `8925adc5b0`: `double_colon_spec` (`DcIs`, `splitL_noDc`, `splitL_dc`
+  against `splitL [58, 58]`), `fill_left_spec`, `fill_right_spec`, and
+  `ipv6_words_spec`: `r.map (words as Nat) = ipv6B (octets)`, exact.
+- `0c55540649`: new file `Http2EngineKey.lean`: `put_host_spec` against
+  `hostB` (`put_host_words_spec`, `ascii_intercalate`, `hostIn`,
+  `put_plain`).
+- `19ab3748e0`: `origin_key_spec`: writes `normOf` of the authority then
+  `keyB scheme authority` (`Wrote`), returns the key's ends;
+  `origin_key_eq`/`origin_key_norm` take the pair arguments apart (the
+  translation's pure `let (a, b) := p` is reducible only by `rfl`/`show`),
+  `same_http`/`same_https` (`lower scheme == ascii "http"` through
+  `sameName`).
+- `b52699ff53`: `authority_differs_spec`: the spec's `(one fs
+  ":authority").any (fun a => (values fs "host").any (fun h => keyB S a !=
+  keyB S h))`; room in spec terms, `keyRoom S v = |lower (percentNormalize
+  v)| + |keyB S v|`.
+- `ee8db573b6`: `requestArm`, `originKey_ne`, `classify_request`,
+  `requestArm_*`, `request_spec`, `classify_request_spec`. Hypotheses:
+  `hmax : 2 * octets + 2 ≤ Usize.max` (as `section_valid_request_spec`),
+  `hsmax : scratch + 2 ≤ Usize.max`, and `RequestRoom fs scratch.len`
+  (`keyRoom sc a ≤ n` and `keyRoom sc a + keyRoom sc h ≤ n` for the
+  scheme, the authority and each Host value).
+
+Fable round-12 finding, part 2 (open, with step 3.4): `RequestRoom` is a
+hypothesis of `classify_request_spec`, never to be left free in a step
+theorem. What discharges it: a bound `keyRoom S v ≤ 3 * |v| + 52`
+(`|percentNormalize v| ≤ |v|`; `|hostB x| ≤ 2 * |x| + 49`, the IPv6 form
+being at most 49 octets once `ipv6B`'s words are shown below 65536; the
+port arm adds ":" and at most `|p|` digits), and `|a| + |h| ≤ |octets|`
+for the values of two different fields (`decode` consumes each octet
+once). With scratch fixed at `new` to `3 * queued_output_byte_limit + 128`
+and `sendHeaders` field octets at most the output budget, `RequestRoom`
+follows. Received HEADERS (step 4): size scratch for the decoder's field
+budget too, or state the refusal branch.
+
+Techniques learned this round:
+- The translation's pure `let (a, b) := (x, y)` and the pair binds after
+  `bind_ok` are not reduced by `simp only`; full `simp [h1, h2, ...]`
+  closes equations `big = ok r` through them, and `rfl`/`show` see through
+  them (state an unfolding lemma by `rw [f]; rfl`, as `origin_key_eq`).
+  `rfl` does not see through `Result.bind` on `ok`: `simp only [bind_ok]`
+  first.
+- `if_pos`/`if_neg`/`ite_cond_eq_true` are deprecated here (warnings fail
+  `--wfail`): use `ite_yes`/`ite_no` (`Http2EngineIpv6`) or `simp only [h,
+  ↓reduceIte]`.
+- Provide existential witnesses explicitly when the goal's `if` must reduce
+  on a `Bool` case (`exact ⟨.Malformed, s', ...⟩`).
+- `check.sh` on a scratch file importing a built library takes seconds.
 
 ## Round 13
 
@@ -521,33 +586,14 @@ Corrections:
   coordinate with that lane.
 
 Step 3 (`sendHeaders`, client side first), in this order:
-1. The classify law. Done: the response and trailers sites
-   (`classify_response_spec`, `classify_trailers_spec`) and, round 11,
-   the request site's section test (`section_valid_request_spec`, the
-   whole RFC 3986 grammar, `Http2EngineUri`). Round 12: `originKey` on
-   octets (`originKey_eq`, all string work done) and, on the Rust side,
-   `normalize`, `put_copy`, `put_chars`, `split_at` (see "Round 12").
-   Round 13: `put_refused`, `port_kind`, `put_decimal`, `toString_num`,
-   and of the IPv6 chain `hex_word`, `push_word`, `last_group`,
-   `hex_groups`, `ipv6SideB_split` (see "Round 13"). What is left:
-   - the rest of the IPv6 chain (`Http2EngineIpv6.lean`): `ipv4_words`,
-     `ipv6_side`, `double_colon`, `ipv6_words` (order in "Round 13");
-   - `put_host` against `hostB` (`bracket` adds the "]": `(h ++ [93])`;
-     `latin1 93 = [93]`), with `put_decimal` and ":" between the words;
-   - `origin_key`: `normalize`, `bracket` (`n.head? == some 91`),
-     `split_at`, then the three `Port` arms, against `keyB`; the scheme
-     flags: `same o scheme Http` is `lower scheme == ascii "http"`
-     (`same_spec` gives `sameName`);
-   - `same_key` (octet equality of the two keys), `authority_differs`
-     (its loop over Host fields; the first key stays put while each Host key
-     is written after it, so `Wrote`'s frame keeps it), the request arm
-     (`request`, with `one` for `:method`/`:scheme`, `is` for CONNECT and
-     HEAD), and `classify_request_spec` in `Http2EngineClassifySpec`. Its
-     scratch hypothesis: at least `3 * octets + 128` (the bound `fields.rs`
-     documents; each key is at most the normalized value plus 2 octets per
-     input octet plus 50). It is discharged in the step theorems from the
-     engine's scratch invariant, never left free (Fable round-12 finding,
-     part 2; see "Round 13").
+1. The classify law: done in round 14 for all three sites
+   (`classify_response_spec`, `classify_trailers_spec`,
+   `classify_request_spec`; see "Round 14"). What it leaves to 3.4: the
+   bound that discharges `RequestRoom` (Fable round-12 finding, part 2,
+   recorded under "Round 14"): `keyRoom S v ≤ 3 * |v| + 52` and `|a| + |h|
+   ≤ |octets|` for two different fields' values, so that scratch of `3 *
+   octets + 128` is enough. Prove it before `send_headers_steps`; it is
+   pure spec-side Lean (no translation needed beyond `fieldsOf`).
 2. Rust `Input::SendHeaders { stream, end_stream, octets, lengths }`
    (shared slices; `Input` gains a lifetime), the wire's field storage
    (a `Notices`-like pair of rings, octets and lengths, for
@@ -574,10 +620,9 @@ Step 3 (`sendHeaders`, client side first), in this order:
    sweep, an `end_steps` room refusal, and a `.Ping` while it is closed
    and not swept (HTTP2-H2's repeated key there too).
 
-The client's first `sendHeaders` is a request site, so 3.2 to 3.5 need
-the rest of 3.1 first (`origin_key`, `authority_differs`, the request arm). A server's response `sendHeaders` (and a
-received response HEADERS, step 4) can use `classify_response_spec`
-now.
+All three sites of `classify` are proved, so 3.2 can start: the client's
+first `sendHeaders` (a request site) uses `classify_request_spec`, a
+server's response and received responses use `classify_response_spec`.
 
 Steps 4 to 8 as the brief orders them: receive (split `lib.rs` into
 `receive.rs`, `send.rs`, `control.rs` first; `receive` classifies
@@ -586,17 +631,15 @@ decoded fields with the same `fields::classify`, so
 responses and trailers), local sends, controls, reader/writer/HPACK
 (decoder law, HTTP2-D1/D3), the top theorem.
 
-Coverage now (spec input constructors; unchanged in rounds 10 to 13, which
+Coverage now (spec input constructors; unchanged in rounds 10 to 14, which
 spent the rounds on the classify law that `sendHeaders` and every HEADERS
-receive need first; round 11 finished its section test on requests, round
-12 the spec half of `originKey` and four of its Rust steps, round 13 the
-port half and the first half of the IPv6 chain):
+receive need first; round 14 finished it):
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.
 - Rust only: none as an input. `fields::classify` is in Rust and proved
-  for response and trailers sites and for the request section test
-  (`section_valid_request_spec`); `step` does not reach it yet.
+  against the spec's `classify` on all three sites; `step` does not reach
+  it yet (3.2).
 - Neither: receive (all frame types), sendHeaders, sendData, pushPromise,
   priority, windowUpdate, reset, extension, settings, deliver, shutdown,
   finish, terminate, transportLost, tunnelFailed, frameSizeError.
