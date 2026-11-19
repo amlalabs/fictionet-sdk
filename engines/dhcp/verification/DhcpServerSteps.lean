@@ -241,22 +241,6 @@ theorem tick_view (s : server.Server B OUT) (xs : List server.ServerOutput) (ms 
 
 /-! ## Expiries within 32-bit seconds -/
 
-/-- `serverTick` keeps every expiry less than 2^32 seconds ahead: it
-changes no expiry and the clock only grows. -/
-theorem expiriesFit_serverTick {a : DhcpEngineSpec.ServerState}
-    (h : DhcpEngineSpec.Interface.ExpiriesFit a.now a.bindings) (ms : Nat) :
-    DhcpEngineSpec.Interface.ExpiriesFit (DhcpEngineSpec.serverTick a ms).now
-      (DhcpEngineSpec.serverTick a ms).bindings := by
-  intro b hb t ht
-  simp only [DhcpEngineSpec.serverTick, List.mem_map] at hb ⊢
-  obtain ⟨b0, hb0, rfl⟩ := hb
-  have ht0 : t ∈ b0.expires := by
-    by_cases hr : DhcpEngineSpec.reached (a.now + ms) b0.expires = true
-    · simpa [hr] using ht
-    · simpa [hr] using ht
-  have := h b0 hb0 t ht0
-  omega
-
 /-- The test of `too_late`: an expiry 2^32 seconds or more after `now`. -/
 def late (now : U64) (b : server.Binding) : Bool :=
   match b.expires with
@@ -339,25 +323,31 @@ theorem late_iff (now : U64) (l : List server.Binding) :
   | some t => simp [binding, he]
 
 /-- The invariant holds after any allowed transition that keeps the clock
-and the entropy count within `LIMIT` and every expiry within 2^32 seconds
-ahead. -/
+and the entropy count within `LIMIT`, under a configuration with 32-bit
+lease durations (every Rust one, `Corresponds.leaseDurationsFit`) and on
+an action whose requested lease is 32-bit seconds (every decoded one).
+The expiries stay within 2^32 seconds ahead by the spec's own steps
+(`ServerExpiries.transition_fit`). -/
 theorem Inv.step {a t : DhcpEngineSpec.ServerState} {x : DhcpEngineSpec.ServerAction}
     {o : DhcpEngineSpec.ServerObservation} (hi : Inv c a)
     (ht : DhcpEngineSpec.ServerTransition c r a x o t) (hn : t.now ≤ limit)
     (he : t.entropyIndex ≤ limit) (hw : t.storage = .ready ↔ t.afterStored = [])
-    (hx : DhcpEngineSpec.Interface.ExpiriesFit t.now t.bindings) : Inv c t where
-  now := hn
-  entropy := he
-  safe := DhcpEngineSpec.ServerProgress.transition_storage_safe ht hi.safe
-  charge := DhcpEngineSpec.Capacity.output_step ht hi.charge
-  waiting := hw
-  remaining := hx
+    (hd : DhcpEngineSpec.ServerExpiries.LeaseDurationsFit c)
+    (hx : DhcpEngineSpec.ServerExpiries.LeaseFits x) : Inv c t :=
+  have hf := DhcpEngineSpec.ServerExpiries.transition_fit hd hx ht ⟨hi.remaining, hi.persists⟩
+  { now := hn
+    entropy := he
+    safe := DhcpEngineSpec.ServerProgress.transition_storage_safe ht hi.safe
+    charge := DhcpEngineSpec.Capacity.output_step ht hi.charge
+    waiting := hw
+    remaining := hf.1.1
+    persists := hf.1.2 }
 
 /-- `Server::new` restarts in `serverInitial` from the clock and the
 committed database it is handed, or refuses exactly when the clock is past
 `LIMIT`, the queue has no room for a write and its reply (which no sound
 configuration has), or a binding expires 2^32 seconds or more ahead (which
-no server commits, `ExpiriesFit`). -/
+no run of the spec persists, `ServerExpiries.run_fit_of_fits`). -/
 theorem new_spec (cfg : server.ServerConfig) (hc : Corresponds OUT cfg c) (now : U64)
     (committed : alloc.vec.Vec server.Binding) (unavailable : alloc.vec.Vec U32) :
     ∃ res, server.Server.new B OUT cfg now committed unavailable = ok res ∧
@@ -413,14 +403,16 @@ theorem new_spec (cfg : server.ServerConfig) (hc : Corresponds OUT cfg c) (now :
       intro b _
       rfl
     · refine ⟨by simp [DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick]; omega,
-        by simp [DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick], ?_, ?_, ?_, ?_⟩
+        by simp [DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick], ?_, ?_, ?_, ?_, ?_⟩
       · simp [DhcpEngineSpec.ServerProgress.StorageSafe, DhcpEngineSpec.serverInitial,
           DhcpEngineSpec.serverTick]
       · simp [DhcpEngineSpec.Capacity.outputSize, DhcpEngineSpec.serverInitial,
           DhcpEngineSpec.serverTick]
       · simp [DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick]
       · unfold DhcpEngineSpec.serverInitial
-        exact expiriesFit_serverTick hfit 0
+        exact DhcpEngineSpec.ServerExpiries.expiriesFit_serverTick hfit 0
+      · intro bs u hm
+        simp [DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick] at hm
 
 /-- `tick`: the clock moves by `ms` (`ServerTransition.tick`, an allowed
 transition at every state), or, exactly when the clock would pass
@@ -467,7 +459,7 @@ theorem tick_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
       by simp [hnow, lift, alloc.vec.Vec.deref_mut, hbs, core.mem.replace, hv],
       Or.inl ⟨rfl, hn', .tick _ _, ⟨h.config, ⟨xs, hq, ?_⟩, h.keys⟩, ?_⟩⟩
     · exact (tick_view s xs ms.val now' ⟨bs⟩ v hnowv hbv hvv).symm
-    · refine hi.step (r := r) (.tick _ _) ?_ hi.entropy ?_ (expiriesFit_serverTick hi.remaining _)
+    · refine hi.step (r := r) (.tick _ _) ?_ hi.entropy ?_ h.config.leaseDurationsFit True.intro
       · simpa [DhcpEngineSpec.serverTick] using hn'
       · simpa [DhcpEngineSpec.serverTick] using hi.waiting
 
@@ -500,7 +492,7 @@ theorem stored_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
   | Waiting =>
     have hw : (view msg s xs).storage = .waiting := by simp [view, hs, storage]
     have hst := DhcpEngineSpec.ServerTransition.stored (c := c) (entropy := r) _ hw
-    have hinv := hi.step hst hi.now hi.entropy (by simp) hi.remaining
+    have hinv := hi.step hst hi.now hi.entropy (by simp) h.config.leaseDurationsFit True.intro
     cases ha : s.after_stored with
     | none =>
       refine ⟨_, { s with storage := server.Storage.Ready, after_stored := none },
@@ -547,7 +539,7 @@ theorem drain_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
       have hst := DhcpEngineSpec.ServerTransition.drainStore (c := c) (entropy := r) _ _ _ _
         hhead hqd
       refine ⟨_, _, rfl, _, rfl, by simp [view], _, hst, ⟨h.config, ⟨rest, hq', ?_⟩, h.keys⟩,
-        hi.step hst hi.now hi.entropy ?_ hi.remaining⟩
+        hi.step hst hi.now hi.entropy ?_ h.config.leaseDurationsFit True.intro⟩
       · simp [view, storage]
       · have := hi.waiting
         rw [hqd] at this
@@ -559,7 +551,7 @@ theorem drain_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
             hhead (by intro bs u; simp [output])
          exact ⟨_, _, rfl, _, rfl, by simp [view], _, hst,
            ⟨h.config, ⟨rest, hq', by simp [view]⟩, h.keys⟩,
-           hi.step hst hi.now hi.entropy hi.waiting hi.remaining⟩)
+           hi.step hst hi.now hi.entropy hi.waiting h.config.leaseDurationsFit True.intro⟩)
 
 /-- `room` is `ServerRoom`: room for a durable write and its reply, after
 the outputs and the reply already waiting. -/

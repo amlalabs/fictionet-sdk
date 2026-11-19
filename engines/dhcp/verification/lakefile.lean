@@ -43,7 +43,7 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.WorkInputDomain,
     `DhcpEngineSpec.ClientReacquire, `DhcpEngineSpec.ClientProgress,
     `DhcpEngineSpec.ClientInvalidAck, `DhcpEngineSpec.DurationRange,
-    `DhcpEngineSpec.AddressWithdrawal]
+    `DhcpEngineSpec.AddressWithdrawal, `DhcpEngineSpec.ServerExpiries]
 
 /-- The Aeneas translation of the client engine in `engines/dhcp/src`. -/
 @[default_target] lean_lib FictionetEngineDhcp

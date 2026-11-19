@@ -2568,7 +2568,8 @@ def _root_.DhcpEngineSpec.Binding.Fits (b : Binding) : Prop :=
 seconds left (`remaining`) fit the 32-bit lease time field (RFC 2132
 section 9.2). A server's own bindings are of this kind: each expiry is a
 commit time plus a lease time of 32-bit seconds, and the clock only
-grows. -/
+grows: every spec step keeps the bound and every database a run persists
+meets it (`ServerExpiries.transition_fit`, `ServerExpiries.run_fit_of_fits`). -/
 def ExpiriesFit (now : Nat) (bindings : List Binding) : Prop :=
   ∀ b ∈ bindings, ∀ t ∈ b.expires, t < now + 2 ^ 32 * 1000
 
