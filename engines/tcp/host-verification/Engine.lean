@@ -306,8 +306,21 @@ structure Rel (ip : endpoints.Ip P) (E : Env B W) (source : TcpSpec.IssSource) (
   rowChoices : ∀ p r row, keyAt s r = some p → rowAt s r = some row →
     TcpEngineRefines.choice row.engine.choice = TcpEngineRefines.configChoice s.settings.config
   ipView : IpSizes ip s.ip h.engine.host.ip
+  sourceKey : ∀ p : fictionet_engine_tcp.host.SocketPair, ∃ offset,
+    endpoints.isn_hash fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator ()
+      s.isn_key p.local.address p.local.port p.remote.address p.remote.port = ok offset ∧
+    source.keyed source.key (pairOf p).key = offset.val
 
 variable {ip : endpoints.Ip P} {E : Env B W} {source : TcpSpec.IssSource}
+
+/-- The host's offset service uses the source's keyed offset on every pair. -/
+theorem Rel.keyed_offset (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel ip E source view s h) (p : host.SocketPair) :
+    ∃ offset, host.TcpHost.iss_offset ip E.asRef E.asMut E.clone E.world s p = ok offset ∧
+      offset.val = source.keyed source.key (pairOf p).key := by
+  obtain ⟨offset, call, value⟩ := rel.sourceKey p
+  exact ⟨offset, call, value.symm⟩
 
 /-- The host settings' choice is admissible for every live connection. -/
 theorem Rel.connection_choices (view : B → Slice U8)
@@ -419,7 +432,7 @@ theorem Rel.slots (view : B → Slice U8) (s : State P B W N M H SLOTS SENT SACK
       { h with answer := answer.map answerOf, pending := pending.map adviceOf } := by
   obtain ⟨m, hr⟩ := rel.connections
   exact ⟨{ rel.listeners with }, ⟨m, { hr with }⟩, rfl, rel.report, rfl, rel.quiet,
-    rel.host, rel.capacity, { rel.engines with }, rel.viewed, rel.reportSource, rel.configured, rel.rowChoices, rel.ipView⟩
+    rel.host, rel.capacity, { rel.engines with }, rel.viewed, rel.reportSource, rel.configured, rel.rowChoices, rel.ipView, rel.sourceKey⟩
 
 /-- The checked cache and loss counters are invisible to the host engine. -/
 theorem Rel.bookkeeping (view : B → Slice U8)
@@ -430,7 +443,7 @@ theorem Rel.bookkeeping (view : B → Slice U8)
   obtain ⟨m, conn⟩ := rel.connections
   exact ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, rel.report,
     rel.pending, rel.quiet, rel.host, rel.capacity, { rel.engines with },
-    rel.viewed, rel.reportSource, rel.configured, rel.rowChoices, rel.ipView⟩
+    rel.viewed, rel.reportSource, rel.configured, rel.rowChoices, rel.ipView, rel.sourceKey⟩
 
 /-- Installing a report appends exactly its singleton pending IP source. -/
 theorem Rel.queue_report (view : B → Slice U8)
@@ -441,7 +454,7 @@ theorem Rel.queue_report (view : B → Slice U8)
       (h.withReport (TcpEngineRefines.ipOutput view (pairOf pair) request)) := by
   obtain ⟨m, conn⟩ := rel.connections
   refine ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, rfl, rel.pending,
-    rel.quiet, ?_, rel.capacity, ?_, rel.viewed, ?_, rel.configured, rel.rowChoices, rel.ipView⟩
+    rel.quiet, ?_, rel.capacity, ?_, rel.viewed, ?_, rel.configured, rel.rowChoices, rel.ipView, rel.sourceKey⟩
   · exact congrArg (fun host : TcpSpec.Host =>
       host.pendIp [TcpEngineRefines.ipOutput view (pairOf pair) request]) rel.host
   · refine { rel.engines with retired := ?_ }
@@ -561,8 +574,8 @@ def initialView (addresses : List TcpSpec.Address) (services : TcpSpec.IpService
     report := none
     pending := none }
 
-/-- A successful constructor establishes the whole empty host relation,
-including the table-to-index size bound. -/
+/-- A successful constructor establishes the empty host relation for the
+source defined by its drawn key, including the table-to-index size bound. -/
 theorem new_rel (ip : endpoints.Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (asMut : core.convert.AsMut B (Slice U8))
     (clone : core.clone.Clone B) (world : host.World W B)
@@ -572,6 +585,10 @@ theorem new_rel (ip : endpoints.Ip P)
     (networkSizes : IpSizes ip network services)
     (entropy entropy' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (sourceKey : ∀ p : fictionet_engine_tcp.host.SocketPair, ∃ offset,
+      endpoints.isn_hash fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator ()
+        s.isn_key p.local.address p.local.port p.remote.address p.remote.port = ok offset ∧
+      source.keyed source.key (pairOf p).key = offset.val)
     (run : host.TcpHost.new N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
       ip asRef asMut clone world config network settings entropy = ok (some s, entropy')) :
     Rel ip E source E.view s (initialView addresses services
@@ -661,6 +678,7 @@ theorem new_rel (ip : endpoints.Ip P)
       simp only [keyAt, connectionRowsEq, List.getElem?_replicate] at key
       split at key <;> simp [TableProofs.keyOf] at key
     · exact networkSizes
+    · exact sourceKey
 
 #print axioms addressOf_injective
 #print axioms address_group
@@ -675,6 +693,7 @@ theorem new_rel (ip : endpoints.Ip P)
 #print axioms ListenRel.syn_count_cases
 #print axioms ConnRel.cache
 #print axioms Rel.live_row
+#print axioms Rel.keyed_offset
 #print axioms Rel.connection_choices
 #print axioms Rel.connection_batches
 #print axioms zero_ack_delay_not_allowed
