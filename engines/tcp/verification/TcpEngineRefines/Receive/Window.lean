@@ -16,7 +16,7 @@ two window operations it uses, stated on the abstraction of
   the same amount; the slots this adds to the held range are the delivered
   ones, which hold no bit (`Shape.ready_clear`), so the held list does not
   change. The new start must leave room for two windows below `2^64`,
-  which the receive-position bound gives (`RecvBounds.high` with `RECV <
+  which the receive-position bound gives (`Positions.rcvHigh` with `RECV <
   2^32`).
 -/
 

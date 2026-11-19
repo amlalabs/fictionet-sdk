@@ -88,7 +88,7 @@ def textHigh (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Int :=
 TCB, on the receive side (positions plus `2^32`). -/
 theorem text_bounds_spec (W : World B S)
     (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
-    (b : Body W s t) (bd : RecvBounds t) (p : types.Segment B)
+    (b : Body W s t) (bd : Positions t) (p : types.Segment B)
     (exact : PayloadExact W.view p.payload) :
     ∃ first low high budget,
       rules.Tcp.text_bounds W.asRef W.asMut W.clone W.services s p = ok (first, low, high, budget) ∧
@@ -100,9 +100,9 @@ theorem text_bounds_spec (W : World B S)
   have hrn := r.rcvNext
   unfold rpos at hrn
   have b1 := bd.base
-  have b2 := bd.high
+  have b2 := bd.rcvHigh
   have b3 := bd.window
-  obtain ⟨pos, hpos, hposv⟩ := rcv_lift_rpos_spec W s r ⟨bd.base, bd.high⟩ p.seq
+  obtain ⟨pos, hpos, hposv⟩ := rcv_lift_rpos_spec W s r ⟨bd.base, bd.rcvHigh⟩ p.seq
   unfold rpos at hposv
   have range := TcpSpec.liftSeq_range t.rcvNext (seq p.seq)
   obtain ⟨n, hn, hnv⟩ := text_length_spec W p exact
