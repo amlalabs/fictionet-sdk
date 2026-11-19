@@ -345,11 +345,23 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
       by simp, by simp [taken, startOf, TcpSpec.initial], rfl, rfl, rfl,
       by simp [startOf, TcpSpec.initial, TcpSpec.horizon]⟩,
       ⟨⟨[], ipv, rfl⟩, ⟨[], userv, rfl⟩⟩,
-      ⟨rfl, rfl, rfl, rfl, choice_new c, serves⟩, ⟨rfl, rfl⟩, rfl, ?_⟩, ?_⟩
+      ⟨rfl, rfl, rfl, rfl, choice_new c, serves⟩, ⟨rfl, rfl⟩, rfl, ?_, ?_⟩, ?_⟩
     · rw [rlen, hcast]
       rfl
     · intro h hh
       simp [startOf, TcpSpec.initial] at hh
+    · obtain ⟨-, -, -, sz⟩ := a
+      have cap := sz.send.1
+      refine ⟨by simp [startOf, TcpSpec.initial], ?_, by simp [startOf, TcpSpec.initial],
+        by simpa [startOf, TcpSpec.initial, specConfig] using cap, ?_,
+        by simp [startOf, TcpSpec.initial]⟩
+      · show TcpSpec.honoredWindow (TcpSpec.initial (specConfig W SENT.val c) c.recovery) < 2 ^ 32
+        unfold TcpSpec.honoredWindow TcpSpec.initial
+        refine Nat.max_lt.mpr ⟨?_, by simp⟩
+        dsimp only
+        split <;> omega
+      · simp only [startOf, TcpSpec.initial, specConfig]
+        omega
     · obtain ⟨vc, al, sz, -⟩ := a
       exact ⟨rfl, ⟨_, _, rfl⟩, vc, al, rfl, sz, rfl, rfl, rfl, rfl, rfl⟩
 

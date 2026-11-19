@@ -51,7 +51,8 @@ theorem Rel.with_owed {W : World B S}
       rel.frame.batchReserve, rel.frame.choice, rel.frame.serves⟩
     idle := rel.idle
     owed := rfl
-    stale := rel.stale }
+    stale := rel.stale
+    positions := rel.positions }
 
 /-- The engine after the settle's first part: the pending batch ended. -/
 noncomputable def ended (a : TcpSpec.Shell) : TcpSpec.Engine :=

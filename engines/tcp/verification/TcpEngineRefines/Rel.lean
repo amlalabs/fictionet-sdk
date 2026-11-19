@@ -93,6 +93,28 @@ theorem SendCursor.fin_at {base : Int} {text : List UInt8} {t : TcpSpec.Tcb}
     add_zero] at h
   exact h
 
+/-- Decision 1 (machine limits): the positions and sizes the event cores
+compute with in 64-bit words, all inside them. RCV.NXT is stored plus
+`2^32` (`RECEIVE_BASE`) and stays below the receive clause of
+`Engine.Spent`'s margin; the honored window is below `2^32`
+(`Tcb.WindowWf`'s `largestWindow`, and `receive_capacity < 2^32`); the
+window shift is at most 14 (RFC 7323 section 2.3); the send buffer is below
+`2^40` (`valid`); SND.NXT plus the send buffer and SND.UNA plus SND.WND fit
+a word. The cores read these as one premise (`Rel.positions` at the
+event's start); a step keeps them by the machine's margin.
+
+RCV.NXT at or above the spec's 0 (the engine's `RECEIVE_BASE`) is true of
+every reached TCB but not yet here: the hand-built `established_rel` and
+`batch_rel` sit at engine position 2, below `RECEIVE_BASE`. It joins this
+structure when the step-8 runs from `start_rel` replace them. -/
+structure Positions (t : TcpSpec.Tcb) : Prop where
+  rcvHigh : t.rcvNext + 2 ^ 32 < 2 ^ 63
+  window : TcpSpec.honoredWindow t < 2 ^ 32
+  scale : t.receiveScale ≤ 14
+  sendCapacity : t.sendCapacity < 2 ^ 40
+  sendEnd : t.sndNext + (t.sendCapacity : Int) < 2 ^ 64
+  sendWindow : t.sndUna + (t.sndWindow : Int) < 2 ^ 64
+
 /-- The engine's connection state, less its outputs, is the spec TCB `t`. -/
 structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (t : TcpSpec.Tcb) : Prop where
@@ -160,6 +182,8 @@ structure Rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
   is the mid-event form), so `Mid` does not carry it. -/
   stale : ∀ h ∈ a.engine.tcb.tsHistory, h.2.2 ≤ a.engine.tcb.sndUna →
     a.engine.tcb.sndUna = a.engine.tcb.sndNext
+  /-- Between steps the positions are inside the engine's 64-bit words. -/
+  positions : Positions a.engine.tcb
 
 /-- The deferred segments `hold_acks(false)` has released, as spec effects
 (their ACK and window already rewritten). -/
