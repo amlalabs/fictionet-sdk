@@ -53,7 +53,58 @@ the round-15 tip or later. Round 16 changed `Config.Valid` (`budget`) and
 `oneFailed`) and `RedirectValid`: fork from the round-18 tip or later.
 Round 19 changed neither `Rel` nor the spec's transitions. Round 20 changed
 neither either (new spec definitions `choice`, `Machine.movedTo` only) and
-one Rust check (`redirect_freeing`).
+one Rust check (`redirect_freeing`). Round 21 changed neither `Rel` nor the
+spec's transitions (new spec definitions `redirectTo`, `clearedPaths`); it
+reshaped `redirect_freeing` (one move loop, the mark first).
+
+## Round 21: what changed
+
+- **03913110a6, the Redirect's Rust and spec cost.** Rust: the IPv4
+  on-link test moved into `Config::redirect_gateway_on_net` (V4:
+  `on_local_net4`, V6: true). The `if let Address::V4` with an early
+  return made Aeneas copy the whole tail, move loop included, into both
+  arms (`redirect_freeing_loop0`, `loop1`); now one tail and one loop
+  (`send_Ip_redirect_freeing_loop`, 114 lines less translation).
+  `unfail(&sender)` now runs before the moves: the room check bounds the end
+  state (storage - mark + notices), but with the moves first the storage
+  passed through storage + notices, which no related state bounds (`Rel`
+  requires `Fits` of every engine state, and the u64 sum could pass
+  2^64 on a budget near `u64::MAX`). Same end state, same answers (35
+  tests). Spec (`IpReroute.lean`, spec-only): `redirectTo`, `clearedPaths`,
+  `pathsAfterRoutes_map` (on a cache with one entry per key, a key-keeping
+  change voids exactly the paths an entry whose gateway changed is for),
+  `redirectTo_changes`, `redirect_eq`, `redirect_storage` (notices less the
+  sender's marks, given every named entry's gateway is as long as the new
+  one), `redirect_rows`, `redirect_admitted` (valid: `Machine.redirect`'s
+  state when it fits; invalid: discarded). Lean: `redirect_loop_spec` over
+  any gateway replaces `redirect_loop0_spec`/`redirect_loop1_spec`.
+- **def2324ded, `redirect` two-sided** (new `IpRustRedirectStep.lean`).
+  `redirect_gateway_on_net_spec`, `changes_route`, `redirTo_route`,
+  `sender_family` (a named row's gateway is the sender, so the engine's
+  `unfail` pair is the spec's `(v, sender)`), `redirected_routes_spec`
+  (named, changed and notice octets; the u64 bounds come from the cache's
+  storage, no hypothesis), `fits_after_none`, `redirect_moves_rel` (the
+  loop's result from the unmarked state is related to `Machine.redirect`'s
+  state), `redirect_refines` (`UpperStep`): a gateway of the other family,
+  no named row, or an IPv4 gateway on no connected net is `redirectBad` with
+  the engine as it was; a valid Redirect is taken exactly when
+  `Machine.redirect`'s state fits, else the engine is as it was and no step
+  is admitted. `step_redirect`, `CallStep.of_redirect`. Message:
+  `.redirect (isV6 destination) (addr sender) (addr destination) (tos.map
+  val) (addr gateway)`.
+
+## Fable check of round 20: verdicts
+
+No findings.
+
+## Astra review findings: round 21
+
+The file has a new section, the hourly review 20261118-1709.
+
+| Finding | Verdict |
+|---|---|
+| IP-H1 (1709) a Redirect cannot supply the first cached route for the advise witness | Confirmed. `RedirectValid` needs an entry already (`s.routes.any (·.redirected ..)`) and `Machine.redirect` only maps the list; the Rust returns at `named == 0`; `redirect_refines` now states it (that arm is `redirectBad` with the engine unchanged). The round-20 verdict on Fable round-19 finding 2 already said so; next item 2h below still said "a Redirect, or a send". Fixed in the plan: item 2h is now the send, as Astra says, a DF-set (atomic, ID 0, no allocator) off-link IPv4 send through a default, then negative advice through `CallStep.of_advise`, then the refusal on a reached state that needs another notice. Not built this round: the send step is the IPv4 atomic arm of `send_refines` (next item 2 below). |
+| CROSS-H1 (1709) export input sequence and call equations in witnesses | Not for this lane's open items now; `IpRustRun.run` already states every call equation of its chain. |
 
 ## Round 20: what changed
 
@@ -755,18 +806,24 @@ Re-read in round 13: the new section is the hourly review 20261118-1318 (verdict
 
 ## Spec inputs (19 `Message` constructors)
 
-- Rust and a two-sided step theorem (10): `setTtl`, `setHopLimit`,
+- Rust and a two-sided step theorem (11): `setTtl`, `setHopLimit`,
   `takeReceived`, `takeTransmitted`, `releaseDelivery`, `sourceFor`,
   `probeSucceeded` (round 15), `maxSizes` (round 16; the Rust messages
   `MaxSizes4` and `MaxSizes6`, so a spec `maxSizes` whose two addresses are
   of different families has no Rust message: a supported-domain item for
-  step 8), `advise`, `linkFailure` (round 20).
-- Rust only (9): `packet4`, `packet6` (IPv6 extension headers, fragments,
+  step 8), `advise`, `linkFailure` (round 20), `redirect` (round 21; the
+  Rust message carries `Address` values and an `Option<u8>` TOS, so a spec
+  `redirect` with an address that is not 4 or 16 octets, or a TOS above
+  255, has no Rust message: a supported-domain item for step 8).
+- Rust only (8): `packet4`, `packet6` (IPv6 extension headers, fragments,
   Jumbo and Too Big with discovery refused), `tick`, `send`
   (IPv6 Jumbo and `sendFragments6` missing), `emitIcmp`
   (`emitIcmp6Fragments` missing), `probe` (stub: returns false),
-  `portUnreachable4`, `portUnreachable6`, `redirect`.
+  `portUnreachable4`, `portUnreachable6`.
 - Neither: none.
+
+Round 21 added `redirect` (next item 1 of round 20), after reshaping its
+Rust so the end state is the only one the room check bounds.
 
 Round 20 added `advise` and `linkFailure`: the Fable round-19 finding 1
 (the taken half of `gateway_failed`, then both step theorems). Starting
@@ -831,117 +888,42 @@ domain (step 8).
 
 ## Next, in order
 
-1. Done in round 20: items 2d to 2g below (`IpRustReroute.lean`), and
-   the leaves of 2i (`IpRustRedirect.lean`).
-   **Next: finish 2i, `redirect_refines`**, then 2h when `send_refines`
-   exists. The Rust is fixed (d168da9ca5: the freed mark; 9f485e09d2: the
-   family test before the count, so every counted notice's gateway is as
-   long as its route's and the octets stay within storage under `Rel`).
-   Done (`IpRustRedirect.lean`): `on_local_net4_spec` (the IPv4 clause of
-   `RedirectValid`), `redir`/`redirected_spec` (no hypothesis),
-   `changes`/`redirected_routes_loop_spec` (named, changed, octets =
-   `moveCharge gateway` of each changed row), `redirTo`,
-   `redirect_loop0_spec` (IPv4 gateway), `redirect_loop1_spec` (IPv6). Left:
-   - `redirected_routes_spec` from the loop (bounds: under `Rel` the named
-     and changed counts are at most `H`; the octets at most the routes'
-     storage once the gateway is of the destination's family, since every
-     named row's gateway is of the row's family, `Rel.routeFamily`).
-   - spec, with `Machine.redirect`: received = `m.received ++` the notices
-     of the changed entries (the view of `notices gateway (xs.filter
-     changes)`, as `reroute_rel` does); routes = `xs.map redirTo` (view by
-     `redirected_spec`, family of the named rows); `pathsAfterRoutes
-     m.pathMtu m.routes routes` is `clearAll (xs.filter changes)` of the
-     paths (a path loses its probe iff a changed entry is for it: the shape
-     of `pathsAfterRoutes_moves`, with "changed" for "moves"); failed =
-     `unfail_spec` of the sender (pair `(v, sender)`: `named > 0` gives a
-     row whose gateway is the sender, of family `v`); storage = `m.storage`
-     + notices - the sender's marks (`markStorage` as in
-     `gateway_failed_taken`, new gateway as long as the old). `Fits` iff
-     the Rust's rows check and `fits_after(octets - mark, 0)`.
-   - `redirect_refines` (`UpperStep`, message `.redirect (isV6
-     destination) (addr sender) (addr destination) (tos.map val) (addr
-     gateway)`): family mismatch, `named = 0`, or an IPv4 gateway on no
-     local net is `redirectBad` (`¬ RedirectValid`) with the engine
-     unchanged (`free_slot_end`); else taken iff it fits, refusal `¬ ∃ m'`
-     (with `RedirectValid`, only `Transition.redirect` is admitted).
-     `step_redirect` (`engine.Ip.step` on `.Redirect` is `send.Ip.redirect`),
-     `CallStep.of_redirect`.
-2. **The taken half of `gateway_failed`, then `advise_refines` (Fable
-   round-18 finding 3), in this order** (d to g done in round 20, in
-   `IpRustReroute.lean`; h and i open):
-   d. `clear_probes_spec`: the `clear_probes_loop` returns `fieldsOf` of
-      `{ s with paths := r' }` (state the loop as `∃ r', loop inst self r i
-      = ok (fieldsOf { self with paths := r' })`, as `unfail_loop_spec`
-      does), with `r'` holding the rows with `probe_mtu := none` where
-      `route_on r e.destination e.tos` (shape of `raise_paths_loop_spec`;
-      `rows_set_spec`, `path_at_spec`). Then `move_route_spec` (`Rows.set`
-      of the route, `output_storage` of `RouteChanged` = `1 + |d| + |n|` via
-      `address_pair`, `Queue.push_spec` in `Queue.lean`, storage plus the
-      charge) and `reroute_loop_spec` (same `fieldsOf` form; invariant: rows
-      before `i` moved, notices for them appended in row order, paths voided
-      for them). Conclude, with `n` from `replacement_spec`: routes = the
-      Rust choice `xs.map (fun r => if through g r then {r with gateway :=
-      n} else r)` (no row through `g` has gateway `n`, since `n ≠ g`),
-      received `= m.received ++` the spec's `filterMap` of that choice,
-      paths `= voided` (`pathsAfterRoutes_moves`), and `Moved` for that
-      choice (`Rerouted` from `replacement_spec`'s `Usable` and
-      `moves_filter`).
-   e. `gateway_failed_taken`: when the `failedOver` state of some `Moved`
-      choice fits, `gateway_failed` returns `(true, s')` with `Rel s'
-      (m.failedOver v (addr g) routes)` for the Rust choice, and its
-      `Fits` (`failedOver_fits_iff`). The checks pass by the same three
-      facts `gateway_failed_refused` uses (copy its case split; the
-      overflow-free check order is now in the Rust). `Rel` after:
-      `unfail_rel`, then the push of `g` (`rows_push_spec`; room from the
-      failed-rows check), `routeFamily` (moved gateways are defaults of the
-      family), `oneFailed` (filter then append), `oneRoute` (keys
-      unchanged), `pathFamily`/`pathTimes` (only `probeMtu` changes),
-      `received` (`OutputIn`, `HandleFresh` of `RouteChanged`: no handle).
-   f. `advise_refines` (`UpperStep`): no route (`route_spec` none) is
-      `advise_direct_admitted`; positive is `advisePositive` with
-      `unfail_rel` (the route's family is `g`'s by `routeFamily`, so the
-      engine's pair is the spec's `(v, g)`); negative is
-      `adviseNegative_admitted` with `gateway_failed_taken`; when the engine
-      returns false, no choice fits (else `gateway_failed_taken` says it
-      returns true), so `adviseNegative_admitted` gives `¬ ∃ m'`, and
-      `gateway_failed_refused` on the choice `moved_exists` gives `s' = s`.
-      Dispatch lemma and `CallStep.of_advise`.
-   g. `link_failure_refines` (`LowerStep`): `linkFailureStale_admitted`
-      when the route is not `next_hop` (Rust `same` is octet equality on
-      one family: `same_eq`), else `linkFailureCurrent_admitted`, refused
-      as `Admitted.congested` (right disjunct, `s' = s`).
-   h. Witness (Fable round-18 finding 1): a `CallRun` from `new` on a host
-      with two IPv4 defaults reaching `m.failed = [(false, g)]` with a moved
-      route, `failed_gateway` true and `marks` 1 (needs a route through `g`
-      in the cache: a Redirect, or a send once `send_refines` exists), then
-      a refusal with a full upper queue.
-   i. `redirect_refines` (`UpperStep`): the same `reroute`-shaped loop and
-      `unfail` of the sender, with the `RedirectValid` family clause.
-3. Background for item 2 (round 17 notes), each as `UpperStep` (concluding `HandlesStep`, now with
-   `ChainStep`): `advise` and `redirect`. Round 17 fixed the Rust
-   `gateway_failed` first (e0bd1178e2): its refusal side is now exactly
-   "the moved routes' notices do not fit the upper queue, or the new mark
-   does not fit the failed table, or the charge (mark plus moved notices,
-   only when a replacement exists) does not fit the budget", which is the
-   spec's `¬ Fits` for every `Rerouted` choice (all choices move the same
-   routes, to gateways of the same length, so they cost the same; prove that
-   as a lemma first). For `advise`
-   the lookup is done (`route_spec`, `IpRustRoutes.lean`): its no-route arm
-   is `adviseDirect` with the state unchanged; still needed are `unfail`
-   (a `Rows` filter against `failed.filter (· != (v, g))`) and
-   `gateway_failed` against `adviseNegative`/`Rerouted`. `gateway_failed`
-   is the large part: `routes_through`, `marks`, `replacement`
-   (`other_gateway`, `all_failed`), `reroute`/`move_route` (a `Rows.set`
-   and a queued `RouteChanged`), `clear_probes` (a `Rows.set` loop shaped
-   like `raise_paths_loop_spec`; reuse `rows_set_spec` and `path_at_spec`
-   from `IpRustProbe.lean`). The same proof serves `linkFailure`. Each new
-   step theorem also gives a `CallStep` (a dispatch lemma and
-   `CallStep.of_upper`, as `CallStep.of_probe_succeeded` does).
-   `probeSucceeded` is done (round 15). The `Links`
-   lemmas `insert_after` and `move_to_back` keep `LinksOk`/`ChainHolds` and
-   state the rows after (as `remove_chain` now does), so steps that touch
-   the delivery chain can prove `ChainStep` (Astra IP-S1). Put them in
-   `IpRustQueries.lean` next to `sourceFor`.
+1. Done in round 21: `redirect_refines` (round-20 item 2i), with the Rust
+   reshaped (one move loop, the mark first). Round 20 did 2d to 2g
+   (`gateway_failed_taken`, `advise_refines`, `link_failure_refines`).
+2. **Next: the advise/link-failure witness (Fable round-19 finding 2,
+   Astra 1709 IP-H1).** A route cache entry comes only from a send
+   (`NextHop.default`); a Redirect cannot add the first one
+   (`redirect_refines`' `named = 0` arm is `redirectBad`). So:
+   a. The IPv4 atomic arm of `send_refines`, proved generally (not only the
+      one concrete call): a DF-set datagram carries ID 0 (RFC 6864 4.1), so
+      no allocator (`src/send.rs:429-438`); `sendable4` against
+      `Sendable4`; `next_hop` with no entry and a default gives
+      `NextHop.default` and pushes the route row (`src/send.rs:596`);
+      `write_head` against `Emits4` (leaves in `IpRustStamp`,
+      `IpRustOptions`, `IpRustSizes.emtu_s4_spec`, `known_mtu_spec`);
+      `transmit` (frame queued, `sent` row). `Rel` after must prove
+      `routeFamily` and `oneRoute` for the pushed row, and `HandlesStep`
+      (deliveries untouched). The refusal side (`Sendable4` fails, or the
+      result does not fit) as `send_refines` states it, so this is the
+      first part of item 7, not a separate statement.
+   b. The witness, a `CallRun` from `new` on a host with two IPv4
+      defaults: that send through default `g`; negative advice through
+      `CallStep.of_advise` (taken: `m'.failed = [(false, g)]`, the route at
+      the other default, one `routeChanged` in `received`,
+      `failed_gateway` true, `marks` 1); then a refusal on a reached state
+      that needs another notice: a second route through the other default
+      (a second send), the upper queue filled with `RefusedSetting`
+      outputs (`set_ttl 0` refused, as `IpRustRun.run` does) to `Q`, and
+      negative advice for the other default refused with `gateway_failed`
+      returning `(false, s)` and `adviseNegative_admitted` admitting
+      nothing.
+3. Background: `redirect` and `advise` are done; the `Links` lemmas
+   `insert_after` and `move_to_back` still owe `LinksOk`/`ChainHolds` and
+   the rows after (as `remove_chain` does), so steps that touch the
+   delivery chain can prove `ChainStep` (Astra IP-S1). Put them in
+   `IpRustQueries.lean` next to `sourceFor` when `packet4_refines` needs
+   them.
 4. Step 2 (fork A, no Lean): IPv6 Rust in new files (`walk6.rs`,
    `reassembly6.rs`, Packet Too Big in `pmtu.rs`, Jumbo send,
    `sendFragments6`, `emitIcmp6Fragments`, `probe4/6`, `probeRefused`),
@@ -1008,6 +990,24 @@ domain (step 8).
   it as a nested pattern.
 
 ## Open
+
+- Gate, round 21 (`engine-ip-scratch/gate-r21.log`, record
+  `engine-ip-target/verify-runs/1795053351087903920.json`, this worktree at
+  def2324ded): translations pass; `engines/ip/verification`,
+  `engines/link/ip-verification`, `engines/udp/verification`,
+  `engines/dhcp/udp-verification`, `engines/dns/verification/layers` build;
+  `specs/endtoend` fails in `ControlRun.lean:36`, `:55`, `:69` and
+  `HttpPhysical.lean:68`, the same four as rounds 8 to 20 (end-to-end
+  lane's files, not edited). cargo test (35 passed), clippy `-D warnings`,
+  fmt, `cargo xtask aeneas --check` and `lake build --wfail` clean. Main
+  unchanged (64c137f81d), no merge needed.
+- Rule slips, round 21: one command ran `cat >> /dev/null < /dev/null` (a
+  no-op), and one wrote an empty scratch file with an empty heredoc (`cat >
+  r21_changes.lean <<'EOF'`, outside the repository, removed). Neither
+  wrote anything to the repository.
+- `IpRustRedirectStep.lean` also sets `linter.unusedSimpArgs false`
+  (with `IpRustFail`, `IpRustReroute`, `IpRustRedirect`): remove and prune
+  once the files are finished.
 
 - Gate, round 20 (`engine-ip-scratch/gate-r20b.log`, record
   `engine-ip-target/verify-runs/1795051995248865933.json`, this worktree at
