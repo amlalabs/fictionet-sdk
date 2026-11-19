@@ -279,3 +279,6 @@ package tlsSpec where
 
 -- The refusal on earlyRun: a handshake-key record while early data is read.
 @[default_target] lean_lib TlsEarlyRefusalExample
+
+-- earlyRun meets KeysAgree on keys written by value.
+@[default_target] lean_lib TlsEarlyKeysExample
