@@ -131,6 +131,186 @@ pub fn mask(value: Bytes<16>) -> u64 {
     selected::mask(value)
 }
 
+/// Adds corresponding lanes in a sixteen-byte block, wrapping at 256.
+#[must_use]
+#[inline]
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "the instruction-backed body is not const"
+)]
+pub fn add_16(left: Bytes<16>, right: Bytes<16>) -> Bytes<16> {
+    #[cfg(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ))]
+    {
+        selected::add(left, right)
+    }
+    #[cfg(not(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    )))]
+    {
+        crate::plain::add(left, right)
+    }
+}
+
+/// Subtracts corresponding lanes in a sixteen-byte block, wrapping at 256.
+#[must_use]
+#[inline]
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "the instruction-backed body is not const"
+)]
+pub fn sub_16(left: Bytes<16>, right: Bytes<16>) -> Bytes<16> {
+    #[cfg(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ))]
+    {
+        selected::sub(left, right)
+    }
+    #[cfg(not(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    )))]
+    {
+        crate::plain::sub(left, right)
+    }
+}
+
+/// Subtracts corresponding lanes in a sixteen-byte block, saturating at zero.
+#[must_use]
+#[inline]
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "the instruction-backed body is not const"
+)]
+pub fn subs_16(left: Bytes<16>, right: Bytes<16>) -> Bytes<16> {
+    #[cfg(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ))]
+    {
+        selected::subs(left, right)
+    }
+    #[cfg(not(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    )))]
+    {
+        crate::plain::subs(left, right)
+    }
+}
+
+/// Computes the bitwise AND of corresponding lanes in a sixteen-byte block.
+#[must_use]
+#[inline]
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "the instruction-backed body is not const"
+)]
+pub fn and_16(left: Bytes<16>, right: Bytes<16>) -> Bytes<16> {
+    #[cfg(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ))]
+    {
+        selected::and(left, right)
+    }
+    #[cfg(not(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    )))]
+    {
+        crate::plain::and(left, right)
+    }
+}
+
+/// Returns 255 for equal lanes and zero for unequal lanes in a sixteen-byte block.
+#[must_use]
+#[inline]
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "the instruction-backed body is not const"
+)]
+pub fn eq_16(left: Bytes<16>, right: Bytes<16>) -> Bytes<16> {
+    #[cfg(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ))]
+    {
+        selected::eq(left, right)
+    }
+    #[cfg(not(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    )))]
+    {
+        crate::plain::eq(left, right)
+    }
+}
+
+/// Returns 255 where the left lane is smaller and zero elsewhere in a sixteen-byte block.
+#[must_use]
+#[inline]
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "the instruction-backed body is not const"
+)]
+pub fn lt_16(left: Bytes<16>, right: Bytes<16>) -> Bytes<16> {
+    #[cfg(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ))]
+    {
+        selected::lt(left, right)
+    }
+    #[cfg(not(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    )))]
+    {
+        crate::plain::lt(left, right)
+    }
+}
+
 /// Computes the bitwise OR of corresponding lanes in a sixteen-byte block.
 #[must_use]
 #[inline]
@@ -139,11 +319,23 @@ pub fn mask(value: Bytes<16>) -> u64 {
     reason = "the instruction-backed body is not const"
 )]
 pub fn or_16(left: Bytes<16>, right: Bytes<16>) -> Bytes<16> {
-    #[cfg(all(not(fictionet_model), target_arch = "x86_64"))]
+    #[cfg(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ))]
     {
-        x86::or(left, right)
+        selected::or(left, right)
     }
-    #[cfg(not(all(not(fictionet_model), target_arch = "x86_64")))]
+    #[cfg(not(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    )))]
     {
         crate::plain::or(left, right)
     }
@@ -159,11 +351,23 @@ pub fn or_16(left: Bytes<16>, right: Bytes<16>) -> Bytes<16> {
     reason = "the instruction-backed body is not const"
 )]
 pub fn shl32_16<const K: u32>(value: Bytes<16>) -> Bytes<16> {
-    #[cfg(all(not(fictionet_model), target_arch = "x86_64"))]
+    #[cfg(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ))]
     {
-        x86::shl32::<K>(value)
+        selected::shl32::<K>(value)
     }
-    #[cfg(not(all(not(fictionet_model), target_arch = "x86_64")))]
+    #[cfg(not(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    )))]
     {
         crate::plain::shl32::<K, 16>(value)
     }
@@ -179,11 +383,23 @@ pub fn shl32_16<const K: u32>(value: Bytes<16>) -> Bytes<16> {
     reason = "the instruction-backed body is not const"
 )]
 pub fn shr32_16<const K: u32>(value: Bytes<16>) -> Bytes<16> {
-    #[cfg(all(not(fictionet_model), target_arch = "x86_64"))]
+    #[cfg(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    ))]
     {
-        x86::shr32::<K>(value)
+        selected::shr32::<K>(value)
     }
-    #[cfg(not(all(not(fictionet_model), target_arch = "x86_64")))]
+    #[cfg(not(all(
+        not(fictionet_model),
+        any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_endian = "little")
+        )
+    )))]
     {
         crate::plain::shr32::<K, 16>(value)
     }

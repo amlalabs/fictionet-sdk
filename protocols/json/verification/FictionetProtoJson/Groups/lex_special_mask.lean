@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetSimd.Groups.dispatch_FAST
+public import FictionetSimd.Groups.dispatch_eq_16
+public import FictionetSimd.Groups.dispatch_lt_16
 public import FictionetSimd.Groups.dispatch_mask
+public import FictionetSimd.Groups.dispatch_or_16
 public import FictionetSimd.Groups.plain_Bytes
-public import FictionetSimd.Groups.plain_eq_loop
 public import FictionetSimd.Groups.plain_load
 public import FictionetSimd.Groups.plain_lowest
-public import FictionetSimd.Groups.plain_lt_loop
-public import FictionetSimd.Groups.plain_or_loop
 public import FictionetSimd.Groups.plain_splat
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,14 +32,14 @@ namespace fictionet_proto_json
 def lex.special_mask
   (block : fictionet_simd.plain.Bytes 16#usize) : Result Std.U64 := do
   let b ← fictionet_simd.plain.splat 16#usize 34#u8
-  let b1 ← fictionet_simd.plain.eq block b
+  let b1 ← fictionet_simd.dispatch.eq_16 block b
   let b2 ← fictionet_simd.plain.splat 16#usize 92#u8
-  let b3 ← fictionet_simd.plain.eq block b2
-  let escapes ← fictionet_simd.plain.or b1 b3
+  let b3 ← fictionet_simd.dispatch.eq_16 block b2
+  let escapes ← fictionet_simd.dispatch.or_16 b1 b3
   let b4 ← fictionet_simd.plain.splat 16#usize 32#u8
-  let b5 ← fictionet_simd.plain.lt block b4
-  let non_plain ← fictionet_simd.plain.or b5 block
-  let b6 ← fictionet_simd.plain.or escapes non_plain
+  let b5 ← fictionet_simd.dispatch.lt_16 block b4
+  let non_plain ← fictionet_simd.dispatch.or_16 b5 block
+  let b6 ← fictionet_simd.dispatch.or_16 escapes non_plain
   fictionet_simd.dispatch.mask b6
 
 /-- [fictionet_proto_json::lex::first_special]: loop 0:
