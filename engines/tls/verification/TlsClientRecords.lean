@@ -13,20 +13,17 @@ counters. A reachable client keeps:
   before its first hello is answered or once EndOfEarlyData or its Finished
   is sent; and an early write key after the EncryptedExtensions means early
   data was accepted (section 4.2.10).
-- **Budget** (`RecordsBudget`): while the write side is open, the handshake
-  key's sequence number leaves room for the messages still owed, 1025
-  records each (`clientOwed`), out of `4 * 1025`; an early write key is below its
-  suite's record limit (section 5.5).
+- **Budget** (`RecordsBudget`, TlsClientBudget.lean): while the write side is
+  open, the handshake key's sequence number leaves room for the messages
+  still owed under it, 1025 records each (`clientOwed`), out of `3 * 1025`;
+  an early write key is below its suite's record limit (section 5.5).
 
 Records under these keys come only from handshake sends, which use the
 fewest records (change A), early application records, which keep one record
 in reserve (`Step.earlyApplication`), and the alerts of `.close` and
-`.cancel`, which set a write flag the budget excludes.
-
-The budget is `4 * 1025`, not Fable's `3 * 1025`: the budget is proved
-without first proving that accepted early data has an early write key, so
-EndOfEarlyData is counted as if it could go under the handshake key.
-`handshakeRecords` (`5 * 1025`) is above either.
+`.cancel`, which set a write flag the budget excludes. EndOfEarlyData goes
+under the early key (`reachable_accepted_early_write`), so it costs the
+handshake key nothing.
 -/
 
 namespace TlsEngine
@@ -46,13 +43,12 @@ def AfterEE (p : Phase) : Prop :=
   p = .serverAuth ∨ p = .serverCertificate ∨ p = .serverVerify ∨ p = .serverFinished ∨
     p = .clientStart
 
-/-- The handshake messages a client still owes, counted as EndOfEarlyData,
-Certificate, CertificateVerify and Finished. -/
+/-- The handshake messages a client still owes under its handshake key:
+Certificate, CertificateVerify and Finished (RFC 8446 section 2, Figure 1). -/
 def clientOwed : Phase → Nat
-  | .clientCertificate => 3
   | .clientVerify => 2
   | .clientFinished => 1
-  | _ => 4
+  | _ => 3
 
 /-! ## How a record moves the write counters -/
 

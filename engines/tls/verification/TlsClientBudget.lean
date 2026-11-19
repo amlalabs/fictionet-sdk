@@ -1,4 +1,4 @@
-import TlsClientRecords
+import TlsEarlyWrite
 
 /-! # The client window's record budget
 
@@ -6,21 +6,20 @@ Fable's `client_flight_enabled` decision (2026-11-18), "The client-window
 invariant", second half, the counters (`ClientRecordsInv`). A reachable
 client whose write side is open keeps:
 
-- room under its handshake write key for the messages it still owes, 1025
-  records each (`clientOwed`), out of `4 * 1025` (`RecordsBudget`). Only
-  handshake sends write under that key while the write side is open; each
-  uses the fewest records (`Step.send`, `Step.sendFlight`), at most 1025 a
-  message (RFC 8446 sections 4 and 5.1), and each lowers what is owed by
-  one;
+- room under its handshake write key for the messages it still owes there,
+  Certificate, CertificateVerify and Finished, 1025 records each
+  (`clientOwed`), out of `3 * 1025` (`RecordsBudget`). Only handshake sends
+  write under that key while the write side is open; each uses the fewest
+  records (`Step.send`, `Step.sendFlight`), at most 1025 a message (RFC 8446
+  sections 4 and 5.1), and each lowers what is owed by one;
 - an early write key below its suite's record limit (section 5.5).
   `Step.earlyApplication` keeps one record of it in reserve, and the only
   handshake message sent under it is EndOfEarlyData (section 4.5), which
   erases it.
 
-The budget is `4 * 1025`, not Fable's `3 * 1025`: EndOfEarlyData is counted
-as if it went under the handshake key, so the budget needs no proof that
-accepted early data has an early write key. `handshakeRecords` (`5 * 1025`)
-is above either.
+EndOfEarlyData costs the handshake key nothing: a client that sends it has
+its early data accepted and not ended, so it holds the early write key and
+writes under it (`EarlyWriteKept`, `reachable_accepted_early_write`).
 
 `reachable_clientRecordsInv` gives Fable's `ClientRecordsInv` in the window.
 -/
@@ -33,15 +32,15 @@ noncomputable section
 
 /-- Fable's `ClientRecordsInv`, the counters: while the write side is open,
 the handshake key leaves 1025 records for each message still owed, out of
-`4 * 1025`, and an early write key is below its suite's record limit
+`3 * 1025`, and an early write key is below its suite's record limit
 (RFC 8446 section 5.5). -/
 def RecordsBudget (k : Crypto) (cfg : Config) (c : State) : Prop :=
   cfg.side = .client → c.writeClosed = false → c.writeCanceled = false →
-    (HsPhase c.phase → c.write.sequence + 1025 * clientOwed c.phase ≤ 4 * 1025) ∧
+    (HsPhase c.phase → c.write.sequence + 1025 * clientOwed c.phase ≤ 3 * 1025) ∧
     (∀ t, c.earlyWrite = some t → ∀ info, k.suite c.earlySuite = some info →
       t.sequence < info.recordLimit)
 
-theorem clientOwed_le (p : Phase) : clientOwed p ≤ 4 := by
+theorem clientOwed_le (p : Phase) : clientOwed p ≤ 3 := by
   cases p <;> simp [clientOwed]
 
 theorem RecordsBudget.start (k : Crypto) (cfg : Config) (now : Nat) :
@@ -79,19 +78,19 @@ section Owed
 
 variable {w : Codec} {k : Crypto} {cfg : Config} {c : State} {m : Body} {p : Phase}
 
-/-- A client's own message into a handshake phase comes from one and owes
-one message less (RFC 8446 section 2, Figure 1). -/
+/-- A client's own handshake-key message into a handshake phase comes from
+one and owes one message less (RFC 8446 section 2, Figure 1). -/
 theorem nextPhase_own_owed (order : nextPhase w c .client m = some p) (hs : HsPhase p)
-    (fin : c.clientFinished = true → c.phase = .connected) :
+    (fin : c.clientFinished = true → c.phase = .connected) (notEoed : m ≠ .endOfEarlyData) :
     HsPhase c.phase ∧ clientOwed p + 1 ≤ clientOwed c.phase := by
   cases m <;> cases hph : c.phase <;> simp [nextPhase, hph] at order <;>
     (try obtain ⟨_, _, rfl⟩ := order) <;> simp_all [HsPhase, clientOwed]
   all_goals (split at hs <;> simp_all)
 
-/-- A server's message moves a client only among phases that owe four, or
+/-- A server's message moves a client only among phases that owe three, or
 keeps the phase. -/
 theorem nextPhase_peer_owed (order : nextPhase w c .server m = some p) :
-    p = c.phase ∨ clientOwed c.phase = 4 := by
+    p = c.phase ∨ clientOwed c.phase = 3 := by
   cases m <;> cases hph : c.phase <;> simp [nextPhase, hph] at order <;>
     (try obtain ⟨_, _, rfl⟩ := order) <;> simp_all [clientOwed]
 
@@ -128,6 +127,95 @@ theorem own_early_eoed (shape : RecordsShape cfg c) (client : cfg.side = .client
     simp_all [LaterPhase, AfterEE]
 
 end Owed
+
+section Early
+
+variable {w : Codec} {k : Crypto} {cfg : Config} {c : State} {m : Body} {p : Phase}
+
+/-- RFC 8446 section 4.5: EndOfEarlyData goes from `.clientStart` to a
+handshake phase and owes no more than before. -/
+theorem nextPhase_eoed_owed (order : nextPhase w c .client .endOfEarlyData = some p) :
+    c.phase = .clientStart ∧ HsPhase p ∧ clientOwed p ≤ clientOwed c.phase := by
+  cases hph : c.phase <;> simp [nextPhase, hph] at order
+  subst order
+  split <;> simp [HsPhase, clientOwed]
+
+/-- No own message but a KeyUpdate leads into `.clientStart`: the client
+reaches it only by the server's Finished. -/
+theorem nextPhase_own_clientStart (order : nextPhase w c .client m = some .clientStart) :
+    ∃ r, m = .keyUpdate r := by
+  cases m <;> cases hph : c.phase <;> simp [nextPhase, hph] at order ⊢
+  all_goals (split at order <;> simp_all)
+
+/-- Under the early write key a client's handshake records leave the
+handshake key alone (`bumpWrite`, section 4.5). -/
+theorem SendChunks.early_write {c d : State} {bytes : Bytes} {effects : List Effect}
+    (sent : SendChunks w k cfg c bytes d effects) (client : cfg.side = .client)
+    (offered : c.earlyOffered = true) (retry : c.retry = none) (ended : c.earlyEnded = false)
+    (some_ : c.earlyWrite.isSome = true) : d.write = c.write := by
+  induction sent with
+  | done => rfl
+  | more c d e _ _ _ _ _ record _ ih =>
+    rcases record.frame with h | h
+    · subst h
+      exact ih offered retry ended some_
+    · have bumped : bumpWrite cfg c 22 = { c with earlyWrite := c.earlyWrite.map bump } := by
+        simp [bumpWrite, client, offered, retry, ended, some_]
+      subst h
+      have step : (bumpWrite cfg c 22).write = c.write := by rw [bumped]
+      rw [← step]
+      exact ih (by rw [bumped]; exact offered) (by rw [bumped]; exact retry)
+        (by rw [bumped]; exact ended) (by rw [bumped]; simpa using some_)
+
+end Early
+
+/-- In a flight from a phase other than `.clientStart` there is no
+EndOfEarlyData. -/
+theorem LocalFlight.no_eoed {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {messages : List Body} {effects : List Effect}
+    (flight : LocalFlight w k cfg c messages d effects) (client : cfg.side = .client)
+    (phase : c.phase ≠ .clientStart) : ∀ m ∈ messages, m ≠ .endOfEarlyData := by
+  induction flight with
+  | last c m p order =>
+    intro x hx
+    rw [List.mem_singleton] at hx
+    subst hx
+    rintro rfl
+    rw [client] at order
+    exact phase (nextPhase_eoed_owed order).1
+  | more c d m rest p _ notBoundary order _ _ _ _ ih =>
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · rintro rfl
+      rw [client] at order
+      exact phase (nextPhase_eoed_owed order).1
+    · refine ih ?_ x hx
+      rw [commitMessage_phase]
+      intro start
+      rw [start, client] at order
+      obtain ⟨r, rfl⟩ := nextPhase_own_clientStart order
+      cases notBoundary
+
+/-- A flight that does not start with EndOfEarlyData has none. -/
+theorem LocalFlight.no_eoed_of_head {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {m : Body} {rest : List Body} {effects : List Effect}
+    (flight : LocalFlight w k cfg c (m :: rest) d effects) (client : cfg.side = .client)
+    (head : m ≠ .endOfEarlyData) : ∀ x ∈ m :: rest, x ≠ .endOfEarlyData := by
+  cases flight with
+  | last =>
+    intro x hx
+    rw [List.mem_singleton] at hx
+    rw [hx]; exact head
+  | more _ _ _ _ p _ notBoundary order _ _ _ tail =>
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact head
+    · refine tail.no_eoed client ?_ x hx
+      rw [commitMessage_phase]
+      intro start
+      rw [start, client] at order
+      obtain ⟨r, rfl⟩ := nextPhase_own_clientStart order
+      cases notBoundary
 
 /-! ## The budget over one message -/
 
@@ -197,10 +285,12 @@ and 5.1). EndOfEarlyData, the only message sent under an early key,
 erases it (section 4.5). -/
 theorem RecordsBudget.send {w : Codec} {k : Crypto} {cfg : Config} {c sent : State}
     {m : Body} {p : Phase} {effects : List Effect} (supported : Supported w k cfg)
-    (h : RecordsBudget k cfg c) (shape : RecordsShape cfg c)
+    (h : RecordsBudget k cfg c) (shape : RecordsShape cfg c) (keys : EarlyWriteKept w cfg c)
+    (kept : MessagesKept w k cfg c)
     (shapeD : RecordsShape cfg (commitMessage w k cfg sent cfg.side m p))
     (closed : c.writeClosed = false) (canceled : c.writeCanceled = false)
-    (order : nextPhase w c cfg.side m = some p) (encodable : w.encodable m)
+    (order : nextPhase w c cfg.side m = some p)
+    (checked : Good (handshakeChecks w k cfg c cfg.side m)) (encodable : w.encodable m)
     (chunks : SendChunks w k cfg c (w.encode m) sent effects)
     (fewest : effects.length ≤ ((w.encode m).length + 16383) / 16384) :
     RecordsBudget k cfg (commitMessage w k cfg sent cfg.side m p) := by
@@ -218,11 +308,25 @@ theorem RecordsBudget.send {w : Codec} {k : Crypto} {cfg : Config} {c sent : Sta
   refine ⟨?_, ?_⟩
   · rw [commitMessage_phase]
     intro hs
-    obtain ⟨hsc, owed⟩ := nextPhase_own_owed orderS hs finS
     rw [commit_own_write client orderS hs finS]
-    rw [phaseS] at hsc owed
-    have := hw hsc
-    omega
+    by_cases eoed : m = .endOfEarlyData
+    · -- section 4.5: under the early key, which the client holds
+      subst eoed
+      obtain ⟨start, _, owed⟩ := nextPhase_eoed_owed orderC
+      have accepted := eoed_of_checks checked rfl
+      have waiting : c.earlyEnded = false := by
+        cases hended : c.earlyEnded
+        · rfl
+        · exact absurd (kept.1 hended) (by simp [LaterPhase, start])
+      obtain ⟨offered, retry, some_, _⟩ := (keys client).2.2.2.2.2.2 accepted waiting
+      rw [chunks.early_write client offered retry waiting some_]
+      have := hw (by simp [HsPhase, start])
+      have : 1025 * clientOwed p ≤ 1025 * clientOwed c.phase := Nat.mul_le_mul_left _ owed
+      omega
+    · obtain ⟨hsc, owed⟩ := nextPhase_own_owed orderS hs finS eoed
+      rw [phaseS] at hsc owed
+      have := hw hsc
+      omega
   · intro t ht info hinfo
     rcases commit_earlyWrite (k := k) ht with old | ⟨_, _, _, _, _, _, zero, _⟩
     · obtain ⟨u, hu, _⟩ := early t old
@@ -239,14 +343,15 @@ theorem RecordsBudget.send {w : Codec} {k : Crypto} {cfg : Config} {c sent : Sta
 theorem LocalFlight.owed {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {messages : List Body} {effects : List Effect}
     (flight : LocalFlight w k cfg c messages d effects) (shape : RecordsShape cfg c)
-    (client : cfg.side = .client) (hs : HsPhase d.phase) :
+    (client : cfg.side = .client) (hs : HsPhase d.phase)
+    (noEoed : ∀ m ∈ messages, m ≠ .endOfEarlyData) :
     d.write = c.write ∧ HsPhase c.phase ∧ clientOwed d.phase + messages.length ≤ clientOwed c.phase := by
   induction flight with
   | last c m p order _ _ _ =>
     have o : nextPhase w c .client m = some p := by rw [← client]; exact order
     have fin := (shape client).2.1
     rw [commitMessage_phase] at hs
-    obtain ⟨hsc, owed⟩ := nextPhase_own_owed o hs fin
+    obtain ⟨hsc, owed⟩ := nextPhase_own_owed o hs fin (noEoed m (List.mem_singleton_self _))
     refine ⟨by rw [client]; exact commit_own_write client o hs fin, hsc, ?_⟩
     rw [commitMessage_phase]
     simpa using owed
@@ -255,8 +360,9 @@ theorem LocalFlight.owed {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     have fin := (shape client).2.1
     obtain ⟨wEq, hsMid, owedMid⟩ :=
       ih (shape.commit order (shapeFactsK_of_checks checked (fun _ => sender))) hs
+        (fun x hx => noEoed x (List.mem_cons_of_mem _ hx))
     rw [commitMessage_phase] at hsMid owedMid
-    obtain ⟨hsc, owed⟩ := nextPhase_own_owed o hsMid fin
+    obtain ⟨hsc, owed⟩ := nextPhase_own_owed o hsMid fin (noEoed m (List.mem_cons_self ..))
     refine ⟨wEq.trans (by rw [client]; exact commit_own_write client o hsMid fin), hsc, ?_⟩
     simp only [List.length_cons]
     omega
@@ -285,9 +391,10 @@ alone (section 5.1). -/
 theorem LocalFlight.boundary_head {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
     {m : Body} {rest : List Body} {effects : List Effect}
     (flight : LocalFlight w k cfg c (m :: rest) d effects) (boundary : boundaryMessage m = true) :
-    ∃ p, d = commitMessage w k cfg c cfg.side m p := by
+    ∃ p, nextPhase w c cfg.side m = some p ∧ Good (handshakeChecks w k cfg c cfg.side m) ∧
+      d = commitMessage w k cfg c cfg.side m p := by
   cases flight with
-  | last => exact ⟨_, rfl⟩
+  | last _ _ p order checked => exact ⟨p, order, checked, rfl⟩
   | more _ _ _ _ _ _ notBoundary => rw [boundary] at notBoundary; cases notBoundary
 
 theorem LocalFlight.head_order {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
@@ -299,11 +406,12 @@ theorem LocalFlight.head_order {w : Codec} {k : Crypto} {cfg : Config} {c d : St
   | more _ _ _ _ p _ _ order => exact ⟨p, order⟩
 
 /-- A flight keeps the budget: at most 1025 records a message under the
-handshake key, and what is owed falls by the flight's length. -/
+handshake key, and what is owed falls by the flight's length. A flight of
+EndOfEarlyData alone goes under the early key (section 4.5). -/
 theorem RecordsBudget.flight {w : Codec} {k : Crypto} {cfg : Config} {c planned sent : State}
     {messages : List Body} {semantic wire : List Effect} (supported : Supported w k cfg)
-    (h : RecordsBudget k cfg c) (shape : RecordsShape cfg c)
-    (shapeD : RecordsShape cfg (sentFlight c planned sent))
+    (h : RecordsBudget k cfg c) (shape : RecordsShape cfg c) (keys : EarlyWriteKept w cfg c)
+    (kept : MessagesKept w k cfg c) (shapeD : RecordsShape cfg (sentFlight c planned sent))
     (closed : c.writeClosed = false) (canceled : c.writeCanceled = false)
     (flight : LocalFlight w k cfg c messages planned semantic)
     (chunks : SendChunks w k cfg c (messages.flatMap w.encode) sent wire)
@@ -316,16 +424,42 @@ theorem RecordsBudget.flight {w : Codec} {k : Crypto} {cfg : Config} {c planned 
     fewest.trans (flight_records flight.encodable)
   refine ⟨?_, ?_⟩
   · intro hs
-    obtain ⟨wEq, hsc, owed⟩ := flight.owed shape client hs
-    have write : (sentFlight c planned sent).write = sent.write := by
-      unfold sentFlight
-      simp [wEq]
-    show (sentFlight c planned sent).write.sequence + 1025 * clientOwed planned.phase ≤ 4 * 1025
-    rw [write]
-    have := hw hsc
-    have : 1025 * clientOwed planned.phase + 1025 * messages.length ≤ 1025 * clientOwed c.phase := by
-      rw [← Nat.mul_add]; exact Nat.mul_le_mul_left _ owed
-    omega
+    show (sentFlight c planned sent).write.sequence + 1025 * clientOwed planned.phase ≤ 3 * 1025
+    obtain ⟨m, rest, rfl⟩ := List.exists_cons_of_ne_nil flight.ne_nil
+    by_cases eoed : m = .endOfEarlyData
+    · -- section 4.5: EndOfEarlyData alone, under the early key
+      subst eoed
+      obtain ⟨q, order, checked, eq⟩ := flight.boundary_head rfl
+      have orderC : nextPhase w c .client .endOfEarlyData = some q := by rw [← client]; exact order
+      obtain ⟨start, hsq, owed⟩ := nextPhase_eoed_owed orderC
+      have accepted := eoed_of_checks checked rfl
+      have waiting : c.earlyEnded = false := by
+        cases hended : c.earlyEnded
+        · rfl
+        · exact absurd (kept.1 hended) (by simp [LaterPhase, start])
+      obtain ⟨offered, retry, some_, _⟩ := (keys client).2.2.2.2.2.2 accepted waiting
+      have plannedWrite : planned.write = c.write := by
+        rw [eq, client]
+        exact commit_own_write client orderC hsq (shape client).2.1
+      have sentWrite := chunks.early_write client offered retry waiting some_
+      have write : (sentFlight c planned sent).write = c.write := by
+        unfold sentFlight
+        simp [plannedWrite, sentWrite]
+      have phase : planned.phase = q := by rw [eq]; rfl
+      rw [write, phase]
+      have := hw (by simp [HsPhase, start])
+      have : 1025 * clientOwed q ≤ 1025 * clientOwed c.phase := Nat.mul_le_mul_left _ owed
+      omega
+    · obtain ⟨wEq, hsc, owed⟩ := flight.owed shape client hs (flight.no_eoed_of_head client eoed)
+      have write : (sentFlight c planned sent).write = sent.write := by
+        unfold sentFlight
+        simp [wEq]
+      rw [write]
+      have := hw hsc
+      have : 1025 * clientOwed planned.phase + 1025 * (m :: rest).length ≤
+          1025 * clientOwed c.phase := by
+        rw [← Nat.mul_add]; exact Nat.mul_le_mul_left _ owed
+      omega
   · intro t ht info hinfo
     have final := ht
     unfold sentFlight at ht
@@ -338,7 +472,7 @@ theorem RecordsBudget.flight {w : Codec} {k : Crypto} {cfg : Config} {c planned 
         obtain ⟨p, order⟩ := flight.head_order
         have eoed := own_early_eoed shape client cSome (by rw [← client]; exact order)
         subst eoed
-        obtain ⟨q, eq⟩ := flight.boundary_head rfl
+        obtain ⟨q, _, _, eq⟩ := flight.boundary_head rfl
         have cleared := commit_earlyWrite_cleared (w := w) (k := k) (cfg := cfg) (c := c)
           (s := cfg.side) (p := q) (m := .endOfEarlyData) (Or.inr (Or.inl rfl))
         rw [eq, cleared] at plannedSome
@@ -458,7 +592,8 @@ theorem RecordsBudget.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
 
 theorem RecordsBudget.step {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {input : Input} {effects : List Effect} (supported : Supported w k cfg)
-    (h : RecordsBudget k cfg c) (shape : RecordsShape cfg c)
+    (h : RecordsBudget k cfg c) (shape : RecordsShape cfg c) (keys : EarlyWriteKept w cfg c)
+    (kept : MessagesKept w k cfg c)
     (step : Step w k cfg c input d effects) : RecordsBudget k cfg d := by
   have shapeD := shape.step step
   cases step
@@ -467,17 +602,18 @@ theorem RecordsBudget.step {w : Codec} {k : Crypto} {cfg : Config}
     exact h.receiveRecord shape received
   case malformedRecord => exact RecordsBudget.abort (by assumption)
   case send =>
-    rename_i closed canceled order _ _ encodable chunks fewest _ emit
+    rename_i closed canceled order checked _ encodable chunks fewest _ emit
     have shapeCommit := (shape.move chunks.counters).commit
       ((nextPhase_same chunks.same _ _).trans order)
       ((shapeFactsK_of_checks ‹_› (fun _ => ‹SenderChecks _ _ _ _ _ _ _›)).same chunks.same)
     exact emit.preserve _ (fun _ _ h => h)
-      (h.send supported shape shapeCommit closed canceled order encodable chunks fewest)
+      (h.send supported shape keys kept shapeCommit closed canceled order checked encodable chunks
+        fewest)
   case sendFlight =>
     rename_i closed canceled flight chunks fewest _ emit
     have shapeSent := shape.flightSent (shape.localFlight flight) chunks.counters
     exact emit.preserve _ (fun _ _ h => h)
-      (h.flight supported shape shapeSent closed canceled flight chunks fewest)
+      (h.flight supported shape keys kept shapeSent closed canceled flight chunks fewest)
   case abortNegotiation => exact RecordsBudget.abort (by assumption)
   case invalidSelectedBinder => exact RecordsBudget.abort (by assumption)
   case invalidSelectedBinderFlight => exact RecordsBudget.abort (by assumption)
@@ -505,7 +641,9 @@ theorem Reachable.recordsBudget {w : Codec} {k : Crypto} {cfg : Config} {e : End
   | initial => exact RecordsBudget.start k cfg _
   | step reach transition ih =>
     cases transition
-    case input => exact ih.step supported reach.recordsShape ‹Step _ _ _ _ _ _ _›
+    case input =>
+      exact ih.step supported reach.recordsShape reach.earlyWriteKept reach.messagesKept
+        ‹Step _ _ _ _ _ _ _›
     all_goals exact ih
 
 
@@ -517,7 +655,7 @@ configured suite, room for the messages still owed, and an early write key,
 if any, early-epoch, of a configured suite and below its record limit. -/
 def ClientRecordsInv (k : Crypto) (cfg : Config) (c : State) : Prop :=
   c.write.epoch = .handshake ∧ c.suite ∈ cfg.suites ∧
-  c.write.sequence + 1025 * clientOwed c.phase ≤ 4 * 1025 ∧
+  c.write.sequence + 1025 * clientOwed c.phase ≤ 3 * 1025 ∧
   ∀ t, c.earlyWrite = some t → t.epoch = .early ∧ c.earlySuite ∈ cfg.suites ∧
     ∀ info, k.suite c.earlySuite = some info → t.sequence < info.recordLimit
 

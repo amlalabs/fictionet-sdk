@@ -219,15 +219,6 @@ theorem ClientFlight.length_le {w : Codec} {k : Crypto} {cfg : Config} {c d : St
 
 /-! ## Room for the records -/
 
-theorem writeTraffic_cases (cfg : Config) (c : State) :
-    writeTraffic cfg c = c.write ∨ ∃ t, c.earlyWrite = some t ∧ writeTraffic cfg c = t := by
-  unfold writeTraffic
-  split
-  · rename_i h
-    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp h.2.2.2.2
-    exact Or.inr ⟨t, ht, by rw [ht]; rfl⟩
-  · exact Or.inl rfl
-
 theorem Supported.room {w : Codec} {k : Crypto} {cfg : Config} (supported : Supported w k cfg) :
     1 ≤ cfg.outputLimit := by
   have := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -353,7 +344,7 @@ theorem flight_from_quiet {w : Codec} {k : Crypto} {cfg : Config} {c : State}
 /-! ## EndOfEarlyData (RFC 8446 section 4.5) -/
 
 /-- From a quiet endpoint owing EndOfEarlyData: its send, under the early
-write key when the client holds one and under the handshake key otherwise,
+write key the client holds (`reachable_accepted_early_write`, section 4.5),
 every effect held and then flushed. The client still owes its flight, with
 early data ended. -/
 theorem eoed_from_quiet {w : Codec} {k : Crypto} {cfg : Config} {c : State}
@@ -371,33 +362,27 @@ theorem eoed_from_quiet {w : Codec} {k : Crypto} {cfg : Config} {c : State}
   have noRequest : c.initialRequest = none := inv.2.2.2.1 early.1
   have one := endOfEarlyData_own (w := w) (k := k) client start early.1 early.2 noRequest
   have records : ClientRecordsInv k cfg c := reachable_clientRecordsInv supported reach owes
-  obtain ⟨epoch, member, room, earlyKey⟩ := records
+  obtain ⟨_, _, _, earlyKey⟩ := records
   have encoded : (w.encode .endOfEarlyData).length = 4 := by
     rw [Codec.encode_length]
     simp [Tls.Body.enc, Tls.endOfEarlyDataG, Tls.emptyG]
-  -- the record key: the early write key if the client holds one, else the handshake key
-  obtain ⟨info, known, small, fits⟩ : ∃ info,
-      k.suite (trafficSuite c (writeTraffic cfg c)) = some info ∧ info.recordLimit ≤ 2 ^ 64 ∧
-      (writeTraffic cfg c).epoch ≠ .plaintext ∧
-      (writeTraffic cfg c).sequence + 1 ≤ info.recordLimit := by
-    rcases writeTraffic_cases cfg c with traffic | ⟨t, ht, traffic⟩
-    · obtain ⟨info, known, limits, small⟩ := supported.suiteInfo member
-      refine ⟨info, by rw [traffic]; simp [trafficSuite, epoch, known], small, ?_, ?_⟩
-      · rw [traffic, epoch]; simp
-      · rw [traffic]
-        unfold handshakeRecords at limits
-        omega
-    · obtain ⟨tEarly, earlyMember, below⟩ := earlyKey t ht
-      obtain ⟨info, known, _, small⟩ := supported.suiteInfo earlyMember
-      refine ⟨info, by rw [traffic]; simp [trafficSuite, tEarly, known], small, ?_, ?_⟩
-      · rw [traffic, tEarly]; simp
-      · rw [traffic]
-        have := below info known
-        omega
-  obtain ⟨fits_epoch, fits_room⟩ := fits
+  -- section 4.5: the record goes under the early write key, which the client holds
+  obtain ⟨t, ht, traffic, _, tEarly, _⟩ :=
+    reachable_accepted_early_write reach client early.1 early.2
+  have traffic' : writeTraffic cfg c = t := traffic
+  obtain ⟨_, earlyMember, below⟩ := earlyKey t ht
+  obtain ⟨info, known, _, small⟩ := supported.suiteInfo earlyMember
+  have suite : k.suite (trafficSuite c (writeTraffic cfg c)) = some info := by
+    rw [traffic']; simp [trafficSuite, tEarly, known]
+  have fits_epoch : (writeTraffic cfg c).epoch ≠ .plaintext := by
+    rw [traffic', tEarly]; simp
+  have fits_room : (writeTraffic cfg c).sequence + 1 ≤ info.recordLimit := by
+    rw [traffic']
+    have := below info known
+    omega
   obtain ⟨effects, chunks, count⟩ := SendChunks.exists_records (w := w) (k := k) (cfg := cfg)
     supported.aead small (w.encode .endOfEarlyData).length (w.encode .endOfEarlyData) c (by omega)
-    known fits_epoch (by rw [encoded]; omega)
+    suite fits_epoch (by rw [encoded]; omega)
   rw [← client] at one
   cases one with
   | cons order checked sender encodable rest =>
