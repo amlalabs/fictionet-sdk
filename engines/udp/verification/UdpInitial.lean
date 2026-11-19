@@ -24,8 +24,8 @@ theorem new_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
         s.bindings.rows.val = List.replicate N.val none ∧
         (∀ (j : Nat) (q : fictionet_core.queue.Queue (Delivery B) M), s.inboxes.val[j]? = some q →
           QueueProofs.Holds q []) ∧
-        s.answer = none ∧ s.pending = none ∧ s.report = none ∧
-        s.report_turn = false ∧ s.drops.val = List.replicate 14 0#u64 := by
+        s.answer = none ∧ s.pending = none ∧ s.verdict = none ∧
+        s.verdict_turn = false ∧ s.drops.val = List.replicate 13 0#u64 := by
   unfold Udp.new
   by_cases hlo : c.ephemeral_low < 1024#u16
   · have hv := (UScalar.lt_equiv _ _).mp hlo

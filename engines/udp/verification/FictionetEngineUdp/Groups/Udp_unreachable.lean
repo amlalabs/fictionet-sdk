@@ -7,6 +7,7 @@ public import FictionetCore.Groups.table_Table_get_mut
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.Address
 public import FictionetEngineUdp.Groups.IcmpReport
+public import FictionetEngineUdp.Groups.Verdict
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
@@ -36,7 +37,7 @@ def Udp.unreachable
   {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (self : Udp P B N M) (p : Datagram B) :
-  Result (Udp P B N M)
+  Result ((Verdict B) × (Udp P B N M))
   := do
   if self.config.report_unreachable
   then
@@ -44,20 +45,16 @@ def Udp.unreachable
     then
       let b ← Address.is_group p.destination
       if b
-      then Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.NoPort
+      then
+        Udp.release IpInst coreconvertAsRefBSliceU8Inst self DropReason.NoPort
       else
         if p.directed_broadcast
         then
-          Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.NoPort
-        else
-          let b1 := core.option.Option.is_some self.report
-          if b1
-          then
-            Udp.drop IpInst coreconvertAsRefBSliceU8Inst self
-              DropReason.ReportWaiting
-          else ok { self with report := (some p) }
-    else Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.NoPort
-  else Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.NoPort
+          Udp.release IpInst coreconvertAsRefBSliceU8Inst self
+            DropReason.NoPort
+        else ok (Verdict.PortUnreachable p, self)
+    else Udp.release IpInst coreconvertAsRefBSliceU8Inst self DropReason.NoPort
+  else Udp.release IpInst coreconvertAsRefBSliceU8Inst self DropReason.NoPort
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::receive]:
     Source: 'engines/udp/src/lib.rs' -/
@@ -65,7 +62,7 @@ def Udp.receive
   {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (self : Udp P B N M) (p : Datagram B) :
-  Result (Udp P B N M)
+  Result ((Verdict B) × (Udp P B N M))
   := do
   let r ← Udp.validate IpInst coreconvertAsRefBSliceU8Inst self p
   match r with
@@ -79,11 +76,12 @@ def Udp.receive
       let length ← lift (core.convert.num.FromUsizeU16.from found.length)
       let o1 ← fictionet_core.table.Table.get self.bindings «at»
       match o1 with
-      | none => ok self
+      | none => ok (Verdict.Release, self)
       | some counts =>
         let i ← self.config.receive_buffer - counts.used
         if i < length
-        then Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.Full
+        then
+          Udp.release IpInst coreconvertAsRefBSliceU8Inst self DropReason.Full
         else
           let (q, index_mut_back) ← Array.index_mut_usize self.inboxes «at»
           let (r1, q1) ←
@@ -112,17 +110,17 @@ def Udp.receive
             | none =>
               let t := get_mut_back none
               let a := index_mut_back q1
-              ok { self with bindings := t, inboxes := a }
+              ok (Verdict.Release, { self with bindings := t, inboxes := a })
             | some counts1 =>
               let i1 ← counts1.used + length
               let t := get_mut_back (some { counts1 with used := i1 })
               let a := index_mut_back q1
-              ok { self with bindings := t, inboxes := a }
+              ok (Verdict.Release, { self with bindings := t, inboxes := a })
           | core.result.Result.Err _ =>
             let a := index_mut_back q1
-            Udp.drop IpInst coreconvertAsRefBSliceU8Inst
+            Udp.release IpInst coreconvertAsRefBSliceU8Inst
               { self with inboxes := a } DropReason.Full
   | core.result.Result.Err reason =>
-    Udp.drop IpInst coreconvertAsRefBSliceU8Inst self reason
+    Udp.release IpInst coreconvertAsRefBSliceU8Inst self reason
 
 end fictionet_engine_udp

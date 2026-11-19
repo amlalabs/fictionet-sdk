@@ -146,7 +146,7 @@ theorem send_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       obtain ⟨out, hout, hdg⟩ := header_for_spec (N := N) (M := M) bytes ipI asRef hasRef c src
         (by simpa [sendOf] using hfit)
       let o : Outgoing B :=
-        ⟨src, c.destination, out, c.payload, c.options, c.ttl, c.tos, c.id, c.dont_fragment⟩
+        ⟨src, c.destination, out, c.payload, c.options, c.ttl, c.tos, c.dont_fragment⟩
       refine ⟨{ s with answer := some (.Sent (.Ok src)), pending := some (.Send o) }, ?_, ?_, rfl⟩
       · simp only [Udp.send, hr, bind_ok, hout]
         rfl

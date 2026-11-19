@@ -30,7 +30,6 @@ structure Outgoing (B : Type _) where
   options : B
   ttl : Option Std.U8
   tos : Option Std.U8
-  id : Option Std.U16
   dont_fragment : Bool
 
 /-- [fictionet_engine_udp::Request]
@@ -39,14 +38,5 @@ structure Outgoing (B : Type _) where
 inductive Request (B : Type _) where
 | Send : Outgoing B → Request B
 | Advise : Advice → Request B
-
-/-- [fictionet_engine_udp::IpOutput]
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive IpOutput (B : Type _) where
-| Send : Outgoing B → IpOutput B
-| Advise : Advice → IpOutput B
-| PortUnreachable : Datagram B → IpOutput B
 
 end fictionet_engine_udp

@@ -111,7 +111,6 @@ def Udp.send
                 options := c.options,
                 ttl := c.ttl,
                 tos := c.tos,
-                id := c.id,
                 dont_fragment := c.dont_fragment
               }))
       }

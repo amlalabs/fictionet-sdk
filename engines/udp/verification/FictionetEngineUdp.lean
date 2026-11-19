@@ -7,6 +7,8 @@ public import FictionetEngineUdp.Groups.SendError
 public import FictionetEngineUdp.Groups.Received
 public import FictionetEngineUdp.Groups.IcmpReport
 public import FictionetEngineUdp.Groups.Outgoing
+public import FictionetEngineUdp.Groups.Verdict
+public import FictionetEngineUdp.Groups.IpOutput
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Config
@@ -23,6 +25,7 @@ public import FictionetEngineUdp.Groups.Udp_new_closure
 public import FictionetEngineUdp.Groups.Udp_impl_drops
 public import FictionetEngineUdp.Groups.Udp_drop
 public import FictionetEngineUdp.Groups.Udp_user_room
+public import FictionetEngineUdp.Groups.Udp_ip_room
 public import FictionetEngineUdp.Groups.Udp_lookup
 public import FictionetEngineUdp.Groups.Udp_validate
 public import FictionetEngineUdp.Groups.Udp_unreachable
