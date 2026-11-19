@@ -192,14 +192,15 @@ theorem data_sendData {c : Config} {s : State} (h : DataOk c s) (ch : Channel)
 /-- Owner decision 7: the rest of cut data stays sendable. -/
 theorem data_split {c : Config} (valid : c.Valid) {s : State} (h : DataOk c s)
     {peer : UInt32} {kind : Option UInt32} {bytes : Bytes} {tail : List Message}
-    (head : s.ready = dataMsg peer kind bytes :: tail) (n : Nat) (m : Message) :
+    (head : s.ready = dataMsg peer kind bytes :: tail) (n : Nat) (pos : 0 < n)
+    (inside : n < bytes.length) (m : Message) :
     DataOk c (emit { s with ready := dataMsg peer kind (bytes.drop n) :: tail } m) := by
   have whole : c.codec.messageSendValid (dataMsg peer kind bytes) = true :=
     h _ (by rw [head]; exact List.mem_cons_self) (by cases kind <;> rfl)
   intro x hx hd
   simp only [emit, List.mem_cons] at hx
   rcases hx with rfl | hx
-  · exact (valid.cut_valid whole n).2
+  · exact (valid.cut_valid whole n pos inside).2
   · exact h x (by rw [head]; exact List.mem_cons_of_mem _ hx) hd
 
 theorem step_data {c : Config} (valid : c.Valid) {s t : State} {i : Input}
@@ -223,7 +224,9 @@ theorem step_data {c : Config} (valid : c.Valid) {s t : State} {i : Input}
   case closeAfterExit => exact (svc_closeChannel _ _).data h
   case read => exact (svc_readData _ _ _).data h
   case programExit => exact (svc_reportExit _ _ _).data h
-  case splitData head _ _ _ _ _ => exact data_split valid h head _ _
+  case splitData head _ _ cut _ _ =>
+    exact data_split valid h head _
+      (Nat.lt_of_lt_of_le (by decide) (valid.split_fits _ 0 none []).2) cut _
   all_goals first
     | exact data_disconnect _ _ _
     | exact data_same rfl h
@@ -267,7 +270,9 @@ theorem data_head_moves {c : Config} (valid : c.Valid) {s : State}
     reachable_data reachable _ (by rw [head]; exact List.mem_cons_self) (by cases kind <;> rfl)
   cases fits : c.codec.sendFits s.sendMaterial (dataMsg peer kind bytes)
   · exact ⟨_, .splitData s peer bytes tail kind live room notices accounted head allowed
-      (.inr fits) (valid.cut_lt _ _ _ _ fits) (valid.cut_valid ok _).1
+      (.inr fits) (valid.cut_lt _ _ _ _ fits)
+      (valid.cut_valid ok _ (Nat.lt_of_lt_of_le (by decide) (valid.split_fits _ 0 none []).2)
+        (valid.cut_lt _ _ _ _ fits)).1
       (valid.split_fits _ _ _ _).1⟩
   · exact ⟨_, .flushService s _ tail live room notices accounted head allowed ok fits⟩
 

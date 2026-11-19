@@ -158,7 +158,6 @@ noncomputable def codec : Codec where
     | error _ => simp
     | ok p => exact decodeModes_length b p.1 p.2 h
   filterDisplay b := b
-  filterDisplay_length _ := Nat.le_refl _
 
 def algorithms : Algorithms :=
   ⟨[group1, group14], [nm "ssh-dss", nm "ssh-rsa"],
@@ -296,7 +295,7 @@ theorem offer_kexinit_valid (cookie : Bytes) (hc : cookie.length = 16) :
 CHANNEL_EXTENDED_DATA in its data plus 13. Whether data may be sent does not
 depend on its bytes (`Msg.SendValid`), so both pieces of a cut are sendable. -/
 theorem config_data_bounds : config.DataBounds := by
-  refine ⟨fun peer kind bytes => ?_, fun peer kind bytes ok n => ?_⟩
+  refine ⟨fun peer kind bytes => ?_, fun peer kind bytes ok n _ _ => ?_⟩
   · cases kind <;> simp [config, codec, dataMsg, encodeMsg, encStr, encU32, beNat,
       Wire.length_beBytes] <;> omega
   · have h := cdecide_iff.mp ok

@@ -633,7 +633,10 @@ theorem flushService_refines (bi : world.Bytes B) (wi : world.World W B N M)
           rcases whole with h | h
           · rw [ok] at h; exact absurd h (by decide)
           · exact h
-        exact nos peer kind bytes e ⟨valid.cut_lt _ _ _ _ nofit, (valid.cut_valid ok _).1,
+        exact nos peer kind bytes e ⟨valid.cut_lt _ _ _ _ nofit,
+          (valid.cut_valid ok _
+            (Nat.lt_of_lt_of_le (by decide) (valid.split_fits _ 0 none []).2)
+            (valid.cut_lt _ _ _ _ nofit)).1,
           (valid.split_fits _ _ _ _).1⟩
       | true =>
         obtain ⟨w', k', peer, kind, bytes, e, ⟨cut, v', f'⟩, hv'⟩ := htrue rfl

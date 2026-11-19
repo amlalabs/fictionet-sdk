@@ -787,6 +787,59 @@ fn a_wrong_guess_discards_exactly_the_next_packet() {
     assert_eq!(e.receive_sequence, 4);
 }
 
+/// Identifies both sides and receives the client's KEXINIT.
+fn guessed(e: &mut Engine, client: KexInit<Buf>) {
+    step(e, Input::Identify);
+    step(
+        e,
+        Input::PeerIdentification(Ident {
+            proto: b(b"2.0"),
+            software: b(b"client"),
+            comments: None,
+        }),
+    );
+    receive(e, Msg::Kexinit(Box::new(client)));
+    flush(e);
+}
+
+#[test]
+fn a_guess_is_wrong_when_the_preferred_algorithms_differ() {
+    // RFC 4253 section 7: both sides support both groups, in different
+    // orders. Negotiation picks the client's first, so the client's guess
+    // matches the chosen algorithm, but the server prefers the other one:
+    // the guess is wrong and the next packet is ignored.
+    let mut e = engine();
+    let mut client = offer();
+    client.kex.swap(0, 1);
+    client.first_kex_follows = true;
+    guessed(&mut e, client);
+    receive(&mut e, Msg::Newkeys);
+    assert!(!e.closed);
+    assert_eq!(e.receive_epoch, 0);
+    assert_eq!(e.receive_sequence, 2);
+    receive(&mut e, Msg::KexdhInit { e: power(2, 99) });
+    flush(&mut e);
+    receive(&mut e, Msg::Newkeys);
+    assert!(!e.closed);
+    assert_eq!(e.receive_epoch, 1);
+    assert_eq!(e.receive_sequence, 4);
+}
+
+#[test]
+fn a_guess_is_right_when_the_preferred_algorithms_match() {
+    let mut e = engine();
+    let mut client = offer();
+    client.first_kex_follows = true;
+    guessed(&mut e, client);
+    // The guessed KEXDH_INIT is the real one.
+    receive(&mut e, Msg::KexdhInit { e: power(2, 99) });
+    flush(&mut e);
+    receive(&mut e, Msg::Newkeys);
+    assert!(!e.closed);
+    assert_eq!(e.receive_epoch, 1);
+    assert_eq!(e.receive_sequence, 3);
+}
+
 fn userauth(e: &mut Engine, password: &[u8]) {
     receive(
         e,
