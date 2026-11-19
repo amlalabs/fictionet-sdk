@@ -83,6 +83,30 @@ theorem put_spec (s : Slice U8) (a : Usize) (b : U8) (h : a.val < s.val.length) 
     simp [List.getElem?_set]
     omega
 
+/-- The other side of `put_spec`: past the end of scratch, `put` writes
+nothing, leaves scratch as it was, and still returns `at + 1`. -/
+theorem put_refused (s : Slice U8) (a : Usize) (b : U8) (h : s.val.length ≤ a.val)
+    (hmax : a.val < Usize.max) :
+    ∃ n : Usize, fictionet_engine_http2.fields.put s a b = ok (n, s) ∧ n.val = a.val + 1 := by
+  unfold fictionet_engine_http2.fields.put
+  have hlt : ¬ a < Slice.len s := by
+    rw [UScalar.lt_equiv]; simp; omega
+  obtain ⟨n, hn, hnv⟩ := usize_add a 1#usize (by simp; omega)
+  simp only [hlt, ↓reduceIte, bind_ok, hn]
+  exact ⟨n, rfl, by simpa using hnv⟩
+
+/-- `put` either way: in room it writes `b` (`put_spec`), past the end it
+changes nothing (`put_refused`). -/
+theorem put_total (s : Slice U8) (a : Usize) (b : U8) (hmax : a.val < Usize.max) :
+    ∃ (n : Usize) (s' : Slice U8), fictionet_engine_http2.fields.put s a b = ok (n, s') ∧
+      n.val = a.val + 1 ∧
+      (if a.val < s.val.length then Wrote s s' a.val [b] else s' = s) := by
+  by_cases h : a.val < s.val.length
+  · obtain ⟨n, s', hr, hn, hw⟩ := put_spec s a b h
+    exact ⟨n, s', hr, by simpa using hn, by simpa [h] using hw⟩
+  · obtain ⟨n, hr, hn⟩ := put_refused s a b (by omega) hmax
+    exact ⟨n, s, hr, hn, by simp [h]⟩
+
 
 /-! ## Octet tests against the spec's -/
 
