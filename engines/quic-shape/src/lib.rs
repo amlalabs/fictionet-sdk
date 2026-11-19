@@ -40,8 +40,8 @@
 extern crate alloc;
 
 use fictionet_core::rtt::quic::{
-    Ack as RttAck, Choice as RttChoice, Config as RttConfig, Packet as RttPacket, Quic as Rtt,
-    decode_ack_delay,
+    Ack as RttAck, Choice as RttChoice, Config as RttConfig, Confirmation, Keys as RttKeys,
+    Packet as RttPacket, PeerValidation, Quic as Rtt, Role as RttRole, decode_ack_delay,
 };
 use fictionet_core::rtt::{TimerOutcome, quic::Space as RttSpace};
 use fictionet_core::{Table, Time, TimerTable, serial};
@@ -379,11 +379,11 @@ pub struct AckContext {
     pub ack_delay_exponent: u8,
     /// The peer's max_ack_delay in milliseconds.
     pub max_ack_delay: u64,
-    pub confirmed: bool,
-    pub client: bool,
-    /// A client knows the server validated its address (RFC 9002 Appendix
-    /// A.8, PeerCompletedAddressValidation).
-    pub peer_validated: bool,
+    pub confirmation: Confirmation,
+    pub role: RttRole,
+    /// Whether a client knows the server validated its address (RFC 9002
+    /// Appendix A.8, PeerCompletedAddressValidation).
+    pub peer_validation: PeerValidation,
 }
 
 /// RFC 9002 sections 5 and 6.2: the RTT estimates with the PTO backoff
@@ -461,12 +461,12 @@ fn ack_recovery(
         newly: &newly,
         received_at: timing.now_ms,
         processed_at: timing.now_ms,
-        delayed_for_keys: false,
-        confirmed: timing.confirmed,
+        keys: RttKeys::Available,
+        confirmation: timing.confirmation,
         delay,
         max_ack_delay: timing.max_ack_delay,
-        client: timing.client,
-        peer_validated: timing.peer_validated,
+        role: timing.role,
+        peer_validation: timing.peer_validation,
     };
     let choice = RttChoice {
         ignore_initial_delay: false,
@@ -2211,17 +2211,21 @@ impl<A: Aead> Connection<A> {
     /// against at `now`. This connection is confirmed, so the client knows
     /// the server validated its address (RFC 9002 Appendix A.8).
     fn ack_context(&self, now: Time) -> AckContext {
-        let client = match self.role {
-            Role::Client => true,
-            Role::Server => false,
+        let role = match self.role {
+            Role::Client => RttRole::Client,
+            Role::Server => RttRole::Server,
+        };
+        let (confirmation, peer_validation) = match self.phase {
+            State::Confirmed => (Confirmation::Confirmed, PeerValidation::Complete),
+            _ => (Confirmation::Unconfirmed, PeerValidation::Pending),
         };
         AckContext {
             now_ms: now.0,
             ack_delay_exponent: self.peer_ack_delay_exponent,
             max_ack_delay: self.max_ack_delay,
-            confirmed: self.confirmed(),
-            client,
-            peer_validated: self.confirmed(),
+            confirmation,
+            role,
+            peer_validation,
         }
     }
 
