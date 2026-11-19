@@ -2473,8 +2473,11 @@ impl<
             }
             return;
         }
+        // RFC 9293 section 3.9.1.2: refused unless `unsent + flight + length`
+        // fits the send buffer. Compared as `length` against the room left,
+        // so a write of any length cannot overflow the sum.
         let flight = sub0(self.tcb.snd_next, self.tcb.snd_una);
-        if self.unsent + flight + length > self.tcb.send_capacity {
+        if length > sub0(self.tcb.send_capacity, self.unsent + flight) {
             self.fail(Error::Resources);
             return;
         }
