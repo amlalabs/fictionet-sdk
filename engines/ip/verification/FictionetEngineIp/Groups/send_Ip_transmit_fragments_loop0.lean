@@ -24,13 +24,16 @@ public import FictionetEngineIp.Groups.send_sent_prefix
 public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
+public import FictionetEngineIp.Groups.wire_put16
 public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.options_fresh_here
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_Ip_fragment_frame_loop
+public import FictionetEngineIp.Groups.send_Plan_new
 public import FictionetEngineIp.Groups.send_room_after
 public import FictionetEngineIp.Groups.send_copied_options_loop0_loop0
 public import FictionetEngineIp.Groups.send_redraw_loop
+public import FictionetEngineIp.Groups.send_Fragmented
 public import FictionetEngineIp.Groups.engine_Ip_emtu_s4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -81,9 +84,8 @@ partial_fixpoint
 @[rust_loop]
 def send.Ip.transmit_fragments_loop1
   (hop : send.Hop) (first_end : Std.Usize) (later_end : Std.Usize)
-  (i : Std.U64) (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64)
-  (count : Std.U64) (history : Bool) (new_removed : Std.U64) (charge : Std.U64)
-  (k : Std.U64) :
+  (i : Std.U64) (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (count : Std.U64)
+  (history : Bool) (new_removed : Std.U64) (charge : Std.U64) (k : Std.U64) :
   Result (send.Hop × Std.U64)
   := do
   if k < count
@@ -91,19 +93,17 @@ def send.Ip.transmit_fragments_loop1
     let header ← if k = 0#u64
                    then ok first_end
                    else ok later_end
-    let i5 ← lift (UScalar.cast .U64 header)
+    let i4 ← lift (UScalar.cast .U64 header)
+    let i5 ←
+      send.Plan.end { length := i, first := i1, later := i2, count := i3 } k
     let i6 ←
-      send.Plan.end
-        { length := i, whole := i1, first := i2, later := i3, last := i4 } k
-    let i7 ←
-      send.Plan.start
-        { length := i, whole := i1, first := i2, later := i3, last := i4 } k
-    let i8 ← i6 - i7
-    let wire ← i5 + i8
-    let i9 ← types.Address.octets hop.next
-    let i10 ← 1#u64 + i9
-    let i11 ← i10 + wire
-    let charge1 ← charge + i11
+      send.Plan.start { length := i, first := i1, later := i2, count := i3 } k
+    let i7 ← i5 - i6
+    let wire ← i4 + i7
+    let i8 ← types.Address.octets hop.next
+    let i9 ← 1#u64 + i8
+    let i10 ← i9 + wire
+    let charge1 ← charge + i10
     let charge2 ←
       if history && (k >= new_removed)
       then
@@ -111,12 +111,12 @@ def send.Ip.transmit_fragments_loop1
         let wire1 ← if wire < 548#u64
                       then ok wire
                       else ok 548#u64
-        let i12 ← 1#u64 + wire1
-        charge1 + i12
+        let i11 ← 1#u64 + wire1
+        charge1 + i11
       else ok charge1
     let k1 ← k + 1#u64
-    send.Ip.transmit_fragments_loop1 hop first_end later_end i i1 i2 i3 i4
-      count history new_removed charge2 k1
+    send.Ip.transmit_fragments_loop1 hop first_end later_end i i1 i2 i3 count
+      history new_removed charge2 k1
   else ok (hop, charge)
 partial_fixpoint
 
@@ -130,7 +130,7 @@ def send.Ip.transmit_fragments_loop2
   (icmp : Option (Array Std.U8 8#usize)) (a : types.Address)
   (first : Array Std.U8 72#usize) (first_end : Std.Usize)
   (later : Array Std.U8 72#usize) (later_end : Std.Usize) (i : Std.U64)
-  (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (count : Std.U64)
+  (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (count : Std.U64)
   (history : Bool) (new_removed : Std.U64) (k : Std.U64) :
   Result (engine.Ip B Q S F H)
   := do
@@ -139,7 +139,7 @@ def send.Ip.transmit_fragments_loop2
     let frame ←
       send.Ip.fragment_frame bufferBufferInst self a first first_end later
         later_end icmp body
-        { length := i, whole := i1, first := i2, later := i3, last := i4 } k
+        { length := i, first := i1, later := i2, count := i3 } k
     let self1 ←
       if history && (k >= new_removed)
       then
@@ -152,7 +152,7 @@ def send.Ip.transmit_fragments_loop2
     let k1 ← k + 1#u64
     send.Ip.transmit_fragments_loop2 bufferBufferInst
       { self1 with transmitted := q } body icmp a first first_end later
-      later_end i i1 i2 i3 i4 count history new_removed k1
+      later_end i i1 i2 i3 count history new_removed k1
   else ok self
 partial_fixpoint
 
@@ -166,7 +166,7 @@ def send.Ip.transmit_fragments_loop3
   (icmp : Option (Array Std.U8 8#usize)) (a : types.Address)
   (first : Array Std.U8 72#usize) (first_end : Std.Usize)
   (later : Array Std.U8 72#usize) (later_end : Std.Usize) (i : Std.U64)
-  (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (count : Std.U64)
+  (i1 : Std.U64) (i2 : Std.U64) (i3 : Std.U64) (count : Std.U64)
   (history : Bool) (new_removed : Std.U64) (k : Std.U64) :
   Result (engine.Ip B Q S F H)
   := do
@@ -175,7 +175,7 @@ def send.Ip.transmit_fragments_loop3
     let frame ←
       send.Ip.fragment_frame bufferBufferInst self a first first_end later
         later_end icmp body
-        { length := i, whole := i1, first := i2, later := i3, last := i4 } k
+        { length := i, first := i1, later := i2, count := i3 } k
     let self1 ←
       if history && (k >= new_removed)
       then
@@ -188,7 +188,7 @@ def send.Ip.transmit_fragments_loop3
     let k1 ← k + 1#u64
     send.Ip.transmit_fragments_loop3 bufferBufferInst
       { self1 with transmitted := q } body icmp a first first_end later
-      later_end i i1 i2 i3 i4 count history new_removed k1
+      later_end i i1 i2 i3 count history new_removed k1
   else ok self
 partial_fixpoint
 
@@ -199,7 +199,7 @@ def send.Ip.transmit_fragments
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) (head : send.Head) (body : types.Held B)
   (icmp : Option (Array Std.U8 8#usize)) (freed : Std.U64) :
-  Result (Bool × (engine.Ip B Q S F H))
+  Result (send.Fragmented × (engine.Ip B Q S F H))
   := do
   match head.source with
   | types.Address.V4 s =>
@@ -209,71 +209,70 @@ def send.Ip.transmit_fragments
         send.Ip.next_hop bufferBufferInst self head.source head.destination
           head.tos
       match o with
-      | none => ok (false, self)
+      | none => ok (send.Fragmented.Unplanned, self)
       | some hop =>
-        let o1 ← send.Ip.fresh_id bufferBufferInst self s d head.protocol
-        match o1 with
-        | none => ok (false, self)
-        | some drawn =>
-          let (id, draws) := drawn
-          let lead ← match icmp with
-                       | none => ok 0#u64
-                       | some _ => ok 8#u64
-          let i ←
-            types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-              body
-          let length ← lead + i
-          let first := Array.repeat 72#usize 0#u8
-          let (first_end, first1) ←
-            send.write_head first
-              {
-                head
-                  with
-                  dont_fragment := false,
-                  id,
-                  draws := 0#u32,
-                  ext6 := send.Ext6.None
-              } 0#usize self.now
-          let (a, i1) ← send.copied_options first1 first_end
-          let later := Array.repeat 72#usize 0#u8
-          let (later_end, later1) ←
-            send.write_head later
-              {
-                head
-                  with
-                  dont_fragment := false,
-                  id,
-                  draws := 0#u32,
-                  options := a,
-                  options_len := i1,
-                  ext6 := send.Ext6.None
-              } 0#usize self.now
-          let emtu ← engine.Ip.emtu_s4 bufferBufferInst self s d head.tos
+        let lead ← match icmp with
+                     | none => ok 0#u64
+                     | some _ => ok 8#u64
+        let i ←
+          types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst body
+        let length ← lead + i
+        let first := Array.repeat 72#usize 0#u8
+        let (first_end, first1) ←
+          send.write_head first
+            {
+              head
+                with
+                dont_fragment := false,
+                id := 0#u16,
+                draws := 0#u32,
+                ext6 := send.Ext6.None
+            } 0#usize self.now
+        let (a, i1) ← send.copied_options first1 first_end
+        let later := Array.repeat 72#usize 0#u8
+        let (later_end, later1) ←
+          send.write_head later
+            {
+              head
+                with
+                dont_fragment := false,
+                id := 0#u16,
+                draws := 0#u32,
+                options := a,
+                options_len := i1,
+                ext6 := send.Ext6.None
+            } 0#usize self.now
+        let emtu ← engine.Ip.emtu_s4 bufferBufferInst self s d head.tos
+        let first_room ← send.fragment_room emtu first_end
+        let later_room ← send.fragment_room emtu later_end
+        if ((first_room < 8#u64) || (later_room < 8#u64)) || (length = 0#u64)
+        then ok (send.Fragmented.Unplanned, self)
+        else
           let i2 ← send.room_after emtu first_end
-          let i3 ← send.fragment_room emtu first_end
-          let i4 ← send.fragment_room emtu later_end
-          let i5 ← send.room_after emtu later_end
-          if ((i3 < 8#u64) || (i4 < 8#u64)) || (length = 0#u64)
-          then ok (false, self)
-          else
-            let count ←
-              send.Plan.count
-                { length, whole := i2, first := i3, later := i4, last := i5 }
-            let i6 ← fictionet_core.queue.Queue.impl.len self.transmitted
-            let i7 ← Q - i6
-            let i8 ← lift (UScalar.cast .U64 i7)
-            if count > i8
-            then ok (false, self)
+          let i3 ← send.room_after emtu later_end
+          let plan ← send.Plan.new length i2 first_room later_room i3
+          let o1 ← send.Ip.fresh_id bufferBufferInst self s d head.protocol
+          match o1 with
+          | none => ok (send.Fragmented.Busy, self)
+          | some drawn =>
+            let (id, draws) := drawn
+            let first2 ← wire.put16 first1 4#usize id
+            let later2 ← wire.put16 later1 4#usize id
+            let i4 ← fictionet_core.queue.Queue.impl.len self.transmitted
+            let i5 ← Q - i4
+            let i6 ← lift (UScalar.cast .U64 i5)
+            if plan.count > i6
+            then ok (send.Fragmented.Busy, self)
             else
-              let i9 ← fictionet_core.deque.Deque.impl.len self.sent
-              let held ← lift (UScalar.cast .U64 i9)
-              let i10 ← held + count
-              let i11 ← lift (UScalar.cast .U64 H)
+              let i7 ← fictionet_core.deque.Deque.impl.len self.sent
+              let held ← lift (UScalar.cast .U64 i7)
+              let i8 ← held + plan.count
+              let i9 ← lift (UScalar.cast .U64 H)
               let removed ←
-                if self.config.discover4 && (i10 > i11)
+                if self.config.discover4 && (i8 > i9)
                 then do
-                     let i12 ← lift (UScalar.cast .U64 H)
-                     i10 - i12
+                     let i10 ← lift (UScalar.cast .U64 H)
+                     i8 - i10
                 else ok 0#u64
               let old_removed ←
                 if removed < held
@@ -285,28 +284,28 @@ def send.Ip.transmit_fragments
                   old_removed 0#u64 0#usize
               let charge ← 1#u64 + 8#u64
               let (hop1, charge1) ←
-                send.Ip.transmit_fragments_loop1 hop first_end later_end length
-                  i2 i3 i4 i5 count self.config.discover4 new_removed charge
-                  0#u64
+                send.Ip.transmit_fragments_loop1 hop first_end later_end
+                  plan.length plan.first plan.later plan.count plan.count
+                  self.config.discover4 new_removed charge 0#u64
               let (o2, charge2) ←
                 match hop1.added with
                 | none => ok (none, charge1)
                 | some r =>
                   do
-                  let i12 ← types.Address.octets r.destination
-                  let i13 ← 1#u64 + i12
-                  let i14 ← types.Address.octets r.gateway
-                  let i15 ← i13 + i14
-                  let charge3 ← charge1 + i15
+                  let i10 ← types.Address.octets r.destination
+                  let i11 ← 1#u64 + i10
+                  let i12 ← types.Address.octets r.gateway
+                  let i13 ← i11 + i12
+                  let charge3 ← charge1 + i13
                   ok (hop1.added, charge3)
-              let i12 ← evicted + freed
+              let i10 ← evicted + freed
               let b ←
-                reassembly.Ip.fits_after bufferBufferInst self charge2 i12
+                reassembly.Ip.fits_after bufferBufferInst self charge2 i10
               if b
               then
                 let b1 ← send.Ip.recent_full bufferBufferInst self
                 if b1
-                then ok (false, self)
+                then ok (send.Fragmented.Busy, self)
                 else
                   match o2 with
                   | none =>
@@ -321,17 +320,17 @@ def send.Ip.transmit_fragments
                         { self with recent := d1 } draws
                     let self2 ←
                       send.Ip.transmit_fragments_loop2 bufferBufferInst self1
-                        body icmp hop1.next first1 first_end later1 later_end
-                        length i2 i3 i4 i5 count self.config.discover4
-                        new_removed 0#u64
+                        body icmp hop1.next first2 first_end later2 later_end
+                        plan.length plan.first plan.later plan.count 
+                        plan.count self.config.discover4 new_removed 0#u64
                     let self3 ←
                       engine.Ip.release_storage bufferBufferInst self2 evicted
-                    let i13 ← self3.storage + charge2
-                    ok (true, { self3 with storage := i13 })
+                    let i11 ← self3.storage + charge2
+                    ok (send.Fragmented.Sent, { self3 with storage := i11 })
                   | some r =>
                     let b2 ← types.Rows.is_full self.routes
                     if b2
-                    then ok (false, self)
+                    then ok (send.Fragmented.Busy, self)
                     else
                       let (_, r1) ← types.Rows.push self.routes r
                       let (_, d1) ←
@@ -345,16 +344,16 @@ def send.Ip.transmit_fragments
                           { self with recent := d1, routes := r1 } draws
                       let self2 ←
                         send.Ip.transmit_fragments_loop3 bufferBufferInst self1
-                          body icmp hop1.next first1 first_end later1 later_end
-                          length i2 i3 i4 i5 count self.config.discover4
-                          new_removed 0#u64
+                          body icmp hop1.next first2 first_end later2 later_end
+                          plan.length plan.first plan.later plan.count
+                          plan.count self.config.discover4 new_removed 0#u64
                       let self3 ←
                         engine.Ip.release_storage bufferBufferInst self2
                           evicted
-                      let i13 ← self3.storage + charge2
-                      ok (true, { self3 with storage := i13 })
-              else ok (false, self)
-    | types.Address.V6 _ => ok (false, self)
-  | types.Address.V6 _ => ok (false, self)
+                      let i11 ← self3.storage + charge2
+                      ok (send.Fragmented.Sent, { self3 with storage := i11 })
+              else ok (send.Fragmented.Busy, self)
+    | types.Address.V6 _ => ok (send.Fragmented.Unplanned, self)
+  | types.Address.V6 _ => ok (send.Fragmented.Unplanned, self)
 
 end fictionet_engine_ip

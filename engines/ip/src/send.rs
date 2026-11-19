@@ -57,6 +57,21 @@ pub(crate) struct Head {
     pub(crate) ext6: Ext6,
 }
 
+/// What `transmit_fragments` did with a datagram.
+#[derive(Clone, Copy)]
+pub(crate) enum Fragmented {
+    /// The fragments are queued.
+    Sent,
+    /// The fragments do not fit now (no Identification free for the tuple,
+    /// no room in the transmit queue, the storage budget or a table): the
+    /// engine is unchanged and the datagram waits.
+    Busy,
+    /// The datagram has no next hop, or RFC 791 3.2's procedure has no
+    /// room for eight data octets after a header (`IpSpec.Fragmentable4`
+    /// fails): the engine is unchanged and the datagram cannot go.
+    Unplanned,
+}
+
 /// Draws of the identification stream before `fresh_id` searches upward
 /// from the last one.
 pub(crate) const ID_DRAWS: u32 = 8;
@@ -507,7 +522,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// A send from the transport (`Message.send`): out whole when it may,
-    /// refused when it may not. Not taken yet: one that needs fragmenting.
+    /// in fragments when it is too large, refused when it can go neither way.
     pub(crate) fn send(&mut self, r: Send<B>) -> bool {
         if uncountable(&r) {
             return false;
@@ -530,13 +545,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                     return self.transmit(head, r.payload, None, 0);
                 }
                 // `Transition.sendFragments4`: Don't Fragment clear, too
-                // large for EMTU_S whole. When the fragments do not fit,
-                // the send is refused (`Transition.refuse`: it is not
-                // `Sendable4` as it stands).
+                // large for EMTU_S whole. A send the host can fragment is
+                // never refused (`IpSpec.Fragmentable4`): when its fragments
+                // do not fit now, it waits. One it cannot is refused
+                // (`Transition.refuse`).
                 if !r.dont_fragment & self.sendable4(&r, s, d, 65535) {
                     let head = self.head_of(&r, 0, 0);
-                    if self.transmit_fragments(head, r.payload.clone(), None, 0) {
-                        return true;
+                    match self.transmit_fragments(head, r.payload.clone(), None, 0) {
+                        Fragmented::Sent => return true,
+                        Fragmented::Busy => return false,
+                        Fragmented::Unplanned => {}
                     }
                 }
             }
@@ -693,7 +711,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             self.transmit_fragments6(head, data, Some(header), charge)
         } else {
             // `Transition.emitIcmp4Fragments`.
-            self.transmit_fragments(head, data, Some(header), charge)
+            match self.transmit_fragments(head, data, Some(header), charge) {
+                Fragmented::Sent => true,
+                Fragmented::Busy | Fragmented::Unplanned => false,
+            }
         };
         if !sent {
             return false;
@@ -1258,25 +1279,29 @@ fn place_fragment(out: &mut [u8; 72], end: usize, data: u64, more: bool, offset:
 #[derive(Clone, Copy)]
 struct Plan {
     length: u64,
-    whole: u64,
     first: u64,
     later: u64,
-    last: u64,
+    /// How many fragments the plan makes.
+    count: u64,
 }
 
 impl Plan {
-    /// How many fragments the plan makes.
-    fn count(&self) -> u64 {
-        if self.length <= self.whole {
+    /// The plan for `length` octets with `whole` octets of room after the
+    /// first header and `last` after a later one. `later` is not zero when
+    /// the data does not fit whole.
+    fn new(length: u64, whole: u64, first: u64, later: u64, last: u64) -> Plan {
+        let count = if length <= whole {
             1
         } else {
-            let rest = self.length - self.first;
-            let over = if rest > self.last {
-                rest - self.last
-            } else {
-                0
-            };
-            2 + over.div_ceil(self.later)
+            let rest = length - first;
+            let over = if rest > last { rest - last } else { 0 };
+            2 + over.div_ceil(later)
+        };
+        Plan {
+            length,
+            first,
+            later,
+            count,
         }
     }
 
@@ -1291,7 +1316,7 @@ impl Plan {
 
     /// Where fragment `k` ends in the data: the last ends with it.
     fn end(&self, k: u64) -> u64 {
-        if k + 1 >= self.count() {
+        if k + 1 >= self.count {
             return self.length;
         }
         let size = if k == 0 { self.first } else { self.later };
@@ -1319,7 +1344,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     ) -> Frame<B> {
         let start = plan.start(k);
         let end = plan.end(k);
-        let more = k + 1 < plan.count();
+        let more = k + 1 < plan.count;
         let mut head = if k == 0 { *first } else { *later };
         let header = if k == 0 { first_end } else { later_end };
         place_fragment(&mut head, header, end - start, more, start);
@@ -1363,34 +1388,31 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// with every option and later ones with the copied ones, under one
     /// fresh Identification held for one MDL. Every fragment is kept in the
     /// sent history as one packet. `freed` is the storage the caller
-    /// releases in the same step. Changes nothing and refuses when there is
-    /// no next hop, no Identification, no plan within EMTU_S, or no room.
+    /// releases in the same step. Changes nothing when it does not send them:
+    /// `Unplanned` when there is no next hop or no plan within EMTU_S, else
+    /// `Busy` (no Identification free, no room).
     fn transmit_fragments(
         &mut self,
         head: Head,
         body: Held<B>,
         icmp: Option<[u8; 8]>,
         freed: u64,
-    ) -> bool {
+    ) -> Fragmented {
         let (source, destination) = match (head.source, head.destination) {
             (Address::V4(s), Address::V4(d)) => (s, d),
-            _ => return false,
+            _ => return Fragmented::Unplanned,
         };
         let hop = match self.next_hop(&head.source, &head.destination, head.tos) {
             Some(hop) => hop,
-            None => return false,
+            None => return Fragmented::Unplanned,
         };
-        let drawn = match self.fresh_id(source, destination, head.protocol) {
-            Some(drawn) => drawn,
-            None => return false,
-        };
-        let id = drawn.0;
-        let draws = drawn.1;
         let lead = match icmp {
             Some(_) => 8u64,
             None => 0,
         };
         let length = lead + body.len();
+        // The headers are written with Identification zero; the one drawn
+        // goes in once the plan is known to have room.
         let fragmented = Head {
             source: head.source,
             destination: head.destination,
@@ -1398,7 +1420,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             tos: head.tos,
             hop_limit: head.hop_limit,
             dont_fragment: false,
-            id,
+            id: 0,
             draws: 0,
             options: head.options,
             options_len: head.options_len,
@@ -1414,7 +1436,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             tos: head.tos,
             hop_limit: head.hop_limit,
             dont_fragment: false,
-            id,
+            id: 0,
             draws: 0,
             options: copied.0,
             options_len: copied.1,
@@ -1423,20 +1445,30 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let mut later = [0u8; 72];
         let later_end = write_head(&mut later, &later_head, 0, self.now);
         let emtu = self.emtu_s4(source, destination, head.tos);
-        let plan = Plan {
-            length,
-            whole: room_after(emtu, first_end),
-            first: fragment_room(emtu, first_end),
-            later: fragment_room(emtu, later_end),
-            last: room_after(emtu, later_end),
-        };
+        let first_room = fragment_room(emtu, first_end);
+        let later_room = fragment_room(emtu, later_end);
         // The first fragment holds the ICMP header; every one holds data.
-        if (plan.first < 8) | (plan.later < 8) | (length == 0) {
-            return false;
+        if (first_room < 8) | (later_room < 8) | (length == 0) {
+            return Fragmented::Unplanned;
         }
-        let count = plan.count();
+        let plan = Plan::new(
+            length,
+            room_after(emtu, first_end),
+            first_room,
+            later_room,
+            room_after(emtu, later_end),
+        );
+        let drawn = match self.fresh_id(source, destination, head.protocol) {
+            Some(drawn) => drawn,
+            None => return Fragmented::Busy,
+        };
+        let id = drawn.0;
+        let draws = drawn.1;
+        put16(&mut first, 4, id);
+        put16(&mut later, 4, id);
+        let count = plan.count;
         if count > (Q - self.transmitted.len()) as u64 {
-            return false;
+            return Fragmented::Busy;
         }
         // `IpSpec.Machine.record`: with discovery on, the history keeps the
         // newest H of its packets and the fragments. Old rows pushed out are
@@ -1477,14 +1509,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             charge += 1 + r.destination.octets() + r.gateway.octets();
         }
         if !self.fits_after(charge, evicted + freed) {
-            return false;
+            return Fragmented::Busy;
         }
         if self.recent_full() {
-            return false;
+            return Fragmented::Busy;
         }
         if let Some(r) = hop.added {
             if self.routes.is_full() {
-                return false;
+                return Fragmented::Busy;
             }
             let _ = self.routes.push(r);
         }
@@ -1512,7 +1544,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         self.release_storage(evicted);
         self.storage += charge;
-        true
+        Fragmented::Sent
     }
 }
 
