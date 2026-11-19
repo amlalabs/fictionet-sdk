@@ -10,7 +10,8 @@ use crate::buffer::Buffer;
 use crate::config::LOOPBACK6;
 use crate::engine::{
     Frame, IcmpOutgoing, Ip, Key, Output, Recent, Route, Send, Sent, frame_storage, loopback4,
-    multicast4, multicast6, outgoing_storage, output_storage, passed, route_on, route_tos,
+    multicast4, multicast6, outgoing_storage, output_storage, passed, push_over, route_on,
+    route_tos,
 };
 use crate::options::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::types::{Address, END, Held};
@@ -582,7 +583,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         if remember {
             if let (Address::V4(s), Address::V4(d)) = (head.source, head.destination) {
-                let _ = self.recent.push(Recent {
+                let _ = self.recent.push_back(Recent {
                     key: Key::V4 {
                         source: s,
                         destination: d,
@@ -596,7 +597,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         if history {
             let p = sent_prefix(&frame, ipv6, self.now);
-            let _ = self.sent.push_over(p);
+            let _ = push_over(&mut self.sent, p);
             self.release_storage(evicted);
         }
         let _ = self.transmitted.push(frame);
@@ -641,7 +642,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !sent {
             return false;
         }
-        let _ = self.icmp.pop();
+        let _ = self.icmp.pop_front();
         self.release_storage(charge);
         if error6 {
             self.error_send_credit -= 1000;
@@ -715,7 +716,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !self.fits_after(charge, freed) {
             return false;
         }
-        let _ = self.icmp.pop();
+        let _ = self.icmp.pop_front();
         self.release_storage(freed);
         let _ = self.received.push(refused);
         self.storage += charge;
@@ -1392,7 +1393,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             let _ = self.routes.push(r);
         }
-        let _ = self.recent.push(Recent {
+        let _ = self.recent.push_back(Recent {
             key: Key::V4 {
                 source,
                 destination,
@@ -1409,7 +1410,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             );
             if history & (k >= new_removed) {
                 let kept = sent_prefix(&frame, false, self.now);
-                let _ = self.sent.push_over(kept);
+                let _ = push_over(&mut self.sent, kept);
             }
             let _ = self.transmitted.push(frame);
             k += 1;

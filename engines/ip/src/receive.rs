@@ -663,7 +663,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return false;
         }
         self.free_slot(release);
-        match self.icmp.push(o) {
+        match self.icmp.push_back(o) {
             Ok(()) => {
                 self.storage += charge;
                 true

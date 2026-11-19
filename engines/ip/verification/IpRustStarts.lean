@@ -209,22 +209,6 @@ theorem rows_new (T : Type) (N : Usize) : ∃ r, types.Rows.new T N = ok r ∧ R
   have inside : k < a.val.length := by simpa only [a.property] using hk
   simp [List.getElem?_eq_getElem inside, empty k inside]
 
-theorem fifo_new (T : Type) (N : Usize) : ∃ f, types.Fifo.new T N = ok f ∧ FifoHolds f [] := by
-  unfold types.Fifo.new
-  have hs := core.array.from_fn.spec N
-    (types.Fifo.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption T N) ()
-    (fun _ _ => True) (fun _ (o : Option T) => o = none) trivial
-    (fun i g _ _ => by
-      simp [types.Fifo.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut])
-  obtain ⟨a, ha, empty⟩ := ok_of_spec hs
-  refine ⟨{ slots := a, head := 0#usize, len := 0#usize }, by simp [ha], ?_⟩
-  refine ⟨rfl, by simp, ⟨fun h => by simpa using h, ?_⟩, fun k hk => by simp at hk⟩
-  intro k _ hk
-  have inside : k < a.val.length := by simpa only [a.property] using hk
-  change a.val[QueueProofs.pos N.val 0 k]? = some none
-  rw [show QueueProofs.pos N.val 0 k = k by simp [QueueProofs.pos, hk],
-    List.getElem?_eq_getElem inside, empty k inside]
-
 /-! ## The clock
 
 No time is added to: a row keeps the time it was written, and a lifetime
@@ -269,6 +253,57 @@ theorem sent_life_spec (c : config.Config) (Q S F H : Usize) :
   have mbound : c.mdl_beyond_minute.val < 2 ^ 32 := by scalar_tac
   obtain ⟨v, hv, hvv⟩ := ok_of_spec (U64.mul_spec (x := 2#u64) (y := m) (by simp [hmv]; scalar_tac))
   exact ⟨v, by unfold config.Config.sent_life; rw [hm, bind_ok, hv], by simp [conf, hvv, hmv]⟩
+
+/-! ## The history rings
+
+`recent`, `sent` and the ICMP queue are core's `Deque`, read through
+`DequeProofs`. A history keeps its newest rows: `push_over` is
+`pop_front` when the ring is full, then `push_back`. -/
+
+/-- `push_over` on a ring holding `xs` leaves it holding the newest
+`N` of `xs ++ [item]`, and hands back the row it pushed out: the oldest when
+the ring was full, `item` itself only for a ring with no slot. -/
+theorem push_over_spec {T : Type} {N : Usize} (d : fictionet_core.deque.Deque T N) (xs : List T)
+    (h : DequeProofs.Holds d xs) (item : T) :
+    ∃ r d', engine.push_over d item = ok (r, d') ∧
+      DequeProofs.Holds d' ((xs ++ [item]).drop (xs.length + 1 - N.val)) ∧
+      r = (if N.val = 0 then some item else if N.val ≤ xs.length then xs.head? else none) := by
+  have hl := h.2.1
+  unfold engine.push_over
+  obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec d xs h
+  by_cases full : n ≥ N
+  · have fvn : N.val ≤ n.val := (UScalar.le_equiv _ _).mp full
+    have fv : N.val ≤ xs.length := by omega
+    obtain ⟨d1, hp, h1⟩ := DequeProofs.pop_front_spec d xs h
+    obtain ⟨r, d2, hpush, cases⟩ := DequeProofs.push_back_spec d1 xs.tail h1 item
+    rcases cases with ⟨lt, rr, h2⟩ | ⟨ge, rr, e2⟩
+    · subst rr
+      cases xs with
+      | nil => simp at lt fv; omega
+      | cons x rest =>
+        simp only [List.length_cons, List.tail_cons] at lt fv h2
+        have e : rest.length + 1 + 1 - N.val = 1 := by omega
+        refine ⟨some x, d2, by simp [hn, fvn, hp, hpush], ?_, ?_⟩
+        · rw [List.length_cons, e, List.cons_append, List.drop_one, List.tail_cons]; exact h2
+        · simp [show N.val ≠ 0 by omega, show N.val ≤ rest.length + 1 by omega]
+    · subst rr e2
+      have z : xs.length = 0 := by
+        have := List.length_tail (l := xs); omega
+      have xn : xs = [] := List.eq_nil_of_length_eq_zero z
+      subst xn
+      have nz : N.val = 0 := by simp at fv; omega
+      refine ⟨some item, d2, by simp [hn, fvn, hp, hpush], ?_, by simp [nz]⟩
+      simpa [nz] using h1
+  · have nv : xs.length < N.val := by
+      have := Nat.lt_of_not_le (fun e => full ((UScalar.le_equiv _ _).mpr (by omega))); omega
+    have fvn : ¬ N.val ≤ n.val := by omega
+    obtain ⟨r, d2, hpush, cases⟩ := DequeProofs.push_back_spec d xs h item
+    rcases cases with ⟨-, rr, h2⟩ | ⟨ge, -, -⟩
+    · subst rr
+      refine ⟨none, d2, by simp [hn, fvn, hpush], ?_, ?_⟩
+      · rw [show xs.length + 1 - N.val = 0 by omega, List.drop_zero]; exact h2
+      · simp [show N.val ≠ 0 by omega, show ¬ N.val ≤ xs.length by omega]
+    · omega
 
 theorem chain_empty_len : types.Chain.EMPTY.len.val = 0 := by
   unfold types.Chain.EMPTY
@@ -334,12 +369,12 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
   rw [hc, bind_ok]
   obtain ⟨q, hq, qh⟩ := QueueProofs.new_spec (engine.Output B) Q
   obtain ⟨q1, hq1, q1h⟩ := QueueProofs.new_spec (engine.Frame B) Q
-  obtain ⟨f, hf, fh⟩ := fifo_new (engine.IcmpOutgoing B) Q
+  obtain ⟨f, hf, fh⟩ := DequeProofs.new_spec (engine.IcmpOutgoing B) Q
   obtain ⟨l, hl, -, lok, lh⟩ := links_new (engine.Delivery B) Q small.1
   obtain ⟨l1, hl1, -, l1ok, l1h⟩ := links_new (engine.Reassembly B) S small.2.1
   obtain ⟨l2, hl2, l2ok, -, -⟩ := links_new (engine.Fragment B) F small.2.2
-  obtain ⟨f1, hf1, f1h⟩ := fifo_new engine.Recent H
-  obtain ⟨f2, hf2, f2h⟩ := fifo_new (engine.Sent B) H
+  obtain ⟨f1, hf1, f1h⟩ := DequeProofs.new_spec engine.Recent H
+  obtain ⟨f2, hf2, f2h⟩ := DequeProofs.new_spec (engine.Sent B) H
   obtain ⟨r2, hr2, r2h⟩ := rows_new engine.PathMtu H
   obtain ⟨r3, hr3, r3h⟩ := rows_new engine.Route H
   obtain ⟨r4, hr4, r4h⟩ := rows_new types.Address H

@@ -1,6 +1,7 @@
 import IpEngineSpec
 import FictionetEngineIp
 import Queue
+import Deque
 import Entropy
 
 /-! # What the translated engine's state means in the spec
@@ -207,14 +208,6 @@ def RowsHolds {T : Type} {N : Usize} (r : types.Rows T N) (xs : List T) : Prop :
   r.len.val = xs.length ∧ xs.length ≤ N.val ∧
     ∀ k, k < N.val → r.rows.val[k]? = some (xs[k]?)
 
-/-- A ring holds `xs`, oldest first, laid out as core's `Queue`. -/
-def FifoHolds {T : Type} {N : Usize} (f : types.Fifo T N) (xs : List T) : Prop :=
-  f.len.val = xs.length ∧ xs.length ≤ N.val ∧
-    ((0 < N.val → f.head.val < N.val) ∧
-      ∀ k, xs.length ≤ k → k < N.val →
-        f.slots.val[QueueProofs.pos N.val f.head.val k]? = some none) ∧
-    ∀ k (hk : k < xs.length),
-      f.slots.val[QueueProofs.pos N.val f.head.val k]? = some (some xs[k])
 
 /-! ### Linked rows
 
@@ -568,7 +561,7 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
     (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh s o
   transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧
     m.transmitted = xs.map (frame bytes) ∧ ∀ f ∈ xs, FrameIn bytes f
-  icmp : ∃ xs, FifoHolds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes) ∧
+  icmp : ∃ xs, DequeProofs.Holds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes) ∧
     ∀ o ∈ xs, OutgoingIn bytes o
   delivered : LinksOk s.delivered [s.delivered_chain] ∧
     ∃ xs, ChainHolds s.delivered s.delivered_chain xs ∧ m.delivered = xs.map (delivery bytes) ∧
@@ -582,13 +575,13 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- Each recent Identification keeps the time it was taken (`at`, at or
   before the clock) and is the spec's row expiring one MDL later, in the
   order taken. -/
-  recent : ∃ xs, FifoHolds s.recent xs ∧
+  recent : ∃ xs, DequeProofs.Holds s.recent xs ∧
     m.recent = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
     xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ ∀ e ∈ xs, e.at.val ≤ s.now.val
   /-- Each kept sent packet keeps the time it was sent (at or before the
   clock) and is the spec's packet expiring two MDLs later, in the order
   sent. -/
-  sent : ∃ xs, FifoHolds s.sent xs ∧
+  sent : ∃ xs, DequeProofs.Holds s.sent xs ∧
     m.sent = xs.map (sentRow bytes (2 * (conf s.config Q S F H).mdl)) ∧
     xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ (∀ p ∈ xs, SentIn bytes p) ∧
     ∀ p ∈ xs, p.at.val ≤ s.now.val
