@@ -4,9 +4,9 @@ use super::{aead, drive};
 use fictionet_codec::{Fed, layout::Layout};
 use fictionet_core::{Piece, SM, Source, Time, byte_stream::octets::Octets};
 use fictionet_crypto::{Hash as _, Sha256, Sha384, tls13};
-use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
+use fictionet_engine_tls::control::{Connection, HelloReply, Output, Progress, Side};
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
-use fictionet_engine_tls::exporter::{Digest, ExportKey, Exporters, Hash};
+use fictionet_engine_tls::exporter::{Digest, Exporters};
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Receiver};
 use fictionet_engine_tls::read::{EarlyReception, OpenedWith, Read, ReadKey, ReadyRecord};
 use fictionet_engine_tls::record::{AlertRecord, HEADER, Traffic, UsageLimit, WriteKey};
@@ -748,6 +748,7 @@ pub fn application_endpoint(suite: Suite, from: usize, secret: &[u8], sequence: 
         client_finished: true,
         server_finished: true,
         write_closed: false,
+        hello_reply: HelloReply::Settled,
     };
     Transport::new(
         Session {
@@ -794,18 +795,11 @@ pub fn exporter_endpoint(suite: Suite, secret: &[u8]) -> ExportEndpoint {
     progress.client_finished = true;
     progress.server_finished = true;
     let mut exporters = Exporters::new();
-    exporters.normal = ExportKey {
-        hash: if suite.hash_len() == 48 {
-            Hash::Sha384
-        } else {
-            Hash::Sha256
-        },
-        secret: Some(if suite.hash_len() == 48 {
-            Digest::Sha384(secret.try_into().unwrap())
-        } else {
-            Digest::Sha256(secret.try_into().unwrap())
-        }),
-    };
+    exporters.normal = Some(if suite.hash_len() == 48 {
+        Digest::Sha384(secret.try_into().unwrap())
+    } else {
+        Digest::Sha256(secret.try_into().unwrap())
+    });
     Transport::new(
         Session {
             state: Connection {
