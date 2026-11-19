@@ -373,3 +373,6 @@ package tlsSpec where
 
 -- The client window in a QUIC mode with 0-RTT: early data refused, and the stuck case.
 @[default_target] lean_lib TlsQuietEarly
+
+-- The server Finished as an own message (server_messages_enabled, the part with no open decision).
+@[default_target] lean_lib TlsServerMessages
