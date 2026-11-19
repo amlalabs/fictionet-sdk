@@ -27,6 +27,7 @@ public import FictionetEngineTcp.Groups.host_Listener
 public import FictionetEngineTcp.Groups.host_Row
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_TcpHost_release
+public import FictionetEngineTcp.Groups.host_TcpHost_diffserv_of
 public import FictionetEngineTcp.Groups.host_TcpHost_pair_at
 public import FictionetEngineTcp.Groups.Tcp_Insts_Fictionet_coreSourceDownIpOutput_next
 @[expose] public section
@@ -89,6 +90,10 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
         host.TcpHost.pair_at fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst WorldInst { self with sending := q } «at»
+      let (diffserv, receiver_limit) ←
+        host.TcpHost.leaving fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self with sending := q } «at»
       let ((request, more), self1) ←
         host.TcpHost.pull_request fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -117,12 +122,13 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
             coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self3
             left1
         | some pair1 =>
-          ok (some (host.IpOutput.Send pair1 request1), self3.ip, self3.config,
-            self3.settings, self3.listeners, self3.connections, self3.index,
-            self3.isn_key, self3.port_key, self3.next_ephemeral, self3.answer,
-            self3.report, true, self3.pending, self3.held, self3.unbinding,
-            self3.located, self3.sending, self3.earliest, self3.quiet_until,
-            self3.now, self3.drops)
+          ok (some (host.IpOutput.Send pair1 request1 diffserv receiver_limit),
+            self3.ip, self3.config, self3.settings, self3.listeners,
+            self3.connections, self3.index, self3.isn_key, self3.port_key,
+            self3.next_ephemeral, self3.answer, self3.report, true,
+            self3.pending, self3.held, self3.unbinding, self3.located,
+            self3.sending, self3.earliest, self3.quiet_until, self3.now,
+            self3.drops)
   else
     let (o, o1) := core.option.Option.take self.report
     match o with
@@ -183,6 +189,10 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
         host.TcpHost.pair_at fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst WorldInst { self with sending := q } «at»
+      let (diffserv, receiver_limit) ←
+        host.TcpHost.leaving fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst { self with sending := q } «at»
       let ((request, more), self1) ←
         host.TcpHost.pull_request fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -211,12 +221,13 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
             coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self3
             left1
         | some pair1 =>
-          ok (some (host.IpOutput.Send pair1 request1), self3.ip, self3.config,
-            self3.settings, self3.listeners, self3.connections, self3.index,
-            self3.isn_key, self3.port_key, self3.next_ephemeral, self3.answer,
-            self3.report, true, self3.pending, self3.held, self3.unbinding,
-            self3.located, self3.sending, self3.earliest, self3.quiet_until,
-            self3.now, self3.drops)
+          ok (some (host.IpOutput.Send pair1 request1 diffserv receiver_limit),
+            self3.ip, self3.config, self3.settings, self3.listeners,
+            self3.connections, self3.index, self3.isn_key, self3.port_key,
+            self3.next_ephemeral, self3.answer, self3.report, true,
+            self3.pending, self3.held, self3.unbinding, self3.located,
+            self3.sending, self3.earliest, self3.quiet_until, self3.now,
+            self3.drops)
   else
     let (o, o1) := core.option.Option.take self.report
     match o with

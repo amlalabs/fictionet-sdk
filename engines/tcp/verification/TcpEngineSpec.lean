@@ -1007,7 +1007,7 @@ def Allowed (t : Tcb) (c : Choice) : Prop :=
     most MMS_R - 20 (section 3.7.1, MUST-67). Fs and Fr are fractions (sections
     3.8.6.2.1 and 3.8.6.2.2). The timer slack leaves part of the half second
     of MUST-40 for the delayed ACK itself. The path MTU fits 32 bits, as the
-    engine's `valid` requires. -/
+    engine's `valid` requires. The DSCP is six bits (RFC 2474 section 3). -/
 def ValidConfig (t : Tcb) : Prop :=
   3 ≤ t.r1 ∧ (∀ r2, t.r2 = some r2 → 100000 ≤ r2 ∧ retryDuration t.rtt t.r1 < r2) ∧
   180000 ≤ t.r2Syn ∧ retryDuration t.rtt t.r1 < t.r2Syn ∧
@@ -1020,7 +1020,7 @@ def ValidConfig (t : Tcb) : Prop :=
   t.rtt.granularity > 0 ∧ t.initialRto ≥ 1000 ∧ t.rtt.rto ≥ 1000 ∧
   t.rtt.ceiling.all (fun cap => decide (60000 ≤ cap))
   ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit ∧ 0 < t.deliveryLimit.toNat
-  ∧ 0 < t.sentCapacity ∧ t.pathMtu < 2 ^ 32
+  ∧ 0 < t.sentCapacity ∧ t.pathMtu < 2 ^ 32 ∧ t.diffserv.toNat < 64
 
 /-- RFC 9293 sections 3.3.2 and 3.10.7.4: states with sequence validation. -/
 def synchronized : State → Bool
@@ -2313,7 +2313,10 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
         keepLimit := limit, keepAt := none, keepProbes := 0 }, [.ok], false)
     else (t, [.error .invalid], false)
   | .setReports on => ({ t with reportErrors := on, reportDelivery := on }, [.ok], false)
-  | .setDiffserv value => ({ t with diffserv := value }, [.ok], false)
+  | .setDiffserv value =>
+    -- RFC 2474 section 3: the DS field's codepoint is six bits.
+    if value.toNat < 64 then ({ t with diffserv := value }, [.ok], false)
+    else (t, [.error .invalid], false)
   | .setTtl value => ({ t with ttl := value }, [.ok], false)
   | .setSourceRoute route =>
     if t.state = .closed || t.state = .listen then

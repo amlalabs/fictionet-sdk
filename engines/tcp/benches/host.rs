@@ -230,7 +230,7 @@ fn command<const M: usize, const H: usize>(
 }
 
 fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
-    let Output::Send { pair, request } = sent else {
+    let Output::Send { pair, request, .. } = sent else {
         return None;
     };
     match request {

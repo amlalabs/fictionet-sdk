@@ -334,6 +334,14 @@ pub enum IpOutput<B> {
         pair: SocketPair,
         /// The request.
         request: Request<B>,
+        /// The connection's DSCP when the request left it: the route the
+        /// request concerns is the entry for it (RFC 1122 sections 3.3.1.2
+        /// and 3.3.1.4; RFC 2474 section 3).
+        diffserv: u8,
+        /// RFC 1191 section 3.1: the largest IPv4 datagram the receiver
+        /// permits, 40 octets plus the MSS its SYN offered (536 if none,
+        /// RFC 9293 section 3.7.1). IP reads it for IPv4 only.
+        receiver_limit: u32,
     },
     /// Update IP with an application's delivery problem indication.
     Advise(Advice),
@@ -488,6 +496,10 @@ pub struct TcpHost<
 /// RFC 9293 section 3.4.3: the quiet time, one MSL (`TcpSpec`: `seconds
 /// 120`).
 const QUIET: u64 = 120_000;
+
+/// RFC 1191 section 3.1 with RFC 9293 section 3.7.1's default MSS: the
+/// receiver's permission when its SYN offered no MSS, 40 + 536 octets.
+const RECEIVER_DEFAULT: u32 = 576;
 
 /// The earlier of two wakes.
 const fn sooner(a: Option<Time>, b: Option<Time>) -> Option<Time> {
@@ -729,6 +741,33 @@ impl<
                     & same_tos
             }
             None => false,
+        }
+    }
+
+    /// What IP gets with a request leaving the connection in row `at`: its
+    /// current DSCP, and its receiver's permission, 40 octets plus the MSS
+    /// the peer's SYN offered (RFC 1191 section 3.1).
+    fn leaving(&self, at: usize) -> (u8, u32) {
+        let limit = match self.offered_mss(at) {
+            Some(mss) => 40 + mss as u32,
+            None => RECEIVER_DEFAULT,
+        };
+        (self.diffserv_of(at), limit)
+    }
+
+    /// The current DSCP of the connection in row `at`.
+    fn diffserv_of(&self, at: usize) -> u8 {
+        match self.connections.get(at) {
+            Some(row) => row.engine.diffserv(),
+            None => 0,
+        }
+    }
+
+    /// The MSS the peer of the connection in row `at` offered, if any.
+    fn offered_mss(&self, at: usize) -> Option<u16> {
+        match self.connections.get(at) {
+            Some(row) => row.engine.peer_mss(),
+            None => None,
         }
     }
 
@@ -982,6 +1021,8 @@ impl<
                 ecn: 0,
                 path_mtu_limit: limit,
             }),
+            diffserv: 0,
+            receiver_limit: RECEIVER_DEFAULT,
         });
     }
 
@@ -1626,6 +1667,7 @@ impl<
                 return None;
             };
             let pair = self.pair_at(at);
+            let (diffserv, receiver_limit) = self.leaving(at);
             let (request, more) = self.pull_request(at);
             if more {
                 let _ = self.sending.push(at);
@@ -1633,7 +1675,12 @@ impl<
             self.after(at);
             if let (Some(request), Some(pair)) = (request, pair) {
                 self.report_turn = true;
-                return Some(IpOutput::Send { pair, request });
+                return Some(IpOutput::Send {
+                    pair,
+                    request,
+                    diffserv,
+                    receiver_limit,
+                });
             }
         }
         match self.report.take() {

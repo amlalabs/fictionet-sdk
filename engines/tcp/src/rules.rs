@@ -2421,9 +2421,14 @@ impl<
         false
     }
 
+    /// RFC 2474 section 3: the DS field's codepoint is six bits.
     fn set_diffserv(&mut self, value: u8) -> bool {
-        self.tcb.diffserv = value;
-        self.tell(Notice::Ok);
+        if value < 64 {
+            self.tcb.diffserv = value;
+            self.tell(Notice::Ok);
+        } else {
+            self.fail(Error::Invalid);
+        }
         false
     }
 
