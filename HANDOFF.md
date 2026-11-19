@@ -1,6 +1,124 @@
 # TLS spec completion: handoff
 
-## Split status (supervisor, iteration 2, 2026-11-18)
+## Split status (supervisor, iteration 3, 2026-11-18)
+The lane runs as a split workflow: forks A (client flight), B (receive) and C
+(stability and bounds) work in parallel, fork D is the Rust engine on
+rebuild/engine-tls, and a supervisor merges, reviews and decides. The board
+is `.fictionet-comp-work/tls-split/board.md`; the decisions are also in the
+CRM, crm/ideas/tls-split-decisions.md. The workflow counts this supervisor
+round as its iteration 2; the forks and the board call it iteration 3.
+
+**Tip.** 9c46fa2426 plus this handoff: merges 115058d07f (fork C,
+2e875e1621), aa7de4af1a (fork A, 1490956d62), 9c46fa2426 (fork B,
+36dc7920cb). One conflict, lakefile.lean, both sides' library lines kept. No
+proof was dropped or changed in a merge. `lake build --wfail` of all of
+engines/tls/verification passes on the merge (4035 jobs; log
+tls-split/msgs/sup3-build1.log), with no sorry, admit, axiom, native_decide
+or bv_decide. Not pushed.
+
+**Gate.** The last gate that passed is 5adbfe9059 (iteration 1). The gate of
+173431b3fbb704f298986ab23bc70b702b25fbf9, started at 21:03 on 2026-11-18,
+was still waiting for the Mac lock at 23:20 (process alive, log empty). No
+gate of 9c46fa2426 was started: one gate at a time. The next round reads
+`force-all/mac-gate-logs/173431b3fbb704f298986ab23bc70b702b25fbf9.log` and,
+once that gate has ended, starts one gate of its own tip with
+`tls-split/sup-gate.sh <tip>`.
+
+**Proved this iteration.**
+- Fork A: `SecretsHeld` on every reachable state and
+  `reachable_exporterMaster`, `exporter_enabled` (decision 14); `WalkKept`
+  (the invariants lifted over `EventStep`) and `quiet_client_position`, the
+  client window of `quiet_reachable` at a QUIC service position with no
+  hypothesis on the engine, with the witness `h3_quiet_position` (decision
+  17, R6); `h3Service` over `h3Codec` (decision 16); `Prepared` and the new
+  `QuicTlsService.fresh`; `serverAuth_stuck` and `noCredential_stuck`, which
+  show the server twin as planned is false.
+- Fork B: the sent side of the frames is total (R3): `StepChunks` is exact,
+  `stepChunks_exists`, `StepChunks.wires_eq`, `sealedWith_wires`,
+  `frame_step_no_wire`, `frames_sent`, and the witness
+  `earlyClientRun_sentRecords`.
+- Fork C: decisions 11 and 12 (`ReadsRecords`, `Skippable`,
+  `answerHello_no_read`, `held_no_read`, `skipRun_waits_then_skips`);
+  decision 5 (`Abort.held`, `queueAfter`, `Transition.pipeline`,
+  `read_abort_wire`, `read_enabled`, the `mHeld` witness); the decision 12
+  witness on a held KeyUpdate (`kuAlert_path`); R4 (`ClosesWith`,
+  `CancelsWith`); both boundary witnesses of decision 1 by induction
+  (`appPath`, `boundary_cancel_then_close`, `boundary_ticket_cancelClose`).
+- Fork D (Rust, rebuild/engine-tls 272757bf08, gated there): records are
+  opened in place and resealed only when refused for room (review 1907
+  must-fix 6); the provider contract gains the `reseal` law.
+
+**Engine definitions changed this iteration** (none is in the Rust yet):
+- d5b247a289: `ReadsRecords` gains `¬ (server ∧ phase = .answerHello)` and
+  `c.outgoing = []`; `Skippable` loses `.answerHello`.
+- ce97b68c56: `Effect.isWire`; `Abort.alert` needs nothing held;
+  `Abort.held`; `queueAfter` in `Transition.input`.
+- 9275142c98: `Step.exporter` and `StepL.exporter` need
+  `c.exporterMaster ≠ []`.
+- ae83ee3986: `Prepared`, `QuicTlsService.fresh` (TlsQuicInterface.lean,
+  proof side only). The QUIC lane has a note on quic-split/board.md.
+
+**Decisions (board, "Supervisor decision, iteration 3").**
+18. A server reads no record until its EncryptedExtensions is sent (review
+    2107 must-fix 1; RFC 8446 section 4.2.10). Fork C.
+19. A closed write side ends the wait (review 2107 must-fix 2; section
+    6.1). With 18: `ReadsRecords cfg c := ¬ OwesFlight cfg c ∧
+    c.outgoing = []`. Fork C. Open: the 0.5-RTT data of a server whose
+    client closed in its window; fork C builds the run.
+20. `SentServerHello` (not a retry) gains `selectedPsk … = none →
+    UsableCredential w k cfg c` (sections 4.1.1 and 4.4.3). Fork A.
+21. `QuicEvent.aborted` and `EventStep.aborted`, guarded by
+    `LocalAbortAllowed` (RFC 9001 section 4.8). The server twin ends with
+    its Finished sent, a HelloRetryRequest sent, or an abort. Fork A; the
+    QUIC lane reads the change.
+22. `Abort.exhausted` gains `c.writeClosed = false`; `Abort.functional`.
+    Fork C.
+23. No CertificateRequest form of the decision 12 witness.
+24. `h3Service` over `h3Codec` is accepted; a transcript-sensitive crypto
+    for it stays open (review 2107 must-fix 4). Fork A.
+25. The engine does not admit a record before opening it. Two ring rows
+    stay must-fix for fork D.
+
+**Open must-fix.**
+- R7 (this review, fork C): `ClosesWith`, `CancelsWith` and `ReadFailure`
+  do not bind the state that sealed the record.
+- R8 (this review, fork C): `read_enabled` assumes the endpoint is outside
+  its sending windows; the final theorem is `read_reachable`.
+- Review 2107 must-fix 1 and 2 (decisions 18, 19): fork C, then B and D.
+- The server twin and the hello phases (decisions 20, 21): fork A.
+- Review 2107 must-fix 4 (the h3 fixture's crypto): fork A.
+- Review 1907 must-fix 1 (the early environment) and 3 (decision 10);
+  TLS-H1 of 14:41, the receive history (`ReadRunOk`, `EarlyTrafficBound`,
+  `ReceiveContextBound`, `AcceptedReceiveRunOk`, `connectionRunOk`); review
+  2107 item 8, not re-confirmed: fork B.
+- R1 (keyed write-stability witnesses), R2 with decision 15 and review 2107
+  item 9, check 5: fork C.
+- Rust: decisions 5, 10, 11, 12, 14, 18, 19, 22 and review 2107 item 5; the
+  translated boundary witnesses; open 64 B (1.11) and bulk 16 KiB (1.05)
+  against rustls on ring: fork D.
+- S1 to S12, TLS-D1 and TLS-D2 keep the verdicts in
+  crm/ideas/tls-complete-opus-20261117.md; not re-examined in this iteration.
+
+**Closed this iteration.** R3, R4 and R6 (client window) of the last round.
+Review 1834 must-fix 5, and must-fix 6 with finding 7 on the spec side.
+Review 1907 item 7 and the `FreshState` hint; must-fix 6 for the engine's
+own work. Review 2107 must-fix 3.
+
+**Remaining, in order, per fork.** The full instructions are on the board.
+- A: decision 21 (definitions commit, both boards); decision 20 with the
+  fixture repairs; `server_messages_enabled`, the totality of the hello and
+  the server twin; the small review items; decision 24 on Sol; the 0-RTT
+  mode of the client window.
+- B: `ReadRunOk`; the early environment and `EarlyTrafficBound`; decision
+  10; `ReceiveContextBound` after fork C's commit for 18 and 19; terminal
+  frames; `AcceptedReceiveRunOk`, `connectionRunOk`.
+- C: decisions 18, 19 and 22 as one definitions commit, first; R7; R8; R1;
+  R2; check 5.
+- D: decisions 12, 5 and 14 in the Rust; the phase clause in the form of
+  18 and 19 when fork C posts it; the boundary witnesses; the two ring
+  rows; `Send`, `SendFlight`, `AbortNegotiation` and the dispatcher.
+
+## Split status of the previous round (supervisor, iteration 2, 2026-11-18)
 The lane runs as a split workflow: forks A (client flight), B (receive) and C
 (stability and bounds) work in parallel, fork D is the Rust engine on
 rebuild/engine-tls, and a supervisor merges, reviews and decides. The board
