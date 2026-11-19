@@ -6,6 +6,7 @@ require protoTlsSpec from "../../../protocols/tls/verification/spec"
 require protoKeysSpec from "../../../protocols/keys/verification/spec"
 require protoX509Spec from "../../../protocols/x509/verification/spec"
 require asn1Spec from "../../../protocols/asn1/verification/spec"
+require cryptoSpec from "../../../core/verification/crypto-spec"
 
 package tlsSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -354,6 +355,15 @@ package tlsSpec where
 -- Decision 16: h3Service, a QUIC client walk that negotiates h3 (for the QUIC lane).
 @[default_target] lean_lib TlsQuicH3Hello
 @[default_target] lean_lib TlsQuicH3Example
+@[default_target] lean_lib TlsQuicH3Crypto
+@[default_target] lean_lib TlsQuicH3CryptoBase
+@[default_target] lean_lib TlsQuicH3CryptoSignature
+@[default_target] lean_lib TlsQuicH3CryptoValues
+@[default_target] lean_lib TlsQuicH3CryptoCredential
+@[default_target] lean_lib TlsQuicH3CryptoStates
+@[default_target] lean_lib TlsQuicH3CryptoKnown
+@[default_target] lean_lib TlsQuicH3CryptoChecks
+@[default_target] lean_lib TlsQuicH3CryptoFinished
 
 -- R6: quiet_client_position at a position of h3Service.
 @[default_target] lean_lib TlsQuietWalkWitness
