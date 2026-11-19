@@ -44,7 +44,8 @@ what the machine can hold. A configuration is one this engine was built
 from, with tables whose row numbers fit a handle. A clock is below 2^64. A
 message is one the caller can hold as a Rust message (`lower` gives one),
 in a state inside the run limits (`Limits`: the delivery serial has not
-reached its last value). The two queue drains are taken in every state.
+reached its last value, and the Identification stream has the octets of
+one more call). The two queue drains are taken in every state.
 
 **The lowering the closing theorem is counted at** is `lowerAll`: for a spec
 message that some Rust message reads as, one such Rust message. With it
@@ -138,13 +139,20 @@ def Reads {Q S F H : Usize} (s : engine.Ip B Q S F H) (h : engine.Handle)
 
 /-! ## The run limits -/
 
-/-- The machine limits of a run (owner decision 1), as a fact about the
-state: the delivery serial, a 64-bit count of deliveries handed up, has not
-reached its last value. At a million deliveries a second that is about
-584,000 years. Past it the engine refuses a delivery with its state as it
-was. -/
+/-- The machine limits of a run (owner decision 1), as facts about the
+state. `serial`: the delivery serial, a 64-bit count of deliveries handed
+up, has not reached its last value. At a million deliveries a second that
+is about 584,000 years. Past it `Ip::step` refuses a packet with the engine
+as it was. `ids`: the Identification stream has the 32 octets one call can
+draw (`ID_DRAWS` draws of 4) before the end of its keystream, 2^70 octets,
+so 2^65 calls. Past it `fresh_id` returns `None` (`fresh_id_past_end`,
+`Stream::can_draw`) and the send waits with the engine as it was. RFC 6864
+and RFC 7739 put no bound on a host's lifetime; both are machine limits.
+`RunLimits.limits_of_run` shows every run of fewer than 2^64 - 1 calls from
+`Ip::new` stays inside both. -/
 structure Limits {Q S F H : Usize} (s : engine.Ip B Q S F H) : Prop where
   serial : s.next_serial.val + 1 < 2 ^ 64
+  ids : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength
 
 /-! ## One call, both sides -/
 
