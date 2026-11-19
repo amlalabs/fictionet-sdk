@@ -11,6 +11,7 @@ use crate::engine::{
 };
 use crate::options::{echo_options4, options_fault4, route_open4, stamp4, stamps4};
 use crate::types::{Address, END, Held, LinkCast};
+use crate::walk6::payload_length6;
 use crate::wire::{be16, be32, be128, byte_at};
 
 /// The checks after which an IPv4 datagram is silently discarded
@@ -40,13 +41,6 @@ pub(crate) fn well_formed4(p: &[u8]) -> Option<(usize, usize)> {
         return None;
     }
     Some((ihl, total))
-}
-
-/// The packet's IPv6 Payload Length, or the Jumbo Payload length when the
-/// field is zero (`FictionetSpec.Ip.v6PacketPayloadLength`). The engine
-/// takes no Jumbo packets: with a zero field it reads zero.
-fn payload_length6(p: &[u8]) -> usize {
-    be16(p, 4) as usize
 }
 
 /// The ICMP checksum over `bytes`, with the IPv6 pseudo header when
@@ -818,7 +812,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.port_unreachable(row, true)
     }
 
-    /// The checks of `Transition.portUnreachable6` on a held delivery.
+    /// The checks of `Transition.portUnreachable6` on a held delivery: an
+    /// IPv6 packet whose Payload Length, or Jumbo Payload Length when that
+    /// field is zero (RFC 2675 2), is the rest of the packet, addressed to
+    /// this node.
     fn unreachable_ok6(&self, d: &Delivery<B>) -> bool {
         if !d.source.is_v6() {
             return false;
@@ -830,10 +827,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if p[0] >> 4 != 6 {
             return false;
         }
-        if (be16(p, 4) == 0) & (p[6] == 0) {
-            return false;
-        }
-        if 40 + payload_length6(p) != p.len() {
+        if payload_length6(p) != p.len() - 40 {
             return false;
         }
         self.addressed6(be128(p, 8), be128(p, 24))

@@ -14,7 +14,7 @@ use crate::engine::{
     route_tos,
 };
 use crate::options::{pad_options4, put_options4, sendable_options4, strict_route4};
-use crate::send6::write_head6;
+use crate::send6::{jumbo_inserted, send_payload_length6, write_head6};
 use crate::types::{Address, END, Held};
 use crate::wire::{byte_at, put16, put32, put128};
 
@@ -363,7 +363,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         // RFC 2675 2-3: a payload over 65,535 octets goes with a Jumbo
         // option, inserted unless the request brings its own Hop-by-Hop
         // header, which must then name the payload's length.
-        let length = crate::send6::send_payload_length6(r);
+        let length = send_payload_length6(r);
         if length >= 1 << 32 {
             return false;
         }
@@ -1102,10 +1102,19 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// records the probe and goes last (`IpSpec.probeEntry`,
     /// `Machine.putPath`); when its result does not fit, nothing changes.
     /// When it may not go, it goes back up refused (`Transition.probeRefused`).
+    /// A request whose refusal would count past `u64::MAX` is not taken (as
+    /// in `send`, `uncountable`): no probe of it is sendable and no budget
+    /// holds its refusal.
     pub(crate) fn probe(&mut self, request: Send<B>, mtu: u32) -> bool {
+        if uncountable(&request) {
+            return false;
+        }
         let at = self.path_index(&request.source, &request.destination, request.tos);
         if self.probe_sendable(&request, mtu, at) {
-            let head = self.head_of(&request, 0, 0);
+            let mut head = self.head_of(&request, 0, 0);
+            if request.destination.is_v6() & jumbo_inserted(&request) {
+                head.ext6 = Ext6::Jumbo;
+            }
             if !self.transmit(head, request.payload, None, 0) {
                 return false;
             }
@@ -1156,11 +1165,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 self.sendable4(r, s, d, size)
             }
             (Address::V6(s), Address::V6(d)) => {
-                // A Jumbo probe would be 8 octets over its size.
-                if !r.options.is_empty() | (r.payload.len() > 65535) {
+                // The packet on the wire is the probe's size, with the Jumbo
+                // header the send inserts counted (RFC 2675 2-3).
+                if !r.options.is_empty() {
                     return false;
                 }
-                if (size < 40) || (r.payload.len() != size - 40) {
+                if (size < 40) || (send_payload_length6(r) != size - 40) {
                     return false;
                 }
                 self.sendable6(r, s, d, size)

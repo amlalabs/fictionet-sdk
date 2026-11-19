@@ -30,6 +30,7 @@ public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_Rows_get
 public import FictionetEngineIp.Groups.types_Held_is_empty
+public import FictionetEngineIp.Groups.send6_send_payload_length6
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.send_beyond
@@ -303,19 +304,19 @@ def send.Ip.probe_sendable
             let b1 ←
               types.Held.is_empty
                 bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.options
-            let i ←
-              types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-                r.payload
-            if (¬ b1) || (i > 65535#u64)
-            then ok false
-            else
+            if b1
+            then
               if size < 40#u64
               then ok false
               else
+                let i ←
+                  send6.send_payload_length6
+                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
                 let i1 ← size - 40#u64
                 if i != i1
                 then ok false
                 else send.Ip.sendable6 bufferBufferInst self r s d size
+            else ok false
       else ok false
 
 end fictionet_engine_ip

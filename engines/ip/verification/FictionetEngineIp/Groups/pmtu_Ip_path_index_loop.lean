@@ -6,13 +6,17 @@ public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.send6_jumbo_inserted
 public import FictionetEngineIp.Groups.types_Rows_get
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.engine_Ip_blocks_probe
+public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
 public import FictionetEngineIp.Groups.send_options_of_loop
+public import FictionetEngineIp.Groups.send_uncountable
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -81,20 +85,33 @@ def send.Ip.probe
   (self : engine.Ip B Q S F H) (request : engine.Send B) (mtu : Std.U32) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let «at» ←
-    pmtu.Ip.path_index bufferBufferInst self request.source request.destination
-      request.tos
-  let b ← send.Ip.probe_sendable bufferBufferInst self request mtu «at»
+  let b ←
+    send.uncountable bufferBufferInst.coreconvertAsRefSelfSliceU8Inst request
   if b
-  then
-    let head ← send.Ip.head_of bufferBufferInst self request 0#u16 0#u32
-    let (b1, self1) ←
-      send.Ip.transmit bufferBufferInst self head request.payload none 0#u64
+  then ok (false, self)
+  else
+    let «at» ←
+      pmtu.Ip.path_index bufferBufferInst self request.source
+        request.destination request.tos
+    let b1 ← send.Ip.probe_sendable bufferBufferInst self request mtu «at»
     if b1
     then
-      let self2 ← send.Ip.probe_path bufferBufferInst self1 «at» mtu
-      ok (true, self2)
-    else ok (false, self1)
-  else engine.Ip.emit bufferBufferInst self (engine.Output.Refused request)
+      let head ← send.Ip.head_of bufferBufferInst self request 0#u16 0#u32
+      let b2 ← types.Address.is_v6 request.destination
+      let b3 ←
+        send6.jumbo_inserted bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+          request
+      let head1 ←
+        if b2 && b3
+        then ok { head with ext6 := send.Ext6.Jumbo }
+        else ok head
+      let (b4, self1) ←
+        send.Ip.transmit bufferBufferInst self head1 request.payload none 0#u64
+      if b4
+      then
+        let self2 ← send.Ip.probe_path bufferBufferInst self1 «at» mtu
+        ok (true, self2)
+      else ok (false, self1)
+    else engine.Ip.emit bufferBufferInst self (engine.Output.Refused request)
 
 end fictionet_engine_ip

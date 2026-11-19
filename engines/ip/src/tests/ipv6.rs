@@ -312,6 +312,58 @@ fn jumbo_payloads_deliver_the_declared_length_and_reject_invalid_combinations() 
     }
 }
 
+/// `Transition.portUnreachable6`: the transport has no listener for an IPv6
+/// delivery, plain or Jumbo (the Jumbo Payload Length is the length after
+/// the IPv6 header, RFC 2675 2). The delivery is forgotten, its handle
+/// names nothing, and Destination Unreachable code 4 (RFC 4443 3.1) quoting
+/// as much of the packet as fits the minimum MTU goes to its source.
+#[test]
+fn port_unreachable6_takes_plain_and_jumbo_deliveries() {
+    let mut rng = Rng(0x706f_7274_756e_7236);
+    for case in 0..40 {
+        let source = v6_source(&mut rng);
+        let packet = if case % 2 == 0 {
+            let data = rng.sized(0, 1400);
+            let mut datagram = Vec::new();
+            PacketBuilder::ipv6(source, HOST6, 64)
+                .udp(1000, 2000)
+                .write(&mut datagram, &data)
+                .unwrap();
+            datagram
+        } else {
+            let length = 65536 + rng.below(100_000) as usize;
+            let mut body = std::vec![17, 0, 194, 4];
+            body.extend_from_slice(&(length as u32).to_be_bytes());
+            body.extend_from_slice(&rng.bytes(length - 8));
+            let mut packet = ipv6_packet(source, IpNumber(0), &body);
+            packet[4..6].fill(0);
+            packet
+        };
+        let mut e = engine();
+        v6_step(&mut e, Message::Packet6(buf(packet.clone()), false));
+        let held = handles(&mut e);
+        assert_eq!(held.len(), 1);
+        v6_step(&mut e, Message::PortUnreachable6(held[0], false));
+        assert_eq!(e.delivered_at(held[0]), END);
+        assert!(!e.step(Message::PortUnreachable6(held[0], false)));
+        assert!(e.take_received().is_none());
+        assert!(e.emit_icmp());
+        assert_eq!(recount(&mut e), e.storage());
+        let bytes = frame_bytes(&e.take_transmitted().expect("no Port Unreachable frame"));
+        let ip = Ipv6Header::from_slice(&bytes).unwrap().0;
+        let icmp = Icmpv6Slice::from_slice(&bytes[40..]).unwrap();
+        assert!(icmp.is_checksum_valid(ip.source, ip.destination));
+        assert_eq!(icmp.type_u8(), 1);
+        assert_eq!(icmp.code_u8(), 4);
+        assert_eq!(icmp.payload(), &packet[..packet.len().min(1232)]);
+        assert!(bytes.len() <= 1280);
+        assert_eq!(ip.source, HOST6);
+        assert_eq!(&ip.destination, &packet[8..24]);
+        assert!(!e.emit_icmp());
+        assert_eq!(e.storage(), 0);
+    }
+}
+
 /// RFC 2675 3: a Jumbo Payload Length of at most 65,535 is a Parameter
 /// Problem code 0 at the length field, here with a length shorter than the
 /// Hop-by-Hop header that carries it. The engine spec's `walk` checks the
