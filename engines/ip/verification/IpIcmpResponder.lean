@@ -1313,29 +1313,28 @@ theorem mayReport6_not_forbidden (cfg : Config) (p : List UInt8) (lm exempt : Bo
   · rw [notAny] at anycast; cases anycast
 
 /-! ## The Echo Reply and the received datagram (RFC 792; RFC 1122 3.2.2.6) -/
-
 /-- RFC 1122 3.2.2.6: the engine's Echo Reply has the specific-destination
 address as its source, returns the identifier and sequence number with code
-zero, and is not fragmented. "Data received in an ICMP Echo Request MUST be
+zero, and may be fragmented. "Data received in an ICMP Echo Request MUST be
 entirely included in the resulting Echo Reply. However, if sending the Echo
 Reply requires intentional fragmentation that is not implemented, the
-datagram MUST be truncated to maximum transmission size": the data is whole
-when header, ICMP header and data fit the send limit `n`, and otherwise it
-is a prefix that fills the datagram to exactly `n` octets. Without a source
-route in the request the reply goes to the request's source. These are the
-clauses of the protocol spec's `EchoReplyFor` on the reply before it is
-encoded. -/
+datagram MUST be truncated to maximum transmission size": this engine
+fragments its ICMPv4 output, so the data is whole whenever header, ICMP
+header and data fit one IPv4 datagram (65535 octets, RFC 791 3.1), and
+otherwise it is a prefix that fills the datagram to exactly 65535 octets.
+Without a source route in the request the reply goes to the request's
+source. These are the clauses of the protocol spec's `EchoReplyFor` with
+send limit 65535 on the reply before it is encoded and fragmented. -/
 theorem echo4_reply (cfg : Config) (s : Machine) (c : Control) (specific : List UInt8)
     (id sq : BitVec 16) (data : List UInt8) :
     let reply := echoReply4 cfg s c specific id sq data
     let header := 20 + 4 * ((reply.options.length + 3) / 4)
-    let n := min 65535 (emtuS4 cfg s specific reply.destination 0)
-    reply.source = specific ∧ reply.fragment = false ∧ reply.hopLimit = s.ttl ∧
+    reply.source = specific ∧ reply.fragment = true ∧ reply.hopLimit = s.ttl ∧
     ((options4 c.header).find? sourceRoute = none → reply.destination = c.source) ∧
     ∃ kept, reply.message = .v4 (.echoReply 0 id sq kept) ∧
-      (header + 8 + data.length ≤ n → kept = data) ∧
-      (¬ header + 8 + data.length ≤ n →
-        kept <+: data ∧ (header + 8 ≤ n → header + 8 + kept.length = n)) := by
+      (header + 8 + data.length ≤ 65535 → kept = data) ∧
+      (¬ header + 8 + data.length ≤ 65535 →
+        kept <+: data ∧ (header + 8 ≤ 65535 → header + 8 + kept.length = 65535)) := by
   refine ⟨rfl, rfl, rfl, fun none => by simp [echoReply4, returnRoute4, none], _, rfl, ?_, ?_⟩
   · intro fits
     exact List.take_of_length_le (by

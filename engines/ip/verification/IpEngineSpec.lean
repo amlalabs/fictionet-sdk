@@ -2803,15 +2803,18 @@ def EchoSource6 (cfg : Config) (c : Control) (source : List UInt8) : Prop :=
       cfg.anycast6 source = false ∧ unspecified6 source = false ∧ loopback6 source = false
   else source = c.destination
 
-/-- RFC 792 and RFC 1122 3.2.2.6: identifier and sequence are preserved,
-code is zero, and IPv4 data is truncated only to the actual available MTU
-after retaining the complete reflected options. IPv6 data is always intact. -/
-def echoReply4 (cfg : Config) (s : Machine) (c : Control) (source : List UInt8)
+/-- RFC 792 and RFC 1122 3.2.2.6: identifier and sequence are preserved and
+code is zero. "Data received in an ICMP Echo Request MUST be entirely included
+in the resulting Echo Reply"; truncation is allowed only to a host that does
+not fragment, and this engine fragments its ICMPv4 output, so the reply may be
+fragmented and keeps the data whole up to the 65535-octet datagram (RFC 791
+3.1, Total Length), after the complete reflected options. IPv6 data is always
+intact. -/
+def echoReply4 (_cfg : Config) (s : Machine) (c : Control) (source : List UInt8)
     (id sq : BitVec 16) (data : List UInt8) : IcmpOutgoing :=
   let opts := echoOptions4 s c source
-  let dst := (returnRoute4 c).1
-  let room := min 65535 (emtuS4 cfg s source dst 0) - (20 + 4 * ((opts.length + 3) / 4) + 8)
-  ⟨source, dst, 0, s.ttl, opts, .v4 (.echoReply 0 id sq (data.take room)), false⟩
+  let room := 65535 - (20 + 4 * ((opts.length + 3) / 4) + 8)
+  ⟨source, (returnRoute4 c).1, 0, s.ttl, opts, .v4 (.echoReply 0 id sq (data.take room)), true⟩
 
 def echoReply6 (s : Machine) (c : Control) (source : List UInt8)
     (id sq : BitVec 16) (data : List UInt8) : IcmpOutgoing :=
