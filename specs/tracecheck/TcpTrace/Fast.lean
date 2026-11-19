@@ -338,15 +338,6 @@ instance (st : SndState) (fin : Option UInt32) (s : Segment) :
   unfold finPositionAt
   split <;> infer_instance
 
-/-- The checker's in-order scope clause of `SequenceOk`: once ISS is fixed,
-every segment starts at SND.NXT. -/
-def InOrder (st : SndState) (s : Segment) : Prop :=
-  st.iss.isSome = true → TcpSpec.liftSeq (st.nxt.toNat : Int) s.header.seq = st.nxt.toNat
-
-instance (st : SndState) (s : Segment) : Decidable (InOrder st s) := by
-  unfold InOrder
-  infer_instance
-
 /-- No kept segment covers any octet of `s`: for each, the forward distance
 from its start to `s`'s first octet is at least its length, and `s` ends
 before that distance wraps. Checked once per segment instead of a lookup per
@@ -426,14 +417,175 @@ instance (st : SndState) (segs : List Seg) (fin : Option UInt32) (s : Segment) :
   unfold SendFast
   infer_instance
 
-/-- `SequenceOk` with the kept values, its cheap scope clause first. -/
-def SeqFast (st : SndState) (segs : List Seg) (fin : Option UInt32) (s : Segment) : Prop :=
-  InOrder st s ∧ SendFast st segs fin s
+/-- `octetConsistent` with the kept segments. -/
+def octetConsistentFast (segs : List Seg) (s : Segment) (i : Nat) : Prop :=
+  match lookupRev segs (s.firstDataSeq + UInt32.ofNat i) with
+  | some v => s.data.getD i 0 = v
+  | none => True
+
+instance (segs : List Seg) (s : Segment) (i : Nat) : Decidable (octetConsistentFast segs s i) := by
+  unfold octetConsistentFast
+  split <;> infer_instance
+
+/-- Whether a kept segment shares a sequence position with `s`. -/
+def overlaps (s : Segment) (g : Seg) : Bool := !NewRange [g] s
+
+/-- `s`'s data lies inside the data of the kept segment `g`, without wrapping. -/
+def within (s : Segment) (g : Seg) : Prop :=
+  (s.firstDataSeq - g.1).toNat + s.data.length ≤ g.2.1 ∧
+  (s.firstDataSeq - g.1).toNat + s.data.length ≤ g.2.2.length ∧
+  (s.firstDataSeq - g.1).toNat + s.data.length ≤ 4294967296
+
+instance (s : Segment) (g : Seg) : Decidable (within s g) := by
+  unfold within
+  infer_instance
+
+/-- The octet clauses of `octetConsistentFast` for a segment that repeats
+octets sent before. The oldest kept segment it overlaps gives the value of
+every octet it covers (`lookupRev`); when that segment holds all of `s`, the
+octets are compared as one slice instead of one lookup each. A repeated
+segment is most often a retransmission with the boundaries of the first copy. -/
+def OldOctetsFast (segs : List Seg) (s : Segment) : Prop :=
+  match segs.reverse.find? (overlaps s) with
+  | some g =>
+    if within s g then
+      s.data = (g.2.2.drop (s.firstDataSeq - g.1).toNat).take s.data.length
+    else ∀ i ∈ List.range s.data.length, octetConsistentFast segs s i
+  | none => ∀ i ∈ List.range s.data.length, octetConsistentFast segs s i
+
+instance (segs : List Seg) (s : Segment) : Decidable (OldOctetsFast segs s) := by
+  unfold OldOctetsFast
+  split
+  · split <;> infer_instance
+  · infer_instance
+
+theorem slice_iff (a b : List UInt8) (off : Nat) (h : off + a.length ≤ b.length) :
+    a = (b.drop off).take a.length ↔
+      ∀ i ∈ List.range a.length, a.getD i 0 = b.getD (off + i) 0 := by
+  have key : ∀ i < a.length, ((b.drop off).take a.length)[i]? = b[off + i]? := by
+    intro i hi
+    rw [List.getElem?_take_of_lt hi, List.getElem?_drop]
+  constructor
+  · intro e i hi
+    rw [List.mem_range] at hi
+    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, ← key i hi, ← e]
+  · intro hall
+    apply List.ext_getElem?
+    intro i
+    by_cases hi : i < a.length
+    · have hb : off + i < b.length := by omega
+      have := hall i (List.mem_range.mpr hi)
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
+        List.getElem?_eq_getElem hb, Option.getD_some] at this
+      rw [key i hi, List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hb, this]
+    · have ha : a[i]? = none := List.getElem?_eq_none (by omega)
+      have ht : ((b.drop off).take a.length)[i]? = none :=
+        List.getElem?_take_eq_none (Nat.le_of_not_lt hi)
+      rw [ha, ht]
+
+theorem segValue_within {s : Segment} {g : Seg} {i : Nat} (hi : i < s.data.length)
+    (h1 : (s.firstDataSeq - g.1).toNat + s.data.length ≤ g.2.1)
+    (h3 : (s.firstDataSeq - g.1).toNat + s.data.length ≤ 4294967296) :
+    segValue g (s.firstDataSeq + UInt32.ofNat i) =
+      some (g.2.2.getD ((s.firstDataSeq - g.1).toNat + i) 0) := by
+  have hd := sub_add_toNat s.firstDataSeq g.1 i (by omega)
+  unfold segValue
+  rw [hd]
+  exact ite_eq_left (by omega)
+
+theorem segValue_apart {s : Segment} {a : Seg} {i : Nat} (hi : i < s.data.length)
+    (h : (!overlaps s a) = true) : segValue a (s.firstDataSeq + UInt32.ofNat i) = none := by
+  have hn : NewRange [a] s = true := by simpa [overlaps] using h
+  have := lookupRev_new hi [a] hn
+  simpa [lookupRev] using this
+
+theorem lookupSegs_apart {s : Segment} {i : Nat} (hi : i < s.data.length) :
+    ∀ pre : List Seg, (∀ a ∈ pre, (!overlaps s a) = true) →
+      lookupSegs pre (s.firstDataSeq + UInt32.ofNat i) = none
+  | [], _ => rfl
+  | a :: rest, h => by
+    show (segValue a _).or (lookupSegs rest _) = none
+    rw [segValue_apart hi (h a (by simp)),
+      lookupSegs_apart hi rest (fun b hb => h b (by simp [hb]))]
+    rfl
+
+theorem oldOctetsFast_iff (segs : List Seg) (s : Segment) :
+    OldOctetsFast segs s ↔ ∀ i ∈ List.range s.data.length, octetConsistentFast segs s i := by
+  unfold OldOctetsFast
+  split
+  · rename_i g hg
+    split
+    · rename_i hw
+      obtain ⟨h1, h2, h3⟩ := hw
+      obtain ⟨-, pre, bs, heq, hpre⟩ := List.find?_eq_some_iff_append.mp hg
+      rw [slice_iff _ _ _ h2]
+      refine forall_congr' fun i => imp_congr_right fun hi => ?_
+      have hi' := List.mem_range.mp hi
+      have hl : lookupRev segs (s.firstDataSeq + UInt32.ofNat i) =
+          some (g.2.2.getD ((s.firstDataSeq - g.1).toNat + i) 0) := by
+        rw [← List.reverse_reverse segs, lookupRev_reverse, heq, lookupSegs_append,
+          lookupSegs_apart hi' pre hpre]
+        show (none : Option UInt8).or ((segValue g _).or (lookupSegs bs _)) = _
+        rw [segValue_within hi' h1 h3]
+        rfl
+      unfold octetConsistentFast
+      simp only [hl]
+    · exact Iff.rfl
+  · exact Iff.rfl
+
+/-- The octet clauses of `ConsistentOk`, with no lookups for a segment of new
+data and one slice comparison for a segment inside an earlier one. -/
+def OctetsConsistentFast (segs : List Seg) (fin : Option UInt32) (s : Segment) : Prop :=
+  if NewRange segs s then
+    ∀ i ∈ List.range s.data.length, beforeFinAt fin (s.firstDataSeq + UInt32.ofNat i)
+  else
+    OldOctetsFast segs s ∧
+      ∀ i ∈ List.range s.data.length, beforeFinAt fin (s.firstDataSeq + UInt32.ofNat i)
+
+instance (segs : List Seg) (fin : Option UInt32) (s : Segment) :
+    Decidable (OctetsConsistentFast segs fin s) := by
+  unfold OctetsConsistentFast
+  split <;> infer_instance
+
+theorem octetsConsistentFast_iff (segs : List Seg) (fin : Option UInt32) (s : Segment) :
+    OctetsConsistentFast segs fin s ↔ ∀ i ∈ List.range s.data.length,
+      octetConsistentFast segs s i ∧ beforeFinAt fin (s.firstDataSeq + UInt32.ofNat i) := by
+  unfold OctetsConsistentFast
+  split
+  · rename_i hnew
+    refine forall_congr' fun i => imp_congr_right fun hi => ?_
+    have hn := lookupRev_new (List.mem_range.mp hi) segs hnew
+    unfold octetConsistentFast
+    rw [hn]
+    exact ⟨fun h => ⟨trivial, h⟩, fun h => h.2⟩
+  · rw [oldOctetsFast_iff]
+    exact ⟨fun ⟨h1, h2⟩ i hi => ⟨h1 i hi, h2 i hi⟩,
+      fun h => ⟨fun i hi => (h i hi).1, fun i hi => (h i hi).2⟩⟩
+
+/-- `ConsistentOk` with the kept values. -/
+def ConsistentFast (st : SndState) (segs : List Seg) (fin : Option UInt32) (s : Segment) : Prop :=
+  keepAliveForm st s = false → s.header.flags.rst = false →
+    (s.header.flags.syn = true → s.header.flags.fin = false) ∧
+    OctetsConsistentFast segs fin s ∧
+    (s.header.flags.fin = true → finPositionAt st fin s)
 
 instance (st : SndState) (segs : List Seg) (fin : Option UInt32) (s : Segment) :
-    Decidable (SeqFast st segs fin s) := by
-  unfold SeqFast
+    Decidable (ConsistentFast st segs fin s) := by
+  unfold ConsistentFast
   infer_instance
+
+/-- `SequenceOk` with the kept values. -/
+def SeqFast (role : Role) (st : SndState) (segs : List Seg) (fin : Option UInt32) (s : Segment) :
+    Prop :=
+  (s.header.flags.syn = true → st.iss = none ∨ st.iss = some s.header.seq) ∧
+  match role with
+  | .host => SendFast st segs fin s ∧
+      (s.header.flags.syn = false → s.header.flags.rst = false → le32 s.header.seq st.nxt = true)
+  | .peer => ConsistentFast st segs fin s
+
+instance (role : Role) (st : SndState) (segs : List Seg) (fin : Option UInt32) (s : Segment) :
+    Decidable (SeqFast role st segs fin s) := by
+  cases role <;> dsimp only [SeqFast] <;> infer_instance
 
 theorem octet_iff (a : Agreed) (p : List Event) (hp : NoRx p) (s : Segment) (i : Nat) :
     octetOk a p s i ↔ octetFast (sndState a p) (segsOf a p).reverse s i := by
@@ -444,16 +596,39 @@ theorem octet_iff (a : Agreed) (p : List Event) (hp : NoRx p) (s : Segment) (i :
   cases List.find? (fun h => h.seq == s.firstDataSeq + UInt32.ofNat i) (sentOctets a p) <;>
     exact Iff.rfl
 
-theorem seqFast_iff (a : Agreed) (p : List Event) (hp : NoRx p) (s : Segment) :
-    SeqFast (sndState a p) (segsOf a p).reverse (ourFinSeq p) s ↔
-      SendSequenceOk a p s ∧
-        ((sndState a p).iss.isSome = true →
-          TcpSpec.liftSeq ((sndState a p).nxt.toNat : Int) s.header.seq =
-            (sndState a p).nxt.toNat) := by
-  rw [← sequenceClauses_iff, And.comm]
-  unfold SeqFast InOrder SendFast SequenceClauses
+theorem sendFast_iff (a : Agreed) (p : List Event) (hp : NoRx p) (s : Segment) :
+    SendFast (sndState a p) (segsOf a p).reverse (ourFinSeq p) s ↔ SendSequenceOk a p s := by
+  rw [← sequenceClauses_iff]
+  unfold SendFast SequenceClauses
   simp only [octetsFast_iff, octet_iff a p hp]
   exact Iff.rfl
+
+theorem octetConsistent_iff (a : Agreed) (p : List Event) (hp : NoRx p) (s : Segment) (i : Nat) :
+    octetConsistent a p s i ↔ octetConsistentFast (segsOf a p).reverse s i := by
+  unfold octetConsistent octetConsistentFast
+  rw [lookupRev_reverse, ← valueAt_sentOctets a p hp]
+  unfold valueAt
+  cases List.find? (fun h => h.seq == s.firstDataSeq + UInt32.ofNat i) (sentOctets a p) <;>
+    exact Iff.rfl
+
+theorem consistentFast_iff (a : Agreed) (p : List Event) (hp : NoRx p) (s : Segment) :
+    ConsistentFast (sndState a p) (segsOf a p).reverse (ourFinSeq p) s ↔ ConsistentOk a p s := by
+  unfold ConsistentFast ConsistentOk
+  simp only [octetsConsistentFast_iff, octetConsistent_iff a p hp]
+  exact Iff.rfl
+
+theorem seqFast_iff (role : Role) (h : History) (fromClient : Bool) (hp : NoRx (h.side fromClient))
+    (s : Segment) :
+    SeqFast role (sndState sendProjection (h.side fromClient))
+        (segsOf sendProjection (h.side fromClient)).reverse (ourFinSeq (h.side fromClient)) s ↔
+      SequenceOk role h fromClient s := by
+  cases role
+  · unfold SeqFast SequenceOk
+    dsimp only
+    rw [sendFast_iff _ _ hp]
+  · unfold SeqFast SequenceOk
+    dsimp only
+    rw [consistentFast_iff _ _ hp]
 
 /-! ## One side's kept values -/
 
@@ -515,7 +690,8 @@ theorem Side.record_tracks {x : Side} {l : List Event} (h : x.Tracks l) (b : Byt
 def AckFast (h : History) (peer : SndState) (s : Segment) : Prop :=
   s.header.flags.ack = true →
     peer.iss.isSome = true ∧ le32 s.header.ack peer.nxt = true ∧
-      (h.client.length = 1 → h.server.length ≤ 1 → s.header.ack = peer.nxt)
+      (synOnly h.client = true → synOnly h.server = true → s.header.ack = peer.nxt) ∧
+      (s.isSynAck = true → peer.iss.map (· + 1) = some s.header.ack)
 
 instance (h : History) (peer : SndState) (s : Segment) : Decidable (AckFast h peer s) := by
   unfold AckFast
@@ -523,8 +699,9 @@ instance (h : History) (peer : SndState) (s : Segment) : Decidable (AckFast h pe
 
 def SegmentOkFast (c : Capture) (h : History) (own peer : Side) (b : Bytes) (s : Segment) : Prop :=
   let fromClient := s.header.srcPort == c.clientPort
-  Encodes c.net s b ∧ PortsOk c fromClient s ∧ HandshakeOk h fromClient s ∧
-    SeqFast own.snd own.segs own.fin s ∧ AckFast h peer.snd s ∧ OptionsOk h fromClient s
+  let role := c.role fromClient
+  WireOk role c.net s b ∧ PortsOk c fromClient s ∧ HandshakeOk role h fromClient s ∧
+    SeqFast role own.snd own.segs own.fin s ∧ AckFast h peer.snd s ∧ OptionsOk h fromClient s
 
 instance (c : Capture) (h : History) (own peer : Side) (b : Bytes) (s : Segment) :
     Decidable (SegmentOkFast c h own peer b s) := by
@@ -539,13 +716,87 @@ theorem segmentOkFast_iff (c : Capture) (h : History) (own peer : Side) (b : Byt
   obtain ⟨-, hps, -, -⟩ := hp
   unfold SegmentOkFast SegmentOk
   dsimp only
-  rw [hs, hg, hf, seqFast_iff _ _ hn]
-  unfold AckFast AckOk SequenceOk
+  rw [hs, hg, hf, seqFast_iff _ _ _ hn]
+  unfold AckFast AckOk
   rw [hps]
+
+/-- `AbortOk` with the kept values. -/
+def AbortFast (role : Role) (h : History) (fromClient : Bool) (own peer : Side) (s : Segment) :
+    Prop :=
+  let f := s.header.flags
+  (ourSyns (h.side fromClient)).isEmpty = false ∧
+  (ourSyns (h.side (!fromClient))).isEmpty = false ∧
+  (match role with
+   | .host => own.fin = none ∨ peer.fin = none
+   | .peer => own.fin = none) ∧
+  s.header.seq = own.snd.nxt ∧ f.ack = false ∧ f.syn = false ∧
+  f.fin = false ∧ f.urg = false ∧ f.psh = false
+
+instance (role : Role) (h : History) (b : Bool) (own peer : Side) (s : Segment) :
+    Decidable (AbortFast role h b own peer s) := by
+  cases role <;> dsimp only [AbortFast] <;> infer_instance
+
+def ResetOkFast (c : Capture) (h : History) (own peer : Side) (b : Bytes) (s : Segment) : Prop :=
+  let fromClient := s.header.srcPort == c.clientPort
+  let role := c.role fromClient
+  WireOk role c.net s b ∧ PortsOk c fromClient s ∧ AckFast h peer.snd s ∧
+    OptionsOk h fromClient s ∧
+    (AbortFast role h fromClient own peer s ∨ (role = .peer ∧ ReplyResetOk h fromClient s))
+
+instance (c : Capture) (h : History) (own peer : Side) (b : Bytes) (s : Segment) :
+    Decidable (ResetOkFast c h own peer b s) := by
+  unfold ResetOkFast
+  infer_instance
+
+theorem resetOkFast_iff (c : Capture) (h : History) (own peer : Side) (b : Bytes) (s : Segment)
+    (ho : own.Tracks (h.side (s.header.srcPort == c.clientPort)))
+    (hp : peer.Tracks (h.side (!(s.header.srcPort == c.clientPort)))) :
+    ResetOkFast c h own peer b s ↔ ResetOk c h b s := by
+  obtain ⟨-, hs, -, hf⟩ := ho
+  obtain ⟨-, hps, -, hpf⟩ := hp
+  unfold ResetOkFast ResetOk AbortFast AbortOk AckFast AckOk
+  dsimp only
+  rw [hs, hf, hps, hpf]
+  exact Iff.rfl
 
 /-- The sides of a history, told apart by the client port. -/
 def sidesFor (fromClient : Bool) (xc xs : Side) : Side × Side :=
   if fromClient then (xc, xs) else (xs, xc)
+
+/-- `checkTrail` with the sides as the run left them. -/
+def checkTrailFast (c : Capture) (h : History) (xc xs : Side) : List Packet → Bool
+  | [] => true
+  | p :: rest =>
+    let b := p.segmentBytes c.net
+    match decodeFinite c.net b with
+    | .error _ => false
+    | .ok s =>
+      let fromClient := s.header.srcPort == c.clientPort
+      let (own, peer) := sidesFor fromClient xc xs
+      decide (c.role fromClient = .peer) && s.header.flags.rst &&
+        decide (ResetOkFast c h own peer b s) && checkTrailFast c h xc xs rest
+
+theorem checkTrailFast_eq (c : Capture) (h : History) (xc xs : Side) (hc : xc.Tracks h.client)
+    (hs : xs.Tracks h.server) :
+    ∀ ps : List Packet, checkTrailFast c h xc xs ps = checkTrail c h ps
+  | [] => rfl
+  | p :: rest => by
+    simp only [checkTrailFast, checkTrail]
+    cases decodeFinite c.net (p.segmentBytes c.net) with
+    | error e => rfl
+    | ok s =>
+      dsimp only
+      cases hfc : (s.header.srcPort == c.clientPort)
+      · have own : xs.Tracks (h.side false) := hs
+        have peer : xc.Tracks (h.side true) := hc
+        simp only [sidesFor, Bool.false_eq_true, ↓reduceIte]
+        rw [decide_eq_decide.mpr (resetOkFast_iff c h xs xc _ s (by rw [hfc]; exact own)
+          (by rw [hfc]; exact peer)), checkTrailFast_eq c h xc xs hc hs rest]
+      · have own : xc.Tracks (h.side true) := hc
+        have peer : xs.Tracks (h.side false) := hs
+        simp only [sidesFor, ↓reduceIte]
+        rw [decide_eq_decide.mpr (resetOkFast_iff c h xc xs _ s (by rw [hfc]; exact own)
+          (by rw [hfc]; exact peer)), checkTrailFast_eq c h xc xs hc hs rest]
 
 def checkRunFast (c : Capture) : History → Side → Side → List Packet → Bool
   | h, _, _, [] => decide (Finished h)
@@ -556,10 +807,13 @@ def checkRunFast (c : Capture) : History → Side → Side → List Packet → B
     | .ok s =>
       let fromClient := s.header.srcPort == c.clientPort
       let (own, peer) := sidesFor fromClient xc xs
-      decide (SegmentOkFast c h own peer b s) &&
-        checkRunFast c (h.record fromClient b s)
-          (if fromClient then xc.record b s else xc)
-          (if fromClient then xs else xs.record b s) rest
+      if s.header.flags.rst then
+        decide (ResetOkFast c h own peer b s) && checkTrailFast c h xc xs rest
+      else
+        decide (SegmentOkFast c h own peer b s) &&
+          checkRunFast c (h.record fromClient b s)
+            (if fromClient then xc.record b s else xc)
+            (if fromClient then xs else xs.record b s) rest
 
 theorem checkRunFast_eq (c : Capture) :
     ∀ (ps : List Packet) (h : History) (xc xs : Side), xc.Tracks h.client → xs.Tracks h.server →
@@ -574,22 +828,28 @@ theorem checkRunFast_eq (c : Capture) :
       cases hfc : (s.header.srcPort == c.clientPort)
       · have own : xs.Tracks (h.side false) := hs
         have peer : xc.Tracks (h.side true) := hc
-        simp only [sidesFor, Bool.false_eq_true, ite_false]
-        rw [decide_eq_decide.mpr (segmentOkFast_iff c h xs xc _ s (by rw [hfc]; exact own)
-          (by rw [hfc]; exact peer))]
-        congr 1
-        apply checkRunFast_eq c rest
-        · exact hc
-        · exact Side.record_tracks hs _ s
+        simp only [sidesFor, Bool.false_eq_true, ↓reduceIte]
+        by_cases hr : s.header.flags.rst = true
+        · simp only [hr, ↓reduceIte]
+          rw [decide_eq_decide.mpr (resetOkFast_iff c h xs xc _ s (by rw [hfc]; exact own)
+            (by rw [hfc]; exact peer)), checkTrailFast_eq c h xc xs hc hs rest]
+        · simp only [hr, Bool.false_eq_true, ↓reduceIte]
+          rw [decide_eq_decide.mpr (segmentOkFast_iff c h xs xc _ s (by rw [hfc]; exact own)
+            (by rw [hfc]; exact peer))]
+          congr 1
+          exact checkRunFast_eq c rest _ xc _ hc (Side.record_tracks hs _ s)
       · have own : xc.Tracks (h.side true) := hc
         have peer : xs.Tracks (h.side false) := hs
-        simp only [sidesFor, ite_true]
-        rw [decide_eq_decide.mpr (segmentOkFast_iff c h xc xs _ s (by rw [hfc]; exact own)
-          (by rw [hfc]; exact peer))]
-        congr 1
-        apply checkRunFast_eq c rest
-        · exact Side.record_tracks hc _ s
-        · exact hs
+        simp only [sidesFor, ↓reduceIte]
+        by_cases hr : s.header.flags.rst = true
+        · simp only [hr, ↓reduceIte]
+          rw [decide_eq_decide.mpr (resetOkFast_iff c h xc xs _ s (by rw [hfc]; exact own)
+            (by rw [hfc]; exact peer)), checkTrailFast_eq c h xc xs hc hs rest]
+        · simp only [hr, Bool.false_eq_true, ↓reduceIte]
+          rw [decide_eq_decide.mpr (segmentOkFast_iff c h xc xs _ s (by rw [hfc]; exact own)
+            (by rw [hfc]; exact peer))]
+          congr 1
+          exact checkRunFast_eq c rest _ _ xs (Side.record_tracks hc _ s) hs
 
 /-- `Conforms` decided by the kept-values run. -/
 instance (priority := high) fastConforms (c : Capture) : Decidable (Conforms c) :=
