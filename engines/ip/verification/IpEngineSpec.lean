@@ -2,6 +2,7 @@ import Std
 import IpProtoSpec
 import StackBoundary
 import Admission
+import AddressesRoutes
 
 /-!
 # Host IP, ICMP and path MTU discovery
@@ -469,6 +470,9 @@ structure Config.Valid (cfg : Config) : Prop where
 
 namespace Interface
 
+/-- An IPv4 address as the protocol spec reads it. -/
+def addr4 (a : List UInt8) : BitVec 32 := BitVec.ofNat 32 (FictionetSpec.Ip.beNat a 0 4)
+
 /-- The protocol's IPv6 recognition profile is the engine's configured
 option and upper-layer services, including their first-header sizes. -/
 def protocolConfig6 (cfg : Config) : FictionetSpec.Ip.Ipv6Config :=
@@ -477,6 +481,8 @@ def protocolConfig6 (cfg : Config) : FictionetSpec.Ip.Ipv6Config :=
     upperHeaderLen := cfg.upperHeader }
 
 end Interface
+
+open Interface (addr4)
 
 /-! ## IPv4 addresses (RFC 1122 3.2.1.3) -/
 
@@ -2355,12 +2361,23 @@ def Usable (cfg : Config) (s : Machine) (ipv6 : Bool) (g : List UInt8) : Prop :=
   g ∈ gateways cfg ipv6 ∧
     (s.failedGateway ipv6 g = false ∨ ∀ g' ∈ gateways cfg ipv6, s.failedGateway ipv6 g' = true)
 
-/-- An IPv4 destination sent straight to the link. RFC 1122 3.3.1.1: one on a
-connected network (`connected4`, which includes the directed broadcasts of the
-connected networks), and "For a limited broadcast or a multicast address, simply
-pass the datagram to the link layer". -/
+/-- An IPv4 destination sent straight to the link. RFC 3927 2.6.2:
+"the sender MUST ARP for the destination address and then send its packet
+directly to the destination on the same physical link". A link-local source
+likewise requires direct delivery. RFC 1122 3.3.1.1 also sends connected
+networks (`connected4`, including their directed broadcasts) directly, and
+"For a limited broadcast or a multicast address, simply pass the datagram to
+the link layer". -/
 def direct4 (cfg : Config) (source destination : List UInt8) : Bool :=
-  limited4 destination || multicast4 destination || connected4 cfg source destination
+  AddressesRoutes.MustSendDirect4 (addr4 source) (addr4 destination) ||
+    limited4 destination || multicast4 destination || connected4 cfg source destination
+
+/-- RFC 791 3.1 requires each Strict Source Route hop to be directly
+reachable. RFC 3927 2.6.2 requires direct delivery when either endpoint is
+link-local, independently of the configured connected networks. -/
+def reachable4 (cfg : Config) (source destination : List UInt8) : Bool :=
+  AddressesRoutes.MustSendDirect4 (addr4 source) (addr4 destination) ||
+    connected4 cfg source destination
 
 /-- An IPv6 destination sent straight to the link. RFC 4861 5.2: "If the
 destination is on-link, the next-hop address is the same as the packet's
@@ -2394,6 +2411,15 @@ inductive NextHop (cfg : Config) (s : Machine) (ipv6 : Bool) (source destination
       (absent : s.route ipv6 destination tos = none) (usable : Usable cfg s ipv6 g) :
       NextHop cfg s ipv6 source destination tos g
         (s.routes ++ [⟨ipv6, destination, routeTos ipv6 tos, g⟩])
+
+theorem linkLocal_nextHop {cfg : Config} {s : Machine} {src dst hop : List UInt8}
+    {t : Nat} {rs : List Route}
+    (localEnd : AddressesRoutes.MustSendDirect4 (addr4 src) (addr4 dst) = true)
+    (h : NextHop cfg s false src dst t hop rs) : hop = dst ∧ rs = s.routes := by
+  have here : direct cfg false src dst = true := by simp [direct, direct4, localEnd]
+  cases h <;> simp_all
+
+#print axioms linkLocal_nextHop
 
 /-- A next hop exists. With no gateway and no route, a remote destination
 cannot be reached, and the send is refused. -/
@@ -2548,7 +2574,7 @@ def Sendable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   (∀ v, req.hopLimit = some v → 0 < v ∧ v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
   req.options.length ≤ 40 ∧ SendOptions4 s req ∧
   ((optionList 40 req.options).any (fun o => byteAt o 0 == 137) = true →
-    connected4 cfg req.source req.destination = true) ∧
+    reachable4 cfg req.source req.destination = true) ∧
   (optionList 40 req.options).all (fun o => byteAt o 0 != 136) = true ∧
   20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤
     min (emtuS4 cfg s req.source req.destination req.tos) 65535 ∧
@@ -2970,7 +2996,7 @@ def IcmpRoute (cfg : Config) (s : Machine) (o : IcmpOutgoing)
     (hop : List UInt8) (routes : List Route) : Prop :=
   NextHop cfg s o.ipv6 o.source o.destination o.tos hop routes ∧
   (o.ipv6 = false ∧ (optionList 40 o.options).any (fun p => byteAt p 0 == 137) = true →
-    connected4 cfg o.source o.destination = true) ∧
+    reachable4 cfg o.source o.destination = true) ∧
   (o.ipv6 = false → thisNetwork4 o.destination = false ∧ loopback4 o.destination = false)
 
 def IcmpOutgoing.request (o : IcmpOutgoing) (payload : List UInt8) : Send :=
@@ -5439,9 +5465,6 @@ what the engine accepts as addressed to it, the protocol spec's host contract
 accepts, and every implementation that meets `Obligations` keeps a used
 Identification taken for its whole lifetime.
 -/
-
-/-- An IPv4 address as the protocol spec reads it. -/
-def addr4 (a : List UInt8) : BitVec 32 := BitVec.ofNat 32 (FictionetSpec.Ip.beNat a 0 4)
 
 theorem natBytes_addr4 (a : List UInt8) (h : a.length = 4) : natBytes 4 (addr4 a).toNat = a := by
   match a, h with
