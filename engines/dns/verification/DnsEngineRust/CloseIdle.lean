@@ -69,7 +69,55 @@ theorem idleOf_val {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
     | some m => simp [connView, hc, hs]
   · simp [connView, hc]
 
-/-- The branch at the top of `close_if_idle`, folded into `idleOf`. -/
+/-- `wake::Dns::idle_ms` is `idleOf`. -/
+theorem idle_ms_spec (st : Dns B L S A C Q P X) (row : Connection) :
+    wake.Dns.idle_ms st row.client = ok (idleOf st row) := by
+  unfold wake.Dns.idle_ms idleOf
+  cases row.client
+  · cases st.server_idle <;> rfl
+  · rfl
+
+/-- `wake::Dns::outstanding`: the spec's `outstanding` of connection
+`key`, read in the engine's queues (which go round once and keep their
+order) and its lookups. -/
+theorem outstanding_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (key : U64) :
+    ∃ (b : Bool) (q : fictionet_core.queue.Queue (Queued B) Q)
+      (qa : fictionet_core.queue.Queue (Asked B) Q),
+      wake.Dns.outstanding st key = ok (b, { st with output := q, asked := qa }) ∧
+      b = ((s.asked.any fun a => a.route == .tcp key.val) ||
+        (s.lookups.any fun p => p.attempts.any fun a => a.route == .tcp key.val) ||
+        s.output.any (DnsEngine.Output.uses key.val)) ∧
+      Rel cfg { st with output := q, asked := qa } s := by
+  obtain ⟨zs, hz, hask⟩ := h.asked
+  have hzs : zs.any (fun a => (askedView a).route == .tcp key.val) =
+      s.asked.any (fun a => a.route == .tcp key.val) := by
+    rw [hask, List.any_map]; rfl
+  obtain ⟨qa, runa, hqa⟩ := queue_any_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked B)
+    key st.asked (fun a => (askedView a).route == .tcp key.val) (uses_asked_test key) zs hz
+  have ha : Rel cfg { st with asked := qa } s := { h with asked := ⟨zs, hqa, hask⟩ }
+  obtain ⟨xs, hx, hs, hl⟩ := h.output
+  have hxs : xs.any (fun o => (outView cfg st.lookups.rows o).uses key.val) =
+      s.output.any (DnsEngine.Output.uses key.val) := by
+    rw [hs, List.any_map]; rfl
+  obtain ⟨q', runq, hq'⟩ := queue_any_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B)
+    key st.output (fun o => (outView cfg st.lookups.rows o).uses key.val)
+    (uses_test st.lookups.rows key) xs hx
+  have hlook := lookups_onTcp_spec h key
+  cases hb0 : s.asked.any (fun a => a.route == .tcp key.val) with
+  | true =>
+    exact ⟨true, st.output, qa, by simp [wake.Dns.outstanding, runa, hzs, hb0], by simp, ha⟩
+  | false =>
+  cases hb : (s.lookups.any fun p => p.attempts.any fun a => a.route == .tcp key.val) with
+  | true =>
+    exact ⟨true, st.output, qa, by simp [wake.Dns.outstanding, runa, hzs, hb0, hlook, hb],
+      by simp, ha⟩
+  | false =>
+    exact ⟨s.output.any (DnsEngine.Output.uses key.val), q', qa,
+      by simp [wake.Dns.outstanding, runa, hzs, hb0, hlook, hb, runq, hxs],
+      by simp, { ha with output := ⟨xs, hq', hs, hl⟩ }⟩
+
+/-- The branch at the top of `close_if_idle`, through `idle_ms`. -/
 theorem close_if_idle_unfold (st : Dns B L S A C Q P X) (at' : Usize) (hat : at'.val < C.val) :
     tick.Dns.close_if_idle st at' =
       (let row := st.connections.val[at'.val]'(by rw [array_length]; exact hat)
@@ -78,32 +126,18 @@ theorem close_if_idle_unfold (st : Dns B L S A C Q P X) (at' : Usize) (hat : at'
         let i ← st.now - idleOf st row
         if row.activity > i then ok (false, st)
         else do
-          let (b0, qa) ← table.queue_any
-            (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked B) st.asked row.key
-          if b0 then ok (false, { st with asked := qa })
+          let (b, st1) ← wake.Dns.outstanding st row.key
+          if b then ok (false, st1)
           else
-          let b ← slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
-            (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S A) st.lookups row.key
-          if b then ok (false, { st with asked := qa })
-          else
-            let (b1, q) ← table.queue_any
-              (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B) st.output row.key
-            if b1 then ok (false, { st with output := q, asked := qa })
-            else
-              let (i1, a) ← table.remove Connection.Insts.CoreMarkerCopy
-                table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection
-                st.connections st.connection_count row.key
-              let st1 ← Dns.enqueue
-                { st with connection_count := i1, output := q, asked := qa, connections := a }
-                (Queued.Close row.key)
-              ok (true, st1)) := by
+            let (i1, a) ← table.remove Connection.Insts.CoreMarkerCopy
+              table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection
+              st1.connections st1.connection_count row.key
+            let st2 ← Dns.enqueue { st1 with connection_count := i1, connections := a }
+              (Queued.Close row.key)
+            ok (true, st2)) := by
   have hnot : ¬ (at' >= C) := by scalar_tac
-  rcases st with ⟨now, cc, oc, cr, draw, si, out, asked, nh, config, lookups, rtts, conns, opening⟩
-  simp only [tick.Dns.close_if_idle, hnot, ↓reduceIte, index_ok conns at' hat, bind_ok]
-  unfold idleOf
-  cases hc : (conns.val[at'.val]'(by rw [array_length]; exact hat)).client
-  · cases si <;> simp [hc]
-  · simp [hc]
+  simp only [tick.Dns.close_if_idle, hnot, ↓reduceIte, index_ok st.connections at' hat, bind_ok,
+    idle_ms_spec]
 
 /-- The spec's `idleDue` of a connection row, in the engine's terms: no
 question is held on it, no lookup has a transmission on it, no queued
@@ -169,17 +203,9 @@ theorem close_if_idle_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
   have hC : at'.val < C.val := Nat.lt_of_lt_of_le hat h.connectionCount
   have hget := connection_at h at' hat hC
   have hdue := idleDue_view h (st.connections.val[at'.val]'(by rw [array_length]; exact hC))
-  have hlook := lookups_onTcp_spec h (st.connections.val[at'.val]'(by rw [array_length]; exact hC)).key
   rw [close_if_idle_unfold st at' hC]
-  generalize hrow : st.connections.val[at'.val]'(by rw [array_length]; exact hC) = row at hget hdue hlook
+  generalize hrow : st.connections.val[at'.val]'(by rw [array_length]; exact hC) = row at hget hdue
   simp only []
-  obtain ⟨xs, hx, hs, hl⟩ := h.output
-  have hxs : xs.any (fun o => (outView cfg st.lookups.rows o).uses row.key.val) =
-      s.output.any (DnsEngine.Output.uses row.key.val) := by
-    rw [hs, List.any_map]; rfl
-  obtain ⟨q', runq, hq'⟩ := queue_any_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B)
-    row.key st.output (fun o => (outView cfg st.lookups.rows o).uses row.key.val)
-    (uses_test st.lookups.rows row.key) xs hx
   have nope : false ≠ true := by decide
   refine ⟨connView row, ?_⟩
   by_cases hgt : st.now.val < (idleOf st row).val
@@ -199,37 +225,17 @@ theorem close_if_idle_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
     · simp [hdue, hn]
   have hact' : ¬ row.activity > i := by scalar_tac
   have hle : row.activity.val + (idleOf st row).val ≤ st.now.val := by omega
-  obtain ⟨zs, hz, hask⟩ := h.asked
-  have hzs : zs.any (fun a => (askedView a).route == .tcp row.key.val) =
-      s.asked.any (fun a => a.route == .tcp row.key.val) := by
-    rw [hask, List.any_map]; rfl
-  obtain ⟨qa, runa, hqa⟩ := queue_any_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked B)
-    row.key st.asked (fun a => (askedView a).route == .tcp row.key.val) (uses_asked_test row.key)
-    zs hz
-  have ha : Rel cfg { st with asked := qa } s := { h with asked := ⟨zs, hqa, hask⟩ }
-  cases hb0 : s.asked.any (fun a => a.route == .tcp row.key.val) with
-  | true =>
-    refine ⟨false, { st with asked := qa }, hget, ?_, ?_, fun e => absurd e nope, fun _ => ha⟩
-    · simp [hgt', hi, hact, hact', runa, hzs, hb0]
-    · simp [hdue, hb0]
-  | false =>
-  cases hb : (s.lookups.any fun p => p.attempts.any fun a => a.route == .tcp row.key.val) with
-  | true =>
-    refine ⟨false, { st with asked := qa }, hget, ?_, ?_, fun e => absurd e nope, fun _ => ha⟩
-    · simp [hgt', hi, hact, hact', runa, hzs, hb0, hlook, hb]
-    · simp [hdue, hb0, hb]
-  | false =>
-  have hao : Rel cfg { st with output := q', asked := qa } s :=
-    { ha with output := ⟨xs, hq', hs, hl⟩ }
-  cases hb1 : s.output.any (DnsEngine.Output.uses row.key.val) with
+  obtain ⟨b, q', qa, runo, hb, hao⟩ := outstanding_spec h row.key
+  cases b with
   | true =>
     refine ⟨false, { st with output := q', asked := qa }, hget, ?_, ?_, fun e => absurd e nope,
       fun _ => hao⟩
-    · simp [hgt', hi, hact, hact', runa, hzs, hb0, hlook, hb, runq, hxs, hb1]
-    · simp [hdue, hb0, hb, hb1]
+    · simp [hgt', hi, hact, hact', runo]
+    · rw [hdue, ← hb]; rfl
   | false =>
   have hout : DnsEngine.outstanding s (connView row) = false := by
-    simp [DnsEngine.outstanding, connView, hb0, hb, hb1]
+    simp only [DnsEngine.outstanding, connView]
+    exact hb.symm
   obtain ⟨k, rows', runr, hk, htc⟩ := remove_spec Connection.Insts.CoreMarkerCopy
     table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection row.key
     (fun x => decide (x.key = row.key)) (keyIs_test row.key) st.connections st.connection_count
@@ -239,16 +245,15 @@ theorem close_if_idle_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
     quiet_close_rel hao row hout k rows' hk htc
   have room : ∀ ys, QueueProofs.Holds q' ys → ys.length < Q.val := by
     intro ys hy
-    have := QueueProofs.holds_unique q' ys xs hy hq'
-    subst this
-    have hr := retained_eq h ys hx
+    have hr := retained_eq hao ys hy
+    dsimp only at hr
     have := h.capQ
     omega
   obtain ⟨q'', runq', hq''⟩ := enqueue_spec h2 (.Close row.key) trivial room
   refine ⟨true, { st with connection_count := k, output := q'', asked := qa, connections := rows' },
     hget, ?_, ?_, fun _ => ?_, fun e => absurd e.symm nope⟩
-  · simp [hgt', hi, hact, hact', runa, hzs, hb0, hlook, hb, runq, hxs, hb1, runr, runq']
-  · simp [hdue, hb0, hb, hb1, hle]
+  · simp [hgt', hi, hact, hact', runo, runr, runq']
+  · rw [hdue, ← hb]; simp [hle]
   · simpa [closeOne, outView, connView] using hq''
 
 /-- The live connections are the spec's. -/

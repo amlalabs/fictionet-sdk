@@ -38,9 +38,10 @@ public import FictionetEngineDns.Groups.names_Name_ROOT
 public import FictionetEngineDns.Groups.table_queue_any_loop
 public import FictionetEngineDns.Groups.table_OnTcp
 public import FictionetEngineDns.Groups.table_Uses
+public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
+public import FictionetEngineDns.Groups.wake_Dns_idle_ms
 public import FictionetEngineDns.Groups.table_KeyIs
 public import FictionetEngineDns.Groups.table_remove_loop
-public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
 public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.tick_OpenChoice
 public import FictionetEngineDns.Groups.tick_Config_source_for_loop
@@ -142,3 +143,7 @@ public import FictionetEngineDns.Groups.slots_shift_down_loop
 public import FictionetEngineDns.Groups.server_ServerAction
 public import FictionetEngineDns.Groups.server_Dns_server_size_ok
 public import FictionetEngineDns.Groups.server_Dns_keep_question
+public import FictionetEngineDns.Groups.wake_earlier
+public import FictionetEngineDns.Groups.wake_next_to_loop
+public import FictionetEngineDns.Groups.wake_Dns_connections_wake_loop
+public import FictionetEngineDns.Groups.wake_Dns_lookup_wake
