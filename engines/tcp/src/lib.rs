@@ -267,14 +267,14 @@ fn valid_retries(c: &Config) -> bool {
         if r2 < 100000 {
             return false;
         }
-        if !retry_below(c.initial_rto, c.ceiling, c.r1, r2) {
+        if !retry_below(c.initial_rto as u128, c.ceiling, c.r1, r2) {
             return false;
         }
     }
     if c.r2_syn < 180000 {
         return false;
     }
-    if !retry_below(c.initial_rto, c.ceiling, c.r1, c.r2_syn) {
+    if !retry_below(c.initial_rto as u128, c.ceiling, c.r1, c.r2_syn) {
         return false;
     }
     if c.granularity == 0 {

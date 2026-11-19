@@ -29,8 +29,7 @@ public import FictionetEngineTcp.Groups.rules_Tcp_set_reports
 public import FictionetEngineTcp.Groups.rules_Tcp_set_keep_alive
 public import FictionetEngineTcp.Groups.rules_Tcp_acknowledgment
 public import FictionetEngineTcp.Groups.rules_Tcp_set_user_timeout
-public import FictionetEngineTcp.Groups.rules_Tcp_set_syn_timeout
-public import FictionetEngineTcp.Groups.rules_Tcp_set_thresholds
+public import FictionetEngineTcp.Groups.rules_Tcp_retries_below
 public import FictionetEngineTcp.Groups.rules_Tcp_set_nagle
 public import FictionetEngineTcp.Groups.rules_Tcp_reject_request
 public import FictionetEngineTcp.Groups.rules_syn_state
