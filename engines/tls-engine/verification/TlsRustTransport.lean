@@ -290,11 +290,11 @@ theorem tick_overflow_refused {P : Type} {T : Usize}
     (rep : Represents live proto cfg rust spec) (elapsed : U64)
     (overflow : U64.max < rust.now_ms.val + elapsed.val) :
     TransportSessionEN.tick rust elapsed = ok (false, rust) ∧
-      ∀ target, ¬ TlsEngine.Transition w k cfg spec (.input (.tick elapsed.val)) .silent target := by
+      ∀ observation target, ¬ TlsEngine.Transition w k cfg spec (.input (.tick elapsed.val)) observation target := by
   refine ⟨tick_clock_refuses rust elapsed overflow, ?_⟩
   have clock := rep.2.2.1.1
   have limit : U64.max + 1 = TlsEngine.clockLimit := by rw [U64.max_eq]; decide
-  intro target moved
+  intro observation target moved
   cases moved with
   | input before _ _ _ _ step _ =>
     have fits := (TlsEngine.Step.tick_iff (w := w) (k := k) (cfg := cfg)).mp ⟨_, _, step⟩

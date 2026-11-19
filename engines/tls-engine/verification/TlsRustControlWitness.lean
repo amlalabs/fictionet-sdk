@@ -1202,6 +1202,122 @@ theorem protected_close_receive_witness :
 
 #print axioms protected_close_receive_witness
 
+private abbrev EarlyAlertSession := Session (Connection Own (write.Write Bool (read.Read Bool Unit))) Unit 4#usize
+private abbrev EarlyAlertMachine := ReadHeader.Endpoint Own Bool Unit Unit Unit 4#usize 16#usize
+private def earlyAlertConfig : TlsEngine.Config := { config with side := .server }
+private def earlyAlertState : TlsEngine.State :=
+  let initial := (TlsEngine.initial earlyAlertConfig).connection
+  { initial with
+    phase := .serverAuth
+    suite := 0x1301
+    earlyOffered := true
+    earlyAccepted := true
+    earlyRead := some ⟨.early, [], 0⟩ }
+private noncomputable def earlyAlertCrypto : TlsEngine.Crypto :=
+  { crypto with aeadOpen := fun _ _ _ _ _ => none }
+
+/-- A staged server with accepted early data processes a padded alert
+rejected by its installed early key. Public translated preview takes the
+bad_record_mac termination and keeps its reusable storage. -/
+theorem early_bad_mac_receive_witness :
+    let wire : fictionet_core.piece.Piece Own := ⟨ReadBody.alertWire, 0#usize, 9#usize⟩
+    ∃ (session : EarlyAlertSession) (start next : EarlyAlertMachine)
+      (scratch reuse : read.RecordScratch) (frame : Tls.Bytes),
+      Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) ∧
+      read.RecordScratch.new = ok scratch ∧
+      read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record ReadBody.trialAead
+        sliceRef start wire scratch = ok (.Taken reuse, next) ∧
+      reuse.bytes.length = scratch.bytes.length ∧ next.read = .Failed ∧
+      TlsEngine.Transition codec earlyAlertCrypto earlyAlertConfig ⟨earlyAlertState, []⟩
+        (.input (.record (bytes ReadBody.alertWire))) .silent
+        ⟨TlsEngine.erase earlyAlertState, [.wire frame, .log 20, .failed 20, .closeWrite]⟩ := by
+  dsimp only
+  let wire : fictionet_core.piece.Piece Own := ⟨ReadBody.alertWire, 0#usize, 9#usize⟩
+  let raw : Tls.TLSPlaintext := ⟨23, 771, [1, 0, 21, 0]⟩
+  let spec : TlsEngine.Endpoint := ⟨earlyAlertState, []⟩
+  obtain ⟨rx, header, result, accepts, earlyKey, framed, inspected, rfl⟩ := ReadBody.early_bad_mac_witness
+  obtain ⟨cache, _, empty⟩ := setupTickets
+  let session : EarlyAlertSession := ⟨⟨⟨.Server, none, false, false, false⟩, initialExporters,
+    ⟨.Plaintext, false, rx, .Unavailable⟩⟩, cache⟩
+  let rest : write.Write Bool (read.Read Bool Unit) → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun state cache c => cache.len.val = c.tickets.length ∧
+      (state.state.early = .Accepted ↔ c.earlyAccepted = true) ∧ state.state.early_key.isSome = c.earlyRead.isSome
+  obtain ⟨queue, createdQueue, holds⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
+  let start : EarlyAlertMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
+  have built : Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) := by
+    simp [Transport.new, SendCursor.new, createdQueue, start]
+  have rep : Related view rest fixtureEffect earlyAlertConfig start spec :=
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, fun h => (Bool.noConfusion h), fun h => (h rfl).elim⟩,
+      empty, ⟨fun _ => rfl, fun _ => accepts⟩, earlyKey⟩, [], holds, rfl, TransportProofs.cursor_starts _⟩
+  have viewed : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef wire =
+      ok ReadBody.alertWire := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, wire,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, ReadBody.alertWire]
+  have decoded : TlsEngine.decodeRecord (bytes ReadBody.alertWire) = .ok raw := by decide +kernel
+  obtain ⟨observed, ran, agrees, measured⟩ := TableProofs.ok_of_spec (decode_agrees ReadBody.alertWire)
+  have parsed : observed = .Ok header := by simpa only [Result.ok.injEq] using ran.symm.trans framed
+  subst observed
+  have kind : header.kind = 23#u8 := (ReadHeader.kind_eq _ _).mp
+    (congrArg Tls.TLSPlaintext.ctype (Except.ok.inj (agrees.trans decoded)))
+  have width : header.length = 4#usize := UScalar.eq_of_val_eq (measured _ rfl)
+  have intake : read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open
+      ReadBody.trialAead sliceRef start wire = ok (.Body header wire, start) := by
+    simp [read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_before_open,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_before_server_hello,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header,
+      read.TransportSessionConnectionBWriteAReadPTOutputN.content_header_fault,
+      write.TransportSessionConnectionBWritePTOutputN.receive_record_prefix,
+      write.TransportSessionConnectionBWritePTOutputN.receive_compatibility,
+      write.TransportSessionConnectionBWritePTOutputN.receive_envelope,
+      control.TransportSessionConnectionPTOutputN.frame_record,
+      control.TransportSessionConnectionPTOutputN.admit_record, Progress.reads_records,
+      Transport.read_state, Transport.live_mut, start, session, viewed, framed,
+      read.Read.header_fault, read.Read.protection, read.header_fault, read.Read.skip_before_server_hello,
+      accepts, earlyKey, kind, width, record.CIPHERTEXT_LIMIT]
+  have aead : TlsEngine.AeadServicesOk earlyAlertCrypto :=
+    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have recordServices : TlsEngine.RecordServicesOk codec earlyAlertCrypto :=
+    ⟨services.recordBytes, services.header, services.expandLength, services.hashLength,
+      services.hmacLength, services.nonceParameters, services.suiteHash⟩
+  obtain ⟨next, out, abort, transition, related⟩ := Alerts.abort_agrees codec earlyAlertCrypto
+    recordServices aead ReadBody.trialAead 20#u8 rep rfl (by rfl)
+  have effects : ∃ frame, out = [.wire frame, .log 20, .failed 20, .closeWrite] := by
+    cases transition with
+    | alert _ _ frame _ _ => exact ⟨frame, rfl⟩
+    | closed _ closed => exact (Bool.noConfusion closed)
+    | exhausted _ protected_ _ => exact (protected_ rfl).elim
+  obtain ⟨sent, rfl⟩ := effects
+  have failed : next.read = .Failed := by
+    have phase := related.2.2.1.2
+    cases status : next.read with
+    | Failed => rfl
+    | Open | Closed => simp only [status] at phase; cases phase.1
+  have checks : TlsEngine.Good (TlsEngine.recordChecks earlyAlertConfig earlyAlertState raw) := by
+    simp [TlsEngine.Good, TlsEngine.recordChecks, TlsEngine.readTraffic, earlyAlertConfig, earlyAlertState,
+      TlsEngine.initial, raw]
+  have neverSkip : ¬ TlsEngine.Skippable earlyAlertConfig earlyAlertState raw := fun possible =>
+    Bool.noConfusion possible.2.2.1
+  have received := TlsEngine.ReceiveRecord.badMac (w := codec) (k := earlyAlertCrypto) (cfg := earlyAlertConfig)
+    earlyAlertState _ raw TlsEngine.HandshakeExample.info _ checks rfl rfl (by decide) neverSkip rfl transition
+  have step := TlsEngine.Step.receive earlyAlertState _ (bytes ReadBody.alertWire) raw _ rfl rfl
+    (by intro h; cases h.1) decoded received
+  have moved : TlsEngine.Transition codec earlyAlertCrypto earlyAlertConfig spec
+      (.input (.record (bytes ReadBody.alertWire))) .silent
+      ⟨TlsEngine.erase earlyAlertState, [.wire sent, .log 20, .failed 20, .closeWrite]⟩ :=
+    .input _ _ [] _ _ step (by change 4 ≤ 16; decide)
+  obtain ⟨scratch, createdScratch, size⟩ := TableProofs.ok_of_spec RecordPreview.new_has_room
+  obtain ⟨reuse, aborted, reused⟩ := RecordPreview.preview_fatal ReadBody.trialAead sliceRef start next session
+    rfl header wire ReadBody.alertWire viewed scratch (by have small : ReadBody.alertWire.length = 9 := rfl; omega)
+    20#u8 ReadBody.alertWire inspected abort
+  refine ⟨session, start, next, scratch, reuse, sent, built, createdScratch, ?_, reused, failed, moved⟩
+  change read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record ReadBody.trialAead
+    sliceRef start wire scratch = _
+  simp [read.TransportSessionConnectionBWriteAReadPTOutputN.preview_record, intake, aborted]
+
+#print axioms early_bad_mac_receive_witness
+
 /-- The engine checks still permit a reserved CertificateVerify algorithm
 when its symbolic crypto provider accepts it. RFC 8701 section 3.1 forbids
 that selection independently of the verification provider. -/

@@ -175,6 +175,26 @@ theorem new_has_room : RecordScratch.new ⦃ scratch => scratch.bytes.length = 1
     0#u8 16645#usize rfl)
   simp [alloc, count]
 
+/-- A checked fatal record in preview storage performs the checked abort
+and returns reusable scratch of the same size. -/
+theorem preview_fatal {A B S P E : Type} {T N : Usize} (inst : Aead A)
+    (reader : core.convert.AsRef B (Slice U8)) (rust next : Endpoint B A S P E T N)
+    (session : Session (control.Connection B (Write A (Read A S))) P T)
+    (opened : rust.read = .Open session) (header : Header) (wire : Piece B)
+    (visible : Slice U8) (viewed : Piece.Insts.CoreConvertAsRefSliceU8.as_ref reader wire = ok visible)
+    (scratch : RecordScratch) (room : visible.length ≤ scratch.bytes.length)
+    (code : U8) (edited : Slice U8)
+    (inspect : Read.inspect_body inst session.state.state.state header visible = ok (.Fatal code, edited))
+    (aborted : TransportSessionConnectionBWritePTOutputN.abort inst rust code = ok (true, next)) :
+    ∃ reuse, TransportSessionConnectionBWriteAReadPTOutputN.preview_checked_body inst reader rust header wire scratch =
+      ok (.Taken reuse, next) ∧ reuse.bytes.length = scratch.bytes.length := by
+  obtain ⟨region, back, indexed, copy, returns⟩ := scratch_room scratch visible room
+  refine ⟨⟨back edited⟩, ?_, ?_⟩
+  · simp [TransportSessionConnectionBWriteAReadPTOutputN.preview_checked_body, viewed, indexed, copy,
+      Transport.read_state, opened, inspect, TransportSessionConnectionBWriteAReadPTOutputN.reject_checked_body, aborted, massert]
+  · change (back edited).slice.length = scratch.bytes.slice.length
+    rw [returns, Slice.setSlice!_length]
+
 private theorem terminal_outcome {R T : Type} (call : Result R) (out : T) {out' : T} {next : R}
     (ran : (do let state ← call; ok (out, state)) = ok (out', next)) :
     call = ok next ∧ out = out' := by
