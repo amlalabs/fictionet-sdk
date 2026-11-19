@@ -182,6 +182,33 @@ pub trait Endian {
 
     /// Wire byte `index` of a number written in `width` bytes.
     fn byte(value: u64, index: u32, width: u32) -> u8;
+
+    /// The number in `field`, at most eight bytes, read with one load.
+    fn number(field: &[u8]) -> u64;
+}
+
+/// The bytes of `field`, at most eight, followed by zeros to make eight.
+#[inline]
+fn front_word(field: &[u8]) -> [u8; 8] {
+    [
+        byte_or_zero(field, 0),
+        byte_or_zero(field, 1),
+        byte_or_zero(field, 2),
+        byte_or_zero(field, 3),
+        byte_or_zero(field, 4),
+        byte_or_zero(field, 5),
+        byte_or_zero(field, 6),
+        byte_or_zero(field, 7),
+    ]
+}
+
+/// The byte at `at`, or zero past the end.
+#[inline]
+fn byte_or_zero(bytes: &[u8], at: usize) -> u8 {
+    match bytes.get(at) {
+        Some(&byte) => byte,
+        None => 0,
+    }
 }
 
 /// Big-endian: the most significant byte is first.
@@ -211,6 +238,17 @@ impl Endian for Be {
     fn byte(value: u64, index: u32, width: u32) -> u8 {
         shifted_down(value, width.saturating_sub(index.saturating_add(1)))
     }
+
+    /// The eight bytes read big-endian, then the zeros after the field
+    /// shifted out.
+    #[inline]
+    fn number(field: &[u8]) -> u64 {
+        let value = u64::from_be_bytes(front_word(field));
+        match 8usize.checked_sub(field.len()) {
+            Some(zeros) if zeros < 8 => value >> (zeros * 8),
+            _ => 0,
+        }
+    }
 }
 
 impl Endian for Le {
@@ -226,6 +264,13 @@ impl Endian for Le {
     #[inline]
     fn byte(value: u64, index: u32, _: u32) -> u8 {
         shifted_down(value, index)
+    }
+
+    /// The eight bytes read little-endian: the zeros after the field add
+    /// nothing.
+    #[inline]
+    fn number(field: &[u8]) -> u64 {
+        u64::from_le_bytes(front_word(field))
     }
 }
 
@@ -325,6 +370,27 @@ impl<const N: usize, E, T> Uint<N, E, T> {
         }
     }
 }
+impl<const N: usize, E: Endian, T: Number> Uint<N, E, T> {
+    /// The number in the first `N` bytes of `bytes`, and `N`: what the
+    /// parser gives from its start. `None` when `bytes` are fewer than `N`
+    /// or the parser refuses the number.
+    #[inline]
+    #[must_use]
+    pub fn read(bytes: &[u8]) -> Option<(T, usize)> {
+        if N == 0 || N > 8 {
+            return None;
+        }
+        let Some(field) = bytes.get(..N) else {
+            return None;
+        };
+        let so_far = E::number(field);
+        match narrow(so_far) {
+            Some(value) => Some((value, N)),
+            None => None,
+        }
+    }
+}
+
 impl<const N: usize, E, T> Default for Uint<N, E, T> {
     fn default() -> Self {
         Self::new()
@@ -349,6 +415,23 @@ impl<const N: usize, E: Endian, T: Number> Bytewise for Uint<N, E, T> {
             });
             self.given = true;
         }
+    }
+
+    #[inline]
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        let mut taken = 0usize;
+        let mut going = !self.full();
+        while going {
+            match bytes.get(taken) {
+                Some(&byte) => {
+                    self.byte(byte);
+                    taken += 1;
+                    going = !self.full();
+                }
+                None => going = false,
+            }
+        }
+        taken
     }
 }
 impl<const N: usize, E: Endian, T: Number> SM<u8> for Uint<N, E, T> {
@@ -404,6 +487,22 @@ impl<const N: usize> ReadArray<N> {
         }
     }
 }
+impl<const N: usize> ReadArray<N> {
+    /// The first `N` bytes of `bytes`, and `N`: what the parser gives from
+    /// its start. `None` when `bytes` are fewer than `N`.
+    #[inline]
+    #[must_use]
+    pub fn read(bytes: &[u8]) -> Option<([u8; N], usize)> {
+        let Some(field) = bytes.get(..N) else {
+            return None;
+        };
+        match <[u8; N]>::try_from(field) {
+            Ok(held) => Some((held, N)),
+            Err(_) => None,
+        }
+    }
+}
+
 impl<const N: usize> Default for ReadArray<N> {
     fn default() -> Self {
         Self::new()
@@ -429,6 +528,23 @@ impl<const N: usize> Bytewise for ReadArray<N> {
             self.out = Some(Err(Cut));
             self.given = true;
         }
+    }
+
+    #[inline]
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        let mut taken = 0usize;
+        let mut going = !self.full();
+        while going {
+            match bytes.get(taken) {
+                Some(&byte) => {
+                    self.byte(byte);
+                    taken += 1;
+                    going = !self.full();
+                }
+                None => going = false,
+            }
+        }
+        taken
     }
 }
 impl<const N: usize> SM<u8> for ReadArray<N> {

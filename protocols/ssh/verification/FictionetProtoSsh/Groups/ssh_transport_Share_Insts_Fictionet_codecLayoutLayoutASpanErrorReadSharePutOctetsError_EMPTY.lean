@@ -78,6 +78,9 @@ def
     fictionet_codec.view.View V) =>
     ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default ssh_transport.Share
+    fictionet_codec.parse.Span ssh.Error ssh_transport.ReadShare ssh.PutOctets
+    ssh.Error
 }
 
 end fictionet_proto_ssh

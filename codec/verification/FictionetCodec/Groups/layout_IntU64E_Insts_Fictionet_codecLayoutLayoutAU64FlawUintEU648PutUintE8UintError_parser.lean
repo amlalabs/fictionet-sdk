@@ -13,6 +13,7 @@ public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.U64_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.layout_IntU64E_Insts_Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError_EMPTY
+public import FictionetCodec.Groups.layout_IntU64E_Insts_Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError_read
 public import FictionetCodec.Groups.layout_IntU64E_Insts_Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError_show
 public import FictionetCodec.Groups.layout_IntU64E_Insts_Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError_shifted
 public import FictionetCodec.Groups.layout_IntU64E_Insts_Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError_size
@@ -80,6 +81,9 @@ def
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.show
     parseEndianInst viewViewInst
+  read :=
+    layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.read
+    parseEndianInst
 }
 
 end fictionet_codec

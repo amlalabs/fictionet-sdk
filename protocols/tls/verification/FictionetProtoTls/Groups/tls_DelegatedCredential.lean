@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -1006,6 +1007,77 @@ def
         fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::DelegatedCredential}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.DelegatedCredential.Insts.Fictionet_codecLayoutLayoutADelegatedCredentialErrorRecordDelegatedCredentialErrorSeenPartsSeqPutUintBe4SeqPutUintBe2SeqSeqPutUintBe3PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.size
+  (value : tls.DelegatedCredential) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.DelegatedCredential.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU16BePairPrefixedUint24PairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU32PairU16PairSpanPairU16PairSpanTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::DelegatedCredential}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.DelegatedCredential.Insts.Fictionet_codecLayoutLayoutADelegatedCredentialErrorRecordDelegatedCredentialErrorSeenPartsSeqPutUintBe4SeqPutUintBe2SeqSeqPutUintBe3PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.DelegatedCredential × Std.Usize))
+  := do
+  let i ←
+    tls.DelegatedCredential.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU16BePairPrefixedUint24PairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU32PairU16PairSpanPairU16PairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.DelegatedCredential.Insts.Fictionet_codecLayoutLayoutADelegatedCredentialErrorRecordDelegatedCredentialErrorSeenPartsSeqPutUintBe4SeqPutUintBe2SeqSeqPutUintBe3PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.size
+        tls.DelegatedCredential.Insts.Fictionet_codecLayoutLayoutADelegatedCredentialErrorRecordDelegatedCredentialErrorSeenPartsSeqPutUintBe4SeqPutUintBe2SeqSeqPutUintBe3PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          tls.Uint24.Insts.Fictionet_codecLayoutLayoutAU32FlawUintBeU323PutUintBe3UintError
+          fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)))) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((valid_time, (certificate_verify_algorithm,
+          (subject_public_key_info, (algorithm, (signature, _))))), «end») :=
+          p
+        let b ← fictionet_codec.parse.Span.is_empty subject_public_key_info
+        if b
+        then ok none
+        else
+          let b1 ← fictionet_codec.parse.Span.is_empty signature
+          if b1
+          then ok none
+          else
+            let dc ←
+              tls.DelegatedCredential.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU16BePairPrefixedUint24PairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU32PairU16PairSpanPairU16PairSpanTuple.from_values
+                (valid_time, (certificate_verify_algorithm,
+                (subject_public_key_info, (algorithm, (signature, ())))))
+            ok (some (dc, «end»))
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::DelegatedCredential}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -1032,16 +1104,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.DelegatedCredential.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU16BePairPrefixedUint24PairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU32PairU16PairSpanPairU16PairSpanTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::DelegatedCredential}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.DelegatedCredential.Insts.Fictionet_codecLayoutLayoutADelegatedCredentialErrorRecordDelegatedCredentialErrorSeenPartsSeqPutUintBe4SeqPutUintBe2SeqSeqPutUintBe3PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.size
-  (value : tls.DelegatedCredential) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.DelegatedCredential.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU16BePairPrefixedUint24PairIntU16BePairPrefixedIntU16BeTupleErrorSeenPartsPairU32PairU16PairSpanPairU16PairSpanTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::DelegatedCredential, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::DelegatedCredential}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -1170,6 +1232,8 @@ def
     fictionet_codec.view.View V) =>
     tls.DelegatedCredential.Insts.Fictionet_codecLayoutLayoutADelegatedCredentialErrorRecordDelegatedCredentialErrorSeenPartsSeqPutUintBe4SeqPutUintBe2SeqSeqPutUintBe3PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.DelegatedCredential.Insts.Fictionet_codecLayoutLayoutADelegatedCredentialErrorRecordDelegatedCredentialErrorSeenPartsSeqPutUintBe4SeqPutUintBe2SeqSeqPutUintBe3PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::DelegatedCredential}::CODEC]

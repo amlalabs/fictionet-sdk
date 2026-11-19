@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutBytes
@@ -437,6 +438,55 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::Padding}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
+    Visibility: public -/
+def
+  dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.size
+  (value : dns_options.Padding) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    dns_options.Padding.Insts.Fictionet_codecLayoutWritesPairToEndTupleErrorSeenPartsPairSpanTuple
+    value
+
+/-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::Padding}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
+    Visibility: public -/
+def
+  dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (dns_options.Padding × Std.Usize))
+  := do
+  let i ←
+    dns_options.Padding.Insts.Fictionet_codecLayoutWritesPairToEndTupleErrorSeenPartsPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.size
+        dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((data, _), «end») := p
+        let i3 ← fictionet_codec.parse.Span.len data
+        let i4 ← lift (core.convert.num.FromUsizeU16.from core.num.U16.MAX)
+        if i3 <= i4
+        then
+          let p1 ←
+            dns_options.Padding.Insts.Fictionet_codecLayoutWritesPairToEndTupleErrorSeenPartsPairSpanTuple.from_values
+              (data, ())
+          ok (some (p1, «end»))
+        else ok none
+
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::Padding}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
     Visibility: public -/
@@ -462,16 +512,6 @@ def
   fictionet_codec.layout.record_shifted
     dns_options.Padding.Insts.Fictionet_codecLayoutWritesPairToEndTupleErrorSeenPartsPairSpanTuple
     value «by»
-
-/-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::Padding}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def
-  dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.size
-  (value : dns_options.Padding) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    dns_options.Padding.Insts.Fictionet_codecLayoutWritesPairToEndTupleErrorSeenPartsPairSpanTuple
-    value
 
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::Padding}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
@@ -542,6 +582,8 @@ def
     fictionet_codec.view.View V) =>
     dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.read
 }
 
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC]

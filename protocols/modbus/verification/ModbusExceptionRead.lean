@@ -1,3 +1,4 @@
+import CodecMeaning.RecordRead
 import ModbusException
 import CodecMeaning.Fields
 
@@ -16,6 +17,9 @@ local notation "UB" => parse.Uint.Insts.Fictionet_codecParseBytewise
 local notation "P1" => Pair.Insts.Fictionet_codecLayoutParts UP UB
   Tuple.Insts.Fictionet_codecLayoutParts
 local notation "P2" => Pair.Insts.Fictionet_codecLayoutParts UP UB P1
+
+local notation "ExceptionEmpty" =>
+  modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.EMPTY
 
 abbrev Seen := modbus.ExceptionPdu.CODEC.Seen
 abbrev Parts := modbus.ExceptionPdu.CODEC.Parts
@@ -375,6 +379,72 @@ theorem parser_reads (s : layout.Record modbus.ExceptionPdu error.Flaw Seen Part
   rw [show recordReads value Refusals.flaw fields nothing = reads from funext reads_spec] at h
   exact h
 
+theorem exception_pdu_read_sound : ReadSound (EL).read (reads) := by
+  apply Gives.sound
+  intro bytes
+  rw [← reads_spec]
+  show Gives (modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.read bytes) _
+  unfold modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.read
+  have hopen : modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS = ok 0#u64 := by
+    simp [modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS, lift, zero_shl_u32]
+  rw [hopen, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of EW ExceptionEmpty
+    ((ExceptionEmpty).function, (ExceptionEmpty).code, ()) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (u8_size (ExceptionEmpty).function).1
+      (wires_pair_size _ _ _ _ _ _ (u8_size (ExceptionEmpty).code).1 wires_unit_size))
+  rw [show modbus.ExceptionPdu.Insts.Fictionet_codecLayoutLayoutAExceptionPduFlawRecordExceptionPduFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.size
+      ExceptionEmpty = layout.record_size EW ExceptionEmpty
+      from rfl, hsz, bind_ok]
+  split
+  · exact gives_none _
+  refine gives_bind
+    (pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes 0#usize _ fun a0 =>
+      pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes a0 _ fun a1 =>
+      tuple_read_gives bytes a1)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, ⟨⟩⟩, e⟩ ⟨n0, a0, h0, e0, n1, a1, h1, e1, he⟩
+  simp only at he h0 h1
+  change Gives (ite (v0 ≥ 128#u8) _ _) _
+  by_cases hrule : v0 ≥ 128#u8
+  swap
+  · simp only [hrule, ↓reduceIte]
+    exact gives_none _
+  simp only [hrule, ↓reduceIte]
+  rw [show modbus.ExceptionPdu.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.from_values
+      (v0, v1, ()) = ok (⟨v0, v1⟩ : modbus.ExceptionPdu) from rfl, bind_ok]
+  refine ⟨some ((⟨v0, v1⟩ : modbus.ExceptionPdu), e), rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  have hsum : e.val = n0.val + (n1.val + 0) := by
+    subst he
+    simp at e0
+    omega
+  have hp0 : a0.val = n0.val := by simp at e0; omega
+  rw [hp0] at h1
+  rw [hsum]
+  apply recordReads_last
+  · rw [← hsum]
+    have := e.hmax
+    scalar_tac
+  change readFields value Refusals.flaw [function, code] nothing true 0 0 bytes.val = _
+  refine readFields_plain_last value Refusals.flaw function _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v0 n0.val ?_ ?_ _ _ ?_
+  · simpa only [function, code,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, List.drop_zero] using h0
+  · have hr : 128 ≤ v0.val := by simpa using hrule
+    simp [function, hr]
+  refine readFields_plain_last value Refusals.flaw code _ _ _ _ _ _
+    rfl (fun _ _ => rfl) v1 n1.val ?_ ?_ _ _ ?_
+  · simpa only [function, code,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_drop,
+      Nat.zero_add, Nat.add_assoc] using h1
+  · rfl
+  simp [readFields_nil, value, function, code]
+
+#print axioms exception_pdu_read_sound
 #print axioms parser_reads
 #print axioms shape
 #print axioms nothing_spec

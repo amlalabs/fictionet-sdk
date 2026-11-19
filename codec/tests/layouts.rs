@@ -594,3 +594,58 @@ fn list_and_choice_views_cover_the_wire() -> Result<(), Refused> {
     });
     Ok(())
 }
+
+/// What `L::read` gives for `wire`, checked against the parser: a value
+/// read from the slice is the parser's value, after as many bytes. Gives
+/// whether the slice read gave a value.
+fn read_agrees<L: Layout<'static>>(wire: &[u8]) -> bool
+where
+    L::Value: PartialEq + core::fmt::Debug,
+{
+    let Some((value, used)) = L::read(wire) else {
+        return false;
+    };
+    let mut parser = L::parser();
+    let mut piece = Piece::new(wire);
+    parser.step(Time(0), &mut piece);
+    let out = parser.next().unwrap_or_else(|| {
+        assert!(
+            parser.end().is_ok(),
+            "the parser ends where the read gave a value"
+        );
+        parser.next().expect("the parser gives a value")
+    });
+    assert!(
+        matches!(out, Ok(Fed::Last(ref found)) if *found == value),
+        "the parser gives the value the read gave"
+    );
+    assert_eq!(
+        piece.start(),
+        used,
+        "the parser takes the bytes the read took"
+    );
+    true
+}
+
+#[test]
+fn slice_reads_give_what_the_parser_gives() {
+    let mut varied = Varied(29);
+    let mut given = [0usize; 5];
+    for len in 0..48 {
+        for _ in 0..64 {
+            let mut wire = varied.bytes(len);
+            given[0] += usize::from(read_agrees::<Header>(&wire));
+            given[1] += usize::from(read_agrees::<Control>(&wire));
+            given[2] += usize::from(read_agrees::<Split>(&wire));
+            given[3] += usize::from(read_agrees::<Ping>(&wire));
+            if let Some(tag) = wire.first_mut() {
+                *tag &= 3;
+            }
+            given[4] += usize::from(read_agrees::<Strict>(&wire));
+        }
+    }
+    assert!(
+        given.iter().all(|&count| count > 0),
+        "every layout read some values"
+    );
+}

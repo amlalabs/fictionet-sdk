@@ -1,6 +1,7 @@
 import CodecMeaning.Record
 import CodecMeaning.Uint
 import CodecMeaning.Fields
+import CodecMeaning.RecordRead
 import FictionetProtoUdp
 import UdpProtoSpec
 
@@ -570,9 +571,111 @@ theorem header_layout (v : udp.Header) (d : Udp.Datagram) (x : Nat)
   rw [hs, hd, hl, hx]
   rfl
 
+
+/-! ## Reading the header straight from a slice -/
+
+local notation "HeaderEmpty" =>
+  udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY
+
+local notation "U16Shift" =>
+  layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+    parse.Be.Insts.Fictionet_codecParseEndian
+
+theorem header_opens :
+    udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.OPENS =
+      ok 0#u64 := by
+  simp [udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.OPENS,
+    lift, zero_shl_u32]
+
+/-- A `u16 be` part's verdict that is a value: two octets, their number. -/
+theorem u16_last (l : Bytes) (v : U16) (n : Nat)
+    (h : uintReads 2#usize beNat 65535 (uintOf .U16) l = .last v n) :
+    n = 2 ∧ 2 ≤ l.length ∧ v = uintOf .U16 (beNat (l.take 2)) := by
+  unfold uintReads at h
+  split at h
+  · simp at h
+  · split at h
+    · rename_i hl
+      split at h
+      · simp only [Verdict.last.injEq] at h
+        exact ⟨h.2.symm, hl, h.1.symm⟩
+      · simp at h
+    · simp at h
+
+/-- `Layout::read` for the header gives only what its parser reads. -/
+theorem header_read_sound : ReadSound (HeaderLayout).read headerReads := by
+  apply Gives.sound
+  intro bytes
+  show Gives (udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.read bytes) _
+  unfold udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.read
+  rw [header_opens, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of HeaderWrites
+    udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY
+    ((HeaderEmpty).source, ((HeaderEmpty).destination, ((HeaderEmpty).length,
+      ((HeaderEmpty).checksum, ())))) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+        (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+          (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size))))
+  rw [show udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.size
+      udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY =
+      layout.record_size HeaderWrites
+        udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY
+      from rfl, hsz, bind_ok]
+  split
+  · exact gives_none _
+  have hsh : ∀ v p, U16Shift v p = ok (.Ok v) := fun _ _ => rfl
+  refine gives_bind
+    (pair_read_gives _ _ u16_be_read_sound hsh bytes 0#usize _ fun n1 =>
+      pair_read_gives _ _ u16_be_read_sound hsh bytes n1 _ fun n2 =>
+        pair_read_gives _ _ u16_be_read_sound hsh bytes n2 _ fun n3 =>
+          pair_read_gives _ _ u16_be_read_sound hsh bytes n3 _ fun n4 =>
+            tuple_read_gives bytes n4)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, v2, v3, ⟨⟩⟩, e⟩ ⟨n0, a0, h0, e0, n1, a1, h1, e1, n2, a2, h2, e2, n3, a3, h3,
+    e3, he⟩
+  simp only at he h0 h1 h2 h3
+  change Gives (ite (v2 ≥ 8#u16) _ _) _
+  by_cases r2 : v2 ≥ 8#u16
+  swap
+  · simp only [r2, ↓reduceIte]
+    exact gives_none _
+  simp only [r2, ↓reduceIte]
+  rw [show udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.from_values
+      (v0, (v1, (v2, (v3, ())))) =
+      ok { source := v0, destination := v1, length := v2, checksum := v3 } from rfl, bind_ok]
+  refine ⟨some (({ source := v0, destination := v1, length := v2, checksum := v3 } : udp.Header), e),
+    rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  obtain ⟨k0, l0, x0⟩ := u16_last _ _ _ h0
+  obtain ⟨k1, l1, x1⟩ := u16_last _ _ _ h1
+  obtain ⟨k2, l2, x2⟩ := u16_last _ _ _ h2
+  obtain ⟨k3, l3, x3⟩ := u16_last _ _ _ h3
+  have p1 : a0.val = 2 := by simp at e0; omega
+  have p2 : a1.val = 4 := by omega
+  have p3 : a2.val = 6 := by omega
+  have p4 : e.val = 8 := by subst he; omega
+  rw [p1] at l1 x1
+  rw [p2] at l2 x2
+  rw [p3] at l3 x3
+  simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at l0 x0
+  have hlen : 8 ≤ bytes.val.length := by simp at l3; omega
+  have b4 := beNat2 bytes.val 4 (by omega)
+  have hv2 : v2.val = beNat ((bytes.val.drop 4).take 2) := by
+    rw [x2, uintOf_val]; exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
+  have hr : ¬ beNat ((bytes.val.drop 4).take 2) < 8 := by
+    have : 8 ≤ v2.val := by simpa using r2
+    omega
+  simp only [headerReads, hr, and_false, ↓reduceIte, hlen, p4, headerValue, field16,
+    x0, x1, x2, x3, List.drop_zero]
+
 #print axioms header_reads
 #print axioms header_parse_spec
 #print axioms header_emitter
 #print axioms header_layout
+#print axioms header_read_sound
 
 end UdpHeader

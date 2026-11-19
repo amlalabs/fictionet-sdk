@@ -85,6 +85,11 @@ def
     fictionet_codec.view.View V) =>
     quic.TransportParameter.Insts.Fictionet_codecLayoutLayoutATransportParameterErrorReadTransportParameterSeqPutIntegerSeqPutIntegerPutParameterValueError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default quic.TransportParameter
+    quic.TransportParameter quic.Error quic.ReadTransportParameter
+    (fictionet_codec.parse.Seq quic.varint.PutInteger
+    (fictionet_codec.parse.Seq quic.varint.PutInteger quic.PutParameterValue))
+    quic.Error
 }
 
 end fictionet_proto_quic

@@ -365,23 +365,6 @@ def layout.Record.advance_byte
       let spent ← lift (core.convert.num.FromUsizeBool.from b1)
       layout.Record.fed FieldsInst { self with parts := t } spent
 
-/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::ran]:
-    Source: 'codec/src/layout.rs' -/
-def layout.Record.ran
-  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
-  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
-  Clause0_Parts)
-  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
-  (count : Std.Usize) (spent : Std.Usize) :
-  Result (Std.Usize × (layout.Record F Clause0_Error Clause0_Seen
-    Clause0_Parts))
-  := do
-  let i ← lift (core.num.Usize.saturating_add self.used count)
-  let i1 ← lift (core.num.Usize.saturating_sub self.left spent)
-  let self1 ←
-    layout.Record.settle_pending FieldsInst { self with used := i, left := i1 }
-  ok (count, self1)
-
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::full]:
     Source: 'codec/src/layout.rs'
     Visibility: public -/
@@ -401,10 +384,26 @@ def layout.Record.Insts.Fictionet_codecParseBytewise.full
     then ok true
     else FieldsInst.PartsInst.full_at self.parts self.at
 
-/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::run]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.Record.Insts.Fictionet_codecParseBytewise.run
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::ran]:
+    Source: 'codec/src/layout.rs' -/
+def layout.Record.ran
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (count : Std.Usize) (spent : Std.Usize) :
+  Result (Std.Usize × (layout.Record F Clause0_Error Clause0_Seen
+    Clause0_Parts))
+  := do
+  let i ← lift (core.num.Usize.saturating_add self.used count)
+  let i1 ← lift (core.num.Usize.saturating_sub self.left spent)
+  let self1 ←
+    layout.Record.settle_pending FieldsInst { self with used := i, left := i1 }
+  ok (count, self1)
+
+/-- [fictionet_codec::layout::{fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::run_field]:
+    Source: 'codec/src/layout.rs' -/
+def layout.Record.run_field
   {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
   : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
   Clause0_Parts)
@@ -432,6 +431,45 @@ def layout.Record.Insts.Fictionet_codecParseBytewise.run
                     then ok count
                     else ok 0#usize
       layout.Record.ran FieldsInst { self1 with parts := t } count spent
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::run]: loop 0:
+    Source: 'codec/src/layout.rs'
+    Visibility: public -/
+@[rust_loop]
+def layout.Record.Insts.Fictionet_codecParseBytewise.run_loop
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (bytes : Slice Std.U8) (taken : Std.Usize) (going : Bool) :
+  Result (Std.Usize × (layout.Record F Clause0_Error Clause0_Seen
+    Clause0_Parts))
+  := do
+  if going
+  then
+    let s ← parse.rest bytes taken
+    let (count, self1) ← layout.Record.run_field FieldsInst self s
+    let taken1 ← lift (core.num.Usize.saturating_add taken count)
+    layout.Record.Insts.Fictionet_codecParseBytewise.run_loop FieldsInst self1
+      bytes taken1 (count != 0#usize)
+  else ok (taken, self)
+partial_fixpoint
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::run]:
+    Source: 'codec/src/layout.rs'
+    Visibility: public -/
+@[reducible]
+def layout.Record.Insts.Fictionet_codecParseBytewise.run
+  {F : Type _} {Clause0_Error : Type _} {Clause0_Seen : Type _} {Clause0_Parts
+  : Type _} (FieldsInst : layout.Fields F Clause0_Error Clause0_Seen
+  Clause0_Parts)
+  (self : layout.Record F Clause0_Error Clause0_Seen Clause0_Parts)
+  (bytes : Slice Std.U8) :
+  Result (Std.Usize × (layout.Record F Clause0_Error Clause0_Seen
+    Clause0_Parts))
+  := do
+  layout.Record.Insts.Fictionet_codecParseBytewise.run_loop FieldsInst self
+    bytes 0#usize true
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Record<F, Clause0_Error, Clause0_Seen, Clause0_Parts>}::byte]:
     Source: 'codec/src/layout.rs'

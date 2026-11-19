@@ -12,6 +12,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
@@ -46,6 +47,7 @@ public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.parse_Uint_new
+public import FictionetCodec.Groups.parse_Uint_read
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
@@ -1955,6 +1957,185 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def
+  ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.size
+  (value : ssh.KexInit) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ssh.KexInit.Insts.Fictionet_codecLayoutWritesPairArrayU816PairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairLanguagesPairLanguagesPairBooleanPairIntU32BeTupleErrorSeenPartsPairArrayU816PairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairBooleanPairU32Tuple
+    value
+
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def
+  ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.read
+  (bytes : Slice Std.U8) : Result (Option (ssh.KexInit × Std.Usize)) := do
+  let i ←
+    ssh.KexInit.Insts.Fictionet_codecLayoutWritesPairArrayU816PairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairLanguagesPairLanguagesPairBooleanPairIntU32BeTupleErrorSeenPartsPairArrayU816PairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairBooleanPairU32Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.size
+        ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          16#usize) (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))))))))))))
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((cookie, (kex_algorithms, (server_host_key_algorithms,
+          (encryption_client_to_server, (encryption_server_to_client,
+          (mac_client_to_server, (mac_server_to_client,
+          (compression_client_to_server, (compression_server_to_client,
+          (languages_client_to_server, (languages_server_to_client,
+          (first_kex_packet_follows, (reserved, _))))))))))))), «end») :=
+          p
+        let b ← fictionet_codec.parse.Span.is_empty kex_algorithms
+        if b
+        then ok none
+        else
+          let b1 ←
+            fictionet_codec.parse.Span.is_empty server_host_key_algorithms
+          if b1
+          then ok none
+          else
+            let b2 ←
+              fictionet_codec.parse.Span.is_empty encryption_client_to_server
+            if b2
+            then ok none
+            else
+              let b3 ←
+                fictionet_codec.parse.Span.is_empty encryption_server_to_client
+              if b3
+              then ok none
+              else
+                let b4 ←
+                  fictionet_codec.parse.Span.is_empty mac_client_to_server
+                if b4
+                then ok none
+                else
+                  let b5 ←
+                    fictionet_codec.parse.Span.is_empty mac_server_to_client
+                  if b5
+                  then ok none
+                  else
+                    let b6 ←
+                      fictionet_codec.parse.Span.is_empty
+                        compression_client_to_server
+                    if b6
+                    then ok none
+                    else
+                      let b7 ←
+                        fictionet_codec.parse.Span.is_empty
+                          compression_server_to_client
+                      if b7
+                      then ok none
+                      else
+                        let b8 ←
+                          match reserved with
+                          | 0#uscalar => ok true
+                          | _ => ok false
+                        if b8
+                        then
+                          let i3 ←
+                            fictionet_codec.parse.Span.len kex_algorithms
+                          let i4 ← ssh.KEXINIT_FIXED
+                          let i5 ← lift (core.num.Usize.saturating_add i4 i3)
+                          let i6 ←
+                            fictionet_codec.parse.Span.len
+                              server_host_key_algorithms
+                          let i7 ← lift (core.num.Usize.saturating_add i5 i6)
+                          let i8 ←
+                            fictionet_codec.parse.Span.len
+                              encryption_client_to_server
+                          let i9 ← lift (core.num.Usize.saturating_add i7 i8)
+                          let i10 ←
+                            fictionet_codec.parse.Span.len
+                              encryption_server_to_client
+                          let i11 ←
+                            lift (core.num.Usize.saturating_add i9 i10)
+                          let i12 ←
+                            fictionet_codec.parse.Span.len mac_client_to_server
+                          let i13 ←
+                            lift (core.num.Usize.saturating_add i11 i12)
+                          let i14 ←
+                            fictionet_codec.parse.Span.len mac_server_to_client
+                          let i15 ←
+                            lift (core.num.Usize.saturating_add i13 i14)
+                          let i16 ←
+                            fictionet_codec.parse.Span.len
+                              compression_client_to_server
+                          let i17 ←
+                            lift (core.num.Usize.saturating_add i15 i16)
+                          let i18 ←
+                            fictionet_codec.parse.Span.len
+                              compression_server_to_client
+                          let i19 ←
+                            lift (core.num.Usize.saturating_add i17 i18)
+                          let i20 ←
+                            fictionet_codec.parse.Span.len
+                              languages_client_to_server
+                          let i21 ←
+                            lift (core.num.Usize.saturating_add i19 i20)
+                          let i22 ←
+                            fictionet_codec.parse.Span.len
+                              languages_server_to_client
+                          let i23 ←
+                            lift (core.num.Usize.saturating_add i21 i22)
+                          if i23 <= ssh.MAX_PAYLOAD
+                          then
+                            let ki ←
+                              ssh.KexInit.Insts.Fictionet_codecLayoutWritesPairArrayU816PairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairLanguagesPairLanguagesPairBooleanPairIntU32BeTupleErrorSeenPartsPairArrayU816PairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairBooleanPairU32Tuple.from_values
+                                (cookie, (kex_algorithms,
+                                (server_host_key_algorithms,
+                                (encryption_client_to_server,
+                                (encryption_server_to_client,
+                                (mac_client_to_server, (mac_server_to_client,
+                                (compression_client_to_server,
+                                (compression_server_to_client,
+                                (languages_client_to_server,
+                                (languages_server_to_client,
+                                (first_kex_packet_follows, (reserved,
+                                ())))))))))))))
+                            ok (some (ki, «end»))
+                          else ok none
+                        else ok none
+
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -1980,16 +2161,6 @@ def
   fictionet_codec.layout.record_shifted
     ssh.KexInit.Insts.Fictionet_codecLayoutWritesPairArrayU816PairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairLanguagesPairLanguagesPairBooleanPairIntU32BeTupleErrorSeenPartsPairArrayU816PairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairBooleanPairU32Tuple
     value «by»
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def
-  ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.size
-  (value : ssh.KexInit) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ssh.KexInit.Insts.Fictionet_codecLayoutWritesPairArrayU816PairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairLanguagesPairLanguagesPairBooleanPairIntU32BeTupleErrorSeenPartsPairArrayU816PairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairBooleanPairU32Tuple
-    value
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
@@ -2230,6 +2401,8 @@ def
     fictionet_codec.view.View V) =>
     ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.show
     fictionet_codecviewViewInst
+  read :=
+    ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.read
 }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC]
@@ -3049,8 +3222,8 @@ def ssh.Message.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | ssh.Message.CODEC.At.NewKeys =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.NewKeys
-                bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.NewKeys bytes
             ok ({ self.parts with NewKeys := ra }, count1)
           | ssh.Message.CODEC.At.Other =>
             do
@@ -3599,6 +3772,184 @@ def
   ssh.Message.Disconnect
     ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorRecordDisconnectErrorSeenPartsSeqEmitterSeqPutOctetsPutOctetsError.EMPTY
 
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::Parser, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Message}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def
+  ssh.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.read
+  (bytes : Slice Std.U8) : Result (Option (ssh.Message × Std.Usize)) := do
+  let o ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+      bytes
+  match o with
+  | none => ok none
+  | some found =>
+    let (tag, width) := found
+    let rest ← fictionet_codec.parse.rest bytes width
+    match tag with
+    | 1#uscalar =>
+      let o1 ←
+        ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorRecordDisconnectErrorSeenPartsSeqEmitterSeqPutOctetsPutOctetsError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorRecordDisconnectErrorSeenPartsSeqEmitterSeqPutOctetsPutOctetsError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh.Message.Disconnect found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 2#uscalar =>
+      let o1 ←
+        ssh.Ignore.Insts.Fictionet_codecLayoutLayoutAIgnoreErrorRecordIgnoreErrorSeenPartsPutOctetsError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.Ignore.Insts.Fictionet_codecLayoutLayoutAIgnoreErrorRecordIgnoreErrorSeenPartsPutOctetsError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh.Message.Ignore found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 3#uscalar =>
+      let o1 ←
+        ssh.Unimplemented.Insts.Fictionet_codecLayoutLayoutAUnimplementedFlawRecordUnimplementedFlawSeenPartsPutUintBe4Flaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.Unimplemented.Insts.Fictionet_codecLayoutLayoutAUnimplementedFlawRecordUnimplementedFlawSeenPartsPutUintBe4Flaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh.Message.Unimplemented found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 4#uscalar =>
+      let o1 ←
+        ssh.Debug.Insts.Fictionet_codecLayoutLayoutADebugErrorRecordDebugErrorSeenPartsSeqPutUintBe1SeqPutOctetsPutOctetsError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.Debug.Insts.Fictionet_codecLayoutLayoutADebugErrorRecordDebugErrorSeenPartsSeqPutUintBe1SeqPutOctetsPutOctetsError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh.Message.Debug found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 5#uscalar =>
+      let o1 ←
+        ssh.ServiceRequest.Insts.Fictionet_codecLayoutLayoutAServiceRequestErrorRecordServiceRequestErrorSeenPartsPutOctetsError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.ServiceRequest.Insts.Fictionet_codecLayoutLayoutAServiceRequestErrorRecordServiceRequestErrorSeenPartsPutOctetsError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh.Message.ServiceRequest found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 6#uscalar =>
+      let o1 ←
+        ssh.ServiceAccept.Insts.Fictionet_codecLayoutLayoutAServiceAcceptErrorRecordServiceAcceptErrorSeenPartsPutOctetsError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.ServiceAccept.Insts.Fictionet_codecLayoutLayoutAServiceAcceptErrorRecordServiceAcceptErrorSeenPartsPutOctetsError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh.Message.ServiceAccept found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 20#uscalar =>
+      let o1 ←
+        ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh.Message.KexInit found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 21#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh.Message.NewKeys found2, size1))
+        | core.result.Result.Err _ => ok none
+    | _ =>
+      let o1 ←
+        ssh.Unknown.Insts.Fictionet_codecLayoutLayoutAUnknownErrorRecordUnknownErrorSeenPartsPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          ssh.Unknown.Insts.Fictionet_codecLayoutLayoutAUnknownErrorRecordUnknownErrorSeenPartsPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (ssh.Message.Other tag found2, size1))
+        | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Message, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::Parser, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC::Emitter<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Message}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -3956,6 +4307,8 @@ def
     fictionet_codec.view.View V) =>
     ssh.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh.Message.Insts.Fictionet_codecLayoutLayoutAMessageErrorParserEmitterError.read
 }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Message}::CODEC]

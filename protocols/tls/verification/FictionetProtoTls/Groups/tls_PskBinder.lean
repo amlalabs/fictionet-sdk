@@ -9,6 +9,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -517,6 +518,54 @@ def
         fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskBinder}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.PskBinder.Insts.Fictionet_codecLayoutLayoutAPskBinderErrorRecordPskBinderErrorSeenPartsSeqPutUintBe1PutBytesError.size
+  (value : tls.PskBinder) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.PskBinder.Insts.Fictionet_codecLayoutWritesPairPrefixedU8TupleErrorSeenPartsPairSpanTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskBinder}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.PskBinder.Insts.Fictionet_codecLayoutLayoutAPskBinderErrorRecordPskBinderErrorSeenPartsSeqPutUintBe1PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.PskBinder × Std.Usize)) := do
+  let i ←
+    tls.PskBinder.Insts.Fictionet_codecLayoutWritesPairPrefixedU8TupleErrorSeenPartsPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.PskBinder.Insts.Fictionet_codecLayoutLayoutAPskBinderErrorRecordPskBinderErrorSeenPartsSeqPutUintBe1PutBytesError.size
+        tls.PskBinder.Insts.Fictionet_codecLayoutLayoutAPskBinderErrorRecordPskBinderErrorSeenPartsSeqPutUintBe1PutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((binder, _), «end») := p
+        let i3 ← fictionet_codec.parse.Span.len binder
+        if i3 >= 32#usize
+        then
+          let pb ←
+            tls.PskBinder.Insts.Fictionet_codecLayoutWritesPairPrefixedU8TupleErrorSeenPartsPairSpanTuple.from_values
+              (binder, ())
+          ok (some (pb, «end»))
+        else ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskBinder}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -542,16 +591,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.PskBinder.Insts.Fictionet_codecLayoutWritesPairPrefixedU8TupleErrorSeenPartsPairSpanTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskBinder}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.PskBinder.Insts.Fictionet_codecLayoutLayoutAPskBinderErrorRecordPskBinderErrorSeenPartsSeqPutUintBe1PutBytesError.size
-  (value : tls.PskBinder) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.PskBinder.Insts.Fictionet_codecLayoutWritesPairPrefixedU8TupleErrorSeenPartsPairSpanTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::PskBinder, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::PskBinder}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -627,6 +666,8 @@ def
     fictionet_codec.view.View V) =>
     tls.PskBinder.Insts.Fictionet_codecLayoutLayoutAPskBinderErrorRecordPskBinderErrorSeenPartsSeqPutUintBe1PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.PskBinder.Insts.Fictionet_codecLayoutLayoutAPskBinderErrorRecordPskBinderErrorSeenPartsSeqPutUintBe1PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::PskBinder}::CODEC]
@@ -1387,6 +1428,84 @@ def
       tls.PskBinder.Insts.Fictionet_codecLayoutLayoutAPskBinderErrorRecordPskBinderErrorSeenPartsSeqPutUintBe1PutBytesError
   ok { identities := l, binders := l1 }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::OfferedPsks}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.OfferedPsks.Insts.Fictionet_codecLayoutLayoutAOfferedPsksErrorRecordOfferedPsksErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.size
+  (value : tls.OfferedPsks) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.OfferedPsks.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfPskIdentityPairIntU16BePairListOfPskBinderTupleErrorSeenPartsPairU16PairListPskIdentityPairU16PairListPskBinderTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::OfferedPsks}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.OfferedPsks.Insts.Fictionet_codecLayoutLayoutAOfferedPsksErrorRecordOfferedPsksErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (tls.OfferedPsks × Std.Usize)) := do
+  let i ←
+    tls.OfferedPsks.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfPskIdentityPairIntU16BePairListOfPskBinderTupleErrorSeenPartsPairU16PairListPskIdentityPairU16PairListPskBinderTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let op ←
+      tls.OfferedPsks.Insts.Fictionet_codecLayoutLayoutAOfferedPsksErrorRecordOfferedPsksErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.EMPTY
+    let i2 ←
+      tls.OfferedPsks.Insts.Fictionet_codecLayoutLayoutAOfferedPsksErrorRecordOfferedPsksErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.size
+        op
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
+          tls.PskIdentity.Insts.Fictionet_codecLayoutLayoutAPskIdentityErrorRecordPskIdentityErrorSeenPartsSeqSeqPutUintBe2PutBytesPutUintBe4Error)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
+          tls.PskBinder.Insts.Fictionet_codecLayoutLayoutAPskBinderErrorRecordPskBinderErrorSeenPartsSeqPutUintBe1PutBytesError)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((identity_length, (identities, (binder_length, (binders, _)))),
+          «end») :=
+          p
+        let b ←
+          if 7#u16 <= identity_length
+          then if identity_length <= 65535#u16
+               then ok true
+               else ok false
+          else ok false
+        if b
+        then
+          let b1 ←
+            if 33#u16 <= binder_length
+            then if binder_length <= 65535#u16
+                 then ok true
+                 else ok false
+            else ok false
+          if b1
+          then
+            if binders.count = identities.count
+            then
+              let op1 ←
+                tls.OfferedPsks.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfPskIdentityPairIntU16BePairListOfPskBinderTupleErrorSeenPartsPairU16PairListPskIdentityPairU16PairListPskBinderTuple.from_values
+                  (identity_length, (identities, (binder_length, (binders,
+                  ()))))
+              ok (some (op1, «end»))
+            else ok none
+          else ok none
+        else ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::OfferedPsks}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -1412,16 +1531,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.OfferedPsks.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfPskIdentityPairIntU16BePairListOfPskBinderTupleErrorSeenPartsPairU16PairListPskIdentityPairU16PairListPskBinderTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::OfferedPsks}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.OfferedPsks.Insts.Fictionet_codecLayoutLayoutAOfferedPsksErrorRecordOfferedPsksErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.size
-  (value : tls.OfferedPsks) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.OfferedPsks.Insts.Fictionet_codecLayoutWritesPairIntU16BePairListOfPskIdentityPairIntU16BePairListOfPskBinderTupleErrorSeenPartsPairU16PairListPskIdentityPairU16PairListPskBinderTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::OfferedPsks, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutBytes<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::OfferedPsks}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -1594,6 +1703,8 @@ def
     fictionet_codec.view.View V) =>
     tls.OfferedPsks.Insts.Fictionet_codecLayoutLayoutAOfferedPsksErrorRecordOfferedPsksErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.OfferedPsks.Insts.Fictionet_codecLayoutLayoutAOfferedPsksErrorRecordOfferedPsksErrorSeenPartsSeqPutUintBe2SeqPutBytesSeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::OfferedPsks}::CODEC]

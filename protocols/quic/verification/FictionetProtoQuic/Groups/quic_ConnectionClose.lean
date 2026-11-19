@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutBytes
@@ -576,6 +577,54 @@ def
       quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::ConnectionClose}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawRecordConnectionCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.size
+  (value : quic.ConnectionClose) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    quic.ConnectionClose.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntPairOctetsTupleFlawSeenPartsPairVarIntPairVarIntPairOctetsTuple
+    value
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::ConnectionClose}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawRecordConnectionCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (quic.ConnectionClose × Std.Usize))
+  := do
+  let i ←
+    quic.ConnectionClose.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntPairOctetsTupleFlawSeenPartsPairVarIntPairVarIntPairOctetsTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawRecordConnectionCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.size
+        quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawRecordConnectionCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((error_code, (frame_type, (reason, _))), «end») := p
+        let cc ←
+          quic.ConnectionClose.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntPairOctetsTupleFlawSeenPartsPairVarIntPairVarIntPairOctetsTuple.from_values
+            (error_code, (frame_type, (reason, ())))
+        ok (some (cc, «end»))
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::ConnectionClose}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -601,16 +650,6 @@ def
   fictionet_codec.layout.record_shifted
     quic.ConnectionClose.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntPairOctetsTupleFlawSeenPartsPairVarIntPairVarIntPairOctetsTuple
     value «by»
-
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::ConnectionClose}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def
-  quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawRecordConnectionCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.size
-  (value : quic.ConnectionClose) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    quic.ConnectionClose.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntPairOctetsTupleFlawSeenPartsPairVarIntPairVarIntPairOctetsTuple
-    value
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::ConnectionClose, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::ConnectionClose}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
@@ -694,6 +733,8 @@ def
     fictionet_codec.view.View V) =>
     quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawRecordConnectionCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.show
     fictionet_codecviewViewInst
+  read :=
+    quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawRecordConnectionCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ConnectionClose}::CODEC]

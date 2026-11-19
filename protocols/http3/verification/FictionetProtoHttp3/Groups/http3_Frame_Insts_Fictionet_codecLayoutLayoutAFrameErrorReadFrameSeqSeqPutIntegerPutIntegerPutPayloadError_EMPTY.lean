@@ -85,6 +85,10 @@ def
     fictionet_codec.view.View V) =>
     http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default http3.Frame http3.Frame
+    http3.Error http3.ReadFrame (fictionet_codec.parse.Seq
+    (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
+    fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload) http3.Error
 }
 
 end fictionet_proto_http3

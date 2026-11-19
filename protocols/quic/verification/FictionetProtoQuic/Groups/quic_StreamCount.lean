@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.error_Flaw
@@ -422,6 +423,54 @@ def
       quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY
   }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Parts>, fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::StreamCount}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.size
+  (value : quic.StreamCount) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    quic.StreamCount.Insts.Fictionet_codecLayoutWritesPairVarIntTupleErrorSeenPartsPairVarIntTuple
+    value
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Parts>, fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::StreamCount}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (quic.StreamCount × Std.Usize))
+  := do
+  let i ←
+    quic.StreamCount.Insts.Fictionet_codecLayoutWritesPairVarIntTupleErrorSeenPartsPairVarIntTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.size
+        quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((value, _), «end») := p
+        let i3 ← quic.MAX_STREAM_COUNT
+        if value.value <= i3
+        then
+          let sc ←
+            quic.StreamCount.Insts.Fictionet_codecLayoutWritesPairVarIntTupleErrorSeenPartsPairVarIntTuple.from_values
+              (value, ())
+          ok (some (sc, «end»))
+        else ok none
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Parts>, fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::StreamCount}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -447,16 +496,6 @@ def
   fictionet_codec.layout.record_shifted
     quic.StreamCount.Insts.Fictionet_codecLayoutWritesPairVarIntTupleErrorSeenPartsPairVarIntTuple
     value «by»
-
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Parts>, fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::StreamCount}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def
-  quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.size
-  (value : quic.StreamCount) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    quic.StreamCount.Insts.Fictionet_codecLayoutWritesPairVarIntTupleErrorSeenPartsPairVarIntTuple
-    value
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::StreamCount, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC::Parts>, fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::StreamCount}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
@@ -524,6 +563,8 @@ def
     fictionet_codec.view.View V) =>
     quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.show
     fictionet_codecviewViewInst
+  read :=
+    quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::StreamCount}::CODEC]

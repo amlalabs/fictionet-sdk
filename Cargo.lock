@@ -853,7 +853,6 @@ dependencies = [
  "fictionet-proto-tls",
  "fictionet-proto-udp",
  "fictionet-proto-x509",
- "fictionet-simd",
 ]
 
 [[package]]
@@ -880,9 +879,11 @@ name = "fictionet-codec"
 version = "0.1.0"
 dependencies = [
  "divan",
+ "etherparse",
  "fictionet-bench-support",
  "fictionet-core",
- "fictionet-simd",
+ "hickory-proto",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -920,7 +921,6 @@ dependencies = [
 name = "fictionet-engine-dhcp"
 version = "0.1.0"
 dependencies = [
- "dhcproto",
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
@@ -931,11 +931,7 @@ dependencies = [
 name = "fictionet-engine-dns"
 version = "0.1.0"
 dependencies = [
- "divan",
- "fictionet-bench-support",
  "fictionet-core",
- "hickory-proto",
- "rand 0.10.3",
 ]
 
 [[package]]
@@ -968,7 +964,6 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
- "fictionet-proto-qpack",
 ]
 
 [[package]]
@@ -1030,11 +1025,8 @@ version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
- "fictionet-codec",
  "fictionet-core",
- "fictionet-proto-ip",
  "fictionet-proto-tcp",
- "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -1224,7 +1216,6 @@ dependencies = [
  "base64",
  "divan",
  "fictionet-bench-support",
- "fictionet-simd",
  "serde_json",
  "simd-json",
 ]
@@ -1359,10 +1350,6 @@ dependencies = [
  "octets",
  "x509-parser",
 ]
-
-[[package]]
-name = "fictionet-simd"
-version = "0.1.0"
 
 [[package]]
 name = "fictionet-stack-bench"

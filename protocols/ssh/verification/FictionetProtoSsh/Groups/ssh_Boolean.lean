@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
@@ -684,6 +685,48 @@ def
   := do
   ok { change := seen.change, password := seen.password, extra := seen.extra }
 
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Boolean}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def
+  ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.size
+  (value : ssh.Boolean) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ssh.Boolean.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple
+    value
+
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Boolean}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def
+  ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.read
+  (bytes : Slice Std.U8) : Result (Option (ssh.Boolean × Std.Usize)) := do
+  let i ←
+    ssh.Boolean.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.size
+        ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((value, _), «end») := p
+        let b ←
+          ssh.Boolean.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple.from_values
+            (value, ())
+        ok (some (b, «end»))
+
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Boolean}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -709,16 +752,6 @@ def
   fictionet_codec.layout.record_shifted
     ssh.Boolean.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple
     value «by»
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Boolean}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def
-  ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.size
-  (value : ssh.Boolean) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ssh.Boolean.Insts.Fictionet_codecLayoutWritesPairU8TupleFlawSeenPartsPairU8Tuple
-    value
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Boolean, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Boolean}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::Boolean}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
@@ -807,6 +840,8 @@ def
     fictionet_codec.view.View V) =>
     ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.read
 }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Seen, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Parts> for fictionet_proto_ssh::ssh::authentication::Password}::settle_field]:
@@ -1073,6 +1108,61 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Seen, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Password}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
+    Visibility: public -/
+def
+  ssh.authentication.Password.Insts.Fictionet_codecLayoutLayoutAPasswordErrorRecordPasswordErrorSeenPartsSeqPutUintBe1SeqPutOctetsPutBytesError.size
+  (value : ssh.authentication.Password) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ssh.authentication.Password.Insts.Fictionet_codecLayoutWritesPairBooleanPairUtf8PairToEndTupleErrorSeenPartsPairBooleanPairSpanPairSpanTuple
+    value
+
+/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Seen, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Password}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
+    Visibility: public -/
+def
+  ssh.authentication.Password.Insts.Fictionet_codecLayoutLayoutAPasswordErrorRecordPasswordErrorSeenPartsSeqPutUintBe1SeqPutOctetsPutBytesError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh.authentication.Password × Std.Usize))
+  := do
+  let i ←
+    ssh.authentication.Password.Insts.Fictionet_codecLayoutWritesPairBooleanPairUtf8PairToEndTupleErrorSeenPartsPairBooleanPairSpanPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      ssh.authentication.Password.Insts.Fictionet_codecLayoutLayoutAPasswordErrorRecordPasswordErrorSeenPartsSeqPutUintBe1SeqPutOctetsPutBytesError.size
+        ssh.authentication.Password.Insts.Fictionet_codecLayoutLayoutAPasswordErrorRecordPasswordErrorSeenPartsSeqPutUintBe1SeqPutOctetsPutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((change, (password, (extra, _))), «end») := p
+        let i3 ← fictionet_codec.parse.Span.len password
+        let i4 ← fictionet_codec.parse.Span.len extra
+        let i5 ← lift (core.num.Usize.saturating_add i3 i4)
+        let i6 ← lift (core.num.Usize.saturating_add i5 5#usize)
+        if i6 <= ssh.MAX_PAYLOAD
+        then
+          let p1 ←
+            ssh.authentication.Password.Insts.Fictionet_codecLayoutWritesPairBooleanPairUtf8PairToEndTupleErrorSeenPartsPairBooleanPairSpanPairSpanTuple.from_values
+              (change, (password, (extra, ())))
+          ok (some (p1, «end»))
+        else ok none
+
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Seen, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Password}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
     Visibility: public -/
@@ -1099,16 +1189,6 @@ def
   fictionet_codec.layout.record_shifted
     ssh.authentication.Password.Insts.Fictionet_codecLayoutWritesPairBooleanPairUtf8PairToEndTupleErrorSeenPartsPairBooleanPairSpanPairSpanTuple
     value «by»
-
-/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Seen, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Password}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-def
-  ssh.authentication.Password.Insts.Fictionet_codecLayoutLayoutAPasswordErrorRecordPasswordErrorSeenPartsSeqPutUintBe1SeqPutOctetsPutBytesError.size
-  (value : ssh.authentication.Password) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ssh.authentication.Password.Insts.Fictionet_codecLayoutWritesPairBooleanPairUtf8PairToEndTupleErrorSeenPartsPairBooleanPairSpanPairSpanTuple
-    value
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::authentication::Password, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Seen, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::authentication::Password}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
@@ -1197,6 +1277,8 @@ def
     fictionet_codec.view.View V) =>
     ssh.authentication.Password.Insts.Fictionet_codecLayoutLayoutAPasswordErrorRecordPasswordErrorSeenPartsSeqPutUintBe1SeqPutOctetsPutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh.authentication.Password.Insts.Fictionet_codecLayoutLayoutAPasswordErrorRecordPasswordErrorSeenPartsSeqPutUintBe1SeqPutOctetsPutBytesError.read
 }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Password}::CODEC]

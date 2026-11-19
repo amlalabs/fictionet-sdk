@@ -9,6 +9,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutArray
@@ -409,6 +410,48 @@ def
         8#usize)
   }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::PathData}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.size
+  (value : quic.PathData) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    quic.PathData.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple
+    value
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::PathData}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.read
+  (bytes : Slice Std.U8) : Result (Option (quic.PathData × Std.Usize)) := do
+  let i ←
+    quic.PathData.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.size
+        quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          8#usize) fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((data, _), «end») := p
+        let pd ←
+          quic.PathData.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple.from_values
+            (data, ())
+        ok (some (pd, «end»))
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::PathData}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -434,16 +477,6 @@ def
   fictionet_codec.layout.record_shifted
     quic.PathData.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple
     value «by»
-
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::PathData}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def
-  quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.size
-  (value : quic.PathData) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    quic.PathData.Insts.Fictionet_codecLayoutWritesPairArrayU88TupleFlawSeenPartsPairArrayU88Tuple
-    value
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::PathData, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC::Parts>, fictionet_codec::emit::PutArray<8usize>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::PathData}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
@@ -512,6 +545,8 @@ def
     fictionet_codec.view.View V) =>
     quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::PathData}::CODEC]

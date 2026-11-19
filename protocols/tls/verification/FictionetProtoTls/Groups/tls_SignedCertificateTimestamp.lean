@@ -10,6 +10,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -924,6 +925,70 @@ def
       tls.CertificateVerify.Insts.Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::SignedCertificateTimestamp}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutLayoutASignedCertificateTimestampErrorRecordSignedCertificateTimestampErrorSeenPartsSeqPutUintBe1SeqPutArray32SeqPutUintBe8SeqSeqPutUintBe2PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.size
+  (value : tls.SignedCertificateTimestamp) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutWritesPairU8PairArrayU832PairIntU64BePairPrefixedIntU16BePairCertificateVerifyTupleErrorSeenPartsPairU8PairArrayU832PairU64PairSpanPairCertificateVerifyTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::SignedCertificateTimestamp}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutLayoutASignedCertificateTimestampErrorRecordSignedCertificateTimestampErrorSeenPartsSeqPutUintBe1SeqPutArray32SeqPutUintBe8SeqSeqPutUintBe2PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.SignedCertificateTimestamp × Std.Usize))
+  := do
+  let i ←
+    tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutWritesPairU8PairArrayU832PairIntU64BePairPrefixedIntU16BePairCertificateVerifyTupleErrorSeenPartsPairU8PairArrayU832PairU64PairSpanPairCertificateVerifyTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutLayoutASignedCertificateTimestampErrorRecordSignedCertificateTimestampErrorSeenPartsSeqPutUintBe1SeqPutArray32SeqPutUintBe8SeqSeqPutUintBe2PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.size
+        tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutLayoutASignedCertificateTimestampErrorRecordSignedCertificateTimestampErrorSeenPartsSeqPutUintBe1SeqPutArray32SeqPutUintBe8SeqSeqPutUintBe2PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          32#usize) (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          tls.CertificateVerify.Insts.Fictionet_codecLayoutLayoutACertificateVerifyFlawRecordCertificateVerifyFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutBytesFlaw
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)))) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((version, (log_id, (timestamp, (extensions, (signed, _))))),
+          «end») :=
+          p
+        let b ← match version with
+                  | 0#uscalar => ok true
+                  | _ => ok false
+        if b
+        then
+          let sct ←
+            tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutWritesPairU8PairArrayU832PairIntU64BePairPrefixedIntU16BePairCertificateVerifyTupleErrorSeenPartsPairU8PairArrayU832PairU64PairSpanPairCertificateVerifyTuple.from_values
+              (version, (log_id, (timestamp, (extensions, (signed, ())))))
+          ok (some (sct, «end»))
+        else ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::SignedCertificateTimestamp}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -951,16 +1016,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutWritesPairU8PairArrayU832PairIntU64BePairPrefixedIntU16BePairCertificateVerifyTupleErrorSeenPartsPairU8PairArrayU832PairU64PairSpanPairCertificateVerifyTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::SignedCertificateTimestamp}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutLayoutASignedCertificateTimestampErrorRecordSignedCertificateTimestampErrorSeenPartsSeqPutUintBe1SeqPutArray32SeqPutUintBe8SeqSeqPutUintBe2PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.size
-  (value : tls.SignedCertificateTimestamp) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutWritesPairU8PairArrayU832PairIntU64BePairPrefixedIntU16BePairCertificateVerifyTupleErrorSeenPartsPairU8PairArrayU832PairU64PairSpanPairCertificateVerifyTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SignedCertificateTimestamp, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<32usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 8usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>>>>>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::SignedCertificateTimestamp}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -1088,6 +1143,8 @@ def
     fictionet_codec.view.View V) =>
     tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutLayoutASignedCertificateTimestampErrorRecordSignedCertificateTimestampErrorSeenPartsSeqPutUintBe1SeqPutArray32SeqPutUintBe8SeqSeqPutUintBe2PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    tls.SignedCertificateTimestamp.Insts.Fictionet_codecLayoutLayoutASignedCertificateTimestampErrorRecordSignedCertificateTimestampErrorSeenPartsSeqPutUintBe1SeqPutArray32SeqPutUintBe8SeqSeqPutUintBe2PutBytesSeqPutUintBe2SeqPutUintBe2PutBytesError.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SignedCertificateTimestamp}::CODEC]

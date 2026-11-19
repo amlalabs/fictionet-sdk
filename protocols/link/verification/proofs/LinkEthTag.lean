@@ -1,6 +1,7 @@
 import Records.Parts
 import FictionetProtoLink
 import CodecMeaning.Fields
+import CodecMeaning.RecordRead
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning
@@ -13,6 +14,8 @@ local notation "Layout" =>
   ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
 local notation "Wires" =>
   ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple
+
+local notation "TagEmpty" => ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.EMPTY
 
 abbrev Seen := ethernet.Tag.CODEC.Seen
 abbrev Parts := ethernet.Tag.CODEC.Parts
@@ -173,6 +176,57 @@ theorem tag_reads (s : layout.Record ethernet.Tag error.Flaw Seen Parts)
   rw [show recordReads value Refusals.flaw fields nothing = tagReads from funext reads_eq] at h
   exact h
 
+theorem tag_opens : ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.OPENS = ok 0#u64 := by
+  simp [ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.OPENS, lift, zero_shl_u32]
+
+theorem tag_read_sound : ReadSound (Layout).read tagReads := by
+  apply Gives.sound
+  intro bytes
+  show Gives (ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read bytes) _
+  unfold ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read
+  rw [tag_opens, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of Wires
+    TagEmpty
+    ((TagEmpty).control,
+      ((TagEmpty).length_type, ())) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size))
+  rw [show ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.size
+      TagEmpty =
+      layout.record_size Wires TagEmpty from rfl,
+    hsz, bind_ok]
+  split
+  · exact gives_none _
+  refine gives_bind
+    (pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes 0#usize _ fun n1 =>
+      pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes n1 _ fun n2 =>
+        tuple_read_gives bytes n2)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, ⟨⟩⟩, e⟩ ⟨n0, a0, h0, e0, n1, a1, h1, e1, he⟩
+  simp only at he h0 h1
+  change Gives (Std.bind (ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.from_values (v0, (v1, ()))) fun _ => _) _
+  rw [show ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.from_values (v0, (v1, ())) =
+    ok ({ control := v0, length_type := v1 } : ethernet.Tag) from rfl, bind_ok]
+  refine ⟨some (({ control := v0, length_type := v1 } : ethernet.Tag), e), rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  rw [← reads_eq]
+  have p0 : a0.val = n0.val := by simp at e0; omega
+  have total : e.val = n0.val + (n1.val + 0) := by subst he; omega
+  rw [p0] at h1
+  rw [total]
+  apply recordReads_last _ _ _ _ _ _ _ (by scalar_tac)
+  unfold fields
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v0 n0.val ?_ rfl _ _ ?_
+  · simpa only [control, lengthType, u16Field, show (0#usize : Usize).val = 0 from rfl, List.drop_zero] using h0
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v1 n1.val ?_ rfl _ _ ?_
+  · simpa only [control, lengthType, u16Field, show (0#usize : Usize).val = 0 from rfl, List.drop_drop, Nat.zero_add] using h1
+  simp [readFields_nil, value, control, lengthType, u16Field]
+
 def tagBytes (v : ethernet.Tag) : Bytes :=
   beBytes 2 v.control.val ++ beBytes 2 v.length_type.val
 
@@ -187,6 +241,7 @@ theorem tag_emitter (v : ethernet.Tag) (bytes : Slice U8) :
   simp only [ethernet.Tag.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.values, bind_ok]
   exact h
 
+#print axioms tag_read_sound
 #print axioms tag_reads
 #print axioms tag_emitter
 

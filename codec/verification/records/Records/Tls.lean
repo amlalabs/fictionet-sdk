@@ -1,6 +1,7 @@
 module
 
 public import Records.Parts
+public import CodecMeaning.RecordRead
 public import FictionetProtoTls
 
 @[expose] public section
@@ -480,5 +481,25 @@ theorem ciphertext13_reads (s : layout.Record tls.Ciphertext13 tls.Error Seen Pa
   exact h
 
 #print axioms ciphertext13_reads
+
+theorem ciphertext13_read_sound : ReadSound (RecordLayout).read recordReads13 := by
+  apply Gives.sound
+  intro bytes
+  show Gives (tls.Ciphertext13.Insts.Fictionet_codecLayoutLayoutACiphertext13ErrorRecordCiphertext13ErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutBytesError.read bytes) _
+  unfold tls.Ciphertext13.Insts.Fictionet_codecLayoutLayoutACiphertext13ErrorRecordCiphertext13ErrorSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutBytesError.read
+  have hopens : tls.Ciphertext13.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairToEndTupleErrorSeenPartsPairU8PairU16PairU16PairSpanTuple.OPENS = ok 4#u64 := by
+    simp [tls.Ciphertext13.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairToEndTupleErrorSeenPartsPairU8PairU16PairU16PairSpanTuple.OPENS,
+      lift, zero_shl_u32]
+    obtain ⟨v, hv, he⟩ := Library.ok_of_spec
+      (UScalar.ShiftLeft_spec 1#u64 (IScalar.hcast .U32 2#isize) _ (by simp) rfl)
+    rw [hv]
+    congr 1
+    apply UScalar.eq_of_val_eq
+    rw [he.1]
+    simp [u64_size]
+  rw [hopens, bind_ok]
+  exact gives_none _
+
+#print axioms ciphertext13_read_sound
 
 end CodecMeaning.Tls

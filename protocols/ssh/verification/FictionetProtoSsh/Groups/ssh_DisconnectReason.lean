@@ -12,6 +12,7 @@ public import FictionetCodec.Groups.emit_PutUint
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_parser
+public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_read
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_size
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Stop
@@ -1296,91 +1297,92 @@ def ssh.DisconnectReason.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | ssh.DisconnectReason.CODEC.At.HostNotAllowedToConnect =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.HostNotAllowedToConnect bytes
             ok ({ self.parts with HostNotAllowedToConnect := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ProtocolError =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ProtocolError bytes
             ok ({ self.parts with ProtocolError := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.KeyExchangeFailed =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.KeyExchangeFailed bytes
             ok ({ self.parts with KeyExchangeFailed := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.MacError =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.MacError
-                bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.MacError bytes
             ok ({ self.parts with MacError := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.CompressionError =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.CompressionError bytes
             ok ({ self.parts with CompressionError := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ServiceNotAvailable =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ServiceNotAvailable bytes
             ok ({ self.parts with ServiceNotAvailable := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ProtocolVersionNotSupported =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ProtocolVersionNotSupported bytes
             ok ({ self.parts with ProtocolVersionNotSupported := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.HostKeyNotVerifiable =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.HostKeyNotVerifiable bytes
             ok ({ self.parts with HostKeyNotVerifiable := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ConnectionLost =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ConnectionLost bytes
             ok ({ self.parts with ConnectionLost := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ByApplication =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ByApplication bytes
             ok ({ self.parts with ByApplication := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.TooManyConnections =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.TooManyConnections bytes
             ok ({ self.parts with TooManyConnections := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.AuthCancelledByUser =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.AuthCancelledByUser bytes
             ok ({ self.parts with AuthCancelledByUser := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.NoMoreAuthMethodsAvailable =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.NoMoreAuthMethodsAvailable bytes
             ok ({ self.parts with NoMoreAuthMethodsAvailable := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.IllegalUserName =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.IllegalUserName bytes
             ok ({ self.parts with IllegalUserName := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.Other =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.Other bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.Other bytes
             ok ({ self.parts with Other := ra }, count1)
         ok (self.at, p1, i)
     if count != 0#usize
@@ -2077,6 +2079,312 @@ def
     (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
       0#usize)
 
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::DisconnectReason, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Parser, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Emitter<'a>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::DisconnectReason}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def
+  ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh.DisconnectReason × Std.Usize))
+  := do
+  let o ←
+    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
+      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian bytes
+  match o with
+  | none => ok none
+  | some found =>
+    let (tag, width) := found
+    let rest ← fictionet_codec.parse.rest bytes width
+    match tag with
+    | 1#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.HostNotAllowedToConnect found2,
+              size1))
+        | core.result.Result.Err _ => ok none
+    | 2#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.ProtocolError found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 3#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.KeyExchangeFailed found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 5#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.MacError found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 6#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.CompressionError found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 7#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.ServiceNotAvailable found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 8#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.ProtocolVersionNotSupported found2,
+              size1))
+        | core.result.Result.Err _ => ok none
+    | 9#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.HostKeyNotVerifiable found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 10#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.ConnectionLost found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 11#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.ByApplication found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 12#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.TooManyConnections found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 13#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.AuthCancelledByUser found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 14#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.NoMoreAuthMethodsAvailable found2,
+              size1))
+        | core.result.Result.Err _ => ok none
+    | 15#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.IllegalUserName found2, size1))
+        | core.result.Result.Err _ => ok none
+    | _ =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (ssh.DisconnectReason.Other tag found2, size1))
+        | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::DisconnectReason, fictionet_codec::error::Flaw, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Parser, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Emitter<'a>, fictionet_codec::error::Flaw> for fictionet_proto_ssh::ssh::DisconnectReason}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -2609,6 +2917,8 @@ def
     fictionet_codec.view.View V) =>
     ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.show
     fictionet_codecviewViewInst
+  read :=
+    ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.read
 }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC]

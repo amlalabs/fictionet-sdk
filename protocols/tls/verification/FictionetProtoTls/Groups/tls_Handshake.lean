@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
@@ -586,6 +587,52 @@ def
         fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Handshake}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.Handshake.Insts.Fictionet_codecLayoutLayoutAHandshakeFlawRecordHandshakeFlawSeenPartsSeqPutUintBe1SeqPutUintBe3PutBytesFlaw.size
+  (value : tls.Handshake) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.Handshake.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedUint24TupleFlawSeenPartsPairU8PairSpanTuple
+    value
+
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Handshake}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.Handshake.Insts.Fictionet_codecLayoutLayoutAHandshakeFlawRecordHandshakeFlawSeenPartsSeqPutUintBe1SeqPutUintBe3PutBytesFlaw.read
+  (bytes : Slice Std.U8) : Result (Option (tls.Handshake × Std.Usize)) := do
+  let i ←
+    tls.Handshake.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedUint24TupleFlawSeenPartsPairU8PairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.Handshake.Insts.Fictionet_codecLayoutLayoutAHandshakeFlawRecordHandshakeFlawSeenPartsSeqPutUintBe1SeqPutUintBe3PutBytesFlaw.size
+        tls.Handshake.Insts.Fictionet_codecLayoutLayoutAHandshakeFlawRecordHandshakeFlawSeenPartsSeqPutUintBe1SeqPutUintBe3PutBytesFlaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          tls.Uint24.Insts.Fictionet_codecLayoutLayoutAU32FlawUintBeU323PutUintBe3UintError
+          fictionet_codec.U32.Insts.Fictionet_codecParseNumber)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((kind, (body, _)), «end») := p
+        let h ←
+          tls.Handshake.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedUint24TupleFlawSeenPartsPairU8PairSpanTuple.from_values
+            (kind, (body, ()))
+        ok (some (h, «end»))
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Handshake}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -611,16 +658,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.Handshake.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedUint24TupleFlawSeenPartsPairU8PairSpanTuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Handshake}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.Handshake.Insts.Fictionet_codecLayoutLayoutAHandshakeFlawRecordHandshakeFlawSeenPartsSeqPutUintBe1SeqPutUintBe3PutBytesFlaw.size
-  (value : tls.Handshake) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.Handshake.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedUint24TupleFlawSeenPartsPairU8PairSpanTuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::Handshake, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 3usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Handshake}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -705,6 +742,8 @@ def
     fictionet_codec.view.View V) =>
     tls.Handshake.Insts.Fictionet_codecLayoutLayoutAHandshakeFlawRecordHandshakeFlawSeenPartsSeqPutUintBe1SeqPutUintBe3PutBytesFlaw.show
     fictionet_codecviewViewInst
+  read :=
+    tls.Handshake.Insts.Fictionet_codecLayoutLayoutAHandshakeFlawRecordHandshakeFlawSeenPartsSeqPutUintBe1SeqPutUintBe3PutBytesFlaw.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::Handshake}::CODEC]

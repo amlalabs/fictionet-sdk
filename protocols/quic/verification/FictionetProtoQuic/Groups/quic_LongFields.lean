@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
@@ -713,25 +714,6 @@ def
         fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
   }
 
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Prefixed<u8>, (fictionet_codec::layout::Prefixed<u8>, ()))), fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts, (u32, (fictionet_codec::parse::Span, (fictionet_codec::parse::Span, ())))> for fictionet_proto_quic::quic::LongFields}::NAMES]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.NAMES
-  : Slice Str :=
-  Array.to_slice
-    (Array.make 3#usize [ toStr "version", toStr "dcid", toStr "scid" ])
-
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Prefixed<u8>, (fictionet_codec::layout::Prefixed<u8>, ()))), fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts, (u32, (fictionet_codec::parse::Span, (fictionet_codec::parse::Span, ())))> for fictionet_proto_quic::quic::LongFields}::NAME]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.NAME
-  : Str :=
-  toStr "LongFields"
-
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Prefixed<u8>, (fictionet_codec::layout::Prefixed<u8>, ()))), fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts, (u32, (fictionet_codec::parse::Span, (fictionet_codec::parse::Span, ())))> for fictionet_proto_quic::quic::LongFields}::OPENS]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -760,6 +742,25 @@ def
   := do
   let (version, (dcid, (scid, _))) := values
   ok { version, dcid, scid }
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Prefixed<u8>, (fictionet_codec::layout::Prefixed<u8>, ()))), fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts, (u32, (fictionet_codec::parse::Span, (fictionet_codec::parse::Span, ())))> for fictionet_proto_quic::quic::LongFields}::NAMES]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.NAMES
+  : Slice Str :=
+  Array.to_slice
+    (Array.make 3#usize [ toStr "version", toStr "dcid", toStr "scid" ])
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Prefixed<u8>, (fictionet_codec::layout::Prefixed<u8>, ()))), fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts, (u32, (fictionet_codec::parse::Span, (fictionet_codec::parse::Span, ())))> for fictionet_proto_quic::quic::LongFields}::NAME]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.NAME
+  : Str :=
+  toStr "LongFields"
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Prefixed<u8>, (fictionet_codec::layout::Prefixed<u8>, ()))), fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts, (u32, (fictionet_codec::parse::Span, (fictionet_codec::parse::Span, ())))> for fictionet_proto_quic::quic::LongFields}::values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
@@ -807,6 +808,95 @@ def
     quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.values
 }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::LongFields}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorRecordLongFieldsErrorSeenPartsSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.size
+  (value : quic.LongFields) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple
+    value
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::LongFields}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorRecordLongFieldsErrorSeenPartsSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.read
+  (bytes : Slice Std.U8) : Result (Option (quic.LongFields × Std.Usize)) := do
+  let i ←
+    quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorRecordLongFieldsErrorSeenPartsSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.size
+        quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorRecordLongFieldsErrorSeenPartsSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((version, (dcid, (scid, _))), «end») := p
+        let b ←
+          match version with
+          | 1#uscalar => ok true
+          | 1798521807#uscalar => ok true
+          | _ => ok false
+        if b
+        then
+          let i3 ← fictionet_codec.parse.Span.len dcid
+          if i3 <= quic.MAX_CID_LEN
+          then
+            if b
+            then
+              let i4 ← fictionet_codec.parse.Span.len scid
+              if i4 <= quic.MAX_CID_LEN
+              then
+                let lf ←
+                  quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.from_values
+                    (version, (dcid, (scid, ())))
+                ok (some (lf, «end»))
+              else ok none
+            else
+              let lf ←
+                quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.from_values
+                  (version, (dcid, (scid, ())))
+              ok (some (lf, «end»))
+          else ok none
+        else
+          if b
+          then
+            let i3 ← fictionet_codec.parse.Span.len scid
+            if i3 <= quic.MAX_CID_LEN
+            then
+              let lf ←
+                quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.from_values
+                  (version, (dcid, (scid, ())))
+              ok (some (lf, «end»))
+            else ok none
+          else
+            let lf ←
+              quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple.from_values
+                (version, (dcid, (scid, ())))
+            ok (some (lf, «end»))
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::LongFields}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -820,16 +910,6 @@ def
   fictionet_codec.layout.record_show
     quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple
     fictionet_codecviewViewInst value «name» «at» bytes output
-
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::LongFields}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def
-  quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorRecordLongFieldsErrorSeenPartsSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.size
-  (value : quic.LongFields) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    quic.LongFields.Insts.Fictionet_codecLayoutWritesPairIntU32BePairPrefixedU8PairPrefixedU8TupleErrorSeenPartsPairU32PairSpanPairSpanTuple
-    value
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::LongFields, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::LongFields}::shifted]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
@@ -1010,6 +1090,8 @@ def
     fictionet_codec.view.View V) =>
     quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorRecordLongFieldsErrorSeenPartsSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    quic.LongFields.Insts.Fictionet_codecLayoutLayoutALongFieldsErrorRecordLongFieldsErrorSeenPartsSeqPutUintBe4SeqSeqPutUintBe1PutBytesSeqPutUintBe1PutBytesError.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::LongFields}::CODEC]

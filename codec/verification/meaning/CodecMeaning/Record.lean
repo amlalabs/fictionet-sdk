@@ -3,6 +3,7 @@ module
 public import CodecMeaning.Counted
 public import CodecMeaning.Fields
 public import Proofs
+public import CodecMeaning.Pull
 
 @[expose] public section
 
@@ -1622,7 +1623,7 @@ theorem Shape.new_total : ∃ R, layout.Record.new W.FieldsInst = ok R := by
 take, no more than a covering length has left, and the record takes them. -/
 theorem Shape.run_open (R : layout.Record F E S PT) (i : Nat) (f : Field E S PT) (pre : Bytes)
     (ho : Open fs R i f pre) (hw : f.parser.full (f.get R.parts) = false) (bytes : Slice U8) :
-    layout.Record.Insts.Fictionet_codecParseBytewise.run W.FieldsInst R bytes =
+    layout.Record.run_field W.FieldsInst R bytes =
       Std.bind (W.FieldsInst.PartsInst.run_at R.parts R.at bytes R.used
         (if f.role.covered then R.left else core.num.Usize.MAX))
         (fun ct => if ct.1 = 0#usize then ok (0#usize, { R with parts := ct.2 })
@@ -1630,7 +1631,7 @@ theorem Shape.run_open (R : layout.Record F E S PT) (i : Nat) (f : Field E S PT)
             (if f.role.covered then ct.1 else 0#usize)) := by
   have hfullR : layout.Record.Insts.Fictionet_codecParseBytewise.full W.FieldsInst R = ok false := by
     rw [h.full_open R i f pre ho, hw]
-  rw [layout.Record.Insts.Fictionet_codecParseBytewise.run]
+  rw [layout.Record.run_field]
   simp only [hfullR, h.covered_open R i f pre ho, bind_ok, Bool.false_eq_true, ↓reduceIte]
   cases f.role.covered <;> (simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]; congr 1)
 
@@ -1688,79 +1689,109 @@ theorem Shape.reach_inv (R0 : layout.Record F E S PT)
     exact hinv
   | more _ hn ih => exact (h.no_more _ _ _ ih hn).elim
 
-/-- The record's transitions are lawful on every state it reaches. -/
+/-- `full` on a state the record reaches is its meaning. -/
+theorem Shape.full_reach (R0 : layout.Record F E S PT)
+    (hR0 : layout.Record.new W.FieldsInst = ok R0) (t : layout.Record F E S PT)
+    (ht : (recordParser W).Reach R0 t) :
+    (recordParser W).bytes.full t = ok ((recordParser W).full t) := by
+  obtain ⟨d, hd, hdv⟩ := h.done
+  rcases h.reach_inv R0 hR0 t ht with ⟨i, f, pre, ho, _⟩ | ⟨hat, _⟩
+  · have hv := h.full_open t i f pre ho
+    change _ = ok (fullMeaning (recordParser W).bytes t)
+    rw [fullMeaning_of_eq _ _ _ hv]
+    exact hv
+  · have hv := full_closed W.FieldsInst t d hd (by omega)
+    change _ = ok (fullMeaning (recordParser W).bytes t)
+    rw [fullMeaning_of_eq _ _ _ hv]
+    exact hv
+
+/-- `run_field` on a state the record reaches: the field being read takes
+some of the bytes, and the record is left as taking each would leave it.
+A full record takes none. -/
+theorem Shape.run_field_eq (R0 : layout.Record F E S PT)
+    (hR0 : layout.Record.new W.FieldsInst = ok R0) (R : layout.Record F E S PT)
+    (hR : (recordParser W).Reach R0 R) (bytes : Slice U8) :
+    ∃ n R', layout.Record.run_field W.FieldsInst R bytes = ok (n, R') ∧
+      n.val ≤ bytes.val.length ∧ (recordParser W).feed R (bytes.val.take n.val) = (R', []) := by
+  obtain ⟨d, hd, hdv⟩ := h.done
+  have hinv := h.reach_inv R0 hR0
+  by_cases hfull : (recordParser W).full R = true
+  · have hfe := h.full_reach R0 hR0 R hR
+    rw [hfull] at hfe
+    refine ⟨0#usize, R, ?_, by simp, by simp [Parser.feed, CodecInputProofs.feed]⟩
+    rw [layout.Record.run_field]
+    simp only [recordParser] at hfe
+    simp [hfe]
+  have hfull : (recordParser W).full R = false := by simpa using hfull
+  rcases hinv R hR with ⟨i, f, pre, ho, hw, hb⟩ | ⟨hat, _⟩
+  swap
+  · have := fullMeaning_of_eq (recordParser W).bytes R true
+      (full_closed W.FieldsInst R d hd (by omega))
+    change (recordParser W).full R = true at this
+    rw [this] at hfull; cases hfull
+  have hlaws := h.fields i f ho.get
+  have ha := ho.at_eq
+  have hi := lt_of_get ho.get
+  obtain ⟨k, piece, hpiece, hkroom, hklim, hrp⟩ :=
+    run_part_piece f.L.parseBytewiseInst (f.get R.parts) bytes R.used
+      (if f.role.covered then R.left else core.num.Usize.MAX)
+  obtain ⟨n, p1, hrun, hn, hfeed⟩ := hlaws.reads.lawful.run_eq _ ho.reach hw piece
+  change f.L.parseBytewiseInst.run (f.get R.parts) piece = ok (n, p1) at hrun
+  have hnk : n.val ≤ k := by rw [hpiece, List.length_take] at hn; omega
+  have hlen : n.val ≤ bytes.val.length := by
+    rw [hpiece, List.length_take] at hn; omega
+  have hum : R.used.val ≤ Usize.max := by scalar_tac
+  have hroom : R.used.val + n.val ≤ Usize.max := by omega
+  have hnl : f.role.covered = true → n.val ≤ R.left.val := by
+    intro hc; simp only [hc, ↓reduceIte] at hklim; omega
+  have htake : piece.val.take n.val = bytes.val.take n.val := by
+    rw [hpiece, List.take_take]
+    congr 1
+    omega
+  rw [htake] at hfeed
+  have hrun_at : W.FieldsInst.PartsInst.run_at R.parts R.at bytes R.used
+      (if f.role.covered then R.left else core.num.Usize.MAX) = ok (n, f.put R.parts p1) := by
+    rw [h.run_at i f ho.get R.parts R.at bytes R.used _ ha, hrp, hrun]
+    simp
+  rw [h.run_open R i f pre ho hw bytes, hrun_at, bind_ok]
+  by_cases hz : n = 0#usize
+  · subst hz
+    have hp1 : p1 = f.get R.parts := by
+      simpa [Parser.feed, CodecInputProofs.feed] using (congrArg Prod.fst hfeed).symm
+    refine ⟨0#usize, R, ?_, by simp, by simp [Parser.feed, CodecInputProofs.feed]⟩
+    simp [hp1, hlaws.put_get]
+  · obtain ⟨hfit, _⟩ := h.feed_field d hd (bytes.val.take n.val) R i f pre ho hw hb
+      (by rw [List.length_take]; intro hc; have := hnl hc; omega) p1 hfeed
+    obtain ⟨U, hU, R', hs, hf⟩ := hfit (by rw [List.length_take]; omega)
+    refine ⟨n, R', ?_, hlen, hf⟩
+    have hUv : core.num.Usize.saturating_add R.used n = U := by
+      have := usize_sat_add_val R.used n
+      rw [List.length_take, Nat.min_eq_left hlen] at hU
+      apply UScalar.eq_of_val_eq
+      rw [this, hU]; omega
+    have hsub := sat_sub_spend f R.left n
+    rw [List.length_take, Nat.min_eq_left hlen] at hs
+    simp only [hz, ↓reduceIte, layout.Record.ran, lift, hUv, hsub, bind_ok]
+    rw [settle_pending_of _ d _ R' hd hs]
+    simp only [bind_ok]
+
+/-- The record's transitions are lawful on every state it reaches. `run`
+gives one field after another what each takes, until one takes none. -/
 theorem Shape.lawful (R0 : layout.Record F E S PT)
     (hR0 : layout.Record.new W.FieldsInst = ok R0) :
     (recordParser W).LawfulFrom R0 := by
   obtain ⟨d, hd, hdv⟩ := h.done
   have hinv := h.reach_inv R0 hR0
-  refine ⟨fun t ht => ?_, fun t ht b => ?_, fun R hR hfull bytes => ?_⟩
-  · rcases hinv t ht with ⟨i, f, pre, ho, _⟩ | ⟨hat, _⟩
-    · have hv := h.full_open t i f pre ho
-      change _ = ok (fullMeaning (recordParser W).bytes t)
-      rw [fullMeaning_of_eq _ _ _ hv]
-      exact hv
-    · have hv := full_closed W.FieldsInst t d hd (by omega)
-      change _ = ok (fullMeaning (recordParser W).bytes t)
-      rw [fullMeaning_of_eq _ _ _ hv]
-      exact hv
+  refine ⟨fun t ht => h.full_reach R0 hR0 t ht, fun t ht b => ?_, fun R hR _ bytes => ?_⟩
   · obtain ⟨R', hb, _⟩ := h.byte_inv d hd t b (hinv t ht)
     change _ = ok (byteMeaning (recordParser W).bytes t b)
     rw [byteMeaning_of_eq _ _ _ _ hb]
     exact hb
-  · rcases hinv R hR with ⟨i, f, pre, ho, hw, hb⟩ | ⟨hat, _⟩
-    swap
-    · have := fullMeaning_of_eq (recordParser W).bytes R true
-        (full_closed W.FieldsInst R d hd (by omega))
-      change (recordParser W).full R = true at this
-      rw [this] at hfull; cases hfull
-    have hlaws := h.fields i f ho.get
-    have ha := ho.at_eq
-    have hi := lt_of_get ho.get
-    obtain ⟨k, piece, hpiece, hkroom, hklim, hrp⟩ :=
-      run_part_piece f.L.parseBytewiseInst (f.get R.parts) bytes R.used
-        (if f.role.covered then R.left else core.num.Usize.MAX)
-    obtain ⟨n, p1, hrun, hn, hfeed⟩ := hlaws.reads.lawful.run_eq _ ho.reach hw piece
-    change f.L.parseBytewiseInst.run (f.get R.parts) piece = ok (n, p1) at hrun
-    have hnk : n.val ≤ k := by rw [hpiece, List.length_take] at hn; omega
-    have hlen : n.val ≤ bytes.val.length := by
-      rw [hpiece, List.length_take] at hn; omega
-    have hum : R.used.val ≤ Usize.max := by scalar_tac
-    have hroom : R.used.val + n.val ≤ Usize.max := by omega
-    have hnl : f.role.covered = true → n.val ≤ R.left.val := by
-      intro hc; simp only [hc, ↓reduceIte] at hklim; omega
-    have htake : piece.val.take n.val = bytes.val.take n.val := by
-      rw [hpiece, List.take_take]
-      congr 1
-      omega
-    rw [htake] at hfeed
-    have hrun_at : W.FieldsInst.PartsInst.run_at R.parts R.at bytes R.used
-        (if f.role.covered then R.left else core.num.Usize.MAX) = ok (n, f.put R.parts p1) := by
-      rw [h.run_at i f ho.get R.parts R.at bytes R.used _ ha, hrp, hrun]
-      simp
-    show ∃ n t1, layout.Record.Insts.Fictionet_codecParseBytewise.run W.FieldsInst R bytes =
-      ok (n, t1) ∧ _
-    rw [h.run_open R i f pre ho hw bytes, hrun_at, bind_ok]
-    by_cases hz : n = 0#usize
-    · subst hz
-      have hp1 : p1 = f.get R.parts := by
-        simpa [Parser.feed, CodecInputProofs.feed] using (congrArg Prod.fst hfeed).symm
-      refine ⟨0#usize, R, ?_, by simp, by simp [Parser.feed, CodecInputProofs.feed]⟩
-      simp [hp1, hlaws.put_get]
-    · obtain ⟨hfit, _⟩ := h.feed_field d hd (bytes.val.take n.val) R i f pre ho hw hb
-        (by rw [List.length_take]; intro hc; have := hnl hc; omega) p1 hfeed
-      obtain ⟨U, hU, R', hs, hf⟩ := hfit (by rw [List.length_take]; omega)
-      refine ⟨n, R', ?_, hlen, hf⟩
-      have hUv : core.num.Usize.saturating_add R.used n = U := by
-        have := usize_sat_add_val R.used n
-        rw [List.length_take, Nat.min_eq_left hlen] at hU
-        apply UScalar.eq_of_val_eq
-        rw [this, hU]; omega
-      have hsub := sat_sub_spend f R.left n
-      rw [List.length_take, Nat.min_eq_left hlen] at hs
-      simp only [hz, ↓reduceIte, layout.Record.ran, lift, hUv, hsub, bind_ok]
-      rw [settle_pending_of _ d _ R' hd hs]
-      simp only [bind_ok]
+  · exact (recordParser W).chunk_loop R0 (layout.Record.run_field W.FieldsInst)
+      (h.run_field_eq R0 hR0)
+      (layout.Record.Insts.Fictionet_codecParseBytewise.run_loop W.FieldsInst)
+      (fun s r t g => by rw [layout.Record.Insts.Fictionet_codecParseBytewise.run_loop])
+      R hR bytes
 
 /-- The record, on every state it reaches, ends a full state keeping what
 it holds: a full record has given its value or its refusal. So a record

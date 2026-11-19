@@ -107,6 +107,9 @@ def
     layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.show
     LayoutAPClause0_ValueFlawClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
     parseNumberInst viewViewInst
+  read := layout.Layout.read.default (layout.Prefixed P) parse.Span error.Flaw
+    (layout.Counted Clause0_Parser) (parse.Seq Clause0_Emitter emit.PutBytes)
+    error.Flaw
 }
 
 end fictionet_codec

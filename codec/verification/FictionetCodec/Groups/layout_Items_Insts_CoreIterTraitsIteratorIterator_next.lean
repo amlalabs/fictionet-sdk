@@ -42,82 +42,103 @@ def layout.Items.Insts.CoreIterTraitsIteratorIterator.next
   match o with
   | none => ok (none, self)
   | some left =>
-    let t ←
-      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.reset
-        self.parser
-    let piece ←
-      fictionet_core.piece.Piece.new
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 self.rest
-    let (_, t1, piece1) ←
-      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSMSelfU8Inst.step
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8) t 0#u64 piece
-    let (o1, t2) ←
-      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
-        t1
+    let o1 ←
+      LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.read
+        self.rest
     match o1 with
     | none =>
-      let (r, t3) ←
-        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.«end»
-          t2
+      let t ←
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.reset
+          self.parser
+      let piece ←
+        fictionet_core.piece.Piece.new
+          parse.Borrowed.Insts.CoreConvertAsRefSliceU8 self.rest
+      let (_, t1, piece1) ←
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSMSelfU8Inst.step
+          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+          parse.Borrowed.Insts.CoreConvertAsRefSliceU8) t 0#u64 piece
+      let (o2, t2) ←
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+          t1
+      match o2 with
+      | none =>
+        let (r, t3) ←
+          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.«end»
+            t2
+        match r with
+        | core.result.Result.Ok _ =>
+          let (o3, t4) ←
+            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+              t3
+          match o3 with
+          | none => ok (none, { self with parser := t4, left })
+          | some out =>
+            match out with
+            | core.result.Result.Ok f =>
+              match f with
+              | parse.Fed.More _ => ok (none, { self with parser := t4, left })
+              | parse.Fed.Last value =>
+                let used ←
+                  fictionet_core.piece.Piece.impl.start
+                    parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece1
+                let r1 ←
+                  LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
+                    value self.at
+                match r1 with
+                | core.result.Result.Ok value1 =>
+                  let s ← parse.rest self.rest used
+                  let o4 ← lift (Usize.checked_add self.at used)
+                  match o4 with
+                  | none =>
+                    ok (none, { self with parser := t4, rest := s, left })
+                  | some «at» =>
+                    ok (some value1,
+                      { self with parser := t4, rest := s, «at», left })
+                | core.result.Result.Err _ =>
+                  ok (none, { self with parser := t4, left })
+            | core.result.Result.Err _ =>
+              ok (none, { self with parser := t4, left })
+        | core.result.Result.Err _ =>
+          ok (none, { self with parser := t3, left })
+      | some out =>
+        match out with
+        | core.result.Result.Ok f =>
+          match f with
+          | parse.Fed.More _ => ok (none, { self with parser := t2, left })
+          | parse.Fed.Last value =>
+            let used ←
+              fictionet_core.piece.Piece.impl.start
+                parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece1
+            let r ←
+              LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
+                value self.at
+            match r with
+            | core.result.Result.Ok value1 =>
+              let s ← parse.rest self.rest used
+              let o3 ← lift (Usize.checked_add self.at used)
+              match o3 with
+              | none => ok (none, { self with parser := t2, rest := s, left })
+              | some «at» =>
+                ok (some value1,
+                  { self with parser := t2, rest := s, «at», left })
+            | core.result.Result.Err _ =>
+              ok (none, { self with parser := t2, left })
+        | core.result.Result.Err _ =>
+          ok (none, { self with parser := t2, left })
+    | some p =>
+      let (value, used) := p
+      let r ←
+        LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
+          value self.at
       match r with
-      | core.result.Result.Ok _ =>
-        let (o2, t4) ←
-          LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
-            t3
+      | core.result.Result.Ok value1 =>
+        let s ← parse.rest self.rest used
+        let o2 ← lift (Usize.checked_add self.at used)
         match o2 with
-        | none => ok (none, { self with parser := t4, left })
-        | some out =>
-          match out with
-          | core.result.Result.Ok f =>
-            match f with
-            | parse.Fed.More _ => ok (none, { self with parser := t4, left })
-            | parse.Fed.Last value =>
-              let used ←
-                fictionet_core.piece.Piece.impl.start
-                  parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece1
-              let r1 ←
-                LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
-                  value self.at
-              match r1 with
-              | core.result.Result.Ok value1 =>
-                let s ← parse.rest self.rest used
-                let o3 ← lift (Usize.checked_add self.at used)
-                match o3 with
-                | none =>
-                  ok (none, { self with parser := t4, rest := s, left })
-                | some «at» =>
-                  ok (some value1,
-                    { self with parser := t4, rest := s, «at», left })
-              | core.result.Result.Err _ =>
-                ok (none, { self with parser := t4, left })
-          | core.result.Result.Err _ =>
-            ok (none, { self with parser := t4, left })
-      | core.result.Result.Err _ => ok (none, { self with parser := t3, left })
-    | some out =>
-      match out with
-      | core.result.Result.Ok f =>
-        match f with
-        | parse.Fed.More _ => ok (none, { self with parser := t2, left })
-        | parse.Fed.Last value =>
-          let used ←
-            fictionet_core.piece.Piece.impl.start
-              parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece1
-          let r ←
-            LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
-              value self.at
-          match r with
-          | core.result.Result.Ok value1 =>
-            let s ← parse.rest self.rest used
-            let o2 ← lift (Usize.checked_add self.at used)
-            match o2 with
-            | none => ok (none, { self with parser := t2, rest := s, left })
-            | some «at» =>
-              ok (some value1,
-                { self with parser := t2, rest := s, «at», left })
-          | core.result.Result.Err _ =>
-            ok (none, { self with parser := t2, left })
-      | core.result.Result.Err _ => ok (none, { self with parser := t2, left })
+        | none => ok (none, { self with rest := s, left })
+        | some «at» =>
+          ok (some value1, { self with rest := s, «at», left })
+      | core.result.Result.Err _ => ok (none, { self with left })
 
 /-- Trait implementation: [fictionet_codec::layout::{impl core::iter::traits::iterator::Iterator<Clause0_Value> for fictionet_codec::layout::Items<'_0, T, Clause0_Parser>}]
     Source: 'codec/src/layout.rs' -/

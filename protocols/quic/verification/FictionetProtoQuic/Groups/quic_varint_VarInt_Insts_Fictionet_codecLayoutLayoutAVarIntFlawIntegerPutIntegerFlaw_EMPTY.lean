@@ -71,6 +71,9 @@ def
     fictionet_codec.view.View V) =>
     quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default quic.varint.VarInt
+    quic.varint.VarInt fictionet_codec.error.Flaw quic.varint.Integer
+    quic.varint.PutInteger fictionet_codec.error.Flaw
 }
 
 end fictionet_proto_quic
