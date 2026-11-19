@@ -44,3 +44,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeSendValue
 
 @[default_target] lean_lib Http1BridgeSendMedia
+
+@[default_target] lean_lib Http1BridgeSendProtocol
