@@ -539,13 +539,15 @@ theorem HandlesStep.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
   rw [d, c, r]
   exact nm
 
-/-- The times a Path MTU estimate holds lie below `engine.TIME_LIMIT`,
-2^62: the engine reads each from its clock, which stays below it. The probe
-tests add the five-minute, one-minute and probe intervals to them in 64
-bits (`blocks_probe`). -/
-def TimesBelow (p : IpSpec.PathMtu) : Prop :=
-  (∀ t, p.lastError = some t → t < 2 ^ 62) ∧ (∀ t, p.lastIncrease = some t → t < 2 ^ 62) ∧
-    ∀ t, p.lastProbe = some t → t < 2 ^ 62
+/-- A recent Identification as the spec holds it: its key and the time its
+lifetime `life` (one MDL) ends, in Nat. -/
+def recentRow (life : Nat) (e : engine.Recent) : IpSpec.Key × Nat :=
+  (key e.key, e.at.val + life)
+
+/-- A kept sent packet as the spec holds it: the octets kept and the time
+its lifetime `life` (two MDLs) ends, in Nat. -/
+def sentRow (bytes : B → List U8) (life : Nat) (p : engine.Sent B) : IpSpec.SentPacket :=
+  ⟨p.ipv6, sentBytes bytes p, p.at.val + life⟩
 
 /-- The translated state `s` is the spec state `m`. Besides the values, it
 carries what every step proof reads: each kept range lies inside its buffer;
@@ -553,8 +555,9 @@ the recent Identifications and the sent history expire in the order they
 are held (the engine expires from the front only); reassemblies have
 distinct keys; every delivery handle in the upper queue is fresh
 (`HandleFresh`); the route cache has at most one entry per family,
-destination and TOS, and the Path MTU table one per path; and the clock is
-below `engine.TIME_LIMIT`. -/
+destination and TOS, and the Path MTU table one per path. No bound on the
+clock: the engine never adds to a time (`engine.passed`), so every 64-bit
+clock is related. -/
 structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop where
   now : m.now = s.now.val
   ttl : m.ttl = s.ttl.val
@@ -578,12 +581,19 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
       List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
         Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots ∧
       ∀ r ∈ xs, ReassemblyIn bytes r
+  /-- Each recent Identification keeps the time it was taken (`at`, at or
+  before the clock) and is the spec's row expiring one MDL later, in the
+  order taken. -/
   recent : ∃ xs, FifoHolds s.recent xs ∧
-    m.recent = xs.map (fun e : engine.Recent => (key e.key, e.expires.val)) ∧
-    xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val)
+    m.recent = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
+    xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ ∀ e ∈ xs, e.at.val ≤ s.now.val
+  /-- Each kept sent packet keeps the time it was sent (at or before the
+  clock) and is the spec's packet expiring two MDLs later, in the order
+  sent. -/
   sent : ∃ xs, FifoHolds s.sent xs ∧
-    m.sent = xs.map (fun p : engine.Sent B => ⟨p.ipv6, sentBytes bytes p, p.expires.val⟩) ∧
-    xs.Pairwise (fun a b => a.expires.val ≤ b.expires.val) ∧ ∀ p ∈ xs, SentIn bytes p
+    m.sent = xs.map (sentRow bytes (2 * (conf s.config Q S F H).mdl)) ∧
+    xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ (∀ p ∈ xs, SentIn bytes p) ∧
+    ∀ p ∈ xs, p.at.val ≤ s.now.val
   paths : ∃ xs, RowsHolds s.paths xs ∧ m.pathMtu = xs.map path
   routes : ∃ xs, RowsHolds s.routes xs ∧ m.routes = xs.map route
   failed : ∃ xs, RowsHolds s.failed xs ∧ m.failed = xs.map (fun g => (isV6 g, addr g))
@@ -600,8 +610,6 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- Every Path MTU estimate is for a path whose two addresses are of one
   family (the engine's `path_on` reads the family from either). -/
   pathFamily : ∀ e ∈ m.pathMtu, e.source.length = e.destination.length
-  /-- Every time a Path MTU estimate holds was read from the clock. -/
-  pathTimes : ∀ e ∈ m.pathMtu, TimesBelow e
   /-- Every route cache entry's gateway is an address of the entry's family
   (a default of that family, a Redirect's gateway, `RedirectValid`). The
   engine marks a failed gateway with the gateway's own family, the spec
@@ -611,20 +619,13 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   the old mark before adding the new one): the engine's room check for a
   new mark counts one old mark at most. -/
   oneFailed : m.failed.Nodup
-  /-- The clock stays below `engine.TIME_LIMIT`, 2^62. -/
-  clock : m.now < 2 ^ 62
-  /-- Every recent Identification expires at most one maximum datagram
-  lifetime after the clock, the larger IPv6 bound (`remember` appends
-  `now + mdl`, the ICMPv6 fragments `now + max mdl 60000`; the clock only
-  advances). With the expiry order this keeps the order when a send appends. -/
-  recentDeadline : ∀ e ∈ m.recent, e.2 ≤ m.now + max (conf s.config Q S F H).mdl 60000
-  /-- Every kept sent packet expires at most two maximum datagram lifetimes
-  after the clock (`Machine.record` appends `now + 2 * mdl`). -/
-  sentDeadline : ∀ p ∈ m.sent, p.expires ≤ m.now + 2 * (conf s.config Q S F H).mdl
   /-- Every reassembly started at or before the clock and is not yet due
-  (`IpSpec.Fresh`; every transition keeps it, `transition_fresh`). With `clock`
-  it bounds `first + timeout`, which `slot_due` adds in u64. -/
+  (`IpSpec.Fresh`; every transition keeps it, `transition_fresh`). -/
   freshSlots : IpSpec.Fresh (conf s.config Q S F H) m
+  /-- Every kept offset-zero fragment holds its fixed header
+  (`IpSpec.ZeroHasHeader`): a reassembly's Time Exceeded can name its
+  source. -/
+  zeroHeaders : ∀ e ∈ m.slots, IpSpec.ZeroHasHeader e
   /-- The configuration is valid: the constructor checks it
   (`config::valid`, `checks_valid`) and no step changes it. -/
   valid : (conf s.config Q S F H).Valid

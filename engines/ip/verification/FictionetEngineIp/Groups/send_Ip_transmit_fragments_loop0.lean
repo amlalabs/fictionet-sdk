@@ -37,14 +37,14 @@ public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
 public import FictionetEngineIp.Groups.types_Rows_is_full
-public import FictionetEngineIp.Groups.send_sent_storage
+public import FictionetEngineIp.Groups.send_kept_charge
 public import FictionetEngineIp.Groups.send_sent_prefix
 public import FictionetEngineIp.Groups.types_Fifo_get
+public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
 public import FictionetEngineIp.Groups.send_Head
 public import FictionetEngineIp.Groups.options_fresh_here
-public import FictionetEngineIp.Groups.send_kept_charge
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_Ip_fragment_frame_loop
 public import FictionetEngineIp.Groups.send_fragment_room
@@ -225,7 +225,7 @@ def send.Ip.transmit_fragments_loop2
   (first : Array Std.U8 72#usize) (first_end : Std.Usize)
   (later : Array Std.U8 72#usize) (later_end : Std.Usize) (i : Std.U64)
   (i1 : Std.U64) (i2 : Std.U64) (count : Std.U64) (history : Bool)
-  (new_removed : Std.U64) (expires : Std.U64) (k : Std.U64) :
+  (new_removed : Std.U64) (k : Std.U64) :
   Result (engine.Ip B Q S F H)
   := do
   if k < count
@@ -237,7 +237,7 @@ def send.Ip.transmit_fragments_loop2
       if history && (k >= new_removed)
       then
         do
-        let kept ← send.sent_prefix bufferBufferInst frame false expires
+        let kept ← send.sent_prefix bufferBufferInst frame false self.now
         let (_, f) ← types.Fifo.push_over self.sent kept
         ok { self with sent := f }
       else ok self
@@ -245,7 +245,7 @@ def send.Ip.transmit_fragments_loop2
     let k1 ← k + 1#u64
     send.Ip.transmit_fragments_loop2 bufferBufferInst
       { self1 with transmitted := q } body icmp a first first_end later
-      later_end i i1 i2 count history new_removed expires k1
+      later_end i i1 i2 count history new_removed k1
   else ok self
 partial_fixpoint
 
@@ -260,7 +260,7 @@ def send.Ip.transmit_fragments_loop3
   (first : Array Std.U8 72#usize) (first_end : Std.Usize)
   (later : Array Std.U8 72#usize) (later_end : Std.Usize) (i : Std.U64)
   (i1 : Std.U64) (i2 : Std.U64) (count : Std.U64) (history : Bool)
-  (new_removed : Std.U64) (expires : Std.U64) (k : Std.U64) :
+  (new_removed : Std.U64) (k : Std.U64) :
   Result (engine.Ip B Q S F H)
   := do
   if k < count
@@ -272,7 +272,7 @@ def send.Ip.transmit_fragments_loop3
       if history && (k >= new_removed)
       then
         do
-        let kept ← send.sent_prefix bufferBufferInst frame false expires
+        let kept ← send.sent_prefix bufferBufferInst frame false self.now
         let (_, f) ← types.Fifo.push_over self.sent kept
         ok { self with sent := f }
       else ok self
@@ -280,7 +280,7 @@ def send.Ip.transmit_fragments_loop3
     let k1 ← k + 1#u64
     send.Ip.transmit_fragments_loop3 bufferBufferInst
       { self1 with transmitted := q } body icmp a first first_end later
-      later_end i i1 i2 count history new_removed expires k1
+      later_end i i1 i2 count history new_removed k1
   else ok self
 partial_fixpoint
 
@@ -364,9 +364,6 @@ def send.Ip.transmit_fragments
               let evicted ←
                 send.Ip.transmit_fragments_loop0 bufferBufferInst self.sent
                   old_removed 0#u64 0#usize
-              let i10 ← config.Config.mdl self.config
-              let i11 ← 2#u64 * i10
-              let expires ← self.now + i11
               let charge ← 1#u64 + 8#u64
               let (hop1, charge1) ←
                 send.Ip.transmit_fragments_loop1 bufferBufferInst self.now
@@ -396,15 +393,15 @@ def send.Ip.transmit_fragments
                 | none => ok (none, charge1)
                 | some r =>
                   do
-                  let i12 ← types.Address.octets r.destination
-                  let i13 ← 1#u64 + i12
-                  let i14 ← types.Address.octets r.gateway
-                  let i15 ← i13 + i14
-                  let charge3 ← charge1 + i15
+                  let i10 ← types.Address.octets r.destination
+                  let i11 ← 1#u64 + i10
+                  let i12 ← types.Address.octets r.gateway
+                  let i13 ← i11 + i12
+                  let charge3 ← charge1 + i13
                   ok (hop1.added, charge3)
-              let i12 ← evicted + freed
+              let i10 ← evicted + freed
               let b ←
-                reassembly.Ip.fits_after bufferBufferInst self charge2 i12
+                reassembly.Ip.fits_after bufferBufferInst self charge2 i10
               if b
               then
                 let b1 ← send.Ip.recent_full bufferBufferInst self
@@ -413,13 +410,11 @@ def send.Ip.transmit_fragments
                 else
                   match o2 with
                   | none =>
-                    let i13 ← config.Config.mdl self.config
-                    let i14 ← self.now + i13
                     let (_, f) ←
                       types.Fifo.push self.recent
                         ({
                            key := (engine.Key.V4 s d head.protocol id),
-                           expires := i14
+                           «at» := self.now
                          } : engine.Recent)
                     let self1 ←
                       send.Ip.skip_ids bufferBufferInst
@@ -428,24 +423,22 @@ def send.Ip.transmit_fragments
                       send.Ip.transmit_fragments_loop2 bufferBufferInst self1
                         body icmp hop1.next first1 first_end later1 later_end
                         length i2 i3 count self.config.discover4 new_removed
-                        expires 0#u64
+                        0#u64
                     let self3 ←
                       engine.Ip.release_storage bufferBufferInst self2 evicted
-                    let i15 ← self3.storage + charge2
-                    ok (true, { self3 with storage := i15 })
+                    let i11 ← self3.storage + charge2
+                    ok (true, { self3 with storage := i11 })
                   | some r =>
                     let b2 ← types.Rows.is_full self.routes
                     if b2
                     then ok (false, self)
                     else
                       let (_, r1) ← types.Rows.push self.routes r
-                      let i13 ← config.Config.mdl self.config
-                      let i14 ← self.now + i13
                       let (_, f) ←
                         types.Fifo.push self.recent
                           ({
                              key := (engine.Key.V4 s d head.protocol id),
-                             expires := i14
+                             «at» := self.now
                            } : engine.Recent)
                       let self1 ←
                         send.Ip.skip_ids bufferBufferInst
@@ -454,12 +447,12 @@ def send.Ip.transmit_fragments
                         send.Ip.transmit_fragments_loop3 bufferBufferInst self1
                           body icmp hop1.next first1 first_end later1 later_end
                           length i2 i3 count self.config.discover4 new_removed
-                          expires 0#u64
+                          0#u64
                       let self3 ←
                         engine.Ip.release_storage bufferBufferInst self2
                           evicted
-                      let i15 ← self3.storage + charge2
-                      ok (true, { self3 with storage := i15 })
+                      let i11 ← self3.storage + charge2
+                      ok (true, { self3 with storage := i11 })
               else ok (false, self)
     | types.Address.V6 _ => ok (false, self)
   | types.Address.V6 _ => ok (false, self)

@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Frame
@@ -22,9 +21,9 @@ public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
 public import FictionetEngineIp.Groups.types_Rows_is_full
-public import FictionetEngineIp.Groups.send_sent_storage
+public import FictionetEngineIp.Groups.send_kept_charge
 public import FictionetEngineIp.Groups.send_sent_prefix
-public import FictionetEngineIp.Groups.types_Fifo_get
+public import FictionetEngineIp.Groups.send_sent_storage
 public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
 public import FictionetEngineIp.Groups.send_Head
@@ -100,21 +99,9 @@ def send.Ip.transmit
       let kept ←
         if history
         then
-          do
-          let i5 ← config.Config.mdl self.config
-          let i6 ← 2#u64 * i5
-          let i7 ← self.now + i6
-          let s ←
-            send.sent_prefix bufferBufferInst
-              { next_hop := hop.next, head := a1, head_len := i4, body } ipv6
-              i7
-          ok (some s)
-        else ok none
-      let kept_charge ←
-        match kept with
-        | none => ok 0#u64
-        | some p =>
-          send.sent_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst p
+          send.kept_charge bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            { next_hop := hop.next, head := a1, head_len := i4, body } ipv6
+        else ok 0#u64
       let i5 ← types.Fifo.impl.len self.sent
       let evicted ←
         if history && (i5 >= H)
@@ -124,7 +111,7 @@ def send.Ip.transmit
         engine.frame_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
           { next_hop := hop.next, head := a1, head_len := i4, body }
       let i7 ← 1#u64 + i6
-      let i8 ← i7 + kept_charge
+      let i8 ← i7 + kept
       let (o1, i9) ←
         match hop.added with
         | none => ok (none, 0#u64)
@@ -163,13 +150,11 @@ def send.Ip.transmit
                     match head.destination with
                     | types.Address.V4 d =>
                       do
-                      let i14 ← config.Config.mdl self.config
-                      let i15 ← self.now + i14
                       let (_, f) ←
                         types.Fifo.push self.recent
                           ({
                              key := (engine.Key.V4 s d head.protocol head.id),
-                             expires := i15
+                             «at» := self.now
                            } : engine.Recent)
                       send.Ip.skip_ids bufferBufferInst
                         { self with recent := f } head.draws
@@ -177,13 +162,17 @@ def send.Ip.transmit
                   | types.Address.V6 _ => ok self
                 else ok self
               let self2 ←
-                match kept with
-                | none => ok self1
-                | some p =>
+                if history
+                then
                   do
+                  let p ←
+                    send.sent_prefix bufferBufferInst
+                      { next_hop := hop.next, head := a1, head_len := i4, body
+                      } ipv6 self1.now
                   let (_, f) ← types.Fifo.push_over self1.sent p
                   engine.Ip.release_storage bufferBufferInst
                     { self1 with sent := f } evicted
+                else ok self1
               let (_, q) ←
                 fictionet_core.queue.Queue.push self2.transmitted
                   ({ next_hop := hop.next, head := a1, head_len := i4, body } :
@@ -204,13 +193,11 @@ def send.Ip.transmit
                       match head.destination with
                       | types.Address.V4 d =>
                         do
-                        let i14 ← config.Config.mdl self.config
-                        let i15 ← self.now + i14
                         let (_, f) ←
                           types.Fifo.push self.recent
                             ({
                                key := (engine.Key.V4 s d head.protocol head.id),
-                               expires := i15
+                               «at» := self.now
                              } : engine.Recent)
                         send.Ip.skip_ids bufferBufferInst
                           { self with recent := f, routes := r1 } head.draws
@@ -218,13 +205,21 @@ def send.Ip.transmit
                     | types.Address.V6 _ => ok { self with routes := r1 }
                   else ok { self with routes := r1 }
                 let self2 ←
-                  match kept with
-                  | none => ok self1
-                  | some p =>
+                  if history
+                  then
                     do
+                    let p ←
+                      send.sent_prefix bufferBufferInst
+                        {
+                          next_hop := hop.next,
+                          head := a1,
+                          head_len := i4,
+                          body
+                        } ipv6 self1.now
                     let (_, f) ← types.Fifo.push_over self1.sent p
                     engine.Ip.release_storage bufferBufferInst
                       { self1 with sent := f } evicted
+                  else ok self1
                 let (_, q) ←
                   fictionet_core.queue.Queue.push self2.transmitted
                     ({ next_hop := hop.next, head := a1, head_len := i4, body }
@@ -243,21 +238,9 @@ def send.Ip.transmit
       let kept ←
         if history
         then
-          do
-          let i5 ← config.Config.mdl self.config
-          let i6 ← 2#u64 * i5
-          let i7 ← self.now + i6
-          let s ←
-            send.sent_prefix bufferBufferInst
-              { next_hop := hop.next, head := a2, head_len := i4, body } ipv6
-              i7
-          ok (some s)
-        else ok none
-      let kept_charge ←
-        match kept with
-        | none => ok 0#u64
-        | some p =>
-          send.sent_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst p
+          send.kept_charge bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            { next_hop := hop.next, head := a2, head_len := i4, body } ipv6
+        else ok 0#u64
       let i5 ← types.Fifo.impl.len self.sent
       let evicted ←
         if history && (i5 >= H)
@@ -267,7 +250,7 @@ def send.Ip.transmit
         engine.frame_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
           { next_hop := hop.next, head := a2, head_len := i4, body }
       let i7 ← 1#u64 + i6
-      let i8 ← i7 + kept_charge
+      let i8 ← i7 + kept
       let i9 ←
         match hop.added with
         | none => ok 0#u64
@@ -305,13 +288,11 @@ def send.Ip.transmit
                     match head.destination with
                     | types.Address.V4 d =>
                       do
-                      let i14 ← config.Config.mdl self.config
-                      let i15 ← self.now + i14
                       let (_, f) ←
                         types.Fifo.push self.recent
                           ({
                              key := (engine.Key.V4 s d head.protocol head.id),
-                             expires := i15
+                             «at» := self.now
                            } : engine.Recent)
                       send.Ip.skip_ids bufferBufferInst
                         { self with recent := f } head.draws
@@ -319,13 +300,17 @@ def send.Ip.transmit
                   | types.Address.V6 _ => ok self
                 else ok self
               let self2 ←
-                match kept with
-                | none => ok self1
-                | some p =>
+                if history
+                then
                   do
+                  let p ←
+                    send.sent_prefix bufferBufferInst
+                      { next_hop := hop.next, head := a2, head_len := i4, body
+                      } ipv6 self1.now
                   let (_, f) ← types.Fifo.push_over self1.sent p
                   engine.Ip.release_storage bufferBufferInst
                     { self1 with sent := f } evicted
+                else ok self1
               let (_, q) ←
                 fictionet_core.queue.Queue.push self2.transmitted
                   ({ next_hop := hop.next, head := a2, head_len := i4, body } :
@@ -346,13 +331,11 @@ def send.Ip.transmit
                       match head.destination with
                       | types.Address.V4 d =>
                         do
-                        let i14 ← config.Config.mdl self.config
-                        let i15 ← self.now + i14
                         let (_, f) ←
                           types.Fifo.push self.recent
                             ({
                                key := (engine.Key.V4 s d head.protocol head.id),
-                               expires := i15
+                               «at» := self.now
                              } : engine.Recent)
                         send.Ip.skip_ids bufferBufferInst
                           { self with recent := f, routes := r1 } head.draws
@@ -360,13 +343,21 @@ def send.Ip.transmit
                     | types.Address.V6 _ => ok { self with routes := r1 }
                   else ok { self with routes := r1 }
                 let self2 ←
-                  match kept with
-                  | none => ok self1
-                  | some p =>
+                  if history
+                  then
                     do
+                    let p ←
+                      send.sent_prefix bufferBufferInst
+                        {
+                          next_hop := hop.next,
+                          head := a2,
+                          head_len := i4,
+                          body
+                        } ipv6 self1.now
                     let (_, f) ← types.Fifo.push_over self1.sent p
                     engine.Ip.release_storage bufferBufferInst
                       { self1 with sent := f } evicted
+                  else ok self1
                 let (_, q) ←
                   fictionet_core.queue.Queue.push self2.transmitted
                     ({ next_hop := hop.next, head := a2, head_len := i4, body }

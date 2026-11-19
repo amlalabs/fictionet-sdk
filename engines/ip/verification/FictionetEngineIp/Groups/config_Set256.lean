@@ -186,4 +186,11 @@ def config.Config.mdl (self : config.Config) : Result Std.U64 := do
   let i ← lift (UScalar.cast .U64 self.mdl_beyond_minute)
   60000#u64 + i
 
+/-- [fictionet_engine_ip::config::{fictionet_engine_ip::config::Config}::sent_life]:
+    Source: 'engines/ip/src/config.rs'
+    Visibility: public -/
+def config.Config.sent_life (self : config.Config) : Result Std.U64 := do
+  let i ← config.Config.mdl self
+  2#u64 * i
+
 end fictionet_engine_ip
