@@ -191,13 +191,23 @@ theorem peer_name_spec {B : Type} (bytes : B → List UInt8) (input : Input B) :
   | Receive f => cases f <;> simp [Input.peer_name, action, peerName, frame, WP.spec_ok]
   | _ => simp [Input.peer_name, action, peerName, WP.spec_ok]
 
+/-- What each admission result says about the stream spec. `Existing` is a name
+below its type's mark (RFC 9000 section 2.1: a stream ID is used once): its
+row is live and `prepare` returns it, or the row was retired and the spec
+ignores the frame (`RetiredName`, section 4.5). Every other result is for a
+name that is not retired, where the spec's outcome is `prepare`'s. -/
 def Prepared (m : QuicStreamSpec.Machine) (id : U64) (sending : Bool) : PeerAdmission → Prop
-  | .Encoding => QuicStreamSpec.prepare m id.val sending = .error .encoding
-  | .StreamState => QuicStreamSpec.prepare m id.val sending = .error .streamState
-  | .StreamLimit => QuicStreamSpec.prepare m id.val sending = .error .streamLimit
-  | .Existing => ∃ s, m.streams id.val = some s ∧
-      QuicStreamSpec.prepare m id.val sending = .ok (m, s, [])
-  | .New batch => batch.last = id ∧ batch.last.val < QuicStreamSpec.bound ∧
+  | .Encoding => ¬ QuicStreamSpec.RetiredName m id.val sending ∧
+      QuicStreamSpec.prepare m id.val sending = .error .encoding
+  | .StreamState => ¬ QuicStreamSpec.RetiredName m id.val sending ∧
+      QuicStreamSpec.prepare m id.val sending = .error .streamState
+  | .StreamLimit => ¬ QuicStreamSpec.RetiredName m id.val sending ∧
+      QuicStreamSpec.prepare m id.val sending = .error .streamLimit
+  | .Existing => id.val / 4 < m.nextNames (id.val % 4) ∧
+      ((∃ s, m.streams id.val = some s ∧
+          QuicStreamSpec.prepare m id.val sending = .ok (m, s, [])) ∨
+        QuicStreamSpec.RetiredName m id.val sending)
+  | .New batch => ¬ QuicStreamSpec.RetiredName m id.val sending ∧ batch.last = id ∧ batch.last.val < QuicStreamSpec.bound ∧
       batch.next.val = 4 * m.nextNames (id.val % 4) + id.val % 4 ∧
       m.nextNames (id.val % 4) ≤ id.val / 4 ∧ id.val / 4 < m.nameLimit (id.val % 4) ∧
       QuicStreamSpec.prepare m id.val sending =
@@ -218,7 +228,9 @@ theorem prepare_spec (r : Names) (m : QuicStreamSpec.Machine) (id : U64) (sendin
     have invalid : QuicStreamSpec.bound ≤ id.val := by
       unfold QuicStreamSpec.bound
       scalar_tac
-    simp [WP.spec_ok, Prepared, QuicStreamSpec.prepare, invalid]
+    have active : ¬ QuicStreamSpec.RetiredName m id.val sending := fun retired =>
+      Nat.not_le.mpr retired.1 invalid
+    simp [WP.spec_ok, Prepared, QuicStreamSpec.prepare, invalid, active]
   · rename_i inRange
     have valid : id.val < QuicStreamSpec.bound := by
       unfold QuicStreamSpec.bound
@@ -238,7 +250,9 @@ theorem prepare_spec (r : Names) (m : QuicStreamSpec.Machine) (id : U64) (sendin
     split
     · rename_i wrong
       simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at wrong
-      simp [WP.spec_ok, Prepared, QuicStreamSpec.prepare, Nat.not_le.mpr valid, wrong]
+      have active : ¬ QuicStreamSpec.RetiredName m id.val sending := fun retired =>
+        retired.2.1 wrong
+      simp [WP.spec_ok, Prepared, QuicStreamSpec.prepare, Nat.not_le.mpr valid, wrong, active]
     · rename_i correct
       have directionOk : ¬ (id.val % 4 ≥ 2 ∧ QuicStreamSpec.Local m id.val ≠ sending) := by
         simpa only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] using correct
@@ -256,26 +270,26 @@ theorem prepare_spec (r : Names) (m : QuicStreamSpec.Machine) (id : U64) (sendin
       split
       · rename_i present
         have present' : id.val / 4 < m.nextNames (id.val % 4) := by scalar_tac
-        have hasStream : m.streams id.val ≠ none := fun absent =>
-          (Nat.not_le.mpr present') ((QuicStreamSpec.names_absent_iff names _).mp absent)
+        simp only [WP.spec_ok, Prepared]
+        refine ⟨present', ?_⟩
         cases lookup : m.streams id.val with
-        | none => exact False.elim (hasStream lookup)
-        | some s =>
-          simp only [WP.spec_ok, Prepared]
-          exact ⟨s, lookup, by simp [rule, lookup]⟩
+        | none => exact .inr ⟨valid, directionOk, present', lookup⟩
+        | some s => exact .inl ⟨s, rfl, by simp [rule, lookup]⟩
       · rename_i fresh
         have fresh' : m.nextNames (id.val % 4) ≤ id.val / 4 := by scalar_tac
-        have absent := (QuicStreamSpec.names_absent_iff names _).mpr fresh'
+        have absent := QuicStreamSpec.fresh_absent names fresh'
+        have active : ¬ QuicStreamSpec.RetiredName m id.val sending := fun retired =>
+          Nat.not_le.mpr retired.2.2.1 fresh'
         split
         · rename_i localName
-          simp [WP.spec_ok, Prepared, rule, absent, localName]
+          simp [WP.spec_ok, Prepared, rule, absent, localName, active]
         · rename_i peer
           have peer' : QuicStreamSpec.Local m id.val = false := by
             simpa using peer
           split
           · rename_i outside
             have outside' : m.nameLimit (id.val % 4) ≤ id.val / 4 := by scalar_tac
-            simp [WP.spec_ok, Prepared, rule, absent, peer', outside']
+            simp [WP.spec_ok, Prepared, rule, absent, peer', outside', active]
           · rename_i inside
             have inside' : id.val / 4 < m.nameLimit (id.val % 4) := by scalar_tac
             have small : r.next.val < 2 ^ 60 := by omega
@@ -288,7 +302,7 @@ theorem prepare_spec (r : Names) (m : QuicStreamSpec.Machine) (id : U64) (sendin
             have batchIds : ids ⟨start, id⟩ = QuicStreamSpec.createdIds m id.val := by
               change List.range' start.val (if start.val ≤ id.val then (id.val - start.val) / 4 + 1 else 0) 4 = _
               rw [ite_eq_left nonempty, count, QuicStreamSpec.createdIds_range names, first]
-            simp [Prepared, valid, first, fresh', inside', rule, absent, peer', batchIds,
+            simp [Prepared, valid, first, fresh', inside', rule, absent, peer', batchIds, active,
               Nat.not_le.mpr inside', QuicStreamSpec.opened]
 
 /-- A prepared peer batch commits exactly the mark advanced by openThrough. -/
@@ -297,7 +311,7 @@ theorem commit_prepared (r : Names) (m : QuicStreamSpec.Machine) (id : U64) (sen
     (prepared : Prepared m id sending (.New batch)) :
     Names.commit r batch ⦃ (taken, next) => taken = true ∧
       NamesRep next (QuicStreamSpec.openThrough m id.val) (id.val % 4) ⦄ := by
-  obtain ⟨last, _, first, lower, upper, _⟩ := prepared
+  obtain ⟨_, last, _, first, lower, upper, _⟩ := prepared
   have legal : Legal r := by simpa only [Legal, rep.1, rep.2] using names.limits (id.val % 4) (by omega)
   apply WP.spec_mono (commit_spec r batch legal)
   rintro ⟨taken, next⟩ ⟨when, _, advance, limit, _⟩
