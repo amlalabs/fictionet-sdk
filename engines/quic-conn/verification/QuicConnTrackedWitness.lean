@@ -919,13 +919,13 @@ theorem edge_token_fits : InitialTokenFits own edgeToken ∧ ¬ InitialTokenFits
 
 /-- The fresh client takes a Retry with a 16-byte token. -/
 theorem retry_short_taken :
-    ∃ t, Step c0 (.retry retryPeer shortToken) [.recoveryDiscard .initial] t ∧ t.token = shortToken :=
+    ∃ t, Step c0 (.retry retryPeer shortToken) [.recoveryDiscard .initial, .recoveryReset] t ∧ t.token = shortToken :=
   ⟨_, .retry rfl rfl rfl rfl (by simp [shortToken]) (by simp [retryPeer])
     (by simp [c0, initial, retryPeer, cid]) (by decide) rfl, rfl⟩
 
 /-- It takes the Retry with the 1071-byte token. -/
 theorem retry_edge_taken :
-    ∃ t, Step c0 (.retry retryPeer edgeToken) [.recoveryDiscard .initial] t ∧ t.token = edgeToken :=
+    ∃ t, Step c0 (.retry retryPeer edgeToken) [.recoveryDiscard .initial, .recoveryReset] t ∧ t.token = edgeToken :=
   ⟨_, .retry rfl rfl rfl rfl (by simp [-List.reduceReplicate, edgeToken]) (by simp [retryPeer])
     (by simp [c0, initial, retryPeer, cid]) edge_token_fits.1 rfl, rfl⟩
 

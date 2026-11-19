@@ -3582,12 +3582,24 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9001 section 4.9.1: once a client has sent a Handshake packet it has
   -- discarded its Initial keys and ignores outstanding Initial packets, so a
   -- Retry can no longer bring Initial keys back (`initialKept`).
+  -- RFC 9002 section 6.3: "Clients that receive a Retry packet reset
+  -- congestion control and loss recovery state, including resetting any
+  -- pending timers. Other connection state, in particular cryptographic
+  -- handshake messages, is retained". So the congestion window, the recovery
+  -- credit, the owed probe and its datagram budget, and the burst count
+  -- (section 7.7, pacing) start again, and `.recoveryReset` reports it, as on
+  -- a path reset. The datagram being built holds packets sealed with the old
+  -- Initial keys and destination ID (RFC 9000 section 17.2.5.3: later Initial
+  -- packets use the Retry's connection ID and token), so it is dropped. The
+  -- packet numbers and the CRYPTO send offsets stay ("A client MUST NOT reset
+  -- the packet number for any packet number space after processing a Retry
+  -- packet").
   | retry (client : s.role = .client) (phase : s.phase = .handshaking)
       (first : s.retryId = none) (beforeServer : s.authenticated = false)
       (nonemptyToken : token ≠ []) (cid : peer.length ≤ 20) (distinct : peer ≠ s.originalId)
       (tokenFits : InitialTokenFits s.localId token)
       (initialKept : s.discarded .initial = false) :
-      Step s (.retry peer token) [.recoveryDiscard .initial]
+      Step s (.retry peer token) [.recoveryDiscard .initial, .recoveryReset]
         { s with
           peerId := peer, initialId := peer, retryId := some peer, token := token,
           readKeys := setAt s.readKeys .initial true, writeKeys := setAt s.writeKeys .initial true,
@@ -3596,7 +3608,10 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           initialFailures := setAt s.initialFailures s.config.startVersion 0,
           inFlight := s.inFlight - SpaceFlight s .initial,
           rtt := initialRtt, ptoCount := 0, timerSet := s.now,
-          lastEliciting := setAt s.lastEliciting .initial none }
+          lastEliciting := setAt s.lastEliciting .initial none,
+          datagram := [], datagramProbe := false,
+          probeOwed := none, probeBudget := 0,
+          window := InitialWindow s.maxDatagram, recoveryCredit := false, burst := 0 }
   -- RFC 9000 section 17.2.5.2: a Retry that fails any of these conditions is
   -- discarded.
   | noRetry (retained : s.phase ≠ .closed)

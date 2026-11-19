@@ -1011,7 +1011,7 @@ theorem step_probe_facts {s t : Machine} {ev : Event} {out : List Effect}
     exact ProbeMono.facts (s := s)
       ⟨rfl, fun c => absurd c (by rw [hs]; simp [ConfirmedOrDone, Live]), fun _ => id, id⟩ f
   case retry =>
-    refine ProbeMono.facts (s := s) ⟨rfl, id, fun _ => id, fun o => ?_⟩ f
+    refine ProbeMono.facts (s := s) ⟨rfl, id, fun _ o => by simp at o, fun o => ?_⟩ f
     rcases o with p | ⟨sp, n, r, e, m⟩
     · exact .inl p
     · right
@@ -1060,6 +1060,7 @@ theorem step_probe_owed {s t : Machine} {ev : Event} {out : List Effect}
   case acked => exact .inl (by rw [acknowledge_probe_owed] at o; exact o)
   case lost => exact .inl (by rw [(lose_probe _ _).2.2.1] at o; exact o)
   case probe => exact .inr ⟨_, rfl⟩
+  case retry => cases o
   all_goals first
     | exact .inl o
     | exact .inl ((discard_probe_mono _ _).2.2.1 sp o)
@@ -1990,6 +1991,12 @@ theorem step_window {s t : Machine} {ev : Event} {out : List Effect}
     refine ⟨?_, ?_, facts.mtu, facts.peerMax⟩
     · rw [(lose_window _ _).1]; exact w.datagram
     · rw [(lose_window _ _).2]; exact w.window
+  case retry =>
+    refine ⟨w.datagram, ?_, w.mtu, w.peerMax⟩
+    have := initial_window_floor s.maxDatagram
+    have := w.datagram
+    simp only
+    omega
   case recovery =>
     refine ⟨w.datagram, ?_, w.mtu, w.peerMax⟩
     have := ‹2 * s.maxDatagram ≤ _›
