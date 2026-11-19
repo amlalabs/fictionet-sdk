@@ -12,7 +12,7 @@ public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTyp
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_sooner
 public import FictionetEngineTcp.Groups.Tcp_state
-public import FictionetEngineTcp.Groups.IP_WORK
+public import FictionetEngineTcp.Groups.Tcp_free
 public import FictionetEngineTcp.Groups.Tcp_Insts_Fictionet_coreHoldsDownIpOutput_holds
 public import FictionetEngineTcp.Groups.Tcp_Insts_Fictionet_coreHoldsUpNotice_holds
 @[expose] public section
@@ -135,6 +135,7 @@ def host.TcpHost.after
         coreconvertAsMutBSliceU8Inst corecloneCloneInst
         (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
         row.engine
+    let calls := core.option.Option.is_some row.held
     let wake ←
       Tcp.Insts.Fictionet_coreWake.wake coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst
@@ -215,7 +216,7 @@ def host.TcpHost.after
           corecloneCloneInst WorldInst
           { self with connections := t, sending := q } binding
     let o1 ← host.sooner self1.earliest wake
-    if (retired && (¬ sends)) && (¬ tells)
+    if ((retired && (¬ sends)) && (¬ tells)) && (¬ calls)
     then
       host.TcpHost.collect fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst

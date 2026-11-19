@@ -263,11 +263,23 @@ theorem advance_spec (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WOR
   · simp [lt]
   · simp [lt]
 
-/-- With no call held and no unbind waiting, `retry` does nothing. -/
+/-- With no row holding a call and no unbind waiting, `retry` does nothing. -/
 theorem retry_idle (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (now : Time) (held : s.held = none) (unbinding : s.unbinding = none) :
+    (now : Time) (holding : s.holding = 0#usize) (unbinding : s.unbinding = none) :
     host.TcpHost.retry ip asRef asMut clone world s now = ok (false, s) := by
-  cases s; simp_all [host.TcpHost.retry, core.option.Option.take]
+  have idle : ∀ (t : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
+      t.holding = 0#usize →
+      host.TcpHost.retry_loop ip asRef asMut clone world t now false 0#usize =
+        ok (t.ip, t.config, t.settings, t.listeners, t.connections, t.index, t.isn_key,
+          t.port_key, t.next_ephemeral, t.answer, t.report, t.report_turn, t.pending,
+          t.holding, t.unbinding, t.located, t.sending, t.earliest, t.quiet_until, t.now,
+          t.drops, false) := by
+    intro t none
+    rw [host.TcpHost.retry_loop]
+    simp [none]
+  have loop := idle { s with unbinding := none } holding
+  cases s
+  simp_all [host.TcpHost.retry, core.option.Option.take]
 
 /-- A command step while an answer or advice waits, with no call held, no
 unbind waiting and before the earliest wake: the step moves the host's clock
@@ -276,7 +288,7 @@ and does nothing else; it does not ask its source (UDP's
 theorem command_step_busy {I : Type} (src : Source I (host.Command B))
     (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (now : Time) (i : I) (quiet : ¬ Machines.Due s.earliest (later s now))
-    (held : s.held = none) (unbinding : s.unbinding = none)
+    (holding : s.holding = 0#usize) (unbinding : s.unbinding = none)
     (busy : s.answer ≠ none ∨ s.pending ≠ none) :
     host.TcpHost.Insts.Fictionet_coreSMCommand.step ip asRef asMut clone world src s now i =
       ok (s.earliest, advanced s now, i) := by
@@ -287,15 +299,15 @@ theorem command_step_busy {I : Type} (src : Source I (host.Command B))
   rw [earliest]
   generalize ht : ({ s with now := later s now } :
     State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) = t at adv ⊢
-  have fields : t.answer = s.answer ∧ t.pending = s.pending ∧ t.held = s.held ∧
+  have fields : t.answer = s.answer ∧ t.pending = s.pending ∧ t.holding = s.holding ∧
       t.unbinding = s.unbinding ∧ t.earliest = s.earliest := by
     subst ht; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨fa, fp, fh, fu, fe⟩ := fields
   have sq := service_quiet ip asRef asMut clone world t (later s now) (by rw [fe]; exact quiet)
-  have rt := retry_idle ip asRef asMut clone world t (later s now) (by rw [fh]; exact held)
+  have rt := retry_idle ip asRef asMut clone world t (later s now) (by rw [fh]; exact holding)
     (by rw [fu]; exact unbinding)
   simp [host.TcpHost.Insts.Fictionet_coreSMCommand.step, adv, sq, rt]
-  intro ha hp _ _
+  intro ha hp _
   rw [fa] at ha
   rw [fp] at hp
   rcases busy with b | b <;> contradiction
@@ -306,7 +318,7 @@ command, if any, and carries it out at that clock. -/
 theorem command_step_take {I : Type} (src : Source I (host.Command B))
     (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (now : Time) (i i' : I) (o : Option (host.Command B)) (pulled : src.next i = ok (o, i'))
-    (quiet : ¬ Machines.Due s.earliest (later s now)) (held : s.held = none)
+    (quiet : ¬ Machines.Due s.earliest (later s now)) (holding : s.holding = 0#usize)
     (unbinding : s.unbinding = none) (answer : s.answer = none) (pending : s.pending = none) :
     host.TcpHost.Insts.Fictionet_coreSMCommand.step ip asRef asMut clone world src s now i =
       match o with
@@ -320,15 +332,15 @@ theorem command_step_take {I : Type} (src : Source I (host.Command B))
   rw [earliest]
   generalize ht : ({ s with now := later s now } :
     State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) = t at adv ⊢
-  have fields : t.answer = s.answer ∧ t.pending = s.pending ∧ t.held = s.held ∧
+  have fields : t.answer = s.answer ∧ t.pending = s.pending ∧ t.holding = s.holding ∧
       t.unbinding = s.unbinding ∧ t.earliest = s.earliest := by
     subst ht; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨fa, fp, fh, fu, fe⟩ := fields
   have sq := service_quiet ip asRef asMut clone world t (later s now) (by rw [fe]; exact quiet)
-  have rt := retry_idle ip asRef asMut clone world t (later s now) (by rw [fh]; exact held)
+  have rt := retry_idle ip asRef asMut clone world t (later s now) (by rw [fh]; exact holding)
     (by rw [fu]; exact unbinding)
   cases o <;> simp [host.TcpHost.Insts.Fictionet_coreSMCommand.step, adv, sq, rt, pulled, fa, fp,
-    fh, fu, answer, pending, held, unbinding]
+    fu, answer, pending, unbinding]
   rfl
 
 end Slots
@@ -357,7 +369,7 @@ theorem key_row_unique (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_W
 
 theorem collect_index (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : TcpSpec.Host) (m : Map) (conn : ConnRel s h m) (slot : Usize) (p : host.SocketPair)
-    (row : host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
+    (row : host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B))
     (held : s.connections.rows.val[slot.val]? = some (some (p, row))) :
     ∃ t idx m',
       host.TcpHost.collect ip asRef asMut clone world s slot =
@@ -409,9 +421,9 @@ theorem collect_index (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WO
 keeps every key. -/
 theorem keyAt_put (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (t : table.Table host.SocketPair
-      (host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M)
+      (host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)) M)
     (slot : Usize) (x : Option (host.Row
-      (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)))
+      (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)))
     (rows : t.rows.val = s.connections.rows.val.modify slot.val (TableProofs.putValue x))
     (r : Usize) : keyAt { s with connections := t } r = keyAt s r := by
   simp only [keyAt, rows, List.getElem?_modify]
@@ -426,9 +438,9 @@ distinct keys of `ConnRel`, for the same map. -/
 theorem conn_put (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : TcpSpec.Host) (m : Map) (conn : ConnRel s h m)
     (t : table.Table host.SocketPair
-      (host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M)
+      (host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)) M)
     (slot : Usize) (x : Option (host.Row
-      (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)))
+      (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)))
     (rows : t.rows.val = s.connections.rows.val.modify slot.val (TableProofs.putValue x)) :
     HashedRel H s.index m ∧
       (∀ q r, m.row q = some r ↔ keyAt { s with connections := t } r = some q) ∧
@@ -456,11 +468,11 @@ section Statements
 variable {P : Type} {N M H : Usize}
 
 /-- `below` on a live row, at the host's clock: the row's step from below
-with the input, then `after`. -/
+with the input, its timers serviced first (`serve`), then `after`. -/
 def BelowRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) : Prop :=
   ∀ (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
-    (r : Usize) (p : host.SocketPair) (row : host.Row _) (now : Time)
-    (input : Option (types.Below B)),
+    (r : Usize) (p : host.SocketPair) (row : host.Row _ _) (now : Time)
+    (input : types.Below B),
     Rel ip E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
     now.val = h.engine.host.now →
     ∃ taken s' h', host.TcpHost.below ip E.asRef E.asMut E.clone E.world s r now input =
@@ -468,10 +480,11 @@ def BelowRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) 
       Rel ip E source E.view s' h' ∧ TcpSpec.HostEngineRun source h.engine h'.engine
 
 /-- `above` on a live row, at the host's clock: the row's step from above
-with the call, then `after`; a call the row did not take comes back. -/
+with the call, its timers serviced first (`serve`), then `after`; a call the
+row did not take comes back. -/
 def AboveRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) : Prop :=
   ∀ (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
-    (r : Usize) (p : host.SocketPair) (row : host.Row _) (now : Time) (call : types.Command B),
+    (r : Usize) (p : host.SocketPair) (row : host.Row _ _) (now : Time) (call : types.Command B),
     Rel ip E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
     now.val = h.engine.host.now →
     ∃ back s' h', host.TcpHost.above ip E.asRef E.asMut E.clone E.world s r now call =
@@ -492,14 +505,14 @@ def NextRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) :
       | some out =>
         (∃ a, outputOf E.view out = .advise a ∧ h.pending = some a ∧ h'.engine = h.engine) ∨
         (∃ c ∈ h.engine.host.connections, ∃ x, c.engine.ipQueue.head? = some x ∧
-          outputOf E.view out = .send x ∧
+          outputOf E.view out = .send ⟨x, c.engine.tcb.diffserv, c.engine.tcb.receiverLimit⟩ ∧
           h'.engine = { h.engine with
             host := (h.engine.host.mapConnection c.name
               (fun e => { e with ipQueue := e.ipQueue.drop 1 })) }) ∨
-        (∃ i q x, h.engine.host.ipPending[i]? = some q ∧ q.head? = some x ∧
-          outputOf E.view out = .send x ∧
+        (∃ i q x, h.engine.host.ipPending[i]? = some q ∧ q.queue.head? = some x ∧
+          outputOf E.view out = .send ⟨x, q.diffserv, q.receiverLimit⟩ ∧
           h'.engine = { h.engine with host := { h.engine.host with
-            ipPending := TcpSpec.dropHeadAt h.engine.host.ipPending i } })
+            ipPending := TcpSpec.dropPendingIpAt h.engine.host.ipPending i } })
 
 end Statements
 

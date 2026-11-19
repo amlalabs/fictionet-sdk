@@ -12,7 +12,7 @@ public import FictionetEngineTcp.Groups.host_TcpHost_recover_loop0
 public import FictionetEngineTcp.Groups.host_TcpHost_bind
 public import FictionetEngineTcp.Groups.host_TcpHost_embryonic
 public import FictionetEngineTcp.Groups.host_TcpHost_Insts_Fictionet_coreEndpointsSuitableOutbound_suitable
-public import FictionetEngineTcp.Groups.host_TcpHost_call
+public import FictionetEngineTcp.Groups.host_TcpHost_called
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
