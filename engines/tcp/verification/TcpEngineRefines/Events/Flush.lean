@@ -72,8 +72,9 @@ theorem Mid.releasing_zero {W : World B S}
     s.releasing.val = 0 := by
   rcases mid.releasing with h | h
   · exact h
-  · have hl := taken_length s.deferred s.releasing
-      (by rw [h]; exact mid.body.deferredLen) (by rw [h]; exact mid.body.deferredFull)
+  · obtain ⟨h, full⟩ := h
+    have hl := taken_length s.deferred s.releasing
+      (by rw [h]; exact mid.body.deferredLen) (by rw [h]; exact full)
     have hr := mid.released
     unfold releasedFx at hr
     have := congrArg List.length hr
@@ -244,8 +245,10 @@ theorem flush_mid (W : World B S)
           deferredLen := by simp
           deferredFull := by simp
           deferred := by simp [taken, TcpSpec.flush]
+          deferredExact := by simp [taken]
           retained := rfl
           retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits
@@ -281,7 +284,7 @@ theorem recover_core (W : World B S)
       { TcpSpec.flush t with quietUntil := some (t.now + TcpSpec.seconds 120) } := by
     constructor <;> rfl
   obtain ⟨s2, h2, -, m2⟩ := push_fx_mid W (mid_tcb m1 r' k (SendShape.keep k rfl))
-    (.Notice .Reset) (by simp)
+    (.Notice .Reset) (by simp) (by intro p h; cases h)
   refine ⟨s2, ?_, ?_⟩
   · simp only [rules.Tcp.command_core, rules.Tcp.recover, h1, hu, bind_ok, rules.Tcp.tell, h2,
       TcpSpec.stepCore]
