@@ -543,14 +543,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         } else {
             self.config.discover4
         };
+        // What the history keeps is charged from the lengths; the prefix is
+        // made only once every check has passed.
         let kept = if history {
-            Some(sent_prefix(&frame, ipv6, self.now + 2 * self.config.mdl()))
+            kept_charge(&frame, ipv6)
         } else {
-            None
-        };
-        let kept_charge = match &kept {
-            Some(p) => sent_storage(p),
-            None => 0,
+            0
         };
         let evicted = if history & (self.sent.len() >= H) {
             self.oldest_sent_charge()
@@ -559,7 +557,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let charge = 1
             + frame_storage(&frame)
-            + kept_charge
+            + kept
             + match hop.added {
                 Some(r) => 1 + r.destination.octets() + r.gateway.octets(),
                 None => 0,
@@ -594,7 +592,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 self.skip_ids(head.draws);
             }
         }
-        if let Some(p) = kept {
+        if history {
+            let p = sent_prefix(&frame, ipv6, self.now + 2 * self.config.mdl());
             let _ = self.sent.push_over(p);
             self.release_storage(evicted);
         }
