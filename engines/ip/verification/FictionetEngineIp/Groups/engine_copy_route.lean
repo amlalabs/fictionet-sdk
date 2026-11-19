@@ -15,8 +15,8 @@ public import FictionetEngineIp.Groups.engine_Config_own6
 public import FictionetEngineIp.Groups.engine_route_tos
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_Rows_get
-public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.send6_send_payload_length6
+public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.send_Ip_direct
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.send_Hop

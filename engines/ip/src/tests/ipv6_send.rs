@@ -7,22 +7,23 @@ fn step(e: &mut Engine, message: Message<Buf>) {
     assert_eq!(recount(e), e.storage());
 }
 
+fn copy(r: &Send<Buf>) -> Send<Buf> {
+    Send {
+        source: r.source,
+        destination: r.destination,
+        protocol: r.protocol,
+        tos: r.tos,
+        hop_limit: r.hop_limit,
+        dont_fragment: r.dont_fragment,
+        options: r.options.clone(),
+        payload: r.payload.clone(),
+        receiver_limit: r.receiver_limit,
+        initializing: r.initializing,
+    }
+}
+
 fn send(e: &mut Engine, r: &Send<Buf>) {
-    step(
-        e,
-        Message::Send(Send {
-            source: r.source,
-            destination: r.destination,
-            protocol: r.protocol,
-            tos: r.tos,
-            hop_limit: r.hop_limit,
-            dont_fragment: r.dont_fragment,
-            options: r.options.clone(),
-            payload: r.payload.clone(),
-            receiver_limit: r.receiver_limit,
-            initializing: r.initializing,
-        }),
-    );
+    step(e, Message::Send(copy(r)));
 }
 
 fn peer(rng: &mut Rng) -> [u8; 16] {
@@ -580,5 +581,97 @@ fn echo_replies_preserve_jumbo_data_whole_and_large_data_across_fragments() {
             assert_eq!(recount(&mut e), e.storage());
             assert!(e.take_received().is_none());
         }
+    }
+}
+
+/// A Path MTU probe is a packet of exactly the probe's size on the wire
+/// (`IpSpec.ProbeSendable`; RFC 8201 4). Past 65,535 octets of payload the
+/// Jumbo header the send inserts is part of that size (RFC 2675 2-3), and a
+/// request that brings its own Jumbo option goes as it is. A request of the
+/// size without the inserted header is refused.
+#[test]
+fn ipv6_probes_are_their_size_on_the_wire_with_or_without_a_jumbo_header() {
+    let mut rng = Rng(0x7072_6f62_656a_756d);
+    for case in 0..30 {
+        let destination = peer(&mut rng);
+        let mut cfg = config();
+        cfg.discover6 = true;
+        cfg.mtu6 = 200_000;
+        cfg.emtu6 = cfg.mtu6;
+        let mut e = Engine::new(cfg, 0).unwrap();
+        // A Packet Too Big about a sent packet lowers the path to 1500, and
+        // five minutes later the path may be probed (RFC 8201 4).
+        let data = rng.bytes(100);
+        let r = request(&mut rng, destination, 17, &data);
+        send(&mut e, &r);
+        let sent = frames(&mut e);
+        assert_eq!(sent.len(), 1);
+        let mut too_big = Vec::new();
+        PacketBuilder::ipv6(destination, HOST6, 64)
+            .icmpv6(Icmpv6Type::PacketTooBig { mtu: 1500 })
+            .write(&mut too_big, &sent[0])
+            .unwrap();
+        step(&mut e, Message::Packet6(buf(too_big), false));
+        while e.take_received().is_some() {}
+        assert_eq!(e.paths.len(), 1);
+        assert_eq!(e.paths.get(0).unwrap().mtu, 1500);
+        step(&mut e, Message::Tick(300_000));
+
+        let jumbo_mtu = 65_584 + rng.below(100_000) as u32;
+        let (mtu, protocol, data, wrong) = match case % 3 {
+            0 => {
+                let n = jumbo_mtu as usize - 48;
+                (jumbo_mtu, 17, rng.bytes(n), rng.bytes(n + 8))
+            }
+            1 => {
+                let n = jumbo_mtu as usize - 40;
+                let mut data = std::vec![17, 0, 194, 4];
+                data.extend_from_slice(&(n as u32).to_be_bytes());
+                data.extend_from_slice(&rng.bytes(n - 8));
+                let mut wrong = data.clone();
+                wrong.pop();
+                (jumbo_mtu, 0, data, wrong)
+            }
+            _ => {
+                let mtu = 1501 + rng.below(8000) as u32;
+                let n = mtu as usize - 40;
+                (mtu, 17, rng.bytes(n), rng.bytes(n - 1))
+            }
+        };
+        let paths = e.paths.len();
+        let bad = request(&mut rng, destination, protocol, &wrong);
+        step(&mut e, Message::Probe(bad, mtu));
+        assert!(matches!(e.take_received(), Some(Output::Refused(_))));
+        assert!(frames(&mut e).is_empty());
+        assert_eq!(e.paths.len(), paths);
+        assert_eq!(e.paths.get(0).unwrap().last_probe, None);
+
+        let r = request(&mut rng, destination, protocol, &data);
+        step(&mut e, Message::Probe(copy(&r), mtu));
+        assert!(e.take_received().is_none());
+        let packets = frames(&mut e);
+        assert_eq!(packets.len(), 1);
+        let p = &packets[0];
+        assert_eq!(p.len(), mtu as usize);
+        header(p, &r, e.hop_limit);
+        match case % 3 {
+            0 => {
+                assert_eq!(&p[40..44], &[17, 0, 194, 4]);
+                assert_eq!(jumbo(p), (17, &data[..]));
+            }
+            1 => {
+                assert_eq!(&p[40..], &data[..]);
+                assert_eq!(jumbo(p), (17, &data[8..]));
+            }
+            _ => {
+                assert_eq!(p[6], 17);
+                assert_eq!(&p[4..6], &(data.len() as u16).to_be_bytes());
+                assert_eq!(&p[40..], &data[..]);
+            }
+        }
+        let path = *e.paths.get(e.paths.len() - 1).unwrap();
+        assert_eq!(path.mtu, 1500);
+        assert_eq!(path.last_probe, Some(300_000));
+        assert_eq!(path.probe_mtu, Some(mtu));
     }
 }

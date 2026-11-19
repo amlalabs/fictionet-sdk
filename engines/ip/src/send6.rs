@@ -35,7 +35,7 @@ pub(crate) fn send_payload_length6<B: AsRef<[u8]>>(r: &Send<B>) -> u64 {
 }
 
 /// Whether the engine inserts a Jumbo Hop-by-Hop header for `r`.
-fn jumbo_inserted<B: AsRef<[u8]>>(r: &Send<B>) -> bool {
+pub(crate) fn jumbo_inserted<B: AsRef<[u8]>>(r: &Send<B>) -> bool {
     (r.payload.len() > 65535) & (r.protocol != 0)
 }
 

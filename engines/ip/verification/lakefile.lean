@@ -15,6 +15,7 @@ package ipSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib IpEngineSpec
+@[default_target] lean_lib IpGood
 
 @[default_target] lean_lib IpAdapterPreservation
 
@@ -25,6 +26,7 @@ package ipSpec where
 @[default_target] lean_lib IpRedirectRuns
 @[default_target] lean_lib IpLeast
 @[default_target] lean_lib IpTickLeast
+@[default_target] lean_lib IpLeast6
 
 @[default_target] lean_lib IpRateLimit
 
@@ -133,6 +135,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustPutOptions
 @[default_target] lean_lib IpRustReport
 @[default_target] lean_lib IpRustReport6
+@[default_target] lean_lib IpRustPayload6
 @[default_target] lean_lib IpRustReceive4
 @[default_target] lean_lib IpRustValidIcmp4
 @[default_target] lean_lib IpRustOptionArms4
@@ -148,6 +151,7 @@ package ipSpec where
 @[default_target] lean_lib IpSendOptions4
 @[default_target] lean_lib IpRustTick
 @[default_target] lean_lib IpRustPortUnreachable
+@[default_target] lean_lib IpRustPortUnreachable6
 @[default_target] lean_lib IpRustExpiry
 @[default_target] lean_lib IpRustLinksRemove
 @[default_target] lean_lib IpRustFreeSlot
