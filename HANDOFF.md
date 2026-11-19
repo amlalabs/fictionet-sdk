@@ -1336,7 +1336,14 @@ Codec (`fictionet-proto-dns`): cargo test (30), clippy, fmt; `cargo xtask
 aeneas proto-dns` then `--check` unchanged, the same 12 translation
 axioms as before; `protocols/dns/verification/proofs` `lake build
 --wfail` (4101 jobs, script `engine-dns-target/lake-proto.sh`);
-`cargo check -p fictionet --all-targets`. Gate: see the round's report.
+`cargo check -p fictionet --all-targets`. Gate (`gate.sh`, once, record
+`verify-runs/1795062655852194573.json`, this worktree, commit
+`ec381f390a`): refused as infrastructure, a different failure from
+rounds 12 to 25: "Lake did not complete its protocol" during the gate
+workspace's startup (log `lake-workspaces/c46cf623fa420f5e/startup.log`:
+stale `protocols/ssh` build files removed, missing spec manifests, then
+Mathlib's post-update hooks, where it stops). No Lean error from this
+package. For infrastructure.
 
 ## Checks at the end of round 25
 
