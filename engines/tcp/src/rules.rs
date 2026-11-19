@@ -2778,27 +2778,35 @@ impl<
 
     /// `TcpSpec.enqueue` for one segment, with the settings now in force.
     fn queue_segment(&mut self, before: &Before, segment: Segment<B>) {
-        let t = &self.tcb;
-        let limit = match self.sent.find_start(segment.seq) {
-            Some(j) => match self.sent.get(j).probe_mtu {
-                Some(mtu) => mtu,
-                None => t.path_mtu,
-            },
-            None => t.path_mtu,
-        };
-        let ecn = if t.ecn_active & self.new_data(before, &segment) {
+        // No borrow of the TCB is kept across the branches: Aeneas would
+        // copy every TCB field through each join.
+        let limit = self.path_limit(segment.seq);
+        let ecn = if self.tcb.ecn_active & self.new_data(before, &segment) {
             2
         } else {
             0
         };
         let _ = self.ip.push(IpOutput::Send(Outgoing {
             segment,
-            diffserv: t.diffserv,
-            ttl: t.ttl,
-            source_route: t.source_route,
+            diffserv: self.tcb.diffserv,
+            ttl: self.tcb.ttl,
+            source_route: self.tcb.source_route,
             ecn,
             path_mtu_limit: limit as u32,
         }));
+    }
+
+    /// RFC 1191 and RFC 8201 (`TcpSpec.enqueue`'s path MTU limit): the
+    /// probe size of the first outstanding entry starting at `seq`, or
+    /// else the path MTU.
+    fn path_limit(&self, seq: u32) -> u64 {
+        match self.sent.find_start(seq) {
+            Some(j) => match self.sent.get(j).probe_mtu {
+                Some(mtu) => mtu,
+                None => self.tcb.path_mtu,
+            },
+            None => self.tcb.path_mtu,
+        }
     }
 
     /// Whether effect `i` is a segment with an ACK and text, SYN or FIN.
