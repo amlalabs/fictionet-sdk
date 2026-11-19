@@ -216,3 +216,4 @@ package ipSpec where
 @[default_target] lean_lib IpRustEmit4
 @[default_target] lean_lib IpRustDispatch6
 @[default_target] lean_lib IpRustRunLimits
+@[default_target] lean_lib IpRustDeadline
