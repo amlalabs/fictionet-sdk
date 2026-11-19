@@ -11,6 +11,8 @@ import TcpEngineRefines.Events.Paws
 import TcpEngineSpec.Ready
 import TcpEngineSpec.Agreement
 import TcpEngineRefines.Contracts
+import TcpEngineRefines.Send.AckLeaves
+import TcpEngineRefines.Receive.TrimSyn
 
 /-! # The SYN (RFC 9293 sections 3.2, 3.7.1, 3.10.1 and 3.10.7; RFC 7323 section 2)
 
@@ -44,17 +46,6 @@ namespace TcpEngineRefines
 variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
 /-! ## The options a SYN carries -/
-
-theorem ece_bit : ∀ x : Fin 256, ((x.val &&& 64) != 0) = x.val.testBit 6 := by decide +kernel
-
-/-- `has(flags, ECE)` reads the ECE bit (bit 6). -/
-theorem has_ece (f : U8) : rules.has f fictionet_proto_tcp.tcp.flags.ECE = ok (f.val.testBit 6) := by
-  rw [flag_consts.1, has_and]
-  have hf : f.val < 256 := by have := f.hBounds; simp only [UScalarTy.numBits] at this; omega
-  have key := ece_bit ⟨f.val, hf⟩
-  simp only at key
-  rw [← key]
-  rfl
 
 /-- RFC 9293 section 3.2: the MSS option counts only on a SYN. -/
 theorem syn_mss_spec (W : World B S) (p : types.Segment B) :
@@ -278,42 +269,6 @@ theorem negotiate_mid (W : World B S)
 
 /-! ## `take_syn` -/
 
-/-- Cloning octets keeps what they show and their length. -/
-theorem octets_clone_spec (W : World B S) (o : byte_stream.octets.Octets B) :
-    ∃ o', byte_stream.octets.Octets.Insts.CoreCloneClone.clone W.clone o = ok o' ∧
-      octets W.view o' = octets W.view o ∧ OctetsProofs.length o' = OctetsProofs.length o := by
-  cases o with
-  | Range x =>
-    obtain ⟨b', hb, hv⟩ := W.cloned x.bytes
-    refine ⟨.Range { bytes := b', start := x.start, «end» := x.end }, ?_, ?_, rfl⟩
-    · simp [byte_stream.octets.Octets.Insts.CoreCloneClone.clone,
-        piece.Piece.Insts.CoreCloneClone.clone, hb, lift]
-    · simp only [octets, hv]
-  | Short x =>
-    exact ⟨.Short x, by simp [byte_stream.octets.Octets.Insts.CoreCloneClone.clone,
-      byte_stream.octets.Short.Insts.CoreCloneClone.clone], rfl, rfl⟩
-
-/-- Cloning a segment keeps its view and an exact payload. -/
-theorem segment_clone_spec (W : World B S) (p : types.Segment B) :
-    ∃ p', types.Segment.Insts.CoreCloneClone.clone W.clone p = ok p' ∧
-      segment W.view p' = segment W.view p ∧
-      (PayloadExact W.view p.payload → PayloadExact W.view p'.payload) := by
-  obtain ⟨f, hf, hfv, hfl⟩ := octets_clone_spec W p.payload.first
-  obtain ⟨g, hg, hgv, hgl⟩ := octets_clone_spec W p.payload.second
-  refine ⟨{ p with payload := { first := f, second := g } }, ?_, ?_, ?_⟩
-  · simp [types.Segment.Insts.CoreCloneClone.clone, types.Payload.Insts.CoreCloneClone.clone,
-      types.Options.Insts.CoreCloneClone.clone, hf, hg, lift]
-  · simp only [segment, payload, hfv, hgv]
-  · intro ⟨e1, e2, e3⟩
-    refine ⟨?_, ?_, ?_⟩
-    · show (OctetsProofs.length f).val = (octets W.view f).length
-      rw [hfl, hfv]; exact e1
-    · show (OctetsProofs.length g).val = (octets W.view g).length
-      rw [hgl, hgv]; exact e2
-    · show (payload W.view { first := f, second := g }).length ≤ Usize.max
-      simp only [payload, hfv, hgv]; exact e3
-
-
 /-- RFC 9293 sections 3.10.7.2 and 3.10.7.3: `take_syn` is `synTaken` in
 the middle of an event. The receive window restarts after the SYN; no
 text was ready or held and the peer's FIN not taken (`Tcb.PhaseWf` before
@@ -321,7 +276,7 @@ ESTABLISHED, `Tcb.Opened`). -/
 theorem take_syn_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
-    (p : types.Segment B) (exact : PayloadExact W.view p.payload)
+    (p : types.Segment B) (clip : Clipped W.view p)
     (noFin : t.peerFin = false) (phase : t.ready = [] ∧ t.held = []) :
     ∃ s', rules.Tcp.take_syn W.asRef W.asMut W.clone W.services s p = ok s' ∧
       Mid W s' a (synTaken t a.choice (segment W.view p)) rel fx := by
@@ -341,7 +296,9 @@ theorem take_syn_mid (W : World B S)
   have w := m1.body.window
   obtain ⟨wn', hwn, sh', re', rd', nx', hd'⟩ := reset_refines s1.window w.shape w.runs nx
     (by rw [nxv]; scalar_tac)
-  obtain ⟨p', hp', hpv, hpe⟩ := segment_clone_spec W p
+  obtain ⟨p', hp', hs, ha, hfl, hw, hu, ho, hpl, clip'⟩ := segment_clone_spec W p clip
+  have hpv : segment W.view p' = segment W.view p := by
+    simp only [segment, hs, ha, hfl, hw, hu, ho, hpl]
   let tc : control.Tcb := { s1.tcb with
     rcv_next := nx, snd_window := UScalar.cast .U64 p.window, snd_wl1 := i2,
     max_window := UScalar.cast .U64 p.window }
@@ -384,7 +341,8 @@ theorem take_syn_mid (W : World B S)
               obtain ⟨base, text, rv, sv, hu, hu2, htext, c⟩ := m1.body.send
               exact ⟨base, text, rv, sv, hu, hu2, htext, ⟨c.cursor, c.packed, c.fin, c.quiet⟩⟩
             retained := by simp only [synTaken, Option.map_some, hpv]
-            retainedExact := fun x hx => by cases hx; exact hpe exact }
+            retainedExact := fun x hx => by cases hx; exact clip'.2.2
+            retainedFormed := fun x hx => by cases hx; exact ⟨clip'.1, clip'.2.1⟩ }
         outlets := ⟨o.ip, o.user⟩
         frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,
           f.deferFits⟩
@@ -581,8 +539,7 @@ theorem syn_tcb_spec (tc : control.Tcb) {t : TcpSpec.Tcb} (r : TcbRel tc t) (pas
       minimum := rr.minimum
       maximum := rr.maximum
       ceiling := rr.ceiling
-      shortSyn := fun h => by rw [hshort] at h; cases h
-      synPending := fun h => by simp [TcpSpec.startSyn] at h }
+      shortSyn := by rw [hshort]; cases passive <;> simp [TcpSpec.startSyn] }
   exact
     { r with
       sndUna := by simp only [synTcb, TcpSpec.startSyn, spos]
@@ -763,8 +720,10 @@ theorem start_syn_mid (W : World B S)
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
           deferred := b.deferred
+          deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           clock := b.clock
@@ -778,12 +737,14 @@ theorem start_syn_mid (W : World B S)
       released := mid.released
       owed := mid.owed }
   -- "Path discovery", then the SYN.
-  obtain ⟨s2, hs2, ht2, m2⟩ := push_fx_mid W m1 .PathDiscovery (by omega)
+  obtain ⟨s2, hs2, ht2, m2⟩ := push_fx_mid W m1 .PathDiscovery (by omega) (fun _ h => by cases h)
   have r2 : TcbRel s2.tcb u := by rw [ht2]; exact r'
   have hsyn : (synEntry iss s.tcb.now).len.val = 0 := by simp [synEntry, send.Sent.EMPTY]
-  obtain ⟨seg, hseg, hsegv⟩ := render_syn_spec W s2 r2
-    (by cases passive <;> simp [u, TcpSpec.startSyn, scale]) hrel hsyn (by simp only [synEntry]; omega)
+  have scaleU : u.receiveScale ≤ 14 := by cases passive <;> simp [u, TcpSpec.startSyn, scale]
+  have fitsE : (synEntry iss s.tcb.now).start.val + 1 < 2 ^ 64 := by simp only [synEntry]; omega
+  obtain ⟨seg, hseg, hsegv⟩ := render_syn_spec W s2 r2 scaleU hrel hsyn fitsE
   obtain ⟨s3, hs3, -, m3⟩ := emit_mid W m2 seg (by simp; omega)
+    (render_empty_built W s2 r2 scaleU hrel hsyn (fun _ => fitsE) hseg)
   refine ⟨s3, ?_, ?_⟩
   · unfold rules.Tcp.start_syn
     rw [h1, bind_ok, h2, bind_ok, hwn, bind_ok, hpb, bind_ok, hnx, bind_ok, hrg, bind_ok, hq1,
@@ -982,7 +943,7 @@ theorem take_syn_of (W : World B S) :
   have noFin := i.carried.1.noFin (by rcases st with h | h <;> simp [h, TcpSpec.finTaken])
   have phase := i.wf.2.2.2.1 (by
     rcases st with h | h <;> simp [h, TcpSpec.beforeEstablished])
-  exact take_syn_mid W mid p clip.2.2 noFin phase
+  exact take_syn_mid W mid p clip noFin phase
 
 /-- `start_syn_mid`'s premises from `Inside` in CLOSED or LISTEN. -/
 theorem start_facts {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (ins : Inside c n t)
@@ -1001,14 +962,14 @@ theorem start_facts {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (ins : Insi
 
 theorem start_syn_of_up (W : World B S) (up : UpInside) :
     StartSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx iss passive mid ins st _ hi room
+  intro s a n t fx iss passive mid ins st _ _ hi room
   obtain ⟨holds, noFin, phase, idle, small, scale⟩ := start_facts ins st
   exact start_syn_mid W mid (by simpa [TcpSpec.startSyn] using room) iss hi passive holds noFin
     phase idle small (up _ _ _ ins holds) scale
 
 theorem active_open_of_up (W : World B S) (up : UpInside) :
     ActiveOpenContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t b mid ins
+  intro s a n t b mid ins _
   have r := mid.body.tcb
   have clock := mid.body.clock
   simp only [TcpSpec.guardedCore, TcpSpec.quietBlocked, rules.Tcp.active_open]
@@ -1090,10 +1051,7 @@ theorem active_open_of_up (W : World B S) (up : UpInside) :
 #print axioms syn_tcb_spec
 #print axioms cap14
 #print axioms negotiate_mid
-#print axioms octets_clone_spec
-#print axioms segment_clone_spec
 #print axioms take_syn_mid
-#print axioms has_ece
 #print axioms syn_mss_spec
 #print axioms syn_scale_spec
 #print axioms segment_sackPermitted
