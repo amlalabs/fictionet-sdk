@@ -140,7 +140,7 @@ def ip (original : Option IpSpec.Delivery) (a : IpSpec.Message) (os : List IpSpe
     | .send s => [takeOne .udpToIp (.send s)]
     | .releaseDelivery d => release d
     | .portUnreachable4 p .unicast => unreachable original p
-    | .tick _ | .emitIcmp _ _ => []
+    | .tick _ | .emitIcmp => []
     | _ => [.check False]) ++ os.flatMap toUdp ++ [.give .serverWire (fs.map (fun f => .wire f.bytes))]
 
 noncomputable def udp (a : UdpSpec.Action) (o : UdpSpec.Observation) : List Move :=

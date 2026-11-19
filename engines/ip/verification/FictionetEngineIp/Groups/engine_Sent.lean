@@ -27,6 +27,6 @@ structure engine.Sent (B : Type _) where
   head : Array Std.U8 72#usize
   head_len : Std.U8
   body : types.Held B
-  expires : Std.U64
+  «at» : Std.U64
 
 end fictionet_engine_ip
