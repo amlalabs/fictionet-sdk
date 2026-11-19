@@ -13,10 +13,10 @@ that uses every part of the relation:
 - the receive window is the one the translated code builds
   (`WindowWitness.retain_retain_drain`: `Window::new`, two `retain`s, one
   `drain`): two octets ready and two held out of order;
-- one retransmission-queue entry `[100, 104)` with text, carrying a
+- one retransmission-queue entry `[4294967396, 4294967400)` with text, carrying a
   timestamp record (RFC 7323 section 4), its four octets retained in the
   gather ring;
-- one SACK range `[102, 104)` of the peer (RFC 2018), marked on the
+- one SACK range `[4294967398, 4294967400)` of the peer (RFC 2018), marked on the
   scoreboard;
 - empty output queues from the translated `Queue::new`, and an empty timer
   table from the translated `TimerTable::new`.
@@ -56,22 +56,22 @@ def ring8 : alloc.vec.Vec U8 :=
   alloc.vec.Vec.from [9#u8, 9#u8, 9#u8, 9#u8, 0#u8, 0#u8, 0#u8, 0#u8]
     (by simp only [List.length_cons, List.length_nil]; scalar_tac)
 
-/-- No write range; the four octets `[100, 104)` in the gather ring. -/
+/-- No write range; the four octets `[4294967396, 4294967400)` in the gather ring. -/
 def ranges8 : send.Ranges (Slice U8) 2#usize :=
   { slots := Array.repeat 2#usize none, head := 0#usize, len := 0#usize, skip := 0#usize,
-    base := 100#u64, bytes := 4#u64, gather := ring8, gather_head := 0#usize,
+    base := 4294967396#u64, bytes := 4#u64, gather := ring8, gather_head := 0#usize,
     gathered := 4#usize }
 
-/-- The queue entry `[100, 104)`, sent once at time 5 with timestamp 77. -/
+/-- The queue entry `[4294967396, 4294967400)`, sent once at time 5 with timestamp 77. -/
 def entry : send.Sent :=
-  { start := 100#u64, len := 4#u64, syn := false, fin := false, psh := true,
+  { start := 4294967396#u64, len := 4#u64, syn := false, fin := false, psh := true,
     first_sent_at := 5#u64, sent_at := 5#u64, transmissions := 1#u64, timeout_sent := false,
     probe := false, probe_mtu := none, ts := some (77#u32, 5#u64) }
 
 def ring1 : send.SentRing 1#usize :=
   { entries := Array.repeat 1#usize entry, head := 0#usize, len := 1#usize, text := 1#usize }
 
-/-- Positions 102 and 103 marked: bits 38 and 39. -/
+/-- Positions 4294967398 and 4294967399 marked: bits 38 and 39. -/
 def board1 : send.Scoreboard 1#usize :=
   { words := alloc.vec.Vec.from [824633720832#u64]
       (by simp only [List.length_cons, List.length_nil]; scalar_tac),
@@ -86,18 +86,18 @@ def choice0 : control.Choice :=
   { ack_delay := none, initial_window := none, loss_threshold := none, one_segment := none,
     restart_window := none, growth := none, slow_start_at_threshold := false, close_ok := false }
 
-/-- The engine TCB: ESTABLISHED, SND.UNA 100, SND.NXT 104, RCV.NXT at the
+/-- The engine TCB: ESTABLISHED, SND.UNA 4294967396, SND.NXT 4294967400, RCV.NXT at the
 window's next position, timestamps and SACK on. -/
 def tcb (tab : timers.TimerTable 8#usize 8#usize) : control.Tcb :=
-  { snd_una := 100#u64, snd_next := 104#u64, rcv_next := 4294967298#u64, now := 10#u64,
+  { snd_una := 4294967396#u64, snd_next := 4294967400#u64, rcv_next := 4294967298#u64, now := 10#u64,
     snd_window := 1000#u64, rcv_window := 62#u64, max_rcv_right := 4294967360#u64,
-    last_ack_sent := 4294967298#u64, snd_wl1 := 4294967298#u64, snd_wl2 := 100#u64,
+    last_ack_sent := 4294967298#u64, snd_wl1 := 4294967298#u64, snd_wl2 := 4294967396#u64,
     congestion := cong0,
     state := .Established, passive := false, scaling := false, timestamps_active := true,
     sack_peer := true, sack_reported := false, ecn_active := false, batch_pending := false,
     peer_fin := false,
     end_sent := false, close_queued := false, syn_retransmitted := false, send_scale := 0#u8,
-    receive_scale := 0#u8, iss := 99#u64, max_window := 1000#u64, peer_mss := some 1460#u16,
+    receive_scale := 0#u8, iss := 4294967395#u64, max_window := 1000#u64, peer_mss := some 1460#u16,
     snd_up := none, rcv_up := none, held_fin := none, fin_seq := none, delivered := 0#u64,
     last_sent_at := 5#u64, user_deadline := none, timers := tab, probe_interval := 1000#u64,
     unacked_bytes := 0#u64, unacked_segments := 0#u64, timing := none,
@@ -108,7 +108,7 @@ def tcb (tab : timers.TimerTable 8#usize 8#usize) : control.Tcb :=
     ceiling := none, ts_recent := some (55#u32, 9#u64), last_peer_timestamp := some 55#u32,
     ts_last_sent := 77#u32,
     ts_clock_start := 0#i128, echo_ce := false, cwr_pending := false,
-    congestion_end := 100#u64, ecn_blocked_until := none, sack_trigger := none,
+    congestion_end := 4294967396#u64, ecn_blocked_until := none, sack_trigger := none,
     sack_history := Array.repeat 4#usize (0#u64, 0#u64), sack_history_len := 0#usize,
     keep_probes := 0#u64, last_received := 10#u64, quiet_until := none, source_route := none,
     nagle := true, hold_window := false, keep_alive := false, report_errors := true,
@@ -125,14 +125,14 @@ def tcb (tab : timers.TimerTable 8#usize 8#usize) : control.Tcb :=
 
 /-- The spec's queue entry. -/
 def sentSpec : TcpSpec.Sent :=
-  { start := 100, psh := true, data := List.replicate 4 (octet 9#u8), firstSentAt := 5,
+  { start := 4294967396, psh := true, data := List.replicate 4 (octet 9#u8), firstSentAt := 5,
     sentAt := 5, transmissions := 1 }
 
 /-- The spec fields `TcbRel` does not relate: the window's text, the queue,
 the timestamp record, the SACK range. -/
 def base {B S : Type} (W : World B S) (w : receive.Window 64#usize 1#usize) : TcpSpec.Tcb :=
   { unsent := [], outstanding := [sentSpec], held := heldList w, ready := readyList w,
-    tsHistory := [(seq 77#u32, 5, 104)], peerSacks := [(102, 104)], sentCapacity := 1,
+    tsHistory := [(seq 77#u32, 5, 4294967400)], peerSacks := [(4294967398, 4294967400)], sentCapacity := 1,
     ipOptionOctets := W.optionOctets, deferredSegments := [], retainedSyn := none }
 
 abbrev Engine :=
@@ -171,7 +171,7 @@ theorem gatherText8 : gatherText ranges8 = List.replicate 4 (octet 9#u8) := by
   decide
 
 theorem ranges8_view {S : Type} (W : World (Slice U8) S) :
-    RangesView W ranges8 100 (gatherText ranges8) where
+    RangesView W ranges8 4294967396 (gatherText ranges8) where
   head := by decide
   len := by decide
   present := by simp [liveSlots, ranges8]
@@ -187,8 +187,8 @@ theorem ringEntries1 : ringEntries ring1 = [entry] :=
   rfl
 
 theorem sent_view (live : List (UInt32 × TcpSpec.Tick × Int))
-    (hl : live = [(seq 77#u32, 5, 104)]) :
-    SentView ring1 100 (gatherText ranges8) [sentSpec] live where
+    (hl : live = [(seq 77#u32, 5, 4294967400)]) :
+    SentView ring1 4294967396 (gatherText ranges8) [sentSpec] live where
   head := by decide
   len := by decide
   entries := by
@@ -208,26 +208,26 @@ theorem sent_view (live : List (UInt32 × TcpSpec.Tick × Int))
     · rintro ⟨v, sent, ⟨rfl, rfl⟩, rfl⟩; decide
   keyed := by subst hl; simp
 
-theorem board_view (t : TcpSpec.Tcb) (una : t.sndUna = 100) (nxt : t.sndNext = 104)
-    (sacks : t.peerSacks = [(102, 104)]) : BoardView board1 t where
+theorem board_view (t : TcpSpec.Tcb) (una : t.sndUna = 4294967396) (nxt : t.sndNext = 4294967400)
+    (sacks : t.peerSacks = [(4294967398, 4294967400)]) : BoardView board1 t where
   words := by decide
   span := by rw [una, nxt]; decide
   una := by rw [una]; decide
   marked := by
     intro p lo hi
-    have cb : TcpSpec.currentBoard t = [(102, 104)] := by
+    have cb : TcpSpec.currentBoard t = [(4294967398, 4294967400)] := by
       simp [TcpSpec.currentBoard, una, nxt, sacks]
     rw [cb]
     rw [una] at lo
     rw [nxt] at hi
-    have : p = 100 ∨ p = 101 ∨ p = 102 ∨ p = 103 := by omega
+    have : p = 4294967396 ∨ p = 4294967397 ∨ p = 4294967398 ∨ p = 4294967399 := by omega
     simp only [covered, List.mem_singleton, exists_eq_left]
     rcases this with rfl | rfl | rfl | rfl <;> decide
   clear := by
     intro i hi h
     rcases board_bits i hi h with rfl | rfl
-    · exact ⟨102, by rw [una]; decide, by rw [nxt]; decide, rfl⟩
-    · exact ⟨103, by rw [una]; decide, by rw [nxt]; decide, rfl⟩
+    · exact ⟨4294967398, by rw [una]; decide, by rw [nxt]; decide, rfl⟩
+    · exact ⟨4294967399, by rw [una]; decide, by rw [nxt]; decide, rfl⟩
   count := board_count.symm
 
 theorem heldFrom_skip {n : Nat} {l : List U64} {bytes : List U8} {base k : Nat}
@@ -354,9 +354,9 @@ theorem SameSettings.validConfig {t u : TcpSpec.Tcb} (h : SameSettings t u) (rtt
 open Witness
 
 /-- E10 and the send-side invariant at the witness state (part of the
-machine's `Inv`): the one record, `(77, 5, 104)`, is above SND.UNA = 100 and
-is the end of the one entry `[100, 104)`; the queue chains from SND.UNA to
-SND.NXT; the SACK range `[102, 104)` lies in the flight. -/
+machine's `Inv`): the one record, `(77, 5, 4294967400)`, is above SND.UNA = 4294967396 and
+is the end of the one entry `[4294967396, 4294967400)`; the queue chains from SND.UNA to
+SND.NXT; the SACK range `[4294967398, 4294967400)` lies in the flight. -/
 theorem witness_estamp {B S : Type} (W : World B S) (tab : timers.TimerTable 8#usize 8#usize)
     (w : receive.Window 64#usize 1#usize) : TcpSpec.EStamp (shell W tab w).engine := by
   refine ⟨⟨?_, fun old h => by cases h⟩, (shell W tab w).engine.tcb.sendCapacity, 0, ?_,
@@ -417,21 +417,20 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       probeInterval := by simp [tcb, far]
       table := table
       rtt := by
-        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, (fun h => ?_), (fun h => ?_)⟩
+        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, ?_⟩
         · simp [RttProofs.config, tcb, RttSpec.Tcp.Config.Valid]
         · simp [RttProofs.tcp, tcb, RttSpec.FiniteTcp.State.Bounded, RttSpec.clockLimit]
         · simp [rttOf, tcb, RttSpec.clockLimit]
         · simp [rttOf, tcb]
-        · simp [tcb] at h
-        · simp [tcb] at h
+        · rfl
       rttInitial := rfl
       sackHistoryLen := by simp [tcb]
       tsClockRange := by simp [tcb]
       sendFraction := by simp [tcb]
       receiveFraction := by simp [tcb] }
-  have live : liveStamps (shell W tab w3).engine.tcb = [(seq 77#u32, 5, 104)] := by
+  have live : liveStamps (shell W tab w3).engine.tcb = [(seq 77#u32, 5, 4294967400)] := by
     simp [liveStamps, shell, tcbOf, base, tcb]
-  have board : TcpSpec.currentBoard (shell W tab w3).engine.tcb = [(102, 104)] := by
+  have board : TcpSpec.currentBoard (shell W tab w3).engine.tcb = [(4294967398, 4294967400)] := by
     simp [TcpSpec.currentBoard, shell, tcbOf, base, tcb]
   have rel : Rel W (engine tab w3 ipq userq) (shell W tab w3) :=
     { body :=
@@ -441,7 +440,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
             show nextPos w3 + (if false = true then 1 else 0) = rposOf 4294967298#u64
             simp only [nextPos, rposOf, start3, ready3, Bool.false_eq_true, ↓reduceIte, add_zero]
             rfl
-          send := ⟨100, gatherText ranges8, ranges8_view W, sent_view _ live, rfl,
+          send := ⟨4294967396, gatherText ranges8, ranges8_view W, sent_view _ live, rfl,
             by rw [gatherText8]; rfl, by rw [gatherText8]; rfl,
             ⟨fun _ => by rw [gatherText8]; rfl, by simp [Packed, shell, tcbOf, base, sentSpec],
               by simp [shell, tcbOf, tcb],
@@ -449,10 +448,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
           board := board_view _ rfl rfl rfl
           deferredLen := by show (0#usize : Usize).val ≤ (32#usize : Usize).val; decide
-          deferredFull := by intro o ho; simp [engine] at ho
+          deferredFull := by intro _ o ho; simp [engine] at ho
           deferred := rfl
+          deferredExact := fun _ h => by cases h
           retained := rfl
           retainedExact := fun _ h => by cases h
+          retainedFormed := fun _ h => by cases h
           options := rfl
           sentCapacity := rfl
           recvFits := by simp [shell, tcbOf, tcb]
@@ -504,7 +505,11 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
     case carried =>
       rw [tcbEq]
       refine ⟨fun h => by simp [tcbOf, tcb] at h, ⟨by simp [tcbOf, base, tcb, rposOf],
-        fun _ => by simp [tcbOf, tcb]⟩, by simp [tcbOf, tcb]⟩
+        fun _ => by simp [tcbOf, tcb]⟩, by simp [tcbOf, tcb], by simp [tcbOf, tcb],
+        by simp [TcpSpec.Tcb.IssBelow, tcbOf, tcb, state, TcpSpec.holdsSequence],
+        by simp [TcpSpec.Tcb.SackSafe, TcpSpec.Tcb.HistOk, TcpSpec.Tcb.DeferredNoSack,
+          tcbOf, base, tcb],
+        by simp [TcpSpec.Tcb.DeferredMore, tcbOf, base, tcb]⟩
     case wf =>
       rw [tcbEq]
       refine ⟨⟨(by simp [tcbOf, base]), (by simp [tcbOf, base])⟩,

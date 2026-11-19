@@ -188,7 +188,7 @@ theorem TakeBelow.sound {src : IssSource} {P : SocketPair} {L : UInt64} {c : Cho
     (h : Mid P L c a) (room : a.Free engineReserve.ip engineReserve.user) :
     ∃ iss, Reaches src c a a' [x.event iss] := by
   have fits := takeBelow_fits src c a a' x h.clear off room take
-  obtain ⟨iss, fresh, rfl⟩ := take
+  obtain ⟨iss, fresh, -, rfl⟩ := take
   refine ⟨iss, ?_⟩
   split
   · rename_i first
@@ -226,7 +226,7 @@ theorem TakeAbove.sound {src : IssSource} {P : SocketPair} {L : UInt64} {c : Cho
     {a a' : Engine} {x : Command} (take : TakeAbove src c a x a') (h : Mid P L c a)
     (clear : a.tcb.Clear) (room : a.Free engineReserve.ip engineReserve.user) :
     ∃ iss, Reaches src c a a' [x.event iss] := by
-  obtain ⟨iss, fresh, rfl⟩ := take
+  obtain ⟨iss, fresh, -, rfl⟩ := take
   exact ⟨iss, Reaches.input (h.event (x.event iss) fresh (Or.inl (Or.inl clear.1))
     (room_fits a c _ h.clear room)) (x.event_notOwn iss)⟩
 

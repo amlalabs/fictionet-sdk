@@ -199,7 +199,7 @@ theorem above_loop_spec (W : World B S)
       simp
     | some x =>
       have fr := free rfl
-      obtain ⟨s1, e1, hs1, take, rel1⟩ := ev.command s a x P L rel (near rfl) mid clear st off fr
+      obtain ⟨s1, e1, hs1, take, rel1⟩ := ev.command x s a P L rel (near rfl) mid clear st off fr
       obtain ⟨mid1, clear1⟩ := take.mid off mid clear fr
       have st1 := take.stamp off mid clear fr st
       obtain ⟨g, hg, hgiff⟩ := room_above_read W s1 { a with engine := e1 } rel1
