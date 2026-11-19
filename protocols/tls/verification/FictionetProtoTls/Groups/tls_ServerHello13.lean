@@ -1144,12 +1144,16 @@ def
               | _ => ok false
             if b2
             then
-              let sh1 ←
-                tls.ServerHello13.Insts.Fictionet_codecLayoutWritesPairIntU16BePairArrayU832PairU8PairToEndPairIntU16BePairU8PairExtensionsTupleErrorSeenPartsPairU16PairArrayU832PairU8PairSpanPairU16PairU8PairExtensionsTuple.from_values
-                  (legacy_version, (random, (session_length,
-                  (legacy_session_id_echo, (cipher_suite,
-                  (legacy_compression_method, (extensions, ())))))))
-              ok (some (sh1, «end»))
+              let i3 ← fictionet_codec.parse.Span.len extensions.entries.span
+              if i3 >= 6#usize
+              then
+                let sh1 ←
+                  tls.ServerHello13.Insts.Fictionet_codecLayoutWritesPairIntU16BePairArrayU832PairU8PairToEndPairIntU16BePairU8PairExtensionsTupleErrorSeenPartsPairU16PairArrayU832PairU8PairSpanPairU16PairU8PairExtensionsTuple.from_values
+                    (legacy_version, (random, (session_length,
+                    (legacy_session_id_echo, (cipher_suite,
+                    (legacy_compression_method, (extensions, ())))))))
+                ok (some (sh1, «end»))
+              else ok none
             else ok none
           else ok none
         else ok none
