@@ -139,7 +139,7 @@ theorem take_received_refines {Draft : Type} {Q S F H : Usize} {draft : Draft �
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
           oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
-          clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, valid := rel.valid
+          clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, valid := rel.valid
           ids := rel.ids, issued := rel.issued }
     · rintro o ⟨⟩
       exact ⟨by simp [hm], hfresh x (by simp)⟩
@@ -206,7 +206,7 @@ theorem take_transmitted_refines {Draft : Type} {Q S F H : Usize}
           routes := rel.routes, failed := rel.failed, controls := rel.controls
           errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
           oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
-          clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, valid := rel.valid
+          clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, valid := rel.valid
           ids := rel.ids, issued := rel.issued }
     · rintro f ⟨⟩
       simp [hm]
@@ -512,7 +512,7 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
         routes := rel.routes, failed := rel.failed, controls := rel.controls
         errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
         oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, pathTimes := rel.pathTimes, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
-        clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline
+        clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots
         valid := rel.valid
         ids := rel.ids
         issued := fun r0 mem => rel.issued r0 (rows_after_remove (s := s) (s' := s') okL okL'
