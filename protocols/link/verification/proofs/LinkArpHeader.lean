@@ -1,6 +1,7 @@
 import Records.Parts
 import FictionetProtoLink
 import CodecMeaning.Fields
+import CodecMeaning.RecordRead
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning
@@ -13,6 +14,8 @@ local notation "HeaderLayout" =>
   arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw
 local notation "HeaderWrites" =>
   arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple
+
+local notation "HeaderEmpty" => arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.EMPTY
 
 abbrev Seen := arp.Header.CODEC.Seen
 abbrev Parts := arp.Header.CODEC.Parts
@@ -218,6 +221,79 @@ theorem header_reads (s : layout.Record arp.Header error.Flaw Seen Parts)
     funext reads_eq
   rw [he] at h
   exact h
+
+theorem header_opens : arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.OPENS = ok 0#u64 := by
+  simp [arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.OPENS, lift, zero_shl_u32]
+
+theorem header_read_sound : ReadSound (HeaderLayout).read headerReads := by
+  apply Gives.sound
+  intro bytes
+  show Gives (arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.read bytes) _
+  unfold arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.read
+  rw [header_opens, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of HeaderWrites HeaderEmpty
+    ((HeaderEmpty).hardware, ((HeaderEmpty).protocol, ((HeaderEmpty).hardware_len, ((HeaderEmpty).protocol_len, ((HeaderEmpty).operation, ()))))) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (u8_size (HeaderEmpty).hardware_len).1
+      (wires_pair_size _ _ _ _ _ _ (u8_size (HeaderEmpty).protocol_len).1
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      wires_unit_size)))))
+  rw [show arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.size
+      HeaderEmpty =
+      layout.record_size HeaderWrites HeaderEmpty from rfl,
+    hsz, bind_ok]
+  split
+  · exact gives_none _
+  refine gives_bind
+    (pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes 0#usize _ fun a0 =>
+        pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes a0 _ fun a1 =>
+          pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes a1 _ fun a2 =>
+            pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes a2 _ fun a3 =>
+              pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes a3 _ fun a4 =>
+                tuple_read_gives bytes a4)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, v2, v3, v4, ⟨⟩⟩, e⟩
+    ⟨n0, a0, h0, e0, n1, a1, h1, e1, n2, a2, h2, e2, n3, a3, h3, e3, n4, a4, h4, e4, he⟩
+  simp only at he h0 h1 h2 h3 h4
+  change Gives (Std.bind (arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.from_values (v0, (v1, (v2, (v3, (v4, ())))))) fun _ => _) _
+  rw [show arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.from_values (v0, (v1, (v2, (v3, (v4, ()))))) = ok ({ hardware := v0, protocol := v1, hardware_len := v2, protocol_len := v3, operation := v4 } : arp.Header) from rfl, bind_ok]
+  refine ⟨some (({ hardware := v0, protocol := v1, hardware_len := v2, protocol_len := v3, operation := v4 } : arp.Header), e), rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  rw [← reads_eq]
+  have p0 : a0.val = n0.val := by simp at e0; omega
+  have p1 : a1.val = n0.val + n1.val := by omega
+  have p2 : a2.val = n0.val + n1.val + n2.val := by omega
+  have p3 : a3.val = n0.val + n1.val + n2.val + n3.val := by omega
+  have total : e.val = n0.val + (n1.val + (n2.val + (n3.val + (n4.val + (0))))) := by subst he; omega
+  rw [p0] at h1
+  rw [p1] at h2
+  rw [p2] at h3
+  rw [p3] at h4
+  rw [total]
+  apply recordReads_last _ _ _ _ _ _ _ (by scalar_tac)
+  unfold fields
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v0 n0.val ?_ rfl _ _ ?_
+  · simpa only [hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field, show (0#usize : Usize).val = 0 from rfl, List.drop_drop, Nat.zero_add, Nat.add_assoc, List.drop_zero] using h0
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v1 n1.val ?_ rfl _ _ ?_
+  · simpa only [hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field, show (0#usize : Usize).val = 0 from rfl, List.drop_drop, Nat.zero_add, Nat.add_assoc, List.drop_zero] using h1
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v2 n2.val ?_ rfl _ _ ?_
+  · simpa only [hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field, show (0#usize : Usize).val = 0 from rfl, List.drop_drop, Nat.zero_add, Nat.add_assoc, List.drop_zero] using h2
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v3 n3.val ?_ rfl _ _ ?_
+  · simpa only [hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field, show (0#usize : Usize).val = 0 from rfl, List.drop_drop, Nat.zero_add, Nat.add_assoc, List.drop_zero] using h3
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v4 n4.val ?_ rfl _ _ ?_
+  · simpa only [hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field, show (0#usize : Usize).val = 0 from rfl, List.drop_drop, Nat.zero_add, Nat.add_assoc, List.drop_zero] using h4
+  simp [readFields_nil, value, hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field]
+
+#print axioms header_read_sound
 
 #print axioms header_reads
 

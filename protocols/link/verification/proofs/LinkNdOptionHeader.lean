@@ -1,5 +1,7 @@
 import Records.Parts
 import FictionetProtoLink
+import CodecMeaning.Fields
+import CodecMeaning.RecordRead
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning
@@ -12,6 +14,8 @@ local notation "Layout" =>
   ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutLayoutAOptionHeaderFlawRecordOptionHeaderFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw
 local notation "Wires" =>
   ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple
+
+local notation "HeaderEmpty" => ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutLayoutAOptionHeaderFlawRecordOptionHeaderFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.EMPTY
 
 abbrev Seen := ndp.option_fixed.OptionHeader.CODEC.Seen
 abbrev Parts := ndp.option_fixed.OptionHeader.CODEC.Parts
@@ -181,6 +185,58 @@ theorem header_reads (state : layout.Record ndp.option_fixed.OptionHeader error.
   exact reads
 
 #print axioms shape
+theorem header_opens : ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS = ok 0#u64 := by
+  simp [ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS, lift, zero_shl_u32]
+
+theorem header_read_sound : ReadSound (Layout).read wireReads := by
+  apply Gives.sound
+  intro bytes
+  show Gives (ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutLayoutAOptionHeaderFlawRecordOptionHeaderFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.read bytes) _
+  unfold ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutLayoutAOptionHeaderFlawRecordOptionHeaderFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.read
+  rw [header_opens, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of Wires HeaderEmpty
+    ((HeaderEmpty).kind, ((HeaderEmpty).units, ())) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (u8_size (HeaderEmpty).kind).1
+      (wires_pair_size _ _ _ _ _ _ (u8_size (HeaderEmpty).units).1
+      wires_unit_size))
+  rw [show ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutLayoutAOptionHeaderFlawRecordOptionHeaderFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.size
+      HeaderEmpty =
+      layout.record_size Wires HeaderEmpty from rfl,
+    hsz, bind_ok]
+  split
+  · exact gives_none _
+  refine gives_bind
+    (pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes 0#usize _ fun a0 =>
+        pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes a0 _ fun a1 =>
+          tuple_read_gives bytes a1)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, ⟨⟩⟩, e⟩
+    ⟨n0, a0, h0, e0, n1, a1, h1, e1, he⟩
+  simp only at he h0 h1
+  change Gives (Std.bind (ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.from_values (v0, (v1, ()))) fun _ => _) _
+  rw [show ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.from_values (v0, (v1, ())) = ok ({ kind := v0, units := v1 } : ndp.option_fixed.OptionHeader) from rfl, bind_ok]
+  refine ⟨some (({ kind := v0, units := v1 } : ndp.option_fixed.OptionHeader), e), rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  rw [← reads_eq]
+  have p0 : a0.val = n0.val := by simp at e0; omega
+  have total : e.val = n0.val + (n1.val + (0)) := by subst he; omega
+  rw [p0] at h1
+  rw [total]
+  apply recordReads_last _ _ _ _ _ _ _ (by scalar_tac)
+  unfold fields
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v0 n0.val ?_ rfl _ _ ?_
+  · simpa only [kind, units, u8Field, show (0#usize : Usize).val = 0 from rfl, List.drop_drop, Nat.zero_add, Nat.add_assoc, List.drop_zero] using h0
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v1 n1.val ?_ rfl _ _ ?_
+  · simpa only [kind, units, u8Field, show (0#usize : Usize).val = 0 from rfl, List.drop_drop, Nat.zero_add, Nat.add_assoc, List.drop_zero] using h1
+  simp [readFields_nil, value, kind, units, u8Field]
+
+#print axioms header_read_sound
+
 #print axioms header_reads
 
 end LinkNdOptionHeader
