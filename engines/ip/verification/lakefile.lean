@@ -236,7 +236,10 @@ package ipSpec where
 @[default_target] lean_lib IpRustFragment6Problems
 @[default_target] lean_lib IpRustQueue6
 @[default_target] lean_lib IpRustFinish6
+@[default_target] lean_lib IpRustEcho6
 @[default_target] lean_lib IpRustKeep6
+@[default_target] lean_lib IpRustKeep6Released
+@[default_target] lean_lib IpRustPacket6
 @[default_target] lean_lib IpRustFragmentable6
 @[default_target] lean_lib IpRustSendFragments6
 @[default_target] lean_lib IpRustFreshId6
