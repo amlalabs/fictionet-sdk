@@ -14,7 +14,12 @@ and one unit of work is spent.
 * `othersLive_view`, `othersTried_view`: the index tests are the spec's
   `remaining.isEmpty` and `remaining.all (· ∈ tried)`.
 * `leave_round_spec`, `leaveRound_view`: the round without the server.
-* `removedView_mark`: the new mask is the spec's `removed`. -/
+* `removedView_mark`: the new mask is the spec's `removed`.
+
+`remove_server_cases` also says which way the removal went, and
+`server_fault_spec` composes it with `consume_attempt_spec`:
+`retry::Dns::server_fault` is the spec's `consumeAttempt` after
+`removeServer`, the `serverFault` rewrite of a reply. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
@@ -449,8 +454,11 @@ theorem two_pow_lt_u64 (k : Nat) (hk : k < 64) : 2 ^ k < 2 ^ 64 :=
 
 /-- `retry::Dns::remove_server` on the live lookup at position `at` (slot
 `slot`) and its server `server` is the spec's `removeServer` of it at that
-server, sending again at once. -/
-theorem remove_server_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+server, sending again at once, and the engine says which way it went: with
+no other live server the lookup is gone (one live lookup fewer); otherwise
+the lookup table keeps its count and order, and the lookup at `at` is the
+rewritten row, for the same request. -/
+theorem remove_server_cases {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
     (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
@@ -458,7 +466,12 @@ theorem remove_server_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
     {p : Pending S A} (hp : (live st.lookups)[at'.val]? = some p)
     (server : Usize) (hserver : server.val < serverCount p) :
     ∃ st', retry.Dns.remove_server st at' slot server = ok st' ∧
-      Rel cfg st' (DnsEngine.removeServer s (pendView p) (epView (serverRow p server.val)) true) := by
+      Rel cfg st' (DnsEngine.removeServer s (pendView p) (epView (serverRow p server.val)) true) ∧
+      (((keptServers (pendView p) (epView (serverRow p server.val))).isEmpty = true ∧
+          st'.lookups.count.val + 1 = st.lookups.count.val) ∨
+        ((keptServers (pendView p) (epView (serverRow p server.val))).isEmpty = false ∧
+          st'.lookups.count = st.lookups.count ∧ st'.lookups.order = st.lookups.order ∧
+          ∃ p', (live st'.lookups)[at'.val]? = some p' ∧ p'.request = p.request)) := by
   have hS := h.capS
   have hsc := serverCount_le p
   have h64 : server.val < 64 := by omega
@@ -468,15 +481,19 @@ theorem remove_server_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
   rw [othersLive_view hrow hS server.val hserver] at hlive
   cases hk : (keptServers (pendView p) (epView (serverRow p server.val))).isEmpty with
   | true =>
-    obtain ⟨p', st', hp', hfin, hrel, -, -⟩ := finish_spec h bound at' hat Failure.NoServers
+    obtain ⟨p', st', hp', hfin, hrel, hlv, -⟩ := finish_spec h bound at' hat Failure.NoServers
     rw [hp] at hp'
     cases hp'
-    refine ⟨st', ?_, ?_⟩
+    refine ⟨st', ?_, ?_, Or.inl ⟨rfl, ?_⟩⟩
     · rw [hk] at hlive
       simp only [retry.Dns.remove_server, index_ok _ _ hslotL, hpe, hlive, bind_ok, Bool.not_true,
         Bool.false_eq_true, ↓reduceIte, hfin]
     · rw [removeServer_finish _ _ _ hk]
       exact hrel
+    · have hl1 := congrArg List.length hlv
+      rw [hrel.lookupsOk.live_length, List.length_eraseIdx, h.lookupsOk.live_length] at hl1
+      simp only [hat, ↓reduceIte] at hl1
+      omega
   | false =>
     rw [hk] at hlive
     have htried := others_tried_rows p server hrow.roundCount
@@ -547,7 +564,12 @@ theorem remove_server_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
         preferredIndex := by simp [p2, p3] }
     have hrel := rel_set_row h at' hat slot hslot hp p2 rfl rfl (List.Sublist.refl _) hrow2 c'
       (by simp only [DnsEngine.pendingCredits, pendView, p2, p3]; omega)
-    refine ⟨{ st with client_credits := c', lookups := { st.lookups with rows := st.lookups.rows.set slot p2 } }, ?_, ?_⟩
+    have hlive2 : (live { st.lookups with rows := st.lookups.rows.set slot p2 })[at'.val]? = some p2 := by
+      rw [live_set_at h.lookupsOk at'.val hat slot hslot p2, List.getElem?_set_self]
+      rw [h.lookupsOk.live_length]
+      exact hat
+    refine ⟨{ st with client_credits := c', lookups := { st.lookups with rows := st.lookups.rows.set slot p2 } },
+      ?_, ?_, Or.inr ⟨rfl, rfl, rfl, p2, hlive2, rfl⟩⟩
     · rw [hcall, hrun]
       simp only [st3, withRow, set_set_same]
       rfl
@@ -575,6 +597,20 @@ theorem remove_server_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
       rw [hsp] at hmap
       rw [hmap, ← hview]
       exact hrel
+
+/-- `remove_server_cases` without the case split: the spec's
+`removeServer`, sending again at once. -/
+theorem remove_server_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
+    (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
+    (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
+      rw [array_length]; have := h.lookupsOk.count; omega)).val)
+    {p : Pending S A} (hp : (live st.lookups)[at'.val]? = some p)
+    (server : Usize) (hserver : server.val < serverCount p) :
+    ∃ st', retry.Dns.remove_server st at' slot server = ok st' ∧
+      Rel cfg st' (DnsEngine.removeServer s (pendView p) (epView (serverRow p server.val)) true) := by
+  obtain ⟨st', hrun, hrel, -⟩ := remove_server_cases h bound at' hat slot hslot hp server hserver
+  exact ⟨st', hrun, hrel⟩
 
 /-! ## `consumeAttempt` -/
 
@@ -636,6 +672,71 @@ theorem consume_attempt_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h
   refine ⟨_, ?_, hspec ▸ hrel⟩
   simp [retry.Dns.consume_attempt, Array.index_mut_usize, index_ok _ _ hslotL, hpe, hrun, p2]
 
+/-! ## `serverFault`: the removal, then the consumed transmission -/
+
+/-- `consumeAttempt` names its lookup only by the request handle. -/
+theorem consumeAttempt_handle (s : DnsEngine.State) {p q : DnsEngine.Pending}
+    (hq : q.request.handle = p.request.handle) (r : DnsEngine.Route) (m : Dns.Message) :
+    DnsEngine.consumeAttempt s q r m = DnsEngine.consumeAttempt s p r m := by
+  unfold DnsEngine.consumeAttempt
+  rw [hq]
+
+/-- After `finish`, no lookup has the finished request's handle, so
+`consumeAttempt` of it changes nothing. -/
+theorem consumeAttempt_finish (s : DnsEngine.State) (p : DnsEngine.Pending) (why : DnsEngine.Result)
+    (r : DnsEngine.Route) (m : Dns.Message) :
+    DnsEngine.consumeAttempt (DnsEngine.finish s p why) p r m = DnsEngine.finish s p why := by
+  unfold DnsEngine.consumeAttempt DnsEngine.finish DnsEngine.enqueue
+  congr 1
+  rw [List.map_congr_left (g := id) ?_, List.map_id]
+  intro x hx
+  have hne := (List.mem_filter.mp hx).2
+  simp only [bne_iff_ne, ne_eq, decide_eq_true_eq] at hne
+  simp [hne]
+
+/-- `retry::Dns::server_fault` on the live lookup at position `at` (slot
+`slot`), its server `server`, and a reply on route `r` with ID `id`, is the
+spec's `serverFault` rewrite with the immediate choice: `consumeAttempt`
+after `removeServer`. When the removal finished the lookup, the engine
+skips the consume and the spec's `consumeAttempt` changes nothing
+(`consumeAttempt_finish`); otherwise both consume on the rewritten row. -/
+theorem server_fault_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
+    (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
+    (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
+      rw [array_length]; have := h.lookupsOk.count; omega)).val)
+    {p : Pending S A} (hp : (live st.lookups)[at'.val]? = some p)
+    (server : Usize) (hserver : server.val < serverCount p)
+    (r : Route) (id : U16) (m : Dns.Message) (hid : m.header.id = fin16 id) :
+    ∃ st', retry.Dns.server_fault st at' slot server r id = ok st' ∧
+      Rel cfg st' (DnsEngine.consumeAttempt
+        (DnsEngine.removeServer s (pendView p) (epView (serverRow p server.val)) true)
+        (pendView p) (routeView r) m) := by
+  obtain ⟨st1, hrun, hrel1, hcase⟩ := remove_server_cases h bound at' hat slot hslot hp server hserver
+  rcases hcase with ⟨hk, hcount⟩ | ⟨hk, hcount, horder, p', hp', hreq⟩
+  · have hne : ¬ st1.lookups.count = st.lookups.count := by
+      intro he
+      rw [he] at hcount
+      omega
+    refine ⟨st1, ?_, ?_⟩
+    · simp only [retry.Dns.server_fault, hrun, bind_ok, hne, ↓reduceIte]
+    · rw [removeServer_finish _ _ _ hk, consumeAttempt_finish]
+      rw [removeServer_finish _ _ _ hk] at hrel1
+      exact hrel1
+  · have hat1 : at'.val < st1.lookups.count.val := by rw [hcount]; exact hat
+    have hslot1 : slot.val = (st1.lookups.order.val[at'.val]'(by
+        rw [array_length]; have := hrel1.lookupsOk.count; omega)).val := by
+      rw [hslot]
+      congr 2
+      rw [horder]
+    obtain ⟨st2, hrun2, hrel2⟩ := consume_attempt_spec hrel1 at' hat1 slot hslot1 hp' r id m hid
+    refine ⟨st2, ?_, ?_⟩
+    · simp only [retry.Dns.server_fault, hrun, bind_ok, hcount, ↓reduceIte, hrun2]
+    · have hh : (pendView p').request.handle = (pendView p).request.handle := by
+        simp [pendView, hreq]
+      rw [← consumeAttempt_handle _ hh]
+      exact hrel2
+
 end DnsEngineRust
 
 #print axioms DnsEngineRust.others_live_rows
@@ -647,3 +748,6 @@ end DnsEngineRust
 #print axioms DnsEngineRust.removedView_mark
 #print axioms DnsEngineRust.remove_server_spec
 #print axioms DnsEngineRust.consume_attempt_spec
+#print axioms DnsEngineRust.remove_server_cases
+#print axioms DnsEngineRust.server_fault_spec
+#print axioms DnsEngineRust.consumeAttempt_finish

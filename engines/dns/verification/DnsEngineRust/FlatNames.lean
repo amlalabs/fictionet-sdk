@@ -119,95 +119,47 @@ theorem octet_getD (bytes : Slice U8) (at' : Usize) :
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by scalar_tac)]
     rfl
 
-theorem foldNat_lt (b : U8) : foldNat b.val < 256 := by
-  unfold foldNat
-  split <;> scalar_tac
-
-theorem fold_ok (b : U8) :
-    fictionet_core.domain_names.fold_case b = ok (natU8 (foldNat b.val)) := by
-  obtain ⟨v, hv, hvv⟩ := fold_spec b
-  rw [hv]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  rw [natU8_val, ← hvv]
-  exact (Nat.mod_eq_of_lt (by scalar_tac)).symm
-
-/-- `natU8` is one to one on folded octets. -/
-theorem natU8_fold_inj (a b : U8) :
-    natU8 (foldNat a.val) = natU8 (foldNat b.val) ↔ foldNat a.val = foldNat b.val := by
-  constructor
-  · intro h
-    have h' := congrArg UScalar.val h
-    rw [natU8_val, natU8_val, Nat.mod_eq_of_lt (by simpa using foldNat_lt a),
-      Nat.mod_eq_of_lt (by simpa using foldNat_lt b)] at h'
-    exact h'
-  · intro h; rw [h]
-
-/-- The loop of `same_label`: octets `k` to `tag` after `here` and after
-`there` agree after ASCII case folding. -/
-theorem same_label_loop_spec (x y : Slice U8) (here there tag : Usize) (htag : tag.val < 256)
-    (hh : here.val + tag.val ≤ Usize.max) (ht : there.val + tag.val ≤ Usize.max) :
-    ∀ n (k : Usize), tag.val + 1 - k.val = n → k.val ≤ tag.val + 1 →
-    zones.same_label_loop x here y there tag k =
-      ok (decide (∀ j, k.val ≤ j → j ≤ tag.val →
-        foldNat (x.val.getD (here.val + j) 0#u8).val =
-          foldNat (y.val.getD (there.val + j) 0#u8).val)) := by
-  intro n
-  induction n with
-  | zero =>
-    intro k hn hk
-    rw [zones.same_label_loop]
-    have hnot : ¬ k ≤ tag := by scalar_tac
-    simp only [hnot, ite_false]
-    congr 1
-    symm
-    simp only [decide_eq_true_eq]
-    intro j h1 h2
+/-- Core's fold of one octet, as a number: `foldNat`. -/
+theorem foldCase_val (b : U8) : (DomainNames.foldCase b).val = foldNat b.val := by
+  unfold DomainNames.foldCase foldNat
+  by_cases h : 65 ≤ b.val ∧ b.val ≤ 90
+  · simp only [h, and_self, ite_true, Wire.byte_val]
     omega
-  | succ n ih =>
-    intro k hn hk
-    rw [zones.same_label_loop]
-    have hle : k ≤ tag := by scalar_tac
-    simp only [hle, ite_true]
-    obtain ⟨i, hi, hiv⟩ := TableProofs.ok_of_spec
-      (Usize.add_spec (x := here) (y := k) (by scalar_tac))
-    obtain ⟨i3, hi3, hi3v⟩ := TableProofs.ok_of_spec
-      (Usize.add_spec (x := there) (y := k) (by scalar_tac))
-    simp only [hi, hi3, octet_getD, fold_ok, bind_ok]
-    have hkk : (natU8 (foldNat (x.val.getD i.val 0#u8).val) =
-        natU8 (foldNat (y.val.getD i3.val 0#u8).val)) ↔
-        foldNat (x.val.getD (here.val + k.val) 0#u8).val =
-          foldNat (y.val.getD (there.val + k.val) 0#u8).val := by
-      rw [hiv, hi3v]
-      exact natU8_fold_inj _ _
-    by_cases heq : foldNat (x.val.getD (here.val + k.val) 0#u8).val =
-        foldNat (y.val.getD (there.val + k.val) 0#u8).val
-    · have heq' := hkk.mpr heq
-      obtain ⟨k1, hk1, hk1v⟩ := TableProofs.ok_of_spec
-        (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-      simp only [heq', bne_self_eq_false, Bool.false_eq_true, ite_false, hk1, bind_ok]
-      rw [ih k1 (by simp at hk1v; omega) (by simp at hk1v; omega)]
-      congr 1
-      simp only [decide_eq_decide]
-      simp at hk1v
-      constructor
-      · intro hall j h1 h2
-        by_cases hj : j = k.val
-        · subst hj; exact heq
-        · exact hall j (by omega) h2
-      · intro hall j h1 h2
-        exact hall j (by omega) h2
-    · have hne : (natU8 (foldNat (x.val.getD i.val 0#u8).val) !=
-          natU8 (foldNat (y.val.getD i3.val 0#u8).val)) = true := by
-        simpa using fun h => heq (hkk.mp h)
-      simp only [hne, ite_true]
-      congr 1
-      symm
-      simp only [decide_eq_false_iff_not, not_forall]
-      exact ⟨k.val, le_refl _, by omega, heq⟩
+  · simp only [h, ite_false]
+
+/-- Core's `caseEqual` on two octet strings of one length: every octet
+pair is equal after folding. -/
+theorem caseEqual_iff (u v : List U8) (h : u.length = v.length) :
+    DomainNames.caseEqual u v =
+      decide (∀ i < u.length, foldNat (u.getD i 0#u8).val = foldNat (v.getD i 0#u8).val) := by
+  rw [Bool.eq_iff_iff, decide_eq_true_iff]
+  unfold DomainNames.caseEqual DomainNames.canonical
+  rw [beq_iff_eq, List.ext_getElem_iff]
+  simp only [List.length_map, h, true_and, List.getElem_map]
+  constructor
+  · intro hall i hi
+    have he := congrArg UScalar.val (hall i (by omega) hi)
+    rw [foldCase_val, foldCase_val] at he
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega),
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
+    simpa using he
+  · intro hall i hi hi'
+    have he := hall i (by omega)
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega),
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi'] at he
+    apply UScalar.eq_of_val_eq
+    rw [foldCase_val, foldCase_val]
+    simpa using he
+
+/-- The `n` octets from `a` on, read by `getD`. -/
+theorem drop_take_getD (bs : List U8) (a n i : Nat) (hi : i < n) :
+    ((bs.drop a).take n).getD i 0#u8 = bs.getD (a + i) 0#u8 := by
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_take]
+  simp only [hi, ↓reduceIte, List.getElem?_drop]
 
 /-- `same_label` on the first labels of two names of one length: the
-labels are equal without ASCII case. -/
+labels are equal without ASCII case (core's `case_equal` on the two label
+bodies, `DomainNameProofs.case_equal_spec`). -/
 theorem same_label_spec (x y : Slice U8) (here there : Usize) {l l' : Dns.Label}
     {ls ls' : Dns.Name} (hx : FlatAt x.val here.val (l :: ls)) (hy : FlatAt y.val there.val (l' :: ls'))
     (hlen : l.length = l'.length) :
@@ -218,24 +170,62 @@ theorem same_label_spec (x y : Slice U8) (here there : Usize) {l l' : Dns.Label}
   rw [nameWire_cons_length] at hbx hby
   have hhead := hx.head_cons
   have hl := (hx.1 l (List.mem_cons_self ..)).2
-  have hcast : (UScalar.cast .Usize (x.val.getD here.val 0#u8)).val = l.length := by
-    rw [UScalar.cast_val_eq, hhead]
+  have hnx : ¬ here ≥ Slice.len x := by scalar_tac
+  have hny : ¬ there ≥ Slice.len y := by scalar_tac
+  obtain ⟨tag, htag, htagv⟩ := TableProofs.ok_of_spec (Slice.index_usize_spec x here (by scalar_tac))
+  have htg : tag = x.val.getD here.val 0#u8 := index_getD (by scalar_tac) htagv
+  have hcast : (UScalar.cast .Usize tag).val = l.length := by
+    rw [UScalar.cast_val_eq, htg, hhead]
     exact Nat.mod_eq_of_lt (by scalar_tac)
-  simp only [octet_getD, lift, bind_ok]
-  rw [same_label_loop_spec x y here there _ (by rw [hcast]; omega) (by rw [hcast]; scalar_tac)
-    (by rw [hcast]; scalar_tac) _ 1#usize rfl (by rw [hcast]; simp)]
+  obtain ⟨a, ha, hav⟩ := TableProofs.ok_of_spec (Usize.add_spec (x := here) (y := 1#usize) (by scalar_tac))
+  obtain ⟨b, hb, hbv⟩ := TableProofs.ok_of_spec (Usize.add_spec (x := there) (y := 1#usize) (by scalar_tac))
+  replace hav : a.val = here.val + 1 := by simpa using hav
+  replace hbv : b.val = there.val + 1 := by simpa using hbv
+  obtain ⟨i4, hi4, hi4v⟩ := TableProofs.ok_of_spec (Usize.sub_spec (x := Slice.len x) (y := a) (by scalar_tac))
+  obtain ⟨i6, hi6, hi6v⟩ := TableProofs.ok_of_spec (Usize.sub_spec (x := Slice.len y) (y := b) (by scalar_tac))
+  have hgx : ¬ UScalar.cast .Usize tag > i4 := by scalar_tac
+  have hgy : ¬ UScalar.cast .Usize tag > i6 := by scalar_tac
+  obtain ⟨i7, hi7, hi7v⟩ := TableProofs.ok_of_spec
+    (Usize.add_spec (x := a) (y := UScalar.cast .Usize tag) (by scalar_tac))
+  obtain ⟨i8, hi8, hi8v⟩ := TableProofs.ok_of_spec
+    (Usize.add_spec (x := b) (y := UScalar.cast .Usize tag) (by scalar_tac))
+  obtain ⟨s, hs, hsv⟩ : ∃ s,
+      core.slice.index.SliceIndexRangeUsizeSlice.index { start := a, «end» := i7 } x = ok s ∧
+      s.val = (x.val.drop a.val).take (i7.val - a.val) := by
+    have hh := core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+      (α := U8) { start := a, «end» := i7 } x (by scalar_tac) (by scalar_tac)
+    cases he : core.slice.index.SliceIndexRangeUsizeSlice.index
+        { start := a, «end» := i7 } x <;> simp_all
+    simp [List.slice]
+  obtain ⟨s1, hs1, hs1v⟩ : ∃ s1,
+      core.slice.index.SliceIndexRangeUsizeSlice.index { start := b, «end» := i8 } y = ok s1 ∧
+      s1.val = (y.val.drop b.val).take (i8.val - b.val) := by
+    have hh := core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+      (α := U8) { start := b, «end» := i8 } y (by scalar_tac) (by scalar_tac)
+    cases he : core.slice.index.SliceIndexRangeUsizeSlice.index
+        { start := b, «end» := i8 } y <;> simp_all
+    simp [List.slice]
+  simp only [hnx, hny, ↓reduceIte, htag, lift, bind_ok, ha, hb, hi4, hi6, hgx, hgy, hi7, hi8,
+    Slice.index_SliceIndexRangeUsizeSliceInst, hs, hs1, DomainNameProofs.case_equal_spec]
+  have hn7 : i7.val - a.val = l.length := by rw [hi7v, hcast]; omega
+  have hn8 : i8.val - b.val = l.length := by rw [hi8v, hcast]; omega
+  rw [hsv, hs1v, hn7, hn8]
+  have hlx : ((x.val.drop a.val).take l.length).length = l.length := by
+    simp only [List.length_take, List.length_drop]; omega
+  have hly : ((y.val.drop b.val).take l.length).length = l.length := by
+    simp only [List.length_take, List.length_drop]; omega
+  rw [caseEqual_iff _ _ (by rw [hlx, hly]), hlx]
   congr 1
-  simp only [decide_eq_decide, hcast]
+  simp only [decide_eq_decide]
   rw [canon_eq_iff rfl hlen.symm]
-  constructor
-  · intro h i hi
-    have := h (i + 1) (by simp) (by omega)
-    rw [hx.label hi, hy.label (by omega)] at this
-    exact this
-  · intro h j h1 h2
-    have := h (j - 1) (by simp at h1; omega)
-    rw [← hx.label (by simp at h1; omega), ← hy.label (by simp at h1; omega)] at this
-    rwa [show j - 1 + 1 = j by simp at h1; omega] at this
+  apply forall_congr'
+  intro i
+  apply imp_congr_right
+  intro hi
+  rw [drop_take_getD _ _ _ _ hi, drop_take_getD _ _ _ _ hi, hav, hbv,
+    show here.val + 1 + i = here.val + (i + 1) by omega,
+    show there.val + 1 + i = there.val + (i + 1) by omega,
+    hx.label hi, hy.label (by omega)]
 
 theorem canon_cons_eq (l l' : Dns.Label) (ls ls' : Dns.Name) :
     (Dns.Name.canon (l :: ls) == Dns.Name.canon (l' :: ls')) =
@@ -249,6 +239,17 @@ theorem canon_ne_of_length {l l' : Dns.Label} (h : l.length ≠ l'.length) :
   apply h
   have := congrArg List.length he
   simpa [Dns.Label.canon] using this
+
+/-- A position holding a name is inside the octets: `same_name` reads its
+first octet by index. -/
+theorem index_in (y : Slice U8) (there : Usize) {m : Dns.Name} (hy : FlatAt y.val there.val m) :
+    (¬ there ≥ Slice.len y) ∧ Slice.index_usize y there = ok (y.val.getD there.val 0#u8) := by
+  have hb := hy.bound
+  have hn := nameWire_ne_nil m
+  have hlt : there.val < y.val.length := by omega
+  obtain ⟨v, hv, hvv⟩ := TableProofs.ok_of_spec (Slice.index_usize_spec y there (by scalar_tac))
+  refine ⟨by scalar_tac, ?_⟩
+  rw [hv, index_getD hlt hvv]
 
 /-- `same_name`'s loop from two positions holding names: `sameName`. -/
 theorem same_name_loop_spec (x y : Slice U8) :
@@ -265,7 +266,8 @@ theorem same_name_loop_spec (x y : Slice U8) :
     obtain ⟨tag, htag, htagv⟩ := TableProofs.ok_of_spec (Slice.index_usize_spec x here (by scalar_tac))
     have htg : tag = x.val.getD here.val 0#u8 := index_getD (by scalar_tac) htagv
     have h0 : tag = 0#u8 := by rw [htg, hhx]
-    simp only [hin, ite_true, htag, octet_getD, bind_ok]
+    obtain ⟨hny, hiy⟩ := index_in y there hy
+    simp only [hin, htag, hny, ↓reduceIte, hiy, bind_ok]
     cases m with
     | nil =>
       have hy0 : y.val.getD there.val 0#u8 = 0#u8 := hy.head_nil
@@ -293,7 +295,8 @@ theorem same_name_loop_spec (x y : Slice U8) :
     obtain ⟨tag, htag, htagv⟩ := TableProofs.ok_of_spec (Slice.index_usize_spec x here (by scalar_tac))
     have htg : tag = x.val.getD here.val 0#u8 := index_getD (by scalar_tac) htagv
     have htv : tag.val = l.length := by rw [htg, hhx]
-    simp only [hin, ite_true, htag, octet_getD, bind_ok]
+    obtain ⟨hny, hiy⟩ := index_in y there hy
+    simp only [hin, htag, hny, ↓reduceIte, hiy, bind_ok]
     cases m with
     | nil =>
       have hy0 : y.val.getD there.val 0#u8 = 0#u8 := hy.head_nil

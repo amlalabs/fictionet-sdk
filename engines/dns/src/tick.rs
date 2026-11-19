@@ -64,15 +64,24 @@ impl<
         false
     }
 
+    /// `clearQueries`: the queued queries of the transmissions of the
+    /// lookup in slot `slot` (by route and ID) leave the output queue. A
+    /// lookup with no transmission names none, so the queue is not walked.
+    pub(crate) fn clear_queries(&mut self, slot: usize) {
+        if self.lookups.rows[slot].attempt_count != 0 {
+            table::drop_where(&mut self.output, &self.lookups.rows[slot]);
+        }
+    }
+
     /// `finish` with a failure: drop the queued queries of the lookup's
-    /// transmissions (`clearQueries`: by route and ID), release it and its
-    /// credits, and queue its result.
+    /// transmissions (`clearQueries`), release it and its credits, and
+    /// queue its result.
     pub(crate) fn finish(&mut self, at: usize, why: Failure) {
         let slot = self.lookups.slot(at);
         if slot < L {
             let handle = self.lookups.rows[slot].request.handle;
             let credits = 2 * self.lookups.rows[slot].remaining as u64 + 1;
-            table::drop_where(&mut self.output, &self.lookups.rows[slot]);
+            self.clear_queries(slot);
             self.lookups.remove_at(at);
             self.client_credits -= credits;
             self.enqueue(Queued::Failed { handle, why });

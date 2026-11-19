@@ -6,6 +6,7 @@ public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.table_remove_loop
 public import FictionetEngineDns.Groups.table_Transmission
+public import FictionetEngineDns.Groups.retry_Dns_remove_server
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,5 +39,19 @@ def retry.Dns.consume_attempt
       row.attempts row.attempt_count { route, id }
   let a1 := index_mut_back { row with attempts := a, attempt_count := i }
   ok { self with lookups := { self.lookups with rows := a1 } }
+
+/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::server_fault]:
+    Source: 'engines/dns/src/retry.rs' -/
+def retry.Dns.server_fault
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  («at» : Std.Usize) (slot : Std.Usize) (server : Std.Usize) (route : Route)
+  (id : Std.U16) :
+  Result (Dns B L S A C Q P X)
+  := do
+  let self1 ← retry.Dns.remove_server self «at» slot server
+  if self1.lookups.count = self.lookups.count
+  then retry.Dns.consume_attempt self1 slot route id
+  else ok self1
 
 end fictionet_engine_dns

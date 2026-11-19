@@ -5,7 +5,9 @@ public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.table_Transmission
+public import FictionetEngineDns.Groups.table_drop_where_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,5 +49,22 @@ def Pending.Insts.Fictionet_engine_dnsTableTestQueued (B : Type _) (S :
   Std.Usize) (A : Std.Usize) : table.Test (Pending S A) (Queued B) := {
   test := Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
 }
+
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::clear_queries]:
+    Source: 'engines/dns/src/tick.rs' -/
+def tick.Dns.clear_queries
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  (slot : Std.Usize) :
+  Result (Dns B L S A C Q P X)
+  := do
+  let p ← Array.index_usize self.lookups.rows slot
+  if p.attempt_count != 0#usize
+  then
+    let q ←
+      table.drop_where (Pending.Insts.Fictionet_engine_dnsTableTestQueued B S
+        A) self.output p
+    ok { self with output := q }
+  else ok self
 
 end fictionet_engine_dns
