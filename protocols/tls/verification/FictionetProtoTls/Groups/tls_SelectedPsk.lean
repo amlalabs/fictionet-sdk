@@ -15,6 +15,8 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_read
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -24,6 +26,7 @@ public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -433,6 +436,41 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedPsk}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SelectedPsk, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SelectedPsk, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedPsk}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedPsk}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SelectedPsk}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.SelectedPsk.Insts.Fictionet_codecLayoutLayoutASelectedPskFlawRecordSelectedPskFlawSeenPartsPutUintBe2Flaw.read
+  (bytes : Slice Std.U8) : Result (Option (tls.SelectedPsk × Std.Usize)) := do
+  let i ←
+    tls.SelectedPsk.Insts.Fictionet_codecLayoutWritesPairIntU16BeTupleFlawSeenPartsPairU16Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian found1
+          0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let sp ←
+            tls.SelectedPsk.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+              { identity := found2 }
+          ok (some (sp, «at»))
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedPsk}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::SelectedPsk, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::SelectedPsk, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedPsk}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedPsk}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::SelectedPsk}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -537,6 +575,8 @@ def
     fictionet_codec.view.View V) =>
     tls.SelectedPsk.Insts.Fictionet_codecLayoutLayoutASelectedPskFlawRecordSelectedPskFlawSeenPartsPutUintBe2Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    tls.SelectedPsk.Insts.Fictionet_codecLayoutLayoutASelectedPskFlawRecordSelectedPskFlawSeenPartsPutUintBe2Flaw.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::SelectedPsk}::CODEC]

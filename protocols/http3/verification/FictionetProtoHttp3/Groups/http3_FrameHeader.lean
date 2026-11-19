@@ -17,12 +17,14 @@ public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_EMPTY
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_parser
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_shifted
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_allowed_kind
 public import FictionetProtoHttp3.Groups.http3_allowed_length
@@ -520,6 +522,77 @@ def
       fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.EMPTY
   }
 
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs'
+    Visibility: public -/
+def
+  http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (http3.FrameHeader × Std.Usize))
+  := do
+  let i ←
+    http3.FrameHeader.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default
+        fictionet_proto_quic.quic.varint.VarInt
+        fictionet_proto_quic.quic.varint.VarInt fictionet_codec.error.Flaw
+        fictionet_proto_quic.quic.varint.Integer
+        fictionet_proto_quic.quic.varint.PutInteger fictionet_codec.error.Flaw
+        s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let b ← http3.allowed_kind found2.value
+        if b
+        then
+          let o1 ← lift (Usize.checked_add 0#usize size)
+          match o1 with
+          | none => ok none
+          | some «at» =>
+            let s1 ← fictionet_codec.parse.rest bytes «at»
+            let o2 ←
+              fictionet_codec.layout.Layout.read.default
+                fictionet_proto_quic.quic.varint.VarInt
+                fictionet_proto_quic.quic.varint.VarInt
+                fictionet_codec.error.Flaw
+                fictionet_proto_quic.quic.varint.Integer
+                fictionet_proto_quic.quic.varint.PutInteger
+                fictionet_codec.error.Flaw s1
+            match o2 with
+            | none => ok none
+            | some found3 =>
+              let (found4, size1) := found3
+              let r1 ←
+                fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
+                  found4 «at»
+              match r1 with
+              | core.result.Result.Ok found5 =>
+                let b1 ← http3.allowed_length found2.value found5.value
+                if b1
+                then
+                  let o3 ← lift (Usize.checked_add «at» size1)
+                  match o3 with
+                  | none => ok none
+                  | some at1 =>
+                    let fh ←
+                      http3.FrameHeader.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                        { kind := found2, length := found5 }
+                    ok (some (fh, at1))
+                else ok none
+              | core.result.Result.Err _ => ok none
+        else ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_codec::layout::Record<fictionet_proto_http3::http3::FrameHeader, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Seen, fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::FrameHeader}::shifted]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs'
     Visibility: public -/
@@ -634,6 +707,8 @@ def
     fictionet_codec.view.View V) =>
     http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.show
     fictionet_codecviewViewInst
+  read :=
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.read
 }
 
 /-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::FrameHeader}::CODEC]

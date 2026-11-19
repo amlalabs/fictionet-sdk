@@ -251,4 +251,33 @@ def parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut (N : Std.Usize)
     viewViewInst
 }
 
+/-- [fictionet_codec::parse::{fictionet_codec::parse::ReadArray<N>}::read]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.ReadArray.read
+  (N : Std.Usize) (bytes : Slice Std.U8) :
+  Result (Option ((Array Std.U8 N) × Std.Usize))
+  := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+      bytes { «end» := N }
+  match o with
+  | none => ok none
+  | some field =>
+    let r ←
+      core.array.TryFromArrayCopySlice.try_from N core.marker.CopyU8 field
+    match r with
+    | core.result.Result.Ok held => ok (some (held, N))
+    | core.result.Result.Err _ => ok none
+
+/-- [fictionet_codec::layout::{impl fictionet_codec::layout::Layout<'a, [u8; N], fictionet_codec::error::Flaw, fictionet_codec::parse::ReadArray<N>, fictionet_codec::emit::PutArray<N>, fictionet_codec::error::Cut> for [u8; N]}::read]:
+    Source: 'codec/src/layout.rs'
+    Visibility: public -/
+def
+  ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+  (N : Std.Usize) (bytes : Slice Std.U8) :
+  Result (Option ((Array Std.U8 N) × Std.Usize))
+  := do
+  parse.ReadArray.read N bytes
+
 end fictionet_codec

@@ -11,6 +11,7 @@ public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.parse_Be
+public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_show
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_shifted
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_size
@@ -73,6 +74,8 @@ def U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError :
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.show
     viewViewInst
+  read :=
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
 }
 
 end fictionet_codec

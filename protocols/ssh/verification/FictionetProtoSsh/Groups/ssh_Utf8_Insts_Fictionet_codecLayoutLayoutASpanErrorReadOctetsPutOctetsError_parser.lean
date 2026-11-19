@@ -86,6 +86,8 @@ def
     fictionet_codec.view.View V) =>
     ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default ssh.Utf8
+    fictionet_codec.parse.Span ssh.Error ssh.ReadOctets ssh.PutOctets ssh.Error
 }
 
 /-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Request}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Request}::CODEC::Seen, fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Request}::CODEC::Parts> for fictionet_proto_ssh::ssh::authentication::Request}::settle_field]:

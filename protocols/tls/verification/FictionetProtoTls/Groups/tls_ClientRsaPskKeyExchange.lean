@@ -23,6 +23,7 @@ public import FictionetCodec.Groups.layout_ParseCountedSpanFlaw_end_closure
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Prefixed
 public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_parser
+public import FictionetCodec.Groups.layout_Prefixed_Insts_Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw_shifted
 public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_Be
@@ -34,6 +35,7 @@ public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_UintError
 public import FictionetCodec.Groups.parse_narrow
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -713,6 +715,78 @@ def
         fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ClientRsaPskKeyExchange, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ClientRsaPskKeyExchange, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.ClientRsaPskKeyExchange.Insts.Fictionet_codecLayoutLayoutAClientRsaPskKeyExchangeFlawRecordClientRsaPskKeyExchangeFlawSeenPartsSeqSeqPutUintBe2PutBytesSeqPutUintBe2PutBytesFlaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.ClientRsaPskKeyExchange × Std.Usize))
+  := do
+  let i ←
+    tls.ClientRsaPskKeyExchange.Insts.Fictionet_codecLayoutWritesPairPrefixedIntU16BePairPrefixedIntU16BeTupleFlawSeenPartsPairSpanPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default
+        (fictionet_codec.layout.Prefixed (fictionet_codec.layout.Int Std.U16
+        fictionet_codec.parse.Be)) fictionet_codec.parse.Span
+        fictionet_codec.error.Flaw (fictionet_codec.layout.Counted
+        (fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U16 2#usize))
+        (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+        fictionet_codec.parse.Be 2#usize) fictionet_codec.emit.PutBytes)
+        fictionet_codec.error.Flaw s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.U16.Insts.Fictionet_codecParseNumber found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.layout.Layout.read.default
+              (fictionet_codec.layout.Prefixed (fictionet_codec.layout.Int
+              Std.U16 fictionet_codec.parse.Be)) fictionet_codec.parse.Span
+              fictionet_codec.error.Flaw (fictionet_codec.layout.Counted
+              (fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U16
+              2#usize)) (fictionet_codec.parse.Seq
+              (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
+              fictionet_codec.emit.PutBytes) fictionet_codec.error.Flaw s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.shifted
+                (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+                fictionet_codec.U16.Insts.Fictionet_codecParseNumber found4
+                «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let crpke ←
+                  tls.ClientRsaPskKeyExchange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+                    { identity := found2, encrypted_premaster_secret := found5
+                    }
+                ok (some (crpke, at1))
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::ClientRsaPskKeyExchange, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::ClientRsaPskKeyExchange, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -842,6 +916,8 @@ def
     fictionet_codec.view.View V) =>
     tls.ClientRsaPskKeyExchange.Insts.Fictionet_codecLayoutLayoutAClientRsaPskKeyExchangeFlawRecordClientRsaPskKeyExchangeFlawSeenPartsSeqSeqPutUintBe2PutBytesSeqPutUintBe2PutBytesFlaw.show
     fictionet_codecviewViewInst
+  read :=
+    tls.ClientRsaPskKeyExchange.Insts.Fictionet_codecLayoutLayoutAClientRsaPskKeyExchangeFlawRecordClientRsaPskKeyExchangeFlawSeenPartsSeqSeqPutUintBe2PutBytesSeqPutUintBe2PutBytesFlaw.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::ClientRsaPskKeyExchange}::CODEC]

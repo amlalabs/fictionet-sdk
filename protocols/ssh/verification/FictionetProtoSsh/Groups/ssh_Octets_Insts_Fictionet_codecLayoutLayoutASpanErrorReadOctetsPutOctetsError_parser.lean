@@ -85,6 +85,8 @@ def
     fictionet_codec.view.View V) =>
     ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default ssh.Octets
+    fictionet_codec.parse.Span ssh.Error ssh.ReadOctets ssh.PutOctets ssh.Error
 }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::TcpIp}::CODEC::Parts> for fictionet_proto_ssh::ssh_connection::TcpIp}::settle_field]:

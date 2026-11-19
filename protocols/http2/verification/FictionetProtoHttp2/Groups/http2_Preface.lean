@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_EMPTY
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_parser
+public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_shifted
 public import FictionetCodec.Groups.PairWTuple_Insts_Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter_emitter
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_byte_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_at
@@ -19,6 +20,7 @@ public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_ReadArray
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoHttp2.Groups.http2_PREFACE
 public import FictionetProtoHttp2.Groups.http2_Error
@@ -417,6 +419,46 @@ def
         24#usize)
   }
 
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts>, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
+    Visibility: public -/
+def
+  http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorRecordPrefaceErrorSeenPartsPutArray24Error.read
+  (bytes : Slice Std.U8) : Result (Option (http2.Preface × Std.Usize)) := do
+  let i ←
+    http2.Preface.Insts.Fictionet_codecLayoutWritesPairArrayU824TupleErrorSeenPartsPairArrayU824Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+        24#usize s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let b ←
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 found2
+            http2.PREFACE
+        if b
+        then
+          let o1 ← lift (Usize.checked_add 0#usize size)
+          match o1 with
+          | none => ok none
+          | some «at» =>
+            let p ←
+              http2.Preface.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                { magic := found2 }
+            ok (some (p, «at»))
+        else ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_codec::layout::Record<fictionet_proto_http2::http2::Preface, fictionet_proto_http2::http2::Error, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Seen, fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC::Parts>, fictionet_codec::emit::PutArray<24usize>, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::Preface}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http2/src/http2.rs'
     Visibility: public -/
@@ -523,6 +565,8 @@ def
     fictionet_codec.view.View V) =>
     http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorRecordPrefaceErrorSeenPartsPutArray24Error.show
     fictionet_codecviewViewInst
+  read :=
+    http2.Preface.Insts.Fictionet_codecLayoutLayoutAPrefaceErrorRecordPrefaceErrorSeenPartsPutArray24Error.read
 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Preface}::CODEC]

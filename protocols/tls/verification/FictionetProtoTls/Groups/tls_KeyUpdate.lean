@@ -359,6 +359,9 @@ def
     fictionet_codec.view.View V) =>
     tls.KeyUpdate.Insts.Fictionet_codecLayoutLayoutAKeyUpdateErrorParserPutUintBe1Error.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default tls.KeyUpdate
+    tls.KeyUpdate tls.Error tls.key_update.Parser (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 1#usize) tls.Error
 }
 
 end fictionet_proto_tls

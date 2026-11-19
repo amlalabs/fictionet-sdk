@@ -104,6 +104,12 @@ def
     tls.List24TListedTClause0_ParserError.Insts.Fictionet_codecLayoutLayoutAListErrorList24TListedTClause0_ParserErrorSeqPutUintBe3PutBytesError.show
     fictionet_codeclayoutLayoutStaticTClause0_ValueErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default (tls.List24 T
+    (fictionet_codec.layout.Listed T Clause0_Parser tls.Error))
+    (fictionet_codec.layout.List T) tls.Error (tls.List24 T
+    (fictionet_codec.layout.Listed T Clause0_Parser tls.Error))
+    (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 3#usize) fictionet_codec.emit.PutBytes) tls.Error
 }
 
 end fictionet_proto_tls

@@ -20,9 +20,11 @@ public import FictionetCodec.Groups.layout_Tail_Insts_Fictionet_codecParseParseS
 public import FictionetCodec.Groups.layout_ToEnd
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_EMPTY
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_parser
+public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_shifted
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_len
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoDns.Groups.dns_options_Error
 @[expose] public section
@@ -437,6 +439,49 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::Padding}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
+    Visibility: public -/
+def
+  dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (dns_options.Padding × Std.Usize))
+  := do
+  let i ←
+    dns_options.Padding.Insts.Fictionet_codecLayoutWritesPairToEndTupleErrorSeenPartsPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default fictionet_codec.layout.ToEnd
+        fictionet_codec.parse.Span fictionet_codec.error.Flaw
+        fictionet_codec.layout.Tail fictionet_codec.emit.PutBytes
+        fictionet_codec.error.Flaw s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let i1 ← fictionet_codec.parse.Span.len found2
+        let i2 ← lift (core.convert.num.FromUsizeU16.from core.num.U16.MAX)
+        if i1 <= i2
+        then
+          let o1 ← lift (Usize.checked_add 0#usize size)
+          match o1 with
+          | none => ok none
+          | some «at» =>
+            let p ←
+              dns_options.Padding.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                { data := found2 }
+            ok (some (p, «at»))
+        else ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_options::Padding, fictionet_proto_dns::dns_options::Error, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Seen, fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC::Parts>, fictionet_codec::emit::PutBytes<'a>, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::Padding}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/options.rs'
     Visibility: public -/
@@ -542,6 +587,8 @@ def
     fictionet_codec.view.View V) =>
     dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    dns_options.Padding.Insts.Fictionet_codecLayoutLayoutAPaddingErrorRecordPaddingErrorSeenPartsPutBytesError.read
 }
 
 /-- [fictionet_proto_dns::dns_options::{fictionet_proto_dns::dns_options::Padding}::CODEC]

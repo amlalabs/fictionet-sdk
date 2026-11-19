@@ -14,14 +14,19 @@ public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_parser
+public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_shifted
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.emit_PutUint
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_read
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_shifted
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_parser
+public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_read
+public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -31,7 +36,9 @@ public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
+public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.parse_narrow
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -962,28 +969,6 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
-/-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())))))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Seen, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Parts, (u8, (u8, (u16, (u8, (u8, (u16, (u32, (u32, ()))))))))> for fictionet_proto_link::ndp::fixed::Advertisement}::NAMES]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairU8PairU8PairIntU16BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU8PairU8PairU16PairU32PairU32Tuple.NAMES
-  : Slice Str :=
-  Array.to_slice
-    (Array.make 8#usize [
-      toStr "kind", toStr "code", toStr "checksum", toStr "hop_limit", toStr
-      "flags", toStr "lifetime", toStr "reachable", toStr "retrans"
-      ])
-
-/-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())))))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Seen, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Parts, (u8, (u8, (u16, (u8, (u8, (u16, (u32, (u32, ()))))))))> for fictionet_proto_link::ndp::fixed::Advertisement}::NAME]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairU8PairU8PairIntU16BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU8PairU8PairU16PairU32PairU32Tuple.NAME
-  : Str :=
-  toStr "Advertisement"
-
 /-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())))))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Seen, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Parts, (u8, (u8, (u16, (u8, (u8, (u16, (u32, (u32, ()))))))))> for fictionet_proto_link::ndp::fixed::Advertisement}::OPENS]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/fixed.rs'
     Visibility: public -/
@@ -1015,6 +1000,218 @@ def
   let i21 ← lift (IScalar.hcast .U32 7#isize)
   let i22 ← 0#u64 <<< i21
   ok (i20 ||| i22)
+
+/-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::fixed::Advertisement, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::fixed::Advertisement, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Seen, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::fixed::Advertisement}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/fixed.rs'
+    Visibility: public -/
+def
+  ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutLayoutAAdvertisementFlawRecordAdvertisementFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutUintBe4Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ndp.fixed.Advertisement × Std.Usize))
+  := do
+  let i ←
+    ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairU8PairU8PairIntU16BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU8PairU8PairU16PairU32PairU32Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+        s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+              s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let s2 ← fictionet_codec.parse.rest bytes at1
+                let o4 ←
+                  fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
+                    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                    s2
+                match o4 with
+                | none => ok none
+                | some found6 =>
+                  let (found7, size2) := found6
+                  let r2 ←
+                    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+                      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                      found7 at1
+                  match r2 with
+                  | core.result.Result.Ok found8 =>
+                    let o5 ← lift (Usize.checked_add at1 size2)
+                    match o5 with
+                    | none => ok none
+                    | some at2 =>
+                      let s3 ← fictionet_codec.parse.rest bytes at2
+                      let o6 ←
+                        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+                          s3
+                      match o6 with
+                      | none => ok none
+                      | some found9 =>
+                        let (found10, size3) := found9
+                        let r3 ←
+                          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                            found10 at2
+                        match r3 with
+                        | core.result.Result.Ok found11 =>
+                          let o7 ← lift (Usize.checked_add at2 size3)
+                          match o7 with
+                          | none => ok none
+                          | some at3 =>
+                            let s4 ← fictionet_codec.parse.rest bytes at3
+                            let o8 ←
+                              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+                                s4
+                            match o8 with
+                            | none => ok none
+                            | some found12 =>
+                              let (found13, size4) := found12
+                              let r4 ←
+                                fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                                  found13 at3
+                              match r4 with
+                              | core.result.Result.Ok found14 =>
+                                let o9 ← lift (Usize.checked_add at3 size4)
+                                match o9 with
+                                | none => ok none
+                                | some at4 =>
+                                  let s5 ←
+                                    fictionet_codec.parse.rest bytes at4
+                                  let o10 ←
+                                    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
+                                      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                                      s5
+                                  match o10 with
+                                  | none => ok none
+                                  | some found15 =>
+                                    let (found16, size5) := found15
+                                    let r5 ←
+                                      fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+                                        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                                        found16 at4
+                                    match r5 with
+                                    | core.result.Result.Ok found17 =>
+                                      let o11 ←
+                                        lift (Usize.checked_add at4 size5)
+                                      match o11 with
+                                      | none => ok none
+                                      | some at5 =>
+                                        let s6 ←
+                                          fictionet_codec.parse.rest bytes at5
+                                        let o12 ←
+                                          fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
+                                            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                                            s6
+                                        match o12 with
+                                        | none => ok none
+                                        | some found18 =>
+                                          let (found19, size6) := found18
+                                          let r6 ←
+                                            fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
+                                              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                                              found19 at5
+                                          match r6 with
+                                          | core.result.Result.Ok found20 =>
+                                            let o13 ←
+                                              lift (Usize.checked_add at5
+                                                size6)
+                                            match o13 with
+                                            | none => ok none
+                                            | some at6 =>
+                                              let s7 ←
+                                                fictionet_codec.parse.rest
+                                                  bytes at6
+                                              let o14 ←
+                                                fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
+                                                  fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                                                  s7
+                                              match o14 with
+                                              | none => ok none
+                                              | some found21 =>
+                                                let (found22, size7) := found21
+                                                let r7 ←
+                                                  fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
+                                                    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                                                    found22 at6
+                                                match r7 with
+                                                | core.result.Result.Ok found23
+                                                  =>
+                                                  let o15 ←
+                                                    lift (Usize.checked_add at6
+                                                      size7)
+                                                  match o15 with
+                                                  | none => ok none
+                                                  | some at7 =>
+                                                    let a ←
+                                                      ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+                                                        {
+                                                          kind := found2,
+                                                          code := found5,
+                                                          checksum := found8,
+                                                          hop_limit := found11,
+                                                          flags := found14,
+                                                          lifetime := found17,
+                                                          reachable := found20,
+                                                          retrans := found23
+                                                        }
+                                                    ok (some (a, at7))
+                                                | core.result.Result.Err _ =>
+                                                  ok none
+                                          | core.result.Result.Err _ => ok none
+                                    | core.result.Result.Err _ => ok none
+                              | core.result.Result.Err _ => ok none
+                        | core.result.Result.Err _ => ok none
+                  | core.result.Result.Err _ => ok none
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
+/-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())))))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Seen, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Parts, (u8, (u8, (u16, (u8, (u8, (u16, (u32, (u32, ()))))))))> for fictionet_proto_link::ndp::fixed::Advertisement}::NAMES]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairU8PairU8PairIntU16BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU8PairU8PairU16PairU32PairU32Tuple.NAMES
+  : Slice Str :=
+  Array.to_slice
+    (Array.make 8#usize [
+      toStr "kind", toStr "code", toStr "checksum", toStr "hop_limit", toStr
+      "flags", toStr "lifetime", toStr "reachable", toStr "retrans"
+      ])
+
+/-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())))))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Seen, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Parts, (u8, (u8, (u16, (u8, (u8, (u16, (u32, (u32, ()))))))))> for fictionet_proto_link::ndp::fixed::Advertisement}::NAME]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairU8PairU8PairIntU16BePairIntU32BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU8PairU8PairU16PairU32PairU32Tuple.NAME
+  : Str :=
+  toStr "Advertisement"
 
 /-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())))))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Seen, fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC::Parts, (u8, (u8, (u16, (u8, (u8, (u16, (u32, (u32, ()))))))))> for fictionet_proto_link::ndp::fixed::Advertisement}::values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/fixed.rs'
@@ -1265,6 +1462,8 @@ def
     fictionet_codec.view.View V) =>
     ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutLayoutAAdvertisementFlawRecordAdvertisementFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutUintBe4Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    ndp.fixed.Advertisement.Insts.Fictionet_codecLayoutLayoutAAdvertisementFlawRecordAdvertisementFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutUintBe4PutUintBe4Flaw.read
 }
 
 /-- [fictionet_proto_link::ndp::fixed::{fictionet_proto_link::ndp::fixed::Advertisement}::CODEC]

@@ -17,6 +17,8 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_parser
+public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_read
+public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -26,6 +28,7 @@ public import FictionetCodec.Groups.layout_Tail_Insts_Fictionet_codecParseParseS
 public import FictionetCodec.Groups.layout_ToEnd
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_EMPTY
 public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_parser
+public import FictionetCodec.Groups.layout_ToEnd_Insts_Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw_shifted
 public import FictionetCodec.Groups.parse_Be
 public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
@@ -34,6 +37,7 @@ public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
@@ -844,6 +848,139 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def
+  ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutLayoutAChannelOpenConfirmationErrorRecordChannelOpenConfirmationErrorSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutBytesError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh_connection.ChannelOpenConfirmation × Std.Usize))
+  := do
+  let i ←
+    ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutWritesPairIntU32BePairIntU32BePairIntU32BePairIntU32BePairToEndTupleErrorSeenPartsPairU32PairU32PairU32PairU32PairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian found1
+          0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
+              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
+                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let s2 ← fictionet_codec.parse.rest bytes at1
+                let o4 ←
+                  fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
+                    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                    s2
+                match o4 with
+                | none => ok none
+                | some found6 =>
+                  let (found7, size2) := found6
+                  let r2 ←
+                    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
+                      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                      found7 at1
+                  match r2 with
+                  | core.result.Result.Ok found8 =>
+                    let o5 ← lift (Usize.checked_add at1 size2)
+                    match o5 with
+                    | none => ok none
+                    | some at2 =>
+                      let s3 ← fictionet_codec.parse.rest bytes at2
+                      let o6 ←
+                        fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
+                          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                          s3
+                      match o6 with
+                      | none => ok none
+                      | some found9 =>
+                        let (found10, size3) := found9
+                        let r3 ←
+                          fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
+                            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+                            found10 at2
+                        match r3 with
+                        | core.result.Result.Ok found11 =>
+                          let o7 ← lift (Usize.checked_add at2 size3)
+                          match o7 with
+                          | none => ok none
+                          | some at3 =>
+                            let s4 ← fictionet_codec.parse.rest bytes at3
+                            let o8 ←
+                              fictionet_codec.layout.Layout.read.default
+                                fictionet_codec.layout.ToEnd
+                                fictionet_codec.parse.Span
+                                fictionet_codec.error.Flaw
+                                fictionet_codec.layout.Tail
+                                fictionet_codec.emit.PutBytes
+                                fictionet_codec.error.Flaw s4
+                            match o8 with
+                            | none => ok none
+                            | some found12 =>
+                              let (found13, size4) := found12
+                              let r4 ←
+                                fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.shifted
+                                  found13 at3
+                              match r4 with
+                              | core.result.Result.Ok found14 =>
+                                let i1 ←
+                                  fictionet_codec.parse.Span.len found14
+                                let i2 ←
+                                  lift (core.num.Usize.saturating_add i1
+                                    17#usize)
+                                if i2 <= ssh.MAX_PAYLOAD
+                                then
+                                  let o9 ← lift (Usize.checked_add at3 size4)
+                                  match o9 with
+                                  | none => ok none
+                                  | some at4 =>
+                                    let coc ←
+                                      ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                                        {
+                                          recipient := found2,
+                                          sender := found5,
+                                          window := found8,
+                                          max_packet := found11,
+                                          data := found14
+                                        }
+                                    ok (some (coc, at4))
+                                else ok none
+                              | core.result.Result.Err _ => ok none
+                        | core.result.Result.Err _ => ok none
+                  | core.result.Result.Err _ => ok none
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
@@ -994,6 +1131,8 @@ def
     fictionet_codec.view.View V) =>
     ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutLayoutAChannelOpenConfirmationErrorRecordChannelOpenConfirmationErrorSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutBytesError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh_connection.ChannelOpenConfirmation.Insts.Fictionet_codecLayoutLayoutAChannelOpenConfirmationErrorRecordChannelOpenConfirmationErrorSeenPartsSeqPutUintBe4SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutBytesError.read
 }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ChannelOpenConfirmation}::CODEC]

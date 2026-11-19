@@ -18,6 +18,7 @@ public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_Be
 public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
@@ -448,6 +449,42 @@ def
       ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.EMPTY
   }
 
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::RequestHead, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::RequestHead, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::RequestHead}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def
+  ssh_connection.RequestHead.Insts.Fictionet_codecLayoutLayoutARequestHeadErrorRecordRequestHeadErrorSeenPartsPutUintBe1Error.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh_connection.RequestHead × Std.Usize))
+  := do
+  let i ←
+    ssh_connection.RequestHead.Insts.Fictionet_codecLayoutWritesPairBooleanTupleErrorSeenPartsPairBooleanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.read
+        s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let rh ←
+            ssh_connection.RequestHead.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+              { want_reply := found2 }
+          ok (some (rh, «at»))
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::RequestHead, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_connection::RequestHead, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::Seen, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::RequestHead}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
@@ -551,6 +588,8 @@ def
     fictionet_codec.view.View V) =>
     ssh_connection.RequestHead.Insts.Fictionet_codecLayoutLayoutARequestHeadErrorRecordRequestHeadErrorSeenPartsPutUintBe1Error.show
     fictionet_codecviewViewInst
+  read :=
+    ssh_connection.RequestHead.Insts.Fictionet_codecLayoutLayoutARequestHeadErrorRecordRequestHeadErrorSeenPartsPutUintBe1Error.read
 }
 
 /-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::RequestHead}::CODEC]

@@ -802,6 +802,9 @@ def
     fictionet_codec.view.View V) =>
     ssh_connection.Request.Insts.Fictionet_codecLayoutLayoutARequestErrorReaderWriterError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default ssh_connection.Request
+    ssh_connection.Request ssh.Error ssh_connection.Request.CODEC.Reader
+    ssh_connection.Request.CODEC.Writer ssh.Error
 }
 
 end fictionet_proto_ssh

@@ -67,6 +67,9 @@ def ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.show
     viewViewInst
+  read :=
+    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+    N
 }
 
 end fictionet_codec

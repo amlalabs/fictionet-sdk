@@ -148,6 +148,10 @@ def
     fictionet_codec.view.View V) =>
     tls.Uint24.Insts.Fictionet_codecLayoutLayoutAU32FlawUintBeU323PutUintBe3UintError.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default tls.Uint24 Std.U32
+    fictionet_codec.error.Flaw (fictionet_codec.parse.Uint
+    fictionet_codec.parse.Be Std.U32 3#usize) (fictionet_codec.emit.PutUint
+    fictionet_codec.parse.Be 3#usize) fictionet_codec.parse.UintError
 }
 
 end fictionet_proto_tls

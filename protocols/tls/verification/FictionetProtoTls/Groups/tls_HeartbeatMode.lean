@@ -390,6 +390,9 @@ def
     fictionet_codec.view.View V) =>
     tls.HeartbeatMode.Insts.Fictionet_codecLayoutLayoutAHeartbeatModeErrorParserPutUintBe1Error.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default tls.HeartbeatMode
+    tls.HeartbeatMode tls.Error tls.heartbeat_mode.Parser
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize) tls.Error
 }
 
 end fictionet_proto_tls

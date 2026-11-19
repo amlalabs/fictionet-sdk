@@ -389,6 +389,9 @@ def
     fictionet_codec.view.View V) =>
     tls.MaxFragmentLength.Insts.Fictionet_codecLayoutLayoutAMaxFragmentLengthErrorParserPutUintBe1Error.show
     fictionet_codecviewViewInst
+  read := fictionet_codec.layout.Layout.read.default tls.MaxFragmentLength
+    tls.MaxFragmentLength tls.Error tls.max_fragment_length.Parser
+    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 1#usize) tls.Error
 }
 
 end fictionet_proto_tls

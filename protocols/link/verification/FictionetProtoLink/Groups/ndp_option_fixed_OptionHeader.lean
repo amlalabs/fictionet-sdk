@@ -12,6 +12,7 @@ public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_parser
+public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_shifted
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.emit_PutUint
 public import FictionetCodec.Groups.error_Flaw
@@ -24,7 +25,9 @@ public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
+public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.parse_narrow
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -464,6 +467,74 @@ def
       fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY
   }
 
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_link::ndp::option_fixed::OptionHeader}::OPENS]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::OptionHeader, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::OptionHeader, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::OptionHeader}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+def
+  ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutLayoutAOptionHeaderFlawRecordOptionHeaderFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ndp.option_fixed.OptionHeader × Std.Usize))
+  := do
+  let i ←
+    ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+        s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+              s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let oh ←
+                  ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+                    { kind := found2, units := found5 }
+                ok (some (oh, at1))
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_link::ndp::option_fixed::OptionHeader}::NAMES]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
@@ -481,20 +552,6 @@ def
   ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.NAME
   : Str :=
   toStr "OptionHeader"
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_link::ndp::option_fixed::OptionHeader}::OPENS]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple.OPENS
-  : Result Std.U64 := do
-  let i ← lift (IScalar.hcast .U32 0#isize)
-  let i1 ← 0#u64 <<< i
-  let i2 ← lift (0#u64 ||| i1)
-  let i3 ← lift (IScalar.hcast .U32 1#isize)
-  let i4 ← 0#u64 <<< i3
-  ok (i2 ||| i4)
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC::Parts, (u8, (u8, ()))> for fictionet_proto_link::ndp::option_fixed::OptionHeader}::values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
@@ -661,6 +718,8 @@ def
     fictionet_codec.view.View V) =>
     ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutLayoutAOptionHeaderFlawRecordOptionHeaderFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.show
     fictionet_codecviewViewInst
+  read :=
+    ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutLayoutAOptionHeaderFlawRecordOptionHeaderFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.read
 }
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::OptionHeader}::CODEC]

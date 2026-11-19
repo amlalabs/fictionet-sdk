@@ -15,6 +15,8 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_read
+public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -24,6 +26,7 @@ public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoTls.Groups.tls_Error
 @[expose] public section
@@ -463,6 +466,52 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RecordSizeLimit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::RecordSizeLimit, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::RecordSizeLimit, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RecordSizeLimit}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RecordSizeLimit}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::RecordSizeLimit}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.RecordSizeLimit.Insts.Fictionet_codecLayoutLayoutARecordSizeLimitErrorRecordRecordSizeLimitErrorSeenPartsPutUintBe2Error.read
+  (bytes : Slice Std.U8) :
+  Result (Option (tls.RecordSizeLimit × Std.Usize))
+  := do
+  let i ←
+    tls.RecordSizeLimit.Insts.Fictionet_codecLayoutWritesPairIntU16BeTupleErrorSeenPartsPairU16Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian found1
+          0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let b ←
+          if 64#u16 <= found2
+          then if found2 <= 65535#u16
+               then ok true
+               else ok false
+          else ok false
+        if b
+        then
+          let o1 ← lift (Usize.checked_add 0#usize size)
+          match o1 with
+          | none => ok none
+          | some «at» =>
+            let rsl ←
+              tls.RecordSizeLimit.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                { limit := found2 }
+            ok (some (rsl, «at»))
+        else ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RecordSizeLimit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::RecordSizeLimit, fictionet_proto_tls::tls::Error, fictionet_codec::layout::Record<fictionet_proto_tls::tls::RecordSizeLimit, fictionet_proto_tls::tls::Error, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RecordSizeLimit}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RecordSizeLimit}::CODEC::Parts>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::RecordSizeLimit}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -574,6 +623,8 @@ def
     fictionet_codec.view.View V) =>
     tls.RecordSizeLimit.Insts.Fictionet_codecLayoutLayoutARecordSizeLimitErrorRecordRecordSizeLimitErrorSeenPartsPutUintBe2Error.show
     fictionet_codecviewViewInst
+  read :=
+    tls.RecordSizeLimit.Insts.Fictionet_codecLayoutLayoutARecordSizeLimitErrorRecordRecordSizeLimitErrorSeenPartsPutUintBe2Error.read
 }
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::RecordSizeLimit}::CODEC]

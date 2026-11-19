@@ -67,6 +67,8 @@ def layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw :
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.show
     viewViewInst
+  read := layout.Layout.read.default layout.ToEnd parse.Span error.Flaw
+    layout.Tail emit.PutBytes error.Flaw
 }
 
 end fictionet_codec

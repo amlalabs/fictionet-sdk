@@ -39,6 +39,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.parse_Uint_new
+public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
@@ -51,10 +52,12 @@ public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_shifted
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_parser
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_EMPTY
 public import FictionetProtoQuic.Groups.quic_Octets
 public import FictionetProtoQuic.Groups.quic_ReadOctets_Insts_Fictionet_codecParseParseOctetsFlaw_end
+public import FictionetProtoQuic.Groups.quic_Octets_Insts_Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw_shifted
 public import FictionetProtoQuic.Groups.quic_Octets_Insts_Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw_parser
 public import FictionetProtoQuic.Groups.quic_Octets_Insts_Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw_EMPTY
 public import FictionetProtoQuic.Groups.quic_Error_Insts_CoreConvertFromFlaw_from
@@ -70,6 +73,7 @@ public import FictionetProtoQuic.Groups.quic_StopSending
 public import FictionetProtoQuic.Groups.quic_Crypto
 public import FictionetProtoQuic.Groups.quic_Crypto_Insts_Fictionet_codecLayoutFieldsErrorSeenParts_parts
 public import FictionetProtoQuic.Groups.quic_Crypto_Insts_Fictionet_codecLayoutWritesPairVarIntPairOctetsTupleErrorSeenPartsPairVarIntPairOctetsTuple_from_values
+public import FictionetProtoQuic.Groups.quic_Crypto_Insts_Fictionet_codecLayoutLayoutACryptoErrorRecordCryptoErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError_read
 public import FictionetProtoQuic.Groups.quic_Crypto_Insts_Fictionet_codecLayoutLayoutACryptoErrorRecordCryptoErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError_shifted
 public import FictionetProtoQuic.Groups.quic_Crypto_Insts_Fictionet_codecLayoutLayoutACryptoErrorRecordCryptoErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError_size
 public import FictionetProtoQuic.Groups.quic_Crypto_Insts_Fictionet_codecLayoutLayoutACryptoErrorRecordCryptoErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError_parser
@@ -564,6 +568,63 @@ def
       quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.EMPTY
   }
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::ApplicationClose, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::ApplicationClose, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::ApplicationClose}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawRecordApplicationCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerPutBytesFlaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (quic.ApplicationClose × Std.Usize))
+  := do
+  let i ←
+    quic.ApplicationClose.Insts.Fictionet_codecLayoutWritesPairVarIntPairOctetsTupleFlawSeenPartsPairVarIntPairOctetsTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default quic.varint.VarInt
+        quic.varint.VarInt fictionet_codec.error.Flaw quic.varint.Integer
+        quic.varint.PutInteger fictionet_codec.error.Flaw s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.layout.Layout.read.default quic.Octets quic.Octets
+              fictionet_codec.error.Flaw quic.ReadOctets
+              (fictionet_codec.parse.Seq quic.varint.PutInteger
+              fictionet_codec.emit.PutBytes) fictionet_codec.error.Flaw s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.shifted
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let ac ←
+                  quic.ApplicationClose.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+                    { error_code := found2, reason := found5 }
+                ok (some (ac, at1))
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::ApplicationClose, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_quic::quic::ApplicationClose, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::ApplicationClose}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -676,6 +737,8 @@ def
     fictionet_codec.view.View V) =>
     quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawRecordApplicationCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerPutBytesFlaw.show
     fictionet_codecviewViewInst
+  read :=
+    quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawRecordApplicationCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerPutBytesFlaw.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ApplicationClose}::CODEC]
@@ -4695,6 +4758,591 @@ def
     (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
       0#usize)
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Frame, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::Parser, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::Emitter<'a>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Frame}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
+    Visibility: public -/
+def
+  quic.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserEmitterError.read
+  (bytes : Slice Std.U8) : Result (Option (quic.Frame × Std.Usize)) := do
+  let o ←
+    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
+      bytes
+  match o with
+  | none => ok none
+  | some found =>
+    let (tag, width) := found
+    let rest ← fictionet_codec.parse.rest bytes width
+    match tag with
+    | 0#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.Padding found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 1#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.Ping found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 2#uscalar =>
+      let o1 ←
+        fictionet_codec.layout.Layout.read.default quic.Ack quic.Ack quic.Error
+          quic.ReadAck (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
+          quic.varint.PutInteger (fictionet_codec.parse.Seq
+          quic.varint.PutInteger (fictionet_codec.parse.Seq
+          quic.varint.PutInteger quic.varint.PutInteger)))
+          fictionet_codec.emit.PutBytes) quic.Error rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.Ack.Insts.Fictionet_codecLayoutLayoutAAckErrorReadAckSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.Ack found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 3#uscalar =>
+      let o1 ←
+        quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorRecordAckEcnErrorSeenPartsSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.AckEcn.Insts.Fictionet_codecLayoutLayoutAAckEcnErrorRecordAckEcnErrorSeenPartsSeqSeqSeqPutIntegerSeqPutIntegerSeqPutIntegerPutIntegerPutBytesSeqPutIntegerSeqPutIntegerPutIntegerError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.AckEcn found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 4#uscalar =>
+      let o1 ←
+        quic.ResetStream.Insts.Fictionet_codecLayoutLayoutAResetStreamFlawRecordResetStreamFlawSeenPartsSeqPutIntegerSeqPutIntegerPutIntegerFlaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.ResetStream.Insts.Fictionet_codecLayoutLayoutAResetStreamFlawRecordResetStreamFlawSeenPartsSeqPutIntegerSeqPutIntegerPutIntegerFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.ResetStream found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 5#uscalar =>
+      let o1 ←
+        quic.StopSending.Insts.Fictionet_codecLayoutLayoutAStopSendingFlawRecordStopSendingFlawSeenPartsSeqPutIntegerPutIntegerFlaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StopSending.Insts.Fictionet_codecLayoutLayoutAStopSendingFlawRecordStopSendingFlawSeenPartsSeqPutIntegerPutIntegerFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.StopSending found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 6#uscalar =>
+      let o1 ←
+        quic.Crypto.Insts.Fictionet_codecLayoutLayoutACryptoErrorRecordCryptoErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.Crypto.Insts.Fictionet_codecLayoutLayoutACryptoErrorRecordCryptoErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.Crypto found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 7#uscalar =>
+      let o1 ←
+        quic.NewToken.Insts.Fictionet_codecLayoutLayoutANewTokenErrorRecordNewTokenErrorSeenPartsSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.NewToken.Insts.Fictionet_codecLayoutLayoutANewTokenErrorRecordNewTokenErrorSeenPartsSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.NewToken found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 8#uscalar =>
+      let o1 ←
+        quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorRecordStreamErrorSeenPartsSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorRecordStreamErrorSeenPartsSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.Stream found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 9#uscalar =>
+      let o1 ←
+        quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorRecordStreamErrorSeenPartsSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.Stream.Insts.Fictionet_codecLayoutLayoutAStreamErrorRecordStreamErrorSeenPartsSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.StreamFin found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 10#uscalar =>
+      let o1 ←
+        quic.StreamLength.Insts.Fictionet_codecLayoutLayoutAStreamLengthErrorRecordStreamLengthErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamLength.Insts.Fictionet_codecLayoutLayoutAStreamLengthErrorRecordStreamLengthErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.StreamLength found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 11#uscalar =>
+      let o1 ←
+        quic.StreamLength.Insts.Fictionet_codecLayoutLayoutAStreamLengthErrorRecordStreamLengthErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamLength.Insts.Fictionet_codecLayoutLayoutAStreamLengthErrorRecordStreamLengthErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.StreamLengthFin found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 12#uscalar =>
+      let o1 ←
+        quic.StreamOffset.Insts.Fictionet_codecLayoutLayoutAStreamOffsetErrorRecordStreamOffsetErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamOffset.Insts.Fictionet_codecLayoutLayoutAStreamOffsetErrorRecordStreamOffsetErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.StreamOffset found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 13#uscalar =>
+      let o1 ←
+        quic.StreamOffset.Insts.Fictionet_codecLayoutLayoutAStreamOffsetErrorRecordStreamOffsetErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamOffset.Insts.Fictionet_codecLayoutLayoutAStreamOffsetErrorRecordStreamOffsetErrorSeenPartsSeqPutIntegerSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.StreamOffsetFin found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 14#uscalar =>
+      let o1 ←
+        quic.StreamOffsetLength.Insts.Fictionet_codecLayoutLayoutAStreamOffsetLengthErrorRecordStreamOffsetLengthErrorSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamOffsetLength.Insts.Fictionet_codecLayoutLayoutAStreamOffsetLengthErrorRecordStreamOffsetLengthErrorSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (quic.Frame.StreamOffsetLength found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 15#uscalar =>
+      let o1 ←
+        quic.StreamOffsetLength.Insts.Fictionet_codecLayoutLayoutAStreamOffsetLengthErrorRecordStreamOffsetLengthErrorSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamOffsetLength.Insts.Fictionet_codecLayoutLayoutAStreamOffsetLengthErrorRecordStreamOffsetLengthErrorSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (quic.Frame.StreamOffsetLengthFin found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 16#uscalar =>
+      let o1 ←
+        quic.Limit.Insts.Fictionet_codecLayoutLayoutALimitFlawRecordLimitFlawSeenPartsPutIntegerFlaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.Limit.Insts.Fictionet_codecLayoutLayoutALimitFlawRecordLimitFlawSeenPartsPutIntegerFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.MaxData found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 17#uscalar =>
+      let o1 ←
+        quic.StreamLimit.Insts.Fictionet_codecLayoutLayoutAStreamLimitFlawRecordStreamLimitFlawSeenPartsSeqPutIntegerPutIntegerFlaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamLimit.Insts.Fictionet_codecLayoutLayoutAStreamLimitFlawRecordStreamLimitFlawSeenPartsSeqPutIntegerPutIntegerFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.MaxStreamData found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 18#uscalar =>
+      let o1 ←
+        quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.MaxStreamsBidi found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 19#uscalar =>
+      let o1 ←
+        quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.MaxStreamsUni found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 20#uscalar =>
+      let o1 ←
+        quic.Limit.Insts.Fictionet_codecLayoutLayoutALimitFlawRecordLimitFlawSeenPartsPutIntegerFlaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.Limit.Insts.Fictionet_codecLayoutLayoutALimitFlawRecordLimitFlawSeenPartsPutIntegerFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.DataBlocked found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 21#uscalar =>
+      let o1 ←
+        quic.StreamLimit.Insts.Fictionet_codecLayoutLayoutAStreamLimitFlawRecordStreamLimitFlawSeenPartsSeqPutIntegerPutIntegerFlaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamLimit.Insts.Fictionet_codecLayoutLayoutAStreamLimitFlawRecordStreamLimitFlawSeenPartsSeqPutIntegerPutIntegerFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (quic.Frame.StreamDataBlocked found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 22#uscalar =>
+      let o1 ←
+        quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (quic.Frame.StreamsBlockedBidi found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 23#uscalar =>
+      let o1 ←
+        quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.StreamCount.Insts.Fictionet_codecLayoutLayoutAStreamCountErrorRecordStreamCountErrorSeenPartsPutIntegerError.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (quic.Frame.StreamsBlockedUni found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 24#uscalar =>
+      let o1 ←
+        quic.NewConnectionId.Insts.Fictionet_codecLayoutLayoutANewConnectionIdErrorRecordNewConnectionIdErrorSeenPartsSeqPutIntegerSeqPutIntegerSeqSeqPutUintBe1PutBytesPutArray16Error.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.NewConnectionId.Insts.Fictionet_codecLayoutLayoutANewConnectionIdErrorRecordNewConnectionIdErrorSeenPartsSeqPutIntegerSeqPutIntegerSeqSeqPutUintBe1PutBytesPutArray16Error.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.NewConnectionId found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 25#uscalar =>
+      let o1 ←
+        quic.Limit.Insts.Fictionet_codecLayoutLayoutALimitFlawRecordLimitFlawSeenPartsPutIntegerFlaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.Limit.Insts.Fictionet_codecLayoutLayoutALimitFlawRecordLimitFlawSeenPartsPutIntegerFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 =>
+            ok (some (quic.Frame.RetireConnectionId found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 26#uscalar =>
+      let o1 ←
+        quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.PathChallenge found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 27#uscalar =>
+      let o1 ←
+        quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.PathData.Insts.Fictionet_codecLayoutLayoutAPathDataFlawRecordPathDataFlawSeenPartsPutArray8Flaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.PathResponse found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 28#uscalar =>
+      let o1 ←
+        quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawRecordConnectionCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.ConnectionClose.Insts.Fictionet_codecLayoutLayoutAConnectionCloseFlawRecordConnectionCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerSeqPutIntegerPutBytesFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.ConnectionClose found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 29#uscalar =>
+      let o1 ←
+        quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawRecordApplicationCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerPutBytesFlaw.read
+          rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          quic.ApplicationClose.Insts.Fictionet_codecLayoutLayoutAApplicationCloseFlawRecordApplicationCloseFlawSeenPartsSeqPutIntegerSeqPutIntegerPutBytesFlaw.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.ApplicationClose found2, size1))
+        | core.result.Result.Err _ => ok none
+    | 30#uscalar =>
+      let o1 ←
+        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
+          0#usize rest
+      match o1 with
+      | none => ok none
+      | some p =>
+        let (found1, size) := p
+        let r ←
+          fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
+            found1 width
+        match r with
+        | core.result.Result.Ok found2 =>
+          let o2 ← lift (Usize.checked_add width size)
+          match o2 with
+          | none => ok none
+          | some size1 => ok (some (quic.Frame.HandshakeDone found2, size1))
+        | core.result.Result.Err _ => ok none
+    | _ => ok none
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Frame, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::Parser, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::Emitter<'a>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::Frame}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
     Visibility: public -/
@@ -5553,6 +6201,8 @@ def quic.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserEmitterError :
     fictionet_codec.view.View V) =>
     quic.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserEmitterError.show
     fictionet_codecviewViewInst
+  read :=
+    quic.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorParserEmitterError.read
 }
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::Frame}::CODEC::named]:

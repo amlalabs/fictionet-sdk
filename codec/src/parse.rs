@@ -325,6 +325,34 @@ impl<const N: usize, E, T> Uint<N, E, T> {
         }
     }
 }
+impl<const N: usize, E: Endian, T: Number> Uint<N, E, T> {
+    /// The number in the first `N` bytes of `bytes`, and `N`: what the
+    /// parser gives from its start. `None` when `bytes` are fewer than `N`
+    /// or the parser refuses the number.
+    #[inline]
+    #[must_use]
+    pub fn read(bytes: &[u8]) -> Option<(T, usize)> {
+        if N == 0 || N > 8 {
+            return None;
+        }
+        let Some(field) = bytes.get(..N) else {
+            return None;
+        };
+        let mut so_far = 0u64;
+        let mut have = 0usize;
+        while have < N {
+            if let Some(&byte) = field.get(have) {
+                so_far = E::push(so_far, have as u32, byte);
+            }
+            have += 1;
+        }
+        match narrow(so_far) {
+            Some(value) => Some((value, N)),
+            None => None,
+        }
+    }
+}
+
 impl<const N: usize, E, T> Default for Uint<N, E, T> {
     fn default() -> Self {
         Self::new()
@@ -421,6 +449,22 @@ impl<const N: usize> ReadArray<N> {
         }
     }
 }
+impl<const N: usize> ReadArray<N> {
+    /// The first `N` bytes of `bytes`, and `N`: what the parser gives from
+    /// its start. `None` when `bytes` are fewer than `N`.
+    #[inline]
+    #[must_use]
+    pub fn read(bytes: &[u8]) -> Option<([u8; N], usize)> {
+        let Some(field) = bytes.get(..N) else {
+            return None;
+        };
+        match <[u8; N]>::try_from(field) {
+            Ok(held) => Some((held, N)),
+            Err(_) => None,
+        }
+    }
+}
+
 impl<const N: usize> Default for ReadArray<N> {
     fn default() -> Self {
         Self::new()

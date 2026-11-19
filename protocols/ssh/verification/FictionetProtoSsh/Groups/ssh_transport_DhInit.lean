@@ -17,6 +17,7 @@ public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_len
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
@@ -28,6 +29,7 @@ public import FictionetProtoSsh.Groups.ssh_transport_ReadShare
 public import FictionetProtoSsh.Groups.ssh_transport_ReadShare_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoSsh.Groups.ssh_transport_Share_Insts_Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError_parser
 public import FictionetProtoSsh.Groups.ssh_transport_ReadShare_Insts_Fictionet_codecParseParseSpanError_end
+public import FictionetProtoSsh.Groups.ssh_transport_Share_Insts_Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError_shifted
 public import FictionetProtoSsh.Groups.ssh_transport_Share_Insts_Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -445,6 +447,48 @@ def
       ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.EMPTY
   }
 
+/-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Seen, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Parts>, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::DhInit}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
+    Visibility: public -/
+def
+  ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.read
+  (bytes : Slice Std.U8) :
+  Result (Option (ssh_transport.DhInit × Std.Usize))
+  := do
+  let i ←
+    ssh_transport.DhInit.Insts.Fictionet_codecLayoutWritesPairShareTupleErrorSeenPartsPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      fictionet_codec.layout.Layout.read.default ssh_transport.Share
+        fictionet_codec.parse.Span ssh.Error ssh_transport.ReadShare
+        ssh.PutOctets ssh.Error s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        ssh_transport.Share.Insts.Fictionet_codecLayoutLayoutASpanErrorReadSharePutOctetsError.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let i1 ← fictionet_codec.parse.Span.len found2
+        let i2 ← lift (core.num.Usize.saturating_add i1 5#usize)
+        if i2 <= ssh.MAX_PAYLOAD
+        then
+          let o1 ← lift (Usize.checked_add 0#usize size)
+          match o1 with
+          | none => ok none
+          | some «at» =>
+            let di ←
+              ssh_transport.DhInit.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                { e := found2 }
+            ok (some (di, «at»))
+        else ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_transport::DhInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Seen, fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC::Parts>, fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_transport::DhInit}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport.rs'
     Visibility: public -/
@@ -548,6 +592,8 @@ def
     fictionet_codec.view.View V) =>
     ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh_transport.DhInit.Insts.Fictionet_codecLayoutLayoutADhInitErrorRecordDhInitErrorSeenPartsPutOctetsError.read
 }
 
 /-- [fictionet_proto_ssh::ssh_transport::{fictionet_proto_ssh::ssh_transport::DhInit}::CODEC]

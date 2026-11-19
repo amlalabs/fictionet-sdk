@@ -19,6 +19,7 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_len
+public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoSsh.Groups.ssh_Utf8
 public import FictionetProtoSsh.Groups.ssh_Error
@@ -27,10 +28,12 @@ public import FictionetProtoSsh.Groups.ssh_Content_Insts_CoreCmpPartialEqContent
 public import FictionetProtoSsh.Groups.ssh_Utf8_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_EMPTY
 public import FictionetProtoSsh.Groups.ssh_PutOctets
 public import FictionetProtoSsh.Groups.ssh_PutOctets_Insts_Fictionet_codecEmitEmit_emit
+public import FictionetProtoSsh.Groups.ssh_Utf8_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_shifted
 public import FictionetProtoSsh.Groups.ssh_MAX_PAYLOAD
 public import FictionetProtoSsh.Groups.ssh_Utf8_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_parser
 public import FictionetProtoSsh.Groups.ssh_Language
 public import FictionetProtoSsh.Groups.ssh_Language_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_EMPTY
+public import FictionetProtoSsh.Groups.ssh_Language_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_shifted
 public import FictionetProtoSsh.Groups.ssh_Language_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_parser
 public import FictionetProtoSsh.Groups.ssh_DISCONNECT_FIXED
 public import FictionetProtoSsh.Groups.ssh_DisconnectReason
@@ -582,6 +585,90 @@ def
       ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   }
 
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Disconnect, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Disconnect, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Emitter<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Disconnect}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def
+  ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorRecordDisconnectErrorSeenPartsSeqEmitterSeqPutOctetsPutOctetsError.read
+  (bytes : Slice Std.U8) : Result (Option (ssh.Disconnect × Std.Usize)) := do
+  let i ←
+    ssh.Disconnect.Insts.Fictionet_codecLayoutWritesPairDisconnectReasonPairUtf8PairLanguageTupleErrorSeenPartsPairDisconnectReasonPairSpanPairSpanTuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let s ← fictionet_codec.parse.rest bytes 0#usize
+    let o ←
+      ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.read
+        s
+    match o with
+    | none => ok none
+    | some found =>
+      let (found1, size) := found
+      let r ←
+        ssh.DisconnectReason.Insts.Fictionet_codecLayoutLayoutADisconnectReasonFlawParserEmitterFlaw.shifted
+          found1 0#usize
+      match r with
+      | core.result.Result.Ok found2 =>
+        let o1 ← lift (Usize.checked_add 0#usize size)
+        match o1 with
+        | none => ok none
+        | some «at» =>
+          let s1 ← fictionet_codec.parse.rest bytes «at»
+          let o2 ←
+            fictionet_codec.layout.Layout.read.default ssh.Utf8
+              fictionet_codec.parse.Span ssh.Error ssh.ReadOctets ssh.PutOctets
+              ssh.Error s1
+          match o2 with
+          | none => ok none
+          | some found3 =>
+            let (found4, size1) := found3
+            let r1 ←
+              ssh.Utf8.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
+                found4 «at»
+            match r1 with
+            | core.result.Result.Ok found5 =>
+              let o3 ← lift (Usize.checked_add «at» size1)
+              match o3 with
+              | none => ok none
+              | some at1 =>
+                let s2 ← fictionet_codec.parse.rest bytes at1
+                let o4 ←
+                  fictionet_codec.layout.Layout.read.default ssh.Language
+                    fictionet_codec.parse.Span ssh.Error ssh.ReadOctets
+                    ssh.PutOctets ssh.Error s2
+                match o4 with
+                | none => ok none
+                | some found6 =>
+                  let (found7, size2) := found6
+                  let r2 ←
+                    ssh.Language.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
+                      found7 at1
+                  match r2 with
+                  | core.result.Result.Ok found8 =>
+                    let i1 ← fictionet_codec.parse.Span.len found5
+                    let i2 ← ssh.DISCONNECT_FIXED
+                    let i3 ← lift (core.num.Usize.saturating_add i2 i1)
+                    let i4 ← fictionet_codec.parse.Span.len found8
+                    let i5 ← lift (core.num.Usize.saturating_add i3 i4)
+                    if i5 <= ssh.MAX_PAYLOAD
+                    then
+                      let o5 ← lift (Usize.checked_add at1 size2)
+                      match o5 with
+                      | none => ok none
+                      | some at2 =>
+                        let d ←
+                          ssh.Disconnect.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
+                            {
+                              reason := found2,
+                              description := found5,
+                              language := found8
+                            }
+                        ok (some (d, at2))
+                    else ok none
+                  | core.result.Result.Err _ => ok none
+            | core.result.Result.Err _ => ok none
+      | core.result.Result.Err _ => ok none
+
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::Disconnect, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::Disconnect, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::DisconnectReason}::CODEC::Emitter<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Disconnect}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -701,6 +788,8 @@ def
     fictionet_codec.view.View V) =>
     ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorRecordDisconnectErrorSeenPartsSeqEmitterSeqPutOctetsPutOctetsError.show
     fictionet_codecviewViewInst
+  read :=
+    ssh.Disconnect.Insts.Fictionet_codecLayoutLayoutADisconnectErrorRecordDisconnectErrorSeenPartsSeqEmitterSeqPutOctetsPutOctetsError.read
 }
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::Disconnect}::CODEC]
