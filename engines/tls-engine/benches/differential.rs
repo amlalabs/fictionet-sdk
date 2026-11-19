@@ -28,6 +28,8 @@ use rustls::{ClientConnection, ContentType, ProtocolVersion, ServerConnection};
 
 #[path = "support/aead.rs"]
 mod aead;
+#[path = "support/conformance.rs"]
+mod conformance;
 #[path = "support/endpoint.rs"]
 mod endpoint;
 #[path = "../../../protocols/tls/tests/support/mod.rs"]
