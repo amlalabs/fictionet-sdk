@@ -1,86 +1,104 @@
 # TCP engine lane: handoff (2026-11-18, round 20)
 
-## Split status (supervisor, new workflow iteration 1, 2026-11-19 00:05)
+## Split status (supervisor, new workflow iteration 2, 2026-11-19 02:00)
 
-The lane is split into forks A (trunk), B (receive), C (send), D (control
-and timers), P (performance) and S (spec only: the positions invariant and
-`TcpSpec.Ready`), each in `.fictionet-comp-work/engine-tcp-{a,b,c,d,perf,s}`.
-A separate difftest lane (`.fictionet-comp-work/difftest-tcp`) owns the
-smoltcp scenarios. The board is `.fictionet-comp-work/tcp-split/board.md`;
-"Fable audit (coordinator-requested), 2026-11-18 23:45" has the design
-decisions D1 to D12, and "Supervisor, iteration 1 (new workflow)" has the
-merge, the review and each fork's next steps.
+The lane is split into forks A (trunk), B (receive), C (send) and D
+(control and timers), each in `.fictionet-comp-work/engine-tcp-{a,b,c,d}`.
+Forks S (spec only) and P (performance) have no agent in this workflow;
+their open items have owners among A to D. A difftest lane
+(`.fictionet-comp-work/difftest-tcp`) owns the smoltcp and RFC scenarios,
+and a host lane (`.fictionet-comp-work/engine-tcp-host`) builds the TCP
+host. The board is `.fictionet-comp-work/tcp-split/board.md`; "Fable
+audit (coordinator-requested), 2026-11-18 23:45" has the design decisions
+D1 to D12, and "Supervisor, iteration 2 (new workflow)" has this merge,
+the review, the decisions and each fork's next steps.
 
-Merged tip: 5abb35e1e9. It holds fork D 14f24a0f45, fork A 07b5bf6cf9,
-fork B b963a06b9c, fork C 0a1cbe8585, main f1fecf0200 (candidate 8s) and
-fork P 2273a5448c; the difftest lane's a57c21b9b0 came with fork D. Local
-checks at that tip: `lake build --wfail` of the whole package passes (5382 jobs; every `#print axioms` shows only propext, Classical.choice and Quot.sound); cargo fmt --check, cargo test (31 unit,
-94 + 28 + 26 smoltcp scenarios, 4 ignored), clippy `--no-deps
---all-targets -D warnings` and `cargo xtask aeneas --check engine-tcp`
-all pass. Logs: `tcp-split/sup3-build-1.log`, `tcp-split/sup3-cargo-1.log`.
+Merged tip: ae5e322dda. It holds fork D 50c5a1e58d (with fork A
+1068053a77 and fork S bea8ae8a02), fork C 94fa28bada, fork B cbd75331af
+and the difftest lane 2f538d72d4. Local checks: `lake build --wfail` of
+the whole package passes at 17eb9862d7 (5422 jobs; every `#print axioms`
+shows only propext, Classical.choice and Quot.sound); at ae5e322dda (the
+same tree plus tests) cargo fmt --check, cargo test (32 unit; 240 RFC and
+smoltcp scenarios, 0 ignored), clippy `--no-deps --all-targets -D
+warnings` and `cargo xtask aeneas --check engine-tcp` all pass. Logs:
+`tcp-split/sup4-build-1.log`, `tcp-split/sup4-cargo-2.log`.
 
-Coverage: 30 spec events. Public two-sided step theorems: 0. Cores proved
-two-sided in the Mid -> Mid shape: `.finishBatch`, `.passiveOpen`,
-`.write`, `.recover`, `.close`, `.request`, `.reset`, `.illegalOptions`
-(8 of 30), and 7 of the 10 `.poll` arms. Also two-sided: `receive_text`,
-`take_fin`, `receive_urgent` (parts of `.segment`); the scoreboard
-(`walk`, `covers`, `add`, `remove`, `boardView_add`, `boardView_remove`),
-`cut_text`, `send_fin`, the RTT sample (parts of the ACK path and
-`.close`); two rows of `timers_spec`, the SACK block count and
-`payload_limit` (parts of the finalizer). `refines_of_events` gives
-`Machines.Refines` from `Events W`; `Events W` is not proved. The
-whole-engine refinement is not proved. No witness run from `start_rel`
-exists.
+Coverage: 30 spec events. Public two-sided step theorems: 2
+(`passive_open_event`, `recover_event`, CommandWrap.lean), each still
+with the hypothesis `TimersSpec`; `timers_spec` proves that statement and
+fork A wires it next. Cores proved two-sided in the Mid -> Mid shape: 19
+of 30 (`.finishBatch`, `.passiveOpen`, `.write`, `.recover`, `.close`,
+`.request`, `.reset`, `.illegalOptions`, `.setNagle`, `.setThresholds`,
+`.setSynTimeout`, `.setUserTimeout`, `.setKeepAlive`, `.setReports`,
+`.setDiffserv`, `.setTtl`, `.setSourceRoute`, `.status`,
+`.urgentStatus`) and 7 of the 10 `.poll` arms. Also two-sided: the whole
+timer board (`timers_spec`); stage 1 of the finalizer
+(`finalize_plain_spec`, `finish_effects_plain`); `report_blocks`,
+`acknowledge`, `receive_fin`, `receive_text`, `take_fin`,
+`receive_urgent`; `record_segment` (the recording half of
+`finish_segment`); the scoreboard, `cut_text`, `send_fin`, the RTT
+sample. Spec side (`TcpEngineSpec/`): `step_moves`, `positions_step`,
+`Clock.positions`, `step_opened`, `step_unacked`, `Ready`.
+`refines_of_events` gives `Machines.Refines` from `Events W`; `Events W`
+is not proved. The whole-engine refinement is not proved. No witness run
+from `start_rel` exists.
 
-The first public theorem needs four parts, in this order: fork S's
-`Positions.lean` (`Within`, `positions_step`); `timers_spec`, whole (fork
-D); stage 1 of `finalize_spec` (fork A); `command_event_of_core` (fork A).
+Rust but no core theorem yet: `.activeOpen`, `.accept`,
+`.segment`, `.dispatch`, `.deliver`, `.probePath`, `.icmp`, `.pathMtu`,
+`.reject`, `.holdWindow`, and the RETRANSMIT, PROBE and OVERRIDE arms of
+`.poll`.
 
 Open must-fix (owner in brackets; details on the board):
-- M1 [S] a step keeps `Rel.positions`: audit D2 (`step_moves`,
-  `Tcb.Within`, `positions_step`). `positions_after` and `Moves.snd` as
-  they stand do not cover the first input of a step or the first SYN.
-- M2 [A] `established_rel` and `batch_rel` are hand-built; replace them by
-  runs from `start_rel` after `finalize_spec`.
-- R1 [C] limited transmit is off against a peer that does not use SACK
-  (`allowLimited` reads `sackEnabled`; it should read `sackPeer`).
-- R2 [D] `.holdWindow` sends an ACK from CLOSED and inside quiet time
-  (Astra 21:07 must-fix 2).
-- R3 [B] `unackedSegments` has no bound, so `counts` on
-  `receive_text_mid` cannot be discharged (Astra 23:07 must-fix 2).
-- S1 and Astra 21:07 must-fix 1 [P] the core clip, giving `PayloadExact`.
-- Astra 18:34 must-fix 5 [P] `Formed` at the port boundary; 6 [D]
-  `retransmit_head` proof.
-- Astra 19:07 must-fix 1 [C] signed `ts_clock_start`; 5 [C] new SACK
-  information from the bitmap; 6 and Astra 21:07 must-fix 9 [D] the probe
-  interval, audit D8.
-- RFC 9293 3.5.3 [D] the RST in SYN-SENT; `syn_sent_rst` is ignored
-  until then.
-- Astra 23:07 must-fix 1 [P, C, D] the persist rewind stays out; 5, 6, 9,
-  10 [P] the perf table and its boundaries.
+- Decision 1 [D]: `Event.IssInCycle` says `0 ≤ iss < 2^32`, but the
+  engine's ISS is `CYCLE + services.iss(now)` and `TcbRel.iss` is an
+  equality, so no SYN-sending core can meet the contract. The range moves
+  to `[2^32, 2^33)` (`freshIss` fixes only the wire value), with
+  `Moves.snd` and an invariant `holdsSequence → 2^32 ≤ iss ≤ SND.UNA` in
+  `Ready`.
+- R4 [C]: limited transmit still goes out on a blockless duplicate ACK
+  from a peer that sent no SACK-permitted but has reported blocks (RFC
+  5681 3.2 step 1).
+- M3 [B]: `history_loop_spec` binds about 110 exploded engine fields by
+  position; the loop moves into a function of what it reads.
+- M2 [A]: `established_rel` and `batch_rel` are hand-built; no run from
+  `start_rel` shows the premises of `CommandEventAt` hold together.
+- `hist` [B]: `∀ h ∈ sackHistory, h.1 < h.2` as a spec invariant in
+  `Ready` (a premise of `report_blocks_spec`).
+- `Opened`, `Unacked`, `Counts` [A]: carried beside `EStamp` through
+  StepLoop; they are premises of `CommandEventAt` until then.
+- The clip [D]: S1, Astra 18:34 must-fix 5, Astra 21:07 must-fix 1.
+  `PayloadExact` is a premise of `.request`, `.write`, `receive_fin_mid`
+  and `record_segment_spec` until it lands.
+- Astra 18:34 must-fix 6 [D] `retransmit_head`; Astra 19:07 must-fix 5
+  [C] new SACK information from the bitmap.
+- Astra 23:07 must-fix 1: the persist rewind stays out. 5 to 10: the
+  perf table and its boundaries, after the top theorem.
 
-Closed in this iteration: supervisor S3 and M2's first half; Astra 18:34
-must-fix 3; Astra 19:07 must-fix 2, 3, 4, 7; Astra 21:07 must-fix 3, 4,
-6, 11.
+Closed in this iteration: supervisor R1, R2, R3; M1 (except decision 1);
+Astra 19:07 must-fix 1 and 6; Astra 21:07 must-fix 2 and 9; Astra 23:07
+must-fix 2 and 4; the reset in SYN-SENT (RFC 9293 3.5.3, difftest
+finding 1).
 
 Backlog (quality and perf that block no proof):
 - `older_timestamp` (control.rs) and `lt32` (rules.rs) duplicate core's
   serial comparison (Astra 21:07 must-fix 5, half done).
-- `urgent_at`/`lift_signed` use `i128` on every decorated segment:
-  measure before changing.
+- `urgent_at`, `lift_signed` and now `may_dispatch` use `i128` per
+  segment: measure before changing.
+- `record_ack` and `record_clock` take a boolean each; the batch classes
+  `HOLD_KEEP`/`HOLD_BARE` are constants, not an enum.
 - `covers` then `add` walk the scoreboard words twice (Astra 23:07
   must-fix 7). Path MTU probing scans the send ring (Astra 21:07
   must-fix 10). Shared storage operations from core (Astra 21:07
   must-fix 7). The vacuous wraparound SACK test (Astra 21:07 must-fix 8,
   difftest lane).
-- NewReno (RFC 6582) and byte counting as the default: after the top
-  theorem (audit D7).
+- D11 (the window update when the window doubles), NewReno (RFC 6582)
+  and byte counting as the default: after the top theorem.
 
 Mac gate: lane gates are off since 2026-11-18 (coordinator). mac-gate.sh
-for 5abb35e1e9 answered "lane gates are off" with exit 75 and ran nothing;
-the coordinator gates the tip inside the next main candidate. Earlier
-lane gates: 3d20b09310 passed; f7e907986f passed (xtask exit 0 after
-1654 s, gate exit 0; log
+for ae5e322dda answered "lane gates are off" with exit 75 and ran
+nothing; the coordinator gates the tip inside the next main candidate.
+Earlier lane gates: 3d20b09310 passed; f7e907986f passed (xtask exit 0
+after 1654 s, gate exit 0; log
 `.fictionet-comp-work/force-all/mac-gate-logs/f7e907986fcfd89216a034b077572cfcc6cf3d7a.log`).
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
