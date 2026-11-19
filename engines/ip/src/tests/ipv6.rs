@@ -1044,6 +1044,72 @@ fn nested_reassembly_delivers_the_whole_packet_and_releases_both_reassemblies() 
 }
 
 #[test]
+fn nested_reassembly_delivery_fits_exactly_after_both_completed_rows_are_freed() {
+    let mut rng = Rng(0x6e65_7374_6275_6467);
+    for _ in 0..160 {
+        let source = v6_source(&mut rng);
+        let id = rng.next() as u32;
+        let inner = V6Fragments::plain(source, id, 17);
+        let outer = V6Fragments::prefixed(&mut rng, source, id.wrapping_add(1), 44);
+        let data = rng.sized(2048, 2048);
+        let split = 16 + 8 * rng.below(((data.len() - 17) / 8) as u64) as usize;
+        let encapsulated = inner.fragment(0, true, &data[..split]);
+        let outer_split = 16 + 8 * rng.below(((split - 8) / 8) as u64) as usize;
+        let whole = outer.whole(17, &data);
+        let position = 40 + outer.headers.len();
+        let mut probe = engine();
+        v6_step(&mut probe, Message::Packet6(buf(whole.clone()), false));
+        let output = probe.take_received().expect("no reference delivery");
+        assert_eq!(recount(&mut probe), probe.storage());
+        let charge = match &output {
+            Output::Deliver(d, _) => delivered_storage(d) + 1 + output_storage(&output),
+            _ => panic!("no reference UDP delivery"),
+        };
+        assert_eq!(charge, recount(&mut probe) + 1 + output_storage(&output));
+        for short in [false, true] {
+            let mut e = engine();
+            let mut first = std::vec![
+                inner.fragment(split, false, &data[split..]),
+                outer.fragment(0, true, &encapsulated[40..40 + outer_split]),
+            ];
+            v6_shuffle(&mut rng, &mut first);
+            for packet in first {
+                v6_step(&mut e, Message::Packet6(buf(packet), false));
+            }
+            assert_eq!(e.slots.len(), 2);
+            assert_eq!(e.fragments.len(), 2);
+            let held = recount(&mut e);
+            let released: u64 = chain_rows(&e.slots, e.slot_chain)
+                .iter()
+                .map(|row| slot_storage(e.slots.get(*row).unwrap()))
+                .sum();
+            assert_eq!(held, released);
+            let budget = held - released + charge;
+            assert!(budget >= MIN_STATE_BUDGET);
+            assert!(budget > held);
+            for row in chain_rows(&e.slots, e.slot_chain) {
+                assert!(held - e.slot_charge(row) + charge > budget);
+            }
+            e.config.state_budget = budget - u64::from(short);
+            let before = v6_state(&e);
+            let last = outer.fragment(outer_split, false, &encapsulated[40 + outer_split..]);
+            v6_step(&mut e, Message::Packet6(buf(last), false));
+            if short {
+                assert_eq!(v6_state(&e), before);
+                assert!(e.take_received().is_none());
+            } else {
+                assert_eq!(e.storage(), budget);
+                assert!(e.slots.is_empty());
+                assert!(e.fragments.is_empty());
+                v6_delivered(&mut e, &whole, position);
+                assert_eq!(e.storage(), 0);
+            }
+            assert_eq!(recount(&mut e), e.storage());
+        }
+    }
+}
+
+#[test]
 fn congestion_preserves_storage_slot_order_and_fragments_even_for_nested_completion() {
     let mut rng = Rng(0x636f_6e67_6573_7436);
     for _ in 0..80 {
