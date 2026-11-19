@@ -65,7 +65,8 @@ def ReadShape (cfg : Config) (c : State) : Prop :=
     (c.earlyRead.isSome → c.phase ≠ .start ∧ c.phase ≠ .retryHello) ∧
     (c.serverFinished = true → PostServer c.phase) ∧
     (c.clientFinished = true → c.phase = .connected) ∧
-    (IsApp c.read.epoch → PostServer c.phase ∧ (cfg.side = .server → c.phase = .connected))
+    (IsApp c.read.epoch → PostServer c.phase ∧ (cfg.side = .server → c.phase = .connected)) ∧
+    (c.read.epoch ≠ .plaintext → PastHello c)
 
 /-- A failed state reads with nothing. -/
 def FailedEmpty (c : State) : Prop :=
@@ -77,15 +78,16 @@ structure ReadMove (cfg : Config) (c d : State) (ku : Prop) : Prop where
   failed : d.failed = c.failed
   early : Settled c → Settled d ∧ d.earlySuite = c.earlySuite ∧ d.earlyHash = c.earlyHash ∧
     (d.earlyRead.map keyOf = c.earlyRead.map keyOf ∨ d.earlyRead = none)
-  main : PastHello c → PastHello d ∧ d.suite = c.suite ∧ d.hash = c.hash ∧
+  main : ReadShape cfg c → PastHello c → PastHello d ∧ d.suite = c.suite ∧ d.hash = c.hash ∧
     (keyOf d.read = keyOf c.read ∨ (¬ IsApp c.read.epoch ∧ IsApp d.read.epoch) ∨
       (ku ∧ IsApp d.read.epoch))
   shape : ReadShape cfg c → ReadShape cfg d
+  empty : FailedEmpty c → FailedEmpty d
 
 /-- One step: it ends failed and reads with nothing, or it moves the read
 side as `ReadMove` says. -/
 def ReadOut (cfg : Config) (c d : State) (ku : Prop) : Prop :=
-  (d.failed = true ∧ d.read.epoch = .plaintext ∧ d.earlyRead = none) ∨ ReadMove cfg c d ku
+  (∃ c0, d = erase c0) ∨ ReadMove cfg c d ku
 
 /-- Two states with the same read side. -/
 def ReadLike (c d : State) : Prop :=
@@ -124,12 +126,19 @@ theorem ReadLike.trans {a b c : State} (x : ReadLike a b) (y : ReadLike b c) : R
 theorem ReadLike.move {c d : State} (like : ReadLike c d) (ku : Prop) : ReadMove cfg c d ku := by
   obtain ⟨f, ph, rt, rd, er, su, ha, es, eh, sf, cf⟩ := like
   refine ⟨f, fun ⟨s1, s2⟩ => ⟨⟨by rw [ph]; exact s1, by rw [ph, rt]; exact s2⟩, es, eh, Or.inl er⟩,
-    fun past => ⟨by unfold PastHello at *; rw [ph]; exact past, su, ha, Or.inl rd⟩, ?_⟩
-  rintro ⟨e1, e2, e3, e4, e5, e6⟩
+    fun _ past => ⟨by unfold PastHello at *; rw [ph]; exact past, su, ha, Or.inl rd⟩, ?_, ?_⟩
+  rotate_left
+  · intro fe hd
+    obtain ⟨r0, e0⟩ := fe (f ▸ hd)
+    refine ⟨by rw [keyOf_epoch rd]; exact r0, ?_⟩
+    rw [e0] at er
+    simpa using er
+  rintro ⟨e1, e2, e3, e4, e5, e6, e7⟩
   refine ⟨fun t mem => ?_, by rw [keyOf_epoch rd]; exact e2, fun some_ => ?_,
     fun h => by rw [ph]; exact e4 (by rw [← sf]; exact h),
     fun h => by rw [ph]; exact e5 (by rw [← cf]; exact h),
-    fun h => by rw [ph]; exact e6 (by rw [← keyOf_epoch rd]; exact h)⟩
+    fun h => by rw [ph]; exact e6 (by rw [← keyOf_epoch rd]; exact h),
+    fun h => by unfold PastHello; rw [ph]; exact e7 (by rw [← keyOf_epoch rd]; exact h)⟩
   · have : d.earlyRead.map keyOf = some (keyOf t) := by simp [Option.mem_def.mp mem]
     rw [er] at this
     obtain ⟨t0, h0, k0⟩ := map_keyOf_some this
@@ -142,8 +151,8 @@ theorem ReadLike.move {c d : State} (like : ReadLike c d) (ku : Prop) : ReadMove
 theorem ReadMove.mono {c d : State} {ku ku' : Prop} (move : ReadMove cfg c d ku) (imp : ku → ku') :
     ReadMove cfg c d ku' :=
   { move with
-    main := fun past => by
-      obtain ⟨a, b, e, f⟩ := move.main past
+    main := fun sh past => by
+      obtain ⟨a, b, e, f⟩ := move.main sh past
       refine ⟨a, b, e, ?_⟩
       rcases f with f | f | ⟨k, f⟩
       · exact Or.inl f
@@ -152,7 +161,8 @@ theorem ReadMove.mono {c d : State} {ku ku' : Prop} (move : ReadMove cfg c d ku)
 
 theorem ReadMove.trans {a b c : State} {ku1 ku2 : Prop} (x : ReadMove cfg a b ku1)
     (y : ReadMove cfg b c ku2) : ReadMove cfg a c (ku1 ∨ ku2) := by
-  refine ⟨y.failed.trans x.failed, fun settled => ?_, fun past => ?_, fun s => y.shape (x.shape s)⟩
+  refine ⟨y.failed.trans x.failed, fun settled => ?_, fun sh past => ?_, fun s => y.shape (x.shape s),
+    fun e => y.empty (x.empty e)⟩
   · obtain ⟨s1, su1, h1, r1⟩ := x.early settled
     obtain ⟨s2, su2, h2, r2⟩ := y.early s1
     refine ⟨s2, su2.trans su1, h2.trans h1, ?_⟩
@@ -162,8 +172,8 @@ theorem ReadMove.trans {a b c : State} {ku1 ku2 : Prop} (x : ReadMove cfg a b ku
       · rw [r1] at r2
         exact Or.inr (by simpa using r2)
     · exact Or.inr r2
-  · obtain ⟨p1, su1, h1, r1⟩ := x.main past
-    obtain ⟨p2, su2, h2, r2⟩ := y.main p1
+  · obtain ⟨p1, su1, h1, r1⟩ := x.main sh past
+    obtain ⟨p2, su2, h2, r2⟩ := y.main (x.shape sh) p1
     refine ⟨p2, su2.trans su1, h2.trans h1, ?_⟩
     have app2 : keyOf c.read = keyOf b.read ∨ IsApp c.read.epoch ∧
         (¬ IsApp b.read.epoch ∨ ku2) := by
@@ -197,7 +207,7 @@ theorem ReadOut.mono {c d : State} {ku ku' : Prop} (out : ReadOut cfg c d ku) (i
   · exact Or.inr (o.mono imp)
 
 theorem ReadOut.erase (c : State) (ku : Prop) : ReadOut cfg c (erase c) ku :=
-  Or.inl ⟨rfl, rfl, rfl⟩
+  Or.inl ⟨c, rfl⟩
 
 end Compose
 
@@ -329,7 +339,7 @@ theorem commit_main {c : State} {s : Side} {m : Body} {p : Phase}
         (¬ IsApp c.read.epoch ∧ IsApp (commitMessage w k cfg c s m p).read.epoch) ∨
         (((∃ req, m = .keyUpdate req) ∧ s = cfg.side.peer) ∧
           IsApp (commitMessage w k cfg c s m p).read.epoch)) := by
-  obtain ⟨_, _, _, _, _, e6⟩ := shape
+  obtain ⟨_, _, _, _, _, e6, _⟩ := shape
   simp only [PastHello, EarlyPhase, commitMessage_phase, commitR_suite, commit_hash', commit_read]
     at past ⊢
   simp only [IsApp, PostServer] at e6
@@ -345,12 +355,12 @@ set_option maxHeartbeats 4000000 in
 theorem commit_shape {c : State} {s : Side} {m : Body} {p : Phase}
     (order : nextPhase w c s m = some p) (shape : ReadShape cfg c) :
     ReadShape cfg (commitMessage w k cfg c s m p) := by
-  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := shape
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := shape
   simp only [ReadShape, commitMessage_phase, commit_read, commitR_earlyRead, commitR_serverFinished,
-    commitR_clientFinished, IsApp, PostServer] at e6 ⊢
+    commitR_clientFinished, IsApp, PostServer, PastHello, EarlyPhase] at e6 e7 ⊢
   simp only [PostServer] at e4
   cases hside : cfg.side <;> cases m <;> cases s <;> cases hph : c.phase <;>
-    simp [nextPhase, hph, hside] at order e3 e4 e5 e6 ⊢
+    simp [nextPhase, hph, hside] at order e3 e4 e5 e6 e7 ⊢
   all_goals (try (obtain ⟨_, _, rfl⟩ := order)); (try (obtain ⟨_, rfl⟩ := order)); (try subst order)
   all_goals (try simp only [applyMessage, installApplication, installEarly, installHandshake,
     setTraffic, startResponse])
