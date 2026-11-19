@@ -262,6 +262,16 @@ package tlsSpec where
 @[default_target] lean_lib TlsKeyStability
 @[default_target] lean_lib TlsKeyStabilityRun
 
+-- Key stability, write side (fork C).
+@[default_target] lean_lib TlsKeyStabilityWrite
+@[default_target] lean_lib TlsKeyStabilityWriteRun
+
+-- Decision 1: every reachable state fits the machine integers (fork C).
+@[default_target] lean_lib TlsMachineFits
+
+-- Check 1: the secrets (fork C).
+@[default_target] lean_lib TlsSecretBytes
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
@@ -270,3 +280,30 @@ package tlsSpec where
 
 -- Fable's client-window record invariant.
 @[default_target] lean_lib TlsClientRecords
+
+-- Fable's client-window record budget (`ClientRecordsInv`).
+@[default_target] lean_lib TlsClientBudget
+
+-- Fable's `client_flight_enabled`: the client's last flight goes out.
+@[default_target] lean_lib TlsClientFlight
+
+-- Witnesses for `client_flight_enabled` on `mainAuthRun`.
+@[default_target] lean_lib TlsClientFlightWitness
+
+-- RFC 8446 4.5: a client with accepted early data holds and writes under the early key.
+@[default_target] lean_lib TlsEarlyWrite
+
+-- Crypto services whose record protection depends on the key; the early-data codec.
+@[default_target] lean_lib TlsKeyedCrypto
+
+-- earlyRun: a server that accepts early data, over keyedCrypto.
+@[default_target] lean_lib TlsEarlyRunExample
+
+-- The refusal on earlyRun: a handshake-key record while early data is read.
+@[default_target] lean_lib TlsEarlyRefusalExample
+
+-- earlyRun meets KeysAgree on keys written by value.
+@[default_target] lean_lib TlsEarlyKeysExample
+
+-- earlyClientRun: a client that sends early data and cancels.
+@[default_target] lean_lib TlsEarlyClientExample

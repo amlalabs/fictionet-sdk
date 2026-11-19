@@ -189,8 +189,12 @@ theorem Step.clock_lt {c d : State} {input : Input} {effects : List Effect}
     rw [step.clock]
     exact before
 
-theorem Config.fits_of_zero {cfg : Config} (zero : cfg.startTimeMs = 0) : cfg.Fits :=
-  ⟨by rw [zero]; unfold clockLimit; omega⟩
+/-- A configuration that starts its clock at 0, has no early-data skip
+budget, and whose PSKs allow no early data fits the machine limits. -/
+theorem Config.fits_of_zero {cfg : Config} (zero : cfg.startTimeMs = 0)
+    (skip : cfg.earlySkipLimit = 0) (early : ∀ p ∈ cfg.psks, p.earlyLimit = 0) : cfg.Fits :=
+  ⟨by rw [zero]; unfold clockLimit; omega, by rw [skip]; unfold counterLimit; omega,
+    fun p mem => by rw [early p mem]; unfold counterLimit; omega⟩
 
 /-- Decision 1: a reachable endpoint's clock is below 2^64. -/
 theorem reachable_clock (fits : cfg.Fits) {e : Endpoint} (reach : Reachable w k cfg e) :
@@ -267,10 +271,13 @@ section Witnesses
 
 open HandshakeExample
 
-theorem config_fits : config.Fits := Config.fits_of_zero rfl
-theorem pskConfig_fits : pskConfig.Fits := Config.fits_of_zero rfl
-theorem certConfig_fits : certConfig.Fits := Config.fits_of_zero rfl
-theorem postConfig_fits : postConfig.Fits := Config.fits_of_zero rfl
+theorem config_fits : config.Fits := Config.fits_of_zero rfl rfl (by simp [config])
+theorem pskConfig_fits : pskConfig.Fits :=
+  Config.fits_of_zero rfl rfl (by simp [pskConfig, externalPsk])
+theorem certConfig_fits : certConfig.Fits :=
+  Config.fits_of_zero rfl rfl (by simp [certConfig, serverConfig, config])
+theorem postConfig_fits : postConfig.Fits :=
+  Config.fits_of_zero rfl rfl (by simp [postConfig, config])
 
 /-- The horizon: 584 million years of milliseconds fit below the limit. -/
 example : 584000000 * (365 * 24 * 60 * 60 * 1000) < clockLimit := by decide

@@ -2495,9 +2495,19 @@ gives the clock no range (section 4.2.11.1 measures ticket age in
 milliseconds). This is the engine's limit. -/
 def clockLimit : Nat := 2 ^ 64
 
+/-- Decision 1: the engine's byte counters (early data sent, received and
+skipped) are 64-bit machine integers. RFC 8446 section 4.2.10 bounds early
+data by `max_early_data_size`, a uint32 in a ticket; section 4.2.10's skip
+budget is the engine's own. -/
+def counterLimit : Nat := 2 ^ 64
+
 /-- Machine limits on the configuration (decision 1). -/
 structure Config.Fits (cfg : Config) : Prop where
   startTime : cfg.startTimeMs < clockLimit
+  /-- The early-data skip budget fits the skip counter. -/
+  earlySkip : cfg.earlySkipLimit < counterLimit
+  /-- Each configured PSK's early-data limit fits the early-data counters. -/
+  earlyLimits : ∀ p ∈ cfg.psks, p.earlyLimit < counterLimit
 
 inductive Input where
   | record (wire : Bytes)
