@@ -5,8 +5,8 @@ import IpRustStarts
 `valid_spec`: the translated `config.valid c S Q F H` returns `true` exactly when
 `conf c Q S F H` meets `IpSpec.Config.Valid`, and `new_starts` puts it together
 with `new_related`: the constructor gives an engine related to the spec's
-start state exactly when the configuration is valid (and the clock is below
-2^62), and otherwise refuses. -/
+start state exactly when the configuration is valid and every table has at
+most `END` rows, at every 64-bit clock, and otherwise refuses. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -458,7 +458,7 @@ theorem valid_spec (c : config.Config) (Q S F H : Usize) :
 
 /-- The constructor starts in the spec's start state: it returns normally on
 every configuration and clock; it gives an engine exactly when the
-configuration is valid, the clock is below 2^62 and no table has more than
+configuration is valid and no table has more than
 `END` rows, and that engine is the spec's start state
 `IpSpec.Interface.start`, which is `IpSpec.Initial`. -/
 theorem new_starts {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buffer B Draft)
@@ -468,40 +468,31 @@ theorem new_starts {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buffe
       | some s => s.config = c ∧
           IpSpec.Initial (conf c Q S F H) (IpSpec.Interface.start (conf c Q S F H) now.val) ∧
           Rel bytes s (IpSpec.Interface.start (conf c Q S F H) now.val)
-      | none => ¬ ((conf c Q S F H).Valid ∧ now.val < 2 ^ 62 ∧
+      | none => ¬ ((conf c Q S F H).Valid ∧
           Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow) := by
   obtain ⟨b, hb, hiff⟩ := valid_spec c Q S F H
   cases b with
   | true =>
-    by_cases early : now.val < 2 ^ 62
-    · by_cases small : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
-      · obtain ⟨s, hs, cfg, rel⟩ := new_related bytes inst Q S F H c now hb (hiff.mp rfl) early small
-        exact ⟨some s, hs, cfg, IpSpec.Interface.start_initial _ (hiff.mp rfl) _, rel⟩
-      · refine ⟨none, ?_, fun h => small h.2.2⟩
-        unfold engine.Ip.new
-        rw [hb, bind_ok]
-        have late : ¬ now ≥ 4611686018427387904#u64 := by
-          intro h; have := (UScalar.le_equiv _ _).mp h; simp at this; omega
-        simp only [↓reduceIte, time_limit, late]
-        by_cases q : Q > types.END
-        · simp [q]
-        · by_cases s : S > types.END
-          · simp [q, s]
-          · have f : F > types.END := by
-              have hq : Q.val ≤ endRow := by
-                have := (UScalar.le_equiv _ _).mp (not_lt.mp q); rw [end_val] at this; exact this
-              have hs : S.val ≤ endRow := by
-                have := (UScalar.le_equiv _ _).mp (not_lt.mp s); rw [end_val] at this; exact this
-              apply (UScalar.lt_equiv _ _).mpr
-              rw [end_val]
-              omega
-            simp [q, s, f]
-    · refine ⟨none, ?_, fun h => early h.2.1⟩
+    by_cases small : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
+    · obtain ⟨s, hs, cfg, rel⟩ := new_related bytes inst Q S F H c now hb (hiff.mp rfl) small
+      exact ⟨some s, hs, cfg, IpSpec.Interface.start_initial _ (hiff.mp rfl) _, rel⟩
+    · refine ⟨none, ?_, fun h => small h.2⟩
       unfold engine.Ip.new
       rw [hb, bind_ok]
-      have late : now ≥ 4611686018427387904#u64 :=
-        (UScalar.le_equiv _ _).mpr (by simp; omega)
-      simp [time_limit, late]
+      simp only [↓reduceIte]
+      by_cases q : Q > types.END
+      · simp [q]
+      · by_cases s : S > types.END
+        · simp [q, s]
+        · have f : F > types.END := by
+            have hq : Q.val ≤ endRow := by
+              have := (UScalar.le_equiv _ _).mp (not_lt.mp q); rw [end_val] at this; exact this
+            have hs : S.val ≤ endRow := by
+              have := (UScalar.le_equiv _ _).mp (not_lt.mp s); rw [end_val] at this; exact this
+            apply (UScalar.lt_equiv _ _).mpr
+            rw [end_val]
+            omega
+          simp [q, s, f]
   | false =>
     refine ⟨none, ?_, fun h => Bool.noConfusion (hiff.mpr h.1)⟩
     unfold engine.Ip.new
