@@ -97,7 +97,7 @@ def host.TcpHost.new
         let o1 ← if config.recovery
                    then ok (some host.QUIET)
                    else ok none
-        let a := Array.repeat 6#usize 0#u64
+        let a := Array.repeat 8#usize 0#u64
         ok (some
           {
             ip,

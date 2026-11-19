@@ -895,3 +895,52 @@ fn a_call_without_room_stays_with_the_host_until_taken() {
         assert!(data(&mut a, &pair).ends_with(b"kept"));
     });
 }
+
+type Small = TcpHost<Net, Buf, 8, 2, Heap, 4, 8, 32, 129, 8192, 128, 48, 32, 48>;
+
+#[test]
+fn a_syn_without_a_free_row_is_dropped_not_reset() {
+    big(|| {
+        let mut entropy = Stream::new([20; 32]);
+        let net = Net {
+            local: std::vec![B],
+        };
+        let mut b: Box<Small> =
+            Box::new(Small::new(config(), net, settings(), &mut entropy).expect("valid"));
+        let mut one = One(Some(Command::Bind {
+            address: None,
+            port: 80,
+            backlog: 8,
+        }));
+        let _ = SM::<Command<Buf>>::step(&mut *b, Time(0), &mut one);
+        assert!(matches!(
+            Source::<Answer>::next(&mut *b),
+            Some(Answer::Bound { result: Ok(_), .. })
+        ));
+        for k in 0..3u16 {
+            let mut feed = Feed(VecDeque::from([from(
+                A,
+                4000 + k,
+                B,
+                80,
+                peer(10 * u32::from(k), None, flags::SYN, &[]),
+            )]));
+            let _ = SM::<IpInput<Buf>>::step(&mut *b, Time(0), &mut feed);
+        }
+        assert_eq!(b.connections(), 2);
+        let mut resets = 0;
+        let mut syn_acks = 0;
+        while let Some(IpOutput::Send { request, .. }) = Source::<IpOutput<Buf>>::next(&mut *b) {
+            if let Request::Send(o) = request {
+                if o.segment.flags & flags::RST != 0 {
+                    resets += 1;
+                }
+                if o.segment.flags & flags::SYN != 0 {
+                    syn_acks += 1;
+                }
+            }
+        }
+        assert_eq!((syn_acks, resets), (2, 0));
+        assert_eq!(b.drops(DropReason::Full), 1);
+    });
+}

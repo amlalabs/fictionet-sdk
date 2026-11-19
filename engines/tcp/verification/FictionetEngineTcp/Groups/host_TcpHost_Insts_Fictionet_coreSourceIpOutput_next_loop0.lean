@@ -69,7 +69,7 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop0
     (Option fictionet_core.endpoints.Advice) × (Option (host.SocketPair ×
     (types.Command B))) × (Option (host.SocketPair × Std.Usize)) ×
     (fictionet_core.queue.Queue Std.Usize M) × (Option fictionet_core.Time) ×
-    (Option Std.U64) × (Array Std.U64 6#usize))
+    (Option Std.U64) × (Array Std.U64 8#usize))
   := do
   if left > 0#usize
   then
@@ -161,7 +161,7 @@ def host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next_loop1
     (Option fictionet_core.endpoints.Advice) × (Option (host.SocketPair ×
     (types.Command B))) × (Option (host.SocketPair × Std.Usize)) ×
     (fictionet_core.queue.Queue Std.Usize M) × (Option fictionet_core.Time) ×
-    (Option Std.U64) × (Array Std.U64 6#usize))
+    (Option Std.U64) × (Array Std.U64 8#usize))
   := do
   if left > 0#usize
   then
