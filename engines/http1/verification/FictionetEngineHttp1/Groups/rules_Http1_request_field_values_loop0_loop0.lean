@@ -5,11 +5,10 @@ public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_field
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_fields
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
-public import FictionetEngineHttp1.Groups.fields_at
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_lower
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.Http1_octets
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,11 +37,15 @@ def rules.Http1.request_field_values_loop0_loop0
   let i := Slice.len value
   if j < i
   then
-    let i1 ← fields.at value j
-    let i2 ← lift (UScalar.cast .U8 i1)
-    let values1 ← alloc.vec.Vec.push values i2
-    let j1 ← j + 1#usize
-    rules.Http1.request_field_values_loop0_loop0 values1 value j1
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) value
+        j
+    match o with
+    | none => ok values
+    | some byte =>
+      let values1 ← alloc.vec.Vec.push values byte
+      let j1 ← j + 1#usize
+      rules.Http1.request_field_values_loop0_loop0 values1 value j1
   else ok values
 partial_fixpoint
 
