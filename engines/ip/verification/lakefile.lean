@@ -179,6 +179,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustSendMixed
 @[default_target] lean_lib IpRustSendFragments4
 @[default_target] lean_lib IpRustSend6
+@[default_target] lean_lib IpRustReassembly6
 @[default_target] lean_lib IpRustFrame
 @[default_target] lean_lib IpRustEngine
 @[default_target] lean_lib IpRustObligations
@@ -187,5 +188,4 @@ package ipSpec where
 -- the shared Admission keyed rows, and their equivalence with them. Nothing
 -- imports it.
 @[default_target] lean_lib IpHistoryEquivalence
-@[default_target] lean_lib IpRustEmit4
 @[default_target] lean_lib IpRustProbe4

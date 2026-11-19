@@ -3288,6 +3288,29 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | tickFull (s now) (later : s.now ≤ now)
       (full : ¬ ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧ after.Fits cfg) :
       Transition cfg s (.tick now) (s.expire cfg now)
+  /-- A finished IPv4 datagram the host has no room for. Some reassembly the
+  RFCs allow (`Reassembles`, `ReassemblyEcn`) has a result whose handling
+  fits no budget or table, so the host discards the datagram and frees its
+  reassembly resources: RFC 791 3.2 step (16) frees them, and RFC 1122
+  3.2.2.3 names "a shortage of reassembly buffers or other resources" as a
+  reason to discard. No ICMP error, as for `Receive4.full`. The successor
+  only removes a reassembly, so it fits whenever the state before did. -/
+  | finishFull4 (s middle p b g n z out code) (ok : WellFormed4 p)
+      (addressed : Addressed4 cfg p b) (clean : Clean4 p)
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
+      (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
+      (room : Available cfg s (key4 p))
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
+      (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
+      (sized : z.header.length + n ≤ limit4 cfg)
+      (reassembled : Reassembles
+        (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments n out)
+      (ecn : ReassemblyEcn
+        (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments code)
+      (dispatch : Dispatch4 cfg (reassembledEcn4 z.header n code) out true z.reportable
+        z.invoking (s.put (key4 p) none) middle)
+      (full : ¬ ∃ after, IcmpDrain cfg middle after ∧ after.Fits cfg) :
+      Transition cfg s (.packet4 p b) ((s.put (key4 p) none).drop .capacity p)
   | portUnreachable4 (s after p b d i) (valid : WellFormed4 p ∧ Addressed4 cfg p b)
       (context : s.delivered[i]? = some d ∧ d.ipv6 = false ∧ d.invoking = datagram4 p)
       (handled : IcmpDrain cfg
@@ -3416,7 +3439,10 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
           recent := s.recent ++ [(Key.v4 req.source req.destination req.protocol id, s.now + cfg.mdl)]
           sent := s.record cfg false packets }
+  /-- RFC 8200 4.5: a source fragments "a packet that is too large to fit in
+  the MTU of the path"; one that fits goes whole (`send6`). -/
   | sendFragments6 (s req id packets hop routes) (family : req.ipv6 = true)
+      (large : emtuS6 cfg s req.source req.destination < 40 + req.payload.length)
       (valid : Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req)
       (nd : req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137))
       (assured : 1500 < 40 + req.payload.length →
@@ -4119,6 +4145,7 @@ theorem transition_fresh {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {m 
   | tickFull =>
       rename_i later _
       exact fresh_expire fresh later
+  | finishFull4 => exact fresh_of_keeps valid fresh (keeps_drop (keeps_put_none _ _) _ _)
   | portUnreachable4 =>
       rename_i p b d i validity context handled
       have base : Keeps s ((s.forgetDelivery i).report d.reportable
@@ -4271,6 +4298,7 @@ theorem transition_distinct {cfg : Config} {s s' : Machine} {m : Message}
       rw [SlotsDistinct, icmpDrain_slots handled]
       exact distinct_filter (fun e => !due cfg _ e) rfl d
   | tickFull => exact distinct_filter (fun e => !due cfg _ e) rfl d
+  | finishFull4 => exact distinct_of_slots rfl (distinct_put _ _ _ d)
   | portUnreachable4 =>
       rename_i handled
       exact distinct_of_slots ((icmpDrain_slots handled).trans
@@ -5572,6 +5600,7 @@ theorem shortRecordRoute_not_delivered {after : Machine}
     unfold Addressed4
     decide +kernel
   cases taken
+  case finishFull4 => exact absurd ‹Clean4 shortRecordRoute› dirty
   rename_i middle received drained
   cases received <;> try contradiction
   all_goals try
