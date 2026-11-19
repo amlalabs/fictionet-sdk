@@ -509,7 +509,8 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         fun _ => by simp [tcbOf, tcb]⟩, by simp [tcbOf, tcb], by simp [tcbOf, tcb],
         by simp [TcpSpec.Tcb.IssBelow, tcbOf, tcb, state, TcpSpec.holdsSequence],
         by simp [TcpSpec.Tcb.SackSafe, TcpSpec.Tcb.HistOk, TcpSpec.Tcb.DeferredNoSack,
-          tcbOf, base, tcb]⟩
+          tcbOf, base, tcb],
+        by simp [TcpSpec.Tcb.DeferredMore, tcbOf, base, tcb]⟩
     case wf =>
       rw [tcbEq]
       refine ⟨⟨(by simp [tcbOf, base]), (by simp [tcbOf, base])⟩,
