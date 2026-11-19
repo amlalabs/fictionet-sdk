@@ -133,7 +133,7 @@ theorem update_recent_mid (W : World B S)
           simp only [newerSpec] at hc'
           simp only [hc', ↓reduceIte]
           exact mid_tcb mid { r with tsRecent := by simp [r.now], lastPeerTimestamp := rfl }
-            (by constructor <;> rfl)
+            (by constructor <;> rfl) (SendCursor.keep (by constructor <;> rfl) fun h => h)
       · refine ⟨kept, ?_, ?_⟩
         · refine (congrArg (fun z => z >>= _) (recent_newer s.tcb r ts)).trans ?_
           simp only [bind_tc_ok]
@@ -147,6 +147,7 @@ theorem update_recent_mid (W : World B S)
             simpa [newerSpec] using hc
           simp only [hc', Bool.false_eq_true, ↓reduceIte]
           exact mid_tcb mid { r with lastPeerTimestamp := rfl } (by constructor <;> rfl)
+            (SendCursor.keep (by constructor <;> rfl) fun h => h)
     · have live_s :
           (s.tcb.timestamps_active && decide ¬(p.flags.val.testBit 2 = true)) = false := by
         rw [hA]; cases h : p.flags.val.testBit 2 <;> simp_all
