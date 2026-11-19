@@ -244,6 +244,14 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           deferred := by
             show [segment id seg] = _
             simp [engineB, engine, deferred1, taken, hview]
+          deferredExact := by
+            intro p hp
+            simp only [engineB, engine, deferred1, taken] at hp
+            have hp' : p = seg := by simpa using hp
+            subst p
+            refine ⟨⟨rfl, rfl, ?_⟩, rfl, rfl⟩
+            change 4 ≤ Usize.max
+            scalar_tac
           retained := rfl
           retainedExact := fun _ h => by cases h
           options := rfl

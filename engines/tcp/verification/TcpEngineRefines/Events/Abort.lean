@@ -31,7 +31,7 @@ theorem tell_mid (W : World B S)
     (n : types.Notice B) (room : fx.length < 24) :
     ∃ s', rules.Tcp.tell W.asRef W.asMut W.clone W.services s n = ok s' ∧
       s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [notice W.view n]) :=
-  push_fx_mid W mid (.Notice n) room
+  push_fx_mid W mid (.Notice n) room (by intro p h; cases h)
 
 /-- One error, staged. -/
 theorem fail_mid (W : World B S)
@@ -40,16 +40,16 @@ theorem fail_mid (W : World B S)
     (e : types.Error) (room : fx.length < 24) :
     ∃ s', rules.Tcp.fail W.asRef W.asMut W.clone W.services s e = ok s' ∧
       s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [.error (error e)]) :=
-  push_fx_mid W mid (.Notice (.Error e)) room
+  push_fx_mid W mid (.Notice (.Error e)) room (by intro p h; cases h)
 
 /-- One segment, staged. -/
 theorem emit_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
-    (g : types.Segment B) (room : fx.length < 24) :
+    (g : types.Segment B) (room : fx.length < 24) (built : Built W.view g) :
     ∃ s', rules.Tcp.emit W.asRef W.asMut W.clone W.services s g = ok s' ∧
       s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [.segment (segment W.view g)]) :=
-  push_fx_mid W mid (.Segment g) room
+  push_fx_mid W mid (.Segment g) room (by intro p h; cases h; exact built)
 
 /-! ## The reset ABORT sends -/
 
@@ -58,6 +58,11 @@ def rstSegment (i : U32) : types.Segment B :=
   { seq := i, ack := 0#u32, flags := fictionet_proto_tcp.tcp.flags.RST,
     window := UScalar.cast .U16 (0#u64 &&& 65535#u64), urgent := 0#u16,
     options := absentOptions, payload := emptyPayload }
+
+theorem rst_segment_built (W : World B S) (i : U32) :
+    Built W.view (rstSegment (B := B) i) := by
+  simp [Built, Raw, PayloadExact, rstSegment, absentOptions, emptyPayload, emptyShort,
+    OctetsProofs.length, payload, octets]
 
 theorem rst_message (W : World B S) (i : U32) :
     rules.message W.asRef i none fictionet_proto_tcp.tcp.flags.RST none 0#u64 absentOptions
@@ -150,6 +155,7 @@ theorem reject_mid (W : World B S)
       exact ⟨s3, by rw [reject_some_eq W s syn hs _ ho]; simp only [h1, h2, h3, bind_ok], by simpa [error, notice] using m3⟩
     | some g =>
       obtain ⟨s2, h2, -, m2⟩ := emit_mid W m1 g (by simp)
+        (reset_reply_built W syn g ho)
       obtain ⟨s3, h3, -, m3⟩ := fail_mid W m2 .Refused (by simp)
       obtain ⟨s4, h4, -, m4⟩ := tell_mid W m3 .Reset (by simp)
       exact ⟨s4, by rw [reject_some_eq W s syn hs _ ho]; simp only [h1, h2, h3, h4, bind_ok],
@@ -196,7 +202,7 @@ theorem abort_mid (W : World B S)
         [.segment (TcpSpec.message (seq := TcpSpec.wireSeq t.sndNext) (rst := true)),
           .error .reset, .reset] := by
     obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
-    obtain ⟨s2, h2, -, m2⟩ := emit_mid W m1 (rstSegment i) (by simp)
+    obtain ⟨s2, h2, -, m2⟩ := emit_mid W m1 (rstSegment i) (by simp) (rst_segment_built W i)
     obtain ⟨s3, h3, -, m3⟩ := fail_mid W m2 .Reset (by simp)
     obtain ⟨s4, h4, -, m4⟩ := tell_mid W m3 .Reset (by simp)
     refine ⟨s4, ?_, ?_⟩

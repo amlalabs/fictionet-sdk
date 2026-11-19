@@ -38,7 +38,7 @@ theorem up_rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   rw [hs']
   have b := rel.body
   have f := rel.frame
-  refine ⟨⟨b.tcb, b.window, b.send, b.gather, b.board, b.deferredLen, b.deferredFull, b.deferred,
+  refine ⟨⟨b.tcb, b.window, b.send, b.gather, b.board, b.deferredLen, b.deferredFull, b.deferred, b.deferredExact,
     b.retained, b.retainedExact, b.options, b.sentCapacity, b.clock, b.recvFits, b.sackFits⟩,
     ⟨rel.outlets.ip, xs.tail, held', ?_⟩,
     ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,
@@ -64,7 +64,7 @@ theorem down_rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WO
   rw [hs']
   have b := rel.body
   have f := rel.frame
-  refine ⟨⟨b.tcb, b.window, b.send, b.gather, b.board, b.deferredLen, b.deferredFull, b.deferred,
+  refine ⟨⟨b.tcb, b.window, b.send, b.gather, b.board, b.deferredLen, b.deferredFull, b.deferred, b.deferredExact,
     b.retained, b.retainedExact, b.options, b.sentCapacity, b.clock, b.recvFits, b.sackFits⟩,
     ⟨⟨xs.tail, held', ?_⟩, rel.outlets.user⟩,
     ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,

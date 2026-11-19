@@ -243,6 +243,12 @@ theorem hold_release_mid (W : World B S)
             by_cases h0 : s.deferred_len.val = 0
             · simp [h0, taken]
             · simp [h0]
+          deferredExact := by
+            intro p hp
+            change p ∈ taken a' s.deferred_len at hp
+            rw [htaken] at hp
+            obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+            exact b.deferredExact q hq
           retained := b.retained
           retainedExact := b.retainedExact
           options := b.options

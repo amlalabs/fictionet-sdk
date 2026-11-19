@@ -152,6 +152,7 @@ theorem receive_urgent_mid (W : World B S)
       obtain ⟨i3, hi3, hi3v⟩ := TableProofs.ok_of_spec
         (U64.sub_spec (x := ptr) (y := cons) (by omega))
       obtain ⟨s', hp, -, m'⟩ := push_fx_mid W m (.Notice (.Urgent i3)) room
+        (by intro p h; cases h)
       refine ⟨s', by simp only [hi3, bind_ok, rules.Tcp.tell]; exact hp, ?_⟩
       have : (P - C).toNat = i3.val := by rw [hi3v.1]; omega
       rw [this]

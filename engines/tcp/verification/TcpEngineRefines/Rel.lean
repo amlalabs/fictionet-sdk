@@ -137,6 +137,16 @@ def PayloadExact (view : B → Slice U8) (p : types.Payload B) : Prop :=
   (OctetsProofs.length p.second).val = (octets view p.second).length ∧
   (payload view p).length ≤ Usize.max
 
+/-- A segment before `decorate`: no SACK option yet. -/
+def Raw (p : types.Segment B) : Prop :=
+  p.options.sack_permitted = false ∧ p.options.sack_len.val = 0
+
+/-- A segment as the engine builds it, before `finish_segment` decorates
+it: its payload is exact and it carries no SACK option yet. Every staged
+and every deferred segment is one (`Mid.staged`, `Body.deferredExact`). -/
+def Built (view : B → Slice U8) (p : types.Segment B) : Prop :=
+  PayloadExact view p.payload ∧ Raw p
+
 /-- The engine's connection state, less its outputs, is the spec TCB `t`. -/
 structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (t : TcpSpec.Tcb) : Prop where
@@ -161,6 +171,8 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   is empty; `Mid.released` relates them there. -/
   deferred : t.deferredSegments =
     if s.releasing.val = 0 then (taken s.deferred s.deferred_len).map (segment W.view) else []
+  /-- Every deferred segment is as the engine built it. -/
+  deferredExact : ∀ p ∈ taken s.deferred s.deferred_len, Built W.view p
   retained : t.retainedSyn = s.retained_syn.map (segment W.view)
   /-- The retained SYN's payload is exact (audit D6): a reset answering it
   reads its length (`reset_reply_spec`). -/
@@ -239,7 +251,8 @@ structure Mid (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
   outlets : Outlets W s a
   frame : Frame W s a
   staged : s.fx_len.val ≤ 24 ∧ (∀ o ∈ s.fx.val.take s.fx_len.val, o.isSome) ∧
-    fx = (taken s.fx s.fx_len).map (effect W.view)
+    fx = (taken s.fx s.fx_len).map (effect W.view) ∧
+    ∀ p, rules.Fx.Segment p ∈ taken s.fx s.fx_len → Built W.view p
   /-- `hold_acks(false)` releases every deferred slot at once. -/
   releasing : s.releasing.val = 0 ∨ s.releasing.val = s.deferred_len.val
   released : rel = releasedFx W s
