@@ -327,10 +327,21 @@ theorem field_name_total (names : Slice Str) (nth : Usize) :
       core.slice.index.Usize.get, h]
 
 theorem wires_unit_show_total {V : Type} (VI : view.View V)
-    (names : Slice Str) (nth : Usize) (opens covered : U64)
-    (pos : Usize) (bytes : Slice U8) (output : V) :
-    Tuple.Insts.Fictionet_codecLayoutWiresTuple.«show» VI () names nth
-      opens covered pos bytes output = ok output := rfl
+    (fields : layout.FieldPlace) (pos : Usize) (bytes : Slice U8) (output : V) :
+    Tuple.Insts.Fictionet_codecLayoutWiresTuple.«show» VI () fields pos bytes output =
+      ok output := rfl
+
+/-- The place of the field after the one `fields` is at. -/
+theorem field_place_next (fields : layout.FieldPlace) :
+    ∃ openRest coveredRest,
+      fields.opens >>> 1#i32 = ok openRest ∧ fields.covered >>> 1#i32 = ok coveredRest ∧
+      layout.FieldPlace.next fields =
+        ok { fields with nth := core.num.Usize.saturating_add fields.nth 1#usize,
+                         opens := openRest, covered := coveredRest } := by
+  obtain ⟨openRest, hopenRest, -⟩ := shr_one fields.opens
+  obtain ⟨coveredRest, hcoveredRest, -⟩ := shr_one fields.covered
+  exact ⟨openRest, coveredRest, hopenRest, hcoveredRest,
+    by simp [layout.FieldPlace.next, lift, hopenRest, hcoveredRest]⟩
 
 /-- A lawful field and lawful tail give a total pair viewer. -/
 theorem wires_pair_show_total {W Value Er P Em C R Values V : Type}
@@ -340,44 +351,45 @@ theorem wires_pair_show_total {W Value Er P Em C R Values V : Type}
     (hcovered : ∀ c, ∃ size, WI.covered vs c = ok size)
     (hfield : ∀ nm pos bytes output, ∃ next,
       LW.«show» VI v nm pos bytes output = ok next)
-    (htail : ∀ names nth opens covered pos bytes output, ∃ next,
-      WI.«show» VI vs names nth opens covered pos bytes output = ok next)
-    (names : Slice Str) (nth : Usize) (opens covered : U64)
-    (pos : Usize) (bytes : Slice U8) (output : V) :
+    (htail : ∀ fields pos bytes output, ∃ next,
+      WI.«show» VI vs fields pos bytes output = ok next)
+    (fields : layout.FieldPlace) (pos : Usize) (bytes : Slice U8) (output : V) :
     ∃ next,
       (Pair.Insts.Fictionet_codecLayoutWiresPair LW WI).«show» VI
-        (v, vs) names nth opens covered pos bytes output = ok next := by
-  obtain ⟨nm, hname⟩ := field_name_total names nth
+        (v, vs) fields pos bytes output = ok next := by
+  obtain ⟨nm, hname⟩ := field_name_total fields.names fields.nth
   obtain ⟨size, hs⟩ := hsize
-  obtain ⟨openRest, hopenRest, -⟩ := shr_one opens
-  obtain ⟨coveredRest, hcoveredRest, -⟩ := shr_one covered
-  have hbit : (opens &&& 1#u64).val = opens.val % 2 := by
-    simp [UScalar.val_and, Nat.and_one_is_mod]
-  by_cases opened : opens &&& 1#u64 ≠ 0#u64
+  obtain ⟨openRest, coveredRest, -, -, hnextPlace⟩ := field_place_next fields
+  let rest : layout.FieldPlace :=
+    { fields with nth := core.num.Usize.saturating_add fields.nth 1#usize,
+                  opens := openRest, covered := coveredRest }
+  by_cases opened : fields.opens &&& 1#u64 ≠ 0#u64
   · obtain ⟨length, hlength⟩ := hcovered coveredRest
-    have hodd : opens.val % 2 = 1 := by
-      have nonzero : (opens &&& 1#u64).val ≠ 0 := by
+    have hodd : fields.opens.val % 2 = 1 := by
+      have nonzero : (fields.opens &&& 1#u64).val ≠ 0 := by
         intro hz
         apply opened
         apply UScalar.eq_of_val_eq
         simpa using hz
+      have hbit : (fields.opens &&& 1#u64).val = fields.opens.val % 2 := by
+        simp [UScalar.val_and, Nat.and_one_is_mod]
       omega
     let sp : parse.Span :=
       { start := pos, «end» := core.num.Usize.saturating_add pos size }
     obtain ⟨fieldOutput, hview⟩ := hVI.field output nm sp
       (.Number (UScalar.cast .U128 length))
-    obtain ⟨next, hnext⟩ := htail names (core.num.Usize.saturating_add nth 1#usize)
-      openRest coveredRest (core.num.Usize.saturating_add pos size) bytes fieldOutput
+    obtain ⟨next, hnext⟩ := htail rest (core.num.Usize.saturating_add pos size) bytes fieldOutput
     refine ⟨next, ?_⟩
-    simp [Pair.Insts.Fictionet_codecLayoutWiresPair.show, hname, hs, lift,
-      hodd, hcoveredRest, hlength, layout.span_at, sp, hview, hopenRest, hnext]
+    simp [Pair.Insts.Fictionet_codecLayoutWiresPair.show, hname, hs, lift, hnextPlace,
+      hodd, hlength, layout.span_at, sp, hview]
+    exact hnext
   · obtain ⟨fieldOutput, hfieldOutput⟩ := hfield nm pos bytes output
-    have heven : opens.val % 2 = 0 := by simpa using opened
-    obtain ⟨next, hnext⟩ := htail names (core.num.Usize.saturating_add nth 1#usize)
-      openRest coveredRest (core.num.Usize.saturating_add pos size) bytes fieldOutput
+    have heven : fields.opens.val % 2 = 0 := by simpa using opened
+    obtain ⟨next, hnext⟩ := htail rest (core.num.Usize.saturating_add pos size) bytes fieldOutput
     refine ⟨next, ?_⟩
-    simp [Pair.Insts.Fictionet_codecLayoutWiresPair.show, hname, hs, lift,
-      heven, hfieldOutput, hopenRest, hcoveredRest, hnext]
+    simp [Pair.Insts.Fictionet_codecLayoutWiresPair.show, hname, hs, lift, hnextPlace,
+      heven, hfieldOutput]
+    exact hnext
 
 #print axioms u8_shifted
 #print axioms int16_shifted
@@ -389,6 +401,7 @@ theorem wires_pair_show_total {W Value Er P Em C R Values V : Type}
 #print axioms int16_show_total
 #print axioms field_name_total
 #print axioms wires_unit_show_total
+#print axioms field_place_next
 #print axioms wires_pair_show_total
 
 /-- An `Int<u32, E>` field is four bytes. -/

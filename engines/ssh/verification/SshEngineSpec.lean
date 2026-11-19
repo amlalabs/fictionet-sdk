@@ -31,7 +31,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7, 7.1 | Process the correct optimistic guess; silently discard exactly the next packet for a wrong guess | `wrongGuess`, `receiveKexinit`, `receive` |
 | 4253 7, 7.1 | Run the correct exchange after a discarded guess | `receiveDh`, `EngineStep.flushTransport`, `ConformingRun` |
 | 4253 7.1 | Nonempty algorithm lists contain valid names in preference order; first is the guess | `offerValid`, `Codec.messageSendValid`, `Ssh.KexInit.SendValid`, `negotiate` |
-| 4253 7.1 | Generate a random cookie | `Crypto.cookie`, `Config.Valid`, `freshOffer` |
+| 4253 7.1 | Generate a random cookie | `Crypto.cookie`, `Config.connection`, `draw_indices_distinct`, `Config.Valid`, `freshOffer` |
 | 4253 7.1 | Choose the first suitable common client key exchange and host key; disconnect on failure | `negotiate`, `receiveKexinit`, `offerValid` |
 | 4253 7.1 | Choose first common client cipher, MAC and compression separately for both directions; disconnect on failure | `firstCommon`, `negotiate`, `receiveKexinit` |
 | 4253 7.1 | first_kex_packet_follows states whether a guessed packet follows | `freshOffer`, `wrongGuess`, `receiveKexinit` |
@@ -41,7 +41,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7.2 | Use the exchange hash for the specified K/H/letter/session-id key derivation | `Crypto.sha1`, `deriveKey`, `deriveMaterial` |
 | 4253 7.2 | Take key bytes from hash beginning; extend long keys | `deriveKey`, `extendKey` |
 | 4253 7.3 | Switch send keys after sending NEWKEYS, receive keys after receiving it | `emit`, `sentEffects`, `receiveNewkeys` |
-| 4253 8 | Do not send or accept DH values outside 1 through p-1 | `receiveDh`, `Crypto.exponent`, `Config.Valid` |
+| 4253 8 | Do not send or accept DH values outside 1 through p-1 | `receiveDh`, `Crypto.exponent`, `Crypto.modPow`, `Config.Valid` |
 | 4253 8 | Apply the signature to H, not its unhashed input | `receiveDh`, `exchangeFields`, `Crypto.sign` |
 | 4253 9 | Respond to a new KEXINIT, preserve the server role | `receiveKexinit`, `beginExchange`, `ConformingRun` |
 | 4253 10 | Reject unsupported/forbidden services by disconnecting; otherwise send SERVICE_ACCEPT | `process`, `flushService`, `ConformingRun` |
@@ -66,7 +66,10 @@ The protocol table gives each underlying wire requirement in detail.
 | 4252 9 | Verify host key belongs to named host, user login permission and signature | `authenticate`, `Config.hostKeyBelongs`, `Config.hostLoginAllowed`, `Crypto.verify` |
 | 4254 4 | Respond to global requests appropriately, in request order | `answerGlobal`, `forwardResult`, `flushService`, `ConformingRun` |
 | 4254 4 | Reply in order within each channel | `answerRequest`, `closeChannel`, `State.requestsIn` |
+| 4254 4, 5.4 | An answer applies to the request the application was shown; a full queue waits | `requestFull`, `EngineStep.process` |
 | 4254 5.1 | Unknown channel type fails with reason three | `receiveOpen` |
+| 4254 5.1 | Resource shortage fails with reason four | `channelRoom`, `Config.channelLimit`, `receiveOpen` |
+| 4254 5.2, 6.6 | Received data waits for the application at a held-segment bound | `bufferFull`, `Config.bufferLimit`, `EngineStep.process` |
 | 4254 5.2 | Support windows through 2^32-1, never increase above it | `windowLimit`, `receiveChannel`, `EngineStep.grantWindow`, `ByteStream.Credit.grant` |
 | 4254 5.2 | Advertised maximum fits receive transport; generated data fits send transport | `Config.Valid`, `Codec.channelAdvertisementFits`, `EngineStep.sendData`, `EngineStep.splitData` |
 | 4254 5.3 | Return CLOSE on receiving CLOSE unless already sent | `receiveClose`, `closeChannel`, `flushService`, `ConformingRun` |
@@ -280,10 +283,18 @@ structure Crypto where
   sha1 : List Field → Bytes
   sign : Bytes → Bytes → Bytes → Bytes
   verify : Bytes → Bytes → List Field → Bytes → Bool
-  cookie : Nat → Bytes
+  /-- RFC 4253 section 7.1: the cookie of draw `index` of connection `connection`.
+  Draws of different connections have different indices (`Config.connection`). -/
+  cookie : Nat → Nat → Bytes
   /-- RFC 4254 section 6.3.1: fresh random fake cookie, already hex encoded. -/
-  fakeX11Cookie : Nat → Bytes
-  exponent : Nat → Nat → Nat
+  fakeX11Cookie : Nat → Nat → Bytes
+  /-- RFC 4253 section 8: the exponent y of draw `index` of connection `connection`,
+  for the group order q. -/
+  exponent : Nat → Nat → Nat → Nat
+  /-- RFC 4253 section 8: `base ^ exponent mod modulus`, one call to the crypto
+  service. Both DH exponentiations are made through it. -/
+  modPow : Nat → Nat → Nat → Nat
+  modPow_eq : ∀ base exponent modulus, modPow base exponent modulus = base ^ exponent % modulus
 
 /-- RFC 4253 sections 4.2, 7.1, 8; RFC 4254 sections 5.2, 7.1, 8. Canonical protocol
 operations. Size predicates use actual adapter limits/algorithms, not a free packet
@@ -355,6 +366,11 @@ structure Config where
   algorithms : Algorithms
   offer : Nat → KexInit
   crypto : Crypto
+  /-- RFC 4253 sections 7.1 and 8: this connection's index among the server's
+  connections. Every random draw is indexed by the connection and by the
+  connection's own draw counter (`State.randomIndex`), so two connections never
+  use the same index (`draw_indices_distinct`). -/
+  connection : Nat
   codec : Codec
   hostKey : Nat → Bytes → Bytes
   accounts : Bytes → Option Account
@@ -410,12 +426,13 @@ structure Config where
   readyLimit : Nat := 64
   /-- RFC 4254 section 4 and engine policy: pending global decisions and
   our own global calls. Our API is busy at its bound.
-  At capacity the oldest
-  undecided request is refused before the new request is retained, preserving
-  reply order. Trusted configuration does not consume this capacity. -/
+  At capacity processing waits for the application's oldest decision
+  (`requestFull`), so every answer applies to the request it was shown.
+  Trusted configuration does not consume this capacity. -/
   globalLimit : Nat := 32
   /-- RFC 4254 sections 4, 5.4: undecided requests per channel. At
-  capacity refuse the oldest decision in order before retaining another. -/
+  capacity processing waits for the application's oldest decision on that
+  channel (`requestFull`). -/
   requestLimit : Nat := 32
   /-- RFC 4254 section 5.1: channels and pending opens held together, in
   either direction. A peer CHANNEL_OPEN beyond it fails with
@@ -423,6 +440,11 @@ structure Config where
   Previously only the uint32 number space bounded a peer's undecided opens,
   and every later lookup walks this table. -/
   channelLimit : Nat := 32
+  /-- RFC 4254 sections 5.2 and 6.6: received data segments held per
+  channel. The window bounds their bytes, not their count, so one-byte
+  packets could each pin a segment. Processing waits while the oldest
+  packet is data for a channel holding this many; reading frees them. -/
+  bufferLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -440,20 +462,31 @@ def offerValid (c : Config) (epoch : Nat) : Prop :=
   (∀ a ∈ k.macC2S ++ k.macS2C, a ∈ c.algorithms.mac ∧ (Ssh.macAlgOf a).isSome = true) ∧
   (∀ a ∈ k.compC2S ++ k.compS2C, a ∈ c.algorithms.compression ∧ (a = «name» "none" ∨ a = «name» "zlib"))
 
+/-- The documented maximum of every table limit, 2^20 entries. Each limit
+sizes a table the engine lays out once, one slot per entry, so a limit
+the machine cannot address is not a configuration. Trusted growth the
+spec does not bound (a channel's requests awaiting the peer's reply, the
+forwardings) has no such limit. -/
+def Config.TableBounds (c : Config) : Prop :=
+  c.inboxLimit ≤ 1048576 ∧ c.noticeLimit ≤ 1048576 ∧ c.transportLimit ≤ 1048576 ∧
+  c.outputLimit ≤ 1048576 ∧ c.readyLimit ≤ 1048576 ∧ c.globalLimit ≤ 1048576 ∧
+  c.requestLimit ≤ 1048576 ∧ c.channelLimit ≤ 1048576 ∧ c.bufferLimit ≤ 1048576
+
 /-- RFC 4253 sections 4.2, 6-9, RFC 4252 sections 4-9, RFC 4254 section 5.2: every epoch has
 a valid allowed offer; algorithms and host keys may change at rekey, while receive
 advertisements remain valid for live channels. The normalization functions implement RFC
 4252 section 8's conversion to the local password encoding and RFC 4013 normalization at
-the storage boundary. -/
+the storage boundary. RFC 4254 sections 5.1, 5.2 and 6.6: room for at least one channel and
+one received segment, so a local open and a data packet can each be taken. -/
 def Config.Valid (c : Config) : Prop :=
   c.algorithms.Valid ∧ c.codec.identificationValid c.identification = true ∧
   c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
-  (∀ i, (c.crypto.cookie i).length = 16) ∧
-  (∀ i q, 1 < q → 0 < c.crypto.exponent i q ∧ c.crypto.exponent i q < q) ∧
+  (∀ i, (c.crypto.cookie c.connection i).length = 16) ∧
+  (∀ i q, 1 < q → 0 < c.crypto.exponent c.connection i q ∧ c.crypto.exponent c.connection i q < q) ∧
   (∀ fields, (c.crypto.sha1 fields).length = 20) ∧
   (∀ material, 32768 ≤ c.codec.sendPayloadLimit material) ∧
   (∀ epoch i, c.codec.messageSendValid (.kexinit
-    { c.offer epoch with cookie := c.crypto.cookie i, firstKexFollows := false, reserved := 0 }) = true) ∧
+    { c.offer epoch with cookie := c.crypto.cookie c.connection i, firstKexFollows := false, reserved := 0 }) = true) ∧
   c.codec.messageSendValid (.userauthPasswdChangereq c.changePrompt []) = true ∧
   c.codec.encodedSize (.userauthPasswdChangereq c.changePrompt []) ≤ 32768 ∧
   c.codec.channelAdvertisementFits c.receiveMaxPacket = true ∧
@@ -463,7 +496,8 @@ def Config.Valid (c : Config) : Prop :=
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
   0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit ∧
-  c.requestLimit + 1 ≤ c.readyLimit
+  c.requestLimit + 1 ≤ c.readyLimit ∧
+  0 < c.channelLimit ∧ 0 < c.bufferLimit ∧ c.TableBounds
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -647,7 +681,7 @@ def initial (c : Config) : State := { accounts := c.accounts }
 /-- RFC 4253 section 7.1: fresh cookie, configured preference lists, zero reserved, no
 guessed server DH packet (the server needs the client's e). -/
 def freshOffer (c : Config) (s : State) : KexInit :=
-  { c.offer s.sendEpoch with cookie := c.crypto.cookie s.randomIndex, firstKexFollows := false, reserved := 0 }
+  { c.offer s.sendEpoch with cookie := c.crypto.cookie c.connection s.randomIndex, firstKexFollows := false, reserved := 0 }
 
 /-- RFC 4253 sections 7.1, 9: either initial exchange or local rekey. -/
 def beginExchange (c : Config) (s : State) : State :=
@@ -730,7 +764,8 @@ def exchangeFields (c : Config) (s : State) (x : Exchange) (host : Bytes)
     (e f k : Int) : List Field :=
   [.string (s.peerIdentification.map c.codec.identificationBody |>.getD []), .string (c.codec.identificationBody c.identification), .string x.peerPayload, .string (c.codec.kexPayload x.own), .string host, .mpint e, .mpint f, .mpint k]
 
-/-- RFC 4253 section 8: reject out-of-range e; compute f and K, sign H, keep the first H as
+/-- RFC 4253 section 8: reject out-of-range e before any exponentiation; compute f and K
+with the crypto service (`Crypto.modPow`), sign H, keep the first H as
 session identifier, derive all six keys, and queue NEWKEYS. The exchange hash and
 private exponent are not delivered to applications. -/
 def receiveDh (c : Config) (s : State) (e : Int) : State :=
@@ -744,17 +779,28 @@ def receiveDh (c : Config) (s : State) (e : Int) : State :=
       else if s.peerIdentification.isNone then disconnect s 2
       else
         let p := groupPrime n.kex
-        let q := (p - 1) / 2
-        let y := c.crypto.exponent s.randomIndex q
-        let f := (2 ^ y % p : Nat)
-        let k := (e.toNat ^ y % p : Nat)
-        if e < 1 || (p : Int) ≤ e || f < 1 || p ≤ f then disconnect s 3
+        -- The peer's e is checked before any exponentiation.
+        if e < 1 || (p : Int) ≤ e then disconnect s 3
         else
-          let host := c.hostKey s.sendEpoch n.hostKey
-          let h := c.crypto.sha1 (exchangeFields c s x host e f k)
-          let sid := s.sessionId.getD h
-          { s with sessionId := some sid, randomIndex := s.randomIndex + 1, exchange := some { x with material := some (deriveMaterial c.crypto n k h sid) }, transportReady := s.transportReady ++
-              [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] }
+          let q := (p - 1) / 2
+          let y := c.crypto.exponent c.connection s.randomIndex q
+          let f := c.crypto.modPow 2 y p
+          if f < 1 || p ≤ f then disconnect s 3
+          else
+            let k := c.crypto.modPow e.toNat y p
+            let host := c.hostKey s.sendEpoch n.hostKey
+            let h := c.crypto.sha1 (exchangeFields c s x host e f k)
+            let sid := s.sessionId.getD h
+            { s with sessionId := some sid, randomIndex := s.randomIndex + 1, exchange := some { x with material := some (deriveMaterial c.crypto n k h sid) }, transportReady := s.transportReady ++
+                [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] }
+
+/-- RFC 4253 sections 7.1 and 8: every draw (`freshOffer`'s cookie, `receiveDh`'s
+exponent, an X11 fake cookie) is indexed by `(c.connection, s.randomIndex)`, so the
+draws of two connections never share an index. Freshness comes from distinct
+indices, not from distinct values. -/
+theorem draw_indices_distinct {c₁ c₂ : Config} (h : c₁.connection ≠ c₂.connection)
+    (i j : Nat) : (c₁.connection, i) ≠ (c₂.connection, j) :=
+  fun eq => h (Prod.mk.inj eq).1
 
 /-- RFC 4253 sections 7.3, 9: end bookkeeping only after both independent switches.
 Authentication and higher protocol state survive unchanged. -/
@@ -1210,8 +1256,11 @@ def receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool
         | _ => s
 
 /-- RFC 4254 sections 4, 5.4: bound undecided channel requests at their
-failure response. Refuse the oldest decision first to preserve reply order;
-false want-reply produces no response and no refused request takes effect. -/
+failure response. A zero capacity refuses at once; false want-reply produces
+no response and no refused request takes effect. `process` waits before a
+request that would find the queue full (`requestFull`), so a step always
+finds room (`Capacity.Requests.process_never_evicts`); the last branch is
+only there to make the function total. -/
 def queueChannelRequest (c : Config) (s : State) (ch : Channel)
     (reply : Bool) (request : ChanReq) : State :=
   let pending : PendingRequest := ⟨reply, request⟩
@@ -1221,13 +1270,7 @@ def queueChannelRequest (c : Config) (s : State) (ch : Channel)
     { s with
       requestsIn := fun id => if id = ch.localId then s.requestsIn id ++ [pending] else s.requestsIn id,
       notices := s.notices ++ [.request ch.localId request] }
-  else match s.requestsIn ch.localId with
-    | [] => s
-    | oldest :: tail =>
-      { s with
-        requestsIn := fun id => if id = ch.localId then tail ++ [pending] else s.requestsIn id,
-        ready := s.ready ++ requestReply ch.peer oldest.wantReply false,
-        notices := s.notices ++ [.request ch.localId request] }
+  else s
 
 /-- RFC 4254 sections 5-8: process only established channels. Data after EOF or CLOSE and
 overflowing WINDOW_ADJUST are peer errors. Crossed input after our CLOSE is still
@@ -1260,23 +1303,19 @@ def receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) : State
   | .channelFailure _ => receiveRequestReply c s ch false
   | _ => disconnect s 2
 
-/-- RFC 4254 section 4: refuse the oldest undecided request at capacity,
-then retain the new request. The refusal precedes all later replies and a
-false want-reply produces no packet. A zero capacity refuses immediately.
-No forwarding operation is performed by a refusal. -/
+/-- RFC 4254 section 4: retain the request for the application's decision.
+A zero capacity refuses immediately and a false want-reply produces no
+packet. `process` waits before a request that would find the queue full
+(`requestFull`), so a step always finds room
+(`Capacity.Requests.process_never_evicts`); the last branch is only there to
+make the function total. No forwarding operation is performed by a refusal. -/
 def queueGlobal (c : Config) (s : State) (reply : Bool) (request : GlobalReq) : State :=
   let q : PendingGlobal := ⟨reply, request⟩
   if c.globalLimit = 0 then
     { s with ready := s.ready ++ (if reply then [.requestFailure] else []) }
   else if s.globalIn.length < c.globalLimit then
     { s with globalIn := s.globalIn ++ [q], notices := s.notices ++ [.global request] }
-  else match s.globalIn with
-    | [] => s
-    | oldest :: tail =>
-      { s with
-        globalIn := tail ++ [q],
-        ready := s.ready ++ (if oldest.wantReply then [.requestFailure] else []),
-        notices := s.notices ++ [.global request] }
+  else s
 
 /-- RFC 4254 sections 4-7: all higher service messages handled by this engine. Unknown
 requests are queued for an ordered failure, never answered with UNIMPLEMENTED. Other
@@ -1567,7 +1606,7 @@ cookie. The real cookie from the local command stays at the X11 service, which r
 the mapping through its notification queue. -/
 def localRequestValue (c : Config) (s : State) : ChanReq → ChanReq
   | .x11Req single protocol _ screen =>
-      .x11Req single protocol (c.crypto.fakeX11Cookie s.randomIndex) screen
+      .x11Req single protocol (c.crypto.fakeX11Cookie c.connection s.randomIndex) screen
   | r => r
 
 /-- RFC 4254 sections 5.4, 6.3.1: commit an application request in order; cookie replacement
@@ -1579,7 +1618,7 @@ def localRequest (c : Config) (s : State) (ch : Channel) (reply : Bool) (r : Cha
   | .x11Req _ protocol real _ =>
       { s with
         randomIndex := s.randomIndex + 1,
-        notices := s.notices ++ [.x11Cookie ch.localId protocol (c.crypto.fakeX11Cookie s.randomIndex) real]
+        notices := s.notices ++ [.x11Cookie ch.localId protocol (c.crypto.fakeX11Cookie c.connection s.randomIndex) real]
       }
   | _ => s
 
@@ -1599,6 +1638,50 @@ def genericSend : Message → Bool
 processed until the previous request's response has been sent. Other transport traffic
 is always received, including during this pause. -/
 def processEnabled (s : State) : Bool := !s.inbox.isEmpty && !s.auth.busy
+
+/-- RFC 4254 sections 5.2 and 6.6: whether `receiveData` appends `data` to `ch`:
+a confirmed channel that has received neither EOF nor CLOSE, data within its
+maximum packet, and some of it inside the window. -/
+def appendsData (ch : Channel) (data : Bytes) : Bool :=
+  ch.confirmed && !ch.receivedEof && !ch.receivedClose &&
+    decide (data.length ≤ ch.ownMax.toNat) && !(data.take ch.receiveWindow).isEmpty
+
+/-- RFC 4254 sections 5.2 and 6.6: the oldest packet is data `process` would
+append (admitted for the connection service while it is active, `appendsData`)
+to a channel that already holds `bufferLimit` received segments. Processing
+waits until the application reads; the window bounds the bytes, this bounds
+the entries. Data `process` would refuse as a protocol error never waits: its
+disconnect stays enabled. -/
+def bufferFull (c : Config) (s : State) : Bool :=
+  match s.inbox with
+  | p :: _ => p.serviceAllowed && connectionActive s && match p.packet.message with
+    | .channelData id data | .channelExtendedData id _ data => match channel s id with
+      | some ch => appendsData ch data && decide (c.bufferLimit ≤ ch.buffered.length)
+      | none => false
+    | _ => false
+  | [] => false
+
+/-- RFC 4254 sections 4 and 5.4: the oldest packet is a request `process`
+would queue for the application while its queue is full: admitted for the
+connection service while it is active, and either a global request with
+`globalLimit` undecided, or a channel request that is not a notice on a
+confirmed channel that has not received or sent CLOSE, with `requestLimit`
+undecided. Processing waits until the application answers the oldest. The
+application answers by position (`answerGlobal`, `answerRequest`), so
+evicting a request it was shown would let its answer apply to a later
+request it has not seen. A request `process` would refuse as a protocol
+error (not admitted, or for a closed or unconfirmed channel) never waits:
+its disconnect stays enabled. -/
+def requestFull (c : Config) (s : State) : Bool :=
+  match s.inbox with
+  | p :: _ => p.serviceAllowed && connectionActive s && match p.packet.message with
+    | .globalRequest _ _ => decide (0 < c.globalLimit ∧ c.globalLimit ≤ s.globalIn.length)
+    | .channelRequest id _ r => match channel s id with
+      | some ch => !ch.receivedClose && ch.confirmed && !ch.closing && !isNotice r &&
+          decide (0 < c.requestLimit ∧ c.requestLimit ≤ (s.requestsIn id).length)
+      | none => false
+    | _ => false
+  | [] => false
 
 /-- RFC 4253 sections 4, 6, 11.3 and 11.4: admission happens before the next
 packet is pulled from the ordered stream. The packet may be a DEBUG message
@@ -1688,7 +1771,8 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s .transportLost { s with output := [.close], unaccounted := none }
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true)
       (room : transportRoom c s) (serviceRoom : readyBatchRoom c s)
-      (notices : noticeRoom c s) :
+      (notices : noticeRoom c s) (buffers : bufferFull c s = false)
+      (requests : requestFull c s = false) :
       EngineStep c s .process (process c s)
   | rekey (s) (live : s.closed = false) (ours : s.identificationSent = true)
       (idle : s.exchange = none) :

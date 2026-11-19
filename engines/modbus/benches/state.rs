@@ -25,7 +25,7 @@ fn fresh_identifier(bencher: Bencher, pending: &str) {
         16
     };
     let mut wrong = 0u64;
-    Bench::new(bencher).case(pending).run(|| {
+    Bench::new(bencher).steady_state().case(pending).run(|| {
         if black_box(black_box(&table).fresh_tid(black_box(0))) != expected {
             wrong += 1;
         }
@@ -37,7 +37,7 @@ fn fresh_identifier(bencher: Bencher, pending: &str) {
 fn reserve_and_release(bencher: Bencher) {
     let mut table: ClientPending<()> = ClientPending::new();
     let mut released = 0u64;
-    let calls = Bench::new(bencher).run(|| {
+    let calls = Bench::new(bencher).steady_state().run(|| {
         let tid = black_box(&mut table).reserve(0, ()).unwrap();
         if black_box(black_box(&mut table).release(tid)) {
             released += 1;
@@ -58,7 +58,7 @@ fn open_and_close_connection(bencher: Bencher) {
     };
     let mut next = 0;
     let mut cycled = 0u64;
-    let calls = Bench::new(bencher).run(|| {
+    let calls = Bench::new(bencher).steady_state().run(|| {
         let connection = Connection {
             id: next,
             ..template

@@ -42,8 +42,12 @@ def Streams.sendable
   let end3 ← if end2 > i2
                then ok i2
                else ok end2
-  if end3 > next
-  then end3 - next
+  let b ← Array.index_usize self.send_fin_known row
+  let end4 ← if b
+               then ok (core.cmp.impls.OrdU64.min end3 high)
+               else ok end3
+  if end4 > next
+  then end4 - next
   else ok 0#u64
 
 end fictionet_engine_quic_shape

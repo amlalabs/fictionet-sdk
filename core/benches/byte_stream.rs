@@ -40,19 +40,26 @@ fn drain(buffer: &mut Buffer) -> u64 {
 /// TCP-like traffic: one call is two full segments, the pair swapped every
 /// fourth call, the reader draining after each segment.
 #[divan::bench]
-fn normal(bencher: Bencher) {
+fn normal(bencher: Bencher<'_, '_>) {
     let data = [7u8; SEGMENT];
     let mut buffer: Box<Buffer> = Box::new(ReceiveBuffer::new(0));
     let mut taken = 0;
     let mut i = 0u64;
-    let calls = Bench::new(bencher).bytes(2 * SEGMENT).run(|| {
-        let (first, second) = if i % 8 == 0 { (i + 1, i) } else { (i, i + 1) };
-        let _ = black_box(buffer.insert(KEEP, first * SEGMENT as u64, &data));
-        taken += drain(&mut buffer);
-        let _ = black_box(buffer.insert(KEEP, second * SEGMENT as u64, &data));
-        taken += drain(&mut buffer);
-        i += 2;
-    });
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .bytes(2 * SEGMENT)
+        .run(|| {
+            let (first, second) = if i.is_multiple_of(8) {
+                (i + 1, i)
+            } else {
+                (i, i + 1)
+            };
+            let _ = black_box(buffer.insert(KEEP, first * SEGMENT as u64, &data));
+            taken += drain(&mut buffer);
+            let _ = black_box(buffer.insert(KEEP, second * SEGMENT as u64, &data));
+            taken += drain(&mut buffer);
+            i += 2;
+        });
     assert_eq!(taken, calls * 2 * SEGMENT as u64, "every byte was read");
 }
 
@@ -62,11 +69,11 @@ fn normal(bencher: Bencher) {
 /// window repeated under the conflict check, a segment far outside it, then
 /// a fresh window sent twice.
 #[divan::bench]
-fn hostile(bencher: Bencher) {
-    let window = [9u8; N];
+fn hostile(bencher: Bencher<'_, '_>) {
+    let window = vec![9u8; N];
     let mut buffer: Box<Buffer> = Box::new(ReceiveBuffer::new(0));
     let mut taken = 0;
-    let calls = Bench::new(bencher).bytes(2 * N).run(|| {
+    let calls = Bench::new(bencher).steady_state().bytes(2 * N).run(|| {
         let base = buffer.frontier();
         let mut j = N as u64;
         while j > 0 {
@@ -88,12 +95,12 @@ fn hostile(bencher: Bencher) {
 /// window filled once, then each call sends it again whole, as QUIC
 /// retransmissions are.
 #[divan::bench]
-fn retransmit(bencher: Bencher) {
-    let window = [5u8; N];
+fn retransmit(bencher: Bencher<'_, '_>) {
+    let window = vec![5u8; N];
     let mut buffer: Box<Buffer> = Box::new(ReceiveBuffer::new(0));
     assert!(buffer.insert(STRICT, 0, &window[..N - 1]).is_ok());
     let mut accepted = 0u64;
-    let calls = Bench::new(bencher).bytes(N - 1).run(|| {
+    let calls = Bench::new(bencher).steady_state().bytes(N - 1).run(|| {
         if black_box(buffer.insert(STRICT, 0, &window[..N - 1])).is_ok() {
             accepted += 1;
         }
@@ -107,15 +114,15 @@ fn retransmit(bencher: Bencher) {
 }
 
 /// HTTP/2-style flow control. One call is one frame: charged against a
-/// stream and the connection if both allow it, else a WINDOW_UPDATE refills
+/// stream and the connection if both allow it, else a `WINDOW_UPDATE` refills
 /// both.
 #[divan::bench]
-fn credit(bencher: Bencher) {
+fn credit(bencher: Bencher<'_, '_>) {
     let mut conn = Credit::new(65_535);
     let mut stream = Credit::new(65_535);
     let mut sent = 0u64;
     let mut i = 0u64;
-    Bench::new(bencher).run(|| {
+    Bench::new(bencher).steady_state().run(|| {
         let n = black_box(1 + (i % 16_384));
         let held = stream.awaits_positive(false, false);
         if stream.may_send(EmptyEndStream::Blocked, held, n, false) & conn.allows(n) {

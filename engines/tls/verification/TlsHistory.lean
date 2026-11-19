@@ -1151,14 +1151,18 @@ theorem StepL.replays {c d : State} {input : Input} {effects : List Effect} {obs
     exact received.replays ext retryRandom rep running snap
   | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | ignored => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-  | send sent m phase _ running _ _ order checked _ _ chunks =>
+  | send sent m phase _ running _ _ order checked _ _ chunks _ _ _ emit =>
+    refine emit.preserve (fun s => Replays w cfg s _) (fun _ _ h => h.keep ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl) ?_
     have committed := rep.commit ext retryRandom running order checked snap
     exact committed.keep (commit_keeps _ _ _ chunks.same)
       (by rw [commit_failed, commit_failed, (chunks.sameView).failed])
-  | sendFlight planned sent _ _ _ _ running _ _ flight _ =>
+  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ emit =>
+    refine emit.preserve (fun s => Replays w cfg s _) (fun _ _ h => h.keep ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl) ?_
     exact (flight.replays ext retryRandom rep running snap).keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl
+  | flush => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | abortNegotiation _ _ _ _ _ _ abort => exact abort.replays rep snap
   | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | share => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | application d _ _ _ _ _ _ sent =>
     (refine rep.quiet ?_ ?_ snap; rfl; exact (fun f => ⟨(sent.sameView).failed ▸ f, Keeps.write sent.same⟩))

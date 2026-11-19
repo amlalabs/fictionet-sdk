@@ -294,7 +294,7 @@ theorem SentHello.earlyData {w : Codec} {k : Crypto} {cfg : Config} {c : State} 
       (senderPolicy w k cfg supported.records c.nowMs (some ch)) ch identity suite alpn limit := by
   have services := supported.records
   have ext := supported.codecExtensions
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, psksOk, _, _, _, early⟩ := sent
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, psksOk, _, _, _, _, early⟩ := sent
   obtain ⟨o, p, eo, firstId, byId, positive, _, hashS, _⟩ := early ((has_iff _ _).mpr has)
   have each := psksOk o eo
   obtain ⟨_, pat⟩ := offeredPsks_of c.nowMs services eo (fun i x hx => by
@@ -373,11 +373,12 @@ theorem SentHello.clientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c : Sta
     (by simp [handshakeChecks, messageChecks, helloChecks, extChecks])
   have sent' := sent
   obtain ⟨version, _, session, _, suites, noCookie, _, versionsOnly, groupsIn, sigsOk, certSigsOk,
-    sharesOk, _, _, namesOk, bodies, early⟩ := sent'
+    sharesOk, _, _, namesOk, bodies, quicSent, early⟩ := sent'
   have psk := fun o (ho : Tls.OfferedPsksOf ch o) => SentHello.pskOffer supported first checked sent ho
   refine ⟨by rw [version]; rfl, by simpa [Tls.Body.syn] using encodable.1, session, compression,
     suites, ?_, nodup, fun h => pskLast ((has_iff _ _).mpr h), fun e he =>
-    ⟨(bodyValid_ch (bodies e he)).1, (bodyValid_ch (bodies e he)).2, bodies e he⟩, ?_,
+    (bodies e he).imp id (fun b => ⟨(bodyValid_ch b).1, (bodyValid_ch b).2, b⟩),
+    quicSent.trans (has_iff _ _), ?_,
     fun h => ?_, by rw [← has_iff, ← has_iff]; exact groupsShares, fun hw => ?_,
     fun h => (has_iff _ _).mp (pskModes ((has_iff _ _).mpr h)), fun h => ?_,
     fun h => noCookie noRetry ((has_iff _ _).mpr h), fun gs hgs => groupsIn gs (groups_of_proto ext dec hgs),

@@ -7,6 +7,7 @@ public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreOpsTry_trai
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Frame_complete_closure
 public import FictionetProtoX509.Groups.x509_Frame_child
 public import FictionetProtoX509.Groups.x509_Get_note_critical_alt_names_loop
@@ -198,20 +199,68 @@ def x509.Get.close
         let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
         match cf2 with
         | core.ops.control_flow.ControlFlow.Continue _ =>
-          let b1 ←
-            x509.Kind.Insts.CoreCmpPartialEqKind.eq val1.kind
-              x509.Kind.TbsCertificate
-          let i ← lift (val1.flags &&& 4#u8)
-          let i1 ← lift (val1.flags &&& 8#u8)
-          if (b1 && (i != 0#u8)) && (i1 = 0#u8)
-          then ok (core.result.Result.Err x509.Error.Value, self1)
+          let i ← lift (val1.flags &&& 12#u8)
+          let (self2, b1) ←
+            match val1.kind with
+            | x509.Kind.Certificate => ok (self1, false)
+            | x509.Kind.TbsCertificate =>
+              do
+              let b2 ← match i with
+                         | 4#uscalar => ok true
+                         | _ => ok false
+              ok (self1, b2)
+            | x509.Kind.Crl => ok (self1, false)
+            | x509.Kind.TbsCertList => ok (self1, false)
+            | x509.Kind.RevokedCertificate => ok (self1, false)
+            | x509.Kind.AlgorithmIdentifier => ok (self1, false)
+            | x509.Kind.PublicKeyInfo => ok (self1, false)
+            | x509.Kind.Name => ok (self1, false)
+            | x509.Kind.Rdn => ok (self1, false)
+            | x509.Kind.Attribute => ok (self1, false)
+            | x509.Kind.Value => ok (self1, false)
+            | x509.Kind.Time => ok (self1, false)
+            | x509.Kind.Validity => ok (self1, false)
+            | x509.Kind.Extension => ok (self1, false)
+            | x509.Kind.Extensions => ok (self1, false)
+            | x509.Kind.BasicConstraints => ok (self1, false)
+            | x509.Kind.KeyUsage => ok (self1, false)
+            | x509.Kind.ReasonFlags => ok (self1, false)
+            | x509.Kind.ExtendedKeyUsage => ok (self1, false)
+            | x509.Kind.GeneralName => ok (self1, false)
+            | x509.Kind.SubjectAltName => ok (self1, false)
+            | x509.Kind.IssuerAltName => ok (self1, false)
+            | x509.Kind.SubjectKeyIdentifier => ok (self1, false)
+            | x509.Kind.AuthorityKeyIdentifier => ok (self1, false)
+            | x509.Kind.DistributionPoint => ok (self1, false)
+            | x509.Kind.DistributionPointName => ok (self1, false)
+            | x509.Kind.CrlDistributionPoints => ok (self1, false)
+            | x509.Kind.AccessDescription => ok (self1, false)
+            | x509.Kind.AuthorityInfoAccess => ok (self1, false)
+            | x509.Kind.CrlNumber => ok (self1, false)
+            | x509.Kind.CrlReason => ok (self1, false)
+            | x509.Kind.Oid => ok (self1, false)
+            | x509.Kind.Integer => ok (self1, false)
+            | x509.Kind.Bits => ok (self1, false)
+            | x509.Kind.Boolean => ok (self1, false)
+            | x509.Kind.Octets => ok (self1, false)
+            | x509.Kind.Version => ok (self1, false)
+            | x509.Kind.ExplicitVersion => ok (self1, false)
+            | x509.Kind.CertificateExtensions => ok (self1, false)
+            | x509.Kind.CrlExtensions => ok (self1, false)
+            | x509.Kind.Revoked => ok (self1, false)
+            | x509.Kind.GeneralNames => ok (self1, false)
+            | x509.Kind.RelativeName => ok (self1, false)
+            | x509.Kind.OtherValue => ok (self1, false)
+            | x509.Kind.Raw => ok (self1, false)
+          if b1
+          then ok (core.result.Result.Err x509.Error.Value, self2)
           else
             let o2 ← lift (Usize.checked_sub depth 1#usize)
             match o2 with
-            | none => ok (core.result.Result.Ok val1, { self1 with depth })
+            | none => ok (core.result.Result.Ok val1, { self2 with depth })
             | some index =>
               let (s1, to_slice_mut_back) ←
-                lift (Array.to_slice_mut self1.frames)
+                lift (Array.to_slice_mut self2.frames)
               let (o3, get_mut_back) ←
                 core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
                   x509.Frame) s1 index
@@ -220,7 +269,7 @@ def x509.Get.close
                 let s2 := get_mut_back none
                 let a := to_slice_mut_back s2
                 ok (core.result.Result.Err x509.Error.Shape,
-                  { self1 with frames := a, depth })
+                  { self2 with frames := a, depth })
               | some parent =>
                 let (r3, parent1) ← x509.Frame.child parent val1
                 let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
@@ -228,36 +277,36 @@ def x509.Get.close
                 | core.ops.control_flow.ControlFlow.Continue _ =>
                   let s2 := get_mut_back (some parent1)
                   let a := to_slice_mut_back s2
-                  let (r4, self2) ←
-                    x509.Get.keep_algorithm { self1 with frames := a, depth }
+                  let (r4, self3) ←
+                    x509.Get.keep_algorithm { self2 with frames := a, depth }
                       val1 parent1.kind
                   let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf4 with
                   | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let (r5, self3) ←
-                      x509.Get.note_critical_alt_names self2 val1 depth
+                    let (r5, self4) ←
+                      x509.Get.note_critical_alt_names self3 val1 depth
                     let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
                     match cf5 with
                     | core.ops.control_flow.ControlFlow.Continue _ =>
-                      ok (core.result.Result.Ok val1, self3)
+                      ok (core.result.Result.Ok val1, self4)
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r6 ←
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                           x509.Frame (core.convert.FromSame x509.Error)
                           residual
-                      ok (r6, self3)
+                      ok (r6, self4)
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r5 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                         x509.Frame (core.convert.FromSame x509.Error) residual
-                    ok (r5, self2)
+                    ok (r5, self3)
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r4 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       x509.Frame (core.convert.FromSame x509.Error) residual
                   let s2 := get_mut_back (some parent1)
                   let a := to_slice_mut_back s2
-                  ok (r4, { self1 with frames := a, depth })
+                  ok (r4, { self2 with frames := a, depth })
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r3 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

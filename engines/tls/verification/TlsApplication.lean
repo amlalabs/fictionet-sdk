@@ -149,41 +149,79 @@ theorem compatibilityEffects_noApplication (w : Codec) (cfg : Config) (c : State
   unfold compatibilityEffects
   split_ifs <;> simp [NoApplication]
 
+theorem ApplicationBound.split {xs ys : List Effect} (both : ApplicationBound (xs ++ ys)) :
+    ApplicationBound xs ∧ ApplicationBound ys :=
+  ⟨fun bytes early member => both bytes early (List.mem_append_left _ member),
+    fun bytes early member => both bytes early (List.mem_append_right _ member)⟩
+
+theorem ApplicationBound.nil : ApplicationBound [] := by simp [ApplicationBound]
+
+theorem ApplicationBound.ofKept {c d : State} (held : ApplicationBound c.outgoing)
+    (kept : OutgoingKept c d) : ApplicationBound d.outgoing := by
+  rcases kept with same | none
+  · rw [same]; exact held
+  · rw [none]; exact ApplicationBound.nil
+
 theorem Step.applicationBound {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {input : Input} {effects : List Effect}
-    (step : Step w k cfg c input d effects) : ApplicationBound effects := by
+    (held : ApplicationBound c.outgoing) (step : Step w k cfg c input d effects) :
+    ApplicationBound effects ∧ ApplicationBound d.outgoing := by
+  have shape := step.outgoing
   cases step
-  case receive received =>
+  case send =>
+    have sending := ‹SendChunks _ _ _ _ _ _ _›
+    have whole := (‹Emit _ _ _ _›).whole
+      (by rw [commitMessage_outgoing, sending.outgoing, ‹c.outgoing = []›])
+    apply ApplicationBound.split
+    rw [← whole]
+    exact (NoApplication.append
+      (NoApplication.append (SendChunks.noApplication sending)
+        (compatibilityEffects_noApplication _ _ _ _))
+      (messageEffects_noApplication _ _ _ _ _ _)).bound
+  case sendFlight =>
+    have flight := ‹LocalFlight _ _ _ _ _ _ _›
+    have emit := ‹Emit _ _ _ _›
+    have whole := emit.whole (by exact flight.outgoing.trans ‹c.outgoing = []›)
+    apply ApplicationBound.split
+    rw [← whole]
+    exact (NoApplication.append
+      (NoApplication.append (SendChunks.noApplication ‹SendChunks _ _ _ _ _ _ _›)
+        (compatibilityEffects_noApplication _ _ _ _))
+      (LocalFlight.noApplication flight)).bound
+  case flush =>
+    have split : c.outgoing = _ ++ _ := ‹c.outgoing = _ ++ _›
+    rw [split] at held
+    exact held.split
+  all_goals refine ⟨?_, ?_⟩
+  case receive.refine_1 =>
     intro bytes early member
-    exact received.application_bound member
-  case transportFailure =>
+    exact (‹ReceiveRecord _ _ _ _ _ _ _›).application_bound member
+  case transportFailure.refine_1 =>
     cases c.failed <;> cases c.readClosed <;> simp [ApplicationBound]
   all_goals first
     | exact (Abort.noApplication (by assumption)).bound
-    | exact (NoApplication.append
-        (NoApplication.append (SendChunks.noApplication (by assumption))
-          (compatibilityEffects_noApplication _ _ _ _))
-        (messageEffects_noApplication _ _ _ _ _ _)).bound
-    | exact (NoApplication.append
-        (NoApplication.append (SendChunks.noApplication (by assumption))
-          (compatibilityEffects_noApplication _ _ _ _))
-        (LocalFlight.noApplication (by assumption))).bound
+    | exact held.ofKept (OutgoingKept.abort ‹Abort _ _ _ _ _ _ _›)
+    | exact held.ofKept (OutgoingKept.receiveRecord ‹_›)
+    | (rcases shape with kept | ⟨_, ⟨_, h⟩ | ⟨_, h⟩⟩ | ⟨h, _⟩ <;>
+        first | exact held.ofKept kept | cases h)
     | simp [ApplicationBound]
 
 theorem reachable_applicationBound {w : Codec} {k : Crypto} {cfg : Config}
-    {endpoint : Endpoint} (reach : Reachable w k cfg endpoint) : ApplicationBound endpoint.output := by
+    {endpoint : Endpoint} (reach : Reachable w k cfg endpoint) :
+    ApplicationBound endpoint.output ∧ ApplicationBound endpoint.connection.outgoing := by
   induction reach with
-  | initial => simp [ApplicationBound, initial]
+  | initial => exact ⟨by simp [ApplicationBound, initial], ApplicationBound.nil⟩
   | step reach transition ih =>
     cases transition with
     | input c d pending effects value step fits =>
+      have now := step.applicationBound ih.2
+      refine ⟨?_, now.2⟩
       split
-      · exact step.applicationBound
-      · exact ih.append step.applicationBound
+      · exact now.1
+      · exact ih.1.append now.1
     | drain c effect rest =>
-      intro bytes early member
-      exact ih bytes early (List.mem_cons_of_mem effect member)
-    | empty => simp [ApplicationBound]
+      exact ⟨fun bytes early member => ih.1 bytes early (List.mem_cons_of_mem effect member), ih.2⟩
+    | empty => exact ⟨by simp [ApplicationBound], ih.2⟩
 
 theorem ReceiveRecord.ordinary_authenticated {w : Codec} {k : Crypto} {cfg : Config}
     {c d : State} {record : TLSPlaintext} {effects : List Effect} {bytes : Bytes}
@@ -227,7 +265,7 @@ theorem reachable_application_bytes {w : Codec} {k : Crypto} {cfg : Config}
     {endpoint : Endpoint}
     (reach : Reachable w k cfg endpoint) :
     applicationBytes endpoint.output ≤ cfg.outputLimit * 16384 := by
-  exact (reachable_applicationBound reach).bytes.trans
+  exact (reachable_applicationBound reach).1.bytes.trans
     (Nat.mul_le_mul_right 16384 (reach.inv).2)
 
 #print axioms Deliver.application_origin

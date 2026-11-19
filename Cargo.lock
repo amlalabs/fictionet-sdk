@@ -870,6 +870,7 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
+ "internet-checksum",
 ]
 
 [[package]]
@@ -904,6 +905,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-dhcp"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-core",
+ "fictionet-proto-dhcp",
+]
+
+[[package]]
+name = "fictionet-engine-dns"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
 name = "fictionet-engine-http1"
 version = "0.1.0"
 dependencies = [
@@ -927,6 +945,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-http3"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-engine-ip"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "etherparse",
+ "fictionet-bench-support",
+ "fictionet-codec",
+ "fictionet-core",
+]
+
+[[package]]
 name = "fictionet-engine-link"
 version = "0.1.0"
 dependencies = [
@@ -946,10 +984,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-mptcp"
+version = "0.1.0"
+dependencies = [
+ "fictionet-codec",
+ "fictionet-proto-mptcp",
+ "fictionet-proto-tcp",
+]
+
+[[package]]
 name = "fictionet-engine-quic-shape"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-engine-ssh"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-engine-tcp"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-core",
+ "fictionet-proto-tcp",
 ]
 
 [[package]]
@@ -960,6 +1024,15 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-core",
  "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "fictionet-engine-tls"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-crypto",
+ "fictionet-proto-tls",
 ]
 
 [[package]]
@@ -1754,6 +1827,12 @@ checksum = "3b5cf4372d022092674a83b8febf5865f7a573cc0c5baec5e49c879b6a20978f"
 dependencies = [
  "hybrid-array",
 ]
+
+[[package]]
+name = "internet-checksum"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc6d6206008e25125b1f97fbe5d309eb7b85141cf9199d52dbd3729a1584dd16"
 
 [[package]]
 name = "intrusive-collections"

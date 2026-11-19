@@ -97,11 +97,7 @@ theorem zeroCrypto_iff (fs : List Frame) :
     exact ⟨_, hf, by simp [zeroCrypto, hd]⟩
 
 instance (frames : List Frame) : Decidable (ClientFirstInitialOk frames) :=
-  have equivalent : (frames.any zeroCrypto = true ∧
-      (firstCrypto frames).any (fun (off, _) => off == 0) = true) ↔ ClientFirstInitialOk frames := by
-    simpa only [ClientFirstInitialOk, List.append_assoc, List.singleton_append] using
-      (zeroCrypto_iff frames).and (firstCrypto_iff frames)
-  decidable_of_iff _ equivalent
+  decidable_of_iff _ (zeroCrypto_iff frames)
 
 def OpeningOk (ps : List PacketView) : Prop :=
   match ps.find? (fun p => !p.fromServer) with

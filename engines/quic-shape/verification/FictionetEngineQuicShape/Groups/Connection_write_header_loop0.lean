@@ -24,17 +24,18 @@ namespace fictionet_engine_quic_shape
     Source: 'engines/quic-shape/src/lib.rs' -/
 @[rust_loop]
 def Connection.write_header_loop0
-  (a : Array Std.U8 20#usize) (i : Std.Usize) (packet : Slice Std.U8)
-  (i1 : Std.Usize) :
+  (a : Array (Array Std.U8 20#usize) 8#usize) (packet : Slice Std.U8)
+  (row : Std.Usize) (len : Std.Usize) (i : Std.Usize) :
   Result (Slice Std.U8)
   := do
-  if i1 < i
+  if i < len
   then
-    let i2 ← Array.index_usize a i1
-    let i3 ← 1#usize + i1
-    let s ← Slice.update packet i3 i2
-    let i4 ← i1 + 1#usize
-    Connection.write_header_loop0 a i s i4
+    let a1 ← Array.index_usize a row
+    let i1 ← Array.index_usize a1 i
+    let i2 ← 1#usize + i
+    let s ← Slice.update packet i2 i1
+    let i3 ← i + 1#usize
+    Connection.write_header_loop0 a s row len i3
   else ok packet
 partial_fixpoint
 
@@ -75,12 +76,15 @@ def Connection.write_header
   let i2 ← lift (UScalar.cast .U8 i1)
   let i3 ← lift (i ||| i2)
   let s ← Slice.update packet 0#usize i3
+  let i4 ← Array.index_usize self.peer_ids.length self.peer_ids.selected
+  let len ← lift (UScalar.cast .Usize i4)
   let packet1 ←
-    Connection.write_header_loop0 self.peer_cid self.peer_cid_len s 0#usize
-  let pn_offset ← 1#usize + self.peer_cid_len
+    Connection.write_header_loop0 self.peer_ids.id s self.peer_ids.selected len
+      0#usize
+  let pn_offset ← 1#usize + len
   let packet2 ←
     Connection.write_header_loop1 packet1 octets number pn_offset 0#usize
-  let i4 ← pn_offset + octets
-  ok (i4, packet2)
+  let i5 ← pn_offset + octets
+  ok (i5, packet2)
 
 end fictionet_engine_quic_shape

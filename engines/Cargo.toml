@@ -7,8 +7,8 @@ description = "Fictionet's protocol engines: stateful machines built on the prot
 license = "MIT OR Apache-2.0"
 publish = false
 
-[lints.rust]
-unsafe_code = "forbid"
+[lints]
+workspace = true
 
 [dependencies]
 fictionet-core = { path = "../core" }

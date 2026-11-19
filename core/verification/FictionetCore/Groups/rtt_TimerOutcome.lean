@@ -51,12 +51,12 @@ def rtt.quic.Quic.pto
       let factor ← 1#u128 <<< self.count
       let i ← idle - start
       let i1 ← i - 1#u64
-      let room ← lift (UScalar.cast .U128 i1)
+      let room ← lift (core.convert.num.FromU128U64.from i1)
       let i2 ← room / factor
       if base > i2
       then ok (rtt.TimerOutcome.Lifetime idle)
       else
-        let i3 ← lift (UScalar.cast .U128 start)
+        let i3 ← lift (core.convert.num.FromU128U64.from start)
         let i4 ← base * factor
         let i5 ← i3 + i4
         let i6 ← lift (UScalar.cast .U64 i5)
