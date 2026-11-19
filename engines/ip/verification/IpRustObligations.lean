@@ -36,17 +36,87 @@ namespace IpRust
 
 variable {B : Type} (bytes : B → List U8)
 
+/-- `step` on an IPv4 packet, from the step theorem of `packet4`. `Ip::step`
+refuses a packet, with the engine as it was, when the delivery serial is at
+its last value; that state is outside `Limits`. Below it `step` is `packet4`,
+which takes every packet. -/
+theorem packet4_of_guard {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    (packet4 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (link : types.LinkCast),
+      s.next_serial.val + 1 < 2 ^ 64 →
+      ∃ s', receive.Ip.packet4 inst s b link = ok (true, s') ∧
+        LowerStep bytes s m (.packet4 (octets (bytes b)) (linkCast link)) s')
+    (b : B) (link : types.LinkCast) :
+    Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet4 b link)
+      (.packet4 (octets (bytes b)) (linkCast link)) := by
+  intro s m rel kept
+  have maxv : core.num.U64.MAX.val = 2 ^ 64 - 1 := rfl
+  by_cases last : s.next_serial = core.num.U64.MAX
+  · refine ⟨false, s, ?_, rfl, HandlesStep.refl s, ?_⟩
+    · simp only [engine.Ip.step, last, ↓reduceIte]
+    · simp only [taken, Bool.false_eq_true, ↓reduceIte, true_and]
+      intro lim
+      have serial := lim.serial
+      rw [last, maxv] at serial
+      omega
+  · have serial : s.next_serial.val + 1 < 2 ^ 64 := by
+      have ne : s.next_serial.val ≠ core.num.U64.MAX.val :=
+        fun e => last (UScalar.eq_of_val_eq e)
+      have bound : s.next_serial.val < 2 ^ 64 := by scalar_tac
+      rw [maxv] at ne
+      omega
+    obtain ⟨s', run, low⟩ := packet4 s m rel kept b link serial
+    refine ⟨true, s', ?_, low.within (Limits s)⟩
+    simp only [engine.Ip.step, last, ↓reduceIte]
+    exact run
+
+/-- `step` on an IPv6 packet, from the step theorem of `packet6`; as
+`packet4_of_guard`. -/
+theorem packet6_of_guard {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer B Draft}
+    (packet6 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (group : Bool),
+      s.next_serial.val + 1 < 2 ^ 64 →
+      ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
+        LowerStep bytes s m (.packet6 (octets (bytes b)) group) s')
+    (b : B) (group : Bool) :
+    Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet6 b group)
+      (.packet6 (octets (bytes b)) group) := by
+  intro s m rel kept
+  have maxv : core.num.U64.MAX.val = 2 ^ 64 - 1 := rfl
+  by_cases last : s.next_serial = core.num.U64.MAX
+  · refine ⟨false, s, ?_, rfl, HandlesStep.refl s, ?_⟩
+    · simp only [engine.Ip.step, last, ↓reduceIte]
+    · simp only [taken, Bool.false_eq_true, ↓reduceIte, true_and]
+      intro lim
+      have serial := lim.serial
+      rw [last, maxv] at serial
+      omega
+  · have serial : s.next_serial.val + 1 < 2 ^ 64 := by
+      have ne : s.next_serial.val ≠ core.num.U64.MAX.val :=
+        fun e => last (UScalar.eq_of_val_eq e)
+      have bound : s.next_serial.val < 2 ^ 64 := by scalar_tac
+      rw [maxv] at ne
+      omega
+    obtain ⟨s', run, low⟩ := packet6 s m rel kept b group serial
+    refine ⟨true, s', ?_, low.within (Limits s)⟩
+    simp only [engine.Ip.step, last, ↓reduceIte]
+    exact run
+
 /-- `Steps` from the five step theorems still open (`send`, `packet4`,
 `packet6`, `probe`, `emitIcmp`). The other fourteen fields are the proved
 step theorems. -/
 theorem steps_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
-    (packet4 : ∀ (b : B) (link : types.LinkCast),
-      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet4 b link)
-        (.packet4 (octets (bytes b)) (linkCast link)))
-    (packet6 : ∀ (b : B) (group : Bool),
-      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet6 b group)
-        (.packet6 (octets (bytes b)) group))
+    (packet4 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (link : types.LinkCast),
+      s.next_serial.val + 1 < 2 ^ 64 →
+      ∃ s', receive.Ip.packet4 inst s b link = ok (true, s') ∧
+        LowerStep bytes s m (.packet4 (octets (bytes b)) (linkCast link)) s')
+    (packet6 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (group : Bool),
+      s.next_serial.val + 1 < 2 ^ 64 →
+      ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
+        LowerStep bytes s m (.packet6 (octets (bytes b)) group) s')
     (send : ∀ r : engine.Send B,
       Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Send r) (.send (send bytes r)))
     (probe : ∀ (r : engine.Send B) (mtu : U32),
@@ -58,7 +128,8 @@ theorem steps_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
         Within bytes (Limits s) s m .emitIcmp r s') :
     Steps bytes inst (Q := Q) (S := S) (F := F) (H := H) := by
   refine {
-    packet4 := packet4, packet6 := packet6, send := send, probe := probe,
+    packet4 := packet4_of_guard bytes packet4, packet6 := packet6_of_guard bytes packet6,
+    send := send, probe := probe,
     portUnreachable6 := port_unreachable6_refines bytes laws, emitIcmp := emitIcmp,
     takeReceived := take_received_refines bytes laws,
     takeTransmitted := take_transmitted_refines bytes,
@@ -584,12 +655,16 @@ the IP engine does not contain: the translated engine meets `Obligations`
 given the five step theorems still open. The theorems that read `e.codec`
 then speak of the model codec. -/
 theorem obligations_of_open {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (packet4 : ∀ (b : B) (link : types.LinkCast),
-      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet4 b link)
-        (.packet4 (octets (bytes b)) (linkCast link)))
-    (packet6 : ∀ (b : B) (group : Bool),
-      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet6 b group)
-        (.packet6 (octets (bytes b)) group))
+    (packet4 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (link : types.LinkCast),
+      s.next_serial.val + 1 < 2 ^ 64 →
+      ∃ s', receive.Ip.packet4 inst s b link = ok (true, s') ∧
+        LowerStep bytes s m (.packet4 (octets (bytes b)) (linkCast link)) s')
+    (packet6 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (group : Bool),
+      s.next_serial.val + 1 < 2 ^ 64 →
+      ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
+        LowerStep bytes s m (.packet6 (octets (bytes b)) group) s')
     (send : ∀ r : engine.Send B,
       Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Send r) (.send (send bytes r)))
     (probe : ∀ (r : engine.Send B) (mtu : U32),
@@ -614,12 +689,16 @@ its `takes` is "inside the run limits, and some Rust message reads as this
 spec message" (`lowerAll_some`). Five hypotheses remain: the step theorems
 of `packet4`, `packet6`, `send`, `probe` and `emitIcmp`. -/
 theorem obligations {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (packet4 : ∀ (b : B) (link : types.LinkCast),
-      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet4 b link)
-        (.packet4 (octets (bytes b)) (linkCast link)))
-    (packet6 : ∀ (b : B) (group : Bool),
-      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Packet6 b group)
-        (.packet6 (octets (bytes b)) group))
+    (packet4 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (link : types.LinkCast),
+      s.next_serial.val + 1 < 2 ^ 64 →
+      ∃ s', receive.Ip.packet4 inst s b link = ok (true, s') ∧
+        LowerStep bytes s m (.packet4 (octets (bytes b)) (linkCast link)) s')
+    (packet6 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (group : Bool),
+      s.next_serial.val + 1 < 2 ^ 64 →
+      ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
+        LowerStep bytes s m (.packet6 (octets (bytes b)) group) s')
     (send : ∀ r : engine.Send B,
       Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Send r) (.send (send bytes r)))
     (probe : ∀ (r : engine.Send B) (mtu : U32),
@@ -709,6 +788,8 @@ end Closing
 
 end IpRust
 
+#print axioms IpRust.packet4_of_guard
+#print axioms IpRust.packet6_of_guard
 #print axioms IpRust.steps_of_open
 #print axioms IpRust.stepOn_sound
 #print axioms IpRust.stepOn_progress
