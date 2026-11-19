@@ -171,14 +171,16 @@ theorem record_send_space_kept {s : Machine} {space : Space} {number bytes : Nat
 
 /-- What a step does to a space that has a row after it: the discard flag is
 kept, and an owed probe of the space stays owed unless the step sends an
-ack-eliciting packet of the space or owes a new probe. -/
+ack-eliciting packet of the space, owes a new probe, or is an accepted Retry,
+which resets loss recovery and the backoff (RFC 9002 section 6.3). -/
 theorem step_space_kept {s t : Machine} {ev : Event} {out : List Effect} (h : Step s ev out t)
     {sp : Space} {n : Nat} {r : Sent} (row : t.sent sp n = some r) :
     t.discarded sp = s.discarded sp ∧
     (s.probeOwed = some sp → t.probeOwed = some sp ∨
       (∃ number bytes header frames, ev = .send sp number bytes header frames ∧
         frames.any Eliciting = true) ∨
-      ∃ other, ev = .probe other ∧ t.probeOwed = some other ∧ PtoDue s other) := by
+      (∃ other, ev = .probe other ∧ t.probeOwed = some other ∧ PtoDue s other) ∨
+      ∃ peer token, ev = .retry peer token ∧ t.probeOwed = none ∧ t.ptoCount = 0) := by
   cases h
   case receive frames _ _ =>
     have k := receive_space_kept frames row
@@ -204,7 +206,8 @@ theorem step_space_kept {s t : Machine} {ev : Event} {out : List Effect} (h : St
     refine ⟨?_, fun o => .inl ?_⟩
     · rw [(w _ _).1]
     · rw [(w _ _).2]; exact o
-  case probe => exact ⟨rfl, fun _ => .inr (.inr ⟨_, rfl, rfl, ‹PtoDue s _›⟩)⟩
+  case probe => exact ⟨rfl, fun _ => .inr (.inr (.inl ⟨_, rfl, rfl, ‹PtoDue s _›⟩))⟩
+  case retry => exact ⟨rfl, fun _ => .inr (.inr (.inr ⟨_, _, rfl, rfl, rfl⟩))⟩
   case completeServer =>
     obtain ⟨k, -⟩ := discard_space_kept row
     exact ⟨k.1, fun o => .inl (k.2 o)⟩
@@ -517,6 +520,16 @@ def SettleSpan (age base c : Nat) : Nat → Nat × Nat
       let reach := max (age + base) (p.1 + base * (2 * p.2))
       (reach, 2 * max p.2 reach)
 
+/-- The backoff bound of every interval is at least one. -/
+theorem settle_span_pos (age base c : Nat) : ∀ i, 1 ≤ (SettleSpan age base c i).2
+  | 0 => Nat.one_le_two_pow
+  | i + 1 => by
+      have := settle_span_pos age base c i
+      have := Nat.le_max_left (SettleSpan age base c i).2
+        (max (age + base) ((SettleSpan age base c i).1 + base * (2 * (SettleSpan age base c i).2)))
+      simp only [SettleSpan]
+      omega
+
 /-- How far past the packet's send time the clock gets in interval `i`: the
 end of an older packet's time-threshold wait, or the PTO time after at most
 one PTO loss. -/
@@ -774,12 +787,14 @@ theorem tracking_step (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
         · by_cases same : sp'' = space
           · subst same; exact (notSend n'' b hd fr evs elf).elim
           · exact (othersNext sp'' same n'' held).elim
-      · rcases probeKeep owed with o | ⟨n'', b, hd, fr, evs, elf⟩ | ⟨other, -, owedT, due⟩
+      · rcases probeKeep owed with o | ⟨n'', b, hd, fr, evs, elf⟩ | ⟨other, -, owedT, due⟩ |
+          ⟨-, -, -, -, zero⟩
         · exact .inr ⟨o, Nat.le_trans (powStep le) a⟩
         · exact (notSend n'' b hd fr evs elf).elim
         · obtain ⟨same, -⟩ := due_backoff T.row ua ul el T.kept T.conf othersJ due
           subst same
           exact .inr ⟨owedT, Nat.le_trans (powStep le) a⟩
+        · exact .inl (.inl (by rw [zero]; exact settle_span_pos age base c _))
     · -- A probe: the backoff is bounded by the time since the last send.
       obtain ⟨same, L'', hL'', le''⟩ := due_backoff T.row ua ul el T.kept T.conf othersJ due
       subst same

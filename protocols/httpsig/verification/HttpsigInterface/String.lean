@@ -76,14 +76,16 @@ private def StringResult (input : Slice U8) (start stop : Usize)
 
 private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
     (fuel : Nat) (remaining : List U8) (suffix : input.val.drop pos.val = remaining)
-    (length : remaining.length ≤ fuel) (forward : start.val ≤ pos.val) :
+    (length : remaining.length ≤ fuel) (forward : start.val ≤ pos.val)
+    (bounded : pos.val ≤ input.val.length) :
     ∃ result stop, sf.payload.Reader.string_loop pos used input start = .ok (result, stop) ∧
+      pos.val ≤ stop.val ∧ stop.val ≤ input.val.length ∧
       StringResult input start stop (StructuredFields.parseString (remaining.map charOf)) result := by
   induction fuel using Nat.strongRecOn generalizing pos remaining with
   | ind fuel ih =>
       cases remaining with
       | nil =>
-        refine ⟨.Err .Syntax, pos, ?_, rfl⟩
+        refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, bounded, rfl⟩
         rw [sf.payload.Reader.string_loop]
         simp [sf.Reader.peek, sf.payload.string_byte, byte_from_drop, suffix,
           sf.printable, bind_ok, branch_syntax, residual_syntax]
@@ -95,7 +97,7 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
         by_cases quote : c = 34#u8
         · subst c
           obtain ⟨stop, inc, stopVal, drop, bound⟩ := advance_string input pos 34#u8 rest suffix
-          refine ⟨.Ok ⟨start, pos⟩, stop, ?_, ⟨pos, rfl, forward, stopVal.symm, bound, ?_⟩⟩
+          refine ⟨.Ok ⟨start, pos⟩, stop, ?_, by omega, bound, ⟨pos, rfl, forward, stopVal.symm, bound, ?_⟩⟩
           · rw [sf.payload.Reader.string_loop]
             simp [sf.Reader.peek, peek, bind_ok, inc]
           · simpa [charOf, StructuredFields.parseString] using congrArg (List.map charOf) drop
@@ -107,23 +109,23 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
           have charQuote : charOf c ≠ '"' := fun h => quote (cls.1.mp h)
           by_cases escape : c = 92#u8
           · subst c
-            obtain ⟨next, inc, nextVal, dropNext, _⟩ := advance_string input pos 92#u8 rest suffix
+            obtain ⟨next, inc, nextVal, dropNext, nextBound⟩ := advance_string input pos 92#u8 rest suffix
             have nextPeek := byte_from_drop input next
             rw [dropNext] at nextPeek
             cases rest with
             | nil =>
-              refine ⟨.Err .Syntax, next, ?_, rfl⟩
+              refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, rfl⟩
               rw [sf.payload.Reader.string_loop]
               simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
                 inc, nextPeek, branch_syntax, residual_syntax]
             | cons escaped tail =>
               have escapedCls := quoted_classifiers escaped
               by_cases valid : escaped = 34#u8 ∨ escaped = 92#u8
-              · obtain ⟨after, incAgain, afterVal, dropAfter, _⟩ :=
+              · obtain ⟨after, incAgain, afterVal, dropAfter, afterBound⟩ :=
                   advance_string input next escaped tail dropNext
-                obtain ⟨result, stop, run, checked⟩ :=
-                  ih (fuel - 1) (by omega) after tail dropAfter (by simp at length; omega) (by omega)
-                refine ⟨result, stop, ?_, ?_⟩
+                obtain ⟨result, stop, run, stopForward, stopBound, checked⟩ :=
+                  ih (fuel - 1) (by omega) after tail dropAfter (by simp at length; omega) (by omega) afterBound
+                refine ⟨result, stop, ?_, by omega, stopBound, ?_⟩
                 · rw [sf.payload.Reader.string_loop]
                   simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
                     inc, nextPeek, valid, incAgain, branch_ok, run]
@@ -132,7 +134,7 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
                     simpa [charOf, StructuredFields.parseString, parsed, StringResult] using checked
               · have noQuote : charOf escaped ≠ '"' := fun h => valid (.inl (escapedCls.1.mp h))
                 have noEscape : charOf escaped ≠ '\\' := fun h => valid (.inr (escapedCls.2.1.mp h))
-                refine ⟨.Err .Syntax, next, ?_, ?_⟩
+                refine ⟨.Err .Syntax, next, ?_, by omega, nextBound, ?_⟩
                 · rw [sf.payload.Reader.string_loop]
                   simp [sf.Reader.peek, peek, bind_ok, sf.payload.string_byte, sf.printable,
                     inc, nextPeek, valid, branch_syntax, residual_syntax]
@@ -148,7 +150,7 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
             have charEscape : charOf c ≠ '\\' := fun h => escape (cls.2.1.mp h)
             cases visible : StructuredFields.visible (charOf c) with
             | false =>
-              refine ⟨.Err .Syntax, pos, ?_, ?_⟩
+              refine ⟨.Err .Syntax, pos, ?_, Nat.le_refl _, bounded, ?_⟩
               · rw [sf.payload.Reader.string_loop]
                 simp [sf.Reader.peek, peek, bind_ok, quoteVal, sf.payload.string_byte, cls.2.2,
                   visible, branch_syntax, residual_syntax]
@@ -158,10 +160,10 @@ private theorem string_loop_refines (input : Slice U8) (used start pos : Usize)
                 · simp [charEscape]
                 · simp [charEscape]
             | true =>
-              obtain ⟨next, inc, nextVal, dropNext, _⟩ := advance_string input pos c rest suffix
-              obtain ⟨result, stop, run, checked⟩ :=
-                ih (fuel - 1) (by omega) next rest dropNext (by simp at length; omega) (by omega)
-              refine ⟨result, stop, ?_, ?_⟩
+              obtain ⟨next, inc, nextVal, dropNext, nextBound⟩ := advance_string input pos c rest suffix
+              obtain ⟨result, stop, run, stopForward, stopBound, checked⟩ :=
+                ih (fuel - 1) (by omega) next rest dropNext (by simp at length; omega) (by omega) nextBound
+              refine ⟨result, stop, ?_, by omega, stopBound, ?_⟩
               · rw [sf.payload.Reader.string_loop]
                 simp [sf.Reader.peek, peek, bind_ok, quoteVal, sf.payload.string_byte, cls.2.2,
                   visible, inc, escapeVal, branch_ok, run]
@@ -186,13 +188,12 @@ private theorem bare_quoted (reader : sf.Reader) (input : Slice U8)
   simp only [sf.Reader.bare, sf.Reader.peek, opening, bind_ok]
   rfl
 
-/-- On the String branch, the translated Bare Item reader accepts exactly
-    the RFC String prefixes, preserves the arena, and returns the bounds of
-    the encoded body with the reader positioned after its closing quote.
-    The RFC-decoded value fits in the encoded span's length. -/
-theorem string_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
+/-- On a quoted input, String scanning advances within the input on both
+    success and syntax failure and preserves the arena cursor. -/
+theorem string_refines_bounded (reader : sf.Reader) (input : Slice U8) (body : List U8)
     (opening : input.val.drop reader.at.val = 34#u8 :: body) :
     ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
+      reader.at.val < next.at.val ∧ next.at.val ≤ input.val.length ∧
       match StructuredFields.parseString (body.map charOf) with
       | none => result = .Err .Syntax
       | some (value, tail) =>
@@ -212,14 +213,15 @@ theorem string_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
     simpa using inside
   have take : sf.Reader.take reader input 34#u8 = .ok (.Ok (), { reader with «at» := start }) := by
     simp [sf.Reader.take, atBound, Slice.index_usize, inside, first, bind_ok, inc]
-  obtain ⟨result, stop, run, checked⟩ :=
-    string_loop_refines input reader.used start start body.length body drop (Nat.le_refl _) (Nat.le_refl _)
+  obtain ⟨result, stop, run, stopForward, stopBound, checked⟩ :=
+    string_loop_refines input reader.used start start body.length body drop (Nat.le_refl _) (Nat.le_refl _) bound
+  have advances : reader.at.val < stop.val := by omega
   have read : sf.payload.Reader.string reader input = .ok (result, { reader with «at» := stop }) := by
     simp [sf.payload.Reader.string, take, branch_ok, bind_ok, run]
   cases parsed : StructuredFields.parseString (body.map charOf) with
   | none =>
     simp only [parsed, StringResult] at checked
-    refine ⟨.Err .Syntax, { reader with «at» := stop }, ?_, rfl, rfl⟩
+    refine ⟨.Err .Syntax, { reader with «at» := stop }, ?_, rfl, advances, stopBound, rfl⟩
     simp [bare_quoted reader input peek, bind_ok, read, checked, branch_syntax, residual_syntax]
   | some value =>
     simp only [parsed, StringResult] at checked
@@ -232,8 +234,25 @@ theorem string_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
       have count := StructuredFields.parseString_size parsed
       rw [List.length_map, bodyLength, tailLength] at count
       omega
-    refine ⟨.Ok (.String ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl,
+    refine ⟨.Ok (.String ⟨start, finish⟩), { reader with «at» := stop }, ?_, rfl, advances, stopBound,
       ⟨start, finish, rfl, startVal, forward, finishVal, bounded, tail, fits⟩⟩
     simp [bare_quoted reader input peek, bind_ok, read, branch_ok]
+
+/-- On the String branch, the translated Bare Item reader accepts exactly
+    the RFC String prefixes, preserves the arena, and returns the bounds of
+    the encoded body with the reader positioned after its closing quote.
+    The RFC-decoded value fits in the encoded span's length. -/
+theorem string_refines (reader : sf.Reader) (input : Slice U8) (body : List U8)
+    (opening : input.val.drop reader.at.val = 34#u8 :: body) :
+    ∃ result next, sf.Reader.bare reader input = .ok (result, next) ∧ next.used = reader.used ∧
+      match StructuredFields.parseString (body.map charOf) with
+      | none => result = .Err .Syntax
+      | some (value, tail) =>
+        ∃ start finish : Usize, result = .Ok (.String ⟨start, finish⟩) ∧
+          start.val = reader.at.val + 1 ∧ start.val ≤ finish.val ∧ finish.val + 1 = next.at.val ∧
+          next.at.val ≤ input.val.length ∧ (input.val.drop next.at.val).map charOf = tail ∧
+          value.length ≤ finish.val - start.val := by
+  obtain ⟨result, next, run, used, _, _, model⟩ := string_refines_bounded reader input body opening
+  exact ⟨result, next, run, used, model⟩
 
 end HttpsigInterface

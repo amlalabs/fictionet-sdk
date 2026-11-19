@@ -22,7 +22,8 @@ noncomputable section
 
 namespace fictionet_core
 /-- [fictionet_core::heap::place]:
-    Source: 'core/src/heap.rs' -/
+    Source: 'core/src/heap.rs'
+    Visibility: public -/
 def heap.place
   {T : Type _} (rows : alloc.vec.Vec (Option T)) («at» : Std.Usize)
   (item : T) :

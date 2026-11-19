@@ -215,7 +215,7 @@ theorem initial_smoothed : initialRtt.smoothed = 333 := by decide
 
 set_option linter.unusedSimpArgs false in
 /-- Evaluates the premises of a step on this file's concrete states. -/
-macro "wsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, c12, c11, c10, c9, c8, c7b, c7, c6, c5, c4, c3, c2, c1, c0, k6, k7, k8,
+macro "wsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons, c12, c11, c10, c9, c8, c7b, c7, c6, c5, c4, c3, c2, c1, c0, k6, k7, k8,
   clocked, probed, BurstLimit, peerMaxAckDelay, burstFull, burstNext, initial_smoothed,
   rec0, rec1, initial, hdr, chFrames, chCore, pingFrames, closeFrames, hello, cfg, addr, cid, own,
   List.foldl_append, frames_bytes_append, FrameBytes,
@@ -251,7 +251,7 @@ theorem atMost_empty {s : Machine} (n : Nat) (empty : ∀ sp k, s.sent sp k = no
 theorem send0 : Step c1 (.send .initial 0 1200 (hdr 0) chFrames)
     (sendOut c1 .initial 0 1200 (hdr 0) chFrames) c2 := by
   refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> wsimp))
   all_goals wsimp
 
@@ -583,7 +583,7 @@ theorem burst_refused : ¬ ∃ out t, Step burstFull (.send .initial 1 1200 (hdr
   have bad : ¬ burstFull.burst + 1200 ≤ BurstLimit burstFull := by
     rw [burst_limit_value]; simp [burstFull]
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ paced =>
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ paced =>
     exact bad (paced (by wsimp) (by wsimp) (by wsimp))
   | exhaust _ exhausted => wsimp at exhausted
   | keysExhausted _ spent =>
@@ -645,7 +645,7 @@ theorem c7_no_tracked_send (frames : List Frame) (inFlight : InFlight frames) :
     ¬ ∃ out t, Step c7 (.send space number bytes header frames) out t := by
   rintro ⟨out, t, h⟩
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ room =>
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ room =>
     exact c7_full (AtMost.le (by split <;> omega) (room (by wsimp) inFlight))
   | exhaust _ exhausted => cases space <;> wsimp at exhausted
   | keysExhausted _ spent =>
@@ -716,7 +716,7 @@ def oldTable : Space → Nat → Option Sent :=
 noncomputable def old7 : Machine := { s7 with sent := oldTable }
 
 /-- Evaluates the premises of a step on the server's concrete states. -/
-macro "ssimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, s9, s8, s7, s6, s5,
+macro "ssimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, Frame.isAck, List.filter_cons, s9, s8, s7, s6, s5,
   s4, s3, s2, s1, s0f, s0, old7, oldTable, received, p0, p1, p2, cpkt, shdr, ackTo, initial,
   chCore, hello, cfg, addr, cid, own, TlsFit.rxCrypto, creditNew, creditBytes, Known,
   observePath, recordReceive, applyGeneration, discard, recordSend, flushed, Live, Retiring,
@@ -919,13 +919,13 @@ theorem edge_token_fits : InitialTokenFits own edgeToken ∧ ¬ InitialTokenFits
 
 /-- The fresh client takes a Retry with a 16-byte token. -/
 theorem retry_short_taken :
-    ∃ t, Step c0 (.retry retryPeer shortToken) [.recoveryDiscard .initial] t ∧ t.token = shortToken :=
+    ∃ t, Step c0 (.retry retryPeer shortToken) [.recoveryDiscard .initial, .recoveryReset] t ∧ t.token = shortToken :=
   ⟨_, .retry rfl rfl rfl rfl (by simp [shortToken]) (by simp [retryPeer])
     (by simp [c0, initial, retryPeer, cid]) (by decide) rfl, rfl⟩
 
 /-- It takes the Retry with the 1071-byte token. -/
 theorem retry_edge_taken :
-    ∃ t, Step c0 (.retry retryPeer edgeToken) [.recoveryDiscard .initial] t ∧ t.token = edgeToken :=
+    ∃ t, Step c0 (.retry retryPeer edgeToken) [.recoveryDiscard .initial, .recoveryReset] t ∧ t.token = edgeToken :=
   ⟨_, .retry rfl rfl rfl rfl (by simp [-List.reduceReplicate, edgeToken]) (by simp [retryPeer])
     (by simp [c0, initial, retryPeer, cid]) edge_token_fits.1 rfl, rfl⟩
 

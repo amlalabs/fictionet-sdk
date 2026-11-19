@@ -841,10 +841,10 @@ is the spec's joined value of the code (`collect`, RFC 3396 §7) over every
 option area in the order of interpretation (RFC 2131 §4.1). -/
 theorem option_spec (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : Slice U8)
     (hl : 240 ≤ sl.val.length) (hroom : sl.val.length ≤ out.val.length) :
-    ∃ r out', dhcp.option sl ov code out = ok (r, out') ∧
+    ∃ r out', dhcp.option sl ov code out = ok (r, out') ∧ out'.val.length = out.val.length ∧
       match r with
       | .Absent => Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) = none
-      | .Held n => Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) =
+      | .Held n => n.val ≤ out'.val.length ∧ Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) =
           some ((out'.val.take n.val).map ofW)
       | .NoRoom => False := by
   unfold dhcp.option
@@ -874,7 +874,8 @@ theorem option_spec (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : Slic
     (by rw [file_val]; omega) hh2
     (by rw [sname_val, file_val, hl2, hl1, joinO_getD, List.length_append]; omega)
   rw [sname_val, file_val, ← collect_append, ← collect_append, ← instsR_areas] at hh3
-  refine ⟨if f3.seen then (if f3.fits then .Held f3.len else .NoRoom) else .Absent, o3, ?_, ?_⟩
+  refine ⟨if f3.seen then (if f3.fits then .Held f3.len else .NoRoom) else .Absent, o3, ?_,
+    by rw [hl3, hl2, hl1], ?_⟩
   · cases hs : f3.seen <;> cases hf : f3.fits <;>
       simp [hg1, file_spec, hg2, sname_spec, hg3, hs, hf]
   · rw [hh3.fits, hh3.seen]
@@ -883,7 +884,8 @@ theorem option_spec (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : Slic
     | some v =>
       have hv := hh3.value
       rw [hc] at hv
-      simp only [Option.isSome_some, ↓reduceIte, hv, Option.getD_some]
+      simp only [Option.isSome_some, ↓reduceIte, hv, Option.getD_some, and_true]
+      exact hh3.room
 
 #print axioms option_spec
 
@@ -1002,7 +1004,7 @@ theorem readingOf_eq (sl : Slice U8) (hl : 240 ≤ sl.val.length) (m : dhcp.Mess
   have h4 : (fun c => valueOf (dhcp.option sl m.overload (toW c) (roomFor sl))) =
       Dhcp.collect (instsR (wire sl) (ovOf m.overload)) := by
     funext c
-    obtain ⟨r, out', hr, hv⟩ := option_spec sl m.overload (toW c) (roomFor sl) hl
+    obtain ⟨r, out', hr, -, hv⟩ := option_spec sl m.overload (toW c) (roomFor sl) hl
       (by rw [roomFor_length])
     rw [ofW_toW] at hv
     cases r with
@@ -1032,24 +1034,29 @@ theorem decode_spec (sl : Slice U8) :
   obtain ⟨r1, hr1, hv1⟩ := fixed_spec sl
   rw [hr1, bind_ok]
   cases r1 with
-  | Err e => exact ⟨_, rfl, hv1⟩
+  | Err e =>
+    simp only [Library.result_branch_err, bind_ok, Library.result_residual_same]
+    exact ⟨_, rfl, hv1⟩
   | Ok hd =>
     obtain ⟨hf, hh⟩ := hv1
     have hl : 240 ≤ sl.val.length := by
       have := hf.long; simp [wire_length, Dhcp.optionsOffset] at this; omega
-    simp only
+    simp only [Library.result_branch_ok, bind_ok]
     obtain ⟨r2, hr2, hv2⟩ := areas_spec sl hf
     rw [hr2, bind_ok]
     cases r2 with
-    | Err e => exact ⟨_, rfl, hv2⟩
+    | Err e =>
+      simp only [Library.result_branch_err, bind_ok, Library.result_residual_same]
+      exact ⟨_, rfl, hv2⟩
     | Ok p =>
       obtain ⟨o, j⟩ := p
       obtain ⟨fs, ss, ha, h52, hcj⟩ := hv2
-      simp only
+      simp only [Library.result_branch_ok, bind_ok]
       obtain ⟨r3, hr3, hv3⟩ := kind_spec j _ hcj
       simp only [uncurry, hr3, bind_ok]
       cases r3 with
       | Ok k =>
+        simp only [Library.result_branch_ok, bind_ok]
         obtain ⟨v, hv, hdec⟩ := hv3
         obtain ⟨rd, hrd, hmsg⟩ := decode_ok _ hf _ fs ss ha h52 v hv _ hdec
         refine ⟨_, rfl, rd, hrd, ?_, ?_⟩
@@ -1059,6 +1066,7 @@ theorem decode_spec (sl : Slice U8) :
           rw [hmsg]
           exact hv
       | Err e =>
+        simp only [Library.result_branch_err, bind_ok, Library.result_residual_same]
         refine ⟨_, rfl, ?_⟩
         cases e with
         | NoMessageType => exact decode_noType _ hf _ fs ss ha h52 hv3

@@ -35,21 +35,21 @@ def crypto.sha1.compress_loop0.body
   then
     let «at» ← 4#usize * t
     let i ← Array.index_usize block «at»
-    let i1 ← lift (UScalar.cast .U32 i)
+    let i1 ← lift (core.convert.num.FromU32U8.from i)
     let i2 ← i1 * 16777216#u32
     let i3 ← «at» + 1#usize
     let i4 ← Array.index_usize block i3
-    let i5 ← lift (UScalar.cast .U32 i4)
+    let i5 ← lift (core.convert.num.FromU32U8.from i4)
     let i6 ← i5 * 65536#u32
     let i7 ← i2 + i6
     let i8 ← «at» + 2#usize
     let i9 ← Array.index_usize block i8
-    let i10 ← lift (UScalar.cast .U32 i9)
+    let i10 ← lift (core.convert.num.FromU32U8.from i9)
     let i11 ← i10 * 256#u32
     let i12 ← i7 + i11
     let i13 ← «at» + 3#usize
     let i14 ← Array.index_usize block i13
-    let i15 ← lift (UScalar.cast .U32 i14)
+    let i15 ← lift (core.convert.num.FromU32U8.from i14)
     let i16 ← i12 + i15
     let a ← Array.update w t i16
     let t1 ← t + 1#usize

@@ -71,7 +71,9 @@ theorem record_show_of {F V Wi E S PT Values : Type}
     (hopen : VI.«open» output nm span = ok opened)
     (hnames : W.NAMES = ok names) (hopens : W.OPENS = ok opens)
     (hcovered : W.FieldsInst.COVERED = ok covered)
-    (hshow : W.WiresInst.«show» VI values names 0#usize opens covered pos bytes opened = ok shown)
+    (hshow : W.WiresInst.«show» VI values
+      { names := names, nth := 0#usize, opens := opens, covered := covered } pos bytes opened =
+        ok shown)
     (hclose : VI.close shown = ok closed) :
     layout.record_show W VI value nm pos bytes output = ok closed := by
   simp [layout.record_show, hv, hs, hspan, hopen, hnames, hopens,
@@ -88,7 +90,9 @@ theorem record_show_total {F V Wi E S PT Values : Type}
     (hnames : W.NAMES = ok names) (hopens : W.OPENS = ok opens)
     (hcovered : W.FieldsInst.COVERED = ok covered)
     (hshow : ∀ opened, ∃ shown,
-      W.WiresInst.«show» VI values names 0#usize opens covered pos bytes opened = ok shown) :
+      W.WiresInst.«show» VI values
+        { names := names, nth := 0#usize, opens := opens, covered := covered } pos bytes opened =
+          ok shown) :
     ∃ closed, layout.record_show W VI value nm pos bytes output = ok closed := by
   let span : parse.Span :=
     { start := pos, «end» := core.num.Usize.saturating_add pos size }
@@ -1288,6 +1292,12 @@ theorem full_closed (FI : layout.Fields F E S PT) (R : layout.Record F E S PT) (
   simp [layout.Record.Insts.Fictionet_codecParseBytewise.full, hd, hR]
 
 omit h in
+/-- `usize::from(c)` is the byte count `if c { 1 } else { 0 }`. -/
+theorem usize_from_bool (c : Bool) :
+    core.convert.num.FromUsizeBool.from c = if c then 1#usize else 0#usize := by
+  cases c <;> rfl
+
+omit h in
 theorem usize_add_one_none (n : Usize) (hn : n.val = Usize.max) :
     Usize.checked_add n 1#usize = none := by
   have hs := Usize.checked_add_bv_spec n 1#usize
@@ -1335,8 +1345,7 @@ theorem Shape.byte_step (R : layout.Record F E S PT) (i : Nat) (f : Field E S PT
     rw [layout.Record.advance_byte, ← hfed]
     simp only [hd, bind_ok, h.full_at i f ho.get R.parts R.at ha, hfull, hw,
       h.byte_at i f ho.get R.parts R.at b ha, hbyte, hcov, show ¬ d ≤ R.at by scalar_tac,
-      ↓reduceIte, Bool.false_eq_true]
-    cases f.role.covered <;> simp
+      ↓reduceIte, Bool.false_eq_true, usize_from_bool, lift]
   show layout.Record.Insts.Fictionet_codecParseBytewise.byte W.FieldsInst R b = ok R2
   rw [layout.Record.Insts.Fictionet_codecParseBytewise.byte, h.full_open R i f pre ho, hw]
   simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hadv]

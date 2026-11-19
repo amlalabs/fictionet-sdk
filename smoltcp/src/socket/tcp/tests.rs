@@ -88,7 +88,7 @@ fn receive<O: SegmentOptions>(
 fn unread_bytes_survive_abort_and_peek_does_not_consume_them() -> TestResult {
     for count in 1..64 {
         let (mut s, mut cx) = established(64)?;
-        let input: Vec<_> = (0..count).map(|i| i as u8).collect();
+        let input: Vec<u8> = (0..=u8::MAX).take(count).collect();
         receive(&mut s, &mut cx, &input, 0, TcpControl::None)?;
         let queued = s.recv_queue();
         assert!(
@@ -295,8 +295,8 @@ fn small_segments_preserve_the_advertised_byte_window() -> TestResult {
     for size in [1, 2, 7, 31] {
         let (mut s, mut cx) = established(128)?;
         let mut input = Vec::new();
-        for value in 0..128 / size {
-            let part = vec![value as u8; size];
+        for value in (0..=u8::MAX).take(128 / size) {
+            let part = vec![value; size];
             input.extend_from_slice(&part);
             receive(&mut s, &mut cx, &part, 0, TcpControl::None)?;
             assert_eq!(s.recv_queue(), input.len());
@@ -382,7 +382,7 @@ fn typed_hooks_filter_bytes_and_survive_independent_cloning() -> TestResult {
     assert_eq!(s.state(), State::Established);
     s.dispatch(&mut cx, |_, (_, repr)| {
         assert!(
-            crate::wire::TcpOptions::new(repr.extra)
+            TcpOptions::new(repr.extra)
                 .any(|option| matches!(option, Ok(TcpOption::Unknown { kind: 253, .. })))
         );
         Ok(())
@@ -566,7 +566,7 @@ fn literal_ports_complete_handshakes_transfer_bytes_and_close() -> TestResult {
             )?);
             assert_eq!(client.state(), State::Established);
             assert_eq!(server.state(), State::Established);
-            let input: Vec<_> = (0..257).map(|i| i as u8).collect();
+            let input: Vec<u8> = (0..=u8::MAX).cycle().take(257).collect();
             assert_eq!(client.send_slice(&input).map_err(|_| "write")?, input.len());
             deliver(
                 &mut client,
@@ -657,12 +657,12 @@ fn configured_hop_limit_identification_mss_and_options_reach_the_wire() -> TestR
                 SynMss::Fixed(value) => assert_eq!(advertised, value),
                 SynMss::Peer { max } => assert!(advertised <= max),
                 SynMss::Interface => {
-                    assert!(usize::from(advertised) + ip.buffer_len() + TCP_HEADER_LEN <= 1500)
+                    assert!(usize::from(advertised) + ip.buffer_len() + TCP_HEADER_LEN <= 1500);
                 }
             }
             assert!(
                 TcpOptions::new(repr.extra)
-                    .map(|option| option.ok())
+                    .map(Result::ok)
                     .eq(options.into_iter().map(Some))
             );
             Ok(())
@@ -910,7 +910,7 @@ fn tcp_option_encoding_preserves_every_option_and_its_successor() -> TestResult 
                 encode_options_within(&options, TCP_OPTIONS_MAX_LEN).map_err(|_| "encode")?;
             assert!(
                 TcpOptions::new(&bytes)
-                    .map(|option| option.ok())
+                    .map(Result::ok)
                     .eq(options.into_iter().map(Some))
             );
         }

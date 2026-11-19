@@ -1,5 +1,5 @@
-//! RSA public-key and RSA signature blobs, RFC 4253 section 6.6, using
-//! that specification's SSH architecture string and mpint encodings.
+//! RSA public keys and signatures in the SSH wire format.
+//!
 //! Integers retain their canonical sign byte. Key strength, arithmetic,
 //! hashing, signing and signature verification belong to the engine.
 
@@ -11,7 +11,9 @@ use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse, layout};
 use fictionet_core::{SM, Source, Time};
 
+/// Layout for a minimally encoded positive SSH integer.
 pub struct Positive;
+/// Incremental reader for a positive SSH integer.
 pub struct ReadPositive {
     mpint: <Mpint as Layout<'static>>::Parser,
     used: usize,
@@ -38,10 +40,10 @@ impl Bytewise for ReadPositive {
             self.done = true;
             self.out = Some(found.and_then(|found| {
                 let value = found.found();
-                if !matches!(self.first, Some(0..=0x7f)) {
-                    Err(Error::Mpint)
-                } else {
+                if matches!(self.first, Some(0..=0x7f)) {
                     Ok(Fed::Last(value))
+                } else {
+                    Err(Error::Mpint)
                 }
             }));
         }
@@ -106,17 +108,26 @@ impl<'a> Layout<'a> for Positive {
     }
 }
 
-layout! { pub struct RsaKey else Error {
+layout! {
+    /// Server RSA public key in the SSH format.
+    pub struct RsaKey else Error {
     name_length: u32 be covers {
+        /// Wire name of the RSA algorithm.
         algorithm: [u8; 7] where { algorithm == *b"ssh-rsa", else Error::Name },
     },
+    /// Public exponent.
     e: Positive,
+    /// Public modulus.
     n: Positive where { e.len().saturating_add(n.len()).saturating_add(19) <= MAX_PAYLOAD, else Error::Length },
 } }
-layout! { pub struct RsaSignature else Error {
+layout! {
+    /// RSA signature in the SSH format.
+    pub struct RsaSignature else Error {
     name_length: u32 be covers {
+        /// Wire name of the RSA algorithm.
         algorithm: [u8; 7] where { algorithm == *b"ssh-rsa", else Error::Name },
     },
+    /// Raw RSA signature bytes.
     signature: Octets where { signature.len().saturating_add(15) <= MAX_PAYLOAD, else Error::Length },
 } }
 
@@ -125,12 +136,13 @@ mod tests {
     use super::*;
     use crate::ssh::tests::{property, read, string};
 
+    use ssh_packet::arch;
+    use ssh_packet::binrw::{BinRead, BinWrite};
+    use std::io::Cursor;
+    use std::vec::Vec;
+
     #[test]
-    fn rsa_fields_preserve_positions_across_boundaries() -> Result<(), Error> {
-        use ssh_packet::arch;
-        use ssh_packet::binrw::{BinRead, BinWrite};
-        use std::io::Cursor;
-        use std::vec::Vec;
+    fn rsa_key_fields_preserve_positions_across_boundaries() -> Result<(), Error> {
         for (e, n) in [
             (&b"\x03"[..], &b"\x0f"[..]),
             (&b"\x01\0\x01"[..], &b"\0\x80\x03"[..]),
@@ -156,7 +168,10 @@ mod tests {
             let name = arch::Ascii::read_be(&mut input).map_err(|_| Flaw::Tag)?;
             let e = arch::MpInt::read_be(&mut input).map_err(|_| Flaw::Tag)?;
             let n = arch::MpInt::read_be(&mut input).map_err(|_| Flaw::Tag)?;
-            assert_eq!(input.position() as usize, encoded.len());
+            assert_eq!(
+                usize::try_from(input.position()).expect("test offset fits usize"),
+                encoded.len()
+            );
             let mut output = Cursor::new(Vec::new());
             name.write_be(&mut output).map_err(|_| Flaw::Tag)?;
             e.write_be(&mut output).map_err(|_| Flaw::Tag)?;
@@ -167,6 +182,11 @@ mod tests {
                 "independent key fields preserve application values and positions"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn rsa_signature_fields_preserve_positions_across_boundaries() -> Result<(), Error> {
         for raw in [&b""[..], b"\0\xff\x80", b"signature"] {
             let mut source = vec![0; 15];
             source.extend_from_slice(raw);
@@ -181,7 +201,10 @@ mod tests {
             let mut input = Cursor::new(&encoded);
             let name = arch::Ascii::read_be(&mut input).map_err(|_| Flaw::Tag)?;
             let raw = arch::Bytes::read_be(&mut input).map_err(|_| Flaw::Tag)?;
-            assert_eq!(input.position() as usize, encoded.len());
+            assert_eq!(
+                usize::try_from(input.position()).expect("test offset fits usize"),
+                encoded.len()
+            );
             let mut output = Cursor::new(Vec::new());
             name.write_be(&mut output).map_err(|_| Flaw::Tag)?;
             raw.write_be(&mut output).map_err(|_| Flaw::Tag)?;

@@ -46,8 +46,9 @@ def rtt.quic.used_delay
   then ok 0#u128
   else
     if confirmed
-    then let i ← lift (UScalar.cast .U128 cap)
-         rtt.minimum delay i
+    then
+      let i ← lift (core.convert.num.FromU128U64.from cap)
+      rtt.minimum delay i
     else ok delay
 
 end fictionet_core
