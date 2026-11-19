@@ -29,6 +29,6 @@ namespace fictionet_proto_quic
 def
   quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.parser
   : Result quic.varint.Integer := do
-  quic.varint.Integer.Insts.CoreDefaultDefault.default
+  ok quic.varint.Integer.EMPTY
 
 end fictionet_proto_quic

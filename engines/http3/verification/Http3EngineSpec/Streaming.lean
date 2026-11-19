@@ -459,6 +459,7 @@ noncomputable def receiveFragment (state : Connection) : Event → Option Connec
 
 noncomputable def receiver (upperRoom : Nat) : Engine Connection where
   start := initial
+  supports _ := True
   capacity := fun _ => ⟨10, upperRoom, 0, 10⟩
   prepare := fun state event => (receiveFragment state event).map fun next =>
     { lowerAdded := next.lower.drop state.lower.length,

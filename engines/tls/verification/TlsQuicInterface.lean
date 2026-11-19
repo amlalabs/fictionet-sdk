@@ -13,11 +13,11 @@ the fields of `QuicTlsService`.
 
 | RFC 9001 | Requirement | Definition |
 | --- | --- | --- |
-| 4.1.3 | Handshake bytes are sent and received per encryption level, in order; a message at the wrong level is rejected. Each fits its 24-bit length. | `messageLevel`, `QuicTlsService.sendLevel`, `QuicTlsService.receiveLevel`, `QuicTlsService.sentFits` |
-| 4.1.4 | Keys become available per level and direction as the handshake advances, handshake before 1-RTT; no early keys while QUIC has no 0-RTT. | `levelSecret`, `QuicTlsService.secretsAgree`, `QuicTlsService.secretsOrdered`, `QuicTlsService.noEarlyKeys` |
+| 4.1.3 | Handshake bytes are sent and received per encryption level, in order; a message at the wrong level is rejected. Each fits its 24-bit length. | `messageLevel`, `stateLevel`, `EventStep`, `QuicTlsService.sendLevel`, `QuicTlsService.receiveLevel`, `QuicTlsService.main_finished_level`, `QuicTlsService.sentFits` |
+| 4.1.4 | Keys become available per level and direction as the handshake advances, handshake before 1-RTT; no early keys while the mode has no 0-RTT. | `levelSecret`, `QuicEvent`, `EventStep`, `Walk`, `QuicTlsService.keysFirst`, `QuicTlsService.handshakeFirst`, `QuicTlsService.secretOnce`, `QuicTlsService.secretsAgree`, `QuicTlsService.secretsOrdered`, `QuicTlsService.noEarlyKeys` |
 | 4.4 | A server MUST NOT use post-handshake client authentication. | `QuicTlsService.noPostHandshakeAuth` |
 | 5.2 | Initial keys come from the client's Destination Connection ID, not from TLS. | `levelSecret` (initial is none) |
-| 4.6.1, 8.3 | 0-RTT uses the early traffic secret; clients MUST NOT send EndOfEarlyData. | `messageLevel` (none), `levelSecret` |
+| 4.6.1, 8.3 | 0-RTT uses the early traffic secret; clients MUST NOT send EndOfEarlyData; a ticket omits early_data without 0-RTT and carries 0xffffffff with it. | `messageLevel` (none), `levelSecret`, `QuicTlsService.zeroRtt`, `QuicTlsService.ticketEarlyData` |
 | 6 | QUIC does its own key update; endpoints MUST NOT send a TLS KeyUpdate. | `messageLevel` (none) |
 | 8.4 | Middlebox compatibility mode (CCS, nonempty legacy_session_id) MUST NOT be used. | `NoCompatibilitySent`, `QuicTlsService.noCompatibility` |
 | 8.2 | quic_transport_parameters (0x39) is carried in ClientHello and EncryptedExtensions. | `QuicTlsService.transportParameters` |
@@ -75,87 +75,347 @@ def NoCompatibilitySent (w : Codec) (sent : List (Level × Bytes)) : Prop :=
 /-- RFC 9001 section 8.2: the quic_transport_parameters extension. -/
 def transportParametersType : UInt16 := 0x39
 
-/-- RFC 9001: what a QUIC mode of this engine must provide. `sent` and
-`received` replace the record layer with ordered handshake bytes per level.
-`states` are the TLS states the mode passes through, `secrets` the secrets
-it hands QUIC (level, direction from the client, secret), `rejects` the
-alert TLS raises for handshake bytes QUIC delivers at a level (none when it
-accepts them), and `completed` whether it reported the handshake complete.
-QUIC has no 0-RTT yet, so the mode holds no early keys. -/
+/-! ## The service as a walk of the engine's own transitions
+
+RFC 9001 sections 4.1.3 to 4.1.5: QUIC carries the handshake messages TLS
+sends and delivers the ones it receives, each at an encryption level, and
+installs the keys TLS hands it. A QUIC mode of this engine is a walk of the
+engine's message transition (`nextPhase`, `commitMessage`): the level of a
+message is fixed by the state it is sent or taken in, and a secret is
+reported from the state that holds it. What QUIC consumes (`sent`,
+`received`, `secrets`, `rejects`) are projections of the walk. -/
+
+/-- One step of a QUIC mode, as QUIC sees it. -/
+inductive QuicEvent where
+  /-- TLS hands QUIC a handshake message to send at a level. -/
+  | sent (level : Level) (m : Body)
+  /-- TLS takes a handshake message QUIC delivered at a level. -/
+  | took (level : Level) (m : Body)
+  /-- TLS refuses handshake bytes QUIC delivered at a level, with an alert. -/
+  | refused (level : Level) (bytes : Bytes) (alert : UInt8)
+  /-- TLS hands QUIC a secret for a level and direction. -/
+  | secret (level : Level) (fromClient : Bool) (secret : Bytes)
+
+/-- RFC 9001 section 4.1.3: the level of message `m` in state `c`. -/
+def stateLevel (c : State) (m : Body) : Option Level :=
+  messageLevel (decide (c.phase = .connected)) m
+
+/-- RFC 9001 sections 4.1.3 and 4.1.4: one event of a QUIC mode, in the
+state before it and the state after it. A message is sent or taken by the
+engine's own transition, at the level of the state it is sent or taken in;
+a secret is one the state holds. -/
+inductive EventStep (w : Codec) (k : Crypto) (cfg : Config) : State → QuicEvent → State → Prop
+  | sent {c : State} {m : Body} {p : Phase} {level : Level} :
+      nextPhase w c cfg.side m = some p → stateLevel c m = some level →
+      m.enc.length < 2 ^ 24 →
+      EventStep w k cfg c (.sent level m) (commitMessage w k cfg c cfg.side m p)
+  | took {c : State} {m : Body} {p : Phase} {level : Level} :
+      nextPhase w c cfg.side.peer m = some p → stateLevel c m = some level →
+      EventStep w k cfg c (.took level m) (commitMessage w k cfg c cfg.side.peer m p)
+  | refused {c : State} {level : Level} {bytes : Bytes} {alert : UInt8} :
+      EventStep w k cfg c (.refused level bytes alert) c
+  | secret {c : State} {level : Level} {fromClient : Bool} {s : Bytes} :
+      levelSecret c level fromClient = some s →
+      EventStep w k cfg c (.secret level fromClient s) c
+
+/-- A walk: each event steps from the state before it to the state after. -/
+def Walk (w : Codec) (k : Crypto) (cfg : Config) (states : List State)
+    (events : List QuicEvent) : Prop :=
+  states.length = events.length + 1 ∧
+  ∀ i e, events[i]? = some e → ∃ c d, states[i]? = some c ∧ states[i + 1]? = some d ∧
+    EventStep w k cfg c e d
+
+/-- The handshake bytes handed to QUIC, with their level. -/
+def eventsSent (w : Codec) (events : List QuicEvent) : List (Level × Bytes) :=
+  events.filterMap fun
+    | .sent l m => some (l, w.encode m)
+    | _ => none
+
+/-- The handshake bytes QUIC delivered, with the level of the packet. -/
+def eventsReceived (w : Codec) (events : List QuicEvent) : List (Level × Bytes) :=
+  events.filterMap fun
+    | .took l m => some (l, w.encode m)
+    | .refused l b _ => some (l, b)
+    | _ => none
+
+/-- The secrets handed to QUIC: level, direction from the client, secret. -/
+def eventsSecrets (events : List QuicEvent) : List (Level × Bool × Bytes) :=
+  events.filterMap fun
+    | .secret l f s => some (l, f, s)
+    | _ => none
+
+/-- The alert TLS raised for bytes delivered at a level, if it refused them. -/
+def eventsRejects (events : List QuicEvent) (level : Level) (bytes : Bytes) : Option UInt8 :=
+  events.findSome? fun
+    | .refused l b a => if l = level ∧ b = bytes then some a else none
+    | _ => none
+
+/-- RFC 9001: what a QUIC mode of this engine must provide: a walk of the
+engine (crypto `k`, configuration `cfg`) from a fresh state, and the
+obligations below on it. `completed` is whether it reported the handshake
+complete. -/
 structure QuicTlsService (w : Codec) where
-  /-- The handshake bytes handed to QUIC, with their level. -/
-  sent : List (Level × Bytes)
-  /-- Handshake bytes QUIC delivered, with the level of the packet. -/
-  received : List (Level × Bytes)
+  k : Crypto
+  cfg : Config
   states : List State
-  secrets : List (Level × Bool × Bytes)
-  rejects : Level → Bytes → Option UInt8
+  events : List QuicEvent
+  walk : Walk w k cfg states events
+  /-- The walk starts in a fresh state: no message yet and no traffic
+  secret (section 4.1.4: keys become available as the handshake advances). -/
+  fresh : ∃ c, states[0]? = some c ∧ c.phase = .start ∧ c.clientHandshakeSecret = [] ∧
+    c.serverHandshakeSecret = [] ∧ c.clientApplicationSecret = [] ∧ c.serverApplicationSecret = []
   completed : Bool
-  /-- Section 4.1.3: every message sent is the exact encoding, at its level,
-  and fits the 24-bit length field of its header (RFC 8446 section 4). -/
-  sendLevel : ∀ level bytes, (level, bytes) ∈ sent →
-    ∃ connected m, bytes = w.encode m ∧ messageLevel connected m = some level ∧
-      m.enc.length < 2 ^ 24
-  /-- Section 4.1.3: TLS rejects, with an alert, a message QUIC delivered at
-  a level no handshake state allows it at. -/
-  receiveLevel : ∀ level b, (level, w.encode b) ∈ received →
-    (∀ connected, messageLevel connected b ≠ some level) → (rejects level (w.encode b)).isSome
-  /-- Section 4.1.4: each secret handed to QUIC is the one a state of the
-  mode holds for that level and direction. -/
-  secretsAgree : ∀ level fromClient secret, (level, fromClient, secret) ∈ secrets →
-    ∃ c ∈ states, levelSecret c level fromClient = some secret
-  /-- Section 4.1.4: keys become available level by level as the handshake
-  advances, so in each direction the handshake secret is handed to QUIC
-  before the 1-RTT secret: no handshake entry follows a 1-RTT entry of the
-  same direction. -/
-  secretsOrdered : ∀ (i j : Nat) fromClient hs ap,
-    secrets[i]? = some (.handshake, fromClient, hs) →
-    secrets[j]? = some (.oneRtt, fromClient, ap) → i < j
-  /-- Sections 4.6.1 and 4.9.3: no early traffic keys while QUIC has no
-  0-RTT, so no 0-RTT secret is ever reported. -/
-  noEarlyKeys : ∀ c ∈ states, c.earlyWrite = none ∧ c.earlyRead = none
+  /-- Section 4.1.3: TLS rejects, with an alert, a well-formed message QUIC
+  delivered that the walk did not take at that level. -/
+  receiveLevel : ∀ level b, (∃ h, Tls.Body.syn h b) → (level, w.encode b) ∈ eventsReceived w events →
+    QuicEvent.took level b ∉ events → (eventsRejects events level (w.encode b)).isSome
+  /-- Section 4.1.4: a level's key is reported before a message uses it. -/
+  keysFirst : ∀ (i : Nat) (level : Level) (m : Body), level ≠ .initial →
+    (events[i]? = some (QuicEvent.sent level m) → ∃ (j : Nat) (s : Bytes), j < i ∧
+       events[j]? = some (QuicEvent.secret level (decide (cfg.side = .client)) s)) ∧
+    (events[i]? = some (QuicEvent.took level m) → ∃ (j : Nat) (s : Bytes), j < i ∧
+       events[j]? = some (QuicEvent.secret level (decide (cfg.side = .server)) s))
+  /-- Section 4.1.4: a 1-RTT secret is reported only after the handshake
+  secret of its direction. -/
+  handshakeFirst : ∀ (j : Nat) (fromClient : Bool) (ap : Bytes), events[j]? = some (QuicEvent.secret .oneRtt fromClient ap) →
+    ∃ (i : Nat) (hs : Bytes), i < j ∧ events[i]? = some (QuicEvent.secret .handshake fromClient hs)
+  /-- Section 4.1.4: each level's secret is handed over once per direction. -/
+  secretOnce : ∀ (i j : Nat) (level : Level) (fromClient : Bool) (s s' : Bytes), events[i]? = some (QuicEvent.secret level fromClient s) →
+    events[j]? = some (QuicEvent.secret level fromClient s') → i = j
+  /-- Whether this mode offers QUIC 0-RTT. -/
+  zeroRtt : Bool
+  /-- Section 4.6.1: a NewSessionTicket handed to QUIC omits early_data when
+  the mode offers no 0-RTT, and otherwise carries the sentinel 0xffffffff
+  ("Servers MUST NOT send the early_data extension with a
+  max_early_data_size field set to any value other than 0xffffffff"). -/
+  ticketEarlyData : ∀ l bytes t, (l, bytes) ∈ eventsSent w events →
+    bytes = w.encode (.newSessionTicket t) → Tls.newSessionTicketG.syn t →
+    (zeroRtt = false → ¬ Has t.extensions 42) ∧
+    ∀ limit, Tls.ExtIs t.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit →
+      limit = 0xffffffff
+  /-- Sections 4.6.1 and 4.9.3: no early traffic keys while the mode offers
+  no 0-RTT, so no 0-RTT secret is reported. -/
+  noEarlyKeys : zeroRtt = false → ∀ c ∈ states, c.earlyWrite = none ∧ c.earlyRead = none
   /-- Section 8.4: no compatibility mode. -/
-  noCompatibility : NoCompatibilitySent w sent
+  noCompatibility : NoCompatibilitySent w (eventsSent w events)
   /-- Section 4.4: "A server MUST NOT use post-handshake client
   authentication": no CertificateRequest is handed to QUIC at 1-RTT. -/
-  noPostHandshakeAuth : ∀ level bytes cr, (level, bytes) ∈ sent →
+  noPostHandshakeAuth : ∀ level bytes cr, (level, bytes) ∈ eventsSent w events →
     bytes = w.encode (.certificateRequest cr) → level ≠ .oneRtt
   /-- Section 8.2: every ClientHello and EncryptedExtensions sent carries
   quic_transport_parameters, and one received without it is rejected with
   missing_extension (109; "MUST close the connection with an error of type
   0x016d (equivalent to a fatal TLS missing_extension alert"). -/
   transportParameters :
-    (∀ l bytes ch, (l, bytes) ∈ sent → bytes = w.encode (.clientHello ch) → Tls.clientHelloG.syn ch →
-      Has ch.exts transportParametersType) ∧
-    (∀ l bytes ee, (l, bytes) ∈ sent → bytes = w.encode (.encryptedExtensions ee) →
-      Tls.encryptedExtensionsG.syn ee →
-      Has ee transportParametersType) ∧
-    (∀ l ch, (l, w.encode (.clientHello ch)) ∈ received → Tls.clientHelloG.syn ch →
+    (∀ l bytes ch, (l, bytes) ∈ eventsSent w events → bytes = w.encode (.clientHello ch) →
+      Tls.clientHelloG.syn ch → Has ch.exts transportParametersType) ∧
+    (∀ l bytes ee, (l, bytes) ∈ eventsSent w events → bytes = w.encode (.encryptedExtensions ee) →
+      Tls.encryptedExtensionsG.syn ee → Has ee transportParametersType) ∧
+    (∀ l ch, (l, w.encode (.clientHello ch)) ∈ eventsReceived w events → Tls.clientHelloG.syn ch →
       ¬ Has ch.exts transportParametersType →
-      rejects l (w.encode (.clientHello ch)) = some 109) ∧
-    (∀ l ee, (l, w.encode (.encryptedExtensions ee)) ∈ received → Tls.encryptedExtensionsG.syn ee →
-      ¬ Has ee transportParametersType → rejects l (w.encode (.encryptedExtensions ee)) = some 109)
+      eventsRejects events l (w.encode (.clientHello ch)) = some 109) ∧
+    (∀ l ee, (l, w.encode (.encryptedExtensions ee)) ∈ eventsReceived w events →
+      Tls.encryptedExtensionsG.syn ee → ¬ Has ee transportParametersType →
+      eventsRejects events l (w.encode (.encryptedExtensions ee)) = some 109)
   /-- Section 4.1.1: "the TLS handshake is considered complete when the TLS
   stack has reported that the handshake is complete. This happens when the
   TLS stack has both sent a Finished message and verified the peer's
   Finished message." Confirmation (section 4.1.2) is QUIC's. -/
   complete : completed = true ↔ ∃ c ∈ states, c.serverFinished = true ∧ c.clientFinished = true
 
+namespace QuicTlsService
+
+variable {w : Codec} (svc : QuicTlsService w)
+
+/-- The handshake bytes handed to QUIC, with their level. -/
+def sent : List (Level × Bytes) := eventsSent w svc.events
+/-- Handshake bytes QUIC delivered, with the level of the packet. -/
+def received : List (Level × Bytes) := eventsReceived w svc.events
+/-- The secrets handed to QUIC (level, direction from the client, secret). -/
+def secrets : List (Level × Bool × Bytes) := eventsSecrets svc.events
+/-- The alert TLS raises for bytes QUIC delivered at a level, if any. -/
+def rejects (level : Level) (bytes : Bytes) : Option UInt8 := eventsRejects svc.events level bytes
+
+end QuicTlsService
+
+theorem mem_filterMap_index {α β : Type} (g : α → Option β) :
+    ∀ (l : List α) {x : β}, x ∈ l.filterMap g → ∃ (i : Nat) (a : α), l[i]? = some a ∧ g a = some x
+  | [], _, h => by simp at h
+  | a :: l, x, h => by
+    rw [List.filterMap_cons] at h
+    cases ga : g a with
+    | none =>
+      rw [ga] at h
+      obtain ⟨i, b, hi, gb⟩ := mem_filterMap_index g l h
+      exact ⟨i + 1, b, by simpa using hi, gb⟩
+    | some y =>
+      rw [ga] at h
+      rcases List.mem_cons.mp h with rfl | h
+      · exact ⟨0, a, rfl, ga⟩
+      · obtain ⟨i, b, hi, gb⟩ := mem_filterMap_index g l h
+        exact ⟨i + 1, b, by simpa using hi, gb⟩
+
+/-- An entry of a filtered list comes from an element at some index, with as
+many kept elements before it as its own index. -/
+theorem getElem_filterMap_index {α β : Type} (g : α → Option β) :
+    ∀ (l : List α) (n : Nat) {x : β}, (l.filterMap g)[n]? = some x →
+      ∃ (i : Nat) (a : α), l[i]? = some a ∧ g a = some x ∧ ((l.take i).filterMap g).length = n
+  | [], _, _, h => by simp at h
+  | a :: l, n, x, h => by
+    rw [List.filterMap_cons] at h
+    cases ga : g a with
+    | none =>
+      rw [ga] at h
+      obtain ⟨i, b, hi, gb, len⟩ := getElem_filterMap_index g l n h
+      exact ⟨i + 1, b, by simpa using hi, gb, by simp [ga, len]⟩
+    | some y =>
+      rw [ga] at h
+      cases n with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+        subst h
+        exact ⟨0, a, rfl, ga, by simp⟩
+      | succ n =>
+        simp only [List.getElem?_cons_succ] at h
+        obtain ⟨i, b, hi, gb, len⟩ := getElem_filterMap_index g l n h
+        exact ⟨i + 1, b, by simpa using hi, gb, by simp [ga, len]⟩
+
+theorem filterMap_take_mono {α β : Type} (g : α → Option β) (l : List α) {i j : Nat}
+    (le : i ≤ j) : ((l.take i).filterMap g).length ≤ ((l.take j).filterMap g).length :=
+  ((List.take_prefix_take_left le).filterMap g).length_le
+
+namespace QuicTlsService
+
+variable {w : Codec} (svc : QuicTlsService w)
+
+/-- Each event of the walk steps from the state at its index. -/
+theorem event_step {i : Nat} {e : QuicEvent} (at_ : svc.events[i]? = some e) :
+    ∃ c d, svc.states[i]? = some c ∧ svc.states[i + 1]? = some d ∧ EventStep w svc.k svc.cfg c e d :=
+  svc.walk.2 i e at_
+
+/-- RFC 9001 section 4.1.3: a message taken at a level was taken in a state
+whose level for it is that level. -/
+theorem walk_level_took {i : Nat} {level : Level} {m : Body}
+    (at_ : svc.events[i]? = some (.took level m)) :
+    ∃ c, svc.states[i]? = some c ∧ stateLevel c m = some level := by
+  obtain ⟨c, _, hc, _, step⟩ := svc.event_step at_
+  cases step with
+  | took _ lvl => exact ⟨c, hc, lvl⟩
+
+/-- RFC 9001 section 4.1.3: the same for a message sent. -/
+theorem walk_level_sent {i : Nat} {level : Level} {m : Body}
+    (at_ : svc.events[i]? = some (.sent level m)) :
+    ∃ c, svc.states[i]? = some c ∧ stateLevel c m = some level ∧ m.enc.length < 2 ^ 24 := by
+  obtain ⟨c, _, hc, _, step⟩ := svc.event_step at_
+  cases step with
+  | sent _ lvl short => exact ⟨c, hc, lvl, short⟩
+
+/-- RFC 9001 section 4.1.3: a Finished of the main handshake (taken in a
+state before connected) is taken at the Handshake level, never at 1-RTT. -/
+theorem main_finished_level {i : Nat} {level : Level} {v : Bytes} {c : State}
+    (at_ : svc.events[i]? = some (.took level (.finished v))) (c_ : svc.states[i]? = some c)
+    (main : c.phase ≠ .connected) : level = .handshake := by
+  obtain ⟨c', hc', lvl⟩ := svc.walk_level_took at_
+  rw [c_] at hc'
+  cases hc'
+  simp [stateLevel, messageLevel, main] at lvl
+  exact lvl.symm
+
+/-- The same for a Finished the walk sends. -/
+theorem main_finished_level_sent {i : Nat} {level : Level} {v : Bytes} {c : State}
+    (at_ : svc.events[i]? = some (.sent level (.finished v))) (c_ : svc.states[i]? = some c)
+    (main : c.phase ≠ .connected) : level = .handshake := by
+  obtain ⟨c', hc', lvl, _⟩ := svc.walk_level_sent at_
+  rw [c_] at hc'
+  cases hc'
+  simp [stateLevel, messageLevel, main] at lvl
+  exact lvl.symm
+
+/-- Section 4.1.3: every message sent is the exact encoding, at its level,
+and fits the 24-bit length field of its header (RFC 8446 section 4). -/
+theorem sendLevel : ∀ level bytes, (level, bytes) ∈ svc.sent →
+    ∃ connected m, bytes = w.encode m ∧ messageLevel connected m = some level ∧
+      m.enc.length < 2 ^ 24 := by
+  intro level bytes mem
+  obtain ⟨i, e, hi, ge⟩ := mem_filterMap_index _ svc.events mem
+  cases e with
+  | sent l m =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at ge
+    obtain ⟨rfl, rfl⟩ := ge
+    obtain ⟨c, _, lvl, short⟩ := svc.walk_level_sent hi
+    exact ⟨_, m, rfl, lvl, short⟩
+  | _ => simp at ge
+
+/-- Section 4.1.4: each secret handed to QUIC is the one a state of the
+mode holds for that level and direction. -/
+theorem secretsAgree : ∀ level fromClient secret, (level, fromClient, secret) ∈ svc.secrets →
+    ∃ c ∈ svc.states, levelSecret c level fromClient = some secret := by
+  intro level fromClient secret mem
+  obtain ⟨i, e, hi, ge⟩ := mem_filterMap_index _ svc.events mem
+  cases e with
+  | secret l f s =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at ge
+    obtain ⟨rfl, rfl, rfl⟩ := ge
+    obtain ⟨c, _, hc, _, step⟩ := svc.event_step hi
+    cases step with
+    | secret held => exact ⟨c, List.mem_of_getElem? hc, held⟩
+  | _ => simp at ge
+
+/-- Section 4.1.4, the former field: in each direction the handshake secret
+is handed to QUIC before the 1-RTT secret. It follows from
+`handshakeFirst` and `secretOnce`. -/
+theorem secretsOrdered : ∀ (i j : Nat) fromClient hs ap,
+    svc.secrets[i]? = some (.handshake, fromClient, hs) →
+    svc.secrets[j]? = some (.oneRtt, fromClient, ap) → i < j := by
+  intro i j fromClient hs ap hi hj
+  obtain ⟨a, ea, ha, ga, la⟩ := getElem_filterMap_index _ svc.events i hi
+  obtain ⟨b, eb, hb, gb, lb⟩ := getElem_filterMap_index _ svc.events j hj
+  cases ea with
+  | secret l f s =>
+    cases eb with
+    | secret l' f' s' =>
+      simp only [Option.some.injEq, Prod.mk.injEq] at ga gb
+      obtain ⟨rfl, rfl, rfl⟩ := ga
+      obtain ⟨rfl, rfl, rfl⟩ := gb
+      obtain ⟨c, hs', lt, hc⟩ := svc.handshakeFirst b _ _ hb
+      have same : c = a := svc.secretOnce c a _ _ _ _ hc ha
+      subst same
+      have := filterMap_take_mono (fun
+          | .secret l f s => some (l, f, s)
+          | _ => none) svc.events (Nat.le_of_lt lt)
+      have ne : i ≠ j := by
+        rintro rfl
+        rw [hi] at hj
+        cases hj
+      omega
+    | _ => simp at gb
+  | _ => simp at ga
+
 /-- RFC 8446 section 4: every entry handed to QUIC fits a handshake header
 and a 24-bit body. -/
-theorem QuicTlsService.sentFits {w : Codec} (svc : QuicTlsService w) :
-    ∀ l bytes, (l, bytes) ∈ svc.sent → bytes.length < 2 ^ 24 + 4 := by
+theorem sentFits : ∀ l bytes, (l, bytes) ∈ svc.sent → bytes.length < 2 ^ 24 + 4 := by
   intro l bytes mem
   obtain ⟨_, m, rfl, _, short⟩ := svc.sendLevel l bytes mem
   simp only [Codec.encode, Tls.handshakeG, Tls.u8, List.length_append, List.length_singleton,
     Tls.length_be]
   omega
 
-/-- RFC 9001 section 4.1.4: a QUIC-mode TLS reports no 0-RTT secret. -/
-theorem QuicTlsService.noZeroRtt {w : Codec} (svc : QuicTlsService w) (c : State)
-    (mem : c ∈ svc.states) (fromClient : Bool) : levelSecret c .zeroRtt fromClient = none := by
-  obtain ⟨write, read⟩ := svc.noEarlyKeys c mem
+/-- RFC 9001 section 4.1.4: a QUIC-mode TLS without 0-RTT reports no 0-RTT
+secret. -/
+theorem noZeroRtt (off : svc.zeroRtt = false) (c : State) (mem : c ∈ svc.states)
+    (fromClient : Bool) : levelSecret c .zeroRtt fromClient = none := by
+  obtain ⟨write, read⟩ := svc.noEarlyKeys off c mem
   simp [levelSecret, write, read]
+
+end QuicTlsService
+
+/-- RFC 9001 section 4.1.3: no step of any walk takes a Finished at 1-RTT in
+a state before connected (the main handshake's Finished). -/
+theorem EventStep.no_oneRtt_finished {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {v : Bytes} (main : c.phase ≠ .connected) : ¬ EventStep w k cfg c (.took .oneRtt (.finished v)) d := by
+  intro step
+  cases step with
+  | took _ lvl => simp [stateLevel, messageLevel, main] at lvl
 
 theorem messageLevel_endOfEarlyData (connected : Bool) :
     messageLevel connected .endOfEarlyData = none := rfl
@@ -220,106 +480,136 @@ theorem hello_unique {ch : ClientHello} (syn : Tls.clientHelloG.syn ch)
   simp only [Tls.Handshake.mk.injEq, true_and] at body
   exact (Tls.clientHelloG_inj hello_syn syn body).symm
 
-/-- A state holding a client handshake traffic secret and a client
-application traffic secret. -/
-def state : State := { clientHandshakeSecret := [1], clientApplicationSecret := [2] }
+/-! ## What a walk rules out (RFC 9001 sections 4.1.3 and 4.1.4) -/
 
-/-- A QUIC-mode TLS client that sent `hello` at the Initial level, was
-handed the same ClientHello at the Handshake level (rejected with
-unexpected_message), and reported its client handshake secret, then its
-client 1-RTT secret. -/
-def service : QuicTlsService HandshakeExample.codec where
-  sent := [(.initial, bytes)]
-  received := [(.handshake, bytes)]
-  states := [state]
-  secrets := [(.handshake, true, [1]), (.oneRtt, true, [2])]
-  rejects l _ := if l = .initial then none else some 10
-  completed := false
-  sendLevel := by
-    intro level b mem
-    simp only [List.mem_singleton, Prod.mk.injEq] at mem
-    obtain ⟨rfl, rfl⟩ := mem
-    exact ⟨false, .clientHello hello, rfl, rfl, hello_short⟩
-  receiveLevel := by
-    intro level b mem _
-    simp only [List.mem_singleton, Prod.mk.injEq] at mem
-    obtain ⟨rfl, _⟩ := mem
-    simp
-  secretsAgree := by
-    intro level fromClient secret mem
-    simp only [List.mem_cons, List.not_mem_nil, or_false,
-      Prod.mk.injEq] at mem
-    rcases mem with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
-    · exact ⟨state, List.mem_singleton_self _, by simp [levelSecret, state]⟩
-    · exact ⟨state, List.mem_singleton_self _, by simp [levelSecret, state]⟩
-  secretsOrdered := by
-    intro i j fromClient hs ap hi hj
-    match i, j with
-    | 0, 1 => decide
-    | 0, 0 => simp at hj
-    | 1, _ => simp at hi
-    | _, j + 2 => simp at hj
-    | i + 2, _ => simp at hi
-  noEarlyKeys := by
-    intro c mem
-    rw [List.mem_singleton.mp mem]
-    exact ⟨rfl, rfl⟩
-  noCompatibility := by
-    intro l b ch mem encoded syn
-    simp only [List.mem_singleton, Prod.mk.injEq] at mem
-    obtain ⟨rfl, rfl⟩ := mem
-    rw [hello_unique syn encoded]
-    rfl
-  noPostHandshakeAuth := by
-    intro level b cr mem encoded
-    simp only [List.mem_singleton, Prod.mk.injEq] at mem
-    obtain ⟨rfl, rfl⟩ := mem
-    have first := congrArg List.head? encoded
-    simp [bytes, Codec.encode, Tls.handshakeG, Tls.u8, Tls.Body.msgType, Tls.HsType.clientHello,
-      Tls.HsType.certificateRequest] at first
-  transportParameters := by
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · intro l b ch mem encoded syn
-      simp only [List.mem_singleton, Prod.mk.injEq] at mem
-      obtain ⟨rfl, rfl⟩ := mem
-      rw [hello_unique syn encoded]
-      simp +decide [Has]
-    · intro l b ee mem encoded _
-      simp only [List.mem_singleton, Prod.mk.injEq] at mem
-      obtain ⟨rfl, rfl⟩ := mem
-      have first := congrArg List.head? encoded
-      simp [bytes, Codec.encode, Tls.handshakeG, Tls.u8, Tls.Body.msgType, Tls.HsType.clientHello,
-        Tls.HsType.encryptedExtensions] at first
-    · intro l ch mem syn missing
-      simp only [List.mem_singleton, Prod.mk.injEq] at mem
-      obtain ⟨rfl, encoded⟩ := mem
-      rw [hello_unique syn encoded.symm] at missing
-      exact absurd (by simp +decide [Has]) missing
-    · intro l ee mem _ _
-      simp only [List.mem_singleton, Prod.mk.injEq] at mem
-      have first := congrArg List.head? mem.2
-      simp [bytes, Codec.encode, Tls.handshakeG, Tls.u8, Tls.Body.msgType, Tls.HsType.clientHello,
-        Tls.HsType.encryptedExtensions] at first
-  complete := by simp [state]
+/-- Committing a ClientHello leaves the handshake traffic secrets alone. -/
+theorem commit_clientHello_secrets (w : Codec) (k : Crypto) (cfg : Config) (c : State)
+    (s : Side) (ch : ClientHello) (p : Phase) :
+    (commitMessage w k cfg c s (.clientHello ch) p).clientHandshakeSecret = c.clientHandshakeSecret ∧
+    (commitMessage w k cfg c s (.clientHello ch) p).serverHandshakeSecret =
+      c.serverHandshakeSecret := by
+  simp only [commitMessage, applyMessage, append]
+  constructor <;> split <;> split <;> simp_all [installEarly] <;> split <;> simp
 
-#print axioms service
+/-- The events of the former example service: a ClientHello at Initial,
+then the client handshake secret and the client 1-RTT secret. -/
+def oldEvents : List QuicEvent :=
+  [.sent .initial (.clientHello hello), .secret .handshake true [1], .secret .oneRtt true [2]]
 
-/-- The service's obligations are not vacuous: it hands QUIC one
-ClientHello, rejects the one delivered at the wrong level, and reports a
-secret its state holds. -/
-theorem service_nonvacuous :
-    service.sent ≠ [] ∧ service.secrets ≠ [] ∧
-      service.rejects .handshake bytes = some 10 ∧
-      (∀ connected, messageLevel connected (.clientHello hello) ≠ some .handshake) := by
-  refine ⟨by simp [service], by simp [service], by simp [service], fun _ => by simp [messageLevel]⟩
-
-/-- `secretsOrdered` is met with entries of both levels in one direction:
-the service hands QUIC the client handshake secret, then the client 1-RTT
+/-- Failure case: no walk from a fresh state has the former example's
+events, since after only a ClientHello the client holds no handshake
 secret. -/
-theorem service_secretsOrdered_nonvacuous :
-    service.secrets[0]? = some (.handshake, true, [1]) ∧
-      service.secrets[1]? = some (.oneRtt, true, [2]) := by
-  simp [service]
+theorem oldEvents_noWalk (k : Crypto) (cfg : Config) (states : List State)
+    (walk : Walk HandshakeExample.codec k cfg states oldEvents) (c0 : State)
+    (h0 : states[0]? = some c0) (empty : c0.clientHandshakeSecret = []) : False := by
+  obtain ⟨a, b, ha, hb, s0⟩ := walk.2 0 _ rfl
+  obtain ⟨b', d, hb', _, s1⟩ := walk.2 1 _ rfl
+  rw [h0] at ha
+  cases ha
+  rw [hb] at hb'
+  cases hb'
+  cases s0 with
+  | sent =>
+    cases s1 with
+    | secret held =>
+      rw [levelSecret, (commit_clientHello_secrets _ _ _ _ _ _ _).1, empty] at held
+      simp at held
+
+/-- Failure case: a 1-RTT secret reported with no handshake secret before it
+breaks `handshakeFirst`. -/
+theorem oneRtt_alone :
+    ¬ ∀ (j : Nat) (fromClient : Bool) (ap : Bytes),
+      [QuicEvent.secret .oneRtt true [2]][j]? = some (QuicEvent.secret .oneRtt fromClient ap) →
+      ∃ (i : Nat) (hs : Bytes), i < j ∧
+        [QuicEvent.secret .oneRtt true [2]][i]? = some (QuicEvent.secret .handshake fromClient hs) := by
+  intro first
+  obtain ⟨i, _, lt, _⟩ := first 0 true [2] rfl
+  omega
+
+#print axioms oldEvents_noWalk
+#print axioms oneRtt_alone
+
+/-! ## early_data in a NewSessionTicket (RFC 9001 section 4.6.1) -/
+
+/-- Two well-formed tickets with the same handshake encoding are the same
+ticket. -/
+theorem ticket_unique {w : Codec} {t t' : NewSessionTicket} (syn : Tls.newSessionTicketG.syn t)
+    (syn' : Tls.newSessionTicketG.syn t') (short : (Tls.newSessionTicketG.enc t).length < 2 ^ 24)
+    (same : w.encode (.newSessionTicket t') = w.encode (.newSessionTicket t)) : t' = t := by
+  have frame : Tls.handshakeG.enc ⟨Tls.HsType.newSessionTicket, Tls.newSessionTicketG.enc t'⟩ =
+      Tls.handshakeG.enc ⟨Tls.HsType.newSessionTicket, Tls.newSessionTicketG.enc t⟩ := same
+  have lengths := congrArg List.length frame
+  simp only [Tls.handshakeG, Tls.u8, List.length_append, List.length_singleton, Tls.length_be]
+    at lengths
+  have short' : (Tls.newSessionTicketG.enc t').length < 2 ^ 24 := by omega
+  have body := (Tls.handshakeG_prefixFree ⟨Tls.HsType.newSessionTicket, _⟩
+    ⟨Tls.HsType.newSessionTicket, _⟩ [] [] short' short (by simpa using frame)).1
+  simp only [Tls.Handshake.mk.injEq, true_and] at body
+  exact Tls.newSessionTicketG_inj syn' syn body
+
+/-- RFC 9001 section 4.6.1: what a ticket's early_data must be for a mode
+with or without 0-RTT. -/
+def TicketEarlyDataOk (zero : Bool) (t : NewSessionTicket) : Prop :=
+  (zero = false → ¬ Has t.extensions 42) ∧
+    ∀ limit, Tls.ExtIs t.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit →
+      limit = 0xffffffff
+
+/-- A ticket with no extensions. -/
+def plainTicket : NewSessionTicket := ⟨7200, 0, [], [1], []⟩
+
+/-- A ticket offering 0-RTT with QUIC's sentinel early-data size. -/
+def sentinelTicket : NewSessionTicket := ⟨7200, 0, [], [1], [⟨42, [0xff, 0xff, 0xff, 0xff]⟩]⟩
+
+/-- A ticket advertising a TLS early-data size of one octet. -/
+def limitTicket : NewSessionTicket := ⟨7200, 0, [], [1], [⟨42, [0, 0, 0, 1]⟩]⟩
+
+theorem ticket_syn (t : NewSessionTicket) (h : t = plainTicket ∨ t = sentinelTicket) :
+    Tls.newSessionTicketG.syn t := by
+  rcases h with rfl | rfl <;>
+    simp [Tls.newSessionTicketG, plainTicket, sentinelTicket, Tls.Bound.Holds, Tls.extsG,
+      Tls.listVec, Tls.extensionG, Tls.vec, Tls.u16, Tls.be, Tls.lenWidth]
+
+theorem ticket_short (t : NewSessionTicket) (h : t = plainTicket ∨ t = sentinelTicket) :
+    (Tls.newSessionTicketG.enc t).length < 2 ^ 24 := by
+  rcases h with rfl | rfl <;>
+    simp [Tls.newSessionTicketG, plainTicket, sentinelTicket, Tls.u32, Tls.vec, Tls.be,
+      Tls.lenWidth, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.u16]
+
+/-- The sentinel ticket's early_data reads 0xffffffff. -/
+theorem sentinel_limit {limit : UInt32}
+    (h : Tls.ExtIs sentinelTicket.extensions Tls.ExtType.earlyData Tls.earlyDataNST limit) :
+    limit = 0xffffffff := by
+  obtain ⟨d, found, _, enc⟩ := h
+  simp [sentinelTicket, Tls.findExt, Tls.ExtType.earlyData] at found
+  subst found
+  have e : Tls.u32 limit ++ [] = Tls.u32 0xffffffff ++ [] := by
+    rw [List.append_nil, List.append_nil]
+    exact enc.trans (by decide)
+  exact (Tls.u32_prefix e).1
+
+/-- Failure case: a ticket advertising an early-data size of 1 is in no
+service's sent messages (QUIC requires 0xffffffff). -/
+theorem limitTicket_never_sent (svc : QuicTlsService HandshakeExample.codec) (l : Level) :
+    (l, HandshakeExample.codec.encode (.newSessionTicket limitTicket)) ∉ svc.sent := by
+  intro mem
+  have syn : Tls.newSessionTicketG.syn limitTicket := by
+    simp [Tls.newSessionTicketG, limitTicket, Tls.Bound.Holds, Tls.extsG, Tls.listVec,
+      Tls.extensionG, Tls.vec, Tls.u16, Tls.be, Tls.lenWidth]
+  have bad := (svc.ticketEarlyData l _ limitTicket mem rfl syn).2 1
+    ⟨[0, 0, 0, 1], by simp [limitTicket, Tls.findExt, Tls.ExtType.earlyData],
+      trivial, by decide⟩
+  exact absurd bad (by decide)
+
+/-- Failure case: a service without 0-RTT cannot send the sentinel ticket. -/
+theorem sentinel_needs_zeroRtt (svc : QuicTlsService HandshakeExample.codec)
+    (off : svc.zeroRtt = false) (l : Level) :
+    (l, HandshakeExample.codec.encode (.newSessionTicket sentinelTicket)) ∉ svc.sent := by
+  intro mem
+  exact (svc.ticketEarlyData l _ sentinelTicket mem rfl (ticket_syn _ (Or.inr rfl))).1 off
+    (by simp [sentinelTicket, Has, findExt])
+
+#print axioms limitTicket_never_sent
+#print axioms sentinel_needs_zeroRtt
 
 end QuicExample
 

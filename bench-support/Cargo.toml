@@ -7,8 +7,8 @@ description = "What every Fictionet benchmark shares: divan, allocation counts a
 license = "MIT OR Apache-2.0"
 publish = false
 
-[lints.rust]
-unsafe_code = "deny"
+[lints]
+workspace = true
 
 [dependencies]
 divan = "0.1"

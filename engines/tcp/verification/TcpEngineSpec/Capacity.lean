@@ -148,7 +148,7 @@ theorem run_capacity {src : IssSource} (r : Run src) (n : Nat) :
 /-- A run starts within its capacities: the queues are empty, a fresh TCB
     has deferred nothing and no batch is pending. -/
 theorem run_start_fits {src : IssSource} (r : Run src) : (r.state 0).Fits := by
-  obtain ⟨⟨config, recovery, fresh⟩, _, ip, user⟩ := r.initial
+  obtain ⟨⟨config, recovery, fresh⟩, _, ip, user, _⟩ := r.initial
   have deferred : (r.state 0).tcb.deferredSegments = [] := by rw [fresh]; rfl
   have batch : (r.state 0).tcb.batchPending = false := by rw [fresh]; rfl
   simp [Engine.Fits, ip, user, deferred, batch]

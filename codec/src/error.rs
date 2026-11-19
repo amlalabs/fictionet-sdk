@@ -48,14 +48,14 @@ pub enum Flaw {
 impl fmt::Display for Flaw {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Flaw::Cut => "the input ended inside a value",
-            Flaw::Long => "a message is too long to count",
-            Flaw::Short => "a length ended before a field it covers",
-            Flaw::Spare => "a length covers more bytes than its fields take",
-            Flaw::Tag => "a tag names no choice",
-            Flaw::Empty => "a list item takes no bytes",
-            Flaw::Span => "a span is outside its bytes",
-            Flaw::Size => "a value does not fit its field",
+            Self::Cut => "the input ended inside a value",
+            Self::Long => "a message is too long to count",
+            Self::Short => "a length ended before a field it covers",
+            Self::Spare => "a length covers more bytes than its fields take",
+            Self::Tag => "a tag names no choice",
+            Self::Empty => "a list item takes no bytes",
+            Self::Span => "a span is outside its bytes",
+            Self::Size => "a value does not fit its field",
         })
     }
 }
@@ -63,7 +63,7 @@ impl fmt::Display for Flaw {
 impl core::error::Error for Flaw {}
 
 impl From<Cut> for Flaw {
-    fn from(_: Cut) -> Flaw {
-        Flaw::Cut
+    fn from(_: Cut) -> Self {
+        Self::Cut
     }
 }
