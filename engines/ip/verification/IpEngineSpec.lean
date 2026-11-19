@@ -667,6 +667,10 @@ def jumboFieldFrom (p : List UInt8) : Nat → Nat → Nat → Option Nat
 def jumboField6 (p : List UInt8) : Option Nat :=
   (FictionetSpec.Ip.v6JumboField p).map Prod.snd
 
+/-- The Jumbo Payload length when it is valid, above 65,535 (RFC 2675 3). -/
+def validJumbo6 (p : List UInt8) : Option Nat :=
+  (FictionetSpec.Ip.v6ValidJumboField p).map Prod.snd
+
 def payloadLength6 (p : List UInt8) : Nat :=
   FictionetSpec.Ip.v6PacketPayloadLength p
 def source6 (p : List UInt8) : List UInt8 := slice p 8 16
@@ -783,6 +787,10 @@ inductive Walk where
   otherwise "unrecognized": "discard the packet and send an ICMP Parameter Problem
   message ... Code value of 1 ... Pointer field containing the offset of the
   unrecognized value within the original packet" (4).
+* A first Hop-by-Hop header after a zero Payload Length, with no Jumbo option
+  or with a Jumbo Payload Length of at most 65,535, is read from what arrived:
+  the packet declares no valid length, and RFC 2675 3 wants Parameter Problem
+  code 0 pointing at the Payload Length or at the invalid Jumbo Payload Length.
 Every extension header is at least 8 octets, so `limit + 1` steps reach a
 result. -/
 def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : Bool) :
@@ -799,7 +807,7 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
         else .fragment position field
       else if nh = 0 ∨ nh = 60 ∨ nh = 43 then
         let length := 8 + 8 * byteAt p (position + 1)
-        let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (jumboField6 p).isNone
+        let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (validJumbo6 p).isNone
         if (if missingJumbo then p.length else limit) < position + length then
           if missingJumbo then .problem 0 4 false else .truncated
         else if nh = 43 then
@@ -1087,12 +1095,12 @@ def icmpErrorPacket (_cfg : Config) (p : List UInt8) (limit : Nat) : Bool :=
   | some (nh, pos) => nh == 58 && pos < limit && (byteAt p pos < 128 || byteAt p pos == 137)
   | none => false
 
-/-- With a zero base length and no Jumbo field, there is no declared payload
-bound. Preserve the received packet while diagnosing its Hop-by-Hop header
+/-- With a zero base length and no valid Jumbo field (none, or one of at most
+65,535), there is no declared payload bound. Preserve the received packet while diagnosing its Hop-by-Hop header
 (RFC 2675 section 3), including the offending option and any ICMP error that
 forbids a response (RFC 4443 sections 2.4(c), 2.4(e) and 3.4). -/
 def errorLimit6 (p : List UInt8) (limit : Nat) : Nat :=
-  if v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none then p.length else limit
+  if v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ validJumbo6 p = none then p.length else limit
 
 /-- RFC 4443 2.4(e): no error about an ICMPv6 error or Redirect, a multicast
 destination or link-group packet except the specified exceptions, or a source
@@ -2745,7 +2753,7 @@ def quotedProtocol6 (q : List UInt8) : Option (Nat × Nat) :=
   if 40 ≤ q.length ∧ byteAt q 0 / 16 = 6 then quotedUpper q.length q (byteAt q 6) 40 else none
 
 /-- RFC 8201 4: validation uses immutable fields and quoted transport data.
-TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
+The Version is one of them: a quote of the other version names nothing. TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
 are deliberately not compared. A truncated quote can still validate and
 update IPv6 PMTU even when its upper-layer protocol cannot be recovered.
 The history keeps the first `quoteRoom` octets of each packet (`record`), so
@@ -2756,14 +2764,15 @@ def quoteMatches (ipv6 : Bool) (quote : List UInt8) (sent : SentPacket) : Bool :
   let q := quote.take (quoteRoom ipv6)
   sent.ipv6 == ipv6 &&
   if ipv6 then
-    40 ≤ q.length && source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&
+    40 ≤ q.length && byteAt q 0 / 16 == 6 &&
+      source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&
       payloadLength6 q == payloadLength6 sent.bytes && byteAt q 6 == byteAt sent.bytes 6 &&
       (match quotedProtocol6 q, quotedProtocol6 sent.bytes with
        | some (p, pos), some (original, start) =>
            p == original && q.drop pos == (sent.bytes.drop start).take (q.length - pos)
        | _, _ => true)
   else
-    20 ≤ q.length && 5 ≤ v4Ihl q && v4Ihl q * 4 ≤ q.length &&
+    20 ≤ q.length && 5 ≤ v4Ihl q && v4Ihl q * 4 ≤ q.length && byteAt q 0 / 16 == 4 &&
       source4 q == source4 sent.bytes &&
       (destination4 q == destination4 sent.bytes ||
         ((options4 sent.bytes).filter sourceRoute).any (fun o =>
@@ -3279,6 +3288,29 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | tickFull (s now) (later : s.now ≤ now)
       (full : ¬ ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧ after.Fits cfg) :
       Transition cfg s (.tick now) (s.expire cfg now)
+  /-- A finished IPv4 datagram the host has no room for. Some reassembly the
+  RFCs allow (`Reassembles`, `ReassemblyEcn`) has a result whose handling
+  fits no budget or table, so the host discards the datagram and frees its
+  reassembly resources: RFC 791 3.2 step (16) frees them, and RFC 1122
+  3.2.2.3 names "a shortage of reassembly buffers or other resources" as a
+  reason to discard. No ICMP error, as for `Receive4.full`. The successor
+  only removes a reassembly, so it fits whenever the state before did. -/
+  | finishFull4 (s middle p b g n z out code) (ok : WellFormed4 p)
+      (addressed : Addressed4 cfg p b) (clean : Clean4 p)
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
+      (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
+      (room : Available cfg s (key4 p))
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
+      (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
+      (sized : z.header.length + n ≤ limit4 cfg)
+      (reassembled : Reassembles
+        (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments n out)
+      (ecn : ReassemblyEcn
+        (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments code)
+      (dispatch : Dispatch4 cfg (reassembledEcn4 z.header n code) out true z.reportable
+        z.invoking (s.put (key4 p) none) middle)
+      (full : ¬ ∃ after, IcmpDrain cfg middle after ∧ after.Fits cfg) :
+      Transition cfg s (.packet4 p b) ((s.put (key4 p) none).drop .capacity p)
   | portUnreachable4 (s after p b d i) (valid : WellFormed4 p ∧ Addressed4 cfg p b)
       (context : s.delivered[i]? = some d ∧ d.ipv6 = false ∧ d.invoking = datagram4 p)
       (handled : IcmpDrain cfg
@@ -3407,7 +3439,10 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
           recent := s.recent ++ [(Key.v4 req.source req.destination req.protocol id, s.now + cfg.mdl)]
           sent := s.record cfg false packets }
+  /-- RFC 8200 4.5: a source fragments "a packet that is too large to fit in
+  the MTU of the path"; one that fits goes whole (`send6`). -/
   | sendFragments6 (s req id packets hop routes) (family : req.ipv6 = true)
+      (large : emtuS6 cfg s req.source req.destination < 40 + req.payload.length)
       (valid : Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req)
       (nd : req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137))
       (assured : 1500 < 40 + req.payload.length →
@@ -4110,6 +4145,7 @@ theorem transition_fresh {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {m 
   | tickFull =>
       rename_i later _
       exact fresh_expire fresh later
+  | finishFull4 => exact fresh_of_keeps valid fresh (keeps_drop (keeps_put_none _ _) _ _)
   | portUnreachable4 =>
       rename_i p b d i validity context handled
       have base : Keeps s ((s.forgetDelivery i).report d.reportable
@@ -4262,6 +4298,7 @@ theorem transition_distinct {cfg : Config} {s s' : Machine} {m : Message}
       rw [SlotsDistinct, icmpDrain_slots handled]
       exact distinct_filter (fun e => !due cfg _ e) rfl d
   | tickFull => exact distinct_filter (fun e => !due cfg _ e) rfl d
+  | finishFull4 => exact distinct_of_slots rfl (distinct_put _ _ _ d)
   | portUnreachable4 =>
       rename_i handled
       exact distinct_of_slots ((icmpDrain_slots handled).trans
@@ -5563,6 +5600,7 @@ theorem shortRecordRoute_not_delivered {after : Machine}
     unfold Addressed4
     decide +kernel
   cases taken
+  case finishFull4 => exact absurd ‹Clean4 shortRecordRoute› dirty
   rename_i middle received drained
   cases received <;> try contradiction
   all_goals try

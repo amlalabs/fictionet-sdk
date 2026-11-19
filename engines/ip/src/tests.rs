@@ -551,6 +551,43 @@ fn an_unfinished_datagram_expires_with_time_exceeded() {
     }
 }
 
+/// A datagram completed while the upper queue is full has no room for its
+/// result: it is dropped and its reassembly freed (`Transition.finishFull4`,
+/// RFC 1122 3.2.2.3). With room the same datagram is delivered.
+#[test]
+fn a_finished_datagram_without_room_is_dropped_and_freed() {
+    let mut rng = Rng(0x0f11_0000_0000_0077);
+    for round in 0..40 {
+        let full = round % 2 == 0;
+        let mut e = engine();
+        let payload = rng.sized(40, 1000);
+        let source = remote4(&mut rng);
+        let cut = 8 * (1 + rng.below(4) as usize);
+        let parts = fragments_at(round as u16, source, &payload, &[0, cut, payload.len()]);
+        assert!(e.step(Message::Packet4(buf(parts[1].clone()), LinkCast::Unicast)));
+        assert_eq!(e.slots.len(), 1);
+        if full {
+            while e.received.len() < 64 {
+                assert!(e.step(Message::SetTtl(0)));
+            }
+        }
+        let queued = e.received.len();
+        assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
+        assert!(e.slots.is_empty());
+        assert!(e.fragments.is_empty());
+        assert_eq!(recount(&mut e), e.storage());
+        if full {
+            assert_eq!(e.received.len(), queued);
+        } else {
+            assert_eq!(e.received.len(), queued + 1);
+            match e.take_received() {
+                Some(Output::Deliver(d, _)) => assert_eq!(d.payload.bytes(), &payload[..]),
+                _ => panic!("no delivery"),
+            }
+        }
+    }
+}
+
 #[test]
 fn a_send_goes_out_as_the_spec_describes() {
     let mut rng = Rng(0x5e4d_0000_0000_0005);
@@ -1282,6 +1319,23 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     assert_eq!(estimate(&e), 68);
     assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
     assert!(e.take_received().is_none());
+    // The Version is immutable (RFC 8201 4): a quote of the sent packet with
+    // any other version names nothing, and the same quote with version 4
+    // does.
+    for version in 0u8..16 {
+        let mut other: Engine = Ip::new(cfg, 0).unwrap();
+        assert!(other.step(Message::Send(request())));
+        assert!(other.take_transmitted().is_some());
+        let mut quote = sent[..28].to_vec();
+        quote[0] = (quote[0] & 15) | (version << 4);
+        assert!(other.step(Message::Packet4(
+            buf(too_big4(router, &quote, 600)),
+            LinkCast::Unicast
+        )));
+        assert_eq!(estimate(&other), if version == 4 { 600 } else { 1500 });
+        while other.take_received().is_some() {}
+        assert_eq!(recount(&mut other), other.storage());
+    }
     // A quote of the whole 1020-octet packet, longer than the 548 octets
     // the history keeps, is compared on those 548: it names the packet even
     // when an octet past them differs, and not when one inside them does.

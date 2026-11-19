@@ -46,32 +46,37 @@ def pmtu.quote_matches6
   if (i < 40#usize) || (i1 < 40#usize)
   then ok false
   else
-    let same ← pmtu.quote_matches6_loop q sent 8#usize true
-    if same
-    then
-      let i2 ← Slice.index_usize q 6#usize
-      let i3 ← Slice.index_usize sent 6#usize
-      if i2 != i3
-      then ok false
-      else
-        let i4 ← walk6.payload_length6 q
-        let i5 ← walk6.payload_length6 sent
+    let i2 ← Slice.index_usize q 0#usize
+    let i3 ← i2 >>> 4#i32
+    if i3 != 6#u8
+    then ok false
+    else
+      let same ← pmtu.quote_matches6_loop q sent 8#usize true
+      if same
+      then
+        let i4 ← Slice.index_usize q 6#usize
+        let i5 ← Slice.index_usize sent 6#usize
         if i4 != i5
         then ok false
         else
-          let o ← pmtu.quoted_protocol6 q
-          match o with
-          | none => ok true
-          | some found =>
-            let o1 ← pmtu.quoted_protocol6 sent
-            match o1 with
+          let i6 ← walk6.payload_length6 q
+          let i7 ← walk6.payload_length6 sent
+          if i6 != i7
+          then ok false
+          else
+            let o ← pmtu.quoted_protocol6 q
+            match o with
             | none => ok true
-            | some found1 =>
-              let (i6, i7) := found
-              let (i8, i9) := found1
-              if i6 != i8
-              then ok false
-              else pmtu.same_after q i7 sent i9
-    else ok false
+            | some found =>
+              let o1 ← pmtu.quoted_protocol6 sent
+              match o1 with
+              | none => ok true
+              | some found1 =>
+                let (i8, i9) := found
+                let (i10, i11) := found1
+                if i8 != i10
+                then ok false
+                else pmtu.same_after q i9 sent i11
+      else ok false
 
 end fictionet_engine_ip
