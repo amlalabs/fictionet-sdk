@@ -12,8 +12,8 @@ reaches, and reads its wake through `wake_spec` (the spec's `wake`):
   (time 0).
 * `wake_opening`: `tcp_run` after the drain of its `Connect`. The lookup
   is TCP-first with an open to its next server pending, so its time is
-  the open's timeout (10000 ms), below its deadline (30000 ms) and its
-  `next` (0) does not count (`lookupTime`).
+  the open's timeout (10000 ms), below its deadline (30000 ms) and after
+  its `next` (0), which does not count (`lookupTime`).
 * `wake_idle`: `idle_run` at 4999 ms, with one server connection that has
   nothing outstanding. Its time is its last activity (0) plus the
   configured server idle timeout (5000 ms), after the clock (`closeTime`).
@@ -57,7 +57,8 @@ theorem wake_opening : ∃ (st0 st1 st2 st3 st3' : WEngine) (l r : Endpoint) (w 
     Dns.step sliceOctets st1 (.Tick 0#u64) = ok (none, st2) ∧
     Dns.step sliceOctets st2 .Drain = ok (some (.Connect l r), st3) ∧
     wake.Dns.wake st3 = ok (w, st3') ∧ w.map (·.val) = some 10000 ∧
-    tcpOpened.opening = [(source, upstream, 10000)] ∧ 0 < 10000 ∧ 10000 < tcpReq.deadline ∧
+    tcpOpened.opening = [(source, upstream, 10000)] ∧ tcpOpened.lookups = [tcpOpenPending] ∧
+    tcpOpenPending.next < 10000 ∧ 10000 < tcpOpenPending.request.deadline ∧
     Rel creditConfig st3' { tcpOpened with output := [] } := by
   obtain ⟨st0, st1, st2, st3, -, -, -, -, l, r, -, -, -, -, hnew, run1, -, run2, -, run3, -, -, h3,
     -⟩ := tcp_run
@@ -65,8 +66,8 @@ theorem wake_opening : ∃ (st0 st1 st2 st3 st3' : WEngine) (l r : Endpoint) (w 
   have hspec : DnsEngine.wake creditConfig { tcpOpened with output := [] } = some 10000 := by
     decide
   rw [hspec] at hw
-  exact ⟨st0, st1, st2, st3, st3', l, r, w, hnew, run1, run2, run3, run, hw, by decide, by decide,
-    by decide, h'⟩
+  exact ⟨st0, st1, st2, st3, st3', l, r, w, hnew, run1, run2, run3, run, hw, by decide, rfl,
+    by decide, by decide, h'⟩
 
 theorem wake_idle : ∃ (st0 st1 st2 st2' : WEngine) (w : Option U64),
     Dns.new (Slice U8) 2#usize 1#usize 128#usize 257#usize 257#usize config = ok (some st0) ∧
