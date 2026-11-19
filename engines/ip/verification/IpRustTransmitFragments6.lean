@@ -578,6 +578,62 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
       exact fit (fitsIff.mp ((IpSpec.sentFragments6_fits_iff ldst rel.routeFamily defaults split
         frag6 frag' planned planned' nh nh').mpr fit'))
 
+set_option maxHeartbeats 8000000 in
+/-- `transmit_fragments6` meets its contract (`TransmitFragments6`): a send
+the host can fragment, with no ICMP header and nothing freed, under the
+stream's room for an Identification's draws. -/
+theorem transmit_fragments6_spec : TransmitFragments6 bytes := by
+  intro Draft Q S F H inst draft laws s m rel h body hb src dst hs hd hext req rs rd rtos rproto
+    rhop rpay frag room
+  have fragS := frag
+  obtain ⟨-, -, -, -, -, -, small, -, k, f, split, kE, kn, chunk8, walk, -⟩ := frag
+  -- The next hop.
+  obtain ⟨o, ho, hop⟩ := next_hop_spec bytes inst s m rel h.source h.destination h.tos
+    (by rw [hs, hd]; rfl)
+  have src' : addr h.source = req.source := by rw [hs, rs]; rfl
+  have dst' : addr h.destination = req.destination := by rw [hd, rd]; rfl
+  have v6 : isV6 h.destination = true := by rw [hd]; rfl
+  rw [src', dst', v6, ← rtos] at hop
+  unfold send6.Ip.transmit_fragments6
+  rw [hs, hd] at ho
+  simp only [hs, hd, ho, bind_ok]
+  rcases o with _ | hp
+  · refine ⟨false, s, rfl, rfl, HandlesStep.refl s, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte, true_and]
+    exact fun _ _ _ _ _ _ nh _ => hop (routable_of_nextHop nh)
+  obtain ⟨nh, nfam, -⟩ := hop
+  -- The Identification.
+  obtain ⟨id, draws, hid, free, d8⟩ := fresh_id6_spec bytes s m rel src dst room
+  -- EMTU_S, the body and the plan.
+  obtain ⟨E, hE, Ev⟩ := emtu_s6_spec inst bytes s m rel src dst
+  rw [← rs, ← rd] at Ev
+  obtain ⟨sl, hsl, slv⟩ := held_bytes bytes laws body hb
+  have pay : req.payload = octets sl.val := by rw [rpay, slv]
+  have sllen : sl.val.length = req.payload.length := by rw [pay, octets_length]
+  obtain ⟨o1, ho1, out⟩ := plan_for6_spec s.config Q S F H h.protocol sl E
+    (by rw [sllen]; exact small)
+  have psplit : IpSpec.perFragment6 (octets sl.val) (sl.val.length + 1) h.protocol.val 0 0 0 =
+      some (k, f) := by
+    rw [← split]; unfold IpSpec.split6; rw [pay, octets_length, rproto]
+  obtain ⟨iff1, out1⟩ := out k f psplit
+  rw [← pay, sllen, ← rproto, Ev] at iff1
+  rw [sllen, Ev] at out1
+  rcases o1 with _ | pl
+  · exact absurd (iff1.mpr ⟨kE, kn, chunk8, walk⟩) (by simp)
+  obtain ⟨pk, pf, pL, pc, pn⟩ := out1 pl rfl
+  rw [IpRust.fragmentPlan6_length] at pn
+  have run : send6.Ip.transmit_fragments6 inst s h body none 0#u64 =
+      send6.Ip.commit_fragments6 inst s h src dst (id, draws) hp body none pl 0#u64 := by
+    unfold send6.Ip.transmit_fragments6
+    simp only [hs, hd, ho, bind_ok, hid, hE, hsl, ho1]
+  obtain ⟨r, s', hc, cfg, handles, out⟩ := commit_fragments6_spec bytes inst laws s m rel h body
+    hb src dst hs hd req rs rd rtos rproto rhop rpay fragS split hp nh nfam id draws free d8 room
+    pl pk pf pL pc (by rw [pn]; rfl)
+  refine ⟨r, s', ?_, cfg, handles, out⟩
+  rw [← hc, ← run]
+  unfold send6.Ip.transmit_fragments6
+  simp only [hs, hd, ho, bind_ok]
+
 end Transmit6
 
 end IpRust
@@ -585,3 +641,4 @@ end IpRust
 #print axioms IpRust.fragments6_storage
 #print axioms IpRust.sentFragments6_rel
 #print axioms IpRust.commit_fragments6_spec
+#print axioms IpRust.transmit_fragments6_spec
