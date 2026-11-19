@@ -138,9 +138,9 @@ theorem flush_service_step (s : State) (m : Message) (tail : List Message)
   intro t ht
   cases ht with
   | flushService => rfl
-  | splitData _ _ _ _ kind _ _ _ other =>
+  | splitData _ _ _ kind _ _ _ _ other =>
     rw [head] at other
-    cases kind <;> simp_all [isDataMsg]
+    cases kind <;> simp_all [isDataMsg, dataMsg]
   | outputFailure m' _ _ other bad =>
     rw [head] at other
     cases other

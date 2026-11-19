@@ -31,7 +31,7 @@ def SettingsValid (st : engine.Settings) : Prop :=
 are the engine's `Limits`. -/
 theorem limits_of_valid {st : engine.Settings} {c : SshSpec.Config} (ag : Agrees st c)
     (valid : c.Valid) : Limits st := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds, _⟩ := valid
   obtain ⟨inbox, notice, transport, output, ready, global, request, channel, buffer⟩ := bounds
   exact ⟨by rw [← ag.inboxLimit]; exact inbox, by rw [← ag.noticeLimit]; exact notice,
     by rw [← ag.transportLimit]; exact transport, by rw [← ag.outputLimit]; exact output,

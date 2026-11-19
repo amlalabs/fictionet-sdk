@@ -185,6 +185,9 @@ public import FictionetEngineSsh.Groups.step_utf8_tail
 public import FictionetEngineSsh.Groups.step_is_success
 public import FictionetEngineSsh.Groups.step_is_generic
 public import FictionetEngineSsh.Groups.step_is_data
+public import FictionetEngineSsh.Groups.step_DATA_OVERHEAD_BYTES
+public import FictionetEngineSsh.Groups.step_data_prefix
+public import FictionetEngineSsh.Groups.step_data_after
 public import FictionetEngineSsh.Groups.step_outgoing_request_allowed
 public import FictionetEngineSsh.Groups.step_is_exit
 public import FictionetEngineSsh.Groups.step_Ssh_output_room
@@ -213,7 +216,7 @@ public import FictionetEngineSsh.Groups.step_Ssh_in_userauth
 public import FictionetEngineSsh.Groups.step_Ssh_success_at
 public import FictionetEngineSsh.Groups.step_Ssh_on_tick
 public import FictionetEngineSsh.Groups.step_Ssh_on_transmitted
-public import FictionetEngineSsh.Groups.step_Ssh_split_data
+public import FictionetEngineSsh.Groups.step_Ssh_send_prefix
 public import FictionetEngineSsh.Groups.step_Ssh_on_flush_transport
 public import FictionetEngineSsh.Groups.step_Ssh_on_rekey
 public import FictionetEngineSsh.Groups.step_Ssh_on_process
