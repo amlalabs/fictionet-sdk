@@ -7,12 +7,6 @@ public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetCore.Groups.table_Table
-public import FictionetCore.Groups.table_Table_find_loop_body
-public import FictionetCore.Groups.table_Table_get
-public import FictionetCore.Groups.table_Table_get_mut
-public import FictionetCore.Groups.table_Table_insert
-public import FictionetCore.Groups.table_Table_new_closure
-public import FictionetCore.Groups.table_Table_remove
 public import FictionetEngineLink.Groups.Array_Insts_CoreCmpPartialEqArray
 public import FictionetEngineLink.Groups.neighbor_Nud
 public import FictionetEngineLink.Groups.neighbor_Nud_Insts_CoreCmpPartialEqNud_eq

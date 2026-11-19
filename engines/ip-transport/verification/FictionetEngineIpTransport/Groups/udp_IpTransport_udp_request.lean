@@ -41,18 +41,10 @@ def udp.IpTransport.udp_request
   := do
   match output with
   | fictionet_engine_udp.IpOutput.Send o =>
-    let o1 ←
+    let s ←
       udp.IpTransport.datagram_send P H fictionet_engine_ipbufferBufferInst
         fictionet_coreendpointsIpInst o
-    match o1 with
-    | none => ok self
-    | some send =>
-      ok
-        {
-          self
-            with
-            down := (some (fictionet_engine_ip.engine.Message.Send send))
-        }
+    ok { self with down := (some (fictionet_engine_ip.engine.Message.Send s)) }
   | fictionet_engine_udp.IpOutput.Advise advice =>
     let m ← advise B advice
     ok { self with down := (some m) }
@@ -86,5 +78,20 @@ def udp.IpTransport.udp_request
                   fictionet_engine_ip.types.LinkCast.Unicast)),
               held := q
           }
+  | fictionet_engine_udp.IpOutput.Release =>
+    let (o, q) ← fictionet_core.queue.Queue.pop self.held
+    match o with
+    | none => ok { self with held := q }
+    | some w =>
+      ok
+        {
+          self
+            with
+            down :=
+              (some
+                (fictionet_engine_ip.engine.Message.ReleaseDelivery
+                w.handle)),
+            held := q
+        }
 
 end fictionet_engine_ip_transport
