@@ -2,6 +2,7 @@ module
 
 public import FictionetEngineQuicShape
 public import Serial
+public import Crypto
 
 @[expose] public section
 
@@ -1759,7 +1760,13 @@ def MaskTotal {A : Type} (inst : Aead A) : Prop :=
 
 theorem nonce_spec (iv : Array U8 12#usize) (number : U64) : nonce iv number ⦃ _ => True ⦄ := by
   unfold nonce
-  step*
+  step as ⟨input, hinput⟩
+  step as ⟨output, back, houtput, _⟩
+  have sameLength : output.val.length = input.val.length := by
+    simp [hinput, houtput, Array.repeat]
+  step with CryptoProofs.xor_nonce_spec input number output sameLength
+
+#print axioms nonce_spec
 
 attribute [step] nonce_spec
 
