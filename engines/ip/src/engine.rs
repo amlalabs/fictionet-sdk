@@ -111,6 +111,25 @@ pub struct Send<B> {
     pub initializing: bool,
 }
 
+impl<B: AsRef<[u8]>> Send<B> {
+    /// The same request with both ranges cut to their buffers
+    /// (`Held::clipped`): the engine takes any range the caller gives.
+    fn clipped(self) -> Self {
+        Send {
+            source: self.source,
+            destination: self.destination,
+            protocol: self.protocol,
+            tos: self.tos,
+            hop_limit: self.hop_limit,
+            dont_fragment: self.dont_fragment,
+            options: self.options.clipped(),
+            payload: self.payload.clipped(),
+            receiver_limit: self.receiver_limit,
+            initializing: self.initializing,
+        }
+    }
+}
+
 /// The name of a delivery handed up: its row in the delivery table and its
 /// serial, the number of deliveries handed up before it. No two deliveries
 /// of one engine share a serial, so a handle names its own delivery while
@@ -923,8 +942,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Message::Packet6(bytes, group) => self.packet6(bytes, group),
             Message::LinkFailure(failure) => self.link_failure(failure),
             Message::Tick(now) => self.tick(now),
-            Message::Send(request) => self.send(request),
-            Message::Probe(request, mtu) => self.probe(request, mtu),
+            Message::Send(request) => self.send(request.clipped()),
+            Message::Probe(request, mtu) => self.probe(request.clipped(), mtu),
             Message::PortUnreachable4(handle, link) => self.port_unreachable4(handle, link),
             Message::PortUnreachable6(handle, group) => self.port_unreachable6(handle, group),
             Message::ReleaseDelivery(handle) => self.release(handle),
