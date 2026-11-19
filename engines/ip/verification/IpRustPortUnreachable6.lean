@@ -1,6 +1,7 @@
 import IpRustPortUnreachable
 import IpRustPayload6
 import IpLeast6
+import IpGood
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -207,14 +208,14 @@ theorem sent6_fits {cfg : IpSpec.Config} {m : IpSpec.Machine} {r : IpSpec.Report
   omega
 
 /-- `portUnreachable6`, for every handle and group bit. As
-`port_unreachable4_refines`. `whole` is the spec-side fact that every held
+`port_unreachable4_refines`. `kept` carries the spec-side fact that every held
 IPv6 delivery is its whole packet (the Payload Length, or the Jumbo Payload
-Length, is the rest of it); it moves into `IpSpec.Kept` with its proof. -/
+Length, is the rest of it): `IpSpec.Kept.delivered6`, kept from `start` by
+`IpSpec.Kept.admitted`. -/
 theorem port_unreachable6_refines {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (whole : ∀ d ∈ m.delivered, d.ipv6 = true →
-      40 + IpSpec.payloadLength6 d.invoking = d.invoking.length)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
     (handle : engine.Handle) (group : Bool) :
     ∃ r s', engine.Ip.step inst s (.PortUnreachable6 handle group) = ok (r, s') ∧
       s'.config = s.config ∧ HandlesStep s s' ∧
@@ -279,7 +280,7 @@ theorem port_unreachable6_refines {Draft : Type} {draft : Draft → List U8} {Q 
   let q := held bytes e.invoking
   have dinv : (delivery bytes e).invoking = q := rfl
   have wholeQ : isV6 e.source = true → 40 + IpSpec.payloadLength6 q = q.length :=
-    whole (delivery bytes e) (List.mem_of_getElem? mk)
+    kept.delivered6 (delivery bytes e) (List.mem_of_getElem? mk)
   have viaOf : ∀ p t, IpSpec.PortVia6 cfg m k p t →
       isV6 e.source = true ∧ IpSpec.WellFormed6 q ∧ IpSpec.Addressed6 cfg q ∧
         IpSpec.IcmpDrain cfg ((m.forgetDelivery k).report e.reportable ⟨true, 1, 4, 0, q⟩) t := by
